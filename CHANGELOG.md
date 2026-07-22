@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.56.0 - 2026-07-23
+
+### Fixed
+- **楼中楼预览真正出数据**：`mapPbPageResponseToComments` 映射 `post.sub_post_list.sub_post_list`，并写入 `subCommentsPreview`。
+- **主楼层不被楼中楼污染**：Comment 分页 SQL 过滤 `replyToId IS NULL`；缓存楼中楼用 `page=-1` + 负 floor。
+- **跳页对话框**：`PageJumpDialog` 使用真实 `currentPage`（此前写死 1）；FilterBar 始终可点跳页。
+- **只看楼主刷新**：RemoteMediator 在 `isPoOnly` 时也强制 initial refresh（与倒序/跳页一致）。
+- **贴吧分页边界**：`pbPage.page.total_page` 驱动 nextCursor，避免假无限页。
+
+### Changed
+- **贴吧主页消息流 redesign**：`TopicCard` 更现代作者行 / 指标 pill / 安静边框；列表间距放宽。
+- **楼中楼详情 redesign**：`SubCommentsSheet` 从草稿态改为完整 header + 回复卡 + 分页加载更多。
+- **楼中楼预览 redesign**：有 preview 或 count 均可展示入口；预览行剥离 HTML 标签。
+- **跳页对话框 redesign**：安静 Surface + 页码指示 + 滑条/数字输入。
+
+### Notes
+- Desktop compile + jvmTest 门禁通过。
+- **删帖/吧务仍 deferred**。
+- 下一刀默认：点赞取消 / 楼层 agree 边角 / 图传 polish。
+
 ## 0.55.0 - 2026-07-23
 
 ### Added

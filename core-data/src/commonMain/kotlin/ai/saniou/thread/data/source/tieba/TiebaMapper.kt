@@ -669,7 +669,9 @@ object TiebaMapper {
         val threadAuthorId = data.thread?.author?.id
 
         return data.post_list.map { post ->
+            val parentId = post.id.toString()
             val authorUser = data.user_list.find { it.id == post.author_id }
+                ?: post.author
             val author = Author(
                 id = post.author_id.toString(),
                 name = authorUser?.nameShow ?: authorUser?.name ?: "Unknown",
@@ -677,27 +679,22 @@ object TiebaMapper {
                 sourceName = SOURCE_NAME
             )
 
-            val content = post.content.joinToString("") { content ->
-                when (content.type) {
-                    0 -> content.text
-                    1 -> "<a href=\"${content.link}\">${content.text}</a>"
-                    2 -> if (content.text == "#") "" else content.text
-                    3 -> "<img src=\"${content.bigCdnSrc}\" />"
-                    else -> content.text
-                }
-            }
+            val content = mapPbContentsToHtml(post.content)
+            val images = mapPbContentsToImages(post.content)
 
-            val images = post.content.filter { it.type == 3 }.map { content ->
-                Image(
-                    originalUrl = content.bigCdnSrc,
-                    thumbnailUrl = content.cdnSrc,
-                    width = content.width,
-                    height = content.height
+            // 主帖每楼的部分楼中楼：对标 TiebaLite post.sub_post_list.sub_post_list
+            val subPreview = post.sub_post_list?.sub_post_list.orEmpty().map { sub ->
+                mapPbSubPostToComment(
+                    sub = sub,
+                    topicId = topicId,
+                    parentId = parentId,
+                    threadAuthorId = threadAuthorId,
+                    userList = data.user_list,
                 )
             }
 
             Comment(
-                id = post.id.toString(),
+                id = parentId,
                 sourceId = SOURCE_ID,
                 topicId = topicId,
                 author = author,
@@ -705,14 +702,15 @@ object TiebaMapper {
                 title = post.title,
                 content = content,
                 images = images,
-                isAdmin = false, // Check bawu/manager info if needed
+                isAdmin = false,
                 floor = post.floor.toLong(),
                 replyToId = null,
                 agreeCount = post.agree?.agreeNum,
                 disagreeCount = post.agree?.disagreeNum,
-                subCommentCount = post.sub_post_number,
+                subCommentCount = post.sub_post_number.takeIf { it > 0 } ?: subPreview.size,
                 authorLevel = authorUser?.level_id,
-                isPo = post.author_id == threadAuthorId
+                isPo = post.author_id == threadAuthorId,
+                subCommentsPreview = subPreview,
             )
         }
     }
@@ -720,6 +718,8 @@ object TiebaMapper {
     fun mapPbFloorResponseToComments(response: PbFloorResponse, topicId: String): List<Comment> {
         val data = response.data_ ?: return emptyList()
         val threadAuthorId = data.thread?.author?.id
+        val parentId = data.post?.id?.toString()
+            ?: data.subpost_list.firstOrNull()?.let { null }
         return data.subpost_list.map { post ->
             val authorUser = post.author
             val author = Author(
@@ -729,24 +729,8 @@ object TiebaMapper {
                 sourceName = SOURCE_NAME
             )
 
-            val content = post.content.joinToString("") { content ->
-                when (content.type) {
-                    0 -> content.text
-                    1 -> "<a href=\"${content.link}\">${content.text}</a>"
-                    2 -> if (content.text == "#") "" else content.text
-                    3 -> "<img src=\"${content.bigCdnSrc}\" />"
-                    else -> content.text
-                }
-            }
-
-            val images = post.content.filter { it.type == 3 }.map { content ->
-                Image(
-                    originalUrl = content.bigCdnSrc,
-                    thumbnailUrl = content.cdnSrc,
-                    width = content.width,
-                    height = content.height,
-                )
-            }
+            val content = mapPbContentsToHtml(post.content)
+            val images = mapPbContentsToImages(post.content)
 
             Comment(
                 id = post.id.toString(),
@@ -759,7 +743,7 @@ object TiebaMapper {
                 images = images,
                 isAdmin = false,
                 floor = post.floor.toLong(),
-                replyToId = null,
+                replyToId = parentId,
                 agreeCount = post.agree?.agreeNum,
                 disagreeCount = post.agree?.disagreeNum,
                 subCommentCount = 0,
@@ -767,5 +751,66 @@ object TiebaMapper {
                 isPo = post.author_id == threadAuthorId
             )
         }
+    }
+
+    private fun mapPbSubPostToComment(
+        sub: com.huanchengfly.tieba.post.api.models.protos.SubPostList,
+        topicId: String,
+        parentId: String,
+        threadAuthorId: Long?,
+        userList: List<com.huanchengfly.tieba.post.api.models.protos.User>,
+    ): Comment {
+        val authorUser = sub.author ?: userList.find { it.id == sub.author_id }
+        val authorId = when {
+            sub.author_id != 0L -> sub.author_id
+            authorUser?.id != null && authorUser.id != 0L -> authorUser.id
+            else -> 0L
+        }
+        return Comment(
+            id = sub.id.toString(),
+            sourceId = SOURCE_ID,
+            topicId = topicId,
+            author = Author(
+                id = authorId.toString(),
+                name = authorUser?.nameShow ?: authorUser?.name ?: "Unknown",
+                avatar = authorUser?.portrait?.let { "https://tb.himg.baidu.com/sys/portrait/item/$it" },
+                sourceName = SOURCE_NAME,
+            ),
+            createdAt = sub.time.toLong().let { Instant.fromEpochSeconds(it) },
+            title = sub.title.takeIf { it.isNotBlank() },
+            content = mapPbContentsToHtml(sub.content),
+            images = mapPbContentsToImages(sub.content),
+            isAdmin = false,
+            floor = sub.floor.toLong(),
+            replyToId = parentId,
+            agreeCount = sub.agree?.agreeNum,
+            disagreeCount = sub.agree?.disagreeNum,
+            subCommentCount = 0,
+            authorLevel = authorUser?.level_id,
+            isPo = authorId != 0L && authorId == threadAuthorId,
+        )
+    }
+
+    private fun mapPbContentsToHtml(
+        contents: List<com.huanchengfly.tieba.post.api.models.protos.PbContent>,
+    ): String = contents.joinToString("") { content ->
+        when (content.type) {
+            0 -> content.text
+            1 -> "<a href=\"${content.link}\">${content.text}</a>"
+            2 -> if (content.text == "#") "" else content.text
+            3 -> "<img src=\"${content.bigCdnSrc.ifBlank { content.cdnSrc }}\" />"
+            else -> content.text
+        }
+    }
+
+    private fun mapPbContentsToImages(
+        contents: List<com.huanchengfly.tieba.post.api.models.protos.PbContent>,
+    ): List<Image> = contents.filter { it.type == 3 }.map { content ->
+        Image(
+            originalUrl = content.bigCdnSrc.ifBlank { content.cdnSrc },
+            thumbnailUrl = content.cdnSrc.ifBlank { content.bigCdnSrc },
+            width = content.width,
+            height = content.height,
+        )
     }
 }

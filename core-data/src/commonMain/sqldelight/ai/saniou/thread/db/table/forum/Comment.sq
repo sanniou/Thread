@@ -105,9 +105,13 @@ countCommentsByTopicIdAndFloor:
 SELECT count(1) FROM Comment WHERE sourceId = :sourceId AND topicId = :topicId AND floor >= :floor LIMIT 1;
 
 
--- PagingSource (所有回复)
+-- PagingSource (主楼层；楼中楼 replyToId 非空，不进主列表)
 countCommentsByTopicId:
-SELECT count(1) FROM Comment WHERE sourceId = :sourceId AND topicId = :topicId AND floor >= 0;
+SELECT count(1) FROM Comment
+WHERE sourceId = :sourceId
+  AND topicId = :topicId
+  AND floor >= 0
+  AND replyToId IS NULL;
 
 -- PagingSource (PO Mode using JOIN)
 countCommentsByTopicIdPoMode:
@@ -118,6 +122,7 @@ WHERE Comment.sourceId = :sourceId
   AND Comment.topicId = :topicId
   AND Comment.userHash = Topic.authorId
   AND Comment.floor >= 0
+  AND Comment.replyToId IS NULL
   ;
 
 countCommentsByTopicIdPoModeAndFloor:
@@ -128,6 +133,7 @@ WHERE Comment.sourceId = :sourceId
   AND Comment.topicId = :topicId
   AND Comment.userHash = Topic.authorId
   AND Comment.floor >= :floor
+  AND Comment.replyToId IS NULL
 LIMIT 1;
 
 getCommentsKeyset:
@@ -135,6 +141,7 @@ SELECT * FROM Comment
 WHERE sourceId = :sourceId
   AND topicId = :topicId
   AND floor >= 0
+  AND replyToId IS NULL
 ORDER BY floor ASC
 LIMIT :limit OFFSET :offset;
 
@@ -146,6 +153,7 @@ WHERE Comment.sourceId = :sourceId
   AND Comment.topicId = :topicId
   AND Comment.userHash = Topic.authorId
   AND Comment.floor >= 0
+  AND Comment.replyToId IS NULL
 ORDER BY Comment.floor ASC
 LIMIT :limit OFFSET :offset;
 
@@ -155,6 +163,7 @@ SELECT * FROM Comment
 WHERE sourceId = :sourceId
   AND topicId = :topicId
   AND floor >= 0
+  AND replyToId IS NULL
 ORDER BY floor DESC
 LIMIT :limit OFFSET :offset;
 
@@ -166,6 +175,7 @@ WHERE Comment.sourceId = :sourceId
   AND Comment.topicId = :topicId
   AND Comment.userHash = Topic.authorId
   AND Comment.floor >= 0
+  AND Comment.replyToId IS NULL
 ORDER BY Comment.floor DESC
 LIMIT :limit OFFSET :offset;
 

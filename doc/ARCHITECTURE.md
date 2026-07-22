@@ -517,3 +517,12 @@ Close the remaining self-profile gap against TiebaLite `imgPortrait`:
 - Data: `OfficialTiebaApi.imgPortrait(MultiPartFormDataContent)`; Tieba connector builds `_client_version` + `pic` file part (TiebaLite boundary/version).
 - UI: Edit Profile dialog shows current avatar, pick via `LocalAttachmentPicker`, upload/clear pending bytes; busy state shared with text save.
 - Settings visual parity already shipped in 0.53; this wave is capability parity for profile media.
+
+## 0.56 Thread home / topic detail / sub-comment redesign (real)
+
+User-facing main path quality fix — not just chrome:
+
+- **Home feed**: `TopicCard` + `ListThreadPage` quieter author row / metric pills / spacing.
+- **Topic detail**: reverse / PO-only force refresh; jump dialog uses real `currentPage`; FilterBar jump always available; `pbPage.total_page` for cursor end.
+- **Floor preview**: protobuf maps `post.sub_post_list` → `Comment.subCommentsPreview`; cache stores previews under `replyToId` + negative floor; main paging excludes sub-floors.
+- **Sub-comment sheet**: full header, compact reply cards, load-more; preview strip redesign with plain-text lines.

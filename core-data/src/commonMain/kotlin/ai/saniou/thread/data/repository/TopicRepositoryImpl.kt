@@ -160,8 +160,8 @@ class TopicRepositoryImpl(
                     ).executeAsOne()
                 },
                 initializeAction = {
-                    // 跳页 / 倒序切换必须强制拉网，避免错页缓存
-                    if (startPage > 1 || isReverse) {
+                    // 跳页 / 倒序 / 只看楼主 必须强制拉网：viewMode 与服务端 lz/r/pn 对齐
+                    if (startPage > 1 || isReverse || isPoOnly) {
                         return@GenericRemoteMediator RemoteMediator.InitializeAction.LAUNCH_INITIAL_REFRESH
                     }
                     val hasCachedComments = db.commentQueries.countCommentsByTopicId(sourceId, topicId)

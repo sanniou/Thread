@@ -217,7 +217,15 @@ class TiebaSource(
         }
 
         val comments = TiebaMapper.mapPbPageResponseToComments(response, threadId)
-        val nextCursor = if (comments.isNotEmpty()) (page + 1).toString() else null
+        // pbPage.page.total_page 优先；否则满页则继续下一页
+        val pageInfo = response.data_?.page
+        val totalPage = pageInfo?.total_page?.takeIf { it > 0 }
+        val hasMore = when {
+            totalPage != null -> page < totalPage
+            comments.size >= 30 -> true
+            else -> false
+        }
+        val nextCursor = if (hasMore) (page + 1).toString() else null
         val prevCursor = if (page > 1) (page - 1).toString() else null
         PagedResult(comments, prevCursor, nextCursor)
     }

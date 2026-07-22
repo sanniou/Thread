@@ -178,15 +178,15 @@ class SqlDelightSourceCache(
             )
         }
         comment.subCommentsPreview.forEachIndexed { index, subComment ->
+            // 楼中楼：page=-1 + replyToId=父楼；floor 用负索引，避免污染主楼层分页
             saveCommentContent(
-                comment = if (subComment.replyToId == null) {
-                    subComment.copy(replyToId = comment.id)
-                } else {
-                    subComment
-                },
+                comment = subComment.copy(
+                    replyToId = subComment.replyToId ?: comment.id,
+                    floor = -1L - index,
+                ),
                 sourceId = sourceId,
                 page = -1,
-                floor = subComment.floor.takeIf { it >= 0 } ?: index.toLong(),
+                floor = -1L - index,
             )
         }
     }

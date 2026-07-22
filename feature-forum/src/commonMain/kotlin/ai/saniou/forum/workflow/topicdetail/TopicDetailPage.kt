@@ -343,8 +343,8 @@ data class TopicDetailPage(
         // 跳页对话框
         if (showJumpDialog) {
             PageJumpDialog(
-                currentPage = 1,
-                totalPages = state.totalPages,
+                currentPage = state.currentPage.coerceIn(1, state.totalPages.coerceAtLeast(1)),
+                totalPages = state.totalPages.coerceAtLeast(1),
                 onDismissRequest = { showJumpDialog = false },
                 onJumpToPage = { page -> viewModel.onEvent(Event.JumpToPage(page)) }
             )

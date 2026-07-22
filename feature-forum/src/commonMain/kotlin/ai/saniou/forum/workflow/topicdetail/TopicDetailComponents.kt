@@ -65,14 +65,15 @@ import thread.feature_forum.generated.resources.bookmark_thread
 import thread.feature_forum.generated.resources.copy_content
 import thread.feature_forum.generated.resources.empty_title
 import thread.feature_forum.generated.resources.flag_admin
+import thread.feature_forum.generated.resources.jump_page
 import thread.feature_forum.generated.resources.open_original_link
+import thread.feature_forum.generated.resources.page_indicator
 import thread.feature_forum.generated.resources.poll_not_implemented
 import thread.feature_forum.generated.resources.reply
 import thread.feature_forum.generated.resources.reply_count
 import thread.feature_forum.generated.resources.share
 import thread.feature_forum.generated.resources.view_po_only
 import thread.feature_forum.generated.resources.view_reverse_order
-import thread.feature_forum.generated.resources.page_indicator
 import thread.feature_forum.generated.resources.s_b239bbd1d5
 
 @Composable
@@ -326,17 +327,21 @@ fun FilterBar(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (showJumpPage && totalPages > 1) {
+                if (showJumpPage) {
                     FilterChip(
                         selected = false,
                         onClick = onJumpPage,
                         label = {
                             Text(
-                                stringResource(
-                                    Res.string.page_indicator,
-                                    currentPage,
-                                    totalPages,
-                                )
+                                if (totalPages > 1) {
+                                    stringResource(
+                                        Res.string.page_indicator,
+                                        currentPage,
+                                        totalPages,
+                                    )
+                                } else {
+                                    stringResource(Res.string.jump_page)
+                                }
                             )
                         },
                         colors = FilterChipDefaults.filterChipColors(
@@ -499,13 +504,13 @@ fun ThreadReply(
             onImageLongClick = onBookmarkImage
         )
 
-        if (reply.subCommentsPreview.isNotEmpty()) {
+        if (reply.subCommentsPreview.isNotEmpty() || reply.subCommentCount > 0) {
             Spacer(modifier = Modifier.height(Dimens.padding_small))
             SubCommentPreview(
                 subComments = reply.subCommentsPreview,
                 totalCount = reply.subCommentCount,
                 onViewMoreClick = { onReplyClicked(reply.id) },
-                onCommentClick = {}
+                onCommentClick = { onReplyClicked(reply.id) },
             )
         }
 

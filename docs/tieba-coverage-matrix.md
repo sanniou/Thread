@@ -1,7 +1,7 @@
 # TiebaLite → Thread 功能覆盖矩阵
 
 对照基准：`TiebaLite-4.0-dev`（页面 + `ITiebaApi` ~63 逻辑接口）  
-Thread 基线：`0.55.0`（P0–P3a + 看帖/楼层回复 + 推荐不感兴趣 + 本地屏蔽扩列表 + 资料编辑 + 头像 multipart + 吧内搜帖 + 现代化 UI 主路径 + redesign 波次2–4 + 0.54 细节 polish；删帖/吧务 deferred）
+Thread 基线：`0.56.0`（P0–P3a + 看帖/楼层回复 + 推荐不感兴趣 + 本地屏蔽扩列表 + 资料编辑 + 头像 multipart + 吧内搜帖 + 现代化 UI 主路径 + redesign 波次2–4 + 0.54 细节 polish + **0.56 主路径看帖/主页/楼中楼 redesign + 真实现**；删帖/吧务 deferred）
 
 ## 0. 覆盖原则
 
@@ -20,9 +20,9 @@ Thread 基线：`0.55.0`（P0–P3a + 看帖/楼层回复 + 推荐不感兴趣 +
 |---|---|---|---|---|
 | 首页关注吧列表 | `forumRecommend` / Home | `TiebaSource.fetchChannels` + Channel 列表 | done | — |
 | 吧帖列表 | `frsPage` / ForumThreadList | `getChannelTopics` protobuf | done | — |
-| 帖详情 + 楼层 | `pbPage` / Thread | `getTopicDetail` + `getTopicComments`（倒序 r=1 / 跳页 startPage） | done (0.43) | — |
-| 楼中楼 | `pbFloor` / SubPosts | `SubCommentConnector` + sheet 分页 Load more | done (0.43 分页) | — |
-| 只看楼主 / 倒序 | Thread 筛选 | `hasPoOnly` + `isReverse` + FilterBar | done (0.43 倒序) | — |
+| 帖详情 + 楼层 | `pbPage` / Thread | `getTopicDetail` + `getTopicComments`（倒序 r=1 / 跳页 startPage + total_page） | done (0.43 + 0.56 真实现) | — |
+| 楼中楼 | `pbFloor` / SubPosts + `sub_post_list` 预览 | `SubCommentConnector` + sheet redesign + **主帖 partial preview 映射** | done (0.43 分页 + 0.56 preview) | — |
+| 只看楼主 / 倒序 | Thread 筛选 | `hasPoOnly` + `isReverse` + FilterBar + force refresh | done (0.43 倒序 + 0.56 po force) | — |
 | 点赞 | `agree` / opAgree | `TiebaReactionConnector.upvote` + shared TBS | done (0.40 polish) | — |
 | 点踩 / 不感兴趣 | `disagree` / `submitDislike` | downvote=`opAgree agree_type=5` + Topic DislikeButton；推荐流 `submitNotInterested` / submitDislike | done (0.42 downvote + 0.44 not-interested) | — |
 | 回复 | `addPost` | `TiebaPostingConnector.createReply` + 图传 + shared TBS | done | — |
@@ -101,7 +101,8 @@ Thread 基线：`0.55.0`（P0–P3a + 看帖/楼层回复 + 推荐不感兴趣 +
 | **UX-redesign-4** | **0.53** | ✅ Settings/ImagePreview/Feed/Reader/Source 第四波 redesign（页面级全覆盖） |
 | **UX-polish-1** | **0.54** | ✅ 次级页标题/指标/对话框/选中态细节 polish |
 | **P3b-g** | **0.55** | ✅ 头像 multipart（imgPortrait）+ 资料编辑闭环；设置视觉已在 0.53；**删帖/吧务 deferred** |
-| **P3b-h** | 0.56+ | 点赞取消/楼层 agree 边角、图传 polish（**删帖/吧务 deferred**） |
+| **rd56 / 看帖主路径 redesign** | **0.56** | ✅ 主页消息流卡片 + 帖详倒序/只看楼主/跳页真实现 + 主帖楼中楼 partial preview + 回复详情 sheet redesign |
+| **P3b-h** | 0.57+ | 点赞取消/楼层 agree 边角、图传 polish（**删帖/吧务 deferred**） |
 
 ## 6. 明确不做 / 暂缓（非本阶段 100% 定义内）
 

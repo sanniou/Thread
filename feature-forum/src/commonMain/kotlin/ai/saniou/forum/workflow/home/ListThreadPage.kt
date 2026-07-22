@@ -35,6 +35,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.paging.PagingData
 import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.paging.compose.itemKey
@@ -97,7 +98,8 @@ fun ListThreadPage(
                         top = Dimens.padding_medium,
                         bottom = Dimens.page_vertical
                     ),
-                    verticalArrangement = Arrangement.spacedBy(Dimens.padding_medium)
+                    // 贴吧主页消息流：更宽的卡片间距，避免“挤成表格式”旧感
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     if (headerContent != null) {
                         item(key = "channel-header") { headerContent() }

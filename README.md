@@ -120,6 +120,7 @@
 -   [x] **Redesign 0.53**: Settings / ImagePreview / Feed / Reader / Source 边角第四波现代化。
 -   [x] **Polish 0.54**: 次级页标题/指标/对话框/选中态细节收口。
 -   [x] **Profile avatar 0.55**: Tieba 头像 multipart 上传 + Edit Profile 选图。
+-   [x] **看帖主路径 redesign 0.56**: 贴吧主页消息流卡片现代化；倒序/只看楼主/跳页真正驱动 pager；主帖楼中楼 partial preview（`sub_post_list`）；回复详情 sheet redesign。
 
 ## 🚀 构建与运行
 
