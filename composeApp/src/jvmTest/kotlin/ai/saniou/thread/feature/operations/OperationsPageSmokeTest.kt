@@ -25,6 +25,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.v2.runComposeUiTest
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlinx.coroutines.flow.Flow
@@ -205,12 +206,15 @@ class OperationsPageSmokeTest {
             Result.success(ProductActionResult("ok"))
         },
     ) : ProductActionExecutor {
-        val requests = mutableListOf<ProductActionRequest>()
+        private val requestLog = CopyOnWriteArrayList<ProductActionRequest>()
+
+        /** Snapshot-iterating view so `waitUntil`/assertions never race the caller coroutine. */
+        val requests: List<ProductActionRequest> get() = requestLog
 
         override val runningConflictKeys: StateFlow<Set<String>> = MutableStateFlow(emptySet())
 
         override suspend fun execute(request: ProductActionRequest): Result<ProductActionResult> {
-            requests += request
+            requestLog += request
             return handler(request)
         }
     }

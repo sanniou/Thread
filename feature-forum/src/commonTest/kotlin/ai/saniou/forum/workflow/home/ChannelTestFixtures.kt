@@ -129,6 +129,9 @@ internal class FakeChannelCatalog : ChannelCatalog {
     override fun refreshFailures(): Flow<Map<String, RefreshTaskState>> = refreshFailures
 }
 
+/** Fixed epoch millis so persisted workspace timestamps are deterministic. */
+internal const val CHANNEL_NOW = 1_700_000_111_222L
+
 internal class FakeChannelWorkspace(
     initial: WorkspaceSession = WorkspaceSession(),
 ) : ChannelWorkspace {

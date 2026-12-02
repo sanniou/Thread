@@ -2,8 +2,6 @@ package ai.saniou.forum.workflow.post
 
 import ai.saniou.thread.domain.model.forum.PostAttachment
 import ai.saniou.thread.domain.model.forum.PostDraft
-import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.input.TextFieldValue
 
 /** Everything that can happen to the post composer, including async completions. */
 sealed interface PostAction {
@@ -12,7 +10,7 @@ sealed interface PostAction {
     /** A saved draft was restored; [draft] already carries the quote/reply context. */
     data class DraftRestored(
         val draft: PostDraft,
-        val content: TextFieldValue,
+        val content: ComposerText,
         val updatedAtEpochMillis: Long,
     ) : PostAction
 
@@ -26,7 +24,7 @@ sealed interface PostAction {
     /** Draft discarded: [draft] is the empty body with quote/reply context re-applied. */
     data class DraftDiscarded(val draft: PostDraft) : PostAction
 
-    data class ContentChanged(val content: TextFieldValue) : PostAction
+    data class ContentChanged(val content: ComposerText) : PostAction
 
     /** Insert [text] at the current selection/cursor and place the cursor after it. */
     data class ContentInserted(val text: String) : PostAction
@@ -87,7 +85,7 @@ object PostReducer {
 
         is PostAction.DraftDiscarded -> state.copy(
             postBody = action.draft,
-            content = TextFieldValue(),
+            content = ComposerText.Empty,
             hasRestoredDraft = false,
             draftUpdatedAtEpochMillis = null,
             isDraftSaving = false,
@@ -99,18 +97,10 @@ object PostReducer {
         )
 
         is PostAction.ContentInserted -> {
-            val selection = state.content.selection
-            val text = state.content.text.replaceRange(
-                selection.min,
-                selection.max,
-                action.text,
-            )
+            val content = state.content.replaceSelection(action.text)
             state.copy(
-                content = TextFieldValue(
-                    text = text,
-                    selection = TextRange(selection.min + action.text.length),
-                ),
-                postBody = state.postBody.copy(content = text),
+                content = content,
+                postBody = state.postBody.copy(content = content.text),
             )
         }
 

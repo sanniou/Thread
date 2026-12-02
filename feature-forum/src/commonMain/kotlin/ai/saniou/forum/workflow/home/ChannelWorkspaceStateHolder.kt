@@ -6,17 +6,15 @@ import ai.saniou.thread.domain.model.workspace.ListAnchor
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlin.time.Clock
-import kotlin.time.ExperimentalTime
 
 /**
  * Owns forum selection and workspace persistence: the selected channel, the expanded group,
  * the list anchor and their restoration on start.
  */
-@OptIn(ExperimentalTime::class)
 class ChannelWorkspaceStateHolder(
     private val workspace: ChannelWorkspace,
     private val store: ChannelStateStore,
+    private val now: () -> Long,
     private val scope: CoroutineScope,
 ) {
 
@@ -77,7 +75,7 @@ class ChannelWorkspaceStateHolder(
                         expandedGroupId = expandedGroupId,
                         listAnchor = listAnchor,
                     ),
-                    updatedAtEpochMillis = Clock.System.now().toEpochMilliseconds(),
+                    updatedAtEpochMillis = now(),
                 )
             }
         }

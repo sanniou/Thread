@@ -13,7 +13,7 @@ import ai.saniou.thread.domain.usecase.subscription.ToggleSubscriptionUseCase
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
-import kotlin.time.Clock
+import kotlin.time.Instant
 
 /**
  * Subscription, bookmark and clipboard collaborators. The image resolver is only needed to
@@ -27,6 +27,8 @@ data class TopicEngagementDependencies(
     val getActiveSubscriptionKey: GetActiveSubscriptionKeyUseCase,
     val isSubscribed: IsSubscribedUseCase,
     val imageUrlResolver: ImageUrlResolver,
+    /** Epoch-millis clock for bookmark timestamps; injected by the composition root. */
+    val now: () -> Long,
 )
 
 /**
@@ -144,7 +146,7 @@ class TopicEngagementStateHolder(
             dependencies.addBookmark(
                 Bookmark.Quote(
                     id = "${dependencies.sourceId}.Topic.${metadata.id}",
-                    createdAt = Clock.System.now(),
+                    createdAt = Instant.fromEpochMilliseconds(dependencies.now()),
                     tags = metadata.tags,
                     // Metadata has no body; the title is the bookmark preview.
                     content = metadata.title ?: "",
@@ -163,7 +165,7 @@ class TopicEngagementStateHolder(
             dependencies.addBookmark(
                 Bookmark.Quote(
                     id = "${dependencies.sourceId}.Comment.${reply.id}",
-                    createdAt = Clock.System.now(),
+                    createdAt = Instant.fromEpochMilliseconds(dependencies.now()),
                     tags = emptyList(),
                     content = reply.content,
                     sourceId = reply.id,
@@ -182,7 +184,7 @@ class TopicEngagementStateHolder(
             dependencies.addBookmark(
                 Bookmark.Image(
                     id = "${dependencies.sourceId}.Image.${fullUrl.hashCode()}",
-                    createdAt = Clock.System.now(),
+                    createdAt = Instant.fromEpochMilliseconds(dependencies.now()),
                     tags = emptyList(),
                     url = fullUrl,
                     width = null,

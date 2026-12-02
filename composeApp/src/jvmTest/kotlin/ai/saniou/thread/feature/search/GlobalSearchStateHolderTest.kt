@@ -18,6 +18,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -46,6 +47,20 @@ class GlobalSearchStateHolderTest {
 
         assertEquals("kotlin", harness.state.query)
         assertEquals(listOf("kotlin" to allTypes), harness.searches)
+    }
+
+    @Test
+    fun persistedSessionTimestampUsesTheInjectedClock() = runTest {
+        val harness = GlobalSearchHarness(backgroundScope)
+        runCurrent()
+
+        harness.holder.onEvent(Event.QueryChanged("kotlin"))
+        runCurrent()
+
+        assertEquals(
+            GLOBAL_SEARCH_NOW,
+            harness.workspace.session.value.updatedAtEpochMillis,
+        )
     }
 
     @Test
@@ -311,7 +326,9 @@ class GlobalSearchStateHolderTest {
     fun collectionPagingFollowsTheActiveCollection() = runTest {
         val harness = GlobalSearchHarness(backgroundScope)
         harness.collections.collections.value = listOf(testSearchCollection("collection-1"))
-        backgroundScope.launch { harness.holder.collectionResults.collect { } }
+        runCurrent()
+        val paging = harness.state.collectionResults
+        backgroundScope.launch { paging.collect { } }
         runCurrent()
 
         harness.holder.onEvent(Event.ApplyCollection("collection-1"))
@@ -320,6 +337,38 @@ class GlobalSearchStateHolderTest {
         runCurrent()
 
         assertTrue("collection-1" in harness.collections.resolvedIds)
+        // The active collection swaps the pager inside the state flow; the flow itself is stable.
+        assertSame(paging, harness.state.collectionResults)
+    }
+
+    @Test
+    fun initialStateCarriesTheCollectionPagingFlow() = runTest {
+        val harness = GlobalSearchHarness(backgroundScope)
+        harness.collections.collections.value = listOf(testSearchCollection("collection-1"))
+        runCurrent()
+        harness.holder.onEvent(Event.ApplyCollection("collection-1"))
+        runCurrent()
+
+        // The paging flow is one field of the state snapshot, not a parallel holder property.
+        val paging = harness.state.collectionResults
+        backgroundScope.launch { paging.collect { } }
+        runCurrent()
+        advanceTimeBy(1)
+        runCurrent()
+
+        assertEquals(listOf("collection-1"), harness.collections.resolvedIds)
+    }
+
+    @Test
+    fun unrelatedStateChangesKeepTheCollectionFlowIdentity() = runTest {
+        val harness = GlobalSearchHarness(backgroundScope)
+        runCurrent()
+        val paging = harness.state.collectionResults
+
+        harness.holder.onEvent(Event.QueryChanged("kotlin"))
+        runCurrent()
+
+        assertSame(paging, harness.state.collectionResults)
     }
 
     @Test

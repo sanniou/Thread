@@ -25,6 +25,7 @@ import ai.saniou.thread.domain.usecase.thread.UpdateTopicLastReadCommentIdUseCas
 import ai.saniou.thread.domain.usecase.workspace.UpdateWorkspaceSessionUseCase
 import cafe.adriel.voyager.core.model.ScreenModel
 import cafe.adriel.voyager.core.model.screenModelScope
+import kotlin.time.Clock
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
@@ -84,6 +85,7 @@ class TopicDetailViewModel(
             updateLastAccessTime = updateTopicLastAccessTimeUseCase,
             prepareReport = prepareReportUseCase,
             supportsReport = store.state.value.supportsReport,
+            now = { Clock.System.now().toEpochMilliseconds() },
         ),
         store = store,
         scope = screenModelScope,
@@ -98,6 +100,7 @@ class TopicDetailViewModel(
             getActiveSubscriptionKey = getActiveSubscriptionKeyUseCase,
             isSubscribed = isSubscribedUseCase,
             imageUrlResolver = imageUrlResolver,
+            now = { Clock.System.now().toEpochMilliseconds() },
         ),
         store = store,
         scope = screenModelScope,

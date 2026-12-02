@@ -43,6 +43,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.paging.LoadState
@@ -74,6 +75,9 @@ import thread.feature_forum.generated.resources.unfollow_user
 import thread.feature_forum.generated.resources.user_fans_count
 import thread.feature_forum.generated.resources.user_follow_count
 import thread.feature_forum.generated.resources.user_profile_loading
+
+/** Test seam: the follow/unfollow action in the member header. */
+internal const val USER_FOLLOW_ACTION_TAG = "user-follow-action"
 
 /** Follow / edit-profile header above the member tabs. */
 @Composable
@@ -130,6 +134,7 @@ internal fun UserRelationHeader(
                         SaniouButton(
                             onClick = onToggleFollow,
                             enabled = !state.isFollowBusy,
+                            modifier = Modifier.testTag(USER_FOLLOW_ACTION_TAG),
                             text = if (state.profile?.isFollowing == true) {
                                 stringResource(Res.string.unfollow_user)
                             } else {

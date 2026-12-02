@@ -1,12 +1,15 @@
 package ai.saniou.reader.workflow.reader
 
 import ai.saniou.coreui.state.AppError
+import ai.saniou.thread.domain.model.reader.Article
 import ai.saniou.thread.domain.model.reader.FeedSource
 import ai.saniou.thread.domain.model.reader.ReaderSchedulerState
 import ai.saniou.thread.domain.model.workspace.ListAnchor
 import ai.saniou.thread.domain.model.workspace.ReaderWorkspaceState
 import ai.saniou.thread.domain.refresh.RefreshStatus
 import ai.saniou.thread.domain.refresh.RefreshTaskState
+import androidx.paging.PagingData
+import kotlinx.coroutines.flow.Flow
 
 /**
  * Everything that can happen to the reader screen: user intents and async completions alike.
@@ -34,6 +37,14 @@ sealed interface ReaderAction {
     data class ArticleFilterChanged(val filter: ArticleFilter) : ReaderAction
     data class SearchQueryChanged(val query: String) : ReaderAction
     data class ListAnchorChanged(val anchor: ListAnchor) : ReaderAction
+
+    /**
+     * Installs the article paging flow. Dispatched by the holder with a flow it built; the
+     * reducer only copies it into state and never collects or launches anything.
+     */
+    data class ArticlesPagingChanged(
+        val articles: Flow<PagingData<Article>>,
+    ) : ReaderAction
 
     data class SourceDialogShown(val source: FeedSource?) : ReaderAction
     data object SourceDialogDismissed : ReaderAction
@@ -102,6 +113,8 @@ object ReaderReducer {
         is ReaderAction.ArticleFilterChanged -> state.copy(articleFilter = action.filter)
         is ReaderAction.SearchQueryChanged -> state.copy(searchQuery = action.query)
         is ReaderAction.ListAnchorChanged -> state.copy(listAnchor = action.anchor)
+
+        is ReaderAction.ArticlesPagingChanged -> state.copy(articles = action.articles)
 
         is ReaderAction.SourceDialogShown -> state.copy(
             isDialogShown = true,

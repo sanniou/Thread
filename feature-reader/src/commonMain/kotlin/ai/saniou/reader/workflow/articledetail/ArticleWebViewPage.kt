@@ -1,5 +1,6 @@
 package ai.saniou.reader.workflow.articledetail
 
+import ai.saniou.corecommon.compose.rememberParameterizedScreenModel
 import ai.saniou.coreui.atoms.ThreadIconButton
 import ai.saniou.coreui.atoms.ThreadIconButtonVariant
 import ai.saniou.coreui.state.toAppError
@@ -16,13 +17,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import cafe.adriel.voyager.core.model.rememberScreenModel
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
-import org.kodein.di.compose.localDI
-import org.kodein.di.direct
-import org.kodein.di.factory
 import com.multiplatform.webview.web.WebView
 import com.multiplatform.webview.web.rememberWebViewNavigator
 import com.multiplatform.webview.web.rememberWebViewState
@@ -38,10 +35,9 @@ data class ArticleWebViewPage(val articleId: String) : Screen {
     @Composable
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
-        val di = localDI()
-        val viewModel: ArticleDetailViewModel = rememberScreenModel(tag = articleId) {
-            di.direct.factory<String, ArticleDetailViewModel>()(articleId)
-        }
+        val viewModel: ArticleDetailViewModel = rememberParameterizedScreenModel(
+            tag = articleId,
+        ) { articleId }
         val state by viewModel.state.collectAsState()
 
         ThreadDetailScaffold(

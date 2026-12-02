@@ -7,7 +7,6 @@ import ai.saniou.thread.domain.usecase.social.SaveSocialSourceUseCase
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
-import kotlin.time.Clock
 
 /**
  * Owns social source accounts: observing them, validating the inline form, saving, toggling
@@ -20,6 +19,7 @@ class SyncSettingsSourcesHolder(
     private val saveSocialSource: SaveSocialSourceUseCase,
     private val removeSocialSource: RemoveSocialSourceUseCase,
     private val texts: SyncSettingsTextResolver,
+    private val now: () -> Long,
     private val scope: CoroutineScope,
 ) {
     val state: StateFlow<SyncSettingsUiState> = store.state
@@ -47,7 +47,7 @@ class SyncSettingsSourcesHolder(
             append(baseId)
             if (sources.any { it.id == baseId }) {
                 append('-')
-                append(Clock.System.now().toEpochMilliseconds().toString().takeLast(6))
+                append(now().toString().takeLast(6))
             }
         }.let { if (it.length == 1) "$it-social" else it }
         scope.launch {

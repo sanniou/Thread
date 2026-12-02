@@ -18,6 +18,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -97,7 +98,8 @@ class FeedStateHolderTest {
         )
         harness.socialRepository.sources.value = listOf(testSocialSource("social-1"))
         val holder = harness.create(backgroundScope)
-        backgroundScope.launch { holder.timeline.collect {} }
+        val paging = holder.state.value.timeline
+        backgroundScope.launch { paging.collect {} }
         runCurrent()
 
         val initial = harness.feedRepository.timelineCalls.last()
@@ -112,6 +114,38 @@ class FeedStateHolderTest {
         val afterToggle = harness.feedRepository.timelineCalls.last()
         assertFalse(afterToggle.includeReader)
         assertTrue(harness.feedRepository.timelineCalls.size > 1)
+        // Selection edits swap the pager *inside* the state flow instead of replacing it.
+        assertSame(paging, holder.state.value.timeline)
+    }
+
+    @Test
+    fun initialStateCarriesTheTimelinePagingFlow() = runTest {
+        val harness = FeedHarness()
+        harness.sourceRepository.sources.value = listOf(testFeedSource("alpha"))
+        val holder = harness.create(backgroundScope)
+        runCurrent()
+
+        // The paging flow is one field of the state snapshot, not a parallel holder property.
+        val paging = holder.state.value.timeline
+        backgroundScope.launch { paging.collect {} }
+        runCurrent()
+
+        val call = harness.feedRepository.timelineCalls.last()
+        assertEquals(setOf("alpha"), call.sourceIds)
+        assertTrue(call.includeReader)
+    }
+
+    @Test
+    fun unrelatedStateChangesKeepTheTimelineFlowIdentity() = runTest {
+        val harness = FeedHarness()
+        val holder = harness.create(backgroundScope)
+        runCurrent()
+        val paging = holder.state.value.timeline
+
+        holder.onEvent(FeedContract.Event.ListPositionChanged("feed", 2, 0))
+        holder.onEvent(FeedContract.Event.MessageShown)
+
+        assertSame(paging, holder.state.value.timeline)
     }
 
     @Test

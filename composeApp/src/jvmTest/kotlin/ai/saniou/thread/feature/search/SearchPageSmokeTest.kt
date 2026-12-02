@@ -17,6 +17,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.paging.PagingData
 import cafe.adriel.voyager.navigator.Navigator
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlinx.coroutines.flow.Flow
@@ -29,10 +30,14 @@ private const val TEST_SOURCE_ID = "tieba"
 private data class QuerySearchCall(val sourceId: String, val query: String)
 
 private class FakeForumSearchRepository : ForumSearchRepository {
-    val topicSearches = mutableListOf<QuerySearchCall>()
+    // Written from the page's search coroutine, read from the test thread inside `waitUntil`.
+    private val searchLog = CopyOnWriteArrayList<QuerySearchCall>()
+
+    /** Snapshot-iterating view: `CopyOnWriteArrayList` iterators never see concurrent appends. */
+    val topicSearches: List<QuerySearchCall> get() = searchLog
 
     override fun searchTopics(sourceId: String, query: String): Flow<PagingData<Topic>> {
-        topicSearches += QuerySearchCall(sourceId, query)
+        searchLog += QuerySearchCall(sourceId, query)
         return flowOf(PagingData.empty())
     }
 
@@ -93,11 +98,13 @@ class SearchPageSmokeTest {
         }
         waitForIdle()
 
-        waitUntil(timeoutMillis = 10_000) { repository.topicSearches.isNotEmpty() }
+        waitUntil(timeoutMillis = 10_000) {
+            repository.topicSearches.toList().isNotEmpty()
+        }
 
         assertEquals(
             listOf(QuerySearchCall(TEST_SOURCE_ID, "kotlin")),
-            repository.topicSearches,
+            repository.topicSearches.toList(),
         )
     }
 
@@ -120,10 +127,10 @@ class SearchPageSmokeTest {
         waitForIdle()
 
         waitUntil(timeoutMillis = 10_000) {
-            repository.topicSearches.map { it.query }.toSet() == setOf("alpha", "beta")
+            repository.topicSearches.toList().map { it.query }.toSet() == setOf("alpha", "beta")
         }
 
         // A shared ViewModel would only ever search the first query.
-        assertEquals(2, repository.topicSearches.size)
+        assertEquals(2, repository.topicSearches.toList().size)
     }
 }

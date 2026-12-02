@@ -1,5 +1,6 @@
 package ai.saniou.forum.workflow.search
 
+import ai.saniou.corecommon.compose.rememberParameterizedScreenModel
 import ai.saniou.coreui.layout.LocalThreadWindowInfo
 import ai.saniou.coreui.theme.Dimens
 import ai.saniou.coreui.widgets.ThreadCommandBar
@@ -29,13 +30,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.paging.compose.collectAsLazyPagingItems
-import cafe.adriel.voyager.core.model.rememberScreenModel
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
-import org.kodein.di.compose.localDI
-import org.kodein.di.direct
-import org.kodein.di.factory
 import org.jetbrains.compose.resources.stringResource
 import thread.feature_forum.generated.resources.Res
 import thread.feature_forum.generated.resources.channel_search_placeholder
@@ -65,15 +62,14 @@ data class SearchPage(
         } else {
             sourceId
         }
-        val di = localDI()
-        val viewModel: SearchViewModel = rememberScreenModel(tag = "$vmTag|${initialQuery.trim()}") {
-            di.direct.factory<SearchViewModelParams, SearchViewModel>()(
-                SearchViewModelParams(
-                    sourceId = sourceId,
-                    channelId = channelId,
-                    channelName = channelName,
-                    initialQuery = initialQuery,
-                ),
+        val viewModel: SearchViewModel = rememberParameterizedScreenModel(
+            tag = "$vmTag|${initialQuery.trim()}",
+        ) {
+            SearchViewModelParams(
+                sourceId = sourceId,
+                channelId = channelId,
+                channelName = channelName,
+                initialQuery = initialQuery,
             )
         }
         val state by viewModel.state.collectAsStateWithLifecycle()

@@ -13,7 +13,6 @@ import cafe.adriel.voyager.core.model.ScreenModel
 import cafe.adriel.voyager.core.model.screenModelScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.launch
 
 /**
  * Thin Voyager lifecycle/scope adapter. Behavior lives in the three concern holders:
@@ -57,6 +56,7 @@ class UserDetailViewModel(
             userContentRepository = userContentRepository,
         ),
         store = store,
+        scope = screenModelScope,
     )
 
     private val profileHolder = UserDetailProfileStateHolder(
@@ -76,11 +76,7 @@ class UserDetailViewModel(
 
     fun onEvent(event: Event) {
         when (event) {
-            // Pure navigation delegation; the screen owns the back stack.
-            Event.Back -> screenModelScope.launch {
-                store.emit(UserDetailContract.Effect.NavigateBack)
-            }
-
+            Event.Back -> contentHolder.onEvent(event)
             Event.ToggleFollow -> relationHolder.onEvent(event)
             is Event.SwitchTab -> contentHolder.onEvent(event)
 

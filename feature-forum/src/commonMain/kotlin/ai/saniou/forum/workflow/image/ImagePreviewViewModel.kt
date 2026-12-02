@@ -52,3 +52,25 @@ data class ImagePreviewViewModelParams(
     val imageProvider: ImageProvider? = null,
     val initialIndex: Int = 0,
 )
+
+/**
+ * Stable ScreenModel tag for the viewer route.
+ *
+ * Built from the navigation arguments instead of `params.toString()`: [imageProvider] is an
+ * object without a stable `toString`, so including it verbatim made the tag depend on instance
+ * identity. Only the provider *kind* takes part; route identity comes from the initial index and
+ * the initial images (url, thumbnail and paging name). Every value is length-prefixed, so
+ * different argument lists cannot collide.
+ */
+internal fun ImagePreviewViewModelParams.screenModelKey(): String = buildString {
+    append("index=").append(initialIndex)
+    append("&provider=").append(
+        imageProvider?.let { it::class.qualifiedName ?: it::class.toString() } ?: "none",
+    )
+    append("&images=")
+    initialImages.forEach { image ->
+        append(image.originalUrl.length).append(':').append(image.originalUrl)
+        append(image.thumbnailUrl.length).append(':').append(image.thumbnailUrl)
+        append(image.name?.length ?: -1).append(':').append(image.name.orEmpty())
+    }
+}

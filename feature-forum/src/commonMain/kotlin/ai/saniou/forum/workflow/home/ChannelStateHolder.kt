@@ -32,6 +32,7 @@ class ChannelStateHolder(
     private val workspace = ChannelWorkspaceStateHolder(
         workspace = dependencies.workspace,
         store = store,
+        now = dependencies.clock,
         scope = scope,
     )
 

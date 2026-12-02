@@ -1,5 +1,6 @@
 package ai.saniou.forum.workflow.user
 
+import ai.saniou.corecommon.compose.rememberParameterizedScreenModel
 import ai.saniou.coreui.layout.LocalThreadWindowInfo
 import ai.saniou.coreui.theme.Dimens
 import ai.saniou.coreui.widgets.ThreadDetailScaffold
@@ -30,13 +31,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.paging.compose.collectAsLazyPagingItems
-import cafe.adriel.voyager.core.model.rememberScreenModel
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
-import org.kodein.di.compose.localDI
-import org.kodein.di.direct
-import org.kodein.di.factory
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
@@ -54,11 +51,10 @@ data class UserDetailPage(
     @Composable
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
-        val di = localDI()
-        val viewModel: UserDetailViewModel = rememberScreenModel(tag = "$sourceId:$userHash") {
-            di.direct.factory<Pair<String, String>, UserDetailViewModel>()(
-                sourceId to userHash,
-            )
+        val viewModel: UserDetailViewModel = rememberParameterizedScreenModel(
+            tag = "$sourceId:$userHash",
+        ) {
+            sourceId to userHash
         }
 
         val state by viewModel.state.collectAsState()

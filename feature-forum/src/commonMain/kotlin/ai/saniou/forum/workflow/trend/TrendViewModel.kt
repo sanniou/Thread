@@ -2,13 +2,12 @@ package ai.saniou.forum.workflow.trend
 
 import ai.saniou.forum.workflow.trend.TrendContract.Effect
 import ai.saniou.forum.workflow.trend.TrendContract.Event
-import ai.saniou.thread.domain.model.TrendItem
 import ai.saniou.thread.domain.repository.TrendRepository
 import ai.saniou.thread.domain.usecase.block.ObserveContentBlocksUseCase
 import ai.saniou.thread.domain.usecase.post.SubmitNotInterestedUseCase
-import androidx.paging.PagingData
 import cafe.adriel.voyager.core.model.ScreenModel
 import cafe.adriel.voyager.core.model.screenModelScope
+import kotlin.time.Clock
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -35,13 +34,13 @@ class TrendViewModel(
                 )
             },
             observeContentBlocks = { observeContentBlocks() },
+            now = { Clock.System.now().toEpochMilliseconds() },
         ),
         scope = screenModelScope,
     )
 
     val state: StateFlow<TrendUiState> = holder.state
     val effect: Flow<Effect> = holder.effect
-    val trendPagingFlow: Flow<PagingData<TrendItem>> = holder.trendPagingFlow
 
     fun onEvent(event: Event) = holder.onEvent(event)
 }

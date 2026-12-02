@@ -64,3 +64,28 @@ data class PostViewModelParams(
     /** UI-only hint e.g. "#12 用户名" */
     val replyPreview: String? = null,
 )
+
+/**
+ * Stable ScreenModel tag for the composer route.
+ *
+ * Every argument that changes what the composer edits takes part in the key: two composers opened
+ * on the same topic/quote but for different reply targets (`replyUserId` / `replyPreview`) must
+ * not share a model. Values are escaped, so distinct argument tuples cannot collide.
+ */
+internal fun PostViewModelParams.screenModelKey(): String = listOf(
+    sourceId,
+    channelId,
+    topicId,
+    forumName,
+    quotePostId,
+    replyUserId,
+    replyPreview,
+).joinToString(separator = "|") { it.keyPart() }
+
+private fun String?.keyPart(): String = if (this == null) NULL_KEY_PART else "+" + escapeKeyPart(this)
+
+private const val NULL_KEY_PART = "~"
+
+private fun escapeKeyPart(value: String): String = value.replace("%", "%25")
+    .replace("|", "%7C")
+    .replace("~", "%7E")

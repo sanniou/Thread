@@ -2,7 +2,6 @@ package ai.saniou.forum.workflow.topic
 
 import ai.saniou.forum.workflow.topic.TopicContract.Effect
 import ai.saniou.forum.workflow.topic.TopicContract.Event
-import ai.saniou.thread.domain.model.forum.Topic
 import ai.saniou.thread.domain.repository.SourceRepository
 import ai.saniou.thread.domain.usecase.block.ObserveContentBlocksUseCase
 import ai.saniou.thread.domain.usecase.channel.GetChannelDetailUseCase
@@ -11,7 +10,6 @@ import ai.saniou.thread.domain.usecase.channel.GetChannelTopicsPagingUseCase
 import ai.saniou.thread.domain.usecase.channel.GetForumRulesUseCase
 import ai.saniou.thread.domain.usecase.channel.SetChannelFallbackModeUseCase
 import ai.saniou.thread.domain.usecase.channel.SignChannelUseCase
-import androidx.paging.PagingData
 import cafe.adriel.voyager.core.model.ScreenModel
 import cafe.adriel.voyager.core.model.screenModelScope
 import kotlinx.coroutines.flow.Flow
@@ -54,7 +52,6 @@ class TopicViewModel(
 
     val state: StateFlow<TopicUiState> = holder.state
     val effect: Flow<Effect> = holder.effects
-    val topics: Flow<PagingData<Topic>> = holder.topics
 
     fun onEvent(event: Event) = holder.onEvent(event)
 }

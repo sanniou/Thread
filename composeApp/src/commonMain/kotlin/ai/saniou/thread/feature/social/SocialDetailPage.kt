@@ -1,5 +1,6 @@
 package ai.saniou.thread.feature.social
 
+import ai.saniou.corecommon.compose.rememberParameterizedScreenModel
 import ai.saniou.corecommon.utils.toRelativeTimeString
 import ai.saniou.coreui.composition.LocalContentLinkHandler
 import ai.saniou.coreui.interaction.rememberThreadClipboard
@@ -48,7 +49,6 @@ import androidx.compose.material.icons.outlined.Repeat
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -67,16 +67,12 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.paging.compose.collectAsLazyPagingItems
-import cafe.adriel.voyager.core.model.rememberScreenModel
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import kotlinx.coroutines.launch
 import kotlin.time.Instant
 import org.jetbrains.compose.resources.stringResource
-import org.kodein.di.compose.localDI
-import org.kodein.di.direct
-import org.kodein.di.factory
 import thread.composeapp.generated.resources.Res
 import thread.composeapp.generated.resources.share_via_system
 import thread.composeapp.generated.resources.s_5eee313d53
@@ -97,11 +93,10 @@ data class SocialDetailPage(
         val navigator = LocalNavigator.currentOrThrow
         // Route identity lives in the ScreenModel store key, so two posts never share a
         // ViewModel; construction still comes from the untagged Kodein factory in appModule.
-        val di = localDI()
-        val viewModel: SocialDetailViewModel = rememberScreenModel(tag = "$sourceId/$postId") {
-            di.direct.factory<SocialDetailViewModelParams, SocialDetailViewModel>()(
-                SocialDetailViewModelParams(sourceId = sourceId, postId = postId),
-            )
+        val viewModel: SocialDetailViewModel = rememberParameterizedScreenModel(
+            tag = "$sourceId/$postId",
+        ) {
+            SocialDetailViewModelParams(sourceId = sourceId, postId = postId)
         }
         val state by viewModel.state.collectAsState()
         val related = state.related.collectAsLazyPagingItems()

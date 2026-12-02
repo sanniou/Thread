@@ -2,7 +2,9 @@ package ai.saniou.forum.workflow.user
 
 import ai.saniou.forum.workflow.user.UserDetailContract.Event
 import ai.saniou.thread.domain.repository.UserContentRepository
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
 
 /** The member content tabs only need the author-content repository. */
 data class UserDetailContentDependencies(
@@ -12,12 +14,13 @@ data class UserDetailContentDependencies(
 )
 
 /**
- * Owns the two author-content pagers and the selected tab. Pagers are created once in
- * [init] and replaced only through the reducer.
+ * Owns the two author-content pagers, the selected tab and the page-level back effect. Pagers
+ * are created once in [init] and replaced only through the reducer.
  */
 class UserDetailContentStateHolder(
     private val dependencies: UserDetailContentDependencies,
     private val store: UserDetailStore,
+    private val scope: CoroutineScope,
 ) {
     val state: StateFlow<UserDetailUiState> = store.state
 
@@ -38,8 +41,14 @@ class UserDetailContentStateHolder(
 
     fun onEvent(event: Event) {
         when (event) {
+            Event.Back -> onBack()
             is Event.SwitchTab -> store.dispatch(UserDetailAction.TabChanged(event.tab))
             else -> Unit
         }
+    }
+
+    /** Pure navigation delegation: the screen owns the back stack. */
+    private fun onBack() {
+        scope.launch { store.emit(UserDetailContract.Effect.NavigateBack) }
     }
 }

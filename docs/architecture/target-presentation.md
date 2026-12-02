@@ -310,8 +310,10 @@ Preserved Search behavior that tests lock down:
   through the injected scope. Add an injected dispatcher only when a slice introduces real
   background work; do not default to `Dispatchers.Main`.
 
-Post-migration audit (2026-12-02): the 27 slices are tracked in `refactor-status.md`. Known
-deviations that remain debt, not sanctioned patterns: paging flows outside `UiState` in Feed /
-Reader / Trend / GlobalSearch, buffered one-shot effects with `collectLatest` consumers, text
-resolvers at the holder boundary, and `TextFieldValue` in the Post reducer. They do not change
+Post-migration audit (2026-12-03): the 27 slices are tracked in `refactor-status.md`. Closed:
+paging flows now live in `UiState` (Feed/Reader/Trend/GlobalSearch/Topic), `PostReducer` uses pure
+`ComposerText` instead of `TextFieldValue`, page-level `localDI()` is 0 (helper in `core-common`),
+and clocks/Back/scope leaks are injected. Remaining debt, not sanctioned patterns: buffered
+one-shot effects are single-consumer by design, text resolvers at the holder boundary are not
+asserted against real strings, and pixel-diff/Android/iOS UI tests are absent. They do not change
 the rules above.

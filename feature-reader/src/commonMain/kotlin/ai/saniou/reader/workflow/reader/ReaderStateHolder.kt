@@ -1,9 +1,6 @@
 package ai.saniou.reader.workflow.reader
 
-import ai.saniou.thread.domain.model.reader.Article
-import androidx.paging.PagingData
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 
 /**
@@ -12,7 +9,7 @@ import kotlinx.coroutines.flow.StateFlow
  * The screen is split into three concern-sized holders that share one [ReaderStateStore]:
  *
  * - [ReaderSourcesStateHolder] – restored selection, source rows, counts, scheduler, banners;
- * - [ReaderArticlesStateHolder] – paging flow and read-state writes;
+ * - [ReaderArticlesStateHolder] – article paging flow (installed into state) and read-state writes;
  * - [ReaderActionsStateHolder] – filter/search/anchor edits, source CRUD, refresh, transfer.
  *
  * The facade owns no behavior of its own; it only wires the store and forwards each event to
@@ -31,9 +28,6 @@ class ReaderStateHolder(
     private val actionsHolder = ReaderActionsStateHolder(actions, scope, store)
 
     val state: StateFlow<ReaderUiState> = store.state
-
-    /** Stable paging flow; see [ReaderArticlesStateHolder.articles]. */
-    val articles: Flow<PagingData<Article>> = articlesHolder.articles
 
     fun onEvent(event: ReaderContract.Event) {
         when (event) {

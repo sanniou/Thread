@@ -20,7 +20,10 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
+
+private const val TREND_NOW = 1_700_000_333_444L
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class TrendStateHolderTest {
@@ -75,6 +78,7 @@ class TrendStateHolderTest {
             repository = repository,
             submitNotInterested = submit,
             observeContentBlocks = { flowOf(emptyList()) },
+            now = { TREND_NOW },
         ),
         scope = backgroundScope,
     )
@@ -111,7 +115,7 @@ class TrendStateHolderTest {
     fun pagingFollowsTabDateAndRefreshRequests() = runTest {
         val repository = repository()
         val holder = createHolder(repository)
-        backgroundScope.launch { holder.trendPagingFlow.collect {} }
+        backgroundScope.launch { holder.state.value.trendPaging.collect {} }
         runCurrent()
 
         assertEquals("tieba", repository.pagingCalls.last().sourceId)
@@ -128,7 +132,39 @@ class TrendStateHolderTest {
 
         holder.onEvent(Event.Refresh)
         runCurrent()
-        assertTrue(repository.pagingCalls.last().params.refreshId > 0)
+        assertEquals(TREND_NOW, repository.pagingCalls.last().params.refreshId)
+    }
+
+    @Test
+    fun initialStateCarriesTheTrendPagingFlow() = runTest {
+        val repository = repository()
+        val holder = createHolder(repository)
+
+        // The paging flow is one field of the state snapshot, not a parallel holder property.
+        val paging = holder.state.value.trendPaging
+        backgroundScope.launch { paging.collect {} }
+        runCurrent()
+
+        assertEquals("tieba", repository.pagingCalls.last().sourceId)
+        assertEquals(hotTab, repository.pagingCalls.last().tab)
+    }
+
+    @Test
+    fun unrelatedStateChangesKeepThePagingFlowIdentity() = runTest {
+        val repository = repository()
+        val holder = createHolder(repository)
+        runCurrent()
+        holder.onEvent(Event.SelectTab(recommendTab.id))
+        runCurrent()
+        val paging = holder.state.value.trendPaging
+        val callsBefore = repository.pagingCalls.size
+
+        holder.onEvent(Event.NotInterested(testTrendItem(topicId = "topic-1")))
+        runCurrent()
+
+        assertEquals(setOf("topic-1"), holder.state.value.dismissedTopicIds)
+        assertSame(paging, holder.state.value.trendPaging)
+        assertEquals(callsBefore, repository.pagingCalls.size)
     }
 
     @Test

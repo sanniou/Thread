@@ -1,7 +1,10 @@
 package ai.saniou.forum.workflow.trend
 
+import ai.saniou.thread.domain.model.TrendItem
 import ai.saniou.thread.domain.model.TrendTab
 import ai.saniou.thread.domain.source.TrendSource
+import androidx.paging.PagingData
+import kotlinx.coroutines.flow.Flow
 
 /** Everything that can happen to the Trend screen, including async completions. */
 sealed interface TrendAction {
@@ -17,6 +20,14 @@ sealed interface TrendAction {
     data class NotInterestedStarted(val topicId: String) : TrendAction
     data class NotInterestedFinished(val topicId: String) : TrendAction
     data class NotInterestedSucceeded(val topicId: String) : TrendAction
+
+    /**
+     * Installs the trend paging flow. Dispatched by the holder with a flow it built; the
+     * reducer only copies it into state and never collects or launches anything.
+     */
+    data class PagingFlowChanged(
+        val trendPaging: Flow<PagingData<TrendItem>>,
+    ) : TrendAction
 }
 
 /**
@@ -70,5 +81,7 @@ object TrendReducer {
             notInterestedInFlight = state.notInterestedInFlight - action.topicId,
             dismissedTopicIds = state.dismissedTopicIds + action.topicId,
         )
+
+        is TrendAction.PagingFlowChanged -> state.copy(trendPaging = action.trendPaging)
     }
 }

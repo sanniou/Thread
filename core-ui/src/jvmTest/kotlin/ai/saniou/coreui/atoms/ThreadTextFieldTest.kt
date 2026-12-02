@@ -6,13 +6,18 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.v2.runComposeUiTest
 import kotlin.test.Test
@@ -136,5 +141,60 @@ class ThreadTextFieldTest {
         onAllNodes(hasSetTextAction())[0].assertIsEnabled()
         onNodeWithText("Enter a valid address").assertIsDisplayed()
         onNodeWithText("not-an-email").assertIsDisplayed()
+    }
+
+    @Test
+    fun readOnlyFieldTakesFocusButNotEdits() = runComposeUiTest {
+        var changes = 0
+        setContent {
+            ThreadTestTheme {
+                ThreadTextField(
+                    value = "#abcdef export payload",
+                    onValueChange = { changes++ },
+                    label = "Payload",
+                    readOnly = true,
+                    singleLine = false,
+                    modifier = Modifier.testTag("payload"),
+                )
+            }
+        }
+
+        // Read-only drops the SetText semantics action, so no IME session starts: a
+        // read-only dropdown anchor cannot push a keyboard over its own menu.
+        onAllNodes(hasSetTextAction()).assertCountEquals(0)
+        onNodeWithTag("payload")
+            .performClick()
+            .assertIsFocused()
+        onNodeWithText("#abcdef export payload").assertIsDisplayed()
+        assertEquals(0, changes)
+    }
+
+    @Test
+    fun editableFieldStillEditsBesideAReadOnlyField() = runComposeUiTest {
+        var readOnlyChanges = 0
+        var editable = ""
+        setContent {
+            ThreadTestTheme {
+                Column {
+                    ThreadTextField(
+                        value = "locked value",
+                        onValueChange = { readOnlyChanges++ },
+                        readOnly = true,
+                        modifier = Modifier.testTag("locked"),
+                    )
+                    ThreadTextField(
+                        value = editable,
+                        onValueChange = { editable = it },
+                        modifier = Modifier.testTag("editable"),
+                    )
+                }
+            }
+        }
+
+        onAllNodes(hasSetTextAction()).assertCountEquals(1)
+        onNodeWithTag("editable").performTextInput("typed")
+        onNodeWithTag("locked").assertIsDisplayed()
+        assertEquals("typed", editable)
+        assertEquals(0, readOnlyChanges)
     }
 }

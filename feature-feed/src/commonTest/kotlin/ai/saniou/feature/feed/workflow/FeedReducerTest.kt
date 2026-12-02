@@ -1,11 +1,17 @@
 package ai.saniou.feature.feed.workflow
 
+import ai.saniou.thread.domain.model.feed.TimelineItem
 import ai.saniou.thread.domain.model.workspace.FeedWorkspaceState
 import ai.saniou.thread.domain.model.workspace.ListAnchor
 import ai.saniou.thread.domain.refresh.RefreshStatus
+import androidx.paging.PagingData
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 class FeedReducerTest {
@@ -196,4 +202,21 @@ class FeedReducerTest {
 
         assertEquals(anchor, reduced.listAnchor)
     }
+
+    @Test
+    fun timelinePagingReplacementIsPureAndKeepsEverythingElse() {
+        val pager: Flow<PagingData<TimelineItem>> = flowOf(PagingData.empty())
+        val state = FeedUiState(selectedSourceIds = setOf("source-1"), message = "hello")
+
+        val reduced = FeedReducer.reduce(state, FeedAction.TimelinePagingChanged(pager))
+
+        assertSame(pager, reduced.timeline)
+        assertEquals(state.copy(timeline = pager), reduced)
+
+        // Every unrelated transition keeps the installed pager unchanged.
+        val toggled = FeedReducer.reduce(reduced, FeedAction.ReaderInclusionToggled)
+        assertSame(pager, toggled.timeline)
+        assertSame(emptyFlow<PagingData<TimelineItem>>(), FeedUiState().timeline)
+    }
+
 }

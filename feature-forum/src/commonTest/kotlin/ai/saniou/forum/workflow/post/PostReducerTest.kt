@@ -2,8 +2,6 @@ package ai.saniou.forum.workflow.post
 
 import ai.saniou.thread.domain.model.forum.PostAttachment
 import ai.saniou.thread.domain.model.forum.PostDraft
-import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.input.TextFieldValue
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -25,7 +23,7 @@ class PostReducerTest {
     fun contentChangeMirrorsTextIntoDraft() {
         val state = reduce(
             PostUiState(),
-            PostAction.ContentChanged(TextFieldValue("hello")),
+            PostAction.ContentChanged(ComposerText.of("hello")),
         )
 
         assertEquals("hello", state.content.text)
@@ -34,23 +32,24 @@ class PostReducerTest {
 
     @Test
     fun insertContentAtCursorAppendsTextAndMovesCursor() {
-        val initial = PostUiState(content = TextFieldValue("hello", selection = TextRange(5)))
+        val initial = PostUiState(content = ComposerText.of("hello", 5))
 
         val state = reduce(initial, PostAction.ContentInserted(" world"))
 
         assertEquals("hello world", state.content.text)
-        assertEquals(TextRange(11), state.content.selection)
+        assertEquals(11, state.content.cursor)
+        assertTrue(state.content.isCollapsed)
         assertEquals("hello world", state.postBody.content)
     }
 
     @Test
     fun insertContentReplacesSelectedRange() {
-        val initial = PostUiState(content = TextFieldValue("hello", selection = TextRange(1, 4)))
+        val initial = PostUiState(content = ComposerText.of("hello", 1, 4))
 
         val state = reduce(initial, PostAction.ContentInserted("[1-3]"))
 
         assertEquals("h[1-3]o", state.content.text)
-        assertEquals(TextRange(6), state.content.selection)
+        assertEquals(6, state.content.cursor)
     }
 
     @Test
@@ -112,7 +111,7 @@ class PostReducerTest {
             PostUiState(),
             PostAction.DraftRestored(
                 draft = draft,
-                content = TextFieldValue("saved"),
+                content = ComposerText.of("saved"),
                 updatedAtEpochMillis = 42L,
             ),
         )
@@ -182,7 +181,7 @@ class PostReducerTest {
         val state = reduce(
             PostUiState(
                 postBody = PostDraft(content = "x"),
-                content = TextFieldValue("x"),
+                content = ComposerText.of("x"),
                 hasRestoredDraft = true,
                 isDraftSaving = true,
                 draftUpdatedAtEpochMillis = 10L,
@@ -241,10 +240,10 @@ class PostReducerTest {
     @Test
     fun canSubmitGatesOnBlankLoadingAndSuccess() {
         assertFalse(PostUiState().canSubmit)
-        assertFalse(PostUiState(content = TextFieldValue("  ")).canSubmit)
-        assertTrue(PostUiState(content = TextFieldValue("hi")).canSubmit)
-        assertFalse(PostUiState(content = TextFieldValue("hi"), isLoading = true).canSubmit)
-        assertFalse(PostUiState(content = TextFieldValue("hi"), isSuccess = true).canSubmit)
+        assertFalse(PostUiState(content = ComposerText.of("  ")).canSubmit)
+        assertTrue(PostUiState(content = ComposerText.of("hi")).canSubmit)
+        assertFalse(PostUiState(content = ComposerText.of("hi"), isLoading = true).canSubmit)
+        assertFalse(PostUiState(content = ComposerText.of("hi"), isSuccess = true).canSubmit)
     }
 
     @Test

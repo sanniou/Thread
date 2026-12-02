@@ -32,7 +32,7 @@ class TopicMetadataStateHolder(
 ) {
     private val contentBlocks = MutableStateFlow<List<ContentBlock>>(emptyList())
 
-    val topics: Flow<PagingData<Topic>> = store.state
+    private val topics: Flow<PagingData<Topic>> = store.state
         .map { it.page }
         .distinctUntilChanged()
         .flatMapLatest { page -> dependencies.feed.topics(page) }
@@ -58,6 +58,8 @@ class TopicMetadataStateHolder(
         .cachedIn(scope)
 
     init {
+        // One stable flow installed into the single state field; page edits swap the pager
+        // inside it, so the list keeps one LazyPagingItems instance.
         store.dispatch(TopicAction.TopicsReplaced(topics))
         scope.launch {
             dependencies.channelName().collect { name ->

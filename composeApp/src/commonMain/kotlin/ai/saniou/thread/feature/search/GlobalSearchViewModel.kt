@@ -10,6 +10,7 @@ import ai.saniou.thread.domain.usecase.workspace.UpdateWorkspaceSessionUseCase
 import ai.saniou.thread.feature.search.GlobalSearchContract.Event
 import cafe.adriel.voyager.core.model.ScreenModel
 import cafe.adriel.voyager.core.model.screenModelScope
+import kotlin.time.Clock
 import kotlinx.coroutines.flow.StateFlow
 import org.jetbrains.compose.resources.getString
 import thread.composeapp.generated.resources.Res
@@ -45,6 +46,7 @@ class GlobalSearchViewModel(
                     useCase(sourceId, keyword, isForum = false)
                 }
             },
+            now = { Clock.System.now().toEpochMilliseconds() },
             texts = GlobalSearchTextResolver { getString(Res.string.s_210fce4b59) },
         ),
         scope = screenModelScope,
@@ -53,8 +55,6 @@ class GlobalSearchViewModel(
     val state: StateFlow<GlobalSearchUiState> = holder.state
 
     val effects = holder.effects
-
-    val collectionResults = holder.collectionResults
 
     fun onEvent(event: Event) = holder.onEvent(event)
 

@@ -1,5 +1,6 @@
 package ai.saniou.forum.workflow.init
 
+import ai.saniou.corecommon.compose.rememberParameterizedScreenModel
 import ai.saniou.coreui.state.StateLayout
 import ai.saniou.coreui.widgets.ContextHero
 import ai.saniou.coreui.widgets.SaniouButton
@@ -19,7 +20,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Hub
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -29,12 +29,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cafe.adriel.voyager.core.model.ScreenModel
-import cafe.adriel.voyager.core.model.rememberScreenModel
 import cafe.adriel.voyager.core.model.screenModelScope
 import cafe.adriel.voyager.core.screen.Screen
-import org.kodein.di.compose.localDI
-import org.kodein.di.direct
-import org.kodein.di.factory
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -54,10 +50,9 @@ data class SourceInitScreen(
 ) : Screen {
     @Composable
     override fun Content() {
-        val di = localDI()
-        val viewModel: SourceInitViewModel = rememberScreenModel(tag = sourceId) {
-            di.direct.factory<String, SourceInitViewModel>()(sourceId)
-        }
+        val viewModel: SourceInitViewModel = rememberParameterizedScreenModel(
+            tag = sourceId,
+        ) { sourceId }
         val state by viewModel.state.collectAsStateWithLifecycle()
 
         LaunchedEffect(state.isInitialized) {

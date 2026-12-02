@@ -164,9 +164,11 @@ internal class FakeNmbXdApi(
     var onNotice: () -> SaniouResult<NmbNotice> = {
         SaniouResult.Success(NmbNotice(content = "公告内容", date = 1L, enable = true))
     },
+    var onRefHtml: (Long) -> String = { error("FakeNmbXdApi.refHtml is not configured") },
 ) : NmbXdApi {
     val addFeedCalls = mutableListOf<Pair<String, Long>>()
     val delFeedCalls = mutableListOf<Pair<String, Long>>()
+    val refHtmlCalls = mutableListOf<Long>()
     var noticeCalls = 0
 
     override suspend fun addFeed(uuid: String, tid: Long): String {
@@ -194,7 +196,10 @@ internal class FakeNmbXdApi(
     override suspend fun po(id: Long, page: Long): SaniouResult<Thread> = unsupported()
     override suspend fun getTrendThread(id: Long, page: Long): SaniouResult<Thread> = unsupported()
     override suspend fun ref(id: Long): SaniouResult<NmbReference> = unsupported()
-    override suspend fun refHtml(id: Long): String = unsupported()
+    override suspend fun refHtml(id: Long): String {
+        refHtmlCalls += id
+        return onRefHtml(id)
+    }
     override suspend fun postThread(
         fid: Int,
         content: String,

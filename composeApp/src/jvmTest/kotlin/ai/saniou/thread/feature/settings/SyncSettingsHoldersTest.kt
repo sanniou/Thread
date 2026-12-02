@@ -276,7 +276,9 @@ class SyncSettingsHoldersTest {
         assertEquals(SmartCollectionSort.OLDEST, saved.sort)
         assertEquals(SmartCollectionGroup.SOURCE, saved.groupBy)
         assertEquals(0, saved.position)
-        assertTrue(saved.id.startsWith("collection-"))
+        assertEquals("collection-$SYNC_SETTINGS_NOW", saved.id)
+        assertEquals(SYNC_SETTINGS_NOW, saved.createdAtEpochMillis)
+        assertEquals(SYNC_SETTINGS_NOW, saved.updatedAtEpochMillis)
         assertEquals(COLLECTION_SAVED_MESSAGE, harness.state.message)
     }
 
@@ -429,6 +431,23 @@ class SyncSettingsHoldersTest {
 
         assertEquals(listOf("social-example-com"), harness.social.removedSources)
         assertEquals(SOCIAL_REMOVED_MESSAGE, harness.state.message)
+    }
+
+    @Test
+    fun collidingSocialSourceIdSuffixUsesTheInjectedClock() = runTest {
+        val harness = SyncSettingsHarness(backgroundScope)
+        harness.social.sources.value = listOf(
+            testSocialSource(id = "social-example-com", baseUrl = "https://other.example.com"),
+        )
+        runCurrent()
+
+        harness.sourcesHolder.saveSource("Example", "https://social.example.com", "token")
+        runCurrent()
+
+        assertEquals(
+            "social-example-com-654321",
+            harness.social.savedSources.single().first.id,
+        )
     }
 
     @Test

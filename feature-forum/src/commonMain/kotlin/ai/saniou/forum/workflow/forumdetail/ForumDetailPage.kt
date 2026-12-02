@@ -1,5 +1,6 @@
 package ai.saniou.forum.workflow.forumdetail
 
+import ai.saniou.corecommon.compose.rememberParameterizedScreenModel
 import ai.saniou.coreui.atoms.ThreadAvatar
 import ai.saniou.coreui.atoms.ThreadButton
 import ai.saniou.coreui.atoms.ThreadButtonVariant
@@ -41,13 +42,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import cafe.adriel.voyager.core.model.rememberScreenModel
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
-import org.kodein.di.compose.localDI
-import org.kodein.di.direct
-import org.kodein.di.factory
 import org.jetbrains.compose.resources.stringResource
 import thread.feature_forum.generated.resources.Res
 import thread.feature_forum.generated.resources.forum_detail_followed
@@ -73,14 +70,13 @@ data class ForumDetailPage(
     @Composable
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
-        val di = localDI()
-        val viewModel: ForumDetailViewModel = rememberScreenModel(tag = "$sourceId|forum|$channelId") {
-            di.direct.factory<ForumDetailViewModelParams, ForumDetailViewModel>()(
-                ForumDetailViewModelParams(
-                    sourceId = sourceId,
-                    channelId = channelId,
-                    forumName = forumName,
-                ),
+        val viewModel: ForumDetailViewModel = rememberParameterizedScreenModel(
+            tag = "$sourceId|forum|$channelId",
+        ) {
+            ForumDetailViewModelParams(
+                sourceId = sourceId,
+                channelId = channelId,
+                forumName = forumName,
             )
         }
         val state by viewModel.state.collectAsStateWithLifecycle()

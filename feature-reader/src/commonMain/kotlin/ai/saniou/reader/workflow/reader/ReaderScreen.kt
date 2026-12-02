@@ -77,7 +77,7 @@ class ReaderPage(
         val navigator = LocalNavigator.currentOrThrow
         val viewModel = rememberScreenModel<ReaderViewModel>()
         val state by viewModel.state.collectAsState()
-        val articles = viewModel.articles.collectAsLazyPagingItems()
+        val articles = state.articles.collectAsLazyPagingItems()
         var isAddSheetShown by rememberSaveable { mutableStateOf(false) }
         var editingSource by remember { mutableStateOf<FeedSource?>(null) }
         var isSearchActive by rememberSaveable { mutableStateOf(false) }
@@ -111,10 +111,13 @@ class ReaderPage(
             )
         }
 
+        val scope = rememberCoroutineScope()
+
         // Add/edit source sheet stays a local overlay: it owns its own draft state.
         if (isAddSheetShown || editingSource != null) {
-            val addFeedSourceViewModel =
-                remember(editingSource) { AddFeedSourceViewModel(sourceToEdit = editingSource) }
+            val addFeedSourceViewModel = remember(editingSource) {
+                AddFeedSourceViewModel(sourceToEdit = editingSource, scope = scope)
+            }
             AddFeedSourceSheet(
                 viewModel = addFeedSourceViewModel,
                 onDismiss = {
@@ -131,7 +134,6 @@ class ReaderPage(
 
         val windowInfo = LocalThreadWindowInfo.current
         val drawerState = rememberDrawerState(DrawerValue.Closed)
-        val scope = rememberCoroutineScope()
 
         val navigationContent = @Composable {
             ReaderSidebar(

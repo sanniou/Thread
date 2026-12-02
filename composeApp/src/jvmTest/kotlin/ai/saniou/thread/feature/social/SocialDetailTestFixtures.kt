@@ -14,6 +14,7 @@ import ai.saniou.thread.domain.repository.SocialRepository
 import ai.saniou.thread.domain.usecase.social.GetSocialPostUseCase
 import ai.saniou.thread.domain.usecase.social.InteractWithSocialPostUseCase
 import androidx.paging.PagingData
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -50,8 +51,12 @@ internal class FakeSocialDetailRepository : SocialRepository {
     /** Per-id posts, so a test can prove two routes get independent ViewModels. */
     var posts: Map<String, SocialPost> = emptyMap()
     var getPostFailure: Throwable? = null
-    val getPostCalls = mutableListOf<Pair<String, String>>()
-    val interactionCalls = mutableListOf<InteractionCall>()
+    private val getPostCallLog = CopyOnWriteArrayList<Pair<String, String>>()
+    private val interactionCallLog = CopyOnWriteArrayList<InteractionCall>()
+
+    /** Snapshot-iterating views so `waitUntil`/assertions never race the caller coroutine. */
+    val getPostCalls: List<Pair<String, String>> get() = getPostCallLog
+    val interactionCalls: List<InteractionCall> get() = interactionCallLog
     var interactionHandler: suspend (SocialPost, SocialInteraction, Boolean) -> Result<SocialPost> =
         { post, _, _ -> Result.success(post) }
 
@@ -71,7 +76,7 @@ internal class FakeSocialDetailRepository : SocialRepository {
     ): List<SocialPost> = emptyList()
 
     override suspend fun getPost(sourceId: String, postId: String): SocialPost? {
-        getPostCalls += sourceId to postId
+        getPostCallLog += sourceId to postId
         getPostFailure?.let { throw it }
         return posts[postId] ?: post
     }
@@ -94,15 +99,19 @@ internal class FakeSocialDetailRepository : SocialRepository {
         interaction: SocialInteraction,
         enabled: Boolean,
     ): Result<SocialPost> {
-        interactionCalls += InteractionCall(postId, interaction, enabled)
+        interactionCallLog += InteractionCall(postId, interaction, enabled)
         val current = post ?: return Result.failure(IllegalStateException("missing post"))
         return interactionHandler(current, interaction, enabled)
     }
 }
 
 internal class FakeContentGraphRepository : ContentGraphRepository {
-    val rebuilt = mutableListOf<ContentReference>()
-    val relatedRequests = mutableListOf<ContentReference>()
+    private val rebuiltLog = CopyOnWriteArrayList<ContentReference>()
+    private val relatedRequestLog = CopyOnWriteArrayList<ContentReference>()
+
+    /** Snapshot-iterating views so `waitUntil`/assertions never race the caller coroutine. */
+    val rebuilt: List<ContentReference> get() = rebuiltLog
+    val relatedRequests: List<ContentReference> get() = relatedRequestLog
     var rebuildFailure: Throwable? = null
 
     override suspend fun upsert(edge: ContentEdge) = Unit
@@ -110,12 +119,12 @@ internal class FakeContentGraphRepository : ContentGraphRepository {
     override suspend fun removeFor(reference: ContentReference) = Unit
 
     override fun getRelated(reference: ContentReference): Flow<PagingData<RelatedContent>> {
-        relatedRequests += reference
+        relatedRequestLog += reference
         return flowOf(PagingData.empty())
     }
 
     override suspend fun rebuild(reference: ContentReference): Int {
-        rebuilt += reference
+        rebuiltLog += reference
         rebuildFailure?.let { throw it }
         return 0
     }

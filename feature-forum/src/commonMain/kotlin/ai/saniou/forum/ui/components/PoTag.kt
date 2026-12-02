@@ -9,25 +9,42 @@ import kotlinx.datetime.number
 import kotlinx.datetime.toLocalDateTime
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
+import kotlin.time.Instant
 
-/** OP marker; keeps the holiday glyph but renders through [ThreadTag]. */
+/**
+ * OP marker; keeps the holiday glyph but renders through [ThreadTag].
+ *
+ * [now] is the injection seam for the clock: production call sites take the system default and
+ * tests pass a fixed instant. The glyph itself comes from the pure [holidayEmojiFor] mapping.
+ */
+@OptIn(ExperimentalTime::class)
 @Composable
-fun PoTag(isPo: Boolean) {
+fun PoTag(
+    isPo: Boolean,
+    now: Instant = Clock.System.now(),
+) {
     if (!isPo) return
-    val holidayEmoji = remember { getHolidayEmoji() }
+    val holidayEmoji = remember(now) { holidayEmojiFor(now) }
     ThreadTag(
         text = holidayEmoji ?: "PO",
         tone = ThreadTone.Brand,
     )
 }
 
+/**
+ * Maps [now], read in [timeZone], to the holiday glyph shown instead of "PO"; null on ordinary
+ * days. Pure so the calendar rule is testable without a clock.
+ */
 @OptIn(ExperimentalTime::class)
-private fun getHolidayEmoji(): String? {
-    val now = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault())
+internal fun holidayEmojiFor(
+    now: Instant,
+    timeZone: TimeZone = TimeZone.currentSystemDefault(),
+): String? {
+    val local = now.toLocalDateTime(timeZone)
     return when {
-        now.month.number == 12 && now.day == 25 -> "🎄"
-        now.month.number == 1 && now.day == 1 -> "🎉"
-        now.month.number == 10 && now.day == 1 -> "🇨🇳"
+        local.month.number == 12 && local.day == 25 -> "🎄"
+        local.month.number == 1 && local.day == 1 -> "🎉"
+        local.month.number == 10 && local.day == 1 -> "🇨🇳"
         else -> null
     }
 }

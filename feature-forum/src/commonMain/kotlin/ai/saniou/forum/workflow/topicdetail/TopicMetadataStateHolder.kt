@@ -14,7 +14,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
-import kotlin.time.Clock
 
 /**
  * Topic-level collaborators: metadata, channel name, reading history and reporting.
@@ -28,6 +27,8 @@ data class TopicMetadataDependencies(
     val updateLastAccessTime: UpdateTopicLastAccessTimeUseCase,
     val prepareReport: PrepareReportUseCase,
     val supportsReport: Boolean,
+    /** Epoch-millis clock for the reading-history write; injected by the composition root. */
+    val now: () -> Long,
 )
 
 /**
@@ -110,7 +111,7 @@ class TopicMetadataStateHolder(
                 dependencies.updateLastAccessTime(
                     dependencies.sourceId,
                     topicId.toString(),
-                    Clock.System.now().toEpochMilliseconds(),
+                    dependencies.now(),
                 )
             } catch (_: Exception) {
                 // Best-effort background update.

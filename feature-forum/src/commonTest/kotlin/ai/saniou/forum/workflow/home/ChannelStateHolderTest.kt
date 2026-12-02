@@ -97,6 +97,7 @@ class ChannelStateHolderTest {
             notice = FakeChannelNotice(),
             favorites = FakeChannelFavoriteActions(),
             text = FakeChannelText(),
+            clock = { CHANNEL_NOW },
         ),
         scope = backgroundScope,
     )

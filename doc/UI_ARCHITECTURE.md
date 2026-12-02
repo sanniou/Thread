@@ -212,7 +212,7 @@ class TopicDetailScreen(params) : Screen {
 | W3 | ✅ 完成 | Forum 主路径：TopicDetail 拆 4 文件 → Topic/Channel/Post/Search | 主楼与回复错误解耦；Forum 活动 raw IconButton/TextField/FilterChip = 0；键盘/焦点通过 |
 | W4 | ✅ 完成 | Reader + Feed：ReaderPage 拆 4 文件 / ArticleDetail / UnifiedFeed | 两栏从 Expanded 起；空态 CTA 正确；Reader/Feed 错误内联且缓存内容保留 |
 | W5 | ✅ 完成 | 辅助页：Inbox / Bookmark / History / Activity / Operations / Settings / GlobalSearch | 统一 state host/dialog/banner；辅助页 raw IconButton/TextField/FilterChip = 0；Operations/Settings 已拆分 |
-| W6 | 🚧 部分完成 | 可访问性、i18n、截图/性能门禁收口、大文件拆分 | 已清零活动 raw 控件、补齐 icon/avatar 语义、44dp icon 默认、错误内联；Post/UserDetail/Channel/Search/Feed/Reader/Activity/Inbox 已拆分到 <450 行；剩余 17 处 `localDI`、hash i18n key、截图门禁未清 |
+| W6 | ✅ 基本完成 | 可访问性、i18n、截图/性能门禁收口、大文件拆分 | 活动 raw 控件 0、页面级 `localDI` 0、全部 first-party 产品文件 <450 行、21 页 Compose smoke + 1 个截图 smoke、Kover 门禁 60/33；仅 hash i18n key 与 pixel-diff/Android/iOS UI 作为长期项保留 |
 
 每个波次独立可编译、可回滚；波次内按页面小步提交，禁止跨波次大爆炸替换。
 
@@ -247,4 +247,5 @@ class TopicDetailScreen(params) : Screen {
 - `ThreadIconButton` 默认尺寸 44dp；`ThreadChip` 视觉 36dp + 触摸 44dp；`ThreadAvatar` 用 `clearAndSetSemantics` 暴露单一 contentDescription。
 - 未验证：真机/截图门禁。当前环境通过 X11 抓取 Wayland/XWayland 窗口只得到黑底，无法作为视觉证据；需在有合成器权限的环境补 400/900/1300/1700dp 截图。
 - 文件拆分结果（W6）：`PostPage` 719→324、`UserDetailPage` 618→229、`ChannelPage` 594→192、`SearchPage` 538→205、`UnifiedFeedPage` 691→329、`ReaderScreen` 585→339、`ActivityCenterPage` 657→248、`InboxPage` 522→230；对应 `*Sections.kt` 均 ≤447 行。全部目标页 <450 行。
-- 未清零：17 处页面级 `localDI()`、527 个 hash i18n key、`ThreadPagingList`/`ThreadAdaptiveDialog` 尚未实现；这些归入 W6 后续收口。
+- 已清零：页面级 `localDI()`（统一到 `core-common` 的 `rememberParameterizedScreenModel`）、活动 raw 控件、first-party 产品文件 >450 行；`PagingStateLayout`/`AdaptiveModal` 已承担原计划的 `ThreadPagingList`/`ThreadAdaptiveDialog` 职责。
+- 长期项：527 个 hash i18n key、pixel-diff golden、Android/iOS UI 测试。

@@ -1,5 +1,6 @@
 package ai.saniou.forum.workflow.topic
 
+import ai.saniou.corecommon.compose.rememberParameterizedScreenModel
 import ai.saniou.coreui.atoms.ThreadIconButton
 import ai.saniou.coreui.atoms.ThreadIconButtonVariant
 import ai.saniou.coreui.composition.LocalForumSourceId
@@ -44,7 +45,6 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -73,13 +73,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.paging.compose.collectAsLazyPagingItems
-import cafe.adriel.voyager.core.model.rememberScreenModel
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
-import org.kodein.di.compose.localDI
-import org.kodein.di.direct
-import org.kodein.di.factory
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.debounce
@@ -118,16 +114,13 @@ data class TopicPage(
         val navigator = LocalNavigator.currentOrThrow
         val actualSourceId = sourceId ?: LocalForumSourceId.current
 
-        val di = localDI()
-        val viewModel: TopicViewModel = rememberScreenModel(
+        val viewModel: TopicViewModel = rememberParameterizedScreenModel(
             tag = "${actualSourceId}_${fgroupId}_${forumId}",
         ) {
-            di.direct.factory<Triple<String, String, String>, TopicViewModel>()(
-                Triple(actualSourceId, forumId, fgroupId),
-            )
+            Triple(actualSourceId, forumId, fgroupId)
         }
         val state by viewModel.state.collectAsStateWithLifecycle()
-        val threads = viewModel.topics.collectAsLazyPagingItems()
+        val threads = state.topics.collectAsLazyPagingItems()
         val snackbarHostState = remember { SnackbarHostState() }
 
         val lazyListState = rememberLazyListState(
@@ -388,7 +381,7 @@ data class TopicPage(
             Column(modifier = Modifier.padding(innerPadding)) {
                 ListThreadPage(
                     state = lazyListState,
-                    threadFlow = viewModel.topics,
+                    threadFlow = state.topics,
                     onThreadClicked = { threadId -> navigator.push(TopicDetailPage(threadId)) },
                     onImageClick = { _, image ->
                         navigator.push(

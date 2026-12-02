@@ -1,5 +1,6 @@
 package ai.saniou.forum.workflow.image
 
+import ai.saniou.corecommon.compose.rememberParameterizedScreenModel
 import ai.saniou.coreui.atoms.ThreadIconButton
 import ai.saniou.coreui.atoms.ThreadIconButtonVariant
 import ai.saniou.coreui.widgets.PhotoPagerBackground
@@ -29,8 +30,6 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -51,13 +50,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import cafe.adriel.voyager.core.model.rememberScreenModel
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
-import org.kodein.di.compose.localDI
-import org.kodein.di.direct
-import org.kodein.di.factory
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 import thread.feature_forum.generated.resources.Res
@@ -73,10 +68,10 @@ data class ImagePreviewPage(
     @OptIn(ExperimentalFoundationApi::class)
     @Composable
     override fun Content() {
-        val di = localDI()
+        val screenModelKey = remember(params) { params.screenModelKey() }
         val viewModel: ImagePreviewViewModel =
-            rememberScreenModel(tag = params.toString()) {
-                di.direct.factory<ImagePreviewViewModelParams, ImagePreviewViewModel>()(params)
+            rememberParameterizedScreenModel(tag = screenModelKey) {
+                params
             }
         val uiState by viewModel.state.collectAsState()
 

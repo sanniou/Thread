@@ -85,7 +85,7 @@ fun UnifiedFeedPage(
     onOpenSocial: (SocialPost) -> Unit = {},
 ) {
     val state by viewModel.state.collectAsState()
-    val timeline = viewModel.timeline.collectAsLazyPagingItems()
+    val timeline = state.timeline.collectAsLazyPagingItems()
     val snackbarHostState = remember { SnackbarHostState() }
 
     LaunchedEffect(viewModel) {

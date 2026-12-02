@@ -98,26 +98,32 @@ kotlin {
 dependencies {
     androidRuntimeClasspath(libs.compose.ui.tooling)
 
-    // Kover aggregation (JVM only): this module is the merging host. Every
+    // Aggregation (JVM only): this module is the merging host. Every
     // `kover(...)` dependency contributes its JVM-target coverage to
     // `:feature-forum:koverXmlReportJvm` / `:feature-forum:koverHtmlReportJvm`.
+    // Merged projects must apply the Kover plugin themselves.
     kover(project(":core-domain"))
     kover(project(":core-data"))
     kover(project(":core-ui"))
     kover(project(":feature-feed"))
     kover(project(":feature-reader"))
+    // Application/consumer module: contributes its JVM (desktop) variant coverage,
+    // including the page/shell Compose smoke tests. See docs/architecture/coverage-ci.md.
+    kover(project(":composeApp"))
 }
 
 // ---------------------------------------------------------------------------
 // Coverage gate (JVM only).
 //
-// Thresholds default below the measured baseline so the gate never fails the
-// build on existing coverage debt; raise them as coverage grows. Override
-// without editing files, e.g.:
-//   ./gradlew :feature-forum:koverVerifyJvm -Pkover.minLineCoverage=40 -Pkover.minBranchCoverage=30
+// Defaults are the measured aggregate baseline rounded DOWN to whole percent
+// (2026-12-03 post-Theme 9A/9B/9C state including :composeApp): `koverVerifyJvm`
+// measures line 60.23%, branch 33.31% (aggregated XML: 60.37% / 33.50%).
+// Keeping the gate just below the measured floor means a real regression fails
+// the build while unrelated refactors do not. Override without editing files, e.g.:
+//   ./gradlew :feature-forum:koverVerifyJvm -Pkover.minLineCoverage=55 -Pkover.minBranchCoverage=30
 // ---------------------------------------------------------------------------
-val koverMinLineCoverage = providers.gradleProperty("kover.minLineCoverage").orNull?.toInt() ?: 35
-val koverMinBranchCoverage = providers.gradleProperty("kover.minBranchCoverage").orNull?.toInt() ?: 18
+val koverMinLineCoverage = providers.gradleProperty("kover.minLineCoverage").orNull?.toInt() ?: 60
+val koverMinBranchCoverage = providers.gradleProperty("kover.minBranchCoverage").orNull?.toInt() ?: 33
 
 kover {
     reports {

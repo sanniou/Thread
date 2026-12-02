@@ -1,13 +1,14 @@
 package ai.saniou.forum.workflow.post
 
 import ai.saniou.thread.domain.model.forum.PostDraft
-import androidx.compose.ui.text.input.TextFieldValue
 
 /**
  * The single immutable UI state of the post composer.
  *
  * @property error composer failure shown in the dialog. [PostError.DraftSaveFailed] has no
  * message, so the screen renders the localized fallback.
+ * @property content the editable body plus its selection; [ComposerText] keeps this state free of
+ * Compose types (the screen converts it to a text field at the boundary).
  * @property supportsAttachments whether the composer's source accepts image attachments; the
  * capability is resolved by the holder from [PostCapabilities].
  */
@@ -17,7 +18,7 @@ data class PostUiState(
     val error: PostError? = null,
     val isSuccess: Boolean = false,
     val postBody: PostDraft = PostDraft(),
-    val content: TextFieldValue = TextFieldValue(),
+    val content: ComposerText = ComposerText.Empty,
     val supportsAttachments: Boolean = false,
     val showEmoticonPicker: Boolean = false,
     val showDiceInputs: Boolean = false,

@@ -65,8 +65,8 @@ class TopicMetadataStateHolderTest {
     @Test
     fun initialPageIsRequestedAndJumpSwitchesThePager() = runTest {
         val feed = FakeTopicFeedSource()
-        val (holder, _) = createHolder(feed = feed)
-        backgroundScope.launch { holder.topics.collect { } }
+        val (holder, store) = createHolder(feed = feed)
+        backgroundScope.launch { store.state.value.topics.collect { } }
         runCurrent()
 
         assertEquals(listOf(1), feed.pageCalls)
@@ -75,6 +75,23 @@ class TopicMetadataStateHolderTest {
         runCurrent()
 
         assertEquals(listOf(1, 3), feed.pageCalls)
+    }
+
+    @Test
+    fun pagingFlowIsInstalledIntoStateAndSurvivesUnrelatedActions() = runTest {
+        val feed = FakeTopicFeedSource()
+        val (holder, store) = createHolder(feed = feed)
+
+        // The paging flow is one field of the state snapshot, not a parallel holder property.
+        val paging = store.state.value.topics
+        backgroundScope.launch { paging.collect { } }
+        runCurrent()
+
+        assertEquals(listOf(1), feed.pageCalls)
+
+        holder.toggleInfoDialog(true)
+        assertTrue(store.state.value.showInfoDialog)
+        assertSame(paging, store.state.value.topics)
     }
 
     @Test

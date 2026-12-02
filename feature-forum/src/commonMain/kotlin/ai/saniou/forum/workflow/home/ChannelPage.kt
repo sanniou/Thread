@@ -36,6 +36,14 @@ data class ChannelPage(
     val drawerState: DrawerState? = null,
 ) : Screen {
 
+    companion object {
+        /** Test seam: the workspace empty state shown when no source is configured. */
+        internal const val EMPTY_STATE_TAG = "channel-empty-state"
+
+        /** Test seam: the empty-state add-source shortcut that opens the source manager. */
+        internal const val ADD_SOURCE_ACTION_TAG = "channel-empty-add-source"
+    }
+
     @Composable
     override fun Content() {
         val viewModel: ChannelViewModel = rememberScreenModel()

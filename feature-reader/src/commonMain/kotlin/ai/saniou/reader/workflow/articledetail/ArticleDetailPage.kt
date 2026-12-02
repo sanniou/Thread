@@ -1,5 +1,6 @@
 package ai.saniou.reader.workflow.articledetail
 
+import ai.saniou.corecommon.compose.rememberParameterizedScreenModel
 import ai.saniou.corecommon.utils.toRelativeTimeString
 import ai.saniou.coreui.atoms.ThreadDivider
 import ai.saniou.coreui.atoms.ThreadIconButton
@@ -43,16 +44,13 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import cafe.adriel.voyager.core.model.rememberScreenModel
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
-import org.kodein.di.compose.localDI
-import org.kodein.di.direct
-import org.kodein.di.factory
 import kotlinx.coroutines.launch
 import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.collectAsLazyPagingItems
@@ -76,16 +74,18 @@ import thread.feature_reader.generated.resources.action_bookmark
 import thread.feature_reader.generated.resources.s_dfd9994508
 import thread.feature_reader.generated.resources.s_ea2ac35993
 
+/** Test seam: the header bookmark action. */
+internal const val ARTICLE_BOOKMARK_ACTION_TAG = "article-bookmark-action"
+
 data class ArticleDetailPage(val articleId: String) : Screen {
 
     @OptIn(ExperimentalMaterial3Api::class)
     @Composable
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
-        val di = localDI()
-        val viewModel: ArticleDetailViewModel = rememberScreenModel(tag = articleId) {
-            di.direct.factory<String, ArticleDetailViewModel>()(articleId)
-        }
+        val viewModel: ArticleDetailViewModel = rememberParameterizedScreenModel(
+            tag = articleId,
+        ) { articleId }
         val state by viewModel.state.collectAsState()
         val uriHandler = LocalUriHandler.current
         val clipboard = rememberThreadClipboard()
@@ -210,6 +210,7 @@ private fun ArticleDetailActions(
                         stringResource(Res.string.action_bookmark)
                     },
                     onClick = onToggleBookmark,
+                    modifier = Modifier.testTag(ARTICLE_BOOKMARK_ACTION_TAG),
                     variant = if (article.isBookmarked) {
                         ThreadIconButtonVariant.Tonal
                     } else {

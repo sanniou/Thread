@@ -6,7 +6,6 @@ import ai.saniou.thread.domain.model.forum.PostDraftKey
 import ai.saniou.thread.domain.model.forum.PostDraftTargetKind
 import ai.saniou.thread.domain.model.forum.SavedPostDraft
 import ai.saniou.thread.domain.repository.PostResult
-import androidx.compose.ui.text.input.TextFieldValue
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -106,7 +105,7 @@ class PostStateHolderTest {
         val holder = createChannelHolder(draftRepository)
         runCurrent()
 
-        holder.onEvent(Event.UpdateContent(TextFieldValue("hi")))
+        holder.onEvent(Event.UpdateContent(ComposerText.of("hi")))
         runCurrent()
         assertTrue(draftRepository.saves.isEmpty())
 
@@ -127,10 +126,10 @@ class PostStateHolderTest {
         val holder = createChannelHolder(draftRepository)
         runCurrent()
 
-        holder.onEvent(Event.UpdateContent(TextFieldValue("a")))
+        holder.onEvent(Event.UpdateContent(ComposerText.of("a")))
         runCurrent()
         advanceTimeBy(100)
-        holder.onEvent(Event.UpdateContent(TextFieldValue("ab")))
+        holder.onEvent(Event.UpdateContent(ComposerText.of("ab")))
         runCurrent()
         advanceTimeBy(PostStateHolder.DRAFT_SAVE_DEBOUNCE_MILLIS)
         runCurrent()
@@ -146,7 +145,7 @@ class PostStateHolderTest {
         val holder = createChannelHolder(draftRepository)
         runCurrent()
 
-        holder.onEvent(Event.UpdateContent(TextFieldValue("hi")))
+        holder.onEvent(Event.UpdateContent(ComposerText.of("hi")))
         runCurrent()
         advanceTimeBy(PostStateHolder.DRAFT_SAVE_DEBOUNCE_MILLIS)
         runCurrent()
@@ -162,7 +161,7 @@ class PostStateHolderTest {
         val holder = createChannelHolder(draftRepository)
         runCurrent()
 
-        holder.onEvent(Event.UpdateContent(TextFieldValue("hi")))
+        holder.onEvent(Event.UpdateContent(ComposerText.of("hi")))
         runCurrent()
         advanceTimeBy(PostStateHolder.DRAFT_SAVE_DEBOUNCE_MILLIS)
         runCurrent()
@@ -177,7 +176,7 @@ class PostStateHolderTest {
         val effects = backgroundScope.collectPostEffects(holder)
         runCurrent()
 
-        holder.onEvent(Event.UpdateContent(TextFieldValue("bye")))
+        holder.onEvent(Event.UpdateContent(ComposerText.of("bye")))
         runCurrent()
         holder.onEvent(Event.Close)
         runCurrent()
@@ -209,7 +208,7 @@ class PostStateHolderTest {
         val effects = backgroundScope.collectPostEffects(holder)
         runCurrent()
 
-        holder.onEvent(Event.UpdateContent(TextFieldValue("draft")))
+        holder.onEvent(Event.UpdateContent(ComposerText.of("draft")))
         runCurrent()
         holder.onEvent(Event.DiscardDraft)
         runCurrent()
@@ -243,7 +242,7 @@ class PostStateHolderTest {
         val effects = backgroundScope.collectPostEffects(holder)
         runCurrent()
 
-        holder.onEvent(Event.UpdateContent(TextFieldValue("hey")))
+        holder.onEvent(Event.UpdateContent(ComposerText.of("hey")))
         runCurrent()
         holder.onEvent(Event.Submit)
         runCurrent()

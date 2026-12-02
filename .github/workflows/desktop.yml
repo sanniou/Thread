@@ -30,13 +30,30 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
 
-      - name: Verify common architecture on Desktop
+      - name: Verify JVM tests, coverage gate and Desktop compile
         run: >-
           ./gradlew --no-daemon
           :core-domain:jvmTest
           :core-data:jvmTest
+          :core-ui:jvmTest
+          :feature-forum:jvmTest
+          :feature-reader:jvmTest
+          :feature-feed:jvmTest
           :composeApp:jvmTest
           :composeApp:compileKotlinJvm
+          coverageJvmReport
+
+      - name: Upload test and coverage reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: jvm-test-and-coverage-reports
+          path: |
+            */build/reports/tests/jvmTest
+            */build/test-results/jvmTest
+            feature-forum/build/reports/kover
+          if-no-files-found: warn
+          retention-days: 7
 
       - name: Build and launch-test Desktop runtime image
         run: |

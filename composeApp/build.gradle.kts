@@ -8,6 +8,11 @@ plugins {
     alias(libs.plugins.androidMultiplatformLibrary)
     alias(libs.plugins.composeMultiplatform)
     alias(libs.plugins.composeCompiler)
+    // Applied only so :feature-forum can merge this module's JVM coverage into the
+    // aggregate report (Kover 0.9.x requires the plugin on every merged project).
+    // This module is an application/consumer module: it has no Kover verify rules
+    // of its own, the gate lives in :feature-forum.
+    alias(libs.plugins.kover)
 }
 
 kotlin {

@@ -25,7 +25,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlin.time.Clock
 
 internal const val NOT_INTERESTED_UNSUPPORTED_MESSAGE = "当前页签不支持「不感兴趣」"
 internal const val NOT_INTERESTED_DEFAULT_MESSAGE = "已标记不感兴趣"
@@ -44,6 +43,8 @@ data class TrendDependencies(
         channelId: String?,
     ) -> Result<String>,
     val observeContentBlocks: () -> Flow<List<ContentBlock>>,
+    /** Epoch-millis clock for the refresh token; injected by the composition root. */
+    val now: () -> Long,
 )
 
 /**
@@ -63,7 +64,7 @@ class TrendStateHolder(
 
     private val contentBlocks = MutableStateFlow<List<ContentBlock>>(emptyList())
 
-    val trendPagingFlow: Flow<PagingData<TrendItem>> = state
+    private val trendPagingFlow: Flow<PagingData<TrendItem>> = state
         .map { Triple(it.selectedSource, it.selectedTab, it.trendParams) }
         .distinctUntilChanged()
         .flatMapLatest { (source, tab, params) ->
@@ -92,6 +93,9 @@ class TrendStateHolder(
         .cachedIn(scope)
 
     init {
+        // One stable flow installed into the single state object; source/tab/date/refresh edits
+        // swap the pager inside it, so the list keeps one LazyPagingItems instance.
+        dispatch(TrendAction.PagingFlowChanged(trendPagingFlow))
         scope.launch {
             val sources = dependencies.repository.getAvailableTrendSources()
             dispatch(TrendAction.SourcesLoaded(sources))
@@ -120,7 +124,7 @@ class TrendStateHolder(
             }
 
             Event.Refresh -> dispatch(
-                TrendAction.Refreshed(Clock.System.now().toEpochMilliseconds()),
+                TrendAction.Refreshed(dependencies.now()),
             )
 
             is Event.NotInterested -> handleNotInterested(event.item)

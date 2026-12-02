@@ -10,7 +10,6 @@ import ai.saniou.thread.domain.repository.SmartCollectionRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
-import kotlin.time.Clock
 
 /**
  * Owns appearance preferences and smart collections: observing them, persisting changes and
@@ -21,6 +20,7 @@ class SyncSettingsAppearanceHolder(
     private val appearanceRepository: AppearanceRepository,
     private val smartCollectionRepository: SmartCollectionRepository,
     private val texts: SyncSettingsTextResolver,
+    private val now: () -> Long,
     private val scope: CoroutineScope,
 ) {
     val state: StateFlow<SyncSettingsUiState> = store.state
@@ -71,10 +71,10 @@ class SyncSettingsAppearanceHolder(
                 )
                 return@launch
             }
-            val now = Clock.System.now().toEpochMilliseconds()
+            val timestamp = now()
             smartCollectionRepository.save(
                 SmartCollection(
-                    id = "collection-$now",
+                    id = "collection-$timestamp",
                     name = trimmedName,
                     description = buildList {
                         if (trimmedQuery.isNotBlank()) {
@@ -99,8 +99,8 @@ class SyncSettingsAppearanceHolder(
                     sort = sort,
                     groupBy = groupBy,
                     position = state.value.smartCollections.size,
-                    createdAtEpochMillis = now,
-                    updatedAtEpochMillis = now,
+                    createdAtEpochMillis = timestamp,
+                    updatedAtEpochMillis = timestamp,
                 ),
             )
             dispatch(

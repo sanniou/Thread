@@ -1,5 +1,6 @@
 package ai.saniou.forum.workflow.trend
 
+import ai.saniou.corecommon.compose.rememberParameterizedScreenModel
 import ai.saniou.coreui.atoms.ThreadCard
 import ai.saniou.coreui.atoms.ThreadIconButton
 import ai.saniou.coreui.atoms.ThreadIconButtonVariant
@@ -48,7 +49,6 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -73,13 +73,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.paging.compose.itemKey
-import cafe.adriel.voyager.core.model.rememberScreenModel
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
-import org.kodein.di.compose.localDI
-import org.kodein.di.direct
-import org.kodein.di.factory
 import kotlinx.coroutines.flow.collectLatest
 import org.jetbrains.compose.resources.stringResource
 import thread.feature_forum.generated.resources.Res
@@ -105,10 +101,9 @@ data class TrendPage(
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
         val forumSourceId = LocalForumSourceId.current
-        val di = localDI()
-        val viewModel: TrendViewModel = rememberScreenModel(tag = forumSourceId) {
-            di.direct.factory<String, TrendViewModel>()(forumSourceId)
-        }
+        val viewModel: TrendViewModel = rememberParameterizedScreenModel(
+            tag = forumSourceId,
+        ) { forumSourceId }
         val state by viewModel.state.collectAsState()
         val snackbarHostState = remember { SnackbarHostState() }
 
@@ -270,8 +265,8 @@ data class TrendPage(
         onItemClick: (TrendItem) -> Unit,
         onNotInterested: (TrendItem) -> Unit,
     ) {
-        val items = viewModel.trendPagingFlow.collectAsLazyPagingItems()
         val uiState by viewModel.state.collectAsState()
+        val items = uiState.trendPaging.collectAsLazyPagingItems()
 
         Box(
             modifier = Modifier.fillMaxSize(),

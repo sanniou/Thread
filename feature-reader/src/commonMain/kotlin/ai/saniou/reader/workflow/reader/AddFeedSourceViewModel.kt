@@ -2,8 +2,6 @@ package ai.saniou.reader.workflow.reader
 
 import ai.saniou.thread.domain.model.reader.FeedSource
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.StateFlow
 import org.jetbrains.compose.resources.getString
 import thread.feature_reader.generated.resources.Res
@@ -13,13 +11,13 @@ import thread.feature_reader.generated.resources.s_c9819795fe
  * Thin lifecycle/scope adapter for the add/edit feed source wizard. All behavior lives in
  * [AddFeedSourceStateHolder] so it can be tested without Compose or a Main dispatcher.
  *
- * The sheet is remembered by the caller (not a Voyager `ScreenModel`), so this adapter owns the
- * scope it hands to the holder. `scope` is injectable for tests.
+ * The sheet is remembered by the caller (not a Voyager `ScreenModel`), so the caller supplies
+ * the scope for the holder. There is no hidden default dispatcher.
  */
 class AddFeedSourceViewModel(
     sourceToEdit: FeedSource? = null,
     urlAnalyzer: UrlAnalyzer = UrlAnalyzer(),
-    scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+    scope: CoroutineScope,
 ) {
     private val holder = AddFeedSourceStateHolder(
         dependencies = AddFeedSourceDependencies(

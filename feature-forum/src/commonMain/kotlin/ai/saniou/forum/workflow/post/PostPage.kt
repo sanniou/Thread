@@ -1,5 +1,6 @@
 package ai.saniou.forum.workflow.post
 
+import ai.saniou.corecommon.compose.rememberParameterizedScreenModel
 import ai.saniou.coreui.atoms.ThreadButton
 import ai.saniou.coreui.atoms.ThreadButtonVariant
 import ai.saniou.coreui.atoms.ThreadIconButton
@@ -46,20 +47,20 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import cafe.adriel.voyager.core.model.rememberScreenModel
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
-import org.kodein.di.compose.localDI
-import org.kodein.di.direct
-import org.kodein.di.factory
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 import thread.feature_forum.generated.resources.Res
 import thread.feature_forum.generated.resources.*
+
+/** Test seam: the composer body field. */
+internal const val POST_CONTENT_FIELD_TAG = "post-content-field"
 
 data class PostPage(
     val sourceId: String,
@@ -73,21 +74,18 @@ data class PostPage(
     @Composable
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
-        val di = localDI()
-        val viewModel: PostViewModel = rememberScreenModel(
-            tag = "$sourceId:$channelId:$topicId:q:${quotePostId.orEmpty()}",
-        ) {
-            di.direct.factory<PostViewModelParams, PostViewModel>()(
-                PostViewModelParams(
-                    sourceId = sourceId,
-                    channelId = channelId,
-                    topicId = topicId,
-                    forumName = forumName,
-                    quotePostId = quotePostId,
-                    replyUserId = replyUserId,
-                    replyPreview = replyPreview,
-                ),
-            )
+        val params = PostViewModelParams(
+            sourceId = sourceId,
+            channelId = channelId,
+            topicId = topicId,
+            forumName = forumName,
+            quotePostId = quotePostId,
+            replyUserId = replyUserId,
+            replyPreview = replyPreview,
+        )
+        val screenModelKey = remember(params) { params.screenModelKey() }
+        val viewModel: PostViewModel = rememberParameterizedScreenModel(tag = screenModelKey) {
+            params
         }
         val state by viewModel.state.collectAsStateWithLifecycle()
         val snackbarHostState = remember { SnackbarHostState() }
@@ -275,13 +273,10 @@ data class PostPage(
                     ThreadTextField(
                         value = state.content.text,
                         onValueChange = { text ->
+                            // The shared text field only hands back a String, so the caret is
+                            // modeled at the end of the edited text (same as before).
                             viewModel.onEvent(
-                                PostContract.Event.UpdateContent(
-                                    androidx.compose.ui.text.input.TextFieldValue(
-                                        text = text,
-                                        selection = androidx.compose.ui.text.TextRange(text.length),
-                                    ),
-                                ),
+                                PostContract.Event.UpdateContent(ComposerText.of(text)),
                             )
                         },
                         appearance = ai.saniou.coreui.atoms.ThreadTextFieldAppearance.Borderless,
@@ -289,6 +284,7 @@ data class PostPage(
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 200.dp)
+                            .testTag(POST_CONTENT_FIELD_TAG)
                             .focusRequester(contentFocusRequester),
                         singleLine = false,
                     )

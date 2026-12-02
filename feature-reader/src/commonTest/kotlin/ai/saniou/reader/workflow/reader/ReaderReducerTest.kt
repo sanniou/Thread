@@ -2,11 +2,16 @@ package ai.saniou.reader.workflow.reader
 
 import ai.saniou.coreui.state.AppError
 import ai.saniou.coreui.state.AppErrorType
+import ai.saniou.thread.domain.model.reader.Article
 import ai.saniou.thread.domain.model.reader.ReaderSchedulerState
 import ai.saniou.thread.domain.model.reader.ReaderSubscriptionFormat
 import ai.saniou.thread.domain.model.workspace.ListAnchor
 import ai.saniou.thread.domain.model.workspace.ReaderWorkspaceState
 import ai.saniou.thread.domain.refresh.RefreshStatus
+import androidx.paging.PagingData
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
@@ -294,4 +299,18 @@ class ReaderReducerTest {
 
         assertNull(reduced.message)
     }
+
+    @Test
+    fun articlesPagingReplacementIsPureAndKeptByUnrelatedActions() {
+        val pager: Flow<PagingData<Article>> = flowOf(PagingData.empty())
+        val state = ReaderUiState(selectedFeedSourceId = "source-1", message = "hello")
+
+        val reduced = ReaderReducer.reduce(state, ReaderAction.ArticlesPagingChanged(pager))
+
+        assertSame(pager, reduced.articles)
+        assertEquals(state.copy(articles = pager), reduced)
+        assertSame(pager, ReaderReducer.reduce(reduced, ReaderAction.MessageConsumed).articles)
+        assertSame(emptyFlow<PagingData<Article>>(), ReaderUiState().articles)
+    }
+
 }

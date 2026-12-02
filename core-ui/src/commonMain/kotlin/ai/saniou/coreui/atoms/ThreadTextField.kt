@@ -13,6 +13,7 @@ import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -23,6 +24,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.stringResource
@@ -38,6 +40,11 @@ enum class ThreadTextFieldAppearance { Outlined, Filled, Borderless, Search }
  * Appearance is a parameter instead of four separate components, so focus,
  * padding, error state and supporting text never drift. Labels are plain
  * parameters; the component adds no copy of its own.
+ *
+ * [readOnly] keeps the field focusable and selectable (copy/paste, dropdown
+ * anchors) while refusing edits; it is distinct from [enabled] = false, which
+ * removes focus and dims the container. A read-only field starts no IME
+ * session, so it never covers a dropdown menu with a keyboard.
  */
 @Composable
 fun ThreadTextField(
@@ -53,6 +60,8 @@ fun ThreadTextField(
     isError: Boolean = false,
     singleLine: Boolean = true,
     enabled: Boolean = true,
+    readOnly: Boolean = false,
+    textStyle: TextStyle = LocalTextStyle.current,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     keyboardActions: KeyboardActions = KeyboardActions.Default,
     shape: Shape? = null,
@@ -74,8 +83,10 @@ fun ThreadTextField(
             onValueChange = onValueChange,
             modifier = modifier.fillMaxWidth(),
             enabled = enabled,
+            readOnly = readOnly,
             isError = isError,
             singleLine = singleLine,
+            textStyle = textStyle,
             shape = resolvedShape,
             label = labelSlot,
             placeholder = placeholderSlot,
@@ -97,8 +108,10 @@ fun ThreadTextField(
             onValueChange = onValueChange,
             modifier = modifier.fillMaxWidth(),
             enabled = enabled,
+            readOnly = readOnly,
             isError = isError,
             singleLine = singleLine,
+            textStyle = textStyle,
             shape = resolvedShape,
             label = labelSlot,
             placeholder = placeholderSlot,

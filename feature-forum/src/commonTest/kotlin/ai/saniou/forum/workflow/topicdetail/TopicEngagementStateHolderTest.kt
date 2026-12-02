@@ -17,6 +17,9 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlin.time.Instant
+
+private const val TOPIC_ENGAGEMENT_NOW = 1_700_000_777_888L
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class TopicEngagementStateHolderTest {
@@ -157,6 +160,7 @@ class TopicEngagementStateHolderTest {
         assertEquals("$TEST_SOURCE_ID.Topic", bookmark.sourceType)
         assertEquals("Topic title", bookmark.content)
         assertTrue(bookmark.tags.isEmpty())
+        assertEquals(Instant.fromEpochMilliseconds(TOPIC_ENGAGEMENT_NOW), bookmark.createdAt)
     }
 
     @Test
@@ -192,6 +196,7 @@ class TopicEngagementStateHolderTest {
         assertEquals("$TEST_SOURCE_ID.Comment", bookmark.sourceType)
         assertEquals("hello", bookmark.content)
         assertTrue(bookmark.tags.isEmpty())
+        assertEquals(Instant.fromEpochMilliseconds(TOPIC_ENGAGEMENT_NOW), bookmark.createdAt)
     }
 
     @Test
@@ -214,6 +219,7 @@ class TopicEngagementStateHolderTest {
         assertEquals(listOf(image), resolver.resolved)
         val bookmark = bookmarks.added.single() as Bookmark.Image
         assertEquals("orig:https://img.example/1.jpg", bookmark.url)
+        assertEquals(Instant.fromEpochMilliseconds(TOPIC_ENGAGEMENT_NOW), bookmark.createdAt)
         assertEquals(
             "$TEST_SOURCE_ID.Image.${"orig:https://img.example/1.jpg".hashCode()}",
             bookmark.id,
@@ -300,6 +306,7 @@ class TopicEngagementStateHolderTest {
             getActiveSubscriptionKey = GetActiveSubscriptionKeyUseCase(subscriptions),
             isSubscribed = IsSubscribedUseCase(subscriptions),
             imageUrlResolver = imageResolver,
+            now = { TOPIC_ENGAGEMENT_NOW },
         )
         return TopicEngagementStateHolder(dependencies, store, backgroundScope)
     }

@@ -1,14 +1,21 @@
 package ai.saniou.feature.feed.workflow
 
+import ai.saniou.thread.domain.model.feed.TimelineItem
 import ai.saniou.thread.domain.model.workspace.ListAnchor
 import ai.saniou.thread.domain.refresh.RefreshTaskState
+import androidx.paging.PagingData
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 
 /**
  * The single immutable state of the unified feed screen.
  *
  * Transitions are produced only by [FeedReducer]; the holders never mutate this object.
- * Paging stays a separate stable flow ([FeedTimelineStateHolder.timeline]) because the screen
- * calls `refresh()` on one `LazyPagingItems` instance; replacing the flow would invalidate it.
+ *
+ * @property timeline paging flow for the unified timeline. The holder installs one stable
+ * instance via [FeedAction.TimelinePagingChanged] and swaps the pager *inside* it when the
+ * source selection changes, so `collectAsLazyPagingItems()` keeps one `LazyPagingItems` and
+ * `refresh()` still targets the current pager.
  */
 data class FeedUiState(
     val sources: List<FeedContract.SourceOption> = emptyList(),
@@ -21,4 +28,5 @@ data class FeedUiState(
     val message: String? = null,
     val refreshFailures: List<RefreshTaskState> = emptyList(),
     val listAnchor: ListAnchor? = null,
+    val timeline: Flow<PagingData<TimelineItem>> = emptyFlow(),
 )

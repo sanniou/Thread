@@ -55,6 +55,7 @@ class ChannelWorkspaceStateHolderTest {
         assertEquals("c2", persisted.forum.channelId)
         assertEquals("g2", persisted.forum.expandedGroupId)
         assertNull(persisted.forum.listAnchor)
+        assertEquals(CHANNEL_NOW, persisted.updatedAtEpochMillis)
     }
 
     @Test
@@ -157,6 +158,7 @@ class ChannelWorkspaceStateHolderTest {
         val holder = ChannelWorkspaceStateHolder(
             workspace = workspace,
             store = store,
+            now = { CHANNEL_NOW },
             scope = backgroundScope,
         )
         return holder to store

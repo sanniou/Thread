@@ -1,7 +1,5 @@
 package ai.saniou.feature.feed.workflow
 
-import ai.saniou.thread.domain.model.feed.TimelineItem
-import androidx.paging.PagingData
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
@@ -28,9 +26,6 @@ class FeedStateHolder(
     private val timelineHolder = FeedTimelineStateHolder(timeline, scope, store)
 
     val state: StateFlow<FeedUiState> = store.state
-
-    /** Stable paging flow; see [FeedTimelineStateHolder.timeline]. */
-    val timeline: Flow<PagingData<TimelineItem>> = timelineHolder.timeline
 
     /** One-shot UI effects (paging refresh after a refresh/interaction). */
     val effects: Flow<FeedContract.Effect> = timelineHolder.effects

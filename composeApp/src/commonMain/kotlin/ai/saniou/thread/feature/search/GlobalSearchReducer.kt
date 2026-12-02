@@ -2,8 +2,11 @@ package ai.saniou.thread.feature.search
 
 import ai.saniou.thread.domain.model.collection.SmartCollection
 import ai.saniou.thread.domain.model.search.GlobalSearchResponse
+import ai.saniou.thread.domain.model.search.GlobalSearchResult
 import ai.saniou.thread.domain.model.search.GlobalSearchType
 import ai.saniou.thread.domain.source.SearchSuggestion
+import androidx.paging.PagingData
+import kotlinx.coroutines.flow.Flow
 
 /** Everything that can happen to the Global search screen, including async completions. */
 sealed interface GlobalSearchAction {
@@ -30,6 +33,14 @@ sealed interface GlobalSearchAction {
     data class SearchFailed(val message: String) : GlobalSearchAction
     /** The query/filter combination cannot search: drop the previous response. */
     data object SearchCleared : GlobalSearchAction
+
+    /**
+     * Installs the collection paging flow. Dispatched by the holder with a flow it built; the
+     * reducer only copies it into state and never collects or launches anything.
+     */
+    data class CollectionPagingChanged(
+        val collectionResults: Flow<PagingData<GlobalSearchResult>>,
+    ) : GlobalSearchAction
 
     data class SuggestionsLoaded(
         val keyword: String,
@@ -65,10 +76,12 @@ object GlobalSearchReducer {
                 },
             )
 
-            // "Clear" resets the screen but keeps the loaded collections and capabilities.
+            // "Clear" resets the screen but keeps the loaded collections, capabilities and the
+            // already-installed paging flow (a new flow would restart LazyPagingItems).
             GlobalSearchAction.Cleared -> GlobalSearchUiState(
                 smartCollections = state.smartCollections,
                 supportsSuggestions = state.supportsSuggestions,
+                collectionResults = state.collectionResults,
             )
 
             GlobalSearchAction.MessageShown -> state.copy(message = null)
@@ -126,5 +139,9 @@ object GlobalSearchReducer {
             }
 
             GlobalSearchAction.SuggestionsCleared -> state.copy(suggestions = emptyList())
+
+            is GlobalSearchAction.CollectionPagingChanged -> state.copy(
+                collectionResults = action.collectionResults,
+            )
         }
 }

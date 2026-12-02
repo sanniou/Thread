@@ -26,7 +26,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlin.time.Clock
 
 /**
  * User-facing strings the Global search holder needs. The composition root resolves them so
@@ -48,6 +47,8 @@ data class GlobalSearchDependencies(
     /** Source ids that advertise remote suggestions; empty disables the feature. */
     val suggestionSourceIds: List<String> = emptyList(),
     val loadSuggestions: (suspend (sourceId: String, keyword: String) -> Result<List<SearchSuggestion>>)? = null,
+    /** Epoch millis for the persisted workspace timestamp; injected by the composition root. */
+    val now: () -> Long,
     val texts: GlobalSearchTextResolver,
 ) {
     val supportsSuggestions: Boolean =
@@ -79,7 +80,7 @@ class GlobalSearchStateHolder(
     private var restored = false
 
     /** Paging results for the active smart collection; empty while the free-text form is used. */
-    val collectionResults: Flow<PagingData<GlobalSearchResult>> = state
+    private val collectionResults: Flow<PagingData<GlobalSearchResult>> = state
         .map { snapshot -> snapshot.activeCollectionId }
         .distinctUntilChanged()
         .flatMapLatest { id ->
@@ -92,6 +93,9 @@ class GlobalSearchStateHolder(
         .cachedIn(scope)
 
     init {
+        // One stable flow installed into the single state object; the active collection swaps
+        // the pager inside it, so the list keeps one LazyPagingItems instance.
+        dispatch(GlobalSearchAction.CollectionPagingChanged(collectionResults))
         scope.launch {
             dependencies.observeWorkspaceSession().collect { value ->
                 if (restored) return@collect
@@ -236,7 +240,7 @@ class GlobalSearchStateHolder(
                 current.copy(
                     globalSearchQuery = snapshot.query,
                     activeSmartCollectionId = snapshot.activeCollectionId,
-                    updatedAtEpochMillis = Clock.System.now().toEpochMilliseconds(),
+                    updatedAtEpochMillis = dependencies.now(),
                 )
             }
         }

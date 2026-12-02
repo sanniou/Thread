@@ -47,6 +47,18 @@ class TopicReducerTest {
     }
 
     @Test
+    fun unrelatedActionsKeepTheTopicsFlow() {
+        val pager = flowOf(PagingData.empty<ai.saniou.thread.domain.model.forum.Topic>())
+        val state = TopicReducer.reduce(TopicUiState(), TopicAction.TopicsReplaced(pager))
+
+        assertSame(
+            pager,
+            TopicReducer.reduce(state, TopicAction.InfoDialogToggled(true)).topics,
+        )
+        assertSame(pager, TopicReducer.reduce(state, TopicAction.PageRequested(2)).topics)
+    }
+
+    @Test
     fun pageRequestIsRecorded() {
         val state = TopicReducer.reduce(TopicUiState(), TopicAction.PageRequested(4))
         assertEquals(4, state.page)

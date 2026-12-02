@@ -235,6 +235,9 @@ internal fun testTransferMessages(): ReaderTransferMessages = ReaderTransferMess
     importFailed = { "import failed" },
 )
 
+/** Fixed epoch millis handed to the reader persister so `updatedAtEpochMillis` is deterministic. */
+internal const val READER_NOW_EPOCH_MILLIS: Long = 1_700_000_000_000L
+
 /**
  * Builds the reader screen state holder from fakes. The same store feeds all three concern
  * holders, so tests observe the screen exactly like the ViewModel does.
@@ -245,10 +248,11 @@ internal class ReaderHarness(
     val workspace: FakeWorkspaceSessionRepository = FakeWorkspaceSessionRepository(),
     val scheduler: FakeReaderRefreshScheduler = FakeReaderRefreshScheduler(),
     val coordinator: FakeRefreshCoordinator = FakeRefreshCoordinator(),
+    val now: () -> Long = { READER_NOW_EPOCH_MILLIS },
 ) {
 
     fun create(scope: CoroutineScope): ReaderStateHolder {
-        val persister = ReaderSessionPersister(UpdateWorkspaceSessionUseCase(workspace), scope)
+        val persister = ReaderSessionPersister(UpdateWorkspaceSessionUseCase(workspace), scope, now)
         return ReaderStateHolder(
             sources = ReaderSourcesDependencies(
                 getFeedSources = GetFeedSourcesUseCase(repository),

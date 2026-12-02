@@ -1,13 +1,12 @@
 package ai.saniou.forum.workflow.post
 
 import ai.saniou.thread.domain.model.forum.PostAttachment
-import androidx.compose.ui.text.input.TextFieldValue
 
 interface PostContract {
     sealed interface Event {
         data class UpdateName(val name: String) : Event
         data class UpdateTitle(val title: String) : Event
-        data class UpdateContent(val content: TextFieldValue) : Event
+        data class UpdateContent(val content: ComposerText) : Event
         data class InsertContent(val text: String) : Event
         data class UpdateImage(val image: PostAttachment?) : Event
         data class ToggleWater(val water: Boolean) : Event

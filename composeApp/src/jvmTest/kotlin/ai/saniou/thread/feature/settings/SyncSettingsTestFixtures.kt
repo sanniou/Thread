@@ -40,6 +40,7 @@ import ai.saniou.thread.domain.usecase.social.SaveSocialSourceUseCase
 import ai.saniou.thread.domain.usecase.sync.ObserveWebDavConfigUseCase
 import ai.saniou.thread.domain.usecase.sync.SaveWebDavConfigUseCase
 import androidx.paging.PagingData
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -92,7 +93,10 @@ internal fun testSocialSource(
 
 internal class FakeSyncRepository : SyncRepository {
     val webDavConfig = MutableStateFlow<WebDavConfig?>(null)
-    val savedConfigs = mutableListOf<WebDavConfig?>()
+    private val savedConfigLog = CopyOnWriteArrayList<WebDavConfig?>()
+
+    /** Snapshot-iterating view so `waitUntil`/assertions never race the caller coroutine. */
+    val savedConfigs: List<WebDavConfig?> get() = savedConfigLog
     var saveFailure: Throwable? = null
 
     override suspend fun exportUserData(): Result<UserDataExport> = notUsed()
@@ -102,7 +106,7 @@ internal class FakeSyncRepository : SyncRepository {
 
     override suspend fun saveWebDavConfig(config: WebDavConfig?) {
         saveFailure?.let { throw it }
-        savedConfigs += config
+        savedConfigLog += config
         webDavConfig.value = config
     }
 
@@ -299,6 +303,9 @@ internal fun refreshTask(key: String, status: ai.saniou.thread.domain.refresh.Re
  * Builds the four holders against fakes. The store is shared exactly like the ViewModel does,
  * so tests exercise the same single-state composition.
  */
+/** Fixed epoch millis so generated ids and timestamps are deterministic. */
+internal const val SYNC_SETTINGS_NOW = 1_700_000_654_321L
+
 internal class SyncSettingsHarness(scope: CoroutineScope) {
     val sync = FakeSyncRepository()
     val executor = FakeProductActionExecutor()
@@ -327,6 +334,7 @@ internal class SyncSettingsHarness(scope: CoroutineScope) {
         appearanceRepository = appearance,
         smartCollectionRepository = collections,
         texts = TEST_SETTINGS_TEXTS,
+        now = { SYNC_SETTINGS_NOW },
         scope = scope,
     )
 
@@ -336,6 +344,7 @@ internal class SyncSettingsHarness(scope: CoroutineScope) {
         saveSocialSource = SaveSocialSourceUseCase(social),
         removeSocialSource = RemoveSocialSourceUseCase(social),
         texts = TEST_SETTINGS_TEXTS,
+        now = { SYNC_SETTINGS_NOW },
         scope = scope,
     )
 

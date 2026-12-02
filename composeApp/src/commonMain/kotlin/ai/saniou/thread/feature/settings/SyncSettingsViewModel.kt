@@ -15,6 +15,7 @@ import ai.saniou.thread.domain.usecase.sync.ObserveWebDavConfigUseCase
 import ai.saniou.thread.domain.usecase.sync.SaveWebDavConfigUseCase
 import cafe.adriel.voyager.core.model.ScreenModel
 import cafe.adriel.voyager.core.model.screenModelScope
+import kotlin.time.Clock
 import kotlinx.coroutines.flow.StateFlow
 import org.jetbrains.compose.resources.getString
 import thread.composeapp.generated.resources.Res
@@ -92,6 +93,7 @@ class SyncSettingsViewModel(
         appearanceRepository = appearanceRepository,
         smartCollectionRepository = smartCollectionRepository,
         texts = texts,
+        now = { Clock.System.now().toEpochMilliseconds() },
         scope = screenModelScope,
     )
 
@@ -101,6 +103,7 @@ class SyncSettingsViewModel(
         saveSocialSource = saveSocialSourceUseCase,
         removeSocialSource = removeSocialSourceUseCase,
         texts = texts,
+        now = { Clock.System.now().toEpochMilliseconds() },
         scope = screenModelScope,
     )
 

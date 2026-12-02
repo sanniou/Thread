@@ -10,7 +10,6 @@ import ai.saniou.thread.domain.usecase.post.CreateThreadUseCase
 import ai.saniou.thread.domain.usecase.post.DiscardPostDraftUseCase
 import ai.saniou.thread.domain.usecase.post.GetPostDraftUseCase
 import ai.saniou.thread.domain.usecase.post.SavePostDraftUseCase
-import androidx.compose.ui.text.input.TextFieldValue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
@@ -89,7 +88,9 @@ class PostStateHolder(
                 dispatch(
                     PostAction.DraftRestored(
                         draft = saved.draft.withQuoteContext(params),
-                        content = TextFieldValue(saved.draft.content),
+                        // A restored draft collapses the caret at the start, matching the
+                        // previous `TextFieldValue(text)` default.
+                        content = ComposerText.of(saved.draft.content, selectionStart = 0),
                         updatedAtEpochMillis = saved.updatedAtEpochMillis,
                     ),
                 )

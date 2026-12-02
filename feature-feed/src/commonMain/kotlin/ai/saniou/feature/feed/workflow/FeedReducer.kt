@@ -1,9 +1,12 @@
 package ai.saniou.feature.feed.workflow
 
+import ai.saniou.thread.domain.model.feed.TimelineItem
 import ai.saniou.thread.domain.model.workspace.FeedWorkspaceState
 import ai.saniou.thread.domain.model.workspace.ListAnchor
 import ai.saniou.thread.domain.refresh.RefreshStatus
 import ai.saniou.thread.domain.refresh.RefreshTaskState
+import androidx.paging.PagingData
+import kotlinx.coroutines.flow.Flow
 
 /** Everything that can happen to the unified feed, including async completions. */
 sealed interface FeedAction {
@@ -31,6 +34,14 @@ sealed interface FeedAction {
     data object ForumSourcesCleared : FeedAction
 
     data class ListAnchorChanged(val anchor: ListAnchor) : FeedAction
+
+    /**
+     * Installs the timeline paging flow. Dispatched by the holder with a flow it built; the
+     * reducer only copies it into state and never collects or launches anything.
+     */
+    data class TimelinePagingChanged(
+        val timeline: Flow<PagingData<TimelineItem>>,
+    ) : FeedAction
 
     data object RefreshStarted : FeedAction
     data class RefreshFinished(val message: String) : FeedAction
@@ -115,6 +126,8 @@ object FeedReducer {
         FeedAction.ForumSourcesCleared -> state.copy(selectedSourceIds = emptySet())
 
         is FeedAction.ListAnchorChanged -> state.copy(listAnchor = action.anchor)
+
+        is FeedAction.TimelinePagingChanged -> state.copy(timeline = action.timeline)
 
         FeedAction.RefreshStarted, FeedAction.OlderPostsStarted -> state.copy(
             isRefreshing = true,

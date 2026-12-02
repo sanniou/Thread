@@ -2,6 +2,7 @@ package ai.saniou.reader.workflow.reader
 
 import ai.saniou.coreui.atoms.ThreadButton
 import ai.saniou.coreui.atoms.ThreadButtonVariant
+import ai.saniou.coreui.atoms.ThreadTextField
 import ai.saniou.coreui.foundation.spacing
 import ai.saniou.coreui.foundation.threadTextStyles
 import ai.saniou.coreui.widgets.AdaptiveModal
@@ -12,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -33,8 +33,10 @@ import thread.feature_reader.generated.resources.s_3bbbd45469
 import thread.feature_reader.generated.resources.s_54b8a90b3c
 import thread.feature_reader.generated.resources.s_fbf6b9bcc8
 
-// Import/export modal: the payload editor is the single intentional read-only
-// OutlinedTextField in the reader (ThreadTextField has no readOnly mode yet).
+// Import/export modal: the payload editor is a multi-line ThreadTextField. Export
+// mode flips it to read-only, which keeps the payload selectable/copyable while
+// blocking edits; the heightIn window gives the field its own scroll for long
+// payloads on both modes.
 @Composable
 internal fun ReaderTransferDialog(
     dialog: ReaderTransferDialog,
@@ -69,15 +71,16 @@ internal fun ReaderTransferDialog(
                 style = textStyles.body,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            // Remaining raw control: the export view is read-only and selectable,
-            // and ThreadTextField has no readOnly parameter yet.
-            OutlinedTextField(
+            // Height window + multi-line: long payloads scroll inside the field in both
+            // modes; export mode only flips readOnly, so the text stays selectable.
+            ThreadTextField(
                 value = payload,
                 onValueChange = { if (dialog.isImport) payload = it },
                 readOnly = !dialog.isImport,
-                modifier = Modifier.fillMaxWidth().heightIn(min = 220.dp, max = 420.dp),
+                modifier = Modifier.heightIn(min = 220.dp, max = 420.dp),
                 textStyle = MaterialTheme.typography.bodySmall,
-                label = { Text(stringResource(Res.string.s_54b8a90b3c)) },
+                singleLine = false,
+                label = stringResource(Res.string.s_54b8a90b3c),
             )
             Row(
                 modifier = Modifier.fillMaxWidth(),

@@ -21,6 +21,9 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
+import kotlin.time.Instant
+
+private const val TOPIC_METADATA_NOW = 1_700_000_555_666L
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class TopicMetadataStateHolderTest {
@@ -46,6 +49,10 @@ class TopicMetadataStateHolderTest {
             repository.metadataCalls,
         )
         assertEquals(1, history.added.size)
+        assertEquals(
+            Instant.fromEpochMilliseconds(TOPIC_METADATA_NOW),
+            history.added.single().accessTime,
+        )
     }
 
     @Test
@@ -348,6 +355,7 @@ class TopicMetadataStateHolderTest {
             updateLastAccessTime = UpdateTopicLastAccessTimeUseCase(repository, history),
             prepareReport = PrepareReportUseCase(reportRepository),
             supportsReport = supportsReport,
+            now = { TOPIC_METADATA_NOW },
         )
         return TopicMetadataStateHolder(dependencies, store, backgroundScope)
     }

@@ -26,9 +26,10 @@ data class ReaderArticlesDependencies(
 /**
  * Owns the reader's paging flow and read-state writes.
  *
- * The pager is one stable flow built from the shared state (source, debounced query, filter)
- * so the UI keeps a single `LazyPagingItems` instance; a filter/source/query change is a
- * `flatMapLatest` switch, exactly as before the refactor.
+ * The pager is one stable flow built from the shared state (source, debounced query, filter);
+ * it is installed into [ReaderUiState.articles] once so the UI keeps a single
+ * `LazyPagingItems` instance; a filter/source/query change is a `flatMapLatest` switch inside
+ * that flow, exactly as before the refactor.
  */
 @OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
 class ReaderArticlesStateHolder(
@@ -43,7 +44,7 @@ class ReaderArticlesStateHolder(
         val filter: ArticleFilter,
     )
 
-    val articles: Flow<PagingData<Article>> = combine(
+    private val articles: Flow<PagingData<Article>> = combine(
         store.state.map { it.selectedFeedSourceId }.distinctUntilChanged(),
         store.state.map { it.searchQuery }.distinctUntilChanged().debounce(QUERY_DEBOUNCE_MILLIS),
         store.state.map { it.articleFilter }.distinctUntilChanged(),
@@ -57,6 +58,12 @@ class ReaderArticlesStateHolder(
             )
         }
         .cachedIn(scope)
+
+    init {
+        // One stable flow installed into the single state object; source/query/filter edits
+        // swap the pager inside it, so the list keeps one LazyPagingItems instance.
+        store.dispatch(ReaderAction.ArticlesPagingChanged(articles))
+    }
 
     /** Marks one article read/unread, clearing the previous error before the attempt. */
     fun markAsRead(id: String, isRead: Boolean) {

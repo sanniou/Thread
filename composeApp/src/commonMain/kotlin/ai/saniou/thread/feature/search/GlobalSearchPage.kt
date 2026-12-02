@@ -81,7 +81,7 @@ object GlobalSearchPage : Screen {
         val navigator = LocalNavigator.currentOrThrow
         val viewModel: GlobalSearchViewModel = rememberScreenModel()
         val state by viewModel.state.collectAsState()
-        val collectionResults = viewModel.collectionResults.collectAsLazyPagingItems()
+        val collectionResults = state.collectionResults.collectAsLazyPagingItems()
         val snackbar = remember { SnackbarHostState() }
         val contentLinkHandler = LocalContentLinkHandler.current
         val spacing = MaterialTheme.spacing

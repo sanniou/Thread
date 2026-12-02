@@ -1,10 +1,16 @@
 package ai.saniou.thread.feature.search
 
 import ai.saniou.thread.domain.model.search.GlobalSearchResponse
+import ai.saniou.thread.domain.model.search.GlobalSearchResult
 import ai.saniou.thread.domain.model.search.GlobalSearchType
+import androidx.paging.PagingData
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 class GlobalSearchReducerTest {
@@ -234,4 +240,26 @@ class GlobalSearchReducerTest {
         assertEquals("restored", restored.query)
         assertEquals("collection-1", restored.activeCollectionId)
     }
+
+    @Test
+    fun collectionPagingReplacementSurvivesClearAndUnrelatedActions() {
+        val pager: Flow<PagingData<GlobalSearchResult>> = flowOf(PagingData.empty())
+
+        val installed = GlobalSearchReducer.reduce(
+            initial,
+            GlobalSearchAction.CollectionPagingChanged(pager),
+        )
+
+        assertSame(pager, installed.collectionResults)
+        assertSame(
+            pager,
+            GlobalSearchReducer.reduce(installed, GlobalSearchAction.Cleared).collectionResults,
+        )
+        assertSame(
+            pager,
+            GlobalSearchReducer.reduce(installed, GlobalSearchAction.MessageShown).collectionResults,
+        )
+        assertSame(emptyFlow<PagingData<GlobalSearchResult>>(), initial.collectionResults)
+    }
+
 }

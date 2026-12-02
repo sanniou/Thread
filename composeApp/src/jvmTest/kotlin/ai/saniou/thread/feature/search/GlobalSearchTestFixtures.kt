@@ -18,6 +18,9 @@ import kotlinx.coroutines.flow.update
 
 internal const val SEARCH_FAILED_MESSAGE = "search failed"
 
+/** Fixed epoch millis so persisted timestamps are deterministic. */
+internal const val GLOBAL_SEARCH_NOW = 1_700_000_123_456L
+
 internal fun testSearchCollection(
     id: String,
     name: String = id,
@@ -128,6 +131,7 @@ internal class GlobalSearchHarness(
                 suggestionCalls += sourceId to keyword
                 suggestionHandler(sourceId, keyword)
             },
+            now = { GLOBAL_SEARCH_NOW },
             texts = GlobalSearchTextResolver { SEARCH_FAILED_MESSAGE },
         ),
         scope = scope,

@@ -42,9 +42,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Hub
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Switch
@@ -58,6 +56,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import cafe.adriel.voyager.core.screen.Screen
@@ -89,6 +88,11 @@ import thread.feature_forum.generated.resources.action_save
 import thread.feature_forum.generated.resources.subscription_cancel
 
 class SourceManagerPage : Screen {
+    companion object {
+        /** Test seam: the header shortcut that opens the source editor. */
+        internal const val ADD_ACTION_TAG = "source-manager-add"
+    }
+
     @OptIn(ExperimentalMaterial3Api::class)
     @Composable
     override fun Content() {
@@ -116,6 +120,7 @@ class SourceManagerPage : Screen {
                     icon = Icons.Default.Add,
                     contentDescription = stringResource(Res.string.action_add_discourse),
                     onClick = { viewModel.onEvent(Event.AddDiscourse) },
+                    modifier = Modifier.testTag(ADD_ACTION_TAG),
                     variant = ThreadIconButtonVariant.Ghost,
                 )
             },

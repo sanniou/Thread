@@ -20,6 +20,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -59,6 +60,7 @@ class ReaderStateHolderTest {
 
         assertEquals("source-2", holder.state.value.selectedFeedSourceId)
         assertEquals("source-2", harness.workspace.session.value.reader.feedSourceId)
+        assertEquals(READER_NOW_EPOCH_MILLIS, harness.workspace.session.value.updatedAtEpochMillis)
     }
 
     @Test
@@ -66,7 +68,7 @@ class ReaderStateHolderTest {
         val harness = ReaderHarness()
         harness.repository.setSources(testFeedSource("source-1"))
         val holder = harness.create(backgroundScope)
-        backgroundScope.launch { holder.articles.collect {} }
+        backgroundScope.launch { holder.state.value.articles.collect {} }
         advance(ReaderArticlesStateHolder.QUERY_DEBOUNCE_MILLIS)
 
         holder.onEvent(ReaderContract.Event.OnFilterChanged(ArticleFilter.UNREAD))
@@ -82,7 +84,7 @@ class ReaderStateHolderTest {
     fun bookmarkedFilterRequestsOnlyBookmarkedArticles() = runTest {
         val harness = ReaderHarness()
         val holder = harness.create(backgroundScope)
-        backgroundScope.launch { holder.articles.collect {} }
+        backgroundScope.launch { holder.state.value.articles.collect {} }
         advance(ReaderArticlesStateHolder.QUERY_DEBOUNCE_MILLIS)
 
         holder.onEvent(ReaderContract.Event.OnFilterChanged(ArticleFilter.BOOKMARKED))
@@ -97,7 +99,7 @@ class ReaderStateHolderTest {
     fun queryChangeRebuildsThePagerOnlyAfterDebounce() = runTest {
         val harness = ReaderHarness()
         val holder = harness.create(backgroundScope)
-        backgroundScope.launch { holder.articles.collect {} }
+        backgroundScope.launch { holder.state.value.articles.collect {} }
         advance(ReaderArticlesStateHolder.QUERY_DEBOUNCE_MILLIS)
         val callsBefore = harness.repository.pagingCalls.size
 
@@ -108,6 +110,36 @@ class ReaderStateHolderTest {
         advance(1)
         assertEquals(callsBefore + 1, harness.repository.pagingCalls.size)
         assertEquals("kot", harness.repository.pagingCalls.last().query)
+    }
+
+    @Test
+    fun initialStateCarriesTheArticlesPagingFlow() = runTest {
+        val harness = ReaderHarness()
+        harness.repository.setSources(testFeedSource("source-1"))
+        val holder = harness.create(backgroundScope)
+
+        // The paging flow is one field of the state snapshot, not a parallel holder property.
+        val paging = holder.state.value.articles
+        backgroundScope.launch { paging.collect {} }
+        advance(ReaderArticlesStateHolder.QUERY_DEBOUNCE_MILLIS)
+
+        val call = harness.repository.pagingCalls.last()
+        assertEquals("", call.query)
+        assertNull(call.isRead)
+        assertNull(call.isBookmarked)
+    }
+
+    @Test
+    fun unrelatedStateChangesKeepTheArticlesFlowIdentity() = runTest {
+        val harness = ReaderHarness()
+        val holder = harness.create(backgroundScope)
+        runCurrent()
+        val paging = holder.state.value.articles
+
+        holder.onEvent(ReaderContract.Event.OnMessageShown)
+        holder.onEvent(ReaderContract.Event.OnDismissDialog)
+
+        assertSame(paging, holder.state.value.articles)
     }
 
     @Test

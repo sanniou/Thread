@@ -86,8 +86,8 @@ data class ChannelDependencies(
     val notice: ChannelNotice,
     val favorites: ChannelFavoriteActions,
     val text: ChannelText,
-    /** Injected so workspace timestamps are deterministic in tests. */
-    val clock: () -> Long = { Clock.System.now().toEpochMilliseconds() },
+    /** Epoch-millis clock; the composition root supplies it so timestamps stay deterministic. */
+    val clock: () -> Long,
 )
 
 /**
@@ -170,4 +170,5 @@ fun channelDependencies(
             signFavoriteChannelsUseCase(sourceId)
     },
     text = DefaultChannelText,
+    clock = { Clock.System.now().toEpochMilliseconds() },
 )

@@ -42,9 +42,10 @@ data class FeedTimelineDependencies(
  * Owns the unified timeline: paging, refresh, "load older social", social interactions,
  * refresh diagnostics messaging and list-anchor persistence.
  *
- * The pager is one stable flow built from the shared state selection; the UI calls `refresh()`
- * on the same `LazyPagingItems`, so [FeedContract.Effect.RefreshPaging] is delivered as a
- * buffered channel effect instead of being modeled as state.
+ * The pager is one stable flow built from the shared state selection; it is installed into
+ * [FeedUiState.timeline] once and the UI calls `refresh()` on the same `LazyPagingItems`, so
+ * [FeedContract.Effect.RefreshPaging] is delivered as a buffered channel effect instead of
+ * being modeled as state.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class FeedTimelineStateHolder(
@@ -65,7 +66,7 @@ class FeedTimelineStateHolder(
     /** One-shot UI effects; the screen consumes each item once. */
     val effects: Flow<FeedContract.Effect> = _effects.receiveAsFlow()
 
-    val timeline: Flow<PagingData<TimelineItem>> = store.state
+    private val timeline: Flow<PagingData<TimelineItem>> = store.state
         .map {
             TimelineSelection(
                 forumSourceIds = it.selectedSourceIds,
@@ -84,6 +85,12 @@ class FeedTimelineStateHolder(
             )
         }
         .cachedIn(scope)
+
+    init {
+        // The flow is created once and installed into the single state object; selection edits
+        // swap the pager inside it, so the screen keeps one LazyPagingItems instance.
+        store.dispatch(FeedAction.TimelinePagingChanged(timeline))
+    }
 
     fun onEvent(event: FeedContract.Event) {
         when (event) {

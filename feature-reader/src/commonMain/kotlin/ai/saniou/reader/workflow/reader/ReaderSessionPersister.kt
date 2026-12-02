@@ -4,7 +4,6 @@ import ai.saniou.thread.domain.model.workspace.ListAnchor
 import ai.saniou.thread.domain.usecase.workspace.UpdateWorkspaceSessionUseCase
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
-import kotlin.time.Clock
 
 /**
  * Writes the reader slice of the workspace session on behalf of the holders.
@@ -16,6 +15,8 @@ import kotlin.time.Clock
 class ReaderSessionPersister(
     private val updateWorkspaceSession: UpdateWorkspaceSessionUseCase,
     private val scope: CoroutineScope,
+    /** Epoch-millis clock for `updatedAtEpochMillis`; injected by the composition root. */
+    private val now: () -> Long,
 ) {
 
     fun persist(
@@ -33,7 +34,7 @@ class ReaderSessionPersister(
                         searchQuery = searchQuery,
                         listAnchor = listAnchor,
                     ),
-                    updatedAtEpochMillis = Clock.System.now().toEpochMilliseconds(),
+                    updatedAtEpochMillis = now(),
                 )
             }
         }

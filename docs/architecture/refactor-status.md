@@ -1,10 +1,10 @@
 # Presentation refactor status
 
-Snapshot: **2026-12-03 01:00 +0800** (after Themes 6A-6D, 7A-7E, 8A), working tree on top of
+Snapshot: **2026-12-03 05:10 +0800** (after Themes 6A-6D, 7A-7H, 8A, 9A-9I2), working tree on top of
 `64e02505` (`release: 0.56`).
 All numbers below were re-computed from source/XML. The final JVM test run is
-**216 test classes / 1277 tests / 0 failures / 0 errors / 0 skipped**.
-Page-level Compose smoke tests now cover **9 pages / 27 tests**; golden/screenshot tests remain 0.
+**268 test classes / 1469 tests / 0 failures / 0 errors / 0 skipped**.
+Page-level Compose smoke covers **21 pages / 51 tests** plus one screenshot smoke; pixel-diff goldens remain 0.
 
 This is the migration ledger for the presentation pattern defined in
 [`target-presentation.md`](target-presentation.md). The target rules are unchanged; this file
@@ -46,11 +46,11 @@ Artifacts in the working tree:
 - **46 screen holder files**: 4 facade/composition roots (`ChannelStateHolder`, `FeedStateHolder`,
   `ReaderStateHolder`, `TopicStateHolder`) + 42 concern holders. Plus the shell
   `AppStateHolder` (out of the 27; see debt).
-- **27 reducer test files** and **41 holder test files** (68 presentation test files / 713 tests).
-- **216 test classes / 1277 tests** total. The remaining 564 tests are core-module tests,
+- **27 reducer test files**, **41 holder test files** and **27 ViewModel adapter test files** (101 presentation test files / 830 tests).
+- **268 test classes / 1469 tests** total. The remaining 639 tests are core-module tests,
   core-ui Compose tests, integration, shell, offline-discovery, database/paging/contract tests,
-  and 9 page-level smoke classes (27 tests).
-- **5 core-ui Compose UI test files / 21 tests** (W1 atoms/patterns; not counted as presentation
+  and 21 page-level smoke classes (51 tests) plus one screenshot smoke.
+- **6 core-ui Compose UI test files / 24 tests** (W1 atoms/patterns; not counted as presentation
   VM tests). `ThreadTestTheme.kt` is a test-theme helper, not a test file.
 
 Theme 5A removed the remaining page-level *business dependency* lookups:
@@ -139,13 +139,14 @@ Command: `grep -rn "localDI(" --include="*.kt" composeApp core-* feature-* | gre
 | `HEAD` `64e02505` | 17 | 17 | all in pages + `App.kt` |
 | First post-refactor snapshot (18:31) | 19 | 19 | +2 new pages (`ForumDetailPage`, `TopicHubPage`); `App.kt` call moved to `Routes.kt` |
 | Theme 5A final (19:37) | 0 | 0 | no source match, including imports |
-| Theme 8A final (00:56, 2026-12-03) | **13** | **13** | parameterized pages construct their tagged ScreenModel through `di.direct.factory<Params, VM>()`; business dependencies remain in the factory |
+| Theme 8A final (00:56, 2026-12-03) | 13 | 13 | parameterized pages construct their tagged ScreenModel through `di.direct.factory<Params, VM>()`; business dependencies remain in the factory |
+| Theme 9C1 final (02:21, 2026-12-03) | **1** | **1** | one call inside `core-common/.../rememberParameterizedScreenModel.kt`; **0 in pages** |
 
-Theme 8A intentionally reintroduced `localDI()` in 13 parameterized pages to fix Voyager-Kodein's
-tagged lookup (`DI$NotFoundException`): the page keeps its tag for store identity, but resolves the
-existing untagged factory explicitly. This is construction-only DI, not business-dependency
-lookup; the target's "no page-level DI" rule is therefore relaxed for the construction seam until
-a shared `rememberParameterizedScreenModel` helper exists.
+Theme 8A temporarily reintroduced `localDI()` in 13 parameterized pages to fix Voyager-Kodein's
+tagged lookup. Theme 9C1 moved that seam into
+`core-common/.../compose/rememberParameterizedScreenModel.kt`: pages call the helper with their
+route tag/params, the helper performs the untagged factory lookup. Page-level `localDI()` is now 0;
+the only source match is the helper itself (plus a KDoc mention).
 
 
 ## 5. Test count before / after
@@ -158,14 +159,14 @@ uncommitted. The after column is the final 2026-12-03 snapshot and matches the f
 |---|---:|---:|---:|---:|---:|
 | core-common | 0 | 0 | 0 | 0 | 0 |
 | core-domain | 10 | 18 | 36 | 196 | +178 |
-| core-data | 32 | 67 | 69 | 221 | +154 |
+| core-data | 32 | 67 | 73 | 235 | +168 |
 | core-network | 0 | 0 | 0 | 0 | 0 |
-| core-ui | 3 | 7 | 21 | 79 | +72 |
-| feature-forum | 4 | 14 | 44 | 421 | +407 |
-| feature-feed | 0 | 0 | 2 | 27 | +27 |
-| feature-reader | 0 | 0 | 6 | 78 | +78 |
-| composeApp | 7 | 15 | 38 | 255 | +240 |
-| **Total** | **56** | **121** | **216** | **1277** | **+1156** |
+| core-ui | 3 | 7 | 21 | 81 | +74 |
+| feature-forum | 4 | 14 | 64 | 512 | +498 |
+| feature-feed | 0 | 0 | 4 | 35 | +35 |
+| feature-reader | 0 | 0 | 9 | 91 | +91 |
+| composeApp | 7 | 15 | 61 | 319 | +304 |
+| **Total** | **56** | **121** | **268** | **1469** | **+1348** |
 
 Infrastructure added: `libs.kotlinx.coroutines.test` in `commonTest` for `feature-forum`,
 `feature-feed`, `feature-reader`, and in `jvmTest` for `composeApp`. No Turbine, no MockK, no
@@ -174,7 +175,7 @@ Theme 5A added 21 tests: Inbox +3, Channel +4, Post +1, TopicDetail +7,
 ArticleDetail +6; the Theme 5A milestone was 123/829 (`TopicRelatedStateHolderTest.kt` is the
 extra class versus the 122 in the handoff note). Theme 5B then added 5 `core-ui` Compose UI test
 files / 21 tests (W1 atoms/patterns). Themes 6A-6D/7A-7E/8A then added API/repository/use-case/
-page-smoke/shell tests, taking the final total to **216 classes / 1277 tests**. `ThreadTestTheme.kt`
+page-smoke/shell tests, taking the final total to **268 classes / 1469 tests**. `ThreadTestTheme.kt`
 is a test-theme helper, not a test file. `core-ui/build.gradle.kts` adds
 `jvmTest.dependencies { implementation(compose.uiTest) }`; tests use
 `@file:OptIn(org.jetbrains.compose.ExperimentalComposeLibrary::class)` and
@@ -199,24 +200,21 @@ Subscription, TopicHub, Trend, User) plus `TopicDetailStore`, `UserDetailStore`,
   `feature-forum/src/commonTest/kotlin/ai/saniou/forum/workflow/forumdetail/ForumDetailStateHolderTest.kt:56`),
   but do not test multiple collectors or buffer overflow.
 
-### 6.2 Paging outside `UiState`
+### 6.2 Paging inside `UiState` (closed by Theme 9C2)
 
-The target allows a `Flow<PagingData<T>>` **inside** the single `UiState`. These holders expose it
-as a parallel property instead, so the screen has to combine flows:
+All five paging flows now live in their screen state:
 
-| Holder | Parallel property | `UiState` paging field |
-|---|---|---|
-| `FeedStateHolder` | `timeline` | none (`FeedUiState` has no paging field) |
-| `ReaderStateHolder` | `articles` | none |
-| `TrendStateHolder` | `trendPagingFlow` | none |
-| `GlobalSearchStateHolder` | `collectionResults` | none |
-| `TopicStateHolder` | `topics` | `TopicUiState.topics` (duplicate) |
+| State | Field |
+|---|---|
+| `FeedUiState` | `timeline: Flow<PagingData<TimelineItem>>` |
+| `ReaderUiState` | `articles: Flow<PagingData<Article>>` |
+| `TrendUiState` | `trendPaging: Flow<PagingData<TrendItem>>` |
+| `GlobalSearchUiState` | `collectionResults: Flow<PagingData<GlobalSearchResult>>` |
+| `TopicUiState` | `topics` (duplicate removed) |
 
-The VMs expose the same parallel flows: `FeedViewModel.timeline` (line 61),
-`ReaderViewModel.articles` (line 72), `TrendViewModel.trendPagingFlow` (line 44),
-`TopicViewModel.topics` (line 57). Reducer tests assert flow identity, not paging content.
-TopicDetail's and ArticleDetail's related pagers were moved **into** `UiState` by Theme 5A and
-are no longer in this list.
+Holders install the flow once through an explicit reducer action; flow identity stays stable for
+the holder lifetime, so `collectAsLazyPagingItems()` does not restart on unrelated state changes.
+Tests assert initial-state presence and identity preservation. No parallel paging properties remain.
 
 ### 6.3 Localization at the boundary
 
@@ -245,58 +243,41 @@ are no longer in this list.
 - Search gained `initialQuery` + `consumedSuggestionQuery` semantics; the consume-hide behavior is
   locked by `SearchReducerTest` / `SearchStateHolderTest`.
 
-### 6.5 Other deviations found by this audit
+### 6.5 Other deviations (closed or explicitly bounded)
 
-- **Compose types in the Post reducer/state**:
-  `feature-forum/src/commonMain/kotlin/ai/saniou/forum/workflow/post/PostReducer.kt:5-6` imports
-  `androidx.compose.ui.text.TextRange` / `TextFieldValue`, and `PostAction.ContentChanged` carries
-  `TextFieldValue`. The pure-reducer rule says “no Compose”; Post is the exception. Its reducer
-  tests therefore compile against `compose-ui-text`.
-- **ViewModel behavior leak**:
-  `feature-forum/src/commonMain/kotlin/ai/saniou/forum/workflow/user/UserDetailViewModel.kt:80`
-  launches `screenModelScope` for `Event.Back` to emit `NavigateBack`. It is navigation delegation,
-  but not pure delegation.
-- **Non-Voyager sheet scope**:
-  `feature-reader/src/commonMain/kotlin/ai/saniou/reader/workflow/reader/AddFeedSourceViewModel.kt:22`
-  defaults to `CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)`. The scope is injectable
-  and the adapter is the only VM directly instantiated in tests, but the default is a Main dispatcher.
-- **Direct clocks**: `GlobalSearchStateHolder`, `SyncSettingsAppearanceHolder`,
-  `SyncSettingsSourcesHolder`, `ChannelWorkspaceStateHolder`, `TrendStateHolder`,
-  `TopicMetadataStateHolder`, `TopicEngagementStateHolder` call `Clock.System.now()` directly
-  instead of injecting a clock. History, Post, `TopicRelatedStateHolder`,
-  `ArticleDetailStateHolder` and `ChannelActionsStateHolder` inject one (Theme 5A).
-- **Shell holder is not reducer-based**: `AppStateHolder` performs 7 direct
-  `_state.update { it.copy(...) }` mutations and calls `getString`/`Clock.System.now()`. It is out
-  of the 27 screen slices and has no state-behavior test; `AppShellContractTest` only covers
-  destination/shortcut tables.
+- **Post reducer purity**: Theme 9E replaced `TextFieldValue`/`TextRange` with pure
+  `ComposerText` (clamped text + selection); `PostReducer/PostUiState` have no Compose imports.
+  The UI boundary maps to the String-based `ThreadTextField`.
+- **UserDetail Back**: Theme 9I moved `Event.Back` into `UserDetailContentStateHolder`; the
+  ViewModel no longer launches `screenModelScope`.
+- **AddFeedSource scope**: Theme 9I removed the hidden `CoroutineScope(Main.immediate)` default;
+  `ReaderScreen` supplies its remembered scope.
+- **Clocks**: Themes 9I/9I2 injected `now` into GlobalSearch/SyncSettings appearance+sources/
+  ChannelWorkspace/Trend/TopicMetadata/TopicEngagement/ReaderSessionPersister, plus pure
+  `SourceHealthCard.isRateLimitActive` and `PoTag.holidayEmojiFor`. Composition-root defaults
+  remain at the boundary; no holder body reads `Clock.System.now()`.
+- **Shell**: `AppStateHolder` remains a facade over four holders (Theme 7D); not reducer-based,
+  but covered by 32 shell tests.
 
 ## 7. Remaining architectural debt
 
-Updated after Themes 6A-6D, 7A-7E, 8A.
+Updated after Themes 9A-9I2.
 
-1. **ViewModel adapters**: 26/27 adapters are not instantiated directly; reducer+holder tests cover
-   behavior, but adapter construction/delegation is only compile-checked. `TopicViewModel` facade
-   routing and `SyncSettingsViewModel` single-facade are the weakest.
-2. **Page-level Compose UI**: 9 pages / 27 smoke tests (Bookmark, Inbox, History, GlobalSearch,
-   Operations, ActivityCenter, SyncSettings, SocialDetail, Reader). Missing: Channel, feature-forum
-   Search, TopicDetail, Trend, TopicHub, ArticleDetail, AddFeedSource, Post, UserDetail,
-   SourceManager, CommandPalette, shell routes. No screenshot/golden.
-3. **Coverage gate**: Kover 0.9.11, line 40.71% / branch 22.49%, threshold 35%/18%; aggregate
-   excludes `composeApp`.
-4. **API contracts**: 10/10 interfaces, 127/127 methods covered by MockEngine tests; no remaining
-   interface-level gap.
-5. **Repository contracts**: 38/42 have direct tests; remaining `ChannelActionRepository`,
-   `ReferenceRepository`, `UserContentRepository`, `DefaultProductActionExecutor` boundary.
-6. **Paging/effects/localization debt**: §6.1-6.3; parallel paging flows, single-consumer effects,
-   fake text resolvers.
-7. **`AppStateHolder`**: Theme 7D split it into 4 holders (workspace/challenge/ambient/bootstrap)
-   with 32 shell tests; remaining shell behavior tests are route/deep-link level, not every
-   transition.
-8. **DI seams**: 13 parameterized pages use `localDI()` to construct a tagged ScreenModel through
-   an untagged factory (Theme 8A). This is construction-only, but duplicates a 3-line pattern and
-   relaxes the zero-localDI rule until a shared helper lands.
-9. **Wide VM constructors remain**: TopicDetail 21, Channel 16, SyncSettings 13; holder is the
-   test seam, composition root still needs a wiring contract test.
+1. **ViewModel adapters**: 27/27 directly instantiated (Theme 9A); no adapter gap.
+2. **Page-level Compose UI**: 21 pages / 51 smoke tests + 1 screenshot smoke. Missing:
+   golden/pixel-diff, Android/iOS UI, and a few transient skeleton states.
+3. **Coverage gate**: Kover 0.9.11 includes composeApp; line **60.50%** / branch **33.64%**;
+   threshold 60/33.
+4. **API contracts**: 10/10 interfaces, 127/127 methods covered.
+5. **Repository contracts**: 42/42 have direct tests.
+6. **Effects/localization**: 15 buffered effect channels intentionally single-consumer; no
+   multi-collector/overflow test. 13 VMs inject fake text resolvers; real localized strings are
+   not individually asserted. Hash i18n keys remain.
+7. **`AppStateHolder`**: split into 4 holders with 32 tests; not reducer-based.
+8. **DI seams**: page-level `localDI()` is 0; one helper in core-common. Wide VM constructors
+   remain (TopicDetail 21, Channel 16, SyncSettings 13) because adapters are the DI seam.
+9. **Core-ui size**: `Palette.kt` 744 / `ColorCutQuantizer.kt` 494 are vendored ports; all
+   first-party product files are <450.
 
 ## 8. Reproduction
 
@@ -304,7 +285,7 @@ Run from the repository root.
 
 ```bash
 # 1. Module test files and @Test methods (source of truth).
-#    Final snapshot: 216 classes / 1277 tests; core-ui 21 classes / 79 tests.
+#    Final snapshot: 268 classes / 1469 tests; core-ui 21 classes / 81 tests.
 for d in core-domain core-data core-ui feature-forum feature-feed feature-reader composeApp; do
   echo -n "$d files="
   find "$d/src" \( -name '*Test.kt' -o -name '*Tests.kt' \) | wc -l

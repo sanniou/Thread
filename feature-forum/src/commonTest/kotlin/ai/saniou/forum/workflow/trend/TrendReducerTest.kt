@@ -5,6 +5,10 @@ import ai.saniou.thread.domain.model.TrendParams
 import ai.saniou.thread.domain.model.TrendTab
 import ai.saniou.thread.domain.model.TrendPayload
 import ai.saniou.thread.domain.source.TrendSource
+import androidx.paging.PagingData
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertSame
@@ -173,4 +177,19 @@ class TrendReducerTest {
 
         assertEquals(setOf("topic-1"), next.dismissedTopicIds)
     }
+
+    @Test
+    fun pagingFlowReplacementIsPureAndKeptByUnrelatedActions() {
+        val pager: Flow<PagingData<TrendItem>> = flowOf(PagingData.empty())
+
+        val reduced = TrendReducer.reduce(TrendUiState(), TrendAction.PagingFlowChanged(pager))
+
+        assertSame(pager, reduced.trendPaging)
+        assertSame(
+            pager,
+            TrendReducer.reduce(reduced, TrendAction.NotInterestedStarted("topic-1")).trendPaging,
+        )
+        assertSame(emptyFlow<PagingData<TrendItem>>(), TrendUiState().trendPaging)
+    }
+
 }

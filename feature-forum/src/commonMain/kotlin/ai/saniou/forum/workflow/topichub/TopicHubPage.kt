@@ -1,5 +1,6 @@
 package ai.saniou.forum.workflow.topichub
 
+import ai.saniou.corecommon.compose.rememberParameterizedScreenModel
 import ai.saniou.coreui.atoms.ThreadCard
 import ai.saniou.coreui.atoms.ThreadChip
 import ai.saniou.coreui.atoms.ThreadChipVariant
@@ -31,13 +32,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import cafe.adriel.voyager.core.model.rememberScreenModel
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
-import org.kodein.di.compose.localDI
-import org.kodein.di.direct
-import org.kodein.di.factory
 import org.jetbrains.compose.resources.stringResource
 import thread.feature_forum.generated.resources.Res
 import thread.feature_forum.generated.resources.topic_hub_discuss
@@ -62,14 +59,13 @@ data class TopicHubPage(
     @Composable
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
-        val di = localDI()
-        val viewModel: TopicHubViewModel = rememberScreenModel(tag = "$sourceId|hub|$topicId") {
-            di.direct.factory<TopicHubViewModelParams, TopicHubViewModel>()(
-                TopicHubViewModelParams(
-                    sourceId = sourceId,
-                    topicId = topicId,
-                    topicName = topicName,
-                ),
+        val viewModel: TopicHubViewModel = rememberParameterizedScreenModel(
+            tag = "$sourceId|hub|$topicId",
+        ) {
+            TopicHubViewModelParams(
+                sourceId = sourceId,
+                topicId = topicId,
+                topicName = topicName,
             )
         }
         val state by viewModel.state.collectAsStateWithLifecycle()

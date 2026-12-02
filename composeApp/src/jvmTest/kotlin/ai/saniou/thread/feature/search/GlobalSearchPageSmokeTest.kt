@@ -13,6 +13,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.v2.runComposeUiTest
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.Test
 import org.jetbrains.compose.resources.stringResource
 import org.kodein.di.DI
@@ -126,7 +127,7 @@ class GlobalSearchPageSmokeTest {
         onNodeWithText("Kotlin coroutines explained").assertIsDisplayed()
         onNodeWithText("Structured concurrency notes").assertIsDisplayed()
         onNodeWithText(hitMetric).assertExists()
-        kotlin.test.assertEquals(listOf("kot"), repository.queries)
+        kotlin.test.assertEquals(listOf("kot"), repository.queries.toList())
     }
 
     @Test
@@ -157,14 +158,17 @@ class GlobalSearchPageSmokeTest {
         private val response: GlobalSearchResponse? = null,
         private val failure: Throwable? = null,
     ) : GlobalSearchRepository {
-        val queries = mutableListOf<String>()
+        private val queryLog = CopyOnWriteArrayList<String>()
+
+        /** Snapshot-iterating view so `waitUntil`/assertions never race the caller coroutine. */
+        val queries: List<String> get() = queryLog
 
         override suspend fun search(
             query: String,
             types: Set<GlobalSearchType>,
             limitPerType: Long,
         ): GlobalSearchResponse {
-            queries += query
+            queryLog += query
             failure?.let { throw it }
             return response ?: GlobalSearchResponse(
                 query = query,
