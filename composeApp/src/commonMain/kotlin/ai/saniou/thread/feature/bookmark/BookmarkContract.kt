@@ -1,19 +1,9 @@
 package ai.saniou.thread.feature.bookmark
 
-import ai.saniou.thread.domain.model.bookmark.Bookmark
 import ai.saniou.thread.domain.model.Tag
+import ai.saniou.thread.domain.model.bookmark.Bookmark
 
 interface BookmarkContract {
-    data class State(
-        val searchQuery: String = "",
-        val selectedTags: List<Tag> = emptyList(),
-        val allTags: List<Tag> = emptyList(),
-        val isLoading: Boolean = true,
-        val error: String? = null,
-        val isSelectionMode: Boolean = false,
-        val selectedBookmarks: Set<String> = emptySet()
-    )
-
     sealed interface Event {
         data class OnSearchQueryChanged(val query: String) : Event
         data class OnTagSelected(val tag: Tag) : Event

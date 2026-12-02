@@ -1,21 +1,19 @@
 package ai.saniou.reader.workflow.articledetail
 
-import ai.saniou.thread.domain.model.reader.Article
-
+/** One-shot article detail outcomes the UI consumes exactly once. */
 interface ArticleDetailContract {
-    data class State(
-        val article: Article? = null,
-        val feedSourceName: String? = null,
-        val isLoading: Boolean = true,
-        val error: Throwable? = null,
-        val fontSizeScale: Float = 1.0f, // 1.0 is standard size
-        val isMenuExpanded: Boolean = false
-    )
-
     sealed interface Event {
         object OnToggleBookmark : Event
         object OnRetry : Event
         data class OnChangeFontSize(val scale: Float) : Event
         data class OnToggleMenu(val expanded: Boolean) : Event
+
+        /** The reader leaves the screen; workspace bookkeeping finishes before the pop. */
+        object OnClose : Event
+    }
+
+    sealed interface Effect {
+        /** Emitted after the workspace no longer points at this article. */
+        object NavigateBack : Effect
     }
 }

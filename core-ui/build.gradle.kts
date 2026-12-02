@@ -1,3 +1,5 @@
+@file:OptIn(org.jetbrains.compose.ExperimentalComposeLibrary::class)
+
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -5,6 +7,7 @@ plugins {
     alias(libs.plugins.androidMultiplatformLibrary)
     alias(libs.plugins.composeMultiplatform)
     alias(libs.plugins.composeCompiler)
+    alias(libs.plugins.kover)
 }
 
 kotlin {
@@ -61,7 +64,7 @@ kotlin {
             implementation(libs.androidx.lifecycle.viewmodel)
             implementation(libs.androidx.lifecycle.runtimeCompose)
             implementation(libs.navigation.compose)
-            api(libs.navigation.compose)
+            implementation(libs.navigation.compose)
             api(libs.material.icons)
             api(libs.material.icons.extended)
             // zoom
@@ -86,13 +89,19 @@ kotlin {
 //            implementation(libs.kmpalette.extensions.bytearray)
 //            implementation(libs.kmpalette.extensions.network)
 //            implementation(libs.kmpalette.extensions.file)
-            api(libs.paging.compose)
+            implementation(libs.paging.compose)
 //            api("com.saralapps:composemultiplatformwebview:0.1.2")
-            api(libs.compose.webview)
+            implementation(libs.compose.webview)
         }
         jvmMain.dependencies {
             implementation(compose.desktop.currentOs)
             implementation(libs.kotlinx.coroutinesSwing)
+        }
+        // Compose UI tests (semantics/click/disabled/loading) run on the desktop/JVM
+        // target only: `compose.uiTest` -> org.jetbrains.compose.ui:ui-test.
+        // No Android instrumentation or Robolectric is involved.
+        jvmTest.dependencies {
+            implementation(compose.uiTest)
         }
         commonTest.dependencies {
             implementation(kotlin("test"))

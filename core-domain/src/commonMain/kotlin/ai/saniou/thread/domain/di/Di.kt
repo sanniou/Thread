@@ -100,6 +100,7 @@ val domainModule = DI.Module("domainModule") {
     bindProvider { GetAggregatedFeedUseCase(instance()) }
     bindProvider { ObserveRefreshDiagnosticsUseCase(instance()) }
     bindProvider { SearchLocalContentUseCase(instance()) }
+    bindProvider { ai.saniou.thread.domain.usecase.search.GetSearchSuggestionsUseCase(instance()) }
     bindProvider { ObserveOperationsUseCase(instance()) }
     bindProvider { ClearSourceDiagnosticUseCase(instance()) }
     bindProvider { ExportDiagnosticUseCase(instance()) }
@@ -159,6 +160,7 @@ val domainModule = DI.Module("domainModule") {
     bindProvider { SignChannelUseCase(instance()) }
     bindProvider { SignFavoriteChannelsUseCase(instance()) }
     bindProvider { GetForumRulesUseCase(instance()) }
+    bindProvider { ai.saniou.thread.domain.usecase.channel.GetForumDetailUseCase(instance()) }
 
     // Thread
     bindProvider { GetTopicDetailUseCase(instance()) }
@@ -170,6 +172,7 @@ val domainModule = DI.Module("domainModule") {
     bindProvider { FetchTopicImagePageUseCase(instance()) }
     bindProvider { UpdateTopicLastAccessTimeUseCase(instance(), instance()) }
     bindProvider { UpdateTopicLastReadCommentIdUseCase(instance()) }
+    bindProvider { ai.saniou.thread.domain.usecase.thread.GetTopicHubUseCase(instance()) }
 
     // Post
     bindProvider { CreateThreadUseCase(instance()) }
@@ -179,6 +182,7 @@ val domainModule = DI.Module("domainModule") {
     bindProvider { UpvoteTopicUseCase(instance()) }
     bindProvider { DownvoteTopicUseCase(instance()) }
     bindProvider { SubmitNotInterestedUseCase(instance()) }
+    bindProvider { ai.saniou.thread.domain.usecase.post.PrepareReportUseCase(instance()) }
 
     // User relation
     bindProvider { GetUserRelationProfileUseCase(instance()) }

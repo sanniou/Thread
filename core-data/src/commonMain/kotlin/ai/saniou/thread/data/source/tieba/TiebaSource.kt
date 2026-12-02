@@ -59,6 +59,10 @@ class TiebaSource(
         supportsForumRules = true,
         supportsUserFollow = true,
         supportsProfileEdit = true,
+        supportsSearchSuggestions = true,
+        supportsForumDetail = true,
+        supportsTopicHub = true,
+        supportsReport = true,
     )
 
     override fun topicUrl(topicId: String): String = "https://tieba.baidu.com/p/$topicId"

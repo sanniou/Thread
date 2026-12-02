@@ -1,13 +1,13 @@
 package ai.saniou.forum.workflow.init
 
-import ai.saniou.coreui.state.UiStateWrapper
-
+/**
+ * Source initialization state and events.
+ *
+ * State model: [SourceInitUiState]. Transitions: [SourceInitReducer].
+ */
 interface SourceInitContract {
-    data class State(
-        val sourceName: String = "",
-        val isInitialized: Boolean = false,
-        val uiState: UiStateWrapper<Unit> = UiStateWrapper.Success(Unit),
-    )
+    /** Compatibility alias: the screen state is [SourceInitUiState]. */
+    typealias State = SourceInitUiState
 
     sealed interface Event {
         data object CompleteInitialization : Event

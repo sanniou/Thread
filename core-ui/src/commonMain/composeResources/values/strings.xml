@@ -22,11 +22,11 @@
     <string name="eyebrow_commands_discovery">命令与发现</string>
     <string name="s_4f55ee1e68">详情</string>
     <string name="s_5d5815647c">收起</string>
-    <string name="error_unknown">未知错误</string>
-    <string name="s_64f6dfa563">%1$s 个来源暂未刷新</string>
+    <string name="error_unknown">未知错误</string>    <string name="s_64f6dfa563">%1$s 个来源暂未刷新</string>
     <string name="s_65c709f5be">第 %1$s 次</string>
     <string name="s_682836a89a">关联内容</string>
     <string name="action_close">关闭</string>
+    <string name="action_cancel">取消</string>
     <string name="s_84fcd70d42">清空</string>
     <string name="s_8657c1c431">未能加载更多内容</string>
     <string name="s_8f27d2c8a0">包含当前工作区</string>
@@ -83,4 +83,12 @@
                     尺寸: %2$s x %3$s
                     原始尺寸: %4$s x %5$s
                 </string>
+    <string name="state_empty_no_data">暂无内容</string>
+    <string name="state_empty_no_source">尚未添加内容来源</string>
+    <string name="state_empty_filtered">没有符合筛选条件的内容</string>
+    <string name="state_empty_search">没有匹配的结果</string>
+    <string name="state_error_title">内容加载失败</string>
+    <string name="state_show_password">显示密码</string>
+    <string name="state_hide_password">隐藏密码</string>
+    <string name="state_open_navigation">打开导航</string>
 </resources>

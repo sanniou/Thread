@@ -8,6 +8,7 @@ plugins {
     alias(libs.plugins.ktorfit)
     alias(libs.plugins.sqldelight)
     alias(libs.plugins.wire)
+    alias(libs.plugins.kover)
 }
 
 wire {
@@ -70,6 +71,7 @@ kotlin {
         jvmTest.dependencies {
             implementation(libs.kotlin.test)
             implementation(libs.kotlinx.coroutines.core)
+            implementation(libs.kotlinx.coroutines.test)
             implementation(libs.ktor.client.mock)
         }
         iosMain.dependencies {

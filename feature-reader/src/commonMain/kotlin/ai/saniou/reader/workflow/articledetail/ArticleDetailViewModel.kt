@@ -1,87 +1,43 @@
 package ai.saniou.reader.workflow.articledetail
 
+import ai.saniou.thread.domain.repository.ContentGraphRepository
 import ai.saniou.thread.domain.usecase.reader.GetArticleUseCase
 import ai.saniou.thread.domain.usecase.reader.GetFeedSourceUseCase
 import ai.saniou.thread.domain.usecase.reader.ToggleArticleBookmarkUseCase
+import ai.saniou.thread.domain.usecase.workspace.UpdateWorkspaceSessionUseCase
 import cafe.adriel.voyager.core.model.ScreenModel
 import cafe.adriel.voyager.core.model.screenModelScope
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
 
+/**
+ * Thin Voyager lifecycle/scope adapter. Behavior lives in [ArticleDetailStateHolder]; the
+ * constructor stays compatible with the existing Kodein factory.
+ */
 class ArticleDetailViewModel(
     private val articleId: String,
     private val getArticleUseCase: GetArticleUseCase,
     private val getFeedSourceUseCase: GetFeedSourceUseCase,
-    private val toggleArticleBookmarkUseCase: ToggleArticleBookmarkUseCase
+    private val toggleArticleBookmarkUseCase: ToggleArticleBookmarkUseCase,
+    private val contentGraphRepository: ContentGraphRepository,
+    private val updateWorkspaceSessionUseCase: UpdateWorkspaceSessionUseCase,
 ) : ScreenModel {
 
-    private val _state = MutableStateFlow(ArticleDetailContract.State())
-    val state = _state.asStateFlow()
+    private val holder = ArticleDetailStateHolder(
+        ArticleDetailDependencies(
+            articleId = articleId,
+            getArticle = getArticleUseCase,
+            getFeedSource = getFeedSourceUseCase,
+            toggleArticleBookmark = toggleArticleBookmarkUseCase,
+            contentGraph = contentGraphRepository,
+            updateWorkspaceSession = updateWorkspaceSessionUseCase,
+        ),
+        screenModelScope,
+    )
 
-    init {
-        loadArticle()
-    }
+    val state: StateFlow<ArticleDetailUiState> = holder.state
 
-    fun onEvent(event: ArticleDetailContract.Event) {
-        when (event) {
-            ArticleDetailContract.Event.OnToggleBookmark -> toggleBookmark()
-            ArticleDetailContract.Event.OnRetry -> loadArticle()
-            is ArticleDetailContract.Event.OnChangeFontSize -> changeFontSize(event.scale)
-            is ArticleDetailContract.Event.OnToggleMenu -> toggleMenu(event.expanded)
-        }
-    }
+    val effect: Flow<ArticleDetailContract.Effect> = holder.effects
 
-    private fun loadArticle() {
-        screenModelScope.launch {
-            _state.update { it.copy(isLoading = true, error = null) }
-            try {
-                val article = getArticleUseCase(articleId)
-                
-                // Load FeedSource Name
-                val sourceName = article?.let { 
-                    getFeedSourceUseCase(it.feedSourceId)?.name 
-                }
-
-                _state.update { 
-                    it.copy(
-                        article = article, 
-                        feedSourceName = sourceName,
-                        isLoading = false
-                    ) 
-                }
-            } catch (e: Exception) {
-                _state.update { it.copy(error = e, isLoading = false) }
-            }
-        }
-    }
-
-    private fun toggleBookmark() {
-        val currentArticle = state.value.article ?: return
-        screenModelScope.launch {
-            try {
-                // Optimistic update
-                val newStatus = !currentArticle.isBookmarked
-                _state.update { 
-                    it.copy(article = currentArticle.copy(isBookmarked = newStatus)) 
-                }
-                
-                toggleArticleBookmarkUseCase(currentArticle.id, !newStatus)
-            } catch (e: Exception) {
-                // Revert on error
-                _state.update { 
-                    it.copy(article = currentArticle, error = e) 
-                }
-            }
-        }
-    }
-
-    private fun changeFontSize(scale: Float) {
-        _state.update { it.copy(fontSizeScale = scale) }
-    }
-
-    private fun toggleMenu(expanded: Boolean) {
-        _state.update { it.copy(isMenuExpanded = expanded) }
-    }
+    fun onEvent(event: ArticleDetailContract.Event) = holder.onEvent(event)
 }

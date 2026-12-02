@@ -47,16 +47,16 @@ WHERE (:unreadOnly = 0 OR readAt IS NULL)
 getInboxSummary:
 SELECT
     count(*) AS totalCount,
-    COALESCE(SUM(CASE WHEN readAt IS NULL AND muted = 0 THEN 1 ELSE 0 END), 0) AS unreadCount,
-    COALESCE(SUM(CASE WHEN muted = 1 THEN 1 ELSE 0 END), 0) AS mutedCount
+    count(CASE WHEN readAt IS NULL AND muted = 0 THEN 1 END) AS unreadCount,
+    count(CASE WHEN muted = 1 THEN 1 END) AS mutedCount
 FROM InboxEventEntity;
 
 getInboxSourceCounts:
 SELECT
     sourceId,
     count(*) AS totalCount,
-    COALESCE(SUM(CASE WHEN readAt IS NULL AND muted = 0 THEN 1 ELSE 0 END), 0) AS unreadCount,
-    COALESCE(MAX(muted), 0) AS muted
+    count(CASE WHEN readAt IS NULL AND muted = 0 THEN 1 END) AS unreadCount,
+    count(CASE WHEN muted = 1 THEN 1 END) > 0 AS muted
 FROM InboxEventEntity
 GROUP BY sourceId
 ORDER BY unreadCount DESC, sourceId;

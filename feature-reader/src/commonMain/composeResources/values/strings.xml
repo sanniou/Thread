@@ -16,6 +16,7 @@
     <string name="s_293a341e88">12小时</string>
     <string name="s_29554f3cb1">沉浸阅读模式</string>
     <string name="s_297a7ec438">自动刷新</string>
+    <string name="label_unread">未读</string>
     <string name="label_bookmarked">已收藏</string>
     <string name="s_315d27498f">%1$s分钟</string>
     <string name="action_done">完成</string>
@@ -121,6 +122,10 @@
     <string name="s_069758a2ae">文章图片的路径
 例如: featured_media.source_url</string>
     <string name="s_c9819795fe">URL 不能为空</string>
+    <string name="reader_delete_source_title">删除订阅源？</string>
+    <string name="reader_delete_source_message">将移除「%1$s」及其本地文章缓存，此操作不可撤销。</string>
+    <string name="reader_font_decrease">缩小字号</string>
+    <string name="reader_font_increase">放大字号</string>
     <string name="export_failed">导出失败</string>
     <string name="import_failed">导入失败</string>
 </resources>

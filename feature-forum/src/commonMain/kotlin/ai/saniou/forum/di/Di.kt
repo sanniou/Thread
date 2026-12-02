@@ -1,6 +1,8 @@
 package ai.saniou.forum.di
 
 import ai.saniou.forum.initializer.AppInitializer
+import ai.saniou.forum.workflow.forumdetail.ForumDetailViewModel
+import ai.saniou.forum.workflow.forumdetail.ForumDetailViewModelParams
 import ai.saniou.forum.workflow.topic.TopicViewModel
 import ai.saniou.forum.workflow.home.ChannelViewModel
 import ai.saniou.forum.workflow.init.SourceInitViewModel
@@ -12,8 +14,12 @@ import ai.saniou.forum.workflow.search.SearchViewModelParams
 import ai.saniou.forum.workflow.subscription.SubscriptionViewModel
 import ai.saniou.forum.workflow.topicdetail.TopicDetailViewModel
 import ai.saniou.forum.workflow.topicdetail.TopicDetailViewModelParams
+import ai.saniou.forum.workflow.topichub.TopicHubViewModel
+import ai.saniou.forum.workflow.topichub.TopicHubViewModelParams
 import ai.saniou.forum.workflow.trend.TrendViewModel
 import ai.saniou.thread.domain.usecase.post.SubmitNotInterestedUseCase
+import ai.saniou.thread.domain.usecase.search.GetSearchSuggestionsUseCase
+import ai.saniou.thread.domain.repository.SourceRepository
 import ai.saniou.forum.workflow.user.UserDetailViewModel
 import ai.saniou.forum.workflow.user.UserViewModel
 import ai.saniou.forum.workflow.source.SourceManagerViewModel
@@ -63,6 +69,17 @@ val forumFeatureModule = DI.Module("forumFeatureModule") {
         )
     }
 
+    bindFactory<ForumDetailViewModelParams, ForumDetailViewModel> { params ->
+        ForumDetailViewModel(
+            sourceId = params.sourceId,
+            channelId = params.channelId,
+            forumName = params.forumName,
+            getForumDetail = instance(),
+            getForumRules = instance(),
+            sourceRepository = instance(),
+        )
+    }
+
     // Source-aware forum topic factory.
     bindFactory<Triple<String, String, String>, TopicViewModel> { params ->
         TopicViewModel(
@@ -84,27 +101,33 @@ val forumFeatureModule = DI.Module("forumFeatureModule") {
     bindFactory<TopicDetailViewModelParams, TopicDetailViewModel> { params ->
         TopicDetailViewModel(
             params = params,
-            instance(),
-            instance(),
-            instance(),
-            instance(),
-            instance(),
-            instance(),
-            instance(),
-            instance(),
-            instance(),
-            instance(),
-            instance(),
-            instance(),
-            instance(),
-            instance(), // observeContentBlocks
+            getTopicMetadataUseCase = instance(),
+            getTopicCommentsPagerUseCase = instance(),
+            getSubCommentsUseCase = instance(),
+            toggleSubscriptionUseCase = instance(),
+            addBookmarkUseCase = instance(),
+            getActiveSubscriptionKeyUseCase = instance(),
+            isSubscribedUseCase = instance(),
+            getChannelNameUseCase = instance(),
+            updateTopicLastAccessTimeUseCase = instance(),
+            updateTopicLastReadCommentIdUseCase = instance(),
+            imageUrlResolver = instance(),
+            upvoteTopicUseCase = instance(),
+            downvoteTopicUseCase = instance(),
+            prepareReportUseCase = instance(),
+            sourceRepository = instance(),
+            observeContentBlocks = instance(),
+            contentGraphRepository = instance(),
+            updateWorkspaceSessionUseCase = instance(),
+            getTopicImagesUseCase = instance(),
+            fetchTopicImagePageUseCase = instance(),
         )
     }
 
 
     // 发帖和回复相关
     bindFactory<PostViewModelParams, PostViewModel> { params ->
-        PostViewModel(instance(), instance(), instance(), instance(), instance(), params)
+        PostViewModel(instance(), instance(), instance(), instance(), instance(), instance(), params)
     }
 
     // 用户认证相关
@@ -132,7 +155,15 @@ val forumFeatureModule = DI.Module("forumFeatureModule") {
     }
     // 搜索相关
     bindFactory<SearchViewModelParams, SearchViewModel> { params ->
-        SearchViewModel(params.sourceId, instance(), params.channelId, params.channelName)
+        SearchViewModel(
+            sourceId = params.sourceId,
+            repository = instance(),
+            channelId = params.channelId,
+            channelName = params.channelName,
+            initialQuery = params.initialQuery,
+            getSearchSuggestions = instance<GetSearchSuggestionsUseCase>(),
+            sourceRepository = instance<SourceRepository>(),
+        )
     }
     bindFactory<Pair<String, String>, UserDetailViewModel> { params ->
         UserDetailViewModel(
@@ -146,6 +177,16 @@ val forumFeatureModule = DI.Module("forumFeatureModule") {
             uploadUserPortraitUseCase = instance(),
             sourceRepository = instance(),
             accountRepository = instance(),
+        )
+    }
+
+    bindFactory<TopicHubViewModelParams, TopicHubViewModel> { params ->
+        TopicHubViewModel(
+            sourceId = params.sourceId,
+            topicId = params.topicId,
+            topicName = params.topicName,
+            getTopicHub = instance(),
+            sourceRepository = instance(),
         )
     }
 

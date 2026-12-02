@@ -1,5 +1,9 @@
 package ai.saniou.forum.workflow.user
 
+import ai.saniou.coreui.atoms.ThreadCard
+import ai.saniou.coreui.atoms.ThreadIconButton
+import ai.saniou.coreui.atoms.ThreadIconButtonVariant
+import ai.saniou.coreui.foundation.spacing
 import ai.saniou.coreui.theme.threadAnimateItem
 import ai.saniou.corecommon.utils.toRelativeTimeString
 import ai.saniou.thread.domain.model.forum.Account
@@ -94,23 +98,16 @@ fun CookieItem(
 ) {
     val displayValue = cookie.uid?.let { stringResource(Res.string.s_92a1ea8c23, it) } ?: stringResource(Res.string.s_f9a1271237)
 
-    Surface(
+    val spacing = MaterialTheme.spacing
+    ThreadCard(
         modifier = modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.extraLarge,
-        color = if (isDragging) {
-            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
-        } else {
-            MaterialTheme.colorScheme.surface
-        },
-        border = BorderStroke(
-            1.dp,
-            if (isDragging) MaterialTheme.colorScheme.primary.copy(alpha = 0.30f)
-            else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.40f),
+        selected = isDragging,
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(
+            horizontal = spacing.lg,
+            vertical = spacing.md,
         ),
-        tonalElevation = 0.dp,
-        shadowElevation = 0.dp,
     ) {
-        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+        Column {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -122,15 +119,14 @@ fun CookieItem(
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
-                IconButton(onClick = onDelete) {
-                    Icon(
-                        Icons.Default.Delete,
-                        contentDescription = stringResource(Res.string.s_cf70d344a7),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+                ThreadIconButton(
+                    icon = Icons.Default.Delete,
+                    contentDescription = stringResource(Res.string.s_cf70d344a7),
+                    onClick = onDelete,
+                    variant = ThreadIconButtonVariant.Ghost,
+                )
             }
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(spacing.xs))
             Text(
                 text = displayValue,
                 style = MaterialTheme.typography.bodyMedium,

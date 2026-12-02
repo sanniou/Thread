@@ -23,6 +23,14 @@ interface ForumSearchRepository {
         channelName: String,
         query: String,
     ): Flow<PagingData<Topic>>
+
+    /** Remote keyword suggestions; empty when the source has none. */
+    suspend fun suggest(
+        sourceId: String,
+        query: String,
+        isForum: Boolean = false,
+    ): Result<List<ai.saniou.thread.domain.source.SearchSuggestion>> =
+        Result.success(emptyList())
 }
 
 /** Source-aware author-content facade consumed by feature modules. */

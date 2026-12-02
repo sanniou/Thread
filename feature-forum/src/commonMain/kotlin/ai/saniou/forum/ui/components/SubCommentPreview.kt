@@ -1,5 +1,6 @@
 package ai.saniou.forum.ui.components
 
+import ai.saniou.coreui.atoms.ThreadCard
 import ai.saniou.coreui.theme.Dimens
 import ai.saniou.thread.domain.model.forum.Comment
 import androidx.compose.foundation.BorderStroke
@@ -48,18 +49,15 @@ fun SubCommentPreview(
 ) {
     if (subComments.isEmpty() && totalCount <= 0) return
 
-    Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .clickable(onClick = onViewMoreClick),
-        color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.92f),
-        shape = MaterialTheme.shapes.medium,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.32f)),
-        tonalElevation = 0.dp,
-        shadowElevation = 0.dp,
+    ThreadCard(
+        modifier = modifier.fillMaxWidth(),
+        onClick = onViewMoreClick,
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(
+            horizontal = 12.dp,
+            vertical = 10.dp,
+        ),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Spacer(

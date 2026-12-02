@@ -1,52 +1,14 @@
 package ai.saniou.forum.workflow.topicdetail
 
-import ai.saniou.coreui.state.UiStateWrapper
 import ai.saniou.thread.domain.model.forum.Image
-import ai.saniou.thread.domain.model.forum.Topic
-import ai.saniou.thread.domain.model.forum.TopicMetadata
 import ai.saniou.thread.domain.model.forum.Comment
-import androidx.paging.PagingData
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.emptyFlow
 
 /**
  * 定义 TopicDetail 功能模块的 UI 状态和事件
  */
 interface TopicDetailContract {
-    /**
-     * UI 状态，承载页面的所有数据和状态
-     *
-     * @property topicWrapper 主楼内容状态
-     * @property subCommentsWrapper 楼中楼列表状态
-     * @property showSubCommentsDialog 是否显示楼中楼弹窗
-     * @property activeCommentId 当前查看楼中楼的评论ID
-     * @property replies 回复列表的分页数据流
-     * @property totalPages 总页数
-     * @property isSubscribed 是否已订阅
-     * @property forumName 板块名称
-     * @property lastReadCommentId 最后阅读的评论ID
-     * @property isPoOnlyMode 是否开启“只看PO”模式
-     * @property isTogglingSubscription 是否正在切换订阅状态
-     */
-    data class State(
-        val topicWrapper: UiStateWrapper<TopicMetadata> = UiStateWrapper.Loading,
-        val subCommentsWrapper: UiStateWrapper<List<Comment>> = UiStateWrapper.Loading,
-        val showSubCommentsDialog: Boolean = false,
-        val activeCommentId: String? = null,
-        val replies: Flow<PagingData<Comment>> = emptyFlow(),
-        val totalPages: Int = 1,
-        val currentPage: Int = 1,
-        val isSubscribed: Boolean = false,
-        val forumName: String = "",
-        val lastReadCommentId: String? = null,
-        val isPoOnlyMode: Boolean = false,
-        val isReverseOrder: Boolean = false,
-        val isTogglingSubscription: Boolean = false,
-        val isReacting: Boolean = false,
-        val subCommentsPage: Int = 1,
-        val subCommentsHasMore: Boolean = false,
-        val isLoadingMoreSubComments: Boolean = false,
-    )
+    /** Compatibility alias: the screen state is [TopicDetailUiState]. */
+    typealias State = TopicDetailUiState
 
     /**
      * UI 事件，代表所有用户交互或生命周期事件
@@ -147,6 +109,16 @@ interface TopicDetailContract {
          * 重试加载楼中楼
          */
         object RetrySubCommentsLoad : Event
+
+        /** Open the report reason chooser for a post (non-admin). */
+        data class ReportPost(val postId: String) : Event
+
+        data class SubmitReport(val reasonId: String) : Event
+
+        object DismissReport : Event
+
+        /** The reader leaves the screen; workspace bookkeeping finishes before the pop. */
+        object Back : Event
     }
 
     /**
@@ -164,5 +136,11 @@ interface TopicDetailContract {
          * @param text 要复制的文本
          */
         data class CopyToClipboard(val text: String) : Effect
+
+        /** Official report page that must be finished outside the app. */
+        data class OpenReportUrl(val url: String) : Effect
+
+        /** Emitted after the workspace no longer points at this topic. */
+        object NavigateBack : Effect
     }
 }

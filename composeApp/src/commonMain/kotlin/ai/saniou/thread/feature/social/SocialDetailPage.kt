@@ -11,13 +11,13 @@ import ai.saniou.coreui.widgets.SaniouTextButton
 import ai.saniou.coreui.widgets.ThreadDetailScaffold
 import ai.saniou.coreui.widgets.ModernEmptyState
 import ai.saniou.coreui.theme.Dimens
+import ai.saniou.coreui.atoms.ThreadIconButton
 import ai.saniou.coreui.layout.LocalThreadWindowInfo
 import ai.saniou.thread.domain.model.content.ContentReference
 import ai.saniou.thread.domain.model.content.ContentReferenceKind
 import ai.saniou.thread.domain.model.content.toThreadUrl
 import ai.saniou.thread.domain.model.social.SocialInteraction
 import ai.saniou.thread.domain.model.social.SocialMediaKind
-import ai.saniou.thread.domain.repository.ContentGraphRepository
 import ai.saniou.thread.feature.social.SocialDetailContract.Event
 import ai.saniou.coreui.platform.LocalShareService
 import ai.saniou.coreui.widgets.ThreadLoadingState
@@ -72,11 +72,11 @@ import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import kotlinx.coroutines.launch
-import org.kodein.di.compose.localDI
-import org.kodein.di.direct
-import org.kodein.di.instance
 import kotlin.time.Instant
 import org.jetbrains.compose.resources.stringResource
+import org.kodein.di.compose.localDI
+import org.kodein.di.direct
+import org.kodein.di.factory
 import thread.composeapp.generated.resources.Res
 import thread.composeapp.generated.resources.share_via_system
 import thread.composeapp.generated.resources.s_5eee313d53
@@ -95,23 +95,16 @@ data class SocialDetailPage(
     @Composable
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
+        // Route identity lives in the ScreenModel store key, so two posts never share a
+        // ViewModel; construction still comes from the untagged Kodein factory in appModule.
         val di = localDI()
-        val viewModel = rememberScreenModel(tag = "$sourceId/$postId") {
-            SocialDetailViewModel(
-                sourceId = sourceId,
-                postId = postId,
-                getSocialPost = di.direct.instance(),
-                interactWithSocialPost = di.direct.instance(),
-                contentGraphRepository = di.direct.instance(),
+        val viewModel: SocialDetailViewModel = rememberScreenModel(tag = "$sourceId/$postId") {
+            di.direct.factory<SocialDetailViewModelParams, SocialDetailViewModel>()(
+                SocialDetailViewModelParams(sourceId = sourceId, postId = postId),
             )
         }
         val state by viewModel.state.collectAsState()
-        val contentGraphRepository = di.direct.instance<ContentGraphRepository>()
-        val graphReference = remember(sourceId, postId) {
-            ContentReference(ContentReferenceKind.SOCIAL_POST, postId, sourceId)
-        }
-        val related = remember(graphReference) { contentGraphRepository.getRelated(graphReference) }
-            .collectAsLazyPagingItems()
+        val related = state.related.collectAsLazyPagingItems()
         val snackbar = remember { SnackbarHostState() }
         val shareOkMsg = stringResource(Res.string.share_via_system)
         val shareFallbackMsg = stringResource(Res.string.s_adacab81ba)
@@ -147,19 +140,23 @@ data class SocialDetailPage(
                         ).toThreadUrl()
                         append('\n').append(link)
                     }
-                    IconButton(onClick = {
-                        val shared = shareService?.shareText(shareText, post.author.displayName) == true
-                        if (!shared) clipboard.copyText(shareText)
-                        scope.launch {
-                            snackbar.showSnackbar(if (shared) shareOkMsg else shareFallbackMsg)
-                        }
-                    }) {
-                        Icon(Icons.Outlined.Share, contentDescription = stringResource(Res.string.action_share))
-                    }
+                    ThreadIconButton(
+                        icon = Icons.Outlined.Share,
+                        contentDescription = stringResource(Res.string.action_share),
+                        onClick = {
+                            val shared = shareService?.shareText(shareText, post.author.displayName) == true
+                            if (!shared) clipboard.copyText(shareText)
+                            scope.launch {
+                                snackbar.showSnackbar(if (shared) shareOkMsg else shareFallbackMsg)
+                            }
+                        },
+                    )
                     post.canonicalUrl?.let { url ->
-                        IconButton(onClick = { uriHandler.openUri(url) }) {
-                            Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = stringResource(Res.string.s_5eee313d53))
-                        }
+                        ThreadIconButton(
+                            icon = Icons.AutoMirrored.Outlined.OpenInNew,
+                            contentDescription = stringResource(Res.string.s_5eee313d53),
+                            onClick = { uriHandler.openUri(url) },
+                        )
                     }
                 }
             },

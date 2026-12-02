@@ -1,0 +1,19 @@
+[
+  {
+    "id": 1001,
+    "fid": 4,
+    "ReplyCount": 3,
+    "img": "",
+    "ext": "",
+    "now": "2026-01-02(五)03:04:05",
+    "user_hash": "po-hash",
+    "name": "无名氏",
+    "title": "无标题",
+    "content": "串内容",
+    "sage": 0,
+    "admin": 0,
+    "Hide": 0,
+    "Replies": [],
+    "RemainReplies": 2
+  }
+]

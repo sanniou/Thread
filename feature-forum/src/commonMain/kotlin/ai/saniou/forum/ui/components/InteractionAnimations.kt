@@ -1,19 +1,13 @@
 package ai.saniou.forum.ui.components
 
-import ai.saniou.coreui.theme.Dimens
-import ai.saniou.coreui.theme.LocalThreadUiPreferences
-import ai.saniou.coreui.theme.ThreadMotion
-import ai.saniou.coreui.theme.threadTween
-import androidx.compose.animation.core.Animatable
+import ai.saniou.coreui.foundation.spacing
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
@@ -24,71 +18,23 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.stringResource
+import thread.feature_forum.generated.resources.Res
+import thread.feature_forum.generated.resources.action_downvote
+import thread.feature_forum.generated.resources.action_upvote
+
+private val VotePillShape = RoundedCornerShape(50)
 
 /**
- * Quiet press feedback for icon actions.
- * Honors reducedMotion — no bounce/spring toy feel.
- */
-@Composable
-fun AnimatedIconButton(
-    onClick: () -> Unit,
-    icon: ImageVector,
-    contentDescription: String?,
-    modifier: Modifier = Modifier,
-    tint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
-    selectedIcon: ImageVector? = null,
-    isSelected: Boolean = false,
-    selectedTint: Color = MaterialTheme.colorScheme.primary,
-) {
-    val scale = remember { Animatable(1f) }
-    val scope = rememberCoroutineScope()
-    val interactionSource = remember { MutableInteractionSource() }
-    val reduced = LocalThreadUiPreferences.current.reducedMotion
-    val pressScale = ThreadMotion.cardPressScale
-    val pressIn = threadTween(ThreadMotion.FastMs)
-    val pressOut = threadTween(ThreadMotion.MediumMs)
-
-    Box(
-        modifier = modifier
-            .clip(CircleShape)
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null,
-            ) {
-                if (!reduced) {
-                    scope.launch {
-                        scale.animateTo(pressScale, animationSpec = pressIn)
-                        scale.animateTo(1f, animationSpec = pressOut)
-                    }
-                }
-                onClick()
-            }
-            .padding(6.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            imageVector = if (isSelected && selectedIcon != null) selectedIcon else icon,
-            contentDescription = contentDescription,
-            tint = if (isSelected) selectedTint else tint,
-            modifier = Modifier
-                .size(Dimens.icon_size_medium)
-                .scale(scale.value),
-        )
-    }
-}
-
-/**
- * Modern like chip — primary tint, soft pill, no hard-coded pink.
+ * Upvote action with an optional count.
+ *
+ * The pill is a single 44dp-tall click target; the label is exposed through
+ * [Modifier.clickable]'s onClickLabel and the icon itself is decorative.
  */
 @Composable
 fun LikeButton(
@@ -97,25 +43,31 @@ fun LikeButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val spacing = MaterialTheme.spacing
     val active = MaterialTheme.colorScheme.primary
     val inactive = MaterialTheme.colorScheme.onSurfaceVariant
+    val label = stringResource(Res.string.action_upvote)
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(spacing.xs),
         modifier = modifier
-            .clip(RoundedCornerShape(50))
+            .defaultMinSize(minHeight = 44.dp)
+            .clip(VotePillShape)
             .background(
-                if (isLiked) active.copy(alpha = 0.12f)
-                else MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.55f),
+                if (isLiked) {
+                    active.copy(alpha = 0.12f)
+                } else {
+                    MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.55f)
+                },
             )
-            .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 6.dp),
+            .clickable(role = Role.Button, onClickLabel = label, onClick = onClick)
+            .padding(horizontal = spacing.md, vertical = spacing.xs),
     ) {
         Icon(
             imageVector = if (isLiked) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
-            contentDescription = "Like",
+            contentDescription = null,
             tint = if (isLiked) active else inactive,
-            modifier = Modifier.size(Dimens.icon_size_medium),
+            modifier = Modifier.size(spacing.xl),
         )
         if (count != null && count > 0) {
             Text(
@@ -127,9 +79,7 @@ fun LikeButton(
     }
 }
 
-/**
- * Modern dislike chip — muted, quiet product feel.
- */
+/** Downvote counterpart of [LikeButton]; same target size and semantics. */
 @Composable
 fun DislikeButton(
     count: Long?,
@@ -137,24 +87,30 @@ fun DislikeButton(
     modifier: Modifier = Modifier,
     isSelected: Boolean = false,
 ) {
+    val spacing = MaterialTheme.spacing
     val color = MaterialTheme.colorScheme.onSurfaceVariant
+    val label = stringResource(Res.string.action_downvote)
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(spacing.xs),
         modifier = modifier
-            .clip(RoundedCornerShape(50))
+            .defaultMinSize(minHeight = 44.dp)
+            .clip(VotePillShape)
             .background(
-                if (isSelected) MaterialTheme.colorScheme.surfaceVariant
-                else MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.55f),
+                if (isSelected) {
+                    MaterialTheme.colorScheme.surfaceVariant
+                } else {
+                    MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.55f)
+                },
             )
-            .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 6.dp),
+            .clickable(role = Role.Button, onClickLabel = label, onClick = onClick)
+            .padding(horizontal = spacing.md, vertical = spacing.xs),
     ) {
         Icon(
             imageVector = if (isSelected) Icons.Filled.ThumbDown else Icons.Outlined.ThumbDown,
-            contentDescription = "Dislike",
+            contentDescription = null,
             tint = color,
-            modifier = Modifier.size(Dimens.icon_size_medium),
+            modifier = Modifier.size(spacing.xl),
         )
         if (count != null && count > 0) {
             Text(
@@ -173,5 +129,6 @@ private fun formatCompactCount(count: Long): String = when {
         val frac = (count % 1000) / 100
         if (frac == 0L) "${whole}k" else "$whole.${frac}k"
     }
+
     else -> count.toString()
 }

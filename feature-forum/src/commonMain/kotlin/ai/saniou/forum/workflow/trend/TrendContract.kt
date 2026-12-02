@@ -1,31 +1,15 @@
 package ai.saniou.forum.workflow.trend
 
-import ai.saniou.coreui.state.AppError
 import ai.saniou.thread.domain.model.TrendItem
-import ai.saniou.thread.domain.model.TrendParams
-import ai.saniou.thread.domain.model.TrendTab
-import ai.saniou.thread.domain.source.TrendSource
 
 /**
- * 趋势页面的 UI 状态和事件定义
+ * 趋势页面的 UI 事件与副作用定义。
+ *
+ * 状态模型见 [TrendUiState]，状态迁移见 [TrendReducer]。
  */
 interface TrendContract {
-
-    /**
-     * UI 状态
-     */
-    data class State(
-        val isLoading: Boolean = false,
-        val error: AppError? = null,
-        val selectedSource: TrendSource? = null,
-        val selectedTab: TrendTab? = null,
-        val trendParams: TrendParams = TrendParams(),
-        val availableSources: List<TrendSource> = emptyList(),
-        val availableTabs: List<TrendTab> = emptyList(),
-        /** Topic IDs dismissed via「不感兴趣」within this session (client-side filter). */
-        val dismissedTopicIds: Set<String> = emptySet(),
-        val notInterestedInFlight: Set<String> = emptySet(),
-    )
+    /** Compatibility alias: the screen state is [TrendUiState]. */
+    typealias State = TrendUiState
 
     /**
      * UI 事件
@@ -46,5 +30,12 @@ interface TrendContract {
     sealed interface Effect {
         data class ShowSnackbar(val message: String) : Effect
         data class NavigateToThread(val topicId: String, val sourceId: String) : Effect
+
+        /** Trend item is a topic aggregation entry, not a thread. */
+        data class NavigateToTopicHub(
+            val topicId: String,
+            val topicName: String,
+            val sourceId: String,
+        ) : Effect
     }
 }

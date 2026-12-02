@@ -1,8 +1,12 @@
 package ai.saniou.reader.workflow.reader
 
+import ai.saniou.coreui.atoms.ThreadButton
+import ai.saniou.coreui.atoms.ThreadButtonVariant
+import ai.saniou.coreui.atoms.ThreadCard
+import ai.saniou.coreui.atoms.ThreadDivider
+import ai.saniou.coreui.atoms.ThreadTextField
+import ai.saniou.coreui.foundation.spacing
 import ai.saniou.coreui.widgets.AdaptiveModal
-import ai.saniou.coreui.widgets.SaniouButton
-import ai.saniou.coreui.widgets.SaniouTextButton
 import ai.saniou.coreui.theme.threadAnimateItem
 import ai.saniou.thread.domain.model.reader.FeedType
 import androidx.compose.animation.AnimatedVisibility
@@ -19,7 +23,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.stringResource
@@ -65,41 +68,45 @@ fun AddFeedSourceSheet(
     val uiState by viewModel.uiState.collectAsState()
     AdaptiveModal(onDismissRequest = onDismiss) {
         Box {
-            when (val state = uiState) {
-                is AddFeedSourceUiState.EnterUrl -> {
+            when (uiState.step) {
+                AddFeedSourceUiState.Step.ENTER_URL -> {
                     Step1_EnterUrl(
                         onNext = { viewModel.onUrlEntered(it) },
                         onDismiss = onDismiss
                     )
                 }
 
-                is AddFeedSourceUiState.Analyzing -> {
-                    Step_Analyzing(state.url)
+                AddFeedSourceUiState.Step.ANALYZING -> {
+                    Step_Analyzing(uiState.url)
                 }
 
-                is AddFeedSourceUiState.AnalysisFailed -> {
+                AddFeedSourceUiState.Step.ANALYSIS_FAILED -> {
                     Step_AnalysisFailed(
-                        url = state.url,
-                        error = state.error,
-                        onRetry = { viewModel.onUrlEntered(state.url) },
+                        url = uiState.url,
+                        error = uiState.error.orEmpty(),
+                        onRetry = { viewModel.onUrlEntered(uiState.url) },
                         onBack = { viewModel.onBack() }
                     )
                 }
 
-                is AddFeedSourceUiState.SelectSource -> {
+                AddFeedSourceUiState.Step.SELECT_SOURCE -> {
                     Step_SelectSource(
-                        sources = state.sources,
+                        sources = uiState.discoveredSources,
                         onSourceSelected = { viewModel.onSourceSelected(it) },
                         onBack = { viewModel.onBack() }
                     )
                 }
 
-                is AddFeedSourceUiState.ConfirmSource -> {
-                    Step_ConfirmSource(
-                        source = state.source,
-                        onConfirm = { source -> viewModel.onConfirm(source, onSuccess = { onSave(source) }) },
-                        onBack = { viewModel.onBack() }
-                    )
+                AddFeedSourceUiState.Step.CONFIRM_SOURCE -> {
+                    uiState.source?.let { source ->
+                        Step_ConfirmSource(
+                            source = source,
+                            onConfirm = { selected ->
+                                viewModel.onConfirm(selected, onSuccess = { onSave(selected) })
+                            },
+                            onBack = { viewModel.onBack() }
+                        )
+                    }
                 }
             }
         }
@@ -108,11 +115,12 @@ fun AddFeedSourceSheet(
 
 @Composable
 private fun Step_Analyzing(url: String) {
+    val spacing = MaterialTheme.spacing
     Column(
         modifier = Modifier
-            .padding(32.dp)
+            .padding(spacing.xxl)
             .fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(24.dp),
+        verticalArrangement = Arrangement.spacedBy(spacing.xl),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(stringResource(Res.string.s_899dfaf555), style = MaterialTheme.typography.titleLarge)
@@ -137,16 +145,17 @@ private fun Step_AnalysisFailed(
     onRetry: () -> Unit,
     onBack: () -> Unit
 ) {
+    val spacing = MaterialTheme.spacing
     Column(
         modifier = Modifier
-            .padding(24.dp)
+            .padding(spacing.xl)
             .fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        verticalArrangement = Arrangement.spacedBy(spacing.lg),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Icon(
             imageVector = Icons.Default.Warning,
-            contentDescription = "Error",
+            contentDescription = null,
             tint = MaterialTheme.colorScheme.error,
             modifier = Modifier.size(64.dp)
         )
@@ -168,13 +177,17 @@ private fun Step_AnalysisFailed(
             overflow = TextOverflow.Ellipsis
         )
         Row(
-            modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
+            modifier = Modifier.fillMaxWidth().padding(top = spacing.lg),
             horizontalArrangement = Arrangement.End,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            SaniouTextButton(onClick = onBack, text = stringResource(Res.string.action_back))
-            Spacer(modifier = Modifier.width(8.dp))
-            SaniouButton(onClick = onRetry, text = stringResource(Res.string.action_retry))
+            ThreadButton(
+                onClick = onBack,
+                text = stringResource(Res.string.action_back),
+                variant = ThreadButtonVariant.Ghost,
+            )
+            Spacer(modifier = Modifier.width(spacing.sm))
+            ThreadButton(onClick = onRetry, text = stringResource(Res.string.action_retry))
         }
     }
 }
@@ -185,16 +198,17 @@ private fun Step_SelectSource(
     onSourceSelected: (ai.saniou.thread.domain.model.reader.FeedSource) -> Unit,
     onBack: () -> Unit
 ) {
+    val spacing = MaterialTheme.spacing
     Column(
         modifier = Modifier.fillMaxWidth()
     ) {
         Text(
             stringResource(Res.string.s_bea40ee383),
             style = MaterialTheme.typography.titleLarge,
-            modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp)
+            modifier = Modifier.padding(horizontal = spacing.xl, vertical = spacing.lg)
         )
         LazyColumn(
-            contentPadding = PaddingValues(bottom = 16.dp),
+            contentPadding = PaddingValues(bottom = spacing.lg),
             modifier = Modifier.weight(1f, fill = false)
         ) {
             items(sources) { source ->
@@ -206,16 +220,20 @@ private fun Step_SelectSource(
                         Icon(Icons.Default.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                     }
                 )
-                HorizontalDivider()
+                ThreadDivider()
             }
         }
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 24.dp, vertical = 16.dp),
+                .padding(horizontal = spacing.xl, vertical = spacing.lg),
             horizontalArrangement = Arrangement.End
         ) {
-            SaniouTextButton(onClick = onBack, text = stringResource(Res.string.action_back))
+            ThreadButton(
+                onClick = onBack,
+                text = stringResource(Res.string.action_back),
+                variant = ThreadButtonVariant.Ghost,
+            )
         }
     }
 }
@@ -236,6 +254,7 @@ private fun Step_ConfirmSource(
     var isTypeMenuExpanded by remember { mutableStateOf(false) }
     var isIntervalMenuExpanded by remember { mutableStateOf(false) }
     var isAdvancedConfigExpanded by remember { mutableStateOf(false) }
+    val spacing = MaterialTheme.spacing
 
     val intervalOptions = listOf(
         900000L to stringResource(Res.string.s_c02d95def4),
@@ -248,35 +267,37 @@ private fun Step_ConfirmSource(
     )
 
     LazyColumn(
-        modifier = Modifier.padding(horizontal = 24.dp),
-        contentPadding = PaddingValues(bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        modifier = Modifier.padding(horizontal = spacing.xl),
+        contentPadding = PaddingValues(bottom = spacing.xl),
+        verticalArrangement = Arrangement.spacedBy(spacing.lg)
     ) {
         item {
             Text(
                 if (source.id.isBlank()) stringResource(Res.string.s_0c8b3594f5) else stringResource(Res.string.s_bb77d79355),
                 style = MaterialTheme.typography.titleLarge,
-                modifier = Modifier.padding(vertical = 8.dp)
+                modifier = Modifier.padding(vertical = spacing.sm)
             )
         }
 
         // --- 基本信息 ---
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                OutlinedTextField(
+            Column(verticalArrangement = Arrangement.spacedBy(spacing.md)) {
+                ThreadTextField(
                     value = name,
                     onValueChange = { name = it },
-                    label = { Text(stringResource(Res.string.s_1be7ae4fc2)) },
+                    label = stringResource(Res.string.s_1be7ae4fc2),
                     modifier = Modifier.fillMaxWidth(),
-                    singleLine = true
+                    singleLine = true,
                 )
-                OutlinedTextField(
+                ThreadTextField(
                     value = url,
                     onValueChange = { url = it },
-                    label = { Text("URL") },
+                    label = "URL",
                     modifier = Modifier.fillMaxWidth(),
-                    singleLine = true
+                    singleLine = true,
                 )
+                // Remaining raw control: an exposed-dropdown anchor needs readOnly,
+                // which ThreadTextField does not expose yet.
                 ExposedDropdownMenuBox(
                     expanded = isTypeMenuExpanded,
                     onExpandedChange = { isTypeMenuExpanded = !isTypeMenuExpanded }
@@ -314,10 +335,10 @@ private fun Step_ConfirmSource(
             Text(
                 stringResource(Res.string.s_c3147ba167),
                 style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.padding(vertical = 8.dp),
+                modifier = Modifier.padding(vertical = spacing.sm),
                 color = MaterialTheme.colorScheme.primary
             )
-            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(spacing.md)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -367,14 +388,7 @@ private fun Step_ConfirmSource(
         // --- 高级配置 (可折叠, 仅在 HTML/JSON 时显示) ---
         if (type == FeedType.HTML || type == FeedType.JSON) {
             item {
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = MaterialTheme.shapes.extraLarge,
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
-                    shadowElevation = 0.dp,
-                    tonalElevation = 0.dp,
-                ) {
+                ThreadCard(modifier = Modifier.fillMaxWidth()) {
                     Column {
                         ListItem(
                             headlineContent = { Text(stringResource(Res.string.s_4b62c5ce6c)) },
@@ -382,15 +396,14 @@ private fun Step_ConfirmSource(
                             trailingContent = {
                                 Icon(
                                     imageVector = Icons.Default.ArrowDropDown,
-                                    contentDescription = "Expand",
-                                    modifier = Modifier.padding(8.dp)
+                                    contentDescription = null,
+                                    modifier = Modifier.padding(MaterialTheme.spacing.sm)
                                 )
                             },
-                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                             modifier = Modifier.clickable { isAdvancedConfigExpanded = !isAdvancedConfigExpanded }
                         )
                         AnimatedVisibility(visible = isAdvancedConfigExpanded) {
-                            Column(modifier = Modifier.padding(16.dp)) {
+                            Column(modifier = Modifier.padding(MaterialTheme.spacing.lg)) {
                                 SelectorConfigEditor(
                                     type = type,
                                     config = config,
@@ -406,12 +419,16 @@ private fun Step_ConfirmSource(
         // --- 操作按钮 ---
         item {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                modifier = Modifier.fillMaxWidth().padding(top = spacing.sm),
                 horizontalArrangement = Arrangement.End
             ) {
-                SaniouTextButton(onClick = onBack, text = stringResource(Res.string.s_75ef1241c0))
-                Spacer(modifier = Modifier.width(8.dp))
-                SaniouButton(
+                ThreadButton(
+                    onClick = onBack,
+                    text = stringResource(Res.string.s_75ef1241c0),
+                    variant = ThreadButtonVariant.Ghost,
+                )
+                Spacer(modifier = Modifier.width(spacing.sm))
+                ThreadButton(
                     onClick = {
                         onConfirm(source.copy(
                             name = name,
@@ -434,35 +451,40 @@ private fun Step1_EnterUrl(onNext: (String) -> Unit, onDismiss: () -> Unit) {
     var url by remember { mutableStateOf("") }
     // 简单的 URL 格式验证
     val isUrlValid = url.isNotBlank() && (url.startsWith("http://") || url.startsWith("https://"))
+    val spacing = MaterialTheme.spacing
 
     Column(
-        modifier = Modifier.padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(24.dp)
+        modifier = Modifier.padding(spacing.xl),
+        verticalArrangement = Arrangement.spacedBy(spacing.xl)
     ) {
         Text(stringResource(Res.string.s_22735a939e), style = MaterialTheme.typography.titleLarge)
 
-        OutlinedTextField(
+        ThreadTextField(
             value = url,
             onValueChange = { url = it },
-            label = { Text(stringResource(Res.string.s_99250ff7cc)) },
-            placeholder = { Text("https://example.com/feed") },
+            label = stringResource(Res.string.s_99250ff7cc),
+            placeholder = "https://example.com/feed",
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
             isError = url.isNotBlank() && !isUrlValid,
-            supportingText = {
-                if (url.isNotBlank() && !isUrlValid) {
-                    Text(stringResource(Res.string.s_251d583130))
-                }
-            }
+            supportingText = if (url.isNotBlank() && !isUrlValid) {
+                stringResource(Res.string.s_251d583130)
+            } else {
+                null
+            },
         )
 
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.End
         ) {
-            SaniouTextButton(onClick = onDismiss, text = stringResource(Res.string.action_cancel))
-            Spacer(modifier = Modifier.width(8.dp))
-            SaniouButton(
+            ThreadButton(
+                onClick = onDismiss,
+                text = stringResource(Res.string.action_cancel),
+                variant = ThreadButtonVariant.Ghost,
+            )
+            Spacer(modifier = Modifier.width(spacing.sm))
+            ThreadButton(
                 onClick = { onNext(url) },
                 enabled = isUrlValid,
                 text = stringResource(Res.string.s_ea0ef2ae72),

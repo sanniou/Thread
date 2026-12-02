@@ -1,39 +1,11 @@
 package ai.saniou.forum.workflow.topic
 
-import ai.saniou.coreui.state.UiStateWrapper
-import ai.saniou.thread.domain.model.forum.Channel
-import ai.saniou.thread.domain.model.forum.ForumRuleDetail
-import ai.saniou.thread.domain.model.forum.Topic
-import ai.saniou.thread.domain.model.SourceCapabilities
-import androidx.paging.PagingData
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.emptyFlow
-
 /**
- * 定义 Forum 功能模块的 UI 状态和事件
+ * 定义 Forum 功能模块的 UI 事件与副作用。
+ *
+ * 状态模型见 [TopicUiState]，状态迁移见 [TopicReducer]。
  */
 interface TopicContract {
-    /**
-     * UI 状态，承载页面的所有数据和状态
-     *
-     * @property isLoading 是否正在加载
-     * @property error 错误信息
-     * @property channelName 板块名称
-     * @property topics 帖子列表的分页数据流
-     */
-    data class State(
-        val channelName: String = "",
-        val channelDetail: UiStateWrapper<Channel> = UiStateWrapper.Loading,
-        val topics: Flow<PagingData<Topic>> = emptyFlow(),
-        val capabilities: SourceCapabilities = SourceCapabilities.Default,
-        val showInfoDialog: Boolean = false,
-        val actionMessage: String? = null,
-        val isSigning: Boolean = false,
-        val forumRules: ForumRuleDetail? = null,
-        val isLoadingRules: Boolean = false,
-        val showRulesDialog: Boolean = false,
-    )
-
     /**
      * UI 事件，代表所有用户交互或生命周期事件
      */

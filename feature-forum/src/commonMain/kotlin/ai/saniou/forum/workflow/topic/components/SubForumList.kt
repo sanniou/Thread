@@ -1,5 +1,7 @@
 package ai.saniou.forum.workflow.topic.components
 
+import ai.saniou.coreui.atoms.ThreadChip
+import ai.saniou.coreui.atoms.ThreadChipVariant
 import ai.saniou.coreui.theme.Dimens
 import ai.saniou.coreui.theme.threadAnimateItem
 import androidx.compose.foundation.lazy.items
@@ -46,24 +48,15 @@ fun SubForumList(
             modifier = Modifier.padding(start = Dimens.padding_standard, top = Dimens.padding_medium, bottom = Dimens.padding_small)
         )
 
-        // Horizontal Scrolling Chip Group style for better space efficiency
-        androidx.compose.foundation.lazy.LazyRow(
+        // Horizontal filter row for sub-forums; shared chip behaviour and 44dp targets.
+        ai.saniou.coreui.patterns.ThreadFilterBar(
+            items = subForums.map { child ->
+                ai.saniou.coreui.patterns.ThreadFilterItem(id = child.id, label = child.name)
+            },
+            onSelect = { item ->
+                subForums.firstOrNull { it.id == item.id }?.let(onForumClick)
+            },
             contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = Dimens.padding_standard),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            items(subForums, key = { it.id }) { child ->
-                androidx.compose.material3.FilterChip(
-                    selected = false,
-                    onClick = { onForumClick(child) },
-                    label = { Text(child.name) },
-                    colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        labelColor = MaterialTheme.colorScheme.onSurface
-                    ),
-                    border = null,
-                    modifier = threadAnimateItem(),
-                )
-            }
-        }
+        )
     }
 }

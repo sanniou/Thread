@@ -1,0 +1,193 @@
+package ai.saniou.thread.data.repository
+
+import ai.saniou.thread.data.cache.CacheFreshnessStore
+import ai.saniou.thread.data.cache.SqlDelightSourceCache
+import ai.saniou.thread.domain.cache.DefaultCachePolicyProvider
+import ai.saniou.thread.domain.model.SourceCapabilities
+import ai.saniou.thread.domain.model.forum.Author
+import ai.saniou.thread.domain.model.forum.Topic
+import ai.saniou.thread.domain.model.source.SourceDescriptor
+import ai.saniou.thread.domain.model.source.SourceType
+import ai.saniou.thread.domain.refresh.RefreshCoordinator
+import ai.saniou.thread.domain.refresh.RefreshPolicy
+import ai.saniou.thread.domain.refresh.RefreshTaskState
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.time.Instant
+
+class TopicRepositoryImplTest {
+    @Test
+    fun coldTopicIsFetchedCachedAndServedWithoutRefetchWhileFresh() = runBlocking {
+        TestDb().use { db ->
+            val source = TestSource(
+                id = "nmb",
+                capabilitiesValue = SourceCapabilities(commentPageSize = 20),
+                topicDetail = { Result.success(topic("t1", commentCount = 41)) },
+            )
+            val repository = repository(db, source)
+
+            val detail = repository.getTopicDetail("nmb", "t1").first()
+            assertEquals("Topic t1", detail.title)
+            assertEquals("https://forum.test/t/t1", detail.sourceUrl)
+            assertEquals(1, source.topicDetailCalls)
+            assertEquals("t1", db.database.topicQueries.getTopic("nmb", "t1").executeAsOne().id)
+
+            repository.getTopicDetail("nmb", "t1").first()
+            assertEquals(1, source.topicDetailCalls, "fresh cache must skip the connector")
+
+            repository.getTopicDetail("nmb", "t1", forceRefresh = true).first()
+            assertEquals(2, source.topicDetailCalls)
+
+            val metadata = repository.getTopicMetadata("nmb", "t1").first()
+            assertEquals(3, metadata.totalPages)
+            assertEquals(20, metadata.capabilities.commentPageSize)
+            assertEquals("https://forum.test/t/t1", metadata.sourceUrl)
+            assertTrue(metadata.tags.isEmpty())
+        }
+    }
+
+    @Test
+    fun refreshFailureServesStaleCacheWhenPolicyAllowsIt() = runBlocking {
+        TestDb().use { db ->
+            var result = Result.success(topic("t1", title = "Cached title"))
+            val source = TestSource(id = "nmb", topicDetail = { result })
+            val repository = repository(db, source)
+
+            assertEquals("Cached title", repository.getTopicDetail("nmb", "t1").first().title)
+
+            result = Result.failure(IllegalStateException("HTTP 503"))
+            val stale = repository.getTopicDetail("nmb", "t1", forceRefresh = true).first()
+            assertEquals("Cached title", stale.title)
+            assertEquals(2, source.topicDetailCalls)
+        }
+    }
+
+    @Test
+    fun refreshFailureWithoutCacheSurfacesTheConnectorError() = runBlocking {
+        TestDb().use { db ->
+            val source = TestSource(
+                id = "nmb",
+                topicDetail = { Result.failure(IllegalStateException("HTTP 503")) },
+            )
+            val repository = repository(db, source)
+
+            val error = assertFailsWith<IllegalStateException> {
+                repository.getTopicDetail("nmb", "t1").first()
+            }
+            assertEquals("HTTP 503", error.message)
+        }
+    }
+
+    @Test
+    fun unknownSourceOnlyReadsCacheAndNeverCallsAConnector() = runBlocking {
+        TestDb().use { db ->
+            val repository = repository(db, source = null)
+
+            val emitted = withTimeoutOrNull(200) {
+                repository.getTopicDetail("ghost", "t1").first()
+            }
+            assertNull(emitted)
+            assertNull(db.database.topicQueries.getTopic("ghost", "t1").executeAsOneOrNull())
+        }
+    }
+
+    @Test
+    fun localCommentsAndImagesAreMappedFromCache() = runBlocking {
+        TestDb().use { db ->
+            val source = TestSource(id = "nmb", topicDetail = { Result.success(topic("t1")) })
+            val repository = repository(db, source)
+            repository.getTopicDetail("nmb", "t1").first()
+
+            db.database.commentQueries.upsertComment(
+                ai.saniou.thread.db.table.forum.Comment(
+                    id = "c1",
+                    sourceId = "nmb",
+                    topicId = "t1",
+                    page = 1,
+                    userHash = "author",
+                    admin = 0,
+                    title = null,
+                    createdAt = 5,
+                    content = "reply body",
+                    authorName = "Author",
+                    floor = 1,
+                    replyToId = null,
+                    agreeCount = null,
+                    disagreeCount = null,
+                    subCommentCount = 0,
+                    authorLevel = null,
+                    isPo = true,
+                )
+            )
+
+            val comments = repository.getTopicComments("nmb", "t1", isPoOnly = false).first()
+            assertEquals(listOf("c1"), comments.map { it.id })
+            assertEquals("reply body", comments.single().content)
+            assertTrue(repository.getTopicComments("nmb", "t1", isPoOnly = true).first().isNotEmpty())
+            assertTrue(repository.getTopicImages("nmb", "t1").first().isEmpty())
+        }
+    }
+
+    @Test
+    fun unsupportedSourceOperationsReturnFailuresInsteadOfThrowing() = runBlocking {
+        TestDb().use { db ->
+            val repository = repository(db, source = null)
+
+            assertTrue(repository.getSubComments("ghost", "t1", "c1", 1).isFailure)
+            assertTrue(
+                repository.fetchTopicImagePage("ghost", "t1", "4", "Channel").isFailure,
+            )
+
+            val sourceWithoutSubComments = TestSource(id = "nmb")
+            val supportedRepository = repository(db, sourceWithoutSubComments)
+            assertTrue(
+                supportedRepository.getSubComments("nmb", "t1", "c1", 1).exceptionOrNull()
+                    is UnsupportedOperationException,
+            )
+        }
+    }
+
+    private fun repository(db: TestDb, source: TestSource?): TopicRepositoryImpl {
+        val database = db.database
+        return TopicRepositoryImpl(
+            db = database,
+            sourceCatalog = TestSourceCatalog(
+                descriptors = listOf(SourceDescriptor("nmb", SourceType.NMB, "NMB")),
+                sources = listOfNotNull(source),
+            ),
+            cache = SqlDelightSourceCache(database),
+            refreshCoordinator = ImmediateRefreshCoordinator(),
+            cachePolicyProvider = DefaultCachePolicyProvider(),
+            freshnessStore = CacheFreshnessStore(database),
+        )
+    }
+
+    private fun topic(
+        id: String,
+        title: String = "Topic $id",
+        commentCount: Long = 0,
+    ) = Topic(
+        id = id,
+        channelId = "4",
+        channelName = "Channel",
+        title = title,
+        content = "content",
+        summary = "summary",
+        author = Author("author", "Author"),
+        createdAt = Instant.fromEpochMilliseconds(1),
+        commentCount = commentCount,
+        sourceId = "nmb",
+        sourceName = "nmb",
+        sourceUrl = "https://forum.test/t/$id",
+        tags = emptyList(),
+    )
+}

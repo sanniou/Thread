@@ -1,7 +1,9 @@
 # TiebaLite → Thread 功能覆盖矩阵
 
 对照基准：`TiebaLite-4.0-dev`（页面 + `ITiebaApi` ~63 逻辑接口）  
-Thread 基线：`0.56.0`（P0–P3a + 看帖/楼层回复 + 推荐不感兴趣 + 本地屏蔽扩列表 + 资料编辑 + 头像 multipart + 吧内搜帖 + 现代化 UI 主路径 + redesign 波次2–4 + 0.54 细节 polish + **0.56 主路径看帖/主页/楼中楼 redesign + 真实现**；删帖/吧务 deferred）
+Thread 基线：`0.58`（P0–P3a + 看帖/楼层回复 + 推荐不感兴趣 + 本地屏蔽扩列表 + 资料编辑 + 头像 multipart + 吧内搜帖 + 现代化 UI 主路径 + redesign 波次2–4 + 0.54 细节 polish + 0.56 主路径看帖/主页/楼中楼 redesign + **0.58 搜索建议 / 吧详情 / 话题 Hub / 举报**；删帖/吧务 deferred）
+
+> 0.58 起，本矩阵与 `docs/tieba-coverage-assessment.md`（逐模块 API/Connector/UI/测试与百分比）互为准绳；两处冲突以评估文档为准并回头修正本表。
 
 ## 0. 覆盖原则
 
@@ -31,10 +33,11 @@ Thread 基线：`0.56.0`（P0–P3a + 看帖/楼层回复 + 推荐不感兴趣 +
 | 搜索吧 | hybrid `searchForum` | `TiebaSearchConnector.searchChannels` + Search CHANNEL tab | done (0.41) | — |
 | 搜索用户 | hybrid `searchUser` | `TiebaSearchConnector.searchUsers` + Search USER tab | done (0.41) | — |
 | 吧内搜帖 | `searchPost` | Mini `searchChannelTopics` + Channel SearchPage | done (0.47) | — |
+| 搜索建议 | `searchSuggestionsFlow`（searchSug） | `TiebaSearchConnector.suggest` + 全局/吧内建议条（防抖、空输入清空） | done (0.58) | — |
 | 热门 / 推荐 / 关注流 | hotThread / personalized / userLike | `TiebaTrendSource` tabs | done | — |
-| 话题详情 | topicDetail / topicList | Trend 部分 | partial | P2 |
+| 话题详情 / 聚合 | `topicDetail` + `topicList` | `TiebaTopicHubService` + `TopicHubPage`；Trend「话题」路由修正 | done (0.58，Hub 首屏) | — |
 | 用户主页帖/回 | `userPost` | `TiebaUserContentConnector` | done | — |
-| 用户关注的吧 | `userLikeForum` | `TiebaUserLikeForumSync` → Channel/Favorite 缓存 | done (0.40) | — |
+| 用户关注的吧 | `userLikeForum` | `TiebaUserLikeForumSync` → Channel/Favorite 缓存 | done (0.40；独立列表页未做) | — |
 | 收藏夹 | `threadStore` / add/removeStore | 主题 Bookmark 远端 addstore/rmstore | done (0.40 主题路径) | — |
 | 消息：回复/艾特/赞 | replyMe / atMe / agreeMe / msg | replyMe/atMe/agreeMe→Inbox（赞→SYSTEM） | done (0.41) | — |
 | 登录 | WebView BDUSS/STOKEN | `TiebaLoginConnector` | done | — |
@@ -43,8 +46,10 @@ Thread 基线：`0.56.0`（P0–P3a + 看帖/楼层回复 + 推荐不感兴趣 +
 | 关注/取关用户 | follow / unfollow | `TiebaUserRelationConnector` + UserDetail 关注按钮 | done (0.42) | — |
 | 删帖/删楼 | delThread / delPost | API only | deferred | 暂不实现（外链扩展可保留） |
 | 吧规 | forumRuleDetail | `TiebaForumRuleService` + Topic 只读对话框 | done (0.41) | — |
-| 吧详情/成员/等级/吧务 | getForumDetail / Member / Level / Bawu | protobuf API only | deferred 吧务 | 暂不实现 |
+| 吧详情（只读） | `getForumDetail` + `getLevelInfo` | `TiebaForumDetailService` + `ForumDetailPage`（简介/计数/等级/吧友预览/热帖/吧规入口） | done (0.58 只读) | — |
+| 吧务 / 成员全量 / 吧务台 | `getBawuInfo` / Member 分页 / Bawu | protobuf API only | deferred | 管理面暂不实现 |
 | 资料编辑 | profileModify + imgPortrait | nick/intro/sex self-edit + avatar multipart | done (0.46 + 0.55 avatar) | — |
+| 举报（非管理） | `checkjubao` | `TiebaReportService` + 原因对话框 + snackbar + 官方页外链 | done (0.58，官方页闭环) | — |
 | 图片浏览器 | picPage / PhotoView | ImagePreview + `FetchTopicImagePageUseCase` / picPage 分页 | done (0.43) | — |
 | 浏览历史 | History 本地 | Thread History 本地（TiebaLite 亦本地 LitePal，无云历史 API） | done local (parity) | — |
 | 屏蔽词/黑名单 | Block settings | local ContentBlock 关键词+用户 + Settings + Trend/频道列表/帖详情过滤 | done (0.45 + 0.49 surfaces) | — |
@@ -67,8 +72,14 @@ Thread 基线：`0.56.0`（P0–P3a + 看帖/楼层回复 + 推荐不感兴趣 +
 | Membership / Store / Inbox | — | — | ✅ 非 Connector 服务（0.40；agreeMe 0.41） |
 | Channel actions (sign / rules) | — | — | ✅ `ChannelActionRepository`（0.41） |
 | User relation (follow) | — | — | ✅ `UserRelationConnector`（0.42） |
+| Search suggestions | — | — | ✅ `ForumSearchConnector.suggest`（0.58） |
+| Forum detail (read-only) | — | — | ✅ `ForumDetailConnector`（0.58） |
+| Topic hub | — | — | ✅ `TopicHubConnector`（0.58） |
+| Report (non-admin) | — | — | ✅ `ReportConnector`（0.58） |
 
-`SourceCapabilities` 当前 Tieba：`supportsSearch=true`、`supportsTopicCreation=true`、`supportsChannelSign=true`、`supportsForumRules=true`、`hasDownvote=true`、`supportsUserFollow=true`（0.42）。
+`SourceCapabilities` 当前 Tieba：`supportsSearch=true`、`supportsTopicCreation=true`、`supportsChannelSign=true`、`supportsForumRules=true`、`hasDownvote=true`、`supportsUserFollow=true`（0.42）、`supportsSearchSuggestions=true`、`supportsForumDetail=true`、`supportsTopicHub=true`、`supportsReport=true`（0.58）。
+
+`SourceConformance` 对新增能力做硬门控：声明 `supportsForumDetail/supportsTopicHub/supportsReport` 必须有对应 Connector；`supportsSearchSuggestions` 必须有 search connector。
 
 ## 3. API 移植完整度（remote 包）
 
@@ -103,11 +114,14 @@ Thread 基线：`0.56.0`（P0–P3a + 看帖/楼层回复 + 推荐不感兴趣 +
 | **P3b-g** | **0.55** | ✅ 头像 multipart（imgPortrait）+ 资料编辑闭环；设置视觉已在 0.53；**删帖/吧务 deferred** |
 | **rd56 / 看帖主路径 redesign** | **0.56** | ✅ 主页消息流卡片 + 帖详倒序/只看楼主/跳页真实现 + 主帖楼中楼 partial preview + 回复详情 sheet redesign |
 | **P3b-h** | 0.57+ | 点赞取消/楼层 agree 边角、图传 polish（**删帖/吧务 deferred**） |
+| **P3b-i / 非管理补洞** | **0.58** | ✅ 搜索建议接 UI、吧详情只读页、话题聚合 Hub + Trend 路由、举报原因对话框（官方页闭环） |
 
 ## 6. 明确不做 / 暂缓（非本阶段 100% 定义内）
 
 - Monet / 贴吧皮肤 1:1
 - 吧内广告 / Sofire 商业链路
 - 官方 WebView 活动页全量内嵌（外链扩展可保留）
+- 举报最终提交页内嵌（当前为官方页外链闭环）
 - 复刻 TiebaLite 底部四 Tab 信息架构（Thread 用统一侧栏工作台）
 - **删帖 / 吧务等平台管理功能**（用户 2026-07-22：暂不实现）
+- 用户关注吧独立页（`UserLikeForumPage`）：缓存路径已覆盖，独立页为体验增强

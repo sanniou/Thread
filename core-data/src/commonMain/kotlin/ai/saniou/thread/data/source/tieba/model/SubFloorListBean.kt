@@ -13,11 +13,11 @@ data class SubFloorListBean(
     val errorMsg: String,
     @SerialName("subpost_list")
     val subPostList: List<PostInfo>?,
-    val post: PostInfo?,
-    val page: PageInfo?,
-    val forum: ForumInfo?,
-    val anti: AntiInfo?,
-    val thread: ThreadInfo?
+    val post: PostInfo? = null,
+    val page: PageInfo? = null,
+    val forum: ForumInfo? = null,
+    val anti: AntiInfo? = null,
+    val thread: ThreadInfo? = null
 ) {
     @Serializable
     data class PostInfo(

@@ -1,9 +1,10 @@
 package ai.saniou.forum.ui.components
 
-import ai.saniou.coreui.theme.Dimens
-import ai.saniou.coreui.widgets.SaniouButton
-import ai.saniou.coreui.widgets.SaniouTextButton
-import androidx.compose.foundation.BorderStroke
+import ai.saniou.coreui.atoms.ThreadButton
+import ai.saniou.coreui.atoms.ThreadButtonVariant
+import ai.saniou.coreui.atoms.ThreadCard
+import ai.saniou.coreui.atoms.ThreadTextField
+import ai.saniou.coreui.foundation.spacing
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -11,9 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -25,22 +24,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import kotlin.math.roundToInt
 import org.jetbrains.compose.resources.stringResource
 import thread.feature_forum.generated.resources.Res
 import thread.feature_forum.generated.resources.jump_page
 import thread.feature_forum.generated.resources.page_indicator
-import thread.feature_forum.generated.resources.subscription_cancel
-import thread.feature_forum.generated.resources.subscription_confirm
 import thread.feature_forum.generated.resources.s_053dd510fc
 import thread.feature_forum.generated.resources.s_3fbf1853e5
 import thread.feature_forum.generated.resources.s_f374b88bfd
+import thread.feature_forum.generated.resources.subscription_cancel
+import thread.feature_forum.generated.resources.subscription_confirm
 
-/**
- * 页面跳转对话框 — 现代安静表面，滑条 + 数字输入。
- */
+/** Page jump dialog: slider plus numeric input, both bound to one page value. */
 @Composable
 fun PageJumpDialog(
     currentPage: Int,
@@ -48,6 +44,7 @@ fun PageJumpDialog(
     onDismissRequest: () -> Unit,
     onJumpToPage: (Int) -> Unit,
 ) {
+    val spacing = MaterialTheme.spacing
     val safeTotal = totalPages.coerceAtLeast(1)
     val safeCurrent = currentPage.coerceIn(1, safeTotal)
     var targetPage by remember { mutableStateOf(safeCurrent.toString()) }
@@ -66,20 +63,17 @@ fun PageJumpDialog(
     }
 
     Dialog(onDismissRequest = onDismissRequest) {
-        Surface(
-            shape = MaterialTheme.shapes.extraLarge,
-            color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.42f)),
-            tonalElevation = 0.dp,
-            shadowElevation = 0.dp,
-        ) {
+        ThreadCard(modifier = Modifier.fillMaxWidth()) {
             Column(
                 modifier = Modifier
-                    .padding(horizontal = 24.dp, vertical = 22.dp)
+                    .padding(
+                        horizontal = spacing.xl,
+                        vertical = spacing.xl,
+                    )
                     .fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
+                verticalArrangement = Arrangement.spacedBy(spacing.lg),
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(spacing.xs)) {
                     Text(
                         text = stringResource(Res.string.jump_page),
                         style = MaterialTheme.typography.titleLarge,
@@ -108,7 +102,7 @@ fun PageJumpDialog(
                     )
                 }
 
-                OutlinedTextField(
+                ThreadTextField(
                     value = targetPage,
                     onValueChange = {
                         targetPage = it
@@ -118,11 +112,9 @@ fun PageJumpDialog(
                         }
                     },
                     isError = isError,
-                    label = { Text(stringResource(Res.string.s_053dd510fc, safeTotal)) },
+                    label = stringResource(Res.string.s_053dd510fc, safeTotal),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
-                    shape = MaterialTheme.shapes.medium,
                 )
 
                 if (safeTotal > 1) {
@@ -140,14 +132,15 @@ fun PageJumpDialog(
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                    horizontalArrangement = Arrangement.spacedBy(spacing.sm, Alignment.End),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    SaniouTextButton(
+                    ThreadButton(
                         onClick = onDismissRequest,
                         text = stringResource(Res.string.subscription_cancel),
+                        variant = ThreadButtonVariant.Ghost,
                     )
-                    SaniouButton(
+                    ThreadButton(
                         onClick = {
                             targetPage.toIntOrNull()?.let { page ->
                                 onJumpToPage(page.coerceIn(1, safeTotal))

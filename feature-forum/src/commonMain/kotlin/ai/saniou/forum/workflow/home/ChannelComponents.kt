@@ -1,5 +1,11 @@
 package ai.saniou.forum.workflow.home
 
+import ai.saniou.coreui.atoms.ThreadCard
+import ai.saniou.coreui.atoms.ThreadChip
+import ai.saniou.coreui.atoms.ThreadIconButton
+import ai.saniou.coreui.atoms.ThreadIconButtonVariant
+import ai.saniou.coreui.atoms.ThreadTag
+import ai.saniou.coreui.foundation.spacing
 import ai.saniou.coreui.theme.Dimens
 import ai.saniou.coreui.theme.threadAnimateItem
 import ai.saniou.thread.domain.model.forum.Channel
@@ -99,36 +105,13 @@ private fun SourceChip(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val backgroundColor by animateColorAsState(
-        targetValue = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
-        animationSpec = spring(stiffness = Spring.StiffnessMediumLow)
-    )
-    val contentColor by animateColorAsState(
-        targetValue = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
-    )
-
-    Surface(
+        ThreadChip(
+        label = source.name,
         onClick = onClick,
         modifier = modifier,
-        shape = CircleShape,
-        color = backgroundColor,
-        border = if (isSelected) null else androidx.compose.foundation.BorderStroke(
-            1.dp,
-            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-        )
-    ) {
-        Box(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = source.name,
-                style = MaterialTheme.typography.labelMedium,
-                color = contentColor,
-                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium
-            )
-        }
-    }
+        variant = ai.saniou.coreui.atoms.ThreadChipVariant.Filter,
+        selected = isSelected,
+    )
 }
 
 /**
@@ -229,19 +212,24 @@ fun StylizedForumItem(
                 }
             }
 
-            IconButton(
+            ThreadIconButton(
                 onClick = { onFavoriteToggle(forum) },
-                modifier = Modifier.size(32.dp)
+                contentDescription = if (isFavorite) {
+                    stringResource(Res.string.forum_favorite_remove)
+                } else {
+                    stringResource(Res.string.forum_favorite_add)
+                },
+                variant = ThreadIconButtonVariant.Ghost,
             ) {
                 Icon(
                     imageVector = if (isFavorite) Icons.Default.Star else Icons.Outlined.StarBorder,
-                    contentDescription = if (isFavorite) stringResource(Res.string.forum_favorite_remove) else stringResource(
-                        Res.string.forum_favorite_add
-                    ),
-                    tint = if (isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(
-                        alpha = 0.5f
-                    ),
-                    modifier = Modifier.size(20.dp)
+                    contentDescription = null,
+                    tint = if (isFavorite) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.outline
+                    },
+                    modifier = Modifier.size(MaterialTheme.spacing.lg),
                 )
             }
         }
@@ -286,17 +274,13 @@ fun SubCategoryBoxItem(
     forum: Channel,
     onClick: () -> Unit
 ) {
-    Surface(
+    val spacing = MaterialTheme.spacing
+    ThreadCard(
+        modifier = Modifier.width(140.dp).height(80.dp),
         onClick = onClick,
-        shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
-        tonalElevation = 0.dp,
-        shadowElevation = 0.dp,
-        modifier = Modifier.width(140.dp).height(80.dp)
+        contentPadding = PaddingValues(spacing.sm),
     ) {
         Column(
-            modifier = Modifier.padding(10.dp),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -330,20 +314,7 @@ fun SubCategoryBoxItem(
 
 @Composable
 private fun MetadataBadge(text: String) {
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.72f),
-        shape = MaterialTheme.shapes.small,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f)),
-        tonalElevation = 0.dp,
-        shadowElevation = 0.dp,
-    ) {
-        Text(
-            text = text,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-        )
-    }
+    ThreadTag(text = text)
 }
 
 /**

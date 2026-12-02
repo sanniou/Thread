@@ -1,5 +1,11 @@
 package ai.saniou.forum.workflow.trend
 
+import ai.saniou.coreui.atoms.ThreadCard
+import ai.saniou.coreui.atoms.ThreadIconButton
+import ai.saniou.coreui.atoms.ThreadIconButtonVariant
+import ai.saniou.coreui.atoms.ThreadTag
+import ai.saniou.coreui.atoms.ThreadTone
+import ai.saniou.coreui.foundation.spacing
 import ai.saniou.coreui.composition.LocalForumSourceId
 import ai.saniou.coreui.state.PagingStateLayout
 import ai.saniou.coreui.theme.Dimens
@@ -71,10 +77,10 @@ import cafe.adriel.voyager.core.model.rememberScreenModel
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
-import kotlinx.coroutines.flow.collectLatest
 import org.kodein.di.compose.localDI
 import org.kodein.di.direct
-import org.kodein.di.instance
+import org.kodein.di.factory
+import kotlinx.coroutines.flow.collectLatest
 import org.jetbrains.compose.resources.stringResource
 import thread.feature_forum.generated.resources.Res
 import thread.feature_forum.generated.resources.eyebrow_forum_trend
@@ -88,6 +94,7 @@ import thread.feature_forum.generated.resources.s_a416165e7f
 import thread.feature_forum.generated.resources.s_a5db624e92
 import thread.feature_forum.generated.resources.s_de25657601
 import thread.feature_forum.generated.resources.s_dede7b4ef6
+import thread.feature_forum.generated.resources.trend_new
 
 data class TrendPage(
     val onMenuClick: (() -> Unit)? = null,
@@ -96,11 +103,11 @@ data class TrendPage(
     @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
     @Composable
     override fun Content() {
-        val dI = localDI()
         val navigator = LocalNavigator.currentOrThrow
         val forumSourceId = LocalForumSourceId.current
+        val di = localDI()
         val viewModel: TrendViewModel = rememberScreenModel(tag = forumSourceId) {
-            dI.direct.instance(arg = forumSourceId)
+            di.direct.factory<String, TrendViewModel>()(forumSourceId)
         }
         val state by viewModel.state.collectAsState()
         val snackbarHostState = remember { SnackbarHostState() }
@@ -136,6 +143,16 @@ data class TrendPage(
                     is Effect.NavigateToThread -> {
                         navigator.push(TopicDetailPage(effect.topicId))
                     }
+
+                    is Effect.NavigateToTopicHub -> {
+                        navigator.push(
+                            ai.saniou.forum.workflow.topichub.TopicHubPage(
+                                sourceId = effect.sourceId,
+                                topicId = effect.topicId,
+                                topicName = effect.topicName,
+                            ),
+                        )
+                    }
                 }
             }
         }
@@ -152,22 +169,31 @@ data class TrendPage(
             onBack = navigator::pop,
             navigationIcon = {
                 if (onMenuClick != null) {
-                    IconButton(onClick = onMenuClick) {
-                        Icon(Icons.Default.Menu, contentDescription = stringResource(Res.string.s_2af1650958))
-                    }
+                    ThreadIconButton(
+                        icon = Icons.Default.Menu,
+                        contentDescription = stringResource(Res.string.s_2af1650958),
+                        onClick = onMenuClick,
+                        variant = ThreadIconButtonVariant.Ghost,
+                    )
                 } else {
-                    IconButton(onClick = navigator::pop) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(Res.string.post_page_back))
-                    }
+                    ThreadIconButton(
+                        icon = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = stringResource(Res.string.post_page_back),
+                        onClick = navigator::pop,
+                        variant = ThreadIconButtonVariant.Ghost,
+                    )
                 }
             },
             actions = {
                 if (state.availableSources.size > 1) {
                     var expanded by remember { mutableStateOf(false) }
                     Box {
-                        IconButton(onClick = { expanded = true }) {
-                            Icon(Icons.Default.ArrowDropDown, contentDescription = stringResource(Res.string.s_de25657601))
-                        }
+                        ThreadIconButton(
+                            icon = Icons.Default.ArrowDropDown,
+                            contentDescription = stringResource(Res.string.s_de25657601),
+                            onClick = { expanded = true },
+                            variant = ThreadIconButtonVariant.Ghost,
+                        )
                         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                             state.availableSources.forEach { source ->
                                 DropdownMenuItem(
@@ -182,19 +208,26 @@ data class TrendPage(
                     }
                 }
                 if (state.selectedTab?.supportsHistory == true) {
-                    IconButton(onClick = { viewModel.onEvent(Event.SelectDate(state.trendParams.dayOffset + 1)) }) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(Res.string.s_dede7b4ef6))
-                    }
-                    IconButton(
+                    ThreadIconButton(
+                        icon = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = stringResource(Res.string.s_dede7b4ef6),
+                        onClick = { viewModel.onEvent(Event.SelectDate(state.trendParams.dayOffset + 1)) },
+                        variant = ThreadIconButtonVariant.Ghost,
+                    )
+                    ThreadIconButton(
+                        icon = Icons.AutoMirrored.Filled.ArrowForward,
+                        contentDescription = stringResource(Res.string.s_a416165e7f),
                         onClick = { viewModel.onEvent(Event.SelectDate(state.trendParams.dayOffset - 1)) },
+                        variant = ThreadIconButtonVariant.Ghost,
                         enabled = state.trendParams.dayOffset > 0,
-                    ) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = stringResource(Res.string.s_a416165e7f))
-                    }
+                    )
                 } else {
-                    IconButton(onClick = { viewModel.onEvent(Event.Refresh) }) {
-                        Icon(Icons.Default.Refresh, contentDescription = stringResource(Res.string.refresh))
-                    }
+                    ThreadIconButton(
+                        icon = Icons.Default.Refresh,
+                        contentDescription = stringResource(Res.string.refresh),
+                        onClick = { viewModel.onEvent(Event.Refresh) },
+                        variant = ThreadIconButtonVariant.Ghost,
+                    )
                 }
             },
             snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -289,20 +322,19 @@ data class TrendPage(
         onNotInterested: () -> Unit = {},
         modifier: Modifier = Modifier,
     ) {
-        Surface(
-            modifier = modifier
-                .fillMaxWidth()
-                .clickable(onClick = onClick),
-            color = MaterialTheme.colorScheme.surface,
-            shape = MaterialTheme.shapes.large,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.40f)),
-            tonalElevation = 0.dp,
-            shadowElevation = 0.dp,
+        val spacing = MaterialTheme.spacing
+        ThreadCard(
+            modifier = modifier.fillMaxWidth(),
+            onClick = onClick,
+            contentPadding = PaddingValues(
+                horizontal = spacing.lg,
+                vertical = spacing.md,
+            ),
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 18.dp, vertical = 16.dp),
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.Top,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(spacing.md),
             ) {
                 if (item.rank != null) {
                     RankBadge(
@@ -331,15 +363,9 @@ data class TrendPage(
                         }
 
                         if (item.isNew) {
-                            Text(
-                                text = "新",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onTertiaryContainer,
-                                modifier = Modifier
-                                    .clip(MaterialTheme.shapes.extraLarge)
-                                    .background(MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.85f))
-                                    .padding(horizontal = 8.dp, vertical = 2.dp),
+                            ThreadTag(
+                                text = stringResource(Res.string.trend_new),
+                                tone = ThreadTone.Brand,
                             )
                         }
 
@@ -400,29 +426,9 @@ data class TrendPage(
         index: Int,
         rank: String,
     ) {
-        val (container, content) = when (index) {
-            0 -> MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.onPrimaryContainer
-            1 -> MaterialTheme.colorScheme.secondaryContainer to MaterialTheme.colorScheme.onSecondaryContainer
-            2 -> MaterialTheme.colorScheme.tertiaryContainer to MaterialTheme.colorScheme.onTertiaryContainer
-            else -> MaterialTheme.colorScheme.surfaceContainerHigh to MaterialTheme.colorScheme.onSurfaceVariant
-        }
-
-        Surface(
-            color = container.copy(alpha = 0.92f),
-            shape = MaterialTheme.shapes.medium,
-            tonalElevation = 0.dp,
-            shadowElevation = 0.dp,
-        ) {
-            Text(
-                text = rank,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = content,
-                modifier = Modifier
-                    .width(40.dp)
-                    .padding(vertical = 8.dp),
-                textAlign = TextAlign.Center,
-            )
-        }
+        ThreadTag(
+            text = rank,
+            tone = if (index < 3) ThreadTone.Brand else ThreadTone.Neutral,
+        )
     }
 }

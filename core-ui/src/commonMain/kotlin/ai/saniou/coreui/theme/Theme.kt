@@ -16,6 +16,17 @@
 package ai.saniou.coreui.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
+import ai.saniou.coreui.foundation.LocalThreadColors
+import ai.saniou.coreui.foundation.LocalThreadElevation
+import ai.saniou.coreui.foundation.LocalThreadRadius
+import ai.saniou.coreui.foundation.LocalThreadSpacing
+import ai.saniou.coreui.foundation.LocalThreadTextStyles
+import ai.saniou.coreui.foundation.ThreadColors
+import ai.saniou.coreui.foundation.ThreadElevation
+import ai.saniou.coreui.foundation.ThreadRadius
+import ai.saniou.coreui.foundation.ThreadSpacing
+import ai.saniou.coreui.foundation.ThreadTextStyles
+import ai.saniou.coreui.layout.LocalThreadWindowInfo
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -149,10 +160,37 @@ data class ThreadUiPreferences(
 
 val LocalThreadUiPreferences = staticCompositionLocalOf { ThreadUiPreferences() }
 
-val MaterialTheme.threadColors: ThreadSemanticColors
+/**
+ * Legacy semantic color bundle kept for source compatibility.
+ *
+ * New code must read [ThreadColors] through `MaterialTheme.threadColors`.
+ */
+@Deprecated(
+    message = "Use MaterialTheme.threadColors (foundation.ThreadColors) instead.",
+    level = DeprecationLevel.WARNING,
+)
+val MaterialTheme.threadSemanticColors: ThreadSemanticColors
     @Composable
     @ReadOnlyComposable
     get() = LocalThreadSemanticColors.current
+
+/**
+ * Maps interface density onto spacing tokens.
+ *
+ * [pageHorizontal] lets the adaptive window override page padding with the real
+ * width-class value, so pages never re-implement window-based padding.
+ */
+fun threadSpacingFor(
+    density: ThreadInterfaceDensity,
+    pageHorizontal: Dp? = null,
+): ThreadSpacing {
+    val base = when (density) {
+        ThreadInterfaceDensity.COMPACT -> ThreadSpacing.compact()
+        ThreadInterfaceDensity.COMFORTABLE -> ThreadSpacing.comfortable()
+        ThreadInterfaceDensity.SPACIOUS -> ThreadSpacing.spacious()
+    }
+    return if (pageHorizontal != null) base.copy(pageHorizontal = pageHorizontal) else base
+}
 
 @Composable
 fun ThreadTheme(
@@ -177,8 +215,18 @@ fun ThreadTheme(
         readerWidth = readerWidth,
         readerLineHeightMultiplier = readerLineHeightMultiplier,
     )
+    val windowInfo = LocalThreadWindowInfo.current
+    val spacing = threadSpacingFor(
+        density = interfaceDensity,
+        pageHorizontal = windowInfo.pageHorizontalPadding,
+    )
     CompositionLocalProvider(
         LocalThreadSemanticColors provides if (darkTheme) DarkSemanticColors else LightSemanticColors,
+        LocalThreadColors provides if (darkTheme) ThreadColors.Dark else ThreadColors.Light,
+        LocalThreadSpacing provides spacing,
+        LocalThreadRadius provides ThreadRadius(),
+        LocalThreadElevation provides ThreadElevation(),
+        LocalThreadTextStyles provides ThreadTextStyles.Default,
         LocalThreadUiPreferences provides uiPreferences,
         LocalDensity provides Density(currentDensity.density, currentDensity.fontScale * fontScale.coerceIn(0.85f, 1.4f)),
     ) {

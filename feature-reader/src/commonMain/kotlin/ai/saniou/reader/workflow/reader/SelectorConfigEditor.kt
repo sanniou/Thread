@@ -1,6 +1,10 @@
 package ai.saniou.reader.workflow.reader
 
-import androidx.compose.foundation.BorderStroke
+import ai.saniou.coreui.atoms.ThreadCard
+import ai.saniou.coreui.atoms.ThreadIconButton
+import ai.saniou.coreui.atoms.ThreadIconButtonVariant
+import ai.saniou.coreui.atoms.ThreadTextField
+import ai.saniou.coreui.foundation.spacing
 import ai.saniou.thread.domain.model.reader.FeedType
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
@@ -60,7 +64,7 @@ fun SelectorConfigEditor(
     }
 
     if (fields.isNotEmpty()) {
-        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.md)) {
             fields.forEach { field ->
                 ConfigField(
                     label = field,
@@ -86,44 +90,37 @@ private fun ConfigField(
 ) {
     var showHelp by remember { mutableStateOf(false) }
 
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        OutlinedTextField(
+    val spacing = MaterialTheme.spacing
+    Column(verticalArrangement = Arrangement.spacedBy(spacing.xs)) {
+        ThreadTextField(
             value = value,
             onValueChange = onValueChange,
-            label = { Text(label) },
+            label = label,
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
             trailingIcon = {
                 if (description != null) {
-                    IconButton(onClick = { showHelp = !showHelp }) {
-                        Icon(
-                            Icons.Default.Info,
-                            contentDescription = stringResource(Res.string.s_d79148c66d),
-                            tint = if (showHelp) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
-                        )
-                    }
+                    ThreadIconButton(
+                        icon = Icons.Default.Info,
+                        contentDescription = stringResource(Res.string.s_d79148c66d),
+                        onClick = { showHelp = !showHelp },
+                        variant = ThreadIconButtonVariant.Ghost,
+                    )
                 }
-            }
+            },
         )
-        
+
         AnimatedVisibility(visible = showHelp && description != null) {
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = MaterialTheme.shapes.large,
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
-                shadowElevation = 0.dp,
-                tonalElevation = 0.dp,
-            ) {
+            ThreadCard(modifier = Modifier.fillMaxWidth()) {
                 Row(
-                    modifier = Modifier.padding(10.dp),
+                    modifier = Modifier.padding(spacing.sm),
                     verticalAlignment = Alignment.Top,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(spacing.sm)
                 ) {
                     Icon(
                         Icons.Default.Info,
                         contentDescription = null,
-                        modifier = Modifier.size(16.dp).padding(top = 2.dp),
+                        modifier = Modifier.size(16.dp).padding(top = MaterialTheme.spacing.xxs),
                         tint = MaterialTheme.colorScheme.primary
                     )
                     Text(

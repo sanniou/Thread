@@ -15,6 +15,9 @@ import ai.saniou.thread.data.repository.PostRepositoryImpl
 import ai.saniou.thread.data.repository.ReactionRepositoryImpl
 import ai.saniou.thread.data.repository.UserRelationRepositoryImpl
 import ai.saniou.thread.data.repository.ForumSearchRepositoryImpl
+import ai.saniou.thread.data.repository.ForumDetailRepositoryImpl
+import ai.saniou.thread.data.repository.ReportRepositoryImpl
+import ai.saniou.thread.data.repository.TopicHubRepositoryImpl
 import ai.saniou.thread.data.repository.UserContentRepositoryImpl
 import ai.saniou.thread.data.repository.LoginRepositoryImpl
 import ai.saniou.thread.data.repository.ReferenceRepositoryImpl
@@ -73,6 +76,9 @@ import ai.saniou.thread.data.source.tieba.TiebaInboxSync
 import ai.saniou.thread.data.source.tieba.TiebaUserLikeForumSync
 import ai.saniou.thread.data.source.tieba.TiebaChannelSign
 import ai.saniou.thread.data.source.tieba.TiebaForumRuleService
+import ai.saniou.thread.data.source.tieba.TiebaForumDetailService
+import ai.saniou.thread.data.source.tieba.TiebaTopicHubService
+import ai.saniou.thread.data.source.tieba.TiebaReportService
 import ai.saniou.thread.data.repository.ChannelActionRepositoryImpl
 import ai.saniou.thread.domain.repository.ChannelActionRepository
 import ai.saniou.thread.data.source.runtime.DefaultSourceCatalog
@@ -86,6 +92,9 @@ import ai.saniou.thread.domain.repository.BookmarkRepository
 import ai.saniou.thread.domain.repository.FavoriteRepository
 import ai.saniou.thread.domain.repository.FeedRepository
 import ai.saniou.thread.domain.repository.ForumSearchRepository
+import ai.saniou.thread.domain.repository.ForumDetailRepository
+import ai.saniou.thread.domain.repository.ReportRepository
+import ai.saniou.thread.domain.repository.TopicHubRepository
 import ai.saniou.thread.domain.repository.SourceRepository
 import ai.saniou.thread.domain.repository.ChannelRepository
 import ai.saniou.thread.domain.repository.ContentBlockRepository
@@ -191,7 +200,7 @@ val dataModule = DI.Module("dataModule") {
     bindSingleton { NmbPostingConnector(instance()) }
     bindSingleton { NmbLoginConnector(instance()) }
     bindSingleton { TiebaUserContentConnector(instance(), instance()) }
-    bindSingleton { TiebaSearchConnector(instance(), instance(), instance()) }
+    bindSingleton { TiebaSearchConnector(instance(), instance(), instance(), instance(tag = "V12"), instance()) }
     bindSingleton { TiebaPostingConnector(instance(), instance(), instance(), instance(), instance()) }
     bindSingleton { TiebaLoginConnector(instance(), instance(), instance()) }
     bindSingleton { TiebaReactionConnector(instance(), instance(), instance(), instance(), instance()) }
@@ -215,6 +224,14 @@ val dataModule = DI.Module("dataModule") {
             parameterProvider = instance(),
         )
     }
+    bindSingleton {
+        TiebaForumDetailService(
+            protobufApi = instance(tag = "V12"),
+            parameterProvider = instance(),
+        )
+    }
+    bindSingleton { TiebaTopicHubService(instance()) }
+    bindSingleton { TiebaReportService(instance(), instance()) }
     bind<ChannelActionRepository>() with singleton {
         ChannelActionRepositoryImpl(instance(), instance())
     }
@@ -271,6 +288,9 @@ val dataModule = DI.Module("dataModule") {
                     subComments = instance<TiebaSource>(),
                     reactions = instance<TiebaReactionConnector>(),
                     userRelation = instance<TiebaUserRelationConnector>(),
+                    forumDetail = instance<TiebaForumDetailService>(),
+                    topicHub = instance<TiebaTopicHubService>(),
+                    report = instance<TiebaReportService>(),
                 ),
             ),
             factories = setOf(instance<DiscourseSourceFactory>()),
@@ -281,6 +301,9 @@ val dataModule = DI.Module("dataModule") {
 
     bind<ForumSearchRepository>() with singleton { ForumSearchRepositoryImpl(instance()) }
     bind<UserContentRepository>() with singleton { UserContentRepositoryImpl(instance()) }
+    bind<ForumDetailRepository>() with singleton { ForumDetailRepositoryImpl(instance()) }
+    bind<TopicHubRepository>() with singleton { TopicHubRepositoryImpl(instance()) }
+    bind<ReportRepository>() with singleton { ReportRepositoryImpl(instance()) }
 
     bind<SourceRepository>() with singleton { SourceRepositoryImpl(instance()) }
 
@@ -547,7 +570,7 @@ val dataModule = DI.Module("dataModule") {
     // Tieba API: WebTiebaApi
     bindSingleton<ai.saniou.thread.data.source.tieba.remote.WebTiebaApi> {
         val paramProvider = instance<ai.saniou.thread.data.source.tieba.TiebaParameterProvider>()
-        val ktorfit = SaniouKtorfit(
+        val ktorfit = ai.saniou.thread.network.tieba.SaniouTiebaKtorfit(
             baseUrl = "https://tieba.baidu.com/"
         ) {
             install(ai.saniou.thread.network.tieba.TiebaCommonHeaderPlugin) {
@@ -573,7 +596,7 @@ val dataModule = DI.Module("dataModule") {
     // Tieba API: OfficialTiebaApi
     bindSingleton<ai.saniou.thread.data.source.tieba.remote.OfficialTiebaApi> {
         val paramProvider = instance<ai.saniou.thread.data.source.tieba.TiebaParameterProvider>()
-        val ktorfit = SaniouKtorfit(
+        val ktorfit = ai.saniou.thread.network.tieba.SaniouTiebaKtorfit(
             baseUrl = "http://c.tieba.baidu.com/"
         ) {
             install(ai.saniou.thread.network.tieba.TiebaCommonHeaderPlugin) {

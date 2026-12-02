@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="replies_load_failed">Failed to load replies</string>
     <string name="home">Home</string>
     <string name="favorites">Favorites</string>
     <string name="trend">Trend</string>
@@ -322,4 +323,38 @@ Tap the button at the bottom right to add one</string>
     <string name="topic_action_search">Search forum</string>
     <string name="post_page_reply_floor">Reply to floor</string>
     <string name="reply_floor">Reply to this floor</string>
+    <string name="action_upvote">Upvote</string>
+    <string name="action_downvote">Downvote</string>
+    <string name="post_page_discard_confirm_message">The current draft will be deleted and cannot be restored.</string>
+    <string name="post_page_remove_image">Remove image</string>
+    <string name="post_page_hide_keyboard">Hide keyboard</string>
+    <string name="trend_new">New</string>
+    <string name="topic_hub_eyebrow">Topic</string>
+    <string name="topic_hub_title">Topic hub</string>
+    <string name="topic_hub_discuss">%1$s discussions</string>
+    <string name="topic_hub_related_forums">Related forums</string>
+    <string name="topic_hub_related_threads">Related threads</string>
+    <string name="topic_hub_empty">No aggregated threads for this topic yet</string>
+    <string name="topic_hub_unsupported">This source does not support topic hubs</string>
+    <string name="forum_detail_title">Forum profile</string>
+    <string name="forum_detail_members">%1$s members</string>
+    <string name="forum_detail_threads">%1$s threads</string>
+    <string name="forum_detail_level">My level: %1$s</string>
+    <string name="forum_detail_member_preview">Members</string>
+    <string name="forum_detail_intro_empty">No forum intro yet</string>
+    <string name="forum_detail_unsupported">This source does not support forum profiles</string>
+    <string name="report_title">Report</string>
+    <string name="report_subtitle">Pick a reason, then finish submitting on the official report page.</string>
+    <string name="report_reason_ad">Spam or advertising</string>
+    <string name="report_reason_porn">Sexual or inappropriate</string>
+    <string name="report_reason_illegal">Illegal or violent</string>
+    <string name="report_reason_abuse">Abuse or harassment</string>
+    <string name="report_reason_other">Other</string>
+    <string name="report_submit">Create report page</string>
+    <string name="report_failed">Failed to create report page</string>
+    <string name="report_page_ready">Report page created; finish submitting in your browser</string>
+    <string name="report_action">Report this content</string>
+    <string name="search_suggestion_forum_suffix">forum</string>
+    <string name="forum_detail_followed">Following</string>
+    <string name="report_unsupported">This source does not support reporting</string>
 </resources>

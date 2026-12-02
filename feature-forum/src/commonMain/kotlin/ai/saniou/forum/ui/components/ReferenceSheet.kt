@@ -1,6 +1,9 @@
 package ai.saniou.forum.ui.components
 
 import ai.saniou.corecommon.utils.toRelativeTimeString
+import ai.saniou.coreui.atoms.ThreadIconButton
+import ai.saniou.coreui.atoms.ThreadIconButtonVariant
+import ai.saniou.coreui.atoms.ThreadTone
 import ai.saniou.coreui.widgets.AdaptiveModal
 import ai.saniou.coreui.widgets.SaniouButton
 import ai.saniou.thread.domain.model.forum.Comment
@@ -82,15 +85,12 @@ fun ReferenceSheet(
                     )
                 }
 
-                FilledIconButton(
+                ThreadIconButton(
+                    icon = Icons.Default.Close,
+                    contentDescription = stringResource(Res.string.action_close),
                     onClick = onDismiss,
-                    colors = IconButtonDefaults.filledIconButtonColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                ) {
-                    Icon(Icons.Default.Close, contentDescription = stringResource(Res.string.action_close))
-                }
+                    variant = ThreadIconButtonVariant.Tonal,
+                )
             }
 
             // 内容区域
@@ -152,8 +152,7 @@ fun ReferenceSheet(
                                     if (reply.isAdmin) {
                                         Badge(
                                             text = "ADMIN",
-                                            containerColor = MaterialTheme.colorScheme.errorContainer,
-                                            contentColor = MaterialTheme.colorScheme.onErrorContainer
+                                            tone = ThreadTone.Danger,
                                         )
                                     }
                                 }

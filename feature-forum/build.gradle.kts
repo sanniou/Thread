@@ -1,10 +1,13 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import kotlinx.kover.gradle.plugin.dsl.AggregationType
+import kotlinx.kover.gradle.plugin.dsl.CoverageUnit
 
 plugins {
     alias(libs.plugins.kotlinMultiplatform)
     alias(libs.plugins.androidMultiplatformLibrary)
     alias(libs.plugins.composeMultiplatform)
     alias(libs.plugins.composeCompiler)
+    alias(libs.plugins.kover)
 }
 
 kotlin {
@@ -59,6 +62,7 @@ kotlin {
             implementation(libs.compose.ui)
             implementation(libs.compose.components.resources)
             implementation(libs.compose.components.ui.tooling.preview)
+            implementation(libs.compose.webview)
             implementation(libs.androidx.lifecycle.viewmodel)
             implementation(libs.androidx.lifecycle.runtimeCompose)
             implementation(libs.voyager.navigator)
@@ -79,6 +83,7 @@ kotlin {
         }
         commonTest.dependencies {
             implementation(libs.kotlin.test)
+            implementation(libs.kotlinx.coroutines.test)
         }
         jvmMain.dependencies {
             implementation(compose.desktop.currentOs)
@@ -92,6 +97,56 @@ kotlin {
 
 dependencies {
     androidRuntimeClasspath(libs.compose.ui.tooling)
+
+    // Kover aggregation (JVM only): this module is the merging host. Every
+    // `kover(...)` dependency contributes its JVM-target coverage to
+    // `:feature-forum:koverXmlReportJvm` / `:feature-forum:koverHtmlReportJvm`.
+    kover(project(":core-domain"))
+    kover(project(":core-data"))
+    kover(project(":core-ui"))
+    kover(project(":feature-feed"))
+    kover(project(":feature-reader"))
+}
+
+// ---------------------------------------------------------------------------
+// Coverage gate (JVM only).
+//
+// Thresholds default below the measured baseline so the gate never fails the
+// build on existing coverage debt; raise them as coverage grows. Override
+// without editing files, e.g.:
+//   ./gradlew :feature-forum:koverVerifyJvm -Pkover.minLineCoverage=40 -Pkover.minBranchCoverage=30
+// ---------------------------------------------------------------------------
+val koverMinLineCoverage = providers.gradleProperty("kover.minLineCoverage").orNull?.toInt() ?: 35
+val koverMinBranchCoverage = providers.gradleProperty("kover.minBranchCoverage").orNull?.toInt() ?: 18
+
+kover {
+    reports {
+        // Generated sources are not hand-written production code; excluding them
+        // keeps the number honest (SQLDelight, Wire protobuf, KSP, Compose res.).
+        filters {
+            excludes {
+                classes(
+                    "ai.saniou.thread.db.*",
+                    "com.huanchengfly.tieba.post.api.models.protos.*",
+                    "com.kmpalette.*",
+                    "*.generated.*",
+                    "*ComposableSingletons*",
+                    "*_Impl*",
+                    "*_Factory*",
+                )
+            }
+        }
+        variant("jvm") {
+            verify {
+                rule("jvm-line-coverage") {
+                    minBound(koverMinLineCoverage, CoverageUnit.LINE, AggregationType.COVERED_PERCENTAGE)
+                }
+                rule("jvm-branch-coverage") {
+                    minBound(koverMinBranchCoverage, CoverageUnit.BRANCH, AggregationType.COVERED_PERCENTAGE)
+                }
+            }
+        }
+    }
 }
 
 composeCompiler {

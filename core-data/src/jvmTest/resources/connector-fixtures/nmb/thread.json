@@ -1,0 +1,28 @@
+{
+  "id": 1001,
+  "fid": 4,
+  "ReplyCount": 1,
+  "img": "",
+  "ext": "",
+  "now": "2026-01-02(五)03:04:05",
+  "user_hash": "po-hash",
+  "name": "无名氏",
+  "title": "串标题",
+  "content": "PO 内容",
+  "sage": 0,
+  "admin": 0,
+  "Hide": 0,
+  "Replies": [
+    {
+      "id": 1002,
+      "user_hash": "reply-hash",
+      "admin": 0,
+      "title": "无标题",
+      "now": "2026-01-02(五)03:05:00",
+      "content": "回复内容",
+      "img": "",
+      "ext": "",
+      "name": "无名氏"
+    }
+  ]
+}

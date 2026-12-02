@@ -34,4 +34,9 @@
     <string name="s_9fbd2eca51">Failed to load older posts</string>
     <string name="s_b93442c95f">Refreshed %1$s sources, %2$s failed</string>
     <string name="s_f15797df4e">Post updated</string>
+    <string name="feed_interact_reply">Reply</string>
+    <string name="feed_interact_repost">Repost</string>
+    <string name="feed_interact_like">Like</string>
+    <string name="feed_interact_bookmark">Bookmark</string>
+    <string name="feed_interact_share">Share</string>
 </resources>

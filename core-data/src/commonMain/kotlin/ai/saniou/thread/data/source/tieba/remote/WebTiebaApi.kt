@@ -53,18 +53,18 @@ interface WebTiebaApi {
      */
     @Headers(
         "${TiebaApiConstants.FORCE_PARAM}: ${TiebaApiConstants.FORCE_PARAM_QUERY}",
-        "Referer: https://tieba.baidu.com/index/tbwise/forum?source=index",
         "sec-ch-ua: \\\".Not/A)Brand\\\";v=\\\"99\\\", \\\"Microsoft Edge\\\";v=\\\"103\\\", \\\"Chromium\\\";v=\\\"103\\\"",
         "sec-ch-ua-mobile: ?1",
         "sec-ch-ua-platform: Android"
     )
-    @GET("/mg/o/getForumHome")
+    @GET("mg/o/getForumHome")
     suspend fun getForumHome(
         @Query("st") sortType: Int,
         @Query("pn") page: Int,
         @Query("rn") pageSize: Int,
         @Query("eqid") eqid: String,
-        @Query("refer") refer: String
+        @Query("refer") refer: String,
+        @Header("Referer") referer: String = "https://tieba.baidu.com/index/tbwise/forum?source=index"
     ): ForumHome
 
     /**
@@ -73,23 +73,23 @@ interface WebTiebaApi {
      */
     @Headers(
         "${TiebaApiConstants.FORCE_PARAM}: ${TiebaApiConstants.FORCE_PARAM_QUERY}",
-        "Referer: https://tieba.baidu.com/index/tbwise/mine?source=index",
         "sec-ch-ua: \\\".Not/A)Brand\\\";v=\\\"99\\\", \\\"Microsoft Edge\\\";v=\\\"103\\\", \\\"Chromium\\\";v=\\\"103\\\"",
         "sec-ch-ua-mobile: ?1",
         "sec-ch-ua-platform: Android"
     )
-    @GET("/mg/o/profile")
+    @GET("mg/o/profile")
     suspend fun myProfile(
         @Query("format") format: String,
         @Query("eqid") eqid: String,
-        @Query("refer") refer: String
+        @Query("refer") refer: String,
+        @Header("Referer") referer: String = "https://tieba.baidu.com/index/tbwise/mine?source=index"
     ): WebProfile
 
     /**
      * 热门话题 (主页)
      * 对应原接口: /mo/q/hotMessage/main
      */
-    @GET("/mo/q/hotMessage/main")
+    @GET("mo/q/hotMessage/main")
     suspend fun hotTopicMain(
         @Query("topic_id") topicId: String,
         @Query("yuren_rand") yurenRand: String,
@@ -101,7 +101,7 @@ interface WebTiebaApi {
      * 热门话题 (吧内)
      * 对应原接口: /mo/q/hotMessage/forum
      */
-    @GET("/mo/q/hotMessage/forum")
+    @GET("mo/q/hotMessage/forum")
     suspend fun hotTopicForum(
         @Query("topic_id") topicId: String,
         @Query("yuren_rand") yurenRand: String,
@@ -113,7 +113,7 @@ interface WebTiebaApi {
      * 热门话题 (帖子)
      * 对应原接口: /mo/q/hotMessage/thread
      */
-    @GET("/mo/q/hotMessage/thread")
+    @GET("mo/q/hotMessage/thread")
     suspend fun hotTopicThread(
         @Query("topic_id") topicId: String,
         @Query("yuren_rand") yurenRand: String,
@@ -128,7 +128,7 @@ interface WebTiebaApi {
      * 热门话题 (通用)
      * 对应原接口: /mo/q/hotMessage
      */
-    @GET("/mo/q/hotMessage")
+    @GET("mo/q/hotMessage")
     suspend fun hotTopic(
         @Query("topic_id") topicId: String,
         @Query("topic_name") topicName: String,
@@ -139,14 +139,14 @@ interface WebTiebaApi {
      * 热门话题列表
      * 对应原接口: /mo/q/hotMessage/list
      */
-    @GET("/mo/q/hotMessage/list?fr=newwise")
+    @GET("mo/q/hotMessage/list?fr=newwise")
     suspend fun hotMessageList(): HotMessageListBean
 
     /**
      * 获取吧帖子列表 (Web接口)
      * 对应原接口: /f
      */
-    @GET("/f")
+    @GET("f")
     suspend fun frs(
         @Query("kw") forumName: String,
         @Query("pn") pn: Int,
@@ -161,7 +161,7 @@ interface WebTiebaApi {
      * 对应原接口: /mo/q/newmoindex
      */
     @Headers("Add-Web-Cookie: 0")
-    @GET("/mo/q/newmoindex?need_user=1")
+    @GET("mo/q/newmoindex?need_user=1")
     suspend fun myInfo(
         @Header("cookie") cookie: String
     ): MyInfoBean
@@ -170,7 +170,7 @@ interface WebTiebaApi {
      * 搜索吧
      * 对应原接口: /mo/q/search/forum
      */
-    @GET("/mo/q/search/forum")
+    @GET("mo/q/search/forum")
     suspend fun searchForum(
         @Query("word") keyword: String
     ): SearchForumBean
@@ -179,7 +179,7 @@ interface WebTiebaApi {
      * 搜索帖子
      * 对应原接口: /mo/q/search/thread
      */
-    @GET("/mo/q/search/thread")
+    @GET("mo/q/search/thread")
     suspend fun searchThread(
         @Query("word") keyword: String,
         @Query("pn") page: Int,
@@ -193,7 +193,7 @@ interface WebTiebaApi {
      * 对应原接口: /mo/q/cooluploadpic
      */
     @Headers("${TiebaApiConstants.FORCE_PARAM}: ${TiebaApiConstants.FORCE_PARAM_QUERY}")
-    @POST("/mo/q/cooluploadpic")
+    @POST("mo/q/cooluploadpic")
     @FormUrlEncoded
     suspend fun webUploadPic(
         @Field("pic") base64: String?,
@@ -207,10 +207,9 @@ interface WebTiebaApi {
      */
     @Headers(
         "Host: tieba.baidu.com",
-        "Origin: https://tieba.baidu.com",
         "X-Requested-With: XMLHttpRequest"
     )
-    @POST("/mo/q/apubpost")
+    @POST("mo/q/apubpost")
     @FormUrlEncoded
     suspend fun webReply(
         @Query("_t") _t_url: Long = Clock.System.now().toEpochMilliseconds(),
@@ -229,6 +228,7 @@ interface WebTiebaApi {
         @Field("lzl_id") replyPostId: String? = null,
         @Field("floor") floor: String? = null,
         @Field("_BSK") bsk: String,
-        @Header("Referer") referer: String
+        @Header("Referer") referer: String,
+        @Header("Origin") origin: String = "https://tieba.baidu.com"
     ): WebReplyResultBean
 }

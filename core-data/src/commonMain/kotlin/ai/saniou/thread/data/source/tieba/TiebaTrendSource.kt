@@ -5,6 +5,7 @@ import ai.saniou.thread.data.source.tieba.remote.OfficialProtobufTiebaApi
 import ai.saniou.thread.data.source.tieba.remote.TiebaProtoBuilder
 import ai.saniou.thread.domain.model.TrendItem
 import ai.saniou.thread.domain.model.TrendParams
+import ai.saniou.thread.domain.model.TrendPayload
 import ai.saniou.thread.domain.model.TrendTab
 import ai.saniou.thread.domain.model.forum.Topic
 import ai.saniou.thread.domain.source.TrendSource
@@ -51,6 +52,7 @@ class TiebaTrendSource(
                 "tieba_recommend" -> fetchRecommend(page)
                 else -> emptyList()
             }
+            val isTopicHub = tab.id == "tieba_topic"
             Result.success(topics.map { topic ->
                 TrendItem(
                     topicId = topic.id,
@@ -62,10 +64,14 @@ class TiebaTrendSource(
                     channel = topic.channelName,
                     author = topic.author.name,
                     isNew = false,
-                    payload = mapOf(
-                        "channelId" to topic.channelId,
-                        "channelName" to (topic.channelName ?: ""),
-                    ),
+                    payload = buildMap {
+                        put(TrendPayload.CHANNEL_ID, topic.channelId)
+                        put(TrendPayload.CHANNEL_NAME, topic.channelName)
+                        if (isTopicHub) {
+                            put(TrendPayload.TOPIC_HUB_ID, topic.id)
+                            put(TrendPayload.TOPIC_HUB_NAME, topic.title ?: "")
+                        }
+                    },
                 )
             })
         } catch (e: Exception) {

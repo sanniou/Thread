@@ -1,5 +1,8 @@
 package ai.saniou.forum.ui.components
 
+import ai.saniou.coreui.atoms.ThreadCard
+import ai.saniou.coreui.atoms.ThreadIconButton
+import ai.saniou.coreui.atoms.ThreadIconButtonVariant
 import ai.saniou.coreui.state.StateLayout
 import ai.saniou.coreui.state.UiStateWrapper
 import ai.saniou.coreui.theme.Dimens
@@ -45,6 +48,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.stringResource
 import thread.feature_forum.generated.resources.Res
+import thread.feature_forum.generated.resources.action_close
 import thread.feature_forum.generated.resources.label_anonymous
 import thread.feature_forum.generated.resources.load_more
 import thread.feature_forum.generated.resources.no_replies
@@ -119,13 +123,12 @@ fun SubCommentsSheet(
                         )
                     }
                 }
-                IconButton(onClick = onDismiss) {
-                    Icon(
-                        imageVector = Icons.Default.Close,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+                ThreadIconButton(
+                    icon = Icons.Default.Close,
+                    contentDescription = stringResource(Res.string.action_close),
+                    onClick = onDismiss,
+                    variant = ThreadIconButtonVariant.Ghost,
+                )
             }
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
@@ -210,17 +213,15 @@ private fun SubCommentDetailCard(
     val name = comment.author.name.takeIf { it.isNotBlank() && it != anonymous }
         ?: comment.author.id.ifBlank { anonymous }
 
-    Surface(
+    ThreadCard(
         modifier = modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.surface,
-        shape = MaterialTheme.shapes.large,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.40f)),
-        tonalElevation = 0.dp,
-        shadowElevation = 0.dp,
+        contentPadding = PaddingValues(
+            horizontal = Dimens.padding_standard,
+            vertical = Dimens.padding_medium,
+        ),
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(Dimens.padding_small),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -275,17 +276,12 @@ private fun SubCommentDetailCard(
                     )
                 }
                 if (onComposeReply != null) {
-                    IconButton(
+                    ThreadIconButton(
+                        icon = Icons.AutoMirrored.Filled.Reply,
+                        contentDescription = stringResource(Res.string.reply),
                         onClick = { onComposeReply(comment) },
-                        modifier = Modifier.size(36.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.Reply,
-                            contentDescription = stringResource(Res.string.reply),
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
+                        variant = ThreadIconButtonVariant.Ghost,
+                    )
                 }
             }
 

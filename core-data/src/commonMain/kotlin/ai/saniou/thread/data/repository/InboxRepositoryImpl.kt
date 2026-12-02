@@ -71,7 +71,7 @@ class InboxRepositoryImpl(
                     sourceId = row.sourceId,
                     total = row.totalCount.toInt(),
                     unread = row.unreadCount.toInt(),
-                    muted = row.muted != 0L,
+                    muted = row.muted,
                 )
             },
         )

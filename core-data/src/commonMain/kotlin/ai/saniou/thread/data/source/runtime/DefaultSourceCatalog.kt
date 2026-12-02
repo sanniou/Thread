@@ -5,12 +5,15 @@ import ai.saniou.thread.db.Database
 import ai.saniou.thread.domain.model.source.SourceDescriptor
 import ai.saniou.thread.domain.model.source.SourceType
 import ai.saniou.thread.domain.repository.Source
+import ai.saniou.thread.domain.source.ForumDetailConnector
 import ai.saniou.thread.domain.source.ForumSearchConnector
 import ai.saniou.thread.domain.source.LoginConnector
 import ai.saniou.thread.domain.source.PostingConnector
 import ai.saniou.thread.domain.source.ReactionConnector
+import ai.saniou.thread.domain.source.ReportConnector
 import ai.saniou.thread.domain.source.SourceCatalog
 import ai.saniou.thread.domain.source.SubCommentConnector
+import ai.saniou.thread.domain.source.TopicHubConnector
 import ai.saniou.thread.domain.source.UserContentConnector
 import ai.saniou.thread.domain.source.UserRelationConnector
 import kotlinx.coroutines.CoroutineScope
@@ -75,6 +78,9 @@ class DefaultSourceCatalog(
     override fun subComments(sourceId: String): SubCommentConnector? = activeRegistrations[sourceId]?.subComments
     override fun reactions(sourceId: String): ReactionConnector? = activeRegistrations[sourceId]?.reactions
     override fun userRelation(sourceId: String): UserRelationConnector? = activeRegistrations[sourceId]?.userRelation
+    override fun forumDetail(sourceId: String): ForumDetailConnector? = activeRegistrations[sourceId]?.forumDetail
+    override fun topicHub(sourceId: String): TopicHubConnector? = activeRegistrations[sourceId]?.topicHub
+    override fun report(sourceId: String): ReportConnector? = activeRegistrations[sourceId]?.report
 
     override suspend fun upsert(descriptor: SourceDescriptor) = updateMutex.withLock {
         val existing = mutableDescriptors.value.firstOrNull { it.id == descriptor.id }

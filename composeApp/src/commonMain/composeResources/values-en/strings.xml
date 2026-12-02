@@ -313,4 +313,7 @@
     <string name="content_block_type_user">User</string>
     <string name="content_block_added">Block rule added</string>
     <string name="content_block_removed">Block rule removed</string>
+    <string name="bookmark_delete_confirm_message">Selected bookmarks will be removed from this device.</string>
+    <string name="action_clear">Clear</string>
+    <string name="label_theme">Theme</string>
 </resources>

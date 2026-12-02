@@ -1,5 +1,7 @@
 package ai.saniou.forum.workflow.user
 
+import ai.saniou.coreui.atoms.ThreadIconButton
+import ai.saniou.coreui.atoms.ThreadIconButtonVariant
 import ai.saniou.coreui.composition.LocalForumSourceId
 import ai.saniou.coreui.theme.Dimens
 import ai.saniou.coreui.widgets.SaniouButton
@@ -44,6 +46,7 @@ import thread.feature_forum.generated.resources.retry
 import thread.feature_forum.generated.resources.s_7528719aed
 import thread.feature_forum.generated.resources.s_99a83bd52b
 import thread.feature_forum.generated.resources.s_bf7f516b9a
+import thread.feature_forum.generated.resources.s_eef9a8d022
 import thread.feature_forum.generated.resources.topic_page_user_center
 class UserPage : Screen {
 
@@ -58,7 +61,7 @@ class UserPage : Screen {
         val listState = rememberLazyListState()
 
         LaunchedEffect(sourceId) {
-            userViewModel.handleEvent(Event.LoadData(sourceId))
+            userViewModel.onEvent(Event.LoadData(sourceId))
         }
 
         LaunchedEffect(Unit) {
@@ -77,9 +80,12 @@ class UserPage : Screen {
             snackbarHost = { SnackbarHost(snackbarHostState) },
             actions = {
                 if (state.loginStrategy != null) {
-                    IconButton(onClick = { showLoginScreen = true }) {
-                        Icon(Icons.Default.Add, contentDescription = stringResource(Res.string.s_99a83bd52b))
-                    }
+                    ThreadIconButton(
+                        icon = Icons.Default.Add,
+                        contentDescription = stringResource(Res.string.s_99a83bd52b),
+                        onClick = { showLoginScreen = true },
+                        variant = ThreadIconButtonVariant.Ghost,
+                    )
                 }
             },
         ) { paddingValues ->
@@ -90,7 +96,7 @@ class UserPage : Screen {
                 UserScreenContent(
                     modifier = Modifier.fillMaxSize().widthIn(max = Dimens.contentMaxWidth),
                     state = state,
-                    onEvent = userViewModel::handleEvent,
+                    onEvent = userViewModel::onEvent,
                     listState = listState,
                 )
             }
@@ -101,7 +107,7 @@ class UserPage : Screen {
                 strategy = state.loginStrategy!!,
                 onDismissRequest = { showLoginScreen = false },
                 onLoginSuccess = { inputs ->
-                    userViewModel.handleEvent(Event.AddAccount(inputs))
+                    userViewModel.onEvent(Event.AddAccount(inputs))
                     showLoginScreen = false
                 }
             )
@@ -111,7 +117,7 @@ class UserPage : Screen {
 
 @Composable
 private fun UserScreenContent(
-    state: UserContract.State,
+    state: UserUiState,
     onEvent: (Event) -> Unit,
     listState: androidx.compose.foundation.lazy.LazyListState,
     modifier: Modifier = Modifier
@@ -124,13 +130,14 @@ private fun UserScreenContent(
                 ThreadLoadingState(modifier = Modifier.fillMaxSize())
             }
 
-            state.error != null -> {
+            state.errorDetail != null -> {
                 Box(
                     modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.Center
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(stringResource(Res.string.s_7528719aed, state.error))
+                        val errorText = stringResource(Res.string.s_eef9a8d022, state.errorDetail)
+                        Text(stringResource(Res.string.s_7528719aed, errorText))
                         Spacer(modifier = Modifier.height(16.dp))
                         SaniouButton(
                             onClick = { onEvent(Event.LoadData(state.sourceId)) },

@@ -1,20 +1,13 @@
 package ai.saniou.forum.workflow.subscription
 
-import ai.saniou.coreui.state.AppError
-import ai.saniou.thread.domain.model.forum.Topic
-import androidx.paging.PagingData
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.emptyFlow
-
+/**
+ * Subscription feed (关注) state and events.
+ *
+ * State model: [SubscriptionUiState]. Transitions: [SubscriptionReducer].
+ */
 interface SubscriptionContract {
-    data class State(
-        val subscriptionId: String? = null,
-        val feeds: Flow<PagingData<Topic>> = emptyFlow(),
-        val isShowSubscriptionIdDialog: Boolean = false,
-        val isLoading: Boolean = true,
-        val error: AppError? = null,
-        val isPushEnabled: Boolean = false
-    )
+    /** Compatibility alias: the screen state is [SubscriptionUiState]. */
+    typealias State = SubscriptionUiState
 
     sealed interface Event {
         data class OnUnsubscribe(val threadId: String) : Event

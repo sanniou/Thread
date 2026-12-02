@@ -31,18 +31,18 @@ data class PicPageBean(
         val isBlockedPic: Boolean,
         val img: ImgBean,
         @SerialName("post_id")
-        val postId: String?,
+        val postId: String? = null,
         @SerialName("user_id")
-        val userId: String?,
+        val userId: String? = null,
         @SerialName("user_name")
-        val userName: String?
+        val userName: String? = null
     )
 
     @Serializable
     data class ImgBean(
         val original: ImgInfoBean,
-        val medium: ImgInfoBean?,
-        val screen: ImgInfoBean?
+        val medium: ImgInfoBean? = null,
+        val screen: ImgInfoBean? = null
     )
 
     @Serializable

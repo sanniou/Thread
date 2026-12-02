@@ -1,5 +1,6 @@
 package ai.saniou.thread.feature.commands
 
+import ai.saniou.coreui.atoms.ThreadTextField
 import ai.saniou.coreui.interaction.ThreadShortcut
 import ai.saniou.coreui.interaction.threadShortcutHost
 import ai.saniou.coreui.widgets.AdaptiveModal
@@ -237,12 +238,12 @@ fun CommandPalette(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            OutlinedTextField(
+            ThreadTextField(
                 value = query,
                 onValueChange = { query = it.take(240) },
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp).focusRequester(focusRequester),
-                placeholder = { Text(stringResource(Res.string.s_9f479438fb)) },
-                leadingIcon = { Icon(Icons.Default.Search, null) },
+                placeholder = stringResource(Res.string.s_9f479438fb),
+                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                 trailingIcon = {
                     if (isSearching) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
                 },

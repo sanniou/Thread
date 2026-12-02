@@ -29,6 +29,7 @@
     <string name="s_65c709f5be">Attempt %1$s</string>
     <string name="s_682836a89a">Related content</string>
     <string name="action_close">Close</string>
+    <string name="action_cancel">Cancel</string>
     <string name="s_84fcd70d42">Clear</string>
     <string name="s_8657c1c431">Could not load more content</string>
     <string name="s_8f27d2c8a0">Includes the current workspace</string>
@@ -81,4 +82,12 @@
     <string name="s_edb8f0043f">Thread is syncing sources and local cache.</string>
     <string name="s_fdd41d5c23">Repost source</string>
     <string name="s_73be332268">Localized message</string>
+    <string name="state_empty_no_data">Nothing here yet</string>
+    <string name="state_empty_no_source">No content sources yet</string>
+    <string name="state_empty_filtered">No content matches these filters</string>
+    <string name="state_empty_search">No results match your search</string>
+    <string name="state_error_title">Could not load content</string>
+    <string name="state_show_password">Show password</string>
+    <string name="state_hide_password">Hide password</string>
+    <string name="state_open_navigation">Open navigation</string>
 </resources>

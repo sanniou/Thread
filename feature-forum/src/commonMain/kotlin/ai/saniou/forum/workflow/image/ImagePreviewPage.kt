@@ -1,5 +1,7 @@
 package ai.saniou.forum.workflow.image
 
+import ai.saniou.coreui.atoms.ThreadIconButton
+import ai.saniou.coreui.atoms.ThreadIconButtonVariant
 import ai.saniou.coreui.widgets.PhotoPagerBackground
 import ai.saniou.coreui.widgets.ZoomAsyncImage
 import ai.saniou.coreui.widgets.palette.PhotoPalette
@@ -53,10 +55,10 @@ import cafe.adriel.voyager.core.model.rememberScreenModel
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
-import kotlinx.coroutines.launch
 import org.kodein.di.compose.localDI
 import org.kodein.di.direct
-import org.kodein.di.instance
+import org.kodein.di.factory
+import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 import thread.feature_forum.generated.resources.Res
 import thread.feature_forum.generated.resources.post_page_back
@@ -74,7 +76,7 @@ data class ImagePreviewPage(
         val di = localDI()
         val viewModel: ImagePreviewViewModel =
             rememberScreenModel(tag = params.toString()) {
-                di.direct.instance(arg = params)
+                di.direct.factory<ImagePreviewViewModelParams, ImagePreviewViewModel>()(params)
             }
         val uiState by viewModel.state.collectAsState()
 
@@ -153,7 +155,7 @@ data class ImagePreviewPage(
 @Composable
 private fun ImagePreviewHud(
     pagerState: PagerState,
-    uiState: ImagePreviewContract.State,
+    uiState: ImagePreviewUiState,
     photoPalette: PhotoPalette
 ) {
     val navigator = LocalNavigator.currentOrThrow
@@ -170,16 +172,17 @@ private fun ImagePreviewHud(
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(
+            ThreadIconButton(
                 onClick = { navigator.pop() },
-                colors = IconButtonDefaults.iconButtonColors(
-                    containerColor = photoPalette.containerColor,
-                    contentColor = photoPalette.contentColor
-                ),
+                contentDescription = stringResource(Res.string.post_page_back),
+                variant = ThreadIconButtonVariant.Ghost,
+                size = 48.dp,
+                modifier = Modifier.background(photoPalette.containerColor, RoundedCornerShape(50)),
             ) {
                 Icon(
                     Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = stringResource(Res.string.post_page_back),
+                    contentDescription = null,
+                    tint = photoPalette.contentColor,
                 )
             }
 
@@ -219,21 +222,22 @@ private fun ImagePreviewHud(
 
             Spacer(modifier = Modifier.weight(1f))
 
-            IconButton(
+            ThreadIconButton(
                 onClick = {
                     coroutineScope.launch {
                         val image = uiState.images[pagerState.currentPage]
                         imageSaver.save(image.originalUrl)
                     }
                 },
-                colors = IconButtonDefaults.iconButtonColors(
-                    containerColor = photoPalette.containerColor,
-                    contentColor = photoPalette.contentColor
-                ),
+                contentDescription = stringResource(Res.string.action_save),
+                variant = ThreadIconButtonVariant.Ghost,
+                size = 48.dp,
+                modifier = Modifier.background(photoPalette.containerColor, RoundedCornerShape(50)),
             ) {
                 Icon(
                     Icons.Default.Save,
-                    contentDescription = stringResource(Res.string.action_save),
+                    contentDescription = null,
+                    tint = photoPalette.contentColor,
                 )
             }
         }

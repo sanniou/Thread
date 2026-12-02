@@ -1,27 +1,9 @@
 package ai.saniou.forum.workflow.post
 
 import ai.saniou.thread.domain.model.forum.PostAttachment
-import ai.saniou.thread.domain.model.forum.PostDraft
 import androidx.compose.ui.text.input.TextFieldValue
 
 interface PostContract {
-    data class State(
-        val forumName: String = "",
-        val isLoading: Boolean = false,
-        val error: String? = null,
-        val isSuccess: Boolean = false,
-        val postBody: PostDraft = PostDraft(),
-        val content: TextFieldValue = TextFieldValue(),
-        val showEmoticonPicker: Boolean = false,
-        val showDiceInputs: Boolean = false,
-        val showMoreOptions: Boolean = false,
-        val showConfirmDialog: Boolean = false,
-        val isDraftLoading: Boolean = true,
-        val isDraftSaving: Boolean = false,
-        val hasRestoredDraft: Boolean = false,
-        val draftUpdatedAtEpochMillis: Long? = null,
-    )
-
     sealed interface Event {
         data class UpdateName(val name: String) : Event
         data class UpdateTitle(val title: String) : Event

@@ -29,9 +29,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cafe.adriel.voyager.core.model.ScreenModel
+import cafe.adriel.voyager.core.model.rememberScreenModel
 import cafe.adriel.voyager.core.model.screenModelScope
 import cafe.adriel.voyager.core.screen.Screen
-import cafe.adriel.voyager.kodein.rememberScreenModel
+import org.kodein.di.compose.localDI
+import org.kodein.di.direct
+import org.kodein.di.factory
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -51,7 +54,10 @@ data class SourceInitScreen(
 ) : Screen {
     @Composable
     override fun Content() {
-        val viewModel: SourceInitViewModel = rememberScreenModel(arg = sourceId)
+        val di = localDI()
+        val viewModel: SourceInitViewModel = rememberScreenModel(tag = sourceId) {
+            di.direct.factory<String, SourceInitViewModel>()(sourceId)
+        }
         val state by viewModel.state.collectAsStateWithLifecycle()
 
         LaunchedEffect(state.isInitialized) {

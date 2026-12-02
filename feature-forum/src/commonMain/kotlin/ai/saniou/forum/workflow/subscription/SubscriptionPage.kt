@@ -1,5 +1,11 @@
 package ai.saniou.forum.workflow.subscription
 
+import ai.saniou.coreui.atoms.ThreadButton
+import ai.saniou.coreui.atoms.ThreadButtonVariant
+import ai.saniou.coreui.atoms.ThreadIconButton
+import ai.saniou.coreui.atoms.ThreadIconButtonVariant
+import ai.saniou.coreui.atoms.ThreadTextField
+import ai.saniou.coreui.foundation.spacing
 import ai.saniou.coreui.state.AppError
 import ai.saniou.coreui.layout.LocalThreadWindowInfo
 import ai.saniou.coreui.state.DefaultError
@@ -140,27 +146,25 @@ data class SubscriptionPage(
                 onBack = navigator::pop,
                 snackbarHost = { SnackbarHost(snackbarHostState) },
                 actions = {
-                            IconButton(onClick = { viewModel.onEvent(Event.OnPull) }) {
-                                Icon(
-                                    imageVector = Icons.Default.CloudDownload,
-                                    contentDescription = stringResource(Res.string.subscription_pull_cloud)
-                                )
-                            }
-                            IconButton(
+                            ThreadIconButton(
+                                icon = Icons.Default.CloudDownload,
+                                contentDescription = stringResource(Res.string.subscription_pull_cloud),
+                                onClick = { viewModel.onEvent(Event.OnPull) },
+                                variant = ThreadIconButtonVariant.Ghost,
+                            )
+                            ThreadIconButton(
+                                icon = Icons.Default.CloudUpload,
+                                contentDescription = stringResource(Res.string.subscription_push_local),
                                 onClick = { viewModel.onEvent(Event.OnPush) },
-                                enabled = state.isPushEnabled
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.CloudUpload,
-                                    contentDescription = stringResource(Res.string.subscription_push_local)
-                                )
-                            }
-                            IconButton(onClick = { viewModel.onEvent(Event.OnShowSubscriptionIdDialog) }) {
-                                Icon(
-                                    imageVector = Icons.Default.Settings,
-                                    contentDescription = stringResource(Res.string.subscription_set_id)
-                                )
-                            }
+                                variant = ThreadIconButtonVariant.Ghost,
+                                enabled = state.isPushEnabled,
+                            )
+                            ThreadIconButton(
+                                icon = Icons.Default.Settings,
+                                contentDescription = stringResource(Res.string.subscription_set_id),
+                                onClick = { viewModel.onEvent(Event.OnShowSubscriptionIdDialog) },
+                                variant = ThreadIconButtonVariant.Ghost,
+                            )
                 },
             ) { innerPadding ->
                 when {
@@ -170,7 +174,13 @@ data class SubscriptionPage(
 
                     state.error != null -> ErrorContent(
                         error = state.error!!,
-                        onRetry = { viewModel.onEvent(Event.OnShowSubscriptionIdDialog) },
+                        onRetry = {
+                            if (state.subscriptionId == null) {
+                                viewModel.onEvent(Event.OnShowSubscriptionIdDialog)
+                            } else {
+                                viewModel.onEvent(Event.OnPull)
+                            }
+                        },
                         modifier = Modifier.padding(innerPadding)
                     )
 
@@ -359,33 +369,33 @@ private fun SubscriptionIdDialog(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            OutlinedTextField(
+            ThreadTextField(
                 value = subscriptionId,
                 onValueChange = {
                     subscriptionId = it
                     isError = false
                 },
-                label = { Text(stringResource(Res.string.subscription_id_label)) },
+                label = stringResource(Res.string.subscription_id_label),
                 modifier = Modifier.fillMaxWidth(),
                 isError = isError,
-                supportingText = if (isError) {
-                    { Text(stringResource(Res.string.subscription_id_empty_error)) }
-                } else null,
+                supportingText = if (isError) stringResource(Res.string.subscription_id_empty_error) else null,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = {
                     if (subscriptionId.isBlank()) isError = true else onConfirm(subscriptionId)
                 }),
             )
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                SaniouTextButton(
+                ThreadButton(
                     onClick = onGenerateRandom,
                     text = stringResource(Res.string.subscription_generate_random),
+                    variant = ThreadButtonVariant.Ghost,
                 )
-                SaniouTextButton(
+                ThreadButton(
                     onClick = onDismiss,
                     text = stringResource(Res.string.subscription_cancel),
+                    variant = ThreadButtonVariant.Ghost,
                 )
-                SaniouButton(
+                ThreadButton(
                     onClick = {
                         if (subscriptionId.isBlank()) {
                             isError = true

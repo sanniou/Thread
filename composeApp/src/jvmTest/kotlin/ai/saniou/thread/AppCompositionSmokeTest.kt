@@ -48,6 +48,18 @@ class AppCompositionSmokeTest {
         assertNotNull(catalog.login("tieba"))
         assertNotNull(catalog.subComments("tieba"))
         assertNotNull(catalog.reactions("tieba"))
+        // Non-admin extras (0.58): suggestions, forum profile, topic hub, report.
+        assertTrue(tieba.capabilities.supportsSearchSuggestions)
+        assertTrue(tieba.capabilities.supportsForumDetail)
+        assertTrue(tieba.capabilities.supportsTopicHub)
+        assertTrue(tieba.capabilities.supportsReport)
+        assertNotNull(catalog.forumDetail("tieba"))
+        assertNotNull(catalog.topicHub("tieba"))
+        assertNotNull(catalog.report("tieba"))
+        assertNotNull(di.direct.instance<ai.saniou.thread.domain.usecase.search.GetSearchSuggestionsUseCase>())
+        assertNotNull(di.direct.instance<ai.saniou.thread.domain.usecase.channel.GetForumDetailUseCase>())
+        assertNotNull(di.direct.instance<ai.saniou.thread.domain.usecase.thread.GetTopicHubUseCase>())
+        assertNotNull(di.direct.instance<ai.saniou.thread.domain.usecase.post.PrepareReportUseCase>())
 
         val discourse = catalog.source("discourse")!!
         assertTrue(discourse.capabilities.supportsAttachments)

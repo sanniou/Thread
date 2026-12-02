@@ -18,6 +18,7 @@
     <string name="s_293a341e88">12h</string>
     <string name="s_29554f3cb1">Immersive reading mode</string>
     <string name="s_297a7ec438">Auto refresh</string>
+    <string name="label_unread">Unread</string>
     <string name="label_bookmarked">Bookmarked</string>
     <string name="s_315d27498f">%1$smin</string>
     <string name="action_done">Done</string>
@@ -125,4 +126,8 @@ Example: id or uuid</string>
 Example: link or url</string>
     <string name="s_f12cf82a01">Selector for the article title
 Example: h2.entry-title or .title &gt; a</string>
+    <string name="reader_delete_source_title">Delete feed source?</string>
+    <string name="reader_delete_source_message">This removes “%1$s” and its locally cached articles. It cannot be undone.</string>
+    <string name="reader_font_decrease">Decrease font size</string>
+    <string name="reader_font_increase">Increase font size</string>
 </resources>

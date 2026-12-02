@@ -1,5 +1,15 @@
 package ai.saniou.forum.workflow.source
 
+import ai.saniou.coreui.atoms.ThreadButton
+import ai.saniou.coreui.atoms.ThreadButtonVariant
+import ai.saniou.coreui.atoms.ThreadCard
+import ai.saniou.coreui.atoms.ThreadChip
+import ai.saniou.coreui.atoms.ThreadIconButton
+import ai.saniou.coreui.atoms.ThreadIconButtonVariant
+import ai.saniou.coreui.atoms.ThreadTag
+import ai.saniou.coreui.atoms.ThreadTextField
+import ai.saniou.coreui.atoms.ThreadTone
+import ai.saniou.coreui.foundation.spacing
 import ai.saniou.coreui.layout.LocalThreadWindowInfo
 import ai.saniou.coreui.theme.Dimens
 import ai.saniou.coreui.widgets.ContextHero
@@ -8,7 +18,6 @@ import ai.saniou.coreui.widgets.SaniouButton
 import ai.saniou.coreui.widgets.AdaptiveModal
 import ai.saniou.coreui.widgets.SaniouButton
 import ai.saniou.coreui.widgets.SaniouTextButton
-import ai.saniou.coreui.widgets.ThreadCard
 import ai.saniou.coreui.widgets.ThreadDetailScaffold
 import ai.saniou.coreui.widgets.ThreadLoadingState
 import ai.saniou.coreui.theme.threadAnimateItem
@@ -103,9 +112,12 @@ class SourceManagerPage : Screen {
             onBack = navigator::pop,
             snackbarHost = { SnackbarHost(snackbar) },
             actions = {
-                IconButton(onClick = { viewModel.onEvent(Event.AddDiscourse) }) {
-                    Icon(Icons.Default.Add, contentDescription = stringResource(Res.string.action_add_discourse))
-                }
+                ThreadIconButton(
+                    icon = Icons.Default.Add,
+                    contentDescription = stringResource(Res.string.action_add_discourse),
+                    onClick = { viewModel.onEvent(Event.AddDiscourse) },
+                    variant = ThreadIconButtonVariant.Ghost,
+                )
             },
         ) { padding ->
             if (state.isLoading) {
@@ -186,7 +198,11 @@ private fun SourceDescriptorCard(
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    ThreadCard(modifier.fillMaxWidth()) {
+    val spacing = MaterialTheme.spacing
+    ThreadCard(
+        modifier = modifier.fillMaxWidth(),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(spacing.md),
+    ) {
         Row(
             Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -194,25 +210,15 @@ private fun SourceDescriptorCard(
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(descriptor.displayName, fontWeight = FontWeight.SemiBold)
-                    Spacer(Modifier.width(8.dp))
-                    androidx.compose.material3.Surface(
-                        shape = MaterialTheme.shapes.extraLarge,
-                        color = if (descriptor.isBuiltIn) {
-                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                    Spacer(Modifier.width(spacing.sm))
+                    ThreadTag(
+                        text = if (descriptor.isBuiltIn) {
+                            stringResource(Res.string.s_09ceea7644)
                         } else {
-                            MaterialTheme.colorScheme.surfaceContainerHigh
+                            stringResource(Res.string.label_activity)
                         },
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
-                        shadowElevation = 0.dp,
-                        tonalElevation = 0.dp,
-                    ) {
-                        Text(
-                            if (descriptor.isBuiltIn) stringResource(Res.string.s_09ceea7644) else stringResource(Res.string.label_activity),
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                    }
+                        tone = if (descriptor.isBuiltIn) ThreadTone.Brand else ThreadTone.Neutral,
+                    )
                 }
                 Text(
                     "${descriptor.type.value} · ${descriptor.id}",
@@ -224,14 +230,22 @@ private fun SourceDescriptorCard(
                 }
             }
             if (!descriptor.isBuiltIn) {
-                IconButton(onClick = onEdit, enabled = enabled) {
-                    Icon(Icons.Default.Edit, contentDescription = stringResource(Res.string.action_edit))
-                }
-                IconButton(onClick = onDelete, enabled = enabled) {
-                    Icon(Icons.Default.Delete, contentDescription = stringResource(Res.string.action_delete))
-                }
+                ThreadIconButton(
+                    icon = Icons.Default.Edit,
+                    contentDescription = stringResource(Res.string.action_edit),
+                    onClick = onEdit,
+                    variant = ThreadIconButtonVariant.Ghost,
+                    enabled = enabled,
+                )
+                ThreadIconButton(
+                    icon = Icons.Default.Delete,
+                    contentDescription = stringResource(Res.string.action_delete),
+                    onClick = onDelete,
+                    variant = ThreadIconButtonVariant.Ghost,
+                    enabled = enabled,
+                )
             }
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(spacing.sm))
             Switch(checked = descriptor.enabled, onCheckedChange = onToggle, enabled = enabled)
         }
     }
@@ -266,43 +280,44 @@ private fun DiscourseEditorDialog(
                 stringResource(Res.string.s_bb7f40922f),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            OutlinedTextField(
+            ThreadTextField(
                 value = id,
                 onValueChange = { id = it },
                 enabled = descriptor == null,
-                label = { Text(stringResource(Res.string.s_b4e08a4b66)) },
-                placeholder = { Text(stringResource(Res.string.s_5fee7d843d)) },
-                singleLine = true,
+                label = stringResource(Res.string.s_b4e08a4b66),
+                placeholder = stringResource(Res.string.s_5fee7d843d),
                 modifier = Modifier.fillMaxWidth(),
             )
-            OutlinedTextField(
+            ThreadTextField(
                 value = name,
                 onValueChange = { name = it },
-                label = { Text(stringResource(Res.string.label_display_name)) },
-                singleLine = true,
+                label = stringResource(Res.string.label_display_name),
                 modifier = Modifier.fillMaxWidth(),
             )
-            OutlinedTextField(
+            ThreadTextField(
                 value = url,
                 onValueChange = { url = it },
-                label = { Text("Base URL") },
-                placeholder = { Text("https://forum.example.com/") },
-                singleLine = true,
+                label = "Base URL",
+                placeholder = "https://forum.example.com/",
                 modifier = Modifier.fillMaxWidth(),
             )
-            OutlinedTextField(
+            ThreadTextField(
                 value = apiKey,
                 onValueChange = { apiKey = it },
-                label = { Text(stringResource(Res.string.s_6780ab7294)) },
-                minLines = 2,
+                label = stringResource(Res.string.s_6780ab7294),
+                singleLine = false,
                 modifier = Modifier.fillMaxWidth(),
             )
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.End,
             ) {
-                SaniouTextButton(onClick = onDismiss, text = stringResource(Res.string.subscription_cancel))
-                SaniouButton(
+                ThreadButton(
+                    onClick = onDismiss,
+                    text = stringResource(Res.string.subscription_cancel),
+                    variant = ThreadButtonVariant.Ghost,
+                )
+                ThreadButton(
                     onClick = { onSave(id, name, url, apiKey) },
                     enabled = !isSaving && id.isNotBlank() && name.isNotBlank() && url.isNotBlank(),
                     loading = isSaving,

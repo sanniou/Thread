@@ -5,13 +5,20 @@ import ai.saniou.thread.data.source.tieba.model.SearchPostBean
 import ai.saniou.thread.data.source.tieba.model.SearchThreadBean
 import ai.saniou.thread.data.source.tieba.model.SearchUserBean
 import ai.saniou.thread.data.source.tieba.remote.AppHybridTiebaApi
+import ai.saniou.thread.data.source.tieba.remote.ClientVersion
 import ai.saniou.thread.data.source.tieba.remote.MiniTiebaApi
+import ai.saniou.thread.data.source.tieba.remote.OfficialProtobufTiebaApi
+import ai.saniou.thread.data.source.tieba.remote.TiebaProtoBuilder
 import ai.saniou.thread.domain.model.forum.Author
 import ai.saniou.thread.domain.model.forum.Channel
 import ai.saniou.thread.domain.model.forum.Comment
 import ai.saniou.thread.domain.model.forum.Topic
 import ai.saniou.thread.domain.paging.threadPagingConfig
 import ai.saniou.thread.domain.source.ForumSearchConnector
+import ai.saniou.thread.domain.source.SearchSuggestion
+import com.huanchengfly.tieba.post.api.models.protos.searchSug.SearchSugRequest
+import com.huanchengfly.tieba.post.api.models.protos.searchSug.SearchSugRequestData
+import com.huanchengfly.tieba.post.api.models.protos.searchSug.SearchSugResponse
 import androidx.paging.Pager
 import androidx.paging.PagingData
 import androidx.paging.PagingSource
@@ -29,6 +36,8 @@ class TiebaSearchConnector(
     private val source: TiebaSource,
     private val api: AppHybridTiebaApi,
     private val miniApi: MiniTiebaApi,
+    private val protobufApi: OfficialProtobufTiebaApi,
+    private val parameterProvider: TiebaParameterProvider,
 ) : ForumSearchConnector {
     override val sourceId: String = source.id
 
@@ -106,6 +115,33 @@ class TiebaSearchConnector(
         )
         response.ensureOk()
         response.postList.orEmpty().map { it.toTopic(channelId = channelId, channelName = forumKw) }
+    }
+
+    /**
+     * Keyword suggestions (Tieba `searchSug`, protobuf, cmd=309438).
+     * [isForum] switches the endpoint between thread keywords and forum names.
+     */
+    override suspend fun suggest(
+        query: String,
+        isForum: Boolean,
+    ): Result<List<SearchSuggestion>> = runCatching {
+        val keyword = query.trim()
+        if (keyword.isEmpty()) return@runCatching emptyList()
+        val request = buildSearchSugRequest(
+            common = TiebaProtoBuilder.buildCommonRequest(
+                parameterProvider,
+                ClientVersion.TIEBA_V12,
+            ),
+            word = keyword,
+            isForum = isForum,
+        )
+        val body = TiebaProtoBuilder.buildProtobufFormBody(
+            data = request,
+            clientVersion = ClientVersion.TIEBA_V12,
+            parameterProvider = parameterProvider,
+        )
+        val response = protobufApi.searchSugFlow(body)
+        mapSearchSugResponse(response, source.id)
     }
 
     private fun <T : Any> pager(loadPage: suspend (Int) -> List<T>): Flow<PagingData<T>> = Pager(
@@ -313,3 +349,73 @@ private fun parseSearchPostTime(time: String?): Instant {
     }
     return Instant.fromEpochSeconds(0)
 }
+
+/**
+ * Maps `searchSug` protobuf data into source-neutral suggestions.
+ *
+ * The endpoint returns plain keyword strings plus forum cards; forum entries are
+ * flagged so the UI can hint「进吧」instead of running a thread search.
+ */internal fun mapSearchSugResponse(
+    response: SearchSugResponse,
+    sourceId: String,
+): List<SearchSuggestion> {
+    response.error?.let { error ->
+        if (error.error_code != 0) {
+            throw IllegalStateException(
+                error.error_msg.takeIf(String::isNotBlank)
+                    ?: "贴吧搜索建议失败 (${error.error_code})",
+            )
+        }
+    }
+    val data = response.data_ ?: return emptyList()
+    val keywords = data.list.mapNotNull { keyword ->
+        keyword.trim().takeIf(String::isNotBlank)?.let { text ->
+            SearchSuggestion(
+                text = text,
+                sourceId = sourceId,
+                sourceName = TiebaMapper.SOURCE_NAME,
+            )
+        }
+    }
+    val forums = buildList {
+        data.forum_card?.let { card ->
+            card.forum_name.trim().takeIf(String::isNotBlank)?.let { name ->
+                add(
+                    SearchSuggestion(
+                        text = name,
+                        sourceId = sourceId,
+                        sourceName = TiebaMapper.SOURCE_NAME,
+                        isForum = true,
+                        channelId = card.forum_id.takeIf { it > 0 }?.toString(),
+                    ),
+                )
+            }
+        }
+        data.forum_list.forEach { forum ->
+            val name = forum.forum_name.trim().takeIf(String::isNotBlank) ?: return@forEach
+            add(
+                SearchSuggestion(
+                    text = name,
+                    sourceId = sourceId,
+                    sourceName = TiebaMapper.SOURCE_NAME,
+                    isForum = true,
+                    channelId = forum.forum_id.takeIf { it > 0 }?.toString(),
+                ),
+            )
+        }
+    }
+    return (keywords + forums).distinctBy { it.text to it.isForum }
+}
+
+/** Request mapping for `searchSug`: keywords are trimmed, `isforum` is "1"/"0". */
+internal fun buildSearchSugRequest(
+    common: com.huanchengfly.tieba.post.api.models.protos.CommonRequest,
+    word: String,
+    isForum: Boolean,
+): SearchSugRequest = SearchSugRequest(
+    SearchSugRequestData(
+        common = common,
+        word = word.trim(),
+        isforum = if (isForum) "1" else "0",
+    ),
+)

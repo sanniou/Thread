@@ -29,7 +29,9 @@ val readerViewModelModule = DI.Module("readerViewModelModule") {
             articleId,
             instance(), // GetArticleUseCase
             instance(), // GetFeedSourceUseCase
-            instance()  // ToggleArticleBookmarkUseCase
+            instance(), // ToggleArticleBookmarkUseCase
+            instance(), // ContentGraphRepository
+            instance()  // UpdateWorkspaceSessionUseCase
         )
     }
 }

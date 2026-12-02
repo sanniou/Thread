@@ -1,0 +1,22 @@
+[
+  {
+    "id": 1,
+    "sort": 1,
+    "name": "综合",
+    "status": "n",
+    "forums": [
+      {
+        "id": 4,
+        "fgroup": 1,
+        "sort": 1,
+        "name": "综合版",
+        "showName": "综合",
+        "msg": "<b>综合</b>",
+        "interval": 30,
+        "thread_count": 120,
+        "permission_level": "0",
+        "status": "n"
+      }
+    ]
+  }
+]

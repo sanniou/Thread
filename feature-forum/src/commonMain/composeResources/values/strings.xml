@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="replies_load_failed">回复加载失败</string>
     <string name="back_button">My awesome app</string>
     <string name="title">Some title</string>
     <string name="home">Home</string>
@@ -320,4 +321,38 @@
     <string name="topic_action_search">搜索本吧</string>
     <string name="post_page_reply_floor">回复楼层</string>
     <string name="reply_floor">回复此楼</string>
+    <string name="action_upvote">赞同</string>
+    <string name="action_downvote">反对</string>
+    <string name="post_page_discard_confirm_message">当前草稿内容将被删除，且无法恢复。</string>
+    <string name="post_page_remove_image">移除图片</string>
+    <string name="post_page_hide_keyboard">收起键盘</string>
+    <string name="trend_new">新</string>
+    <string name="topic_hub_eyebrow">话题</string>
+    <string name="topic_hub_title">话题聚合</string>
+    <string name="topic_hub_discuss">%1$s 讨论</string>
+    <string name="topic_hub_related_forums">相关吧</string>
+    <string name="topic_hub_related_threads">相关帖子</string>
+    <string name="topic_hub_empty">该话题暂无聚合帖子</string>
+    <string name="topic_hub_unsupported">当前来源不支持话题聚合</string>
+    <string name="forum_detail_title">吧资料</string>
+    <string name="forum_detail_members">%1$s 吧友</string>
+    <string name="forum_detail_threads">%1$s 主题</string>
+    <string name="forum_detail_level">我的等级：%1$s</string>
+    <string name="forum_detail_member_preview">吧友</string>
+    <string name="forum_detail_intro_empty">暂无吧简介</string>
+    <string name="forum_detail_unsupported">当前来源不支持吧资料</string>
+    <string name="report_title">举报</string>
+    <string name="report_subtitle">选择举报原因，随后在官方举报页完成提交。</string>
+    <string name="report_reason_ad">广告或垃圾信息</string>
+    <string name="report_reason_porn">色情低俗</string>
+    <string name="report_reason_illegal">违法或暴力</string>
+    <string name="report_reason_abuse">辱骂或人身攻击</string>
+    <string name="report_reason_other">其他</string>
+    <string name="report_submit">生成举报页</string>
+    <string name="report_failed">举报页生成失败</string>
+    <string name="report_page_ready">举报页已生成，请在浏览器中完成提交</string>
+    <string name="report_action">举报该内容</string>
+    <string name="search_suggestion_forum_suffix">吧</string>
+    <string name="forum_detail_followed">已关注</string>
+    <string name="report_unsupported">当前来源不支持举报</string>
 </resources>

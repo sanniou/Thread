@@ -6,6 +6,8 @@ import ai.saniou.thread.domain.model.forum.Channel
 import ai.saniou.thread.domain.model.forum.Comment
 import ai.saniou.thread.domain.model.forum.PostDraft
 import ai.saniou.thread.domain.model.forum.Topic
+import ai.saniou.thread.domain.model.forum.ForumDetail
+import ai.saniou.thread.domain.model.forum.TopicHub
 import ai.saniou.thread.domain.model.user.LoginStrategy
 import ai.saniou.thread.domain.repository.PostResult
 import ai.saniou.thread.domain.repository.Source
@@ -34,7 +36,62 @@ interface ForumSearchConnector : SourceConnector {
         channelName: String,
         query: String,
     ): Flow<PagingData<Topic>> = flowOf(PagingData.empty())
+
+    /**
+     * Remote keyword suggestions (e.g. Tieba searchSug).
+     * Only advertised when the source sets [SourceCapabilities.supportsSearchSuggestions].
+     * Default: no suggestions.
+     */
+    suspend fun suggest(query: String, isForum: Boolean = false): Result<List<SearchSuggestion>> =
+        Result.success(emptyList())
 }
+
+/** One keyword suggestion returned by a search endpoint. */
+data class SearchSuggestion(
+    val text: String,
+    val sourceId: String,
+    val sourceName: String? = null,
+    /** True when the suggestion targets a forum (吧) instead of a thread keyword. */
+    val isForum: Boolean = false,
+    /** Optional forum id when [isForum] is true. */
+    val channelId: String? = null,
+)
+
+/** Read-only forum detail (no admin/bawu actions). */
+interface ForumDetailConnector : SourceConnector {
+    suspend fun getForumDetail(channelId: String): Result<ForumDetail>
+}
+
+/** Topic aggregation hub (e.g. Tieba topicDetail). */
+interface TopicHubConnector : SourceConnector {
+    suspend fun getTopicHub(topicId: String, topicName: String = ""): Result<TopicHub>
+}
+
+/** Non-admin reporting (e.g. Tieba checkjubao). */
+interface ReportConnector : SourceConnector {
+    /**
+     * Prepare a report for [target]. Sources that delegate the final submission to an
+     * official web page return a [ReportHandle.url]; the UI opens it externally.
+     */
+    suspend fun prepareReport(target: ReportTarget): Result<ReportHandle>
+}
+
+/** One reportable unit: a topic (main post) or one reply. */
+data class ReportTarget(
+    val topicId: String,
+    /** Post id of the reported floor; the topic's main post id when reporting the topic. */
+    val postId: String,
+    val channelId: String? = null,
+    val channelName: String? = null,
+    val reasonId: String = "",
+)
+
+/** Result of [ReportConnector.prepareReport]. */
+data class ReportHandle(
+    /** Official report page to finish submitting, when the source requires it. */
+    val url: String? = null,
+    val message: String? = null,
+)
 
 interface UserContentConnector : SourceConnector {
     fun getUserTopics(userId: String): Flow<PagingData<Topic>>
@@ -144,6 +201,9 @@ interface ConnectorRegistry {
     fun subComments(sourceId: String): SubCommentConnector?
     fun reactions(sourceId: String): ReactionConnector?
     fun userRelation(sourceId: String): UserRelationConnector?
+    fun forumDetail(sourceId: String): ForumDetailConnector?
+    fun topicHub(sourceId: String): TopicHubConnector?
+    fun report(sourceId: String): ReportConnector?
 }
 
 class DefaultConnectorRegistry(
@@ -155,6 +215,9 @@ class DefaultConnectorRegistry(
     subCommentConnectors: Set<SubCommentConnector> = emptySet(),
     reactionConnectors: Set<ReactionConnector> = emptySet(),
     userRelationConnectors: Set<UserRelationConnector> = emptySet(),
+    forumDetailConnectors: Set<ForumDetailConnector> = emptySet(),
+    topicHubConnectors: Set<TopicHubConnector> = emptySet(),
+    reportConnectors: Set<ReportConnector> = emptySet(),
 ) : ConnectorRegistry {
     private val sources = sources.uniqueBySourceId("source") { it.id }
     private val searches = searchConnectors.uniqueBySourceId("search") { it.sourceId }
@@ -164,6 +227,9 @@ class DefaultConnectorRegistry(
     private val subComments = subCommentConnectors.uniqueBySourceId("sub-comment") { it.sourceId }
     private val reactions = reactionConnectors.uniqueBySourceId("reaction") { it.sourceId }
     private val userRelations = userRelationConnectors.uniqueBySourceId("user relation") { it.sourceId }
+    private val forumDetails = forumDetailConnectors.uniqueBySourceId("forum detail") { it.sourceId }
+    private val topicHubs = topicHubConnectors.uniqueBySourceId("topic hub") { it.sourceId }
+    private val reports = reportConnectors.uniqueBySourceId("report") { it.sourceId }
 
     override fun source(sourceId: String): Source? = sources[sourceId]
     override fun search(sourceId: String): ForumSearchConnector? = searches[sourceId]
@@ -173,6 +239,9 @@ class DefaultConnectorRegistry(
     override fun subComments(sourceId: String): SubCommentConnector? = subComments[sourceId]
     override fun reactions(sourceId: String): ReactionConnector? = reactions[sourceId]
     override fun userRelation(sourceId: String): UserRelationConnector? = userRelations[sourceId]
+    override fun forumDetail(sourceId: String): ForumDetailConnector? = forumDetails[sourceId]
+    override fun topicHub(sourceId: String): TopicHubConnector? = topicHubs[sourceId]
+    override fun report(sourceId: String): ReportConnector? = reports[sourceId]
 }
 
 private inline fun <T> Set<T>.uniqueBySourceId(

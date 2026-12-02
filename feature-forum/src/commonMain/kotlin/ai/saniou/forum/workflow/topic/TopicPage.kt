@@ -1,5 +1,7 @@
 package ai.saniou.forum.workflow.topic
 
+import ai.saniou.coreui.atoms.ThreadIconButton
+import ai.saniou.coreui.atoms.ThreadIconButtonVariant
 import ai.saniou.coreui.composition.LocalForumSourceId
 import ai.saniou.coreui.interaction.ThreadShortcut
 import ai.saniou.coreui.interaction.threadShortcutHost
@@ -7,6 +9,8 @@ import ai.saniou.coreui.state.UiStateWrapper
 import ai.saniou.coreui.widgets.ContextHero
 import ai.saniou.coreui.widgets.ThreadDetailScaffold
 import ai.saniou.forum.ui.components.ForumRichText
+import ai.saniou.forum.ui.components.ForumRulesDialog
+import ai.saniou.forum.workflow.forumdetail.ForumDetailPage
 import ai.saniou.forum.workflow.home.ListThreadPage
 import ai.saniou.forum.workflow.search.SearchPage
 import ai.saniou.forum.workflow.image.ImagePreviewPage
@@ -34,12 +38,10 @@ import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Forum
+import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -75,15 +77,14 @@ import cafe.adriel.voyager.core.model.rememberScreenModel
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
+import org.kodein.di.compose.localDI
+import org.kodein.di.direct
+import org.kodein.di.factory
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import org.jetbrains.compose.resources.stringResource
-import org.kodein.di.compose.localDI
-import org.kodein.di.direct
-import org.kodein.di.instance
-import ai.saniou.coreui.widgets.SaniouTextButton
 import thread.feature_forum.generated.resources.Res
 import thread.feature_forum.generated.resources.*
 import thread.feature_forum.generated.resources.topic_page_back
@@ -99,9 +100,6 @@ import thread.feature_forum.generated.resources.label_topics_rules_subforums
 import thread.feature_forum.generated.resources.s_c7ca62cbf8
 import thread.feature_forum.generated.resources.topic_action_sign
 import thread.feature_forum.generated.resources.topic_action_rules
-import thread.feature_forum.generated.resources.topic_rules_dialog_title
-import thread.feature_forum.generated.resources.topic_rules_empty
-import thread.feature_forum.generated.resources.topic_rules_close
 import thread.feature_forum.generated.resources.topic_signing
 import thread.feature_forum.generated.resources.topic_loading_rules
 
@@ -117,14 +115,17 @@ data class TopicPage(
     @OptIn(ExperimentalMaterial3Api::class, FlowPreview::class)
     @Composable
     override fun Content() {
-        val di = localDI()
         val navigator = LocalNavigator.currentOrThrow
         val actualSourceId = sourceId ?: LocalForumSourceId.current
 
-        val viewModel: TopicViewModel =
-            rememberScreenModel(tag = "${actualSourceId}_${fgroupId}_${forumId}") {
-                di.direct.instance(arg = Triple(actualSourceId, forumId, fgroupId))
-            }
+        val di = localDI()
+        val viewModel: TopicViewModel = rememberScreenModel(
+            tag = "${actualSourceId}_${fgroupId}_${forumId}",
+        ) {
+            di.direct.factory<Triple<String, String, String>, TopicViewModel>()(
+                Triple(actualSourceId, forumId, fgroupId),
+            )
+        }
         val state by viewModel.state.collectAsStateWithLifecycle()
         val threads = viewModel.topics.collectAsLazyPagingItems()
         val snackbarHostState = remember { SnackbarHostState() }
@@ -208,47 +209,48 @@ data class TopicPage(
                 ),
             navigationIcon = {
                 if (onMenuClick != null) {
-                    IconButton(onClick = onMenuClick) {
-                        Icon(Icons.Default.Menu, contentDescription = stringResource(Res.string.topic_page_menu))
-                    }
+                    ThreadIconButton(
+                        icon = Icons.Default.Menu,
+                        contentDescription = stringResource(Res.string.topic_page_menu),
+                        onClick = onMenuClick,
+                        variant = ThreadIconButtonVariant.Ghost,
+                    )
                 } else {
-                    IconButton(onClick = navigator::pop) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(Res.string.topic_page_back),
-                        )
-                    }
+                    ThreadIconButton(
+                        icon = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = stringResource(Res.string.topic_page_back),
+                        onClick = navigator::pop,
+                        variant = ThreadIconButtonVariant.Ghost,
+                    )
                 }
             },
             actions = {
                         if (state.capabilities.supportsChannelSign) {
-                            IconButton(
+                            ThreadIconButton(
+                                icon = Icons.Default.CheckCircle,
+                                contentDescription = stringResource(
+                                    if (state.isSigning) Res.string.topic_signing else Res.string.topic_action_sign,
+                                ),
                                 onClick = { viewModel.onEvent(TopicContract.Event.SignChannel) },
+                                variant = ThreadIconButtonVariant.Ghost,
                                 enabled = !state.isSigning,
-                            ) {
-                                Icon(
-                                    Icons.Default.CheckCircle,
-                                    contentDescription = stringResource(
-                                        if (state.isSigning) Res.string.topic_signing else Res.string.topic_action_sign,
-                                    ),
-                                )
-                            }
+                            )
                         }
                         if (state.capabilities.supportsForumRules) {
-                            IconButton(
+                            ThreadIconButton(
+                                icon = Icons.Default.Info,
+                                contentDescription = stringResource(
+                                    if (state.isLoadingRules) Res.string.topic_loading_rules else Res.string.topic_action_rules,
+                                ),
                                 onClick = { viewModel.onEvent(TopicContract.Event.LoadForumRules) },
+                                variant = ThreadIconButtonVariant.Ghost,
                                 enabled = !state.isLoadingRules,
-                            ) {
-                                Icon(
-                                    Icons.Default.Info,
-                                    contentDescription = stringResource(
-                                        if (state.isLoadingRules) Res.string.topic_loading_rules else Res.string.topic_action_rules,
-                                    ),
-                                )
-                            }
+                            )
                         }
                         if (state.capabilities.supportsSearch) {
-                            IconButton(
+                            ThreadIconButton(
+                                icon = Icons.Default.Search,
+                                contentDescription = stringResource(Res.string.topic_action_search),
                                 onClick = {
                                     navigator.push(
                                         SearchPage(
@@ -257,22 +259,16 @@ data class TopicPage(
                                             channelName = state.channelName,
                                         )
                                     )
-                                }
-                            ) {
-                                Icon(
-                                    Icons.Default.Search,
-                                    contentDescription = stringResource(Res.string.topic_action_search),
-                                )
-                            }
-                        }
-                        IconButton(onClick = {
-                            navigator.push(UserPage())
-                        }) {
-                            Icon(
-                                Icons.Default.AccountCircle,
-                                contentDescription = stringResource(Res.string.topic_page_user_center)
+                                },
+                                variant = ThreadIconButtonVariant.Ghost,
                             )
                         }
+                        ThreadIconButton(
+                            icon = Icons.Default.AccountCircle,
+                            contentDescription = stringResource(Res.string.topic_page_user_center),
+                            onClick = { navigator.push(UserPage()) },
+                            variant = ThreadIconButtonVariant.Ghost,
+                        )
             },
             snackbarHost = {
                 SnackbarHost(hostState = snackbarHostState)
@@ -341,6 +337,23 @@ data class TopicPage(
                                                 channelId = forumId,
                                                 channelName = state.channelName,
                                             )
+                                        )
+                                    },
+                                )
+                            )
+                        }
+                        if (state.capabilities.supportsForumDetail) {
+                            add(
+                                ai.saniou.coreui.widgets.ActionItem(
+                                    label = stringResource(Res.string.forum_detail_title),
+                                    icon = Icons.Default.Groups,
+                                    onClick = {
+                                        navigator.push(
+                                            ForumDetailPage(
+                                                sourceId = actualSourceId,
+                                                channelId = forumId,
+                                                forumName = state.channelName,
+                                            ),
                                         )
                                     },
                                 )
@@ -425,61 +438,11 @@ data class TopicPage(
         }
 
         if (state.showRulesDialog) {
-            AlertDialog(
-                onDismissRequest = {
+            ForumRulesDialog(
+                rules = state.forumRules,
+                isLoading = state.isLoadingRules,
+                onDismiss = {
                     viewModel.onEvent(TopicContract.Event.ToggleRulesDialog(false))
-                },
-                title = {
-                    Text(
-                        text = state.forumRules?.title?.takeIf { it.isNotBlank() }
-                            ?: stringResource(Res.string.topic_rules_dialog_title),
-                    )
-                },
-                text = {
-                    val rules = state.forumRules
-                    val body = buildString {
-                        if (state.isLoadingRules) {
-                            append(stringResource(Res.string.topic_loading_rules))
-                        } else if (rules == null) {
-                            append(stringResource(Res.string.topic_rules_empty))
-                        } else {
-                            if (rules.preface.isNotBlank()) {
-                                append(rules.preface.trim())
-                                append("\n\n")
-                            }
-                            if (rules.rules.isEmpty()) {
-                                append(stringResource(Res.string.topic_rules_empty))
-                            } else {
-                                rules.rules.forEachIndexed { index, item ->
-                                    if (index > 0) append("\n\n")
-                                    if (item.title.isNotBlank()) {
-                                        append(item.title.trim())
-                                        append('\n')
-                                    }
-                                    if (item.content.isNotBlank()) {
-                                        append(item.content.trim())
-                                    }
-                                }
-                            }
-                            if (rules.publishTime.isNotBlank()) {
-                                append("\n\n")
-                                append(rules.publishTime)
-                            }
-                        }
-                    }
-                    Text(
-                        text = body,
-                        modifier = Modifier.verticalScroll(rememberScrollState()),
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                },
-                confirmButton = {
-                    SaniouTextButton(
-                        onClick = {
-                            viewModel.onEvent(TopicContract.Event.ToggleRulesDialog(false))
-                        },
-                        text = stringResource(Res.string.topic_rules_close),
-                    )
                 },
             )
         }

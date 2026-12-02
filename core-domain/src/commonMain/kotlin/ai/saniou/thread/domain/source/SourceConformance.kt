@@ -32,6 +32,9 @@ object SourceConformance {
         subComments: SubCommentConnector? = null,
         reactions: ReactionConnector? = null,
         userRelation: UserRelationConnector? = null,
+        forumDetail: ForumDetailConnector? = null,
+        topicHub: TopicHubConnector? = null,
+        report: ReportConnector? = null,
     ): SourceConformanceReport {
         val capabilities = source.capabilities
         val violations = buildList {
@@ -49,6 +52,14 @@ object SourceConformance {
             val promisesUserRelation =
                 capabilities.supportsUserFollow || capabilities.supportsProfileEdit
             checkExact("user relation", promisesUserRelation, userRelation != null)
+
+            // Capabilities that imply an existing connector rather than owning one.
+            if (capabilities.supportsSearchSuggestions && search == null) {
+                add("search suggestions are advertised without a search connector")
+            }
+            checkExact("forum detail", capabilities.supportsForumDetail, forumDetail != null)
+            checkExact("topic hub", capabilities.supportsTopicHub, topicHub != null)
+            checkExact("report", capabilities.supportsReport, report != null)
 
             if (capabilities.commentPageSize != null && capabilities.commentPageSize <= 0) {
                 add("commentPageSize must be positive")

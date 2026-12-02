@@ -1,0 +1,81 @@
+{
+  "no": 0,
+  "error": "",
+  "data": {
+    "topic_info": {
+      "topic_id": "500",
+      "topic_name": "Kotlin 话题",
+      "candle": "",
+      "topic_desc": "话题简介",
+      "discuss_num": "128",
+      "topic_image": "https://img.example/topic.png",
+      "share_title": "分享标题",
+      "share_pic": "",
+      "is_video_topic": 0
+    },
+    "user": {
+      "is_login": false,
+      "id": 0,
+      "uid": 0,
+      "name": "",
+      "name_show": "",
+      "portrait": ""
+    },
+    "tbs": "",
+    "relate_forum": [
+      {
+        "forum_id": 42,
+        "forum_name": "测试吧",
+        "avatar": "https://img.example/forum.png",
+        "desc": "吧简介",
+        "member_num": 1200,
+        "thread_num": 340,
+        "post_num": 5000
+      }
+    ],
+    "special_topic": [],
+    "relate_thread": {
+      "thread_list": [
+        {
+          "feed_id": 1,
+          "source": 1,
+          "thread_info": {
+            "id": 1001,
+            "feed_id": 1,
+            "title": "话题里的帖子",
+            "tid": 1001,
+            "forum_id": 42,
+            "forum_name": "测试吧",
+            "create_time": 1700000000,
+            "last_time": "1700000001",
+            "last_time_int": 1700000001,
+            "abstract": "聚合正文",
+            "media": [
+              {
+                "type": "3",
+                "width": "800",
+                "height": "600",
+                "small_pic": "https://img.example/small.png",
+                "big_pic": "https://img.example/big.png",
+                "water_pic": "https://img.example/water.png",
+                "is_long_pic": 0,
+                "bsize": "120000"
+              }
+            ],
+            "media_num": {
+              "pic": 1
+            },
+            "agree_num": 2,
+            "reply_num": 5,
+            "share_num": 0,
+            "user_id": 7,
+            "first_post_id": 1002,
+            "user_agree": 0
+          },
+          "user_agree": 0
+        }
+      ]
+    },
+    "has_more": true
+  }
+}

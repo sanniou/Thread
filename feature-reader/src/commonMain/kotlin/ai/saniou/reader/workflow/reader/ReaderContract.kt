@@ -1,11 +1,7 @@
 package ai.saniou.reader.workflow.reader
 
-import ai.saniou.coreui.state.AppError
 import ai.saniou.thread.domain.model.reader.FeedSource
-import ai.saniou.thread.domain.model.reader.ReaderSchedulerState
 import ai.saniou.thread.domain.model.reader.ReaderSubscriptionFormat
-import ai.saniou.thread.domain.refresh.RefreshTaskState
-import ai.saniou.thread.domain.model.workspace.ListAnchor
 
 enum class ArticleFilter {
     ALL, UNREAD, BOOKMARKED
@@ -17,24 +13,10 @@ data class ReaderTransferDialog(
     val payload: String = "",
 )
 
+/**
+ * User intents of the reader screen. All rendering state lives in [ReaderUiState].
+ */
 interface ReaderContract {
-    data class State(
-        val feedSources: List<FeedSource> = emptyList(),
-        val selectedFeedSourceId: String? = null,
-        val error: AppError? = null,
-        val isDialogShown: Boolean = false,
-        val editingSource: FeedSource? = null,
-        val articleCounts: Map<String, Pair<Int, Int>> = emptyMap(),
-        val searchQuery: String = "",
-        val articleFilter: ArticleFilter = ArticleFilter.ALL,
-        val refreshFailures: List<RefreshTaskState> = emptyList(),
-        val scheduler: ReaderSchedulerState = ReaderSchedulerState(),
-        val transferDialog: ReaderTransferDialog? = null,
-        val isTransferWorking: Boolean = false,
-        val message: String? = null,
-        val listAnchor: ListAnchor? = null,
-    )
-
     sealed interface Event {
         data class OnSelectFeedSource(val id: String?) : Event
         object OnShowAddDialog : Event

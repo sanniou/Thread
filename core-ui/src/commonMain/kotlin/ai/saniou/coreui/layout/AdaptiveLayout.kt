@@ -3,7 +3,10 @@ package ai.saniou.coreui.layout
 import org.jetbrains.compose.resources.stringResource
 import ai.saniou.coreui.interaction.ThreadShortcut
 import ai.saniou.coreui.interaction.threadShortcutHost
+import ai.saniou.coreui.foundation.LocalThreadSpacing
 import ai.saniou.coreui.theme.Dimens
+import ai.saniou.coreui.theme.LocalThreadUiPreferences
+import ai.saniou.coreui.theme.threadSpacingFor
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -124,7 +127,16 @@ fun ThreadAdaptiveWindow(
 ) {
     BoxWithConstraints(modifier.fillMaxSize()) {
         val windowInfo = classifyThreadWindow(maxWidth, maxHeight)
-        CompositionLocalProvider(LocalThreadWindowInfo provides windowInfo) {
+        // Re-derive page padding from the real width class; ThreadTheme can only
+        // see the default window info because it sits above this boundary.
+        val spacing = threadSpacingFor(
+            density = LocalThreadUiPreferences.current.interfaceDensity,
+            pageHorizontal = windowInfo.pageHorizontalPadding,
+        )
+        CompositionLocalProvider(
+            LocalThreadWindowInfo provides windowInfo,
+            LocalThreadSpacing provides spacing,
+        ) {
             content(windowInfo)
         }
     }

@@ -7,20 +7,6 @@ import ai.saniou.thread.domain.model.forum.Account
  */
 interface UserContract {
     /**
-     * UI 状态
-     * @param isLoading 是否正在加载
-     * @param cookies 饼干列表
-     * @param error 错误信息
-     */
-    data class State(
-        val isLoading: Boolean = true,
-        val cookies: List<Account> = emptyList(),
-        val error: String? = null,
-        val sourceId: String = "",
-        val loginStrategy: ai.saniou.thread.domain.model.user.LoginStrategy? = null,
-    )
-
-    /**
      * UI 事件
      */
     sealed interface Event {

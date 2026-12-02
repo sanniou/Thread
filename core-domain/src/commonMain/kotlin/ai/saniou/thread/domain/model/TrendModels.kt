@@ -13,7 +13,26 @@ data class TrendItem(
     val isNew: Boolean = false,
     val payload: Map<String, Any> = emptyMap(), // For source-specific data
     val receiveDate: Long = 0L, // For realtime sorting
-)
+) {
+    /**
+     * Topic id when this item belongs to an aggregation hub (e.g. Tieba 话题)
+     * rather than being a thread. Null means「open as thread」.
+     */
+    val aggregateTopicId: String?
+        get() = payload[TrendPayload.TOPIC_HUB_ID] as? String
+
+    val aggregateTopicName: String?
+        get() = payload[TrendPayload.TOPIC_HUB_NAME] as? String
+}
+
+/** Well-known [TrendItem.payload] keys shared by sources and the trend UI. */
+object TrendPayload {
+    /** Marks the item as a topic aggregation entry; value is the hub id. */
+    const val TOPIC_HUB_ID = "topicHubId"
+    const val TOPIC_HUB_NAME = "topicHubName"
+    const val CHANNEL_ID = "channelId"
+    const val CHANNEL_NAME = "channelName"
+}
 
 // 趋势 Tab，用于 UI 上的分类
 data class TrendTab(

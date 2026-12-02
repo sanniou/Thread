@@ -1,5 +1,7 @@
 package ai.saniou.reader.workflow.articledetail
 
+import ai.saniou.coreui.atoms.ThreadIconButton
+import ai.saniou.coreui.atoms.ThreadIconButtonVariant
 import ai.saniou.coreui.state.toAppError
 import ai.saniou.coreui.widgets.ThreadDetailScaffold
 import ai.saniou.coreui.widgets.ThreadErrorState
@@ -10,16 +12,17 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import cafe.adriel.voyager.core.model.rememberScreenModel
 import cafe.adriel.voyager.core.screen.Screen
-import cafe.adriel.voyager.kodein.rememberScreenModel
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
+import org.kodein.di.compose.localDI
+import org.kodein.di.direct
+import org.kodein.di.factory
 import com.multiplatform.webview.web.WebView
 import com.multiplatform.webview.web.rememberWebViewNavigator
 import com.multiplatform.webview.web.rememberWebViewState
@@ -35,7 +38,10 @@ data class ArticleWebViewPage(val articleId: String) : Screen {
     @Composable
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
-        val viewModel: ArticleDetailViewModel = rememberScreenModel(arg = articleId)
+        val di = localDI()
+        val viewModel: ArticleDetailViewModel = rememberScreenModel(tag = articleId) {
+            di.direct.factory<String, ArticleDetailViewModel>()(articleId)
+        }
         val state by viewModel.state.collectAsState()
 
         ThreadDetailScaffold(
@@ -44,9 +50,12 @@ data class ArticleWebViewPage(val articleId: String) : Screen {
             subtitle = state.article?.title,
             onBack = navigator::pop,
             actions = {
-                IconButton(onClick = { viewModel.onEvent(ArticleDetailContract.Event.OnRetry) }) {
-                    Icon(Icons.Default.Refresh, contentDescription = stringResource(Res.string.s_76b3e684df))
-                }
+                ThreadIconButton(
+                    icon = Icons.Default.Refresh,
+                    contentDescription = stringResource(Res.string.s_76b3e684df),
+                    onClick = { viewModel.onEvent(ArticleDetailContract.Event.OnRetry) },
+                    variant = ThreadIconButtonVariant.Ghost,
+                )
             },
         ) { padding ->
             Box(Modifier.padding(padding).fillMaxSize()) {

@@ -1,7 +1,5 @@
 package ai.saniou.feature.feed.workflow
 
-import ai.saniou.thread.domain.refresh.RefreshTaskState
-import ai.saniou.thread.domain.model.workspace.ListAnchor
 import ai.saniou.thread.domain.model.social.SocialInteraction
 import ai.saniou.thread.domain.model.social.SocialPost
 
@@ -15,19 +13,6 @@ interface FeedContract {
         val id: String,
         val name: String,
         val host: String,
-    )
-
-    data class State(
-        val sources: List<SourceOption> = emptyList(),
-        val selectedSourceIds: Set<String> = emptySet(),
-        val includeReader: Boolean = true,
-        val socialSources: List<SocialSourceOption> = emptyList(),
-        val selectedSocialSourceIds: Set<String> = emptySet(),
-        val includeSocial: Boolean = true,
-        val isRefreshing: Boolean = false,
-        val message: String? = null,
-        val refreshFailures: List<RefreshTaskState> = emptyList(),
-        val listAnchor: ListAnchor? = null,
     )
 
     sealed interface Event {

@@ -9,12 +9,15 @@ import ai.saniou.thread.domain.model.source.SourceDescriptor
 import ai.saniou.thread.domain.model.source.SourceType
 import ai.saniou.thread.domain.model.sync.WebDavConfig
 import ai.saniou.thread.domain.repository.Source
+import ai.saniou.thread.domain.source.ForumDetailConnector
 import ai.saniou.thread.domain.source.ForumSearchConnector
 import ai.saniou.thread.domain.source.LoginConnector
 import ai.saniou.thread.domain.source.PostingConnector
 import ai.saniou.thread.domain.source.ReactionConnector
+import ai.saniou.thread.domain.source.ReportConnector
 import ai.saniou.thread.domain.source.SourceCatalog
 import ai.saniou.thread.domain.source.SubCommentConnector
+import ai.saniou.thread.domain.source.TopicHubConnector
 import ai.saniou.thread.domain.source.UserContentConnector
 import ai.saniou.thread.domain.source.UserRelationConnector
 import app.cash.sqldelight.async.coroutines.synchronous
@@ -126,4 +129,7 @@ private class TestCatalog : SourceCatalog {
     override fun subComments(sourceId: String): SubCommentConnector? = null
     override fun reactions(sourceId: String): ReactionConnector? = null
     override fun userRelation(sourceId: String): UserRelationConnector? = null
+    override fun forumDetail(sourceId: String): ForumDetailConnector? = null
+    override fun topicHub(sourceId: String): TopicHubConnector? = null
+    override fun report(sourceId: String): ReportConnector? = null
 }

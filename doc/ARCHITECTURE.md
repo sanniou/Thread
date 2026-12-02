@@ -31,21 +31,21 @@ androidApp / iosApp
 
 共享数据代码统一使用 `ioDispatcher` 契约：Android/JVM 映射到 `Dispatchers.IO`，iOS 映射到公开可用的 `Dispatchers.Default`。SQLDelight 保留异步共享接口，并在 iOS Driver 边界把 Schema 转为同步 Schema；这些差异不进入 Repository 和 feature。
 
-## 当前基线（2026-07）
+## 当前基线（2026-12）
 
-- Kotlin 2.4.10
-- Compose Multiplatform 1.11.1
-- Android Gradle Plugin 9.1.0
-- Gradle 9.5.0
-- Android compile/target SDK 36，min SDK 24
+- Kotlin 2.4.21
+- Compose Multiplatform 1.13.0
+- Android Gradle Plugin 9.5.3
+- Gradle 9.9.3
+- Android compile/target SDK 37，min SDK 24
 - JVM target 17
-- Ktor 3.5.1、SQLDelight 2.3.2、AndroidX Paging 3.4.1、KSP 2.3.10、kotlinx.serialization 1.11.0
+- Ktor 3.6.2、SQLDelight 2.4.1、AndroidX Paging 3.5.3、KSP 2.3.14、kotlinx.serialization 1.13.0
 
 `core-data` 显式声明序列化与 SQLDelight 运行时依赖；已删除源码未使用、只会引入旧版传递依赖的 Kottage，避免依赖树隐式决定基础设施版本。
 
-SQLDelight `androidx-paging3-extensions` 2.3.2、Paging common/compose 3.4.1 与 Compose Multiplatform 构成当前唯一分页栈。Paging 3.4 已覆盖 Android/Desktop JVM 与 iOS 等 Native 目标，项目不再保留历史 Cash Paging catalog；Repository、RemoteMediator、SQL 查询 PagingSource 和 UI collector 全部使用 `androidx.paging` 契约。
+SQLDelight `androidx-paging3-extensions` 2.4.1、Paging common/compose 3.5.3 与 Compose Multiplatform 1.13.0 构成当前唯一分页栈。Paging 3.x 已覆盖 Android/Desktop JVM 与 iOS 等 Native 目标，项目不再保留历史 Cash Paging catalog；Repository、RemoteMediator、SQL 查询 PagingSource 和 UI collector 全部使用 `androidx.paging` 契约。
 
-Android API 37 暂不进入基线：它需要超出 Kotlin 2.4 官方兼容矩阵的 AGP 版本。待兼容矩阵更新后整体升级，不使用未经支持的版本拼接。
+Android API 37 已进入基线（AGP 9.5.3 / Kotlin 2.4.21 兼容矩阵内）；Android 编译仍不在 Desktop-first 的 CI 门禁范围内。
 
 ## 凭据与登录
 
@@ -250,7 +250,7 @@ Android API 37 暂不进入基线：它需要超出 Kotlin 2.4 官方兼容矩�
 - `ProductActionExecutor` 以来源、Reader 库、用户数据、诊断和草稿为冲突域，统一执行页面、Activity Center 与命令面板动作。重叠动作立即失败，互不相关的来源仍可并行；动作声明危险等级、输出、影响 ID 和完成反馈。
 - 草稿新增有界可观察索引，支持活动中心和命令面板恢复/丢弃；已移除来源的孤立草稿继续保留但不生成无效深链。Reader JSON/OPML、用户数据包和 WebDAV 工作流全部进入动态命令注册。
 - Social/stream common 契约固定不透明双向 cursor、来源作者身份、互动集合、内容警告、媒体类型和网格上限。新增提供方只实现 Connector，UI 不增加 Mastodon、Bluesky 或未来平台分支。
-- Desktop 门禁覆盖身份过期、冲突拒绝、动作历史重启、深链失效回退、154 项混合活动时间线和 Social 合约；SQLDelight 2.3.2 + Paging 3.4.1 + Compose Multiplatform 仍是唯一跨平台分页方案。
+- Desktop 门禁覆盖身份过期、冲突拒绝、动作历史重启、深链失效回退、154 项混合活动时间线和 Social 合约；SQLDelight 2.4.1 + Paging 3.5.3 + Compose Multiplatform 仍是唯一跨平台分页方案。
 
 ### 已完成的 G21：统一内容图、通知收件箱与跨平台入口（2026-07）
 

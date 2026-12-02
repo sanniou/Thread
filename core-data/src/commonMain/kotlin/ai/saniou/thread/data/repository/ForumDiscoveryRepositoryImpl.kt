@@ -7,6 +7,7 @@ import ai.saniou.thread.domain.model.forum.Topic
 import ai.saniou.thread.domain.repository.ForumSearchRepository
 import ai.saniou.thread.domain.repository.UserContentRepository
 import ai.saniou.thread.domain.source.ConnectorRegistry
+import ai.saniou.thread.domain.source.SearchSuggestion
 import androidx.paging.PagingData
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
@@ -34,6 +35,14 @@ class ForumSearchRepositoryImpl(
     ): Flow<PagingData<Topic>> =
         registry.search(sourceId)?.searchChannelTopics(channelId, channelName, query)
             ?: flowOf(PagingData.empty())
+
+    override suspend fun suggest(
+        sourceId: String,
+        query: String,
+        isForum: Boolean,
+    ): Result<List<SearchSuggestion>> =
+        registry.search(sourceId)?.suggest(query, isForum)
+            ?: Result.success(emptyList())
 }
 
 class UserContentRepositoryImpl(

@@ -47,7 +47,7 @@
 -   **Voyager**: 跨平台导航。
 -   **Kodein**: 依赖注入。
 -   **Ktorfit / Ktor**: 网络请求。
--   **SQLDelight 2.3.2 + AndroidX Paging 3.4.1**: Android/iOS/Desktop 共用数据库分页、远端协调与 Compose 分页 UI。
+-   **SQLDelight 2.4.1 + AndroidX Paging 3.5.3**: Android/iOS/Desktop 共用数据库分页、远端协调与 Compose 分页 UI。
 
 ## 💻 开发指南 (Development Guide)
 

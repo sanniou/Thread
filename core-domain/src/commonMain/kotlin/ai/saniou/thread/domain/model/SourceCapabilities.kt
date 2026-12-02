@@ -29,6 +29,14 @@ data class SourceCapabilities(
     val supportsUserFollow: Boolean = false,
     /** Edit own profile (e.g. Tieba profileModify). */
     val supportsProfileEdit: Boolean = false,
+    /** Remote search keyword suggestions (e.g. Tieba searchSug). */
+    val supportsSearchSuggestions: Boolean = false,
+    /** Read-only forum detail (intro, member/thread counts, level, member preview). */
+    val supportsForumDetail: Boolean = false,
+    /** Topic aggregation hub (e.g. Tieba topicDetail: topic intro + related threads). */
+    val supportsTopicHub: Boolean = false,
+    /** Non-admin content reporting (e.g. Tieba checkjubao). */
+    val supportsReport: Boolean = false,
 ) {
     companion object {
         val Default = SourceCapabilities()

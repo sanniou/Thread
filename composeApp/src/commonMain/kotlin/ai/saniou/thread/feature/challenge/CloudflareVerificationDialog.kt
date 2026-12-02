@@ -12,12 +12,16 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
+import ai.saniou.coreui.atoms.ThreadIconButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
+import org.jetbrains.compose.resources.stringResource
+import thread.composeapp.generated.resources.Res
+import thread.composeapp.generated.resources.action_close
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -39,9 +43,11 @@ fun CloudflareVerificationDialog(
             Scaffold(
                 topBar = {
                     Box(Modifier.padding(top = MaterialTheme.typography.bodyLarge.fontSize.value.dp)) { // Simple padding
-                        IconButton(onClick = onDismissRequest) {
-                            Icon(Icons.Default.Close, contentDescription = "Close")
-                        }
+                        ThreadIconButton(
+                            icon = Icons.Default.Close,
+                            contentDescription = stringResource(Res.string.action_close),
+                            onClick = onDismissRequest,
+                        )
                     }
                 }
             ) { padding ->

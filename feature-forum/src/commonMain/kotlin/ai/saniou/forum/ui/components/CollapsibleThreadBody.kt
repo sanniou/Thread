@@ -1,5 +1,7 @@
 package ai.saniou.forum.ui.components
 
+import ai.saniou.coreui.atoms.ThreadChip
+import ai.saniou.coreui.atoms.ThreadChipVariant
 import ai.saniou.coreui.theme.Dimens
 import ai.saniou.thread.domain.model.forum.Image
 import androidx.compose.foundation.clickable
@@ -53,30 +55,18 @@ fun CollapsibleThreadBody(
 
         if (shouldCollapse) {
             Spacer(modifier = Modifier.height(Dimens.padding_tiny))
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceContainer,
-                shape = MaterialTheme.shapes.small,
-                modifier = Modifier.clickable { expanded = !expanded }
-            ) {
-                androidx.compose.foundation.layout.Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(
-                        horizontal = Dimens.padding_small,
-                        vertical = Dimens.padding_tiny
-                    )
-                ) {
+            ThreadChip(
+                label = if (expanded) stringResource(Res.string.category_collapse) else stringResource(Res.string.s_cabb83a73c),
+                onClick = { expanded = !expanded },
+                variant = ThreadChipVariant.Assist,
+                leadingIcon = {
                     Icon(
                         imageVector = if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary
+                        tint = MaterialTheme.colorScheme.primary,
                     )
-                    Text(
-                        text = if (expanded) stringResource(Res.string.category_collapse) else stringResource(Res.string.s_cabb83a73c),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
-            }
+                },
+            )
         }
 
         if (images.isNotEmpty()) {

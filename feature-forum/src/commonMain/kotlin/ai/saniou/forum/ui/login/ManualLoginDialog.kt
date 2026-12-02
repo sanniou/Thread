@@ -1,5 +1,8 @@
 package ai.saniou.forum.ui.login
 
+import ai.saniou.coreui.atoms.ThreadButton
+import ai.saniou.coreui.atoms.ThreadButtonVariant
+import ai.saniou.coreui.atoms.ThreadTextField
 import ai.saniou.coreui.theme.Dimens
 import ai.saniou.coreui.widgets.AdaptiveModal
 import ai.saniou.coreui.widgets.SaniouButton
@@ -52,15 +55,19 @@ fun ManualLoginDialog(
                 )
                 Spacer(modifier = Modifier.height(Dimens.padding_medium))
                 strategy.fields.forEach { field ->
-                    OutlinedTextField(
+                    ThreadTextField(
                         value = inputs[field.key].orEmpty(),
                         onValueChange = { inputs[field.key] = it },
-                        label = { Text(field.label) },
-                        placeholder = { Text(field.hint) },
-                        modifier = Modifier.fillMaxWidth()
-                            .height(if (field.isMultiline) Dimens.size_120 else Dimens.size_56),
+                        label = field.label,
+                        placeholder = field.hint,
+                        modifier = Modifier.fillMaxWidth().then(
+                            if (field.isMultiline) {
+                                Modifier.heightIn(min = Dimens.size_120)
+                            } else {
+                                Modifier
+                            },
+                        ),
                         singleLine = !field.isMultiline,
-                        maxLines = if (field.isMultiline) 5 else 1,
                     )
                     Spacer(modifier = Modifier.height(Dimens.padding_small))
                 }
@@ -69,8 +76,12 @@ fun ManualLoginDialog(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.End,
             ) {
-                SaniouTextButton(onClick = onDismissRequest, text = stringResource(Res.string.subscription_cancel))
-                SaniouButton(
+                ThreadButton(
+                    onClick = onDismissRequest,
+                    text = stringResource(Res.string.subscription_cancel),
+                    variant = ThreadButtonVariant.Ghost,
+                )
+                ThreadButton(
                     onClick = { onConfirm(inputs.toMap()) },
                     enabled = strategy.fields.all { !it.isRequired || !inputs[it.key].isNullOrBlank() },
                     text = stringResource(Res.string.action_save),
