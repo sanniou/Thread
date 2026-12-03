@@ -1,0 +1,96 @@
+package ai.saniou.thread.v2
+
+import ai.saniou.thread.v2.feed.FeedPageV2
+import ai.saniou.thread.v2.feed.FeedStateV2
+import ai.saniou.thread.v2.preview.PreviewFeedState
+import ai.saniou.thread.v2.preview.previewThreadState
+import ai.saniou.thread.v2.thread.ThreadPageV2
+import ai.saniou.thread.v2.thread.ThreadStateV2
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.toAwtImage
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.v2.runComposeUiTest
+import androidx.compose.ui.unit.dp
+import java.io.File
+import javax.imageio.ImageIO
+import kotlin.test.Test
+import kotlin.test.assertTrue
+
+/**
+ * Rasterizes both pages at desktop width and writes PNGs under
+ * `build/reports/v2-screenshots/`. Assertions are render-proof, not pixel
+ * goldens: font/Skia versions differ across machines.
+ */
+@OptIn(ExperimentalTestApi::class)
+class V2ScreenshotTest {
+
+    @Composable
+    private fun FeedHost() {
+        var state by remember { mutableStateOf<FeedStateV2>(PreviewFeedState) }
+        V2TestTheme(width = 1280.dp, height = 800.dp) {
+            FeedPageV2(
+                state = state,
+                onEvent = { event -> state = ai.saniou.thread.v2.feed.FeedReducerV2.reduce(state, event).state },
+            )
+        }
+    }
+
+    @Composable
+    private fun ThreadHost() {
+        var state by remember { mutableStateOf<ThreadStateV2>(previewThreadState()) }
+        V2TestTheme(width = 1280.dp, height = 800.dp) {
+            ThreadPageV2(
+                state = state,
+                onEvent = { event ->
+                    state = ai.saniou.thread.v2.thread.ThreadReducerV2.reduce(state, event).state
+                },
+            )
+        }
+    }
+
+    @Test
+    fun feedScreenshot() = runComposeUiTest {
+        setContent { FeedHost() }
+        waitForIdle()
+        val image = onNodeWithTag("v2-feed-page").captureToImage()
+        writePng(image, "feed-desktop.png")
+    }
+
+    @Test
+    fun threadScreenshot() = runComposeUiTest {
+        setContent { ThreadHost() }
+        waitForIdle()
+        val image = onNodeWithTag("v2-thread-page").captureToImage()
+        writePng(image, "thread-desktop.png")
+    }
+
+    private fun writePng(image: ImageBitmap, name: String) {
+        val pixels = image.toPixelMap()
+        val colors = HashSet<Int>()
+        var opaque = 0
+        for (y in 0 until pixels.height) {
+            for (x in 0 until pixels.width) {
+                val argb = pixels[x, y].toArgb()
+                colors += argb
+                if (argb ushr 24 != 0) opaque++
+            }
+        }
+        assertTrue(opaque > 0, "$name is fully transparent")
+        assertTrue(colors.size > 1, "$name is a flat fill; the page did not render")
+
+        val directory = File("build/reports/v2-screenshots")
+        directory.mkdirs()
+        val file = File(directory, name)
+        ImageIO.write(image.toAwtImage(), "png", file)
+        assertTrue(file.length() > 0, "$name was not written")
+    }
+}

@@ -1,0 +1,203 @@
+package ai.saniou.thread.v2.dialect
+
+import ai.saniou.coreui.v2.theme.ThreadSourceV2
+import ai.saniou.thread.domain.model.SourceCapabilities
+
+/**
+ * How a source names a post in the reading stream (spec §8.1 [PostIdentity]).
+ *
+ * The page renders [ThreadDialectV2.identity] as a chip and never asks which
+ * source it is talking to.
+ */
+enum class PostIdentityV2(val label: String) {
+    Floor("楼"),
+    PostNumber("#"),
+    ThreadNo("No."),
+}
+
+/** Reply nesting supported by a source (spec §8.1 [ReplyNesting]). */
+enum class ReplyNestingV2 {
+    None,
+    OneLevel,
+    Tree,
+}
+
+/** Feed filters a source advertises in the T2 filter bar (spec §6.2). */
+enum class FeedFilterKindV2(val label: String) {
+    Latest("最新"),
+    Hot("热门"),
+    Following("关注"),
+    Unread("未读"),
+}
+
+/** Feed sort options; only advertised values reach the C15 sort control. */
+enum class FeedSortV2(val label: String) {
+    LatestActivity("最后回复"),
+    Created("发帖时间"),
+    Replies("回复数"),
+}
+
+/**
+ * Capability-derived presentation of one feed source.
+ *
+ * Built once per source from [SourceCapabilities]; pages render [filters] and
+ * [sorts] as-is and never branch on a source id.
+ */
+data class FeedDialectV2(
+    val filters: List<FeedFilterKindV2>,
+    val sorts: List<FeedSortV2>,
+    val defaultSort: FeedSortV2 = FeedSortV2.LatestActivity,
+    val supportsSourceFilter: Boolean = true,
+    val supportsNotInterested: Boolean = false,
+) {
+    fun supports(filter: FeedFilterKindV2): Boolean = filter in filters
+    fun supports(sort: FeedSortV2): Boolean = sort in sorts
+
+    companion object {
+        val Minimal: FeedDialectV2 = FeedDialectV2(
+            filters = listOf(FeedFilterKindV2.Latest),
+            sorts = listOf(FeedSortV2.LatestActivity),
+        )
+    }
+}
+
+/**
+ * Maps capabilities to the feed filter/sort vocabulary (spec §8.3).
+ *
+ * - `feed.filters` (Discourse) → hot/unread and created/replies sorts.
+ * - `feed.following` needs a session → follows `supportsLogin` / topic tracking.
+ * - not-interested needs a feed-personalization or report channel.
+ */
+fun feedDialectV2(capabilities: SourceCapabilities): FeedDialectV2 {
+    val filters = buildList {
+        add(FeedFilterKindV2.Latest)
+        if (capabilities.supportsFeedFilters) {
+            add(FeedFilterKindV2.Hot)
+            add(FeedFilterKindV2.Unread)
+        }
+        if (capabilities.supportsLogin || capabilities.supportsTopicTracking) {
+            add(FeedFilterKindV2.Following)
+        }
+    }
+    val sorts = buildList {
+        add(FeedSortV2.LatestActivity)
+        if (capabilities.supportsFeedFilters) {
+            add(FeedSortV2.Created)
+            add(FeedSortV2.Replies)
+        }
+    }
+    return FeedDialectV2(
+        filters = filters,
+        sorts = sorts,
+        supportsNotInterested = capabilities.supportsFeedFilters || capabilities.supportsReport,
+    )
+}
+
+/**
+ * The one dialect every Thread page slot reads (spec §8.1).
+ *
+ * All values are derived from [SourceCapabilities]; nothing here is keyed on a
+ * source id, so a new connector gets the right grammar by declaring capabilities.
+ */
+data class ThreadDialectV2(
+    val identity: PostIdentityV2,
+    val nesting: ReplyNestingV2,
+    val maxNestingDepth: Int,
+    val supportsPoOnly: Boolean,
+    val supportsReverse: Boolean,
+    val supportsJump: Boolean,
+    val supportsQuote: Boolean,
+    val supportsLike: Boolean,
+    val likeLabel: String,
+    val supportsReactions: Boolean,
+    val supportsPoll: Boolean,
+    val supportsPollVoting: Boolean,
+    val supportsReport: Boolean,
+    val supportsEdit: Boolean,
+    val supportsDelete: Boolean,
+    val supportsComposer: Boolean,
+    val supportsEmoticonTokens: Boolean,
+    val maxAttachments: Int,
+    val commentPageSize: Int,
+    val maxPostLength: Int?,
+) {
+    val showsNestedReplies: Boolean get() = nesting != ReplyNestingV2.None
+
+    companion object {
+        /** Conservative baseline: a read-only, unpaginated stream with no actions. */
+        val Default: ThreadDialectV2 = threadDialectV2(
+            SourceCapabilities(supportsReplies = false, supportsPagination = false),
+        )
+
+        fun from(capabilities: SourceCapabilities): ThreadDialectV2 =
+            threadDialectV2(capabilities)
+    }
+}
+
+/**
+ * Derives the reading grammar from capabilities.
+ *
+ * Identity: an explicit post window means post numbers (Discourse); otherwise a
+ * paginated floor thread is a floor (`楼`); the rest fall back to a thread-local
+ * `No.` reference. Nesting, quote, like, poll and composer affordances all
+ * collapse to the conservative value when the capability is absent.
+ */
+fun threadDialectV2(capabilities: SourceCapabilities): ThreadDialectV2 {
+    val identity = when {
+        capabilities.supportsTopicWindow -> PostIdentityV2.PostNumber
+        capabilities.hasJumpPage -> PostIdentityV2.Floor
+        else -> PostIdentityV2.ThreadNo
+    }
+    val nesting = when {
+        capabilities.hasSubComments && capabilities.supportsTopicWindow -> ReplyNestingV2.Tree
+        capabilities.hasSubComments -> ReplyNestingV2.OneLevel
+        else -> ReplyNestingV2.None
+    }
+    return ThreadDialectV2(
+        identity = identity,
+        nesting = nesting,
+        maxNestingDepth = if (nesting == ReplyNestingV2.Tree) 3 else 1,
+        supportsPoOnly = capabilities.hasPoOnly,
+        supportsReverse = capabilities.supportsPagination,
+        supportsJump = capabilities.hasJumpPage || capabilities.supportsTopicWindow,
+        supportsQuote = capabilities.supportsReplies,
+        supportsLike = capabilities.hasUpvote,
+        likeLabel = "赞",
+        supportsReactions = capabilities.hasUpvote && capabilities.supportsPostActions,
+        supportsPoll = capabilities.hasPoll,
+        supportsPollVoting = capabilities.hasPoll && capabilities.supportsPostActions,
+        supportsReport = capabilities.supportsReport,
+        supportsEdit = capabilities.supportsPostActions,
+        supportsDelete = capabilities.supportsPostActions,
+        supportsComposer = capabilities.supportsReplies,
+        supportsEmoticonTokens = capabilities.supportsAttachments,
+        maxAttachments = if (capabilities.supportsAttachments) 9 else 0,
+        commentPageSize = capabilities.commentPageSize ?: 20,
+        maxPostLength = if (capabilities.supportsReplies) 2_000 else null,
+    )
+}
+
+/**
+ * Source identity table: accent for dots and chips (spec §2.5).
+ *
+ * Deliberately a data map, not a behavior branch: pages never read it, they
+ * receive the resolved [ThreadSourceV2] inside their state models. Wiring may
+ * override [entries] before constructing dependencies.
+ */
+object SourceIdentityTableV2 {
+    val entries: Map<String, ThreadSourceV2> = mapOf(
+        "tieba" to ThreadSourceV2.Tieba,
+        "baidu" to ThreadSourceV2.Tieba,
+        "nmb" to ThreadSourceV2.Nmbxd,
+        "nmbxd" to ThreadSourceV2.Nmbxd,
+        "adnmb" to ThreadSourceV2.Nmbxd,
+        "discourse" to ThreadSourceV2.Discourse,
+        "linuxdo" to ThreadSourceV2.Discourse,
+        "reader" to ThreadSourceV2.Feed,
+        "rss" to ThreadSourceV2.Feed,
+        "social" to ThreadSourceV2.Social,
+    )
+
+    fun accentFor(sourceId: String): ThreadSourceV2 =
+        entries[sourceId.lowercase()] ?: ThreadSourceV2.Feed
+}

@@ -37,6 +37,24 @@ data class SourceCapabilities(
     val supportsTopicHub: Boolean = false,
     /** Non-admin content reporting (e.g. Tieba checkjubao). */
     val supportsReport: Boolean = false,
+    /** Feed filter set: latest/new/unread/unseen/hot/top plus order/period/tag/subset filters. */
+    val supportsFeedFilters: Boolean = false,
+    /** Topic read windows: post stream, floor windows and single floors by post number. */
+    val supportsTopicWindow: Boolean = false,
+    /** Topic read-state and subscription actions (track visit, mark unread, notification level). */
+    val supportsTopicTracking: Boolean = false,
+    /** Server notification list, read state and unread count. */
+    val supportsNotifications: Boolean = false,
+    /** Server-side bookmarks (topic/post targets, names and reminders). */
+    val supportsServerBookmarks: Boolean = false,
+    /** Server-side composer drafts with optimistic-lock sequences. */
+    val supportsServerDrafts: Boolean = false,
+    /** Post actions: like/unlike, flag/report reasons, delete and recover. */
+    val supportsPostActions: Boolean = false,
+    /** Resolve upload short URLs back to real asset URLs. */
+    val supportsUploadLookup: Boolean = false,
+    /** Profile, card, summary, activity stream and created topics of a user. */
+    val supportsUserProfile: Boolean = false,
 ) {
     companion object {
         val Default = SourceCapabilities()

@@ -15,6 +15,14 @@ class SourceCapabilitiesTest {
         assertFalse(capabilities.hasSubComments)
         assertFalse(capabilities.hasUpvote)
         assertFalse(capabilities.hasPoll)
+        assertFalse(capabilities.supportsFeedFilters)
+        assertFalse(capabilities.supportsTopicWindow)
+        assertFalse(capabilities.supportsNotifications)
+        assertFalse(capabilities.supportsServerBookmarks)
+        assertFalse(capabilities.supportsServerDrafts)
+        assertFalse(capabilities.supportsPostActions)
+        assertFalse(capabilities.supportsUploadLookup)
+        assertFalse(capabilities.supportsUserProfile)
     }
 
     @Test

@@ -1,0 +1,23 @@
+{
+  "users": [
+    {"id": 9, "username": "alice", "name": "Alice", "avatar_template": "/avatar/{size}/9.png"}
+  ],
+  "topic_list": {
+    "can_create_topic": true,
+    "more_topics_url": "/bookmarks?page=1",
+    "topics": [
+      {
+        "id": 42,
+        "title": "Offline-first topic",
+        "slug": "offline-first",
+        "posts_count": 4,
+        "reply_count": 3,
+        "category_id": 7,
+        "bookmarked": true,
+        "created_at": "2026-07-16T08:00:00.000Z",
+        "last_posted_at": "2026-07-16T12:00:00.000Z",
+        "posters": [{"description": "Original Poster", "user_id": 9}]
+      }
+    ]
+  }
+}

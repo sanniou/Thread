@@ -1,0 +1,17 @@
+{
+  "drafts": [
+    {
+      "draft_key": "topic_12",
+      "data": "{\"reply\":\"hello\"}",
+      "draft_sequence": 3,
+      "title": "Draft title",
+      "excerpt": "hello",
+      "updated_at": "2026-07-16T10:00:00.000Z",
+      "username": "alice",
+      "avatar_template": "/avatar/{size}/9.png",
+      "topic_id": 42,
+      "archetype": "regular"
+    }
+  ],
+  "has_more": true
+}

@@ -1,0 +1,8 @@
+{
+  "users": [
+    {"id": 9, "username": "alice", "name": "Alice", "avatar_template": "/avatar/{size}/9.png"}
+  ],
+  "groups": [
+    {"id": 3, "name": "moderators", "full_name": "Moderators"}
+  ]
+}

@@ -117,11 +117,13 @@ class ConnectorContractHarness(vararg exchanges: FixtureExchange) {
         name.equals(HttpHeaders.Authorization, ignoreCase = true) -> REDACTED
         name.equals(HttpHeaders.Cookie, ignoreCase = true) && value != COOKIE_MARKER -> REDACTED
         name.equals(HttpHeaders.SetCookie, ignoreCase = true) -> REDACTED
+        name.equals(USER_API_KEY, ignoreCase = true) -> REDACTED
         else -> value
     }
 
     private companion object {
         const val REDACTED = "<redacted>"
         const val COOKIE_MARKER = "ka=open"
+        const val USER_API_KEY = "User-Api-Key"
     }
 }

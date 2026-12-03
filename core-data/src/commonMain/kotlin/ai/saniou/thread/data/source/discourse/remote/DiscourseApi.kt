@@ -1,74 +1,471 @@
 package ai.saniou.thread.data.source.discourse.remote
 
+import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseBasicResponse
+import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseBookmark
+import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseBulkBookmarksRequest
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseCategoriesResponse
-import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseLatestPostsResponse
-import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseTopicDetailResponse
+import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseCreateBookmarkRequest
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseCreatePostResponse
-import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseSearchResponse
+import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseDraftResponse
+import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseDraftSaveResponse
+import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseDraftsResponse
+import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseGroupedSearchResponse
+import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseLatestPostsResponse
+import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseMentionCheckResponse
+import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseNotificationsResponse
+import ai.saniou.thread.data.source.discourse.remote.dto.DiscoursePost
+import ai.saniou.thread.data.source.discourse.remote.dto.DiscoursePostActionResult
+import ai.saniou.thread.data.source.discourse.remote.dto.DiscoursePostActionTypesResponse
+import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseRecentSearchesResponse
+import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseTagSearchResponse
+import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseTopicDetailResponse
+import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseTopicPostsResponse
+import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseUpdateBookmarkRequest
+import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseUploadLookup
+import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseUploadLookupRequest
+import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseUploadResponse
+import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseUserBookmarksResponse
+import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseUserProfileResponse
+import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseUserSearchResponse
+import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseUserSummaryResponse
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseUserActionsResponse
 import ai.saniou.thread.network.SaniouResult
+import de.jensklingenberg.ktorfit.http.Body
+import de.jensklingenberg.ktorfit.http.DELETE
 import de.jensklingenberg.ktorfit.http.Field
 import de.jensklingenberg.ktorfit.http.FormUrlEncoded
 import de.jensklingenberg.ktorfit.http.GET
 import de.jensklingenberg.ktorfit.http.Multipart
 import de.jensklingenberg.ktorfit.http.POST
+import de.jensklingenberg.ktorfit.http.PUT
 import de.jensklingenberg.ktorfit.http.Part
 import de.jensklingenberg.ktorfit.http.Path
 import de.jensklingenberg.ktorfit.http.Query
 import io.ktor.http.content.PartData
 
+/**
+ * Discourse REST surface used by the Thread connector.
+ *
+ * Query parameters are nullable so callers can omit them; Discourse treats absent and `false`
+ * differently for several verbs, therefore booleans that must be sent explicitly stay non-null.
+ */
 interface DiscourseApi {
 
+    // ---------------------------------------------------------------------------------------------
+    // Feeds
+    // ---------------------------------------------------------------------------------------------
+
     /**
-     * Get latest topics
+     * Latest feed, also used for batch topic resolution (`topic_ids`).
      * https://docs.discourse.org/#tag/Topics/operation/listLatestTopics
      */
     @GET("latest.json")
     suspend fun getLatestTopics(
         @Query("page") page: Int = 0,
+        @Query("order") order: String? = null,
+        @Query("ascending") ascending: Boolean? = null,
+        @Query("topic_ids") topicIds: String? = null,
+    ): SaniouResult<DiscourseLatestPostsResponse>
+
+    @GET("new.json")
+    suspend fun getNewTopics(
+        @Query("page") page: Int = 0,
+        @Query("order") order: String? = null,
+        @Query("ascending") ascending: Boolean? = null,
+        @Query("subset") subset: String? = null,
+    ): SaniouResult<DiscourseLatestPostsResponse>
+
+    @GET("unread.json")
+    suspend fun getUnreadTopics(
+        @Query("page") page: Int = 0,
+        @Query("order") order: String? = null,
+        @Query("ascending") ascending: Boolean? = null,
+    ): SaniouResult<DiscourseLatestPostsResponse>
+
+    @GET("unseen.json")
+    suspend fun getUnseenTopics(
+        @Query("page") page: Int = 0,
+        @Query("order") order: String? = null,
+        @Query("ascending") ascending: Boolean? = null,
+    ): SaniouResult<DiscourseLatestPostsResponse>
+
+    @GET("hot.json")
+    suspend fun getHotTopics(
+        @Query("page") page: Int = 0,
+        @Query("order") order: String? = null,
+        @Query("ascending") ascending: Boolean? = null,
+    ): SaniouResult<DiscourseLatestPostsResponse>
+
+    @GET("top.json")
+    suspend fun getTopTopics(
+        @Query("page") page: Int = 0,
+        @Query("period") period: String? = null,
+        @Query("order") order: String? = null,
+        @Query("ascending") ascending: Boolean? = null,
+    ): SaniouResult<DiscourseLatestPostsResponse>
+
+    /** Generic `/{filter}.json` read filter (`filtered`, `suggested`, ...). */
+    @GET("{filter}.json")
+    suspend fun getFilteredTopics(
+        @Path("filter") filter: String,
+        @Query("page") page: Int = 0,
+        @Query("order") order: String? = null,
+        @Query("ascending") ascending: Boolean? = null,
+        @Query("subset") subset: String? = null,
     ): SaniouResult<DiscourseLatestPostsResponse>
 
     /**
-     * Get categories
-     * https://docs.discourse.org/#tag/Categories/operation/listCategories
-     */
-    @GET("categories.json")
-    suspend fun getCategories(
-        @Query("include_subcategories") includeSubcategories: Boolean = true,
-    ): SaniouResult<DiscourseCategoriesResponse>
-
-    /**
-     * Get topics in a specific category
+     * Category feed with a read filter (`latest`, `new`, `top`, `hot`, ...).
      * https://docs.discourse.org/#tag/Categories/operation/listCategoryTopics
      */
+    @GET("c/{slug}/{id}/l/{filter}.json")
+    suspend fun getCategoryFeed(
+        @Path("slug") slug: String,
+        @Path("id") id: String,
+        @Path("filter") filter: String,
+        @Query("page") page: Int = 0,
+        @Query("period") period: String? = null,
+        @Query("order") order: String? = null,
+        @Query("ascending") ascending: Boolean? = null,
+        @Query("subset") subset: String? = null,
+        @Query("tags[]") tags: List<String> = emptyList(),
+    ): SaniouResult<DiscourseLatestPostsResponse>
+
+    /** Subcategory feed (`/c/{parent}/{slug}/{id}/l/{filter}.json`). */
+    @GET("c/{parent}/{slug}/{id}/l/{filter}.json")
+    suspend fun getSubcategoryFeed(
+        @Path("parent") parentSlug: String,
+        @Path("slug") slug: String,
+        @Path("id") id: String,
+        @Path("filter") filter: String,
+        @Query("page") page: Int = 0,
+        @Query("period") period: String? = null,
+        @Query("order") order: String? = null,
+        @Query("ascending") ascending: Boolean? = null,
+        @Query("subset") subset: String? = null,
+        @Query("tags[]") tags: List<String> = emptyList(),
+    ): SaniouResult<DiscourseLatestPostsResponse>
+
+    /**
+     * Tag feed. A single tag is encoded in the path; extra tags are repeated `tags[]` parameters.
+     */
+    @GET("tag/{tag}/l/{filter}.json")
+    suspend fun getTagFeed(
+        @Path("tag") tag: String,
+        @Path("filter") filter: String,
+        @Query("page") page: Int = 0,
+        @Query("period") period: String? = null,
+        @Query("order") order: String? = null,
+        @Query("ascending") ascending: Boolean? = null,
+        @Query("tags[]") tags: List<String> = emptyList(),
+        @Query("match_all_tags") matchAllTags: Boolean? = null,
+    ): SaniouResult<DiscourseLatestPostsResponse>
+
+    /** Category by slug without a read filter (`/c/{slug}.json`). */
     @GET("c/{id}.json")
     suspend fun getCategoryTopics(
         @Path("id") id: String,
         @Query("page") page: Int = 0,
     ): SaniouResult<DiscourseLatestPostsResponse>
 
+    /** Dismiss new topics, optionally scoped to one category. */
+    @PUT("topics/reset-new.json")
+    @FormUrlEncoded
+    suspend fun dismissNewTopics(
+        @Field("category_id") categoryId: String? = null,
+    ): SaniouResult<DiscourseBasicResponse>
+
+    /** Bulk dismiss unread topics (`operation=dismiss`). */
+    @PUT("topics/bulk.json")
+    @FormUrlEncoded
+    suspend fun dismissUnreadTopics(
+        @Field("topic_ids[]") topicIds: List<String>,
+        @Field("operation") operation: String = "dismiss",
+    ): SaniouResult<DiscourseBasicResponse>
+
+    // ---------------------------------------------------------------------------------------------
+    // Topic detail and post windows
+    // ---------------------------------------------------------------------------------------------
+
     /**
-     * Get topic detail
-     * https://docs.discourse.org/#tag/Topics/operation/getTopic
+     * Full topic by id. `post_number` selects the window around a floor; `track_visit` records a
+     * read visit; `filter`/`username_filters` narrow the returned posts server side.
      */
     @GET("t/{id}.json")
     suspend fun getTopic(
         @Path("id") id: String,
-        @Query("page") page: Int = 1,
+        @Query("page") page: Int? = null,
+        @Query("post_number") postNumber: Int? = null,
+        @Query("track_visit") trackVisit: Boolean? = null,
+        @Query("filter") filter: String? = null,
+        @Query("username_filters") usernameFilters: String? = null,
+        @Query("filter_top_level_replies") filterTopLevelReplies: Boolean? = null,
     ): SaniouResult<DiscourseTopicDetailResponse>
+
+    /** Topic resolved by slug (`/t/{slug}.json`). */
+    @GET("t/{slug}.json")
+    suspend fun getTopicBySlug(
+        @Path("slug") slug: String,
+        @Query("post_number") postNumber: Int? = null,
+        @Query("track_visit") trackVisit: Boolean? = null,
+    ): SaniouResult<DiscourseTopicDetailResponse>
+
+    /** Topic at a specific floor (`/t/{id}/{post_number}.json`). */
+    @GET("t/{id}/{post_number}.json")
+    suspend fun getTopicAtPost(
+        @Path("id") id: String,
+        @Path("post_number") postNumber: Int,
+        @Query("track_visit") trackVisit: Boolean? = null,
+        @Query("filter") filter: String? = null,
+        @Query("username_filters") usernameFilters: String? = null,
+        @Query("filter_top_level_replies") filterTopLevelReplies: Boolean? = null,
+    ): SaniouResult<DiscourseTopicDetailResponse>
+
+    /** Post window by ids or by floor (`/t/{id}/posts.json`). */
+    @GET("t/{id}/posts.json")
+    suspend fun getTopicPosts(
+        @Path("id") id: String,
+        @Query("post_ids[]") postIds: List<String> = emptyList(),
+        @Query("post_number") postNumber: Int? = null,
+        @Query("asc") ascending: Boolean? = null,
+        @Query("include_suggested") includeSuggested: Boolean? = null,
+    ): SaniouResult<DiscourseTopicPostsResponse>
+
+    /** Single post resolved by floor number. */
+    @GET("posts/by_number/{topic_id}/{post_number}.json")
+    suspend fun getPostByNumber(
+        @Path("topic_id") topicId: String,
+        @Path("post_number") postNumber: Int,
+    ): SaniouResult<DiscoursePost>
+
+    /** Single post by id, with raw source and action summary. */
+    @GET("posts/{id}.json")
+    suspend fun getPost(
+        @Path("id") id: String,
+    ): SaniouResult<DiscoursePost>
+
+    // ---------------------------------------------------------------------------------------------
+    // Topic tracking and post actions
+    // ---------------------------------------------------------------------------------------------
+
+    /** Record a topic visit (header form is what Discourse actually reads). */
+    @GET("t/{id}.json")
+    suspend fun trackTopicVisit(
+        @Path("id") id: String,
+        @Query("track_visit") trackVisit: Boolean = true,
+        @de.jensklingenberg.ktorfit.http.Header("Discourse-Track-View") trackView: String = "1",
+    ): SaniouResult<DiscourseTopicDetailResponse>
+
+    /** `last=1` rolls the read position back one floor; omitting it resets every timing. */
+    @DELETE("t/{id}/timings.json")
+    suspend fun markTopicUnread(
+        @Path("id") id: String,
+        @Query("last") last: Int? = null,
+    ): SaniouResult<Unit>
+
+    @POST("t/{id}/notifications")
+    @FormUrlEncoded
+    suspend fun setTopicNotificationLevel(
+        @Path("id") id: String,
+        @Field("notification_level") notificationLevel: Int,
+    ): SaniouResult<Unit>
+
+    /** Like or flag a post (`post_action_type_id=2` is like, `3`/`4`... are flags). */
+    @POST("post_actions")
+    @FormUrlEncoded
+    suspend fun createPostAction(
+        @Field("id") id: String,
+        @Field("post_action_type_id") postActionTypeId: Int,
+        @Field("message") message: String? = null,
+        @Field("flag_topic") flagTopic: Boolean? = null,
+    ): SaniouResult<DiscoursePostActionResult>
+
+    /** Unlike a post (`post_action_type_id=2`). */
+    @DELETE("post_actions/{id}")
+    suspend fun deletePostAction(
+        @Path("id") id: String,
+        @Query("post_action_type_id") postActionTypeId: Int = 2,
+    ): SaniouResult<Unit>
+
+    /** Flag reasons offered by the site. */
+    @GET("post_action_types.json")
+    suspend fun getPostActionTypes(): SaniouResult<DiscoursePostActionTypesResponse>
+
+    @DELETE("posts/{id}.json")
+    suspend fun deletePost(@Path("id") id: String): SaniouResult<Unit>
+
+    @PUT("posts/{id}/recover.json")
+    suspend fun recoverPost(@Path("id") id: String): SaniouResult<Unit>
+
+    // ---------------------------------------------------------------------------------------------
+    // Search
+    // ---------------------------------------------------------------------------------------------
 
     @GET("search.json")
     suspend fun search(
         @Query("q") query: String,
         @Query("page") page: Int = 1,
-    ): SaniouResult<DiscourseSearchResponse>
+        @Query("type_filter") typeFilter: String? = null,
+    ): SaniouResult<DiscourseGroupedSearchResponse>
+
+    @GET("u/recent-searches.json")
+    suspend fun getRecentSearches(): SaniouResult<DiscourseRecentSearchesResponse>
+
+    @DELETE("u/recent-searches.json")
+    suspend fun clearRecentSearches(): SaniouResult<Unit>
+
+    @GET("tags/filter/search")
+    suspend fun searchTags(
+        @Query("q") query: String = "",
+        @Query("categoryId") categoryId: Long? = null,
+        @Query("selected_tags[]") selectedTags: List<String> = emptyList(),
+        @Query("limit") limit: Int? = null,
+        @Query("filterForInput") filterForInput: Boolean? = null,
+    ): SaniouResult<DiscourseTagSearchResponse>
+
+    @GET("u/search/users")
+    suspend fun searchUsers(
+        @Query("term") term: String,
+        @Query("topic_id") topicId: Long? = null,
+        @Query("category_id") categoryId: Long? = null,
+        @Query("include_groups") includeGroups: Boolean = true,
+        @Query("include_messageable_groups") includeMessageableGroups: Boolean = false,
+        @Query("limit") limit: Int = 6,
+    ): SaniouResult<DiscourseUserSearchResponse>
+
+    @GET("composer/mentions")
+    suspend fun checkMentions(
+        @Query("names[]") names: List<String>,
+    ): SaniouResult<DiscourseMentionCheckResponse>
+
+    // ---------------------------------------------------------------------------------------------
+    // Notifications
+    // ---------------------------------------------------------------------------------------------
+
+    @GET("notifications")
+    suspend fun getNotifications(
+        @Query("page") page: Int? = null,
+        @Query("offset") offset: Int? = null,
+        @Query("limit") limit: Int = 60,
+        @Query("recent") recent: Boolean? = null,
+        @Query("silent") silent: Boolean? = null,
+        @Query("bump_last_seen_reviewable") bumpLastSeenReviewable: Boolean? = null,
+    ): SaniouResult<DiscourseNotificationsResponse>
+
+    /** Mark one notification read; omit `id` to mark all read. */
+    @PUT("notifications/mark-read")
+    @FormUrlEncoded
+    suspend fun markNotificationsRead(
+        @Field("id") id: Long? = null,
+    ): SaniouResult<Unit>
+
+    // ---------------------------------------------------------------------------------------------
+    // Bookmarks
+    // ---------------------------------------------------------------------------------------------
+
+    /** Bookmarked topics of the current user (topic-list shaped). */
+    @GET("bookmarks.json")
+    suspend fun getBookmarks(
+        @Query("page") page: Int = 0,
+    ): SaniouResult<DiscourseLatestPostsResponse>
+
+    @GET("u/{username}/bookmarks.json")
+    suspend fun getUserBookmarks(
+        @Path("username") username: String,
+        @Query("page") page: Int? = null,
+        @Query("limit") limit: Int? = null,
+    ): SaniouResult<DiscourseUserBookmarksResponse>
+
+    @POST("bookmarks.json")
+    suspend fun createBookmark(
+        @Body request: DiscourseCreateBookmarkRequest,
+    ): SaniouResult<DiscourseBookmark>
+
+    @PUT("bookmarks/{id}.json")
+    suspend fun updateBookmark(
+        @Path("id") id: String,
+        @Body request: DiscourseUpdateBookmarkRequest,
+    ): SaniouResult<DiscourseBookmark>
+
+    @PUT("bookmarks/bulk.json")
+    suspend fun bulkBookmarks(
+        @Body request: DiscourseBulkBookmarksRequest,
+    ): SaniouResult<DiscourseBasicResponse>
+
+    @DELETE("bookmarks/{id}.json")
+    suspend fun deleteBookmark(@Path("id") id: String): SaniouResult<Unit>
+
+    // ---------------------------------------------------------------------------------------------
+    // Users
+    // ---------------------------------------------------------------------------------------------
+
+    @GET("u/{username}.json")
+    suspend fun getUser(
+        @Path("username") username: String,
+    ): SaniouResult<DiscourseUserProfileResponse>
+
+    @GET("u/{username}/card.json")
+    suspend fun getUserCard(
+        @Path("username") username: String,
+        @Query("include_post_count_for") includePostCountFor: String? = null,
+    ): SaniouResult<DiscourseUserProfileResponse>
+
+    @GET("u/{username}/summary.json")
+    suspend fun getUserSummary(
+        @Path("username") username: String,
+    ): SaniouResult<DiscourseUserSummaryResponse>
 
     @GET("user_actions.json")
     suspend fun getUserActions(
         @Query("username") username: String,
-        @Query("filter") filter: Int,
+        @Query("filter") filter: String? = null,
         @Query("offset") offset: Int = 0,
     ): SaniouResult<DiscourseUserActionsResponse>
+
+    @GET("topics/created-by/{username}.json")
+    suspend fun getCreatedTopics(
+        @Path("username") username: String,
+        @Query("page") page: Int = 0,
+    ): SaniouResult<DiscourseLatestPostsResponse>
+
+    // ---------------------------------------------------------------------------------------------
+    // Drafts
+    // ---------------------------------------------------------------------------------------------
+
+    @GET("drafts.json")
+    suspend fun getDrafts(
+        @Query("offset") offset: Int = 0,
+        @Query("limit") limit: Int = 20,
+    ): SaniouResult<DiscourseDraftsResponse>
+
+    @GET("drafts/{key}.json")
+    suspend fun getDraft(
+        @Path("key") key: String,
+    ): SaniouResult<DiscourseDraftResponse>
+
+    @POST("drafts.json")
+    @FormUrlEncoded
+    suspend fun saveDraft(
+        @Field("draft_key") draftKey: String,
+        @Field("data") data: String,
+        @Field("sequence") sequence: Int = 0,
+        @Field("force_save") forceSave: Boolean? = null,
+    ): SaniouResult<DiscourseDraftSaveResponse>
+
+    @DELETE("drafts/{key}.json")
+    suspend fun deleteDraft(
+        @Path("key") key: String,
+        @Query("sequence") sequence: Int? = null,
+    ): SaniouResult<Unit>
+
+    // ---------------------------------------------------------------------------------------------
+    // Writes: topics/posts/uploads
+    // ---------------------------------------------------------------------------------------------
+
+    @GET("categories.json")
+    suspend fun getCategories(
+        @Query("include_subcategories") includeSubcategories: Boolean = true,
+    ): SaniouResult<DiscourseCategoriesResponse>
 
     @POST("posts.json")
     @FormUrlEncoded
@@ -86,5 +483,11 @@ interface DiscourseApi {
         @Part("upload_type") uploadType: String = "composer",
         @Part("synchronous") synchronous: Boolean = true,
         @Part("") parts: List<PartData>,
-    ): SaniouResult<ai.saniou.thread.data.source.discourse.remote.dto.DiscourseUploadResponse>
+    ): SaniouResult<DiscourseUploadResponse>
+
+    /** Resolve `upload://` short URLs to real asset URLs. */
+    @POST("uploads/lookup-urls")
+    suspend fun lookupUploadUrls(
+        @Body request: DiscourseUploadLookupRequest,
+    ): SaniouResult<List<DiscourseUploadLookup>>
 }

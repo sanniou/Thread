@@ -2,6 +2,7 @@ package ai.saniou.thread.data.contract
 
 import ai.saniou.thread.network.SaniouHttpClient
 import ai.saniou.thread.network.SaniouKtorfit
+import ai.saniou.thread.network.installDynamicHeader
 import ai.saniou.thread.network.tieba.TiebaHttpStatusValidationPlugin
 import com.squareup.wire.ProtoAdapter
 import de.jensklingenberg.ktorfit.Ktorfit
@@ -55,6 +56,23 @@ fun tiebaKtorfitContract(
     )
 }
 
+/** Production client wiring for Discourse, including the `User-Api-Key` header injection. */
+fun discourseKtorfitContract(
+    vararg exchanges: FixtureExchange,
+    baseUrl: String = CONTRACT_BASE_URL,
+    apiKey: String = "fixture-user-api-key",
+): KtorfitContract {
+    val harness = ConnectorContractHarness(*exchanges)
+    val client = SaniouHttpClient(harness.engine) {
+        installDynamicHeader("User-Api-Key") { apiKey }
+    }
+    return KtorfitContract(
+        harness = harness,
+        client = client,
+        ktorfit = SaniouKtorfit(baseUrl, client),
+    )
+}
+
 /** Decodes a `multipart/form-data` request body into raw part bytes keyed by form name. */
 fun RecordedConnectorRequest.multipartParts(): Map<String, ByteArray> {
     val boundary = contentTypeBoundary() ?: return emptyMap()
@@ -93,6 +111,10 @@ fun RecordedConnectorRequest.formFields(): Map<String, String> {
         key to values.firstOrNull().orEmpty()
     }
 }
+
+/** Parsed query string with repeated keys preserved (e.g. `tags[]`, `post_ids[]`). */
+fun RecordedConnectorRequest.queryParameters(): Map<String, List<String>> =
+    parseQueryString(query).entries().associate { (key, values) -> key to values }
 
 private fun RecordedConnectorRequest.contentTypeBoundary(): String? {
     val contentType = bodyContentType ?: return null

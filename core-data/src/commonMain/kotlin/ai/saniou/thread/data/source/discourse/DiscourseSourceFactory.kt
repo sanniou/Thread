@@ -50,13 +50,38 @@ class DiscourseSourceFactory(
             }
         }
         val api = ktorfit.createDiscourseApi()
-        val source = DiscourseSource(api, cache, database, settingsRepository, connection)
+        val connectorContext = DiscourseConnectorContext(
+            api = api,
+            sourceId = connection.sourceId,
+            sourceName = connection.displayName,
+            baseUrl = connection.baseUrl.trimEnd('/'),
+        ) {
+            cache.getChannels(connection.sourceId).associate { it.id to it.name }
+        }
+        val feed = DiscourseFeedConnector(connectorContext)
+        val source = DiscourseSource(
+            api = api,
+            cache = cache,
+            db = database,
+            settingsRepository = settingsRepository,
+            feedConnector = feed,
+            connection = connection,
+        )
         return RuntimeSourceRegistration(
             source = source,
             search = source,
             userContent = source,
             posting = DiscoursePostingConnector(source, api),
             login = DiscourseLoginConnector(source, credentials),
+            feed = feed,
+            topicStream = DiscourseTopicStreamConnector(connectorContext),
+            topicTracking = DiscourseTopicTrackingConnector(connectorContext),
+            notifications = DiscourseNotificationConnector(connectorContext),
+            bookmarks = DiscourseBookmarkConnector(connectorContext),
+            userProfile = DiscourseUserProfileConnector(connectorContext),
+            drafts = DiscourseDraftConnector(connectorContext),
+            postActions = DiscoursePostActionConnector(connectorContext),
+            uploads = DiscourseUploadConnector(connectorContext),
             dispose = {
                 credentials.close()
                 ktorfit.httpClient.close()

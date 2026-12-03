@@ -6,7 +6,8 @@ import kotlinx.serialization.Serializable
 @Serializable
 data class DiscourseTopicList(
     @SerialName("can_create_topic")
-    val canCreateTopic: Boolean,
-    val more_topics_url: String? = null,
-    val topics: List<DiscourseTopic>,
+    val canCreateTopic: Boolean = false,
+    @SerialName("more_topics_url")
+    val moreTopicsUrl: String? = null,
+    val topics: List<DiscourseTopic> = emptyList(),
 )

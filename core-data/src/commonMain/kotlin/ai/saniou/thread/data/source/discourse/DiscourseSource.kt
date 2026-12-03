@@ -6,57 +6,55 @@ import ai.saniou.thread.data.mapper.toDomain
 import ai.saniou.thread.data.mapper.toDomainTree
 import ai.saniou.thread.data.mapper.toEntity
 import ai.saniou.thread.data.source.discourse.remote.DiscourseApi
+import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseSearchPost
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseTopic
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseUser
-import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseSearchPost
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseUserAction
 import ai.saniou.thread.data.source.discourse.remote.dto.extractDiscourseImages
 import ai.saniou.thread.data.source.discourse.remote.dto.resolveDiscourseUrl
 import ai.saniou.thread.data.source.discourse.remote.dto.toDomainComment
+import ai.saniou.thread.data.source.discourse.remote.dto.toDomainTopic
+import ai.saniou.thread.data.source.discourse.remote.dto.toDomainWindow
 import ai.saniou.thread.db.Database
 import ai.saniou.thread.domain.model.PagedResult
-import ai.saniou.thread.domain.paging.threadPagingConfig
+import ai.saniou.thread.domain.model.SourceCapabilities
 import ai.saniou.thread.domain.model.forum.Author
-import ai.saniou.thread.domain.model.user.LoginStrategy
+import ai.saniou.thread.domain.model.forum.Channel
+import ai.saniou.thread.domain.model.forum.Comment
+import ai.saniou.thread.domain.model.forum.FeedRequest
+import ai.saniou.thread.domain.model.forum.Topic
+import ai.saniou.thread.domain.model.search.ForumSearchRequest
+import ai.saniou.thread.domain.model.search.ForumSearchResult
+import ai.saniou.thread.domain.model.search.MentionCheck
 import ai.saniou.thread.domain.model.user.LoginField
+import ai.saniou.thread.domain.model.user.LoginStrategy
+import ai.saniou.thread.domain.paging.threadPagingConfig
 import ai.saniou.thread.domain.repository.SettingsRepository
 import ai.saniou.thread.domain.repository.Source
 import ai.saniou.thread.domain.repository.observeValue
 import ai.saniou.thread.domain.repository.saveValue
+import ai.saniou.thread.domain.source.FeedConnector
 import ai.saniou.thread.domain.source.ForumSearchConnector
 import ai.saniou.thread.domain.source.UserContentConnector
 import ai.saniou.thread.network.SaniouResult
+import androidx.paging.Pager
+import androidx.paging.PagingData
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlin.time.Instant
-import ai.saniou.thread.domain.model.forum.Channel
-import ai.saniou.thread.domain.model.forum.Comment
-import ai.saniou.thread.domain.model.forum.Image
-import ai.saniou.thread.domain.model.forum.Topic
-import kotlinx.coroutines.flow.flowOf
-import androidx.paging.Pager
-import androidx.paging.PagingSource
-import androidx.paging.PagingState
 
 class DiscourseSource(
     private val api: DiscourseApi,
     private val cache: SourceCache,
     private val db: Database,
     private val settingsRepository: SettingsRepository,
+    private val feedConnector: FeedConnector,
     connection: DiscourseConnectionConfig,
 ) : Source, ForumSearchConnector, UserContentConnector {
     override val id: String = connection.sourceId
     override val sourceId: String = id
     override val name: String = connection.displayName
-    override val capabilities = ai.saniou.thread.domain.model.SourceCapabilities(
-        supportsSearch = true,
-        supportsTopicCreation = true,
-        supportsReplies = true,
-        supportsAttachments = true,
-        supportsUserContent = true,
-        supportsLogin = true,
-        commentPageSize = 20,
-    )
+    override val capabilities: SourceCapabilities = discourseSourceCapabilities
     private val baseUrl: String = connection.baseUrl.trimEnd('/')
     override fun topicUrl(topicId: String): String = "$baseUrl/t/$topicId"
     override fun getFeedCursor(page: Int): String? = if (page <= 1) null else (page - 1).toString()
@@ -86,22 +84,16 @@ class DiscourseSource(
 
     override suspend fun fetchChannels(): Result<Unit> {
         return try {
-            // 1. Try to fetch from network
             when (val response = api.getCategories()) {
                 is SaniouResult.Success -> {
                     val forums = response.data.categoryList.categories.map { it.toDomainTree(id, name) }
-
-                    // 2. Save to cache (flatten first)
                     val flatForums = forums.flatMap { it.flatten() }
                     cache.saveChannels(flatForums.map { it.toEntity() })
                     settingsRepository.saveValue("${id}_initialized", true)
-
                     Result.success(Unit)
                 }
 
-                is SaniouResult.Error -> {
-                    Result.failure(response.ex)
-                }
+                is SaniouResult.Error -> Result.failure(response.ex)
             }
         } catch (e: Exception) {
             Result.failure(e)
@@ -111,8 +103,6 @@ class DiscourseSource(
     private fun buildChannelTree(flatChannels: List<Channel>): List<Channel> {
         val channelMap = flatChannels.associateBy { it.id }
         val rootChannels = mutableListOf<Channel>()
-
-        // First pass: identify roots and prepare children lists
         val childrenMap = mutableMapOf<String, MutableList<Channel>>()
 
         flatChannels.forEach { channel ->
@@ -124,7 +114,6 @@ class DiscourseSource(
             }
         }
 
-        // Recursive function to build tree
         fun buildTree(channel: Channel): Channel {
             val children =
                 childrenMap[channel.id]?.map { buildTree(it) }?.sortedBy { it.sort } ?: emptyList()
@@ -132,7 +121,6 @@ class DiscourseSource(
         }
 
         return rootChannels.map {
-            // Discourse 没有 category ，这里硬编码
             buildTree(it.copy(groupName = name))
         }.sortedBy { it.sort }
     }
@@ -142,16 +130,7 @@ class DiscourseSource(
         cursor: String?,
         isTimeline: Boolean,
     ): Result<PagedResult<Topic>> {
-        // Discourse API mapping
-        // Assuming channelId is Category ID? Or 'latest' endpoint?
-        // DiscourseRemoteMediator logic:
-        // if (fid == "0" || fid == "latest") -> getLatestPosts
-        // else -> getCategoryTopics
-        val page = cursor?.toIntOrNull()
-            ?: 0 // Discourse pages start at 0? Or 1? Usually 0 for some APIs, but let's assume 0 based on previous code usage?
-        // Previous code used `page: Int` directly.
-        // Let's assume 0-based for now if not specified.
-
+        val page = cursor?.toIntOrNull() ?: 0
         return try {
             val result = if (channelId == "0" || channelId == "latest") {
                 api.getLatestTopics(page)
@@ -161,16 +140,13 @@ class DiscourseSource(
 
             when (result) {
                 is SaniouResult.Success -> {
-                    // Similar logic to DiscourseRemoteMediator
                     val usersMap = result.data.users.associateBy { it.id }
                     val categoryNames = cache.getChannels(id).associate { it.id to it.name }
                     val topics = result.data.topicList.topics.map { topic ->
-                        topic.toPost(usersMap, id, name, baseUrl, categoryNames)
+                        topic.toDomainTopic(usersMap, id, name, baseUrl, categoryNames)
                     }
-
                     val nextCursor = if (topics.isNotEmpty()) (page + 1).toString() else null
                     val prevCursor = if (page > 0) (page - 1).toString() else null
-
                     Result.success(PagedResult(topics, prevCursor, nextCursor))
                 }
 
@@ -181,6 +157,8 @@ class DiscourseSource(
         }
     }
 
+    override suspend fun getFeedPage(cursor: String?): Result<PagedResult<Topic>> =
+        feedConnector.getFeedPage(FeedRequest(page = cursor?.toIntOrNull() ?: 0))
 
     override suspend fun getTopicComments(
         threadId: String,
@@ -189,94 +167,29 @@ class DiscourseSource(
         isReverse: Boolean,
     ): Result<PagedResult<Comment>> {
         val page = cursor?.toIntOrNull() ?: 1
-        return when (val result = api.getTopic(threadId, page)) {
-            is SaniouResult.Success -> {
-                try {
-                    val response = result.data
-                    val postIdsByNumber = response.postStream.posts.associate {
-                        it.postNumber to it.id.toString()
-                    }
-                    val comments = response.postStream.posts.map { discoursePost ->
-                        discoursePost.toDomainComment(
-                            sourceId = id,
-                            sourceName = name,
-                            threadId = response.id.toString(),
-                            sourceBaseUrl = baseUrl,
-                            replyTargetId = discoursePost.replyToPostNumber?.let(postIdsByNumber::get),
-                        ).copy(sourceId = id)
-                    }
-
-                    val nextCursor = if (comments.isNotEmpty()) (page + 1).toString() else null
-                    val prevCursor = if (page > 1) (page - 1).toString() else null
-
-                    Result.success(PagedResult(comments, prevCursor, nextCursor))
-                } catch (e: Exception) {
-                    Result.failure(e)
-                }
-            }
-
-            is SaniouResult.Error -> Result.failure(result.ex)
+        return try {
+            val topic = api.getTopic(threadId, page = page).dataOrThrow()
+            val window = topic.toDomainWindow(id, name, baseUrl)
+            val authorId = window.posts.firstOrNull()?.author?.id
+            val comments = window.posts
+                .drop(1)
+                .filter { !isPoOnly || it.author.id == authorId }
+                .let { if (isReverse) it.reversed() else it }
+            val nextCursor = if (comments.isNotEmpty()) (page + 1).toString() else null
+            val prevCursor = if (page > 1) (page - 1).toString() else null
+            Result.success(PagedResult(comments, prevCursor, nextCursor))
+        } catch (e: Exception) {
+            Result.failure(e)
         }
     }
 
     override suspend fun getTopicDetail(threadId: String, page: Int): Result<Topic> {
-        return when (val result = api.getTopic(threadId, page)) {
-            is SaniouResult.Success -> {
-                try {
-                    val response = result.data
-                    val firstPost = response.postStream.posts.firstOrNull()
-                    val createdAt = try {
-                        Instant.parse(firstPost?.createdAt ?: "")
-                    } catch (e: Exception) {
-                        Instant.fromEpochMilliseconds(0)
-                    }
-                    val channel = cache.getChannels(id).firstOrNull { it.id == response.categoryId.toString() }
-                    val postIdsByNumber = response.postStream.posts.associate {
-                        it.postNumber to it.id.toString()
-                    }
-                    val comments = response.postStream.posts.drop(1).map { discoursePost ->
-                        discoursePost.toDomainComment(
-                            sourceId = id,
-                            sourceName = name,
-                            threadId = response.id.toString(),
-                            sourceBaseUrl = baseUrl,
-                            replyTargetId = discoursePost.replyToPostNumber?.let(postIdsByNumber::get),
-                        )
-                    }
-                    val post = Topic(
-                        id = response.id.toString(),
-                        channelId = response.categoryId.toString(), // fid -> channelId
-                        commentCount = response.replyCount.toLong(), // replyCount -> commentCount
-                        images = firstPost?.cooked.orEmpty().extractDiscourseImages(baseUrl),
-                        createdAt = Instant.fromEpochMilliseconds(createdAt.toEpochMilliseconds()),
-                        title = response.title,
-                        content = firstPost?.cooked ?: "", // Use full content
-                        sourceName = name,
-                        sourceId = id,
-                        sourceUrl = topicUrl(response.id.toString()),
-                        author = Author(
-                            id = firstPost?.username ?: "",
-                            name = firstPost?.name ?: firstPost?.username ?: "Anonymous",
-                            avatar = firstPost?.avatarTemplate?.replace("{size}", "120")
-                                ?.resolveDiscourseUrl(baseUrl),
-                            sourceName = name,
-                        ),
-                        channelName = channel?.name ?: name,
-                        isLocal = false,
-                        lastViewedCommentId = "",
-                        comments = comments,
-                        summary = null,
-                        tags = response.tags.map { tag -> discourseTag(id, baseUrl, tag) },
-                    )
-                    Result.success(post)
-                } catch (e: Exception) {
-                    Result.failure(e)
-                }
-            }
-
-            is SaniouResult.Error -> {
-                Result.failure(result.ex)
-            }
+        return try {
+            val topic = api.getTopic(threadId, page = page, postNumber = page.takeIf { it > 1 })
+                .dataOrThrow()
+            Result.success(topic.toDomainWindow(id, name, baseUrl).topic ?: error("Missing topic"))
+        } catch (e: Exception) {
+            Result.failure(e)
         }
     }
 
@@ -289,18 +202,18 @@ class DiscourseSource(
         }
     }
 
-    override fun searchTopics(query: String): Flow<androidx.paging.PagingData<Topic>> = Pager(
+    override fun searchTopics(query: String): Flow<PagingData<Topic>> = Pager(
         config = threadPagingConfig(DISCOURSE_PAGE_SIZE),
         pagingSourceFactory = {
             DiscourseCapabilityPagingSource { page ->
                 api.search(query, page).dataOrThrow().topics.map { topic ->
-                    topic.toPost(emptyMap(), id, name, baseUrl)
+                    topic.toDomainTopic(emptyMap(), id, name, baseUrl)
                 }
             }
         },
     ).flow
 
-    override fun searchComments(query: String): Flow<androidx.paging.PagingData<Comment>> = Pager(
+    override fun searchComments(query: String): Flow<PagingData<Comment>> = Pager(
         config = threadPagingConfig(DISCOURSE_PAGE_SIZE),
         pagingSourceFactory = {
             DiscourseCapabilityPagingSource { page ->
@@ -309,7 +222,71 @@ class DiscourseSource(
         },
     ).flow
 
-    override fun getUserTopics(userId: String): Flow<androidx.paging.PagingData<Topic>> = Pager(
+    override suspend fun search(request: ForumSearchRequest): Result<ForumSearchResult> =
+        try {
+            val response = api.search(
+                query = request.query,
+                page = request.page,
+                typeFilter = request.typeFilter?.value,
+            ).dataOrThrow()
+            Result.success(
+                ForumSearchResult(
+                    query = request.query,
+                    topics = response.topics.map { it.toDomainTopic(emptyMap(), id, name, baseUrl) },
+                    posts = response.posts.map { it.toDomainComment(id, name, baseUrl) },
+                    users = response.users.map { it.toAuthor(baseUrl) },
+                    categories = response.categories.map { it.toChannel(name) },
+                    tags = response.tags.map { it.name },
+                    postCount = response.postsCount,
+                    morePosts = response.morePosts ?: response.moreFullPageResults ?: false,
+                ),
+            )
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+
+    override fun searchUsers(query: String): Flow<PagingData<Author>> = Pager(
+        config = threadPagingConfig(DISCOURSE_PAGE_SIZE),
+        pagingSourceFactory = {
+            DiscourseCapabilityPagingSource { page ->
+                if (page > 1) {
+                    emptyList()
+                } else {
+                    api.searchUsers(term = query, limit = DISCOURSE_PAGE_SIZE)
+                        .dataOrThrow()
+                        .users
+                        .map { it.toAuthor(baseUrl) }
+                }
+            }
+        },
+    ).flow
+
+    override suspend fun recentSearches(): Result<List<String>> =
+        discourseCall { api.getRecentSearches() }.map { it.recentSearches }
+
+    override suspend fun clearRecentSearches(): Result<Unit> =
+        discourseCall { api.clearRecentSearches() }.map { }
+
+    override suspend fun searchTags(query: String, limit: Int?): Result<List<String>> =
+        discourseCall { api.searchTags(query = query, limit = limit) }
+            .map { response ->
+                response.results
+                    .map { result -> result.name.ifBlank { result.text.orEmpty() } }
+                    .filter(String::isNotBlank)
+            }
+
+    override suspend fun checkMentions(names: List<String>): Result<MentionCheck> {
+        if (names.isEmpty()) return Result.success(MentionCheck())
+        return discourseCall { api.checkMentions(names) }.map { response ->
+            MentionCheck(
+                valid = response.valid,
+                invalid = response.invalid,
+                groups = response.groups,
+            )
+        }
+    }
+
+    override fun getUserTopics(userId: String): Flow<PagingData<Topic>> = Pager(
         config = threadPagingConfig(DISCOURSE_PAGE_SIZE),
         pagingSourceFactory = {
             DiscourseCapabilityPagingSource { page ->
@@ -322,7 +299,7 @@ class DiscourseSource(
         },
     ).flow
 
-    override fun getUserComments(userId: String): Flow<androidx.paging.PagingData<Comment>> = Pager(
+    override fun getUserComments(userId: String): Flow<PagingData<Comment>> = Pager(
         config = threadPagingConfig(DISCOURSE_PAGE_SIZE),
         pagingSourceFactory = {
             DiscourseCapabilityPagingSource { page ->
@@ -342,83 +319,43 @@ internal fun DiscourseTopic.toPost(
     sourceName: String,
     sourceBaseUrl: String,
     categoryNames: Map<String, String> = emptyMap(),
-): Topic {
-// 假设 topic 的第一个 poster 是楼主
-    val originalPosterId =
-        posters.firstOrNull { it.description.contains("Original Poster") }?.userId
-            ?: posters.firstOrNull()?.userId
-    val user = originalPosterId?.let { usersMap[it] }
+): Topic = toDomainTopic(usersMap, sourceId, sourceName, sourceBaseUrl, categoryNames)
 
-    val postCreatedAt = try {
-        Instant.parse(createdAt)
-    } catch (e: Exception) {
-        Instant.fromEpochMilliseconds(0)
-    }
+private fun DiscourseUser.toAuthor(baseUrl: String): Author = Author(
+    id = username,
+    name = name ?: username,
+    avatar = avatarTemplate.replace("{size}", "80").resolveDiscourseUrl(baseUrl),
+    sourceName = null,
+)
 
-    return Topic(
+private fun ai.saniou.thread.data.source.discourse.remote.dto.DiscourseSearchCategory.toChannel(
+    sourceName: String,
+): Channel =
+    Channel(
         id = id.toString(),
-        channelId = categoryId.toString(), // fid -> channelId
-        commentCount = replyCount.toLong(), // replyCount -> commentCount
-        images = imageUrl?.resolveDiscourseUrl(sourceBaseUrl)?.let {
-            listOf(Image(originalUrl = it, thumbnailUrl = it))
-        } ?: emptyList(), // img/ext -> images
-        title = title,
-        content = excerpt.orEmpty(),
-        createdAt = Instant.fromEpochMilliseconds(postCreatedAt.toEpochMilliseconds()), // now -> createdAt
+        name = name,
+        displayName = name,
+        description = "",
+        descriptionText = null,
+        groupId = parentCategoryId?.toString() ?: "0",
+        groupName = "",
         sourceName = sourceName,
-        sourceId = sourceId,
-        sourceUrl = "$sourceBaseUrl/t/$slug/$id",
-        author = Author(
-            id = user?.username ?: "Unknown",
-            name = user?.name ?: user?.username ?: "Anonymous",
-            avatar = user?.avatarTemplate?.replace("{size}", "80")?.resolveDiscourseUrl(sourceBaseUrl),
-            sourceName = sourceName,
-        ),
-        channelName = categoryNames[categoryId.toString()] ?: sourceName,
-        isLocal = false,
-        lastViewedCommentId = "",
-        comments = emptyList(),
-        summary = excerpt,
-        tags = tags.orEmpty().map { tag ->
-            ai.saniou.thread.domain.model.Tag(
-                id = "$sourceId:$tag",
-                name = tag,
-                url = "$sourceBaseUrl/tag/$tag",
-            )
-        },
-        lastReplyAt = lastPostedAt.parseInstant().toEpochMilliseconds(),
+        sort = null,
+        topicCount = null,
+        postCount = null,
+        autoDelete = null,
+        parentId = parentCategoryId?.toString(),
+        color = color,
+        textColor = textColor,
+        slug = slug,
     )
-}
 
-private const val DISCOURSE_PAGE_SIZE = 30
-private const val USER_ACTION_TOPICS = 4
-private const val USER_ACTION_POSTS = 5
+private const val USER_ACTION_TOPICS = "4"
+private const val USER_ACTION_POSTS = "5"
 
 private suspend fun <T> SaniouResult<T>.dataOrThrow(): T = when (this) {
     is SaniouResult.Success -> data
-    is SaniouResult.Error -> throw ex
-}
-
-private class DiscourseCapabilityPagingSource<T : Any>(
-    private val loadPage: suspend (Int) -> List<T>,
-) : PagingSource<Int, T>() {
-    override suspend fun load(params: LoadParams<Int>): LoadResult<Int, T> = try {
-        val page = params.key ?: 1
-        val data = loadPage(page)
-        LoadResult.Page(
-            data = data,
-            prevKey = if (page > 1) page - 1 else null,
-            nextKey = if (data.isEmpty()) null else page + 1,
-        )
-    } catch (error: Throwable) {
-        LoadResult.Error(error)
-    }
-
-    override fun getRefreshKey(state: PagingState<Int, T>): Int? = state.anchorPosition?.let { anchor ->
-        state.closestPageToPosition(anchor)?.let { page ->
-            page.prevKey?.plus(1) ?: page.nextKey?.minus(1)
-        }
-    }
+    is SaniouResult.Error -> throw ex as? Exception ?: RuntimeException(ex.message, ex)
 }
 
 private fun DiscourseSearchPost.toDomainComment(
@@ -513,8 +450,26 @@ private fun String.parseInstant(): Instant = runCatching { Instant.parse(this) }
 
 private fun String.avatarUrl(): String? = takeIf { it.isNotBlank() }?.replace("{size}", "80")
 
-private fun discourseTag(sourceId: String, baseUrl: String, name: String) = ai.saniou.thread.domain.model.Tag(
-    id = "$sourceId:$name",
-    name = name,
-    url = "$baseUrl/tag/$name",
+/**
+ * Capability bundle of the Discourse connector. Kept top-level so conformance tests can assert
+ * that every advertised flag is backed by a registered connector without booting the source.
+ */
+internal val discourseSourceCapabilities = SourceCapabilities(
+    supportsSearch = true,
+    supportsTopicCreation = true,
+    supportsReplies = true,
+    supportsAttachments = true,
+    supportsUserContent = true,
+    supportsLogin = true,
+    commentPageSize = 20,
+    supportsSearchSuggestions = true,
+    supportsFeedFilters = true,
+    supportsTopicWindow = true,
+    supportsTopicTracking = true,
+    supportsNotifications = true,
+    supportsServerBookmarks = true,
+    supportsServerDrafts = true,
+    supportsPostActions = true,
+    supportsUploadLookup = true,
+    supportsUserProfile = true,
 )

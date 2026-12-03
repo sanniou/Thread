@@ -1,0 +1,13 @@
+{
+  "id": 500,
+  "created_at": "2026-07-16T10:00:00.000Z",
+  "name": "Follow up",
+  "reminder_at": "2026-07-20T10:00:00.000Z",
+  "auto_delete_preference": 1,
+  "bookmarkable_type": "Post",
+  "bookmarkable_id": 102,
+  "topic_id": 42,
+  "post_number": 2,
+  "title": "Offline-first topic",
+  "slug": "offline-first"
+}

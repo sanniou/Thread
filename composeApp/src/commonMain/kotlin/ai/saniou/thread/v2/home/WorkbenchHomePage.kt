@@ -1,0 +1,659 @@
+package ai.saniou.thread.v2.home
+
+import ai.saniou.coreui.v2.patterns.ThreadListRow
+import ai.saniou.coreui.v2.patterns.ThreadSectionHeader
+import ai.saniou.coreui.v2.primitives.ThreadBadge
+import ai.saniou.coreui.v2.primitives.ThreadBadgeDot
+import ai.saniou.coreui.v2.primitives.ThreadBadgeTone
+import ai.saniou.coreui.v2.primitives.ThreadButton
+import ai.saniou.coreui.v2.primitives.ThreadButtonSize
+import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
+import ai.saniou.coreui.v2.primitives.ThreadChip
+import ai.saniou.coreui.v2.primitives.ThreadDivider
+import ai.saniou.coreui.v2.primitives.ThreadDividerInset
+import ai.saniou.coreui.v2.primitives.ThreadEmptyReasonV2
+import ai.saniou.coreui.v2.primitives.ThreadEmptyState
+import ai.saniou.coreui.v2.primitives.ThreadSkeletonRow
+import ai.saniou.coreui.v2.primitives.threadFocusRingV2
+import ai.saniou.coreui.v2.primitives.threadKeyboardFocusV2
+import ai.saniou.thread.v2.shell.WorkbenchStrings
+import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+
+/**
+ * T1 Home / Workbench (spec §6.1).
+ *
+ * Content first: continue reading, unread per source, recent activity and
+ * discoverable sources. There is no greeting, no KPI hero and no card wall. The
+ * page is a pure function of [state]; navigation is reported through the four
+ * row callbacks plus compose/add-source/refresh.
+ *
+ * Keyboard: `J`/`↓` and `K`/`↑` walk every row across sections in visual order
+ * (the same order as the focus list below); `Enter`/`Space` activate the focused
+ * row through the row's own click semantics.
+ */
+@Composable
+fun WorkbenchHomePage(
+    state: WorkbenchHomeUiState,
+    modifier: Modifier = Modifier,
+    strings: WorkbenchStrings = WorkbenchStrings.Default,
+    onContinue: (WorkbenchContinueItem) -> Unit = {},
+    onUnreadSource: (WorkbenchUnreadSourceItem) -> Unit = {},
+    onActivity: (WorkbenchActivityItem) -> Unit = {},
+    onDiscover: (WorkbenchDiscoveryItem) -> Unit = {},
+    onCompose: () -> Unit = {},
+    onAddSource: () -> Unit = {},
+    onRefresh: () -> Unit = {},
+) {
+    val window = ThreadThemeV2.window
+    val targets = homeFocusTargets(state, onContinue, onUnreadSource, onActivity, onDiscover)
+    val keys = targets.map { it.key }
+    val requesters = remember(keys) { keys.associateWith { FocusRequester() } }
+    var focusedIndex by remember(keys) { mutableIntStateOf(-1) }
+    val rootFocus = remember { FocusRequester() }
+
+    LaunchedEffect(Unit) {
+        rootFocus.requestFocus()
+    }
+
+    fun focusAt(index: Int) {
+        if (targets.isEmpty()) return
+        val next = index.coerceIn(0, targets.lastIndex)
+        focusedIndex = next
+        requesters[targets[next].key]?.requestFocus()
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .testTag("workbench-home")
+            .focusRequester(rootFocus)
+            .focusable()
+            .onPreviewKeyEvent { event ->
+                if (event.type != KeyEventType.KeyDown) {
+                    false
+                } else {
+                    when (event.key) {
+                        Key.J, Key.DirectionDown -> {
+                            focusAt(focusedIndex + 1)
+                            true
+                        }
+
+                        Key.K, Key.DirectionUp -> {
+                            focusAt(if (focusedIndex < 0) 0 else focusedIndex - 1)
+                            true
+                        }
+
+                        else -> false
+                    }
+                }
+            },
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .testTag("workbench-home-scroll"),
+        ) {
+            if (state.error != null) {
+                HomeErrorBanner(strings = strings, onRefresh = onRefresh)
+            }
+            when {
+                state.loading && state.content.isEmpty -> HomeLoading(strings = strings)
+                state.showEmpty -> HomeEmpty(
+                    strings = strings,
+                    onAddSource = onAddSource,
+                    onRefresh = onRefresh,
+                )
+
+                else -> {
+                    val content = state.content
+                    ContinueSection(
+                        items = content.continueReading,
+                        strings = strings,
+                        phone = window.isPhone,
+                        requesters = requesters,
+                        onOpen = onContinue,
+                        onFocus = { key ->
+                            focusedIndex = keys.indexOf(key).coerceAtLeast(0)
+                        },
+                    )
+                    UnreadSection(
+                        items = content.unreadSources,
+                        strings = strings,
+                        requesters = requesters,
+                        onOpen = onUnreadSource,
+                        onFocus = { key ->
+                            focusedIndex = keys.indexOf(key).coerceAtLeast(0)
+                        },
+                    )
+                    ActivitySection(
+                        items = content.activity,
+                        strings = strings,
+                        requesters = requesters,
+                        onOpen = onActivity,
+                        onFocus = { key ->
+                            focusedIndex = keys.indexOf(key).coerceAtLeast(0)
+                        },
+                    )
+                    DiscoverSection(
+                        items = content.discoveries,
+                        strings = strings,
+                        requesters = requesters,
+                        onOpen = onDiscover,
+                        onFocus = { key ->
+                            focusedIndex = keys.indexOf(key).coerceAtLeast(0)
+                        },
+                        onAddSource = onAddSource,
+                    )
+                }
+            }
+            Spacer(Modifier.height(96.dp))
+        }
+        if (state.showContent) {
+            ThreadButton(
+                onClick = onCompose,
+                text = strings.compose,
+                size = ThreadButtonSize.Large,
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Outlined.Add,
+                        contentDescription = null,
+                        tint = ThreadThemeV2.colors.onAccent,
+                        modifier = Modifier.size(18.dp),
+                    )
+                },
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(ThreadThemeV2.spacing.s5)
+                    .testTag("workbench-home-compose"),
+            )
+        }
+    }
+}
+
+private data class HomeFocusTarget(
+    val key: String,
+    val open: () -> Unit,
+)
+
+private fun homeFocusTargets(
+    state: WorkbenchHomeUiState,
+    onContinue: (WorkbenchContinueItem) -> Unit,
+    onUnreadSource: (WorkbenchUnreadSourceItem) -> Unit,
+    onActivity: (WorkbenchActivityItem) -> Unit,
+    onDiscover: (WorkbenchDiscoveryItem) -> Unit,
+): List<HomeFocusTarget> = buildList {
+    state.content.continueReading.forEach { item ->
+        add(HomeFocusTarget("continue:" + item.id) { onContinue(item) })
+    }
+    state.content.unreadSources.forEach { item ->
+        add(HomeFocusTarget("unread:" + item.sourceId) { onUnreadSource(item) })
+    }
+    state.content.activity.forEach { item ->
+        add(HomeFocusTarget("activity:" + item.id) { onActivity(item) })
+    }
+    state.content.discoveries.forEach { item ->
+        add(HomeFocusTarget("discover:" + item.id) { onDiscover(item) })
+    }
+}
+
+@Composable
+private fun ContinueSection(
+    items: List<WorkbenchContinueItem>,
+    strings: WorkbenchStrings,
+    phone: Boolean,
+    requesters: Map<String, FocusRequester>,
+    onOpen: (WorkbenchContinueItem) -> Unit,
+    onFocus: (String) -> Unit,
+) {
+    if (items.isEmpty()) return
+    val spacing = ThreadThemeV2.spacing
+    ThreadSectionHeader(
+        title = strings.continueReading,
+        count = items.size.toString(),
+    )
+    if (phone) {
+        LazyRow(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("workbench-home-continue-row"),
+            contentPadding = PaddingValues(horizontal = spacing.s5),
+            horizontalArrangement = Arrangement.spacedBy(spacing.s3),
+        ) {
+            items(items, key = { it.id }) { item ->
+                ContinueCard(
+                    item = item,
+                    strings = strings,
+                    modifier = Modifier
+                        .width(260.dp)
+                        .height(120.dp)
+                        .focusRequester(requesters.getValue("continue:" + item.id))
+                        .testTag("home-row-continue:" + item.id),
+                    onClick = { onOpen(item) },
+                    onFocused = { onFocus("continue:" + item.id) },
+                )
+            }
+        }
+        Spacer(Modifier.height(spacing.s3))
+        return
+    }
+    items.forEach { item ->
+        Column(modifier = Modifier.fillMaxWidth()) {
+            ThreadListRow(
+                title = item.title,
+                meta = item.meta,
+                onClick = { onOpen(item) },
+                avatarName = item.sourceName,
+                avatarSource = item.source,
+                minHeight = 88.dp,
+                trailing = {
+                    Text(
+                        text = strings.continueReadingProgress((item.progress * 100).toInt()),
+                        style = ThreadThemeV2.typography.meta,
+                        color = ThreadThemeV2.colors.inkMuted,
+                        maxLines = 1,
+                    )
+                },
+                modifier = Modifier
+                    .focusRequester(requesters.getValue("continue:" + item.id))
+                    .onFocusChanged { if (it.isFocused) onFocus("continue:" + item.id) }
+                    .testTag("home-row-continue:" + item.id),
+            )
+            ReadingProgress(
+                progress = item.progress,
+                modifier = Modifier.padding(start = 64.dp, end = spacing.s5, bottom = spacing.s2),
+            )
+        }
+        ThreadDivider(inset = ThreadDividerInset.Start64)
+    }
+}
+
+@Composable
+private fun ContinueCard(
+    item: WorkbenchContinueItem,
+    strings: WorkbenchStrings,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+    onFocused: () -> Unit,
+) {
+    val colors = ThreadThemeV2.colors
+    val typography = ThreadThemeV2.typography
+    val spacing = ThreadThemeV2.spacing
+    var focused by remember { mutableStateOf(false) }
+    val keyboardFocus = threadKeyboardFocusV2(focused)
+    Column(
+        modifier = modifier
+            .onFocusChanged {
+                focused = it.isFocused
+                if (it.isFocused) onFocused()
+            }
+            .threadFocusRingV2(
+                visible = keyboardFocus,
+                cornerRadius = ThreadThemeV2.radii.md,
+                color = colors.focusRing,
+            )
+            .background(colors.surface, RoundedCornerShape(ThreadThemeV2.radii.md))
+            .border(
+                width = 1.dp,
+                color = colors.hairline,
+                shape = RoundedCornerShape(ThreadThemeV2.radii.md),
+            )
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onClick,
+            )
+            .padding(spacing.s4),
+        verticalArrangement = Arrangement.spacedBy(spacing.s3),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(spacing.s2),
+        ) {
+            ThreadBadgeDot(
+                tone = ThreadBadgeTone.Source,
+                source = item.source,
+                size = 6.dp,
+            )
+            Text(
+                text = item.sourceName,
+                style = typography.meta,
+                color = colors.inkMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Text(
+            text = item.title,
+            style = typography.rowTitle,
+            color = colors.ink,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        ReadingProgress(progress = item.progress)
+        Text(
+            text = strings.continueReadingProgress((item.progress * 100).toInt()),
+            style = typography.meta,
+            color = colors.inkMuted,
+            maxLines = 1,
+        )
+    }
+}
+
+@Composable
+private fun ReadingProgress(
+    progress: Float,
+    modifier: Modifier = Modifier,
+) {
+    val colors = ThreadThemeV2.colors
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(2.dp)
+            .background(colors.surfaceSunken),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth(progress.coerceIn(0f, 1f))
+                .height(2.dp)
+                .background(colors.accent),
+        )
+    }
+}
+
+@Composable
+private fun UnreadSection(
+    items: List<WorkbenchUnreadSourceItem>,
+    strings: WorkbenchStrings,
+    requesters: Map<String, FocusRequester>,
+    onOpen: (WorkbenchUnreadSourceItem) -> Unit,
+    onFocus: (String) -> Unit,
+) {
+    ThreadSectionHeader(
+        title = strings.unread,
+        count = items.sumOf { it.unread }.takeIf { it > 0 }?.toString(),
+    )
+    if (items.isEmpty()) {
+        SectionHint(text = strings.unreadSourcesEmpty)
+    } else {
+        items.forEach { item ->
+            ThreadListRow(
+                title = item.name,
+                meta = strings.unreadCount(item.unread),
+                onClick = { onOpen(item) },
+                avatarName = item.name,
+                avatarSource = item.source,
+                unread = item.unread > 0,
+                minHeight = 56.dp,
+                trailing = {
+                    if (item.unread > 0) {
+                        ThreadBadge(
+                            text = item.unread.toString(),
+                            tone = ThreadBadgeTone.Accent,
+                        )
+                    }
+                },
+                modifier = Modifier
+                    .focusRequester(requesters.getValue("unread:" + item.sourceId))
+                    .onFocusChanged { if (it.isFocused) onFocus("unread:" + item.sourceId) }
+                    .testTag("home-row-unread:" + item.sourceId),
+            )
+        }
+    }
+    ThreadDivider(inset = ThreadDividerInset.Start64, modifier = Modifier.padding(top = 4.dp))
+    Spacer(Modifier.height(ThreadThemeV2.spacing.s6))
+}
+
+@Composable
+private fun ActivitySection(
+    items: List<WorkbenchActivityItem>,
+    strings: WorkbenchStrings,
+    requesters: Map<String, FocusRequester>,
+    onOpen: (WorkbenchActivityItem) -> Unit,
+    onFocus: (String) -> Unit,
+) {
+    ThreadSectionHeader(
+        title = strings.activity,
+        count = items.size.takeIf { it > 0 }?.toString(),
+    )
+    if (items.isEmpty()) {
+        SectionHint(text = strings.activityEmpty)
+    } else {
+        items.forEach { item ->
+            ThreadListRow(
+                title = item.title,
+                meta = item.meta,
+                onClick = { onOpen(item) },
+                avatar = {
+                    Box(
+                        modifier = Modifier.size(24.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        ThreadBadgeDot(
+                            tone = if (item.unread) ThreadBadgeTone.Accent else ThreadBadgeTone.Source,
+                            source = item.source,
+                            size = if (item.unread) 8.dp else 6.dp,
+                        )
+                    }
+                },
+                unread = item.unread,
+                minHeight = 56.dp,
+                modifier = Modifier
+                    .focusRequester(requesters.getValue("activity:" + item.id))
+                    .onFocusChanged { if (it.isFocused) onFocus("activity:" + item.id) }
+                    .testTag("home-row-activity:" + item.id),
+            )
+        }
+    }
+    ThreadDivider(inset = ThreadDividerInset.Start64, modifier = Modifier.padding(top = 4.dp))
+    Spacer(Modifier.height(ThreadThemeV2.spacing.s6))
+}
+
+@Composable
+private fun DiscoverSection(
+    items: List<WorkbenchDiscoveryItem>,
+    strings: WorkbenchStrings,
+    requesters: Map<String, FocusRequester>,
+    onOpen: (WorkbenchDiscoveryItem) -> Unit,
+    onFocus: (String) -> Unit,
+    onAddSource: () -> Unit,
+) {
+    val spacing = ThreadThemeV2.spacing
+    ThreadSectionHeader(title = strings.discover)
+    if (items.isEmpty()) {
+        SectionHint(text = strings.discoverEmpty)
+    } else {
+        FlowRow(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = spacing.s5, vertical = spacing.s2),
+            horizontalArrangement = Arrangement.spacedBy(spacing.s3),
+            verticalArrangement = Arrangement.spacedBy(spacing.s3),
+        ) {
+            items.forEach { item ->
+                ThreadChip(
+                    label = item.name,
+                    onClick = { onOpen(item) },
+                    count = item.count.takeIf { it > 0 },
+                    leadingIcon = {
+                        ThreadBadgeDot(
+                            tone = ThreadBadgeTone.Source,
+                            source = item.source,
+                            size = 6.dp,
+                        )
+                    },
+                    modifier = Modifier
+                        .focusRequester(requesters.getValue("discover:" + item.id))
+                        .onFocusChanged { if (it.isFocused) onFocus("discover:" + item.id) }
+                        .testTag("home-row-discover:" + item.id),
+                )
+            }
+        }
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = spacing.s5, vertical = spacing.s3),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(spacing.s3),
+    ) {
+        ThreadButton(
+            onClick = onAddSource,
+            text = strings.addSource,
+            variant = ThreadButtonVariant.Secondary,
+            size = ThreadButtonSize.Compact,
+            leadingIcon = {
+                Icon(
+                    imageVector = Icons.Outlined.Add,
+                    contentDescription = null,
+                    tint = ThreadThemeV2.colors.inkSecondary,
+                    modifier = Modifier.size(16.dp),
+                )
+            },
+        )
+    }
+}
+
+@Composable
+private fun SectionHint(text: String) {
+    val spacing = ThreadThemeV2.spacing
+    Text(
+        text = text,
+        style = ThreadThemeV2.typography.uiBody,
+        color = ThreadThemeV2.colors.inkMuted,
+        modifier = Modifier.padding(horizontal = spacing.s5, vertical = spacing.s3),
+    )
+}
+
+@Composable
+private fun HomeLoading(strings: WorkbenchStrings) {
+    val spacing = ThreadThemeV2.spacing
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("workbench-home-loading")
+            .semantics { contentDescription = strings.loading },
+    ) {
+        listOf(strings.continueReading, strings.unread, strings.activity).forEach { title ->
+            ThreadSectionHeader(title = title)
+            repeat(3) {
+                ThreadSkeletonRow()
+            }
+            Spacer(Modifier.height(spacing.s4))
+        }
+    }
+}
+
+@Composable
+private fun HomeEmpty(
+    strings: WorkbenchStrings,
+    onAddSource: () -> Unit,
+    onRefresh: () -> Unit,
+) {
+    ThreadEmptyState(
+        reason = ThreadEmptyReasonV2.NoContent,
+        title = strings.homeEmptyTitle,
+        body = strings.homeEmptyBody,
+        modifier = Modifier.testTag("workbench-home-empty"),
+        primaryAction = {
+            ThreadButton(onClick = onAddSource, text = strings.addSource)
+        },
+        secondaryAction = {
+            ThreadButton(
+                onClick = onRefresh,
+                text = strings.homeRetry,
+                variant = ThreadButtonVariant.Quiet,
+            )
+        },
+    )
+}
+
+@Composable
+private fun HomeErrorBanner(
+    strings: WorkbenchStrings,
+    onRefresh: () -> Unit,
+) {
+    val colors = ThreadThemeV2.colors
+    val spacing = ThreadThemeV2.spacing
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(colors.warnSoft)
+            .padding(horizontal = spacing.s5, vertical = spacing.s3)
+            .testTag("workbench-home-error"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(spacing.s3),
+    ) {
+        Icon(
+            imageVector = Icons.Outlined.ErrorOutline,
+            contentDescription = null,
+            tint = colors.warn,
+            modifier = Modifier.size(20.dp),
+        )
+        Text(
+            text = strings.homeErrorTitle,
+            style = ThreadThemeV2.typography.uiBody,
+            color = colors.ink,
+            maxLines = 2,
+            modifier = Modifier.weight(1f),
+        )
+        ThreadButton(
+            onClick = onRefresh,
+            text = strings.homeRetry,
+            variant = ThreadButtonVariant.Quiet,
+            size = ThreadButtonSize.Compact,
+        )
+    }
+}

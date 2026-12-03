@@ -1,0 +1,70 @@
+package ai.saniou.thread.v2.thread
+
+import androidx.compose.runtime.Immutable
+
+/** One thread window request; [cursor] is filled when the connector pages by cursor. */
+@Immutable
+data class ThreadRequestV2(
+    val topicId: String,
+    val sourceId: String,
+    val page: Int = 1,
+    val cursor: String? = null,
+    val poOnly: Boolean = false,
+    val reverse: Boolean = false,
+)
+
+/** What the composer sends; quote/reply targets are ids, never UI models. */
+@Immutable
+data class ReplyDraftV2(
+    val topicId: String,
+    val sourceId: String,
+    val text: String,
+    val replyToPostId: String? = null,
+    val quotePostId: String? = null,
+    val attachments: Int = 0,
+)
+
+/**
+ * The narrow port the thread page needs. Wiring adapts `TopicRepository` /
+ * `PostRepository` to this; previews and tests use fakes.
+ */
+interface ThreadDependenciesV2 {
+    suspend fun loadThread(request: ThreadRequestV2): Result<ThreadPageDataV2>
+
+    /** Returns the authoritative like count when the source reports one. */
+    suspend fun setPostLiked(request: SetLikeV2): Result<Long?> = Result.success(null)
+
+    suspend fun setPostSaved(topicId: String, postId: String, saved: Boolean): Result<Unit> =
+        Result.success(Unit)
+
+    suspend fun sendReply(draft: ReplyDraftV2): Result<ThreadPostV2?> = Result.success(null)
+
+    suspend fun reportPost(topicId: String, postId: String): Result<Unit> = Result.success(Unit)
+
+    suspend fun deletePost(topicId: String, postId: String): Result<Unit> = Result.success(Unit)
+
+    suspend fun blockAuthor(sourceId: String, authorId: String): Result<Unit> = Result.success(Unit)
+
+    suspend fun markRead(sourceId: String, topicId: String, postIds: Set<String>): Result<Unit> =
+        Result.success(Unit)
+
+    suspend fun saveDraft(topicId: String, text: String) = Unit
+
+    fun copyText(text: String) = Unit
+
+    fun share(title: String, link: String) = Unit
+
+    fun openEditor(postId: String) = Unit
+
+    /** Attachment and emoji pickers are platform services; a no-op hides them. */
+    fun openAttachmentPicker() = Unit
+
+    fun openEmojiPicker() = Unit
+}
+
+@Immutable
+data class SetLikeV2(
+    val topicId: String,
+    val postId: String,
+    val liked: Boolean,
+)

@@ -8,14 +8,65 @@ data class DiscourseTopicDetailResponse(
     val id: Long,
     val title: String,
     @SerialName("fancy_title")
-    val fancyTitle: String,
+    val fancyTitle: String = title,
+    val slug: String = "",
     @SerialName("posts_count")
-    val postsCount: Int,
+    val postsCount: Int = 0,
     @SerialName("reply_count")
-    val replyCount: Int,
+    val replyCount: Int = 0,
+    @SerialName("highest_post_number")
+    val highestPostNumber: Int = 0,
     @SerialName("post_stream")
-    val postStream: DiscoursePostStream,
+    val postStream: DiscoursePostStream = DiscoursePostStream(),
     @SerialName("category_id")
-    val categoryId: Long,
+    val categoryId: Long = 0,
     val tags: List<String> = emptyList(),
+    val archetype: String = "regular",
+    val closed: Boolean = false,
+    val archived: Boolean = false,
+    val pinned: Boolean = false,
+    val visible: Boolean = true,
+    val bookmarked: Boolean = false,
+    @SerialName("notification_level")
+    val notificationLevel: Int? = null,
+    @SerialName("created_at")
+    val createdAt: String? = null,
+    @SerialName("last_posted_at")
+    val lastPostedAt: String? = null,
+    val views: Int? = null,
+    @SerialName("like_count")
+    val likeCount: Int? = null,
+    @SerialName("has_summary")
+    val hasSummary: Boolean? = null,
+    val details: DiscourseTopicDetails? = null,
+    @SerialName("suggested_topics")
+    val suggestedTopics: List<DiscourseTopic> = emptyList(),
+)
+
+@Serializable
+data class DiscourseTopicDetails(
+    @SerialName("can_edit")
+    val canEdit: Boolean = false,
+    @SerialName("can_create_post")
+    val canCreatePost: Boolean = false,
+    @SerialName("can_reply_as_new_topic")
+    val canReplyAsNewTopic: Boolean = false,
+    @SerialName("can_flag_topic")
+    val canFlagTopic: Boolean = false,
+    @SerialName("created_by")
+    val createdBy: DiscourseUser? = null,
+    val participants: List<DiscourseTopicParticipant> = emptyList(),
+    @SerialName("notification_level")
+    val notificationLevel: Int? = null,
+    @SerialName("can_review_topic")
+    val canReviewTopic: Boolean = false,
+)
+
+@Serializable
+data class DiscourseTopicParticipant(
+    val user: DiscourseUser? = null,
+    @SerialName("post_count")
+    val postCount: Int = 0,
+    @SerialName("primary_group_id")
+    val primaryGroupId: Long? = null,
 )

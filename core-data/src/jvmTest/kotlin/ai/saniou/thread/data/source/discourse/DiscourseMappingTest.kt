@@ -1,12 +1,34 @@
 package ai.saniou.thread.data.source.discourse
 
+import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseBookmark
+import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseDraft
+import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseDraftsResponse
+import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseNotificationsResponse
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscoursePost
+import ai.saniou.thread.data.source.discourse.remote.dto.DiscoursePostActionType
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseTopic
+import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseTopicDetailResponse
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseTopicPoster
+import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseUploadLookup
+import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseUserBookmarksResponse
+import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseUserProfile
+import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseUserProfileResponse
+import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseUserSummaryResponse
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseUser
+import ai.saniou.thread.data.source.discourse.remote.dto.toDomain
 import ai.saniou.thread.data.source.discourse.remote.dto.toDomainComment
+import ai.saniou.thread.data.source.discourse.remote.dto.toDomainWindow
+import ai.saniou.thread.domain.model.bookmark.BookmarkableType
+import ai.saniou.thread.domain.model.forum.TopicNotificationLevel
+import kotlinx.serialization.DeserializationStrategy
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class DiscourseMappingTest {
@@ -65,5 +87,173 @@ class DiscourseMappingTest {
         assertEquals("Forum", comment.author.sourceName)
         assertEquals("10", comment.replyToId)
         assertEquals("https://forum.example/uploads/a.webp", comment.images.single().originalUrl)
+    }
+
+    @Test
+    fun mapsTopicDetailWindowStreamPositionsAndSubscription() {
+        val window = fixture(
+            "topic-detail.json",
+            DiscourseTopicDetailResponse.serializer(),
+        ).toDomainWindow(
+            sourceId = "forum",
+            sourceName = "Forum",
+            sourceBaseUrl = "https://forum.example",
+            categoryNames = mapOf("7" to "Engineering"),
+        )
+
+        val topic = assertNotNull(window.topic)
+        assertEquals("42", topic.id)
+        assertEquals("Engineering", topic.channelName)
+        assertEquals(listOf("101", "102", "103", "104"), window.stream)
+        assertEquals(mapOf("101" to 1, "102" to 2), window.postPositions)
+        assertEquals(4, window.highestPostNumber)
+        assertEquals(TopicNotificationLevel.WATCHING, window.notificationLevel)
+        assertTrue(window.bookmarked)
+        assertEquals(2, window.posts.size)
+        assertEquals("101", window.posts[1].replyToId)
+        assertEquals("43", window.suggestedTopics.single().id)
+        assertEquals(
+            "https://forum.example/uploads/default/topic.png",
+            topic.images.single().originalUrl,
+        )
+        assertEquals(setOf("kotlin", "architecture"), topic.tags.map { it.name }.toSet())
+    }
+
+    @Test
+    fun mapsNotificationActorTypeAndOpaqueData() {
+        val page = fixture(
+            "notifications.json",
+            DiscourseNotificationsResponse.serializer(),
+        )
+        val first = page.notifications.first().toDomain("https://forum.example")
+
+        assertEquals("9001", first.id)
+        assertEquals(2, first.typeId)
+        assertTrue(!first.read)
+        assertTrue(first.highPriority)
+        assertEquals("42", first.topicId)
+        assertEquals(2, first.postNumber)
+        assertEquals("Offline-first topic", first.title)
+        assertEquals("bob", first.actorUsername)
+        assertEquals("https://forum.example/avatar/80/10.png", first.actorAvatar)
+        assertEquals("1", first.data["count"])
+        assertEquals(12, page.totalRowsNotifications)
+        assertEquals(8999L, page.seenNotificationId)
+    }
+
+    @Test
+    fun mapsBookmarkEntryFromTopicSnippet() {
+        val response = fixture(
+            "user-bookmarks.json",
+            DiscourseUserBookmarksResponse.serializer(),
+        )
+        val bookmark = response.userBookmarkList.bookmarks.single().toDomain()
+
+        assertEquals("500", bookmark.id)
+        assertEquals(BookmarkableType.POST, bookmark.type)
+        assertEquals("102", bookmark.bookmarkableId)
+        assertEquals("42", bookmark.topicId)
+        assertEquals(2, bookmark.postNumber)
+        assertEquals("Follow up", bookmark.name)
+        assertEquals("Offline-first topic", bookmark.title)
+        assertNotNull(bookmark.reminderAt)
+        assertEquals(1, bookmark.autoDeletePreference)
+    }
+
+    @Test
+    fun mapsUserProfileAndSummary() {
+        val profile = fixture(
+            "user-profile.json",
+            DiscourseUserProfileResponse.serializer(),
+        ).user.toDomain("https://forum.example")
+
+        assertEquals("alice", profile.username)
+        assertEquals("https://forum.example/avatar/120/9.png", profile.avatar)
+        assertEquals("Regular", profile.title)
+        assertEquals("<p>Builder</p>", profile.bio)
+        assertEquals(3, profile.trustLevel)
+        assertTrue(profile.moderator)
+        assertTrue(profile.isFollowed == true)
+        assertEquals(21, profile.followerCount)
+        assertEquals(3, profile.topicPostCounts["42"])
+
+        val summary = fixture(
+            "user-summary.json",
+            DiscourseUserSummaryResponse.serializer(),
+        ).toDomain(
+            username = "alice",
+            sourceId = "forum",
+            sourceName = "Forum",
+            sourceBaseUrl = "https://forum.example",
+        )
+
+        assertEquals(900, summary.postsReadCount)
+        assertEquals(36000L, summary.timeReadSeconds)
+        assertEquals("42", summary.topTopics.single().id)
+        assertEquals("Latest reply", summary.topReplies.single().content)
+        assertEquals(2L, summary.topReplies.single().floor)
+    }
+
+    @Test
+    fun mapsDraftDataInStringAndObjectForm() {
+        val response = fixture("drafts.json", DiscourseDraftsResponse.serializer())
+        val fromList = response.drafts.single().toDomain()
+
+        assertEquals("topic_12", fromList.key)
+        assertEquals(3, fromList.sequence)
+        assertEquals("{\"reply\":\"hello\"}", fromList.data)
+        assertEquals("42", fromList.topicId)
+
+        val objectDraft = DiscourseDraft(
+            draftKey = "topic_13",
+            data = buildJsonObject { put("reply", JsonPrimitive("object")) },
+            draftSequence = 4,
+        ).toDomain()
+
+        assertEquals("topic_13", objectDraft.key)
+        assertEquals("""{"reply":"object"}""", objectDraft.data)
+        assertEquals(4, objectDraft.sequence)
+        assertNull(objectDraft.title)
+    }
+
+    @Test
+    fun mapsFlagReasonsAndUploadLookups() {
+        val reason = DiscoursePostActionType(
+            id = 3,
+            name = "off_topic",
+            description = "Off topic",
+            isFlag = true,
+            longForm = "off_topic",
+        ).toDomain()
+
+        assertEquals(3, reason.id)
+        assertEquals("off_topic", reason.name)
+        assertTrue(reason.isFlag)
+
+        val upload = DiscourseUploadLookup(
+            id = 77,
+            url = "/uploads/a.png",
+            shortUrl = "upload://a",
+            originalFilename = "a.png",
+            filesize = 12,
+            width = 10,
+            height = 5,
+        ).toDomain()
+
+        assertEquals("77", upload.id)
+        assertEquals("upload://a", upload.shortUrl)
+        assertEquals(10, upload.width)
+    }
+
+    private fun <T> fixture(name: String, strategy: DeserializationStrategy<T>): T {
+        val resource = checkNotNull(javaClass.classLoader.getResource("connector-fixtures/discourse/$name")) {
+            "Missing fixture $name"
+        }
+        val content = resource.readText()
+        return json.decodeFromString(strategy, content)
+    }
+
+    private companion object {
+        val json = Json { ignoreUnknownKeys = true }
     }
 }

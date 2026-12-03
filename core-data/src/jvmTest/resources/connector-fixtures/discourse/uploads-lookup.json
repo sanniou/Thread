@@ -1,0 +1,12 @@
+[
+  {
+    "id": 77,
+    "url": "/uploads/default/original/1X/abc.png",
+    "short_url": "upload://abc123",
+    "short_path": "/uploads/short-url/abc123.png",
+    "original_filename": "abc.png",
+    "filesize": 2048,
+    "width": 640,
+    "height": 480
+  }
+]

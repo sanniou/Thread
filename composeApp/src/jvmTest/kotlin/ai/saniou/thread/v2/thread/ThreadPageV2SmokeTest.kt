@@ -1,0 +1,114 @@
+package ai.saniou.thread.v2.thread
+
+import ai.saniou.thread.v2.V2TestTheme
+import ai.saniou.thread.v2.preview.previewThreadState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.v2.runComposeUiTest
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+@OptIn(ExperimentalTestApi::class)
+class ThreadPageV2SmokeTest {
+
+    private class Harness {
+        var state by mutableStateOf(previewThreadState())
+        val onEvent: (ThreadEventV2) -> Unit = { event ->
+            state = ThreadReducerV2.reduce(state, event).state
+        }
+    }
+
+    @Composable
+    private fun Host(harness: Harness, width: Dp, height: Dp) {
+        V2TestTheme(width = width, height = height) {
+            ThreadPageV2(state = harness.state, onEvent = harness.onEvent)
+        }
+    }
+
+    private val title = previewThreadState().header!!.title
+    private val opBody = previewThreadState().posts.first().body.take(12)
+
+    @Test
+    fun rendersReadingColumnOnPhone() = runComposeUiTest {
+        val harness = Harness()
+        setContent { Host(harness, 392.dp, 844.dp) }
+        waitForIdle()
+        onAllNodesWithText(title)[0].assertIsDisplayed()
+        onAllNodesWithText(opBody, substring = true)[0].assertIsDisplayed()
+        onNodeWithText("回复主题…").assertIsDisplayed()
+    }
+
+    @Test
+    fun rendersReadingColumnOnTablet() = runComposeUiTest {
+        val harness = Harness()
+        setContent { Host(harness, 1024.dp, 768.dp) }
+        waitForIdle()
+        onAllNodesWithText(title)[0].assertIsDisplayed()
+        onNodeWithText("全部回复 24").assertIsDisplayed()
+        onNodeWithText("回复主题…").assertIsDisplayed()
+    }
+
+    @Test
+    fun rendersReadingColumnOnDesktop() = runComposeUiTest {
+        val harness = Harness()
+        setContent { Host(harness, 1280.dp, 800.dp) }
+        waitForIdle()
+        onAllNodesWithText(title)[0].assertIsDisplayed()
+        onAllNodesWithText(opBody, substring = true)[0].assertIsDisplayed()
+        onNodeWithText("只看楼主").assertIsDisplayed()
+    }
+
+    @Test
+    fun composerExpandsOnTypingAndEnterInsertsNewline() = runComposeUiTest {
+        val harness = Harness()
+        setContent { Host(harness, 1280.dp, 800.dp) }
+        waitForIdle()
+
+        onNodeWithContentDescription("回复内容").performTextInput("hello")
+        waitForIdle()
+        runOnIdle {
+            assertEquals("hello", harness.state.composer.text)
+            assertTrue(harness.state.composer.expanded)
+        }
+
+        onNodeWithContentDescription("回复内容").performClick()
+        onNodeWithContentDescription("回复内容").performKeyInput { pressKey(Key.Enter) }
+        onNodeWithContentDescription("回复内容").performTextInput("world")
+        waitForIdle()
+        runOnIdle { assertTrue(harness.state.composer.text.contains("\n")) }
+        onNodeWithContentDescription("发送回复").assertIsEnabled()
+    }
+
+    @Test
+    fun ctrlEnterRequestsSend() = runComposeUiTest {
+        val harness = Harness()
+        setContent { Host(harness, 1280.dp, 800.dp) }
+        waitForIdle()
+
+        onNodeWithContentDescription("回复内容").performTextInput("hello")
+        onNodeWithContentDescription("回复内容").performClick()
+        onNodeWithContentDescription("回复内容").performKeyInput {
+            keyDown(Key.CtrlLeft)
+            pressKey(Key.Enter)
+            keyUp(Key.CtrlLeft)
+        }
+        waitForIdle()
+        runOnIdle { assertTrue(harness.state.composer.sending) }
+    }
+}

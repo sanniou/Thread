@@ -2,16 +2,25 @@ package ai.saniou.thread.data.source.runtime
 
 import ai.saniou.thread.domain.model.source.SourceDescriptor
 import ai.saniou.thread.domain.repository.Source
+import ai.saniou.thread.domain.source.BookmarkConnector
+import ai.saniou.thread.domain.source.DraftConnector
+import ai.saniou.thread.domain.source.FeedConnector
 import ai.saniou.thread.domain.source.ForumDetailConnector
 import ai.saniou.thread.domain.source.ForumSearchConnector
 import ai.saniou.thread.domain.source.LoginConnector
+import ai.saniou.thread.domain.source.NotificationConnector
+import ai.saniou.thread.domain.source.PostActionConnector
 import ai.saniou.thread.domain.source.PostingConnector
 import ai.saniou.thread.domain.source.ReactionConnector
 import ai.saniou.thread.domain.source.ReportConnector
 import ai.saniou.thread.domain.source.SourceConformance
 import ai.saniou.thread.domain.source.SubCommentConnector
 import ai.saniou.thread.domain.source.TopicHubConnector
+import ai.saniou.thread.domain.source.TopicStreamConnector
+import ai.saniou.thread.domain.source.TopicTrackingConnector
+import ai.saniou.thread.domain.source.UploadConnector
 import ai.saniou.thread.domain.source.UserContentConnector
+import ai.saniou.thread.domain.source.UserProfileConnector
 import ai.saniou.thread.domain.source.UserRelationConnector
 
 data class RuntimeSourceRegistration(
@@ -26,6 +35,15 @@ data class RuntimeSourceRegistration(
     val forumDetail: ForumDetailConnector? = null,
     val topicHub: TopicHubConnector? = null,
     val report: ReportConnector? = null,
+    val feed: FeedConnector? = null,
+    val topicStream: TopicStreamConnector? = null,
+    val topicTracking: TopicTrackingConnector? = null,
+    val notifications: NotificationConnector? = null,
+    val bookmarks: BookmarkConnector? = null,
+    val userProfile: UserProfileConnector? = null,
+    val drafts: DraftConnector? = null,
+    val postActions: PostActionConnector? = null,
+    val uploads: UploadConnector? = null,
     val dispose: () -> Unit = {},
 ) {
     init {
@@ -40,6 +58,15 @@ data class RuntimeSourceRegistration(
             forumDetail,
             topicHub,
             report,
+            feed,
+            topicStream,
+            topicTracking,
+            notifications,
+            bookmarks,
+            userProfile,
+            drafts,
+            postActions,
+            uploads,
         ).forEach { connector ->
             require(connector.sourceId == source.id) {
                 "Connector '${connector::class.simpleName}' does not match source '${source.id}'"
@@ -57,6 +84,15 @@ data class RuntimeSourceRegistration(
             forumDetail = forumDetail,
             topicHub = topicHub,
             report = report,
+            feed = feed,
+            topicStream = topicStream,
+            topicTracking = topicTracking,
+            notifications = notifications,
+            bookmarks = bookmarks,
+            userProfile = userProfile,
+            drafts = drafts,
+            postActions = postActions,
+            uploads = uploads,
         ).requireValid()
     }
 }

@@ -1,0 +1,5 @@
+{
+  "valid": ["alice"],
+  "invalid": ["nobody"],
+  "groups": ["moderators"]
+}

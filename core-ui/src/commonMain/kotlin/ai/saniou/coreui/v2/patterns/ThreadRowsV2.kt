@@ -1,0 +1,433 @@
+package ai.saniou.coreui.v2.patterns
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.foundation.hoverable
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.material3.Text
+import ai.saniou.coreui.v2.primitives.ThreadAvatar
+import ai.saniou.coreui.v2.primitives.ThreadAvatarSizeV2
+import ai.saniou.coreui.v2.primitives.ThreadBadgeDot
+import ai.saniou.coreui.v2.primitives.ThreadBadgeTone
+import ai.saniou.coreui.v2.primitives.ThreadMinTouchTargetV2
+import ai.saniou.coreui.v2.primitives.ThreadSkeletonRow
+import ai.saniou.coreui.v2.primitives.threadFocusRingV2
+import ai.saniou.coreui.v2.primitives.threadKeyboardFocusV2
+import ai.saniou.coreui.v2.theme.ThreadSourceV2
+import ai.saniou.coreui.v2.theme.ThreadThemeV2
+
+/**
+ * C10 ListRow: the most repeated object in the product.
+ *
+ * 72dp comfortable height (density-driven 56/72/88) with a 20dp phone / 24dp
+ * desktop avatar, a two-line `title.row`, one `meta` line, trailing slot and
+ * desktop hover actions. It is never a card: no shadow, no border, no thumbnail.
+ *
+ * Hover actions are revealed on pointer hover or keyboard focus, but they are
+ * never the only route: pass the same commands through [trailing] (overflow menu)
+ * so touch and keyboard users can reach them.
+ *
+ * Selected rows paint `accentSoft` and a 2dp left accent bar and expose
+ * `Selected` semantics. Focus paints the 2dp keyboard ring.
+ *
+ * [onLongClick] is the touch route to the context menu (spec §7.1). When it is
+ * null the row uses a plain click so nothing changes for callers that do not
+ * offer a menu; the same commands must also exist in [trailing].
+ */
+@Composable
+fun ThreadListRow(
+    title: String,
+    meta: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    onLongClick: (() -> Unit)? = null,
+    avatar: (@Composable () -> Unit)? = null,
+    avatarName: String? = null,
+    avatarSource: ThreadSourceV2? = null,
+    badges: (@Composable RowScope.() -> Unit)? = null,
+    trailing: (@Composable RowScope.() -> Unit)? = null,
+    hoverActions: (@Composable RowScope.() -> Unit)? = null,
+    selected: Boolean = false,
+    unread: Boolean = false,
+    enabled: Boolean = true,
+    loading: Boolean = false,
+    minHeight: Dp? = null,
+    contentDescription: String? = null,
+) {
+    val colors = ThreadThemeV2.colors
+    val typography = ThreadThemeV2.typography
+    val spacing = ThreadThemeV2.spacing
+    val motion = ThreadThemeV2.motion
+    val window = ThreadThemeV2.window
+
+    val interactionSource = remember { MutableInteractionSource() }
+    var focused by remember { mutableStateOf(false) }
+    val hovered by interactionSource.collectIsHoveredAsState()
+    val keyboardFocus = threadKeyboardFocusV2(focused)
+    val rowHeight = minHeight ?: spacing.density.topicRowHeight
+    if (loading) {
+        Box(
+            modifier = modifier
+                .fillMaxWidth()
+                .heightIn(min = rowHeight)
+                .semantics {
+                    disabled()
+                    progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate
+                    if (contentDescription != null) this.contentDescription = contentDescription
+                },
+        ) {
+            ThreadSkeletonRow(modifier = Modifier.fillMaxWidth())
+        }
+        return
+    }
+    val background = when {
+        selected -> colors.accentSoft
+        hovered && enabled -> colors.surfaceSunken
+        else -> androidx.compose.ui.graphics.Color.Transparent
+    }
+    val titleColor = when {
+        !enabled -> colors.inkDisabled
+        unread -> colors.ink
+        else -> colors.inkSecondary
+    }
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = rowHeight)
+            .onFocusChanged { focused = it.isFocused }
+            .hoverable(interactionSource = interactionSource, enabled = enabled)
+            .then(
+                if (onLongClick != null) {
+                    Modifier.combinedClickable(
+                        interactionSource = interactionSource,
+                        indication = null,
+                        enabled = enabled,
+                        role = Role.Button,
+                        onLongClick = onLongClick,
+                        onClick = onClick,
+                    )
+                } else {
+                    Modifier.clickable(
+                        interactionSource = interactionSource,
+                        indication = null,
+                        enabled = enabled,
+                        role = Role.Button,
+                        onClick = onClick,
+                    )
+                },
+            )
+            .semantics {
+                this.selected = selected
+                if (contentDescription != null) this.contentDescription = contentDescription
+            }
+            .threadFocusRingV2(
+                visible = keyboardFocus,
+                cornerRadius = 0.dp,
+                color = colors.focusRing,
+            )
+            .background(background)
+            .drawBehind {
+                if (selected) {
+                    drawRect(
+                        color = colors.accent,
+                        topLeft = Offset.Zero,
+                        size = Size(2.dp.toPx(), size.height),
+                    )
+                }
+            }
+            .padding(
+                start = spacing.s5,
+                end = spacing.s5,
+                top = spacing.s2,
+                bottom = spacing.s2,
+            ),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(spacing.gapRow),
+    ) {
+        if (avatar != null) {
+            avatar()
+        } else if (avatarName != null) {
+            ThreadAvatar(
+                name = avatarName,
+                size = if (window.isPhone) ThreadAvatarSizeV2.Xs else ThreadAvatarSizeV2.Sm,
+                source = avatarSource,
+            )
+        }
+
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(spacing.s2),
+            ) {
+                if (badges != null) {
+                    badges()
+                }
+                Text(
+                    text = title,
+                    style = typography.rowTitle,
+                    color = titleColor,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (unread) {
+                    ThreadBadgeDot(tone = ThreadBadgeTone.Accent, size = 6.dp)
+                }
+            }
+            Text(
+                text = meta,
+                style = typography.meta,
+                color = if (enabled) colors.inkMuted else colors.inkDisabled,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+
+        if (trailing != null) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(spacing.s1),
+                content = trailing,
+            )
+        }
+
+        if (hoverActions != null) {
+            AnimatedVisibility(
+                visible = hovered || keyboardFocus,
+                enter = fadeIn(motion.tweenSpec<Float>(motion.fadeMs)),
+                exit = fadeOut(motion.tweenSpec<Float>(motion.fadeMs)),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(spacing.s1),
+                    content = hoverActions,
+                )
+            }
+        }
+    }
+}
+
+/** C13 SectionHeader: `title.section`, optional count, one trailing quiet action. */
+@Composable
+fun ThreadSectionHeader(
+    title: String,
+    modifier: Modifier = Modifier,
+    count: String? = null,
+    action: (@Composable () -> Unit)? = null,
+) {
+    val colors = ThreadThemeV2.colors
+    val spacing = ThreadThemeV2.spacing
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = ThreadMinTouchTargetV2)
+            .padding(horizontal = spacing.s5),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(spacing.s3),
+    ) {
+        Text(
+            text = title,
+            style = ThreadThemeV2.typography.sectionTitle,
+            color = colors.ink,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        if (count != null) {
+            Text(
+                text = count,
+                style = ThreadThemeV2.typography.meta,
+                color = colors.inkMuted,
+                maxLines = 1,
+            )
+        }
+        action?.invoke()
+    }
+}
+
+/** A 56dp tab/list divider with an optional back action and a 1dp bottom hairline. */
+@Composable
+fun ThreadPaneHeader(
+    title: String,
+    modifier: Modifier = Modifier,
+    count: String? = null,
+    onBack: (() -> Unit)? = null,
+    backContentDescription: String = "Back",
+    showDivider: Boolean = false,
+    leading: (@Composable () -> Unit)? = null,
+    search: (@Composable () -> Unit)? = null,
+    actions: (@Composable RowScope.() -> Unit)? = null,
+) {
+    val colors = ThreadThemeV2.colors
+    val spacing = ThreadThemeV2.spacing
+    Column(modifier = modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = ThreadThemeV2.window.panes.headerHeight)
+                .padding(horizontal = spacing.s5),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(spacing.s3),
+        ) {
+            if (onBack != null) {
+                ai.saniou.coreui.v2.primitives.ThreadIconButton(
+                    contentDescription = backContentDescription,
+                    onClick = onBack,
+                    size = ai.saniou.coreui.v2.primitives.ThreadIconButtonSizeV2.Compact,
+                ) {
+                    Text(text = "‹", style = ThreadThemeV2.typography.sectionTitle, color = colors.ink)
+                }
+            }
+            leading?.invoke()
+            Text(
+                text = title,
+                style = ThreadThemeV2.typography.sectionTitle,
+                color = colors.ink,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            if (count != null) {
+                Text(
+                    text = count,
+                    style = ThreadThemeV2.typography.meta,
+                    color = colors.inkMuted,
+                    maxLines = 1,
+                )
+            }
+            search?.invoke()
+            if (actions != null) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(spacing.s1),
+                    content = actions,
+                )
+            }
+        }
+        if (showDivider) {
+            ai.saniou.coreui.v2.primitives.ThreadDivider()
+        }
+    }
+}
+
+/** One breadcrumb segment; the last segment is the current title and is not clickable. */
+data class ThreadBreadcrumbSegmentV2(
+    val label: String,
+    val source: ThreadSourceV2? = null,
+)
+
+/**
+ * C07 Breadcrumb: source dot + segments, middle segments truncate before the
+ * title. Each navigable segment is a 44dp hit target; the whole row exposes the
+ * full path as its content description.
+ */
+@Composable
+fun ThreadBreadcrumb(
+    segments: List<ThreadBreadcrumbSegmentV2>,
+    onNavigate: (index: Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    if (segments.isEmpty()) return
+    val colors = ThreadThemeV2.colors
+    val typography = ThreadThemeV2.typography
+    val spacing = ThreadThemeV2.spacing
+    val window = ThreadThemeV2.window
+    val path = segments.joinToString(separator = " › ") { it.label }
+    val visible: List<Pair<Int, ThreadBreadcrumbSegmentV2>> = when {
+        window.isPhone -> listOf(segments.lastIndex to segments.last())
+        window.isTablet && segments.size > 1 ->
+            listOf(0 to segments.first(), segments.lastIndex to segments.last())
+
+        else -> segments.mapIndexed { index, segment -> index to segment }
+    }
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .semantics { contentDescription = path },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(spacing.s1),
+    ) {
+        visible.forEachIndexed { visibleIndex, (index, segment) ->
+            if (visibleIndex > 0) {
+                Text(
+                    text = "›",
+                    style = typography.meta,
+                    color = colors.inkMuted,
+                    maxLines = 1,
+                )
+            }
+            val isLast = index == segments.lastIndex
+            Row(
+                modifier = Modifier
+                    .weight(if (isLast) 2f else 1f, fill = false)
+                    .widthIn(min = if (isLast) 96.dp else 0.dp)
+                    .heightIn(min = ThreadMinTouchTargetV2)
+                    .then(
+                        if (!isLast) {
+                            Modifier.clickable(role = Role.Button) { onNavigate(index) }
+                        } else {
+                            Modifier
+                        },
+                    )
+                    .padding(horizontal = spacing.s1),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(spacing.s2),
+            ) {
+                if (segment.source != null) {
+                    ThreadBadgeDot(
+                        tone = ThreadBadgeTone.Source,
+                        source = segment.source,
+                        size = 8.dp,
+                    )
+                }
+                Text(
+                    text = segment.label,
+                    style = if (isLast) typography.label else typography.meta,
+                    color = if (isLast) colors.ink else colors.inkSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+    }
+}

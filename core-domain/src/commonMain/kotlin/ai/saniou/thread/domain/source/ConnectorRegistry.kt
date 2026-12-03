@@ -1,14 +1,34 @@
 package ai.saniou.thread.domain.source
 
+import ai.saniou.thread.domain.model.PagedResult
+import ai.saniou.thread.domain.model.bookmark.BookmarkEntry
+import ai.saniou.thread.domain.model.bookmark.BookmarkMutation
+import ai.saniou.thread.domain.model.bookmark.BookmarkTarget
 import ai.saniou.thread.domain.model.forum.Account
 import ai.saniou.thread.domain.model.forum.Author
 import ai.saniou.thread.domain.model.forum.Channel
 import ai.saniou.thread.domain.model.forum.Comment
+import ai.saniou.thread.domain.model.forum.FeedRequest
 import ai.saniou.thread.domain.model.forum.PostDraft
+import ai.saniou.thread.domain.model.forum.PostFlagReason
+import ai.saniou.thread.domain.model.forum.PostReport
+import ai.saniou.thread.domain.model.forum.RemoteDraft
+import ai.saniou.thread.domain.model.forum.RemoteDraftSaveResult
 import ai.saniou.thread.domain.model.forum.Topic
+import ai.saniou.thread.domain.model.forum.TopicNotificationLevel
+import ai.saniou.thread.domain.model.forum.TopicWindow
+import ai.saniou.thread.domain.model.forum.TopicWindowRequest
+import ai.saniou.thread.domain.model.forum.UploadAsset
 import ai.saniou.thread.domain.model.forum.ForumDetail
 import ai.saniou.thread.domain.model.forum.TopicHub
+import ai.saniou.thread.domain.model.inbox.NotificationPage
+import ai.saniou.thread.domain.model.search.ForumSearchRequest
+import ai.saniou.thread.domain.model.search.ForumSearchResult
+import ai.saniou.thread.domain.model.search.MentionCheck
 import ai.saniou.thread.domain.model.user.LoginStrategy
+import ai.saniou.thread.domain.model.user.UserActionItem
+import ai.saniou.thread.domain.model.user.UserProfile
+import ai.saniou.thread.domain.model.user.UserSummary
 import ai.saniou.thread.domain.repository.PostResult
 import ai.saniou.thread.domain.repository.Source
 import androidx.paging.PagingData
@@ -25,6 +45,24 @@ interface ForumSearchConnector : SourceConnector {
     fun searchComments(query: String): Flow<PagingData<Comment>>
     fun searchChannels(query: String): Flow<PagingData<Channel>> = flowOf(PagingData.empty())
     fun searchUsers(query: String): Flow<PagingData<Author>> = flowOf(PagingData.empty())
+
+    /** One grouped, non-paged search result (topics + posts + users + tags). */
+    suspend fun search(request: ForumSearchRequest): Result<ForumSearchResult> =
+        Result.failure(UnsupportedOperationException("Source '$sourceId' does not expose grouped search"))
+
+    /** Server-side recent search terms, newest first. */
+    suspend fun recentSearches(): Result<List<String>> = Result.success(emptyList())
+
+    /** Clear the server-side recent search history. */
+    suspend fun clearRecentSearches(): Result<Unit> =
+        Result.failure(UnsupportedOperationException("Source '$sourceId' does not expose recent searches"))
+
+    /** Tag autocomplete (`/tags/filter/search`). */
+    suspend fun searchTags(query: String, limit: Int? = null): Result<List<String>> =
+        Result.success(emptyList())
+
+    /** Validate `@mention` names before publishing. */
+    suspend fun checkMentions(names: List<String>): Result<MentionCheck> = Result.success(MentionCheck())
 
     /**
      * Search topics **within a channel/forum** (e.g. Tieba Mini searchPost).
@@ -96,6 +134,135 @@ data class ReportHandle(
 interface UserContentConnector : SourceConnector {
     fun getUserTopics(userId: String): Flow<PagingData<Topic>>
     fun getUserComments(userId: String): Flow<PagingData<Comment>>
+}
+
+/**
+ * Paged topic feeds with source-declared filters (latest/new/unread/unseen/hot/top, category,
+ * tag and generic read filters). Dismissing new/unread topics lives here because it is a feed
+ * action, not a topic read.
+ */
+interface FeedConnector : SourceConnector {
+    suspend fun getFeedPage(request: FeedRequest): Result<PagedResult<Topic>>
+
+    /** Paging 3 adapter for [getFeedPage]; sources without a pager return an empty flow. */
+    fun getFeedPager(request: FeedRequest): Flow<PagingData<Topic>> = flowOf(PagingData.empty())
+
+    /** Dismiss the "new" state, scoped to a category when [categoryId] is set. */
+    suspend fun dismissNewTopics(categoryId: String? = null): Result<Unit> =
+        Result.failure(UnsupportedOperationException("Source '$sourceId' does not support dismiss-new"))
+
+    /** Dismiss unread state for [topicIds] (`operation` is source-owned, usually `dismiss`). */
+    suspend fun dismissUnreadTopics(topicIds: List<String>, operation: String = "dismiss"): Result<Unit> =
+        Result.failure(UnsupportedOperationException("Source '$sourceId' does not support dismiss-unread"))
+}
+
+/** Topic read windows: full topic, floor windows and single floors. */
+interface TopicStreamConnector : SourceConnector {
+    suspend fun getTopicWindow(request: TopicWindowRequest): Result<TopicWindow>
+
+    /** Window of posts selected by ids or by a target floor (`/t/{id}/posts.json`). */
+    suspend fun getPostWindow(
+        topicId: String,
+        postIds: List<String> = emptyList(),
+        postNumber: Int? = null,
+        ascending: Boolean = true,
+        includeSuggested: Boolean = false,
+    ): Result<TopicWindow>
+
+    /** Single post resolved by floor number (`/posts/by_number/{topic}/{number}.json`). */
+    suspend fun getPostByNumber(topicId: String, postNumber: Int): Result<Comment>
+}
+
+/** Topic read-state and subscription actions. */
+interface TopicTrackingConnector : SourceConnector {
+    suspend fun trackVisit(topicId: String): Result<Unit>
+
+    /** Mark the topic unread; [all] resets every read timing (back to the "new" state). */
+    suspend fun markUnread(topicId: String, all: Boolean = false): Result<Unit>
+
+    suspend fun setNotificationLevel(topicId: String, level: TopicNotificationLevel): Result<Unit>
+}
+
+/** Server notification list, read state and unread count. */
+interface NotificationConnector : SourceConnector {
+    suspend fun getNotifications(page: Int = 0, limit: Int = 60): Result<NotificationPage>
+
+    /** Compact recent slice for the quick panel; [silent] avoids bumping the seen position. */
+    suspend fun getRecentNotifications(limit: Int = 30, silent: Boolean = false): Result<NotificationPage>
+
+    /** Mark one notification read, or every notification when [id] is null. */
+    suspend fun markRead(id: String? = null): Result<Unit>
+
+    suspend fun markAllRead(): Result<Unit> = markRead(null)
+
+    suspend fun unreadCount(): Result<Int>
+}
+
+/** Server-side bookmarks for topic/post targets, including reminders. */
+interface BookmarkConnector : SourceConnector {
+    /** Topics bookmarked by the current user (`/bookmarks.json`). */
+    suspend fun getBookmarkedTopics(page: Int = 0): Result<PagedResult<Topic>>
+
+    /** Bookmark entries of one user (`/u/{username}/bookmarks.json`). */
+    suspend fun getUserBookmarks(username: String, page: Int = 0, limit: Int = 20): Result<PagedResult<BookmarkEntry>>
+
+    suspend fun createBookmark(target: BookmarkTarget, mutation: BookmarkMutation = BookmarkMutation()): Result<BookmarkEntry>
+
+    suspend fun updateBookmark(id: String, mutation: BookmarkMutation): Result<BookmarkEntry>
+
+    suspend fun deleteBookmark(id: String): Result<Unit>
+
+    /** Bulk bookmarks operation; sources that only support reminders clear them. */
+    suspend fun clearReminders(ids: List<String>): Result<Unit>
+}
+
+/** Profile, card, summary, activity stream and authored topics of one user. */
+interface UserProfileConnector : SourceConnector {
+    suspend fun getProfile(username: String): Result<UserProfile>
+
+    /** Lighter user card; [topicId] injects the post count inside that topic. */
+    suspend fun getCard(username: String, topicId: String? = null): Result<UserProfile>
+
+    suspend fun getSummary(username: String): Result<UserSummary>
+
+    /** Activity stream; [filter] is connector-owned (`4,5`, `4`, `5`, `1`, ...). */
+    suspend fun getActions(username: String, filter: String? = null, offset: Int = 0): Result<List<UserActionItem>>
+
+    /** Topics created by the user (`/topics/created-by/{username}.json`). */
+    suspend fun getCreatedTopics(username: String, page: Int = 0): Result<PagedResult<Topic>>
+}
+
+/** Server drafts (list/save/get/delete) with optimistic-lock sequences. */
+interface DraftConnector : SourceConnector {
+    suspend fun getDrafts(offset: Int = 0, limit: Int = 20): Result<List<RemoteDraft>>
+
+    /** One draft; `null` when the server has no draft for [key]. */
+    suspend fun getDraft(key: String): Result<RemoteDraft?>
+
+    /** Save and return the new sequence; [force] overwrites a conflicting server draft. */
+    suspend fun saveDraft(key: String, data: String, sequence: Int = 0, force: Boolean = false): Result<RemoteDraftSaveResult>
+
+    suspend fun deleteDraft(key: String, sequence: Int = 0): Result<Unit>
+}
+
+/** Post moderation/actions: like, unlike, report, flag reasons, delete and recover. */
+interface PostActionConnector : SourceConnector {
+    suspend fun like(postId: String): Result<Unit>
+
+    suspend fun unlike(postId: String): Result<Unit>
+
+    suspend fun flagReasons(): Result<List<PostFlagReason>>
+
+    suspend fun report(request: PostReport): Result<Unit>
+
+    suspend fun deletePost(postId: String): Result<Unit>
+
+    suspend fun recoverPost(postId: String): Result<Unit>
+}
+
+/** Upload follow-up actions (resolve `upload://` short URLs to real URLs). */
+interface UploadConnector : SourceConnector {
+    suspend fun lookupUrls(shortUrls: List<String>): Result<List<UploadAsset>>
 }
 
 interface SubCommentConnector : SourceConnector {
@@ -204,6 +371,18 @@ interface ConnectorRegistry {
     fun forumDetail(sourceId: String): ForumDetailConnector?
     fun topicHub(sourceId: String): TopicHubConnector?
     fun report(sourceId: String): ReportConnector?
+
+    // Optional capability lookups default to null so lightweight catalogs only implement what
+    // they wire; SourceConformance still requires a connector for every advertised capability.
+    fun feed(sourceId: String): FeedConnector? = null
+    fun topicStream(sourceId: String): TopicStreamConnector? = null
+    fun topicTracking(sourceId: String): TopicTrackingConnector? = null
+    fun notifications(sourceId: String): NotificationConnector? = null
+    fun bookmarks(sourceId: String): BookmarkConnector? = null
+    fun userProfile(sourceId: String): UserProfileConnector? = null
+    fun drafts(sourceId: String): DraftConnector? = null
+    fun postActions(sourceId: String): PostActionConnector? = null
+    fun uploads(sourceId: String): UploadConnector? = null
 }
 
 class DefaultConnectorRegistry(
@@ -218,6 +397,15 @@ class DefaultConnectorRegistry(
     forumDetailConnectors: Set<ForumDetailConnector> = emptySet(),
     topicHubConnectors: Set<TopicHubConnector> = emptySet(),
     reportConnectors: Set<ReportConnector> = emptySet(),
+    feedConnectors: Set<FeedConnector> = emptySet(),
+    topicStreamConnectors: Set<TopicStreamConnector> = emptySet(),
+    topicTrackingConnectors: Set<TopicTrackingConnector> = emptySet(),
+    notificationConnectors: Set<NotificationConnector> = emptySet(),
+    bookmarkConnectors: Set<BookmarkConnector> = emptySet(),
+    userProfileConnectors: Set<UserProfileConnector> = emptySet(),
+    draftConnectors: Set<DraftConnector> = emptySet(),
+    postActionConnectors: Set<PostActionConnector> = emptySet(),
+    uploadConnectors: Set<UploadConnector> = emptySet(),
 ) : ConnectorRegistry {
     private val sources = sources.uniqueBySourceId("source") { it.id }
     private val searches = searchConnectors.uniqueBySourceId("search") { it.sourceId }
@@ -230,6 +418,15 @@ class DefaultConnectorRegistry(
     private val forumDetails = forumDetailConnectors.uniqueBySourceId("forum detail") { it.sourceId }
     private val topicHubs = topicHubConnectors.uniqueBySourceId("topic hub") { it.sourceId }
     private val reports = reportConnectors.uniqueBySourceId("report") { it.sourceId }
+    private val feeds = feedConnectors.uniqueBySourceId("feed") { it.sourceId }
+    private val topicStreams = topicStreamConnectors.uniqueBySourceId("topic stream") { it.sourceId }
+    private val topicTrackings = topicTrackingConnectors.uniqueBySourceId("topic tracking") { it.sourceId }
+    private val notifications = notificationConnectors.uniqueBySourceId("notification") { it.sourceId }
+    private val bookmarks = bookmarkConnectors.uniqueBySourceId("bookmark") { it.sourceId }
+    private val userProfiles = userProfileConnectors.uniqueBySourceId("user profile") { it.sourceId }
+    private val drafts = draftConnectors.uniqueBySourceId("draft") { it.sourceId }
+    private val postActions = postActionConnectors.uniqueBySourceId("post action") { it.sourceId }
+    private val uploads = uploadConnectors.uniqueBySourceId("upload") { it.sourceId }
 
     override fun source(sourceId: String): Source? = sources[sourceId]
     override fun search(sourceId: String): ForumSearchConnector? = searches[sourceId]
@@ -242,6 +439,15 @@ class DefaultConnectorRegistry(
     override fun forumDetail(sourceId: String): ForumDetailConnector? = forumDetails[sourceId]
     override fun topicHub(sourceId: String): TopicHubConnector? = topicHubs[sourceId]
     override fun report(sourceId: String): ReportConnector? = reports[sourceId]
+    override fun feed(sourceId: String): FeedConnector? = feeds[sourceId]
+    override fun topicStream(sourceId: String): TopicStreamConnector? = topicStreams[sourceId]
+    override fun topicTracking(sourceId: String): TopicTrackingConnector? = topicTrackings[sourceId]
+    override fun notifications(sourceId: String): NotificationConnector? = notifications[sourceId]
+    override fun bookmarks(sourceId: String): BookmarkConnector? = bookmarks[sourceId]
+    override fun userProfile(sourceId: String): UserProfileConnector? = userProfiles[sourceId]
+    override fun drafts(sourceId: String): DraftConnector? = drafts[sourceId]
+    override fun postActions(sourceId: String): PostActionConnector? = postActions[sourceId]
+    override fun uploads(sourceId: String): UploadConnector? = uploads[sourceId]
 }
 
 private inline fun <T> Set<T>.uniqueBySourceId(

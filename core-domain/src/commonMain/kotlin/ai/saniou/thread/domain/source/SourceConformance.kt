@@ -35,6 +35,15 @@ object SourceConformance {
         forumDetail: ForumDetailConnector? = null,
         topicHub: TopicHubConnector? = null,
         report: ReportConnector? = null,
+        feed: FeedConnector? = null,
+        topicStream: TopicStreamConnector? = null,
+        topicTracking: TopicTrackingConnector? = null,
+        notifications: NotificationConnector? = null,
+        bookmarks: BookmarkConnector? = null,
+        userProfile: UserProfileConnector? = null,
+        drafts: DraftConnector? = null,
+        postActions: PostActionConnector? = null,
+        uploads: UploadConnector? = null,
     ): SourceConformanceReport {
         val capabilities = source.capabilities
         val violations = buildList {
@@ -60,6 +69,15 @@ object SourceConformance {
             checkExact("forum detail", capabilities.supportsForumDetail, forumDetail != null)
             checkExact("topic hub", capabilities.supportsTopicHub, topicHub != null)
             checkExact("report", capabilities.supportsReport, report != null)
+            checkExact("feed filters", capabilities.supportsFeedFilters, feed != null)
+            checkExact("topic window", capabilities.supportsTopicWindow, topicStream != null)
+            checkExact("topic tracking", capabilities.supportsTopicTracking, topicTracking != null)
+            checkExact("notifications", capabilities.supportsNotifications, notifications != null)
+            checkExact("server bookmarks", capabilities.supportsServerBookmarks, bookmarks != null)
+            checkExact("user profile", capabilities.supportsUserProfile, userProfile != null)
+            checkExact("server drafts", capabilities.supportsServerDrafts, drafts != null)
+            checkExact("post actions", capabilities.supportsPostActions, postActions != null)
+            checkExact("upload lookup", capabilities.supportsUploadLookup, uploads != null)
 
             if (capabilities.commentPageSize != null && capabilities.commentPageSize <= 0) {
                 add("commentPageSize must be positive")

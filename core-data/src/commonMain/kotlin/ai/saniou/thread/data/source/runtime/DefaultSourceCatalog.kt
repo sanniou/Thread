@@ -5,16 +5,25 @@ import ai.saniou.thread.db.Database
 import ai.saniou.thread.domain.model.source.SourceDescriptor
 import ai.saniou.thread.domain.model.source.SourceType
 import ai.saniou.thread.domain.repository.Source
+import ai.saniou.thread.domain.source.BookmarkConnector
+import ai.saniou.thread.domain.source.DraftConnector
+import ai.saniou.thread.domain.source.FeedConnector
 import ai.saniou.thread.domain.source.ForumDetailConnector
 import ai.saniou.thread.domain.source.ForumSearchConnector
 import ai.saniou.thread.domain.source.LoginConnector
+import ai.saniou.thread.domain.source.NotificationConnector
+import ai.saniou.thread.domain.source.PostActionConnector
 import ai.saniou.thread.domain.source.PostingConnector
 import ai.saniou.thread.domain.source.ReactionConnector
 import ai.saniou.thread.domain.source.ReportConnector
 import ai.saniou.thread.domain.source.SourceCatalog
 import ai.saniou.thread.domain.source.SubCommentConnector
 import ai.saniou.thread.domain.source.TopicHubConnector
+import ai.saniou.thread.domain.source.TopicStreamConnector
+import ai.saniou.thread.domain.source.TopicTrackingConnector
+import ai.saniou.thread.domain.source.UploadConnector
 import ai.saniou.thread.domain.source.UserContentConnector
+import ai.saniou.thread.domain.source.UserProfileConnector
 import ai.saniou.thread.domain.source.UserRelationConnector
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
@@ -81,6 +90,15 @@ class DefaultSourceCatalog(
     override fun forumDetail(sourceId: String): ForumDetailConnector? = activeRegistrations[sourceId]?.forumDetail
     override fun topicHub(sourceId: String): TopicHubConnector? = activeRegistrations[sourceId]?.topicHub
     override fun report(sourceId: String): ReportConnector? = activeRegistrations[sourceId]?.report
+    override fun feed(sourceId: String): FeedConnector? = activeRegistrations[sourceId]?.feed
+    override fun topicStream(sourceId: String): TopicStreamConnector? = activeRegistrations[sourceId]?.topicStream
+    override fun topicTracking(sourceId: String): TopicTrackingConnector? = activeRegistrations[sourceId]?.topicTracking
+    override fun notifications(sourceId: String): NotificationConnector? = activeRegistrations[sourceId]?.notifications
+    override fun bookmarks(sourceId: String): BookmarkConnector? = activeRegistrations[sourceId]?.bookmarks
+    override fun userProfile(sourceId: String): UserProfileConnector? = activeRegistrations[sourceId]?.userProfile
+    override fun drafts(sourceId: String): DraftConnector? = activeRegistrations[sourceId]?.drafts
+    override fun postActions(sourceId: String): PostActionConnector? = activeRegistrations[sourceId]?.postActions
+    override fun uploads(sourceId: String): UploadConnector? = activeRegistrations[sourceId]?.uploads
 
     override suspend fun upsert(descriptor: SourceDescriptor) = updateMutex.withLock {
         val existing = mutableDescriptors.value.firstOrNull { it.id == descriptor.id }

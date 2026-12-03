@@ -1,0 +1,88 @@
+package ai.saniou.coreui.v2.theme
+
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
+
+/**
+ * Installs the complete Thread 2.0 token set exactly once.
+ *
+ * The shell must classify the window **above** this call and provide
+ * [LocalThreadWindowGeometry]; the theme consumes the geometry instead of
+ * recomputing it. Only the v2 component set reads these locals — the legacy
+ * `foundation`/`theme` stack stays untouched so old pages keep compiling.
+ *
+ * @param mode Paper / Graphite / Amoled. Defaults to the system dark setting.
+ * @param density moves row heights, gaps and media sizes together (spec §2.10).
+ * @param typeScale 0.9 / 1.0 / 1.15; scales sp only, never dp.
+ * @param reducedMotion clamps every duration to <=120ms and disables shimmer.
+ */
+@Composable
+fun ThreadThemeV2(
+    mode: ThreadThemeModeV2 = threadDefaultThemeModeV2(),
+    density: ThreadDensityV2 = ThreadDensityV2.Comfortable,
+    typeScale: Float = 1f,
+    reducedMotion: Boolean = false,
+    typography: ThreadTypographyV2 = ThreadTypographyV2.Default,
+    content: @Composable () -> Unit,
+) {
+    val colors = ThreadColorsV2.of(mode)
+    val spacing = ThreadSpacingV2.Default.withDensity(density)
+    val motion = ThreadMotionV2.Default.copy(reducedMotion = reducedMotion)
+    val elevation = when (mode) {
+        ThreadThemeModeV2.Amoled -> ThreadElevationV2.Amoled
+        ThreadThemeModeV2.Paper, ThreadThemeModeV2.Graphite -> ThreadElevationV2.Paper
+    }
+    val currentDensity = LocalDensity.current
+    val scaledDensity = Density(
+        density = currentDensity.density,
+        fontScale = currentDensity.fontScale * typeScale.coerceIn(0.9f, 1.15f),
+    )
+
+    CompositionLocalProvider(
+        LocalThreadColorsV2 provides colors,
+        LocalThreadTypographyV2 provides typography,
+        LocalThreadSpacingV2 provides spacing,
+        LocalThreadRadiiV2 provides ThreadRadiiV2(),
+        LocalThreadMotionV2 provides motion,
+        LocalThreadElevationV2 provides elevation,
+        LocalDensity provides scaledDensity,
+        content = content,
+    )
+}
+
+/** Default theme mode from the platform dark setting. */
+@Composable
+@ReadOnlyComposable
+fun threadDefaultThemeModeV2(): ThreadThemeModeV2 =
+    if (isSystemInDarkTheme()) ThreadThemeModeV2.Graphite else ThreadThemeModeV2.Paper
+
+/**
+ * Single accessor for the v2 token set, mirroring `MaterialTheme` ergonomics.
+ * Product code reads `ThreadThemeV2.colors.ink`, never a raw `Color(0x…)`.
+ */
+object ThreadThemeV2 {
+    val colors: ThreadColorsV2
+        @Composable @ReadOnlyComposable get() = LocalThreadColorsV2.current
+
+    val typography: ThreadTypographyV2
+        @Composable @ReadOnlyComposable get() = LocalThreadTypographyV2.current
+
+    val spacing: ThreadSpacingV2
+        @Composable @ReadOnlyComposable get() = LocalThreadSpacingV2.current
+
+    val radii: ThreadRadiiV2
+        @Composable @ReadOnlyComposable get() = LocalThreadRadiiV2.current
+
+    val motion: ThreadMotionV2
+        @Composable @ReadOnlyComposable get() = LocalThreadMotionV2.current
+
+    val elevation: ThreadElevationV2
+        @Composable @ReadOnlyComposable get() = LocalThreadElevationV2.current
+
+    val window: ThreadWindowGeometryV2
+        @Composable @ReadOnlyComposable get() = LocalThreadWindowGeometry.current
+}

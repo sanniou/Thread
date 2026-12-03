@@ -3,6 +3,7 @@ package ai.saniou.thread.domain.source
 import ai.saniou.thread.domain.model.PagedResult
 import ai.saniou.thread.domain.model.SourceCapabilities
 import ai.saniou.thread.domain.model.forum.Channel
+import ai.saniou.thread.domain.model.forum.FeedRequest
 import ai.saniou.thread.domain.model.forum.PostDraft
 import ai.saniou.thread.domain.model.forum.Topic
 import ai.saniou.thread.domain.model.user.LoginStrategy
@@ -43,6 +44,45 @@ class SourceConformanceTest {
             SourceConformance.inspect(source, posting = ContractPosting(source.id)).requireValid()
         }
     }
+
+    @Test
+    fun rejectsAdvertisedNotificationCapabilityWithoutConnector() {
+        val source = ContractSource(capabilities = SourceCapabilities(supportsNotifications = true))
+
+        assertFailsWith<IllegalArgumentException> {
+            SourceConformance.inspect(source).requireValid()
+        }
+    }
+
+    @Test
+    fun rejectsAdvertisedFeedFiltersWithoutConnector() {
+        val source = ContractSource(capabilities = SourceCapabilities(supportsFeedFilters = true))
+
+        assertFailsWith<IllegalArgumentException> {
+            SourceConformance.inspect(source).requireValid()
+        }
+    }
+
+    @Test
+    fun rejectsRegisteredFeedConnectorThatIsNotAdvertised() {
+        val source = ContractSource()
+
+        assertFailsWith<IllegalArgumentException> {
+            SourceConformance.inspect(source, feed = ContractFeed(source.id)).requireValid()
+        }
+    }
+
+    @Test
+    fun acceptsFeedCapabilityBackedByConnector() {
+        val source = ContractSource(capabilities = SourceCapabilities(supportsFeedFilters = true))
+
+        SourceConformance.inspect(source, feed = ContractFeed(source.id)).requireValid()
+    }
+}
+
+private class ContractFeed(override val sourceId: String) : FeedConnector {
+    override suspend fun getFeedPage(request: FeedRequest) =
+        Result.success(PagedResult<Topic>(emptyList(), null, null))
 }
 
 private class ContractPosting(override val sourceId: String) : PostingConnector {

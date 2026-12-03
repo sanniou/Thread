@@ -1,0 +1,29 @@
+{
+  "user": {
+    "id": 9,
+    "username": "alice",
+    "name": "Alice",
+    "avatar_template": "/avatar/{size}/9.png",
+    "title": "Regular",
+    "bio_cooked": "<p>Builder</p>",
+    "bio_excerpt": "Builder",
+    "trust_level": 3,
+    "admin": false,
+    "moderator": true,
+    "created_at": "2024-01-01T00:00:00.000Z",
+    "last_seen_at": "2026-07-16T12:30:00.000Z",
+    "last_posted_at": "2026-07-16T12:00:00.000Z",
+    "topic_count": 12,
+    "post_count": 88,
+    "likes_given": 33,
+    "likes_received": 44,
+    "website": "https://alice.example",
+    "location": "Earth",
+    "card_background_upload_url": "/uploads/card.png",
+    "is_followed": true,
+    "can_follow": true,
+    "total_followers": 21,
+    "total_following": 7,
+    "topic_post_count": {"42": 3}
+  }
+}

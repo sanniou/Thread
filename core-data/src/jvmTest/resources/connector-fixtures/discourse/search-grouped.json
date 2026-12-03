@@ -1,0 +1,35 @@
+{
+  "posts": [
+    {
+      "id": 102,
+      "username": "bob",
+      "name": "Bob",
+      "avatar_template": "/avatar/{size}/10.png",
+      "cooked": "<p>Reply</p>",
+      "blurb": "Reply",
+      "created_at": "2026-07-16T09:00:00.000Z",
+      "post_number": 2,
+      "topic_id": 42
+    }
+  ],
+  "topics": [
+    {
+      "id": 42,
+      "title": "Offline-first topic",
+      "slug": "offline-first",
+      "category_id": 7,
+      "reply_count": 3,
+      "created_at": "2026-07-16T08:00:00.000Z",
+      "last_posted_at": "2026-07-16T12:00:00.000Z"
+    }
+  ],
+  "users": [
+    {"id": 9, "username": "alice", "name": "Alice", "avatar_template": "/avatar/{size}/9.png"}
+  ],
+  "categories": [
+    {"id": 7, "name": "Engineering", "slug": "engineering", "color": "0088CC", "text_color": "FFFFFF"}
+  ],
+  "tags": [{"id": 1, "name": "kotlin", "count": 12}],
+  "posts_count": 7,
+  "more_posts": true
+}
