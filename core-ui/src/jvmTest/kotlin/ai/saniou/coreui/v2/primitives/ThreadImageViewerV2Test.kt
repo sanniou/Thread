@@ -1,0 +1,320 @@
+package ai.saniou.coreui.v2.primitives
+
+import ai.saniou.coreui.v2.ThreadV2TestTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.toAwtImage
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.doubleClick
+import androidx.compose.ui.test.pinch
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.requestFocus
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.v2.runSkikoComposeUiTest
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
+import java.io.File
+import javax.imageio.ImageIO
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+/**
+ * Desktop/JVM proofs for the v2 media viewer. Remote URLs are reserved-domain
+ * names, so Sketch resolves to its error placeholder without hitting a real
+ * host; these tests exercise layout, semantics and navigation only.
+ */
+@OptIn(ExperimentalTestApi::class)
+class ThreadImageViewerV2Test {
+
+    private val desktop = DpSize(1280.dp, 800.dp)
+    private val phone = DpSize(390.dp, 844.dp)
+
+    private val items = listOf(
+        ThreadMediaItemV2(
+            url = "https://invalid.invalid/first.png",
+            thumbnailUrl = "https://invalid.invalid/first-thumb.png",
+            description = "First image",
+            width = 1200,
+            height = 800,
+        ),
+        ThreadMediaItemV2(
+            url = "https://invalid.invalid/second.png",
+            description = "Second image",
+            width = 800,
+            height = 1200,
+        ),
+    )
+
+    @Composable
+    private fun ViewerHost(
+        size: DpSize = desktop,
+        media: List<ThreadMediaItemV2> = items,
+        onDismiss: () -> Unit = {},
+    ) {
+        ThreadV2TestTheme {
+            Box(Modifier.requiredSize(size.width, size.height)) {
+                ThreadImageViewerV2(
+                    items = media,
+                    initialIndex = 0,
+                    onDismiss = onDismiss,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun viewerRendersAtDesktopAndPhoneSizes() {
+        listOf(desktop, phone).forEach { size ->
+            runSkikoComposeUiTest(size = Size(size.width.value, size.height.value)) {
+                setContent { ViewerHost(size = size) }
+                waitForIdle()
+
+                onNodeWithTag(ThreadImageViewerTestTagV2).assertIsDisplayed()
+                onNodeWithContentDescription("Close").assertIsDisplayed()
+                onNodeWithText("1 / 2").assertIsDisplayed()
+                onNodeWithContentDescription("First image").assertIsDisplayed()
+                onNodeWithContentDescription("Close").assertHeightIsAtLeast(44.dp)
+            }
+        }
+    }
+
+    @Test
+    fun closeButtonDismisses() {
+        var dismissals = 0
+        runSkikoComposeUiTest(size = Size(desktop.width.value, desktop.height.value)) {
+            setContent { ViewerHost(onDismiss = { dismissals++ }) }
+            waitForIdle()
+
+            onNodeWithContentDescription("Close").performClick()
+            waitForIdle()
+        }
+        assertEquals(1, dismissals)
+    }
+
+    @Test
+    fun thumbnailClickOpensViewerAndEscapeClosesIt() {
+        var dismissals = 0
+        runSkikoComposeUiTest(size = Size(desktop.width.value, desktop.height.value)) {
+            setContent {
+                ThreadV2TestTheme {
+                    Box(Modifier.requiredSize(desktop.width, desktop.height)) {
+                        var open by remember { mutableStateOf(false) }
+                        if (!open) {
+                            ThreadImageThumbV2(
+                                item = items.first(),
+                                onClick = { open = true },
+                                modifier = Modifier.requiredSize(120.dp),
+                            )
+                        } else {
+                            ThreadImageViewerV2(
+                                items = items,
+                                initialIndex = 0,
+                                onDismiss = {
+                                    dismissals++
+                                    open = false
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+            waitForIdle()
+
+            onNodeWithContentDescription("First image").performClick()
+            waitForIdle()
+            onNodeWithTag(ThreadImageViewerTestTagV2).assertIsDisplayed()
+            onNodeWithText("1 / 2").assertIsDisplayed()
+
+            onNodeWithTag(ThreadImageViewerTestTagV2).requestFocus()
+            onNodeWithTag(ThreadImageViewerTestTagV2)
+                .performKeyInput { pressKey(Key.Escape) }
+            waitForIdle()
+
+            onNodeWithTag(ThreadImageViewerTestTagV2).assertDoesNotExist()
+        }
+        assertEquals(1, dismissals)
+    }
+
+    @Test
+    fun arrowKeysChangeThePage() {
+        runSkikoComposeUiTest(size = Size(desktop.width.value, desktop.height.value)) {
+            setContent {
+                ViewerHost(
+                    media = items + ThreadMediaItemV2(
+                        url = "https://invalid.invalid/third.png",
+                        description = "Third image",
+                    ),
+                )
+            }
+            waitForIdle()
+
+            onNodeWithTag(ThreadImageViewerTestTagV2).requestFocus()
+
+            onNodeWithTag(ThreadImageViewerTestTagV2)
+                .performKeyInput { pressKey(Key.DirectionRight) }
+            waitForIdle()
+            onNodeWithText("2 / 3").assertIsDisplayed()
+
+            onNodeWithTag(ThreadImageViewerTestTagV2)
+                .performKeyInput { pressKey(Key.DirectionLeft) }
+            waitForIdle()
+            onNodeWithText("1 / 3").assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun doubleTapZoomsAndShowsZoomedState() {
+        runSkikoComposeUiTest(size = Size(desktop.width.value, desktop.height.value)) {
+            setContent { ViewerHost() }
+            waitForIdle()
+
+            onNodeWithTag(ThreadImageViewerPageTestTagV2)
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Fit to screen"))
+
+            onNodeWithTag(ThreadImageViewerPagerTestTagV2)
+                .performTouchInput { doubleClick(center) }
+            waitForIdle()
+
+            onNodeWithTag(ThreadImageViewerPageTestTagV2)
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Zoomed in"))
+        }
+    }
+
+    @Test
+    fun pinchZoomsImage() {
+        runSkikoComposeUiTest(size = Size(desktop.width.value, desktop.height.value)) {
+            setContent { ViewerHost() }
+            waitForIdle()
+
+            onNodeWithTag(ThreadImageViewerPagerTestTagV2)
+                .performTouchInput {
+                    val start = center
+                    pinch(
+                        start0 = start + androidx.compose.ui.geometry.Offset(-40f, 0f),
+                        end0 = start + androidx.compose.ui.geometry.Offset(-160f, 0f),
+                        start1 = start + androidx.compose.ui.geometry.Offset(40f, 0f),
+                        end1 = start + androidx.compose.ui.geometry.Offset(160f, 0f),
+                    )
+                }
+            waitForIdle()
+
+            onNodeWithTag(ThreadImageViewerPageTestTagV2)
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Zoomed in"))
+        }
+    }
+
+    @Test
+    fun swipeDoesNotPageWhileZoomed() {
+        runSkikoComposeUiTest(size = Size(desktop.width.value, desktop.height.value)) {
+            setContent { ViewerHost() }
+            waitForIdle()
+
+            onNodeWithTag(ThreadImageViewerPagerTestTagV2)
+                .performTouchInput { doubleClick(center) }
+            waitForIdle()
+            onNodeWithTag(ThreadImageViewerPageTestTagV2)
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Zoomed in"))
+
+            onNodeWithTag(ThreadImageViewerPagerTestTagV2)
+                .performTouchInput { swipeLeft() }
+            waitForIdle()
+
+            onNodeWithText("1 / 2").assertIsDisplayed()
+            onNodeWithTag(ThreadImageViewerPageTestTagV2)
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Zoomed in"))
+        }
+    }
+
+    @Test
+    fun horizontalSwipePagesWhenNotZoomed() {
+        runSkikoComposeUiTest(size = Size(desktop.width.value, desktop.height.value)) {
+            setContent { ViewerHost() }
+            waitForIdle()
+
+            onNodeWithTag(ThreadImageViewerPagerTestTagV2)
+                .performTouchInput { swipeLeft() }
+            waitForIdle()
+
+            onNodeWithText("2 / 2").assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun dragDownDismisses() {
+        var dismissals = 0
+        runSkikoComposeUiTest(size = Size(desktop.width.value, desktop.height.value)) {
+            setContent { ViewerHost(onDismiss = { dismissals++ }) }
+            waitForIdle()
+
+            onNodeWithTag(ThreadImageViewerPagerTestTagV2)
+                .performTouchInput {
+                    // Vertical drag covering most of the 800dp viewport.
+                    down(center)
+                    moveBy(androidx.compose.ui.geometry.Offset(0f, 600f))
+                    up()
+                }
+            waitForIdle()
+        }
+        assertEquals(1, dismissals)
+    }
+
+    @Test
+    fun mediaViewerDesktopScreenshot() {
+        runSkikoComposeUiTest(size = Size(desktop.width.value, desktop.height.value)) {
+            setContent { ViewerHost() }
+            waitForIdle()
+            // Let Sketch finish its failed request and fade in the error
+            // painter; otherwise the capture lands mid-crossfade.
+            Thread.sleep(700)
+            waitForIdle()
+
+            val image = onNodeWithTag(ThreadImageViewerTestTagV2).captureToImage()
+            writePng(image, "media-viewer-desktop.png")
+        }
+    }
+
+    private fun writePng(image: ImageBitmap, name: String) {
+        val pixels = image.toPixelMap()
+        val colors = HashSet<Int>()
+        var opaque = 0
+        for (y in 0 until pixels.height) {
+            for (x in 0 until pixels.width) {
+                val argb = pixels[x, y].toArgb()
+                colors += argb
+                if (argb ushr 24 != 0) opaque++
+            }
+        }
+        assertTrue(opaque > 0, "$name is fully transparent")
+        assertTrue(colors.size > 1, "$name is a flat fill; the viewer did not render")
+
+        val directory = File("build/reports/v2-screenshots")
+        directory.mkdirs()
+        val file = File(directory, name)
+        ImageIO.write(image.toAwtImage(), "png", file)
+        assertTrue(file.length() > 0, "$name was not written")
+    }
+}
