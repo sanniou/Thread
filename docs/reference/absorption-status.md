@@ -26,6 +26,7 @@ Last verified: 2026-12-03, full JVM suite 1945 tests green.
 | Article | real reader article, read/bookmark, related, parsed body, hero image |
 | Search | grouped search through connectors, source scope, tabs, recents, suggestions |
 | Account | real account list, switch, sign out, Manual/API/WebView login host |
+| Profile | real profile, stats, topics/activity tabs, follow/unfollow, local block, copy id |
 | Media | reusable v2 full-screen viewer; thread media grid and article cover wired |
 
 ## In progress / not yet wired
@@ -37,10 +38,10 @@ Last verified: 2026-12-03, full JVM suite 1945 tests green.
 | Composer | attachments, draft persistence, preview, upload progress, poll builder |
 | Library | article bookmark sync with Reader state, note/link detail, undo remove |
 | Inbox | paging beyond bounded 50, notification detail, per-source mute UI |
-| Profile | user page, follow/unfollow, block, badges/trust/invites, activity tabs |
+| Profile | badges/trust/invites, followers/following lists, profile edit/avatar upload, secondary activity tabs |
 | Channel detail | forum rules/notices, forum detail actions, topic hub page |
-| Reader | feed-source management, article list, refresh scheduling UI, OPML import/export |
-| Chat / PM | all CFluxDo chat/PM surfaces |
+| Reader | feed-source management, article list, refresh scheduling UI, OPML import/export (in progress) |
+| Chat / PM | Discourse connectors for channels, messages, send/edit/delete/react/threads/pins/drafts/members/search and PM inbox/sent/archive/compose (committed `d03fcc86`); UI pending |
 | Network | DoH resolver, CDN image variants, proxy/failover, connectivity diagnostics |
 | Desktop | splitter persistence, studio source-column resize, window state persistence |
 | Platform | Android/iOS UI verification, screenshot/golden gates |

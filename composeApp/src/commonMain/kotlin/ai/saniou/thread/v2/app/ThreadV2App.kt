@@ -70,6 +70,8 @@ import ai.saniou.thread.v2.library.LibraryPageV2
 import ai.saniou.thread.v2.library.LibraryStoreV2
 import ai.saniou.thread.v2.profile.ProfileDependenciesV2
 import ai.saniou.thread.v2.profile.ProfileScreenV2
+import ai.saniou.thread.v2.reader.ReaderDependenciesV2
+import ai.saniou.thread.v2.reader.ReaderScreenV2
 import ai.saniou.thread.v2.shell.WorkbenchAccount
 import ai.saniou.thread.v2.shell.WorkbenchAccountCommand
 import ai.saniou.thread.v2.shell.WorkbenchAction
@@ -102,6 +104,7 @@ import ai.saniou.thread.v2.wiring.DomainFeedDependenciesV2
 import ai.saniou.thread.v2.wiring.DomainInboxDependenciesV2
 import ai.saniou.thread.v2.wiring.DomainLibraryDependenciesV2
 import ai.saniou.thread.v2.wiring.DomainProfileDependenciesV2
+import ai.saniou.thread.v2.wiring.DomainReaderDependenciesV2
 import ai.saniou.thread.v2.wiring.DomainSearchDependenciesV2
 import ai.saniou.thread.v2.wiring.DomainSettingsDependenciesV2
 import ai.saniou.thread.v2.wiring.DomainThreadDependenciesV2
@@ -292,6 +295,19 @@ fun ThreadV2App(di: DI) {
             onCopy = clipboard::copyText,
         )
     }
+    // The Reader route opens articles through the shell, so the production
+    // adapter keeps navigation as a no-op and the host supplies the route.
+    val readerDependencies = remember(
+        repositories.readerRepository,
+        clipboard,
+        shareService,
+    ) {
+        DomainReaderDependenciesV2(
+            readerRepository = repositories.readerRepository,
+            onShare = { title, link -> shareService.shareLink(title, link) },
+            onCopy = clipboard::copyText,
+        )
+    }
     val searchDependencies = remember(
         repositories.sourceRepository,
         repositories.connectorRegistry,
@@ -355,6 +371,7 @@ fun ThreadV2App(di: DI) {
         libraryDependencies = libraryDependencies,
         inboxDependencies = inboxDependencies,
         articleDependencies = articleDependencies,
+        readerDependencies = readerDependencies,
         searchDependencies = searchDependencies,
         profileDependencies = profileDependencies,
         appearance = settingsState.appearance,
@@ -385,6 +402,7 @@ fun ThreadV2ShellHost(
     libraryDependencies: LibraryDependenciesV2,
     inboxDependencies: InboxDependenciesV2,
     articleDependencies: ArticleDependenciesV2 = ArticleDependenciesV2.Empty,
+    readerDependencies: ReaderDependenciesV2 = ReaderDependenciesV2.Empty,
     searchDependencies: SearchDependenciesV2 = SearchDependenciesV2.Empty,
     profileDependencies: ProfileDependenciesV2 = ProfileDependenciesV2.Empty,
     modifier: Modifier = Modifier,
@@ -525,6 +543,19 @@ fun ThreadV2ShellHost(
             }
         }
 
+        // Reader rows only name an article; the host owns the article route and
+        // always uses the `feed` source id the article pane expects.
+        val openReaderArticle = rememberUpdatedState<(String) -> Unit> { articleId ->
+            dispatch(WorkbenchAction.OpenRoute(WorkbenchRoutes.article("feed", articleId)))
+        }
+        val wiredReader = remember(readerDependencies, openReaderArticle) {
+            object : ReaderDependenciesV2 by readerDependencies {
+                override fun openArticle(articleId: String) {
+                    openReaderArticle.value(articleId)
+                }
+            }
+        }
+
         val openInboxItem = rememberUpdatedState<(InboxItemV2) -> Unit> { item ->
             dispatch(WorkbenchAction.OpenRoute(inboxRoute(item)))
         }
@@ -651,6 +682,7 @@ fun ThreadV2ShellHost(
             ),
             showReadingHeader = nav.topRoute.name != WorkbenchRoutes.Thread &&
                 nav.topRoute.name != WorkbenchRoutes.Article &&
+                nav.topRoute.name != WorkbenchRoutes.Reader &&
                 nav.topRoute.name != WorkbenchRoutes.Search &&
                 nav.topRoute.name != WorkbenchRoutes.User,
             list = {
@@ -691,7 +723,12 @@ fun ThreadV2ShellHost(
 
                     WorkbenchDestination.Feed -> FeedScreenV2(dependencies = wiredFeed)
 
-                    WorkbenchDestination.Library -> LibraryPaneV2(dependencies = wiredLibrary)
+                    WorkbenchDestination.Library -> LibraryPaneV2(
+                        dependencies = wiredLibrary,
+                        onOpenReader = {
+                            dispatch(WorkbenchAction.OpenRoute(WorkbenchRoutes.reader))
+                        },
+                    )
                     WorkbenchDestination.Inbox -> InboxPaneV2(dependencies = wiredInbox)
                     WorkbenchDestination.Chat -> V2PendingPage(strings.chat)
                 }
@@ -757,6 +794,13 @@ fun ThreadV2ShellHost(
                             )
                         },
                     )
+
+                    WorkbenchRoutes.Reader -> ReaderScreenV2(
+                        dependencies = wiredReader,
+                        modifier = Modifier.fillMaxSize(),
+                        onBack = { dispatch(WorkbenchAction.Back) },
+                    )
+
                     else -> V2PendingPage(strings.readingEmptyTitle)
                 }
             },
@@ -877,12 +921,19 @@ private fun ArticleRoutePane(
 
 /** Library owns its store so switching destinations keeps filters and scroll semantics. */
 @Composable
-private fun LibraryPaneV2(dependencies: LibraryDependenciesV2) {
+private fun LibraryPaneV2(
+    dependencies: LibraryDependenciesV2,
+    onOpenReader: (() -> Unit)? = null,
+) {
     val scope = rememberCoroutineScope()
     val store = remember(dependencies, scope) { LibraryStoreV2(dependencies, scope) }
     LaunchedEffect(store) { store.start() }
     val state by store.state.collectAsState()
-    LibraryPageV2(state = state, onEvent = store::dispatch)
+    LibraryPageV2(
+        state = state,
+        onEvent = store::dispatch,
+        onOpenReader = onOpenReader,
+    )
 }
 
 /** Inbox collects the bounded repository flow; it stops when the pane leaves. */
@@ -962,6 +1013,7 @@ private fun buildChrome(
         WorkbenchRoutes.Compose -> breadcrumbFor(selected, strings.composeHint)
         WorkbenchRoutes.Channel -> breadcrumbFor(selected, strings.channelPlaceholder)
         WorkbenchRoutes.Article -> breadcrumbFor(selected, strings.threadPlaceholder)
+        WorkbenchRoutes.Reader -> breadcrumbFor(selected, "订阅")
         WorkbenchRoutes.Search -> breadcrumbFor(selected, strings.search)
         WorkbenchRoutes.User -> breadcrumbFor(selected, strings.userProfile)
         else -> emptyList()

@@ -42,6 +42,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.DynamicFeed
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Icon
@@ -81,6 +82,7 @@ fun LibraryPageV2(
     state: LibraryStateV2,
     onEvent: (LibraryEventV2) -> Unit,
     modifier: Modifier = Modifier,
+    onOpenReader: (() -> Unit)? = null,
 ) {
     val colors = ThreadThemeV2.colors
     val window = ThreadThemeV2.window
@@ -122,7 +124,7 @@ fun LibraryPageV2(
             },
     ) {
         Column(Modifier.fillMaxSize()) {
-            LibraryHeaderV2(state, onEvent)
+            LibraryHeaderV2(state, onEvent, onOpenReader)
             LibraryFilterRowV2(state, onEvent)
             val banner = state.bannerMessage
             if (banner != null) {
@@ -187,6 +189,7 @@ fun LibraryPageV2(
 private fun LibraryHeaderV2(
     state: LibraryStateV2,
     onEvent: (LibraryEventV2) -> Unit,
+    onOpenReader: (() -> Unit)?,
 ) {
     val colors = ThreadThemeV2.colors
     val spacing = ThreadThemeV2.spacing
@@ -230,6 +233,15 @@ private fun LibraryHeaderV2(
                 maxLines = 1,
             )
             Spacer(Modifier.weight(1f))
+            if (onOpenReader != null) {
+                ThreadIconButton(
+                    contentDescription = "打开订阅",
+                    onClick = onOpenReader,
+                    size = ThreadIconButtonSizeV2.Compact,
+                ) {
+                    Icon(Icons.Outlined.DynamicFeed, contentDescription = null)
+                }
+            }
             ThreadIconButton(
                 contentDescription = "搜索收藏",
                 onClick = { onEvent(LibraryEventV2.ToggleSearch) },

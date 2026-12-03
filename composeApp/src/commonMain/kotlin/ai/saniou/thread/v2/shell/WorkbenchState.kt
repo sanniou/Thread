@@ -49,12 +49,16 @@ object WorkbenchRoutes {
     const val Channel = "channel"
     const val Thread = "thread"
     const val Article = "article"
+    const val Reader = "reader"
     const val Settings = "settings"
     const val Compose = "compose"
     const val Search = "search"
     const val User = "user"
 
     val settings: WorkbenchRoute = WorkbenchRoute(Settings)
+
+    /** Reader (subscriptions + recent articles) is a reading-pane route. */
+    val reader: WorkbenchRoute = WorkbenchRoute(Reader)
 
     fun channel(sourceId: String, channelId: String): WorkbenchRoute =
         WorkbenchRoute(Channel, mapOf("source" to sourceId, "channel" to channelId))
