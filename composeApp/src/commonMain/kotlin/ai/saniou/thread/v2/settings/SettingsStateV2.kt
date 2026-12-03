@@ -1,0 +1,165 @@
+package ai.saniou.thread.v2.settings
+
+import ai.saniou.coreui.v2.theme.ThreadDensityV2
+import ai.saniou.coreui.v2.theme.ThreadThemeModeV2
+import ai.saniou.thread.domain.model.settings.AppearancePreferences
+import androidx.compose.runtime.Immutable
+
+/** One catalog row in Settings -> Sources. Read-only: no enable toggle is exposed here. */
+@Immutable
+data class SourceSettingV2(
+    val id: String,
+    val name: String,
+    val enabled: Boolean = true,
+    /** Human-readable capability labels derived from real [ai.saniou.thread.domain.model.SourceCapabilities]. */
+    val capabilities: List<String> = emptyList(),
+) {
+    init {
+        require(id.isNotBlank()) { "Source setting needs an id" }
+        require(name.isNotBlank()) { "Source setting needs a name" }
+    }
+}
+
+/** The three values the v2 shell actually consumes for live appearance. */
+@Immutable
+data class SettingsAppearanceV2(
+    val themeMode: ThreadThemeModeV2 = ThreadThemeModeV2.Paper,
+    val density: ThreadDensityV2 = ThreadDensityV2.Comfortable,
+    val reducedMotion: Boolean = false,
+) {
+    companion object {
+        val Default: SettingsAppearanceV2 = SettingsAppearanceV2()
+    }
+}
+
+/** Immutable pair restored when a save fails. */
+@Immutable
+data class SettingsSnapshotV2(
+    val preferences: AppearancePreferences = AppearancePreferences(),
+    val themeSelection: ThreadThemeModeV2 = ThreadThemeModeV2.Paper,
+)
+
+/** Inline save/reset result; the page renders it as a small banner, never a toast. */
+sealed interface SettingsFeedbackV2 {
+    val isError: Boolean
+
+    data object Saved : SettingsFeedbackV2 {
+        override val isError: Boolean = false
+    }
+
+    data object Reset : SettingsFeedbackV2 {
+        override val isError: Boolean = false
+    }
+
+    data class Failed(val message: String) : SettingsFeedbackV2 {
+        override val isError: Boolean = true
+    }
+}
+
+/**
+ * One immutable Settings state.
+ *
+ * [preferences] is the domain truth that is written through
+ * [SettingsDependenciesV2.save]. [themeSelection] is the v2 presentation
+ * selection: it is normally derived from [preferences], but it also carries
+ * AMOLED, which the domain enum cannot represent (see [SettingsAppearanceMapperV2]).
+ *
+ * [lastSaved] is the last snapshot confirmed by the repository. A failed save
+ * restores it, so rapid stepper edits cannot leave an unconfirmed value on screen.
+ */
+@Immutable
+data class SettingsStateV2(
+    val preferences: AppearancePreferences = AppearancePreferences(),
+    val themeSelection: ThreadThemeModeV2 = ThreadThemeModeV2.Paper,
+    val lastSaved: SettingsSnapshotV2 = SettingsSnapshotV2(),
+    val revision: Long = 0L,
+    val saving: Boolean = false,
+    val loaded: Boolean = false,
+    val sources: List<SourceSettingV2> = emptyList(),
+    val sourcesLoaded: Boolean = false,
+    val sourcesLoading: Boolean = false,
+    val sourceError: String? = null,
+    val showResetConfirm: Boolean = false,
+    val feedback: SettingsFeedbackV2? = null,
+) {
+    val appearance: SettingsAppearanceV2
+        get() = SettingsAppearanceV2(
+            themeMode = themeSelection,
+            density = SettingsAppearanceMapperV2.density(preferences.density),
+            reducedMotion = SettingsAppearanceMapperV2.reducedMotion(preferences.motionMode),
+        )
+
+    val fontScalePercent: Int
+        get() = SettingsAppearanceMapperV2.fontScalePercent(preferences.fontScale)
+
+    val readerWidthDp: Int
+        get() = SettingsAppearanceMapperV2.clampReaderWidthDp(preferences.readerWidthDp)
+
+    val readerLineHeightPercent: Int
+        get() = SettingsAppearanceMapperV2.readerLineHeightPercent(preferences.readerLineHeight)
+
+    /** Controls stay inert until the first real preference emission lands. */
+    val controlsEnabled: Boolean
+        get() = loaded
+}
+
+/** Every Settings intent; all mutations go through [SettingsReducerV2]. */
+sealed interface SettingsEventV2 {
+    data class PreferencesLoaded(val preferences: AppearancePreferences) : SettingsEventV2
+    data class PreferencesFailed(val message: String) : SettingsEventV2
+
+    data class ThemeSelected(val theme: ThreadThemeModeV2) : SettingsEventV2
+    data class DensitySelected(val density: ThreadDensityV2) : SettingsEventV2
+    data class MotionSelected(val reducedMotion: Boolean) : SettingsEventV2
+    data class FontScaleStep(val direction: Int) : SettingsEventV2
+    data class ReaderWidthStep(val direction: Int) : SettingsEventV2
+    data class ReaderLineHeightStep(val direction: Int) : SettingsEventV2
+
+    data object SourcesRequested : SettingsEventV2
+    data class SourcesLoaded(val sources: List<SourceSettingV2>) : SettingsEventV2
+    data class SourcesFailed(val message: String) : SettingsEventV2
+
+    data object RequestReset : SettingsEventV2
+    data object CancelReset : SettingsEventV2
+    data object ConfirmReset : SettingsEventV2
+
+    data class SaveSucceeded(
+        val revision: Long,
+        val saved: SettingsSnapshotV2,
+    ) : SettingsEventV2
+
+    data class SaveFailed(val revision: Long, val message: String?) : SettingsEventV2
+
+    data class ResetSucceeded(
+        val revision: Long,
+        val saved: SettingsSnapshotV2,
+    ) : SettingsEventV2
+
+    data class ResetFailed(val revision: Long, val message: String?) : SettingsEventV2
+
+    data object DismissFeedback : SettingsEventV2
+}
+
+/** One-shot side effects executed by [SettingsStoreV2]. */
+sealed interface SettingsEffectV2 {
+    data class Save(
+        val preferences: AppearancePreferences,
+        val themeSelection: ThreadThemeModeV2,
+        val revision: Long,
+    ) : SettingsEffectV2
+
+    data class Reset(
+        val preferences: AppearancePreferences,
+        val themeSelection: ThreadThemeModeV2,
+        val revision: Long,
+    ) : SettingsEffectV2
+
+    data object LoadSources : SettingsEffectV2
+}
+
+/** Reducer result; effects run after the state is committed. */
+@Immutable
+data class SettingsReductionV2(
+    val state: SettingsStateV2,
+    val effects: List<SettingsEffectV2> = emptyList(),
+)

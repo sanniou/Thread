@@ -1,0 +1,260 @@
+package ai.saniou.thread.v2.settings
+
+import ai.saniou.coreui.v2.theme.ThreadDensityV2
+import ai.saniou.coreui.v2.theme.ThreadThemeModeV2
+import ai.saniou.thread.domain.model.settings.AppearancePreferences
+
+/**
+ * Pure Settings reducer.
+ *
+ * Every editable control follows the same pattern: apply the new value
+ * optimistically, bump [SettingsStateV2.revision] and emit a save effect. A
+ * success records the confirmed snapshot; the matching failure restores
+ * [SettingsStateV2.lastSaved] and surfaces an inline error. Results for older
+ * revisions are ignored, so out-of-order completions cannot overwrite newer edits.
+ */
+object SettingsReducerV2 {
+
+    fun reduce(state: SettingsStateV2, event: SettingsEventV2): SettingsReductionV2 =
+        when (event) {
+            is SettingsEventV2.PreferencesLoaded -> onPreferencesLoaded(state, event)
+            is SettingsEventV2.PreferencesFailed -> onPreferencesFailed(state, event)
+            is SettingsEventV2.ThemeSelected -> save(
+                state,
+                SettingsAppearanceMapperV2.withTheme(state.preferences, event.theme),
+                event.theme,
+            )
+
+            is SettingsEventV2.DensitySelected -> save(
+                state,
+                SettingsAppearanceMapperV2.withDensity(state.preferences, event.density),
+                state.themeSelection,
+            )
+
+            is SettingsEventV2.MotionSelected -> save(
+                state,
+                SettingsAppearanceMapperV2.withReducedMotion(state.preferences, event.reducedMotion),
+                state.themeSelection,
+            )
+
+            is SettingsEventV2.FontScaleStep -> save(
+                state,
+                SettingsAppearanceMapperV2.withFontScale(
+                    state.preferences,
+                    SettingsAppearanceMapperV2.fontScalePercent(state.preferences.fontScale) +
+                        stepDelta(event.direction) *
+                        SettingsAppearanceMapperV2.FONT_SCALE_STEP_PERCENT,
+                ),
+                state.themeSelection,
+            )
+
+            is SettingsEventV2.ReaderWidthStep -> save(
+                state,
+                SettingsAppearanceMapperV2.withReaderWidth(
+                    state.preferences,
+                    SettingsAppearanceMapperV2.stepReaderWidthDp(
+                        state.preferences.readerWidthDp,
+                        event.direction,
+                    ),
+                ),
+                state.themeSelection,
+            )
+
+            is SettingsEventV2.ReaderLineHeightStep -> save(
+                state,
+                SettingsAppearanceMapperV2.withReaderLineHeight(
+                    state.preferences,
+                    SettingsAppearanceMapperV2.stepReaderLineHeight(
+                        state.preferences.readerLineHeight,
+                        event.direction,
+                    ),
+                ),
+                state.themeSelection,
+            )
+
+            SettingsEventV2.SourcesRequested -> onSourcesRequested(state)
+            is SettingsEventV2.SourcesLoaded -> state.copy(
+                sources = event.sources.distinctBy { it.id },
+                sourcesLoaded = true,
+                sourcesLoading = false,
+                sourceError = null,
+            ).reduction()
+
+            is SettingsEventV2.SourcesFailed -> state.copy(
+                sourcesLoaded = true,
+                sourcesLoading = false,
+                sourceError = event.message,
+            ).reduction()
+
+            SettingsEventV2.RequestReset -> state.copy(showResetConfirm = true).reduction()
+            SettingsEventV2.CancelReset -> state.copy(showResetConfirm = false).reduction()
+            SettingsEventV2.ConfirmReset -> onConfirmReset(state)
+
+            is SettingsEventV2.SaveSucceeded -> onSaveSucceeded(
+                state = state,
+                revision = event.revision,
+                saved = event.saved,
+                feedback = SettingsFeedbackV2.Saved,
+            )
+
+            is SettingsEventV2.SaveFailed -> onSaveFailed(state, event.revision, event.message)
+            is SettingsEventV2.ResetSucceeded -> onSaveSucceeded(
+                state = state,
+                revision = event.revision,
+                saved = event.saved,
+                feedback = SettingsFeedbackV2.Reset,
+            )
+
+            is SettingsEventV2.ResetFailed -> onResetFailed(state, event.revision, event.message)
+            SettingsEventV2.DismissFeedback -> state.copy(feedback = null).reduction()
+        }
+
+    private fun onPreferencesLoaded(
+        state: SettingsStateV2,
+        event: SettingsEventV2.PreferencesLoaded,
+    ): SettingsReductionV2 {
+        // While a save is in flight the repository may still echo the previous
+        // value. Keep the optimistic state; the save result resolves it.
+        if (state.saving) return state.copy(loaded = true).reduction()
+
+        val theme = resolveLoadedTheme(state.themeSelection, event.preferences)
+        val snapshot = SettingsSnapshotV2(event.preferences, theme)
+        return state.copy(
+            preferences = event.preferences,
+            themeSelection = theme,
+            lastSaved = snapshot,
+            loaded = true,
+        ).reduction()
+    }
+
+    /**
+     * AMOLED is not representable in [AppearancePreferences]; the repository
+     * therefore echoes DARK. Keep the in-memory AMOLED selection for this
+     * session instead of snapping the segmented control back to Graphite.
+     */
+    private fun resolveLoadedTheme(
+        current: ThreadThemeModeV2,
+        preferences: AppearancePreferences,
+    ): ThreadThemeModeV2 {
+        val mapped = SettingsAppearanceMapperV2.themeMode(preferences.themeMode)
+        return if (current == ThreadThemeModeV2.Amoled && mapped == ThreadThemeModeV2.Graphite) {
+            ThreadThemeModeV2.Amoled
+        } else {
+            mapped
+        }
+    }
+
+    private fun onPreferencesFailed(
+        state: SettingsStateV2,
+        event: SettingsEventV2.PreferencesFailed,
+    ): SettingsReductionV2 = state.copy(
+        feedback = SettingsFeedbackV2.Failed(event.message),
+    ).reduction()
+
+    private fun save(
+        state: SettingsStateV2,
+        preferences: AppearancePreferences,
+        themeSelection: ThreadThemeModeV2,
+    ): SettingsReductionV2 {
+        if (preferences == state.preferences && themeSelection == state.themeSelection) {
+            return state.reduction()
+        }
+        val sanitized = SettingsAppearanceMapperV2.sanitize(preferences)
+        val revision = state.revision + 1
+        val next = state.copy(
+            preferences = sanitized,
+            themeSelection = themeSelection,
+            revision = revision,
+            saving = true,
+            feedback = null,
+        )
+        return SettingsReductionV2(
+            next,
+            listOf(SettingsEffectV2.Save(sanitized, themeSelection, revision)),
+        )
+    }
+
+    private fun onSourcesRequested(state: SettingsStateV2): SettingsReductionV2 {
+        if (state.sourcesLoaded || state.sourcesLoading) return state.reduction()
+        return state.copy(sourcesLoading = true).reduction(SettingsEffectV2.LoadSources)
+    }
+
+    private fun onConfirmReset(state: SettingsStateV2): SettingsReductionV2 {
+        val defaults = AppearancePreferences()
+        val theme = SettingsAppearanceMapperV2.themeMode(defaults.themeMode)
+        val revision = state.revision + 1
+        val next = state.copy(
+            preferences = defaults,
+            themeSelection = theme,
+            revision = revision,
+            saving = true,
+            showResetConfirm = false,
+            feedback = null,
+        )
+        return SettingsReductionV2(
+            next,
+            listOf(SettingsEffectV2.Reset(defaults, theme, revision)),
+        )
+    }
+
+    private fun onSaveSucceeded(
+        state: SettingsStateV2,
+        revision: Long,
+        saved: SettingsSnapshotV2,
+        feedback: SettingsFeedbackV2,
+    ): SettingsReductionV2 {
+        val latest = revision == state.revision
+        val next = state.copy(
+            // Even a stale success persisted something; remember it as the new
+            // rollback floor. Only the latest one lands the banner.
+            lastSaved = saved,
+            saving = if (latest) false else state.saving,
+            feedback = if (latest) feedback else state.feedback,
+        )
+        return next.reduction()
+    }
+
+    private fun onSaveFailed(
+        state: SettingsStateV2,
+        revision: Long,
+        message: String?,
+    ): SettingsReductionV2 {
+        if (revision != state.revision) return state.reduction()
+        return rollback(
+            state,
+            message ?: "设置未保存，已恢复上一次的值",
+        )
+    }
+
+    private fun onResetFailed(
+        state: SettingsStateV2,
+        revision: Long,
+        message: String?,
+    ): SettingsReductionV2 {
+        if (revision != state.revision) return state.reduction()
+        return rollback(
+            state,
+            message ?: "恢复默认失败，已保留当前设置",
+        )
+    }
+
+    private fun rollback(state: SettingsStateV2, message: String): SettingsReductionV2 {
+        val saved = state.lastSaved
+        return state.copy(
+            preferences = saved.preferences,
+            themeSelection = saved.themeSelection,
+            saving = false,
+            feedback = SettingsFeedbackV2.Failed(message),
+        ).reduction()
+    }
+
+    private fun stepDelta(direction: Int): Int = when {
+        direction > 0 -> 1
+        direction < 0 -> -1
+        else -> 0
+    }
+}
+
+private fun SettingsStateV2.reduction(
+    vararg effects: SettingsEffectV2,
+): SettingsReductionV2 = SettingsReductionV2(this, effects.toList())

@@ -13,6 +13,7 @@ import ai.saniou.thread.createAppDi
 import ai.saniou.thread.domain.model.SourceCapabilities
 import ai.saniou.thread.domain.model.content.ContentReferenceKind
 import ai.saniou.thread.domain.repository.ActivityCenterRepository
+import ai.saniou.thread.domain.repository.AppearanceRepository
 import ai.saniou.thread.domain.repository.BookmarkRepository
 import ai.saniou.thread.domain.repository.HistoryRepository
 import ai.saniou.thread.domain.repository.InboxRepository
@@ -49,6 +50,10 @@ import ai.saniou.thread.v2.shell.WorkbenchShell
 import ai.saniou.thread.v2.shell.WorkbenchSource
 import ai.saniou.thread.v2.shell.WorkbenchStatus
 import ai.saniou.thread.v2.shell.WorkbenchStatusKind
+import ai.saniou.thread.v2.settings.SettingsAppearanceV2
+import ai.saniou.thread.v2.settings.SettingsDependenciesV2
+import ai.saniou.thread.v2.settings.SettingsScreenV2
+import ai.saniou.thread.v2.settings.SettingsStoreV2
 import ai.saniou.thread.v2.shell.WorkbenchStrings
 import ai.saniou.thread.v2.shell.reduceWorkbenchNav
 import ai.saniou.thread.v2.shell.workbenchWidthClass
@@ -58,6 +63,7 @@ import ai.saniou.thread.v2.threadInitialStateV2
 import ai.saniou.thread.v2.wiring.DomainFeedDependenciesV2
 import ai.saniou.thread.v2.wiring.DomainInboxDependenciesV2
 import ai.saniou.thread.v2.wiring.DomainLibraryDependenciesV2
+import ai.saniou.thread.v2.wiring.DomainSettingsDependenciesV2
 import ai.saniou.thread.v2.wiring.DomainThreadDependenciesV2
 import ai.saniou.thread.v2.wiring.DomainWorkbenchHomeFeed
 import androidx.compose.foundation.layout.Box
@@ -107,6 +113,7 @@ internal fun Source.toThreadV2Source(unread: Int = 0): ThreadV2Source = ThreadV2
 
 private class ThreadV2Repositories(
     val sourceRepository: SourceRepository,
+    val appearanceRepository: AppearanceRepository,
     val inboxRepository: InboxRepository,
     val historyRepository: HistoryRepository,
     val bookmarkRepository: BookmarkRepository,
@@ -117,6 +124,7 @@ private class ThreadV2Repositories(
 
 private fun resolveThreadV2Repositories(di: DI): ThreadV2Repositories = ThreadV2Repositories(
     sourceRepository = di.direct.instance(),
+    appearanceRepository = di.direct.instance(),
     inboxRepository = di.direct.instance(),
     historyRepository = di.direct.instance(),
     bookmarkRepository = di.direct.instance(),
@@ -197,6 +205,23 @@ fun ThreadV2App(di: DI) {
         )
     }
 
+    val settingsDependencies = remember(
+        repositories.appearanceRepository,
+        repositories.sourceRepository,
+    ) {
+        DomainSettingsDependenciesV2(
+            appearanceRepository = repositories.appearanceRepository,
+            sourceRepository = repositories.sourceRepository,
+        )
+    }
+    // One store at the app root: the shell reads its appearance, the Settings
+    // route drives the same instance, so theme/density/motion change live.
+    val settingsStore = remember(settingsDependencies, scope) {
+        SettingsStoreV2(dependencies = settingsDependencies, scope = scope)
+    }
+    LaunchedEffect(settingsStore) { settingsStore.start() }
+    val settingsState by settingsStore.state.collectAsState()
+
     ThreadV2ShellHost(
         homeState = homeState,
         sources = sources,
@@ -204,6 +229,9 @@ fun ThreadV2App(di: DI) {
         threadDependencies = threadDependencies,
         libraryDependencies = libraryDependencies,
         inboxDependencies = inboxDependencies,
+        appearance = settingsState.appearance,
+        settingsDependencies = settingsDependencies,
+        settingsStore = settingsStore,
         onHomeRefresh = homeHolder::refresh,
     )
 }
@@ -228,6 +256,9 @@ fun ThreadV2ShellHost(
     modifier: Modifier = Modifier,
     strings: WorkbenchStrings = WorkbenchStrings.Default,
     initialNavState: WorkbenchNavState = WorkbenchNavState(),
+    appearance: SettingsAppearanceV2 = SettingsAppearanceV2.Default,
+    settingsDependencies: SettingsDependenciesV2? = null,
+    settingsStore: SettingsStoreV2? = null,
     onHomeRefresh: () -> Unit = {},
 ) {
     var nav by remember(initialNavState) { mutableStateOf(initialNavState) }
@@ -297,6 +328,9 @@ fun ThreadV2ShellHost(
             state = nav,
             chrome = chrome,
             strings = strings,
+            themeMode = appearance.themeMode,
+            density = appearance.density,
+            reducedMotion = appearance.reducedMotion,
             onAction = ::dispatch,
             onRefresh = onHomeRefresh,
             onCompose = { dispatch(WorkbenchAction.OpenRoute(WorkbenchRoutes.compose())) },
@@ -360,7 +394,15 @@ fun ThreadV2ShellHost(
                         onBack = { dispatch(WorkbenchAction.Back) },
                     )
 
-                    WorkbenchRoutes.Settings -> V2PendingPage(strings.settingsTitle)
+                    WorkbenchRoutes.Settings -> if (settingsDependencies != null) {
+                        SettingsScreenV2(
+                            dependencies = settingsDependencies,
+                            store = settingsStore,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    } else {
+                        V2PendingPage(strings.settingsTitle)
+                    }
                     WorkbenchRoutes.Compose -> V2PendingPage(strings.composeHint)
                     WorkbenchRoutes.Channel -> V2PendingPage(strings.channelPlaceholder)
                     WorkbenchRoutes.Article -> V2PendingPage(strings.threadPlaceholder)

@@ -1,0 +1,141 @@
+package ai.saniou.thread.v2.settings
+
+import ai.saniou.coreui.v2.theme.ThreadSourceV2
+import ai.saniou.thread.domain.model.inbox.InboxEvent
+import ai.saniou.thread.domain.model.settings.AppearancePreferences
+import ai.saniou.thread.domain.model.settings.ThemeMode
+import ai.saniou.thread.v2.app.ThreadV2Source
+import ai.saniou.thread.v2.feed.FeedDependenciesV2
+import ai.saniou.thread.v2.feed.FeedPageDataV2
+import ai.saniou.thread.v2.feed.FeedQueryV2
+import ai.saniou.thread.v2.feed.FeedSourceV2
+import ai.saniou.thread.v2.inbox.InboxDependenciesV2
+import ai.saniou.thread.v2.inbox.InboxItemV2
+import ai.saniou.thread.v2.library.LibraryDependenciesV2
+import ai.saniou.thread.v2.library.LibraryPageDataV2
+import ai.saniou.thread.v2.library.LibraryQueryV2
+import ai.saniou.thread.v2.shell.WorkbenchDestination
+import ai.saniou.thread.v2.shell.WorkbenchNavState
+import ai.saniou.thread.v2.shell.WorkbenchRoutes
+import ai.saniou.thread.v2.thread.ThreadDependenciesV2
+import ai.saniou.thread.v2.thread.ThreadPageDataV2
+import ai.saniou.thread.v2.thread.ThreadRequestV2
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flowOf
+
+/** Enable/disable-able fake for the Settings port; records every write. */
+class FakeSettingsDependenciesV2(
+    initial: AppearancePreferences = AppearancePreferences(),
+    private val sourceList: List<SourceSettingV2> = testSettingsSources,
+    var saveResult: Result<Unit> = Result.success(Unit),
+    var resetResult: Result<Unit> = Result.success(Unit),
+    var sourcesFailure: Throwable? = null,
+) : SettingsDependenciesV2 {
+
+    private val preferences = MutableStateFlow(initial)
+
+    val saved: MutableList<AppearancePreferences> = mutableListOf()
+    var resetCount: Int = 0
+        private set
+
+    override fun observe(): Flow<AppearancePreferences> = preferences
+
+    override suspend fun save(preferences: AppearancePreferences): Result<Unit> {
+        saved += preferences
+        return saveResult.onSuccess { this.preferences.value = preferences }
+    }
+
+    override suspend fun reset(): Result<Unit> {
+        resetCount += 1
+        return resetResult.onSuccess {
+            this.preferences.value = AppearancePreferences()
+        }
+    }
+
+    override fun sources(): List<SourceSettingV2> {
+        sourcesFailure?.let { throw it }
+        return sourceList
+    }
+
+    fun emit(preferences: AppearancePreferences) {
+        this.preferences.value = preferences
+    }
+}
+
+val testSettingsSources: List<SourceSettingV2> = listOf(
+    SourceSettingV2(
+        id = "tieba",
+        name = "贴吧",
+        capabilities = listOf("板块", "聚合", "搜索"),
+    ),
+    SourceSettingV2(
+        id = "nmb",
+        name = "A岛",
+        capabilities = listOf("板块", "聚合", "回复"),
+    ),
+    SourceSettingV2(
+        id = "discourse",
+        name = "Linux.do",
+        capabilities = listOf("板块", "聚合"),
+    ),
+)
+
+/** Loaded state with explicit preferences, mirroring one real repository emission. */
+fun loadedSettingsState(
+    preferences: AppearancePreferences = AppearancePreferences(),
+    theme: ai.saniou.coreui.v2.theme.ThreadThemeModeV2 =
+        SettingsAppearanceMapperV2.themeMode(preferences.themeMode),
+): SettingsStateV2 = SettingsStateV2(
+    preferences = preferences,
+    themeSelection = theme,
+    lastSaved = SettingsSnapshotV2(preferences, theme),
+    loaded = true,
+)
+
+val DarkPreferences: AppearancePreferences = AppearancePreferences(themeMode = ThemeMode.DARK)
+
+/* ------------------------------------------------------------------------- */
+/* Real shell fixtures for Settings integration/screenshot tests             */
+/* ------------------------------------------------------------------------- */
+
+val settingsShellSources: List<ThreadV2Source> = listOf(
+    ThreadV2Source("tieba", "贴吧", ThreadSourceV2.Tieba),
+    ThreadV2Source("nmb", "A岛", ThreadSourceV2.Nmbxd),
+)
+
+fun settingsShellNavState(): WorkbenchNavState = WorkbenchNavState(
+    destination = WorkbenchDestination.Home,
+    sourceId = "tieba",
+    stacks = WorkbenchNavState.defaultStacks() +
+        (WorkbenchDestination.Home to listOf(
+            WorkbenchRoutes.root(WorkbenchDestination.Home),
+            WorkbenchRoutes.settings,
+        )),
+)
+
+object SettingsShellFeedDependencies : FeedDependenciesV2 {
+    override suspend fun sources(): List<FeedSourceV2> = emptyList()
+    override suspend fun load(query: FeedQueryV2): Result<FeedPageDataV2> =
+        Result.success(FeedPageDataV2(items = emptyList()))
+}
+
+object SettingsShellThreadDependencies : ThreadDependenciesV2 {
+    override suspend fun loadThread(request: ThreadRequestV2): Result<ThreadPageDataV2> =
+        Result.failure(UnsupportedOperationException("not used by the Settings screens"))
+}
+
+object SettingsShellLibraryDependencies : LibraryDependenciesV2 {
+    override suspend fun load(query: LibraryQueryV2): Result<LibraryPageDataV2> =
+        Result.success(LibraryPageDataV2(items = emptyList(), nextOffset = null))
+
+    override suspend fun remove(bookmarkId: String): Result<Unit> = Result.success(Unit)
+}
+
+object SettingsShellInboxDependencies : InboxDependenciesV2 {
+    override fun observe(limit: Int): Flow<List<InboxItemV2>> = flowOf(emptyList())
+    override suspend fun markRead(id: String): Result<Unit> = Result.success(Unit)
+    override suspend fun markAllRead(): Result<Unit> = Result.success(Unit)
+    override suspend fun delete(id: String): Result<Unit> = Result.success(Unit)
+    override suspend fun restore(event: InboxEvent): Result<Unit> = Result.success(Unit)
+}
