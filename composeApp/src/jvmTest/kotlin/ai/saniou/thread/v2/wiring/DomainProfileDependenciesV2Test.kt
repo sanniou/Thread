@@ -12,8 +12,11 @@ import ai.saniou.thread.domain.model.forum.Author
 import ai.saniou.thread.domain.model.forum.Channel
 import ai.saniou.thread.domain.model.forum.PostAttachment
 import ai.saniou.thread.domain.model.forum.Topic
+import ai.saniou.thread.domain.model.user.FollowListPage
+import ai.saniou.thread.domain.model.user.FollowUser
 import ai.saniou.thread.domain.model.user.LoginStrategy
 import ai.saniou.thread.domain.model.user.UserActionItem
+import ai.saniou.thread.domain.model.user.UserBadge
 import ai.saniou.thread.domain.model.user.UserProfile
 import ai.saniou.thread.domain.model.user.UserSummary
 import ai.saniou.thread.domain.repository.AccountRepository
@@ -457,6 +460,109 @@ class DomainProfileDependenciesV2Test {
         assertTrue(result.exceptionOrNull() is ProfileUnsupportedExceptionV2)
     }
 
+    @Test
+    fun badgesAndFollowListsMapOnlyRealConnectorData() = runTest {
+        val connector = ProfileTestUserProfileConnector(
+            profile = Result.success(domainProfile()),
+            badges = Result.success(
+                listOf(
+                    UserBadge(
+                        id = "7",
+                        name = "资深读者",
+                        description = "阅读了大量主题",
+                        iconUrl = "https://cdn.example.com/badges/reader.png",
+                        grantedAt = Instant.fromEpochMilliseconds(nowMs - 90L * 24 * 60 * 60 * 1000),
+                        count = 3,
+                        badgeTypeId = 2,
+                    ),
+                    UserBadge(
+                        id = "8",
+                        name = "欢迎",
+                        description = "完成第一次发帖",
+                        iconUrl = "hand-wave",
+                    ),
+                ),
+            ),
+            followers = Result.success(
+                FollowListPage(
+                    users = listOf(
+                        FollowUser(
+                            id = "42",
+                            username = "bob",
+                            name = "Bob",
+                            avatar = "https://cdn.example.com/bob.png",
+                            title = "Regular",
+                        ),
+                    ),
+                    page = 0,
+                    more = true,
+                ),
+            ),
+            following = Result.success(
+                FollowListPage(
+                    users = listOf(FollowUser(id = "43", username = "carol")),
+                    page = 1,
+                    more = false,
+                ),
+            ),
+        )
+        val source = profileTestSource(
+            id = "discourse",
+            name = "Discourse",
+            capabilities = SourceCapabilities(
+                supportsUserBadges = true,
+                supportsFollowLists = true,
+            ),
+        )
+        val dependencies = dependencies(profile = connector, relation = null, source = source)
+
+        val profile = dependencies.load("discourse", "alice").getOrThrow()
+        assertTrue(profile.supportsBadges)
+        assertTrue(profile.supportsFollowLists)
+
+        val badges = dependencies.badges("discourse", "alice").getOrThrow()
+        assertEquals(listOf("7", "8"), badges.map { it.id })
+        assertEquals("资深读者", badges.first().name)
+        assertEquals(3, badges.first().count)
+        assertEquals("https://cdn.example.com/badges/reader.png", badges.first().iconImageUrl)
+        assertNull(badges.first().iconName)
+        assertNotNull(badges.first().grantedLabel)
+        // Discourse `icon` is a font name, not a URL: it must not become an image.
+        assertNull(badges[1].iconImageUrl)
+        assertEquals("hand-wave", badges[1].iconName)
+
+        val followers = dependencies.followers("discourse", "alice", page = 0).getOrThrow()
+        assertEquals(listOf("bob"), followers.users.map { it.username })
+        assertEquals("Bob", followers.users.single().displayName)
+        assertEquals("bob", followers.users.single().routeId)
+        assertEquals("https://cdn.example.com/bob.png", followers.users.single().avatarUrl)
+        assertTrue(followers.more)
+        assertEquals(0, followers.page)
+
+        val following = dependencies.following("discourse", "alice", page = 1).getOrThrow()
+        assertEquals("carol", following.users.single().routeId)
+        assertFalse(following.more)
+        assertEquals(listOf(0), connector.followerRequests)
+        assertEquals(listOf(1), connector.followingRequests)
+    }
+
+    @Test
+    fun extrasStayHiddenWithoutTheDeclaredCapability() = runTest {
+        val connector = ProfileTestUserProfileConnector(profile = Result.success(domainProfile()))
+        val dependencies = dependencies(
+            profile = connector,
+            relation = null,
+            source = profileTestSource("discourse", "Discourse"),
+        )
+
+        val profile = dependencies.load("discourse", "alice").getOrThrow()
+        assertFalse(profile.supportsBadges)
+        assertFalse(profile.supportsFollowLists)
+        assertTrue(dependencies.badges("discourse", "alice").isFailure)
+        assertTrue(dependencies.followers("discourse", "alice", 0).isFailure)
+        assertTrue(connector.badgeRequests == 0)
+    }
+
     private fun relationDependencies(
         relation: UserRelationConnector,
         picker: AttachmentPicker? = null,
@@ -553,9 +659,15 @@ private class ProfileTestUserProfileConnector(
     var summary: Result<UserSummary> = Result.success(UserSummary()),
     var topics: Result<PagedResult<Topic>> = Result.success(PagedResult(emptyList())),
     var actions: Result<List<UserActionItem>> = Result.success(emptyList()),
+    var badges: Result<List<UserBadge>> = Result.success(emptyList()),
+    var followers: Result<FollowListPage> = Result.success(FollowListPage()),
+    var following: Result<FollowListPage> = Result.success(FollowListPage()),
 ) : UserProfileConnector {
     val topicRequests = mutableListOf<Int>()
     val actionRequests = mutableListOf<Triple<String, String?, Int>>()
+    var badgeRequests = 0
+    val followerRequests = mutableListOf<Int>()
+    val followingRequests = mutableListOf<Int>()
 
     override suspend fun getProfile(username: String): Result<UserProfile> = profile
 
@@ -578,6 +690,21 @@ private class ProfileTestUserProfileConnector(
     ): Result<PagedResult<Topic>> {
         topicRequests += page
         return topics
+    }
+
+    override suspend fun getUserBadges(username: String): Result<List<UserBadge>> {
+        badgeRequests += 1
+        return badges
+    }
+
+    override suspend fun getFollowers(username: String, page: Int): Result<FollowListPage> {
+        followerRequests += page
+        return followers
+    }
+
+    override suspend fun getFollowing(username: String, page: Int): Result<FollowListPage> {
+        followingRequests += page
+        return following
     }
 }
 
@@ -726,11 +853,15 @@ private class ProfileTestSourceRepository(
     override fun getSource(sourceId: String): Source? = sources.firstOrNull { it.id == sourceId }
 }
 
-private fun profileTestSource(id: String, name: String): Source = object : Source {
+private fun profileTestSource(
+    id: String,
+    name: String,
+    capabilities: SourceCapabilities = SourceCapabilities.Default,
+): Source = object : Source {
     override val id: String = id
     override val name: String = name
     override val isInitialized: Flow<Boolean> = flowOf(true)
-    override val capabilities: SourceCapabilities = SourceCapabilities.Default
+    override val capabilities: SourceCapabilities = capabilities
     override val loginStrategy: LoginStrategy = LoginStrategy.Manual(
         title = "登录",
         description = "",

@@ -15,6 +15,8 @@ import ai.saniou.coreui.v2.primitives.ThreadSegmentedTabs
 import ai.saniou.coreui.v2.theme.ThreadDensityV2
 import ai.saniou.coreui.v2.theme.ThreadThemeModeV2
 import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.thread.v2.invites.InvitesDependenciesV2
+import ai.saniou.thread.v2.invites.InvitesSheetV2
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -36,8 +38,10 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
@@ -47,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineScope
 
 private const val SETTINGS_PAGE_TAG = "v2-settings-page"
+private const val SETTINGS_INVITES_OPEN_TAG = "settings-invites-open"
 private const val SEGMENTED_MAX_WIDTH_DP = 360
 
 /** Theme options in the order the Settings control presents them. */
@@ -76,6 +81,8 @@ fun SettingsScreenV2(
     modifier: Modifier = Modifier,
     store: SettingsStoreV2? = null,
     about: SettingsAboutV2 = SettingsAboutV2.Default,
+    invites: InvitesDependenciesV2? = null,
+    inviteSourceId: String? = null,
 ) {
     val scope = rememberCoroutineScope()
     val activeStore = store ?: rememberStore(dependencies, scope)
@@ -91,6 +98,8 @@ fun SettingsScreenV2(
         onEvent = activeStore::dispatch,
         modifier = modifier,
         about = about,
+        invites = invites,
+        inviteSourceId = inviteSourceId,
     )
 }
 
@@ -118,12 +127,22 @@ fun SettingsPageV2(
     onEvent: (SettingsEventV2) -> Unit,
     modifier: Modifier = Modifier,
     about: SettingsAboutV2 = SettingsAboutV2.Default,
+    invites: InvitesDependenciesV2? = null,
+    inviteSourceId: String? = null,
 ) {
     val colors = ThreadThemeV2.colors
     val spacing = ThreadThemeV2.spacing
     val window = ThreadThemeV2.window
     val uriHandler = LocalUriHandler.current
     val enabled = state.controlsEnabled
+    // Only a source that really exposes invites gets the account entry; a
+    // signed-out source is resolved by the host before it passes the id.
+    val inviteSource = inviteSourceId?.takeIf { invites?.available(it) == true }
+    var invitesOpen by remember { mutableStateOf(false) }
+    // A sign-out/source switch removes the entry; the open sheet must not survive it.
+    LaunchedEffect(inviteSource) {
+        if (inviteSource == null) invitesOpen = false
+    }
 
     Box(
         modifier = modifier
@@ -259,6 +278,25 @@ fun SettingsPageV2(
                         modifier = Modifier.testTag("settings-network"),
                     )
 
+                    if (inviteSource != null && invites != null) {
+                        Spacer(Modifier.height(spacing.s6))
+                        ThreadSectionHeader(title = "账户")
+                        SettingsActionRowV2(
+                            title = "邀请链接",
+                            summary = "查看待接受的邀请，创建公开或邮件邀请，并复制或撤销链接",
+                            enabled = enabled,
+                        ) {
+                            ThreadButton(
+                                onClick = { invitesOpen = true },
+                                text = "管理",
+                                variant = ThreadButtonVariant.Secondary,
+                                size = ThreadButtonSize.Compact,
+                                contentDescription = "管理邀请链接",
+                                modifier = Modifier.testTag(SETTINGS_INVITES_OPEN_TAG),
+                            )
+                        }
+                    }
+
                     Spacer(Modifier.height(spacing.s6))
                     ThreadSectionHeader(
                         title = "来源",
@@ -276,6 +314,15 @@ fun SettingsPageV2(
                     Spacer(Modifier.height(spacing.s6))
                 }
             }
+        }
+
+        if (invitesOpen && inviteSource != null && invites != null) {
+            InvitesSheetV2(
+                dependencies = invites,
+                sourceId = inviteSource,
+                sourceName = state.sources.firstOrNull { it.id == inviteSource }?.name.orEmpty(),
+                onDismiss = { invitesOpen = false },
+            )
         }
 
         if (state.showResetConfirm) {
@@ -301,7 +348,7 @@ fun SettingsPageV2(
                 },
             ) {
                 Text(
-                    text = "主题、密度、字号、动效、阅读宽度和行高将恢复默认值；来源列表不受影响。",
+                    text = "主题、密度、字号、动效、阅读宽度和行高将恢复默认值；来源列表与网络设置不受影响。",
                     style = ThreadThemeV2.typography.uiBody,
                     color = ThreadThemeV2.colors.inkSecondary,
                     modifier = Modifier.padding(

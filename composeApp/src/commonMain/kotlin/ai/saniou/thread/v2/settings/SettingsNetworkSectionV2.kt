@@ -231,8 +231,9 @@ private fun DohTestRowV2(
                 text = "测试解析",
                 variant = ThreadButtonVariant.Secondary,
                 size = ThreadButtonSize.Compact,
-                // A running test is cancellable by picking another provider; the
-                // button stays inert only while the same request is in flight.
+                // Inert while a request is in flight. Switching provider or editing
+                // the URL drops the pending result: the reducer resets the phase and
+                // the store ignores the older token when it answers.
                 enabled = enabled && network.canTestDoh,
                 loading = running,
                 modifier = Modifier.testTag("settings-doh-test"),

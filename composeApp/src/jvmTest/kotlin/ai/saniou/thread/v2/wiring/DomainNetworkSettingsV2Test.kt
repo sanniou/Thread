@@ -1,6 +1,7 @@
 package ai.saniou.thread.v2.wiring
 
 import ai.saniou.thread.domain.repository.SettingsRepository
+import ai.saniou.thread.network.SaniouHttpClient
 import ai.saniou.thread.network.doh.DohAnswer
 import ai.saniou.thread.network.doh.DohException
 import ai.saniou.thread.network.doh.DohProvider
@@ -10,8 +11,16 @@ import ai.saniou.thread.v2.settings.DOH_TEST_HOSTNAME
 import ai.saniou.thread.v2.settings.NetworkDohProviderV2
 import ai.saniou.thread.v2.settings.NetworkSettingsKeysV2
 import ai.saniou.thread.v2.settings.NetworkSettingsV2
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
+import io.ktor.client.request.HttpRequestData
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.headersOf
+import io.ktor.utils.io.ByteReadChannel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import kotlin.reflect.KType
 import kotlin.test.Test
@@ -259,6 +268,77 @@ class DomainNetworkSettingsV2Test {
         val error = result.exceptionOrNull()
         assertIs<IllegalStateException>(error)
         assertTrue(error.message.orEmpty().contains("没有返回"), "got ${error.message}")
+    }
+
+    /* --------------------------------------------------------------------- */
+    /* Diagnostic end to end: production client + real JsonDohResolver        */
+    /* --------------------------------------------------------------------- */
+
+    @Test
+    fun testDohParsesARealDohJsonResponseThroughTheProductionClient() = runBlocking {
+        val requests = mutableListOf<HttpRequestData>()
+        val engine = MockEngine { request ->
+            requests += request
+            respond(
+                content = ByteReadChannel(
+                    """
+                    {"Status":0,"Answer":[
+                      {"name":"linux.do.","type":1,"TTL":120,"data":"104.21.16.1"},
+                      {"name":"linux.do.","type":5,"TTL":60,"data":"linux.do.cdn.cloudflare.net"}
+                    ]}
+                    """.trimIndent(),
+                ),
+                status = HttpStatusCode.OK,
+                headers = headersOf(HttpHeaders.ContentType, "application/dns-json"),
+            )
+        }
+        val adapter = DomainNetworkSettingsV2(
+            settingsRepository = FakeSettingsRepository(),
+            clientFactory = { SaniouHttpClient(engine) },
+        )
+
+        try {
+            val result = adapter.testDoh(NetworkDohProviderV2.Cloudflare, "").getOrThrow()
+
+            // The CNAME chain record is parsed but never reported as an address.
+            assertEquals(listOf("104.21.16.1"), result.addresses)
+            assertEquals("Cloudflare", result.providerLabel)
+            assertEquals(DOH_TEST_HOSTNAME, result.hostname)
+            assertTrue(result.latencyMillis >= 0L)
+
+            val request = requests.single()
+            assertEquals("cloudflare-dns.com", request.url.host)
+            assertEquals("/dns-query", request.url.encodedPath)
+            assertEquals("linux.do", request.url.parameters["name"])
+            assertEquals("A", request.url.parameters["type"])
+            assertEquals("application/dns-json", request.headers[HttpHeaders.Accept])
+        } finally {
+            adapter.close()
+        }
+    }
+
+    @Test
+    fun aProviderHttpErrorFromTheRealClientIsSurfacedVerbatim() = runBlocking {
+        val engine = MockEngine { _ ->
+            respond(
+                content = ByteReadChannel("upstream down"),
+                status = HttpStatusCode.ServiceUnavailable,
+            )
+        }
+        val adapter = DomainNetworkSettingsV2(
+            settingsRepository = FakeSettingsRepository(),
+            clientFactory = { SaniouHttpClient(engine) },
+        )
+
+        try {
+            val result = adapter.testDoh(NetworkDohProviderV2.AdGuard, "")
+            assertEquals(
+                "DoH provider AdGuard returned HTTP 503",
+                result.exceptionOrNull()?.message,
+            )
+        } finally {
+            adapter.close()
+        }
     }
 
     @Test

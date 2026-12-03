@@ -70,6 +70,14 @@ data class ProfileV2(
      */
     val canEditProfile: Boolean = false,
     val canReport: Boolean = false,
+
+    /**
+     * True only when the source advertises the capability *and* registers the
+     * profile connector that can serve it. Both flags drive real sections; a
+     * false flag hides the section instead of showing an empty placeholder.
+     */
+    val supportsBadges: Boolean = false,
+    val supportsFollowLists: Boolean = false,
     val origin: ProfileOriginV2 = ProfileOriginV2.Full,
     val accent: ThreadSourceV2 = ThreadSourceV2.Feed,
 ) {
@@ -119,6 +127,93 @@ data class ProfileActionPageV2(
     val items: List<ProfileActionV2>,
     val nextOffset: Int? = null,
 )
+
+/**
+ * One badge returned by the profile connector.
+ *
+ * [iconUrl] may hold a real image URL or, for sources whose badges use a font
+ * icon (Discourse), the icon name. [iconName] and [imageUrl] separate the two so
+ * the page never renders an icon name as a broken `<img>`.
+ */
+@Immutable
+data class ProfileBadgeV2(
+    val id: String,
+    val name: String,
+    val description: String = "",
+    val longDescription: String? = null,
+    val iconUrl: String? = null,
+    val imageUrl: String? = null,
+    val grantedLabel: String? = null,
+    val count: Int? = null,
+    val badgeTypeId: Int = 0,
+) {
+    val iconName: String?
+        get() = iconUrl?.takeIf { it.isNotBlank() && !it.isHttpUrlV2() }
+
+    val iconImageUrl: String?
+        get() = imageUrl?.takeIf { it.isNotBlank() }
+            ?: iconUrl?.takeIf { it.isNotBlank() && it.isHttpUrlV2() }
+
+}
+
+private fun String.isHttpUrlV2(): Boolean =
+    startsWith("http://", ignoreCase = true) || startsWith("https://", ignoreCase = true)
+
+/** Earned-badges section. */
+@Immutable
+data class ProfileBadgeListV2(
+    val items: List<ProfileBadgeV2> = emptyList(),
+    val phase: ProfileSectionPhaseV2 = ProfileSectionPhaseV2.Idle,
+    val error: String? = null,
+) {
+}
+
+/** Follower vs following list. */
+enum class ProfileFollowKindV2(val label: String) {
+    Followers("关注者"),
+    Following("关注"),
+}
+
+/** One row of a follower/following list, already display-ready. */
+@Immutable
+data class ProfileFollowUserV2(
+    val id: String,
+    val username: String = "",
+    val name: String? = null,
+    val avatarUrl: String? = null,
+    val title: String? = null,
+) {
+    val displayName: String
+        get() = name?.takeIf { it.isNotBlank() }
+            ?: username.takeIf { it.isNotBlank() }
+            ?: "用户"
+
+    /** Route key: Discourse profiles resolve by username, not numeric id. */
+    val routeId: String
+        get() = username.takeIf { it.isNotBlank() } ?: id
+}
+
+/** One page of a follower/following list plus the connector's `more` flag. */
+@Immutable
+data class ProfileFollowPageV2(
+    val users: List<ProfileFollowUserV2> = emptyList(),
+    val page: Int = 0,
+    val more: Boolean = false,
+)
+
+/** The open follower/following sheet; its presence *is* the open flag. */
+@Immutable
+data class ProfileFollowListV2(
+    val kind: ProfileFollowKindV2,
+    val users: List<ProfileFollowUserV2> = emptyList(),
+    val phase: ProfileSectionPhaseV2 = ProfileSectionPhaseV2.Loading,
+    val error: String? = null,
+    val page: Int = 0,
+    val more: Boolean = false,
+) {
+    val hasMore: Boolean
+        get() = more && phase != ProfileSectionPhaseV2.LoadingMore
+}
 
 /**
  * Aggregate summary (`/u/{username}/summary.json`). Fields are non-null because
@@ -211,6 +306,9 @@ data class ProfileStateV2(
     val topics: ProfileTopicListV2 = ProfileTopicListV2(),
     val replies: ProfileActionListV2 = ProfileActionListV2(),
     val activity: ProfileActionListV2 = ProfileActionListV2(),
+    val badges: ProfileBadgeListV2 = ProfileBadgeListV2(),
+    val badgeDetail: ProfileBadgeV2? = null,
+    val followList: ProfileFollowListV2? = null,
     val edit: ProfileEditDraftV2? = null,
     val avatarUploading: Boolean = false,
     val avatarError: String? = null,
@@ -236,6 +334,16 @@ data class ProfileStateV2(
 
     val isRelationOnly: Boolean
         get() = profile?.origin == ProfileOriginV2.RelationOnly
+
+    /** Badge section is offered only for sources that declared the capability. */
+    val showsBadges: Boolean
+        get() = (phase == ProfilePhaseV2.Ready || phase == ProfilePhaseV2.Refreshing) &&
+            profile?.supportsBadges == true
+
+    /** Follower/following rows exist only when the connector can list them. */
+    val showsFollowLists: Boolean
+        get() = (phase == ProfilePhaseV2.Ready || phase == ProfilePhaseV2.Refreshing) &&
+            profile?.supportsFollowLists == true
 
     fun actionList(tab: ProfileTabV2): ProfileActionListV2? = when (tab) {
         ProfileTabV2.Replies -> replies
@@ -308,6 +416,41 @@ sealed interface ProfileEventV2 {
         val message: String,
     ) : ProfileEventV2
 
+    // ---- Badges and follower/following lists --------------------------------
+
+    data class BadgesLoaded(val badges: List<ProfileBadgeV2>) : ProfileEventV2
+
+    data class BadgesFailed(val message: String) : ProfileEventV2
+
+    data object RetryBadges : ProfileEventV2
+
+    data class OpenBadge(val badge: ProfileBadgeV2) : ProfileEventV2
+
+    data object CloseBadge : ProfileEventV2
+
+    data class OpenFollowList(val kind: ProfileFollowKindV2) : ProfileEventV2
+
+    data object CloseFollowList : ProfileEventV2
+
+    data class FollowListLoaded(
+        val kind: ProfileFollowKindV2,
+        val page: Int,
+        val append: Boolean,
+        val data: ProfileFollowPageV2,
+    ) : ProfileEventV2
+
+    data class FollowListFailed(
+        val kind: ProfileFollowKindV2,
+        val page: Int,
+        val append: Boolean,
+        val message: String,
+    ) : ProfileEventV2
+
+    data object LoadMoreFollowList : ProfileEventV2
+
+    /** Closes the follow sheet and opens that user's profile route. */
+    data class OpenFollowUser(val userId: String) : ProfileEventV2
+
     data object LoadMore : ProfileEventV2
 
     data object Retry : ProfileEventV2
@@ -365,6 +508,18 @@ sealed interface ProfileEffectV2 {
         val offset: Int,
         val append: Boolean,
     ) : ProfileEffectV2
+
+    data class LoadBadges(val sourceId: String, val userId: String) : ProfileEffectV2
+
+    data class LoadFollowList(
+        val sourceId: String,
+        val userId: String,
+        val kind: ProfileFollowKindV2,
+        val page: Int,
+        val append: Boolean,
+    ) : ProfileEffectV2
+
+    data class OpenUser(val sourceId: String, val userId: String) : ProfileEffectV2
 
     data class Follow(val sourceId: String, val userId: String) : ProfileEffectV2
 

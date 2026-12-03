@@ -2,8 +2,12 @@ package ai.saniou.thread.v2.wiring
 
 import ai.saniou.forum.workflow.post.AttachmentPicker
 import ai.saniou.thread.domain.model.PagedResult
+import ai.saniou.thread.domain.model.SourceCapabilities
 import ai.saniou.thread.domain.model.forum.Topic
+import ai.saniou.thread.domain.model.user.FollowListPage
+import ai.saniou.thread.domain.model.user.FollowUser
 import ai.saniou.thread.domain.model.user.UserActionItem
+import ai.saniou.thread.domain.model.user.UserBadge
 import ai.saniou.thread.domain.model.user.UserProfile
 import ai.saniou.thread.domain.model.user.UserSummary
 import ai.saniou.thread.domain.repository.AccountRepository
@@ -11,16 +15,20 @@ import ai.saniou.thread.domain.repository.ContentBlockRepository
 import ai.saniou.thread.domain.repository.SourceRepository
 import ai.saniou.thread.domain.source.ConnectorRegistry
 import ai.saniou.thread.domain.source.ProfileEditRequest
+import ai.saniou.thread.domain.source.UserProfileConnector
 import ai.saniou.thread.domain.source.UserRelationProfile
 import ai.saniou.thread.v2.article.ArticleHtmlParserV2
 import ai.saniou.thread.v2.dialect.SourceIdentityTableV2
 import ai.saniou.thread.v2.format.relativeTimeLabelV2
 import ai.saniou.thread.v2.profile.ProfileActionPageV2
 import ai.saniou.thread.v2.profile.ProfileActionV2
+import ai.saniou.thread.v2.profile.ProfileBadgeV2
 import ai.saniou.thread.v2.profile.ProfileDependenciesV2
 import ai.saniou.thread.v2.profile.PROFILE_AVATAR_MAX_BYTES_V2
 import ai.saniou.thread.v2.profile.PROFILE_INTRO_MAX_V2
 import ai.saniou.thread.v2.profile.PROFILE_NICKNAME_MAX_V2
+import ai.saniou.thread.v2.profile.ProfileFollowPageV2
+import ai.saniou.thread.v2.profile.ProfileFollowUserV2
 import ai.saniou.thread.v2.profile.ProfileOriginV2
 import ai.saniou.thread.v2.profile.ProfileSummaryV2
 import ai.saniou.thread.v2.profile.ProfileTopicPageV2
@@ -62,6 +70,7 @@ class DomainProfileDependenciesV2(
     private val attachmentPicker: AttachmentPicker? = null,
     private val onCopy: (String) -> Unit = {},
     private val onOpenThread: (sourceId: String, topicId: String) -> Unit = { _, _ -> },
+    private val onOpenUser: (sourceId: String, userId: String) -> Unit = { _, _ -> },
     private val nowMs: () -> Long = { currentTimeMs() },
 ) : ProfileDependenciesV2 {
 
@@ -72,6 +81,12 @@ class DomainProfileDependenciesV2(
         val profileConnector = registry.userProfile(sourceId)
         val relationConnector = registry.userRelation(sourceId)
         val currentUser = isCurrentUser(sourceId, userId)
+        val capabilities = source?.capabilities ?: SourceCapabilities.Default
+        // Capability *and* connector: a declared capability without a registered
+        // connector must stay hidden, not fail a section the page just opened.
+        val badgesAvailable = profileConnector != null && capabilities.supportsUserBadges
+        val followListsAvailable =
+            profileConnector != null && capabilities.supportsFollowLists
 
         when {
             profileConnector != null -> {
@@ -85,6 +100,8 @@ class DomainProfileDependenciesV2(
                     relationAvailable = relationConnector != null,
                     currentUser = currentUser,
                     canEditProfile = currentUser && relationConnector != null,
+                    supportsBadges = badgesAvailable,
+                    supportsFollowLists = followListsAvailable,
                 )
             }
 
@@ -159,6 +176,49 @@ class DomainProfileDependenciesV2(
         return profile.getSummary(userId).map { it.toProfileSummaryV2() }
     }
 
+    override suspend fun badges(
+        sourceId: String,
+        userId: String,
+    ): Result<List<ProfileBadgeV2>> {
+        val profile = registry.userProfile(sourceId)
+            ?: return Result.failure(ProfileUnsupportedExceptionV2("该来源未接入用户徽章"))
+        if (sourceRepository.getSource(sourceId)?.capabilities?.supportsUserBadges != true) {
+            return Result.failure(ProfileUnsupportedExceptionV2("该来源未接入用户徽章"))
+        }
+        val now = nowMs()
+        return profile.getUserBadges(userId).map { badges ->
+            badges.map { it.toProfileBadgeV2(now) }
+        }
+    }
+
+    override suspend fun followers(
+        sourceId: String,
+        userId: String,
+        page: Int,
+    ): Result<ProfileFollowPageV2> = followList(sourceId) { connector ->
+        connector.getFollowers(userId, page)
+    }
+
+    override suspend fun following(
+        sourceId: String,
+        userId: String,
+        page: Int,
+    ): Result<ProfileFollowPageV2> = followList(sourceId) { connector ->
+        connector.getFollowing(userId, page)
+    }
+
+    private suspend fun followList(
+        sourceId: String,
+        read: suspend (UserProfileConnector) -> Result<FollowListPage>,
+    ): Result<ProfileFollowPageV2> {
+        val profile = registry.userProfile(sourceId)
+            ?: return Result.failure(ProfileUnsupportedExceptionV2("该来源未接入关注列表"))
+        if (sourceRepository.getSource(sourceId)?.capabilities?.supportsFollowLists != true) {
+            return Result.failure(ProfileUnsupportedExceptionV2("该来源未接入关注列表"))
+        }
+        return read(profile).map { page -> page.toProfileFollowPageV2() }
+    }
+
     override suspend fun block(sourceId: String, userId: String): Result<Unit> {
         val blocks = contentBlockRepository
             ?: return Result.failure(ProfileUnsupportedExceptionV2("本地屏蔽仓库不可用"))
@@ -175,6 +235,8 @@ class DomainProfileDependenciesV2(
     override fun copyId(text: String) = onCopy(text)
 
     override fun openThread(sourceId: String, topicId: String) = onOpenThread(sourceId, topicId)
+
+    override fun openUser(sourceId: String, userId: String) = onOpenUser(sourceId, userId)
 
     override suspend fun updateProfile(
         sourceId: String,
@@ -278,6 +340,8 @@ private fun UserProfile.toProfileV2(
     relationAvailable: Boolean,
     currentUser: Boolean,
     canEditProfile: Boolean,
+    supportsBadges: Boolean,
+    supportsFollowLists: Boolean,
 ): ProfileV2 {
     val username = username.ifBlank { routeUserId }
     return ProfileV2(
@@ -306,6 +370,8 @@ private fun UserProfile.toProfileV2(
         isCurrentUser = currentUser,
         canEditProfile = canEditProfile,
         canReport = false,
+        supportsBadges = supportsBadges,
+        supportsFollowLists = supportsFollowLists,
         origin = ProfileOriginV2.Full,
         accent = accent,
     )
@@ -360,6 +426,36 @@ private fun UserSummary.toProfileSummaryV2(): ProfileSummaryV2 = ProfileSummaryV
     postCount = postCount,
     timeReadSeconds = timeReadSeconds,
     bookmarkCount = bookmarkCount,
+)
+
+@OptIn(ExperimentalTime::class)
+private fun UserBadge.toProfileBadgeV2(nowMs: Long): ProfileBadgeV2 = ProfileBadgeV2(
+    id = id,
+    name = name,
+    description = description,
+    longDescription = longDescription,
+    iconUrl = iconUrl,
+    imageUrl = imageUrl,
+    grantedLabel = grantedAt
+        ?.toEpochMilliseconds()
+        ?.let { relativeTimeLabelV2(nowMs, it) }
+        ?.let { "获得于 $it" },
+    count = count,
+    badgeTypeId = badgeTypeId,
+)
+
+private fun FollowListPage.toProfileFollowPageV2(): ProfileFollowPageV2 = ProfileFollowPageV2(
+    users = users.map { it.toProfileFollowUserV2() },
+    page = page,
+    more = more,
+)
+
+private fun FollowUser.toProfileFollowUserV2(): ProfileFollowUserV2 = ProfileFollowUserV2(
+    id = id,
+    username = username,
+    name = name,
+    avatarUrl = avatar?.takeIf { it.isNotBlank() },
+    title = title?.takeIf { it.isNotBlank() },
 )
 
 @OptIn(ExperimentalTime::class)

@@ -35,6 +35,26 @@ interface ProfileDependenciesV2 {
     suspend fun summary(sourceId: String, userId: String): Result<ProfileSummaryV2> =
         Result.failure(ProfileUnsupportedExceptionV2("该来源未接入用户摘要"))
 
+    /** Earned badges; only requested when [ProfileV2.supportsBadges] is true. */
+    suspend fun badges(sourceId: String, userId: String): Result<List<ProfileBadgeV2>> =
+        Result.failure(ProfileUnsupportedExceptionV2("该来源未接入用户徽章"))
+
+    /** Followers of the profile user; only requested when the source lists them. */
+    suspend fun followers(
+        sourceId: String,
+        userId: String,
+        page: Int,
+    ): Result<ProfileFollowPageV2> =
+        Result.failure(ProfileUnsupportedExceptionV2("该来源未接入关注者列表"))
+
+    /** Users the profile user follows; only requested when the source lists them. */
+    suspend fun following(
+        sourceId: String,
+        userId: String,
+        page: Int,
+    ): Result<ProfileFollowPageV2> =
+        Result.failure(ProfileUnsupportedExceptionV2("该来源未接入关注列表"))
+
     /** Local content-block rule, never a server-side block. */
     suspend fun block(sourceId: String, userId: String): Result<Unit> =
         Result.failure(ProfileUnsupportedExceptionV2("该来源未接入屏蔽"))
@@ -69,6 +89,9 @@ interface ProfileDependenciesV2 {
     fun copyId(text: String) = Unit
 
     fun openThread(sourceId: String, topicId: String) = Unit
+
+    /** Opens another user's profile from a follower/following row. */
+    fun openUser(sourceId: String, userId: String) = Unit
 
     /** Honest empty port: the default host shows the unsupported page, not fake rows. */
     object Empty : ProfileDependenciesV2 {

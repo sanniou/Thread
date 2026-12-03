@@ -27,6 +27,8 @@ class ProfileStoreV2(
     private var topicsJob: Job? = null
     private var repliesJob: Job? = null
     private var activityJob: Job? = null
+    private var badgesJob: Job? = null
+    private var followListJob: Job? = null
 
     fun start() {
         if (started) return
@@ -40,6 +42,8 @@ class ProfileStoreV2(
         topicsJob?.cancel()
         repliesJob?.cancel()
         activityJob?.cancel()
+        badgesJob?.cancel()
+        followListJob?.cancel()
     }
 
     fun dispatch(event: ProfileEventV2) {
@@ -54,6 +58,9 @@ class ProfileStoreV2(
             is ProfileEffectV2.LoadSummary -> loadSummary(effect)
             is ProfileEffectV2.LoadTopics -> loadTopics(effect)
             is ProfileEffectV2.LoadActions -> loadActions(effect)
+            is ProfileEffectV2.LoadBadges -> loadBadges(effect)
+            is ProfileEffectV2.LoadFollowList -> loadFollowList(effect)
+            is ProfileEffectV2.OpenUser -> dependencies.openUser(effect.sourceId, effect.userId)
             is ProfileEffectV2.Follow -> follow(effect)
             is ProfileEffectV2.Unfollow -> unfollow(effect)
             is ProfileEffectV2.Block -> block(effect)
@@ -166,8 +173,58 @@ class ProfileStoreV2(
         }
     }
 
-    private fun follow(effect: ProfileEffectV2.Follow) {
-        scope.launch {
+    private fun loadBadges(effect: ProfileEffectV2.LoadBadges) {
+        badgesJob?.cancel()
+        badgesJob = scope.launch {
+            dependencies.badges(effect.sourceId, effect.userId).fold(
+                onSuccess = { badges ->
+                    dispatch(ProfileEventV2.BadgesLoaded(badges))
+                },
+                onFailure = { error ->
+                    dispatch(
+                        ProfileEventV2.BadgesFailed(error.message ?: "加载用户徽章失败"),
+                    )
+                },
+            )
+        }
+    }
+
+    private fun loadFollowList(effect: ProfileEffectV2.LoadFollowList) {
+        followListJob?.cancel()
+        followListJob = scope.launch {
+            val result = when (effect.kind) {
+                ProfileFollowKindV2.Followers ->
+                    dependencies.followers(effect.sourceId, effect.userId, effect.page)
+
+                ProfileFollowKindV2.Following ->
+                    dependencies.following(effect.sourceId, effect.userId, effect.page)
+            }
+            result.fold(
+                onSuccess = { page ->
+                    dispatch(
+                        ProfileEventV2.FollowListLoaded(
+                            kind = effect.kind,
+                            page = effect.page,
+                            append = effect.append,
+                            data = page,
+                        ),
+                    )
+                },
+                onFailure = { error ->
+                    dispatch(
+                        ProfileEventV2.FollowListFailed(
+                            kind = effect.kind,
+                            page = effect.page,
+                            append = effect.append,
+                            message = error.message ?: "加载关注列表失败",
+                        ),
+                    )
+                },
+            )
+        }
+    }
+
+    private fun follow(effect: ProfileEffectV2.Follow) {        scope.launch {
             dependencies.follow(effect.sourceId, effect.userId).fold(
                 onSuccess = { message ->
                     dispatch(ProfileEventV2.FollowSucceeded(message))

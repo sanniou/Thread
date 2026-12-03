@@ -13,6 +13,8 @@ internal fun testProfileV2(
     canEditProfile: Boolean = isCurrentUser,
     followerCount: Int? = 90,
     origin: ProfileOriginV2 = ProfileOriginV2.Full,
+    supportsBadges: Boolean = false,
+    supportsFollowLists: Boolean = false,
 ): ProfileV2 = ProfileV2(
     sourceId = "discourse",
     sourceName = "Discourse",
@@ -38,6 +40,8 @@ internal fun testProfileV2(
     isCurrentUser = isCurrentUser,
     canEditProfile = canEditProfile,
     canReport = false,
+    supportsBadges = supportsBadges,
+    supportsFollowLists = supportsFollowLists,
     origin = origin,
     accent = ThreadSourceV2.Discourse,
 )
@@ -119,6 +123,43 @@ internal fun testProfileTopics(): List<ProfileTopicV2> = listOf(
             tags = listOf("排版"),
             link = "https://discourse.example.com/t/2",
         ),
+    ),
+)
+
+internal fun testProfileBadges(): List<ProfileBadgeV2> = listOf(
+    ProfileBadgeV2(
+        id = "1",
+        name = "资深读者",
+        description = "阅读了大量主题",
+        longDescription = "在一个月内阅读超过 1000 个帖子。",
+        iconUrl = "https://cdn.example.com/badges/reader.png",
+        grantedLabel = "2 个月前",
+        count = 3,
+        badgeTypeId = 2,
+    ),
+    ProfileBadgeV2(
+        id = "2",
+        name = "欢迎",
+        description = "完成第一次发帖",
+        iconUrl = "hand-wave",
+        grantedLabel = "1 年前",
+        count = 1,
+        badgeTypeId = 3,
+    ),
+)
+
+internal fun testProfileFollowUsers(): List<ProfileFollowUserV2> = listOf(
+    ProfileFollowUserV2(
+        id = "42",
+        username = "bob",
+        name = "Bob",
+        avatarUrl = "https://cdn.example.com/bob.png",
+        title = "Regular",
+    ),
+    ProfileFollowUserV2(
+        id = "43",
+        username = "carol",
+        name = "Carol",
     ),
 )
 
@@ -205,6 +246,15 @@ internal class FakeProfileDependencies(
         ProfileActionPageV2(testProfileActions()),
     ),
     var summaryResult: Result<ProfileSummaryV2> = Result.success(testProfileSummaryV2()),
+    var badgesResult: Result<List<ProfileBadgeV2>> = Result.failure(
+        ProfileUnsupportedExceptionV2("该来源未接入用户徽章"),
+    ),
+    var followersResult: Result<ProfileFollowPageV2> = Result.success(
+        ProfileFollowPageV2(testProfileFollowUsers()),
+    ),
+    var followingResult: Result<ProfileFollowPageV2> = Result.success(
+        ProfileFollowPageV2(testProfileFollowUsers().take(1)),
+    ),
     var blockResult: Result<Unit> = Result.success(Unit),
     var reportResult: Result<Unit> = Result.failure(
         ProfileUnsupportedExceptionV2("该来源未接入用户举报"),
@@ -214,6 +264,7 @@ internal class FakeProfileDependencies(
 ) : ProfileDependenciesV2 {
     val copiedIds = mutableListOf<String>()
     val openedThreads = mutableListOf<Pair<String, String>>()
+    val openedUsers = mutableListOf<Pair<String, String>>()
     val blocks = mutableListOf<String>()
     val follows = mutableListOf<String>()
     val unfollows = mutableListOf<String>()
@@ -221,6 +272,8 @@ internal class FakeProfileDependencies(
     var avatarUploads = 0
     var topicPageRequests = 0
     var actionPageRequests = 0
+    var badgeRequests = 0
+    val followPageRequests = mutableListOf<Pair<ProfileFollowKindV2, Int>>()
 
     override suspend fun load(sourceId: String, userId: String): Result<ProfileV2> = loadResult
 
@@ -255,6 +308,32 @@ internal class FakeProfileDependencies(
 
     override suspend fun summary(sourceId: String, userId: String): Result<ProfileSummaryV2> =
         summaryResult
+
+    override suspend fun badges(
+        sourceId: String,
+        userId: String,
+    ): Result<List<ProfileBadgeV2>> {
+        badgeRequests += 1
+        return badgesResult
+    }
+
+    override suspend fun followers(
+        sourceId: String,
+        userId: String,
+        page: Int,
+    ): Result<ProfileFollowPageV2> {
+        followPageRequests += ProfileFollowKindV2.Followers to page
+        return followersResult
+    }
+
+    override suspend fun following(
+        sourceId: String,
+        userId: String,
+        page: Int,
+    ): Result<ProfileFollowPageV2> {
+        followPageRequests += ProfileFollowKindV2.Following to page
+        return followingResult
+    }
 
     override suspend fun block(sourceId: String, userId: String): Result<Unit> {
         blocks += userId
@@ -293,5 +372,9 @@ internal class FakeProfileDependencies(
 
     override fun openThread(sourceId: String, topicId: String) {
         openedThreads += sourceId to topicId
+    }
+
+    override fun openUser(sourceId: String, userId: String) {
+        openedUsers += sourceId to userId
     }
 }

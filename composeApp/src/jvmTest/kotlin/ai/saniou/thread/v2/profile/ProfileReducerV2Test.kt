@@ -4,6 +4,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class ProfileReducerV2Test {
@@ -649,6 +650,246 @@ class ProfileReducerV2Test {
             profile = testProfileV2(isCurrentUser = true, canEditProfile = false),
         )
         assertTrue(ProfileReducerV2.reduce(noWriter, ProfileEventV2.UploadAvatar).effects.isEmpty())
+    }
+
+    @Test
+    fun badgesLoadForSourcesThatAdvertiseThemAndStayHiddenOtherwise() {
+        val withBadges = ProfileReducerV2.reduce(
+            ProfileStateV2(sourceId = "discourse", userId = "alice"),
+            ProfileEventV2.ProfileLoaded(testProfileV2(supportsBadges = true)),
+        )
+        assertEquals(
+            listOf(
+                ProfileEffectV2.LoadSummary("discourse", "alice"),
+                ProfileEffectV2.LoadBadges("discourse", "alice"),
+            ),
+            withBadges.effects,
+        )
+        assertEquals(ProfileSectionPhaseV2.Loading, withBadges.state.badges.phase)
+        assertTrue(withBadges.state.showsBadges)
+
+        val withoutBadges = ProfileReducerV2.reduce(
+            ProfileStateV2(sourceId = "discourse", userId = "alice"),
+            ProfileEventV2.ProfileLoaded(testProfileV2(supportsBadges = false)),
+        )
+        assertEquals(
+            listOf(ProfileEffectV2.LoadSummary("discourse", "alice")),
+            withoutBadges.effects,
+        )
+        assertFalse(withoutBadges.state.showsBadges)
+    }
+
+    @Test
+    fun badgeFailureIsLocalAndRetryReloadsOnlyBadges() {
+        val base = testLoadedProfileState(profile = testProfileV2(supportsBadges = true))
+
+        val failed = ProfileReducerV2.reduce(base, ProfileEventV2.BadgesFailed("徽章接口超时"))
+        assertEquals(ProfileSectionPhaseV2.Error, failed.state.badges.phase)
+        assertEquals("徽章接口超时", failed.state.badges.error)
+        assertEquals(ProfilePhaseV2.Ready, failed.state.phase)
+        assertEquals(
+            listOf(ProfileEffectV2.LoadBadges("discourse", "alice")),
+            ProfileReducerV2.reduce(failed.state, ProfileEventV2.RetryBadges).effects,
+        )
+
+        // A refresh failure with rows on screen keeps the rows and surfaces the error.
+        val withRows = failed.state.copy(
+            badges = ProfileBadgeListV2(items = testProfileBadges(), phase = ProfileSectionPhaseV2.Ready),
+        )
+        val stale = ProfileReducerV2.reduce(withRows, ProfileEventV2.BadgesFailed("刷新失败"))
+        assertEquals(2, stale.state.badges.items.size)
+        assertEquals(ProfileSectionPhaseV2.Ready, stale.state.badges.phase)
+        assertEquals("刷新失败", stale.state.badges.error)
+    }
+
+    @Test
+    fun badgeDetailOpensAndClosesWithoutAnyConnectorCall() {
+        val badge = testProfileBadges().first()
+        val opened = ProfileReducerV2.reduce(
+            testLoadedProfileState(profile = testProfileV2(supportsBadges = true)),
+            ProfileEventV2.OpenBadge(badge),
+        )
+        assertEquals(badge, opened.state.badgeDetail)
+        assertTrue(opened.effects.isEmpty())
+
+        val closed = ProfileReducerV2.reduce(opened.state, ProfileEventV2.CloseBadge)
+        assertNull(closed.state.badgeDetail)
+    }
+
+    @Test
+    fun followListLoadsOnlyForSupportedSourcesAndReusesTheOpenSheet() {
+        val unsupported = testLoadedProfileState(
+            profile = testProfileV2(supportsFollowLists = false),
+        )
+        assertTrue(
+            ProfileReducerV2.reduce(
+                unsupported,
+                ProfileEventV2.OpenFollowList(ProfileFollowKindV2.Followers),
+            ).effects.isEmpty(),
+        )
+
+        val supported = testLoadedProfileState(
+            profile = testProfileV2(supportsFollowLists = true),
+        )
+        val opened = ProfileReducerV2.reduce(
+            supported,
+            ProfileEventV2.OpenFollowList(ProfileFollowKindV2.Followers),
+        )
+        assertEquals(ProfileFollowKindV2.Followers, opened.state.followList?.kind)
+        assertEquals(ProfileSectionPhaseV2.Loading, opened.state.followList?.phase)
+        assertEquals(
+            listOf(
+                ProfileEffectV2.LoadFollowList(
+                    sourceId = "discourse",
+                    userId = "alice",
+                    kind = ProfileFollowKindV2.Followers,
+                    page = 0,
+                    append = false,
+                ),
+            ),
+            opened.effects,
+        )
+
+        val secondClick = ProfileReducerV2.reduce(
+            opened.state,
+            ProfileEventV2.OpenFollowList(ProfileFollowKindV2.Followers),
+        )
+        assertTrue(secondClick.effects.isEmpty())
+    }
+
+    @Test
+    fun followListPagesAppendAndKeepRealMoreFlags() {
+        val opened = ProfileReducerV2.reduce(
+            testLoadedProfileState(profile = testProfileV2(supportsFollowLists = true)),
+            ProfileEventV2.OpenFollowList(ProfileFollowKindV2.Followers),
+        ).state
+        val first = ProfileReducerV2.reduce(
+            opened,
+            ProfileEventV2.FollowListLoaded(
+                kind = ProfileFollowKindV2.Followers,
+                page = 0,
+                append = false,
+                data = ProfileFollowPageV2(
+                    users = testProfileFollowUsers(),
+                    page = 0,
+                    more = true,
+                ),
+            ),
+        )
+        assertEquals(2, first.state.followList?.users?.size)
+        assertTrue(first.state.followList?.hasMore == true)
+
+        val loadingMore = ProfileReducerV2.reduce(
+            first.state,
+            ProfileEventV2.LoadMoreFollowList,
+        )
+        assertEquals(ProfileSectionPhaseV2.LoadingMore, loadingMore.state.followList?.phase)
+        assertEquals(
+            listOf(
+                ProfileEffectV2.LoadFollowList(
+                    sourceId = "discourse",
+                    userId = "alice",
+                    kind = ProfileFollowKindV2.Followers,
+                    page = 1,
+                    append = true,
+                ),
+            ),
+            loadingMore.effects,
+        )
+
+        val appended = ProfileReducerV2.reduce(
+            loadingMore.state,
+            ProfileEventV2.FollowListLoaded(
+                kind = ProfileFollowKindV2.Followers,
+                page = 1,
+                append = true,
+                data = ProfileFollowPageV2(
+                    users = listOf(
+                        ProfileFollowUserV2(id = "44", username = "dave", name = "Dave"),
+                    ),
+                    page = 1,
+                    more = false,
+                ),
+            ),
+        )
+        assertEquals(3, appended.state.followList?.users?.size)
+        assertFalse(appended.state.followList?.hasMore == true)
+    }
+
+    @Test
+    fun followListFailureKeepsLoadedRowsAndRetriesTheFirstPage() {
+        val opened = ProfileReducerV2.reduce(
+            testLoadedProfileState(profile = testProfileV2(supportsFollowLists = true)),
+            ProfileEventV2.OpenFollowList(ProfileFollowKindV2.Following),
+        ).state
+        val failed = ProfileReducerV2.reduce(
+            opened,
+            ProfileEventV2.FollowListFailed(
+                kind = ProfileFollowKindV2.Following,
+                page = 0,
+                append = false,
+                message = "网络不可用",
+            ),
+        )
+        assertEquals(ProfileSectionPhaseV2.Error, failed.state.followList?.phase)
+        assertEquals("网络不可用", failed.state.followList?.error)
+
+        val retried = ProfileReducerV2.reduce(
+            failed.state,
+            ProfileEventV2.OpenFollowList(ProfileFollowKindV2.Following),
+        )
+        assertEquals(ProfileSectionPhaseV2.Loading, retried.state.followList?.phase)
+        assertEquals(
+            listOf(
+                ProfileEffectV2.LoadFollowList(
+                    sourceId = "discourse",
+                    userId = "alice",
+                    kind = ProfileFollowKindV2.Following,
+                    page = 0,
+                    append = false,
+                ),
+            ),
+            retried.effects,
+        )
+
+        val withRows = failed.state.copy(
+            followList = failed.state.followList?.copy(
+                users = testProfileFollowUsers(),
+                phase = ProfileSectionPhaseV2.Ready,
+                more = true,
+            ),
+        )
+        val appendFailure = ProfileReducerV2.reduce(
+            withRows,
+            ProfileEventV2.FollowListFailed(
+                kind = ProfileFollowKindV2.Following,
+                page = 1,
+                append = true,
+                message = "加载更多失败",
+            ),
+        )
+        assertEquals(2, appendFailure.state.followList?.users?.size)
+        assertEquals(ProfileSectionPhaseV2.Ready, appendFailure.state.followList?.phase)
+        assertEquals("加载更多失败", appendFailure.state.followList?.error)
+    }
+
+    @Test
+    fun openingAFollowUserClosesTheSheetAndEmitsTheRouteEffect() {
+        val opened = ProfileReducerV2.reduce(
+            testLoadedProfileState(profile = testProfileV2(supportsFollowLists = true)),
+            ProfileEventV2.OpenFollowList(ProfileFollowKindV2.Followers),
+        ).state
+
+        val clicked = ProfileReducerV2.reduce(
+            opened,
+            ProfileEventV2.OpenFollowUser("bob"),
+        )
+
+        assertNull(clicked.state.followList)
+        assertEquals(
+            listOf(ProfileEffectV2.OpenUser("discourse", "bob")),
+            clicked.effects,
+        )
     }
 
     private fun editableState(): ProfileStateV2 {

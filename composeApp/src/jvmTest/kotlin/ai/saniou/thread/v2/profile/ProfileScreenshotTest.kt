@@ -10,7 +10,9 @@ import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import androidx.compose.ui.unit.dp
 import java.io.File
@@ -39,6 +41,22 @@ class ProfileScreenshotTest {
         }
     }
 
+    @Composable
+    private fun ExtrasHost(
+        width: Int,
+        height: Int,
+        dependencies: FakeProfileDependencies,
+    ) {
+        V2TestTheme(width = width.dp, height = height.dp) {
+            ProfileScreenV2(
+                sourceId = "discourse",
+                userId = "alice",
+                dependencies = dependencies,
+                onBack = {},
+            )
+        }
+    }
+
     @Test
     fun profileDesktopScreenshot() = runDesktopComposeUiTest(width = 1280, height = 800) {
         setContent { Host(1280, 800) }
@@ -57,6 +75,42 @@ class ProfileScreenshotTest {
         }
         val image = onNodeWithTag("v2-profile-page").captureToImage()
         writePng(image, "profile-phone.png")
+    }
+
+    @Test
+    fun profileBadgesDesktopScreenshot() = runDesktopComposeUiTest(width = 1280, height = 900) {
+        val dependencies = FakeProfileDependencies(
+            loadResult = Result.success(
+                testProfileV2(supportsBadges = true, supportsFollowLists = true),
+            ),
+            badgesResult = Result.success(testProfileBadges()),
+        )
+        setContent { ExtrasHost(1280, 900, dependencies) }
+        waitUntil(timeoutMillis = 5_000) {
+            onAllNodesWithText("资深读者").fetchSemanticsNodes().isNotEmpty()
+        }
+        val image = onNodeWithTag("v2-profile-page").captureToImage()
+        writePng(image, "profile-badges-desktop.png")
+    }
+
+    @Test
+    fun profileFollowersDesktopScreenshot() = runDesktopComposeUiTest(width = 1280, height = 900) {
+        val dependencies = FakeProfileDependencies(
+            loadResult = Result.success(testProfileV2(supportsFollowLists = true)),
+            followersResult = Result.success(
+                ProfileFollowPageV2(users = testProfileFollowUsers(), page = 0, more = true),
+            ),
+        )
+        setContent { ExtrasHost(1280, 900, dependencies) }
+        waitUntil(timeoutMillis = 5_000) {
+            onAllNodesWithText("关注者").fetchSemanticsNodes().isNotEmpty()
+        }
+        onNodeWithContentDescription("打开关注者列表").performClick()
+        waitUntil(timeoutMillis = 5_000) {
+            onAllNodesWithText("Bob").fetchSemanticsNodes().isNotEmpty()
+        }
+        val image = onNodeWithTag("v2-profile-page").captureToImage()
+        writePng(image, "profile-followers-desktop.png")
     }
 
     private fun writePng(image: ImageBitmap, name: String) {

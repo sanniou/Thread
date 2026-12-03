@@ -3,6 +3,7 @@ package ai.saniou.thread.v2.profile
 import ai.saniou.coreui.v2.patterns.ThreadListRow
 import ai.saniou.coreui.v2.patterns.ThreadPopoverEntryV2
 import ai.saniou.coreui.v2.patterns.ThreadPopoverMenu
+import ai.saniou.coreui.v2.patterns.ThreadSectionHeader
 import ai.saniou.coreui.v2.patterns.ThreadSheetScaffold
 import ai.saniou.coreui.v2.primitives.ThreadAvatar
 import ai.saniou.coreui.v2.primitives.ThreadAvatarSizeV2
@@ -12,7 +13,9 @@ import ai.saniou.coreui.v2.primitives.ThreadBadgeTone
 import ai.saniou.coreui.v2.primitives.ThreadButton
 import ai.saniou.coreui.v2.primitives.ThreadButtonSize
 import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
+import ai.saniou.coreui.v2.primitives.ThreadChip
 import ai.saniou.coreui.v2.primitives.ThreadDivider
+import ai.saniou.coreui.v2.primitives.ThreadDividerInset
 import ai.saniou.coreui.v2.primitives.ThreadEmptyReasonV2
 import ai.saniou.coreui.v2.primitives.ThreadEmptyState
 import ai.saniou.coreui.v2.primitives.ThreadErrorState
@@ -154,6 +157,16 @@ fun ProfilePageV2(
                 state = state,
                 onEvent = onEvent,
             )
+        }
+        val badgeDetail = state.badgeDetail
+        if (badgeDetail != null) {
+            ProfileBadgeSheetV2(
+                badge = badgeDetail,
+                onEvent = onEvent,
+            )
+        }
+        if (state.followList != null) {
+            ProfileFollowSheetV2(state = state, onEvent = onEvent)
         }
     }
 }
@@ -341,6 +354,12 @@ private fun ProfileBodyV2(
                         ),
                     )
                 }
+            }
+            if (state.showsBadges) {
+                profileBadgesSectionV2(state = state, onEvent = onEvent)
+            }
+            if (state.showsFollowLists) {
+                profileFollowLinksSectionV2(state = state, onEvent = onEvent)
             }
             if (state.isRelationOnly) {
                 item(key = "profile-relation-only") {
@@ -585,6 +604,173 @@ private fun ProfileStatChipV2(stat: ProfileStatV2) {
             )
         }
     }
+}
+
+/**
+ * Earned badges: a hero-level block with its own loading/error/empty state.
+ * Every chip is a real connector row; tapping it opens the detail sheet.
+ */
+private fun LazyListScope.profileBadgesSectionV2(
+    state: ProfileStateV2,
+    onEvent: (ProfileEventV2) -> Unit,
+) {
+    val badges = state.badges
+    item(key = "profile-badges-header") {
+        ThreadSectionHeader(
+            title = "徽章",
+            count = badges.items.size.takeIf { it > 0 }?.toString(),
+            modifier = Modifier.padding(top = ThreadThemeV2.spacing.s4),
+        )
+    }
+    when {
+        badges.items.isEmpty() &&
+            (badges.phase == ProfileSectionPhaseV2.Idle ||
+                badges.phase == ProfileSectionPhaseV2.Loading) -> {
+            item(key = "profile-badges-loading") {
+                ProfileInlineLoadingV2(
+                    label = "加载徽章…",
+                    modifier = Modifier.padding(
+                        horizontal = ThreadThemeV2.window.pageGutter(ThreadThemeV2.spacing),
+                        vertical = ThreadThemeV2.spacing.s3,
+                    ),
+                )
+            }
+        }
+
+        badges.items.isEmpty() && badges.phase == ProfileSectionPhaseV2.Error -> {
+            item(key = "profile-badges-error") {
+                ProfileInlineErrorV2(
+                    title = "加载徽章失败",
+                    message = badges.error,
+                    onRetry = { onEvent(ProfileEventV2.RetryBadges) },
+                    modifier = Modifier.padding(
+                        horizontal = ThreadThemeV2.window.pageGutter(ThreadThemeV2.spacing),
+                    ),
+                )
+            }
+        }
+
+        badges.items.isEmpty() -> {
+            item(key = "profile-badges-empty") {
+                ThreadEmptyState(
+                    reason = ThreadEmptyReasonV2.NoContent,
+                    title = "还没有徽章",
+                    body = "该用户尚未获得任何徽章。",
+                    modifier = Modifier.padding(
+                        horizontal = ThreadThemeV2.window.pageGutter(ThreadThemeV2.spacing),
+                    ),
+                )
+            }
+        }
+
+        else -> {
+            item(key = "profile-badges") {
+                FlowRow(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(
+                            horizontal = ThreadThemeV2.window.pageGutter(ThreadThemeV2.spacing),
+                        )
+                        .testTag("profile-badges"),
+                    horizontalArrangement = Arrangement.spacedBy(ThreadThemeV2.spacing.s2),
+                    verticalArrangement = Arrangement.spacedBy(ThreadThemeV2.spacing.s1),
+                ) {
+                    badges.items.forEach { badge ->
+                        ThreadChip(
+                            label = badge.name,
+                            onClick = { onEvent(ProfileEventV2.OpenBadge(badge)) },
+                            count = badge.count,
+                            leadingIcon = if (badge.iconImageUrl.isNullOrBlank()) {
+                                null
+                            } else {
+                                { badgeIconV2(badge) }
+                            },
+                        )
+                    }
+                }
+            }
+            if (badges.error != null) {
+                item(key = "profile-badges-stale-error") {
+                    ProfileInlineErrorV2(
+                        title = "徽章刷新失败",
+                        message = badges.error,
+                        onRetry = { onEvent(ProfileEventV2.RetryBadges) },
+                        modifier = Modifier
+                            .padding(
+                                horizontal = ThreadThemeV2.window.pageGutter(ThreadThemeV2.spacing),
+                            )
+                            .padding(top = ThreadThemeV2.spacing.s2),
+                    )
+                }
+            }
+        }
+    }
+    item(key = "profile-badges-divider") {
+        Box(Modifier.padding(top = ThreadThemeV2.spacing.s4)) { ThreadDivider() }
+    }
+}
+
+/**
+ * Follower/following entry rows. Counts come from [ProfileV2]; when the source
+ * omitted them the row still opens the real list, it just shows no fake zero.
+ */
+private fun LazyListScope.profileFollowLinksSectionV2(
+    state: ProfileStateV2,
+    onEvent: (ProfileEventV2) -> Unit,
+) {
+    val profile = state.profile ?: return
+    item(key = "profile-follow-links-header") {
+        ThreadSectionHeader(
+            title = "社交",
+            modifier = Modifier.padding(top = ThreadThemeV2.spacing.s4),
+        )
+    }
+    item(key = "profile-follow-links") {
+        Column(Modifier.testTag("profile-follow-links")) {
+            ProfileFollowLinkRowV2(
+                title = ProfileFollowKindV2.Followers.label,
+                count = profile.followerCount,
+                detail = "查看关注该用户的账号",
+                onClick = {
+                    onEvent(ProfileEventV2.OpenFollowList(ProfileFollowKindV2.Followers))
+                },
+            )
+            ThreadDivider(inset = ThreadDividerInset.Start16)
+            ProfileFollowLinkRowV2(
+                title = ProfileFollowKindV2.Following.label,
+                count = profile.followingCount,
+                detail = "查看该用户关注的账号",
+                onClick = {
+                    onEvent(ProfileEventV2.OpenFollowList(ProfileFollowKindV2.Following))
+                },
+            )
+        }
+    }
+    item(key = "profile-follow-links-divider") { ThreadDivider() }
+}
+
+@Composable
+private fun ProfileFollowLinkRowV2(
+    title: String,
+    count: Int?,
+    detail: String,
+    onClick: () -> Unit,
+) {
+    val meta = count?.let { "${compactCountLabelV2(it.toLong().coerceAtLeast(0))} 位用户" } ?: detail
+    ThreadListRow(
+        title = title,
+        meta = meta,
+        onClick = onClick,
+        minHeight = if (ThreadThemeV2.window.isPhone) 56.dp else 60.dp,
+        trailing = {
+            Text(
+                text = "›",
+                style = ThreadThemeV2.typography.sectionTitle,
+                color = ThreadThemeV2.colors.inkMuted,
+            )
+        },
+        contentDescription = "打开${title}列表",
+    )
 }
 
 private fun LazyListScope.profileSummarySectionV2(
@@ -1108,7 +1294,7 @@ private fun profileSexLabelV2(sex: Int): String = when (sex.coerceIn(0, 2)) {
 }
 
 @Composable
-private fun ProfileBannerV2(
+internal fun ProfileBannerV2(
     message: String,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,

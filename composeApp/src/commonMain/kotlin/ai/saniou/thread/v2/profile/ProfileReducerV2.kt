@@ -25,6 +25,9 @@ object ProfileReducerV2 {
             phase = ProfilePhaseV2.Unsupported,
             profile = null,
             edit = null,
+            badgeDetail = null,
+            badges = ProfileBadgeListV2(),
+            followList = null,
             avatarUploading = false,
             errorMessage = null,
             bannerMessage = null,
@@ -81,6 +84,34 @@ object ProfileReducerV2 {
         is ProfileEventV2.TopicsFailed -> onTopicsFailed(state, event)
         is ProfileEventV2.ActionsLoaded -> onActionsLoaded(state, event)
         is ProfileEventV2.ActionsFailed -> onActionsFailed(state, event)
+        is ProfileEventV2.BadgesLoaded -> state.copy(
+            badges = ProfileBadgeListV2(
+                items = event.badges,
+                phase = ProfileSectionPhaseV2.Ready,
+                error = null,
+            ),
+        ).reduction()
+
+        is ProfileEventV2.BadgesFailed -> state.copy(
+            badges = state.badges.copy(
+                phase = if (state.badges.items.isEmpty()) {
+                    ProfileSectionPhaseV2.Error
+                } else {
+                    ProfileSectionPhaseV2.Ready
+                },
+                error = event.message,
+            ),
+        ).reduction()
+
+        ProfileEventV2.RetryBadges -> state.beginBadgesLoad()
+        is ProfileEventV2.OpenBadge -> state.copy(badgeDetail = event.badge).reduction()
+        ProfileEventV2.CloseBadge -> state.copy(badgeDetail = null).reduction()
+        is ProfileEventV2.OpenFollowList -> onOpenFollowList(state, event.kind)
+        ProfileEventV2.CloseFollowList -> state.copy(followList = null).reduction()
+        is ProfileEventV2.FollowListLoaded -> onFollowListLoaded(state, event)
+        is ProfileEventV2.FollowListFailed -> onFollowListFailed(state, event)
+        ProfileEventV2.LoadMoreFollowList -> onLoadMoreFollowList(state)
+        is ProfileEventV2.OpenFollowUser -> onOpenFollowUser(state, event.userId)
         ProfileEventV2.LoadMore -> onLoadMore(state)
         ProfileEventV2.Retry -> onRetry(state)
         ProfileEventV2.DismissBanner -> state.copy(bannerMessage = null).reduction()
@@ -289,9 +320,147 @@ object ProfileReducerV2 {
             isCurrentUser = profile.isCurrentUser,
             // Losing the writer (logout/source switch) must also close the sheet.
             edit = state.edit.takeIf { profile.canEditProfile },
+            // A profile without the capability must not leave its overlays open.
+            badgeDetail = state.badgeDetail?.takeIf { profile.supportsBadges },
+            followList = state.followList?.takeIf { profile.supportsFollowLists },
             errorMessage = null,
         )
-        return next.beginActiveTabLoad()
+        val tabReduction = next.beginActiveTabLoad()
+        val extras = tabReduction.state.beginBadgesLoad()
+        return extras.copy(effects = tabReduction.effects + extras.effects)
+    }
+
+    /**
+     * Badges are a hero-level block, not a tab: they load as soon as a profile
+     * that advertises them is ready, and a failed read stays local to the block.
+     */
+    private fun ProfileStateV2.beginBadgesLoad(): ProfileReductionV2 {
+        val profile = profile ?: return reduction()
+        if (profile.origin != ProfileOriginV2.Full || !profile.supportsBadges) {
+            return reduction()
+        }
+        if (badges.phase == ProfileSectionPhaseV2.Loading ||
+            badges.phase == ProfileSectionPhaseV2.LoadingMore
+        ) {
+            return reduction()
+        }
+        return copy(
+            badges = badges.copy(phase = ProfileSectionPhaseV2.Loading, error = null),
+        ).reduction(ProfileEffectV2.LoadBadges(sourceId, userId))
+    }
+
+    private fun onOpenFollowList(
+        state: ProfileStateV2,
+        kind: ProfileFollowKindV2,
+    ): ProfileReductionV2 {
+        if (state.profile?.supportsFollowLists != true) return state.reduction()
+        val current = state.followList
+        if (current?.kind == kind) {
+            if (current.phase != ProfileSectionPhaseV2.Error) return state.reduction()
+            // Retry the failed first page instead of reopening a blank sheet.
+            return state.copy(
+                followList = current.copy(
+                    phase = ProfileSectionPhaseV2.Loading,
+                    error = null,
+                ),
+            ).reduction(
+                ProfileEffectV2.LoadFollowList(
+                    sourceId = state.sourceId,
+                    userId = state.userId,
+                    kind = kind,
+                    page = 0,
+                    append = false,
+                ),
+            )
+        }
+        return state.copy(
+            followList = ProfileFollowListV2(
+                kind = kind,
+                phase = ProfileSectionPhaseV2.Loading,
+            ),
+        ).reduction(
+            ProfileEffectV2.LoadFollowList(
+                sourceId = state.sourceId,
+                userId = state.userId,
+                kind = kind,
+                page = 0,
+                append = false,
+            ),
+        )
+    }
+
+    private fun onFollowListLoaded(
+        state: ProfileStateV2,
+        event: ProfileEventV2.FollowListLoaded,
+    ): ProfileReductionV2 {
+        val current = state.followList ?: return state.reduction()
+        if (current.kind != event.kind) return state.reduction()
+        val users = if (event.append) {
+            (current.users + event.data.users).distinctBy { it.routeId }
+        } else {
+            event.data.users
+        }
+        val more = if (event.append && event.data.users.isEmpty()) false else event.data.more
+        return state.copy(
+            followList = current.copy(
+                users = users,
+                phase = ProfileSectionPhaseV2.Ready,
+                error = null,
+                page = event.data.page.coerceAtLeast(0),
+                more = more,
+            ),
+        ).reduction()
+    }
+
+    private fun onFollowListFailed(
+        state: ProfileStateV2,
+        event: ProfileEventV2.FollowListFailed,
+    ): ProfileReductionV2 {
+        val current = state.followList ?: return state.reduction()
+        if (current.kind != event.kind) return state.reduction()
+        val keepRows = event.append && current.users.isNotEmpty()
+        return state.copy(
+            followList = current.copy(
+                users = if (event.append) current.users else emptyList(),
+                phase = if (keepRows) {
+                    ProfileSectionPhaseV2.Ready
+                } else {
+                    ProfileSectionPhaseV2.Error
+                },
+                error = event.message,
+            ),
+        ).reduction()
+    }
+
+    private fun onLoadMoreFollowList(state: ProfileStateV2): ProfileReductionV2 {
+        val current = state.followList ?: return state.reduction()
+        if (!current.more || current.phase != ProfileSectionPhaseV2.Ready) {
+            return state.reduction()
+        }
+        return state.copy(
+            followList = current.copy(
+                phase = ProfileSectionPhaseV2.LoadingMore,
+                error = null,
+            ),
+        ).reduction(
+            ProfileEffectV2.LoadFollowList(
+                sourceId = state.sourceId,
+                userId = state.userId,
+                kind = current.kind,
+                page = current.page + 1,
+                append = true,
+            ),
+        )
+    }
+
+    private fun onOpenFollowUser(
+        state: ProfileStateV2,
+        userId: String,
+    ): ProfileReductionV2 {
+        if (userId.isBlank()) return state.reduction()
+        return state.copy(followList = null).reduction(
+            ProfileEffectV2.OpenUser(state.sourceId, userId),
+        )
     }
 
     private fun onProfileLoadFailed(state: ProfileStateV2, message: String): ProfileReductionV2 {

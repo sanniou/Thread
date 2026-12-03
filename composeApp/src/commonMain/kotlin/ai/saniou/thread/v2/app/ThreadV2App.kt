@@ -81,6 +81,7 @@ import ai.saniou.thread.v2.library.LibraryItemV2
 import ai.saniou.thread.v2.library.LibraryPageV2
 import ai.saniou.thread.v2.library.LibraryStoreV2
 import ai.saniou.thread.v2.profile.ProfileDependenciesV2
+import ai.saniou.thread.v2.invites.InvitesDependenciesV2
 import ai.saniou.thread.v2.profile.ProfileScreenV2
 import ai.saniou.thread.v2.reader.ReaderDependenciesV2
 import ai.saniou.thread.v2.reader.ReaderScreenV2
@@ -117,6 +118,7 @@ import ai.saniou.thread.v2.wiring.DomainFeedDependenciesV2
 import ai.saniou.thread.v2.wiring.DomainInboxDependenciesV2
 import ai.saniou.thread.v2.wiring.DomainLibraryDependenciesV2
 import ai.saniou.thread.v2.wiring.DomainProfileDependenciesV2
+import ai.saniou.thread.v2.wiring.DomainInvitesDependenciesV2
 import ai.saniou.thread.v2.wiring.DomainReaderDependenciesV2
 import ai.saniou.thread.v2.wiring.DomainSearchDependenciesV2
 import ai.saniou.thread.v2.wiring.DomainSettingsDependenciesV2
@@ -389,6 +391,17 @@ fun ThreadV2App(
             sourceRepository = repositories.sourceRepository,
         )
     }
+    val invitesDependencies = remember(
+        repositories.sourceRepository,
+        repositories.connectorRegistry,
+        clipboard,
+    ) {
+        DomainInvitesDependenciesV2(
+            sourceRepository = repositories.sourceRepository,
+            registry = repositories.connectorRegistry,
+            onCopy = clipboard::copyText,
+        )
+    }
 
     // Chat dependencies are per selected source; the factory is resolved by the
     // host from the current nav source so switching sources rebuilds both ports.
@@ -452,6 +465,7 @@ fun ThreadV2App(
         settingsDependencies = settingsDependencies,
         settingsStore = settingsStore,
         accountDependencies = accountDependencies,
+        invitesDependencies = invitesDependencies,
         chatPortsFor = chatPortsFor,
         onHomeRefresh = homeHolder::refresh,
     )
@@ -488,6 +502,7 @@ fun ThreadV2ShellHost(
     settingsStore: SettingsStoreV2? = null,
     accountDependencies: AccountDependenciesV2? = null,
     accountStore: AccountStoreV2? = null,
+    invitesDependencies: InvitesDependenciesV2? = null,
     chatPortsFor: (String) -> ChatPortsV2 = EmptyChatPortsFor,
     onHomeRefresh: () -> Unit = {},
 ) {
@@ -724,10 +739,18 @@ fun ThreadV2ShellHost(
         val openProfileTopic = rememberUpdatedState<(String, String) -> Unit> { sourceId, topicId ->
             dispatch(WorkbenchAction.OpenRoute(WorkbenchRoutes.thread(sourceId, topicId)))
         }
-        val wiredProfile = remember(profileDependencies, openProfileTopic) {
+        // Follower/following rows open another profile through the same route grammar.
+        val openProfileUser = rememberUpdatedState<(String, String) -> Unit> { sourceId, userId ->
+            dispatch(WorkbenchAction.OpenRoute(WorkbenchRoutes.user(sourceId, userId)))
+        }
+        val wiredProfile = remember(profileDependencies, openProfileTopic, openProfileUser) {
             object : ProfileDependenciesV2 by profileDependencies {
                 override fun openThread(sourceId: String, topicId: String) {
                     openProfileTopic.value(sourceId, topicId)
+                }
+
+                override fun openUser(sourceId: String, userId: String) {
+                    openProfileUser.value(sourceId, userId)
                 }
             }
         }
@@ -900,6 +923,13 @@ fun ThreadV2ShellHost(
                         SettingsScreenV2(
                             dependencies = settingsDependencies,
                             store = settingsStore,
+                            // Invites are a self-account feature: only offer the
+                            // entry when this source has a signed-in account.
+                            invites = invitesDependencies,
+                            inviteSourceId = nav.sourceId.takeIf { id ->
+                                id.isNotBlank() &&
+                                    accountState?.currentAccounts?.any { it.sourceId == id } == true
+                            },
                             modifier = Modifier.fillMaxSize(),
                         )
                     } else {
