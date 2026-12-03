@@ -36,6 +36,7 @@ internal class DiscourseStreamingUploader(
     suspend fun upload(
         attachment: PostAttachment,
         onProgress: (UploadProgress) -> Unit,
+        uploadType: String = "composer",
     ): DiscourseUploadResponse {
         require(attachment.bytes.isNotEmpty()) { "附件不能为空" }
         require(attachment.bytes.size <= MAX_UPLOAD_BYTES) { "Discourse 附件不能超过 20 MB" }
@@ -43,7 +44,7 @@ internal class DiscourseStreamingUploader(
         val attachmentBytes = attachment.bytes.size.toLong()
         val body = MultiPartFormDataContent(
             formData {
-                append("upload_type", "composer")
+                append("upload_type", uploadType)
                 append("synchronous", "true")
                 append(
                     key = "file",

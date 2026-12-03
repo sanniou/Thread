@@ -7,6 +7,7 @@ import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseChatNotificati
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseChatNotificationsSettingsRequest
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseChatReactionRequest
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseChatSendMessageRequest
+import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseUploadResponse
 import ai.saniou.thread.data.source.discourse.remote.dto.toDiscourseDraftData
 import ai.saniou.thread.data.source.discourse.remote.dto.toDomain
 import ai.saniou.thread.domain.model.chat.ChatChannel
@@ -19,7 +20,14 @@ import ai.saniou.thread.domain.model.chat.ChatPin
 import ai.saniou.thread.domain.model.chat.ChatReactionAction
 import ai.saniou.thread.domain.model.chat.ChatSearchPage
 import ai.saniou.thread.domain.model.chat.ChatThread
+import ai.saniou.thread.domain.model.chat.ChatUpload
+import ai.saniou.thread.domain.model.forum.PostAttachment
+import ai.saniou.thread.domain.model.forum.UploadProgress
 import ai.saniou.thread.domain.source.ChatConnector
+import io.ktor.client.request.forms.formData
+import io.ktor.http.Headers
+import io.ktor.http.HttpHeaders
+import kotlin.random.Random
 
 /**
  * Discourse chat plugin connector.
@@ -29,8 +37,19 @@ import ai.saniou.thread.domain.source.ChatConnector
  */
 class DiscourseChatConnector internal constructor(
     private val context: DiscourseConnectorContext,
+    /** When present, chat uploads report real Ktor byte progress; otherwise Ktorfit uploads. */
+    private val streamingUploader: DiscourseStreamingUploader? = null,
 ) : ChatConnector {
     override val sourceId: String get() = context.sourceId
+
+    override val supportsAttachments: Boolean get() = true
+
+    /** Chat typing rides the core presence plugin, which the chat plugin registers channels for. */
+    override val supportsTypingPresence: Boolean get() = true
+
+    /** Stable per-connector client id; presence is keyed by `(user, client_id)`. */
+    private val presenceClientId: String =
+        "thread-" + Random.nextLong().toULong().toString(16) + Random.nextLong().toULong().toString(16)
 
     override suspend fun getChannels(): Result<List<ChatChannel>> =
         discourseCall { context.api.getChatChannels() }.map { response ->
@@ -244,8 +263,88 @@ class DiscourseChatConnector internal constructor(
         )
     }.map { }
 
+    override suspend fun uploadAttachment(
+        channelId: String,
+        attachment: PostAttachment,
+        onProgress: (UploadProgress) -> Unit,
+    ): Result<ChatUpload> = try {
+        val response = streamingUploader?.upload(
+            attachment = attachment,
+            onProgress = onProgress,
+            uploadType = CHAT_UPLOAD_TYPE,
+        ) ?: uploadThroughKtorfit(attachment)
+        Result.success(response.toChatUpload())
+    } catch (error: Exception) {
+        Result.failure(error)
+    }
+
+    override suspend fun sendTyping(
+        channelId: String,
+        threadId: String?,
+        typing: Boolean,
+    ): Result<Unit> {
+        val channel = presenceChannel(channelId, threadId)
+        return discourseCall {
+            context.api.updatePresence(
+                clientId = presenceClientId,
+                presentChannels = listOf(channel).takeIf { typing },
+                leaveChannels = listOf(channel).takeIf { !typing },
+            )
+        }.map { }
+    }
+
+    override suspend fun typingUsers(
+        channelId: String,
+        threadId: String?,
+    ): Result<List<String>> = discourseCall {
+        context.api.getPresence(listOf(presenceChannel(channelId, threadId)))
+    }.map { states ->
+        states[presenceChannel(channelId, threadId)]?.users.orEmpty()
+            .map { it.username }
+            .filter { it.isNotBlank() }
+    }
+
+    private suspend fun uploadThroughKtorfit(attachment: PostAttachment): DiscourseUploadResponse {
+        require(attachment.bytes.isNotEmpty()) { "附件不能为空" }
+        require(attachment.bytes.size <= MAX_UPLOAD_BYTES) { "Discourse 附件不能超过 20 MB" }
+        val parts = formData {
+            append(
+                key = "file",
+                value = attachment.bytes,
+                headers = Headers.build {
+                    append(HttpHeaders.ContentType, attachment.contentType)
+                    append(HttpHeaders.ContentDisposition, "filename=\"${attachment.fileName}\"")
+                },
+            )
+        }
+        return context.api.upload(uploadType = CHAT_UPLOAD_TYPE, parts = parts).let { result ->
+            when (result) {
+                is ai.saniou.thread.network.SaniouResult.Success -> result.data
+                is ai.saniou.thread.network.SaniouResult.Error -> throw result.ex
+            }
+        }
+    }
+
+    private fun presenceChannel(channelId: String, threadId: String?): String =
+        if (threadId == null) {
+            "/chat-reply/$channelId"
+        } else {
+            "/chat-reply/$channelId/thread/$threadId"
+        }
+
+    private fun DiscourseUploadResponse.toChatUpload(): ChatUpload = ChatUpload(
+        id = id.toString(),
+        url = url,
+        shortUrl = shortUrl,
+        fileName = originalFilename,
+        contentType = contentType,
+        sizeBytes = filesize,
+    )
+
     private companion object {
         const val BROWSE_STATUS_OPEN = "open"
+        const val CHAT_UPLOAD_TYPE = "chat"
+        const val MAX_UPLOAD_BYTES = 20 * 1024 * 1024
     }
 }
 

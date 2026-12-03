@@ -445,6 +445,7 @@ fun ThreadV2App(
         repositories.connectorRegistry,
         repositories.accountRepository,
         clipboard,
+        attachmentPicker,
     ) {
         { sourceId ->
             val dependencies = DomainChatDependenciesV2(
@@ -452,6 +453,7 @@ fun ThreadV2App(
                 sourceRepository = repositories.sourceRepository,
                 registry = repositories.connectorRegistry,
                 accountRepository = repositories.accountRepository,
+                attachmentPicker = attachmentPicker,
                 onCopyText = clipboard::copyText,
             )
             ChatPortsV2(list = dependencies, conversation = dependencies)
@@ -763,7 +765,7 @@ fun ThreadV2ShellHost(
         val openChatPrivateMessage = rememberUpdatedState<(ChatPrivateMessageV2) -> Unit> { message ->
             dispatch(
                 WorkbenchAction.OpenRoute(
-                    WorkbenchRoutes.thread(message.sourceId, message.topicId),
+                    WorkbenchRoutes.privateMessageThread(message.sourceId, message.topicId),
                 ),
             )
         }
@@ -1122,8 +1124,9 @@ private fun ThreadRoutePane(
 ) {
     val sourceId = route.arguments["source"].orEmpty()
     val threadId = route.arguments["thread"].orEmpty()
+    val privateMessage = route.arguments[WorkbenchRoutes.PM_ARG] == "1"
     val source = sources.firstOrNull { it.id == sourceId }
-    val initialState = remember(sourceId, threadId, source) {
+    val initialState = remember(sourceId, threadId, source, privateMessage) {
         threadInitialStateV2(
             topicId = threadId,
             sourceId = sourceId,
@@ -1131,11 +1134,12 @@ private fun ThreadRoutePane(
             accent = source?.accent ?: SourceIdentityTableV2.accentFor(sourceId),
             capabilities = source?.capabilities ?: SourceCapabilities.Default,
             variant = ThreadVariantV2.Discussion,
+            privateMessage = privateMessage,
         )
     }
     // ThreadScreenV2 keys its store on the topic id only; key the whole pane so the
     // same topic id under a different source still gets a fresh read.
-    key(sourceId, threadId) {
+    key(sourceId, threadId, privateMessage) {
         ThreadScreenV2(
             initialState = initialState,
             dependencies = dependencies,

@@ -16,6 +16,9 @@ import ai.saniou.thread.v2.feed.FeedDependenciesV2
 import ai.saniou.thread.v2.feed.FeedPageV2
 import ai.saniou.thread.v2.feed.FeedStoreV2
 import ai.saniou.thread.v2.thread.ReportReasonV2
+import ai.saniou.thread.v2.thread.PmParticipantsEventV2
+import ai.saniou.thread.v2.thread.PmParticipantsSheetV2
+import ai.saniou.thread.v2.thread.PmParticipantsStoreV2
 import ai.saniou.thread.v2.thread.ThreadDependenciesV2
 import ai.saniou.thread.v2.thread.ThreadEventV2
 import ai.saniou.thread.v2.thread.ThreadHeaderV2
@@ -104,6 +107,28 @@ fun ThreadScreenV2(
     var reportLoading by remember(dependencies) { mutableStateOf(false) }
     var reportError by remember(dependencies) { mutableStateOf<String?>(null) }
 
+    // PM participants are a page-local sheet: the thread reducer stays about posts,
+    // and this holder only exists for a PM topic whose source advertises the
+    // capability. The sheet renders nothing for a regular topic.
+    val pmTopicId = initialState.header?.topicId.orEmpty()
+    val pmStore = remember(dependencies, pmTopicId) {
+        PmParticipantsStoreV2(
+            dependencies = dependencies,
+            topicId = pmTopicId,
+            scope = scope,
+        )
+    }
+    DisposableEffect(pmStore) { onDispose { pmStore.stop() } }
+    val pmState by pmStore.state.collectAsState()
+    val pmHeader = state.header
+    val pmCapable = pmHeader?.privateMessage == true &&
+        dependencies.supportsPmParticipants(pmHeader.sourceId)
+    val openParticipants: (() -> Unit)? = if (pmCapable) {
+        { pmStore.dispatch(PmParticipantsEventV2.Open) }
+    } else {
+        null
+    }
+
     LaunchedEffect(reportTarget?.id) {
         val target = reportTarget ?: return@LaunchedEffect
         reportLoading = true
@@ -138,6 +163,7 @@ fun ThreadScreenV2(
                 onEvent = onPageEvent,
                 onBack = onBack,
                 onAuthorClick = onAuthorClick,
+                onOpenParticipants = openParticipants,
             )
         reportTarget?.let { target ->
             ThreadReportDialogV2(
@@ -171,6 +197,12 @@ fun ThreadScreenV2(
                 },
             )
         }
+            if (pmState.open) {
+                PmParticipantsSheetV2(
+                    state = pmState,
+                    onEvent = pmStore::dispatch,
+                )
+            }
             ThreadToastHost(state = toastHost)
         }
     }
@@ -252,6 +284,7 @@ fun threadInitialStateV2(
     capabilities: SourceCapabilities = SourceCapabilities.Default,
     channelName: String = "",
     variant: ThreadVariantV2 = ThreadVariantV2.Discussion,
+    privateMessage: Boolean = false,
 ): ThreadStateV2 = ThreadStateV2(
     header = ThreadHeaderV2(
         topicId = topicId,
@@ -260,6 +293,7 @@ fun threadInitialStateV2(
         accent = accent,
         channelName = channelName,
         variant = variant,
+        privateMessage = privateMessage,
     ),
     dialect = threadDialectV2(capabilities),
 )

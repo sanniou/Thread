@@ -1,5 +1,8 @@
 package ai.saniou.thread.v2.chat
 
+import ai.saniou.thread.domain.model.forum.PostAttachment
+import ai.saniou.thread.domain.model.forum.UploadProgress
+
 /**
  * The narrow port one chat conversation needs. The production adapter maps
  * `ChatConnector`; previews and tests supply fakes.
@@ -10,6 +13,12 @@ package ai.saniou.thread.v2.chat
  * `inReplyToId` for display.
  */
 interface ChatConversationDependenciesV2 {
+    /** Real upload capability of the selected source; false hides the picker. */
+    val supportsAttachments: Boolean get() = false
+
+    /** Real presence capability of the selected source; false hides the typing line. */
+    val supportsTypingPresence: Boolean get() = false
+
     suspend fun channel(channelId: String): Result<ChatChannelHeaderV2?>
 
     suspend fun messages(
@@ -23,9 +32,41 @@ interface ChatConversationDependenciesV2 {
         channelId: String,
         text: String,
         threadId: String?,
+        uploadIds: List<String> = emptyList(),
     ): Result<String>
 
-    suspend fun editMessage(channelId: String, messageId: String, text: String): Result<Unit>
+    suspend fun editMessage(
+        channelId: String,
+        messageId: String,
+        text: String,
+        uploadIds: List<String> = emptyList(),
+    ): Result<Unit>
+
+    /** Platform file picker; null when unavailable or cancelled. */
+    suspend fun pickAttachment(): PostAttachment? = null
+
+    /**
+     * Upload one staged chat attachment. [onProgress] must only receive measured bytes;
+     * a connector that cannot measure them never calls it and the chip stays indeterminate.
+     */
+    suspend fun uploadAttachment(
+        channelId: String,
+        attachment: PostAttachment,
+        onProgress: (UploadProgress) -> Unit,
+    ): Result<ChatUploadV2> = Result.failure(
+        UnsupportedOperationException("聊天附件上传尚未接入"),
+    )
+
+    suspend fun sendTyping(
+        channelId: String,
+        threadId: String?,
+        typing: Boolean,
+    ): Result<Unit> = Result.failure(UnsupportedOperationException("聊天输入状态尚未接入"))
+
+    suspend fun typingUsers(
+        channelId: String,
+        threadId: String?,
+    ): Result<List<String>> = Result.failure(UnsupportedOperationException("聊天输入状态尚未接入"))
 
     suspend fun deleteMessage(channelId: String, messageId: String): Result<Unit>
 
@@ -81,6 +122,7 @@ interface ChatConversationDependenciesV2 {
                 channelId: String,
                 text: String,
                 threadId: String?,
+                uploadIds: List<String>,
             ): Result<String> =
                 Result.failure(UnsupportedOperationException("发送聊天消息尚未接入"))
 
@@ -88,6 +130,7 @@ interface ChatConversationDependenciesV2 {
                 channelId: String,
                 messageId: String,
                 text: String,
+                uploadIds: List<String>,
             ): Result<Unit> = Result.failure(UnsupportedOperationException("编辑消息尚未接入"))
 
             override suspend fun deleteMessage(

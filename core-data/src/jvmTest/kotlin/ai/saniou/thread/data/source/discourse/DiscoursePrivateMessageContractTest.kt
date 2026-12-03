@@ -147,6 +147,76 @@ class DiscoursePrivateMessageContractTest {
         }
     }
 
+    @Test
+    fun participantsComeFromAllowedUsersAndMutationsUseTheDocumentedForms() = runBlocking {
+        contract(
+            FixtureExchange(
+                HttpMethod.Get,
+                "/t/300.json",
+                200,
+                body = """
+                    {
+                      "id": 300,
+                      "title": "Deploy plan",
+                      "details": {
+                        "allowed_users": [
+                          {
+                            "id": 2,
+                            "username": "bob",
+                            "name": "Bob",
+                            "avatar_template": "/user_avatar/forum/bob/{size}/2.png"
+                          },
+                          {
+                            "id": 3,
+                            "username": "carol",
+                            "name": null,
+                            "avatar_template": "/user_avatar/forum/carol/{size}/3.png"
+                          }
+                        ]
+                      }
+                    }
+                """.trimIndent(),
+            ),
+            FixtureExchange(
+                HttpMethod.Post,
+                "/t/300/invite.json",
+                200,
+                body = """{"id":4,"username":"dave","name":"Dave"}""",
+            ),
+            FixtureExchange(HttpMethod.Put, "/t/300/remove-allowed-user.json", 200),
+        ).use { contract ->
+            val connector = contract.privateMessageConnector()
+            assertTrue(connector.supportsParticipantManagement)
+
+            val participants = connector.participants("300").getOrThrow()
+            assertEquals(listOf("bob", "carol"), participants.map { it.username })
+            assertEquals("2", participants.first().userId)
+            assertEquals("Bob", participants.first().name)
+            assertEquals("carol", participants[1].displayName)
+
+            connector.addParticipant("300", " dave ").getOrThrow()
+            connector.removeParticipant("300", "bob").getOrThrow()
+
+            val invite = contract.harness.requests[1].formFields()
+            assertEquals("dave", invite["user"])
+            val remove = contract.harness.requests[2].formFields()
+            assertEquals("bob", remove["username"])
+            assertExhausted(contract)
+        }
+    }
+
+    @Test
+    fun participantMutationRejectsABlankUsernameWithoutCallingTheServer() = runBlocking {
+        contract().use { contract ->
+            val connector = contract.privateMessageConnector()
+
+            val failure = connector.addParticipant("300", "   ").exceptionOrNull()
+
+            assertTrue(failure is IllegalArgumentException, failure?.toString().orEmpty())
+            assertEquals(0, contract.harness.requests.size)
+        }
+    }
+
     private fun contract(vararg exchanges: FixtureExchange): KtorfitContract =
         discourseKtorfitContract(*exchanges)
 

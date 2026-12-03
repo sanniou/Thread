@@ -12,6 +12,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
@@ -110,5 +111,46 @@ class ThreadPageV2SmokeTest {
         }
         waitForIdle()
         runOnIdle { assertTrue(harness.state.composer.sending) }
+    }
+
+    @Test
+    fun participantsActionOnlyShowsWhenTheSourceCanManageRecipients() = runComposeUiTest {
+        var opened = 0
+        val state = previewThreadState()
+        setContent {
+            V2TestTheme(width = 1280.dp, height = 800.dp) {
+                ThreadPageV2(
+                    state = state.copy(
+                        header = state.header?.copy(privateMessage = true),
+                    ),
+                    onEvent = {},
+                    onOpenParticipants = { opened += 1 },
+                )
+            }
+        }
+        waitForIdle()
+
+        onNodeWithTag("pm-participants-button").assertIsDisplayed()
+        onNodeWithTag("pm-participants-button").performClick()
+        assertEquals(1, opened)
+    }
+
+    @Test
+    fun participantsActionIsAbsentForSourcesWithoutTheCapability() = runComposeUiTest {
+        val state = previewThreadState()
+        setContent {
+            V2TestTheme(width = 1280.dp, height = 800.dp) {
+                ThreadPageV2(
+                    state = state.copy(
+                        header = state.header?.copy(privateMessage = true),
+                    ),
+                    onEvent = {},
+                    onOpenParticipants = null,
+                )
+            }
+        }
+        waitForIdle()
+
+        onNodeWithTag("pm-participants-button").assertDoesNotExist()
     }
 }

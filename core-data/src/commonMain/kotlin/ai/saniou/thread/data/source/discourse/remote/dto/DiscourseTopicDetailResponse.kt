@@ -56,6 +56,9 @@ data class DiscourseTopicDetails(
     @SerialName("created_by")
     val createdBy: DiscourseUser? = null,
     val participants: List<DiscourseTopicParticipant> = emptyList(),
+    /** Recipient set of a private message; absent for regular topics. */
+    @SerialName("allowed_users")
+    val allowedUsers: List<DiscourseUser> = emptyList(),
     @SerialName("notification_level")
     val notificationLevel: Int? = null,
     @SerialName("can_review_topic")

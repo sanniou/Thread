@@ -37,17 +37,35 @@ class ChatConversationStoreV2(
     private var pinsJob: Job? = null
     private var pinsReadJob: Job? = null
     private var pinJob: Job? = null
-    private var draftLoadJob: Job? = null
-    private var draftSaveJob: Job? = null
     private var notificationJob: Job? = null
     private var searchJob: Job? = null
     private var membersJob: Job? = null
+    private val drafts = ChatDraftControllerV2(
+        dependencies = dependencies,
+        scope = scope,
+        state = { mutableState.value },
+        dispatch = ::dispatch,
+        debounceMs = draftDebounceMs,
+    )
+    private val attachments = ChatAttachmentControllerV2(
+        dependencies = dependencies,
+        scope = scope,
+        state = { mutableState.value },
+        dispatch = ::dispatch,
+    )
+    private val typing = ChatTypingPresenceControllerV2(
+        dependencies = dependencies,
+        scope = scope,
+        state = { mutableState.value },
+        dispatch = ::dispatch,
+    )
     private var started = false
 
     fun start() {
         if (started) return
         started = true
         dispatch(ChatConversationEventV2.Start)
+        typing.start()
     }
 
     fun stop() {
@@ -63,11 +81,12 @@ class ChatConversationStoreV2(
         pinsJob?.cancel()
         pinsReadJob?.cancel()
         pinJob?.cancel()
-        draftLoadJob?.cancel()
-        draftSaveJob?.cancel()
         notificationJob?.cancel()
         searchJob?.cancel()
         membersJob?.cancel()
+        attachments.stop()
+        typing.stop()
+        drafts.stop()
         channelJob = null
         windowJob = null
         sendJob = null
@@ -78,15 +97,13 @@ class ChatConversationStoreV2(
         pinsJob = null
         pinsReadJob = null
         pinJob = null
-        draftLoadJob = null
-        draftSaveJob = null
         notificationJob = null
         searchJob = null
         membersJob = null
         started = false
         // Best-effort flush; the host's scope may already be cancelling, so the
         // debounced save is still the normal path.
-        scope.launch { saveDraftNow() }
+        scope.launch { drafts.saveNow() }
     }
 
     fun dispatch(event: ChatConversationEventV2) {
@@ -101,6 +118,9 @@ class ChatConversationStoreV2(
             is ChatConversationEffectV2.LoadWindow -> loadWindow(effect)
             is ChatConversationEffectV2.Send -> send(effect)
             is ChatConversationEffectV2.Edit -> edit(effect)
+            ChatConversationEffectV2.PickAttachment -> attachments.pick()
+            is ChatConversationEffectV2.UploadAttachment -> attachments.upload(effect)
+            is ChatConversationEffectV2.SendTyping -> typing.send(effect.typing)
             is ChatConversationEffectV2.Delete -> delete(effect.messageId)
             is ChatConversationEffectV2.Restore -> restore(effect.messageId)
             is ChatConversationEffectV2.React -> react(effect)
@@ -109,11 +129,10 @@ class ChatConversationStoreV2(
             ChatConversationEffectV2.MarkPinsRead -> markPinsRead()
             is ChatConversationEffectV2.Pin -> pin(effect.messageId, pinned = true)
             is ChatConversationEffectV2.Unpin -> pin(effect.messageId, pinned = false)
-            ChatConversationEffectV2.LoadDraft -> loadDraft()
-            is ChatConversationEffectV2.LoadThreadDraft ->
-                loadThreadDraft(effect.threadId)
-            ChatConversationEffectV2.ScheduleDraftSave -> scheduleDraftSave()
-            is ChatConversationEffectV2.ClearThreadDraft -> clearThreadDraft(effect.threadId)
+            ChatConversationEffectV2.LoadDraft -> drafts.load(null)
+            is ChatConversationEffectV2.LoadThreadDraft -> drafts.load(effect.threadId)
+            ChatConversationEffectV2.ScheduleDraftSave -> drafts.schedule()
+            is ChatConversationEffectV2.ClearThreadDraft -> drafts.clearThread(effect.threadId)
             is ChatConversationEffectV2.SetNotificationLevel -> setNotificationLevel(effect)
             is ChatConversationEffectV2.Search -> search(effect.query)
             is ChatConversationEffectV2.LoadMembers -> loadMembers(effect.query)
@@ -179,7 +198,12 @@ class ChatConversationStoreV2(
         if (channelId.isBlank()) return
         sendJob?.cancel()
         sendJob = scope.launch {
-            dependencies.sendMessage(channelId, effect.text, effect.threadId).fold(
+            dependencies.sendMessage(
+                channelId = channelId,
+                text = effect.text,
+                threadId = effect.threadId,
+                uploadIds = effect.uploadIds,
+            ).fold(
                 onSuccess = { messageId ->
                     dispatch(
                         ChatConversationEventV2.SendSucceeded(
@@ -205,7 +229,12 @@ class ChatConversationStoreV2(
         if (channelId.isBlank()) return
         editJob?.cancel()
         editJob = scope.launch {
-            dependencies.editMessage(channelId, effect.messageId, effect.text).fold(
+            dependencies.editMessage(
+                channelId = channelId,
+                messageId = effect.messageId,
+                text = effect.text,
+                uploadIds = effect.uploadIds,
+            ).fold(
                 onSuccess = {
                     dispatch(ChatConversationEventV2.EditSucceeded(effect.messageId))
                 },
@@ -337,77 +366,6 @@ class ChatConversationStoreV2(
         }
     }
 
-    private fun loadDraft() {
-        val channelId = mutableState.value.channelId
-        if (channelId.isBlank()) return
-        draftLoadJob?.cancel()
-        draftLoadJob = scope.launch {
-            dependencies.draft(channelId, null).fold(
-                onSuccess = { dispatch(ChatConversationEventV2.DraftLoaded(it)) },
-                onFailure = {
-                    dispatch(
-                        ChatConversationEventV2.DraftFailed(
-                            it.message ?: "读取草稿失败",
-                        ),
-                    )
-                },
-            )
-        }
-    }
-
-    private fun loadThreadDraft(threadId: String) {
-        val channelId = mutableState.value.channelId
-        if (channelId.isBlank()) return
-        draftLoadJob?.cancel()
-        draftLoadJob = scope.launch {
-            dependencies.draft(channelId, threadId).fold(
-                onSuccess = {
-                    dispatch(
-                        ChatConversationEventV2.ThreadDraftLoaded(threadId, it),
-                    )
-                },
-                onFailure = {
-                    // A thread draft is a convenience; its absence is not an error.
-                },
-            )
-        }
-    }
-
-    private fun clearThreadDraft(threadId: String) {
-        val channelId = mutableState.value.channelId
-        if (channelId.isBlank()) return
-        scope.launch {
-            // Clear the server-side thread draft so the sent/cleared text cannot
-            // resurface the next time the thread is opened.
-            dependencies.saveDraft(
-                channelId,
-                ChatDraftSnapshotV2(message = "", threadId = threadId),
-            )
-        }
-    }
-
-    private fun scheduleDraftSave() {
-        draftSaveJob?.cancel()
-        draftSaveJob = scope.launch {
-            delay(draftDebounceMs)
-            saveDraftNow()
-        }
-    }
-
-    private suspend fun saveDraftNow() {
-        val snapshot = mutableState.value
-        val channelId = snapshot.channelId
-        if (channelId.isBlank()) return
-        if (snapshot.composer.isEditing) return
-        val draft = ChatDraftSnapshotV2(
-            message = snapshot.composer.text,
-            threadId = snapshot.composer.threadId,
-        )
-        // Silent by design: several sources expose no draft endpoint, and every
-        // keystroke must not produce a banner.
-        dependencies.saveDraft(channelId, draft)
-    }
-
     private fun setNotificationLevel(effect: ChatConversationEffectV2.SetNotificationLevel) {
         val channelId = mutableState.value.channelId
         if (channelId.isBlank()) return
@@ -459,3 +417,9 @@ class ChatConversationStoreV2(
 
 /** Debounce for server draft writes: long enough to batch typing, short enough to survive a route change. */
 const val ChatDraftDebounceMsV2: Long = 800L
+
+/** Presence poll cadence while a conversation is open; the server endpoint is cheap. */
+const val TypingPollMsV2: Long = 5_000L
+
+/** Quiet time after the last keystroke before the typing presence is cleared. */
+const val TypingIdleMsV2: Long = 6_000L

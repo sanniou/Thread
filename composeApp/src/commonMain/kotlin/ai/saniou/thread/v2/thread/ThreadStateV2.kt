@@ -134,6 +134,8 @@ data class ThreadHeaderV2(
     val subscribed: Boolean = false,
     val variant: ThreadVariantV2 = ThreadVariantV2.Discussion,
     val link: String = "",
+    /** Seeded from the route: PM topics expose the participant sheet. */
+    val privateMessage: Boolean = false,
 )
 
 /** Which paging action is in flight. */

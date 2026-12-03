@@ -1,6 +1,8 @@
 package ai.saniou.thread.v2.chat
 
 import ai.saniou.coreui.v2.theme.ThreadSourceV2
+import ai.saniou.thread.domain.model.forum.PostAttachment
+import ai.saniou.thread.domain.model.forum.UploadProgress
 
 /** Deterministic clock for adapter/reducer tests (2023-11-14T22:13:20Z). */
 const val CHAT_TEST_NOW_MS: Long = 1_700_000_000_000L
@@ -92,6 +94,7 @@ fun testChatMessage(
     threadId: String? = null,
     replyToId: String? = null,
     pinned: Boolean = false,
+    uploadIds: List<String> = emptyList(),
 ): ChatMessageV2 = ChatMessageV2(
     id = id,
     channelId = channelId,
@@ -108,6 +111,7 @@ fun testChatMessage(
     threadId = threadId,
     replyToId = replyToId,
     pinned = pinned,
+    uploadIds = uploadIds,
 )
 
 fun testChatChannelHeader(
@@ -287,11 +291,22 @@ class FakeChatConversationDependencies(
     var searchResult: Result<List<ChatMessageV2>> = Result.success(emptyList()),
     var membersResult: Result<List<ChatMemberV2>> =
         Result.success(listOf(ChatMemberV2(username = "alice", following = true))),
+    override var supportsAttachments: Boolean = false,
+    override var supportsTypingPresence: Boolean = false,
+    var pickResult: PostAttachment? = PostAttachment(
+        fileName = "diagram.png",
+        bytes = ByteArray(8) { 1 },
+        contentType = "image/png",
+    ),
+    var uploadResult: Result<ChatUploadV2> = Result.success(
+        ChatUploadV2(id = "77", url = "/uploads/diagram.png", fileName = "diagram.png"),
+    ),
+    var typingResult: Result<List<String>> = Result.success(emptyList()),
 ) : ChatConversationDependenciesV2 {
     val windowCalls = mutableListOf<WindowCall>()
     val channelCalls = mutableListOf<String>()
-    val sent = mutableListOf<Triple<String, String?, String?>>()
-    val edits = mutableListOf<Triple<String, String, String>>()
+    val sent = mutableListOf<SendCall>()
+    val edits = mutableListOf<EditCall>()
     val deletes = mutableListOf<String>()
     val restores = mutableListOf<String>()
     val reactions = mutableListOf<Triple<String, String, ChatReactionActionV2>>()
@@ -304,6 +319,10 @@ class FakeChatConversationDependencies(
     val searches = mutableListOf<String>()
     val memberQueries = mutableListOf<String?>()
     val copied = mutableListOf<String>()
+    val picked = mutableListOf<Unit>()
+    val uploads = mutableListOf<String>()
+    val typingSends = mutableListOf<Triple<String, String?, Boolean>>()
+    val typingPolls = mutableListOf<Pair<String, String?>>()
 
     override suspend fun channel(channelId: String): Result<ChatChannelHeaderV2?> {
         channelCalls += channelId
@@ -324,8 +343,9 @@ class FakeChatConversationDependencies(
         channelId: String,
         text: String,
         threadId: String?,
+        uploadIds: List<String>,
     ): Result<String> {
-        sent += Triple(channelId, text, threadId)
+        sent += SendCall(channelId, text, threadId, uploadIds)
         return sendResult
     }
 
@@ -333,9 +353,42 @@ class FakeChatConversationDependencies(
         channelId: String,
         messageId: String,
         text: String,
+        uploadIds: List<String>,
     ): Result<Unit> {
-        edits += Triple(channelId, messageId, text)
+        edits += EditCall(channelId, messageId, text, uploadIds)
         return editResult
+    }
+
+    override suspend fun pickAttachment(): PostAttachment? {
+        picked += Unit
+        return pickResult
+    }
+
+    override suspend fun uploadAttachment(
+        channelId: String,
+        attachment: PostAttachment,
+        onProgress: (UploadProgress) -> Unit,
+    ): Result<ChatUploadV2> {
+        uploads += attachment.fileName
+        onProgress(UploadProgress(attachment.bytes.size.toLong(), attachment.bytes.size.toLong()))
+        return uploadResult
+    }
+
+    override suspend fun sendTyping(
+        channelId: String,
+        threadId: String?,
+        typing: Boolean,
+    ): Result<Unit> {
+        typingSends += Triple(channelId, threadId, typing)
+        return Result.success(Unit)
+    }
+
+    override suspend fun typingUsers(
+        channelId: String,
+        threadId: String?,
+    ): Result<List<String>> {
+        typingPolls += channelId to threadId
+        return typingResult
     }
 
     override suspend fun deleteMessage(
@@ -430,6 +483,20 @@ class FakeChatConversationDependencies(
 
     fun lastWindow(): WindowCall? = windowCalls.lastOrNull()
 }
+
+data class SendCall(
+    val channelId: String,
+    val text: String,
+    val threadId: String?,
+    val uploadIds: List<String>,
+)
+
+data class EditCall(
+    val channelId: String,
+    val messageId: String,
+    val text: String,
+    val uploadIds: List<String>,
+)
 
 data class WindowCall(
     val channelId: String,

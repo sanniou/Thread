@@ -27,6 +27,7 @@ import ai.saniou.thread.v2.thread.PostBadgeToneV2
 import ai.saniou.thread.v2.thread.PostIdentityBadgeV2
 import ai.saniou.thread.v2.thread.PostKindV2
 import ai.saniou.thread.v2.thread.PostMediaV2
+import ai.saniou.thread.v2.thread.PmParticipantV2
 import ai.saniou.thread.v2.thread.PostQuoteV2
 import ai.saniou.thread.v2.thread.ReplyDraftV2
 import ai.saniou.thread.v2.thread.ReportReasonV2
@@ -279,6 +280,44 @@ class DomainThreadDependenciesV2(
         )
     }
 
+    override fun supportsPmParticipants(sourceId: String): Boolean =
+        registry?.privateMessages(sourceId)?.supportsParticipantManagement == true
+
+    override suspend fun pmParticipants(topicId: String): Result<List<PmParticipantV2>> {
+        val connector = pmConnector(topicId)
+            ?: return Result.failure(UnsupportedOperationException("该来源未接入私信参与者"))
+        return connector.participants(topicId).map { participants ->
+            participants.map { participant ->
+                PmParticipantV2(
+                    userId = participant.userId,
+                    username = participant.username,
+                    name = participant.name,
+                )
+            }
+        }
+    }
+
+    override suspend fun addPmParticipant(
+        topicId: String,
+        username: String,
+    ): Result<Unit> {
+        val connector = pmConnector(topicId)
+            ?: return Result.failure(UnsupportedOperationException("该来源未接入私信参与者"))
+        return connector.addParticipant(topicId, username)
+    }
+
+    override suspend fun removePmParticipant(
+        topicId: String,
+        username: String,
+    ): Result<Unit> {
+        val connector = pmConnector(topicId)
+            ?: return Result.failure(UnsupportedOperationException("该来源未接入私信参与者"))
+        return connector.removeParticipant(topicId, username)
+    }
+
+    private fun pmConnector(topicId: String) =
+        sourceIdFor(topicId)?.let { registry?.privateMessages(it) }
+
     override suspend fun deletePost(topicId: String, postId: String): Result<Unit> {
         delete?.let { callback -> return callback(topicId, postId) }
         val sourceId = sourceIdFor(topicId)
@@ -482,6 +521,7 @@ class DomainThreadDependenciesV2(
             subscribed = metadata?.isCollected == true,
             variant = variant,
             link = topic?.sourceUrl ?: metadata?.sourceUrl.orEmpty(),
+            privateMessage = request.privateMessage,
         )
     }
 

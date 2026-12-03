@@ -171,6 +171,7 @@ class ThreadStoreV2(
             page = 1,
             poOnly = state.poOnly,
             reverse = state.reverse,
+            privateMessage = state.header?.privateMessage == true,
         )
         loadJob?.cancel()
         generation += 1

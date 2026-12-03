@@ -6,7 +6,7 @@ Inventory lives in `tiebalite-inventory.md`, `lightdao-inventory.md`,
 It is intentionally blunt: a row is only "done" when the real connector,
 repository or platform API is wired, not when a preview exists.
 
-Last verified: 2026-12-04, full JVM suite 2577 tests green. Thread 2.0 is the default desktop UI; `--legacy-ui` runs the old shell.
+Last verified: 2026-12-04, full JVM suite 2607 tests green. Thread 2.0 is the default desktop UI; `--legacy-ui` runs the old shell.
 
 ## Done (real data or real platform capability)
 
@@ -31,7 +31,7 @@ Last verified: 2026-12-04, full JVM suite 2577 tests green. Thread 2.0 is the de
 | Profile | real profile, stats, topics/activity tabs, follow/unfollow, local block, copy id, self edit/avatar upload, badges + site badge catalog, follower/following lists, invite links |
 | Media | reusable v2 full-screen viewer; thread media grid and article cover wired |
 | Reader | real subscriptions; database-filtered article paging (source / All-Unread-Bookmarked / title-content search, repository totals and per-source counts, stable offsets, retry); refresh scheduler wired at the v2 app root with real running/due/refreshing/last-run/failure state, manual due refresh, and per-source auto-refresh toggle + interval persisted through `FeedSource`; OPML/JSON transfer; article open; JSON/HTML selector editor. Article paging is filtered against the local article cache — feeds are fetched by refresh jobs, so there is no per-request server-side article query |
-| Chat / PM | real channel list, message window, send/edit/delete/react, threads/pins/members/search, PM folders/compose |
+| Chat / PM | real channel list, message window, send/edit/delete/react, threads/pins/members/search, PM folders/compose. Chat attachments are a real connector capability: `ChatConnector.uploadAttachment` posts `POST uploads.json` with `upload_type=chat` (Ktor `onUpload` bytes through `DiscourseStreamingUploader`; the Ktorfit fallback reports no bytes and the chip stays indeterminate), the composer picks → uploads → shows the chip → sends the server `upload_ids`, editing keeps a message's existing uploads, and a failed upload keeps the chip with the send disabled. Typing/presence uses the core presence plugin (`POST /presence/update` present/leave, `GET /presence/get`) on `/chat-reply/{channelId}[/thread/{threadId}]`: a 5 s poll while the page is open and real usernames only, no animation; both controls are hidden for sources that do not advertise the capability. PM participants are read from `details.allowed_users` and changed with `POST /t/{id}/invite.json` (`user`) and `PUT /t/{id}/remove-allowed-user.json` (`username`) from the reader header sheet with a confirmation step; the action is hidden for sources without participant management |
 | Network | `SettingsNetworkPolicyStore` (`core-data`) mirrors the persisted keys into the `NetworkPolicyProvider` the clients read per request: OkHttp `Dns` resolves through the selected DoH chain (`JsonDohResolver` TTL cache, provider-order failover, platform-resolver fallback, 5 s cap), and `ProxySelector` applies the HTTP/SOCKS5 proxy — both live without an app restart and off by default. Settings shows the resolver's real last provider/latency; the diagnostic still queries the provider directly. Image CDN rewrites every absolute http(s) v2 image through the selected base (`/cdn-cgi/image/format=auto/...`), off leaves URLs untouched. JVM/Android only in practice: Darwin (NSURLSession) and the browser engine own DNS/proxy, stated in the UI. ECH is not configurable with the current Ktor 3.6.2 / OkHttp 4.12.0 — verified (no ECH API in either); the page says so and exposes no switch |
 
 ## In progress / not yet wired
@@ -44,13 +44,13 @@ Last verified: 2026-12-04, full JVM suite 2577 tests green. Thread 2.0 is the de
 | Profile | secondary activity tabs, trust-level requirements |
 | Profile extras | trust-level promotion requirements (Discourse public API does not expose them; only the current level is shown), secondary activity tabs |
 | Channel follow | Tieba like/unlike is wired; Discourse category/tag "follow" is a notification level (`POST /category/{id}/notifications`), not a follow graph, so it is tracked as `forum.notifyLevel` (P2) and not advertised as forum follow |
-| Chat / PM | typing/presence, uploads, AI summaries, PM participant management |
+| Chat / PM | AI summaries: the Discourse AI plugin route (`/discourse-ai/summarization/channels/{id}`) is not gated by any site capability flag, so the reader shows no summary action rather than a button that may 404 |
 | Desktop | window/nav state persistence, studio source-column resize |
 | Platform | Android/iOS UI verification, screenshot/golden gates |
 
 ## Priority order for the next slices
 
-1. Media video/voice/original mode/save; chat typing/uploads/summaries/PM participants.
+1. Media video/voice/original mode/save; chat AI summaries (plugin-gated).
 2. Window/nav persistence, Android/iOS verification, screenshot gates.
 3. Composer follow-ups: connectors without measurable upload bytes (NMB), multi-attachment, drafts conflict UX.
 4. Reader follow-ups: the legacy shell's background-refresh bridge / inbox notification bootstrap is not started by the v2 entry point yet (the reader scheduler itself is).

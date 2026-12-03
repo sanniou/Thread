@@ -26,6 +26,8 @@ class ChatConversationStoreV2Test {
             sourceId = "discourse",
             channelId = "general",
             sourceName = "Discourse",
+            attachmentsSupported = dependencies.supportsAttachments,
+            typingPresenceSupported = dependencies.supportsTypingPresence,
         ),
         draftDebounceMs = draftDebounceMs,
     )
@@ -61,7 +63,7 @@ class ChatConversationStoreV2Test {
         advanceUntilIdle()
 
         assertEquals(
-            listOf<Triple<String, String?, String?>>(Triple("general", "你好", null)),
+            listOf(SendCall("general", "你好", null, emptyList())),
             dependencies.sent,
         )
         val last = store.state.value.messages.last()
@@ -129,7 +131,7 @@ class ChatConversationStoreV2Test {
         store.dispatch(ChatConversationEventV2.Send)
         advanceUntilIdle()
 
-        assertEquals(listOf(Triple("general", "m3", "改好了")), dependencies.edits)
+        assertEquals(listOf(EditCall("general", "m3", "改好了", emptyList())), dependencies.edits)
         assertEquals("改好了", store.state.value.message("m3")?.body)
         assertTrue(store.state.value.message("m3")?.edited == true)
         assertNull(store.state.value.composer.editingId)
@@ -193,7 +195,7 @@ class ChatConversationStoreV2Test {
             ChatDraftSnapshotV2(message = "", threadId = "t1"),
             dependencies.savedDrafts.first(),
         )
-        assertEquals("t1", dependencies.sent.single().third)
+        assertEquals("t1", dependencies.sent.single().threadId)
         store.stop()
     }
 
@@ -234,5 +236,76 @@ class ChatConversationStoreV2Test {
         assertEquals(ChatNotificationLevelV2.Normal, store.state.value.notificationLevel)
         assertNotNull(store.state.value.bannerMessage)
         store.stop()
+    }
+
+    @Test
+    fun pickedAttachmentUploadsAndSendsItsServerId() = runTest {
+        val dependencies = FakeChatConversationDependencies(supportsAttachments = true)
+        val store = createStore(dependencies, this)
+        store.start()
+        advanceUntilIdle()
+
+        store.dispatch(ChatConversationEventV2.PickAttachment)
+        advanceUntilIdle()
+
+        assertEquals(listOf("diagram.png"), dependencies.uploads)
+        assertEquals(listOf(Unit), dependencies.picked)
+        val attachment = store.state.value.composer.attachments.single()
+        assertEquals("77", attachment.uploadId)
+        assertFalse(attachment.uploading)
+
+        store.dispatch(ChatConversationEventV2.ComposerChanged("看图"))
+        store.dispatch(ChatConversationEventV2.Send)
+        advanceUntilIdle()
+
+        assertEquals(listOf("77"), dependencies.sent.single().uploadIds)
+        store.stop()
+    }
+
+    @Test
+    fun failedUploadNeverSendsAMessage() = runTest {
+        val dependencies = FakeChatConversationDependencies(
+            supportsAttachments = true,
+            uploadResult = Result.failure(IllegalStateException("服务器拒绝该文件")),
+        )
+        val store = createStore(dependencies, this)
+        store.start()
+        advanceUntilIdle()
+
+        store.dispatch(ChatConversationEventV2.PickAttachment)
+        advanceUntilIdle()
+        store.dispatch(ChatConversationEventV2.Send)
+        advanceUntilIdle()
+
+        assertTrue(dependencies.sent.isEmpty(), "no message may be sent after a failed upload")
+        assertTrue(store.state.value.messages.none { it.pending })
+        assertEquals("服务器拒绝该文件", store.state.value.composer.attachments.single().failed)
+        assertTrue(store.state.value.bannerIsError)
+        store.stop()
+    }
+
+    @Test
+    fun typingPresenceUsesTheServerAndIsClearedOnStop() = runTest {
+        val dependencies = FakeChatConversationDependencies(
+            supportsTypingPresence = true,
+            typingResult = Result.success(listOf("alice")),
+        )
+        val store = createStore(dependencies, this)
+        store.start()
+        runCurrent()
+
+        advanceTimeBy(TypingPollMsV2 + 1)
+        runCurrent()
+
+        assertTrue(dependencies.typingPolls.isNotEmpty())
+        assertEquals(listOf("alice"), store.state.value.typingUsers)
+
+        store.dispatch(ChatConversationEventV2.ComposerChanged("你好"))
+        runCurrent()
+        assertEquals(true, dependencies.typingSends.last().third)
+
+        store.stop()
+        runCurrent()
+        assertEquals(false, dependencies.typingSends.last().third)
     }
 }

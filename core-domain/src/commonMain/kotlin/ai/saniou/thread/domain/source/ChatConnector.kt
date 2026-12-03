@@ -11,8 +11,12 @@ import ai.saniou.thread.domain.model.chat.ChatPin
 import ai.saniou.thread.domain.model.chat.ChatReactionAction
 import ai.saniou.thread.domain.model.chat.ChatSearchPage
 import ai.saniou.thread.domain.model.chat.ChatThread
+import ai.saniou.thread.domain.model.chat.PmParticipant
+import ai.saniou.thread.domain.model.chat.ChatUpload
 import ai.saniou.thread.domain.model.chat.PrivateMessageFolder
+import ai.saniou.thread.domain.model.forum.PostAttachment
 import ai.saniou.thread.domain.model.forum.Topic
+import ai.saniou.thread.domain.model.forum.UploadProgress
 import ai.saniou.thread.domain.repository.PostResult
 
 /**
@@ -24,6 +28,20 @@ import ai.saniou.thread.domain.repository.PostResult
  * [ai.saniou.thread.domain.model.SourceCapabilities.supportsChat] is advertised.
  */
 interface ChatConnector : SourceConnector {
+    /**
+     * `true` only when [uploadAttachment] is backed by a real server upload. A source that
+     * cannot upload must leave this false so the composer hides the picker instead of
+     * failing after the user chose a file.
+     */
+    val supportsAttachments: Boolean get() = false
+
+    /**
+     * `true` only when [sendTyping]/[typingUsers] are backed by a real presence endpoint.
+     * The composer shows a typing line only for sources that answer this; no client-side
+     * animation ever stands in for server data.
+     */
+    val supportsTypingPresence: Boolean get() = false
+
     /** Channels the current user follows, plus DM conversations. */
     suspend fun getChannels(): Result<List<ChatChannel>> =
         unsupported("chat channels")
@@ -126,6 +144,33 @@ interface ChatConnector : SourceConnector {
         message: String? = null,
     ): Result<Unit> = unsupported("flagging chat messages")
 
+    /**
+     * Stage one attachment for a chat message. The returned [ChatUpload.id] travels in
+     * `sendMessage(..., uploadIds)` / `editMessage(..., uploadIds)`; the file is *not*
+     * embedded as Markdown because chat renders uploads from the id list.
+     *
+     * [onProgress] carries measured byte counters only. A connector that cannot measure
+     * them simply never calls it (the UI then stays honestly indeterminate).
+     */
+    suspend fun uploadAttachment(
+        channelId: String,
+        attachment: PostAttachment,
+        onProgress: (UploadProgress) -> Unit = {},
+    ): Result<ChatUpload> = unsupported("chat uploads")
+
+    /** Mark the current user as typing/not typing in a channel (or thread). */
+    suspend fun sendTyping(
+        channelId: String,
+        threadId: String? = null,
+        typing: Boolean = true,
+    ): Result<Unit> = unsupported("chat typing presence")
+
+    /** Usernames the server currently reports as typing in this channel/thread. */
+    suspend fun typingUsers(
+        channelId: String,
+        threadId: String? = null,
+    ): Result<List<String>> = unsupported("chat typing presence")
+
     private fun <T> unsupported(action: String): Result<T> = Result.failure(
         UnsupportedOperationException("Source '$sourceId' does not support $action"),
     )
@@ -136,6 +181,12 @@ interface ChatConnector : SourceConnector {
  * `archetype=private_message`, so the list returns the shared [Topic] model.
  */
 interface PrivateMessageConnector : SourceConnector {
+    /**
+     * `true` only when a PM topic's recipient set can be read **and** changed through real
+     * endpoints. The reader hides the participants sheet for every other source.
+     */
+    val supportsParticipantManagement: Boolean get() = false
+
     suspend fun list(
         folder: PrivateMessageFolder = PrivateMessageFolder.Inbox,
         page: Int = 0,
@@ -151,6 +202,18 @@ interface PrivateMessageConnector : SourceConnector {
     /** Move a PM topic to the archive ([archive] = true) or back to the inbox. */
     suspend fun archive(topicId: String, archive: Boolean): Result<Unit> =
         unsupported("archiving private messages")
+
+    /** Current recipient set (`details.allowed_users` plus the acting user). */
+    suspend fun participants(topicId: String): Result<List<PmParticipant>> =
+        unsupported("private-message participants")
+
+    /** Invite [username] into an existing PM topic. */
+    suspend fun addParticipant(topicId: String, username: String): Result<Unit> =
+        unsupported("adding private-message participants")
+
+    /** Remove [username] from a PM topic. */
+    suspend fun removeParticipant(topicId: String, username: String): Result<Unit> =
+        unsupported("removing private-message participants")
 
     private fun <T> unsupported(action: String): Result<T> = Result.failure(
         UnsupportedOperationException("Source '$sourceId' does not support $action"),

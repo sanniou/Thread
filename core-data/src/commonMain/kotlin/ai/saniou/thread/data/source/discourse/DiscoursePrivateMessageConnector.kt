@@ -2,6 +2,7 @@ package ai.saniou.thread.data.source.discourse
 
 import ai.saniou.thread.data.source.discourse.remote.dto.toDomainTopic
 import ai.saniou.thread.domain.model.PagedResult
+import ai.saniou.thread.domain.model.chat.PmParticipant
 import ai.saniou.thread.domain.model.chat.PrivateMessageFolder
 import ai.saniou.thread.domain.model.forum.Topic
 import ai.saniou.thread.domain.repository.PostResult
@@ -18,6 +19,9 @@ class DiscoursePrivateMessageConnector internal constructor(
     private val context: DiscourseConnectorContext,
 ) : PrivateMessageConnector {
     override val sourceId: String get() = context.sourceId
+
+    /** Discourse exposes the recipient set on the topic and invite/remove endpoints. */
+    override val supportsParticipantManagement: Boolean get() = true
 
     private var cachedUsername: String? = null
 
@@ -87,6 +91,37 @@ class DiscoursePrivateMessageConnector internal constructor(
                 context.api.movePrivateMessageToInbox(topicId)
             }
         }.map { }
+
+    override suspend fun participants(topicId: String): Result<List<PmParticipant>> =
+        discourseCall { context.api.getTopic(topicId) }.map { response ->
+            response.details?.allowedUsers.orEmpty().map { user ->
+                PmParticipant(
+                    userId = user.id.toString(),
+                    username = user.username,
+                    name = user.name,
+                )
+            }
+        }
+
+    override suspend fun addParticipant(topicId: String, username: String): Result<Unit> {
+        val recipient = username.trim()
+        if (recipient.isBlank()) {
+            return Result.failure(IllegalArgumentException("请填写要邀请的用户名"))
+        }
+        return discourseCall {
+            context.api.invitePrivateMessageParticipant(topicId, recipient)
+        }.map { }
+    }
+
+    override suspend fun removeParticipant(topicId: String, username: String): Result<Unit> {
+        val recipient = username.trim()
+        if (recipient.isBlank()) {
+            return Result.failure(IllegalArgumentException("缺少要移除的用户名"))
+        }
+        return discourseCall {
+            context.api.removePrivateMessageParticipant(topicId, recipient)
+        }.map { }
+    }
 
     private suspend fun currentUsername(): String {
         cachedUsername?.let { return it }

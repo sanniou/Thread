@@ -2,6 +2,7 @@
 
 package ai.saniou.thread.v2.wiring
 
+import ai.saniou.forum.workflow.post.AttachmentPicker
 import ai.saniou.thread.domain.model.PagedResult
 import ai.saniou.thread.domain.model.chat.ChatChannel
 import ai.saniou.thread.domain.model.chat.ChatDraft
@@ -16,7 +17,9 @@ import ai.saniou.thread.domain.model.chat.ChatReactionAction
 import ai.saniou.thread.domain.model.chat.ChatThread
 import ai.saniou.thread.domain.model.chat.PrivateMessageFolder
 import ai.saniou.thread.domain.model.forum.Account
+import ai.saniou.thread.domain.model.forum.PostAttachment
 import ai.saniou.thread.domain.model.forum.Topic
+import ai.saniou.thread.domain.model.forum.UploadProgress
 import ai.saniou.thread.domain.repository.AccountRepository
 import ai.saniou.thread.domain.repository.SourceRepository
 import ai.saniou.thread.domain.source.ChatConnector
@@ -34,6 +37,7 @@ import ai.saniou.thread.v2.chat.ChatMessageWindowV2
 import ai.saniou.thread.v2.chat.ChatNotificationLevelV2
 import ai.saniou.thread.v2.chat.ChatPinV2
 import ai.saniou.thread.v2.chat.ChatPmFolderV2
+import ai.saniou.thread.v2.chat.ChatUploadV2
 import ai.saniou.thread.v2.chat.ChatPrivateMessagePageV2
 import ai.saniou.thread.v2.chat.ChatPrivateMessageV2
 import ai.saniou.thread.v2.chat.ChatReactionActionV2
@@ -51,9 +55,12 @@ import kotlin.time.Clock
  * missing connector is a loud failure.
  *
  * Honest limitations of the committed domain layer (not hidden by this adapter):
- * - there is no typing/presence model and no upload staging beyond the ids a
- *   source already returns; the composer sends no reply-target id because
- *   `ChatConnector.sendMessage` has no such parameter;
+ * - chat uploads and typing/presence exist only where the connector advertises
+ *   them (Discourse today); the composer hides both controls for other sources.
+ *   Presence answers are filtered against the stored account, so the current user
+ *   never appears in their own typing line;
+ * - the composer sends no reply-target id because `ChatConnector.sendMessage`
+ *   has no such parameter;
  * - the connector exposes no "current chat user", so [ChatMessageV2.own] is
  *   derived from the stored account (`uid`/`alias`/`id`). When an account alias
  *   is only a note, own-message actions stay hidden — a safe false negative, the
@@ -71,6 +78,7 @@ class DomainChatDependenciesV2(
     private val sourceRepository: SourceRepository,
     private val registry: ConnectorRegistry,
     private val accountRepository: AccountRepository? = null,
+    private val attachmentPicker: AttachmentPicker? = null,
     private val nowMs: () -> Long = { Clock.System.now().toEpochMilliseconds() },
     private val onOpenChannel: (ChatChannelV2) -> Unit = {},
     private val onOpenPrivateMessage: (ChatPrivateMessageV2) -> Unit = {},
@@ -85,6 +93,13 @@ class DomainChatDependenciesV2(
 
     private var identity: ChatIdentityV2? = null
     private val channelCache = mutableMapOf<String, ChatChannelHeaderV2>()
+
+    override val supportsAttachments: Boolean
+        get() = attachmentPicker != null &&
+            registry.chat(sourceId)?.supportsAttachments == true
+
+    override val supportsTypingPresence: Boolean
+        get() = registry.chat(sourceId)?.supportsTypingPresence == true
 
     /** Initial state for the Chat destination list, so the store starts scoped. */
     fun initialState(): ChatListStateV2 = ChatListStateV2(
@@ -194,12 +209,13 @@ class DomainChatDependenciesV2(
         channelId: String,
         text: String,
         threadId: String?,
+        uploadIds: List<String>,
     ): Result<String> = chat().flatMap { connector ->
         connector.sendMessage(
             channelId = channelId,
             message = text,
             threadId = threadId,
-            uploadIds = emptyList(),
+            uploadIds = uploadIds,
         )
     }
 
@@ -207,13 +223,53 @@ class DomainChatDependenciesV2(
         channelId: String,
         messageId: String,
         text: String,
+        uploadIds: List<String>,
     ): Result<Unit> = chat().flatMap { connector ->
         connector.editMessage(
             channelId = channelId,
             messageId = messageId,
             message = text,
-            uploadIds = emptyList(),
+            uploadIds = uploadIds,
         )
+    }
+
+    override suspend fun pickAttachment(): PostAttachment? =
+        runCatching { attachmentPicker?.pickImage() }.getOrNull()
+
+    override suspend fun uploadAttachment(
+        channelId: String,
+        attachment: PostAttachment,
+        onProgress: (UploadProgress) -> Unit,
+    ): Result<ChatUploadV2> = chat().flatMap { connector ->
+        if (!connector.supportsAttachments) {
+            return@flatMap Result.failure(
+                UnsupportedOperationException("来源「$sourceName」不支持聊天附件"),
+            )
+        }
+        connector.uploadAttachment(channelId, attachment, onProgress).map { upload ->
+            ChatUploadV2(
+                id = upload.id,
+                url = upload.url,
+                fileName = upload.fileName.ifBlank { attachment.fileName },
+            )
+        }
+    }
+
+    override suspend fun sendTyping(
+        channelId: String,
+        threadId: String?,
+        typing: Boolean,
+    ): Result<Unit> = chat().flatMap { it.sendTyping(channelId, threadId, typing) }
+
+    override suspend fun typingUsers(
+        channelId: String,
+        threadId: String?,
+    ): Result<List<String>> {
+        val connector = chat().getOrElse { return Result.failure(it) }
+        val currentIdentity = identity()
+        return connector.typingUsers(channelId, threadId).map { users ->
+            users.filterNot { currentIdentity.owns("", it) }.distinct()
+        }
     }
 
     override suspend fun deleteMessage(channelId: String, messageId: String): Result<Unit> =
@@ -335,10 +391,10 @@ class DomainChatDependenciesV2(
 
     private fun privateMessages() = registry.privateMessages(sourceId)
 
-    private fun ChatChannel.toHeaderV2(): ChatChannelHeaderV2 = ChatChannelHeaderV2(
+    internal fun ChatChannel.toHeaderV2(): ChatChannelHeaderV2 = ChatChannelHeaderV2(
         id = id,
         title = title.ifBlank { slug ?: id },
-        description = description.orEmpty().plainExcerptV2(160),
+        description = description.orEmpty().chatPlainExcerptV2(160),
         membersCount = membersCount,
         muted = muted,
         direct = isDirect,
@@ -358,173 +414,6 @@ class DomainChatDependenciesV2(
         return resolved
     }
 }
-
-/** Best-effort identity for own-message gating; empty when the source exposes no account. */
-private data class ChatIdentityV2(
-    val usernames: Set<String> = emptySet(),
-    val userIds: Set<String> = emptySet(),
-)
-
-private fun Account?.toIdentityV2(): ChatIdentityV2 {
-    if (this == null) return ChatIdentityV2()
-    return ChatIdentityV2(
-        usernames = listOfNotNull(alias, uid).map { it.trim() }.filter { it.isNotBlank() }.toSet(),
-        userIds = listOfNotNull(uid, id).map { it.trim() }.filter { it.isNotBlank() }.toSet(),
-    )
-}
-
-private fun ChatChannel.toChannelV2(now: Long): ChatChannelV2 = ChatChannelV2(
-    id = id,
-    title = title.ifBlank { slug ?: id },
-    description = description.orEmpty().plainExcerptV2(160),
-    unreadCount = unreadCount,
-    mentionCount = mentionCount,
-    muted = muted,
-    starred = starred,
-    direct = isDirect,
-    membersCount = membersCount,
-    lastActivityLabel = lastMessageAt?.let {
-        relativeTimeLabelV2(now, it.toEpochMilliseconds())
-    }.orEmpty(),
-)
-
-private fun ChatMessagePage.toWindowV2(
-    channelId: String,
-    identity: ChatIdentityV2,
-    now: Long,
-): ChatMessageWindowV2 = ChatMessageWindowV2(
-    messages = messages.map { it.toMessageV2(channelId, identity, now) },
-    canLoadPast = canLoadMorePast,
-    canLoadFuture = canLoadMoreFuture,
-    lastReadMessageId = lastReadMessageId,
-)
-
-private fun ChatMessage.toMessageV2(
-    channelId: String,
-    identity: ChatIdentityV2,
-    now: Long,
-): ChatMessageV2 {
-    val resolvedChannelId = channelId.ifBlank { this.channelId }
-    return ChatMessageV2(
-        id = id,
-        channelId = resolvedChannelId.ifBlank { this.channelId },
-        authorId = userId,
-        authorName = name?.takeIf { it.isNotBlank() } ?: username.ifBlank { userId },
-        body = message,
-        timeLabel = relativeTimeLabelV2(now, createdAt.toEpochMilliseconds()),
-        createdAtMs = createdAt.toEpochMilliseconds(),
-        own = identity.owns(userId, username),
-        edited = edited || editedAt != null,
-        deleted = isDeleted,
-        reactions = reactions.map { it.toV2() },
-        threadId = threadId,
-        replyToId = inReplyToId,
-        pinned = pinned,
-    )
-}
-
-private fun ChatMessageReaction.toV2(): ChatReactionV2 = ChatReactionV2(
-    emoji = emoji,
-    count = count,
-    reacted = reacted,
-)
-
-private fun ChatThread.toThreadV2(now: Long): ChatThreadV2 = ChatThreadV2(
-    id = id,
-    channelId = channelId,
-    title = title?.takeIf { it.isNotBlank() } ?: "线程 $id",
-    replyCount = replyCount,
-    lastReplyLabel = lastReplyAt?.let {
-        relativeTimeLabelV2(now, it.toEpochMilliseconds())
-    }.orEmpty(),
-    originalMessageId = originalMessageId,
-    participants = participantUsernames,
-)
-
-private fun ChatPin.toPinV2(
-    channelId: String,
-    identity: ChatIdentityV2,
-    now: Long,
-): ChatPinV2? {
-    val mapped = message.toMessageV2(channelId, identity, now)
-    return ChatPinV2(
-        message = mapped.copy(pinned = true),
-        pinnedBy = pinnedByUsername,
-        pinnedAtLabel = pinnedAt?.let {
-            relativeTimeLabelV2(now, it.toEpochMilliseconds())
-        }.orEmpty(),
-        excerpt = excerpt?.takeIf { it.isNotBlank() } ?: mapped.excerpt,
-    )
-}
-
-private fun ChatDraft.toSnapshotV2(): ChatDraftSnapshotV2 = ChatDraftSnapshotV2(
-    message = message,
-    replyToMessageId = replyToMessageId,
-    threadId = threadId,
-    uploadIds = uploadIds,
-)
-
-private fun ChatMember.toMemberV2(): ChatMemberV2 = ChatMemberV2(
-    userId = userId,
-    username = username,
-    name = name,
-    following = following,
-    muted = muted,
-)
-
-private fun ChatIdentityV2.owns(userId: String, username: String): Boolean {
-    if (username.isNotBlank() && username in usernames) return true
-    if (userId.isNotBlank() && userId in userIds) return true
-    return false
-}
-
-private fun ChatPmFolderV2.toDomain(): PrivateMessageFolder = when (this) {
-    ChatPmFolderV2.Inbox -> PrivateMessageFolder.Inbox
-    ChatPmFolderV2.Sent -> PrivateMessageFolder.Sent
-    ChatPmFolderV2.Archive -> PrivateMessageFolder.Archive
-}
-
-private fun ChatMessageDirectionV2.toDomain(): ChatMessageDirection = when (this) {
-    ChatMessageDirectionV2.Past -> ChatMessageDirection.Past
-    ChatMessageDirectionV2.Future -> ChatMessageDirection.Future
-}
-
-private fun ChatNotificationLevelV2.toDomain(): ChatNotificationLevel = when (this) {
-    ChatNotificationLevelV2.Normal -> ChatNotificationLevel.Normal
-    ChatNotificationLevelV2.Mention -> ChatNotificationLevel.Mention
-    ChatNotificationLevelV2.Always -> ChatNotificationLevel.Always
-    ChatNotificationLevelV2.Muted -> ChatNotificationLevel.Muted
-}
-
-private fun PagedResult<Topic>.toPrivateMessagePageV2(now: Long): ChatPrivateMessagePageV2 =
-    ChatPrivateMessagePageV2(
-        items = data.map { it.toPrivateMessageV2(now) },
-        hasMore = nextCursor != null,
-    )
-
-private fun Topic.toPrivateMessageV2(now: Long): ChatPrivateMessageV2 = ChatPrivateMessageV2(
-    sourceId = sourceId,
-    topicId = id,
-    title = titleOf(),
-    excerpt = (summary?.takeIf { it.isNotBlank() } ?: content).plainExcerptV2(),
-    authorName = author.name,
-    replyCount = commentCount,
-    lastActivityLabel = relativeTimeLabelV2(
-        now,
-        lastReplyAt ?: createdAt.toEpochMilliseconds(),
-    ),
-    accent = SourceIdentityTableV2.accentFor(sourceId),
-)
-
-private fun Topic.titleOf(): String = title?.takeIf { it.isNotBlank() }
-    ?: content.lineSequence().firstOrNull()?.trim().orEmpty().take(80)
-        .ifBlank { "私信 $id" }
-
-private fun String.plainExcerptV2(limit: Int = 160): String =
-    replace(Regex("<[^>]+>"), " ")
-        .replace(Regex("\\s+"), " ")
-        .trim()
-        .take(limit)
 
 /** Kotlin's [Result] has no `flatMap`; keep the adapter chains readable. */
 private inline fun <T, R> Result<T>.flatMap(transform: (T) -> Result<R>): Result<R> =

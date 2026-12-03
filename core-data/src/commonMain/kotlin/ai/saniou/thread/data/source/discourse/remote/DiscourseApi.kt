@@ -14,6 +14,8 @@ import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseChatMembership
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseChatMessagesResponse
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseChatNotificationsSettingsRequest
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseChatPinsResponse
+import ai.saniou.thread.data.source.discourse.remote.dto.DiscoursePresenceState
+import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseInviteParticipantResponse
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseChatReactionRequest
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseChatSearchResponse
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseChatSendMessageRequest
@@ -707,6 +709,24 @@ interface DiscourseApi {
         @Body request: DiscourseChatFlagRequest,
     ): SaniouResult<Unit>
 
+    /**
+     * Presence heartbeat used by chat typing: `/chat-reply/{channelId}` (or the thread
+     * variant) is a registered presence channel. A user who is present is typing.
+     */
+    @POST("presence/update")
+    @FormUrlEncoded
+    suspend fun updatePresence(
+        @Field("client_id") clientId: String,
+        @Field("present_channels[]") presentChannels: List<String>? = null,
+        @Field("leave_channels[]") leaveChannels: List<String>? = null,
+    ): SaniouResult<Map<String, Boolean>>
+
+    /** Presence state for explicit channels; unviewable channels come back as `null`. */
+    @GET("presence/get")
+    suspend fun getPresence(
+        @Query("channels[]") channels: List<String>,
+    ): SaniouResult<Map<String, DiscoursePresenceState?>>
+
     // ---------------------------------------------------------------------------------------------
     // Private messages
     // ---------------------------------------------------------------------------------------------
@@ -737,6 +757,22 @@ interface DiscourseApi {
     @PUT("t/{id}/move-to-inbox.json")
     suspend fun movePrivateMessageToInbox(
         @Path("id") topicId: String,
+    ): SaniouResult<Unit>
+
+    /** Add a recipient to an existing PM (`user` accepts a username). */
+    @POST("t/{id}/invite.json")
+    @FormUrlEncoded
+    suspend fun invitePrivateMessageParticipant(
+        @Path("id") topicId: String,
+        @Field("user") username: String,
+    ): SaniouResult<DiscourseInviteParticipantResponse>
+
+    /** Remove a recipient from a PM; the endpoint requires the `username` field. */
+    @PUT("t/{id}/remove-allowed-user.json")
+    @FormUrlEncoded
+    suspend fun removePrivateMessageParticipant(
+        @Path("id") topicId: String,
+        @Field("username") username: String,
     ): SaniouResult<Unit>
 
     /** Current session; used for `current_user.username` and `current_user.chat_drafts`. */

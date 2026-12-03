@@ -714,4 +714,129 @@ class ChatConversationReducerV2Test {
         assertTrue(failed.bannerIsError)
         assertNotNull(failed.composer.editingId)
     }
+
+    @Test
+    fun attachmentLifecycleGatesSendingUntilTheServerReturnsAnId() {
+        val state = readyState().copy(attachmentsSupported = true)
+
+        val pick = reduce(state, ChatConversationEventV2.PickAttachment)
+        assertEquals(listOf(ChatConversationEffectV2.PickAttachment), pick.effects)
+
+        val chosen = reduce(
+            pick.state,
+            ChatConversationEventV2.AttachmentChosen("a1", "diagram.png", 8),
+        ).state
+        val uploading = chosen.composer.attachments.single()
+        assertTrue(uploading.uploading)
+        assertFalse(chosen.composer.canSend, "an upload in flight must not be sendable")
+
+        val progress = reduce(
+            chosen,
+            ChatConversationEventV2.AttachmentUploadProgress("a1", 0.5f),
+        ).state
+        assertEquals(0.5f, progress.composer.attachments.single().progressFraction)
+
+        val uploaded = reduce(
+            progress,
+            ChatConversationEventV2.AttachmentUploaded(
+                "a1",
+                ChatUploadV2("77", "/uploads/diagram.png", "diagram.png"),
+            ),
+        ).state
+        assertTrue(uploaded.composer.attachments.single().ready)
+        assertTrue(uploaded.composer.canSend, "an attachment-only message is sendable")
+
+        val sent = reduce(uploaded, ChatConversationEventV2.Send)
+        assertEquals(
+            ChatConversationEffectV2.Send(
+                pendingId = "local:1",
+                text = "",
+                threadId = null,
+                uploadIds = listOf("77"),
+            ),
+            sent.effects.filterIsInstance<ChatConversationEffectV2.Send>().single(),
+        )
+        assertEquals(listOf("77"), sent.state.messages.last().uploadIds)
+    }
+
+    @Test
+    fun failedUploadKeepsTheChipAndBlocksSending() {
+        val state = readyState()
+            .copy(attachmentsSupported = true)
+            .withAttachment(ChatPendingAttachmentV2(localId = "a1", fileName = "a.png"))
+
+        val failed = reduce(
+            state,
+            ChatConversationEventV2.AttachmentUploadFailed("a1", "413 太大"),
+        ).state
+
+        assertEquals("413 太大", failed.composer.attachments.single().failed)
+        assertFalse(failed.composer.canSend)
+        assertTrue(failed.bannerIsError)
+        assertTrue(failed.bannerMessage.orEmpty().contains("413"))
+        assertTrue(failed.messages.none { it.pending }, "nothing may be sent on upload failure")
+    }
+
+    @Test
+    fun startingAnEditCarriesTheExistingUploadsAndCancelRestoresThem() {
+        val state = readyState().copy(
+            messages = listOf(
+                testChatMessage(
+                    id = "m3",
+                    authorName = "我",
+                    body = "看图",
+                    own = true,
+                    uploadIds = listOf("91"),
+                ),
+            ),
+        ).withAttachment(
+            ChatPendingAttachmentV2(localId = "pending", fileName = "draft.png"),
+        )
+
+        val editing = reduce(state, ChatConversationEventV2.StartEdit("m3")).state
+        assertEquals("91", editing.composer.attachments.single().uploadId)
+        assertTrue(editing.composer.attachments.single().existing)
+
+        val cancelled = reduce(editing, ChatConversationEventV2.CancelEdit).state
+        assertEquals("pending", cancelled.composer.attachments.single().localId)
+
+        val sending = reduce(editing, ChatConversationEventV2.Send)
+        assertEquals(
+            ChatConversationEffectV2.Edit("m3", "看图", listOf("91")),
+            sending.effects.first(),
+        )
+        assertTrue(sending.state.composer.sending)
+
+        val saved = reduce(sending.state, ChatConversationEventV2.EditSucceeded("m3")).state
+        assertEquals(listOf("91"), saved.message("m3")?.uploadIds)
+        assertTrue(saved.composer.attachments.isEmpty())
+    }
+
+    @Test
+    fun pickIsIgnoredWhenTheSourceHasNoUploadCapability() {
+        val reduction = reduce(readyState(), ChatConversationEventV2.PickAttachment)
+
+        assertTrue(reduction.effects.isEmpty())
+        assertTrue(reduction.state.composer.attachments.isEmpty())
+    }
+
+    @Test
+    fun typingLabelComesFromServerUsernamesOnly() {
+        val state = readyState().copy(typingPresenceSupported = true)
+        assertNull(state.typingLabel)
+
+        val loaded = reduce(
+            state,
+            ChatConversationEventV2.TypingUsersLoaded(listOf("alice", "bob", "alice")),
+        ).state
+
+        assertEquals(listOf("alice", "bob"), loaded.typingUsers)
+        assertTrue(loaded.typingLabel.orEmpty().contains("alice"))
+    }
+
+    private fun ChatConversationStateV2.withAttachment(
+        attachment: ChatPendingAttachmentV2,
+    ): ChatConversationStateV2 = copy(
+        composer = composer.copy(attachments = listOf(attachment)),
+    )
 }

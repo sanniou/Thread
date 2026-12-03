@@ -62,6 +62,8 @@ fun ChatConversationScreenV2(
                 sourceId = sourceId,
                 channelId = channelId,
                 sourceName = sourceName,
+                attachmentsSupported = dependencies.supportsAttachments,
+                typingPresenceSupported = dependencies.supportsTypingPresence,
             ),
         )
     }

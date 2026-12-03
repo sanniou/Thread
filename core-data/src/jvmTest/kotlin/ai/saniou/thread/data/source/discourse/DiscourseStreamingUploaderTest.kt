@@ -5,6 +5,7 @@ import ai.saniou.thread.domain.model.forum.UploadProgress
 import ai.saniou.thread.network.SaniouHttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
+import io.ktor.client.engine.mock.toByteArray
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
@@ -65,6 +66,31 @@ class DiscourseStreamingUploaderTest {
     }
 
     @Test
+    fun chatUploadsKeepByteProgressAndSendTheChatUploadType() = runBlocking {
+        var body = ""
+        val engine = MockEngine { request ->
+            body = request.body.toByteArray().decodeToString()
+            respond(
+                content = """{"id":77,"url":"/uploads/chat.png","original_filename":"chat.png"}""",
+                status = HttpStatusCode.OK,
+                headers = headersOf(HttpHeaders.ContentType, "application/json"),
+            )
+        }
+        val attachment = PostAttachment("chat.png", ByteArray(32) { 1 }, "image/png")
+        val events = mutableListOf<UploadProgress>()
+
+        val result = DiscourseStreamingUploader(
+            client = SaniouHttpClient(engine),
+            baseUrl = "https://forum.example/",
+        ).upload(attachment, events::add, uploadType = "chat")
+
+        assertEquals(77, result.id)
+        assertTrue(body.contains("chat"), "multipart body should carry upload_type=chat")
+        assertEquals(UploadProgress(0, 32), events.first())
+        assertTrue(events.all { it.uploadedBytes <= it.totalBytes }, events.toString())
+    }
+
+    @Test
     fun aServerErrorBecomesAFailureWithTheStatus() = runBlocking {
         val engine = MockEngine {
             respond(
@@ -78,7 +104,7 @@ class DiscourseStreamingUploaderTest {
             DiscourseStreamingUploader(
                 client = SaniouHttpClient(engine),
                 baseUrl = "https://forum.example/",
-            ).upload(PostAttachment("a.png", byteArrayOf(1), "image/png")) {}
+            ).upload(PostAttachment("a.png", byteArrayOf(1), "image/png"), {})
         }.exceptionOrNull()
 
         assertTrue(failure is IllegalStateException, failure?.toString().orEmpty())

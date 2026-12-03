@@ -608,6 +608,7 @@ object ThreadReducerV2 {
             cursor = cursor,
             poOnly = poOnly,
             reverse = reverse,
+            privateMessage = header?.privateMessage == true,
         )
 
     private fun ThreadStateV2.clearErrors(): ThreadStateV2 = copy(

@@ -3,6 +3,8 @@ package ai.saniou.thread.data.source.discourse
 import ai.saniou.thread.data.contract.FixtureExchange
 import ai.saniou.thread.data.contract.KtorfitContract
 import ai.saniou.thread.data.contract.discourseKtorfitContract
+import ai.saniou.thread.data.contract.formFields
+import ai.saniou.thread.data.contract.multipartField
 import ai.saniou.thread.data.contract.queryParameters
 import ai.saniou.thread.data.source.discourse.remote.DiscourseApi
 import ai.saniou.thread.data.source.discourse.remote.createDiscourseApi
@@ -10,6 +12,8 @@ import ai.saniou.thread.domain.model.chat.ChatDraft
 import ai.saniou.thread.domain.model.chat.ChatMessageDirection
 import ai.saniou.thread.domain.model.chat.ChatNotificationLevel
 import ai.saniou.thread.domain.model.chat.ChatReactionAction
+import ai.saniou.thread.domain.model.forum.PostAttachment
+import ai.saniou.thread.domain.model.forum.UploadProgress
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
@@ -436,6 +440,104 @@ class DiscourseChatContractTest {
             ).jsonObject
             assertEquals("thread draft", threadData["message"]?.jsonPrimitive?.content)
             assertEquals("true", threadData["editing"]?.jsonPrimitive?.content)
+            assertExhausted(contract)
+        }
+    }
+
+    @Test
+    fun uploadAttachmentPostsChatUploadTypeAndReturnsTheServerId() = runBlocking {
+        contract(
+            FixtureExchange(
+                HttpMethod.Post,
+                "/uploads.json",
+                200,
+                body = """
+                    {
+                      "id": 77,
+                      "url": "/uploads/chat-diagram.png",
+                      "short_url": "upload://chat-diagram",
+                      "original_filename": "chat-diagram.png",
+                      "content_type": "image/png",
+                      "filesize": 128
+                    }
+                """.trimIndent(),
+            ),
+        ).use { contract ->
+            val connector = contract.chatConnector()
+            val events = mutableListOf<UploadProgress>()
+
+            val upload = connector.uploadAttachment(
+                channelId = "9",
+                attachment = PostAttachment(
+                    fileName = "chat-diagram.png",
+                    bytes = ByteArray(128) { 7 },
+                    contentType = "image/png",
+                ),
+                onProgress = events::add,
+            ).getOrThrow()
+
+            assertEquals("77", upload.id)
+            assertEquals("/uploads/chat-diagram.png", upload.url)
+            assertEquals("upload://chat-diagram", upload.shortUrl)
+            assertEquals("chat-diagram.png", upload.fileName)
+            assertEquals("image/png", upload.contentType)
+            assertEquals(128L, upload.sizeBytes)
+            assertTrue(connector.supportsAttachments)
+
+            val request = contract.harness.requests.single()
+            assertEquals("chat", request.multipartField("upload_type"))
+            assertEquals("true", request.multipartField("synchronous"))
+            assertExhausted(contract)
+        }
+    }
+
+    @Test
+    fun typingUsesTheChatReplyPresenceChannel() = runBlocking {
+        contract(
+            FixtureExchange(HttpMethod.Post, "/presence/update", 200, body = "{}"),
+            FixtureExchange(HttpMethod.Post, "/presence/update", 200, body = "{}"),
+            FixtureExchange(HttpMethod.Post, "/presence/update", 200, body = "{}"),
+            FixtureExchange(
+                HttpMethod.Get,
+                "/presence/get",
+                200,
+                body = """
+                    {
+                      "/chat-reply/9": {
+                        "count": 1,
+                        "last_message_id": 12,
+                        "users": [
+                          {
+                            "id": 2,
+                            "username": "bob",
+                            "name": "Bob",
+                            "avatar_template": "/user_avatar/forum/bob/{size}/2.png"
+                          }
+                        ]
+                      }
+                    }
+                """.trimIndent(),
+            ),
+        ).use { contract ->
+            val connector = contract.chatConnector()
+            assertTrue(connector.supportsTypingPresence)
+
+            connector.sendTyping("9", threadId = null, typing = true).getOrThrow()
+            connector.sendTyping("9", threadId = "55", typing = true).getOrThrow()
+            connector.sendTyping("9", threadId = null, typing = false).getOrThrow()
+
+            val start = contract.harness.requests[0].formFields()
+            assertTrue(start["client_id"].orEmpty().isNotBlank())
+            assertEquals("/chat-reply/9", start["present_channels[]"])
+            assertEquals("/chat-reply/9/thread/55", contract.harness.requests[1].formFields()["present_channels[]"])
+            assertEquals("/chat-reply/9", contract.harness.requests[2].formFields()["leave_channels[]"])
+
+            val users = connector.typingUsers("9", threadId = null).getOrThrow()
+            assertEquals(listOf("bob"), users)
+            assertEquals(
+                listOf("/chat-reply/9"),
+                contract.harness.requests[3].queryParameters()["channels[]"],
+            )
             assertExhausted(contract)
         }
     }

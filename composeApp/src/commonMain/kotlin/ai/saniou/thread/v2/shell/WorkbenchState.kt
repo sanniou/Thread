@@ -71,6 +71,16 @@ object WorkbenchRoutes {
     fun thread(sourceId: String, threadId: String): WorkbenchRoute =
         WorkbenchRoute(Thread, mapOf("source" to sourceId, "thread" to threadId))
 
+    /** A private-message topic opens the same reader but keeps its PM identity. */
+    fun privateMessageThread(sourceId: String, threadId: String): WorkbenchRoute =
+        WorkbenchRoute(
+            Thread,
+            mapOf("source" to sourceId, "thread" to threadId, PM_ARG to "1"),
+        )
+
+    /** Route argument marking a PM topic (`1` = private message). */
+    const val PM_ARG = "pm"
+
     fun topicHub(sourceId: String, topicId: String, topicName: String = ""): WorkbenchRoute =
         WorkbenchRoute(
             TopicHub,

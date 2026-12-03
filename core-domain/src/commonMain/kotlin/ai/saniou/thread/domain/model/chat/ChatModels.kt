@@ -159,3 +159,37 @@ enum class PrivateMessageFolder(val pathSegment: String) {
     Sent("private-messages-sent"),
     Archive("private-messages-archive"),
 }
+
+/**
+ * One chat attachment the server created from `POST /uploads.json`.
+ *
+ * [id] is the numeric upload id that `ChatConnector.sendMessage`/`editMessage` take in
+ * `uploadIds`; [url] is the real (relative or absolute) asset URL. Chat uploads are sent as
+ * ids, never as Markdown, so the short URL is only kept for display/diagnostics.
+ */
+data class ChatUpload(
+    val id: String,
+    val url: String,
+    val shortUrl: String? = null,
+    val fileName: String = "",
+    val contentType: String? = null,
+    val sizeBytes: Long = 0,
+)
+
+/**
+ * One recipient of a private-message topic.
+ *
+ * [username] is the stable key the invite/remove endpoints take; [userId] and [name] are
+ * display metadata the server may omit.
+ */
+data class PmParticipant(
+    val userId: String = "",
+    val username: String,
+    val name: String? = null,
+) {
+    init {
+        require(username.isNotBlank()) { "Private-message participant needs a username" }
+    }
+
+    val displayName: String get() = name?.takeIf(String::isNotBlank) ?: username
+}

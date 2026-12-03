@@ -16,6 +16,9 @@ import ai.saniou.thread.domain.model.chat.ChatPin
 import ai.saniou.thread.domain.model.chat.ChatReactionAction
 import ai.saniou.thread.domain.model.chat.ChatSearchPage
 import ai.saniou.thread.domain.model.chat.ChatThread
+import ai.saniou.thread.domain.model.chat.ChatUpload
+import ai.saniou.thread.domain.model.forum.PostAttachment
+import ai.saniou.thread.domain.model.forum.UploadProgress
 import ai.saniou.thread.domain.model.chat.PrivateMessageFolder
 import ai.saniou.thread.domain.model.forum.Account
 import ai.saniou.thread.domain.model.forum.Author
@@ -222,7 +225,7 @@ class DomainChatDependenciesV2Test {
 
         assertEquals("m-new", deps.sendMessage("general", "你好", "t1").getOrThrow())
         assertEquals(
-            SendCall("general", "你好", "t1"),
+            SendCall("general", "你好", "t1", emptyList()),
             connector.sendCalls.single(),
         )
 
@@ -425,6 +428,50 @@ class DomainChatDependenciesV2Test {
     }
 
     @Test
+    fun chatUploadsAndTypingMapToTheV2PortAndFilterTheCurrentUser() = runTest {
+        val connector = RecordingChatConnector()
+        val deps = DomainChatDependenciesV2(
+            sourceId = "discourse",
+            sourceRepository = ChatOnlySourceRepository,
+            registry = DefaultConnectorRegistry(
+                sources = emptySet(),
+                chatConnectors = setOf(connector),
+                privateMessageConnectors = emptySet(),
+            ),
+            accountRepository = ChatOnlyAccountRepository(),
+            attachmentPicker = { null },
+        )
+        val progress = mutableListOf<UploadProgress>()
+
+        val upload = deps.uploadAttachment(
+            channelId = "general",
+            attachment = PostAttachment("photo.png", ByteArray(16) { 1 }, "image/png"),
+            onProgress = progress::add,
+        ).getOrThrow()
+        deps.sendMessage("general", "", null, uploadIds = listOf(upload.id)).getOrThrow()
+        deps.editMessage("general", "m1", "看图", uploadIds = listOf(upload.id)).getOrThrow()
+        val typing = deps.typingUsers("general", null).getOrThrow()
+
+        assertTrue(deps.supportsAttachments)
+        assertTrue(deps.supportsTypingPresence)
+        assertEquals("77", upload.id)
+        assertEquals("/uploads/chat.png", upload.url)
+        assertEquals(listOf("photo.png"), connector.uploads)
+        assertEquals(listOf("77"), connector.sendCalls.last().uploadIds)
+        assertEquals(listOf("16"), progress.map { "${it.uploadedBytes}" })
+        assertEquals(listOf("bob"), typing)
+        assertEquals(listOf("77"), connector.editUploadIds.last())
+    }
+
+    @Test
+    fun supportsAttachmentsNeedsAPlatformPickerAsWellAsTheConnector() {
+        val deps = dependencies()
+
+        assertFalse(deps.supportsAttachments, "no picker means no attach control")
+        assertTrue(deps.supportsTypingPresence)
+    }
+
+    @Test
     fun initialStateCarriesSourceScopeAndCapabilities() {
         val state = dependencies().initialState()
 
@@ -439,7 +486,12 @@ class DomainChatDependenciesV2Test {
 /* Fakes                                                                      */
 /* ------------------------------------------------------------------------- */
 
-private data class SendCall(val channelId: String, val text: String, val threadId: String?)
+private data class SendCall(
+    val channelId: String,
+    val text: String,
+    val threadId: String?,
+    val uploadIds: List<String>,
+)
 private data class ReactCall(
     val channelId: String,
     val messageId: String,
@@ -468,10 +520,16 @@ private class RecordingChatConnector(
     var searchPage: ChatSearchPage = ChatSearchPage(),
     var members: List<ChatMember> = emptyList(),
 ) : ChatConnector {
+    override val supportsAttachments: Boolean = true
+    override val supportsTypingPresence: Boolean = true
+
     val browseCalls = mutableListOf<String?>()
     val messageCalls = mutableListOf<MessageCall>()
     val sendCalls = mutableListOf<SendCall>()
     val editCalls = mutableListOf<Triple<String, String, String>>()
+    val editUploadIds = mutableListOf<List<String>>()
+    val uploads = mutableListOf<String>()
+    val typingSends = mutableListOf<Triple<String, String?, Boolean>>()
     val deleted = mutableListOf<String>()
     val restored = mutableListOf<String>()
     val reactCalls = mutableListOf<ReactCall>()
@@ -509,7 +567,7 @@ private class RecordingChatConnector(
         threadId: String?,
         uploadIds: List<String>,
     ): Result<String> {
-        sendCalls += SendCall(channelId, message, threadId)
+        sendCalls += SendCall(channelId, message, threadId, uploadIds)
         return Result.success("m-new")
     }
 
@@ -520,6 +578,7 @@ private class RecordingChatConnector(
         uploadIds: List<String>,
     ): Result<Unit> {
         editCalls += Triple(channelId, messageId, message)
+        editUploadIds += uploadIds
         return Result.success(Unit)
     }
 
@@ -611,6 +670,37 @@ private class RecordingChatConnector(
         left += channelId
         return Result.success(Unit)
     }
+
+    override suspend fun uploadAttachment(
+        channelId: String,
+        attachment: PostAttachment,
+        onProgress: (UploadProgress) -> Unit,
+    ): Result<ChatUpload> {
+        uploads += attachment.fileName
+        onProgress(UploadProgress(attachment.bytes.size.toLong(), attachment.bytes.size.toLong()))
+        return Result.success(
+            ChatUpload(
+                id = "77",
+                url = "/uploads/chat.png",
+                shortUrl = "upload://chat",
+                fileName = attachment.fileName,
+            ),
+        )
+    }
+
+    override suspend fun sendTyping(
+        channelId: String,
+        threadId: String?,
+        typing: Boolean,
+    ): Result<Unit> {
+        typingSends += Triple(channelId, threadId, typing)
+        return Result.success(Unit)
+    }
+
+    override suspend fun typingUsers(
+        channelId: String,
+        threadId: String?,
+    ): Result<List<String>> = Result.success(listOf("alice", "bob", "u-alice"))
 }
 
 private class RecordingPrivateMessageConnector(

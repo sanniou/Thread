@@ -63,6 +63,10 @@ class DiscourseSourceFactory(
         ) {
             cache.getChannels(connection.sourceId).associate { it.id to it.name }
         }
+        val streamingUploader = DiscourseStreamingUploader(
+            client = ktorfit.httpClient,
+            baseUrl = connection.baseUrl,
+        )
         val feed = DiscourseFeedConnector(connectorContext)
         val source = DiscourseSource(
             api = api,
@@ -79,10 +83,7 @@ class DiscourseSourceFactory(
             posting = DiscoursePostingConnector(
                 source = source,
                 api = api,
-                streamingUploader = DiscourseStreamingUploader(
-                    client = ktorfit.httpClient,
-                    baseUrl = connection.baseUrl,
-                ),
+                streamingUploader = streamingUploader,
             ),
             login = DiscourseLoginConnector(source, credentials),
             feed = feed,
@@ -95,7 +96,7 @@ class DiscourseSourceFactory(
             drafts = DiscourseDraftConnector(connectorContext),
             postActions = DiscoursePostActionConnector(connectorContext),
             uploads = DiscourseUploadConnector(connectorContext),
-            chat = DiscourseChatConnector(connectorContext),
+            chat = DiscourseChatConnector(connectorContext, streamingUploader),
             privateMessages = DiscoursePrivateMessageConnector(connectorContext),
             dispose = {
                 credentials.close()

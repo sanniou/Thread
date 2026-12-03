@@ -9,6 +9,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
@@ -110,5 +111,73 @@ class ChatConversationPaneV2Test {
         waitForIdle()
 
         onNodeWithTag("chat-message-local:1").assertExists()
+    }
+
+    @Test
+    fun attachButtonIsHiddenForSourcesWithoutUploads() = runDesktopComposeUiTest(
+        width = 1280,
+        height = 800,
+    ) {
+        setContent { Host(testChatConversationState()) }
+        waitForIdle()
+
+        onNodeWithTag(ATTACH_BUTTON_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    fun attachPickerAndTypingLineFollowCapabilityAndServerData() = runDesktopComposeUiTest(
+        width = 1280,
+        height = 800,
+    ) {
+        val events = mutableListOf<ChatConversationEventV2>()
+        setContent {
+            V2TestTheme(width = 1280.dp, height = 800.dp) {
+                ChatConversationPaneV2(
+                    state = testChatConversationState().copy(
+                        attachmentsSupported = true,
+                        typingPresenceSupported = true,
+                        typingUsers = listOf("alice"),
+                    ),
+                    onEvent = { events += it },
+                    onBack = {},
+                )
+            }
+        }
+        waitForIdle()
+
+        onNodeWithTag(TYPING_LABEL_TAG).assertExists()
+        onNodeWithTag(ATTACH_BUTTON_TAG).performClick()
+        assertTrue(events.contains(ChatConversationEventV2.PickAttachment))
+    }
+
+    @Test
+    fun uploadingAttachmentChipDisablesTheSendButton() = runDesktopComposeUiTest(
+        width = 1280,
+        height = 800,
+    ) {
+        setContent {
+            Host(
+                testChatConversationState(
+                    composer = ChatComposerV2(
+                        text = "看图",
+                        attachments = listOf(
+                            ChatPendingAttachmentV2(
+                                localId = "a1",
+                                fileName = "diagram.png",
+                                uploading = true,
+                                progressFraction = 0.4f,
+                            ),
+                        ),
+                    ),
+                ).copy(attachmentsSupported = true),
+            )
+        }
+        waitForIdle()
+
+        onNodeWithTag("chat-attachment-a1").assertExists()
+        onNodeWithContentDescription("正在发送").assertDoesNotExist()
+        onNodeWithTag(SEND_BUTTON_TAG).assertExists()
+        // The send button is present but disabled while the bytes are in flight.
+        onNodeWithTag(SEND_BUTTON_TAG).assertIsNotEnabled()
     }
 }

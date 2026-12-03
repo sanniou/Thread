@@ -422,3 +422,26 @@ data class DiscourseChatFlagRequest(
     val flagTypeId: Int,
     val message: String? = null,
 )
+
+/**
+ * One presence channel state from `GET /presence/get`.
+ *
+ * Chat typing is presence-based: a user present in `/chat-reply/{channelId}` (or
+ * `/chat-reply/{channelId}/thread/{threadId}`) is typing. [users] therefore carries the real
+ * typing set; an absent/`null` channel means "nobody / not visible to this user".
+ */
+@Serializable
+data class DiscoursePresenceState(
+    val count: Int = 0,
+    @SerialName("last_message_id")
+    val lastMessageId: Long? = null,
+    val users: List<DiscourseUser> = emptyList(),
+)
+
+@Serializable
+data class DiscourseInviteParticipantResponse(
+    @Serializable(with = DiscourseNullableIdSerializer::class)
+    val id: String? = null,
+    val username: String? = null,
+    val name: String? = null,
+)

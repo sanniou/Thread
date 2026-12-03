@@ -12,6 +12,8 @@ data class ThreadRequestV2(
     val cursor: String? = null,
     val poOnly: Boolean = false,
     val reverse: Boolean = false,
+    /** The route was opened from a PM folder; the page keeps the flag on reloads. */
+    val privateMessage: Boolean = false,
 )
 
 /** What the composer sends; quote/reply targets are ids, never UI models. */
@@ -92,6 +94,21 @@ interface ThreadDependenciesV2 {
 
     /** Emoji picker is a platform service; a no-op hides it. */
     fun openEmojiPicker() = Unit
+
+    /**
+     * `true` only when this source can read and change a PM topic's recipient set.
+     * The reader hides the participants entry for every other source.
+     */
+    fun supportsPmParticipants(sourceId: String): Boolean = false
+
+    suspend fun pmParticipants(topicId: String): Result<List<PmParticipantV2>> =
+        Result.failure(UnsupportedOperationException("私信参与者尚未接入"))
+
+    suspend fun addPmParticipant(topicId: String, username: String): Result<Unit> =
+        Result.failure(UnsupportedOperationException("邀请私信参与者尚未接入"))
+
+    suspend fun removePmParticipant(topicId: String, username: String): Result<Unit> =
+        Result.failure(UnsupportedOperationException("移除私信参与者尚未接入"))
 }
 
 @Immutable

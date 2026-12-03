@@ -30,7 +30,9 @@ import ai.saniou.thread.domain.repository.SourceRepository
 import ai.saniou.thread.domain.repository.TopicRepository
 import ai.saniou.thread.domain.source.BookmarkConnector
 import ai.saniou.thread.domain.source.ConnectorRegistry
+import ai.saniou.thread.domain.model.chat.PmParticipant
 import ai.saniou.thread.domain.source.DefaultConnectorRegistry
+import ai.saniou.thread.domain.source.PrivateMessageConnector
 import ai.saniou.thread.domain.source.PostActionConnector
 import ai.saniou.thread.domain.source.TopicTrackingConnector
 import ai.saniou.thread.v2.thread.ReplyDraftV2
@@ -42,6 +44,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Instant
@@ -348,6 +351,7 @@ class DomainThreadDependenciesV2Test {
         postRepository: PostRepository? = null,
         draftRepository: FakePostDraftStoreV2? = null,
         picker: AttachmentPicker? = null,
+        pm: PrivateMessageConnector? = null,
     ): DomainThreadDependenciesV2 = DomainThreadDependenciesV2(
         topicRepository = repository,
         sourceRepository = FakeThreadSourceRepository(),
@@ -357,13 +361,70 @@ class DomainThreadDependenciesV2Test {
             postActionConnectors = setOfNotNull<PostActionConnector>(actions),
             bookmarkConnectors = setOfNotNull<BookmarkConnector>(bookmarks),
             topicTrackingConnectors = setOfNotNull<TopicTrackingConnector>(tracking),
+            privateMessageConnectors = setOfNotNull(pm),
         ),
         postDraftRepository = draftRepository,
         attachmentPicker = picker,
         contentBlockRepository = blocks,
     )
 
+    @Test
+    fun pmParticipantsComeFromTheCapableConnector() = runTest {
+        val pm = FakePmParticipants()
+        val deps = dependencies(pm = pm)
+        assertTrue(deps.supportsPmParticipants("discourse"))
+        deps.loadThread(request()).getOrThrow()
+
+        val participants = deps.pmParticipants("t1").getOrThrow()
+        deps.addPmParticipant("t1", "carol").getOrThrow()
+        deps.removePmParticipant("t1", "bob").getOrThrow()
+
+        assertEquals(listOf("bob"), participants.map { it.username })
+        assertEquals("2", participants.single().userId)
+        assertEquals(listOf("t1" to "carol"), pm.added)
+        assertEquals(listOf("t1" to "bob"), pm.removed)
+    }
+
+    @Test
+    fun pmParticipantsStayUnsupportedWithoutACapableConnector() = runTest {
+        val deps = dependencies()
+
+        assertFalse(deps.supportsPmParticipants("discourse"))
+        val failure = deps.pmParticipants("t1").exceptionOrNull()
+        assertTrue(failure is UnsupportedOperationException)
+    }
+
+    @Test
+    fun thePrivateMessageRouteFlagSurvivesTheLoad() = runTest {
+        val deps = dependencies()
+
+        val page = deps.loadThread(request().copy(privateMessage = true)).getOrThrow()
+
+        assertTrue(page.header.privateMessage)
+    }
+
     private fun request(): ThreadRequestV2 = ThreadRequestV2(topicId = "t1", sourceId = "discourse")
+}
+
+private class FakePmParticipants(
+    override val sourceId: String = "discourse",
+) : PrivateMessageConnector {
+    override val supportsParticipantManagement: Boolean = true
+    val added = mutableListOf<Pair<String, String>>()
+    val removed = mutableListOf<Pair<String, String>>()
+
+    override suspend fun participants(topicId: String): Result<List<PmParticipant>> =
+        Result.success(listOf(PmParticipant(userId = "2", username = "bob", name = "Bob")))
+
+    override suspend fun addParticipant(topicId: String, username: String): Result<Unit> {
+        added += topicId to username
+        return Result.success(Unit)
+    }
+
+    override suspend fun removeParticipant(topicId: String, username: String): Result<Unit> {
+        removed += topicId to username
+        return Result.success(Unit)
+    }
 }
 
 private fun threadTopic(): Topic = Topic(

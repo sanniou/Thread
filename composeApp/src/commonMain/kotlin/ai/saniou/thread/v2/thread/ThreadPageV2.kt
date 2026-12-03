@@ -20,6 +20,9 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.People
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -30,6 +33,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.size
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -77,6 +81,8 @@ fun ThreadPageV2(
     modifier: Modifier = Modifier,
     onBack: (() -> Unit)? = null,
     onAuthorClick: ((String) -> Unit)? = null,
+    /** Non-null only for PM topics on a source that can manage recipients. */
+    onOpenParticipants: (() -> Unit)? = null,
 ) {
     val colors = ThreadThemeV2.colors
     val window = ThreadThemeV2.window
@@ -107,7 +113,12 @@ fun ThreadPageV2(
             .testTag(THREAD_PAGE_TAG),
     ) {
         Column(Modifier.fillMaxSize()) {
-            ThreadReadingHeaderV2(state = state, onEvent = onEvent, onBack = onBack)
+            ThreadReadingHeaderV2(
+                state = state,
+                onEvent = onEvent,
+                onBack = onBack,
+                onOpenParticipants = onOpenParticipants,
+            )
             if (state.variant == ThreadVariantV2.Article) {
                 ReadingProgressV2(state)
             }
@@ -277,6 +288,7 @@ private fun ThreadReadingHeaderV2(
     state: ThreadStateV2,
     onEvent: (ThreadEventV2) -> Unit,
     onBack: (() -> Unit)?,
+    onOpenParticipants: (() -> Unit)?,
 ) {
     val colors = ThreadThemeV2.colors
     val spacing = ThreadThemeV2.spacing
@@ -340,6 +352,21 @@ private fun ThreadReadingHeaderV2(
                 selected = op.saved,
                 size = ThreadIconButtonSizeV2.Compact,
             ) { Text(if (op.saved) "★" else "☆", style = typography.sectionTitle) }
+        }
+        if (onOpenParticipants != null) {
+            ThreadIconButton(
+                contentDescription = "会话参与者",
+                onClick = onOpenParticipants,
+                size = ThreadIconButtonSizeV2.Compact,
+                modifier = Modifier.testTag("pm-participants-button"),
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.People,
+                    contentDescription = null,
+                    tint = colors.inkSecondary,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
         }
         ThreadIconButton(
             contentDescription = "分享",
