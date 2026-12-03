@@ -6,7 +6,7 @@ Inventory lives in `tiebalite-inventory.md`, `lightdao-inventory.md`,
 It is intentionally blunt: a row is only "done" when the real connector,
 repository or platform API is wired, not when a preview exists.
 
-Last verified: 2026-12-03, full JVM suite 2141 tests green.
+Last verified: 2026-12-03, full JVM suite 2215 tests green. Thread 2.0 is the default desktop UI; `--legacy-ui` runs the old shell.
 
 ## Done (real data or real platform capability)
 
@@ -37,7 +37,7 @@ Last verified: 2026-12-03, full JVM suite 2141 tests green.
 |---|---|
 | Feed | per-source filter gating beyond capability flags; partial-source failure banner |
 | Thread | server post windows, poll voting, reaction palette, boost/solution/vote plugins |
-| Composer | attachments, draft persistence, preview, upload progress, poll builder |
+| Composer | preview, upload progress, poll builder |
 | Library | article bookmark sync with Reader state, note/link detail, undo remove |
 | Inbox | paging beyond bounded 50, notification detail, per-source mute UI |
 | Profile | badges/trust/invites, followers/following lists, profile edit/avatar upload, secondary activity tabs |
