@@ -128,7 +128,7 @@
 2.  **当前验证**: 本地执行 `./gradlew :core-domain:jvmTest :core-data:jvmTest :composeApp:jvmTest :composeApp:compileKotlinJvm :composeApp:createReleaseDistributable`；Ubuntu CI 额外执行 `:composeApp:packageReleaseDeb`。release 镜像将依赖合并为单一应用 JAR，并携带 JDBC、HTTP、management 与 instrumentation 所需 JDK 模块。
 3.  **运行**:
     -   Android: Run `androidApp`.
-    -   Desktop: `./gradlew :composeApp:run`
+    -   Desktop: `./gradlew :composeApp:run`（默认 Thread 2.0；`--args="--legacy-ui"` 回到旧界面）
 
 当前阶段采用 Desktop-first：先完成 common 架构和业务闭环，再按平台实现的实际价值补充 Android/iOS 验证。
 
