@@ -1,5 +1,7 @@
 package ai.saniou.thread.v2.settings
 
+import ai.saniou.thread.data.network.NetworkSettingsKeys
+import ai.saniou.thread.network.doh.DohHealthSnapshot
 import ai.saniou.thread.network.doh.DohProvider
 import androidx.compose.runtime.Immutable
 
@@ -34,12 +36,44 @@ enum class NetworkDohProviderV2(val storageKey: String, val label: String) {
     }
 }
 
-/** Persisted key names; shared with the production adapter so both sides cannot drift. */
+/**
+ * Proxy kinds the HTTP layer can apply.
+ *
+ * [storageKey] is the persisted `network_proxy_type`. Only HTTP and SOCKS are offered:
+ * those are the two proxy kinds OkHttp (JVM/Android) accepts. Darwin and JS engines
+ * ignore the setting, which the capabilities note states instead of pretending.
+ */
+enum class NetworkProxyTypeV2(val storageKey: String, val label: String) {
+    Off("off", "关闭"),
+    Http("http", "HTTP"),
+    Socks("socks", "SOCKS5"),
+    ;
+
+    val isEnabled: Boolean
+        get() = this != Off
+
+    companion object {
+        val options: List<NetworkProxyTypeV2> = entries.toList()
+
+        fun fromStorageKey(key: String?): NetworkProxyTypeV2 {
+            val normalized = key?.trim()?.lowercase()
+            return entries.firstOrNull { it.storageKey == normalized } ?: Off
+        }
+    }
+}
+
+/**
+ * Persisted key names; aliased to the data-layer constants so the Settings page and
+ * `SettingsNetworkPolicyStore` can never drift onto different strings.
+ */
 object NetworkSettingsKeysV2 {
-    const val PROVIDER: String = "network_doh_provider"
-    const val CUSTOM_URL: String = "network_doh_custom_url"
-    const val IMAGE_CDN: String = "network_image_cdn"
-    const val IMAGE_CDN_BASE: String = "network_image_cdn_base"
+    const val PROVIDER: String = NetworkSettingsKeys.PROVIDER
+    const val CUSTOM_URL: String = NetworkSettingsKeys.CUSTOM_URL
+    const val IMAGE_CDN: String = NetworkSettingsKeys.IMAGE_CDN
+    const val IMAGE_CDN_BASE: String = NetworkSettingsKeys.IMAGE_CDN_BASE
+    const val PROXY_TYPE: String = NetworkSettingsKeys.PROXY_TYPE
+    const val PROXY_HOST: String = NetworkSettingsKeys.PROXY_HOST
+    const val PROXY_PORT: String = NetworkSettingsKeys.PROXY_PORT
 }
 
 /**
@@ -76,6 +110,29 @@ object NetworkValidationV2 {
         return absoluteHttpsError(value, "地址必须以 https:// 开头")
     }
 
+    /**
+     * Host is a bare hostname or IP: the engine builds the socket address, so a
+     * scheme, path or port embedded in the text would be silently ignored.
+     */
+    fun validateProxyHost(raw: String): String? {
+        val value = raw.trim()
+        if (value.isEmpty()) return "请输入代理主机"
+        if (value.any { it.isWhitespace() }) return "代理主机不能包含空格"
+        if (value.contains("://")) return "代理主机不要带协议前缀"
+        if (value.contains('/')) return "代理主机不要带路径"
+        if (value.count { it == ':' } > 1) return "代理主机不要带端口"
+        return null
+    }
+
+    /** Port must be a whole number in 1..65535; blank is reported as missing. */
+    fun validateProxyPort(raw: String): String? {
+        val value = raw.trim()
+        if (value.isEmpty()) return "请输入代理端口"
+        val port = value.toIntOrNull() ?: return "端口必须是数字"
+        if (port !in 1..65_535) return "端口需在 1–65535 之间"
+        return null
+    }
+
     private fun absoluteHttpsError(value: String, missingScheme: String): String? {
         if (!value.startsWith("https://", ignoreCase = true)) return missingScheme
         if (value.any { it.isWhitespace() }) return "地址不能包含空格"
@@ -104,6 +161,9 @@ data class NetworkSettingsV2(
     val customUrl: String = "",
     val imageCdnEnabled: Boolean = false,
     val imageCdnBase: String = "",
+    val proxyType: NetworkProxyTypeV2 = NetworkProxyTypeV2.Off,
+    val proxyHost: String = "",
+    val proxyPort: Int = 0,
 ) {
     val customUrlError: String?
         get() = if (provider == NetworkDohProviderV2.Custom) {
@@ -114,6 +174,15 @@ data class NetworkSettingsV2(
 
     val cdnBaseError: String?
         get() = NetworkValidationV2.validateCdnBase(imageCdnBase)
+
+    /** `null` when the proxy is off or the persisted values are usable. */
+    val proxyError: String?
+        get() = if (!proxyType.isEnabled) {
+            null
+        } else {
+            NetworkValidationV2.validateProxyHost(proxyHost)
+                ?: NetworkValidationV2.validateProxyPort(proxyPort.toString())
+        }
 
     val dohEndpoint: String?
         get() = when (provider) {
@@ -165,6 +234,8 @@ data class NetworkStateV2(
     val lastSaved: NetworkSettingsV2 = NetworkSettingsV2(),
     val customUrlDraft: String = "",
     val cdnBaseDraft: String = "",
+    val proxyHostDraft: String = "",
+    val proxyPortDraft: String = "",
     val revision: Long = 0L,
     val loaded: Boolean = false,
     val loading: Boolean = false,
@@ -173,6 +244,8 @@ data class NetworkStateV2(
     val testPhase: DohTestPhaseV2 = DohTestPhaseV2.Idle,
     val testToken: Long = 0L,
     val feedback: SettingsFeedbackV2? = null,
+    /** Real engine lookups recorded by the shared resolver; `null` until one happens. */
+    val engineHealth: DohHealthSnapshot? = null,
 ) {
     val provider: NetworkDohProviderV2
         get() = settings.provider
@@ -194,14 +267,41 @@ data class NetworkStateV2(
     val cdnBaseDirty: Boolean
         get() = cdnBaseDraft.trim() != settings.imageCdnBase
 
+    val proxyHostError: String?
+        get() = if (settings.proxyType.isEnabled) {
+            NetworkValidationV2.validateProxyHost(proxyHostDraft)
+        } else {
+            null
+        }
+
+    val proxyPortError: String?
+        get() = if (settings.proxyType.isEnabled) {
+            NetworkValidationV2.validateProxyPort(proxyPortDraft)
+        } else {
+            null
+        }
+
+    val proxyHostDirty: Boolean
+        get() = proxyHostDraft.trim() != settings.proxyHost
+
+    val proxyPortDirty: Boolean
+        get() = proxyPortDraft.trim().toIntOrNull() != settings.proxyPort ||
+            (proxyPortDraft.trim().toIntOrNull() == null && proxyPortDraft.isNotBlank())
+
+    val proxyDirty: Boolean
+        get() = settings.proxyType.isEnabled && (proxyHostDirty || proxyPortDirty)
+
     val dirty: Boolean
-        get() = customUrlDirty || cdnBaseDirty
+        get() = customUrlDirty || cdnBaseDirty || proxyDirty
 
     val canSaveCustomUrl: Boolean
         get() = customUrlDirty && customUrlError == null && !saving
 
     val canSaveCdnBase: Boolean
         get() = cdnBaseDirty && cdnBaseError == null && !saving
+
+    val canSaveProxy: Boolean
+        get() = proxyDirty && proxyHostError == null && proxyPortError == null && !saving
 
     /** The diagnostic needs a resolvable endpoint; a running test cannot be restarted. */
     val canTestDoh: Boolean

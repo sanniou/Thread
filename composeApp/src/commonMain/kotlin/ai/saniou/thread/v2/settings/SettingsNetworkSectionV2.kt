@@ -35,11 +35,12 @@ private val CdnOptionsV2: List<Boolean> = listOf(false, true)
 /**
  * Settings -> 网络.
  *
- * Honest scope: DoH here is a diagnostics + configuration foundation. The
- * resolution test really talks to the selected provider, but the app's HTTP engine
- * still resolves through the platform resolver, and the image CDN values are only
- * persisted (the image pipeline does not consume them yet). Both facts are stated in
- * the section note instead of being implied away.
+ * Scope: the saved provider is the engine's resolver on JVM/Android
+ * (`SettingsNetworkPolicyStore` -> OkHttp `Dns`), the proxy is applied per connection,
+ * and the image CDN values are consumed by the v2 image loader. The resolution test
+ * still talks to the selected provider directly so a "success" row is evidence the
+ * endpoint answered. Platform limits (iOS/browser resolution, ECH) are stated in the
+ * section note and the engine line instead of being implied away.
  *
  * Discrete controls (provider, CDN toggle) save immediately and roll back through
  * [SettingsNetworkReducerV2]; the two URL fields require an explicit commit so a
@@ -54,8 +55,9 @@ internal fun SettingsNetworkSectionV2(
     val enabled = network.controlsEnabled
     Column(modifier = modifier.fillMaxWidth()) {
         NetworkNoteV2(
-            "DoH 目前用于诊断与配置基础：测试会走所选服务，但应用的 HTTP 引擎 DNS 尚未切换。" +
-                "图片 CDN 参数会保存，图片加载管线接入仍待完成。",
+            "DoH 已接入 HTTP 引擎（JVM/Android）：开启后由所选服务解析主机名，失败自动回退系统解析；" +
+                "iOS 与浏览器引擎仍由系统解析。代理仅对 OkHttp 生效。图片 CDN 已接入图片加载，" +
+                "关闭时图片地址保持原样。ECH 当前 Ktor/OkHttp 版本不支持配置。",
         )
         network.loadError?.let { message ->
             NetworkNoteV2("网络设置读取失败：$message", error = true)
@@ -119,6 +121,12 @@ internal fun SettingsNetworkSectionV2(
             onTest = { onEvent(SettingsEventV2.TestDohRequested) },
         )
 
+        SettingsNetworkProxySectionV2(
+            network = network,
+            enabled = enabled,
+            onEvent = onEvent,
+        )
+
         ThreadDivider(inset = ThreadDividerInset.Start16)
         CdnToggleRowV2(
             network = network,
@@ -130,7 +138,7 @@ internal fun SettingsNetworkSectionV2(
             ThreadDivider(inset = ThreadDividerInset.Start16)
             NetworkCommitFieldV2(
                 title = "CDN 基础地址",
-                summary = "可选。留空表示不重写图片地址；非空时必须是 https 的绝对地址。仅保存配置。",
+                summary = "可选。留空表示不重写图片地址；非空时必须是 https 的绝对地址。保存后立即用于图片加载。",
                 value = network.cdnBaseDraft,
                 placeholder = "https://cdn.example.com",
                 error = network.cdnBaseError,
@@ -219,7 +227,7 @@ private fun DohTestRowV2(
     val running = network.testPhase == DohTestPhaseV2.Running
     SettingsControlShellV2(
         title = "测试解析",
-        summary = "通过所选服务解析 $DOH_TEST_HOSTNAME 的 A 记录；只用于诊断，不会改变当前解析器。",
+        summary = "通过所选服务解析 $DOH_TEST_HOSTNAME 的 A 记录；只读诊断，不会改动已保存的解析器。",
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -298,7 +306,7 @@ private fun CdnToggleRowV2(
 ) {
     SettingsControlShellV2(
         title = "图片 CDN 加速",
-        summary = "保存 Cloudflare Image Resizing 的开关键；接入图片加载前不会改变任何图片请求。",
+        summary = "开启后图片地址经所选 CDN 重写（Cloudflare Image Resizing 格式）；关闭时保持原地址。",
     ) {
         ThreadSegmentedTabs(
             options = CdnOptionsV2,

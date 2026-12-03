@@ -10,6 +10,7 @@ import ai.saniou.thread.domain.model.source.SourceType
 import ai.saniou.thread.domain.repository.AccountRepository
 import ai.saniou.thread.domain.repository.SettingsRepository
 import ai.saniou.thread.network.ChallengeHandler
+import ai.saniou.thread.network.NetworkPolicyProvider
 import ai.saniou.thread.network.CloudflareProtectionPlugin
 import ai.saniou.thread.network.SaniouKtorfit
 import ai.saniou.thread.network.cookie.CookieStore
@@ -23,6 +24,7 @@ class DiscourseSourceFactory(
     private val accountRepository: AccountRepository,
     private val cookieStore: CookieStore,
     private val challengeHandler: ChallengeHandler?,
+    private val networkPolicy: NetworkPolicyProvider? = null,
 ) : RuntimeSourceFactory {
     override val type: SourceType = SourceType.DISCOURSE
 
@@ -39,7 +41,10 @@ class DiscourseSourceFactory(
             developmentApiKey = connection.developmentApiKey,
             accountRepository = accountRepository,
         )
-        val ktorfit = SaniouKtorfit(baseUrl = connection.baseUrl) {
+        val ktorfit = SaniouKtorfit(
+            baseUrl = connection.baseUrl,
+            networkPolicy = networkPolicy,
+        ) {
             installCookieAuth { cookieStore.getCookie(connection.sourceId) }
             installDynamicHeader("User-Api-Key") { credentials.apiKey }
             challengeHandler?.let { handler ->

@@ -74,10 +74,15 @@ class SettingsPageV2SmokeTest {
         onNodeWithTag("settings-doh-test").assertExists()
         onNodeWithTag("settings-image-cdn").assertExists()
         onNodeWithText("图片 CDN 加速").assertExists()
-        // The DoH notice must stay on the page: the HTTP engine is not switched yet.
+        // Engine-backed rows: proxy controls and the real resolution diagnostics.
+        onNodeWithTag("settings-proxy-type").performScrollTo().assertExists()
+        onNodeWithText("代理").assertExists()
+        onNodeWithTag("settings-network-engine-health").assertExists()
+        onNodeWithText("引擎解析").assertExists()
+        // The notice must state what is wired and what the engines cannot do.
         onNodeWithText(
-            "DoH 目前用于诊断与配置基础：测试会走所选服务，但应用的 HTTP 引擎 DNS 尚未切换。" +
-                "图片 CDN 参数会保存，图片加载管线接入仍待完成。",
+            "DoH 已接入 HTTP 引擎（JVM/Android）",
+            substring = true,
         ).assertExists()
     }
 

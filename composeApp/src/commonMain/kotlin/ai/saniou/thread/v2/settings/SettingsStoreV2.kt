@@ -32,6 +32,7 @@ class SettingsStoreV2(
     val state: StateFlow<SettingsStateV2> = mutableState.asStateFlow()
 
     private var observation: Job? = null
+    private var engineHealth: Job? = null
     private var networkLoad: Job? = null
     private var dohTest: Job? = null
     private var stopped = false
@@ -55,6 +56,13 @@ class SettingsStoreV2(
         }
         dispatch(SettingsEventV2.SourcesRequested)
         dispatch(SettingsEventV2.NetworkRequested)
+        // Real resolver attempts from the shared engine policy; the page renders the
+        // last provider/latency instead of inventing a "connected" state.
+        engineHealth = scope.launch {
+            dependencies.observeDohHealth().collect { snapshot ->
+                dispatch(SettingsEventV2.EngineHealthChanged(snapshot))
+            }
+        }
     }
 
     /** Idempotent: repeated calls after disposal do nothing. */
@@ -63,6 +71,8 @@ class SettingsStoreV2(
         stopped = true
         observation?.cancel()
         observation = null
+        engineHealth?.cancel()
+        engineHealth = null
         networkLoad?.cancel()
         networkLoad = null
         dohTest?.cancel()

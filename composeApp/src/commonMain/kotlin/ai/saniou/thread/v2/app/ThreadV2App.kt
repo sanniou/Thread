@@ -5,6 +5,7 @@ import ai.saniou.forum.workflow.post.AttachmentPicker
 import ai.saniou.coreui.platform.LocalShareService
 import ai.saniou.coreui.platform.ShareService
 import ai.saniou.coreui.v2.patterns.ThreadBreadcrumbSegmentV2
+import ai.saniou.coreui.v2.primitives.LocalThreadImageUrlTransformer
 import ai.saniou.coreui.v2.primitives.ThreadAvatar
 import ai.saniou.coreui.v2.primitives.ThreadAvatarSizeV2
 import ai.saniou.coreui.v2.primitives.ThreadEmptyReasonV2
@@ -32,6 +33,7 @@ import ai.saniou.thread.domain.repository.PostDraftRepository
 import ai.saniou.thread.domain.reader.ReaderRefreshScheduler
 import ai.saniou.thread.domain.repository.PostRepository
 import ai.saniou.thread.domain.repository.ReaderRepository
+import ai.saniou.thread.data.network.SettingsNetworkPolicyStore
 import ai.saniou.thread.domain.repository.SettingsRepository
 import ai.saniou.thread.domain.repository.Source
 import ai.saniou.thread.domain.repository.SourceRepository
@@ -127,6 +129,7 @@ import ai.saniou.thread.v2.wiring.DomainInvitesDependenciesV2
 import ai.saniou.thread.v2.wiring.DomainReaderDependenciesV2
 import ai.saniou.thread.v2.wiring.DomainSearchDependenciesV2
 import ai.saniou.thread.v2.wiring.DomainSettingsDependenciesV2
+import ai.saniou.thread.v2.wiring.imageUrlTransformer
 import ai.saniou.thread.v2.wiring.DomainThreadDependenciesV2
 import ai.saniou.thread.v2.wiring.DomainWorkbenchHomeFeed
 import ai.saniou.thread.v2.wiring.DomainNetworkSettingsV2
@@ -197,6 +200,7 @@ private class ThreadV2Repositories(
     val activityCenterRepository: ActivityCenterRepository?,
     val connectorRegistry: ConnectorRegistry,
     val settingsRepository: SettingsRepository,
+    val networkPolicy: SettingsNetworkPolicyStore?,
 )
 
 private fun resolveThreadV2Repositories(di: DI): ThreadV2Repositories = ThreadV2Repositories(
@@ -218,6 +222,7 @@ private fun resolveThreadV2Repositories(di: DI): ThreadV2Repositories = ThreadV2
     activityCenterRepository = runCatching { di.direct.instance<ActivityCenterRepository>() }.getOrNull(),
     connectorRegistry = di.direct.instance(),
     settingsRepository = di.direct.instance(),
+    networkPolicy = runCatching { di.direct.instance<SettingsNetworkPolicyStore>() }.getOrNull(),
 )
 
 /** Runnable Thread 2.0 entry. Builds the DI graph lazily and delegates to [ThreadV2App]. */
@@ -463,6 +468,7 @@ fun ThreadV2App(
             sourceRepository = repositories.sourceRepository,
             networkSettings = DomainNetworkSettingsV2(
                 settingsRepository = repositories.settingsRepository,
+                engineHealth = repositories.networkPolicy?.dohHealth(),
             ),
         )
     }
@@ -477,29 +483,39 @@ fun ThreadV2App(
         onDispose { settingsStore.stop() }
     }
     val settingsState by settingsStore.state.collectAsState()
+    // Recomputed when the persisted network settings change, so toggling the CDN
+    // rewrites subsequent image requests without restarting the app.
+    val imageUrlTransformer = remember(
+        settingsState.network.settings.imageCdnEnabled,
+        settingsState.network.settings.imageCdnBase,
+    ) {
+        settingsState.network.settings.imageUrlTransformer()
+    }
 
-    ThreadV2ShellHost(
-        homeState = homeState,
-        sources = sources,
-        feedDependencies = feedDependencies,
-        threadDependencies = threadDependencies,
-        channelDependencies = channelDependencies,
-        topicHubDependencies = topicHubDependencies,
-        composeDependencies = composeDependencies,
-        libraryDependencies = libraryDependencies,
-        inboxDependencies = inboxDependencies,
-        articleDependencies = articleDependencies,
-        readerDependencies = readerDependencies,
-        searchDependencies = searchDependencies,
-        profileDependencies = profileDependencies,
-        appearance = settingsState.appearance,
-        settingsDependencies = settingsDependencies,
-        settingsStore = settingsStore,
-        accountDependencies = accountDependencies,
-        invitesDependencies = invitesDependencies,
-        chatPortsFor = chatPortsFor,
-        onHomeRefresh = homeHolder::refresh,
-    )
+    CompositionLocalProvider(LocalThreadImageUrlTransformer provides imageUrlTransformer) {
+        ThreadV2ShellHost(
+            homeState = homeState,
+            sources = sources,
+            feedDependencies = feedDependencies,
+            threadDependencies = threadDependencies,
+            channelDependencies = channelDependencies,
+            topicHubDependencies = topicHubDependencies,
+            composeDependencies = composeDependencies,
+            libraryDependencies = libraryDependencies,
+            inboxDependencies = inboxDependencies,
+            articleDependencies = articleDependencies,
+            readerDependencies = readerDependencies,
+            searchDependencies = searchDependencies,
+            profileDependencies = profileDependencies,
+            appearance = settingsState.appearance,
+            settingsDependencies = settingsDependencies,
+            settingsStore = settingsStore,
+            accountDependencies = accountDependencies,
+            invitesDependencies = invitesDependencies,
+            chatPortsFor = chatPortsFor,
+            onHomeRefresh = homeHolder::refresh,
+        )
+    }
 }
 
 /**

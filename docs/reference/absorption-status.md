@@ -6,7 +6,7 @@ Inventory lives in `tiebalite-inventory.md`, `lightdao-inventory.md`,
 It is intentionally blunt: a row is only "done" when the real connector,
 repository or platform API is wired, not when a preview exists.
 
-Last verified: 2026-12-04, full JVM suite 2535 tests green. Thread 2.0 is the default desktop UI; `--legacy-ui` runs the old shell.
+Last verified: 2026-12-04, full JVM suite 2577 tests green. Thread 2.0 is the default desktop UI; `--legacy-ui` runs the old shell.
 
 ## Done (real data or real platform capability)
 
@@ -23,7 +23,7 @@ Last verified: 2026-12-04, full JVM suite 2535 tests green. Thread 2.0 is the de
 | Post actions | like/unlike, bookmark, delete, report through connectors |
 | Library | real bookmarks, type filters, remove |
 | Inbox | real bounded inbox, filters, read/all-read, delete/undo |
-| Settings | real appearance preferences, AMOLED persistence, live font scale, reader width/line-height, DoH diagnostics, CDN config persistence |
+| Settings | real appearance preferences, AMOLED persistence, live font scale, reader width/line-height, DoH diagnostics against the selected provider, image CDN and HTTP/SOCKS5 proxy configuration, engine resolution diagnostics (real last provider + latency) |
 | Compose | real channels, title/body validation, `createThread`, success navigation; rendered preview (same `BodyMarkupV2`/`ThreadRichBodyV2` as reading, no submit), capability-gated poll builder serialized as Discourse `[poll]` raw, real attachment upload progress (Discourse Ktor `onUpload` bytes, Tieba chunk bytes) with honest indeterminate fallback and submit disabled while uploading |
 | Article | real reader article, read/bookmark, related, parsed body, hero image |
 | Search | grouped search through connectors, source scope, tabs, recents, suggestions |
@@ -32,6 +32,7 @@ Last verified: 2026-12-04, full JVM suite 2535 tests green. Thread 2.0 is the de
 | Media | reusable v2 full-screen viewer; thread media grid and article cover wired |
 | Reader | real subscriptions; database-filtered article paging (source / All-Unread-Bookmarked / title-content search, repository totals and per-source counts, stable offsets, retry); refresh scheduler wired at the v2 app root with real running/due/refreshing/last-run/failure state, manual due refresh, and per-source auto-refresh toggle + interval persisted through `FeedSource`; OPML/JSON transfer; article open; JSON/HTML selector editor. Article paging is filtered against the local article cache — feeds are fetched by refresh jobs, so there is no per-request server-side article query |
 | Chat / PM | real channel list, message window, send/edit/delete/react, threads/pins/members/search, PM folders/compose |
+| Network | `SettingsNetworkPolicyStore` (`core-data`) mirrors the persisted keys into the `NetworkPolicyProvider` the clients read per request: OkHttp `Dns` resolves through the selected DoH chain (`JsonDohResolver` TTL cache, provider-order failover, platform-resolver fallback, 5 s cap), and `ProxySelector` applies the HTTP/SOCKS5 proxy — both live without an app restart and off by default. Settings shows the resolver's real last provider/latency; the diagnostic still queries the provider directly. Image CDN rewrites every absolute http(s) v2 image through the selected base (`/cdn-cgi/image/format=auto/...`), off leaves URLs untouched. JVM/Android only in practice: Darwin (NSURLSession) and the browser engine own DNS/proxy, stated in the UI. ECH is not configurable with the current Ktor 3.6.2 / OkHttp 4.12.0 — verified (no ECH API in either); the page says so and exposes no switch |
 
 ## In progress / not yet wired
 
@@ -44,17 +45,15 @@ Last verified: 2026-12-04, full JVM suite 2535 tests green. Thread 2.0 is the de
 | Profile extras | trust-level promotion requirements (Discourse public API does not expose them; only the current level is shown), secondary activity tabs |
 | Channel follow | Tieba like/unlike is wired; Discourse category/tag "follow" is a notification level (`POST /category/{id}/notifications`), not a follow graph, so it is tracked as `forum.notifyLevel` (P2) and not advertised as forum follow |
 | Chat / PM | typing/presence, uploads, AI summaries, PM participant management |
-| Network | DoH diagnostics/config and CDN URL settings are wired; HTTP engine DNS, proxy/failover, ECH, image CDN pipeline still pending |
 | Desktop | window/nav state persistence, studio source-column resize |
 | Platform | Android/iOS UI verification, screenshot/golden gates |
 
 ## Priority order for the next slices
 
-1. Network engine DNS/CDN pipeline, proxy/failover, ECH.
-2. Media video/voice/original mode/save; chat typing/uploads/summaries/PM participants.
-3. Window/nav persistence, Android/iOS verification, screenshot gates.
-4. Composer follow-ups: connectors without measurable upload bytes (NMB), multi-attachment, drafts conflict UX.
-5. Reader follow-ups: the legacy shell's background-refresh bridge / inbox notification bootstrap is not started by the v2 entry point yet (the reader scheduler itself is).
+1. Media video/voice/original mode/save; chat typing/uploads/summaries/PM participants.
+2. Window/nav persistence, Android/iOS verification, screenshot gates.
+3. Composer follow-ups: connectors without measurable upload bytes (NMB), multi-attachment, drafts conflict UX.
+4. Reader follow-ups: the legacy shell's background-refresh bridge / inbox notification bootstrap is not started by the v2 entry point yet (the reader scheduler itself is).
 
 ### Composer follow-ups (honest gaps)
 

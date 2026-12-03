@@ -107,6 +107,9 @@ class DomainNetworkSettingsV2Test {
             NetworkSettingsKeysV2.CUSTOM_URL to "https://doh.example/dns-query",
             NetworkSettingsKeysV2.IMAGE_CDN to true,
             NetworkSettingsKeysV2.IMAGE_CDN_BASE to "https://cdn.example.test",
+            NetworkSettingsKeysV2.PROXY_TYPE to "off",
+            NetworkSettingsKeysV2.PROXY_HOST to "",
+            NetworkSettingsKeysV2.PROXY_PORT to 0,
         )
         assertNull(written.exceptionOrNull(), "save must succeed")
         assertEquals(expected, repository.writes)

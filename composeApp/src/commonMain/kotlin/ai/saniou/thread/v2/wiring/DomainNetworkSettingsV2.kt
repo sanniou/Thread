@@ -4,6 +4,8 @@ import ai.saniou.thread.domain.repository.SettingsRepository
 import ai.saniou.thread.domain.repository.getValue
 import ai.saniou.thread.domain.repository.saveValue
 import ai.saniou.thread.network.SaniouHttpClient
+import ai.saniou.thread.network.doh.DohHealthSnapshot
+import ai.saniou.thread.network.doh.DohHealthStore
 import ai.saniou.thread.network.doh.DohProvider
 import ai.saniou.thread.network.doh.DohRecordType
 import ai.saniou.thread.network.doh.DohResolver
@@ -12,10 +14,13 @@ import ai.saniou.thread.network.doh.addressData
 import ai.saniou.thread.v2.settings.DOH_TEST_HOSTNAME
 import ai.saniou.thread.v2.settings.DohTestResult
 import ai.saniou.thread.v2.settings.NetworkDohProviderV2
+import ai.saniou.thread.v2.settings.NetworkProxyTypeV2
 import ai.saniou.thread.v2.settings.NetworkSettingsKeysV2
 import ai.saniou.thread.v2.settings.NetworkSettingsV2
 import ai.saniou.thread.v2.settings.NetworkValidationV2
 import io.ktor.client.HttpClient
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlin.time.Clock
 
 /**
@@ -23,9 +28,10 @@ import kotlin.time.Clock
  * resolver over [SaniouHttpClient].
  *
  * Scope: the test really performs an RFC 8484 query, so a "success" row is evidence
- * the endpoint answered. It is **not** wired into the HTTP engine's resolver; the app
- * still resolves hosts through the platform resolver. The image CDN keys are stored
- * only — no image URL is rewritten yet.
+ * the endpoint answered. The same persisted keys are read by
+ * `SettingsNetworkPolicyStore`, which is the resolver/proxy collaborator of every
+ * production HTTP client, so a saved provider also changes engine name resolution.
+ * [observeDohHealth] exposes that store's real attempt log for the diagnostics line.
  *
  * Client lifecycle: the Ktor client is created by the default [resolverFactory] on the
  * first test and closed by [close], which
@@ -48,11 +54,15 @@ class DomainNetworkSettingsV2(
     private val resolverFactory: ((DohProvider) -> DohResolver)? = null,
     private val clock: () -> Long = { Clock.System.now().toEpochMilliseconds() },
     private val testHostname: String = DOH_TEST_HOSTNAME,
+    private val engineHealth: DohHealthStore? = null,
 ) {
     private val lazyClient = lazy(clientFactory)
 
+    /** Engine resolution attempts from the shared policy store; empty when not wired. */
+    fun observeDohHealth(): Flow<DohHealthSnapshot> = engineHealth?.snapshot ?: emptyFlow()
+
     /**
-     * Reads the four keys one by one. A single unreadable/corrupt key falls back to
+     * Reads the persisted keys one by one. A single unreadable/corrupt key falls back to
      * its default instead of blanking the whole section; only a repository failure
      * (thrown before any value is read) becomes [Result.failure].
      */
@@ -62,21 +72,28 @@ class DomainNetworkSettingsV2(
             customUrl = readString(NetworkSettingsKeysV2.CUSTOM_URL)?.trim().orEmpty(),
             imageCdnEnabled = readBoolean(NetworkSettingsKeysV2.IMAGE_CDN) ?: false,
             imageCdnBase = readString(NetworkSettingsKeysV2.IMAGE_CDN_BASE)?.trim().orEmpty(),
+            proxyType = NetworkProxyTypeV2.fromStorageKey(readString(NetworkSettingsKeysV2.PROXY_TYPE)),
+            proxyHost = readString(NetworkSettingsKeysV2.PROXY_HOST)?.trim().orEmpty(),
+            proxyPort = readInt(NetworkSettingsKeysV2.PROXY_PORT) ?: 0,
         )
     }
 
     /**
-     * Validates first, then writes the four keys in order. There is no cross-key
+     * Validates first, then writes the keys in order. There is no cross-key
      * transaction: a failure halfway leaves the earlier keys written, and the page
      * rolls its optimistic state back to the last confirmed snapshot.
      */
     suspend fun save(settings: NetworkSettingsV2): Result<Unit> = runCatching {
         settings.customUrlError?.let { throw IllegalArgumentException(it) }
         settings.cdnBaseError?.let { throw IllegalArgumentException(it) }
+        settings.proxyError?.let { throw IllegalArgumentException(it) }
         settingsRepository.saveValue(NetworkSettingsKeysV2.PROVIDER, settings.provider.storageKey)
         settingsRepository.saveValue(NetworkSettingsKeysV2.CUSTOM_URL, settings.customUrl.trim())
         settingsRepository.saveValue(NetworkSettingsKeysV2.IMAGE_CDN, settings.imageCdnEnabled)
         settingsRepository.saveValue(NetworkSettingsKeysV2.IMAGE_CDN_BASE, settings.imageCdnBase.trim())
+        settingsRepository.saveValue(NetworkSettingsKeysV2.PROXY_TYPE, settings.proxyType.storageKey)
+        settingsRepository.saveValue(NetworkSettingsKeysV2.PROXY_HOST, settings.proxyHost.trim())
+        settingsRepository.saveValue(NetworkSettingsKeysV2.PROXY_PORT, settings.proxyPort)
     }
 
     suspend fun testDoh(
@@ -123,6 +140,9 @@ class DomainNetworkSettingsV2(
 
     private suspend fun readBoolean(key: String): Boolean? =
         runCatching { settingsRepository.getValue<Boolean>(key) }.getOrNull()
+
+    private suspend fun readInt(key: String): Int? =
+        runCatching { settingsRepository.getValue<Int>(key) }.getOrNull()
 }
 
 /**

@@ -27,6 +27,12 @@ internal object SettingsNetworkReducerV2 {
             is SettingsEventV2.ImageCdnToggled -> onCdnToggled(state, event.enabled)
             is SettingsEventV2.ImageCdnBaseChanged -> onCdnBaseChanged(state, event.value)
             SettingsEventV2.ImageCdnBaseCommitted -> onCdnBaseCommitted(state)
+            is SettingsEventV2.ProxyTypeSelected -> onProxyTypeSelected(state, event.type)
+            is SettingsEventV2.ProxyHostChanged -> onProxyHostChanged(state, event.value)
+            is SettingsEventV2.ProxyPortChanged -> onProxyPortChanged(state, event.value)
+            SettingsEventV2.ProxyCommitted -> onProxyCommitted(state)
+            is SettingsEventV2.EngineHealthChanged ->
+                withNetwork(state) { it.copy(engineHealth = event.snapshot) }
             SettingsEventV2.TestDohRequested -> onTestRequested(state)
             is SettingsEventV2.TestDohSucceeded -> onTestSucceeded(state, event.token, event.result)
             is SettingsEventV2.TestDohFailed -> onTestFailed(state, event.token, event.message)
@@ -64,6 +70,12 @@ internal object SettingsNetworkReducerV2 {
                 // is meaningless until the persisted value is adopted.
                 customUrlDraft = if (firstLoad || !it.customUrlDirty) saved.customUrl else it.customUrlDraft,
                 cdnBaseDraft = if (firstLoad || !it.cdnBaseDirty) saved.imageCdnBase else it.cdnBaseDraft,
+                proxyHostDraft = if (firstLoad || !it.proxyHostDirty) saved.proxyHost else it.proxyHostDraft,
+                proxyPortDraft = if (firstLoad || !it.proxyPortDirty) {
+                    saved.proxyPort.takeIf { port -> port > 0 }?.toString().orEmpty()
+                } else {
+                    it.proxyPortDraft
+                },
                 loading = false,
                 loaded = true,
                 loadError = null,
@@ -123,6 +135,44 @@ internal object SettingsNetworkReducerV2 {
         }
         if (!network.cdnBaseDirty || !network.loaded) return state.reduction()
         return save(state, network.settings.copy(imageCdnBase = network.cdnBaseDraft.trim()))
+    }
+
+    private fun onProxyTypeSelected(
+        state: SettingsStateV2,
+        type: NetworkProxyTypeV2,
+    ): SettingsReductionV2 {
+        val network = state.network
+        if (type == network.settings.proxyType) return state.reduction()
+        // Turning the proxy off keeps host/port persisted so re-enabling restores them;
+        // the engine stops reading them the moment the type is Off.
+        return save(state, network.settings.copy(proxyType = type))
+    }
+
+    private fun onProxyHostChanged(state: SettingsStateV2, value: String): SettingsReductionV2 =
+        withNetwork(state) { it.copy(proxyHostDraft = value, feedback = null) }
+
+    private fun onProxyPortChanged(state: SettingsStateV2, value: String): SettingsReductionV2 =
+        withNetwork(state) {
+            // Digits only: the field cannot produce a value that fails as "not a number".
+            it.copy(proxyPortDraft = value.filter(Char::isDigit).take(5), feedback = null)
+        }
+
+    private fun onProxyCommitted(state: SettingsStateV2): SettingsReductionV2 {
+        val network = state.network
+        if (!network.settings.proxyType.isEnabled) return state.reduction()
+        val error = network.proxyHostError ?: network.proxyPortError
+        if (error != null) {
+            return withNetwork(state) { it.copy(feedback = SettingsFeedbackV2.Failed(error)) }
+        }
+        if (!network.proxyDirty || !network.loaded) return state.reduction()
+        val port = network.proxyPortDraft.trim().toIntOrNull() ?: return state.reduction()
+        return save(
+            state,
+            network.settings.copy(
+                proxyHost = network.proxyHostDraft.trim(),
+                proxyPort = port,
+            ),
+        )
     }
 
     private fun onTestRequested(state: SettingsStateV2): SettingsReductionV2 {

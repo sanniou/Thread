@@ -3,6 +3,7 @@ package ai.saniou.thread.v2.settings
 import ai.saniou.coreui.v2.theme.ThreadDensityV2
 import ai.saniou.coreui.v2.theme.ThreadThemeModeV2
 import ai.saniou.thread.domain.model.settings.AppearancePreferences
+import ai.saniou.thread.network.doh.DohHealthSnapshot
 import androidx.compose.runtime.Immutable
 
 /** One catalog row in Settings -> Sources. Read-only: no enable toggle is exposed here. */
@@ -151,6 +152,14 @@ sealed interface SettingsEventV2 {
     data class ImageCdnToggled(val enabled: Boolean) : SettingsEventV2
     data class ImageCdnBaseChanged(val value: String) : SettingsEventV2
     data object ImageCdnBaseCommitted : SettingsEventV2
+
+    data class ProxyTypeSelected(val type: NetworkProxyTypeV2) : SettingsEventV2
+    data class ProxyHostChanged(val value: String) : SettingsEventV2
+    data class ProxyPortChanged(val value: String) : SettingsEventV2
+    data object ProxyCommitted : SettingsEventV2
+
+    /** Emitted by the store from the shared resolver's health flow, not by the page. */
+    data class EngineHealthChanged(val snapshot: DohHealthSnapshot) : SettingsEventV2
 
     data object TestDohRequested : SettingsEventV2
     data class TestDohSucceeded(val token: Long, val result: DohTestResult) : SettingsEventV2

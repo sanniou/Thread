@@ -5,12 +5,14 @@ import ai.saniou.thread.domain.model.settings.AppearancePreferences
 import ai.saniou.thread.domain.repository.AppearanceRepository
 import ai.saniou.thread.domain.repository.Source
 import ai.saniou.thread.domain.repository.SourceRepository
+import ai.saniou.thread.network.doh.DohHealthSnapshot
 import ai.saniou.thread.v2.settings.DohTestResult
 import ai.saniou.thread.v2.settings.NetworkDohProviderV2
 import ai.saniou.thread.v2.settings.NetworkSettingsV2
 import ai.saniou.thread.v2.settings.SettingsDependenciesV2
 import ai.saniou.thread.v2.settings.SourceSettingV2
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 
 /**
  * Production Settings port: appearance goes to `AppearanceRepository`, source
@@ -45,6 +47,9 @@ class DomainSettingsDependenciesV2(
         sourceRepository.getAvailableSources()
             .distinctBy { it.id }
             .map { source -> source.toSourceSettingV2() }
+
+    override fun observeDohHealth(): Flow<DohHealthSnapshot> =
+        networkSettings?.observeDohHealth() ?: emptyFlow()
 
     override suspend fun loadNetworkSettings(): Result<NetworkSettingsV2> =
         networkSettings?.load() ?: Result.success(NetworkSettingsV2.Default)

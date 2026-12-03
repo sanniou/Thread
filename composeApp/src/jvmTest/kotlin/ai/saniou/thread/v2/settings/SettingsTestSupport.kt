@@ -120,6 +120,8 @@ fun loadedNetworkState(settings: NetworkSettingsV2 = NetworkSettingsV2()): Netwo
         lastSaved = settings,
         customUrlDraft = settings.customUrl,
         cdnBaseDraft = settings.imageCdnBase,
+        proxyHostDraft = settings.proxyHost,
+        proxyPortDraft = settings.proxyPort.takeIf { it > 0 }?.toString().orEmpty(),
         loaded = true,
     )
 

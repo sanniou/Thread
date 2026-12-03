@@ -35,6 +35,16 @@ kotlin {
     }
 
     sourceSets {
+        // OkHttp is the engine on both JVM and Android, so the policy-aware engine
+        // (DoH `Dns` + dynamic `ProxySelector`) lives once in this shared set.
+        val jvmAndroidMain by creating {
+            dependsOn(commonMain.get())
+            dependencies {
+                implementation(libs.ktor.client.okhttp)
+            }
+        }
+        jvmMain.get().dependsOn(jvmAndroidMain)
+        androidMain.get().dependsOn(jvmAndroidMain)
         commonMain.dependencies {
             api(libs.ktorfit.lib)
             api(libs.ktorfit.converters.call)
@@ -55,14 +65,8 @@ kotlin {
             implementation(libs.kotlinx.coroutines.test)
             implementation(libs.ktor.client.mock)
         }
-        androidMain.dependencies {
-            implementation(libs.ktor.client.okhttp)
-        }
         iosMain.dependencies {
             implementation(libs.ktor.client.darwin)
-        }
-        jvmMain.dependencies {
-            implementation(libs.ktor.client.okhttp)
         }
     }
 }

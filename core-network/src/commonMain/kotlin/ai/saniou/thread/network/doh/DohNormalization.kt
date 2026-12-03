@@ -98,6 +98,12 @@ internal object DohHostname {
         }
     }
 
+    /** True when [value] is an IPv4/IPv6 literal, so DoH is unnecessary and the platform resolver can parse it directly. */
+    fun isIpLiteral(value: String): Boolean {
+        val trimmed = value.trim()
+        return isIpv4Literal(trimmed) || isIpv6Literal(trimmed)
+    }
+
     private fun isIpv4Literal(value: String): Boolean {
         val octets = value.split('.')
         if (octets.size != 4) return false

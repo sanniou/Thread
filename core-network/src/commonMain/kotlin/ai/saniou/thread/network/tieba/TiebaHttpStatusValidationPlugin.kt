@@ -3,6 +3,7 @@ package ai.saniou.thread.network.tieba
 import ai.saniou.thread.network.SaniouKtorfit
 import ai.saniou.thread.network.toHttpStatusException
 import de.jensklingenberg.ktorfit.Ktorfit
+import ai.saniou.thread.network.NetworkPolicyProvider
 import io.ktor.client.HttpClientConfig
 import io.ktor.client.plugins.api.createClientPlugin
 import io.ktor.http.isSuccess
@@ -31,8 +32,9 @@ val TiebaHttpStatusValidationPlugin = createClientPlugin("TiebaHttpStatusValidat
  */
 fun SaniouTiebaKtorfit(
     baseUrl: String,
+    networkPolicy: NetworkPolicyProvider? = null,
     clientConfig: HttpClientConfig<*>.() -> Unit = {},
-): Ktorfit = SaniouKtorfit(baseUrl) {
+): Ktorfit = SaniouKtorfit(baseUrl, networkPolicy) {
     install(TiebaHttpStatusValidationPlugin)
     clientConfig()
 }

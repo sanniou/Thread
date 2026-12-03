@@ -22,10 +22,11 @@ import kotlinx.serialization.json.Json
 
 fun SaniouKtorfit(
     baseUrl: String,
+    networkPolicy: NetworkPolicyProvider? = null,
     clientConfig: HttpClientConfig<*>.() -> Unit = {}
 ): Ktorfit = SaniouKtorfit(
     baseUrl = baseUrl,
-    httpClient = SaniouHttpClient(clientConfig),
+    httpClient = SaniouHttpClient(networkPolicy, clientConfig),
 )
 
 /** Injectable client boundary used by runtime connectors and recorded contract fixtures. */
@@ -39,11 +40,29 @@ fun SaniouKtorfit(baseUrl: String, httpClient: HttpClient): Ktorfit = ktorfit {
     )
 }
 
+/**
+ * The app's Ktor client.
+ *
+ * [networkPolicy] is the data-layer collaborator that owns DoH resolution, proxying and
+ * provider health; when it is `null` (probes, tests, fixtures) the client uses the plain
+ * platform engine, so a DoH probe can never recurse through its own resolver.
+ */
 fun SaniouHttpClient(
+    networkPolicy: NetworkPolicyProvider? = null,
     clientConfig: HttpClientConfig<*>.() -> Unit = {},
-): HttpClient = HttpClient(HttpEngineFactory) {
-    installSaniouDefaults()
-    clientConfig()
+): HttpClient {
+    val engine = networkPolicy?.let(::createSaniouHttpEngine)
+    return if (engine == null) {
+        HttpClient(HttpEngineFactory) {
+            installSaniouDefaults()
+            clientConfig()
+        }
+    } else {
+        HttpClient(engine) {
+            installSaniouDefaults()
+            clientConfig()
+        }
+    }
 }
 
 /** Allows JVM contract tests to run the exact production client against Ktor MockEngine. */

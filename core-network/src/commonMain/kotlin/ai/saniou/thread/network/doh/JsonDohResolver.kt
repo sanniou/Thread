@@ -39,6 +39,10 @@ import kotlin.time.Clock
  * The caller owns timeouts, retries and the underlying [HttpClient]; this class only adds
  * provider fallback and the in-memory cache. Concurrent [resolve] calls for the same key are not
  * single-flighted, so two cold calls may both hit the network; the cache is still consistent.
+ *
+ * [health] receives one [DohAttempt] per real provider round trip (cache hits do not record),
+ * which is what the Network settings diagnostics shows as the engine's last-used provider and
+ * latency.
  */
 class JsonDohResolver(
     private val httpClient: HttpClient,
@@ -46,6 +50,7 @@ class JsonDohResolver(
     private val cacheTtlMillis: Long = DEFAULT_CACHE_TTL_MILLIS,
     private val now: () -> Long = { Clock.System.now().toEpochMilliseconds() },
     private val maxCacheEntries: Int = DEFAULT_MAX_CACHE_ENTRIES,
+    private val health: DohHealthStore = DohHealthStore.NoOp,
 ) : DohResolver {
 
     private val providers: List<DohProvider> = providers.toList()
@@ -72,15 +77,43 @@ class JsonDohResolver(
         val failures = mutableListOf<Throwable>()
         for (provider in providers) {
             if (provider.endpointHostname == host) continue
-            when (val outcome = query(provider, host, type)) {
+            val startedAt = now()
+            val outcome = query(provider, host, type)
+            val elapsed = (now() - startedAt).coerceAtLeast(0L)
+            when (outcome) {
                 is Outcome.Success -> {
+                    health.record(
+                        DohAttempt(provider.name, host, true, elapsed, now()),
+                    )
                     store(cacheKey, outcome.answers)
                     return Result.success(outcome.answers)
                 }
-                is Outcome.NxDomain -> return Result.failure(
-                    DohException.NxDomain(host, provider.name),
-                )
-                is Outcome.Failure -> failures += outcome.error
+                is Outcome.NxDomain -> {
+                    health.record(
+                        DohAttempt(
+                            provider.name,
+                            host,
+                            success = false,
+                            latencyMillis = elapsed,
+                            atEpochMillis = now(),
+                            error = "NXDOMAIN",
+                        ),
+                    )
+                    return Result.failure(DohException.NxDomain(host, provider.name))
+                }
+                is Outcome.Failure -> {
+                    health.record(
+                        DohAttempt(
+                            provider.name,
+                            host,
+                            success = false,
+                            latencyMillis = elapsed,
+                            atEpochMillis = now(),
+                            error = outcome.error.message ?: outcome.error.toString(),
+                        ),
+                    )
+                    failures += outcome.error
+                }
             }
         }
 

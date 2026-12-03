@@ -1,7 +1,9 @@
 package ai.saniou.thread.v2.settings
 
 import ai.saniou.thread.domain.model.settings.AppearancePreferences
+import ai.saniou.thread.network.doh.DohHealthSnapshot
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 
 /**
  * The narrow port the Settings page needs.
@@ -27,13 +29,20 @@ interface SettingsDependenciesV2 {
     fun sources(): List<SourceSettingV2>
 
     /**
-     * Reads the four persisted network keys. Values that are absent or unreadable
+     * Reads the persisted network keys (DoH, CDN and proxy). Values that are absent or unreadable
      * fall back to [NetworkSettingsV2.Default] rather than failing the whole page.
      */
     suspend fun loadNetworkSettings(): Result<NetworkSettingsV2>
 
-    /** Writes the four network keys; all-or-nothing from the page's point of view. */
+    /** Writes the network keys; all-or-nothing from the page's point of view. */
     suspend fun saveNetworkSettings(settings: NetworkSettingsV2): Result<Unit>
+
+    /**
+     * Real engine resolution attempts recorded by the shared [ai.saniou.thread.network.doh.DohHealthStore]:
+     * last provider, latency and per-provider health. `emptyFlow` for fakes/previews so
+     * the page simply has no engine line rather than a fabricated one.
+     */
+    fun observeDohHealth(): Flow<DohHealthSnapshot> = emptyFlow()
 
     /**
      * Resolves [DOH_TEST_HOSTNAME]'s A record through [provider] and reports the
