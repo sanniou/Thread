@@ -297,23 +297,29 @@ private fun ContinueSection(
                 avatarName = item.sourceName,
                 avatarSource = item.source,
                 minHeight = 88.dp,
-                trailing = {
-                    Text(
-                        text = strings.continueReadingProgress((item.progress * 100).toInt()),
-                        style = ThreadThemeV2.typography.meta,
-                        color = ThreadThemeV2.colors.inkMuted,
-                        maxLines = 1,
-                    )
+                trailing = if (item.progress > 0f) {
+                    {
+                        Text(
+                            text = strings.continueReadingProgress((item.progress * 100).toInt()),
+                            style = ThreadThemeV2.typography.meta,
+                            color = ThreadThemeV2.colors.inkMuted,
+                            maxLines = 1,
+                        )
+                    }
+                } else {
+                    null
                 },
                 modifier = Modifier
                     .focusRequester(requesters.getValue("continue:" + item.id))
                     .onFocusChanged { if (it.isFocused) onFocus("continue:" + item.id) }
                     .testTag("home-row-continue:" + item.id),
             )
-            ReadingProgress(
-                progress = item.progress,
-                modifier = Modifier.padding(start = 64.dp, end = spacing.s5, bottom = spacing.s2),
-            )
+            if (item.progress > 0f) {
+                ReadingProgress(
+                    progress = item.progress,
+                    modifier = Modifier.padding(start = 64.dp, end = spacing.s5, bottom = spacing.s2),
+                )
+            }
         }
         ThreadDivider(inset = ThreadDividerInset.Start64)
     }
