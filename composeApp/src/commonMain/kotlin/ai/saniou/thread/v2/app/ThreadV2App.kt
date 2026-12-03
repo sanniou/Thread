@@ -24,6 +24,10 @@ import ai.saniou.thread.v2.ChannelScreenV2
 import ai.saniou.thread.v2.ThreadScreenV2
 import ai.saniou.thread.v2.channels.ChannelDependenciesV2
 import ai.saniou.thread.v2.channels.ChannelTopicV2
+import ai.saniou.thread.v2.compose.ComposeBackGuardV2
+import ai.saniou.thread.v2.compose.ComposeDependenciesV2
+import ai.saniou.thread.v2.compose.ComposeResultV2
+import ai.saniou.thread.v2.compose.ComposeScreenV2
 import ai.saniou.thread.v2.dialect.SourceIdentityTableV2
 import ai.saniou.thread.v2.feed.FeedDependenciesV2
 import ai.saniou.thread.v2.feed.FeedItemV2
@@ -59,6 +63,7 @@ import ai.saniou.thread.v2.thread.ThreadDependenciesV2
 import ai.saniou.thread.v2.thread.ThreadVariantV2
 import ai.saniou.thread.v2.threadInitialStateV2
 import ai.saniou.thread.v2.wiring.DomainChannelDependenciesV2
+import ai.saniou.thread.v2.wiring.DomainComposeDependenciesV2
 import ai.saniou.thread.v2.wiring.DomainFeedDependenciesV2
 import ai.saniou.thread.v2.wiring.DomainInboxDependenciesV2
 import ai.saniou.thread.v2.wiring.DomainLibraryDependenciesV2
@@ -206,6 +211,12 @@ fun ThreadV2App(di: DI) {
     val channelDependencies = remember(repositories.sourceRepository) {
         DomainChannelDependenciesV2(sourceRepository = repositories.sourceRepository)
     }
+    val composeDependencies = remember(repositories.sourceRepository, repositories.postRepository) {
+        DomainComposeDependenciesV2(
+            sourceRepository = repositories.sourceRepository,
+            postRepository = repositories.postRepository,
+        )
+    }
 
     val settingsDependencies = remember(
         repositories.appearanceRepository,
@@ -230,6 +241,7 @@ fun ThreadV2App(di: DI) {
         feedDependencies = feedDependencies,
         threadDependencies = threadDependencies,
         channelDependencies = channelDependencies,
+        composeDependencies = composeDependencies,
         libraryDependencies = libraryDependencies,
         inboxDependencies = inboxDependencies,
         appearance = settingsState.appearance,
@@ -255,6 +267,7 @@ fun ThreadV2ShellHost(
     feedDependencies: FeedDependenciesV2,
     threadDependencies: ThreadDependenciesV2,
     channelDependencies: ChannelDependenciesV2 = ChannelDependenciesV2.Empty,
+    composeDependencies: ComposeDependenciesV2 = ComposeDependenciesV2.Empty,
     libraryDependencies: LibraryDependenciesV2,
     inboxDependencies: InboxDependenciesV2,
     modifier: Modifier = Modifier,
@@ -270,8 +283,54 @@ fun ThreadV2ShellHost(
     BoxWithConstraints(modifier.fillMaxSize()) {
         val widthClass = workbenchWidthClass(maxWidth)
 
+        // The Compose route binds an unsaved-changes guard: a shell back/Esc asks the
+        // page first, and a `true` answer means the page opened its discard confirm.
+        val composeBackGuard = remember { ComposeBackGuardV2() }
+
         fun dispatch(action: WorkbenchAction) {
+            if (action == WorkbenchAction.Back && composeBackGuard.intercept()) return
             nav = reduceWorkbenchNav(nav, action, widthClass)
+        }
+
+        fun openCompose() {
+            // Preselect the channel only when the current nav actually names one; the
+            // source comes from the shell selection and is passed to the page.
+            val top = nav.topRoute
+            val channelId = top.arguments["channel"].takeIf {
+                top.name == WorkbenchRoutes.Channel || top.name == WorkbenchRoutes.Compose
+            }
+            dispatch(WorkbenchAction.OpenRoute(WorkbenchRoutes.compose(channelId)))
+        }
+
+        fun finishCompose(result: ComposeResultV2?) {
+            val popped = reduceWorkbenchNav(nav, WorkbenchAction.Back, widthClass)
+            val topicId = result?.topicId
+            if (result == null) {
+                nav = popped
+                return
+            }
+            if (topicId == null) {
+                // Created, but the connector did not return a topic id: land on the
+                // real channel browser instead of a route that cannot be addressed.
+                nav = reduceWorkbenchNav(
+                    popped,
+                    WorkbenchAction.SelectDestination(WorkbenchDestination.Channels),
+                    widthClass,
+                )
+                return
+            }
+            val sourceId = result.sourceId.ifBlank { nav.sourceId }
+                .ifBlank { sources.firstOrNull()?.id.orEmpty() }
+            if (sourceId.isBlank()) {
+                nav = popped
+                return
+            }
+            val selected = reduceWorkbenchNav(popped, WorkbenchAction.SelectSource(sourceId), widthClass)
+            nav = reduceWorkbenchNav(
+                selected,
+                WorkbenchAction.OpenRoute(WorkbenchRoutes.thread(sourceId, topicId)),
+                widthClass,
+            )
         }
 
         val firstSourceId = sources.firstOrNull()?.id
@@ -354,7 +413,7 @@ fun ThreadV2ShellHost(
             reducedMotion = appearance.reducedMotion,
             onAction = ::dispatch,
             onRefresh = onHomeRefresh,
-            onCompose = { dispatch(WorkbenchAction.OpenRoute(WorkbenchRoutes.compose())) },
+            onCompose = ::openCompose,
             onSearchSubmit = {
                 // Best effort until the connector-level FeedRequest exists: the feed
                 // adapter cannot forward a keyword today, so submit only leaves the
@@ -394,7 +453,7 @@ fun ThreadV2ShellHost(
                             dispatch(WorkbenchAction.SelectSource(item.id))
                             dispatch(WorkbenchAction.SelectDestination(WorkbenchDestination.Channels))
                         },
-                        onCompose = { dispatch(WorkbenchAction.OpenRoute(WorkbenchRoutes.compose())) },
+                        onCompose = ::openCompose,
                         onAddSource = { dispatch(WorkbenchAction.OpenRoute(WorkbenchRoutes.settings)) },
                         onRefresh = onHomeRefresh,
                     )
@@ -430,7 +489,14 @@ fun ThreadV2ShellHost(
                     } else {
                         V2PendingPage(strings.settingsTitle)
                     }
-                    WorkbenchRoutes.Compose -> V2PendingPage(strings.composeHint)
+                    WorkbenchRoutes.Compose -> ComposeScreenV2(
+                        dependencies = composeDependencies,
+                        modifier = Modifier.fillMaxSize(),
+                        initialSourceId = nav.sourceId.takeIf { it.isNotBlank() },
+                        initialChannelId = route.arguments["channel"],
+                        backGuard = composeBackGuard,
+                        onClose = ::finishCompose,
+                    )
                     WorkbenchRoutes.Channel -> V2PendingPage(strings.channelPlaceholder)
                     WorkbenchRoutes.Article -> V2PendingPage(strings.threadPlaceholder)
                     else -> V2PendingPage(strings.readingEmptyTitle)

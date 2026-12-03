@@ -1,0 +1,278 @@
+package ai.saniou.thread.v2.compose
+
+/**
+ * Pure Compose reducer. Performs no I/O: channel reads and submit calls are returned
+ * as [ComposeEffectV2] so tests assert the state and the request together.
+ *
+ * Rules that live here (never in the page):
+ * - a source is only selectable when it is in the catalog, and only submittable when
+ *   it declares topic creation;
+ * - the title field is required exactly when the selected source wants a title;
+ * - validation runs on submit, not on every keystroke, but editing a field clears
+ *   that field's error;
+ * - there is never more than one in-flight submit and never a submit after success.
+ */
+object ComposeReducerV2 {
+
+    fun reduce(state: ComposeStateV2, event: ComposeEventV2): ComposeReductionV2 = when (event) {
+        is ComposeEventV2.SourcesLoaded -> onSourcesLoaded(state, event)
+        is ComposeEventV2.SourcesFailed -> state.copy(
+            channelsPhase = ComposeChannelsPhaseV2.Idle,
+            error = event.message,
+        ).reduction()
+
+        is ComposeEventV2.SelectSource -> onSelectSource(state, event.sourceId)
+        is ComposeEventV2.ChannelsLoaded -> onChannelsLoaded(state, event)
+        is ComposeEventV2.ChannelsFailed -> onChannelsFailed(state, event)
+        is ComposeEventV2.SelectChannel -> onSelectChannel(state, event.channelId)
+        ComposeEventV2.RefreshChannels -> onRefreshChannels(state)
+        is ComposeEventV2.TitleChanged -> onTitleChanged(state, event.title)
+        is ComposeEventV2.BodyChanged -> onBodyChanged(state, event.body)
+        ComposeEventV2.Submit -> onSubmit(state)
+        is ComposeEventV2.SubmitSucceeded -> onSubmitSucceeded(state, event.result)
+        is ComposeEventV2.SubmitFailed -> state.copy(
+            submitting = false,
+            error = event.message,
+            draftStatus = ComposeDraftStatusV2.Unsaved,
+        ).reduction()
+
+        ComposeEventV2.CancelRequested -> onCancelRequested(state)
+        ComposeEventV2.DiscardConfirmed -> state.copy(
+            confirmDiscard = false,
+        ).reduction(ComposeEffectV2.Cancelled)
+
+        ComposeEventV2.DiscardDismissed -> state.copy(
+            confirmDiscard = false,
+        ).reduction()
+
+        ComposeEventV2.Retry -> onRetry(state)
+    }
+
+    private fun onSourcesLoaded(
+        state: ComposeStateV2,
+        event: ComposeEventV2.SourcesLoaded,
+    ): ComposeReductionV2 {
+        val availableIds = event.sources.mapTo(HashSet()) { it.id }
+        val chosen = event.preferredSourceId?.takeIf { it in availableIds }
+            ?: state.selectedSourceId?.takeIf { it in availableIds }
+            ?: event.sources.firstOrNull()?.id
+        val next = if (chosen != state.selectedSourceId) {
+            state.copy(
+                sources = event.sources,
+                selectedSourceId = chosen,
+                channelGroups = emptyList(),
+                selectedChannelId = null,
+                channelsPhase = if (chosen == null) {
+                    ComposeChannelsPhaseV2.Idle
+                } else {
+                    ComposeChannelsPhaseV2.Loading
+                },
+                channelsError = null,
+                validation = ComposeValidationV2(),
+                preferredChannelId = event.preferredChannelId,
+            )
+        } else {
+            state.copy(
+                sources = event.sources,
+                // A preselection only applies while the source is still the same.
+                preferredChannelId = state.preferredChannelId ?: event.preferredChannelId,
+                channelsPhase = if (chosen != null && state.channelGroups.isEmpty()) {
+                    ComposeChannelsPhaseV2.Loading
+                } else {
+                    state.channelsPhase
+                },
+            )
+        }
+        if (chosen == null) {
+            return next.copy(channelsPhase = ComposeChannelsPhaseV2.Idle).reduction()
+        }
+        return next.reduction(ComposeEffectV2.LoadChannels(chosen))
+    }
+
+    private fun onSelectSource(state: ComposeStateV2, sourceId: String): ComposeReductionV2 {
+        if (sourceId == state.selectedSourceId) return state.reduction()
+        if (state.sources.none { it.id == sourceId }) return state.reduction()
+        // Typed text survives a source switch; the channel selection cannot.
+        return state.copy(
+            selectedSourceId = sourceId,
+            channelGroups = emptyList(),
+            selectedChannelId = null,
+            channelsPhase = ComposeChannelsPhaseV2.Loading,
+            channelsError = null,
+            preferredChannelId = null,
+            validation = ComposeValidationV2(),
+            error = null,
+        ).reduction(ComposeEffectV2.LoadChannels(sourceId))
+    }
+
+    private fun onChannelsLoaded(
+        state: ComposeStateV2,
+        event: ComposeEventV2.ChannelsLoaded,
+    ): ComposeReductionV2 {
+        if (event.sourceId != state.selectedSourceId) return state.reduction()
+
+        // `canCreateTopic = false` is a real per-channel gate; null means unrestricted.
+        val groups = event.groups.mapNotNull { group ->
+            val channels = group.channels.filter { it.canCreateTopic != false }
+            if (channels.isEmpty()) null else group.copy(channels = channels)
+        }
+        val available = groups.flatMap { it.channels }
+        val existing = state.selectedChannelId?.takeIf { id -> available.any { it.id == id } }
+        val preferred = state.preferredChannelId?.takeIf { id -> available.any { it.id == id } }
+        val chosen = existing
+            ?: preferred
+            ?: available.singleOrNull()?.id
+
+        return state.copy(
+            channelGroups = groups,
+            selectedChannelId = chosen,
+            channelsPhase = ComposeChannelsPhaseV2.Ready,
+            channelsError = null,
+            preferredChannelId = null,
+            validation = state.validation.copy(
+                channel = if (chosen != null) null else state.validation.channel,
+            ),
+        ).reduction()
+    }
+
+    private fun onChannelsFailed(
+        state: ComposeStateV2,
+        event: ComposeEventV2.ChannelsFailed,
+    ): ComposeReductionV2 {
+        if (event.sourceId != state.selectedSourceId) return state.reduction()
+        return if (state.channelGroups.isEmpty()) {
+            state.copy(
+                channelsPhase = ComposeChannelsPhaseV2.Error,
+                channelsError = event.message,
+            ).reduction()
+        } else {
+            // A failed refresh is never destructive: cached channels stay selectable.
+            state.copy(
+                channelsPhase = ComposeChannelsPhaseV2.Ready,
+                channelsError = event.message,
+            ).reduction()
+        }
+    }
+
+    private fun onSelectChannel(state: ComposeStateV2, channelId: String): ComposeReductionV2 {
+        if (state.channel(channelId) == null) return state.reduction()
+        return state.copy(
+            selectedChannelId = channelId,
+            validation = state.validation.copy(channel = null),
+        ).reduction()
+    }
+
+    private fun onRefreshChannels(state: ComposeStateV2): ComposeReductionV2 {
+        val sourceId = state.selectedSourceId ?: return state.reduction()
+        if (state.channelsPhase == ComposeChannelsPhaseV2.Refreshing) return state.reduction()
+        return state.copy(
+            channelsPhase = ComposeChannelsPhaseV2.Refreshing,
+            channelsError = null,
+        ).reduction(ComposeEffectV2.RefreshChannels(sourceId))
+    }
+
+    private fun onTitleChanged(state: ComposeStateV2, title: String): ComposeReductionV2 {
+        val next = state.copy(
+            title = title,
+            error = null,
+            validation = state.validation.copy(title = null),
+        )
+        return next.copy(draftStatus = next.draftStatusAfterEdit()).reduction()
+    }
+
+    private fun onBodyChanged(state: ComposeStateV2, body: String): ComposeReductionV2 {
+        val next = state.copy(
+            body = body,
+            error = null,
+            validation = state.validation.copy(body = null),
+        )
+        return next.copy(draftStatus = next.draftStatusAfterEdit()).reduction()
+    }
+
+    private fun onSubmit(state: ComposeStateV2): ComposeReductionV2 {
+        if (state.submitting || state.success != null) return state.reduction()
+
+        val source = state.selectedSource
+        val validation = validate(state)
+        if (!validation.isValid || source == null) {
+            return state.copy(validation = validation).reduction()
+        }
+        val channelId = state.selectedChannelId ?: return state.reduction()
+        val next = state.copy(
+            submitting = true,
+            error = null,
+            validation = ComposeValidationV2(),
+            draftStatus = ComposeDraftStatusV2.Submitting,
+            confirmDiscard = false,
+        )
+        return next.reduction(
+            ComposeEffectV2.Submit(
+                sourceId = source.id,
+                channelId = channelId,
+                title = state.title.trim(),
+                body = state.body,
+            ),
+        )
+    }
+
+    private fun validate(state: ComposeStateV2): ComposeValidationV2 {
+        val source = state.selectedSource
+        return ComposeValidationV2(
+            source = when {
+                source == null -> "请选择来源"
+                !source.supportsTopicCreation -> "该来源不支持发帖"
+                else -> null
+            },
+            channel = if (state.selectedChannelId == null) "请选择版块" else null,
+            title = when {
+                !state.requiresTitle -> null
+                state.title.isBlank() -> "请输入标题"
+                state.title.length > ComposeLimitsV2.TITLE_MAX_LENGTH ->
+                    "标题超出 ${ComposeLimitsV2.TITLE_MAX_LENGTH} 字"
+
+                else -> null
+            },
+            body = when {
+                state.body.isBlank() -> "请输入正文"
+                state.body.length > ComposeLimitsV2.BODY_MAX_LENGTH ->
+                    "正文超出 ${ComposeLimitsV2.BODY_MAX_LENGTH} 字"
+
+                else -> null
+            },
+        )
+    }
+
+    private fun onSubmitSucceeded(
+        state: ComposeStateV2,
+        result: ComposeResultV2,
+    ): ComposeReductionV2 = state.copy(
+        submitting = false,
+        error = null,
+        success = result,
+        draftStatus = ComposeDraftStatusV2.Submitted,
+        confirmDiscard = false,
+    ).reduction(ComposeEffectV2.Finished(result))
+
+    private fun onRetry(state: ComposeStateV2): ComposeReductionV2 {
+        if (state.sources.isEmpty()) {
+            return state.copy(error = null).reduction(ComposeEffectV2.LoadSources)
+        }
+        return onRefreshChannels(state.copy(channelsError = null))
+    }
+
+    private fun onCancelRequested(state: ComposeStateV2): ComposeReductionV2 = when {
+        state.submitting -> state.reduction()
+        state.hasUnsavedInput -> state.copy(confirmDiscard = true).reduction()
+        else -> state.reduction(ComposeEffectV2.Cancelled)
+    }
+}
+
+private fun ComposeStateV2.reduction(vararg effects: ComposeEffectV2): ComposeReductionV2 =
+    ComposeReductionV2(this, effects.toList())
+
+private fun ComposeStateV2.draftStatusAfterEdit(): ComposeDraftStatusV2 = when {
+    submitting -> ComposeDraftStatusV2.Submitting
+    success != null -> ComposeDraftStatusV2.Submitted
+    title.isNotBlank() || body.isNotBlank() -> ComposeDraftStatusV2.Unsaved
+    else -> ComposeDraftStatusV2.Untouched
+}
