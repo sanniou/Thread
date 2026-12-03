@@ -148,6 +148,54 @@ class DomainReaderDependenciesV2Test {
     }
 
     @Test
+    fun addingAJsonSourcePersistsItsSelectorMap() = runTest {
+        val repository = FakeReaderDomainRepository()
+        val dependencies = dependencies(repository, generatedId = "generated-json")
+
+        dependencies.addSource(
+            ReaderSourceDraftV2(
+                name = "JSON 源",
+                url = "https://json.example/feed",
+                type = ReaderFeedTypeV2.Json,
+                selectorConfig = mapOf(
+                    "itemsPath" to "$.items",
+                    "titlePath" to "$.title",
+                ),
+            ),
+        ).getOrThrow()
+
+        val added = repository.added.single()
+        assertEquals("generated-json", added.id)
+        assertEquals(FeedType.JSON, added.type)
+        assertEquals(
+            mapOf("itemsPath" to "$.items", "titlePath" to "$.title"),
+            added.selectorConfig,
+        )
+    }
+
+    @Test
+    fun addingAnHtmlSourcePersistsCssSelectors() = runTest {
+        val repository = FakeReaderDomainRepository()
+        val dependencies = dependencies(repository, generatedId = "generated-html")
+
+        dependencies.addSource(
+            ReaderSourceDraftV2(
+                name = "HTML 源",
+                url = "https://html.example/list",
+                type = ReaderFeedTypeV2.Html,
+                selectorConfig = mapOf("item" to "article.card", "title" to "h2"),
+            ),
+        ).getOrThrow()
+
+        val added = repository.added.single()
+        assertEquals(FeedType.HTML, added.type)
+        assertEquals(
+            mapOf("item" to "article.card", "title" to "h2"),
+            added.selectorConfig,
+        )
+    }
+
+    @Test
     fun updatePreservesUntouchedRepositoryFieldsAndSelectorFallback() = runTest {
         val repository = FakeReaderDomainRepository()
         repository.sources += FeedSource(

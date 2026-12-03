@@ -88,6 +88,7 @@ fun ThreadSplitPane(
     secondPaneTestTag: String? = null,
     splitterTestTag: String = "thread-splitter",
     resizeContentDescription: String = "Resize panes",
+    onRatioChange: ((Float) -> Unit)? = null,
 ) {
     val panes = ThreadThemeV2.window.panes
     var ratio by remember(initialRatio) { mutableFloatStateOf(initialRatio) }
@@ -114,7 +115,10 @@ fun ThreadSplitPane(
                 splitterWidth = panes.splitterHit,
                 testTag = splitterTestTag,
                 resizeContentDescription = resizeContentDescription,
-                onRatioChange = { ratio = it },
+                onRatioChange = {
+                    ratio = it
+                    onRatioChange?.invoke(it)
+                },
                 onReset = { ratio = initialRatio },
             )
             Box(

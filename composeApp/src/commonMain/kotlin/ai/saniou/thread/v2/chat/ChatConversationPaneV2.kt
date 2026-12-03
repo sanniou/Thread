@@ -42,6 +42,11 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Forum
+import androidx.compose.material.icons.outlined.People
+import androidx.compose.material.icons.outlined.PushPin
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -325,7 +330,12 @@ private fun ChatConversationHeaderV2(
                 selected = state.threadPanelOpen,
                 size = ThreadIconButtonSizeV2.Compact,
             ) {
-                Text("线", style = typography.label, color = colors.inkSecondary)
+                Icon(
+                    imageVector = Icons.Outlined.Forum,
+                    contentDescription = null,
+                    tint = colors.inkSecondary,
+                    modifier = Modifier.size(20.dp),
+                )
             }
             ThreadIconButton(
                 contentDescription = "置顶消息",
@@ -333,7 +343,12 @@ private fun ChatConversationHeaderV2(
                 selected = state.pinsOpen,
                 size = ThreadIconButtonSizeV2.Compact,
             ) {
-                Text("钉", style = typography.label, color = colors.inkSecondary)
+                Icon(
+                    imageVector = Icons.Outlined.PushPin,
+                    contentDescription = null,
+                    tint = colors.inkSecondary,
+                    modifier = Modifier.size(20.dp),
+                )
             }
             ThreadIconButton(
                 contentDescription = "频道成员",
@@ -341,7 +356,12 @@ private fun ChatConversationHeaderV2(
                 selected = state.membersOpen,
                 size = ThreadIconButtonSizeV2.Compact,
             ) {
-                Text("员", style = typography.label, color = colors.inkSecondary)
+                Icon(
+                    imageVector = Icons.Outlined.People,
+                    contentDescription = null,
+                    tint = colors.inkSecondary,
+                    modifier = Modifier.size(20.dp),
+                )
             }
         }
         ThreadPopoverMenu(

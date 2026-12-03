@@ -1035,7 +1035,11 @@ private fun ReaderSourceSheetV2(
     val typography = ThreadThemeV2.typography
     ThreadSheetScaffold(
         title = if (dialog.isEdit) "编辑订阅源" else "添加订阅源",
-        subtitle = if (dialog.isEdit) dialog.url else "支持 RSS 订阅地址；OPML/JSON 请用导入",
+        subtitle = if (dialog.isEdit) {
+            dialog.url
+        } else {
+            "支持 RSS、JSON 与 HTML；JSON/HTML 需填写选择器"
+        },
         onDismiss = { onEvent(ReaderEventV2.DismissSourceDialog) },
         dismissContentDescription = "关闭订阅源表单",
         actions = {
@@ -1061,6 +1065,7 @@ private fun ReaderSourceSheetV2(
             label = "名称",
             placeholder = "例如：少数派",
             enabled = !dialog.saving,
+            contentDescription = "订阅源名称",
         )
         Spacer(Modifier.height(spacing.s4))
         ThreadTextField(
@@ -1069,6 +1074,7 @@ private fun ReaderSourceSheetV2(
             label = "订阅地址",
             placeholder = "https://example.com/feed.xml",
             enabled = !dialog.saving,
+            contentDescription = "订阅地址",
         )
         Spacer(Modifier.height(spacing.s4))
         Text(
@@ -1086,14 +1092,9 @@ private fun ReaderSourceSheetV2(
                 )
             }
         }
-        if (!dialog.supportsSubmit) {
-            Spacer(Modifier.height(spacing.s2))
-            Text(
-                text = "${dialog.type.label} 订阅需要选择器配置；v2 添加表单暂不支持，" +
-                    "请用导入或在旧版订阅页添加。",
-                style = typography.meta,
-                color = colors.warn,
-            )
+        if (dialog.type.usesSelectors) {
+            Spacer(Modifier.height(spacing.s4))
+            ReaderSelectorEditorV2(dialog = dialog, onEvent = onEvent)
         }
         Spacer(Modifier.height(spacing.s4))
         ThreadTextField(
@@ -1102,6 +1103,7 @@ private fun ReaderSourceSheetV2(
             label = "描述（可选）",
             placeholder = "给这个订阅一句说明",
             enabled = !dialog.saving,
+            contentDescription = "订阅描述",
         )
         dialog.error?.let { error ->
             Spacer(Modifier.height(spacing.s3))
@@ -1110,6 +1112,82 @@ private fun ReaderSourceSheetV2(
                 style = typography.uiBody,
                 color = colors.danger,
             )
+        }
+    }
+}
+
+/**
+ * Ordered key/value selector editor. A blank or half-filled row is deliberately
+ * kept in state until save so a mistyped pair is rejected, never dropped.
+ */
+@Composable
+private fun ReaderSelectorEditorV2(
+    dialog: ReaderSourceDialogV2,
+    onEvent: (ReaderEventV2) -> Unit,
+) {
+    val colors = ThreadThemeV2.colors
+    val spacing = ThreadThemeV2.spacing
+    val typography = ThreadThemeV2.typography
+    Text(
+        text = "选择器（${dialog.type.label}）",
+        style = typography.meta,
+        color = colors.inkSecondary,
+    )
+    Spacer(Modifier.height(spacing.s1))
+    Text(
+        text = "常用键：${dialog.type.selectorHintKeys.joinToString("、")}",
+        style = typography.micro,
+        color = colors.inkMuted,
+    )
+    Spacer(Modifier.height(spacing.s3))
+    val keyHint = dialog.type.selectorHintKeys.firstOrNull().orEmpty()
+    val valueHint = if (dialog.type == ReaderFeedTypeV2.Json) "$.items" else ".item"
+    dialog.selectors.forEachIndexed { index, row ->
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(spacing.s2),
+        ) {
+            ThreadTextField(
+                value = row.key,
+                onValueChange = { onEvent(ReaderEventV2.DialogSelectorKeyChanged(index, it)) },
+                label = if (index == 0) "键" else null,
+                placeholder = keyHint,
+                enabled = !dialog.saving,
+                modifier = Modifier.weight(0.42f),
+                contentDescription = "第 ${index + 1} 行选择器键",
+            )
+            ThreadTextField(
+                value = row.value,
+                onValueChange = { onEvent(ReaderEventV2.DialogSelectorValueChanged(index, it)) },
+                label = if (index == 0) "值" else null,
+                placeholder = valueHint,
+                enabled = !dialog.saving,
+                modifier = Modifier.weight(0.58f),
+                contentDescription = "第 ${index + 1} 行选择器值",
+            )
+            ThreadIconButton(
+                contentDescription = "删除第 ${index + 1} 行选择器",
+                onClick = { onEvent(ReaderEventV2.RemoveSelectorRow(index)) },
+                enabled = !dialog.saving,
+                size = ThreadIconButtonSizeV2.Compact,
+            ) {
+                Text("×", style = typography.label)
+            }
+        }
+        Spacer(Modifier.height(spacing.s2))
+    }
+    ThreadButton(
+        onClick = { onEvent(ReaderEventV2.AddSelectorRow) },
+        text = "添加选择器",
+        variant = ThreadButtonVariant.Secondary,
+        size = ThreadButtonSize.Compact,
+        enabled = !dialog.saving,
+    )
+    if (dialog.error == null) {
+        dialog.selectorError()?.let { message ->
+            Spacer(Modifier.height(spacing.s2))
+            Text(text = message, style = typography.meta, color = colors.warn)
         }
     }
 }

@@ -13,6 +13,12 @@ data class ChannelSourceV2(
     val name: String,
     val accent: ThreadSourceV2,
     val capabilities: SourceCapabilities = SourceCapabilities.Default,
+    /**
+     * True when the wired connector registry actually has a `ForumDetailConnector`
+     * for this source. This is connector existence, not a declared capability, so
+     * the page never renders a detail action that would fail at the port.
+     */
+    val supportsForumDetail: Boolean = false,
 )
 
 /**
@@ -116,6 +122,11 @@ data class ChannelStateV2(
     val mobileShowsTopics: Boolean = false,
     /** Guards the one automatic catalog refresh after an empty first emission. */
     val autoRefreshTried: Boolean = false,
+    /** Channel whose forum-detail sheet is open; `null` keeps the sheet closed. */
+    val detailChannelId: String? = null,
+    val detail: ChannelDetailV2? = null,
+    val detailPhase: ChannelDetailPhaseV2 = ChannelDetailPhaseV2.Idle,
+    val detailError: String? = null,
 ) {
     val selectedSource: ChannelSourceV2?
         get() = sources.firstOrNull { it.id == selectedSourceId }
@@ -177,6 +188,16 @@ data class ChannelStateV2(
     fun group(id: String): ChannelGroupV2? = groups.firstOrNull { it.id == id }
 
     fun topic(topicId: String): ChannelTopicV2? = topics.firstOrNull { it.topicId == topicId }
+
+    fun detailTopic(topicId: String): ChannelTopicV2? =
+        detail?.threads?.firstOrNull { it.topicId == topicId }
+
+    val isDetailOpen: Boolean
+        get() = detailChannelId != null
+
+    /** True when the sheet should render rows; false while loading or after failure. */
+    val hasDetailRows: Boolean
+        get() = detail != null && detailPhase == ChannelDetailPhaseV2.Ready
 }
 
 private const val UNGROUPED = "未分组"
@@ -294,6 +315,23 @@ sealed interface ChannelEventV2 {
     data object DismissBanner : ChannelEventV2
 
     data class OpenTopic(val topicId: String) : ChannelEventV2
+
+    /** Opens the forum-detail sheet for [channelId] and requests its real payload. */
+    data class OpenChannelDetail(val channelId: String) : ChannelEventV2
+
+    data object CloseChannelDetail : ChannelEventV2
+
+    data object RetryChannelDetail : ChannelEventV2
+
+    data class ChannelDetailLoaded(
+        val channelId: String,
+        val detail: ChannelDetailV2?,
+    ) : ChannelEventV2
+
+    data class ChannelDetailFailed(val channelId: String, val message: String) : ChannelEventV2
+
+    /** Hot thread inside the open detail sheet; opens the existing thread route. */
+    data class OpenChannelDetailThread(val topicId: String) : ChannelEventV2
 }
 
 /** One-shot side effects executed by [ChannelStoreV2]; the reducer itself stays pure. */
@@ -310,6 +348,8 @@ sealed interface ChannelEffectV2 {
     ) : ChannelEffectV2
 
     data class OpenThread(val topic: ChannelTopicV2) : ChannelEffectV2
+
+    data class LoadChannelDetail(val sourceId: String, val channelId: String) : ChannelEffectV2
 }
 
 /** Reducer result; effects are ordered and executed after the state is committed. */

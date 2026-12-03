@@ -1,0 +1,144 @@
+package ai.saniou.thread.v2.channels
+
+import ai.saniou.thread.v2.ChannelScreenV2
+import ai.saniou.thread.v2.V2TestTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.v2.runComposeUiTest
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import kotlin.test.Test
+import kotlin.test.assertEquals
+
+@OptIn(ExperimentalTestApi::class)
+class ChannelDetailV2SmokeTest {
+
+    private val supportedSource = testChannelSource.copy(supportsForumDetail = true)
+
+    @Composable
+    private fun Host(
+        dependencies: FakeChannelDependencies,
+        width: Dp = 1280.dp,
+        height: Dp = 800.dp,
+    ) {
+        val remembered = remember { dependencies }
+        V2TestTheme(width = width, height = height) {
+            ChannelScreenV2(dependencies = remembered, sourceId = "nmb")
+        }
+    }
+
+    private fun supported(
+        details: Map<String, ChannelDetailV2> = mapOf("2" to testForumDetail),
+    ): FakeChannelDependencies = FakeChannelDependencies(
+        source = supportedSource,
+        forumDetails = details,
+    )
+
+    @Test
+    fun detailActionAppearsOnlyWhenTheConnectorExists() = runComposeUiTest {
+        setContent { Host(FakeChannelDependencies(source = testChannelSource)) }
+        waitForIdle()
+        onNodeWithText("技术版").performClick()
+        waitForIdle()
+        onNodeWithContentDescription("板块详情").assertDoesNotExist()
+    }
+
+    @Test
+    fun detailSheetShowsTheRealProfileMembersAndHotThreads() = runComposeUiTest {
+        val dependencies = supported()
+        setContent { Host(dependencies) }
+        waitForIdle()
+
+        onNodeWithText("技术版").performClick()
+        waitForIdle()
+        onNodeWithContentDescription("板块详情").performClick()
+        waitForIdle()
+
+        onNodeWithTag("v2-channel-detail-sheet").assertExists()
+        onAllNodesWithText("技术吧")[0].assertExists()
+        onNodeWithText("讨论工程实践与工具链。").assertExists()
+        onNodeWithText("已关注").assertExists()
+        onNodeWithText("阿岛").assertExists()
+        onNodeWithText("热门主题").assertExists()
+        onNodeWithText("Compose 桌面端布局复盘").assertExists()
+        assertEquals(listOf("nmb" to "2"), dependencies.detailRequests)
+    }
+
+    @Test
+    fun hotThreadOpensTheExistingThreadRouteAndTheSheetDismisses() = runComposeUiTest {
+        val dependencies = supported()
+        setContent { Host(dependencies) }
+        waitForIdle()
+        onNodeWithText("技术版").performClick()
+        waitForIdle()
+        onNodeWithContentDescription("板块详情").performClick()
+        waitForIdle()
+
+        onNodeWithText("Kotlin 协程调试笔记").performClick()
+        waitForIdle()
+
+        assertEquals(listOf("hot2"), dependencies.openedThreads.map { it.topicId })
+
+        onNodeWithText("关闭").performClick()
+        waitForIdle()
+        onNodeWithTag("v2-channel-detail-sheet").assertDoesNotExist()
+    }
+
+    @Test
+    fun failureShowsRetryAndTheRetryReadsAgain() = runComposeUiTest {
+        val dependencies = supported(details = emptyMap())
+        dependencies.forumDetailResult = Result.failure(IllegalStateException("吧资料不可用"))
+        setContent { Host(dependencies) }
+        waitForIdle()
+        onNodeWithText("技术版").performClick()
+        waitForIdle()
+        onNodeWithContentDescription("板块详情").performClick()
+        waitForIdle()
+
+        onNodeWithText("读取板块详情失败").assertExists()
+        onNodeWithText("吧资料不可用").assertExists()
+
+        dependencies.forumDetailResult = Result.success(testForumDetail)
+        onNodeWithText("重试").performClick()
+        waitForIdle()
+
+        onNodeWithText("阿岛").assertExists()
+        assertEquals(2, dependencies.detailRequests.size)
+    }
+
+    @Test
+    fun aNullPayloadSaysUnavailableInsteadOfInventingRows() = runComposeUiTest {
+        val dependencies = supported(details = emptyMap())
+        setContent { Host(dependencies) }
+        waitForIdle()
+        onNodeWithText("技术版").performClick()
+        waitForIdle()
+        onNodeWithContentDescription("板块详情").performClick()
+        waitForIdle()
+
+        onNodeWithText("暂无板块详情").assertExists()
+        onNodeWithText("该来源没有返回这个板块的资料。").assertExists()
+        onNodeWithText("热门主题").assertDoesNotExist()
+    }
+
+    @Test
+    fun phoneTopicsViewOwnsTheDetailAction() = runComposeUiTest {
+        val dependencies = supported()
+        setContent { Host(dependencies, width = 390.dp, height = 844.dp) }
+        waitForIdle()
+
+        onNodeWithText("技术版").performClick()
+        waitForIdle()
+        onNodeWithContentDescription("板块详情").performClick()
+        waitForIdle()
+
+        onNodeWithTag("v2-channel-detail-sheet").assertExists()
+        onNodeWithText("阿岛").assertExists()
+    }
+}

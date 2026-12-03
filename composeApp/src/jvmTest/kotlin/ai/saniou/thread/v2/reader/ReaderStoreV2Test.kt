@@ -172,6 +172,31 @@ class ReaderStoreV2Test {
         assertEquals(listOf("a1"), dependencies.openedArticles)
         store.stop()
     }
+
+    @Test
+    fun addingAJsonSourceReachesThePortWithItsSelectorMap() = runTest {
+        val dependencies = FakeReaderDependencies(sources)
+        dependencies.pages[0] = ReaderArticlePageV2(firstPage, hasMore = false)
+        val store = ReaderStoreV2(dependencies, this, pageSize = 2)
+        store.start()
+        advanceUntilIdle()
+
+        store.dispatch(ReaderEventV2.ShowAddSource)
+        store.dispatch(ReaderEventV2.DialogNameChanged("JSON 源"))
+        store.dispatch(ReaderEventV2.DialogUrlChanged("https://json.example/feed"))
+        store.dispatch(ReaderEventV2.DialogTypeChanged(ReaderFeedTypeV2.Json))
+        store.dispatch(ReaderEventV2.AddSelectorRow)
+        store.dispatch(ReaderEventV2.DialogSelectorKeyChanged(0, "itemsPath"))
+        store.dispatch(ReaderEventV2.DialogSelectorValueChanged(0, "$.items"))
+        store.dispatch(ReaderEventV2.SaveSource)
+        advanceUntilIdle()
+
+        val draft = dependencies.addDrafts.single()
+        assertEquals(ReaderFeedTypeV2.Json, draft.type)
+        assertEquals(mapOf("itemsPath" to "$.items"), draft.selectorConfig)
+        assertNull(store.state.value.sourceDialog)
+        store.stop()
+    }
 }
 
 private class FakeReaderDependencies(

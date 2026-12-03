@@ -1,9 +1,14 @@
 package ai.saniou.thread.v2.wiring
 
 import ai.saniou.thread.domain.model.forum.Channel
+import ai.saniou.thread.domain.model.forum.ForumDetail
+import ai.saniou.thread.domain.model.forum.ForumMember
 import ai.saniou.thread.domain.repository.SourceRepository
+import ai.saniou.thread.domain.source.ConnectorRegistry
 import ai.saniou.thread.v2.channels.ChannelDependenciesV2
+import ai.saniou.thread.v2.channels.ChannelDetailV2
 import ai.saniou.thread.v2.channels.ChannelItemV2
+import ai.saniou.thread.v2.channels.ChannelMemberV2
 import ai.saniou.thread.v2.channels.ChannelSourceV2
 import ai.saniou.thread.v2.channels.ChannelTopicPageV2
 import ai.saniou.thread.v2.channels.ChannelTopicV2
@@ -26,9 +31,16 @@ import kotlin.time.ExperimentalTime
  * Known wiring gaps (reported, not hidden):
  * - `PagedResult` exposes only `nextCursor`; prior-page information is not used.
  * - `Topic` has no pinned flag, so `ChannelTopicV2.pinned` stays `false`.
+ *
+ * Forum detail (吧资料) is optional: [ChannelSourceV2.supportsForumDetail] is true
+ * only when [registry] actually holds a `ForumDetailConnector` for the source,
+ * so the page never renders a detail action that would fail at the port. A
+ * `null` registry keeps the capability off (tests and previews that do not
+ * exercise it).
  */
 class DomainChannelDependenciesV2(
     private val sourceRepository: SourceRepository,
+    private val registry: ConnectorRegistry? = null,
     private val onOpenThread: (ChannelTopicV2) -> Unit = {},
     private val nowMs: () -> Long = { currentTimeMs() },
 ) : ChannelDependenciesV2 {
@@ -42,6 +54,7 @@ class DomainChannelDependenciesV2(
                 name = source.name,
                 accent = SourceIdentityTableV2.accentFor(source.id),
                 capabilities = source.capabilities,
+                supportsForumDetail = registry?.forumDetail(source.id) != null,
             )
         }
 
@@ -80,6 +93,19 @@ class DomainChannelDependenciesV2(
     }
 
     override fun openThread(topic: ChannelTopicV2) = onOpenThread(topic)
+
+    override suspend fun forumDetail(
+        sourceId: String,
+        channelId: String,
+    ): Result<ChannelDetailV2?> {
+        val connector = registry?.forumDetail(sourceId)
+            ?: return Result.failure(
+                UnsupportedOperationException("来源 $sourceId 不支持板块详情"),
+            )
+        return connector.getForumDetail(channelId).map { detail ->
+            detail.toChannelDetailV2(nowMs())
+        }
+    }
 }
 
 /** Maps a domain channel and its real sub-channel tree without inventing fields. */
@@ -101,6 +127,30 @@ internal fun Channel.toChannelItemV2(): ChannelItemV2 = ChannelItemV2(
 
 private fun List<Channel>.flattenedChannels(): List<Channel> =
     flatMap { channel -> listOf(channel) + channel.children.flattenedChannels() }
+
+/** Maps the read-only forum payload one-to-one; missing values stay absent. */
+internal fun ForumDetail.toChannelDetailV2(nowMs: Long): ChannelDetailV2 = ChannelDetailV2(
+    channelId = channelId,
+    forumName = forumName,
+    displayName = displayName,
+    avatarUrl = avatarUrl?.takeIf { it.isNotBlank() },
+    intro = intro?.replace("\r\n", "\n")?.trim()?.takeIf { it.isNotBlank() },
+    memberCount = memberCount,
+    threadCount = threadCount,
+    postCount = postCount,
+    isFollowed = isFollowed,
+    level = level,
+    levelName = levelName?.takeIf { it.isNotBlank() },
+    members = members.map { it.toChannelMemberV2() },
+    threads = threads.map { it.toChannelTopicV2(nowMs) },
+)
+
+internal fun ForumMember.toChannelMemberV2(): ChannelMemberV2 = ChannelMemberV2(
+    userId = userId,
+    name = name,
+    avatarUrl = avatarUrl?.takeIf { it.isNotBlank() },
+    level = level,
+)
 
 @OptIn(ExperimentalTime::class)
 private fun currentTimeMs(): Long = Clock.System.now().toEpochMilliseconds()

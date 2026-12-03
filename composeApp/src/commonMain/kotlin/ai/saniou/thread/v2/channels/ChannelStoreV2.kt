@@ -29,7 +29,9 @@ class ChannelStoreV2(
     private var observeJob: Job? = null
     private var refreshJob: Job? = null
     private var topicsJob: Job? = null
+    private var detailJob: Job? = null
     private var topicsGeneration: Int = 0
+    private var detailGeneration: Int = 0
 
     fun start() {
         scope.launch {
@@ -47,6 +49,7 @@ class ChannelStoreV2(
         observeJob?.cancel()
         refreshJob?.cancel()
         topicsJob?.cancel()
+        detailJob?.cancel()
     }
 
     fun dispatch(event: ChannelEventV2) {
@@ -61,6 +64,7 @@ class ChannelStoreV2(
             is ChannelEffectV2.RefreshChannels -> refreshChannels(effect.sourceId)
             is ChannelEffectV2.LoadTopics -> loadTopics(effect)
             is ChannelEffectV2.OpenThread -> dependencies.openThread(effect.topic)
+            is ChannelEffectV2.LoadChannelDetail -> loadChannelDetail(effect)
         }
     }
 
@@ -133,6 +137,36 @@ class ChannelStoreV2(
                             channelId = effect.channelId,
                             append = effect.append,
                             message = error.message ?: "加载主题失败",
+                        ),
+                    )
+                },
+            )
+        }
+    }
+
+    private fun loadChannelDetail(effect: ChannelEffectV2.LoadChannelDetail) {
+        detailJob?.cancel()
+        detailGeneration += 1
+        val token = detailGeneration
+        detailJob = scope.launch {
+            val result = dependencies.forumDetail(effect.sourceId, effect.channelId)
+            if (token != detailGeneration) return@launch
+            result.fold(
+                onSuccess = { detail ->
+                    if (token != detailGeneration) return@launch
+                    dispatch(
+                        ChannelEventV2.ChannelDetailLoaded(
+                            channelId = effect.channelId,
+                            detail = detail,
+                        ),
+                    )
+                },
+                onFailure = { error ->
+                    if (token != detailGeneration) return@launch
+                    dispatch(
+                        ChannelEventV2.ChannelDetailFailed(
+                            channelId = effect.channelId,
+                            message = error.message ?: "读取板块详情失败",
                         ),
                     )
                 },

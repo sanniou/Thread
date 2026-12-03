@@ -8,15 +8,33 @@ import androidx.compose.runtime.Immutable
  * Presentation type of a subscription. Mirrors `FeedType` without leaking the
  * domain enum into the page; the adapter owns the mapping.
  *
- * JSON/HTML sources need a selector map that the v2 add form does not collect,
- * so the add dialog only creates RSS sources. Existing JSON/HTML sources keep
- * their selector config through [ReaderSourceDialogV2.selectorConfig] and stay
- * editable.
+ * JSON/HTML sources are parsed with an explicit key/value selector map that the
+ * add/edit sheet collects as ordered rows. [selectorHintKeys] lists the keys the
+ * shipped parsers actually read, so the editor never suggests a dead key.
  */
 enum class ReaderFeedTypeV2(val label: String) {
     Rss("RSS"),
     Json("JSON"),
-    Html("HTML"),
+    Html("HTML");
+
+    val usesSelectors: Boolean get() = this != Rss
+
+    val selectorHintKeys: List<String>
+        get() = when (this) {
+            Rss -> emptyList()
+            // `JsonParser` reads JSON paths, not CSS selectors.
+            Json -> listOf(
+                "itemsPath",
+                "titlePath",
+                "linkPath",
+                "idPath",
+                "contentPath",
+                "authorPath",
+                "imagePath",
+            )
+            // `HtmlParser` reads CSS selectors.
+            Html -> listOf("container", "item", "title", "link", "content")
+        }
 }
 
 enum class ReaderFilterV2(val label: String) {
@@ -122,9 +140,21 @@ data class ReaderSourceDraftV2(
 
 enum class ReaderSourceDialogModeV2 { Add, Edit }
 
+/** One editable selector pair. A draft row may be incomplete; saving validates it. */
+@Immutable
+data class ReaderSelectorRowV2(
+    val key: String = "",
+    val value: String = "",
+)
+
 /**
  * Add/edit form state. [error] stays inside the sheet so a failed write never
  * closes the user's typed values.
+ *
+ * JSON/HTML selectors are edited as ordered [selectors] rows so a half-typed key
+ * or value survives every keystroke. [selectorConfig] is derived only from
+ * complete rows: the form never submits a key without a value, and an edit that
+ * leaves the rows untouched reproduces the source's exact map.
  */
 @Immutable
 data class ReaderSourceDialogV2(
@@ -134,7 +164,7 @@ data class ReaderSourceDialogV2(
     val url: String = "",
     val type: ReaderFeedTypeV2 = ReaderFeedTypeV2.Rss,
     val description: String = "",
-    val selectorConfig: Map<String, String> = emptyMap(),
+    val selectors: List<ReaderSelectorRowV2> = emptyList(),
     val error: String? = null,
     val saving: Boolean = false,
 ) {
@@ -146,13 +176,45 @@ data class ReaderSourceDialogV2(
 
     val isEdit: Boolean get() = mode == ReaderSourceDialogModeV2.Edit
 
+    /** Complete trimmed pairs only; incomplete rows are a validation error. */
+    val selectorConfig: Map<String, String>
+        get() = buildMap {
+            selectors.forEach { row ->
+                val key = row.key.trim()
+                val value = row.value.trim()
+                if (key.isNotEmpty() && value.isNotEmpty()) put(key, value)
+            }
+        }
+
     /**
-     * JSON/HTML needs selectors, which this form cannot collect. An existing
-     * source keeps its map, so editing one stays possible; adding a new one does
-     * not until selectors are available in the UI.
+     * RSS needs no selectors. JSON/HTML can be submitted once at least one row
+     * exists; incomplete or duplicate rows are rejected on save with an in-sheet
+     * message instead of being silently dropped.
      */
     val supportsSubmit: Boolean
-        get() = type == ReaderFeedTypeV2.Rss || selectorConfig.isNotEmpty()
+        get() = !type.usesSelectors || selectors.isNotEmpty()
+
+    /** First real problem with the selector rows, or null when they are valid. */
+    fun selectorError(): String? {
+        if (!type.usesSelectors) return null
+        if (selectors.isEmpty()) {
+            val example = type.selectorHintKeys.firstOrNull() ?: "key"
+            return "${type.label} 订阅需要选择器配置：请至少添加一项（如 $example）"
+        }
+        val incomplete = selectors.indexOfFirst { it.key.isBlank() || it.value.isBlank() }
+        if (incomplete >= 0) {
+            return "第 ${incomplete + 1} 行选择器需要同时填写键和值"
+        }
+        val duplicate = selectors
+            .map { it.key.trim() }
+            .groupingBy { it }
+            .eachCount()
+            .entries
+            .firstOrNull { it.value > 1 }
+            ?.key
+        if (duplicate != null) return "选择器键重复：$duplicate"
+        return null
+    }
 
     fun toDraft(): ReaderSourceDraftV2 = ReaderSourceDraftV2(
         sourceId = sourceId,
@@ -318,6 +380,10 @@ sealed interface ReaderEventV2 {
     data class DialogUrlChanged(val value: String) : ReaderEventV2
     data class DialogDescriptionChanged(val value: String) : ReaderEventV2
     data class DialogTypeChanged(val type: ReaderFeedTypeV2) : ReaderEventV2
+    data class DialogSelectorKeyChanged(val index: Int, val value: String) : ReaderEventV2
+    data class DialogSelectorValueChanged(val index: Int, val value: String) : ReaderEventV2
+    data object AddSelectorRow : ReaderEventV2
+    data class RemoveSelectorRow(val index: Int) : ReaderEventV2
     data object DismissSourceDialog : ReaderEventV2
     data object SaveSource : ReaderEventV2
     data class SourceSaved(

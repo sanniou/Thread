@@ -2,6 +2,9 @@ package ai.saniou.thread.v2.channels
 
 import ai.saniou.coreui.v2.patterns.ThreadListRow
 import ai.saniou.coreui.v2.patterns.ThreadSectionHeader
+import ai.saniou.coreui.v2.patterns.ThreadSheetScaffold
+import ai.saniou.coreui.v2.primitives.ThreadAvatar
+import ai.saniou.coreui.v2.primitives.ThreadAvatarSizeV2
 import ai.saniou.coreui.v2.primitives.ThreadBadge
 import ai.saniou.coreui.v2.primitives.ThreadBadgeDot
 import ai.saniou.coreui.v2.primitives.ThreadBadgeTone
@@ -14,33 +17,41 @@ import ai.saniou.coreui.v2.primitives.ThreadEmptyState
 import ai.saniou.coreui.v2.primitives.ThreadErrorState
 import ai.saniou.coreui.v2.primitives.ThreadIconButton
 import ai.saniou.coreui.v2.primitives.ThreadIconButtonSizeV2
+import ai.saniou.coreui.v2.primitives.ThreadImageV2
 import ai.saniou.coreui.v2.primitives.ThreadSearchField
 import ai.saniou.coreui.v2.primitives.ThreadSkeletonRow
 import ai.saniou.coreui.v2.primitives.ThreadSpinner
 import ai.saniou.coreui.v2.primitives.ThreadTag
+import ai.saniou.coreui.v2.theme.ThreadSourceV2
 import ai.saniou.coreui.v2.theme.ThreadThemeV2
 import ai.saniou.thread.v2.format.compactCountLabelV2
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -48,6 +59,7 @@ import androidx.compose.ui.unit.dp
 private const val CHANNEL_PAGE_TAG = "v2-channels-page"
 private const val CHANNEL_CATALOG_TAG = "v2-channel-catalog"
 private const val CHANNEL_TOPICS_TAG = "v2-channel-topics"
+private const val CHANNEL_DETAIL_SHEET_TAG = "v2-channel-detail-sheet"
 
 /**
  * T2 / Channels. A source-scoped channel browser with a topic list.
@@ -108,6 +120,9 @@ fun ChannelPageV2(
                 }
             }
         }
+        if (state.isDetailOpen) {
+            ChannelDetailSheetV2(state = state, onEvent = onEvent)
+        }
     }
 }
 
@@ -143,6 +158,7 @@ private fun ChannelToolbarV2(
                 maxLines = 1,
             )
         }
+        ChannelDetailActionV2(state = state, onEvent = onEvent)
         ThreadIconButton(
             contentDescription = "刷新板块",
             onClick = { onEvent(ChannelEventV2.Refresh) },
@@ -467,6 +483,11 @@ private fun ChannelTopicsHeaderV2(
                 overflow = TextOverflow.Ellipsis,
             )
         }
+        // Phone topics view hides the catalog toolbar, so its header owns the
+        // same action there; desktop keeps the single toolbar button.
+        if (showBack) {
+            ChannelDetailActionV2(state = state, onEvent = onEvent)
+        }
         ThreadIconButton(
             contentDescription = "刷新主题",
             onClick = { onEvent(ChannelEventV2.RefreshTopics) },
@@ -527,7 +548,11 @@ private fun ChannelTopicListV2(
         contentPadding = PaddingValues(bottom = spacing.s5),
     ) {
         items(state.topics, key = { it.id }, contentType = { "channel-topic" }) { topic ->
-            ChannelTopicRowV2(topic = topic, state = state, onEvent = onEvent)
+            ChannelTopicRowV2(
+                topic = topic,
+                state = state,
+                onClick = { onEvent(ChannelEventV2.OpenTopic(topic.topicId)) },
+            )
         }
         item(key = "channel-topics-footer", contentType = "footer") {
             ChannelTopicsFooterV2(state, onEvent)
@@ -539,7 +564,7 @@ private fun ChannelTopicListV2(
 private fun ChannelTopicRowV2(
     topic: ChannelTopicV2,
     state: ChannelStateV2,
-    onEvent: (ChannelEventV2) -> Unit,
+    onClick: () -> Unit,
 ) {
     val typography = ThreadThemeV2.typography
     val colors = ThreadThemeV2.colors
@@ -553,7 +578,7 @@ private fun ChannelTopicRowV2(
     ThreadListRow(
         title = feed.title,
         meta = meta,
-        onClick = { onEvent(ChannelEventV2.OpenTopic(topic.topicId)) },
+        onClick = onClick,
         avatarName = feed.authorName.ifBlank { null },
         avatarSource = state.selectedSource?.accent,
         minHeight = if (ThreadThemeV2.window.isPhone) 72.dp else 76.dp,
@@ -695,5 +720,324 @@ private fun channelMetaV2(channel: ChannelItemV2): String {
     }
     return counts.joinToString(" · ").ifBlank {
         channel.groupName.ifBlank { "板块" }
+    }
+}
+
+/** Toolbar entry point: only sources with a real forum-detail connector get it. */
+@Composable
+private fun ChannelDetailActionV2(
+    state: ChannelStateV2,
+    onEvent: (ChannelEventV2) -> Unit,
+) {
+    val channel = state.selectedChannel ?: return
+    if (state.selectedSource?.supportsForumDetail != true) return
+    ThreadIconButton(
+        contentDescription = "板块详情",
+        onClick = { onEvent(ChannelEventV2.OpenChannelDetail(channel.id)) },
+        loading = state.detailChannelId == channel.id &&
+            state.detailPhase == ChannelDetailPhaseV2.Loading,
+        size = ThreadIconButtonSizeV2.Compact,
+    ) {
+        Text("ⓘ", style = ThreadThemeV2.typography.sectionTitle)
+    }
+}
+
+/**
+ * Forum detail (吧资料) sheet. It renders only connector payload: a missing count
+ * is absent, empty member/thread lists drop their section, and a `null` detail
+ * says so instead of showing invented rows.
+ */
+@Composable
+private fun ChannelDetailSheetV2(
+    state: ChannelStateV2,
+    onEvent: (ChannelEventV2) -> Unit,
+) {
+    val channelId = state.detailChannelId ?: return
+    val channel = state.channel(channelId)
+    val detail = state.detail
+    val colors = ThreadThemeV2.colors
+    val spacing = ThreadThemeV2.spacing
+    val typography = ThreadThemeV2.typography
+
+    ThreadSheetScaffold(
+        title = "板块详情",
+        subtitle = channel?.title ?: channelId,
+        onDismiss = { onEvent(ChannelEventV2.CloseChannelDetail) },
+        dismissContentDescription = "关闭板块详情",
+        modifier = Modifier.testTag(CHANNEL_DETAIL_SHEET_TAG),
+        actions = {
+            ThreadButton(
+                onClick = { onEvent(ChannelEventV2.CloseChannelDetail) },
+                text = "关闭",
+                variant = ThreadButtonVariant.Quiet,
+                size = ThreadButtonSize.Compact,
+            )
+            ThreadButton(
+                onClick = { onEvent(ChannelEventV2.RetryChannelDetail) },
+                text = "刷新",
+                variant = ThreadButtonVariant.Quiet,
+                size = ThreadButtonSize.Compact,
+                loading = state.detailPhase == ChannelDetailPhaseV2.Loading,
+                enabled = state.detailPhase != ChannelDetailPhaseV2.Loading,
+            )
+        },
+    ) {
+        when {
+            state.detailPhase == ChannelDetailPhaseV2.Loading -> Row(
+                modifier = Modifier.fillMaxWidth().padding(vertical = spacing.s6),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+            ) {
+                ThreadSpinner(size = 18.dp)
+                Spacer(Modifier.width(spacing.s3))
+                Text(
+                    text = "正在读取板块详情…",
+                    style = typography.meta,
+                    color = colors.inkMuted,
+                )
+            }
+
+            state.detailPhase == ChannelDetailPhaseV2.Error -> ThreadErrorState(
+                title = "读取板块详情失败",
+                message = state.detailError,
+                onRetry = { onEvent(ChannelEventV2.RetryChannelDetail) },
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            detail == null -> ThreadEmptyState(
+                reason = ThreadEmptyReasonV2.NoContent,
+                title = "暂无板块详情",
+                body = "该来源没有返回这个板块的资料。",
+                primaryAction = {
+                    ThreadButton(
+                        onClick = { onEvent(ChannelEventV2.RetryChannelDetail) },
+                        text = "重新读取",
+                        size = ThreadButtonSize.Compact,
+                    )
+                },
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            else -> ChannelDetailBodyV2(
+                detail = detail,
+                state = state,
+                onEvent = onEvent,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ChannelDetailBodyV2(
+    detail: ChannelDetailV2,
+    state: ChannelStateV2,
+    onEvent: (ChannelEventV2) -> Unit,
+) {
+    val colors = ThreadThemeV2.colors
+    val spacing = ThreadThemeV2.spacing
+    val typography = ThreadThemeV2.typography
+    val accent = state.selectedSource?.accent
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(spacing.s4),
+        verticalAlignment = Alignment.Top,
+    ) {
+        Box(Modifier.size(ThreadAvatarSizeV2.Xl.size)) {
+            ThreadAvatar(
+                name = detail.title,
+                size = ThreadAvatarSizeV2.Xl,
+                source = accent,
+            )
+            if (!detail.avatarUrl.isNullOrBlank()) {
+                ThreadImageV2(
+                    url = detail.avatarUrl,
+                    contentDescription = "${detail.title} 的吧头像",
+                    modifier = Modifier.matchParentSize().clip(CircleShape),
+                )
+            }
+        }
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(spacing.s2),
+        ) {
+            Text(
+                text = detail.title,
+                style = typography.sectionTitle,
+                color = colors.ink,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (detail.displayName != null && detail.displayName != detail.forumName) {
+                Text(
+                    text = detail.forumName,
+                    style = typography.meta,
+                    color = colors.inkMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(spacing.s2),
+                verticalArrangement = Arrangement.spacedBy(spacing.s2),
+            ) {
+                if (detail.isFollowed) {
+                    ThreadBadge(text = "已关注", tone = ThreadBadgeTone.Accent)
+                }
+                detail.level?.let { level ->
+                    ThreadBadge(
+                        text = detail.levelName?.takeIf { it.isNotBlank() }?.let { "$level · $it" }
+                            ?: "等级 $level",
+                        tone = ThreadBadgeTone.Neutral,
+                    )
+                }
+                accent?.let { source ->
+                    val sourceName = state.selectedSource?.name.orEmpty()
+                    if (sourceName.isNotBlank()) {
+                        ThreadBadge(
+                            text = sourceName,
+                            tone = ThreadBadgeTone.Source,
+                            source = source,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    detail.intro?.let { intro ->
+        Spacer(Modifier.height(spacing.s4))
+        Text(
+            text = intro,
+            style = typography.uiBody,
+            color = colors.inkSecondary,
+        )
+    }
+
+    if (detail.stats.isNotEmpty()) {
+        Spacer(Modifier.height(spacing.s4))
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(spacing.s2),
+            verticalArrangement = Arrangement.spacedBy(spacing.s2),
+        ) {
+            detail.stats.forEach { (label, value) ->
+                ChannelDetailStatV2(label = label, value = value)
+            }
+        }
+    }
+
+    if (detail.members.isNotEmpty()) {
+        Spacer(Modifier.height(spacing.s5))
+        ThreadSectionHeader(
+            title = "成员",
+            count = detail.memberCount?.let { "${compactCountLabelV2(it)} 人" },
+        )
+        detail.members.forEach { member ->
+            ChannelMemberRowV2(member = member, accent = accent)
+        }
+    }
+
+    if (detail.threads.isNotEmpty()) {
+        Spacer(Modifier.height(spacing.s5))
+        ThreadSectionHeader(
+            title = "热门主题",
+            count = "${detail.threads.size} 个",
+        )
+        detail.threads.forEach { topic ->
+            ChannelTopicRowV2(
+                topic = topic,
+                state = state,
+                onClick = { onEvent(ChannelEventV2.OpenChannelDetailThread(topic.topicId)) },
+            )
+        }
+    }
+
+    if (detail.members.isEmpty() && detail.threads.isEmpty()) {
+        Spacer(Modifier.height(spacing.s4))
+        Text(
+            text = "来源没有提供成员或热门主题。",
+            style = typography.meta,
+            color = colors.inkMuted,
+        )
+    }
+}
+
+@Composable
+private fun ChannelDetailStatV2(label: String, value: Long) {
+    val colors = ThreadThemeV2.colors
+    val spacing = ThreadThemeV2.spacing
+    val typography = ThreadThemeV2.typography
+    Row(
+        modifier = Modifier
+            .background(
+                colors.surfaceSunken,
+                RoundedCornerShape(ThreadThemeV2.radii.sm),
+            )
+            .padding(horizontal = spacing.s3, vertical = spacing.s2),
+        horizontalArrangement = Arrangement.spacedBy(spacing.s1),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = compactCountLabelV2(value),
+            style = typography.uiBody,
+            color = colors.ink,
+            maxLines = 1,
+        )
+        Text(
+            text = label,
+            style = typography.micro,
+            color = colors.inkMuted,
+            maxLines = 1,
+        )
+    }
+}
+
+@Composable
+private fun ChannelMemberRowV2(
+    member: ChannelMemberV2,
+    accent: ThreadSourceV2?,
+) {
+    val colors = ThreadThemeV2.colors
+    val spacing = ThreadThemeV2.spacing
+    val typography = ThreadThemeV2.typography
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .padding(horizontal = spacing.s5),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(spacing.s3),
+    ) {
+        Box(Modifier.size(ThreadAvatarSizeV2.Md.size)) {
+            ThreadAvatar(
+                name = member.name,
+                size = ThreadAvatarSizeV2.Md,
+                source = accent,
+            )
+            if (!member.avatarUrl.isNullOrBlank()) {
+                ThreadImageV2(
+                    url = member.avatarUrl,
+                    contentDescription = "${member.name} 的头像",
+                    modifier = Modifier.matchParentSize().clip(CircleShape),
+                )
+            }
+        }
+        Text(
+            text = member.name,
+            style = typography.uiBody,
+            color = colors.ink,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        member.level?.let { level ->
+            Text(
+                text = "等级 $level",
+                style = typography.micro,
+                color = colors.inkMuted,
+                maxLines = 1,
+            )
+        }
     }
 }

@@ -23,6 +23,16 @@ interface ChannelDependenciesV2 {
 
     fun openThread(topic: ChannelTopicV2) = Unit
 
+    /**
+     * Reads the public forum profile. Whether the action is offered at all is
+     * carried by [ChannelSourceV2.supportsForumDetail] (real connector presence),
+     * never re-derived here. A successful `null` means the connector exists but
+     * knows no detail for [channelId]; the page reports that honestly instead of
+     * fabricating a profile.
+     */
+    suspend fun forumDetail(sourceId: String, channelId: String): Result<ChannelDetailV2?> =
+        Result.success(null)
+
     /** Honest empty port for previews/tests that do not exercise Channels. */
     object Empty : ChannelDependenciesV2 {
         override suspend fun sources(): List<ChannelSourceV2> = emptyList()

@@ -624,4 +624,168 @@ class ReaderReducerV2Test {
         assertNull(dismissed.bannerMessage)
         assertFalse(dismissed.bannerIsError)
     }
+    @Test
+    fun addingAJsonSourcePassesTheSelectorRowsAsAMap() {
+        val state = jsonDialogFilled("JSON 源", "https://json.example/feed")
+            .let { ReaderReducerV2.reduce(it, ReaderEventV2.AddSelectorRow).state }
+            .let { ReaderReducerV2.reduce(it, ReaderEventV2.DialogSelectorKeyChanged(0, "itemsPath")).state }
+            .let { ReaderReducerV2.reduce(it, ReaderEventV2.DialogSelectorValueChanged(0, "$.data.items")).state }
+            .let { ReaderReducerV2.reduce(it, ReaderEventV2.AddSelectorRow).state }
+            .let { ReaderReducerV2.reduce(it, ReaderEventV2.DialogSelectorKeyChanged(1, "titlePath")).state }
+            .let { ReaderReducerV2.reduce(it, ReaderEventV2.DialogSelectorValueChanged(1, "$.title")).state }
+
+        assertEquals(
+            mapOf("itemsPath" to "$.data.items", "titlePath" to "$.title"),
+            state.sourceDialog!!.selectorConfig,
+        )
+        assertTrue(state.sourceDialog!!.supportsSubmit)
+
+        val saved = ReaderReducerV2.reduce(state, ReaderEventV2.SaveSource)
+
+        assertEquals(
+            listOf(
+                ReaderEffectV2.SaveSource(
+                    ReaderSourceDraftV2(
+                        name = "JSON 源",
+                        url = "https://json.example/feed",
+                        type = ReaderFeedTypeV2.Json,
+                        selectorConfig = mapOf(
+                            "itemsPath" to "$.data.items",
+                            "titlePath" to "$.title",
+                        ),
+                    ),
+                ),
+            ),
+            saved.effects,
+        )
+        assertTrue(saved.state.sourceDialog!!.saving)
+    }
+
+    @Test
+    fun addingAnHtmlSourceAcceptsCssSelectorRows() {
+        val state = jsonDialogFilled("HTML 源", "https://html.example/list")
+            .let { ReaderReducerV2.reduce(it, ReaderEventV2.DialogTypeChanged(ReaderFeedTypeV2.Html)).state }
+            .let { ReaderReducerV2.reduce(it, ReaderEventV2.AddSelectorRow).state }
+            .let { ReaderReducerV2.reduce(it, ReaderEventV2.DialogSelectorKeyChanged(0, "item")).state }
+            .let { ReaderReducerV2.reduce(it, ReaderEventV2.DialogSelectorValueChanged(0, "article.card")).state }
+
+        val saved = ReaderReducerV2.reduce(state, ReaderEventV2.SaveSource)
+
+        val draft = (saved.effects.single() as ReaderEffectV2.SaveSource).draft
+        assertEquals(ReaderFeedTypeV2.Html, draft.type)
+        assertEquals(mapOf("item" to "article.card"), draft.selectorConfig)
+    }
+
+    @Test
+    fun anIncompleteSelectorRowIsRejectedWithoutAnEffect() {
+        val state = jsonDialogFilled("JSON 源", "https://json.example/feed")
+            .let { ReaderReducerV2.reduce(it, ReaderEventV2.AddSelectorRow).state }
+            .let { ReaderReducerV2.reduce(it, ReaderEventV2.DialogSelectorKeyChanged(0, "itemsPath")).state }
+
+        val rejected = ReaderReducerV2.reduce(state, ReaderEventV2.SaveSource)
+
+        assertEquals(
+            "第 1 行选择器需要同时填写键和值",
+            rejected.state.sourceDialog!!.error,
+        )
+        assertTrue(rejected.effects.isEmpty())
+        assertFalse(rejected.state.sourceDialog!!.saving)
+    }
+
+    @Test
+    fun duplicateSelectorKeysAreRejected() {
+        val state = jsonDialogFilled("JSON 源", "https://json.example/feed")
+            .let {
+                it.withSelectorRows(
+                    ReaderSelectorRowV2("item", ".a"),
+                    ReaderSelectorRowV2("item", ".b"),
+                )
+            }
+
+        val rejected = ReaderReducerV2.reduce(state, ReaderEventV2.SaveSource)
+
+        assertEquals("选择器键重复：item", rejected.state.sourceDialog!!.error)
+        assertTrue(rejected.effects.isEmpty())
+    }
+
+    @Test
+    fun removingASelectorRowDropsOnlyThatPair() {
+        val state = jsonDialogFilled("JSON 源", "https://json.example/feed")
+            .let {
+                it.withSelectorRows(
+                    ReaderSelectorRowV2("item", ".a"),
+                    ReaderSelectorRowV2("title", "h2"),
+                )
+            }
+            .let { ReaderReducerV2.reduce(it, ReaderEventV2.RemoveSelectorRow(0)).state }
+
+        assertEquals(listOf("title" to "h2"), state.sourceDialog!!.selectorConfig.toList())
+        // Out-of-range removal is a no-op instead of a crash.
+        val untouched = ReaderReducerV2.reduce(state, ReaderEventV2.RemoveSelectorRow(9)).state
+        assertEquals(state, untouched)
+    }
+
+    @Test
+    fun switchingToRssDropsTheSelectorRequirementButKeepsTypedRows() {
+        val state = jsonDialogFilled("RSS 源", "https://rss.example/feed")
+            .let { ReaderReducerV2.reduce(it, ReaderEventV2.AddSelectorRow).state }
+            .let { ReaderReducerV2.reduce(it, ReaderEventV2.DialogSelectorKeyChanged(0, "item")).state }
+            .let { ReaderReducerV2.reduce(it, ReaderEventV2.DialogTypeChanged(ReaderFeedTypeV2.Rss)).state }
+
+        assertTrue(state.sourceDialog!!.supportsSubmit)
+        assertNull(state.sourceDialog!!.selectorError())
+
+        val saved = ReaderReducerV2.reduce(state, ReaderEventV2.SaveSource)
+        assertTrue(saved.effects.single() is ReaderEffectV2.SaveSource)
+    }
+
+    @Test
+    fun editingAJsonSourcePrefillsRowsAndSubmitsTheEditedMap() {
+        val jsonSource = readerSource(
+            id = "src-json",
+            name = "JSON 源",
+            type = ReaderFeedTypeV2.Json,
+            selectorConfig = mapOf("item" to ".item", "title" to "h2"),
+        )
+        val opened = ReaderReducerV2.reduce(
+            ReaderReducerV2.reduce(
+                ready(),
+                ReaderEventV2.SourcesLoaded(readerTestSources + jsonSource),
+            ).state,
+            ReaderEventV2.ShowEditSource("src-json"),
+        ).state
+
+        assertEquals(
+            listOf("item" to ".item", "title" to "h2"),
+            opened.sourceDialog!!.selectors.map { it.key to it.value },
+        )
+        // Editing without touching the rows round-trips the exact map.
+        assertEquals(
+            mapOf("item" to ".item", "title" to "h2"),
+            opened.sourceDialog!!.selectorConfig,
+        )
+
+        val edited = ReaderReducerV2.reduce(
+            opened,
+            ReaderEventV2.DialogSelectorValueChanged(0, ".card"),
+        ).state
+        val saved = ReaderReducerV2.reduce(edited, ReaderEventV2.SaveSource)
+
+        val draft = (saved.effects.single() as ReaderEffectV2.SaveSource).draft
+        assertEquals("src-json", draft.sourceId)
+        assertEquals(mapOf("item" to ".card", "title" to "h2"), draft.selectorConfig)
+        assertEquals(ReaderFeedTypeV2.Json, draft.type)
+    }
+
+    private fun jsonDialogFilled(name: String, url: String): ReaderStateV2 {
+        val opened = ReaderReducerV2.reduce(ready(), ReaderEventV2.ShowAddSource).state
+        return opened
+            .let { ReaderReducerV2.reduce(it, ReaderEventV2.DialogNameChanged(name)).state }
+            .let { ReaderReducerV2.reduce(it, ReaderEventV2.DialogUrlChanged(url)).state }
+            .let { ReaderReducerV2.reduce(it, ReaderEventV2.DialogTypeChanged(ReaderFeedTypeV2.Json)).state }
+    }
+
+    private fun ReaderStateV2.withSelectorRows(vararg rows: ReaderSelectorRowV2): ReaderStateV2 =
+        copy(sourceDialog = sourceDialog!!.copy(selectors = rows.toList()))
+
 }

@@ -36,8 +36,10 @@ import kotlin.uuid.Uuid
  * - Add/edit keeps repository invariants: a new id is generated for adds, and
  *   an edit preserves `lastUpdate`, icon, auto-refresh and interval because the
  *   v2 form does not edit them.
- * - JSON/HTML feeds require `selectorConfig`; the add form cannot collect it, so
- *   only RSS is addable. Editing an existing source carries its selector map.
+ * - `addSource` writes the draft's selector map unchanged; the add form now
+ *   collects JSON/HTML selector rows, so a new non-RSS source carries its real
+ *   configuration. `updateSource` only falls back to the stored map when the
+ *   submitted draft has no selectors and the type is not RSS.
  * - OPML and JSON are both implemented by `ReaderSubscriptionCodec`; this
  *   adapter only maps the presentation enum.
  */

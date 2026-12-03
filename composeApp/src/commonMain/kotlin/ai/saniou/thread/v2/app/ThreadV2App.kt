@@ -299,8 +299,14 @@ fun ThreadV2App(
             onShare = { title, link -> shareService.shareLink(title, link) },
         )
     }
-    val channelDependencies = remember(repositories.sourceRepository) {
-        DomainChannelDependenciesV2(sourceRepository = repositories.sourceRepository)
+    val channelDependencies = remember(
+        repositories.sourceRepository,
+        repositories.connectorRegistry,
+    ) {
+        DomainChannelDependenciesV2(
+            sourceRepository = repositories.sourceRepository,
+            registry = repositories.connectorRegistry,
+        )
     }
     val composeDependencies = remember(
         repositories.sourceRepository,

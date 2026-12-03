@@ -6,10 +6,14 @@ import ai.saniou.thread.domain.model.SourceCapabilities
 import ai.saniou.thread.domain.model.feed.AggregatedFeedPage
 import ai.saniou.thread.domain.model.forum.Author
 import ai.saniou.thread.domain.model.forum.Channel
+import ai.saniou.thread.domain.model.forum.ForumDetail
+import ai.saniou.thread.domain.model.forum.ForumMember
 import ai.saniou.thread.domain.model.forum.Topic
 import ai.saniou.thread.domain.model.user.LoginStrategy
 import ai.saniou.thread.domain.repository.Source
 import ai.saniou.thread.domain.repository.SourceRepository
+import ai.saniou.thread.domain.source.DefaultConnectorRegistry
+import ai.saniou.thread.domain.source.ForumDetailConnector
 import ai.saniou.thread.v2.wiring.DomainChannelDependenciesV2
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -163,6 +167,99 @@ class DomainChannelDependenciesV2Test {
         assertEquals(topic, opened)
     }
 
+    @Test
+    fun forumDetailCapabilityComesFromTheConnectorRegistry() = runTest {
+        val source = FakeForumSource()
+        val other = FakeForumSource(id = "tieba", name = "贴吧")
+        val dependencies = DomainChannelDependenciesV2(
+            sourceRepository = FakeSourceRepository(listOf(source, other)),
+            registry = DefaultConnectorRegistry(
+                sources = setOf(source, other),
+                forumDetailConnectors = setOf(FakeForumDetailConnector()),
+            ),
+            nowMs = { nowMs },
+        )
+
+        assertEquals(
+            listOf("nmb" to true, "tieba" to false),
+            dependencies.sources().map { it.id to it.supportsForumDetail },
+        )
+    }
+
+    @Test
+    fun forumDetailMapsTheRealPayloadOneToOne() = runTest {
+        val source = FakeForumSource()
+        val connector = FakeForumDetailConnector()
+        val dependencies = withRegistry(source, connector)
+
+        val detail = dependencies.forumDetail("nmb", "1").getOrThrow()!!
+
+        assertEquals(listOf("1"), connector.requests)
+        assertEquals("1", detail.channelId)
+        assertEquals("tech", detail.forumName)
+        assertEquals("技术吧", detail.title)
+        assertEquals("https://nmb.test/avatar.png", detail.avatarUrl)
+        assertEquals("讨论工程实践与工具链。", detail.intro)
+        assertEquals(12_400L, detail.memberCount)
+        assertEquals(3_240L, detail.threadCount)
+        assertEquals(98_700L, detail.postCount)
+        assertTrue(detail.isFollowed)
+        assertEquals(7, detail.level)
+        assertEquals("核心会员", detail.levelName)
+        assertEquals(
+            listOf("成员" to 12_400L, "主题" to 3_240L, "回复" to 98_700L),
+            detail.stats,
+        )
+
+        assertEquals(listOf("u1", "u2"), detail.members.map { it.userId })
+        assertEquals("阿岛", detail.members.first().name)
+        assertEquals("https://nmb.test/u1.png", detail.members.first().avatarUrl)
+        assertEquals(9, detail.members.first().level)
+        // A blank avatar URL is absent, not an empty string.
+        assertEquals(null, detail.members.last().avatarUrl)
+
+        assertEquals(listOf("hot-1"), detail.threads.map { it.topicId })
+        assertEquals("热门讨论", detail.threads.single().feed.title)
+        assertEquals("5 分钟前", detail.threads.single().feed.timeLabel)
+    }
+
+    @Test
+    fun forumDetailFailuresPropagateWithoutInventingAProfile() = runTest {
+        val source = FakeForumSource()
+        val connector = FakeForumDetailConnector()
+        connector.result = Result.failure(IllegalStateException("吧资料读取失败"))
+        val dependencies = withRegistry(source, connector)
+
+        val result = dependencies.forumDetail("nmb", "1")
+
+        assertTrue(result.isFailure)
+        assertEquals("吧资料读取失败", result.exceptionOrNull()?.message)
+        assertEquals(listOf("1"), connector.requests)
+    }
+
+    @Test
+    fun forumDetailWithoutAConnectorFailsLoudlyAndDoesNotRead() = runTest {
+        val dependencies = dependencies(FakeForumSource())
+
+        assertFalse(dependencies.sources().single().supportsForumDetail)
+        val result = dependencies.forumDetail("nmb", "1")
+
+        assertTrue(result.isFailure)
+        assertTrue(result.exceptionOrNull()?.message.orEmpty().contains("nmb"))
+    }
+
+    private fun withRegistry(
+        source: Source,
+        connector: ForumDetailConnector,
+    ): DomainChannelDependenciesV2 = DomainChannelDependenciesV2(
+        sourceRepository = FakeSourceRepository(listOf(source)),
+        registry = DefaultConnectorRegistry(
+            sources = setOf(source),
+            forumDetailConnectors = setOf(connector),
+        ),
+        nowMs = { nowMs },
+    )
+
     private fun dependencies(vararg sources: Source) = DomainChannelDependenciesV2(
         sourceRepository = FakeSourceRepository(sources.toList()),
         nowMs = { nowMs },
@@ -267,3 +364,54 @@ private fun topic(id: String, title: String) = Topic(
     sourceName = "A岛",
     sourceUrl = "https://nmb.test/t/$id",
 )
+
+private class FakeForumDetailConnector(
+    override val sourceId: String = "nmb",
+) : ForumDetailConnector {
+    val requests = mutableListOf<String>()
+    var result: Result<ForumDetail> = Result.success(
+        ForumDetail(
+            channelId = "1",
+            forumName = "tech",
+            displayName = "技术吧",
+            avatarUrl = "https://nmb.test/avatar.png",
+            intro = "  讨论工程实践与工具链。\r\n",
+            memberCount = 12_400,
+            threadCount = 3_240,
+            postCount = 98_700,
+            isFollowed = true,
+            level = 7,
+            levelName = "核心会员",
+            members = listOf(
+                ForumMember(
+                    userId = "u1",
+                    name = "阿岛",
+                    avatarUrl = "https://nmb.test/u1.png",
+                    level = 9,
+                ),
+                ForumMember(userId = "u2", name = "小K", avatarUrl = " "),
+            ),
+            threads = listOf(
+                Topic(
+                    id = "hot-1",
+                    channelId = "1",
+                    channelName = "技术吧",
+                    title = "热门讨论",
+                    content = "正文",
+                    summary = "热门摘要",
+                    author = Author(id = "author", name = "作者"),
+                    createdAt = Instant.fromEpochMilliseconds(1_000),
+                    commentCount = 3,
+                    sourceId = "nmb",
+                    sourceName = "A岛",
+                    sourceUrl = "https://nmb.test/t/hot-1",
+                ),
+            ),
+        ),
+    )
+
+    override suspend fun getForumDetail(channelId: String): Result<ForumDetail> {
+        requests += channelId
+        return result
+    }
+}

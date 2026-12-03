@@ -33,6 +33,22 @@ object ReaderReducerV2 {
         is ReaderEventV2.DialogDescriptionChanged ->
             state.updateDialog { copy(description = event.value) }
         is ReaderEventV2.DialogTypeChanged -> state.updateDialog { copy(type = event.type) }
+        is ReaderEventV2.DialogSelectorKeyChanged -> state.updateSelectorRow(event.index) {
+            copy(key = event.value)
+        }
+
+        is ReaderEventV2.DialogSelectorValueChanged -> state.updateSelectorRow(event.index) {
+            copy(value = event.value)
+        }
+
+        ReaderEventV2.AddSelectorRow -> state.updateDialog {
+            copy(selectors = selectors + ReaderSelectorRowV2())
+        }
+
+        is ReaderEventV2.RemoveSelectorRow -> state.updateDialog {
+            copy(selectors = selectors.filterIndexed { index, _ -> index != event.index })
+        }
+
         ReaderEventV2.DismissSourceDialog -> onDismissSourceDialog(state)
         ReaderEventV2.SaveSource -> onSaveSource(state)
         is ReaderEventV2.SourceSaved -> onSourceSaved(state, event)
@@ -290,7 +306,9 @@ object ReaderReducerV2 {
                 url = source.url,
                 type = source.type,
                 description = source.description.orEmpty(),
-                selectorConfig = source.selectorConfig,
+                selectors = source.selectorConfig.map { (key, value) ->
+                    ReaderSelectorRowV2(key = key, value = value)
+                },
             ),
             pendingDeleteId = null,
         ).reduction()
@@ -313,10 +331,7 @@ object ReaderReducerV2 {
             !url.startsWith("https://") && !url.startsWith("http://") ->
                 "订阅地址需以 http:// 或 https:// 开头"
 
-            dialog.type != ReaderFeedTypeV2.Rss && dialog.selectorConfig.isEmpty() ->
-                "${dialog.type.label} 订阅需要选择器配置，暂不支持在此添加"
-
-            else -> null
+            else -> dialog.selectorError()
         }
         if (error != null) {
             return state.copy(sourceDialog = dialog.copy(error = error)).reduction()
@@ -539,6 +554,21 @@ object ReaderReducerV2 {
         if (dialog.saving) return reduction()
         val next = dialog.transform()
         return copy(sourceDialog = next.copy(error = null)).reduction()
+    }
+
+    private fun ReaderStateV2.updateSelectorRow(
+        index: Int,
+        transform: ReaderSelectorRowV2.() -> ReaderSelectorRowV2,
+    ): ReaderReductionV2 {
+        val dialog = sourceDialog ?: return reduction()
+        if (index !in dialog.selectors.indices) return reduction()
+        return updateDialog {
+            copy(
+                selectors = selectors.mapIndexed { rowIndex, row ->
+                    if (rowIndex == index) row.transform() else row
+                },
+            )
+        }
     }
 
     private fun ReaderStateV2.updateTransfer(

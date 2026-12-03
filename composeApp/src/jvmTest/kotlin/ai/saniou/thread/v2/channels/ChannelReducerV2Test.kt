@@ -39,10 +39,16 @@ class ChannelReducerV2Test {
         cursor: String? = null,
         hasMore: Boolean = false,
         filter: String = "",
+        supportsForumDetail: Boolean = false,
     ): ChannelStateV2 {
         val groups = catalog.toChannelGroupsV2()
+        val selectedSource = if (supportsForumDetail) {
+            nmb.copy(supportsForumDetail = true)
+        } else {
+            nmb
+        }
         return ChannelStateV2(
-            sources = listOf(nmb, tieba),
+            sources = listOf(selectedSource, tieba),
             selectedSourceId = "nmb",
             groups = groups,
             expandedGroupIds = groups.mapTo(HashSet()) { it.id },
@@ -454,6 +460,203 @@ class ChannelReducerV2Test {
             reduction.effects,
         )
     }
+
+    @Test
+    fun openingChannelDetailRequiresARealConnectorAndKnownChannel() {
+        val withoutConnector = loadedState(selectedChannelId = "2")
+        val blocked = ChannelReducerV2.reduce(
+            withoutConnector,
+            ChannelEventV2.OpenChannelDetail("2"),
+        )
+        assertEquals(withoutConnector, blocked.state)
+        assertTrue(blocked.effects.isEmpty())
+
+        val withConnector = loadedState(selectedChannelId = "2", supportsForumDetail = true)
+        val unknown = ChannelReducerV2.reduce(
+            withConnector,
+            ChannelEventV2.OpenChannelDetail("missing"),
+        )
+        assertEquals(withConnector, unknown.state)
+        assertTrue(unknown.effects.isEmpty())
+    }
+
+    @Test
+    fun openingChannelDetailStartsLoadingAndRequestsThePayload() {
+        val state = loadedState(selectedChannelId = "2", supportsForumDetail = true)
+
+        val reduction = ChannelReducerV2.reduce(
+            state,
+            ChannelEventV2.OpenChannelDetail("2"),
+        )
+
+        assertEquals("2", reduction.state.detailChannelId)
+        assertEquals(ChannelDetailPhaseV2.Loading, reduction.state.detailPhase)
+        assertTrue(reduction.state.isDetailOpen)
+        assertNull(reduction.state.detail)
+        assertEquals(
+            listOf(ChannelEffectV2.LoadChannelDetail("nmb", "2")),
+            reduction.effects,
+        )
+    }
+
+    @Test
+    fun reopeningAReadyDetailSheetDoesNotRefetch() {
+        val opened = loadedState(selectedChannelId = "2", supportsForumDetail = true)
+            .let { ChannelReducerV2.reduce(it, ChannelEventV2.OpenChannelDetail("2")).state }
+        val ready = ChannelReducerV2.reduce(
+            opened,
+            ChannelEventV2.ChannelDetailLoaded("2", testForumDetailLite()),
+        ).state
+
+        val again = ChannelReducerV2.reduce(ready, ChannelEventV2.OpenChannelDetail("2"))
+
+        assertEquals(ready, again.state)
+        assertTrue(again.effects.isEmpty())
+    }
+
+    @Test
+    fun channelDetailLoadedKeepsOnlyTheOpenChannelsPayload() {
+        val opened = loadedState(selectedChannelId = "2", supportsForumDetail = true)
+            .let { ChannelReducerV2.reduce(it, ChannelEventV2.OpenChannelDetail("2")).state }
+
+        val stale = ChannelReducerV2.reduce(
+            opened,
+            ChannelEventV2.ChannelDetailLoaded("1", testForumDetailLite()),
+        )
+        assertEquals(ChannelDetailPhaseV2.Loading, stale.state.detailPhase)
+        assertNull(stale.state.detail)
+
+        val loaded = ChannelReducerV2.reduce(
+            opened,
+            ChannelEventV2.ChannelDetailLoaded("2", testForumDetailLite()),
+        )
+        assertEquals(ChannelDetailPhaseV2.Ready, loaded.state.detailPhase)
+        assertEquals("技术吧", loaded.state.detail?.title)
+        assertTrue(loaded.state.hasDetailRows)
+        assertTrue(loaded.effects.isEmpty())
+    }
+
+    @Test
+    fun aNullDetailPayloadIsHonestInsteadOfInvented() {
+        val opened = loadedState(selectedChannelId = "2", supportsForumDetail = true)
+            .let { ChannelReducerV2.reduce(it, ChannelEventV2.OpenChannelDetail("2")).state }
+
+        val loaded = ChannelReducerV2.reduce(
+            opened,
+            ChannelEventV2.ChannelDetailLoaded("2", null),
+        )
+
+        assertEquals(ChannelDetailPhaseV2.Ready, loaded.state.detailPhase)
+        assertNull(loaded.state.detail)
+        assertFalse(loaded.state.hasDetailRows)
+    }
+
+    @Test
+    fun channelDetailFailureShowsAnErrorAndRetryRefetches() {
+        val opened = loadedState(selectedChannelId = "2", supportsForumDetail = true)
+            .let { ChannelReducerV2.reduce(it, ChannelEventV2.OpenChannelDetail("2")).state }
+
+        val failed = ChannelReducerV2.reduce(
+            opened,
+            ChannelEventV2.ChannelDetailFailed("2", "详情读取失败"),
+        )
+        assertEquals(ChannelDetailPhaseV2.Error, failed.state.detailPhase)
+        assertEquals("详情读取失败", failed.state.detailError)
+        assertNull(failed.state.detail)
+
+        val retried = ChannelReducerV2.reduce(failed.state, ChannelEventV2.RetryChannelDetail)
+        assertEquals(ChannelDetailPhaseV2.Loading, retried.state.detailPhase)
+        assertNull(retried.state.detailError)
+        assertEquals(
+            listOf(ChannelEffectV2.LoadChannelDetail("nmb", "2")),
+            retried.effects,
+        )
+    }
+
+    @Test
+    fun closingTheDetailSheetClearsEverything() {
+        val ready = loadedState(selectedChannelId = "2", supportsForumDetail = true)
+            .let { ChannelReducerV2.reduce(it, ChannelEventV2.OpenChannelDetail("2")).state }
+            .let {
+                ChannelReducerV2.reduce(
+                    it,
+                    ChannelEventV2.ChannelDetailLoaded("2", testForumDetailLite()),
+                ).state
+            }
+
+        val closed = ChannelReducerV2.reduce(ready, ChannelEventV2.CloseChannelDetail)
+
+        assertFalse(closed.state.isDetailOpen)
+        assertNull(closed.state.detail)
+        assertNull(closed.state.detailError)
+        assertEquals(ChannelDetailPhaseV2.Idle, closed.state.detailPhase)
+        assertTrue(closed.effects.isEmpty())
+    }
+
+    @Test
+    fun openingAHotThreadFromTheDetailEmitsTheThreadEffect() {
+        val ready = loadedState(selectedChannelId = "2", supportsForumDetail = true)
+            .let { ChannelReducerV2.reduce(it, ChannelEventV2.OpenChannelDetail("2")).state }
+            .let {
+                ChannelReducerV2.reduce(
+                    it,
+                    ChannelEventV2.ChannelDetailLoaded("2", testForumDetailLite()),
+                ).state
+            }
+
+        val opened = ChannelReducerV2.reduce(
+            ready,
+            ChannelEventV2.OpenChannelDetailThread("hot1"),
+        )
+
+        assertEquals(
+            listOf(ChannelEffectV2.OpenThread(ready.detail!!.threads.first())),
+            opened.effects,
+        )
+        assertTrue(
+            ChannelReducerV2.reduce(ready, ChannelEventV2.OpenChannelDetailThread("missing"))
+                .effects.isEmpty(),
+        )
+    }
+
+    @Test
+    fun selectingAnotherChannelClosesTheOpenDetailSheet() {
+        val ready = loadedState(selectedChannelId = "2", supportsForumDetail = true)
+            .let { ChannelReducerV2.reduce(it, ChannelEventV2.OpenChannelDetail("2")).state }
+            .let {
+                ChannelReducerV2.reduce(
+                    it,
+                    ChannelEventV2.ChannelDetailLoaded("2", testForumDetailLite()),
+                ).state
+            }
+
+        val switched = ChannelReducerV2.reduce(ready, ChannelEventV2.SelectChannel("1"))
+
+        assertNull(switched.state.detailChannelId)
+        assertNull(switched.state.detail)
+        assertEquals(ChannelDetailPhaseV2.Idle, switched.state.detailPhase)
+    }
+
+    @Test
+    fun switchingSourceResetsTheDetailSheet() {
+        val ready = loadedState(selectedChannelId = "2", supportsForumDetail = true)
+            .let { ChannelReducerV2.reduce(it, ChannelEventV2.OpenChannelDetail("2")).state }
+
+        val switched = ChannelReducerV2.reduce(ready, ChannelEventV2.SelectSource("tieba"))
+
+        assertNull(switched.state.detailChannelId)
+        assertNull(switched.state.detail)
+        assertEquals(ChannelDetailPhaseV2.Idle, switched.state.detailPhase)
+    }
+
+    private fun testForumDetailLite(): ChannelDetailV2 = ChannelDetailV2(
+        channelId = "2",
+        forumName = "tech",
+        displayName = "技术吧",
+        intro = "板块简介",
+        memberCount = 10,
+        threads = listOf(topic("hot1", title = "热门主题")),
+    )
 
     private fun channel(
         id: String,

@@ -374,6 +374,14 @@ private fun PaneRow(
             minSecond = panes.readingMin,
             splitterTestTag = "workbench-splitter",
             resizeContentDescription = strings.paneList + " / " + strings.paneReading,
+            onRatioChange = { ratio ->
+                onAction(
+                    WorkbenchAction.SetListWidth(
+                        widthClass = window.widthClass,
+                        width = (splitWidth.value * ratio).dp,
+                    ),
+                )
+            },
         )
     }
 }
