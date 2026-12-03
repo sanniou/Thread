@@ -4,17 +4,27 @@ import ai.saniou.coreui.interaction.rememberThreadClipboard
 import ai.saniou.coreui.platform.LocalShareService
 import ai.saniou.coreui.platform.ShareService
 import ai.saniou.coreui.v2.patterns.ThreadBreadcrumbSegmentV2
+import ai.saniou.coreui.v2.primitives.ThreadAvatar
+import ai.saniou.coreui.v2.primitives.ThreadAvatarSizeV2
 import ai.saniou.coreui.v2.primitives.ThreadEmptyReasonV2
 import ai.saniou.coreui.v2.primitives.ThreadEmptyState
+import ai.saniou.coreui.v2.primitives.ThreadIconButton
+import ai.saniou.coreui.v2.primitives.ThreadIconButtonSizeV2
+import ai.saniou.coreui.v2.theme.LocalThreadWindowGeometry
 import ai.saniou.coreui.v2.theme.ThreadSourceV2
+import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.v2.theme.ThreadWidthClassV2
+import ai.saniou.coreui.v2.theme.classifyThreadWindowV2
 import ai.saniou.thread.createAppDi
 import ai.saniou.thread.domain.model.SourceCapabilities
 import ai.saniou.thread.domain.model.content.ContentReferenceKind
+import ai.saniou.thread.domain.repository.AccountRepository
 import ai.saniou.thread.domain.repository.ActivityCenterRepository
 import ai.saniou.thread.domain.repository.AppearanceRepository
 import ai.saniou.thread.domain.repository.BookmarkRepository
 import ai.saniou.thread.domain.repository.HistoryRepository
 import ai.saniou.thread.domain.repository.InboxRepository
+import ai.saniou.thread.domain.repository.LoginRepository
 import ai.saniou.thread.domain.repository.PostRepository
 import ai.saniou.thread.domain.repository.ReaderRepository
 import ai.saniou.thread.domain.repository.Source
@@ -24,6 +34,15 @@ import ai.saniou.thread.domain.source.ConnectorRegistry
 import ai.saniou.thread.v2.FeedScreenV2
 import ai.saniou.thread.v2.ChannelScreenV2
 import ai.saniou.thread.v2.ThreadScreenV2
+import ai.saniou.thread.v2.account.AccountDependenciesV2
+import ai.saniou.thread.v2.account.AccountEventV2
+import ai.saniou.thread.v2.account.AccountFocusV2
+import ai.saniou.thread.v2.account.AccountLoginHostV2
+import ai.saniou.thread.v2.account.AccountSheetModeV2
+import ai.saniou.thread.v2.account.AccountSheetV2
+import ai.saniou.thread.v2.account.AccountStateV2
+import ai.saniou.thread.v2.account.AccountStoreV2
+import ai.saniou.thread.v2.account.AccountV2
 import ai.saniou.thread.v2.article.ArticleDependenciesV2
 import ai.saniou.thread.v2.article.ArticleScreenV2
 import ai.saniou.thread.v2.article.ArticleStateV2
@@ -48,6 +67,8 @@ import ai.saniou.thread.v2.library.LibraryDependenciesV2
 import ai.saniou.thread.v2.library.LibraryItemV2
 import ai.saniou.thread.v2.library.LibraryPageV2
 import ai.saniou.thread.v2.library.LibraryStoreV2
+import ai.saniou.thread.v2.shell.WorkbenchAccount
+import ai.saniou.thread.v2.shell.WorkbenchAccountCommand
 import ai.saniou.thread.v2.shell.WorkbenchAction
 import ai.saniou.thread.v2.shell.WorkbenchChrome
 import ai.saniou.thread.v2.shell.WorkbenchDestination
@@ -70,6 +91,7 @@ import ai.saniou.thread.v2.shell.workbenchWidthClass
 import ai.saniou.thread.v2.thread.ThreadDependenciesV2
 import ai.saniou.thread.v2.thread.ThreadVariantV2
 import ai.saniou.thread.v2.threadInitialStateV2
+import ai.saniou.thread.v2.wiring.DomainAccountDependenciesV2
 import ai.saniou.thread.v2.wiring.DomainChannelDependenciesV2
 import ai.saniou.thread.v2.wiring.DomainArticleDependenciesV2
 import ai.saniou.thread.v2.wiring.DomainComposeDependenciesV2
@@ -83,7 +105,11 @@ import ai.saniou.thread.v2.wiring.DomainWorkbenchHomeFeed
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AccountCircle
+import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -128,6 +154,8 @@ internal fun Source.toThreadV2Source(unread: Int = 0): ThreadV2Source = ThreadV2
 
 private class ThreadV2Repositories(
     val sourceRepository: SourceRepository,
+    val accountRepository: AccountRepository,
+    val loginRepository: LoginRepository,
     val appearanceRepository: AppearanceRepository,
     val inboxRepository: InboxRepository,
     val historyRepository: HistoryRepository,
@@ -141,6 +169,8 @@ private class ThreadV2Repositories(
 
 private fun resolveThreadV2Repositories(di: DI): ThreadV2Repositories = ThreadV2Repositories(
     sourceRepository = di.direct.instance(),
+    accountRepository = di.direct.instance(),
+    loginRepository = di.direct.instance(),
     appearanceRepository = di.direct.instance(),
     inboxRepository = di.direct.instance(),
     historyRepository = di.direct.instance(),
@@ -255,6 +285,17 @@ fun ThreadV2App(di: DI) {
             registry = repositories.connectorRegistry,
         )
     }
+    val accountDependencies = remember(
+        repositories.accountRepository,
+        repositories.loginRepository,
+        repositories.sourceRepository,
+    ) {
+        DomainAccountDependenciesV2(
+            accountRepository = repositories.accountRepository,
+            loginRepository = repositories.loginRepository,
+            sourceRepository = repositories.sourceRepository,
+        )
+    }
 
     val settingsDependencies = remember(
         repositories.appearanceRepository,
@@ -287,6 +328,7 @@ fun ThreadV2App(di: DI) {
         appearance = settingsState.appearance,
         settingsDependencies = settingsDependencies,
         settingsStore = settingsStore,
+        accountDependencies = accountDependencies,
         onHomeRefresh = homeHolder::refresh,
     )
 }
@@ -318,9 +360,28 @@ fun ThreadV2ShellHost(
     appearance: SettingsAppearanceV2 = SettingsAppearanceV2.Default,
     settingsDependencies: SettingsDependenciesV2? = null,
     settingsStore: SettingsStoreV2? = null,
+    accountDependencies: AccountDependenciesV2? = null,
+    accountStore: AccountStoreV2? = null,
     onHomeRefresh: () -> Unit = {},
 ) {
     var nav by remember(initialNavState) { mutableStateOf(initialNavState) }
+
+    // The account store lives above the sheet so the shell chrome can show the
+    // current account while the overlay is closed. One instance per host.
+    val accountScope = rememberCoroutineScope()
+    val resolvedAccountStore = remember(accountDependencies, accountStore, accountScope) {
+        accountStore ?: accountDependencies?.let { dependencies ->
+            AccountStoreV2(dependencies, accountScope)
+        }
+    }
+    LaunchedEffect(resolvedAccountStore) { resolvedAccountStore?.start() }
+    DisposableEffect(resolvedAccountStore) {
+        onDispose { resolvedAccountStore?.stop() }
+    }
+    val accountState: AccountStateV2? = resolvedAccountStore?.let { store ->
+        val current by store.state.collectAsState()
+        current
+    }
 
     BoxWithConstraints(modifier.fillMaxSize()) {
         val widthClass = workbenchWidthClass(maxWidth)
@@ -462,8 +523,28 @@ fun ThreadV2ShellHost(
             }
         }
 
-        val chrome = remember(nav, sources, strings, homeState.refreshing) {
-            buildChrome(nav = nav, sources = sources, strings = strings, refreshing = homeState.refreshing)
+        val chrome = remember(nav, sources, strings, homeState.refreshing, accountState) {
+            buildChrome(
+                nav = nav,
+                sources = sources,
+                strings = strings,
+                refreshing = homeState.refreshing,
+                account = accountState?.workbenchAccount(nav.sourceId),
+            )
+        }
+
+        fun openAccount(focus: AccountFocusV2) {
+            val store = resolvedAccountStore ?: return
+            // Stay consistent with the avatar: when this source is signed out the
+            // chrome shows another source's current account, so the sheet opens
+            // that source (its tab is still one click away).
+            val shown = accountState?.chromeAccountFor(nav.sourceId)
+            store.dispatch(
+                AccountEventV2.Open(
+                    sourceId = shown?.sourceId ?: nav.sourceId.takeIf { it.isNotBlank() },
+                    focus = focus,
+                ),
+            )
         }
 
         WorkbenchShell(
@@ -481,7 +562,43 @@ fun ThreadV2ShellHost(
                 // SearchScreenV2 reads the `q` argument and starts the connector read.
                 dispatch(WorkbenchAction.OpenRoute(WorkbenchRoutes.search(query)))
             },
-            onAccount = {},
+            onAccount = { command ->
+                openAccount(
+                    if (command == WorkbenchAccountCommand.SignOut) {
+                        AccountFocusV2.SignOut
+                    } else {
+                        AccountFocusV2.Accounts
+                    },
+                )
+            },
+            // The shell has no account affordance in its phone chrome and hides
+            // the rail avatar when no account exists. The list header slot is the
+            // existing extension point for one 44dp entry in both cases.
+            listHeaderActions = {
+                val account = accountState?.chromeAccountFor(nav.sourceId)
+                if (accountState != null &&
+                    (widthClass == ThreadWidthClassV2.Phone || account == null)
+                ) {
+                    ThreadIconButton(
+                        contentDescription = account?.let { "${strings.account}: ${it.displayName}" }
+                            ?: strings.account,
+                        onClick = { openAccount(AccountFocusV2.Accounts) },
+                        size = ThreadIconButtonSizeV2.Regular,
+                    ) {
+                        if (account != null) {
+                            ThreadAvatar(
+                                name = account.displayName,
+                                size = ThreadAvatarSizeV2.Xs,
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Outlined.AccountCircle,
+                                contentDescription = null,
+                            )
+                        }
+                    }
+                }
+            },
             showListHeader = nav.destination !in setOf(
                 WorkbenchDestination.Feed,
                 WorkbenchDestination.Library,
@@ -585,6 +702,38 @@ fun ThreadV2ShellHost(
                 }
             },
         )
+
+        // The sheet/login are app-level overlays, not routes: they stack above the
+        // shell and disappear from composition when closed (disposing the WebView).
+        val accountStoreSnapshot = resolvedAccountStore
+        val accountSnapshot = accountState
+        if (accountStoreSnapshot != null &&
+            accountSnapshot != null &&
+            accountSnapshot.mode != AccountSheetModeV2.Closed
+        ) {
+            val geometry = classifyThreadWindowV2(maxWidth, maxHeight)
+            CompositionLocalProvider(LocalThreadWindowGeometry provides geometry) {
+                ThreadThemeV2(
+                    mode = appearance.themeMode,
+                    density = appearance.density,
+                    reducedMotion = appearance.reducedMotion,
+                ) {
+                    when (accountSnapshot.mode) {
+                        AccountSheetModeV2.List -> AccountSheetV2(
+                            state = accountSnapshot,
+                            onEvent = accountStoreSnapshot::dispatch,
+                        )
+
+                        AccountSheetModeV2.Login -> AccountLoginHostV2(
+                            state = accountSnapshot,
+                            onEvent = accountStoreSnapshot::dispatch,
+                        )
+
+                        AccountSheetModeV2.Closed -> Unit
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -711,6 +860,7 @@ private fun buildChrome(
     sources: List<ThreadV2Source>,
     strings: WorkbenchStrings,
     refreshing: Boolean,
+    account: WorkbenchAccount? = null,
 ): WorkbenchChrome {
     val selected = sources.firstOrNull { it.id == nav.sourceId } ?: sources.firstOrNull()
     val unreadTotal = sources.sumOf { it.unread }
@@ -744,6 +894,7 @@ private fun buildChrome(
                 unread = source.unread,
             )
         },
+        account = account,
         status = WorkbenchStatus(WorkbenchStatusKind.Ok),
         chatSupported = false,
         listTitle = listTitle,
@@ -760,6 +911,28 @@ private fun buildChrome(
         refreshing = refreshing,
     )
 }
+
+/**
+ * The chrome avatar shows a real stored account: the current account of the
+ * viewed source, or any current account when this source is signed out. The
+ * detail line names the account's own source, so the avatar never claims the
+ * viewed source is logged in.
+ */
+private fun AccountStateV2.workbenchAccount(sourceId: String): WorkbenchAccount? {
+    val account = chromeAccountFor(sourceId) ?: return null
+    return WorkbenchAccount(
+        name = account.displayName,
+        detail = source(account.sourceId)?.name,
+    )
+}
+
+/**
+ * The account the chrome avatar represents: this source's current account, any
+ * other account stored for this source, then another source's current account.
+ * Never a synthesized row — when the account map is empty this returns null.
+ */
+private fun AccountStateV2.chromeAccountFor(sourceId: String): AccountV2? =
+    currentAccountFor(sourceId) ?: accountsFor(sourceId).firstOrNull() ?: currentAccounts.firstOrNull()
 
 private fun breadcrumbFor(
     source: ThreadV2Source?,
