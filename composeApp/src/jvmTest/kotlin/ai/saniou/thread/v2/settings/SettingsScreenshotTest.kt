@@ -18,6 +18,8 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import java.io.File
@@ -111,6 +113,48 @@ class SettingsScreenshotTest {
         writePng(
             onNodeWithTag("workbench-shell").captureToImage(),
             "settings-amoled.png",
+        )
+    }
+
+    @Test
+    fun settingsNetworkScreenshot() = runComposeUiTest {
+        val network = NetworkSettingsV2(
+            provider = NetworkDohProviderV2.Cloudflare,
+            customUrl = "https://doh.example/dns-query",
+            imageCdnEnabled = true,
+            imageCdnBase = "https://cdn.example.test",
+        )
+        val dependencies = FakeSettingsDependenciesV2(initialNetwork = network)
+        setContent {
+            Host(
+                appearance = SettingsAppearanceV2(
+                    themeMode = ThreadThemeModeV2.Paper,
+                    density = ThreadDensityV2.Comfortable,
+                ),
+                dependencies = dependencies,
+                initialState = SettingsStateV2(
+                    loaded = true,
+                    sources = testSettingsSources,
+                    sourcesLoaded = true,
+                    network = loadedNetworkState(network),
+                ),
+            )
+        }
+        waitForIdle()
+
+        onNodeWithText("网络").performScrollTo()
+        waitForIdle()
+        // Run the diagnostic so the captured row shows a result instead of an empty state.
+        onNodeWithTag("settings-doh-test").performScrollTo().performClick()
+        waitForIdle()
+        onNodeWithText("104.21.16.1", substring = true).assertExists()
+        // Bring the measured result and the CDN controls into the captured viewport.
+        onNodeWithTag("settings-image-cdn").performScrollTo()
+        waitForIdle()
+
+        writePng(
+            onNodeWithTag("workbench-shell").captureToImage(),
+            "settings-network-desktop.png",
         )
     }
 

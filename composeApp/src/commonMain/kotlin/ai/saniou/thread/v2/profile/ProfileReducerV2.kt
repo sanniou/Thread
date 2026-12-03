@@ -87,7 +87,7 @@ object ProfileReducerV2 {
         is ProfileEventV2.OpenTopic -> onOpenTopic(state, event.topicId)
 
         ProfileEventV2.OpenEditProfile -> onOpenEditProfile(state)
-        ProfileEventV2.CloseEditProfile -> state.copy(edit = null).reduction()
+        ProfileEventV2.CloseEditProfile -> onCloseEditProfile(state)
         is ProfileEventV2.EditNicknameChanged -> state.editField {
             copy(nickname = event.value, error = null)
         }
@@ -131,6 +131,13 @@ object ProfileReducerV2 {
             ),
             avatarError = null,
         ).reduction()
+    }
+
+    private fun onCloseEditProfile(state: ProfileStateV2): ProfileReductionV2 {
+        // A save in flight owns the draft: closing would lose the fields that the
+        // success event needs to update the header with.
+        if (state.edit?.saving == true) return state.reduction()
+        return state.copy(edit = null).reduction()
     }
 
     private fun ProfileStateV2.editField(

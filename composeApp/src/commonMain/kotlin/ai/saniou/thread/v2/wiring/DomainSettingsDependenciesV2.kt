@@ -5,22 +5,32 @@ import ai.saniou.thread.domain.model.settings.AppearancePreferences
 import ai.saniou.thread.domain.repository.AppearanceRepository
 import ai.saniou.thread.domain.repository.Source
 import ai.saniou.thread.domain.repository.SourceRepository
+import ai.saniou.thread.v2.settings.DohTestResult
+import ai.saniou.thread.v2.settings.NetworkDohProviderV2
+import ai.saniou.thread.v2.settings.NetworkSettingsV2
 import ai.saniou.thread.v2.settings.SettingsDependenciesV2
 import ai.saniou.thread.v2.settings.SourceSettingV2
 import kotlinx.coroutines.flow.Flow
 
 /**
  * Production Settings port: appearance goes to `AppearanceRepository`, source
- * rows come from the live `SourceRepository` catalog.
+ * rows come from the live `SourceRepository` catalog, and the network slice is
+ * delegated to [DomainNetworkSettingsV2] (`SettingsRepository` + real DoH resolver).
  *
  * `SourceRepository.observeAvailableSources()` only exposes **enabled** sources,
  * so every row here is enabled and no disabled source is fabricated. Listing
  * disabled sources would require `SourceCatalog.descriptors`, which is outside
  * this port's contract.
+ *
+ * [networkSettings] is optional only so previews/tests can build the appearance +
+ * sources port alone; the app root always supplies it. Without it the network
+ * section honestly reports that saving/testing is not wired instead of faking a
+ * success.
  */
 class DomainSettingsDependenciesV2(
     private val appearanceRepository: AppearanceRepository,
     private val sourceRepository: SourceRepository,
+    private val networkSettings: DomainNetworkSettingsV2? = null,
 ) : SettingsDependenciesV2 {
 
     override fun observe(): Flow<AppearancePreferences> = appearanceRepository.observe()
@@ -35,6 +45,23 @@ class DomainSettingsDependenciesV2(
         sourceRepository.getAvailableSources()
             .distinctBy { it.id }
             .map { source -> source.toSourceSettingV2() }
+
+    override suspend fun loadNetworkSettings(): Result<NetworkSettingsV2> =
+        networkSettings?.load() ?: Result.success(NetworkSettingsV2.Default)
+
+    override suspend fun saveNetworkSettings(settings: NetworkSettingsV2): Result<Unit> =
+        networkSettings?.save(settings)
+            ?: Result.failure(IllegalStateException("网络设置尚未接线"))
+
+    override suspend fun testDoh(
+        provider: NetworkDohProviderV2,
+        customUrl: String,
+    ): Result<DohTestResult> = networkSettings?.testDoh(provider, customUrl)
+        ?: Result.failure(IllegalStateException("DoH 诊断尚未接线"))
+
+    override fun close() {
+        networkSettings?.close()
+    }
 }
 
 internal fun Source.toSourceSettingV2(): SourceSettingV2 = SourceSettingV2(

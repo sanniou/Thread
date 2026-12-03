@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlin.coroutines.cancellation.CancellationException
 
 /**
  * Executes [SettingsEffectV2]s and owns Settings state.
@@ -16,6 +17,11 @@ import kotlinx.coroutines.sync.withLock
  * Observation starts once and stays alive for the holder's scope, so preferences
  * saved from the legacy settings surface are still applied while v2 is open.
  * Persistence is serialized with a [Mutex]; revision checks live in the reducer.
+ * Appearance and network saves use separate mutexes: a slow network write must not
+ * delay a theme change, and the two slices roll back independently.
+ *
+ * [stop] cancels the observation, any in-flight diagnostic and closes the port's
+ * adapter (the DoH HTTP client) so the store does not leak its socket pool.
  */
 class SettingsStoreV2(
     private val dependencies: SettingsDependenciesV2,
@@ -26,7 +32,11 @@ class SettingsStoreV2(
     val state: StateFlow<SettingsStateV2> = mutableState.asStateFlow()
 
     private var observation: Job? = null
+    private var networkLoad: Job? = null
+    private var dohTest: Job? = null
+    private var stopped = false
     private val saveMutex = Mutex()
+    private val networkSaveMutex = Mutex()
 
     fun start() {
         if (observation != null) return
@@ -44,9 +54,24 @@ class SettingsStoreV2(
                 }
         }
         dispatch(SettingsEventV2.SourcesRequested)
+        dispatch(SettingsEventV2.NetworkRequested)
+    }
+
+    /** Idempotent: repeated calls after disposal do nothing. */
+    fun stop() {
+        if (stopped) return
+        stopped = true
+        observation?.cancel()
+        observation = null
+        networkLoad?.cancel()
+        networkLoad = null
+        dohTest?.cancel()
+        dohTest = null
+        runCatching { dependencies.close() }
     }
 
     fun dispatch(event: SettingsEventV2) {
+        if (stopped) return
         val reduction = SettingsReducerV2.reduce(mutableState.value, event)
         if (reduction.state != mutableState.value) mutableState.value = reduction.state
         reduction.effects.forEach(::execute)
@@ -57,6 +82,9 @@ class SettingsStoreV2(
             is SettingsEffectV2.Save -> persist(effect)
             is SettingsEffectV2.Reset -> reset(effect)
             SettingsEffectV2.LoadSources -> loadSources()
+            SettingsEffectV2.LoadNetwork -> loadNetwork()
+            is SettingsEffectV2.SaveNetwork -> persistNetwork(effect)
+            is SettingsEffectV2.TestDoh -> runDohTest(effect)
         }
     }
 
@@ -131,5 +159,90 @@ class SettingsStoreV2(
                     ),
                 )
             }
+    }
+
+    private fun loadNetwork() {
+        if (networkLoad != null) return
+        networkLoad = scope.launch {
+            val result = try {
+                dependencies.loadNetworkSettings()
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (error: Throwable) {
+                Result.failure(error)
+            }
+            result.fold(
+                onSuccess = { dispatch(SettingsEventV2.NetworkLoaded(it)) },
+                onFailure = { error ->
+                    dispatch(
+                        SettingsEventV2.NetworkLoadFailed(
+                            error.message ?: "读取网络设置失败",
+                        ),
+                    )
+                },
+            )
+            networkLoad = null
+        }
+    }
+
+    private fun persistNetwork(effect: SettingsEffectV2.SaveNetwork) {
+        scope.launch {
+            networkSaveMutex.withLock {
+                val result = try {
+                    dependencies.saveNetworkSettings(effect.settings)
+                } catch (cancellation: CancellationException) {
+                    throw cancellation
+                } catch (error: Throwable) {
+                    Result.failure(error)
+                }
+                result.fold(
+                    onSuccess = {
+                        dispatch(
+                            SettingsEventV2.NetworkSaveSucceeded(
+                                revision = effect.revision,
+                                saved = effect.settings,
+                            ),
+                        )
+                    },
+                    onFailure = { error ->
+                        dispatch(
+                            SettingsEventV2.NetworkSaveFailed(
+                                revision = effect.revision,
+                                message = error.message,
+                            ),
+                        )
+                    },
+                )
+            }
+        }
+    }
+
+    /**
+     * Runs at most one diagnostic at a time: a new request cancels the previous one,
+     * so a slow resolver cannot deliver an answer for an endpoint the user has left.
+     */
+    private fun runDohTest(effect: SettingsEffectV2.TestDoh) {
+        dohTest?.cancel()
+        dohTest = scope.launch {
+            val result = try {
+                dependencies.testDoh(effect.provider, effect.customUrl)
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (error: Throwable) {
+                Result.failure(error)
+            }
+            result.fold(
+                onSuccess = { dispatch(SettingsEventV2.TestDohSucceeded(effect.token, it)) },
+                onFailure = { error ->
+                    dispatch(
+                        SettingsEventV2.TestDohFailed(
+                            token = effect.token,
+                            message = error.message ?: "解析测试失败",
+                        ),
+                    )
+                },
+            )
+            dohTest = null
+        }
     }
 }

@@ -398,9 +398,10 @@ class ProfileReducerV2Test {
         )
         val opened = ProfileReducerV2.reduce(self, ProfileEventV2.OpenEditProfile)
 
-        assertNotNull(opened.state.edit)
-        assertEquals("Alice", opened.state.edit?.nickname)
-        assertEquals(self.profile?.bio, opened.state.edit?.intro)
+        val openedDraft = opened.state.edit
+        assertNotNull(openedDraft)
+        assertEquals("Alice", openedDraft.nickname)
+        assertEquals(self.profile?.bio, openedDraft.intro)
         assertTrue(opened.effects.isEmpty())
 
         val otherUser = testLoadedProfileState(
@@ -449,8 +450,10 @@ class ProfileReducerV2Test {
             ProfileEventV2.SubmitProfileEdit,
         )
         assertTrue(blank.effects.isEmpty())
-        assertTrue(blank.state.edit?.showValidation == true)
-        assertFalse(blank.state.edit?.saving == true)
+        val blankDraft = blank.state.edit
+        assertNotNull(blankDraft)
+        assertTrue(blankDraft.showValidation)
+        assertFalse(blankDraft.saving)
 
         val longNickname = ProfileReducerV2.reduce(
             ProfileReducerV2.reduce(
@@ -545,6 +548,18 @@ class ProfileReducerV2Test {
     }
 
     @Test
+    fun saveInFlightCannotBeClosedAndLoseItsDraft() {
+        val pending = ProfileReducerV2.reduce(editableState(), ProfileEventV2.SubmitProfileEdit)
+        assertTrue(pending.state.edit?.saving == true)
+
+        val closed = ProfileReducerV2.reduce(pending.state, ProfileEventV2.CloseEditProfile)
+
+        val closedDraft = closed.state.edit
+        assertNotNull(closedDraft)
+        assertEquals("Alice", closedDraft.nickname)
+    }
+
+    @Test
     fun saveFailureKeepsTheFieldsAndShowsTheRealError() {
         val pending = ProfileReducerV2.reduce(
             ProfileReducerV2.reduce(
@@ -559,10 +574,11 @@ class ProfileReducerV2Test {
             ProfileEventV2.ProfileEditFailed("网络不可用"),
         )
 
-        assertNotNull(failed.state.edit)
-        assertEquals("Alice New", failed.state.edit?.nickname)
-        assertEquals("网络不可用", failed.state.edit?.error)
-        assertFalse(failed.state.edit?.saving == true)
+        val failedDraft = failed.state.edit
+        assertNotNull(failedDraft)
+        assertEquals("Alice New", failedDraft.nickname)
+        assertEquals("网络不可用", failedDraft.error)
+        assertFalse(failedDraft.saving)
         assertEquals("Alice", failed.state.profile?.displayName)
     }
 

@@ -32,6 +32,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -79,6 +80,11 @@ fun SettingsScreenV2(
     val scope = rememberCoroutineScope()
     val activeStore = store ?: rememberStore(dependencies, scope)
     LaunchedEffect(activeStore) { activeStore.start() }
+    // Only the store this composable created is disposed here; the app root owns
+    // (and disposes) the shared instance so theme changes outlive the Settings route.
+    DisposableEffect(activeStore) {
+        onDispose { if (store == null) activeStore.stop() }
+    }
     val state by activeStore.state.collectAsState()
     SettingsPageV2(
         state = state,
@@ -97,11 +103,14 @@ private fun rememberStore(
 }
 
 /**
- * T10 Settings in the reading pane: Appearance, Reading, Sources and About.
+ * T10 Settings in the reading pane: Appearance, Reading, Network, Sources and About.
  *
  * Stateless by design; every control dispatches one [SettingsEventV2] and the
  * store persists it through [SettingsDependenciesV2]. A small inline banner is
  * the only save feedback (the page does not depend on a toast host).
+ *
+ * The Network section ([SettingsNetworkSectionV2]) owns its own state slice and
+ * feedback banner: a failed DoH/CDN write must not repaint the appearance rows.
  */
 @Composable
 fun SettingsPageV2(
@@ -243,6 +252,14 @@ fun SettingsPageV2(
                     )
 
                     Spacer(Modifier.height(spacing.s6))
+                    ThreadSectionHeader(title = "网络")
+                    SettingsNetworkSectionV2(
+                        network = state.network,
+                        onEvent = onEvent,
+                        modifier = Modifier.testTag("settings-network"),
+                    )
+
+                    Spacer(Modifier.height(spacing.s6))
                     ThreadSectionHeader(
                         title = "来源",
                         count = if (state.sourcesLoaded) state.sources.size.toString() else null,
@@ -328,7 +345,7 @@ private fun <T> SettingsChoiceRowV2(
 }
 
 @Composable
-private fun SettingsControlShellV2(
+internal fun SettingsControlShellV2(
     title: String,
     summary: String,
     content: @Composable () -> Unit,
@@ -478,7 +495,7 @@ private fun SettingsActionRowV2(
 }
 
 @Composable
-private fun SettingsLabelV2(
+internal fun SettingsLabelV2(
     title: String,
     summary: String,
     enabled: Boolean = true,
@@ -677,19 +694,35 @@ private fun SettingsFeedbackBannerV2(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val colors = ThreadThemeV2.colors
-    val typography = ThreadThemeV2.typography
-    val spacing = ThreadThemeV2.spacing
     val message = when (feedback) {
         SettingsFeedbackV2.Saved -> "设置已保存"
         SettingsFeedbackV2.Reset -> "已恢复默认外观"
         is SettingsFeedbackV2.Failed -> feedback.message
     }
+    SettingsInlineBannerV2(
+        message = message,
+        isError = feedback.isError,
+        onDismiss = onDismiss,
+        modifier = modifier,
+    )
+}
+
+/** One 44dp inline banner shared by the appearance and network sections. */
+@Composable
+internal fun SettingsInlineBannerV2(
+    message: String,
+    isError: Boolean,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = ThreadThemeV2.colors
+    val typography = ThreadThemeV2.typography
+    val spacing = ThreadThemeV2.spacing
     Row(
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 44.dp)
-            .background(if (feedback.isError) colors.dangerSoft else colors.okSoft)
+            .background(if (isError) colors.dangerSoft else colors.okSoft)
             .padding(start = spacing.s5, end = spacing.s2),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(spacing.s3),
@@ -697,7 +730,7 @@ private fun SettingsFeedbackBannerV2(
         Text(
             text = message,
             style = typography.uiBody,
-            color = if (feedback.isError) colors.danger else colors.ok,
+            color = if (isError) colors.danger else colors.ok,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),

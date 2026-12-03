@@ -4,16 +4,21 @@ import ai.saniou.thread.v2.V2TestTheme
 import ai.saniou.thread.domain.model.settings.ThemeMode
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextClearance
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /**
  * Render smoke for the real Settings page with the fake port. Both requested
@@ -59,6 +64,21 @@ class SettingsPageV2SmokeTest {
         onNodeWithText("关于").assertExists()
         onNodeWithText(ThreadBuildInfoV2.VERSION).assertExists()
         onNodeWithText(ThreadBuildInfoV2.BUILD).assertExists()
+
+        // Network section: real rows, an explicit honesty note, and the diagnostic.
+        onNodeWithTag("settings-network").performScrollTo().assertExists()
+        onNodeWithText("网络").assertExists()
+        onNodeWithText("DoH 解析服务").assertExists()
+        onNodeWithText("Cloudflare").assertExists()
+        onNodeWithText("自定义").assertExists()
+        onNodeWithTag("settings-doh-test").assertExists()
+        onNodeWithTag("settings-image-cdn").assertExists()
+        onNodeWithText("图片 CDN 加速").assertExists()
+        // The DoH notice must stay on the page: the HTTP engine is not switched yet.
+        onNodeWithText(
+            "DoH 目前用于诊断与配置基础：测试会走所选服务，但应用的 HTTP 引擎 DNS 尚未切换。" +
+                "图片 CDN 参数会保存，图片加载管线接入仍待完成。",
+        ).assertExists()
     }
 
     @Test
@@ -111,5 +131,141 @@ class SettingsPageV2SmokeTest {
 
         assertEquals(1, dependencies.resetCount)
         onNodeWithText("已恢复默认外观").assertExists()
+    }
+
+    /* --------------------------------------------------------------------- */
+    /* Network section                                                       */
+    /* --------------------------------------------------------------------- */
+
+    @Test
+    fun choosingADohProviderPersistsItImmediately() = runComposeUiTest {
+        val dependencies = FakeSettingsDependenciesV2()
+        setContent { Host(1280.dp, 800.dp, dependencies) }
+        waitForIdle()
+
+        onNodeWithTag("settings-doh-cloudflare").performScrollTo().performClick()
+        waitForIdle()
+
+        assertEquals(NetworkDohProviderV2.Cloudflare, dependencies.savedNetwork.last().provider)
+        onNodeWithText("网络设置已保存").assertExists()
+    }
+
+    @Test
+    fun customProviderRevealsTheEndpointFieldAndItsValidation() = runComposeUiTest {
+        val dependencies = FakeSettingsDependenciesV2()
+        setContent { Host(1280.dp, 800.dp, dependencies) }
+        waitForIdle()
+
+        onNodeWithTag("settings-doh-custom").performScrollTo().performClick()
+        waitForIdle()
+
+        onNodeWithTag("settings-doh-custom-field").assertExists()
+        // An empty custom endpoint is invalid, so the inline error is already visible.
+        onNodeWithText("请输入自定义 DoH 地址").assertExists()
+
+        onNodeWithTag("settings-doh-custom-input")
+            .performTextInput("dns.example/dns-query")
+        waitForIdle()
+        onNodeWithText("地址必须以 https:// 开头").assertExists()
+        onNodeWithTag("settings-doh-custom-save").assertIsNotEnabled()
+
+        onNodeWithTag("settings-doh-custom-input").performTextClearance()
+        onNodeWithTag("settings-doh-custom-input")
+            .performTextInput("https://dns.example/dns-query")
+        waitForIdle()
+
+        onNodeWithText("地址必须以 https:// 开头").assertDoesNotExist()
+        onNodeWithTag("settings-doh-custom-save").assertIsEnabled()
+    }
+
+    @Test
+    fun savingACustomEndpointWritesItThroughThePort() = runComposeUiTest {
+        val dependencies = FakeSettingsDependenciesV2()
+        setContent { Host(1280.dp, 800.dp, dependencies) }
+        waitForIdle()
+
+        onNodeWithTag("settings-doh-custom").performScrollTo().performClick()
+        waitForIdle()
+        onNodeWithTag("settings-doh-custom-input")
+            .performTextInput("https://dns.example/dns-query")
+        waitForIdle()
+        onNodeWithTag("settings-doh-custom-save").performScrollTo().performClick()
+        waitForIdle()
+
+        assertEquals(
+            "https://dns.example/dns-query",
+            dependencies.savedNetwork.last().customUrl,
+        )
+        onNodeWithText("网络设置已保存").assertExists()
+    }
+
+    @Test
+    fun theResolutionTestShowsTheRealAddresses() = runComposeUiTest {
+        val dependencies = FakeSettingsDependenciesV2()
+        setContent { Host(1280.dp, 800.dp, dependencies) }
+        waitForIdle()
+
+        onNodeWithTag("settings-doh-cloudflare").performScrollTo().performClick()
+        waitForIdle()
+        onNodeWithTag("settings-doh-test").performScrollTo().performClick()
+        waitForIdle()
+
+        assertEquals(
+            listOf(NetworkDohProviderV2.Cloudflare to ""),
+            dependencies.testedDoh,
+        )
+        onNodeWithTag("settings-doh-result").assertExists()
+        onNodeWithText("Cloudflare · linux.do → 104.21.16.1, 172.67.160.1 · 42 ms")
+            .assertExists()
+    }
+
+    @Test
+    fun theResolutionTestShowsTheProviderError() = runComposeUiTest {
+        val dependencies = FakeSettingsDependenciesV2(
+            initialNetwork = NetworkSettingsV2(provider = NetworkDohProviderV2.Google),
+            dohTestResult = Result.failure(
+                IllegalStateException("DoH provider Google returned HTTP 503"),
+            ),
+        )
+        setContent { Host(1280.dp, 800.dp, dependencies) }
+        waitForIdle()
+
+        onNodeWithTag("settings-doh-test").performScrollTo().performClick()
+        waitForIdle()
+
+        onNodeWithText("DoH provider Google returned HTTP 503").assertExists()
+    }
+
+    @Test
+    fun theCdnToggleSavesImmediatelyAndRevealsTheOptionalBase() = runComposeUiTest {
+        val dependencies = FakeSettingsDependenciesV2()
+        setContent { Host(1280.dp, 800.dp, dependencies) }
+        waitForIdle()
+
+        onNodeWithTag("settings-image-cdn").performScrollTo()
+        onNodeWithText("开启").performScrollTo().performClick()
+        waitForIdle()
+
+        assertTrue(dependencies.savedNetwork.last().imageCdnEnabled)
+        onNodeWithTag("settings-image-cdn-base-field").performScrollTo().assertExists()
+    }
+
+    @Test
+    fun anInvalidCdnBaseIsRejectedInline() = runComposeUiTest {
+        val dependencies = FakeSettingsDependenciesV2(
+            initialNetwork = NetworkSettingsV2(imageCdnEnabled = true),
+        )
+        setContent { Host(1280.dp, 800.dp, dependencies) }
+        waitForIdle()
+
+        onNodeWithTag("settings-image-cdn-base-input").performScrollTo()
+            .performTextInput("cdn.example.test")
+        waitForIdle()
+
+        onNodeWithText("地址必须以 https:// 开头").assertExists()
+        onNodeWithTag("settings-image-cdn-base-save").performScrollTo().performClick()
+        waitForIdle()
+
+        assertTrue(dependencies.savedNetwork.isEmpty(), "an invalid base must not be persisted")
     }
 }

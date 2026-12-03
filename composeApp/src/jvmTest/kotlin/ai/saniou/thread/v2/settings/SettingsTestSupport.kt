@@ -20,6 +20,7 @@ import ai.saniou.thread.v2.shell.WorkbenchRoutes
 import ai.saniou.thread.v2.thread.ThreadDependenciesV2
 import ai.saniou.thread.v2.thread.ThreadPageDataV2
 import ai.saniou.thread.v2.thread.ThreadRequestV2
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
@@ -31,12 +32,27 @@ class FakeSettingsDependenciesV2(
     var saveResult: Result<Unit> = Result.success(Unit),
     var resetResult: Result<Unit> = Result.success(Unit),
     var sourcesFailure: Throwable? = null,
+    initialNetwork: NetworkSettingsV2 = NetworkSettingsV2(),
+    var networkLoadFailure: Throwable? = null,
+    var networkLoadDelayMs: Long = 0L,
+    var networkSaveResult: Result<Unit> = Result.success(Unit),
+    var dohTestResult: Result<DohTestResult> = Result.success(testDohResult),
 ) : SettingsDependenciesV2 {
 
     private val preferences = MutableStateFlow(initial)
+    private val network = MutableStateFlow(initialNetwork)
 
     val saved: MutableList<AppearancePreferences> = mutableListOf()
     var resetCount: Int = 0
+        private set
+
+    /** Every network write the store attempted, in call order. */
+    val savedNetwork: MutableList<NetworkSettingsV2> = mutableListOf()
+
+    /** Every diagnostic the store requested, so the endpoint passed through is visible. */
+    val testedDoh: MutableList<Pair<NetworkDohProviderV2, String>> = mutableListOf()
+
+    var closed: Boolean = false
         private set
 
     override fun observe(): Flow<AppearancePreferences> = preferences
@@ -61,7 +77,51 @@ class FakeSettingsDependenciesV2(
     fun emit(preferences: AppearancePreferences) {
         this.preferences.value = preferences
     }
+
+    override suspend fun loadNetworkSettings(): Result<NetworkSettingsV2> {
+        if (networkLoadDelayMs > 0) delay(networkLoadDelayMs)
+        networkLoadFailure?.let { return Result.failure(it) }
+        return Result.success(network.value)
+    }
+
+    override suspend fun saveNetworkSettings(settings: NetworkSettingsV2): Result<Unit> {
+        savedNetwork += settings
+        return networkSaveResult.onSuccess { network.value = settings }
+    }
+
+    override suspend fun testDoh(
+        provider: NetworkDohProviderV2,
+        customUrl: String,
+    ): Result<DohTestResult> {
+        testedDoh += provider to customUrl
+        return dohTestResult
+    }
+
+    override fun close() {
+        closed = true
+    }
+
+    fun emitNetwork(settings: NetworkSettingsV2) {
+        network.value = settings
+    }
 }
+
+val testDohResult: DohTestResult = DohTestResult(
+    providerLabel = "Cloudflare",
+    hostname = DOH_TEST_HOSTNAME,
+    addresses = listOf("104.21.16.1", "172.67.160.1"),
+    latencyMillis = 42,
+)
+
+/** Network slice already loaded from the port; drafts mirror the persisted values. */
+fun loadedNetworkState(settings: NetworkSettingsV2 = NetworkSettingsV2()): NetworkStateV2 =
+    NetworkStateV2(
+        settings = settings,
+        lastSaved = settings,
+        customUrlDraft = settings.customUrl,
+        cdnBaseDraft = settings.imageCdnBase,
+        loaded = true,
+    )
 
 val testSettingsSources: List<SourceSettingV2> = listOf(
     SourceSettingV2(

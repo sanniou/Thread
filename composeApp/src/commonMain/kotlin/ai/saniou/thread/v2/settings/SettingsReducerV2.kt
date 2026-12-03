@@ -19,6 +19,24 @@ object SettingsReducerV2 {
         when (event) {
             is SettingsEventV2.PreferencesLoaded -> onPreferencesLoaded(state, event)
             is SettingsEventV2.PreferencesFailed -> onPreferencesFailed(state, event)
+
+            // The network slice owns its own revision/rollback logic; see
+            // SettingsNetworkReducerV2. Grouped so this `when` stays exhaustive.
+            SettingsEventV2.NetworkRequested,
+            is SettingsEventV2.NetworkLoaded,
+            is SettingsEventV2.NetworkLoadFailed,
+            is SettingsEventV2.DohProviderSelected,
+            is SettingsEventV2.DohCustomUrlChanged,
+            SettingsEventV2.DohCustomUrlCommitted,
+            is SettingsEventV2.ImageCdnToggled,
+            is SettingsEventV2.ImageCdnBaseChanged,
+            SettingsEventV2.ImageCdnBaseCommitted,
+            SettingsEventV2.TestDohRequested,
+            is SettingsEventV2.TestDohSucceeded,
+            is SettingsEventV2.TestDohFailed,
+            is SettingsEventV2.NetworkSaveSucceeded,
+            is SettingsEventV2.NetworkSaveFailed,
+            SettingsEventV2.DismissNetworkFeedback -> SettingsNetworkReducerV2.reduce(state, event)
             is SettingsEventV2.ThemeSelected -> save(
                 state,
                 SettingsAppearanceMapperV2.withTheme(state.preferences, event.theme),
@@ -238,6 +256,6 @@ object SettingsReducerV2 {
     }
 }
 
-private fun SettingsStateV2.reduction(
+internal fun SettingsStateV2.reduction(
     vararg effects: SettingsEffectV2,
 ): SettingsReductionV2 = SettingsReductionV2(this, effects.toList())

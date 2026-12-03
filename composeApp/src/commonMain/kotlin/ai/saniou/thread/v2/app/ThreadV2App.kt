@@ -31,6 +31,7 @@ import ai.saniou.thread.domain.repository.LoginRepository
 import ai.saniou.thread.domain.repository.PostDraftRepository
 import ai.saniou.thread.domain.repository.PostRepository
 import ai.saniou.thread.domain.repository.ReaderRepository
+import ai.saniou.thread.domain.repository.SettingsRepository
 import ai.saniou.thread.domain.repository.Source
 import ai.saniou.thread.domain.repository.SourceRepository
 import ai.saniou.thread.domain.repository.TopicRepository
@@ -121,6 +122,7 @@ import ai.saniou.thread.v2.wiring.DomainSearchDependenciesV2
 import ai.saniou.thread.v2.wiring.DomainSettingsDependenciesV2
 import ai.saniou.thread.v2.wiring.DomainThreadDependenciesV2
 import ai.saniou.thread.v2.wiring.DomainWorkbenchHomeFeed
+import ai.saniou.thread.v2.wiring.DomainNetworkSettingsV2
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
@@ -185,6 +187,7 @@ private class ThreadV2Repositories(
     val readerRepository: ReaderRepository,
     val activityCenterRepository: ActivityCenterRepository?,
     val connectorRegistry: ConnectorRegistry,
+    val settingsRepository: SettingsRepository,
 )
 
 private fun resolveThreadV2Repositories(di: DI): ThreadV2Repositories = ThreadV2Repositories(
@@ -203,6 +206,7 @@ private fun resolveThreadV2Repositories(di: DI): ThreadV2Repositories = ThreadV2
     // activity rows then instead of failing the whole preview.
     activityCenterRepository = runCatching { di.direct.instance<ActivityCenterRepository>() }.getOrNull(),
     connectorRegistry = di.direct.instance(),
+    settingsRepository = di.direct.instance(),
 )
 
 /** Runnable Thread 2.0 entry. Builds the DI graph lazily and delegates to [ThreadV2App]. */
@@ -409,10 +413,14 @@ fun ThreadV2App(
     val settingsDependencies = remember(
         repositories.appearanceRepository,
         repositories.sourceRepository,
+        repositories.settingsRepository,
     ) {
         DomainSettingsDependenciesV2(
             appearanceRepository = repositories.appearanceRepository,
             sourceRepository = repositories.sourceRepository,
+            networkSettings = DomainNetworkSettingsV2(
+                settingsRepository = repositories.settingsRepository,
+            ),
         )
     }
     // One store at the app root: the shell reads its appearance, the Settings
@@ -421,6 +429,10 @@ fun ThreadV2App(
         SettingsStoreV2(dependencies = settingsDependencies, scope = scope)
     }
     LaunchedEffect(settingsStore) { settingsStore.start() }
+    // Closing the port releases the DoH HTTP client opened by a resolution test.
+    DisposableEffect(settingsStore) {
+        onDispose { settingsStore.stop() }
+    }
     val settingsState by settingsStore.state.collectAsState()
 
     ThreadV2ShellHost(

@@ -77,6 +77,10 @@ sealed interface SettingsFeedbackV2 {
  *
  * [lastSaved] is the last snapshot confirmed by the repository. A failed save
  * restores it, so rapid stepper edits cannot leave an unconfirmed value on screen.
+ *
+ * [network] is the independent network slice (DoH provider, CDN flags). It keeps its
+ * own revision, dirty/saving flags and rollback floor: a failed network save must not
+ * revert an appearance edit and vice versa.
  */
 @Immutable
 data class SettingsStateV2(
@@ -92,6 +96,7 @@ data class SettingsStateV2(
     val sourceError: String? = null,
     val showResetConfirm: Boolean = false,
     val feedback: SettingsFeedbackV2? = null,
+    val network: NetworkStateV2 = NetworkStateV2(),
 ) {
     val appearance: SettingsAppearanceV2
         get() = SettingsAppearanceV2(
@@ -134,6 +139,32 @@ sealed interface SettingsEventV2 {
     data class SourcesLoaded(val sources: List<SourceSettingV2>) : SettingsEventV2
     data class SourcesFailed(val message: String) : SettingsEventV2
 
+    /** Network slice: load once, then discrete saves plus explicit text commits. */
+    data object NetworkRequested : SettingsEventV2
+    data class NetworkLoaded(val settings: NetworkSettingsV2) : SettingsEventV2
+    data class NetworkLoadFailed(val message: String) : SettingsEventV2
+
+    data class DohProviderSelected(val provider: NetworkDohProviderV2) : SettingsEventV2
+    data class DohCustomUrlChanged(val value: String) : SettingsEventV2
+    data object DohCustomUrlCommitted : SettingsEventV2
+
+    data class ImageCdnToggled(val enabled: Boolean) : SettingsEventV2
+    data class ImageCdnBaseChanged(val value: String) : SettingsEventV2
+    data object ImageCdnBaseCommitted : SettingsEventV2
+
+    data object TestDohRequested : SettingsEventV2
+    data class TestDohSucceeded(val token: Long, val result: DohTestResult) : SettingsEventV2
+    data class TestDohFailed(val token: Long, val message: String) : SettingsEventV2
+
+    data class NetworkSaveSucceeded(
+        val revision: Long,
+        val saved: NetworkSettingsV2,
+    ) : SettingsEventV2
+
+    data class NetworkSaveFailed(val revision: Long, val message: String?) : SettingsEventV2
+
+    data object DismissNetworkFeedback : SettingsEventV2
+
     data object RequestReset : SettingsEventV2
     data object CancelReset : SettingsEventV2
     data object ConfirmReset : SettingsEventV2
@@ -170,6 +201,19 @@ sealed interface SettingsEffectV2 {
     ) : SettingsEffectV2
 
     data object LoadSources : SettingsEffectV2
+
+    data object LoadNetwork : SettingsEffectV2
+
+    data class SaveNetwork(
+        val settings: NetworkSettingsV2,
+        val revision: Long,
+    ) : SettingsEffectV2
+
+    data class TestDoh(
+        val provider: NetworkDohProviderV2,
+        val customUrl: String,
+        val token: Long,
+    ) : SettingsEffectV2
 }
 
 /** Reducer result; effects run after the state is committed. */

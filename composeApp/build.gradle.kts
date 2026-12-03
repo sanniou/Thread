@@ -95,6 +95,7 @@ kotlin {
         jvmTest.dependencies {
             implementation(libs.kotlin.test)
             implementation(libs.kotlinx.coroutines.test)
+            implementation(libs.ktor.client.mock)
             implementation(libs.sqldelight.sqlite.driver)
             // Compose UI smoke tests for page/section composables (desktop/JVM target only).
             implementation(compose.uiTest)
