@@ -25,6 +25,19 @@ data class ReplyDraftV2(
 )
 
 /**
+ * One report reason the server offers, in presentation form.
+ *
+ * [requiresMessage] marks reasons whose server entry asks for an explanation;
+ * the picker still allows an empty message because the connector decides.
+ */
+@Immutable
+data class ReportReasonV2(
+    val id: Int,
+    val label: String,
+    val requiresMessage: Boolean = false,
+)
+
+/**
  * The narrow port the thread page needs. Wiring adapts `TopicRepository` /
  * `PostRepository` to this; previews and tests use fakes.
  */
@@ -40,6 +53,18 @@ interface ThreadDependenciesV2 {
     suspend fun sendReply(draft: ReplyDraftV2): Result<ThreadPostV2?> = Result.success(null)
 
     suspend fun reportPost(topicId: String, postId: String): Result<Unit> = Result.success(Unit)
+
+    /** Server flag/report reasons for the picker; empty when the source exposes none. */
+    suspend fun reportReasons(topicId: String): Result<List<ReportReasonV2>> =
+        Result.success(emptyList())
+
+    /** Report with a reader-chosen reason and optional message. */
+    suspend fun reportPost(
+        topicId: String,
+        postId: String,
+        reasonId: Int?,
+        message: String?,
+    ): Result<Unit> = reportPost(topicId, postId)
 
     suspend fun deletePost(topicId: String, postId: String): Result<Unit> = Result.success(Unit)
 

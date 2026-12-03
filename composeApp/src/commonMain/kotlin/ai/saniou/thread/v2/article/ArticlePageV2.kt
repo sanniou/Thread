@@ -42,6 +42,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.foundation.clickable
+import ai.saniou.coreui.v2.primitives.ThreadMediaItemV2
+import ai.saniou.coreui.v2.primitives.ThreadImageViewerV2
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -359,14 +364,15 @@ private fun ArticleHeadV2(article: ArticleV2) {
 @Composable
 private fun ArticleHeroV2(article: ArticleV2) {
     val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
     val radii = ThreadThemeV2.radii
+    var viewerOpen by remember { mutableStateOf(false) }
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .aspectRatio(16f / 9f)
             .clip(radii.mdShape)
             .background(colors.surfaceSunken)
+            .clickable(enabled = article.hasHero) { viewerOpen = true }
             .testTag(ARTICLE_HERO_TAG),
         contentAlignment = Alignment.Center,
     ) {
@@ -374,6 +380,18 @@ private fun ArticleHeroV2(article: ArticleV2) {
             url = article.imageUrl,
             contentDescription = "文章封面",
             modifier = Modifier.fillMaxSize(),
+        )
+    }
+    if (viewerOpen && article.imageUrl != null) {
+        ThreadImageViewerV2(
+            items = listOf(
+                ThreadMediaItemV2(
+                    url = article.imageUrl,
+                    description = "文章封面",
+                ),
+            ),
+            initialIndex = 0,
+            onDismiss = { viewerOpen = false },
         )
     }
 }

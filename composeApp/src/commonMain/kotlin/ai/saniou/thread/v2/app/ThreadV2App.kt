@@ -22,6 +22,7 @@ import ai.saniou.thread.domain.repository.AccountRepository
 import ai.saniou.thread.domain.repository.ActivityCenterRepository
 import ai.saniou.thread.domain.repository.AppearanceRepository
 import ai.saniou.thread.domain.repository.BookmarkRepository
+import ai.saniou.thread.domain.repository.ContentBlockRepository
 import ai.saniou.thread.domain.repository.HistoryRepository
 import ai.saniou.thread.domain.repository.InboxRepository
 import ai.saniou.thread.domain.repository.LoginRepository
@@ -160,6 +161,7 @@ private class ThreadV2Repositories(
     val inboxRepository: InboxRepository,
     val historyRepository: HistoryRepository,
     val bookmarkRepository: BookmarkRepository,
+    val contentBlockRepository: ContentBlockRepository,
     val topicRepository: TopicRepository,
     val postRepository: PostRepository,
     val readerRepository: ReaderRepository,
@@ -175,6 +177,7 @@ private fun resolveThreadV2Repositories(di: DI): ThreadV2Repositories = ThreadV2
     inboxRepository = di.direct.instance(),
     historyRepository = di.direct.instance(),
     bookmarkRepository = di.direct.instance(),
+    contentBlockRepository = di.direct.instance(),
     topicRepository = di.direct.instance(),
     postRepository = di.direct.instance(),
     readerRepository = di.direct.instance(),
@@ -232,9 +235,15 @@ fun ThreadV2App(di: DI) {
     }
     val homeState by homeHolder.state.collectAsState()
 
-    val feedDependencies = remember(repositories.sourceRepository, clipboard, shareService) {
+    val feedDependencies = remember(
+        repositories.sourceRepository,
+        repositories.connectorRegistry,
+        clipboard,
+        shareService,
+    ) {
         DomainFeedDependenciesV2(
             sourceRepository = repositories.sourceRepository,
+            registry = repositories.connectorRegistry,
             onCopy = clipboard::copyText,
             onShare = { title, link -> shareService.shareLink(title, link) },
         )
@@ -243,6 +252,8 @@ fun ThreadV2App(di: DI) {
         repositories.topicRepository,
         repositories.sourceRepository,
         repositories.postRepository,
+        repositories.connectorRegistry,
+        repositories.contentBlockRepository,
         clipboard,
         shareService,
     ) {
@@ -250,6 +261,8 @@ fun ThreadV2App(di: DI) {
             topicRepository = repositories.topicRepository,
             sourceRepository = repositories.sourceRepository,
             postRepository = repositories.postRepository,
+            registry = repositories.connectorRegistry,
+            contentBlockRepository = repositories.contentBlockRepository,
             onCopy = clipboard::copyText,
             onShare = { title, link -> shareService.shareLink(title, link) },
         )

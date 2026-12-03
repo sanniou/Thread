@@ -632,6 +632,114 @@ private fun ThreadDeleteDialogV2(
     }
 }
 
+/**
+ * C18 report sheet: the server's flag reasons plus an optional message.
+ *
+ * The thread reducer is untouched: `ThreadScreenV2` intercepts the post-menu
+ * report event and opens this sheet instead of firing the report effect, so the
+ * reader can choose a reason. A source that exposes no reasons still submits
+ * with the server default (the adapter falls back to its first flag reason).
+ */
+@Composable
+internal fun ThreadReportDialogV2(
+    post: ThreadPostV2?,
+    reasons: List<ReportReasonV2>,
+    loading: Boolean,
+    error: String?,
+    onDismiss: () -> Unit,
+    onSubmit: (reasonId: Int?, message: String) -> Unit,
+) {
+    val colors = ThreadThemeV2.colors
+    val spacing = ThreadThemeV2.spacing
+    val typography = ThreadThemeV2.typography
+    var selectedId by remember(reasons) { mutableStateOf(reasons.firstOrNull()?.id) }
+    var message by remember { mutableStateOf("") }
+    val selectedReason = reasons.firstOrNull { it.id == selectedId }
+    val messageRequired = selectedReason?.requiresMessage == true && message.isBlank()
+
+    ThreadSheetScaffold(
+        title = "举报",
+        subtitle = post?.let {
+            it.authorName + " · " + (it.floor?.let { floor -> "#$floor" } ?: "回复")
+        },
+        onDismiss = onDismiss,
+        actions = {
+            ThreadButton(
+                onClick = onDismiss,
+                text = "取消",
+                variant = ThreadButtonVariant.Quiet,
+                size = ThreadButtonSize.Compact,
+                enabled = !loading,
+            )
+            ThreadButton(
+                onClick = { onSubmit(selectedId, message) },
+                text = "提交举报",
+                size = ThreadButtonSize.Compact,
+                loading = loading,
+                enabled = !messageRequired,
+            )
+        },
+    ) {
+        Text(
+            text = "举报理由",
+            style = typography.uiBody,
+            color = colors.inkSecondary,
+            modifier = Modifier.padding(top = spacing.s3, bottom = spacing.s1),
+        )
+        if (loading && reasons.isEmpty()) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(spacing.s2),
+                modifier = Modifier.padding(vertical = spacing.s2),
+            ) {
+                ThreadSpinner(size = 16.dp)
+                Text(
+                    text = "正在加载举报理由…",
+                    style = typography.meta,
+                    color = colors.inkMuted,
+                )
+            }
+        } else if (reasons.isEmpty()) {
+            Text(
+                text = "该来源未提供举报理由，提交后将由服务器选择默认理由。",
+                style = typography.meta,
+                color = colors.inkMuted,
+                modifier = Modifier.padding(vertical = spacing.s2),
+            )
+        } else {
+            reasons.forEach { reason ->
+                ThreadChip(
+                    label = reason.label,
+                    onClick = { selectedId = reason.id },
+                    selected = selectedId == reason.id,
+                    enabled = !loading,
+                    modifier = Modifier.padding(vertical = spacing.s1),
+                )
+            }
+        }
+        ThreadTextField(
+            value = message,
+            onValueChange = { message = it },
+            label = if (selectedReason?.requiresMessage == true) "补充说明" else "补充说明（可选）",
+            placeholder = "说明举报原因",
+            helper = if (selectedReason?.requiresMessage == true) "该理由需要补充说明" else null,
+            singleLine = false,
+            enabled = !loading,
+            maxLength = 500,
+            appearance = ThreadTextFieldAppearanceV2.Boxed,
+            modifier = Modifier.padding(top = spacing.s3),
+        )
+        error?.let { text ->
+            Text(
+                text = text,
+                style = typography.meta,
+                color = colors.danger,
+                modifier = Modifier.padding(top = spacing.s2),
+            )
+        }
+    }
+}
+
 @Composable
 private fun ThreadBannerV2(
     message: String,

@@ -13,9 +13,13 @@ import ai.saniou.thread.v2.dialect.threadDialectV2
 import ai.saniou.thread.v2.feed.FeedDependenciesV2
 import ai.saniou.thread.v2.feed.FeedPageV2
 import ai.saniou.thread.v2.feed.FeedStoreV2
+import ai.saniou.thread.v2.thread.ReportReasonV2
 import ai.saniou.thread.v2.thread.ThreadDependenciesV2
+import ai.saniou.thread.v2.thread.ThreadEventV2
 import ai.saniou.thread.v2.thread.ThreadHeaderV2
 import ai.saniou.thread.v2.thread.ThreadPageV2
+import ai.saniou.thread.v2.thread.ThreadPostV2
+import ai.saniou.thread.v2.thread.ThreadReportDialogV2
 import ai.saniou.thread.v2.thread.ThreadStateV2
 import ai.saniou.thread.v2.thread.ThreadStoreV2
 import ai.saniou.thread.v2.thread.ThreadVariantV2
@@ -26,9 +30,12 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import kotlinx.coroutines.launch
 
 /**
  * Stateful feed entry point. Owns the store, the toast host and the initial
@@ -77,8 +84,79 @@ fun ThreadScreenV2(
     LaunchedEffect(store) { store.start() }
     val state by store.state.collectAsState()
 
+    // The report sheet lives here so the reducer keeps its pure "fire report"
+    // transition: a menu report event opens the picker, and only the sheet's
+    // submit button calls the chosen reason through the port.
+    var reportTarget by remember(dependencies, initialState.header?.topicId) {
+        mutableStateOf<ThreadPostV2?>(null)
+    }
+    var reportReasons by remember(dependencies) {
+        mutableStateOf<List<ReportReasonV2>>(emptyList())
+    }
+    var reportLoading by remember(dependencies) { mutableStateOf(false) }
+    var reportError by remember(dependencies) { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(reportTarget?.id) {
+        val target = reportTarget ?: return@LaunchedEffect
+        reportLoading = true
+        reportError = null
+        val result = dependencies.reportReasons(target.topicId)
+        reportReasons = result.getOrDefault(emptyList())
+        reportError = result.exceptionOrNull()?.message
+        reportLoading = false
+    }
+
+    val onPageEvent: (ThreadEventV2) -> Unit = { event ->
+        if (event is ThreadEventV2.ReportPost) {
+            val target = store.state.value.posts.firstOrNull { it.id == event.postId }
+            if (target != null && !reportLoading) {
+                // Clear the previous source's reasons before the sheet renders;
+                // the effect below fills them for this topic.
+                reportReasons = emptyList()
+                reportError = null
+                reportLoading = true
+                reportTarget = target
+                store.dispatch(ThreadEventV2.DismissMenu)
+            }
+        } else {
+            store.dispatch(event)
+        }
+    }
+
     Box(modifier.fillMaxSize()) {
-        ThreadPageV2(state = state, onEvent = store::dispatch, onBack = onBack)
+        ThreadPageV2(state = state, onEvent = onPageEvent, onBack = onBack)
+        reportTarget?.let { target ->
+            ThreadReportDialogV2(
+                post = target,
+                reasons = reportReasons,
+                loading = reportLoading,
+                error = reportError,
+                onDismiss = {
+                    if (!reportLoading) {
+                        reportTarget = null
+                        reportError = null
+                        reportReasons = emptyList()
+                    }
+                },
+                onSubmit = { reasonId, message ->
+                    scope.launch {
+                        reportLoading = true
+                        reportError = null
+                        dependencies.reportPost(target.topicId, target.id, reasonId, message).fold(
+                            onSuccess = {
+                                toastHost.show("已提交举报")
+                                reportTarget = null
+                                reportReasons = emptyList()
+                            },
+                            onFailure = { error ->
+                                reportError = error.message ?: "举报失败"
+                            },
+                        )
+                        reportLoading = false
+                    }
+                },
+            )
+        }
         ThreadToastHost(state = toastHost)
     }
 }

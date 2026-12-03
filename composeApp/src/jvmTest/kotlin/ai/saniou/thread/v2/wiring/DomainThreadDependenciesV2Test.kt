@@ -1,0 +1,544 @@
+package ai.saniou.thread.v2.wiring
+
+import ai.saniou.thread.domain.model.PagedResult
+import ai.saniou.thread.domain.model.SourceCapabilities
+import ai.saniou.thread.domain.model.block.ContentBlock
+import ai.saniou.thread.domain.model.block.ContentBlockType
+import ai.saniou.thread.domain.model.bookmark.BookmarkEntry
+import ai.saniou.thread.domain.model.bookmark.BookmarkMutation
+import ai.saniou.thread.domain.model.bookmark.BookmarkTarget
+import ai.saniou.thread.domain.model.bookmark.BookmarkableType
+import ai.saniou.thread.domain.model.feed.AggregatedFeedPage
+import ai.saniou.thread.domain.model.forum.Author
+import ai.saniou.thread.domain.model.forum.Comment
+import ai.saniou.thread.domain.model.forum.Image
+import ai.saniou.thread.domain.model.forum.PostFlagReason
+import ai.saniou.thread.domain.model.forum.PostReport
+import ai.saniou.thread.domain.model.forum.Topic
+import ai.saniou.thread.domain.model.forum.TopicMetadata
+import ai.saniou.thread.domain.repository.ContentBlockRepository
+import ai.saniou.thread.domain.repository.Source
+import ai.saniou.thread.domain.repository.SourceRepository
+import ai.saniou.thread.domain.repository.TopicRepository
+import ai.saniou.thread.domain.source.BookmarkConnector
+import ai.saniou.thread.domain.source.ConnectorRegistry
+import ai.saniou.thread.domain.source.DefaultConnectorRegistry
+import ai.saniou.thread.domain.source.PostActionConnector
+import ai.saniou.thread.domain.source.TopicTrackingConnector
+import ai.saniou.thread.v2.thread.SetLikeV2
+import ai.saniou.thread.v2.thread.ThreadRequestV2
+import androidx.paging.PagingData
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.test.runTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.time.Instant
+
+/**
+ * Thread action adapter: every menu action must reach the real connector (or fail
+ * loudly), original-post ids must be translated, and markRead must hit both the
+ * visit tracker and the local last-read marker.
+ */
+class DomainThreadDependenciesV2Test {
+
+    @Test
+    fun likeAndUnlikeCallThePostActionConnector() = runTest {
+        val actions = FakePostActions("discourse")
+        val dependencies = dependencies(actions = actions)
+        dependencies.loadThread(request()).getOrThrow()
+
+        assertNull(dependencies.setPostLiked(SetLikeV2("t1", "p2", liked = true)).getOrThrow())
+        assertNull(dependencies.setPostLiked(SetLikeV2("t1", "p2", liked = false)).getOrThrow())
+
+        assertEquals(listOf("p2"), actions.likes)
+        assertEquals(listOf("p2"), actions.unlikes)
+    }
+
+    @Test
+    fun originalPostUsesTheTopicIdAsServerPostId() = runTest {
+        val actions = FakePostActions("discourse")
+        val dependencies = dependencies(actions = actions)
+        dependencies.loadThread(request()).getOrThrow()
+
+        dependencies.setPostLiked(SetLikeV2("t1", "op-t1", liked = true)).getOrThrow()
+
+        assertEquals(listOf("t1"), actions.likes)
+    }
+
+    @Test
+    fun saveCreatesPostBookmarkUpdatesItAndDeletesIt() = runTest {
+        val bookmarks = FakeBookmarks("discourse")
+        val dependencies = dependencies(bookmarks = bookmarks)
+        dependencies.loadThread(request()).getOrThrow()
+
+        dependencies.setPostSaved("t1", "p2", saved = true).getOrThrow()
+        // Saving again must update the remembered entry, not create a second one.
+        dependencies.setPostSaved("t1", "p2", saved = true).getOrThrow()
+        dependencies.setPostSaved("t1", "p2", saved = false).getOrThrow()
+
+        assertEquals(
+            listOf(BookmarkTarget(BookmarkableType.POST, "p2")),
+            bookmarks.created,
+        )
+        assertEquals(listOf("b1"), bookmarks.updated)
+        assertEquals(listOf("b1"), bookmarks.deleted)
+    }
+
+    @Test
+    fun originalPostSaveTargetsTheTopicBookmark() = runTest {
+        val bookmarks = FakeBookmarks("discourse")
+        val dependencies = dependencies(bookmarks = bookmarks)
+        dependencies.loadThread(request()).getOrThrow()
+
+        dependencies.setPostSaved("t1", "op-t1", saved = true).getOrThrow()
+        dependencies.setPostSaved("t1", "op-t1", saved = false).getOrThrow()
+
+        assertEquals(
+            listOf(BookmarkTarget(BookmarkableType.TOPIC, "t1")),
+            bookmarks.created,
+        )
+        assertEquals(listOf("b1"), bookmarks.deleted)
+    }
+
+    @Test
+    fun unsaveWithoutAKnownBookmarkIdFails() = runTest {
+        val bookmarks = FakeBookmarks("discourse")
+        val dependencies = dependencies(bookmarks = bookmarks)
+        dependencies.loadThread(request()).getOrThrow()
+
+        val result = dependencies.setPostSaved("t1", "p2", saved = false)
+
+        assertTrue(result.isFailure)
+        assertTrue(bookmarks.deleted.isEmpty())
+    }
+
+    @Test
+    fun reportUsesTheFirstFlagReasonAndFlagsTheOriginalTopic() = runTest {
+        val actions = FakePostActions("discourse").apply {
+            reasons = listOf(
+                PostFlagReason(id = 3, name = "点赞", isFlag = false),
+                PostFlagReason(id = 7, name = "垃圾内容"),
+                PostFlagReason(id = 8, name = "其他"),
+            )
+        }
+        val dependencies = dependencies(actions = actions)
+        dependencies.loadThread(request()).getOrThrow()
+
+        dependencies.reportPost("t1", "p2").getOrThrow()
+        dependencies.reportPost("t1", "op-t1").getOrThrow()
+
+        assertEquals(
+            listOf(
+                PostReport(postId = "p2", reasonId = 7, flagTopic = false),
+                PostReport(postId = "t1", reasonId = 7, flagTopic = true),
+            ),
+            actions.reports,
+        )
+    }
+
+    @Test
+    fun reportStillSubmitsZeroReasonWhenFlagReasonsAreUnavailable() = runTest {
+        val actions = FakePostActions("discourse").apply {
+            reasonsResult = Result.failure(IllegalStateException("no reasons"))
+        }
+        val dependencies = dependencies(actions = actions)
+        dependencies.loadThread(request()).getOrThrow()
+
+        dependencies.reportPost("t1", "p2").getOrThrow()
+
+        assertEquals(0, actions.reports.single().reasonId)
+    }
+
+    @Test
+    fun chosenReportReasonAndMessageAreSubmitted() = runTest {
+        val actions = FakePostActions("discourse")
+        val dependencies = dependencies(actions = actions)
+        dependencies.loadThread(request()).getOrThrow()
+
+        dependencies.reportPost("t1", "p2", reasonId = 8, message = "  广告  ").getOrThrow()
+        dependencies.reportPost("t1", "p2", reasonId = 7, message = "   ").getOrThrow()
+
+        assertEquals(
+            listOf(
+                PostReport(postId = "p2", reasonId = 8, message = "广告", flagTopic = false),
+                PostReport(postId = "p2", reasonId = 7, message = null, flagTopic = false),
+            ),
+            actions.reports,
+        )
+    }
+
+    @Test
+    fun reportReasonsExposeOnlyFlags() = runTest {
+        val actions = FakePostActions("discourse").apply {
+            reasons = listOf(
+                PostFlagReason(id = 3, name = "点赞", isFlag = false),
+                PostFlagReason(id = 7, name = "垃圾内容", requireMessage = true),
+                PostFlagReason(id = 8, name = "其他"),
+            )
+        }
+        val dependencies = dependencies(actions = actions)
+        dependencies.loadThread(request()).getOrThrow()
+
+        assertEquals(
+            listOf(
+                ai.saniou.thread.v2.thread.ReportReasonV2(id = 7, label = "垃圾内容", requiresMessage = true),
+                ai.saniou.thread.v2.thread.ReportReasonV2(id = 8, label = "其他"),
+            ),
+            dependencies.reportReasons("t1").getOrThrow(),
+        )
+    }
+
+    @Test
+    fun deletePostCallsTheConnectorWithTheRealPostId() = runTest {
+        val actions = FakePostActions("discourse")
+        val dependencies = dependencies(actions = actions)
+        dependencies.loadThread(request()).getOrThrow()
+
+        dependencies.deletePost("t1", "p2").getOrThrow()
+        dependencies.deletePost("t1", "op-t1").getOrThrow()
+
+        assertEquals(listOf("p2", "t1"), actions.deleted)
+    }
+
+    @Test
+    fun missingConnectorsFailInsteadOfFakingSuccess() = runTest {
+        val dependencies = dependencies()
+        dependencies.loadThread(request()).getOrThrow()
+
+        assertTrue(dependencies.setPostLiked(SetLikeV2("t1", "p2", liked = true)).isFailure)
+        assertTrue(dependencies.setPostSaved("t1", "p2", saved = true).isFailure)
+        assertTrue(dependencies.reportPost("t1", "p2").isFailure)
+        assertTrue(dependencies.deletePost("t1", "p2").isFailure)
+        assertTrue(dependencies.blockAuthor("discourse", "a2").isFailure)
+    }
+
+    @Test
+    fun markReadTracksTheVisitAndUpdatesTheLocalMarker() = runTest {
+        val repository = FakeThreadTopicRepository()
+        val tracking = FakeTopicTracking("discourse")
+        val dependencies = dependencies(repository = repository, tracking = tracking)
+        dependencies.loadThread(request()).getOrThrow()
+
+        dependencies.markRead("discourse", "t1", setOf("p2")).getOrThrow()
+
+        assertEquals(listOf("t1"), tracking.visits)
+        assertEquals(listOf(Triple("discourse", "t1", "p2")), repository.lastReadUpdates)
+    }
+
+    @Test
+    fun repeatedMarkReadTracksTheVisitOnlyOnce() = runTest {
+        val repository = FakeThreadTopicRepository()
+        val tracking = FakeTopicTracking("discourse")
+        val dependencies = dependencies(repository = repository, tracking = tracking)
+        dependencies.loadThread(request()).getOrThrow()
+
+        dependencies.markRead("discourse", "t1", setOf("p2")).getOrThrow()
+        dependencies.markRead("discourse", "t1", setOf("p3")).getOrThrow()
+
+        assertEquals(listOf("t1"), tracking.visits)
+        assertEquals(
+            listOf(
+                Triple("discourse", "t1", "p2"),
+                Triple("discourse", "t1", "p3"),
+            ),
+            repository.lastReadUpdates,
+        )
+    }
+
+    @Test
+    fun blockAuthorPersistsALocalRuleAndHidesBlockedRepliesOnReload() = runTest {
+        val blocks = FakeContentBlocks()
+        val repository = FakeThreadTopicRepository()
+        val dependencies = dependencies(repository = repository, blocks = blocks)
+        assertEquals(
+            listOf("op-t1", "p2", "p3"),
+            dependencies.loadThread(request()).getOrThrow().posts.map { it.id },
+        )
+
+        dependencies.blockAuthor("discourse", "a2").getOrThrow()
+
+        assertEquals(listOf("a2"), blocks.addedUserIds)
+        assertEquals(
+            listOf("op-t1", "p3"),
+            dependencies.loadThread(request()).getOrThrow().posts.map { it.id },
+        )
+    }
+
+    private fun dependencies(
+        repository: FakeThreadTopicRepository = FakeThreadTopicRepository(),
+        actions: FakePostActions? = null,
+        bookmarks: FakeBookmarks? = null,
+        tracking: FakeTopicTracking? = null,
+        blocks: FakeContentBlocks? = null,
+    ): DomainThreadDependenciesV2 = DomainThreadDependenciesV2(
+        topicRepository = repository,
+        sourceRepository = FakeThreadSourceRepository(),
+        registry = DefaultConnectorRegistry(
+            sources = emptySet(),
+            postActionConnectors = setOfNotNull<PostActionConnector>(actions),
+            bookmarkConnectors = setOfNotNull<BookmarkConnector>(bookmarks),
+            topicTrackingConnectors = setOfNotNull<TopicTrackingConnector>(tracking),
+        ),
+        contentBlockRepository = blocks,
+    )
+
+    private fun request(): ThreadRequestV2 = ThreadRequestV2(topicId = "t1", sourceId = "discourse")
+}
+
+private fun threadTopic(): Topic = Topic(
+    id = "t1",
+    channelId = "c1",
+    channelName = "开发",
+    title = "主题",
+    content = "主楼",
+    summary = null,
+    author = Author(id = "a1", name = "楼主"),
+    createdAt = Instant.fromEpochMilliseconds(0),
+    commentCount = 2,
+    sourceId = "discourse",
+    sourceName = "Discourse",
+    sourceUrl = "https://example.com/t1",
+)
+
+private fun threadMetadata(): TopicMetadata = TopicMetadata(
+    id = "t1",
+    channelId = "c1",
+    channelName = "开发",
+    title = "主题",
+    author = Author(id = "a1", name = "楼主"),
+    createdAt = Instant.fromEpochMilliseconds(0),
+    commentCount = 2,
+    sourceName = "Discourse",
+    sourceUrl = "https://example.com/t1",
+    capabilities = SourceCapabilities(
+        supportsReplies = true,
+        supportsReport = true,
+        supportsPostActions = true,
+    ),
+)
+
+private fun threadComment(
+    id: String,
+    authorId: String,
+    floor: Long,
+): Comment = Comment(
+    id = id,
+    topicId = "t1",
+    author = Author(id = authorId, name = "用户 $authorId"),
+    createdAt = Instant.fromEpochMilliseconds(floor * 1_000),
+    title = null,
+    content = "回复 $id",
+    isAdmin = false,
+    floor = floor,
+    sourceId = "discourse",
+)
+
+private class FakeThreadTopicRepository : TopicRepository {
+    var topic: Topic = threadTopic()
+    var metadata: TopicMetadata = threadMetadata()
+    var comments: List<Comment> = listOf(
+        threadComment("p2", "a2", 2),
+        threadComment("p3", "a3", 3),
+    )
+    val lastReadUpdates = mutableListOf<Triple<String, String, String>>()
+
+    override fun getTopicDetail(sourceId: String, id: String, forceRefresh: Boolean): Flow<Topic> =
+        flowOf(topic)
+
+    override fun getTopicMetadata(
+        sourceId: String,
+        id: String,
+        forceRefresh: Boolean,
+    ): Flow<TopicMetadata> = flowOf(metadata)
+
+    override fun getTopicCommentsPager(
+        sourceId: String,
+        topicId: String,
+        isPoOnly: Boolean,
+        isReverse: Boolean,
+        startPage: Int,
+    ): Flow<PagingData<Comment>> = flowOf(PagingData.empty())
+
+    override suspend fun getSubComments(
+        sourceId: String,
+        topicId: String,
+        commentId: String,
+        page: Int,
+    ): Result<List<Comment>> = Result.success(emptyList())
+
+    override fun getTopicImages(sourceId: String, threadId: String): Flow<List<Image>> =
+        flowOf(emptyList())
+
+    override suspend fun fetchTopicImagePage(
+        sourceId: String,
+        threadId: String,
+        channelId: String,
+        channelName: String,
+        picId: String,
+        picIndex: String,
+        seeLz: Boolean,
+        forward: Boolean,
+        batchSize: Int,
+    ): Result<List<Image>> = Result.success(emptyList())
+
+    override fun getTopicComments(
+        sourceId: String,
+        topicId: String,
+        isPoOnly: Boolean,
+    ): Flow<List<Comment>> = flowOf(comments)
+
+    override suspend fun updateTopicLastReadCommentId(
+        sourceId: String,
+        threadId: String,
+        replyId: String,
+    ) {
+        lastReadUpdates += Triple(sourceId, threadId, replyId)
+    }
+}
+
+private class FakeThreadSourceRepository : SourceRepository {
+    override suspend fun getAggregatedFeed(
+        page: Int,
+        sourceIds: Set<String>?,
+    ): Result<AggregatedFeedPage> = Result.success(AggregatedFeedPage(emptyList()))
+
+    override fun getAvailableSources(): List<Source> = emptyList()
+
+    override fun observeAvailableSources(): Flow<List<Source>> = flowOf(emptyList())
+
+    override fun getSource(sourceId: String): Source? = null
+}
+
+private class FakePostActions(override val sourceId: String) : PostActionConnector {
+    val likes = mutableListOf<String>()
+    val unlikes = mutableListOf<String>()
+    val deleted = mutableListOf<String>()
+    val reports = mutableListOf<PostReport>()
+    var reasons: List<PostFlagReason> = listOf(PostFlagReason(7, "垃圾内容"))
+    var reasonsResult: Result<List<PostFlagReason>> = Result.success(reasons)
+
+    override suspend fun like(postId: String): Result<Unit> {
+        likes += postId
+        return Result.success(Unit)
+    }
+
+    override suspend fun unlike(postId: String): Result<Unit> {
+        unlikes += postId
+        return Result.success(Unit)
+    }
+
+    override suspend fun flagReasons(): Result<List<PostFlagReason>> =
+        if (reasonsResult.isSuccess) Result.success(reasons) else reasonsResult
+
+    override suspend fun report(request: PostReport): Result<Unit> {
+        reports += request
+        return Result.success(Unit)
+    }
+
+    override suspend fun deletePost(postId: String): Result<Unit> {
+        deleted += postId
+        return Result.success(Unit)
+    }
+
+    override suspend fun recoverPost(postId: String): Result<Unit> = Result.success(Unit)
+}
+
+private class FakeBookmarks(override val sourceId: String) : BookmarkConnector {
+    val created = mutableListOf<BookmarkTarget>()
+    val updated = mutableListOf<String>()
+    val deleted = mutableListOf<String>()
+    var nextId: String = "b1"
+
+    override suspend fun getBookmarkedTopics(page: Int): Result<PagedResult<Topic>> =
+        Result.success(PagedResult(emptyList()))
+
+    override suspend fun getUserBookmarks(
+        username: String,
+        page: Int,
+        limit: Int,
+    ): Result<PagedResult<BookmarkEntry>> = Result.success(PagedResult(emptyList()))
+
+    override suspend fun createBookmark(
+        target: BookmarkTarget,
+        mutation: BookmarkMutation,
+    ): Result<BookmarkEntry> {
+        created += target
+        return Result.success(
+            BookmarkEntry(id = nextId, type = target.type, bookmarkableId = target.id),
+        )
+    }
+
+    override suspend fun updateBookmark(
+        id: String,
+        mutation: BookmarkMutation,
+    ): Result<BookmarkEntry> {
+        updated += id
+        return Result.success(BookmarkEntry(id = id, type = BookmarkableType.POST, bookmarkableId = "p2"))
+    }
+
+    override suspend fun deleteBookmark(id: String): Result<Unit> {
+        deleted += id
+        return Result.success(Unit)
+    }
+
+    override suspend fun clearReminders(ids: List<String>): Result<Unit> = Result.success(Unit)
+}
+
+private class FakeTopicTracking(override val sourceId: String) : TopicTrackingConnector {
+    val visits = mutableListOf<String>()
+
+    override suspend fun trackVisit(topicId: String): Result<Unit> {
+        visits += topicId
+        return Result.success(Unit)
+    }
+
+    override suspend fun markUnread(topicId: String, all: Boolean): Result<Unit> =
+        Result.success(Unit)
+
+    override suspend fun setNotificationLevel(
+        topicId: String,
+        level: ai.saniou.thread.domain.model.forum.TopicNotificationLevel,
+    ): Result<Unit> = Result.success(Unit)
+}
+
+private class FakeContentBlocks : ContentBlockRepository {
+    val blocks = mutableListOf<ContentBlock>()
+    val addedUserIds = mutableListOf<String>()
+
+    override fun observeBlocks(): Flow<List<ContentBlock>> = flowOf(blocks)
+
+    override suspend fun getBlocks(): List<ContentBlock> = blocks.toList()
+
+    override suspend fun addKeywordRule(keywords: List<String>): ContentBlock {
+        val block = ContentBlock(
+            id = (blocks.size + 1).toLong(),
+            type = ContentBlockType.KEYWORD,
+            keywords = keywords,
+        )
+        blocks += block
+        return block
+    }
+
+    override suspend fun addUserRule(userId: String?, userName: String?): ContentBlock {
+        userId?.let { addedUserIds += it }
+        val block = ContentBlock(
+            id = (blocks.size + 1).toLong(),
+            type = ContentBlockType.USER,
+            userId = userId,
+            userName = userName,
+        )
+        blocks += block
+        return block
+    }
+
+    override suspend fun removeBlock(id: Long) {
+        blocks.removeAll { it.id == id }
+    }
+
+    override suspend fun clearBlocks() {
+        blocks.clear()
+    }
+}
