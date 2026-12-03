@@ -388,4 +388,257 @@ class ProfileReducerV2Test {
             reduction.effects,
         )
     }
+
+    // ---- Self-profile editing ---------------------------------------------------
+
+    @Test
+    fun editSheetOnlyOpensForTheCurrentUserWithAWriter() {
+        val self = testLoadedProfileState(
+            profile = testProfileV2(isCurrentUser = true, canEditProfile = true),
+        )
+        val opened = ProfileReducerV2.reduce(self, ProfileEventV2.OpenEditProfile)
+
+        assertNotNull(opened.state.edit)
+        assertEquals("Alice", opened.state.edit?.nickname)
+        assertEquals(self.profile?.bio, opened.state.edit?.intro)
+        assertTrue(opened.effects.isEmpty())
+
+        val otherUser = testLoadedProfileState(
+            profile = testProfileV2(isCurrentUser = false, canEditProfile = false),
+        )
+        assertTrue(
+            ProfileReducerV2.reduce(otherUser, ProfileEventV2.OpenEditProfile).state.edit == null,
+        )
+
+        val noWriter = testLoadedProfileState(
+            profile = testProfileV2(isCurrentUser = true, canEditProfile = false),
+        )
+        assertTrue(
+            ProfileReducerV2.reduce(noWriter, ProfileEventV2.OpenEditProfile).state.edit == null,
+        )
+    }
+
+    @Test
+    fun closingTheEditSheetDropsTheDraft() {
+        val opened = ProfileReducerV2.reduce(
+            testLoadedProfileState(
+                profile = testProfileV2(isCurrentUser = true, canEditProfile = true),
+            ),
+            ProfileEventV2.OpenEditProfile,
+        ).state
+
+        val changed = ProfileReducerV2.reduce(
+            opened,
+            ProfileEventV2.EditNicknameChanged("Alice 2"),
+        )
+        assertEquals("Alice 2", changed.state.edit?.nickname)
+
+        val closed = ProfileReducerV2.reduce(changed.state, ProfileEventV2.CloseEditProfile)
+        assertEquals(null, closed.state.edit)
+        assertEquals("Alice", closed.state.displayName)
+    }
+
+    @Test
+    fun submitValidatesNicknameIntroAndBirthdayBeforeAnyWrite() {
+        val base = editableState()
+        val blank = ProfileReducerV2.reduce(
+            ProfileReducerV2.reduce(
+                base,
+                ProfileEventV2.EditNicknameChanged("   "),
+            ).state,
+            ProfileEventV2.SubmitProfileEdit,
+        )
+        assertTrue(blank.effects.isEmpty())
+        assertTrue(blank.state.edit?.showValidation == true)
+        assertFalse(blank.state.edit?.saving == true)
+
+        val longNickname = ProfileReducerV2.reduce(
+            ProfileReducerV2.reduce(
+                base,
+                ProfileEventV2.EditNicknameChanged("n".repeat(31)),
+            ).state,
+            ProfileEventV2.SubmitProfileEdit,
+        )
+        assertTrue(longNickname.effects.isEmpty())
+        assertNotNull(
+            validateProfileEditV2("n".repeat(31), "", "").nickname,
+        )
+
+        val longIntro = ProfileReducerV2.reduce(
+            ProfileReducerV2.reduce(
+                base,
+                ProfileEventV2.EditIntroChanged("i".repeat(501)),
+            ).state,
+            ProfileEventV2.SubmitProfileEdit,
+        )
+        assertTrue(longIntro.effects.isEmpty())
+
+        val badBirthday = ProfileReducerV2.reduce(
+            ProfileReducerV2.reduce(
+                base,
+                ProfileEventV2.EditBirthdayChanged("1990-02-31"),
+            ).state,
+            ProfileEventV2.SubmitProfileEdit,
+        )
+        assertTrue(badBirthday.effects.isEmpty())
+        assertTrue(badBirthday.state.edit?.showValidation == true)
+    }
+
+    @Test
+    fun submitTrimsFieldsAndConvertsBirthdayToEpochSeconds() {
+        val state = ProfileReducerV2.reduce(
+            ProfileReducerV2.reduce(
+                ProfileReducerV2.reduce(
+                    editableState(),
+                    ProfileEventV2.EditNicknameChanged("  Alice  "),
+                ).state,
+                ProfileEventV2.EditIntroChanged("  简介  "),
+            ).state,
+            ProfileEventV2.EditSexChanged(1),
+        ).state
+        val withBirthday = ProfileReducerV2.reduce(
+            state,
+            ProfileEventV2.EditBirthdayChanged("1990-05-06"),
+        ).state
+
+        val reduction = ProfileReducerV2.reduce(withBirthday, ProfileEventV2.SubmitProfileEdit)
+
+        val effect = reduction.effects.single() as ProfileEffectV2.SaveProfile
+        assertEquals("Alice", effect.nickname)
+        assertEquals("简介", effect.intro)
+        assertEquals(1, effect.sex)
+        assertEquals(parseBirthdayEpochSecondsV2("1990-05-06"), effect.birthdayTimeSec)
+        assertTrue(effect.birthdayTimeSec!! > 0)
+        assertTrue(reduction.state.edit?.saving == true)
+    }
+
+    @Test
+    fun blankBirthdayIsSentAsUnset() {
+        val reduction = ProfileReducerV2.reduce(editableState(), ProfileEventV2.SubmitProfileEdit)
+
+        val effect = reduction.effects.single() as ProfileEffectV2.SaveProfile
+        assertEquals(null, effect.birthdayTimeSec)
+    }
+
+    @Test
+    fun saveSuccessUpdatesTheHeaderAndClosesTheSheet() {
+        val pending = ProfileReducerV2.reduce(
+            ProfileReducerV2.reduce(
+                ProfileReducerV2.reduce(
+                    editableState(),
+                    ProfileEventV2.EditNicknameChanged("Alice New"),
+                ).state,
+                ProfileEventV2.EditIntroChanged("新的简介"),
+            ).state,
+            ProfileEventV2.SubmitProfileEdit,
+        ).state
+
+        val succeeded = ProfileReducerV2.reduce(
+            pending,
+            ProfileEventV2.ProfileEditSucceeded(null),
+        )
+
+        assertEquals(null, succeeded.state.edit)
+        assertEquals("Alice New", succeeded.state.profile?.displayName)
+        assertEquals("新的简介", succeeded.state.profile?.bio)
+        assertEquals("资料已更新", succeeded.state.bannerMessage)
+    }
+
+    @Test
+    fun saveFailureKeepsTheFieldsAndShowsTheRealError() {
+        val pending = ProfileReducerV2.reduce(
+            ProfileReducerV2.reduce(
+                editableState(),
+                ProfileEventV2.EditNicknameChanged("Alice New"),
+            ).state,
+            ProfileEventV2.SubmitProfileEdit,
+        ).state
+
+        val failed = ProfileReducerV2.reduce(
+            pending,
+            ProfileEventV2.ProfileEditFailed("网络不可用"),
+        )
+
+        assertNotNull(failed.state.edit)
+        assertEquals("Alice New", failed.state.edit?.nickname)
+        assertEquals("网络不可用", failed.state.edit?.error)
+        assertFalse(failed.state.edit?.saving == true)
+        assertEquals("Alice", failed.state.profile?.displayName)
+    }
+
+    @Test
+    fun avatarUploadReplacesTheUrlOnSuccess() {
+        val pending = ProfileReducerV2.reduce(editableState(), ProfileEventV2.UploadAvatar)
+
+        assertEquals(
+            listOf(ProfileEffectV2.UploadAvatar("discourse", "alice")),
+            pending.effects,
+        )
+        assertTrue(pending.state.avatarUploading)
+
+        val succeeded = ProfileReducerV2.reduce(
+            pending.state,
+            ProfileEventV2.AvatarUploadSucceeded("https://cdn.example.com/new.png"),
+        )
+
+        assertFalse(succeeded.state.avatarUploading)
+        assertEquals("https://cdn.example.com/new.png", succeeded.state.profile?.avatarUrl)
+        assertEquals("头像已更新", succeeded.state.bannerMessage)
+        assertEquals(null, succeeded.state.avatarError)
+    }
+
+    @Test
+    fun cancelledAvatarPickerIsSilent() {
+        val pending = ProfileReducerV2.reduce(editableState(), ProfileEventV2.UploadAvatar)
+        val before = pending.state.profile?.avatarUrl
+
+        val cancelled = ProfileReducerV2.reduce(
+            pending.state,
+            ProfileEventV2.AvatarUploadSucceeded(null),
+        )
+
+        assertFalse(cancelled.state.avatarUploading)
+        assertEquals(before, cancelled.state.profile?.avatarUrl)
+        assertEquals(null, cancelled.state.bannerMessage)
+        assertEquals(null, cancelled.state.avatarError)
+    }
+
+    @Test
+    fun avatarFailureShowsABannerAndKeepsTheOldImage() {
+        val pending = ProfileReducerV2.reduce(editableState(), ProfileEventV2.UploadAvatar)
+        val before = pending.state.profile?.avatarUrl
+
+        val failed = ProfileReducerV2.reduce(
+            pending.state,
+            ProfileEventV2.AvatarUploadFailed("图片过大"),
+        )
+
+        assertFalse(failed.state.avatarUploading)
+        assertEquals(before, failed.state.profile?.avatarUrl)
+        assertEquals("图片过大", failed.state.avatarError)
+        assertEquals("图片过大", failed.state.bannerMessage)
+    }
+
+    @Test
+    fun editingGateBlocksWritesForOtherUsersAndSourcesWithoutAWriter() {
+        val otherUser = testLoadedProfileState(
+            profile = testProfileV2(isCurrentUser = false, canEditProfile = false),
+        )
+        assertTrue(ProfileReducerV2.reduce(otherUser, ProfileEventV2.UploadAvatar).effects.isEmpty())
+        assertTrue(
+            ProfileReducerV2.reduce(otherUser, ProfileEventV2.SubmitProfileEdit).effects.isEmpty(),
+        )
+
+        val noWriter = testLoadedProfileState(
+            profile = testProfileV2(isCurrentUser = true, canEditProfile = false),
+        )
+        assertTrue(ProfileReducerV2.reduce(noWriter, ProfileEventV2.UploadAvatar).effects.isEmpty())
+    }
+
+    private fun editableState(): ProfileStateV2 {
+        val base = testLoadedProfileState(
+            profile = testProfileV2(isCurrentUser = true, canEditProfile = true),
+        )
+        return ProfileReducerV2.reduce(base, ProfileEventV2.OpenEditProfile).state
+    }
 }

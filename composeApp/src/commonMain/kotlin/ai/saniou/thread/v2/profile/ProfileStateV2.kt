@@ -61,6 +61,14 @@ data class ProfileV2(
     val isFollowing: Boolean = false,
     val canFollow: Boolean = false,
     val isCurrentUser: Boolean = false,
+
+    /**
+     * True only when this is the signed-in user *and* the source exposes a
+     * relation connector that accepts profile writes. Other users never see an
+     * edit affordance, and a source without a writer never shows a disabled
+     * button that pretends to work.
+     */
+    val canEditProfile: Boolean = false,
     val canReport: Boolean = false,
     val origin: ProfileOriginV2 = ProfileOriginV2.Full,
     val accent: ThreadSourceV2 = ThreadSourceV2.Feed,
@@ -159,6 +167,25 @@ data class ProfileFollowRollbackV2(
 )
 
 /**
+ * Open self-profile edit draft. The presence of this object is exactly the
+ * "sheet is open" flag, so a dismissed sheet can never be re-rendered by a
+ * stale boolean.
+ */
+@Immutable
+data class ProfileEditDraftV2(
+    val nickname: String = "",
+    val intro: String = "",
+    /** Tieba convention: 0 unknown / 1 male / 2 female. */
+    val sex: Int = 0,
+    /** Free text `YYYY-MM-DD`; blank means "leave unset". */
+    val birthdayLabel: String = "",
+    val saving: Boolean = false,
+    val error: String? = null,
+    /** Validation messages stay hidden until the first submit attempt. */
+    val showValidation: Boolean = false,
+)
+
+/**
  * The single immutable state of the v2 profile page.
  *
  * Loading is explicit per section so one failed tab never blanks the header or
@@ -184,10 +211,18 @@ data class ProfileStateV2(
     val topics: ProfileTopicListV2 = ProfileTopicListV2(),
     val replies: ProfileActionListV2 = ProfileActionListV2(),
     val activity: ProfileActionListV2 = ProfileActionListV2(),
+    val edit: ProfileEditDraftV2? = null,
+    val avatarUploading: Boolean = false,
+    val avatarError: String? = null,
     val errorMessage: String? = null,
     val bannerMessage: String? = null,
 ) {
     val displayName: String get() = profile?.displayName.orEmpty()
+
+    /** Self-profile writes need both identity and a source writer. */
+    val canEditProfile: Boolean get() = profile?.canEditProfile == true
+
+    val isEditingProfile: Boolean get() = edit != null
 
     val sourceName: String
         get() = profile?.sourceName ?: sourceId
@@ -280,6 +315,33 @@ sealed interface ProfileEventV2 {
     data object DismissBanner : ProfileEventV2
 
     data class OpenTopic(val topicId: String) : ProfileEventV2
+
+    // ---- Self-profile editing -------------------------------------------------
+
+    data object OpenEditProfile : ProfileEventV2
+
+    data object CloseEditProfile : ProfileEventV2
+
+    data class EditNicknameChanged(val value: String) : ProfileEventV2
+
+    data class EditIntroChanged(val value: String) : ProfileEventV2
+
+    data class EditSexChanged(val sex: Int) : ProfileEventV2
+
+    data class EditBirthdayChanged(val value: String) : ProfileEventV2
+
+    data object SubmitProfileEdit : ProfileEventV2
+
+    data class ProfileEditSucceeded(val message: String?) : ProfileEventV2
+
+    data class ProfileEditFailed(val message: String) : ProfileEventV2
+
+    data object UploadAvatar : ProfileEventV2
+
+    /** `url == null` means the picker was cancelled (or no URL came back): silent. */
+    data class AvatarUploadSucceeded(val url: String?) : ProfileEventV2
+
+    data class AvatarUploadFailed(val message: String) : ProfileEventV2
 }
 
 /** One-shot side effects executed by [ProfileStoreV2]; the reducer stays pure. */
@@ -315,6 +377,17 @@ sealed interface ProfileEffectV2 {
     data class CopyId(val text: String) : ProfileEffectV2
 
     data class OpenThread(val sourceId: String, val topicId: String) : ProfileEffectV2
+
+    data class SaveProfile(
+        val sourceId: String,
+        val userId: String,
+        val nickname: String,
+        val intro: String,
+        val sex: Int,
+        val birthdayTimeSec: Long?,
+    ) : ProfileEffectV2
+
+    data class UploadAvatar(val sourceId: String, val userId: String) : ProfileEffectV2
 }
 
 /** Reducer result; effects are ordered and executed after the state is committed. */

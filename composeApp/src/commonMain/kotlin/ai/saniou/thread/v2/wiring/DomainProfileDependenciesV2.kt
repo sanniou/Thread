@@ -1,5 +1,6 @@
 package ai.saniou.thread.v2.wiring
 
+import ai.saniou.forum.workflow.post.AttachmentPicker
 import ai.saniou.thread.domain.model.PagedResult
 import ai.saniou.thread.domain.model.forum.Topic
 import ai.saniou.thread.domain.model.user.UserActionItem
@@ -9,6 +10,7 @@ import ai.saniou.thread.domain.repository.AccountRepository
 import ai.saniou.thread.domain.repository.ContentBlockRepository
 import ai.saniou.thread.domain.repository.SourceRepository
 import ai.saniou.thread.domain.source.ConnectorRegistry
+import ai.saniou.thread.domain.source.ProfileEditRequest
 import ai.saniou.thread.domain.source.UserRelationProfile
 import ai.saniou.thread.v2.article.ArticleHtmlParserV2
 import ai.saniou.thread.v2.dialect.SourceIdentityTableV2
@@ -16,6 +18,9 @@ import ai.saniou.thread.v2.format.relativeTimeLabelV2
 import ai.saniou.thread.v2.profile.ProfileActionPageV2
 import ai.saniou.thread.v2.profile.ProfileActionV2
 import ai.saniou.thread.v2.profile.ProfileDependenciesV2
+import ai.saniou.thread.v2.profile.PROFILE_AVATAR_MAX_BYTES_V2
+import ai.saniou.thread.v2.profile.PROFILE_INTRO_MAX_V2
+import ai.saniou.thread.v2.profile.PROFILE_NICKNAME_MAX_V2
 import ai.saniou.thread.v2.profile.ProfileOriginV2
 import ai.saniou.thread.v2.profile.ProfileSummaryV2
 import ai.saniou.thread.v2.profile.ProfileTopicPageV2
@@ -54,6 +59,7 @@ class DomainProfileDependenciesV2(
     private val registry: ConnectorRegistry,
     private val contentBlockRepository: ContentBlockRepository? = null,
     private val accountRepository: AccountRepository? = null,
+    private val attachmentPicker: AttachmentPicker? = null,
     private val onCopy: (String) -> Unit = {},
     private val onOpenThread: (sourceId: String, topicId: String) -> Unit = { _, _ -> },
     private val nowMs: () -> Long = { currentTimeMs() },
@@ -78,6 +84,7 @@ class DomainProfileDependenciesV2(
                     nowMs = nowMs(),
                     relationAvailable = relationConnector != null,
                     currentUser = currentUser,
+                    canEditProfile = currentUser && relationConnector != null,
                 )
             }
 
@@ -89,6 +96,7 @@ class DomainProfileDependenciesV2(
                     sourceName = sourceName,
                     accent = accent,
                     currentUser = currentUser,
+                    canEditProfile = currentUser,
                 )
             }
 
@@ -168,6 +176,86 @@ class DomainProfileDependenciesV2(
 
     override fun openThread(sourceId: String, topicId: String) = onOpenThread(sourceId, topicId)
 
+    override suspend fun updateProfile(
+        sourceId: String,
+        userId: String,
+        nickname: String,
+        intro: String,
+        sex: Int?,
+        birthdayTimeSec: Long?,
+    ): Result<Unit> {
+        val relation = registry.userRelation(sourceId)
+            ?: return Result.failure(ProfileUnsupportedExceptionV2("该来源未接入资料编辑"))
+        val trimmedNickname = nickname.trim()
+        if (trimmedNickname.isEmpty()) {
+            return Result.failure(IllegalArgumentException("昵称不能为空"))
+        }
+        if (trimmedNickname.length > PROFILE_NICKNAME_MAX_V2) {
+            return Result.failure(
+                IllegalArgumentException("昵称最多 $PROFILE_NICKNAME_MAX_V2 个字符"),
+            )
+        }
+        val trimmedIntro = intro.trim()
+        if (trimmedIntro.length > PROFILE_INTRO_MAX_V2) {
+            return Result.failure(
+                IllegalArgumentException("简介最多 $PROFILE_INTRO_MAX_V2 个字符"),
+            )
+        }
+        if (sex != null && sex !in 0..2) {
+            return Result.failure(IllegalArgumentException("性别取值无效"))
+        }
+        if (birthdayTimeSec != null && birthdayTimeSec < 0L) {
+            return Result.failure(IllegalArgumentException("生日时间无效"))
+        }
+        val request = ProfileEditRequest(
+            nickName = trimmedNickname,
+            intro = trimmedIntro,
+            sex = sex ?: 0,
+            birthdayTimeSec = birthdayTimeSec ?: 0L,
+        )
+        return try {
+            relation.updateProfile(request).map { Unit }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Throwable) {
+            Result.failure(error)
+        }
+    }
+
+    override suspend fun uploadAvatar(sourceId: String, userId: String): Result<String?> {
+        val relation = registry.userRelation(sourceId)
+            ?: return Result.failure(ProfileUnsupportedExceptionV2("该来源未接入头像上传"))
+        val picker = attachmentPicker
+            ?: return Result.failure(ProfileUnsupportedExceptionV2("当前平台未提供图片选择器"))
+        val attachment = try {
+            picker.pickImage()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Throwable) {
+            return Result.failure(error)
+        } ?: return Result.success(null)
+
+        if (attachment.bytes.isEmpty()) {
+            return Result.failure(IllegalArgumentException("选择的图片为空"))
+        }
+        if (attachment.bytes.size > PROFILE_AVATAR_MAX_BYTES_V2) {
+            return Result.failure(
+                IllegalArgumentException("头像图片不能超过 10 MiB"),
+            )
+        }
+        return try {
+            relation.uploadPortrait(
+                fileName = attachment.fileName,
+                bytes = attachment.bytes,
+                contentType = attachment.contentType,
+            ).map { url -> url.takeIf { it.isNotBlank() } }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Throwable) {
+            Result.failure(error)
+        }
+    }
+
     private suspend fun isCurrentUser(sourceId: String, userId: String): Boolean = try {
         val account = accountRepository?.getCurrentAccounts()?.first()
             ?.firstOrNull { it.sourceId == sourceId }
@@ -189,6 +277,7 @@ private fun UserProfile.toProfileV2(
     nowMs: Long,
     relationAvailable: Boolean,
     currentUser: Boolean,
+    canEditProfile: Boolean,
 ): ProfileV2 {
     val username = username.ifBlank { routeUserId }
     return ProfileV2(
@@ -215,6 +304,7 @@ private fun UserProfile.toProfileV2(
         isFollowing = isFollowed == true,
         canFollow = relationAvailable && canFollow != false && !currentUser,
         isCurrentUser = currentUser,
+        canEditProfile = canEditProfile,
         canReport = false,
         origin = ProfileOriginV2.Full,
         accent = accent,
@@ -231,6 +321,7 @@ private fun UserRelationProfile.toProfileV2(
     sourceName: String,
     accent: ai.saniou.coreui.v2.theme.ThreadSourceV2,
     currentUser: Boolean,
+    canEditProfile: Boolean,
 ): ProfileV2 = ProfileV2(
     sourceId = sourceId,
     sourceName = sourceName,
@@ -253,6 +344,7 @@ private fun UserRelationProfile.toProfileV2(
     isFollowing = isFollowing,
     canFollow = !currentUser,
     isCurrentUser = currentUser,
+    canEditProfile = canEditProfile,
     canReport = false,
     origin = ProfileOriginV2.RelationOnly,
     accent = accent,

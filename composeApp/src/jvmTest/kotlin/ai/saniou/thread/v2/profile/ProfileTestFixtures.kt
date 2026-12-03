@@ -10,6 +10,7 @@ internal fun testProfileV2(
     canFollow: Boolean = true,
     isFollowing: Boolean = false,
     isCurrentUser: Boolean = false,
+    canEditProfile: Boolean = isCurrentUser,
     followerCount: Int? = 90,
     origin: ProfileOriginV2 = ProfileOriginV2.Full,
 ): ProfileV2 = ProfileV2(
@@ -35,6 +36,7 @@ internal fun testProfileV2(
     isFollowing = isFollowing,
     canFollow = canFollow,
     isCurrentUser = isCurrentUser,
+    canEditProfile = canEditProfile,
     canReport = false,
     origin = origin,
     accent = ThreadSourceV2.Discourse,
@@ -43,6 +45,7 @@ internal fun testProfileV2(
 internal fun testRelationProfileV2(
     isFollowing: Boolean = false,
     isCurrentUser: Boolean = false,
+    canEditProfile: Boolean = isCurrentUser,
 ): ProfileV2 = ProfileV2(
     sourceId = "tieba",
     sourceName = "贴吧",
@@ -66,6 +69,7 @@ internal fun testRelationProfileV2(
     isFollowing = isFollowing,
     canFollow = !isCurrentUser,
     isCurrentUser = isCurrentUser,
+    canEditProfile = canEditProfile,
     canReport = false,
     origin = ProfileOriginV2.RelationOnly,
     accent = ThreadSourceV2.Tieba,
@@ -176,6 +180,16 @@ internal fun testLoadedProfileState(
     ),
 )
 
+/** One recorded update call from the test fake. */
+internal data class ProfileUpdateCallV2(
+    val sourceId: String,
+    val userId: String,
+    val nickname: String,
+    val intro: String,
+    val sex: Int?,
+    val birthdayTimeSec: Long?,
+)
+
 /**
  * Test-only fake port. It records side effects so tests can assert the page reached
  * the right connector entry point without booting DI.
@@ -195,12 +209,16 @@ internal class FakeProfileDependencies(
     var reportResult: Result<Unit> = Result.failure(
         ProfileUnsupportedExceptionV2("该来源未接入用户举报"),
     ),
+    var updateProfileResult: Result<Unit> = Result.success(Unit),
+    var avatarResult: Result<String?> = Result.success("https://cdn.example.com/new.png"),
 ) : ProfileDependenciesV2 {
     val copiedIds = mutableListOf<String>()
     val openedThreads = mutableListOf<Pair<String, String>>()
     val blocks = mutableListOf<String>()
     val follows = mutableListOf<String>()
     val unfollows = mutableListOf<String>()
+    val profileUpdates = mutableListOf<ProfileUpdateCallV2>()
+    var avatarUploads = 0
     var topicPageRequests = 0
     var actionPageRequests = 0
 
@@ -244,6 +262,30 @@ internal class FakeProfileDependencies(
     }
 
     override suspend fun report(sourceId: String, userId: String): Result<Unit> = reportResult
+
+    override suspend fun updateProfile(
+        sourceId: String,
+        userId: String,
+        nickname: String,
+        intro: String,
+        sex: Int?,
+        birthdayTimeSec: Long?,
+    ): Result<Unit> {
+        profileUpdates += ProfileUpdateCallV2(
+            sourceId = sourceId,
+            userId = userId,
+            nickname = nickname,
+            intro = intro,
+            sex = sex,
+            birthdayTimeSec = birthdayTimeSec,
+        )
+        return updateProfileResult
+    }
+
+    override suspend fun uploadAvatar(sourceId: String, userId: String): Result<String?> {
+        avatarUploads += 1
+        return avatarResult
+    }
 
     override fun copyId(text: String) {
         copiedIds += text

@@ -361,6 +361,7 @@ fun ThreadV2App(
         repositories.connectorRegistry,
         repositories.contentBlockRepository,
         repositories.accountRepository,
+        attachmentPicker,
         clipboard,
     ) {
         DomainProfileDependenciesV2(
@@ -368,6 +369,7 @@ fun ThreadV2App(
             registry = repositories.connectorRegistry,
             contentBlockRepository = repositories.contentBlockRepository,
             accountRepository = repositories.accountRepository,
+            attachmentPicker = attachmentPicker,
             onCopy = clipboard::copyText,
         )
     }

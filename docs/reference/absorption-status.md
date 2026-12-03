@@ -41,8 +41,8 @@ Last verified: 2026-12-03, full JVM suite 2215 tests green. Thread 2.0 is the de
 | Library | article bookmark sync with Reader state, note/link detail, undo remove |
 | Inbox | paging beyond bounded 50, notification detail, per-source mute UI |
 | Profile | badges/trust/invites, followers/following lists, profile edit/avatar upload, secondary activity tabs |
-| Channel detail | forum rules/notices, forum detail actions, topic hub page |
-| Reader | JSON/HTML selector editor, filtered server paging, refresh scheduling UI |
+| Channel detail | topic hub page, forum follow action (connector lacks one) |
+| Reader | filtered server paging, refresh scheduling UI |
 | Chat / PM | typing/presence, uploads, AI summaries, PM participant management |
 | Network | DoH/CDN foundations exist (`70132223`); app wiring, proxy/failover, ECH, diagnostics still pending |
 | Desktop | splitter persistence, studio source-column resize, window state persistence |

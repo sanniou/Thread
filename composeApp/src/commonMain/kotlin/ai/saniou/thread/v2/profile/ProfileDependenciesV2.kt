@@ -43,6 +43,29 @@ interface ProfileDependenciesV2 {
     suspend fun report(sourceId: String, userId: String): Result<Unit> =
         Result.failure(ProfileUnsupportedExceptionV2("该来源未接入用户举报"))
 
+    /**
+     * Writes the signed-in user's public profile. Sources without a relation
+     * writer keep the default failure; the page only offers the action when
+     * [ProfileV2.canEditProfile] is true.
+     */
+    suspend fun updateProfile(
+        sourceId: String,
+        userId: String,
+        nickname: String,
+        intro: String,
+        sex: Int?,
+        birthdayTimeSec: Long?,
+    ): Result<Unit> =
+        Result.failure(ProfileUnsupportedExceptionV2("该来源未接入资料编辑"))
+
+    /**
+     * Picks an image through the platform picker, uploads it as the user's
+     * portrait and returns the new URL when the connector supplies one.
+     * `null` means the picker was cancelled; cancel is not a failure.
+     */
+    suspend fun uploadAvatar(sourceId: String, userId: String): Result<String?> =
+        Result.failure(ProfileUnsupportedExceptionV2("该来源未接入头像上传"))
+
     fun copyId(text: String) = Unit
 
     fun openThread(sourceId: String, topicId: String) = Unit

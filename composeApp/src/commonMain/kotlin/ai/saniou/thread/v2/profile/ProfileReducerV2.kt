@@ -24,6 +24,8 @@ object ProfileReducerV2 {
         ProfileEventV2.ProfileUnsupported -> state.copy(
             phase = ProfilePhaseV2.Unsupported,
             profile = null,
+            edit = null,
+            avatarUploading = false,
             errorMessage = null,
             bannerMessage = null,
         ).reduction()
@@ -83,6 +85,124 @@ object ProfileReducerV2 {
         ProfileEventV2.Retry -> onRetry(state)
         ProfileEventV2.DismissBanner -> state.copy(bannerMessage = null).reduction()
         is ProfileEventV2.OpenTopic -> onOpenTopic(state, event.topicId)
+
+        ProfileEventV2.OpenEditProfile -> onOpenEditProfile(state)
+        ProfileEventV2.CloseEditProfile -> state.copy(edit = null).reduction()
+        is ProfileEventV2.EditNicknameChanged -> state.editField {
+            copy(nickname = event.value, error = null)
+        }
+
+        is ProfileEventV2.EditIntroChanged -> state.editField {
+            copy(intro = event.value, error = null)
+        }
+
+        is ProfileEventV2.EditSexChanged -> state.editField {
+            copy(sex = event.sex.coerceIn(0, 2), error = null)
+        }
+
+        is ProfileEventV2.EditBirthdayChanged -> state.editField {
+            copy(birthdayLabel = event.value, error = null)
+        }
+
+        ProfileEventV2.SubmitProfileEdit -> onSubmitProfileEdit(state)
+        is ProfileEventV2.ProfileEditSucceeded -> onProfileEditSucceeded(state, event.message)
+        is ProfileEventV2.ProfileEditFailed -> state.editField {
+            copy(saving = false, error = event.message.ifBlank { "保存资料失败" })
+        }
+
+        ProfileEventV2.UploadAvatar -> onUploadAvatar(state)
+        is ProfileEventV2.AvatarUploadSucceeded -> onAvatarUploadSucceeded(state, event.url)
+        is ProfileEventV2.AvatarUploadFailed -> state.copy(
+            avatarUploading = false,
+            avatarError = event.message.ifBlank { "上传头像失败" },
+            bannerMessage = event.message.ifBlank { "上传头像失败" },
+        ).reduction()
+    }
+
+    private fun onOpenEditProfile(state: ProfileStateV2): ProfileReductionV2 {
+        val profile = state.profile ?: return state.reduction()
+        if (!profile.canEditProfile || state.edit != null) return state.reduction()
+        return state.copy(
+            edit = ProfileEditDraftV2(
+                nickname = profile.displayName.ifBlank {
+                    profile.username.ifBlank { state.userId }
+                },
+                intro = profile.bio.orEmpty(),
+            ),
+            avatarError = null,
+        ).reduction()
+    }
+
+    private fun ProfileStateV2.editField(
+        transform: ProfileEditDraftV2.() -> ProfileEditDraftV2,
+    ): ProfileReductionV2 {
+        val draft = edit ?: return reduction()
+        return copy(edit = draft.transform()).reduction()
+    }
+
+    private fun onSubmitProfileEdit(state: ProfileStateV2): ProfileReductionV2 {
+        val draft = state.edit ?: return state.reduction()
+        if (!state.canEditProfile || draft.saving) return state.reduction()
+        val validation = validateProfileEditV2(
+            nickname = draft.nickname,
+            intro = draft.intro,
+            birthdayLabel = draft.birthdayLabel,
+        )
+        if (!validation.isValid) {
+            return state.copy(edit = draft.copy(showValidation = true, error = null)).reduction()
+        }
+        return state.copy(
+            edit = draft.copy(saving = true, error = null, showValidation = true),
+        ).reduction(
+            ProfileEffectV2.SaveProfile(
+                sourceId = state.sourceId,
+                userId = state.userId,
+                nickname = draft.nickname.trim(),
+                intro = draft.intro.trim(),
+                sex = draft.sex.coerceIn(0, 2),
+                birthdayTimeSec = parseBirthdayEpochSecondsV2(draft.birthdayLabel),
+            ),
+        )
+    }
+
+    private fun onProfileEditSucceeded(
+        state: ProfileStateV2,
+        message: String?,
+    ): ProfileReductionV2 {
+        val draft = state.edit ?: return state.reduction()
+        val nickname = draft.nickname.trim()
+        val intro = draft.intro.trim().ifBlank { null }
+        return state.copy(
+            edit = null,
+            profile = state.profile?.copy(
+                displayName = nickname,
+                bio = intro,
+            ),
+            bannerMessage = message?.takeIf { it.isNotBlank() } ?: "资料已更新",
+        ).reduction()
+    }
+
+    private fun onUploadAvatar(state: ProfileStateV2): ProfileReductionV2 {
+        if (!state.canEditProfile || state.avatarUploading) return state.reduction()
+        return state.copy(
+            avatarUploading = true,
+            avatarError = null,
+        ).reduction(ProfileEffectV2.UploadAvatar(state.sourceId, state.userId))
+    }
+
+    private fun onAvatarUploadSucceeded(
+        state: ProfileStateV2,
+        url: String?,
+    ): ProfileReductionV2 {
+        val newUrl = url?.takeIf { it.isNotBlank() }
+        // A null URL is a cancelled picker or a connector that returned no link:
+        // stay silent and never fabricate a new avatar.
+        return state.copy(
+            avatarUploading = false,
+            avatarError = null,
+            profile = if (newUrl != null) state.profile?.copy(avatarUrl = newUrl) else state.profile,
+            bannerMessage = if (newUrl != null) "头像已更新" else state.bannerMessage,
+        ).reduction()
     }
 
     private fun ProfileStateV2.load(): ProfileReductionV2 = copy(
@@ -160,6 +280,8 @@ object ProfileReducerV2 {
             followRollback = null,
             canFollow = profile.canFollow && !profile.isCurrentUser,
             isCurrentUser = profile.isCurrentUser,
+            // Losing the writer (logout/source switch) must also close the sheet.
+            edit = state.edit.takeIf { profile.canEditProfile },
             errorMessage = null,
         )
         return next.beginActiveTabLoad()

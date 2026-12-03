@@ -3,6 +3,7 @@ package ai.saniou.thread.v2.profile
 import ai.saniou.coreui.v2.patterns.ThreadListRow
 import ai.saniou.coreui.v2.patterns.ThreadPopoverEntryV2
 import ai.saniou.coreui.v2.patterns.ThreadPopoverMenu
+import ai.saniou.coreui.v2.patterns.ThreadSheetScaffold
 import ai.saniou.coreui.v2.primitives.ThreadAvatar
 import ai.saniou.coreui.v2.primitives.ThreadAvatarSizeV2
 import ai.saniou.coreui.v2.primitives.ThreadBadge
@@ -25,6 +26,8 @@ import ai.saniou.coreui.v2.primitives.ThreadSkeletonRow
 import ai.saniou.coreui.v2.primitives.ThreadSpinner
 import ai.saniou.coreui.v2.primitives.ThreadSurface
 import ai.saniou.coreui.v2.primitives.ThreadTag
+import ai.saniou.coreui.v2.primitives.ThreadTextField
+import ai.saniou.coreui.v2.primitives.ThreadTextFieldAppearanceV2
 import ai.saniou.coreui.v2.theme.ThreadThemeV2
 import ai.saniou.thread.v2.format.compactCountLabelV2
 import androidx.compose.foundation.background
@@ -66,6 +69,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
 private const val PROFILE_PAGE_TAG = "v2-profile-page"
+private const val PROFILE_EDIT_SHEET_TAG = "profile-edit-sheet"
+private const val PROFILE_EDIT_ACTION_TAG = "profile-edit-action"
 private const val PROFILE_READING_MEASURE_MAX = 720
 private const val PROFILE_BIO_MEASURE_MAX = 640
 
@@ -142,6 +147,15 @@ fun ProfilePageV2(
                 }
             }
         }
+
+        val edit = state.edit
+        if (edit != null) {
+            ProfileEditSheetV2(
+                state = state,
+                draft = edit,
+                onEvent = onEvent,
+            )
+        }
     }
 }
 
@@ -206,6 +220,18 @@ private fun ProfileTopBarV2(
                 Text("↻", style = typography.sectionTitle)
             }
         }
+        if (state.canEditProfile &&
+            (state.phase == ProfilePhaseV2.Ready || state.phase == ProfilePhaseV2.Refreshing)
+        ) {
+            ThreadButton(
+                onClick = { onEvent(ProfileEventV2.OpenEditProfile) },
+                text = "编辑",
+                variant = ThreadButtonVariant.Secondary,
+                size = ThreadButtonSize.Compact,
+                contentDescription = "编辑我的资料",
+                modifier = Modifier.testTag(PROFILE_EDIT_ACTION_TAG),
+            )
+        }
         if (profile != null &&
             (state.phase == ProfilePhaseV2.Ready || state.phase == ProfilePhaseV2.Refreshing)
         ) {
@@ -235,6 +261,17 @@ private fun profileMenuItemsV2(
     onEvent: (ProfileEventV2) -> Unit,
     dismiss: () -> Unit,
 ): List<ThreadPopoverEntryV2> = buildList {
+    if (state.canEditProfile) {
+        add(
+            ThreadPopoverEntryV2.Item(
+                label = "编辑资料",
+                onClick = {
+                    dismiss()
+                    onEvent(ProfileEventV2.OpenEditProfile)
+                },
+            ),
+        )
+    }
     add(
         ThreadPopoverEntryV2.Item(
             label = "复制用户 ID",
@@ -893,6 +930,181 @@ private fun LazyListScope.profilePagingFooterV2(
             }
         }
     }
+}
+
+@Composable
+private fun ProfileEditSheetV2(
+    state: ProfileStateV2,
+    draft: ProfileEditDraftV2,
+    onEvent: (ProfileEventV2) -> Unit,
+) {
+    val colors = ThreadThemeV2.colors
+    val spacing = ThreadThemeV2.spacing
+    val typography = ThreadThemeV2.typography
+    val profile = state.profile
+    val avatarUrl = profile?.avatarUrl
+    val validation = validateProfileEditV2(
+        nickname = draft.nickname,
+        intro = draft.intro,
+        birthdayLabel = draft.birthdayLabel,
+    )
+    val showValidation = draft.showValidation
+
+    ThreadSheetScaffold(
+        title = "编辑资料",
+        subtitle = "仅修改 ${profile?.sourceName ?: state.sourceId} 上的公开资料",
+        onDismiss = { onEvent(ProfileEventV2.CloseEditProfile) },
+        dismissContentDescription = "关闭编辑资料",
+        modifier = Modifier.testTag(PROFILE_EDIT_SHEET_TAG),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(spacing.s4),
+        ) {
+            Box(Modifier.size(ThreadAvatarSizeV2.Xl.size)) {
+                ThreadAvatar(
+                    name = draft.nickname.ifBlank {
+                        profile?.displayName.orEmpty().ifBlank { state.userId }
+                    },
+                    size = ThreadAvatarSizeV2.Xl,
+                    source = profile?.accent,
+                )
+                if (!avatarUrl.isNullOrBlank()) {
+                    ThreadImageV2(
+                        url = avatarUrl,
+                        contentDescription = "当前头像",
+                        modifier = Modifier.matchParentSize().clip(CircleShape),
+                    )
+                }
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(spacing.s1),
+            ) {
+                Text("头像", style = typography.label, color = colors.ink)
+                Text(
+                    text = "支持 PNG / JPEG / WebP，最大 10 MiB。",
+                    style = typography.meta,
+                    color = colors.inkMuted,
+                )
+            }
+            ThreadButton(
+                onClick = { onEvent(ProfileEventV2.UploadAvatar) },
+                text = if (state.avatarUploading) "上传中…" else "更换头像",
+                variant = ThreadButtonVariant.Secondary,
+                size = ThreadButtonSize.Regular,
+                enabled = !state.avatarUploading && !draft.saving,
+                loading = state.avatarUploading,
+                contentDescription = "上传新头像",
+                modifier = Modifier.testTag("profile-edit-avatar"),
+            )
+        }
+        state.avatarError?.takeIf { it.isNotBlank() }?.let { message ->
+            Spacer(Modifier.height(spacing.s2))
+            Text(
+                text = message,
+                style = typography.meta,
+                color = colors.danger,
+                modifier = Modifier.testTag("profile-edit-avatar-error"),
+            )
+        }
+
+        Spacer(Modifier.height(spacing.s5))
+        ThreadTextField(
+            value = draft.nickname,
+            onValueChange = { onEvent(ProfileEventV2.EditNicknameChanged(it)) },
+            label = "昵称",
+            placeholder = "必填，最多 $PROFILE_NICKNAME_MAX_V2 个字符",
+            error = if (showValidation) validation.nickname else null,
+            enabled = !draft.saving,
+            maxLength = PROFILE_NICKNAME_MAX_V2,
+            fieldModifier = Modifier.testTag("profile-edit-nickname"),
+        )
+
+        Spacer(Modifier.height(spacing.s4))
+        ThreadTextField(
+            value = draft.intro,
+            onValueChange = { onEvent(ProfileEventV2.EditIntroChanged(it)) },
+            label = "简介",
+            placeholder = "介绍一下自己（可选）",
+            error = if (showValidation) validation.intro else null,
+            enabled = !draft.saving,
+            singleLine = false,
+            appearance = ThreadTextFieldAppearanceV2.Boxed,
+            maxLength = PROFILE_INTRO_MAX_V2,
+            fieldModifier = Modifier.testTag("profile-edit-intro"),
+        )
+
+        Spacer(Modifier.height(spacing.s4))
+        Text("性别", style = typography.meta, color = colors.inkSecondary)
+        Spacer(Modifier.height(spacing.s2))
+        ThreadSegmentedTabs(
+            options = PROFILE_SEX_OPTIONS_V2,
+            selected = draft.sex,
+            onSelect = { onEvent(ProfileEventV2.EditSexChanged(it)) },
+            label = { sex -> profileSexLabelV2(sex) },
+            enabled = !draft.saving,
+            modifier = Modifier.fillMaxWidth().testTag("profile-edit-sex"),
+        )
+
+        Spacer(Modifier.height(spacing.s4))
+        ThreadTextField(
+            value = draft.birthdayLabel,
+            onValueChange = { onEvent(ProfileEventV2.EditBirthdayChanged(it)) },
+            label = "生日",
+            placeholder = "YYYY-MM-DD（可留空）",
+            helper = "留空表示不设置；仅发送日期，不包含时区。",
+            error = if (showValidation) validation.birthday else null,
+            enabled = !draft.saving,
+            singleLine = true,
+            fieldModifier = Modifier.testTag("profile-edit-birthday"),
+        )
+
+        draft.error?.takeIf { it.isNotBlank() }?.let { message ->
+            Spacer(Modifier.height(spacing.s4))
+            Text(
+                text = message,
+                style = typography.uiBody,
+                color = colors.danger,
+                modifier = Modifier.testTag("profile-edit-error"),
+            )
+        }
+
+        Spacer(Modifier.height(spacing.s5))
+        ThreadDivider()
+        Spacer(Modifier.height(spacing.s4))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(spacing.s3, Alignment.End),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ThreadButton(
+                onClick = { onEvent(ProfileEventV2.CloseEditProfile) },
+                text = "取消",
+                variant = ThreadButtonVariant.Secondary,
+                size = ThreadButtonSize.Regular,
+                enabled = !draft.saving,
+            )
+            ThreadButton(
+                onClick = { onEvent(ProfileEventV2.SubmitProfileEdit) },
+                text = "保存",
+                size = ThreadButtonSize.Regular,
+                loading = draft.saving,
+                enabled = !draft.saving && !state.avatarUploading,
+                contentDescription = "保存资料",
+                modifier = Modifier.testTag("profile-edit-save"),
+            )
+        }
+    }
+}
+
+private val PROFILE_SEX_OPTIONS_V2 = listOf(0, 1, 2)
+
+private fun profileSexLabelV2(sex: Int): String = when (sex.coerceIn(0, 2)) {
+    1 -> "男"
+    2 -> "女"
+    else -> "未设置"
 }
 
 @Composable

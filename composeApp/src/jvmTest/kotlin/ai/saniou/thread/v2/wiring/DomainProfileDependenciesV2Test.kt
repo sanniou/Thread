@@ -1,6 +1,7 @@
 package ai.saniou.thread.v2.wiring
 
 import ai.saniou.coreui.v2.theme.ThreadSourceV2
+import ai.saniou.forum.workflow.post.AttachmentPicker
 import ai.saniou.thread.domain.model.PagedResult
 import ai.saniou.thread.domain.model.SourceCapabilities
 import ai.saniou.thread.domain.model.block.ContentBlock
@@ -9,6 +10,7 @@ import ai.saniou.thread.domain.model.feed.AggregatedFeedPage
 import ai.saniou.thread.domain.model.forum.Account
 import ai.saniou.thread.domain.model.forum.Author
 import ai.saniou.thread.domain.model.forum.Channel
+import ai.saniou.thread.domain.model.forum.PostAttachment
 import ai.saniou.thread.domain.model.forum.Topic
 import ai.saniou.thread.domain.model.user.LoginStrategy
 import ai.saniou.thread.domain.model.user.UserActionItem
@@ -19,9 +21,11 @@ import ai.saniou.thread.domain.repository.ContentBlockRepository
 import ai.saniou.thread.domain.repository.Source
 import ai.saniou.thread.domain.repository.SourceRepository
 import ai.saniou.thread.domain.source.DefaultConnectorRegistry
+import ai.saniou.thread.domain.source.ProfileEditRequest
 import ai.saniou.thread.domain.source.UserProfileConnector
 import ai.saniou.thread.domain.source.UserRelationConnector
 import ai.saniou.thread.domain.source.UserRelationProfile
+import ai.saniou.thread.v2.profile.PROFILE_AVATAR_MAX_BYTES_V2
 import ai.saniou.thread.v2.profile.ProfileOriginV2
 import ai.saniou.thread.v2.profile.ProfileUnsupportedExceptionV2
 import kotlin.test.Test
@@ -280,12 +284,200 @@ class DomainProfileDependenciesV2Test {
 
         assertTrue(profile.isCurrentUser)
         assertFalse(profile.canFollow)
+        assertTrue(profile.canEditProfile)
+    }
+
+    @Test
+    fun canEditProfileRequiresBothSelfAndAWriter() = runTest {
+        val relation = ProfileTestUserRelationConnector(sourceId = "tieba")
+        val selfWithoutRelation = dependencies(
+            profile = ProfileTestUserProfileConnector(profile = Result.success(domainProfile())),
+            relation = null,
+            source = profileTestSource("discourse", "Discourse"),
+            account = profileTestAccount("discourse", "alice"),
+        )
+        assertFalse(selfWithoutRelation.load("discourse", "alice").getOrThrow().canEditProfile)
+
+        val relationSource = profileTestSource("tieba", "贴吧")
+        val otherUser = DomainProfileDependenciesV2(
+            sourceRepository = ProfileTestSourceRepository(listOf(relationSource)),
+            registry = DefaultConnectorRegistry(
+                sources = setOf(relationSource),
+                userRelationConnectors = setOf(relation),
+            ),
+            accountRepository = ProfileTestAccountRepository(listOf(profileTestAccount("tieba", "778899"))),
+            nowMs = { nowMs },
+        )
+        assertFalse(otherUser.load("tieba", "someone-else").getOrThrow().canEditProfile)
+
+        assertTrue(otherUser.load("tieba", "778899").getOrThrow().canEditProfile)
+    }
+
+    @Test
+    fun updateProfileMapsTheRequestAndReturnsSuccess() = runTest {
+        val relation = ProfileTestUserRelationConnector(sourceId = "tieba")
+        val dependencies = relationDependencies(relation)
+
+        val result = dependencies.updateProfile(
+            sourceId = "tieba",
+            userId = "778899",
+            nickname = "  新昵称  ",
+            intro = "  新的简介  ",
+            sex = 2,
+            birthdayTimeSec = 1_234_567L,
+        )
+
+        assertTrue(result.isSuccess)
+        assertEquals(
+            listOf(
+                ProfileEditRequest(
+                    nickName = "新昵称",
+                    intro = "新的简介",
+                    sex = 2,
+                    birthdayTimeSec = 1_234_567L,
+                ),
+            ),
+            relation.updates,
+        )
+    }
+
+    @Test
+    fun updateProfileRejectsBlankAndOversizedFieldsWithoutCallingTheConnector() = runTest {
+        val relation = ProfileTestUserRelationConnector(sourceId = "tieba")
+        val dependencies = relationDependencies(relation)
+
+        assertTrue(
+            dependencies.updateProfile("tieba", "778899", "   ", "", null, null).isFailure,
+        )
+        assertTrue(
+            dependencies.updateProfile("tieba", "778899", "昵称", "i".repeat(501), null, null)
+                .isFailure,
+        )
+        assertTrue(
+            dependencies.updateProfile("tieba", "778899", "昵称", "i".repeat(500), null, null)
+                .isSuccess,
+        )
+        assertEquals(1, relation.updates.size)
+    }
+
+    @Test
+    fun updateProfileWithoutARelationConnectorIsUnsupported() = runTest {
+        val source = profileTestSource("nmb", "A岛")
+        val dependencies = DomainProfileDependenciesV2(
+            sourceRepository = ProfileTestSourceRepository(listOf(source)),
+            registry = DefaultConnectorRegistry(sources = setOf(source)),
+            nowMs = { nowMs },
+        )
+
+        val result = dependencies.updateProfile("nmb", "anon", "昵称", "", null, null)
+
+        assertTrue(result.isFailure)
+        assertTrue(result.exceptionOrNull() is ProfileUnsupportedExceptionV2)
+    }
+
+    @Test
+    fun uploadAvatarPicksBytesAndReturnsTheConnectorUrl() = runTest {
+        val attachment = PostAttachment(
+            fileName = "avatar.png",
+            bytes = byteArrayOf(1, 2, 3),
+            contentType = "image/png",
+        )
+        val relation = ProfileTestUserRelationConnector(
+            sourceId = "tieba",
+            uploadResult = Result.success("https://cdn.example.com/new-avatar.png"),
+        )
+        val dependencies = relationDependencies(
+            relation,
+            picker = AttachmentPicker { attachment },
+        )
+
+        val result = dependencies.uploadAvatar("tieba", "778899")
+
+        assertEquals("https://cdn.example.com/new-avatar.png", result.getOrThrow())
+        assertEquals(
+            listOf(Triple("avatar.png", "image/png", attachment.bytes.toList())),
+            relation.uploads.map { Triple(it.fileName, it.contentType, it.bytes.toList()) },
+        )
+    }
+
+    @Test
+    fun cancelledAvatarPickerIsANullSuccessNotAFailure() = runTest {
+        val relation = ProfileTestUserRelationConnector(sourceId = "tieba")
+        val dependencies = relationDependencies(relation, picker = AttachmentPicker { null })
+
+        val result = dependencies.uploadAvatar("tieba", "778899")
+
+        assertTrue(result.isSuccess)
+        assertNull(result.getOrThrow())
+        assertTrue(relation.uploads.isEmpty())
+    }
+
+    @Test
+    fun avatarValidationAndMissingPickerFailHonestly() = runTest {
+        val relation = ProfileTestUserRelationConnector(sourceId = "tieba")
+
+        val empty = relationDependencies(
+            relation,
+            picker = AttachmentPicker { PostAttachment("empty.png", byteArrayOf(), "image/png") },
+        ).uploadAvatar("tieba", "778899")
+        assertTrue(empty.isFailure)
+
+        val tooLarge = relationDependencies(
+            relation,
+            picker = AttachmentPicker {
+                PostAttachment(
+                    "huge.png",
+                    ByteArray(PROFILE_AVATAR_MAX_BYTES_V2 + 1),
+                    "image/png",
+                )
+            },
+        ).uploadAvatar("tieba", "778899")
+        assertTrue(tooLarge.isFailure)
+
+        val noPicker = relationDependencies(relation).uploadAvatar("tieba", "778899")
+        assertTrue(noPicker.isFailure)
+        assertTrue(relation.uploads.isEmpty())
+    }
+
+    @Test
+    fun uploadAvatarWithoutARelationConnectorIsUnsupported() = runTest {
+        val source = profileTestSource("nmb", "A岛")
+        val dependencies = DomainProfileDependenciesV2(
+            sourceRepository = ProfileTestSourceRepository(listOf(source)),
+            registry = DefaultConnectorRegistry(sources = setOf(source)),
+            attachmentPicker = AttachmentPicker {
+                PostAttachment("avatar.png", byteArrayOf(1), "image/png")
+            },
+            nowMs = { nowMs },
+        )
+
+        val result = dependencies.uploadAvatar("nmb", "anon")
+
+        assertTrue(result.isFailure)
+        assertTrue(result.exceptionOrNull() is ProfileUnsupportedExceptionV2)
+    }
+
+    private fun relationDependencies(
+        relation: UserRelationConnector,
+        picker: AttachmentPicker? = null,
+    ): DomainProfileDependenciesV2 {
+        val source = profileTestSource("tieba", "贴吧")
+        return DomainProfileDependenciesV2(
+            sourceRepository = ProfileTestSourceRepository(listOf(source)),
+            registry = DefaultConnectorRegistry(
+                sources = setOf(source),
+                userRelationConnectors = setOf(relation),
+            ),
+            attachmentPicker = picker,
+            nowMs = { nowMs },
+        )
     }
 
     private fun dependencies(
         profile: UserProfileConnector?,
         relation: UserRelationConnector?,
         source: Source,
+        account: Account? = null,
     ): DomainProfileDependenciesV2 = DomainProfileDependenciesV2(
         sourceRepository = ProfileTestSourceRepository(listOf(source)),
         registry = DefaultConnectorRegistry(
@@ -293,6 +485,7 @@ class DomainProfileDependenciesV2Test {
             userProfileConnectors = setOfNotNull(profile),
             userRelationConnectors = setOfNotNull(relation),
         ),
+        accountRepository = account?.let { ProfileTestAccountRepository(listOf(it)) },
         nowMs = { nowMs },
     )
 }
@@ -395,9 +588,13 @@ private class ProfileTestUserRelationConnector(
     ),
     var followResult: Result<String> = Result.success("已关注"),
     var unfollowResult: Result<String> = Result.success("已取消关注"),
+    var updateResult: Result<String> = Result.success("资料已更新"),
+    var uploadResult: Result<String> = Result.success("https://cdn.example.com/avatar.png"),
 ) : UserRelationConnector {
     val follows = mutableListOf<String>()
     val unfollows = mutableListOf<String>()
+    val updates = mutableListOf<ProfileEditRequest>()
+    val uploads = mutableListOf<ProfileTestUpload>()
 
     override suspend fun getProfile(userId: String): Result<UserRelationProfile> = profile
 
@@ -410,7 +607,41 @@ private class ProfileTestUserRelationConnector(
         unfollows += userId
         return unfollowResult
     }
+
+    override suspend fun updateProfile(request: ProfileEditRequest): Result<String> {
+        updates += request
+        return updateResult
+    }
+
+    override suspend fun uploadPortrait(
+        fileName: String,
+        bytes: ByteArray,
+        contentType: String,
+    ): Result<String> {
+        uploads += ProfileTestUpload(fileName, bytes, contentType)
+        return uploadResult
+    }
 }
+
+private data class ProfileTestUpload(
+    val fileName: String,
+    val bytes: ByteArray,
+    val contentType: String,
+)
+
+private fun profileTestAccount(sourceId: String, uid: String): Account = Account(
+    id = "account-$sourceId",
+    sourceId = sourceId,
+    alias = uid,
+    value = "cookie",
+    uid = uid,
+    avatar = null,
+    extraData = null,
+    sort = 0,
+    isCurrent = true,
+    lastUsedAt = Instant.fromEpochMilliseconds(0),
+    createdAt = Instant.fromEpochMilliseconds(0),
+)
 
 private class ProfileTestContentBlockRepository : ContentBlockRepository {
     val rules = mutableListOf<ContentBlock>()

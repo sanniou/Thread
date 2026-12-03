@@ -60,6 +60,8 @@ class ProfileStoreV2(
             is ProfileEffectV2.Report -> report(effect)
             is ProfileEffectV2.CopyId -> dependencies.copyId(effect.text)
             is ProfileEffectV2.OpenThread -> dependencies.openThread(effect.sourceId, effect.topicId)
+            is ProfileEffectV2.SaveProfile -> saveProfile(effect)
+            is ProfileEffectV2.UploadAvatar -> uploadAvatar(effect)
         }
     }
 
@@ -207,6 +209,35 @@ class ProfileStoreV2(
                 onSuccess = { dispatch(ProfileEventV2.ReportSucceeded) },
                 onFailure = { error ->
                     dispatch(ProfileEventV2.ReportFailed(error.message ?: "举报失败"))
+                },
+            )
+        }
+    }
+
+    private fun saveProfile(effect: ProfileEffectV2.SaveProfile) {
+        scope.launch {
+            dependencies.updateProfile(
+                sourceId = effect.sourceId,
+                userId = effect.userId,
+                nickname = effect.nickname,
+                intro = effect.intro,
+                sex = effect.sex,
+                birthdayTimeSec = effect.birthdayTimeSec,
+            ).fold(
+                onSuccess = { dispatch(ProfileEventV2.ProfileEditSucceeded(null)) },
+                onFailure = { error ->
+                    dispatch(ProfileEventV2.ProfileEditFailed(error.message ?: "保存资料失败"))
+                },
+            )
+        }
+    }
+
+    private fun uploadAvatar(effect: ProfileEffectV2.UploadAvatar) {
+        scope.launch {
+            dependencies.uploadAvatar(effect.sourceId, effect.userId).fold(
+                onSuccess = { url -> dispatch(ProfileEventV2.AvatarUploadSucceeded(url)) },
+                onFailure = { error ->
+                    dispatch(ProfileEventV2.AvatarUploadFailed(error.message ?: "上传头像失败"))
                 },
             )
         }
