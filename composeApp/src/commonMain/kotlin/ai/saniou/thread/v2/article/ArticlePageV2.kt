@@ -13,7 +13,9 @@ import ai.saniou.coreui.v2.primitives.ThreadErrorState
 import ai.saniou.coreui.v2.primitives.ThreadIconButton
 import ai.saniou.coreui.v2.primitives.ThreadIconButtonSizeV2
 import ai.saniou.coreui.v2.primitives.ThreadSkeletonLine
+import ai.saniou.coreui.v2.primitives.LocalThreadMediaViewerV2
 import ai.saniou.coreui.v2.primitives.ThreadImageV2
+import ai.saniou.coreui.v2.primitives.ThreadMediaViewerHostV2
 import ai.saniou.coreui.v2.primitives.ThreadTag
 import ai.saniou.coreui.v2.theme.ThreadFontStacksV2
 import ai.saniou.coreui.v2.theme.ThreadThemeV2
@@ -90,13 +92,14 @@ fun ArticleScreenV2(
     }
     LaunchedEffect(store) { store.start() }
     val state by store.state.collectAsState()
-    ArticlePageV2(
-        state = state,
-        onEvent = store::dispatch,
-        modifier = modifier,
-        onBack = onBack,
-        onOpenRelated = onOpenRelated,
-    )
+    ThreadMediaViewerHostV2(modifier = modifier) {
+        ArticlePageV2(
+            state = state,
+            onEvent = store::dispatch,
+            onBack = onBack,
+            onOpenRelated = onOpenRelated,
+        )
+    }
 }
 
 /**
@@ -365,14 +368,24 @@ private fun ArticleHeadV2(article: ArticleV2) {
 private fun ArticleHeroV2(article: ArticleV2) {
     val colors = ThreadThemeV2.colors
     val radii = ThreadThemeV2.radii
-    var viewerOpen by remember { mutableStateOf(false) }
+    val openViewer = LocalThreadMediaViewerV2.current
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .aspectRatio(16f / 9f)
             .clip(radii.mdShape)
             .background(colors.surfaceSunken)
-            .clickable(enabled = article.hasHero) { viewerOpen = true }
+            .clickable(enabled = article.hasHero) {
+                openViewer?.invoke(
+                    listOf(
+                        ThreadMediaItemV2(
+                            url = article.imageUrl ?: return@clickable,
+                            description = "文章封面",
+                        ),
+                    ),
+                    0,
+                )
+            }
             .testTag(ARTICLE_HERO_TAG),
         contentAlignment = Alignment.Center,
     ) {
@@ -380,18 +393,6 @@ private fun ArticleHeroV2(article: ArticleV2) {
             url = article.imageUrl,
             contentDescription = "文章封面",
             modifier = Modifier.fillMaxSize(),
-        )
-    }
-    if (viewerOpen && article.imageUrl != null) {
-        ThreadImageViewerV2(
-            items = listOf(
-                ThreadMediaItemV2(
-                    url = article.imageUrl,
-                    description = "文章封面",
-                ),
-            ),
-            initialIndex = 0,
-            onDismiss = { viewerOpen = false },
         )
     }
 }

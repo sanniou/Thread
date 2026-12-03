@@ -1,5 +1,6 @@
 package ai.saniou.thread.v2
 
+import ai.saniou.coreui.v2.primitives.ThreadMediaViewerHostV2
 import ai.saniou.coreui.v2.primitives.ThreadToastHost
 import ai.saniou.coreui.v2.primitives.rememberThreadToastHostState
 import ai.saniou.coreui.v2.theme.ThreadSourceV2
@@ -125,13 +126,14 @@ fun ThreadScreenV2(
         }
     }
 
-    Box(modifier.fillMaxSize()) {
-        ThreadPageV2(
-            state = state,
-            onEvent = onPageEvent,
-            onBack = onBack,
-            onAuthorClick = onAuthorClick,
-        )
+    ThreadMediaViewerHostV2(modifier = Modifier.fillMaxSize()) {
+        Box(modifier.fillMaxSize()) {
+            ThreadPageV2(
+                state = state,
+                onEvent = onPageEvent,
+                onBack = onBack,
+                onAuthorClick = onAuthorClick,
+            )
         reportTarget?.let { target ->
             ThreadReportDialogV2(
                 post = target,
@@ -164,7 +166,8 @@ fun ThreadScreenV2(
                 },
             )
         }
-        ThreadToastHost(state = toastHost)
+            ThreadToastHost(state = toastHost)
+        }
     }
 }
 

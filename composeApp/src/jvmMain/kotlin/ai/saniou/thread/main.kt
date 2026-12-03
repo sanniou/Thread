@@ -38,8 +38,8 @@ fun main(args: Array<String>) {
         runDesktopStartupProbe()
         return
     }
-    if ("--v2" in args) {
-        runThreadV2Preview()
+    if ("--legacy-ui" !in args) {
+        runThreadV2Window()
         return
     }
     val entryController = AppEntryController()
@@ -87,7 +87,7 @@ fun main(args: Array<String>) {
     }
 }
 
-private fun runThreadV2Preview() {
+private fun runThreadV2Window() {
     application {
         val windowState = rememberWindowState(
             position = WindowPosition(Alignment.Center),
@@ -97,7 +97,7 @@ private fun runThreadV2Preview() {
         val attachmentPicker = remember { DesktopAttachmentPicker() }
         Window(
             onCloseRequest = ::exitApplication,
-            title = "Thread 2.0 Preview",
+            title = "Thread",
             undecorated = false,
             state = windowState,
         ) {

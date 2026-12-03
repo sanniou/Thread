@@ -20,8 +20,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.semantics.Role
-import ai.saniou.coreui.v2.primitives.ThreadMediaItemV2
-import ai.saniou.coreui.v2.primitives.ThreadImageViewerV2
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -38,6 +36,8 @@ import ai.saniou.coreui.v2.patterns.ThreadPopoverMenu
 import ai.saniou.coreui.v2.primitives.ThreadAvatar
 import ai.saniou.coreui.v2.primitives.ThreadAvatarSizeV2
 import ai.saniou.coreui.v2.primitives.ThreadBadge
+import ai.saniou.coreui.v2.primitives.LocalThreadMediaViewerV2
+import ai.saniou.coreui.v2.primitives.ThreadMediaItemV2
 import ai.saniou.coreui.v2.primitives.ThreadImageV2
 import ai.saniou.coreui.v2.primitives.ThreadBadgeTone
 import ai.saniou.coreui.v2.primitives.ThreadButton
@@ -267,7 +267,18 @@ private fun QuoteBlockV2(quote: PostQuoteV2) {
 private fun PostMediaGridV2(images: List<PostMediaV2>) {
     val spacing = ThreadThemeV2.spacing
     if (images.isEmpty()) return
-    var viewerIndex by remember(images) { mutableStateOf<Int?>(null) }
+    val openViewer = LocalThreadMediaViewerV2.current
+    val viewerItems = remember(images) {
+        images.map { image ->
+            ThreadMediaItemV2(
+                url = image.url,
+                thumbnailUrl = image.thumbnailUrl,
+                description = image.description,
+                width = image.width,
+                height = image.height,
+            )
+        }
+    }
 
     Column(verticalArrangement = Arrangement.spacedBy(spacing.s2)) {
         when (images.size) {
@@ -276,26 +287,26 @@ private fun PostMediaGridV2(images: List<PostMediaV2>) {
                 total = 1,
                 label = "图片",
                 image = images[0],
-                onClick = { viewerIndex = 0 },
+                onClick = { openViewer?.invoke(viewerItems, 0) },
                 modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f),
             )
 
             2 -> Row(horizontalArrangement = Arrangement.spacedBy(spacing.s2)) {
-                MediaCellV2(0, 2, "1", Modifier.weight(1f).aspectRatio(1f), images[0]) { viewerIndex = 0 }
-                MediaCellV2(1, 2, "2", Modifier.weight(1f).aspectRatio(1f), images[1]) { viewerIndex = 1 }
+                MediaCellV2(0, 2, "1", Modifier.weight(1f).aspectRatio(1f), images[0]) { openViewer?.invoke(viewerItems, 0) }
+                MediaCellV2(1, 2, "2", Modifier.weight(1f).aspectRatio(1f), images[1]) { openViewer?.invoke(viewerItems, 1) }
             }
 
             3 -> Row(
                 modifier = Modifier.height(200.dp),
                 horizontalArrangement = Arrangement.spacedBy(spacing.s2),
             ) {
-                MediaCellV2(0, 3, "1", Modifier.weight(2f).fillMaxHeight(), images[0]) { viewerIndex = 0 }
+                MediaCellV2(0, 3, "1", Modifier.weight(2f).fillMaxHeight(), images[0]) { openViewer?.invoke(viewerItems, 0) }
                 Column(
                     modifier = Modifier.weight(1f).fillMaxHeight(),
                     verticalArrangement = Arrangement.spacedBy(spacing.s2),
                 ) {
-                    MediaCellV2(1, 3, "2", Modifier.weight(1f).fillMaxWidth(), images[1]) { viewerIndex = 1 }
-                    MediaCellV2(2, 3, "3", Modifier.weight(1f).fillMaxWidth(), images[2]) { viewerIndex = 2 }
+                    MediaCellV2(1, 3, "2", Modifier.weight(1f).fillMaxWidth(), images[1]) { openViewer?.invoke(viewerItems, 1) }
+                    MediaCellV2(2, 3, "3", Modifier.weight(1f).fillMaxWidth(), images[2]) { openViewer?.invoke(viewerItems, 2) }
                 }
             }
 
@@ -312,7 +323,7 @@ private fun PostMediaGridV2(images: List<PostMediaV2>) {
                                 total = images.size,
                                 label = if (isLast && remainder > 0) "+$remainder" else "${index + 1}",
                                 image = visible.getOrNull(index),
-                                onClick = { viewerIndex = index },
+                                onClick = { openViewer?.invoke(viewerItems, index) },
                                 modifier = Modifier.weight(1f).aspectRatio(1f),
                             )
                         }
@@ -321,21 +332,6 @@ private fun PostMediaGridV2(images: List<PostMediaV2>) {
                 }
             }
         }
-    }
-    viewerIndex?.let { index ->
-        ThreadImageViewerV2(
-            items = images.map { image ->
-                ThreadMediaItemV2(
-                    url = image.url,
-                    thumbnailUrl = image.thumbnailUrl,
-                    description = image.description,
-                    width = image.width,
-                    height = image.height,
-                )
-            },
-            initialIndex = index,
-            onDismiss = { viewerIndex = null },
-        )
     }
 }
 
