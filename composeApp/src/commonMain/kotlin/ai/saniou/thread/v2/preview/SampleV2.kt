@@ -2,6 +2,8 @@ package ai.saniou.thread.v2.preview
 
 import ai.saniou.coreui.v2.theme.ThreadSourceV2
 import ai.saniou.thread.domain.model.SourceCapabilities
+import ai.saniou.thread.domain.model.forum.FeedCapabilities
+import ai.saniou.thread.domain.model.forum.FeedFilter
 import ai.saniou.thread.v2.dialect.threadDialectV2
 import ai.saniou.thread.v2.feed.FeedItemV2
 import ai.saniou.thread.v2.feed.FeedSourceV2
@@ -44,7 +46,21 @@ internal val PreviewDiscourseCapabilities = SourceCapabilities(
     supportsReplies = true,
     supportsAttachments = true,
     supportsPagination = true,
-    supportsFeedFilters = true,
+    feed = FeedCapabilities(
+        filters = setOf(
+            FeedFilter.LATEST,
+            FeedFilter.NEW,
+            FeedFilter.UNREAD,
+            FeedFilter.UNSEEN,
+            FeedFilter.HOT,
+            FeedFilter.TOP,
+        ),
+        supportsSort = true,
+        supportsPeriod = true,
+        supportsTags = true,
+        supportsCategories = true,
+        supportsSubset = true,
+    ),
     supportsTopicWindow = true,
     supportsTopicTracking = true,
     supportsServerBookmarks = true,

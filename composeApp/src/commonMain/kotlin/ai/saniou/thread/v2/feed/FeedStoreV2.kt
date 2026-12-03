@@ -24,6 +24,7 @@ class FeedStoreV2(
     val state: StateFlow<FeedStateV2> = mutableState.asStateFlow()
 
     private var loadJob: Job? = null
+    private var retryJob: Job? = null
     private var generation: Int = 0
 
     fun start() {
@@ -42,6 +43,7 @@ class FeedStoreV2(
     private fun execute(effect: FeedEffectV2) {
         when (effect) {
             is FeedEffectV2.Load -> load(effect)
+            is FeedEffectV2.RetrySources -> retrySources(effect)
             is FeedEffectV2.OpenItem -> dependencies.openItem(effect.item)
             is FeedEffectV2.PersistSaved -> scope.launch {
                 dependencies.setSaved(effect.item.id, effect.saved)
@@ -80,6 +82,7 @@ class FeedStoreV2(
     private fun load(effect: FeedEffectV2.Load) {
         if (!effect.append) {
             loadJob?.cancel()
+            retryJob?.cancel()
             generation += 1
         }
         val token = generation
@@ -97,6 +100,7 @@ class FeedStoreV2(
                             hiddenByFilter = page.hiddenByFilter,
                             cached = page.cached,
                             staleLabel = page.staleLabel,
+                            failures = page.failures,
                         ),
                     )
                 },
@@ -108,6 +112,35 @@ class FeedStoreV2(
                             offline = pageLooksOffline(error),
                         ),
                     )
+                },
+            )
+        }
+    }
+
+    /**
+     * Retries only the failed sources and merges their rows into the visible list.
+     * A primary reload bumps [generation], so a retry that lands afterwards is
+     * dropped instead of mixing two query scopes.
+     */
+    private fun retrySources(effect: FeedEffectV2.RetrySources) {
+        retryJob?.cancel()
+        val token = generation
+        retryJob = scope.launch {
+            val result = dependencies.load(effect.query.copy(sourceIds = effect.sourceIds))
+            if (token != generation) return@launch
+            result.fold(
+                onSuccess = { page ->
+                    dispatch(
+                        FeedEventV2.SourcesRetried(
+                            sourceIds = effect.sourceIds,
+                            items = page.items,
+                            failures = page.failures,
+                            hasMore = page.hasMore,
+                        ),
+                    )
+                },
+                onFailure = { error ->
+                    dispatch(FeedEventV2.SourceRetryFailed(error.message ?: "重试失败"))
                 },
             )
         }

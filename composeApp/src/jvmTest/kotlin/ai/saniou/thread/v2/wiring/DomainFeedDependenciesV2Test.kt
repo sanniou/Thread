@@ -6,6 +6,7 @@ import ai.saniou.thread.domain.model.feed.AggregatedFeedPage
 import ai.saniou.thread.domain.model.feed.SourceFeedFailure
 import ai.saniou.thread.domain.model.forum.Author
 import ai.saniou.thread.domain.model.forum.Channel
+import ai.saniou.thread.domain.model.forum.FeedCapabilities
 import ai.saniou.thread.domain.model.forum.FeedFilter
 import ai.saniou.thread.domain.model.forum.FeedRequest
 import ai.saniou.thread.domain.model.forum.Topic
@@ -21,6 +22,7 @@ import ai.saniou.thread.domain.source.ForumSearchConnector
 import ai.saniou.thread.v2.dialect.FeedFilterKindV2
 import ai.saniou.thread.v2.dialect.FeedSortV2
 import ai.saniou.thread.v2.feed.FeedQueryV2
+import ai.saniou.thread.v2.feed.FeedSourceFailureV2
 import androidx.paging.PagingData
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
@@ -46,7 +48,10 @@ class DomainFeedDependenciesV2Test {
             "discourse",
             Result.success(PagedResult(data = listOf(topic("t1")), nextCursor = "1")),
         )
-        val dependencies = dependencies(listOf(source("discourse")), feed = listOf(connector))
+        val dependencies = dependencies(
+            listOf(source("discourse", feed = FullFeedCapabilities)),
+            feed = listOf(connector),
+        )
 
         val page = dependencies
             .load(FeedQueryV2(sourceId = "discourse", filter = FeedFilterKindV2.Hot, sort = FeedSortV2.Replies, page = 2))
@@ -65,7 +70,10 @@ class DomainFeedDependenciesV2Test {
     @Test
     fun everySortMapsToItsConnectorOrder() = runTest {
         val connector = FakeFeedConnector("discourse", Result.success(PagedResult(emptyList())))
-        val dependencies = dependencies(listOf(source("discourse")), feed = listOf(connector))
+        val dependencies = dependencies(
+            listOf(source("discourse", feed = FullFeedCapabilities)),
+            feed = listOf(connector),
+        )
 
         dependencies.load(FeedQueryV2(sourceId = "discourse", sort = FeedSortV2.LatestActivity))
         dependencies.load(FeedQueryV2(sourceId = "discourse", sort = FeedSortV2.Created))
@@ -125,6 +133,10 @@ class DomainFeedDependenciesV2Test {
         assertEquals(listOf("discourse:t1", "tieba:b1"), page.items.map { it.id })
         assertEquals(setOf("discourse", "tieba"), page.loadedSourceIds)
         assertTrue(page.hasMore)
+        assertEquals(
+            listOf(FeedSourceFailureV2("nmb", "来源 nmb", "A岛超时")),
+            page.failures,
+        )
     }
 
     @Test
@@ -258,6 +270,116 @@ class DomainFeedDependenciesV2Test {
         // The aggregate reported A岛 as failed, so only tieba counts as loaded.
         assertEquals(setOf("tieba"), page.loadedSourceIds)
         assertTrue(page.hasMore)
+        assertEquals(
+            listOf(FeedSourceFailureV2("nmb", "A岛", "down")),
+            page.failures,
+        )
+    }
+
+    @Test
+    fun latestOnlySourceNeverReceivesUndeclaredAxes() = runTest {
+        val connector = FakeFeedConnector("tieba", Result.success(PagedResult(emptyList())))
+        val dependencies = dependencies(listOf(source("tieba")), feed = listOf(connector))
+
+        dependencies.load(FeedQueryV2(sourceId = "tieba")).getOrThrow()
+
+        val request = connector.requests.single()
+        assertEquals(FeedFilter.LATEST, request.filter)
+        assertEquals(null, request.order)
+        assertEquals(null, request.ascending)
+        assertEquals(null, request.period)
+        assertEquals(emptyList(), request.tags)
+        assertEquals(null, request.categoryId)
+    }
+
+    @Test
+    fun undeclaredFilterFailsWithoutHittingTheConnector() = runTest {
+        val connector = FakeFeedConnector("tieba", Result.success(PagedResult(emptyList())))
+        val dependencies = dependencies(listOf(source("tieba")), feed = listOf(connector))
+
+        val error = assertFailsWith<UnsupportedOperationException> {
+            dependencies.load(FeedQueryV2(sourceId = "tieba", filter = FeedFilterKindV2.Hot)).getOrThrow()
+        }
+
+        assertTrue(error.message.orEmpty().contains("热门"))
+        assertTrue(connector.requests.isEmpty())
+    }
+
+    @Test
+    fun undeclaredSortFailsWithoutHittingTheConnector() = runTest {
+        val connector = FakeFeedConnector("tieba", Result.success(PagedResult(emptyList())))
+        val dependencies = dependencies(listOf(source("tieba")), feed = listOf(connector))
+
+        val error = assertFailsWith<UnsupportedOperationException> {
+            dependencies.load(FeedQueryV2(sourceId = "tieba", sort = FeedSortV2.Created)).getOrThrow()
+        }
+
+        assertTrue(error.message.orEmpty().contains("排序"))
+        assertTrue(connector.requests.isEmpty())
+    }
+
+    @Test
+    fun tagPeriodAndCategoryAxesAreForwardedOnlyWhenDeclared() = runTest {
+        val limited = FakeFeedConnector("tieba", Result.success(PagedResult(emptyList())))
+        val limitedDependencies = dependencies(listOf(source("tieba")), feed = listOf(limited))
+
+        listOf(
+            FeedQueryV2(sourceId = "tieba", tags = listOf("kotlin")),
+            FeedQueryV2(sourceId = "tieba", period = "weekly"),
+            FeedQueryV2(sourceId = "tieba", categoryId = "12"),
+        ).forEach { query ->
+            assertFailsWith<UnsupportedOperationException> {
+                limitedDependencies.load(query).getOrThrow()
+            }
+        }
+        assertTrue(limited.requests.isEmpty())
+
+        val capable = FakeFeedConnector("discourse", Result.success(PagedResult(emptyList())))
+        val capableDependencies = dependencies(
+            listOf(source("discourse", feed = FullFeedCapabilities)),
+            feed = listOf(capable),
+        )
+
+        capableDependencies.load(
+            FeedQueryV2(
+                sourceId = "discourse",
+                filter = FeedFilterKindV2.Hot,
+                tags = listOf("kotlin", "compose"),
+                period = "weekly",
+                categoryId = "12",
+            ),
+        ).getOrThrow()
+
+        val request = capable.requests.single()
+        assertEquals(listOf("kotlin", "compose"), request.tags)
+        assertEquals("weekly", request.period)
+        assertEquals("12", request.categoryId)
+    }
+
+    @Test
+    fun partialRetryReadsOnlyTheRequestedSources() = runTest {
+        val discourse = FakeFeedConnector(
+            "discourse",
+            Result.success(PagedResult(listOf(topic("t1", sourceId = "discourse")))),
+        )
+        val nmb = FakeFeedConnector(
+            "nmb",
+            Result.success(PagedResult(listOf(topic("n1", sourceId = "nmb")))),
+        )
+        val dependencies = dependencies(
+            listOf(source("discourse"), source("nmb")),
+            feed = listOf(discourse, nmb),
+        )
+
+        val page = dependencies
+            .load(FeedQueryV2(sourceIds = setOf("nmb")))
+            .getOrThrow()
+
+        assertTrue(discourse.requests.isEmpty())
+        assertEquals(1, nmb.requests.size)
+        assertEquals(listOf("nmb:n1"), page.items.map { it.id })
+        assertEquals(setOf("nmb"), page.loadedSourceIds)
+        assertTrue(page.failures.isEmpty())
     }
 
     private fun dependencies(
@@ -277,10 +399,11 @@ class DomainFeedDependenciesV2Test {
     private fun source(
         id: String,
         search: Boolean = false,
+        feed: FeedCapabilities = FeedCapabilities.LatestOnly,
     ): FakeFeedSource = FakeFeedSource(
         id = id,
         name = "来源 $id",
-        capabilities = SourceCapabilities(supportsSearch = search),
+        capabilities = SourceCapabilities(supportsSearch = search, feed = feed),
     )
 
     private fun topic(
@@ -304,6 +427,15 @@ class DomainFeedDependenciesV2Test {
         lastReplyAt = lastReply,
     )
 }
+
+private val FullFeedCapabilities = FeedCapabilities(
+    filters = FeedFilter.entries.toSet(),
+    supportsSort = true,
+    supportsPeriod = true,
+    supportsTags = true,
+    supportsCategories = true,
+    supportsSubset = true,
+)
 
 private class FakeFeedSource(
     override val id: String,

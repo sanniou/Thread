@@ -1,5 +1,7 @@
 package ai.saniou.thread.domain.model
 
+import ai.saniou.thread.domain.model.forum.FeedCapabilities
+import ai.saniou.thread.domain.model.forum.FeedFilter
 import kotlin.test.Test
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
@@ -53,5 +55,20 @@ class SourceCapabilitiesTest {
         assertTrue(capabilities.hasSubComments)
         assertTrue(capabilities.hasUpvote)
         assertTrue(capabilities.hasJumpPage)
+    }
+
+    @Test
+    fun feedFilterPromiseIsDerivedFromTheDeclaredFeedSet() {
+        assertFalse(SourceCapabilities.Default.supportsFeedFilters)
+
+        val latestWithSort = SourceCapabilities(
+            feed = FeedCapabilities.LatestOnly.copy(supportsSort = true),
+        )
+        assertTrue(latestWithSort.supportsFeedFilters)
+
+        val moreFilters = SourceCapabilities(
+            feed = FeedCapabilities(filters = setOf(FeedFilter.LATEST, FeedFilter.HOT)),
+        )
+        assertTrue(moreFilters.supportsFeedFilters)
     }
 }

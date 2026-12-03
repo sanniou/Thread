@@ -24,6 +24,12 @@ object FeedReducerV2 {
         FeedEventV2.Refresh -> reload(state, keepRows = state.items.isNotEmpty())
         FeedEventV2.Retry -> reload(state.clearErrors(), keepRows = state.items.isNotEmpty())
         FeedEventV2.LoadMore -> onLoadMore(state)
+        FeedEventV2.RetryFailedSources -> onRetryFailedSources(state)
+        is FeedEventV2.SourcesRetried -> onSourcesRetried(state, event)
+        is FeedEventV2.SourceRetryFailed -> state.copy(
+            retryingSourceIds = emptySet(),
+            retryError = event.message,
+        ).reduction()
         is FeedEventV2.Loaded -> onLoaded(state, event)
         is FeedEventV2.LoadFailed -> onLoadFailed(state, event)
         is FeedEventV2.ItemClicked -> onItemClicked(state, event)
@@ -54,7 +60,12 @@ object FeedReducerV2 {
         ).reduction()
         is FeedEventV2.ToggleSelected -> onToggleSelected(state, event.id)
         FeedEventV2.ClearFilters -> onClearFilters(state)
-        FeedEventV2.DismissBanner -> state.copy(bannerMessage = null, loadMoreError = null).reduction()
+        FeedEventV2.DismissBanner -> state.copy(
+            bannerMessage = null,
+            loadMoreError = null,
+            failuresDismissed = true,
+            retryError = null,
+        ).reduction()
         FeedEventV2.MergeNewItems -> onMergeNewItems(state)
     }
 
@@ -78,9 +89,18 @@ object FeedReducerV2 {
         if (sourceId == state.selectedSourceId) return state.reduction()
         val key = sourceId ?: ALL_SOURCES_KEY
         val restoredSort = state.sortBySource[key] ?: FeedSortV2.LatestActivity
+        val supportsSearch = sourceId?.let { id ->
+            state.sources.firstOrNull { it.id == id }?.capabilities?.supportsSearch
+        } ?: state.sources.any { it.capabilities.supportsSearch }
+        // A source without a search connector would fail every keyword read; drop
+        // the query instead of sending a request the new scope cannot serve.
+        val keepQuery = supportsSearch == true
         val next = state.copy(
             selectedSourceId = sourceId,
             sort = restoredSort,
+            searchOpen = if (keepQuery) state.searchOpen else false,
+            searchQuery = if (keepQuery) state.searchQuery else "",
+            appliedQuery = if (keepQuery) state.appliedQuery else "",
             items = emptyList(),
             phase = FeedLoadPhaseV2.Loading,
             page = 0,
@@ -88,7 +108,7 @@ object FeedReducerV2 {
             selectionMode = false,
             selectedIds = emptySet(),
             menuItemId = null,
-        ).withValidFilterAndSort()
+        ).clearingSourceFailures().withValidFilterAndSort()
         return next.reduction(FeedEffectV2.Load(next.query(0), append = false))
     }
 
@@ -106,7 +126,7 @@ object FeedReducerV2 {
             phase = FeedLoadPhaseV2.Loading,
             page = 0,
             hasMore = true,
-        )
+        ).clearingSourceFailures()
         return next.reduction(FeedEffectV2.Load(next.query(0), append = false))
     }
 
@@ -120,7 +140,7 @@ object FeedReducerV2 {
             phase = FeedLoadPhaseV2.Loading,
             page = 0,
             hasMore = true,
-        )
+        ).clearingSourceFailures()
         return next.reduction(FeedEffectV2.Load(next.query(0), append = false))
     }
 
@@ -138,7 +158,7 @@ object FeedReducerV2 {
             page = 0,
             hasMore = true,
             menuItemId = null,
-        )
+        ).clearingSourceFailures()
         return next.reduction(FeedEffectV2.Load(next.query(0), append = false))
     }
 
@@ -152,7 +172,7 @@ object FeedReducerV2 {
             page = 0,
             hasMore = true,
             menuItemId = null,
-        )
+        ).clearingSourceFailures()
         return next.reduction(FeedEffectV2.Load(next.query(0), append = false))
     }
 
@@ -162,7 +182,7 @@ object FeedReducerV2 {
             searchOpen = false,
             searchQuery = "",
             appliedQuery = "",
-        )
+        ).clearingSourceFailures()
         if (!hadQuery) return next.reduction()
         val cleared = next.copy(
             items = emptyList(),
@@ -179,8 +199,43 @@ object FeedReducerV2 {
             bannerMessage = null,
             loadMoreError = null,
             menuItemId = null,
-        )
+        ).clearingSourceFailures()
         return next.reduction(FeedEffectV2.Load(next.query(0), append = false))
+    }
+
+    private fun onRetryFailedSources(state: FeedStateV2): FeedReductionV2 {
+        val failedIds = state.sourceFailures.mapTo(linkedSetOf()) { it.sourceId }
+        val busy = state.phase == FeedLoadPhaseV2.Loading ||
+            state.phase == FeedLoadPhaseV2.Refreshing ||
+            state.retryingSourceIds.isNotEmpty()
+        if (failedIds.isEmpty() || busy) return state.reduction()
+        val next = state.copy(
+            failuresDismissed = false,
+            retryingSourceIds = failedIds,
+            retryError = null,
+        )
+        // The failed ids are authoritative; keeping a single-source scope would
+        // intersect with them and could retry nothing.
+        val query = state.query(0).copy(sourceId = null)
+        return next.reduction(FeedEffectV2.RetrySources(query, failedIds))
+    }
+
+    private fun onSourcesRetried(
+        state: FeedStateV2,
+        event: FeedEventV2.SourcesRetried,
+    ): FeedReductionV2 {
+        val known = state.items.mapTo(HashSet()) { it.id }
+        val merged = state.items + event.items.filter { known.add(it.id) }
+        val remaining = (state.sourceFailures.filterNot { it.sourceId in event.sourceIds } +
+            event.failures).distinctBy { it.sourceId }
+        return state.copy(
+            items = merged,
+            sourceFailures = remaining,
+            hasMore = state.hasMore || event.hasMore,
+            retryingSourceIds = state.retryingSourceIds - event.sourceIds,
+            retryError = null,
+            phase = FeedLoadPhaseV2.Ready,
+        ).reduction()
     }
 
     private fun onLoadMore(state: FeedStateV2): FeedReductionV2 {
@@ -211,6 +266,8 @@ object FeedReducerV2 {
                 staleLabel = event.staleLabel,
                 phase = FeedLoadPhaseV2.Ready,
                 loadMoreError = null,
+                sourceFailures = (state.sourceFailures + event.failures)
+                    .distinctBy { it.sourceId },
             ).reduction()
         }
 
@@ -233,6 +290,10 @@ object FeedReducerV2 {
             errorMessage = null,
             bannerMessage = null,
             loadMoreError = null,
+            sourceFailures = event.failures,
+            failuresDismissed = false,
+            retryingSourceIds = emptySet(),
+            retryError = null,
         )
         return next.reduction()
     }
@@ -251,7 +312,7 @@ object FeedReducerV2 {
                 cached = event.offline,
                 offline = event.offline,
                 bannerMessage = null,
-            )
+            ).clearingSourceFailures()
 
             else -> state.copy(
                 phase = FeedLoadPhaseV2.Ready,
@@ -259,159 +320,9 @@ object FeedReducerV2 {
                 cached = event.offline,
                 offline = event.offline,
                 staleLabel = if (event.offline) "显示上次缓存的内容" else state.staleLabel,
-            )
+            ).clearingSourceFailures()
         }
         return next.reduction()
-    }
-
-    private fun onItemClicked(state: FeedStateV2, event: FeedEventV2.ItemClicked): FeedReductionV2 {
-        if (!state.selectionMode) {
-            val item = state.item(event.id) ?: return state.reduction()
-            return state.reduction(FeedEffectV2.OpenItem(item))
-        }
-        val anchor = state.selectionAnchorId
-        val selected = when {
-            event.range && anchor != null -> rangeSelection(state, anchor, event.id)
-            else -> state.selectedIds.toggle(event.id)
-        }
-        return state.copy(
-            selectedIds = selected,
-            selectionAnchorId = if (event.range) anchor else event.id,
-        ).reduction()
-    }
-
-    private fun onItemLongPressed(state: FeedStateV2, id: String): FeedReductionV2 {
-        if (state.item(id) == null) return state.reduction()
-        return state.copy(menuItemId = id).reduction()
-    }
-
-    private fun onToggleSaved(state: FeedStateV2, id: String): FeedReductionV2 {
-        val item = state.item(id) ?: return state.reduction()
-        val saved = !item.saved
-        val updated = item.copy(saved = saved)
-        val next = state.copy(items = state.items.replaced(updated), menuItemId = null)
-        return next.reduction(
-            FeedEffectV2.PersistSaved(updated, saved),
-            FeedEffectV2.Notify(if (saved) "已收藏" else "已取消收藏"),
-        )
-    }
-
-    private fun onSaveFailed(state: FeedStateV2, event: FeedEventV2.SaveFailed): FeedReductionV2 {
-        val item = state.item(event.id) ?: return state.reduction()
-        val reverted = item.copy(saved = !item.saved)
-        return state.copy(items = state.items.replaced(reverted)).reduction(
-            FeedEffectV2.Notify(event.message ?: "收藏失败，已还原"),
-        )
-    }
-
-    private fun onToggleRead(state: FeedStateV2, id: String): FeedReductionV2 {
-        val item = state.item(id) ?: return state.reduction()
-        val read = item.unread
-        val updated = item.copy(unread = !read, visited = read)
-        val next = state.copy(items = state.items.replaced(updated), menuItemId = null)
-        return next.reduction(FeedEffectV2.PersistRead(updated, read))
-    }
-
-    private fun onNotInterested(state: FeedStateV2, id: String): FeedReductionV2 {
-        if (!state.dialect.supportsNotInterested) return state.reduction()
-        val index = state.items.indexOfFirst { it.id == id }
-        if (index < 0) return state.reduction()
-        val hidden = state.items[index]
-        val next = state.copy(
-            items = state.items.filterNot { it.id == id },
-            hiddenItems = state.hiddenItems + HiddenFeedItemV2(index, hidden),
-            hiddenByFilter = state.hiddenByFilter + 1,
-            selectedIds = state.selectedIds - id,
-            menuItemId = null,
-        )
-        return next.reduction(
-            FeedEffectV2.PersistNotInterested(hidden),
-            FeedEffectV2.Notify("已隐藏该条", undoItemId = id),
-        )
-    }
-
-    private fun onNotInterestedFailed(
-        state: FeedStateV2,
-        event: FeedEventV2.NotInterestedFailed,
-    ): FeedReductionV2 {
-        val hidden = state.hiddenItems.lastOrNull { it.item.id == event.id }
-            ?: return state.reduction(FeedEffectV2.Notify(event.message ?: "操作失败"))
-        return state.copy(
-            items = state.items.insertAt(hidden.index, hidden.item),
-            hiddenItems = state.hiddenItems.filterNot { it.item.id == event.id },
-            hiddenByFilter = (state.hiddenByFilter - 1).coerceAtLeast(0),
-        ).reduction(FeedEffectV2.Notify(event.message ?: "操作失败，已恢复"))
-    }
-
-    private fun onUndoNotInterested(state: FeedStateV2, id: String): FeedReductionV2 {
-        val hidden = state.hiddenItems.lastOrNull { it.item.id == id }
-            ?: return state.reduction()
-        return state.copy(
-            items = state.items.insertAt(hidden.index, hidden.item),
-            hiddenItems = state.hiddenItems.filterNot { it.item.id == id },
-            hiddenByFilter = (state.hiddenByFilter - 1).coerceAtLeast(0),
-        ).reduction(FeedEffectV2.Notify("已恢复"))
-    }
-
-    private fun onCopyLink(state: FeedStateV2, id: String): FeedReductionV2 {
-        val item = state.item(id) ?: return state.reduction()
-        if (item.link.isBlank()) return state.reduction()
-        return state.copy(menuItemId = null).reduction(
-            FeedEffectV2.CopyToClipboard(item.link),
-            FeedEffectV2.Notify("链接已复制"),
-        )
-    }
-
-    private fun onShare(state: FeedStateV2, id: String): FeedReductionV2 {
-        val item = state.item(id) ?: return state.reduction()
-        if (item.link.isBlank()) return state.reduction()
-        return state.copy(menuItemId = null).reduction(
-            FeedEffectV2.ShareItem(item.title, item.link),
-        )
-    }
-
-    private fun onToggleSelectionMode(state: FeedStateV2): FeedReductionV2 {
-        if (state.selectionMode) {
-            return state.copy(
-                selectionMode = false,
-                selectedIds = emptySet(),
-                selectionAnchorId = null,
-                menuItemId = null,
-            ).reduction()
-        }
-        return state.copy(
-            selectionMode = true,
-            selectedIds = emptySet(),
-            selectionAnchorId = null,
-            menuItemId = null,
-        ).reduction()
-    }
-
-    private fun onToggleSelected(state: FeedStateV2, id: String): FeedReductionV2 {
-        if (state.item(id) == null) return state.reduction()
-        val selected = state.selectedIds.toggle(id)
-        return state.copy(
-            selectionMode = selected.isNotEmpty() || state.selectionMode,
-            selectedIds = selected,
-            selectionAnchorId = id,
-        ).reduction()
-    }
-
-    private fun onMergeNewItems(state: FeedStateV2): FeedReductionV2 {
-        val pending = state.pendingItems ?: return state.reduction()
-        return state.copy(
-            items = pending,
-            pendingItems = null,
-            newItems = 0,
-        ).reduction(FeedEffectV2.ScrollToTop)
-    }
-
-    private fun rangeSelection(state: FeedStateV2, anchorId: String, targetId: String): Set<String> {
-        val from = state.items.indexOfFirst { it.id == anchorId }
-        val to = state.items.indexOfFirst { it.id == targetId }
-        if (from < 0 || to < 0) return state.selectedIds.toggle(targetId)
-        val range = if (from <= to) from..to else to..from
-        return state.selectedIds + range.map { state.items[it].id }
     }
 
     private fun FeedStateV2.withValidFilterAndSort(): FeedStateV2 {
@@ -427,20 +338,12 @@ object FeedReducerV2 {
         errorMessage = null,
         bannerMessage = null,
         loadMoreError = null,
+    ).clearingSourceFailures()
+
+    private fun FeedStateV2.clearingSourceFailures(): FeedStateV2 = copy(
+        sourceFailures = emptyList(),
+        failuresDismissed = false,
+        retryingSourceIds = emptySet(),
+        retryError = null,
     )
-}
-
-private fun FeedStateV2.reduction(vararg effects: FeedEffectV2): FeedReductionV2 =
-    FeedReductionV2(this, effects.toList())
-
-private fun Set<String>.toggle(id: String): Set<String> =
-    if (id in this) this - id else this + id
-
-private fun List<FeedItemV2>.replaced(item: FeedItemV2): List<FeedItemV2> =
-    map { if (it.id == item.id) item else it }
-
-private fun List<FeedItemV2>.insertAt(index: Int, item: FeedItemV2): List<FeedItemV2> {
-    if (any { it.id == item.id }) return this
-    val target = index.coerceIn(0, size)
-    return toMutableList().apply { add(target, item) }
 }

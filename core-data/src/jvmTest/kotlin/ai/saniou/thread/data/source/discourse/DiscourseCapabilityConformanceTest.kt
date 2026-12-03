@@ -5,6 +5,7 @@ import ai.saniou.thread.domain.model.PagedResult
 import ai.saniou.thread.domain.model.SourceCapabilities
 import ai.saniou.thread.domain.model.forum.Account
 import ai.saniou.thread.domain.model.forum.Channel
+import ai.saniou.thread.domain.model.forum.FeedCapabilities
 import ai.saniou.thread.domain.model.forum.PostDraft
 import ai.saniou.thread.domain.model.forum.Topic
 import ai.saniou.thread.domain.model.user.LoginStrategy
@@ -92,7 +93,7 @@ class DiscourseCapabilityConformanceTest {
         val source = CapabilitySource(
             discourseSourceCapabilities.copy(
                 supportsNotifications = true,
-                supportsFeedFilters = false,
+                feed = FeedCapabilities.LatestOnly,
                 supportsTopicWindow = false,
                 supportsTopicTracking = false,
                 supportsServerBookmarks = false,

@@ -51,6 +51,14 @@ data class FeedQueryV2(
     val sort: FeedSortV2 = FeedSortV2.LatestActivity,
     val keyword: String? = null,
     val page: Int = 0,
+    /** Restrict the read to these sources; empty means every source in scope. */
+    val sourceIds: Set<String> = emptySet(),
+    /** `top` period (`daily`, `weekly`, `monthly`, `quarterly`, `yearly`, `all`). */
+    val period: String? = null,
+    /** Tags are forwarded only when the source declares tag support. */
+    val tags: List<String> = emptyList(),
+    /** Category scope is forwarded only when the source declares category support. */
+    val categoryId: String? = null,
 )
 
 /** Load phases; [Loading] with cached rows is rendered as a top progress line, not a pane swap. */
@@ -95,6 +103,11 @@ data class FeedStateV2(
     val errorMessage: String? = null,
     val bannerMessage: String? = null,
     val loadMoreError: String? = null,
+    /** Per-source failures of the last full read; rows from healthy sources stay visible. */
+    val sourceFailures: List<FeedSourceFailureV2> = emptyList(),
+    val failuresDismissed: Boolean = false,
+    val retryingSourceIds: Set<String> = emptySet(),
+    val retryError: String? = null,
     val cached: Boolean = false,
     val offline: Boolean = false,
     val staleLabel: String? = null,
@@ -110,7 +123,7 @@ data class FeedStateV2(
     val selectedSource: FeedSourceV2?
         get() = sources.firstOrNull { it.id == selectedSourceId }
 
-    /** One source's dialect when scoped, otherwise the union across all sources. */
+    /** One source's dialect when scoped, otherwise the intersection across all sources. */
     val dialect: ai.saniou.thread.v2.dialect.FeedDialectV2
         get() = selectedSource?.let { feedDialectV2(it.capabilities) } ?: sources.mergeDialects()
 
@@ -119,6 +132,34 @@ data class FeedStateV2(
 
     val availableSorts: List<FeedSortV2>
         get() = dialect.sorts
+
+    /** True when the last read left at least one source failed and the user has not dismissed it. */
+    val showsSourceFailures: Boolean
+        get() = sourceFailures.isNotEmpty() && !failuresDismissed
+
+    val failedSourceNames: String
+        get() = sourceFailures.joinToString("、") { it.sourceName }
+
+    /**
+     * Filters some source offers but the current aggregate request cannot run.
+     * Empty for a single source: its chips are simply the ones it declares.
+     */
+    val restrictedFilters: List<FeedFilterKindV2>
+        get() {
+            if (sources.size < 2) return emptyList()
+            val offered = sources
+                .flatMap { feedDialectV2(it.capabilities).filters }
+                .toSet()
+            return FeedFilterKindV2.entries.filter { it in offered && it !in availableFilters }
+        }
+
+    /** Explains why an aggregate filter bar is narrower than the union of its sources. */
+    val filterRestrictionNote: String?
+        get() {
+            val restricted = restrictedFilters
+            if (restricted.isEmpty()) return null
+            return "部分来源不支持：" + restricted.joinToString("、") { it.label }
+        }
 
     val supportsSearch: Boolean
         get() = selectedSource?.capabilities?.supportsSearch
@@ -150,6 +191,16 @@ data class FeedStateV2(
 
     fun item(id: String): FeedItemV2? = items.firstOrNull { it.id == id }
 
+    /**
+     * Hide-row capability belongs to the row's own source, not to the aggregate
+     * scope: one source without personalization must not take the action away
+     * from rows that support it.
+     */
+    fun supportsNotInterested(item: FeedItemV2): Boolean =
+        sources.firstOrNull { it.id == item.sourceId }
+            ?.let { feedDialectV2(it.capabilities).supportsNotInterested }
+            ?: dialect.supportsNotInterested
+
     fun query(page: Int): FeedQueryV2 = FeedQueryV2(
         sourceId = selectedSourceId,
         filter = filter,
@@ -159,12 +210,17 @@ data class FeedStateV2(
     )
 }
 
+/**
+ * The dialect of an all-source read: the intersection of every source's
+ * capabilities. A union would offer a chip some source cannot serve, turning one
+ * missing capability into a partially failed feed.
+ */
 private fun List<FeedSourceV2>.mergeDialects(): ai.saniou.thread.v2.dialect.FeedDialectV2 {
     if (isEmpty()) return ai.saniou.thread.v2.dialect.FeedDialectV2.Minimal
     val dialects = map { feedDialectV2(it.capabilities) }
     return ai.saniou.thread.v2.dialect.FeedDialectV2(
-        filters = FeedFilterKindV2.entries.filter { filter -> dialects.any { it.supports(filter) } },
-        sorts = FeedSortV2.entries.filter { sort -> dialects.any { it.supports(sort) } },
+        filters = FeedFilterKindV2.entries.filter { filter -> dialects.all { it.supports(filter) } },
+        sorts = FeedSortV2.entries.filter { sort -> dialects.all { it.supports(sort) } },
         supportsNotInterested = dialects.any { it.supportsNotInterested },
     )
 }
@@ -186,6 +242,18 @@ sealed interface FeedEventV2 {
     data object LoadMore : FeedEventV2
     data object Retry : FeedEventV2
 
+    /** Retries only the sources named by [FeedStateV2.sourceFailures]. */
+    data object RetryFailedSources : FeedEventV2
+
+    data class SourcesRetried(
+        val sourceIds: Set<String>,
+        val items: List<FeedItemV2>,
+        val failures: List<FeedSourceFailureV2> = emptyList(),
+        val hasMore: Boolean = false,
+    ) : FeedEventV2
+
+    data class SourceRetryFailed(val message: String) : FeedEventV2
+
     data class Loaded(
         val page: Int,
         val items: List<FeedItemV2>,
@@ -194,6 +262,7 @@ sealed interface FeedEventV2 {
         val hiddenByFilter: Int = 0,
         val cached: Boolean = false,
         val staleLabel: String? = null,
+        val failures: List<FeedSourceFailureV2> = emptyList(),
     ) : FeedEventV2
 
     data class LoadFailed(
@@ -237,6 +306,9 @@ sealed interface FeedEventV2 {
 /** One-shot side effects executed by [FeedStoreV2]; the reducer itself stays pure. */
 sealed interface FeedEffectV2 {
     data class Load(val query: FeedQueryV2, val append: Boolean) : FeedEffectV2
+
+    /** Reload one page restricted to [sourceIds], then merge it into the visible rows. */
+    data class RetrySources(val query: FeedQueryV2, val sourceIds: Set<String>) : FeedEffectV2
     data class OpenItem(val item: FeedItemV2) : FeedEffectV2
     data class PersistSaved(val item: FeedItemV2, val saved: Boolean) : FeedEffectV2
     data class PersistRead(val item: FeedItemV2, val read: Boolean) : FeedEffectV2
@@ -253,3 +325,6 @@ data class FeedReductionV2(
     val state: FeedStateV2,
     val effects: List<FeedEffectV2> = emptyList(),
 )
+
+internal fun FeedStateV2.reduction(vararg effects: FeedEffectV2): FeedReductionV2 =
+    FeedReductionV2(this, effects.toList())

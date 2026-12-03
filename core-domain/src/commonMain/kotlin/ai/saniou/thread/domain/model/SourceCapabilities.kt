@@ -1,5 +1,7 @@
 package ai.saniou.thread.domain.model
 
+import ai.saniou.thread.domain.model.forum.FeedCapabilities
+
 /**
  * 定义数据源的功能能力，用于 UI 层进行功能降级。
  */
@@ -39,8 +41,13 @@ data class SourceCapabilities(
     val supportsChannelFollow: Boolean = false,
     /** Non-admin content reporting (e.g. Tieba checkjubao). */
     val supportsReport: Boolean = false,
-    /** Feed filter set: latest/new/unread/unseen/hot/top plus order/period/tag/subset filters. */
-    val supportsFeedFilters: Boolean = false,
+    /**
+     * Feed filter set: latest/new/unread/unseen/hot/top plus order/period/tag/subset axes.
+     *
+     * UI degrades from this declaration instead of guessing from a source id, and a
+     * request is only forwarded for an axis the source declares.
+     */
+    val feed: FeedCapabilities = FeedCapabilities.LatestOnly,
     /** Topic read windows: post stream, floor windows and single floors by post number. */
     val supportsTopicWindow: Boolean = false,
     /** Topic read-state and subscription actions (track visit, mark unread, notification level). */
@@ -72,6 +79,10 @@ data class SourceCapabilities(
     /** Composer poll creation (Discourse `[poll]` block); not every poll-reading source can create one. */
     val supportsPollCreation: Boolean = false,
 ) {
+    /** True when the feed offers anything beyond the plain latest read. */
+    val supportsFeedFilters: Boolean
+        get() = feed.isExtended
+
     companion object {
         val Default = SourceCapabilities()
     }

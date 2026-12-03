@@ -1,6 +1,7 @@
 package ai.saniou.thread.v2
 
 import ai.saniou.thread.v2.feed.FeedPageV2
+import ai.saniou.thread.v2.feed.FeedSourceFailureV2
 import ai.saniou.thread.v2.feed.FeedStateV2
 import ai.saniou.thread.v2.preview.PreviewFeedState
 import ai.saniou.thread.v2.preview.previewThreadState
@@ -34,8 +35,8 @@ import kotlin.test.assertTrue
 class V2ScreenshotTest {
 
     @Composable
-    private fun FeedHost() {
-        var state by remember { mutableStateOf<FeedStateV2>(PreviewFeedState) }
+    private fun FeedHost(initial: FeedStateV2 = PreviewFeedState) {
+        var state by remember(initial) { mutableStateOf(initial) }
         V2TestTheme(width = 1280.dp, height = 800.dp) {
             FeedPageV2(
                 state = state,
@@ -63,6 +64,23 @@ class V2ScreenshotTest {
         waitForIdle()
         val image = onNodeWithTag("v2-feed-page").captureToImage()
         writePng(image, "feed-desktop.png")
+    }
+
+    @Test
+    fun feedPartialFailureScreenshot() = runComposeUiTest {
+        setContent {
+            FeedHost(
+                PreviewFeedState.copy(
+                    sourceFailures = listOf(
+                        FeedSourceFailureV2("nmb", "NMBXD", "A岛超时，请稍后重试"),
+                        FeedSourceFailureV2("tieba", "贴吧", "网络连接已断开"),
+                    ),
+                ),
+            )
+        }
+        waitForIdle()
+        val image = onNodeWithTag("v2-feed-page").captureToImage()
+        writePng(image, "feed-partial-failure.png")
     }
 
     @Test

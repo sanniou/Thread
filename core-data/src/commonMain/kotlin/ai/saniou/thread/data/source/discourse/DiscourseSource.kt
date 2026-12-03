@@ -21,6 +21,8 @@ import ai.saniou.thread.domain.model.SourceCapabilities
 import ai.saniou.thread.domain.model.forum.Author
 import ai.saniou.thread.domain.model.forum.Channel
 import ai.saniou.thread.domain.model.forum.Comment
+import ai.saniou.thread.domain.model.forum.FeedCapabilities
+import ai.saniou.thread.domain.model.forum.FeedFilter
 import ai.saniou.thread.domain.model.forum.FeedRequest
 import ai.saniou.thread.domain.model.forum.Topic
 import ai.saniou.thread.domain.model.search.ForumSearchRequest
@@ -463,7 +465,21 @@ internal val discourseSourceCapabilities = SourceCapabilities(
     supportsLogin = true,
     commentPageSize = 20,
     supportsSearchSuggestions = true,
-    supportsFeedFilters = true,
+    feed = FeedCapabilities(
+        filters = setOf(
+            FeedFilter.LATEST,
+            FeedFilter.NEW,
+            FeedFilter.UNREAD,
+            FeedFilter.UNSEEN,
+            FeedFilter.HOT,
+            FeedFilter.TOP,
+        ),
+        supportsSort = true,
+        supportsPeriod = true,
+        supportsTags = true,
+        supportsCategories = true,
+        supportsSubset = true,
+    ),
     supportsTopicWindow = true,
     supportsTopicTracking = true,
     supportsNotifications = true,

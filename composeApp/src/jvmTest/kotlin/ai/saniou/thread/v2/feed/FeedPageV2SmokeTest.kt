@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -26,8 +27,8 @@ class FeedPageV2SmokeTest {
     private val firstTitle = PreviewFeedState.items.first().title
 
     @Composable
-    private fun Host(width: Dp, height: Dp) {
-        var state by remember { mutableStateOf(PreviewFeedState) }
+    private fun Host(width: Dp, height: Dp, initial: FeedStateV2 = PreviewFeedState) {
+        var state by remember(initial) { mutableStateOf(initial) }
         V2TestTheme(width = width, height = height) {
             FeedPageV2(
                 state = state,
@@ -72,6 +73,72 @@ class FeedPageV2SmokeTest {
 
         onAllNodesWithText(firstTitle)[0].performClick()
         onNodeWithText("已选 1 项").assertIsDisplayed()
+    }
+
+    @Test
+    fun partialFailureBannerKeepsRowsVisibleAndExpandsDetails() = runComposeUiTest {
+        val failed = PreviewFeedState.copy(
+            sourceFailures = listOf(
+                FeedSourceFailureV2("nmb", "NMBXD", "A岛超时"),
+                FeedSourceFailureV2("tieba", "贴吧", "网络错误"),
+            ),
+        )
+        setContent { Host(1280.dp, 800.dp, failed) }
+        waitForIdle()
+
+        onNodeWithText("2 个来源加载失败").assertIsDisplayed()
+        onNodeWithText("NMBXD、贴吧").assertIsDisplayed()
+        onAllNodesWithText(firstTitle)[0].assertIsDisplayed()
+
+        onNodeWithText("详情").performClick()
+        onNodeWithText("A岛超时").assertIsDisplayed()
+        onNodeWithText("网络错误").assertIsDisplayed()
+    }
+
+    @Test
+    fun dismissingTheFailureBannerKeepsLoadedRows() = runComposeUiTest {
+        val failed = PreviewFeedState.copy(
+            sourceFailures = listOf(FeedSourceFailureV2("nmb", "NMBXD", "A岛超时")),
+        )
+        setContent { Host(1280.dp, 800.dp, failed) }
+        waitForIdle()
+
+        onAllNodesWithContentDescription("关闭来源失败提示")[0].performClick()
+        waitForIdle()
+
+        onAllNodesWithText("1 个来源加载失败").assertCountEquals(0)
+        onAllNodesWithText(firstTitle)[0].assertIsDisplayed()
+    }
+
+    @Test
+    fun aggregateFilterBarUsesIntersectionAndLabelsRestriction() = runComposeUiTest {
+        setContent { Host(1280.dp, 800.dp) }
+        waitForIdle()
+
+        onNodeWithText("最新").assertIsDisplayed()
+        onNodeWithText("部分来源不支持：热门、未读").assertIsDisplayed()
+        onAllNodesWithText("热门").assertCountEquals(0)
+    }
+
+    @Test
+    fun unsupportedFilterIsHiddenForTheSelectedSource() = runComposeUiTest {
+        val tiebaOnly = PreviewFeedState.copy(selectedSourceId = "tieba")
+        setContent { Host(1280.dp, 800.dp, tiebaOnly) }
+        waitForIdle()
+
+        onNodeWithText("最新").assertIsDisplayed()
+        onAllNodesWithText("热门").assertCountEquals(0)
+        onAllNodesWithText("未读").assertCountEquals(0)
+    }
+
+    @Test
+    fun discourseSourceShowsItsDeclaredFilters() = runComposeUiTest {
+        val discourseOnly = PreviewFeedState.copy(selectedSourceId = "discourse")
+        setContent { Host(1280.dp, 800.dp, discourseOnly) }
+        waitForIdle()
+
+        onNodeWithText("热门").assertIsDisplayed()
+        onNodeWithText("未读").assertIsDisplayed()
     }
 
     @Test

@@ -6,7 +6,7 @@ Inventory lives in `tiebalite-inventory.md`, `lightdao-inventory.md`,
 It is intentionally blunt: a row is only "done" when the real connector,
 repository or platform API is wired, not when a preview exists.
 
-Last verified: 2026-12-04, full JVM suite 2511 tests green. Thread 2.0 is the default desktop UI; `--legacy-ui` runs the old shell.
+Last verified: 2026-12-04, full JVM suite 2535 tests green. Thread 2.0 is the default desktop UI; `--legacy-ui` runs the old shell.
 
 ## Done (real data or real platform capability)
 
@@ -18,7 +18,7 @@ Last verified: 2026-12-04, full JVM suite 2511 tests green. Thread 2.0 is the de
 | Channels | real channel tree, source scope, cursor-paged topics, open thread |
 | Channel detail | real forum profile sheet, Tieba forum follow/unfollow with unfollow confirm, topic-hub entry from the channel page |
 | Topic hub | real `TopicHubConnector` page: header, related forums, aggregated threads, loading/error/empty/unsupported, open thread/forum |
-| Feed | real aggregate feed, source scope, filter/sort UI |
+| Feed | real aggregate feed; source scope; filters/sorts derived from each source's declared `FeedCapabilities` (aggregate scope uses the intersection and labels restricted chips); partial-source failures kept as a compact banner with per-source names, details and retry-only-failed; all-failed keeps the error pane |
 | Thread | real topic read, posts, nested replies, composer dock, floor rail, report picker; body text rendered by the shared `BodyMarkupV2` parser (cooked HTML + Markdown), not raw tags |
 | Post actions | like/unlike, bookmark, delete, report through connectors |
 | Library | real bookmarks, type filters, remove |
@@ -37,7 +37,6 @@ Last verified: 2026-12-04, full JVM suite 2511 tests green. Thread 2.0 is the de
 
 | Area | Gap |
 |---|---|
-| Feed | per-source filter gating beyond capability flags; partial-source failure banner |
 | Thread | server post windows, poll voting, reaction palette, boost/solution/vote plugins |
 | Library | article bookmark sync with Reader state, note/link detail, undo remove |
 | Inbox | paging beyond bounded 50, notification detail, per-source mute UI |

@@ -3,6 +3,8 @@ package ai.saniou.thread.domain.source
 import ai.saniou.thread.domain.model.PagedResult
 import ai.saniou.thread.domain.model.SourceCapabilities
 import ai.saniou.thread.domain.model.forum.Channel
+import ai.saniou.thread.domain.model.forum.FeedCapabilities
+import ai.saniou.thread.domain.model.forum.FeedFilter
 import ai.saniou.thread.domain.model.forum.FeedRequest
 import ai.saniou.thread.domain.model.forum.PostDraft
 import ai.saniou.thread.domain.model.forum.Topic
@@ -61,7 +63,7 @@ class SourceConformanceTest {
 
     @Test
     fun rejectsAdvertisedFeedFiltersWithoutConnector() {
-        val source = ContractSource(capabilities = SourceCapabilities(supportsFeedFilters = true))
+        val source = ContractSource(capabilities = SourceCapabilities(feed = FeedCapabilities(setOf(FeedFilter.LATEST, FeedFilter.HOT))))
 
         assertFailsWith<IllegalArgumentException> {
             SourceConformance.inspect(source).requireValid()
@@ -79,7 +81,7 @@ class SourceConformanceTest {
 
     @Test
     fun acceptsFeedCapabilityBackedByConnector() {
-        val source = ContractSource(capabilities = SourceCapabilities(supportsFeedFilters = true))
+        val source = ContractSource(capabilities = SourceCapabilities(feed = FeedCapabilities(setOf(FeedFilter.LATEST, FeedFilter.HOT))))
 
         SourceConformance.inspect(source, feed = ContractFeed(source.id)).requireValid()
     }

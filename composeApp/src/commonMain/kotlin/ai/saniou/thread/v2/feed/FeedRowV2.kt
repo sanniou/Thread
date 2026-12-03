@@ -66,7 +66,7 @@ internal fun FeedRowV2(
     ThreadPopoverMenu(
         expanded = state.menuItemId == item.id,
         onDismissRequest = { onEvent(FeedEventV2.DismissMenu) },
-        items = feedMenuItems(item, state.dialect.supportsNotInterested, onEvent),
+        items = feedMenuItems(item, state.supportsNotInterested(item), onEvent),
         modifier = Modifier
             .fillMaxWidth()
             .pointerInput(item.id) {

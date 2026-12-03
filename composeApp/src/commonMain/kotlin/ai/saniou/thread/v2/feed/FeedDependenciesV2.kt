@@ -2,6 +2,14 @@ package ai.saniou.thread.v2.feed
 
 import androidx.compose.runtime.Immutable
 
+/** One failed source in a partial feed read, in presentation form. */
+@Immutable
+data class FeedSourceFailureV2(
+    val sourceId: String,
+    val sourceName: String,
+    val message: String,
+)
+
 /** One loaded feed page in presentation form. */
 @Immutable
 data class FeedPageDataV2(
@@ -11,6 +19,8 @@ data class FeedPageDataV2(
     val hiddenByFilter: Int = 0,
     val cached: Boolean = false,
     val staleLabel: String? = null,
+    /** Sources that failed while at least one other source produced rows. */
+    val failures: List<FeedSourceFailureV2> = emptyList(),
 )
 
 /**

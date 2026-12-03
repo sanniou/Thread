@@ -2,6 +2,7 @@ package ai.saniou.thread.v2.dialect
 
 import ai.saniou.coreui.v2.theme.ThreadSourceV2
 import ai.saniou.thread.domain.model.SourceCapabilities
+import ai.saniou.thread.domain.model.forum.FeedFilter
 
 /**
  * How a source names a post in the reading stream (spec §8.1 [PostIdentity]).
@@ -28,6 +29,18 @@ enum class FeedFilterKindV2(val label: String) {
     Hot("热门"),
     Following("关注"),
     Unread("未读"),
+}
+
+/**
+ * Domain filter a chip maps to, or `null` when the feed vocabulary has no
+ * equivalent. A null mapping can never be advertised, because no request could
+ * honour it.
+ */
+fun FeedFilterKindV2.toDomainFeedFilter(): FeedFilter? = when (this) {
+    FeedFilterKindV2.Latest -> FeedFilter.LATEST
+    FeedFilterKindV2.Hot -> FeedFilter.HOT
+    FeedFilterKindV2.Unread -> FeedFilter.UNREAD
+    FeedFilterKindV2.Following -> null
 }
 
 /** Feed sort options; only advertised values reach the C15 sort control. */
@@ -64,27 +77,21 @@ data class FeedDialectV2(
 /**
  * Maps capabilities to the feed filter/sort vocabulary (spec §8.3).
  *
- * - `feed.filters` (Discourse) → hot/unread and created/replies sorts.
- * - `feed.following` needs a session → follows `supportsLogin` / topic tracking.
- * - not-interested needs a feed-personalization or report channel.
+ * The chip list is the product vocabulary intersected with the filters the
+ * connector declares in [SourceCapabilities.feed]; a source never gets a chip it
+ * cannot serve. Sorts collapse to the default when the connector does not honour
+ * `order`, and `Following` is never advertised because the domain feed has no
+ * followed-topics filter.
  */
 fun feedDialectV2(capabilities: SourceCapabilities): FeedDialectV2 {
-    val filters = buildList {
-        add(FeedFilterKindV2.Latest)
-        if (capabilities.supportsFeedFilters) {
-            add(FeedFilterKindV2.Hot)
-            add(FeedFilterKindV2.Unread)
-        }
-        if (capabilities.supportsLogin || capabilities.supportsTopicTracking) {
-            add(FeedFilterKindV2.Following)
-        }
+    val feed = capabilities.feed
+    val filters = FeedFilterKindV2.entries.filter { kind ->
+        kind.toDomainFeedFilter()?.let(feed::supports) == true
     }
-    val sorts = buildList {
-        add(FeedSortV2.LatestActivity)
-        if (capabilities.supportsFeedFilters) {
-            add(FeedSortV2.Created)
-            add(FeedSortV2.Replies)
-        }
+    val sorts = if (feed.supportsSort) {
+        FeedSortV2.entries
+    } else {
+        listOf(FeedSortV2.LatestActivity)
     }
     return FeedDialectV2(
         filters = filters,
