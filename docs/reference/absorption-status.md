@@ -28,6 +28,8 @@ Last verified: 2026-12-03, full JVM suite 2141 tests green.
 | Account | real account list, switch, sign out, Manual/API/WebView login host |
 | Profile | real profile, stats, topics/activity tabs, follow/unfollow, local block, copy id |
 | Media | reusable v2 full-screen viewer; thread media grid and article cover wired |
+| Reader | real subscriptions, bounded article list, refresh, OPML/JSON transfer, article open |
+| Chat / PM | real channel list, message window, send/edit/delete/react, threads/pins/members/search, PM folders/compose |
 
 ## In progress / not yet wired
 
