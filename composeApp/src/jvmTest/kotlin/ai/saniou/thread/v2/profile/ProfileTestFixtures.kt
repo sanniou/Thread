@@ -1,0 +1,255 @@
+package ai.saniou.thread.v2.profile
+
+import ai.saniou.coreui.v2.theme.ThreadSourceV2
+import ai.saniou.thread.v2.feed.FeedItemV2
+
+internal const val TEST_PROFILE_NOW_MS = 1_000_000_000L
+
+internal fun testProfileV2(
+    displayName: String = "Alice",
+    canFollow: Boolean = true,
+    isFollowing: Boolean = false,
+    isCurrentUser: Boolean = false,
+    followerCount: Int? = 90,
+    origin: ProfileOriginV2 = ProfileOriginV2.Full,
+): ProfileV2 = ProfileV2(
+    sourceId = "discourse",
+    sourceName = "Discourse",
+    userId = "alice",
+    username = "alice",
+    displayName = displayName,
+    avatarUrl = "https://cdn.example.com/alice.png",
+    bio = "写代码，也写字。喜欢安静的阅读界面与清楚的排版。",
+    title = "Regular",
+    trustLevel = 3,
+    isAdmin = false,
+    isModerator = true,
+    joinedLabel = "2 年前",
+    lastSeenLabel = "3 小时前",
+    topicCount = 12,
+    postCount = 345,
+    likesGiven = 67,
+    likesReceived = 890,
+    followerCount = followerCount,
+    followingCount = 8,
+    isFollowing = isFollowing,
+    canFollow = canFollow,
+    isCurrentUser = isCurrentUser,
+    canReport = false,
+    origin = origin,
+    accent = ThreadSourceV2.Discourse,
+)
+
+internal fun testRelationProfileV2(
+    isFollowing: Boolean = false,
+    isCurrentUser: Boolean = false,
+): ProfileV2 = ProfileV2(
+    sourceId = "tieba",
+    sourceName = "贴吧",
+    userId = "778899",
+    username = "",
+    displayName = "贴吧用户",
+    avatarUrl = null,
+    bio = "只在贴吧出现。",
+    title = null,
+    trustLevel = null,
+    isAdmin = false,
+    isModerator = false,
+    joinedLabel = null,
+    lastSeenLabel = null,
+    topicCount = null,
+    postCount = null,
+    likesGiven = null,
+    likesReceived = null,
+    followerCount = 41,
+    followingCount = 7,
+    isFollowing = isFollowing,
+    canFollow = !isCurrentUser,
+    isCurrentUser = isCurrentUser,
+    canReport = false,
+    origin = ProfileOriginV2.RelationOnly,
+    accent = ThreadSourceV2.Tieba,
+)
+
+internal fun testProfileSummaryV2(): ProfileSummaryV2 = ProfileSummaryV2(
+    daysVisited = 128,
+    postsReadCount = 9_876,
+    topicsEntered = 543,
+    likesGiven = 67,
+    likesReceived = 890,
+    topicCount = 12,
+    postCount = 345,
+    timeReadSeconds = 7_200,
+    bookmarkCount = 21,
+)
+
+internal fun testProfileTopics(): List<ProfileTopicV2> = listOf(
+    ProfileTopicV2(
+        topicId = "t1",
+        feed = FeedItemV2(
+            id = "discourse:t1",
+            sourceId = "discourse",
+            sourceName = "Discourse",
+            channelName = "开发",
+            title = "Compose 多平台状态管理笔记",
+            excerpt = "把 reducer、store 和页面拆开之后，测试变得很直接。",
+            authorName = "Alice",
+            replyCount = 31,
+            timeLabel = "2 小时前",
+            tags = listOf("Kotlin", "Compose"),
+            link = "https://discourse.example.com/t/1",
+        ),
+    ),
+    ProfileTopicV2(
+        topicId = "t2",
+        feed = FeedItemV2(
+            id = "discourse:t2",
+            sourceId = "discourse",
+            sourceName = "Discourse",
+            channelName = "设计",
+            title = "阅读页面的行宽与留白",
+            excerpt = "正文用衬线，界面用无衬线，两者不要互相抢戏。",
+            authorName = "Alice",
+            replyCount = 8,
+            timeLabel = "昨天",
+            tags = listOf("排版"),
+            link = "https://discourse.example.com/t/2",
+        ),
+    ),
+)
+
+internal fun testProfileActions(): List<ProfileActionV2> = listOf(
+    ProfileActionV2(
+        id = "discourse:t1:12:900",
+        topicId = "t1",
+        postNumber = 12,
+        title = "Compose 多平台状态管理笔记",
+        excerpt = "把 effect 单独抽出来之后，reducer 真的就是纯函数了。",
+        timeLabel = "1 小时前",
+        link = "https://discourse.example.com/t/1/12",
+    ),
+    ProfileActionV2(
+        id = "discourse:t2:1:901",
+        topicId = "t2",
+        postNumber = 1,
+        title = "阅读页面的行宽与留白",
+        excerpt = "720dp 的阅读宽度在桌面上很舒服。",
+        timeLabel = "昨天",
+        link = "https://discourse.example.com/t/2/1",
+    ),
+)
+
+internal fun testLoadedProfileState(
+    profile: ProfileV2 = testProfileV2(),
+    summary: ProfileSummaryV2? = testProfileSummaryV2(),
+    following: Boolean = profile.isFollowing,
+    activeTab: ProfileTabV2 = ProfileTabV2.Summary,
+): ProfileStateV2 = ProfileStateV2(
+    sourceId = profile.sourceId,
+    userId = profile.userId,
+    phase = ProfilePhaseV2.Ready,
+    profile = profile,
+    isFollowing = following,
+    canFollow = profile.canFollow && !profile.isCurrentUser,
+    isCurrentUser = profile.isCurrentUser,
+    activeTab = activeTab,
+    summary = summary,
+    summaryPhase = if (summary != null) {
+        ProfileSectionPhaseV2.Ready
+    } else {
+        ProfileSectionPhaseV2.Idle
+    },
+    topics = ProfileTopicListV2(
+        items = testProfileTopics(),
+        phase = ProfileSectionPhaseV2.Ready,
+        nextPage = null,
+    ),
+    replies = ProfileActionListV2(
+        items = testProfileActions().filter { it.postNumber > 1 },
+        phase = ProfileSectionPhaseV2.Ready,
+        nextOffset = null,
+    ),
+    activity = ProfileActionListV2(
+        items = testProfileActions(),
+        phase = ProfileSectionPhaseV2.Ready,
+        nextOffset = null,
+    ),
+)
+
+/**
+ * Test-only fake port. It records side effects so tests can assert the page reached
+ * the right connector entry point without booting DI.
+ */
+internal class FakeProfileDependencies(
+    var loadResult: Result<ProfileV2> = Result.success(testProfileV2()),
+    var followResult: Result<String> = Result.success("已关注"),
+    var unfollowResult: Result<String> = Result.success("已取消关注"),
+    var topicsResult: Result<ProfileTopicPageV2> = Result.success(
+        ProfileTopicPageV2(testProfileTopics()),
+    ),
+    var actionsResult: Result<ProfileActionPageV2> = Result.success(
+        ProfileActionPageV2(testProfileActions()),
+    ),
+    var summaryResult: Result<ProfileSummaryV2> = Result.success(testProfileSummaryV2()),
+    var blockResult: Result<Unit> = Result.success(Unit),
+    var reportResult: Result<Unit> = Result.failure(
+        ProfileUnsupportedExceptionV2("该来源未接入用户举报"),
+    ),
+) : ProfileDependenciesV2 {
+    val copiedIds = mutableListOf<String>()
+    val openedThreads = mutableListOf<Pair<String, String>>()
+    val blocks = mutableListOf<String>()
+    val follows = mutableListOf<String>()
+    val unfollows = mutableListOf<String>()
+    var topicPageRequests = 0
+    var actionPageRequests = 0
+
+    override suspend fun load(sourceId: String, userId: String): Result<ProfileV2> = loadResult
+
+    override suspend fun follow(sourceId: String, userId: String): Result<String> {
+        follows += userId
+        return followResult
+    }
+
+    override suspend fun unfollow(sourceId: String, userId: String): Result<String> {
+        unfollows += userId
+        return unfollowResult
+    }
+
+    override suspend fun topics(
+        sourceId: String,
+        userId: String,
+        page: Int,
+    ): Result<ProfileTopicPageV2> {
+        topicPageRequests += 1
+        return topicsResult
+    }
+
+    override suspend fun actions(
+        sourceId: String,
+        userId: String,
+        filter: String?,
+        offset: Int,
+    ): Result<ProfileActionPageV2> {
+        actionPageRequests += 1
+        return actionsResult
+    }
+
+    override suspend fun summary(sourceId: String, userId: String): Result<ProfileSummaryV2> =
+        summaryResult
+
+    override suspend fun block(sourceId: String, userId: String): Result<Unit> {
+        blocks += userId
+        return blockResult
+    }
+
+    override suspend fun report(sourceId: String, userId: String): Result<Unit> = reportResult
+
+    override fun copyId(text: String) {
+        copiedIds += text
+    }
+
+    override fun openThread(sourceId: String, topicId: String) {
+        openedThreads += sourceId to topicId
+    }
+}

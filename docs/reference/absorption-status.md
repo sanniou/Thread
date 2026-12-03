@@ -6,7 +6,7 @@ Inventory lives in `tiebalite-inventory.md`, `lightdao-inventory.md`,
 It is intentionally blunt: a row is only "done" when the real connector,
 repository or platform API is wired, not when a preview exists.
 
-Last verified: 2026-12-03, full JVM suite 1942 tests green.
+Last verified: 2026-12-03, full JVM suite 1945 tests green.
 
 ## Done (real data or real platform capability)
 
@@ -26,14 +26,13 @@ Last verified: 2026-12-03, full JVM suite 1942 tests green.
 | Article | real reader article, read/bookmark, related, parsed body, hero image |
 | Search | grouped search through connectors, source scope, tabs, recents, suggestions |
 | Account | real account list, switch, sign out, Manual/API/WebView login host |
-| Media | reusable v2 full-screen viewer with pager, zoom, drag dismiss, keyboard |
+| Media | reusable v2 full-screen viewer; thread media grid and article cover wired |
 
 ## In progress / not yet wired
 
 | Area | Gap |
 |---|---|
-| Media viewer | component exists; Thread media cells and Article hero still need tap wiring |
-| Feed | keyword search mode, source-specific filter gating beyond capabilities |
+| Feed | per-source filter gating beyond capability flags; partial-source failure banner |
 | Thread | server post windows, poll voting, reaction palette, boost/solution/vote plugins |
 | Composer | attachments, draft persistence, preview, upload progress, poll builder |
 | Library | article bookmark sync with Reader state, note/link detail, undo remove |

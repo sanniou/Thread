@@ -1,0 +1,308 @@
+package ai.saniou.thread.v2.wiring
+
+import ai.saniou.thread.domain.model.PagedResult
+import ai.saniou.thread.domain.model.forum.Topic
+import ai.saniou.thread.domain.model.user.UserActionItem
+import ai.saniou.thread.domain.model.user.UserProfile
+import ai.saniou.thread.domain.model.user.UserSummary
+import ai.saniou.thread.domain.repository.AccountRepository
+import ai.saniou.thread.domain.repository.ContentBlockRepository
+import ai.saniou.thread.domain.repository.SourceRepository
+import ai.saniou.thread.domain.source.ConnectorRegistry
+import ai.saniou.thread.domain.source.UserRelationProfile
+import ai.saniou.thread.v2.article.ArticleHtmlParserV2
+import ai.saniou.thread.v2.dialect.SourceIdentityTableV2
+import ai.saniou.thread.v2.format.relativeTimeLabelV2
+import ai.saniou.thread.v2.profile.ProfileActionPageV2
+import ai.saniou.thread.v2.profile.ProfileActionV2
+import ai.saniou.thread.v2.profile.ProfileDependenciesV2
+import ai.saniou.thread.v2.profile.ProfileOriginV2
+import ai.saniou.thread.v2.profile.ProfileSummaryV2
+import ai.saniou.thread.v2.profile.ProfileTopicPageV2
+import ai.saniou.thread.v2.profile.ProfileTopicV2
+import ai.saniou.thread.v2.profile.ProfileUnsupportedExceptionV2
+import ai.saniou.thread.v2.profile.ProfileV2
+import kotlin.time.Clock
+import kotlin.time.ExperimentalTime
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.first
+
+/**
+ * Production adapter from `ConnectorRegistry`/`SourceRepository` to the profile port.
+ *
+ * Read strategy:
+ * - `UserProfileConnector` present → full profile plus summary, authored topics and
+ *   the user-actions stream (the only bounded lists those connectors expose).
+ * - otherwise `UserRelationConnector` present → relation profile only. The page is
+ *   told via [ProfileOriginV2.RelationOnly] not to request summary/topics/actions.
+ * - neither → [ProfileUnsupportedExceptionV2]; the page renders the honest
+ *   unsupported state instead of an empty "profile" with invented fields.
+ *
+ * Follow/unfollow use `UserRelationConnector`. A profile connector that advertises
+ * `can_follow` is still not followable when the source registers no relation
+ * connector; the button is hidden rather than sending a request that cannot exist.
+ *
+ * Block writes the app's local `ContentBlockRepository` rule (the same rule the
+ * thread reader applies). No source connector exposes a server-side user block, so
+ * nothing here claims one.
+ *
+ * Report stays unavailable: the domain `ReportConnector` targets topics/posts and
+ * has no user target. [ProfileV2.canReport] is therefore `false`.
+ */
+class DomainProfileDependenciesV2(
+    private val sourceRepository: SourceRepository,
+    private val registry: ConnectorRegistry,
+    private val contentBlockRepository: ContentBlockRepository? = null,
+    private val accountRepository: AccountRepository? = null,
+    private val onCopy: (String) -> Unit = {},
+    private val onOpenThread: (sourceId: String, topicId: String) -> Unit = { _, _ -> },
+    private val nowMs: () -> Long = { currentTimeMs() },
+) : ProfileDependenciesV2 {
+
+    override suspend fun load(sourceId: String, userId: String): Result<ProfileV2> = try {
+        val source = sourceRepository.getSource(sourceId)
+        val sourceName = source?.name ?: sourceId
+        val accent = SourceIdentityTableV2.accentFor(sourceId)
+        val profileConnector = registry.userProfile(sourceId)
+        val relationConnector = registry.userRelation(sourceId)
+        val currentUser = isCurrentUser(sourceId, userId)
+
+        when {
+            profileConnector != null -> {
+                val profile = profileConnector.getProfile(userId).getOrThrow()
+                profile.toProfileV2(
+                    routeUserId = userId,
+                    sourceId = sourceId,
+                    sourceName = sourceName,
+                    accent = accent,
+                    nowMs = nowMs(),
+                    relationAvailable = relationConnector != null,
+                    currentUser = currentUser,
+                )
+            }
+
+            relationConnector != null -> {
+                val profile = relationConnector.getProfile(userId).getOrThrow()
+                profile.toProfileV2(
+                    routeUserId = userId,
+                    sourceId = sourceId,
+                    sourceName = sourceName,
+                    accent = accent,
+                    currentUser = currentUser,
+                )
+            }
+
+            else -> throw ProfileUnsupportedExceptionV2()
+        }.let { Result.success(it) }
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (error: Throwable) {
+        Result.failure(error)
+    }
+
+    override suspend fun follow(sourceId: String, userId: String): Result<String> {
+        val relation = registry.userRelation(sourceId)
+            ?: return Result.failure(ProfileUnsupportedExceptionV2("该来源未接入关注"))
+        return relation.follow(userId)
+    }
+
+    override suspend fun unfollow(sourceId: String, userId: String): Result<String> {
+        val relation = registry.userRelation(sourceId)
+            ?: return Result.failure(ProfileUnsupportedExceptionV2("该来源未接入取消关注"))
+        return relation.unfollow(userId)
+    }
+
+    override suspend fun topics(
+        sourceId: String,
+        userId: String,
+        page: Int,
+    ): Result<ProfileTopicPageV2> {
+        val profile = registry.userProfile(sourceId)
+            ?: return Result.failure(ProfileUnsupportedExceptionV2("该来源未接入用户主题列表"))
+        return profile.getCreatedTopics(userId, page).map { result ->
+            result.toProfileTopicPageV2(nowMs())
+        }
+    }
+
+    override suspend fun actions(
+        sourceId: String,
+        userId: String,
+        filter: String?,
+        offset: Int,
+    ): Result<ProfileActionPageV2> {
+        val profile = registry.userProfile(sourceId)
+            ?: return Result.failure(ProfileUnsupportedExceptionV2("该来源未接入用户动态"))
+        return profile.getActions(userId, filter, offset).map { actions ->
+            ProfileActionPageV2(
+                items = actions.mapIndexed { index, action ->
+                    action.toProfileActionV2(nowMs(), index)
+                },
+                nextOffset = if (actions.isEmpty()) null else offset + actions.size,
+            )
+        }
+    }
+
+    override suspend fun summary(
+        sourceId: String,
+        userId: String,
+    ): Result<ProfileSummaryV2> {
+        val profile = registry.userProfile(sourceId)
+            ?: return Result.failure(ProfileUnsupportedExceptionV2("该来源未接入用户摘要"))
+        return profile.getSummary(userId).map { it.toProfileSummaryV2() }
+    }
+
+    override suspend fun block(sourceId: String, userId: String): Result<Unit> {
+        val blocks = contentBlockRepository
+            ?: return Result.failure(ProfileUnsupportedExceptionV2("本地屏蔽仓库不可用"))
+        return try {
+            blocks.addUserRule(userId = userId, userName = null)
+            Result.success(Unit)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Throwable) {
+            Result.failure(error)
+        }
+    }
+
+    override fun copyId(text: String) = onCopy(text)
+
+    override fun openThread(sourceId: String, topicId: String) = onOpenThread(sourceId, topicId)
+
+    private suspend fun isCurrentUser(sourceId: String, userId: String): Boolean = try {
+        val account = accountRepository?.getCurrentAccounts()?.first()
+            ?.firstOrNull { it.sourceId == sourceId }
+        val identifiers = listOfNotNull(account?.uid, account?.alias, account?.id)
+        identifiers.any { it == userId }
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Throwable) {
+        false
+    }
+}
+
+@OptIn(ExperimentalTime::class)
+private fun UserProfile.toProfileV2(
+    routeUserId: String,
+    sourceId: String,
+    sourceName: String,
+    accent: ai.saniou.coreui.v2.theme.ThreadSourceV2,
+    nowMs: Long,
+    relationAvailable: Boolean,
+    currentUser: Boolean,
+): ProfileV2 {
+    val username = username.ifBlank { routeUserId }
+    return ProfileV2(
+        sourceId = sourceId,
+        sourceName = sourceName,
+        userId = routeUserId,
+        username = username,
+        displayName = name?.takeIf { it.isNotBlank() } ?: username,
+        avatarUrl = avatar?.takeIf { it.isNotBlank() },
+        bio = bioExcerpt?.takeIf { it.isNotBlank() }
+            ?: bio?.plainBioV2(),
+        title = title?.takeIf { it.isNotBlank() },
+        trustLevel = trustLevel,
+        isAdmin = admin,
+        isModerator = moderator,
+        joinedLabel = createdAt?.toEpochMilliseconds()?.let { relativeTimeLabelV2(nowMs, it) },
+        lastSeenLabel = lastSeenAt?.toEpochMilliseconds()?.let { relativeTimeLabelV2(nowMs, it) },
+        topicCount = topicCount,
+        postCount = postCount,
+        likesGiven = likesGiven,
+        likesReceived = likesReceived,
+        followerCount = followerCount,
+        followingCount = followingCount,
+        isFollowing = isFollowed == true,
+        canFollow = relationAvailable && canFollow != false && !currentUser,
+        isCurrentUser = currentUser,
+        canReport = false,
+        origin = ProfileOriginV2.Full,
+        accent = accent,
+    )
+}
+
+/**
+ * Relation-only mapping. It reads exactly the relation connector's fields; trust,
+ * admin, post counts and join dates stay absent instead of being defaulted.
+ */
+private fun UserRelationProfile.toProfileV2(
+    routeUserId: String,
+    sourceId: String,
+    sourceName: String,
+    accent: ai.saniou.coreui.v2.theme.ThreadSourceV2,
+    currentUser: Boolean,
+): ProfileV2 = ProfileV2(
+    sourceId = sourceId,
+    sourceName = sourceName,
+    userId = routeUserId,
+    username = "",
+    displayName = name.takeIf { it.isNotBlank() } ?: routeUserId,
+    avatarUrl = avatar?.takeIf { it.isNotBlank() },
+    bio = intro?.takeIf { it.isNotBlank() },
+    trustLevel = null,
+    isAdmin = false,
+    isModerator = false,
+    joinedLabel = null,
+    lastSeenLabel = null,
+    topicCount = null,
+    postCount = null,
+    likesGiven = null,
+    likesReceived = null,
+    followerCount = fansCount?.coerceIn(0L, Int.MAX_VALUE.toLong())?.toInt(),
+    followingCount = followCount?.coerceIn(0L, Int.MAX_VALUE.toLong())?.toInt(),
+    isFollowing = isFollowing,
+    canFollow = !currentUser,
+    isCurrentUser = currentUser,
+    canReport = false,
+    origin = ProfileOriginV2.RelationOnly,
+    accent = accent,
+)
+
+private fun UserSummary.toProfileSummaryV2(): ProfileSummaryV2 = ProfileSummaryV2(
+    daysVisited = daysVisited,
+    postsReadCount = postsReadCount,
+    topicsEntered = topicsEntered,
+    likesGiven = likesGiven,
+    likesReceived = likesReceived,
+    topicCount = topicCount,
+    postCount = postCount,
+    timeReadSeconds = timeReadSeconds,
+    bookmarkCount = bookmarkCount,
+)
+
+@OptIn(ExperimentalTime::class)
+private fun PagedResult<Topic>.toProfileTopicPageV2(nowMs: Long): ProfileTopicPageV2 =
+    ProfileTopicPageV2(
+        items = data.map { topic ->
+            ProfileTopicV2(
+                topicId = topic.id,
+                feed = topic.toFeedItem(nowMs),
+            )
+        },
+        nextPage = nextCursor?.toIntOrNull(),
+    )
+
+@OptIn(ExperimentalTime::class)
+private fun UserActionItem.toProfileActionV2(
+    nowMs: Long,
+    index: Int,
+): ProfileActionV2 = ProfileActionV2(
+    id = listOf(topicId, postNumber.toString(), postId ?: index.toString()).joinToString(":"),
+    topicId = topicId,
+    postNumber = postNumber,
+    title = title,
+    excerpt = excerpt,
+    timeLabel = relativeTimeLabelV2(nowMs, createdAt.toEpochMilliseconds()),
+    link = url.orEmpty(),
+)
+
+/** Discourse bios can be cooked HTML; the profile renders plain readable text. */
+private fun String.plainBioV2(): String? =
+    ArticleHtmlParserV2.toPlainText(this)
+        .replace("\r", "")
+        .replace(Regex("\\n{2,}"), "\n")
+        .trim()
+        .takeIf { it.isNotBlank() }
+
+@OptIn(ExperimentalTime::class)
+private fun currentTimeMs(): Long = Clock.System.now().toEpochMilliseconds()

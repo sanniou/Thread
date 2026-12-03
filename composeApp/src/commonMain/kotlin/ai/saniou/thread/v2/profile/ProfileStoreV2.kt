@@ -1,0 +1,214 @@
+package ai.saniou.thread.v2.profile
+
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+
+/**
+ * Executes [ProfileEffectV2]s and owns the profile state.
+ *
+ * Each section has its own job so switching tabs cannot cancel the profile read,
+ * and a slow summary never blocks authored topics. The reducer stays pure.
+ */
+class ProfileStoreV2(
+    private val dependencies: ProfileDependenciesV2,
+    private val scope: CoroutineScope,
+    initialState: ProfileStateV2,
+) {
+    private val mutableState = MutableStateFlow(initialState)
+    val state: StateFlow<ProfileStateV2> = mutableState.asStateFlow()
+
+    private var started = false
+    private var profileJob: Job? = null
+    private var summaryJob: Job? = null
+    private var topicsJob: Job? = null
+    private var repliesJob: Job? = null
+    private var activityJob: Job? = null
+
+    fun start() {
+        if (started) return
+        started = true
+        dispatch(ProfileEventV2.Load)
+    }
+
+    fun stop() {
+        profileJob?.cancel()
+        summaryJob?.cancel()
+        topicsJob?.cancel()
+        repliesJob?.cancel()
+        activityJob?.cancel()
+    }
+
+    fun dispatch(event: ProfileEventV2) {
+        val reduction = ProfileReducerV2.reduce(mutableState.value, event)
+        if (reduction.state != mutableState.value) mutableState.value = reduction.state
+        reduction.effects.forEach(::execute)
+    }
+
+    private fun execute(effect: ProfileEffectV2) {
+        when (effect) {
+            is ProfileEffectV2.LoadProfile -> loadProfile(effect)
+            is ProfileEffectV2.LoadSummary -> loadSummary(effect)
+            is ProfileEffectV2.LoadTopics -> loadTopics(effect)
+            is ProfileEffectV2.LoadActions -> loadActions(effect)
+            is ProfileEffectV2.Follow -> follow(effect)
+            is ProfileEffectV2.Unfollow -> unfollow(effect)
+            is ProfileEffectV2.Block -> block(effect)
+            is ProfileEffectV2.Report -> report(effect)
+            is ProfileEffectV2.CopyId -> dependencies.copyId(effect.text)
+            is ProfileEffectV2.OpenThread -> dependencies.openThread(effect.sourceId, effect.topicId)
+        }
+    }
+
+    private fun loadProfile(effect: ProfileEffectV2.LoadProfile) {
+        profileJob?.cancel()
+        profileJob = scope.launch {
+            dependencies.load(effect.sourceId, effect.userId).fold(
+                onSuccess = { profile ->
+                    dispatch(ProfileEventV2.ProfileLoaded(profile))
+                },
+                onFailure = { error ->
+                    dispatch(
+                        if (error is ProfileUnsupportedExceptionV2) {
+                            ProfileEventV2.ProfileUnsupported
+                        } else {
+                            ProfileEventV2.ProfileLoadFailed(
+                                error.message ?: "加载用户主页失败",
+                            )
+                        },
+                    )
+                },
+            )
+        }
+    }
+
+    private fun loadSummary(effect: ProfileEffectV2.LoadSummary) {
+        summaryJob?.cancel()
+        summaryJob = scope.launch {
+            dependencies.summary(effect.sourceId, effect.userId).fold(
+                onSuccess = { summary -> dispatch(ProfileEventV2.SummaryLoaded(summary)) },
+                onFailure = { error ->
+                    dispatch(
+                        ProfileEventV2.SummaryFailed(error.message ?: "加载用户摘要失败"),
+                    )
+                },
+            )
+        }
+    }
+
+    private fun loadTopics(effect: ProfileEffectV2.LoadTopics) {
+        topicsJob?.cancel()
+        topicsJob = scope.launch {
+            dependencies.topics(effect.sourceId, effect.userId, effect.page).fold(
+                onSuccess = { page ->
+                    dispatch(
+                        ProfileEventV2.TopicsLoaded(
+                            page = effect.page,
+                            append = effect.append,
+                            data = page,
+                        ),
+                    )
+                },
+                onFailure = { error ->
+                    dispatch(
+                        ProfileEventV2.TopicsFailed(
+                            page = effect.page,
+                            append = effect.append,
+                            message = error.message ?: "加载用户主题失败",
+                        ),
+                    )
+                },
+            )
+        }
+    }
+
+    private fun loadActions(effect: ProfileEffectV2.LoadActions) {
+        val job = scope.launch {
+            dependencies.actions(
+                sourceId = effect.sourceId,
+                userId = effect.userId,
+                filter = effect.filter,
+                offset = effect.offset,
+            ).fold(
+                onSuccess = { page ->
+                    dispatch(
+                        ProfileEventV2.ActionsLoaded(
+                            tab = effect.tab,
+                            offset = effect.offset,
+                            append = effect.append,
+                            data = page,
+                        ),
+                    )
+                },
+                onFailure = { error ->
+                    dispatch(
+                        ProfileEventV2.ActionsFailed(
+                            tab = effect.tab,
+                            offset = effect.offset,
+                            append = effect.append,
+                            message = error.message ?: "加载用户动态失败",
+                        ),
+                    )
+                },
+            )
+        }
+        if (effect.tab == ProfileTabV2.Replies) {
+            repliesJob?.cancel()
+            repliesJob = job
+        } else {
+            activityJob?.cancel()
+            activityJob = job
+        }
+    }
+
+    private fun follow(effect: ProfileEffectV2.Follow) {
+        scope.launch {
+            dependencies.follow(effect.sourceId, effect.userId).fold(
+                onSuccess = { message ->
+                    dispatch(ProfileEventV2.FollowSucceeded(message))
+                },
+                onFailure = { error ->
+                    dispatch(ProfileEventV2.FollowFailed(error.message ?: "关注失败"))
+                },
+            )
+        }
+    }
+
+    private fun unfollow(effect: ProfileEffectV2.Unfollow) {
+        scope.launch {
+            dependencies.unfollow(effect.sourceId, effect.userId).fold(
+                onSuccess = { message ->
+                    dispatch(ProfileEventV2.FollowSucceeded(message))
+                },
+                onFailure = { error ->
+                    dispatch(ProfileEventV2.FollowFailed(error.message ?: "取消关注失败"))
+                },
+            )
+        }
+    }
+
+    private fun block(effect: ProfileEffectV2.Block) {
+        scope.launch {
+            dependencies.block(effect.sourceId, effect.userId).fold(
+                onSuccess = { dispatch(ProfileEventV2.BlockSucceeded) },
+                onFailure = { error ->
+                    dispatch(ProfileEventV2.BlockFailed(error.message ?: "屏蔽失败"))
+                },
+            )
+        }
+    }
+
+    private fun report(effect: ProfileEffectV2.Report) {
+        scope.launch {
+            dependencies.report(effect.sourceId, effect.userId).fold(
+                onSuccess = { dispatch(ProfileEventV2.ReportSucceeded) },
+                onFailure = { error ->
+                    dispatch(ProfileEventV2.ReportFailed(error.message ?: "举报失败"))
+                },
+            )
+        }
+    }
+}

@@ -1,0 +1,63 @@
+package ai.saniou.thread.v2.profile
+
+/**
+ * The narrow port the profile page needs. Wiring adapts `ConnectorRegistry` and
+ * `SourceRepository` to this interface; tests and previews supply fakes.
+ *
+ * Every optional method defaults to a loud failure. A source that cannot serve a
+ * section must surface that honestly instead of returning empty rows that look
+ * like "no content".
+ */
+interface ProfileDependenciesV2 {
+    suspend fun load(sourceId: String, userId: String): Result<ProfileV2>
+
+    suspend fun follow(sourceId: String, userId: String): Result<String> =
+        Result.failure(ProfileUnsupportedExceptionV2("该来源未接入关注"))
+
+    suspend fun unfollow(sourceId: String, userId: String): Result<String> =
+        Result.failure(ProfileUnsupportedExceptionV2("该来源未接入取消关注"))
+
+    suspend fun topics(
+        sourceId: String,
+        userId: String,
+        page: Int,
+    ): Result<ProfileTopicPageV2> =
+        Result.failure(ProfileUnsupportedExceptionV2("该来源未接入用户主题列表"))
+
+    suspend fun actions(
+        sourceId: String,
+        userId: String,
+        filter: String?,
+        offset: Int,
+    ): Result<ProfileActionPageV2> =
+        Result.failure(ProfileUnsupportedExceptionV2("该来源未接入用户动态"))
+
+    suspend fun summary(sourceId: String, userId: String): Result<ProfileSummaryV2> =
+        Result.failure(ProfileUnsupportedExceptionV2("该来源未接入用户摘要"))
+
+    /** Local content-block rule, never a server-side block. */
+    suspend fun block(sourceId: String, userId: String): Result<Unit> =
+        Result.failure(ProfileUnsupportedExceptionV2("该来源未接入屏蔽"))
+
+    /** Reserved for sources that expose a real user-report endpoint. */
+    suspend fun report(sourceId: String, userId: String): Result<Unit> =
+        Result.failure(ProfileUnsupportedExceptionV2("该来源未接入用户举报"))
+
+    fun copyId(text: String) = Unit
+
+    fun openThread(sourceId: String, topicId: String) = Unit
+
+    /** Honest empty port: the default host shows the unsupported page, not fake rows. */
+    object Empty : ProfileDependenciesV2 {
+        override suspend fun load(sourceId: String, userId: String): Result<ProfileV2> =
+            Result.failure(ProfileUnsupportedExceptionV2())
+    }
+}
+
+/**
+ * A source with neither `UserProfileConnector` nor `UserRelationConnector`.
+ * The store maps this exact type to the dedicated unsupported page.
+ */
+class ProfileUnsupportedExceptionV2(
+    message: String = "该来源不提供用户主页",
+) : IllegalStateException(message)

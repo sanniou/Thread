@@ -1,0 +1,325 @@
+package ai.saniou.thread.v2.profile
+
+import ai.saniou.coreui.v2.theme.ThreadSourceV2
+import ai.saniou.thread.v2.feed.FeedItemV2
+import androidx.compose.runtime.Immutable
+
+/** The four profile tabs. Content availability is decided by [ProfileV2.origin]. */
+enum class ProfileTabV2(val label: String) {
+    Summary("摘要"),
+    Topics("主题"),
+    Replies("回复"),
+    Activity("动态"),
+}
+
+/**
+ * Whole-page phase.
+ *
+ * [Ready] and [Refreshing] keep the loaded profile on screen; [Empty] is a real
+ * connector answer with no identity fields, and [Unsupported] means the source
+ * exposes neither a profile nor a relation connector.
+ */
+enum class ProfilePhaseV2 { Loading, Refreshing, Ready, Empty, Error, Unsupported }
+
+/** Which connector actually produced the profile. */
+enum class ProfileOriginV2 {
+    /** `UserProfileConnector`: profile, summary, topics and actions exist. */
+    Full,
+
+    /** `UserRelationConnector` only: the page renders exactly the fields it returns. */
+    RelationOnly,
+}
+
+/** One bounded section read. */
+enum class ProfileSectionPhaseV2 { Idle, Loading, LoadingMore, Ready, Error }
+
+/**
+ * The presentation profile. Every nullable field is nullable because the source
+ * did not return it; the page never substitutes a zero or a fake label.
+ */
+@Immutable
+data class ProfileV2(
+    val sourceId: String,
+    val sourceName: String,
+    val userId: String,
+    val username: String = "",
+    val displayName: String = "",
+    val avatarUrl: String? = null,
+    val bio: String? = null,
+    val title: String? = null,
+    val trustLevel: Int? = null,
+    val isAdmin: Boolean = false,
+    val isModerator: Boolean = false,
+    val joinedLabel: String? = null,
+    val lastSeenLabel: String? = null,
+    val topicCount: Int? = null,
+    val postCount: Int? = null,
+    val likesGiven: Int? = null,
+    val likesReceived: Int? = null,
+    val followerCount: Int? = null,
+    val followingCount: Int? = null,
+    val isFollowing: Boolean = false,
+    val canFollow: Boolean = false,
+    val isCurrentUser: Boolean = false,
+    val canReport: Boolean = false,
+    val origin: ProfileOriginV2 = ProfileOriginV2.Full,
+    val accent: ThreadSourceV2 = ThreadSourceV2.Feed,
+) {
+    /** A blank profile is an honest empty state, not a header full of placeholders. */
+    val hasIdentity: Boolean
+        get() = displayName.isNotBlank() ||
+            username.isNotBlank() ||
+            !avatarUrl.isNullOrBlank() ||
+            !bio.isNullOrBlank()
+}
+
+/** One topic authored by the profile user. Reuses the feed row mapping. */
+@Immutable
+data class ProfileTopicV2(
+    val topicId: String,
+    val feed: FeedItemV2,
+    val pinned: Boolean = false,
+) {
+    val id: String get() = feed.id
+}
+
+/** One page of authored topics plus the connector page number for the next read. */
+@Immutable
+data class ProfileTopicPageV2(
+    val items: List<ProfileTopicV2>,
+    val nextPage: Int? = null,
+)
+
+/** One user-actions row (`/user_actions.json`). */
+@Immutable
+data class ProfileActionV2(
+    val id: String,
+    val topicId: String,
+    val postNumber: Int,
+    val title: String,
+    val excerpt: String,
+    val timeLabel: String,
+    val link: String = "",
+) {
+    /** Derived from the real post number only; the connector's `kind` is an opaque id. */
+    val label: String get() = if (postNumber <= 1) "主题" else "回复 #$postNumber"
+}
+
+/** One bounded actions page plus the offset for the next read. */
+@Immutable
+data class ProfileActionPageV2(
+    val items: List<ProfileActionV2>,
+    val nextOffset: Int? = null,
+)
+
+/**
+ * Aggregate summary (`/u/{username}/summary.json`). Fields are non-null because
+ * this model is only built after a successful connector read.
+ */
+@Immutable
+data class ProfileSummaryV2(
+    val daysVisited: Int = 0,
+    val postsReadCount: Int = 0,
+    val topicsEntered: Int = 0,
+    val likesGiven: Int = 0,
+    val likesReceived: Int = 0,
+    val topicCount: Int = 0,
+    val postCount: Int = 0,
+    val timeReadSeconds: Long = 0,
+    val bookmarkCount: Int = 0,
+)
+
+/** Authored topics section. */
+@Immutable
+data class ProfileTopicListV2(
+    val items: List<ProfileTopicV2> = emptyList(),
+    val phase: ProfileSectionPhaseV2 = ProfileSectionPhaseV2.Idle,
+    val error: String? = null,
+    val nextPage: Int? = null,
+) {
+    val hasMore: Boolean get() = nextPage != null
+}
+
+/** Replies / activity section. */
+@Immutable
+data class ProfileActionListV2(
+    val items: List<ProfileActionV2> = emptyList(),
+    val phase: ProfileSectionPhaseV2 = ProfileSectionPhaseV2.Idle,
+    val error: String? = null,
+    val nextOffset: Int? = null,
+) {
+    val hasMore: Boolean get() = nextOffset != null
+}
+
+/** Follow rollback pair captured before the optimistic toggle. */
+@Immutable
+data class ProfileFollowRollbackV2(
+    val isFollowing: Boolean,
+    val followerCount: Int?,
+)
+
+/**
+ * The single immutable state of the v2 profile page.
+ *
+ * Loading is explicit per section so one failed tab never blanks the header or
+ * another tab's already loaded rows.
+ */
+@Immutable
+data class ProfileStateV2(
+    val sourceId: String,
+    val userId: String,
+    val phase: ProfilePhaseV2 = ProfilePhaseV2.Loading,
+    val profile: ProfileV2? = null,
+    val isFollowing: Boolean = false,
+    val followPending: Boolean = false,
+    val followRollback: ProfileFollowRollbackV2? = null,
+    val canFollow: Boolean = false,
+    val isCurrentUser: Boolean = false,
+    val isBlocked: Boolean = false,
+    val blockPending: Boolean = false,
+    val activeTab: ProfileTabV2 = ProfileTabV2.Summary,
+    val summary: ProfileSummaryV2? = null,
+    val summaryPhase: ProfileSectionPhaseV2 = ProfileSectionPhaseV2.Idle,
+    val summaryError: String? = null,
+    val topics: ProfileTopicListV2 = ProfileTopicListV2(),
+    val replies: ProfileActionListV2 = ProfileActionListV2(),
+    val activity: ProfileActionListV2 = ProfileActionListV2(),
+    val errorMessage: String? = null,
+    val bannerMessage: String? = null,
+) {
+    val displayName: String get() = profile?.displayName.orEmpty()
+
+    val sourceName: String
+        get() = profile?.sourceName ?: sourceId
+
+    val accent: ThreadSourceV2
+        get() = profile?.accent ?: ThreadSourceV2.Feed
+
+    val showsTabs: Boolean
+        get() = profile?.origin == ProfileOriginV2.Full &&
+            (phase == ProfilePhaseV2.Ready || phase == ProfilePhaseV2.Refreshing)
+
+    val isRelationOnly: Boolean
+        get() = profile?.origin == ProfileOriginV2.RelationOnly
+
+    fun actionList(tab: ProfileTabV2): ProfileActionListV2? = when (tab) {
+        ProfileTabV2.Replies -> replies
+        ProfileTabV2.Activity -> activity
+        else -> null
+    }
+}
+
+/** Page events. Every mutation flows through [ProfileReducerV2]. */
+sealed interface ProfileEventV2 {
+    data object Load : ProfileEventV2
+
+    data class ProfileLoaded(val profile: ProfileV2) : ProfileEventV2
+
+    data class ProfileLoadFailed(val message: String) : ProfileEventV2
+
+    data object ProfileUnsupported : ProfileEventV2
+
+    data object Refresh : ProfileEventV2
+
+    data class SelectTab(val tab: ProfileTabV2) : ProfileEventV2
+
+    data object ToggleFollow : ProfileEventV2
+
+    data class FollowSucceeded(val message: String?) : ProfileEventV2
+
+    data class FollowFailed(val message: String) : ProfileEventV2
+
+    data object BlockClicked : ProfileEventV2
+
+    data object BlockSucceeded : ProfileEventV2
+
+    data class BlockFailed(val message: String) : ProfileEventV2
+
+    data object CopyId : ProfileEventV2
+
+    data object ReportUser : ProfileEventV2
+
+    data object ReportSucceeded : ProfileEventV2
+
+    data class ReportFailed(val message: String) : ProfileEventV2
+
+    data class SummaryLoaded(val summary: ProfileSummaryV2) : ProfileEventV2
+
+    data class SummaryFailed(val message: String) : ProfileEventV2
+
+    data class TopicsLoaded(
+        val page: Int,
+        val append: Boolean,
+        val data: ProfileTopicPageV2,
+    ) : ProfileEventV2
+
+    data class TopicsFailed(
+        val page: Int,
+        val append: Boolean,
+        val message: String,
+    ) : ProfileEventV2
+
+    data class ActionsLoaded(
+        val tab: ProfileTabV2,
+        val offset: Int,
+        val append: Boolean,
+        val data: ProfileActionPageV2,
+    ) : ProfileEventV2
+
+    data class ActionsFailed(
+        val tab: ProfileTabV2,
+        val offset: Int,
+        val append: Boolean,
+        val message: String,
+    ) : ProfileEventV2
+
+    data object LoadMore : ProfileEventV2
+
+    data object Retry : ProfileEventV2
+
+    data object DismissBanner : ProfileEventV2
+
+    data class OpenTopic(val topicId: String) : ProfileEventV2
+}
+
+/** One-shot side effects executed by [ProfileStoreV2]; the reducer stays pure. */
+sealed interface ProfileEffectV2 {
+    data class LoadProfile(val sourceId: String, val userId: String) : ProfileEffectV2
+
+    data class LoadSummary(val sourceId: String, val userId: String) : ProfileEffectV2
+
+    data class LoadTopics(
+        val sourceId: String,
+        val userId: String,
+        val page: Int,
+        val append: Boolean,
+    ) : ProfileEffectV2
+
+    data class LoadActions(
+        val sourceId: String,
+        val userId: String,
+        val tab: ProfileTabV2,
+        val filter: String?,
+        val offset: Int,
+        val append: Boolean,
+    ) : ProfileEffectV2
+
+    data class Follow(val sourceId: String, val userId: String) : ProfileEffectV2
+
+    data class Unfollow(val sourceId: String, val userId: String) : ProfileEffectV2
+
+    data class Block(val sourceId: String, val userId: String) : ProfileEffectV2
+
+    data class Report(val sourceId: String, val userId: String) : ProfileEffectV2
+
+    data class CopyId(val text: String) : ProfileEffectV2
+
+    data class OpenThread(val sourceId: String, val topicId: String) : ProfileEffectV2
+}
+
+/** Reducer result; effects are ordered and executed after the state is committed. */
+@Immutable
+data class ProfileReductionV2(
+    val state: ProfileStateV2,
+    val effects: List<ProfileEffectV2> = emptyList(),
+)

@@ -76,6 +76,7 @@ fun ThreadPageV2(
     onEvent: (ThreadEventV2) -> Unit,
     modifier: Modifier = Modifier,
     onBack: (() -> Unit)? = null,
+    onAuthorClick: ((String) -> Unit)? = null,
 ) {
     val colors = ThreadThemeV2.colors
     val window = ThreadThemeV2.window
@@ -124,6 +125,7 @@ fun ThreadPageV2(
                         state = state,
                         listState = listState,
                         onEvent = onEvent,
+                        onAuthorClick = onAuthorClick,
                     )
                 }
                 if (window.isDesktop || window.isStudio) {
@@ -156,6 +158,7 @@ private fun ThreadStreamV2(
     state: ThreadStateV2,
     listState: androidx.compose.foundation.lazy.LazyListState,
     onEvent: (ThreadEventV2) -> Unit,
+    onAuthorClick: ((String) -> Unit)? = null,
 ) {
     val spacing = ThreadThemeV2.spacing
     when {
@@ -219,7 +222,12 @@ private fun ThreadStreamV2(
             }
             items(state.posts, key = { it.id }) { post ->
                 ReadingColumnV2(state = state) {
-                    ThreadPostItemV2(post = post, state = state, onEvent = onEvent)
+                    ThreadPostItemV2(
+                        post = post,
+                        state = state,
+                        onEvent = onEvent,
+                        onAuthorClick = onAuthorClick,
+                    )
                 }
             }
             if (state.posts.size <= 1 && !state.isInitialLoading) {

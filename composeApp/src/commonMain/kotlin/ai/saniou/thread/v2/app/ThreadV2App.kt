@@ -68,6 +68,8 @@ import ai.saniou.thread.v2.library.LibraryDependenciesV2
 import ai.saniou.thread.v2.library.LibraryItemV2
 import ai.saniou.thread.v2.library.LibraryPageV2
 import ai.saniou.thread.v2.library.LibraryStoreV2
+import ai.saniou.thread.v2.profile.ProfileDependenciesV2
+import ai.saniou.thread.v2.profile.ProfileScreenV2
 import ai.saniou.thread.v2.shell.WorkbenchAccount
 import ai.saniou.thread.v2.shell.WorkbenchAccountCommand
 import ai.saniou.thread.v2.shell.WorkbenchAction
@@ -99,6 +101,7 @@ import ai.saniou.thread.v2.wiring.DomainComposeDependenciesV2
 import ai.saniou.thread.v2.wiring.DomainFeedDependenciesV2
 import ai.saniou.thread.v2.wiring.DomainInboxDependenciesV2
 import ai.saniou.thread.v2.wiring.DomainLibraryDependenciesV2
+import ai.saniou.thread.v2.wiring.DomainProfileDependenciesV2
 import ai.saniou.thread.v2.wiring.DomainSearchDependenciesV2
 import ai.saniou.thread.v2.wiring.DomainSettingsDependenciesV2
 import ai.saniou.thread.v2.wiring.DomainThreadDependenciesV2
@@ -298,6 +301,21 @@ fun ThreadV2App(di: DI) {
             registry = repositories.connectorRegistry,
         )
     }
+    val profileDependencies = remember(
+        repositories.sourceRepository,
+        repositories.connectorRegistry,
+        repositories.contentBlockRepository,
+        repositories.accountRepository,
+        clipboard,
+    ) {
+        DomainProfileDependenciesV2(
+            sourceRepository = repositories.sourceRepository,
+            registry = repositories.connectorRegistry,
+            contentBlockRepository = repositories.contentBlockRepository,
+            accountRepository = repositories.accountRepository,
+            onCopy = clipboard::copyText,
+        )
+    }
     val accountDependencies = remember(
         repositories.accountRepository,
         repositories.loginRepository,
@@ -338,6 +356,7 @@ fun ThreadV2App(di: DI) {
         inboxDependencies = inboxDependencies,
         articleDependencies = articleDependencies,
         searchDependencies = searchDependencies,
+        profileDependencies = profileDependencies,
         appearance = settingsState.appearance,
         settingsDependencies = settingsDependencies,
         settingsStore = settingsStore,
@@ -367,6 +386,7 @@ fun ThreadV2ShellHost(
     inboxDependencies: InboxDependenciesV2,
     articleDependencies: ArticleDependenciesV2 = ArticleDependenciesV2.Empty,
     searchDependencies: SearchDependenciesV2 = SearchDependenciesV2.Empty,
+    profileDependencies: ProfileDependenciesV2 = ProfileDependenciesV2.Empty,
     modifier: Modifier = Modifier,
     strings: WorkbenchStrings = WorkbenchStrings.Default,
     initialNavState: WorkbenchNavState = WorkbenchNavState(),
@@ -516,8 +536,8 @@ fun ThreadV2ShellHost(
             }
         }
 
-        // Search hits only carry ids; the host owns the route grammar. A user hit
-        // lands on an honest pending page because no v2 profile page exists yet.
+        // Search hits only carry ids; the host owns the route grammar. Thread post
+        // authors use the same user route once their click callback is wired below.
         val wiredSearch = remember(searchDependencies) {
             object : SearchDependenciesV2 by searchDependencies {
                 override fun openThread(sourceId: String, topicId: String) {
@@ -532,6 +552,18 @@ fun ThreadV2ShellHost(
                     dispatch(
                         WorkbenchAction.OpenRoute(WorkbenchRoutes.channel(sourceId, channelId)),
                     )
+                }
+            }
+        }
+
+        // Profile topic/action rows only carry ids; the host owns the thread route.
+        val openProfileTopic = rememberUpdatedState<(String, String) -> Unit> { sourceId, topicId ->
+            dispatch(WorkbenchAction.OpenRoute(WorkbenchRoutes.thread(sourceId, topicId)))
+        }
+        val wiredProfile = remember(profileDependencies, openProfileTopic) {
+            object : ProfileDependenciesV2 by profileDependencies {
+                override fun openThread(sourceId: String, topicId: String) {
+                    openProfileTopic.value(sourceId, topicId)
                 }
             }
         }
@@ -619,7 +651,8 @@ fun ThreadV2ShellHost(
             ),
             showReadingHeader = nav.topRoute.name != WorkbenchRoutes.Thread &&
                 nav.topRoute.name != WorkbenchRoutes.Article &&
-                nav.topRoute.name != WorkbenchRoutes.Search,
+                nav.topRoute.name != WorkbenchRoutes.Search &&
+                nav.topRoute.name != WorkbenchRoutes.User,
             list = {
                 when (nav.destination) {
                     WorkbenchDestination.Home -> WorkbenchHomePage(
@@ -671,6 +704,15 @@ fun ThreadV2ShellHost(
                         sources = sources,
                         dependencies = threadDependencies,
                         onBack = { dispatch(WorkbenchAction.Back) },
+                        onOpenAuthor = { sourceId, authorId ->
+                            if (authorId.isNotBlank()) {
+                                dispatch(
+                                    WorkbenchAction.OpenRoute(
+                                        WorkbenchRoutes.user(sourceId, authorId),
+                                    ),
+                                )
+                            }
+                        },
                     )
 
                     WorkbenchRoutes.Settings -> if (settingsDependencies != null) {
@@ -691,7 +733,11 @@ fun ThreadV2ShellHost(
                         onClose = ::finishCompose,
                     )
                     WorkbenchRoutes.Channel -> V2PendingPage(strings.channelPlaceholder)
-                    WorkbenchRoutes.User -> V2PendingPage(strings.userProfile)
+                    WorkbenchRoutes.User -> ProfileRoutePane(
+                        route = route,
+                        dependencies = wiredProfile,
+                        onBack = { dispatch(WorkbenchAction.Back) },
+                    )
                     WorkbenchRoutes.Search -> SearchScreenV2(
                         dependencies = wiredSearch,
                         modifier = Modifier.fillMaxSize(),
@@ -756,6 +802,7 @@ private fun ThreadRoutePane(
     sources: List<ThreadV2Source>,
     dependencies: ThreadDependenciesV2,
     onBack: () -> Unit,
+    onOpenAuthor: (sourceId: String, authorId: String) -> Unit,
 ) {
     val sourceId = route.arguments["source"].orEmpty()
     val threadId = route.arguments["thread"].orEmpty()
@@ -775,6 +822,30 @@ private fun ThreadRoutePane(
     key(sourceId, threadId) {
         ThreadScreenV2(
             initialState = initialState,
+            dependencies = dependencies,
+            onBack = onBack,
+            onAuthorClick = { authorId -> onOpenAuthor(sourceId, authorId) },
+        )
+    }
+}
+
+/** Profile reading route: the page owns its own 56 header, so the shell chrome is hidden. */
+@Composable
+private fun ProfileRoutePane(
+    route: WorkbenchRoute,
+    dependencies: ProfileDependenciesV2,
+    onBack: () -> Unit,
+) {
+    val sourceId = route.arguments["source"].orEmpty()
+    val userId = route.arguments["user"].orEmpty()
+    if (sourceId.isBlank() || userId.isBlank()) {
+        V2PendingPage(WorkbenchStrings.Default.userProfile)
+        return
+    }
+    key(sourceId, userId) {
+        ProfileScreenV2(
+            sourceId = sourceId,
+            userId = userId,
             dependencies = dependencies,
             onBack = onBack,
         )

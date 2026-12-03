@@ -18,6 +18,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.semantics.Role
+import ai.saniou.coreui.v2.primitives.ThreadMediaItemV2
+import ai.saniou.coreui.v2.primitives.ThreadImageViewerV2
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -59,6 +63,7 @@ internal fun ThreadPostItemV2(
     post: ThreadPostV2,
     state: ThreadStateV2,
     onEvent: (ThreadEventV2) -> Unit,
+    onAuthorClick: ((String) -> Unit)? = null,
 ) {
     val colors = ThreadThemeV2.colors
     val spacing = ThreadThemeV2.spacing
@@ -72,7 +77,7 @@ internal fun ThreadPostItemV2(
             .fillMaxWidth()
             .padding(vertical = if (state.variant == ThreadVariantV2.Article) spacing.s6 else spacing.s5),
     ) {
-        PostHeaderV2(post = post, state = state)
+        PostHeaderV2(post = post, state = state, onAuthorClick = onAuthorClick)
         Spacer(Modifier.height(spacing.s3))
         SelectionContainer {
             Column {
@@ -119,7 +124,11 @@ internal fun ThreadPostItemV2(
 }
 
 @Composable
-private fun PostHeaderV2(post: ThreadPostV2, state: ThreadStateV2) {
+private fun PostHeaderV2(
+    post: ThreadPostV2,
+    state: ThreadStateV2,
+    onAuthorClick: ((String) -> Unit)? = null,
+) {
     val colors = ThreadThemeV2.colors
     val spacing = ThreadThemeV2.spacing
     val typography = ThreadThemeV2.typography
@@ -127,7 +136,19 @@ private fun PostHeaderV2(post: ThreadPostV2, state: ThreadStateV2) {
     val identity = state.identityLabel(post)
 
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(
+                if (onAuthorClick != null) {
+                    Modifier
+                        .clickable(role = Role.Button) { onAuthorClick(post.authorId) }
+                        .semantics {
+                            contentDescription = "打开 ${post.authorName} 的用户主页"
+                        }
+                } else {
+                    Modifier
+                },
+            ),
         verticalAlignment = Alignment.Top,
         horizontalArrangement = Arrangement.spacedBy(spacing.s3),
     ) {
@@ -246,6 +267,7 @@ private fun QuoteBlockV2(quote: PostQuoteV2) {
 private fun PostMediaGridV2(images: List<PostMediaV2>) {
     val spacing = ThreadThemeV2.spacing
     if (images.isEmpty()) return
+    var viewerIndex by remember(images) { mutableStateOf<Int?>(null) }
 
     Column(verticalArrangement = Arrangement.spacedBy(spacing.s2)) {
         when (images.size) {
@@ -254,25 +276,26 @@ private fun PostMediaGridV2(images: List<PostMediaV2>) {
                 total = 1,
                 label = "图片",
                 image = images[0],
+                onClick = { viewerIndex = 0 },
                 modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f),
             )
 
             2 -> Row(horizontalArrangement = Arrangement.spacedBy(spacing.s2)) {
-                MediaCellV2(0, 2, "1", Modifier.weight(1f).aspectRatio(1f), images[0])
-                MediaCellV2(1, 2, "2", Modifier.weight(1f).aspectRatio(1f), images[1])
+                MediaCellV2(0, 2, "1", Modifier.weight(1f).aspectRatio(1f), images[0]) { viewerIndex = 0 }
+                MediaCellV2(1, 2, "2", Modifier.weight(1f).aspectRatio(1f), images[1]) { viewerIndex = 1 }
             }
 
             3 -> Row(
                 modifier = Modifier.height(200.dp),
                 horizontalArrangement = Arrangement.spacedBy(spacing.s2),
             ) {
-                MediaCellV2(0, 3, "1", Modifier.weight(2f).fillMaxHeight(), images[0])
+                MediaCellV2(0, 3, "1", Modifier.weight(2f).fillMaxHeight(), images[0]) { viewerIndex = 0 }
                 Column(
                     modifier = Modifier.weight(1f).fillMaxHeight(),
                     verticalArrangement = Arrangement.spacedBy(spacing.s2),
                 ) {
-                    MediaCellV2(1, 3, "2", Modifier.weight(1f).fillMaxWidth(), images[1])
-                    MediaCellV2(2, 3, "3", Modifier.weight(1f).fillMaxWidth(), images[2])
+                    MediaCellV2(1, 3, "2", Modifier.weight(1f).fillMaxWidth(), images[1]) { viewerIndex = 1 }
+                    MediaCellV2(2, 3, "3", Modifier.weight(1f).fillMaxWidth(), images[2]) { viewerIndex = 2 }
                 }
             }
 
@@ -289,6 +312,7 @@ private fun PostMediaGridV2(images: List<PostMediaV2>) {
                                 total = images.size,
                                 label = if (isLast && remainder > 0) "+$remainder" else "${index + 1}",
                                 image = visible.getOrNull(index),
+                                onClick = { viewerIndex = index },
                                 modifier = Modifier.weight(1f).aspectRatio(1f),
                             )
                         }
@@ -297,6 +321,21 @@ private fun PostMediaGridV2(images: List<PostMediaV2>) {
                 }
             }
         }
+    }
+    viewerIndex?.let { index ->
+        ThreadImageViewerV2(
+            items = images.map { image ->
+                ThreadMediaItemV2(
+                    url = image.url,
+                    thumbnailUrl = image.thumbnailUrl,
+                    description = image.description,
+                    width = image.width,
+                    height = image.height,
+                )
+            },
+            initialIndex = index,
+            onDismiss = { viewerIndex = null },
+        )
     }
 }
 
@@ -307,12 +346,14 @@ private fun MediaCellV2(
     label: String,
     modifier: Modifier,
     image: PostMediaV2? = null,
+    onClick: () -> Unit,
 ) {
     val colors = ThreadThemeV2.colors
     Box(
         modifier = modifier
             .clip(ThreadThemeV2.radii.smShape)
             .background(colors.surfaceSunken)
+            .clickable(onClick = onClick)
             .semantics { contentDescription = image?.description ?: "图片 ${index + 1}/$total" },
         contentAlignment = Alignment.Center,
     ) {

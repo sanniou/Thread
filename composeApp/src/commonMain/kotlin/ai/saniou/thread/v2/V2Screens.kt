@@ -70,6 +70,7 @@ fun ThreadScreenV2(
     dependencies: ThreadDependenciesV2,
     modifier: Modifier = Modifier,
     onBack: (() -> Unit)? = null,
+    onAuthorClick: ((String) -> Unit)? = null,
 ) {
     val scope = rememberCoroutineScope()
     val toastHost = rememberThreadToastHostState()
@@ -124,7 +125,12 @@ fun ThreadScreenV2(
     }
 
     Box(modifier.fillMaxSize()) {
-        ThreadPageV2(state = state, onEvent = onPageEvent, onBack = onBack)
+        ThreadPageV2(
+            state = state,
+            onEvent = onPageEvent,
+            onBack = onBack,
+            onAuthorClick = onAuthorClick,
+        )
         reportTarget?.let { target ->
             ThreadReportDialogV2(
                 post = target,
