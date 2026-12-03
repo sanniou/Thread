@@ -1,5 +1,7 @@
 package ai.saniou.thread.v2.article
 
+import ai.saniou.coreui.v2.media.MediaRefV2
+
 import ai.saniou.coreui.v2.primitives.ThreadEmptyReasonV2
 import ai.saniou.coreui.v2.theme.ThreadSourceV2
 import androidx.compose.runtime.Immutable
@@ -40,6 +42,8 @@ data class ArticleV2(
     val blocks: List<ArticleBlockV2> = emptyList(),
     val link: String = "",
     val imageUrl: String? = null,
+    /** Video/audio URLs found in the body; empty for a plain-text article. */
+    val media: List<MediaRefV2> = emptyList(),
     val accent: ThreadSourceV2 = ThreadSourceV2.Feed,
     val bookmarked: Boolean = false,
     val read: Boolean = false,

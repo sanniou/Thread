@@ -1,9 +1,17 @@
 package ai.saniou.coreui.v2.primitives
 
+import ai.saniou.coreui.platform.MediaFileService
 import ai.saniou.coreui.v2.ThreadV2TestTheme
+import ai.saniou.coreui.v2.media.MediaKindV2
+import ai.saniou.coreui.v2.media.MediaPlaybackRequestV2
+import ai.saniou.coreui.v2.media.LocalThreadMediaPlaybackV2
+import ai.saniou.coreui.v2.media.ThreadMediaPlaybackV2
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasText
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -24,6 +32,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.pinch
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -69,19 +78,53 @@ class ThreadImageViewerV2Test {
         ),
     )
 
+    /** Records what the viewer asked the platform to write, exactly as a host would. */
+    private class FakeMediaFileService(
+        private val saveResult: (String, String) -> Result<String> = { _, name ->
+            Result.success("/home/u/Pictures/$name")
+        },
+        private val copyResult: (String) -> Result<Unit> = { Result.success(Unit) },
+        private val canSave: Boolean = true,
+        private val canCopy: Boolean = true,
+    ) : MediaFileService {
+        val savedUrls = mutableListOf<String>()
+        val savedNames = mutableListOf<String>()
+        val copiedUrls = mutableListOf<String>()
+
+        override fun canSaveImage(): Boolean = canSave
+
+        override suspend fun saveImage(url: String, suggestedFileName: String): Result<String> {
+            savedUrls += url
+            savedNames += suggestedFileName
+            return saveResult(url, suggestedFileName)
+        }
+
+        override fun canCopyImage(): Boolean = canCopy
+
+        override suspend fun copyImage(url: String): Result<Unit> {
+            copiedUrls += url
+            return copyResult(url)
+        }
+    }
+
     @Composable
     private fun ViewerHost(
         size: DpSize = desktop,
         media: List<ThreadMediaItemV2> = items,
         onDismiss: () -> Unit = {},
+        fileService: MediaFileService? = null,
+        playback: ThreadMediaPlaybackV2? = null,
     ) {
         ThreadV2TestTheme {
-            Box(Modifier.requiredSize(size.width, size.height)) {
-                ThreadImageViewerV2(
-                    items = media,
-                    initialIndex = 0,
-                    onDismiss = onDismiss,
-                )
+            CompositionLocalProvider(LocalThreadMediaPlaybackV2 provides playback) {
+                Box(Modifier.requiredSize(size.width, size.height)) {
+                    ThreadImageViewerV2(
+                        items = media,
+                        initialIndex = 0,
+                        onDismiss = onDismiss,
+                        mediaFileService = fileService,
+                    )
+                }
             }
         }
     }
@@ -280,6 +323,121 @@ class ThreadImageViewerV2Test {
             waitForIdle()
         }
         assertEquals(1, dismissals)
+    }
+
+    @Test
+    fun saveWritesTheOriginalImageAndReportsThePath() {
+        val fake = FakeMediaFileService()
+        runSkikoComposeUiTest(size = Size(desktop.width.value, desktop.height.value)) {
+            setContent { ViewerHost(fileService = fake) }
+            waitForIdle()
+
+            onNodeWithTag(ThreadImageViewerSaveTestTagV2).assertIsDisplayed()
+            onNodeWithTag(ThreadImageViewerSaveTestTagV2).performClick()
+            waitUntil(timeoutMillis = 2_000) {
+                onAllNodesWithTag(ThreadImageViewerStatusTestTagV2).fetchSemanticsNodes().isNotEmpty()
+            }
+
+            onNodeWithText("已保存到 /home/u/Pictures/first.png").assertIsDisplayed()
+        }
+        // The thumbnail is displayed in the viewer, but the bytes come from the original.
+        assertEquals(listOf("https://invalid.invalid/first.png"), fake.savedUrls)
+        assertEquals(listOf("first.png"), fake.savedNames)
+    }
+
+    @Test
+    fun aFailedSaveIsReportedInsteadOfSilentlyDoingNothing() {
+        val fake = FakeMediaFileService(saveResult = { _, _ ->
+            Result.failure(IllegalStateException("磁盘已满"))
+        })
+        runSkikoComposeUiTest(size = Size(desktop.width.value, desktop.height.value)) {
+            setContent { ViewerHost(fileService = fake) }
+            waitForIdle()
+            onNodeWithTag(ThreadImageViewerSaveTestTagV2).performClick()
+            waitUntil(timeoutMillis = 2_000) {
+                onAllNodesWithTag(ThreadImageViewerStatusTestTagV2).fetchSemanticsNodes().isNotEmpty()
+            }
+            onNodeWithText("保存失败：磁盘已满").assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun copyImageUsesTheOriginalUrlToo() {
+        val fake = FakeMediaFileService()
+        runSkikoComposeUiTest(size = Size(desktop.width.value, desktop.height.value)) {
+            setContent { ViewerHost(fileService = fake) }
+            waitForIdle()
+            onNodeWithTag(ThreadImageViewerCopyTestTagV2).performClick()
+            waitUntil(timeoutMillis = 2_000) {
+                onAllNodesWithTag(ThreadImageViewerStatusTestTagV2).fetchSemanticsNodes().isNotEmpty()
+            }
+            onNodeWithText("已复制图片到剪贴板").assertIsDisplayed()
+        }
+        assertEquals(listOf("https://invalid.invalid/first.png"), fake.copiedUrls)
+    }
+
+    @Test
+    fun aHostWithoutASavePathShowsNoSaveAction() {
+        runSkikoComposeUiTest(size = Size(desktop.width.value, desktop.height.value)) {
+            setContent { ViewerHost(fileService = null) }
+            waitForIdle()
+            onNodeWithTag(ThreadImageViewerSaveTestTagV2).assertDoesNotExist()
+            onNodeWithTag(ThreadImageViewerCopyTestTagV2).assertDoesNotExist()
+            // The external-open action stays: it needs no platform service.
+            onNodeWithTag(ThreadImageViewerOpenTestTagV2).assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun theSourceToggleSwitchesTheWholeViewer() {
+        runSkikoComposeUiTest(size = Size(desktop.width.value, desktop.height.value)) {
+            setContent { ViewerHost() }
+            waitForIdle()
+
+            onNodeWithTag(ThreadImageViewerSourceToggleTestTagV2).assert(hasText("原图"))
+            onNodeWithTag(ThreadImageViewerSourceToggleTestTagV2).performClick()
+            waitForIdle()
+            onNodeWithTag(ThreadImageViewerSourceToggleTestTagV2).assert(hasText("缩略图"))
+            onNodeWithTag(ThreadImageViewerSourceToggleTestTagV2).performClick()
+            waitForIdle()
+            onNodeWithTag(ThreadImageViewerSourceToggleTestTagV2).assert(hasText("原图"))
+        }
+    }
+
+    @Test
+    fun theSourceToggleIsHiddenWhenNoItemCarriesAThumbnail() {
+        runSkikoComposeUiTest(size = Size(desktop.width.value, desktop.height.value)) {
+            setContent {
+                ViewerHost(media = listOf(items[1]))
+            }
+            waitForIdle()
+            onNodeWithTag(ThreadImageViewerSourceToggleTestTagV2).assertDoesNotExist()
+        }
+    }
+
+    @Test
+    fun anImageViewerNeverInstantiatesTheMediaPlayer() {
+        var playbackRequests = 0
+        val playback = object : ThreadMediaPlaybackV2 {
+            override fun supports(kind: MediaKindV2): Boolean = true
+
+            @Composable
+            override fun Playback(
+                request: MediaPlaybackRequestV2,
+                onError: (String) -> Unit,
+                modifier: Modifier,
+            ) {
+                playbackRequests++
+            }
+        }
+        runSkikoComposeUiTest(size = Size(desktop.width.value, desktop.height.value)) {
+            setContent { ViewerHost(playback = playback) }
+            waitForIdle()
+            onNodeWithTag(ThreadImageViewerPagerTestTagV2).performTouchInput { swipeLeft() }
+            waitForIdle()
+            onNodeWithText("2 / 2").assertIsDisplayed()
+        }
+        assertEquals(0, playbackRequests)
     }
 
     @Test

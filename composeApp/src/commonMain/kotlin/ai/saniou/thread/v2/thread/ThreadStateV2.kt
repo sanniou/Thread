@@ -1,5 +1,7 @@
 package ai.saniou.thread.v2.thread
 
+import ai.saniou.coreui.v2.media.MediaKindV2
+import ai.saniou.coreui.v2.media.MediaRefV2
 import ai.saniou.coreui.v2.primitives.ThreadEmptyReasonV2
 import ai.saniou.coreui.v2.theme.ThreadSourceV2
 import ai.saniou.thread.domain.model.SourceCapabilities
@@ -23,7 +25,13 @@ data class PostIdentityBadgeV2(
     val tone: PostBadgeToneV2 = PostBadgeToneV2.Neutral,
 )
 
-/** Image item in the post media grid; dimensions are optional metadata. */
+/**
+ * One media entry delivered with a post; dimensions are optional metadata.
+ *
+ * [kind] is resolved by `MediaTypeDetectorV2` from the MIME type, the domain
+ * extension hint and finally the URL. Only [MediaKindV2.Image] entries reach the
+ * media grid; video/audio become clip slots.
+ */
 @Immutable
 data class PostMediaV2(
     val id: String,
@@ -32,6 +40,7 @@ data class PostMediaV2(
     val width: Int? = null,
     val height: Int? = null,
     val description: String? = null,
+    val kind: MediaKindV2 = MediaKindV2.Image,
 )
 
 /** Quote block or NMB `>>No.x` reference rendered above a post body. */
@@ -97,6 +106,8 @@ data class ThreadPostV2(
     val edited: Boolean = false,
     val body: String = "",
     val images: List<PostMediaV2> = emptyList(),
+    /** Video/audio clips detected in the body or delivered as attachments. */
+    val media: List<MediaRefV2> = emptyList(),
     val quote: PostQuoteV2? = null,
     val poll: ThreadPollV2? = null,
     val likeCount: Long = 0,

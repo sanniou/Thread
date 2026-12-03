@@ -5,6 +5,8 @@ import ai.saniou.forum.workflow.post.AttachmentPicker
 import ai.saniou.coreui.platform.LocalShareService
 import ai.saniou.coreui.platform.ShareService
 import ai.saniou.coreui.v2.patterns.ThreadBreadcrumbSegmentV2
+import ai.saniou.coreui.platform.LocalMediaFileService
+import ai.saniou.coreui.v2.media.LocalThreadMediaPlaybackV2
 import ai.saniou.coreui.v2.primitives.LocalThreadImageUrlTransformer
 import ai.saniou.coreui.v2.primitives.ThreadAvatar
 import ai.saniou.coreui.v2.primitives.ThreadAvatarSizeV2
@@ -86,6 +88,8 @@ import ai.saniou.thread.v2.library.LibraryItemV2
 import ai.saniou.thread.v2.library.LibraryPageV2
 import ai.saniou.thread.v2.library.LibraryStoreV2
 import ai.saniou.thread.v2.profile.ProfileDependenciesV2
+import ai.saniou.thread.v2.media.rememberPlatformMediaFileServiceV2
+import ai.saniou.thread.v2.media.rememberPlatformMediaPlaybackV2
 import ai.saniou.thread.v2.invites.InvitesDependenciesV2
 import ai.saniou.thread.v2.profile.ProfileScreenV2
 import ai.saniou.thread.v2.reader.ReaderDependenciesV2
@@ -494,7 +498,17 @@ fun ThreadV2App(
         settingsState.network.settings.imageUrlTransformer()
     }
 
-    CompositionLocalProvider(LocalThreadImageUrlTransformer provides imageUrlTransformer) {
+    // Real platform ports for media: the desktop player (JCEF element) and the
+    // save/copy path. A target that returns null here hides those actions instead
+    // of showing a control that cannot work.
+    val mediaPlayback = rememberPlatformMediaPlaybackV2()
+    val mediaFileService = rememberPlatformMediaFileServiceV2(repositories.networkPolicy)
+
+    CompositionLocalProvider(
+        LocalThreadImageUrlTransformer provides imageUrlTransformer,
+        LocalThreadMediaPlaybackV2 provides mediaPlayback,
+        LocalMediaFileService provides mediaFileService,
+    ) {
         ThreadV2ShellHost(
             homeState = homeState,
             sources = sources,

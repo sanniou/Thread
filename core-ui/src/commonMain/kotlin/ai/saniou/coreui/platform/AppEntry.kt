@@ -46,10 +46,23 @@ fun ShareService.shareText(text: String): Boolean = shareText(text, null)
 
 val LocalShareService = staticCompositionLocalOf<ShareService?> { null }
 
-/** Local file import/export for portable user-data bundles. */
+/** Local file import/export: portable user-data bundles and binary media saves. */
 interface UserDataFileService {
     suspend fun exportText(suggestedFileName: String, text: String): Result<String>
     suspend fun importText(allowedExtensions: Set<String> = setOf("json", "txt")): Result<String>
+
+    /**
+     * Writes already-fetched bytes through the platform save path.
+     *
+     * Media saves reuse the same dialog as the bundle export instead of opening a
+     * second, differently-behaving file picker. Platforms without a save path keep
+     * the honest failure default.
+     */
+    suspend fun exportBytes(
+        suggestedFileName: String,
+        bytes: ByteArray,
+        dialogTitle: String? = null,
+    ): Result<String> = Result.failure(UnsupportedOperationException("当前平台没有保存文件的入口"))
 }
 
 val LocalUserDataFileService = staticCompositionLocalOf<UserDataFileService?> { null }

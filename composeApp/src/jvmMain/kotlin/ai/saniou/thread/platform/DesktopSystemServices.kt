@@ -69,23 +69,54 @@ class DesktopUserDataFileService : UserDataFileService {
             }
         }
 
+    /**
+     * Binary save used by the image viewer. Same dialog as the text export, so the
+     * user sees one save affordance in the app instead of two behaviours.
+     */
+    override suspend fun exportBytes(
+        suggestedFileName: String,
+        bytes: ByteArray,
+        dialogTitle: String?,
+    ): Result<String> = runCatching {
+        require(bytes.isNotEmpty()) { "没有可写入的内容" }
+        val file = chooseFile(
+            save = true,
+            suggestedName = suggestedFileName,
+            title = dialogTitle,
+        ) ?: error(getString(Res.string.export_cancelled))
+        withContext(Dispatchers.IO) {
+            file.parentFile?.mkdirs()
+            file.writeBytes(bytes)
+            file.absolutePath
+        }
+    }
+
     private suspend fun chooseFile(
         save: Boolean,
         suggestedName: String = "thread-user-data.json",
         allowedExtensions: Set<String> = setOf("json", "txt"),
+        title: String? = null,
     ): File? {
-        val title = if (save) getString(Res.string.action_export_user_data) else getString(Res.string.action_import_user_data)
+        val dialogTitle = title ?: if (save) {
+            getString(Res.string.action_export_user_data)
+        } else {
+            getString(Res.string.action_import_user_data)
+        }
         return suspendCancellableCoroutine { continuation ->
         EventQueue.invokeLater {
             if (!continuation.isActive) return@invokeLater
             val dialog = FileDialog(
                 null as Frame?,
-                title,
+                dialogTitle,
                 if (save) FileDialog.SAVE else FileDialog.LOAD,
             ).apply {
                 file = suggestedName
-                filenameFilter = java.io.FilenameFilter { _, name ->
-                    name.substringAfterLast('.', "").lowercase() in allowedExtensions
+                // A save dialog must accept the extension the caller chose; the
+                // filter only narrows a LOAD dialog's listing.
+                if (!save) {
+                    filenameFilter = java.io.FilenameFilter { _, name ->
+                        name.substringAfterLast('.', "").lowercase() in allowedExtensions
+                    }
                 }
                 isMultipleMode = false
                 isVisible = true

@@ -97,6 +97,7 @@ internal fun Article.toArticleV2(sourceName: String, nowMs: Long): ArticleV2 {
         blocks = blocks,
         link = link,
         imageUrl = imageUrl?.takeIf { it.isNotBlank() },
+        media = articleMediaV2(body),
         accent = SourceIdentityTableV2.accentFor(feedSourceId),
         bookmarked = isBookmarked,
         read = isRead,

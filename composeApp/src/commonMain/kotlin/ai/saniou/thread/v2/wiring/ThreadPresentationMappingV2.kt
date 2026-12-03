@@ -1,0 +1,175 @@
+package ai.saniou.thread.v2.wiring
+
+import ai.saniou.thread.domain.model.SourceCapabilities
+import ai.saniou.thread.domain.model.forum.Comment
+import ai.saniou.thread.domain.model.forum.Topic
+import ai.saniou.thread.domain.model.forum.TopicMetadata
+import ai.saniou.thread.domain.repository.SourceRepository
+import ai.saniou.thread.v2.dialect.SourceIdentityTableV2
+import ai.saniou.thread.v2.format.relativeTimeLabelV2
+import ai.saniou.thread.v2.thread.PostBadgeToneV2
+import ai.saniou.thread.v2.thread.PostIdentityBadgeV2
+import ai.saniou.thread.v2.thread.PostKindV2
+import ai.saniou.thread.v2.thread.PostQuoteV2
+import ai.saniou.thread.v2.thread.ThreadHeaderV2
+import ai.saniou.thread.v2.thread.ThreadNestedReplyV2
+import ai.saniou.thread.v2.thread.ThreadPostV2
+import ai.saniou.thread.v2.thread.ThreadRequestV2
+import ai.saniou.thread.v2.thread.ThreadVariantV2
+import kotlin.time.ExperimentalTime
+
+/**
+ * Capability source of one thread: the metadata the connector returned wins, then
+ * the registry descriptor, then the conservative default.
+ */
+internal fun resolveThreadCapabilitiesV2(
+    sourceId: String,
+    metadata: TopicMetadata?,
+    sourceRepository: SourceRepository,
+): SourceCapabilities {
+    val fromMetadata = metadata?.capabilities
+    if (fromMetadata != null && fromMetadata != SourceCapabilities.Default) return fromMetadata
+    return sourceRepository.getSource(sourceId)?.capabilities ?: SourceCapabilities.Default
+}
+
+@OptIn(ExperimentalTime::class)
+internal fun buildThreadHeaderV2(
+    request: ThreadRequestV2,
+    metadata: TopicMetadata?,
+    topic: Topic?,
+    comments: List<Comment>,
+    now: Long,
+    variant: ThreadVariantV2,
+): ThreadHeaderV2 {
+    val sourceName = topic?.sourceName ?: metadata?.sourceName ?: request.sourceId
+    val createdAt = topic?.createdAt
+    return ThreadHeaderV2(
+        topicId = request.topicId,
+        sourceId = request.sourceId,
+        sourceName = sourceName,
+        accent = SourceIdentityTableV2.accentFor(request.sourceId),
+        channelName = topic?.channelName ?: metadata?.channelName.orEmpty(),
+        title = metadata?.title ?: topic?.title.orEmpty(),
+        authorName = topic?.author?.name ?: metadata?.author?.name.orEmpty(),
+        replyCount = metadata?.commentCount ?: topic?.commentCount ?: comments.size.toLong(),
+        lastReplyLabel = comments.maxByOrNull { it.floor }
+            ?.let { relativeTimeLabelV2(now, it.createdAt.toEpochMilliseconds()) }
+            ?: createdAt?.let { relativeTimeLabelV2(now, it.toEpochMilliseconds()) },
+        tags = (metadata?.tags ?: topic?.tags).orEmpty().map { it.name },
+        subscribed = metadata?.isCollected == true,
+        variant = variant,
+        link = topic?.sourceUrl ?: metadata?.sourceUrl.orEmpty(),
+        privateMessage = request.privateMessage,
+    )
+}
+
+@OptIn(ExperimentalTime::class)
+internal fun Topic.toOriginalPostV2(
+    metadata: TopicMetadata?,
+    capabilities: SourceCapabilities,
+    now: Long,
+    currentUserId: String?,
+): ThreadPostV2 {
+    val badges = buildList {
+        add(PostIdentityBadgeV2("楼主", PostBadgeToneV2.Accent))
+        tags.firstOrNull { it.name.isNotBlank() }?.let {
+            add(PostIdentityBadgeV2(it.name, PostBadgeToneV2.Neutral))
+        }
+    }
+    val poll = metadata?.poll?.let { poll ->
+        ai.saniou.thread.v2.thread.ThreadPollV2(
+            question = poll.title ?: "投票",
+            options = poll.options.map { option ->
+                ai.saniou.thread.v2.thread.ThreadPollOptionV2(
+                    id = option.id,
+                    label = option.text,
+                    percent = option.percent / 100f,
+                    votes = option.votes,
+                )
+            },
+            totalVotes = poll.totalVotes,
+            closed = poll.isExpired,
+            multiSelect = poll.isMultiSelect,
+            voted = poll.userVotedOptions.isNotEmpty(),
+        )
+    }
+    val mediaSplit = postMediaSplitV2(images = images, body = content, idPrefix = "op-$id")
+    return ThreadPostV2(
+        id = "op-${id}",
+        topicId = id,
+        kind = PostKindV2.Original,
+        floor = 1,
+        authorId = author.id,
+        authorName = author.name,
+        identityBadges = badges,
+        timeLabel = relativeTimeLabelV2(now, createdAt.toEpochMilliseconds()),
+        body = content,
+        images = mediaSplit.images,
+        media = mediaSplit.clips,
+        poll = if (capabilities.hasPoll) poll else null,
+        likeCount = agreeCount ?: 0,
+        saved = isCollected == true,
+        isOwn = currentUserId != null && currentUserId == author.id,
+        canReport = capabilities.supportsReport,
+        canEdit = currentUserId != null && currentUserId == author.id && capabilities.supportsPostActions,
+        canDelete = currentUserId != null && currentUserId == author.id && capabilities.supportsPostActions,
+        link = sourceUrl,
+    )
+}
+
+internal fun Comment.toReplyPostV2(
+    topic: Topic?,
+    capabilities: SourceCapabilities,
+    now: Long,
+    byId: Map<String, Comment>,
+    currentUserId: String?,
+): ThreadPostV2 {
+    val badges = buildList {
+        if (isPo) add(PostIdentityBadgeV2("楼主", PostBadgeToneV2.Accent))
+        if (isAdmin) add(PostIdentityBadgeV2("吧务", PostBadgeToneV2.Warn))
+        authorLevel?.let { add(PostIdentityBadgeV2("LV$it", PostBadgeToneV2.Neutral)) }
+    }
+    val quote = replyToId?.let { targetId -> byId[targetId] }?.let { target ->
+        PostQuoteV2(
+            postId = target.id,
+            authorName = target.author.name,
+            excerpt = target.content.take(160),
+            refLabel = "#${target.floor}",
+            floor = target.floor,
+        )
+    }
+    val nested = subCommentsPreview.mapIndexed { index, reply ->
+        ThreadNestedReplyV2(
+            id = reply.id,
+            authorName = reply.author.name,
+            body = reply.content,
+            floor = reply.floor,
+            timeLabel = relativeTimeLabelV2(now, reply.createdAt.toEpochMilliseconds()),
+            depth = index.coerceAtMost(1),
+            refLabel = reply.replyToId?.let { byId[it]?.floor }?.let { ">>#$it" },
+        )
+    }
+    val mediaSplit = postMediaSplitV2(images = images, body = content, idPrefix = id)
+    return ThreadPostV2(
+        id = id,
+        topicId = topicId,
+        kind = PostKindV2.Reply,
+        floor = floor,
+        authorId = author.id,
+        authorName = author.name,
+        identityBadges = badges,
+        timeLabel = relativeTimeLabelV2(now, createdAt.toEpochMilliseconds()),
+        body = content,
+        images = mediaSplit.images,
+        media = mediaSplit.clips,
+        quote = quote,
+        likeCount = agreeCount ?: 0,
+        nestedReplies = nested,
+        nestedTotal = maxOf(subCommentCount, nested.size),
+        isOwn = currentUserId != null && currentUserId == author.id,
+        canReport = capabilities.supportsReport,
+        canEdit = currentUserId != null && currentUserId == author.id && capabilities.supportsPostActions,
+        canDelete = currentUserId != null && currentUserId == author.id && capabilities.supportsPostActions,
+        link = topic?.sourceUrl?.let { "$it#floor-$floor" }.orEmpty(),
+    )
+}

@@ -9,10 +9,7 @@ import ai.saniou.thread.domain.model.bookmark.BookmarkableType
 import ai.saniou.thread.domain.model.forum.Comment
 import ai.saniou.thread.domain.model.forum.PostAttachment
 import ai.saniou.thread.domain.model.forum.PostDraft
-import ai.saniou.thread.domain.model.forum.PostDraftKey
-import ai.saniou.thread.domain.model.forum.PostDraftTargetKind
 import ai.saniou.thread.domain.model.forum.PostReport
-import ai.saniou.thread.domain.model.forum.SavedPostDraft
 import ai.saniou.thread.domain.model.forum.Topic
 import ai.saniou.thread.domain.model.forum.TopicMetadata
 import ai.saniou.thread.domain.repository.ContentBlockRepository
@@ -21,20 +18,11 @@ import ai.saniou.thread.domain.repository.PostRepository
 import ai.saniou.thread.domain.repository.SourceRepository
 import ai.saniou.thread.domain.repository.TopicRepository
 import ai.saniou.thread.domain.source.ConnectorRegistry
-import ai.saniou.thread.v2.dialect.SourceIdentityTableV2
-import ai.saniou.thread.v2.format.relativeTimeLabelV2
-import ai.saniou.thread.v2.thread.PostBadgeToneV2
-import ai.saniou.thread.v2.thread.PostIdentityBadgeV2
-import ai.saniou.thread.v2.thread.PostKindV2
-import ai.saniou.thread.v2.thread.PostMediaV2
 import ai.saniou.thread.v2.thread.PmParticipantV2
-import ai.saniou.thread.v2.thread.PostQuoteV2
 import ai.saniou.thread.v2.thread.ReplyDraftV2
 import ai.saniou.thread.v2.thread.ReportReasonV2
 import ai.saniou.thread.v2.thread.SetLikeV2
 import ai.saniou.thread.v2.thread.ThreadDependenciesV2
-import ai.saniou.thread.v2.thread.ThreadHeaderV2
-import ai.saniou.thread.v2.thread.ThreadNestedReplyV2
 import ai.saniou.thread.v2.thread.ThreadPageDataV2
 import ai.saniou.thread.v2.thread.ThreadPostV2
 import ai.saniou.thread.v2.thread.ThreadRequestV2
@@ -111,6 +99,19 @@ class DomainThreadDependenciesV2(
     /** Topics whose server visit was already tracked, so paging does not re-POST it. */
     private val trackedVisits = mutableSetOf<String>()
 
+    /** PM participant management; unsupported for sources without the capability. */
+    private val pm = ThreadPmPortV2(
+        registry = registry,
+        sourceIdFor = ::sourceIdFor,
+    )
+
+    /** Topic-scoped reply drafts; the source id is unknown until the thread loads. */
+    private val drafts = ThreadDraftPortV2(
+        repository = postDraftRepository,
+        nowMs = nowMs,
+        sourceIdFor = ::sourceIdFor,
+    )
+
     override suspend fun loadThread(request: ThreadRequestV2): Result<ThreadPageDataV2> = try {
         activeSourceId = request.sourceId
         topicSources[request.topicId] = request.sourceId
@@ -149,7 +150,11 @@ class DomainThreadDependenciesV2(
                 metadata = metadata,
                 topic = topic,
                 comments = commentsWithoutBlockedAuthors(comments),
-                capabilities = resolveCapabilities(request.sourceId, metadata),
+                capabilities = resolveThreadCapabilitiesV2(
+                    sourceId = request.sourceId,
+                    metadata = metadata,
+                    sourceRepository = sourceRepository,
+                ),
             ),
         )
     } catch (cancelled: CancellationException) {
@@ -280,43 +285,20 @@ class DomainThreadDependenciesV2(
         )
     }
 
-    override fun supportsPmParticipants(sourceId: String): Boolean =
-        registry?.privateMessages(sourceId)?.supportsParticipantManagement == true
+    override fun supportsPmParticipants(sourceId: String): Boolean = pm.supports(sourceId)
 
-    override suspend fun pmParticipants(topicId: String): Result<List<PmParticipantV2>> {
-        val connector = pmConnector(topicId)
-            ?: return Result.failure(UnsupportedOperationException("该来源未接入私信参与者"))
-        return connector.participants(topicId).map { participants ->
-            participants.map { participant ->
-                PmParticipantV2(
-                    userId = participant.userId,
-                    username = participant.username,
-                    name = participant.name,
-                )
-            }
-        }
-    }
+    override suspend fun pmParticipants(topicId: String): Result<List<PmParticipantV2>> =
+        pm.participants(topicId)
 
     override suspend fun addPmParticipant(
         topicId: String,
         username: String,
-    ): Result<Unit> {
-        val connector = pmConnector(topicId)
-            ?: return Result.failure(UnsupportedOperationException("该来源未接入私信参与者"))
-        return connector.addParticipant(topicId, username)
-    }
+    ): Result<Unit> = pm.addParticipant(topicId, username)
 
     override suspend fun removePmParticipant(
         topicId: String,
         username: String,
-    ): Result<Unit> {
-        val connector = pmConnector(topicId)
-            ?: return Result.failure(UnsupportedOperationException("该来源未接入私信参与者"))
-        return connector.removeParticipant(topicId, username)
-    }
-
-    private fun pmConnector(topicId: String) =
-        sourceIdFor(topicId)?.let { registry?.privateMessages(it) }
+    ): Result<Unit> = pm.removeParticipant(topicId, username)
 
     override suspend fun deletePost(topicId: String, postId: String): Result<Unit> {
         delete?.let { callback -> return callback(topicId, postId) }
@@ -376,44 +358,12 @@ class DomainThreadDependenciesV2(
 
     override suspend fun saveDraft(topicId: String, text: String) {
         saveDraft?.let { callback -> return callback(topicId, text) }
-        val repository = postDraftRepository ?: return
-        val sourceId = sourceIdFor(topicId) ?: return
-        repository.save(
-            SavedPostDraft(
-                key = PostDraftKey(sourceId, PostDraftTargetKind.TOPIC, topicId),
-                draft = PostDraft(content = text),
-                updatedAtEpochMillis = nowMs(),
-            ),
-        )
+        drafts.save(topicId, text)
     }
 
-    override suspend fun loadDraft(topicId: String): String? {
-        val repository = postDraftRepository ?: return null
-        // Runs before the thread load, so the source id is not known yet; the draft
-        // index is keyed by topic id and a topic id is unique within a source.
-        val match = runCatching { repository.observeAll().first() }.getOrDefault(emptyList())
-            .firstOrNull { entry ->
-                entry.key.targetKind == PostDraftTargetKind.TOPIC &&
-                    entry.key.targetId == topicId
-            }
-            ?: return null
-        return match.draft.content.takeIf { it.isNotBlank() }
-    }
+    override suspend fun loadDraft(topicId: String): String? = drafts.load(topicId)
 
-    override suspend fun discardDraft(topicId: String) {
-        val repository = postDraftRepository ?: return
-        val sourceId = sourceIdFor(topicId)
-        if (sourceId != null) {
-            repository.discard(PostDraftKey(sourceId, PostDraftTargetKind.TOPIC, topicId))
-            return
-        }
-        val match = runCatching { repository.observeAll().first() }.getOrDefault(emptyList())
-            .firstOrNull { entry ->
-                entry.key.targetKind == PostDraftTargetKind.TOPIC &&
-                    entry.key.targetId == topicId
-            }
-        if (match != null) repository.discard(match.key)
-    }
+    override suspend fun discardDraft(topicId: String) = drafts.discard(topicId)
 
     override suspend fun pickAttachment(): PostAttachment? = attachmentPicker?.pickImage()
 
@@ -451,15 +401,6 @@ class DomainThreadDependenciesV2(
         }
     }
 
-    private fun resolveCapabilities(
-        sourceId: String,
-        metadata: TopicMetadata?,
-    ): SourceCapabilities {
-        val fromMetadata = metadata?.capabilities
-        if (fromMetadata != null && fromMetadata != SourceCapabilities.Default) return fromMetadata
-        return sourceRepository.getSource(sourceId)?.capabilities ?: SourceCapabilities.Default
-    }
-
     @OptIn(ExperimentalTime::class)
     private fun buildPage(
         request: ThreadRequestV2,
@@ -475,12 +416,12 @@ class DomainThreadDependenciesV2(
         val page = request.page.coerceIn(1, totalPages)
         val slice = ordered.drop((page - 1) * pageSize).take(pageSize)
         val byId = comments.associateBy { it.id }
-        val header = buildHeader(request, metadata, topic, comments, now)
+        val header = buildThreadHeaderV2(request, metadata, topic, comments, now, variant)
 
         val posts = buildList {
-            if (topic != null) add(topic.toOriginalPost(metadata, capabilities, now))
+            if (topic != null) add(topic.toOriginalPostV2(metadata, capabilities, now, currentUserId))
             slice.forEach { comment ->
-                add(comment.toPost(topic, capabilities, now, byId))
+                add(comment.toReplyPostV2(topic, capabilities, now, byId, currentUserId))
             }
         }
         return ThreadPageDataV2(
@@ -492,157 +433,6 @@ class DomainThreadDependenciesV2(
             hasNext = page < totalPages,
             hasPrevious = page > 1,
             firstUnreadPostId = metadata?.lastViewedCommentId ?: topic?.lastViewedCommentId,
-        )
-    }
-
-    @OptIn(ExperimentalTime::class)
-    private fun buildHeader(
-        request: ThreadRequestV2,
-        metadata: TopicMetadata?,
-        topic: Topic?,
-        comments: List<Comment>,
-        now: Long,
-    ): ThreadHeaderV2 {
-        val sourceName = topic?.sourceName ?: metadata?.sourceName ?: request.sourceId
-        val createdAt = topic?.createdAt
-        return ThreadHeaderV2(
-            topicId = request.topicId,
-            sourceId = request.sourceId,
-            sourceName = sourceName,
-            accent = SourceIdentityTableV2.accentFor(request.sourceId),
-            channelName = topic?.channelName ?: metadata?.channelName.orEmpty(),
-            title = metadata?.title ?: topic?.title.orEmpty(),
-            authorName = topic?.author?.name ?: metadata?.author?.name.orEmpty(),
-            replyCount = metadata?.commentCount ?: topic?.commentCount ?: comments.size.toLong(),
-            lastReplyLabel = comments.maxByOrNull { it.floor }
-                ?.let { relativeTimeLabelV2(now, it.createdAt.toEpochMilliseconds()) }
-                ?: createdAt?.let { relativeTimeLabelV2(now, it.toEpochMilliseconds()) },
-            tags = (metadata?.tags ?: topic?.tags).orEmpty().map { it.name },
-            subscribed = metadata?.isCollected == true,
-            variant = variant,
-            link = topic?.sourceUrl ?: metadata?.sourceUrl.orEmpty(),
-            privateMessage = request.privateMessage,
-        )
-    }
-
-    @OptIn(ExperimentalTime::class)
-    private fun Topic.toOriginalPost(
-        metadata: TopicMetadata?,
-        capabilities: SourceCapabilities,
-        now: Long,
-    ): ThreadPostV2 {
-        val badges = buildList {
-            add(PostIdentityBadgeV2("楼主", PostBadgeToneV2.Accent))
-            tags.firstOrNull { it.name.isNotBlank() }?.let {
-                add(PostIdentityBadgeV2(it.name, PostBadgeToneV2.Neutral))
-            }
-        }
-        val poll = metadata?.poll?.let { poll ->
-            ai.saniou.thread.v2.thread.ThreadPollV2(
-                question = poll.title ?: "投票",
-                options = poll.options.map { option ->
-                    ai.saniou.thread.v2.thread.ThreadPollOptionV2(
-                        id = option.id,
-                        label = option.text,
-                        percent = option.percent / 100f,
-                        votes = option.votes,
-                    )
-                },
-                totalVotes = poll.totalVotes,
-                closed = poll.isExpired,
-                multiSelect = poll.isMultiSelect,
-                voted = poll.userVotedOptions.isNotEmpty(),
-            )
-        }
-        return ThreadPostV2(
-            id = "op-${id}",
-            topicId = id,
-            kind = PostKindV2.Original,
-            floor = 1,
-            authorId = author.id,
-            authorName = author.name,
-            identityBadges = badges,
-            timeLabel = relativeTimeLabelV2(now, createdAt.toEpochMilliseconds()),
-            body = content,
-            images = images.mapIndexed { index, image ->
-                PostMediaV2(
-                    id = "$id-$index",
-                    url = image.originalUrl,
-                    thumbnailUrl = image.thumbnailUrl,
-                    width = image.width,
-                    height = image.height,
-                )
-            },
-            poll = if (capabilities.hasPoll) poll else null,
-            likeCount = agreeCount ?: 0,
-            saved = isCollected == true,
-            isOwn = currentUserId != null && currentUserId == author.id,
-            canReport = capabilities.supportsReport,
-            canEdit = currentUserId != null && currentUserId == author.id && capabilities.supportsPostActions,
-            canDelete = currentUserId != null && currentUserId == author.id && capabilities.supportsPostActions,
-            link = sourceUrl,
-        )
-    }
-
-    private fun Comment.toPost(
-        topic: Topic?,
-        capabilities: SourceCapabilities,
-        now: Long,
-        byId: Map<String, Comment>,
-    ): ThreadPostV2 {
-        val badges = buildList {
-            if (isPo) add(PostIdentityBadgeV2("楼主", PostBadgeToneV2.Accent))
-            if (isAdmin) add(PostIdentityBadgeV2("吧务", PostBadgeToneV2.Warn))
-            authorLevel?.let { add(PostIdentityBadgeV2("LV$it", PostBadgeToneV2.Neutral)) }
-        }
-        val quote = replyToId?.let { targetId -> byId[targetId] }?.let { target ->
-            PostQuoteV2(
-                postId = target.id,
-                authorName = target.author.name,
-                excerpt = target.content.take(160),
-                refLabel = "#${target.floor}",
-                floor = target.floor,
-            )
-        }
-        val nested = subCommentsPreview.mapIndexed { index, reply ->
-            ThreadNestedReplyV2(
-                id = reply.id,
-                authorName = reply.author.name,
-                body = reply.content,
-                floor = reply.floor,
-                timeLabel = relativeTimeLabelV2(now, reply.createdAt.toEpochMilliseconds()),
-                depth = index.coerceAtMost(1),
-                refLabel = reply.replyToId?.let { byId[it]?.floor }?.let { ">>#$it" },
-            )
-        }
-        return ThreadPostV2(
-            id = id,
-            topicId = topicId,
-            kind = PostKindV2.Reply,
-            floor = floor,
-            authorId = author.id,
-            authorName = author.name,
-            identityBadges = badges,
-            timeLabel = relativeTimeLabelV2(now, createdAt.toEpochMilliseconds()),
-            body = content,
-            images = images.mapIndexed { index, image ->
-                PostMediaV2(
-                    id = "$id-$index",
-                    url = image.originalUrl,
-                    thumbnailUrl = image.thumbnailUrl,
-                    width = image.width,
-                    height = image.height,
-                )
-            },
-            quote = quote,
-            likeCount = agreeCount ?: 0,
-            nestedReplies = nested,
-            nestedTotal = maxOf(subCommentCount, nested.size),
-            isOwn = currentUserId != null && currentUserId == author.id,
-            canReport = capabilities.supportsReport,
-            canEdit = currentUserId != null && currentUserId == author.id && capabilities.supportsPostActions,
-            canDelete = currentUserId != null && currentUserId == author.id && capabilities.supportsPostActions,
-            link = topic?.sourceUrl?.let { "$it#floor-$floor" }.orEmpty(),
         )
     }
 }
