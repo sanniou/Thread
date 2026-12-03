@@ -28,6 +28,7 @@ class ProfileStoreV2(
     private var repliesJob: Job? = null
     private var activityJob: Job? = null
     private var badgesJob: Job? = null
+    private var badgeCatalogJob: Job? = null
     private var followListJob: Job? = null
 
     fun start() {
@@ -43,6 +44,7 @@ class ProfileStoreV2(
         repliesJob?.cancel()
         activityJob?.cancel()
         badgesJob?.cancel()
+        badgeCatalogJob?.cancel()
         followListJob?.cancel()
     }
 
@@ -59,6 +61,7 @@ class ProfileStoreV2(
             is ProfileEffectV2.LoadTopics -> loadTopics(effect)
             is ProfileEffectV2.LoadActions -> loadActions(effect)
             is ProfileEffectV2.LoadBadges -> loadBadges(effect)
+            is ProfileEffectV2.LoadBadgeCatalog -> loadBadgeCatalog(effect)
             is ProfileEffectV2.LoadFollowList -> loadFollowList(effect)
             is ProfileEffectV2.OpenUser -> dependencies.openUser(effect.sourceId, effect.userId)
             is ProfileEffectV2.Follow -> follow(effect)
@@ -183,6 +186,29 @@ class ProfileStoreV2(
                 onFailure = { error ->
                     dispatch(
                         ProfileEventV2.BadgesFailed(error.message ?: "加载用户徽章失败"),
+                    )
+                },
+            )
+        }
+    }
+
+    private fun loadBadgeCatalog(effect: ProfileEffectV2.LoadBadgeCatalog) {
+        badgeCatalogJob?.cancel()
+        badgeCatalogJob = scope.launch {
+            dependencies.badgeCatalog(effect.sourceId).fold(
+                onSuccess = { catalog ->
+                    dispatch(
+                        ProfileEventV2.BadgeCatalogLoaded(
+                            badges = catalog.items,
+                            total = catalog.total,
+                        ),
+                    )
+                },
+                onFailure = { error ->
+                    dispatch(
+                        ProfileEventV2.BadgeCatalogFailed(
+                            error.message ?: "加载徽章目录失败",
+                        ),
                     )
                 },
             )

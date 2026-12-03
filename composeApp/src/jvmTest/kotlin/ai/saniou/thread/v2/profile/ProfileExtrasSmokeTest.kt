@@ -116,6 +116,47 @@ class ProfileExtrasSmokeTest {
     }
 
     @Test
+    fun badgeCatalogSheetShowsTheRealCatalogAndOwnership() = runDesktopComposeUiTest(width = 1280, height = 900) {
+        val dependencies = FakeProfileDependencies(
+            loadResult = Result.success(
+                testProfileV2(supportsBadges = true, supportsBadgeCatalog = true),
+            ),
+            badgesResult = Result.success(testProfileBadges().take(1)),
+            badgeCatalogResult = Result.success(
+                ProfileBadgeCatalogV2(
+                    items = testProfileBadges() + ProfileBadgeV2(
+                        id = "99",
+                        name = "首次引用",
+                        description = "第一次被引用",
+                        badgeTypeId = 1,
+                    ),
+                    phase = ProfileSectionPhaseV2.Ready,
+                    total = 3,
+                ),
+            ),
+        )
+        setContent {
+            V2TestTheme(width = 1280.dp, height = 900.dp) {
+                ProfileScreenV2(sourceId = "discourse", userId = "alice", dependencies = dependencies)
+            }
+        }
+
+        waitUntil(timeoutMillis = 5_000) {
+            onAllNodesWithText("全部徽章").fetchSemanticsNodes().isNotEmpty()
+        }
+        onNodeWithText("全部徽章").performClick()
+        waitUntil(timeoutMillis = 5_000) {
+            onAllNodesWithText("徽章目录").fetchSemanticsNodes().isNotEmpty()
+        }
+        onNodeWithTag("profile-badge-catalog-sheet").assertExists()
+        onNodeWithText("当前信任等级：3").assertExists()
+        onNodeWithText("首次引用").assertExists()
+        assertEquals(1, dependencies.badgeCatalogRequests)
+        assertTrue(onAllNodesWithText("已获得").fetchSemanticsNodes().isNotEmpty())
+        assertTrue(onAllNodesWithText("未获得").fetchSemanticsNodes().isNotEmpty())
+    }
+
+    @Test
     fun followerSheetLoadsRealRowsAndPagination() = runDesktopComposeUiTest(width = 1280, height = 900) {
         val dependencies = FakeProfileDependencies(
             loadResult = Result.success(

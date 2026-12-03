@@ -35,6 +35,7 @@ object SourceConformance {
         forumDetail: ForumDetailConnector? = null,
         topicHub: TopicHubConnector? = null,
         report: ReportConnector? = null,
+        channelFollow: ChannelFollowConnector? = null,
         feed: FeedConnector? = null,
         topicStream: TopicStreamConnector? = null,
         topicTracking: TopicTrackingConnector? = null,
@@ -72,6 +73,7 @@ object SourceConformance {
             checkExact("forum detail", capabilities.supportsForumDetail, forumDetail != null)
             checkExact("topic hub", capabilities.supportsTopicHub, topicHub != null)
             checkExact("report", capabilities.supportsReport, report != null)
+            checkExact("channel follow", capabilities.supportsChannelFollow, channelFollow != null)
             checkExact("feed filters", capabilities.supportsFeedFilters, feed != null)
             checkExact("topic window", capabilities.supportsTopicWindow, topicStream != null)
             checkExact("topic tracking", capabilities.supportsTopicTracking, topicTracking != null)
@@ -80,6 +82,9 @@ object SourceConformance {
             checkExact("user profile", capabilities.supportsUserProfile, userProfile != null)
             if (capabilities.supportsUserBadges && userProfile == null) {
                 add("user badges are advertised without a user profile connector")
+            }
+            if (capabilities.supportsBadgeCatalog && userProfile == null) {
+                add("badge catalog is advertised without a user profile connector")
             }
             if (capabilities.supportsFollowLists && userProfile == null) {
                 add("follow lists are advertised without a user profile connector")

@@ -123,6 +123,12 @@ fun ChannelPageV2(
         if (state.isDetailOpen) {
             ChannelDetailSheetV2(state = state, onEvent = onEvent)
         }
+        if (state.followConfirmChannelId != null) {
+            ChannelUnfollowConfirmSheetV2(state = state, onEvent = onEvent)
+        }
+        if (state.isTopicHubPickerOpen) {
+            ChannelTopicHubSheetV2(state = state, onEvent = onEvent)
+        }
     }
 }
 
@@ -158,6 +164,7 @@ private fun ChannelToolbarV2(
                 maxLines = 1,
             )
         }
+        ChannelTopicHubActionV2(state = state, onEvent = onEvent)
         ChannelDetailActionV2(state = state, onEvent = onEvent)
         ThreadIconButton(
             contentDescription = "刷新板块",
@@ -488,6 +495,7 @@ private fun ChannelTopicsHeaderV2(
         if (showBack) {
             ChannelDetailActionV2(state = state, onEvent = onEvent)
         }
+        ChannelTopicHubActionV2(state = state, onEvent = onEvent)
         ThreadIconButton(
             contentDescription = "刷新主题",
             onClick = { onEvent(ChannelEventV2.RefreshTopics) },
@@ -904,6 +912,20 @@ private fun ChannelDetailBodyV2(
             }
         }
     }
+
+    Spacer(Modifier.height(spacing.s3))
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(spacing.s3),
+    ) {
+        ChannelFollowButtonV2(
+            state = state,
+            channelId = detail.channelId,
+            onEvent = onEvent,
+        )
+    }
+    ChannelFollowErrorV2(state = state)
 
     detail.intro?.let { intro ->
         Spacer(Modifier.height(spacing.s4))

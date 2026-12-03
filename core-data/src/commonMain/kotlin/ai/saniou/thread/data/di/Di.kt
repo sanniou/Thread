@@ -291,6 +291,7 @@ val dataModule = DI.Module("dataModule") {
                     forumDetail = instance<TiebaForumDetailService>(),
                     topicHub = instance<TiebaTopicHubService>(),
                     report = instance<TiebaReportService>(),
+                    channelFollow = instance<TiebaChannelMembership>(),
                 ),
             ),
             factories = setOf(instance<DiscourseSourceFactory>()),

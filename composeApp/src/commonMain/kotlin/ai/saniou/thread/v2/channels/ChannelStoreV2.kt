@@ -30,6 +30,8 @@ class ChannelStoreV2(
     private var refreshJob: Job? = null
     private var topicsJob: Job? = null
     private var detailJob: Job? = null
+    private var followJob: Job? = null
+    private var topicHubsJob: Job? = null
     private var topicsGeneration: Int = 0
     private var detailGeneration: Int = 0
 
@@ -50,6 +52,8 @@ class ChannelStoreV2(
         refreshJob?.cancel()
         topicsJob?.cancel()
         detailJob?.cancel()
+        followJob?.cancel()
+        topicHubsJob?.cancel()
     }
 
     fun dispatch(event: ChannelEventV2) {
@@ -65,6 +69,9 @@ class ChannelStoreV2(
             is ChannelEffectV2.LoadTopics -> loadTopics(effect)
             is ChannelEffectV2.OpenThread -> dependencies.openThread(effect.topic)
             is ChannelEffectV2.LoadChannelDetail -> loadChannelDetail(effect)
+            is ChannelEffectV2.SetChannelFollow -> setChannelFollow(effect)
+            is ChannelEffectV2.LoadTopicHubs -> loadTopicHubs(effect)
+            is ChannelEffectV2.OpenTopicHub -> dependencies.openTopicHub(effect.hub)
         }
     }
 
@@ -137,6 +144,55 @@ class ChannelStoreV2(
                             channelId = effect.channelId,
                             append = effect.append,
                             message = error.message ?: "加载主题失败",
+                        ),
+                    )
+                },
+            )
+        }
+    }
+
+    private fun setChannelFollow(effect: ChannelEffectV2.SetChannelFollow) {
+        followJob?.cancel()
+        followJob = scope.launch {
+            val result = dependencies.setChannelFollow(
+                sourceId = effect.sourceId,
+                channelId = effect.channelId,
+                channelName = effect.channelName,
+                follow = effect.follow,
+            )
+            result.fold(
+                onSuccess = {
+                    dispatch(
+                        ChannelEventV2.ChannelFollowSucceeded(
+                            channelId = effect.channelId,
+                            followed = effect.follow,
+                        ),
+                    )
+                },
+                onFailure = { error ->
+                    dispatch(
+                        ChannelEventV2.ChannelFollowFailed(
+                            channelId = effect.channelId,
+                            message = error.message ?: if (effect.follow) "关注失败" else "取消关注失败",
+                        ),
+                    )
+                },
+            )
+        }
+    }
+
+    private fun loadTopicHubs(effect: ChannelEffectV2.LoadTopicHubs) {
+        topicHubsJob?.cancel()
+        topicHubsJob = scope.launch {
+            dependencies.topicHubs(effect.sourceId).fold(
+                onSuccess = { hubs ->
+                    dispatch(ChannelEventV2.TopicHubsLoaded(effect.sourceId, hubs))
+                },
+                onFailure = { error ->
+                    dispatch(
+                        ChannelEventV2.TopicHubsFailed(
+                            sourceId = effect.sourceId,
+                            message = error.message ?: "加载话题失败",
                         ),
                     )
                 },

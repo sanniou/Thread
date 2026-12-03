@@ -27,6 +27,7 @@ object ProfileReducerV2 {
             edit = null,
             badgeDetail = null,
             badges = ProfileBadgeListV2(),
+            badgeCatalog = null,
             followList = null,
             avatarUploading = false,
             errorMessage = null,
@@ -106,6 +107,32 @@ object ProfileReducerV2 {
         ProfileEventV2.RetryBadges -> state.beginBadgesLoad()
         is ProfileEventV2.OpenBadge -> state.copy(badgeDetail = event.badge).reduction()
         ProfileEventV2.CloseBadge -> state.copy(badgeDetail = null).reduction()
+        ProfileEventV2.OpenBadgeCatalog -> onOpenBadgeCatalog(state)
+        ProfileEventV2.CloseBadgeCatalog -> state.copy(badgeCatalog = null).reduction()
+        is ProfileEventV2.BadgeCatalogLoaded -> state.copy(
+            badgeCatalog = ProfileBadgeCatalogV2(
+                items = event.badges,
+                phase = ProfileSectionPhaseV2.Ready,
+                error = null,
+                total = event.total,
+            ),
+        ).reduction()
+
+        is ProfileEventV2.BadgeCatalogFailed -> {
+            val catalog = state.badgeCatalog ?: return state.reduction()
+            state.copy(
+                badgeCatalog = catalog.copy(
+                    phase = if (catalog.items.isEmpty()) {
+                        ProfileSectionPhaseV2.Error
+                    } else {
+                        ProfileSectionPhaseV2.Ready
+                    },
+                    error = event.message,
+                ),
+            ).reduction()
+        }
+
+        ProfileEventV2.RetryBadgeCatalog -> onOpenBadgeCatalog(state)
         is ProfileEventV2.OpenFollowList -> onOpenFollowList(state, event.kind)
         ProfileEventV2.CloseFollowList -> state.copy(followList = null).reduction()
         is ProfileEventV2.FollowListLoaded -> onFollowListLoaded(state, event)
@@ -322,6 +349,7 @@ object ProfileReducerV2 {
             edit = state.edit.takeIf { profile.canEditProfile },
             // A profile without the capability must not leave its overlays open.
             badgeDetail = state.badgeDetail?.takeIf { profile.supportsBadges },
+            badgeCatalog = state.badgeCatalog?.takeIf { profile.supportsBadgeCatalog },
             followList = state.followList?.takeIf { profile.supportsFollowLists },
             errorMessage = null,
         )
@@ -347,6 +375,23 @@ object ProfileReducerV2 {
         return copy(
             badges = badges.copy(phase = ProfileSectionPhaseV2.Loading, error = null),
         ).reduction(ProfileEffectV2.LoadBadges(sourceId, userId))
+    }
+
+    /** Opens the catalog sheet and performs one real `/badges.json` read. */
+    private fun onOpenBadgeCatalog(state: ProfileStateV2): ProfileReductionV2 {
+        if (state.profile?.supportsBadgeCatalog != true) return state.reduction()
+        // Ownership labels come from the earned list; never open before it is known.
+        if (state.badges.phase != ProfileSectionPhaseV2.Ready) return state.reduction()
+        val current = state.badgeCatalog
+        if (current != null &&
+            current.phase != ProfileSectionPhaseV2.Error &&
+            current.phase != ProfileSectionPhaseV2.Idle
+        ) {
+            return state.reduction()
+        }
+        return state.copy(
+            badgeCatalog = ProfileBadgeCatalogV2(phase = ProfileSectionPhaseV2.Loading),
+        ).reduction(ProfileEffectV2.LoadBadgeCatalog(state.sourceId))
     }
 
     private fun onOpenFollowList(

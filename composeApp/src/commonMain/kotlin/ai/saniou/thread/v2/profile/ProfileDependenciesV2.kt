@@ -39,6 +39,13 @@ interface ProfileDependenciesV2 {
     suspend fun badges(sourceId: String, userId: String): Result<List<ProfileBadgeV2>> =
         Result.failure(ProfileUnsupportedExceptionV2("该来源未接入用户徽章"))
 
+    /**
+     * Site-wide badge catalog; only requested when [ProfileV2.supportsBadgeCatalog]
+     * is true. Returns the catalog page as the connector reports it.
+     */
+    suspend fun badgeCatalog(sourceId: String): Result<ProfileBadgeCatalogV2> =
+        Result.failure(ProfileUnsupportedExceptionV2("该来源未接入徽章目录"))
+
     /** Followers of the profile user; only requested when the source lists them. */
     suspend fun followers(
         sourceId: String,

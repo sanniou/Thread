@@ -6,6 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -15,6 +16,7 @@ import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlin.test.Test
+import kotlin.test.assertEquals
 
 @OptIn(ExperimentalTestApi::class)
 class ChannelPageV2SmokeTest {
@@ -83,6 +85,36 @@ class ChannelPageV2SmokeTest {
 
         onNodeWithText("综合版").assertExists()
         onNodeWithText("技术版").assertExists()
+    }
+
+    @Test
+    fun topicHubActionListsRealHubsAndOpensTheSelectedOne() = runComposeUiTest {
+        val dependencies = FakeChannelDependencies(
+            source = testChannelSource.copy(supportsTopicHub = true),
+            topicHubsResult = Result.success(
+                listOf(
+                    ChannelTopicHubV2(
+                        id = "hub-1",
+                        name = "秋季摄影",
+                        description = "记录城市里的秋天。",
+                    ),
+                ),
+            ),
+        )
+        setContent {
+            V2TestTheme(width = 1280.dp, height = 800.dp) {
+                ChannelScreenV2(dependencies = dependencies, sourceId = "nmb")
+            }
+        }
+        waitForIdle()
+
+        onNodeWithContentDescription("话题聚合").performClick()
+        waitUntil(timeoutMillis = 5_000) {
+            onAllNodesWithText("秋季摄影").fetchSemanticsNodes().isNotEmpty()
+        }
+        onNodeWithText("秋季摄影").performClick()
+        waitForIdle()
+        assertEquals(listOf("hub-1"), dependencies.openedTopicHubs.map { it.id })
     }
 
     @Test

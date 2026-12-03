@@ -34,6 +34,7 @@ import ai.saniou.thread.domain.repository.ReaderRepository
 import ai.saniou.thread.domain.repository.SettingsRepository
 import ai.saniou.thread.domain.repository.Source
 import ai.saniou.thread.domain.repository.SourceRepository
+import ai.saniou.thread.domain.repository.TopicHubRepository
 import ai.saniou.thread.domain.repository.TopicRepository
 import ai.saniou.thread.domain.source.ConnectorRegistry
 import ai.saniou.thread.v2.FeedScreenV2
@@ -53,6 +54,7 @@ import ai.saniou.thread.v2.article.ArticleScreenV2
 import ai.saniou.thread.v2.article.ArticleStateV2
 import ai.saniou.thread.v2.article.ArticleSummaryV2
 import ai.saniou.thread.v2.channels.ChannelDependenciesV2
+import ai.saniou.thread.v2.channels.ChannelTopicHubV2
 import ai.saniou.thread.v2.channels.ChannelTopicV2
 import ai.saniou.thread.v2.chat.ChatChannelV2
 import ai.saniou.thread.v2.chat.ChatConversationDependenciesV2
@@ -108,9 +110,11 @@ import ai.saniou.thread.v2.shell.reduceWorkbenchNav
 import ai.saniou.thread.v2.shell.workbenchWidthClass
 import ai.saniou.thread.v2.thread.ThreadDependenciesV2
 import ai.saniou.thread.v2.thread.ThreadVariantV2
+import ai.saniou.thread.v2.topichub.TopicHubDependenciesV2
 import ai.saniou.thread.v2.threadInitialStateV2
 import ai.saniou.thread.v2.wiring.DomainAccountDependenciesV2
 import ai.saniou.thread.v2.wiring.DomainChannelDependenciesV2
+import ai.saniou.thread.v2.wiring.DomainTopicHubDependenciesV2
 import ai.saniou.thread.v2.wiring.DomainArticleDependenciesV2
 import ai.saniou.thread.v2.wiring.DomainChatDependenciesV2
 import ai.saniou.thread.v2.wiring.DomainComposeDependenciesV2
@@ -185,6 +189,7 @@ private class ThreadV2Repositories(
     val bookmarkRepository: BookmarkRepository,
     val contentBlockRepository: ContentBlockRepository,
     val topicRepository: TopicRepository,
+    val topicHubRepository: TopicHubRepository,
     val postRepository: PostRepository,
     val readerRepository: ReaderRepository,
     val activityCenterRepository: ActivityCenterRepository?,
@@ -202,6 +207,7 @@ private fun resolveThreadV2Repositories(di: DI): ThreadV2Repositories = ThreadV2
     bookmarkRepository = di.direct.instance(),
     contentBlockRepository = di.direct.instance(),
     topicRepository = di.direct.instance(),
+    topicHubRepository = di.direct.instance(),
     postRepository = di.direct.instance(),
     readerRepository = di.direct.instance(),
     // Optional: older DI graphs may not bind the activity center; Home simply has no
@@ -312,6 +318,17 @@ fun ThreadV2App(
     ) {
         DomainChannelDependenciesV2(
             sourceRepository = repositories.sourceRepository,
+            registry = repositories.connectorRegistry,
+        )
+    }
+    val topicHubDependencies = remember(
+        repositories.sourceRepository,
+        repositories.topicHubRepository,
+        repositories.connectorRegistry,
+    ) {
+        DomainTopicHubDependenciesV2(
+            sourceRepository = repositories.sourceRepository,
+            topicHubRepository = repositories.topicHubRepository,
             registry = repositories.connectorRegistry,
         )
     }
@@ -454,6 +471,7 @@ fun ThreadV2App(
         feedDependencies = feedDependencies,
         threadDependencies = threadDependencies,
         channelDependencies = channelDependencies,
+        topicHubDependencies = topicHubDependencies,
         composeDependencies = composeDependencies,
         libraryDependencies = libraryDependencies,
         inboxDependencies = inboxDependencies,
@@ -487,6 +505,7 @@ fun ThreadV2ShellHost(
     feedDependencies: FeedDependenciesV2,
     threadDependencies: ThreadDependenciesV2,
     channelDependencies: ChannelDependenciesV2 = ChannelDependenciesV2.Empty,
+    topicHubDependencies: TopicHubDependenciesV2 = TopicHubDependenciesV2.Empty,
     composeDependencies: ComposeDependenciesV2 = ComposeDependenciesV2.Empty,
     libraryDependencies: LibraryDependenciesV2,
     inboxDependencies: InboxDependenciesV2,
@@ -615,10 +634,30 @@ fun ThreadV2ShellHost(
                 ),
             )
         }
-        val wiredChannels = remember(channelDependencies, openChannelTopic) {
+        val openChannelTopicHub = rememberUpdatedState<(ChannelTopicHubV2) -> Unit> { hub ->
+            dispatch(
+                WorkbenchAction.OpenRoute(
+                    WorkbenchRoutes.topicHub(
+                        sourceId = nav.sourceId.takeIf { it.isNotBlank() }
+                            ?: firstSourceId.orEmpty(),
+                        topicId = hub.id,
+                        topicName = hub.name,
+                    ),
+                ),
+            )
+        }
+        val wiredChannels = remember(
+            channelDependencies,
+            openChannelTopic,
+            openChannelTopicHub,
+        ) {
             object : ChannelDependenciesV2 by channelDependencies {
                 override fun openThread(topic: ChannelTopicV2) {
                     openChannelTopic.value(topic)
+                }
+
+                override fun openTopicHub(hub: ChannelTopicHubV2) {
+                    openChannelTopicHub.value(hub)
                 }
             }
         }
@@ -848,7 +887,8 @@ fun ThreadV2ShellHost(
                 nav.topRoute.name != WorkbenchRoutes.Reader &&
                 nav.topRoute.name != WorkbenchRoutes.Search &&
                 nav.topRoute.name != WorkbenchRoutes.User &&
-                nav.topRoute.name != WorkbenchRoutes.Chat,
+                nav.topRoute.name != WorkbenchRoutes.Chat &&
+                nav.topRoute.name != WorkbenchRoutes.TopicHub,
             list = {
                 when (nav.destination) {
                     WorkbenchDestination.Home -> WorkbenchHomePage(
@@ -944,6 +984,11 @@ fun ThreadV2ShellHost(
                         onClose = ::finishCompose,
                     )
                     WorkbenchRoutes.Channel -> V2PendingPage(strings.channelPlaceholder)
+                    WorkbenchRoutes.TopicHub -> TopicHubRoutePane(
+                        route = route,
+                        dependencies = topicHubDependencies,
+                        onBack = { dispatch(WorkbenchAction.Back) },
+                    )
                     WorkbenchRoutes.Chat -> ChatConversationRoutePane(
                         route = route,
                         source = chatSource,
@@ -1019,6 +1064,23 @@ fun ThreadV2ShellHost(
             }
         }
     }
+}
+
+@Composable
+private fun TopicHubRoutePane(
+    route: WorkbenchRoute,
+    dependencies: TopicHubDependenciesV2,
+    onBack: () -> Unit,
+) {
+    val sourceId = route.arguments["source"].orEmpty()
+    val topicId = route.arguments["topic"].orEmpty()
+    ai.saniou.thread.v2.TopicHubScreenV2(
+        sourceId = sourceId,
+        topicId = topicId,
+        topicName = route.arguments["name"].orEmpty(),
+        dependencies = dependencies,
+        onBack = onBack,
+    )
 }
 
 @Composable

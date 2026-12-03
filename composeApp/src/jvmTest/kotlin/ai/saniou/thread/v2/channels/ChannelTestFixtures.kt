@@ -133,13 +133,17 @@ class FakeChannelDependencies(
     private val topicPages: Map<String, List<ChannelTopicPageV2>> = testTopicPages,
     private val source: ChannelSourceV2 = testChannelSource,
     private val forumDetails: Map<String, ChannelDetailV2> = emptyMap(),
+    var topicHubsResult: Result<List<ChannelTopicHubV2>> = Result.success(emptyList()),
 ) : ChannelDependenciesV2 {
     val topicRequests = mutableListOf<Triple<String, String, String?>>()
     val detailRequests = mutableListOf<Pair<String, String>>()
     val openedThreads = mutableListOf<ChannelTopicV2>()
+    val openedTopicHubs = mutableListOf<ChannelTopicHubV2>()
+    val followRequests = mutableListOf<Triple<String, String, Boolean>>()
 
     /** When set, [forumDetail] returns this instead of [forumDetails]. */
     var forumDetailResult: Result<ChannelDetailV2?>? = null
+    var followResult: Result<Unit> = Result.success(Unit)
 
     override suspend fun sources(): List<ChannelSourceV2> = listOf(source)
 
@@ -159,6 +163,23 @@ class FakeChannelDependencies(
     override fun openThread(topic: ChannelTopicV2) {
         openedThreads += topic
     }
+
+    override fun openTopicHub(hub: ChannelTopicHubV2) {
+        openedTopicHubs += hub
+    }
+
+    override suspend fun setChannelFollow(
+        sourceId: String,
+        channelId: String,
+        channelName: String,
+        follow: Boolean,
+    ): Result<Unit> {
+        followRequests += Triple(channelId, channelName, follow)
+        return followResult
+    }
+
+    override suspend fun topicHubs(sourceId: String): Result<List<ChannelTopicHubV2>> =
+        topicHubsResult
 
     override suspend fun loadTopics(
         sourceId: String,

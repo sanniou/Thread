@@ -19,6 +19,10 @@ data class ChannelSourceV2(
      * the page never renders a detail action that would fail at the port.
      */
     val supportsForumDetail: Boolean = false,
+    /** True when the wired registry has a real `ChannelFollowConnector` for this source. */
+    val supportsChannelFollow: Boolean = false,
+    /** True when the wired registry has a real `TopicHubConnector` for this source. */
+    val supportsTopicHub: Boolean = false,
 )
 
 /**
@@ -43,6 +47,8 @@ data class ChannelItemV2(
     val sort: Long? = null,
     val canCreateTopic: Boolean? = null,
     val children: List<ChannelItemV2> = emptyList(),
+    /** Catalog-provided follow state; `null` means the source did not report it. */
+    val isFollowed: Boolean? = null,
 ) {
     val title: String
         get() = displayName?.takeIf { it.isNotBlank() } ?: name
@@ -90,6 +96,25 @@ data class ChannelTopicPageV2(
     val nextCursor: String? = null,
 )
 
+/** One real topic aggregation hub offered by the source's topic tab. */
+@Immutable
+data class ChannelTopicHubV2(
+    val id: String,
+    val name: String,
+    val description: String = "",
+    val channelName: String = "",
+)
+
+enum class ChannelTopicHubPickerPhaseV2 { Loading, Ready, Error }
+
+/** Topic-hub picker state; its presence is exactly "the sheet is open". */
+@Immutable
+data class ChannelTopicHubPickerV2(
+    val items: List<ChannelTopicHubV2> = emptyList(),
+    val phase: ChannelTopicHubPickerPhaseV2 = ChannelTopicHubPickerPhaseV2.Loading,
+    val error: String? = null,
+)
+
 enum class ChannelCatalogPhaseV2 { Loading, Refreshing, Ready, Error }
 
 enum class ChannelTopicsPhaseV2 { Idle, Loading, Refreshing, LoadingMore, Ready }
@@ -127,6 +152,13 @@ data class ChannelStateV2(
     val detail: ChannelDetailV2? = null,
     val detailPhase: ChannelDetailPhaseV2 = ChannelDetailPhaseV2.Idle,
     val detailError: String? = null,
+    /** Channel whose follow request is in flight; null when idle. */
+    val followPendingChannelId: String? = null,
+    /** Channel awaiting the unfollow confirmation sheet; null when closed. */
+    val followConfirmChannelId: String? = null,
+    val followError: String? = null,
+    /** Open topic-hub picker; null keeps the sheet closed. */
+    val topicHubPicker: ChannelTopicHubPickerV2? = null,
 ) {
     val selectedSource: ChannelSourceV2?
         get() = sources.firstOrNull { it.id == selectedSourceId }
@@ -198,6 +230,15 @@ data class ChannelStateV2(
     /** True when the sheet should render rows; false while loading or after failure. */
     val hasDetailRows: Boolean
         get() = detail != null && detailPhase == ChannelDetailPhaseV2.Ready
+
+    /** Real follow state for [channelId]: the open detail wins over catalog metadata. */
+    fun isChannelFollowed(channelId: String): Boolean? =
+        if (detailChannelId == channelId) detail?.isFollowed else channel(channelId)?.isFollowed
+
+    fun isFollowPending(channelId: String): Boolean = followPendingChannelId == channelId
+
+    val isTopicHubPickerOpen: Boolean
+        get() = topicHubPicker != null
 }
 
 private const val UNGROUPED = "未分组"
@@ -332,6 +373,35 @@ sealed interface ChannelEventV2 {
 
     /** Hot thread inside the open detail sheet; opens the existing thread route. */
     data class OpenChannelDetailThread(val topicId: String) : ChannelEventV2
+
+    /** Toggles follow; a followed channel opens the confirm sheet before unfollowing. */
+    data class ToggleChannelFollow(val channelId: String) : ChannelEventV2
+
+    data object ConfirmChannelFollow : ChannelEventV2
+
+    data object CancelChannelFollow : ChannelEventV2
+
+    data class ChannelFollowSucceeded(
+        val channelId: String,
+        val followed: Boolean,
+        val message: String? = null,
+    ) : ChannelEventV2
+
+    data class ChannelFollowFailed(val channelId: String, val message: String) : ChannelEventV2
+
+    /** Opens the real topic-hub picker for the selected source. */
+    data object OpenTopicHubs : ChannelEventV2
+
+    data object CloseTopicHubs : ChannelEventV2
+
+    data class TopicHubsLoaded(
+        val sourceId: String,
+        val hubs: List<ChannelTopicHubV2>,
+    ) : ChannelEventV2
+
+    data class TopicHubsFailed(val sourceId: String, val message: String) : ChannelEventV2
+
+    data class OpenTopicHub(val hub: ChannelTopicHubV2) : ChannelEventV2
 }
 
 /** One-shot side effects executed by [ChannelStoreV2]; the reducer itself stays pure. */
@@ -350,6 +420,17 @@ sealed interface ChannelEffectV2 {
     data class OpenThread(val topic: ChannelTopicV2) : ChannelEffectV2
 
     data class LoadChannelDetail(val sourceId: String, val channelId: String) : ChannelEffectV2
+
+    data class SetChannelFollow(
+        val sourceId: String,
+        val channelId: String,
+        val channelName: String,
+        val follow: Boolean,
+    ) : ChannelEffectV2
+
+    data class LoadTopicHubs(val sourceId: String) : ChannelEffectV2
+
+    data class OpenTopicHub(val hub: ChannelTopicHubV2) : ChannelEffectV2
 }
 
 /** Reducer result; effects are ordered and executed after the state is committed. */

@@ -6,6 +6,7 @@ import ai.saniou.thread.domain.model.source.SourceDescriptor
 import ai.saniou.thread.domain.model.source.SourceType
 import ai.saniou.thread.domain.repository.Source
 import ai.saniou.thread.domain.source.BookmarkConnector
+import ai.saniou.thread.domain.source.ChannelFollowConnector
 import ai.saniou.thread.domain.source.ChatConnector
 import ai.saniou.thread.domain.source.DraftConnector
 import ai.saniou.thread.domain.source.FeedConnector
@@ -93,6 +94,8 @@ class DefaultSourceCatalog(
     override fun forumDetail(sourceId: String): ForumDetailConnector? = activeRegistrations[sourceId]?.forumDetail
     override fun topicHub(sourceId: String): TopicHubConnector? = activeRegistrations[sourceId]?.topicHub
     override fun report(sourceId: String): ReportConnector? = activeRegistrations[sourceId]?.report
+    override fun channelFollow(sourceId: String): ChannelFollowConnector? =
+        activeRegistrations[sourceId]?.channelFollow
     override fun feed(sourceId: String): FeedConnector? = activeRegistrations[sourceId]?.feed
     override fun topicStream(sourceId: String): TopicStreamConnector? = activeRegistrations[sourceId]?.topicStream
     override fun topicTracking(sourceId: String): TopicTrackingConnector? = activeRegistrations[sourceId]?.topicTracking

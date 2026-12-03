@@ -158,6 +158,9 @@ fun ProfilePageV2(
                 onEvent = onEvent,
             )
         }
+        if (state.badgeCatalog != null) {
+            ProfileBadgeCatalogSheetV2(state = state, onEvent = onEvent)
+        }
         val badgeDetail = state.badgeDetail
         if (badgeDetail != null) {
             ProfileBadgeSheetV2(
@@ -620,6 +623,20 @@ private fun LazyListScope.profileBadgesSectionV2(
             title = "徽章",
             count = badges.items.size.takeIf { it > 0 }?.toString(),
             modifier = Modifier.padding(top = ThreadThemeV2.spacing.s4),
+            action = if (state.showsBadgeCatalog &&
+                state.badges.phase == ProfileSectionPhaseV2.Ready
+            ) {
+                {
+                    ThreadButton(
+                        onClick = { onEvent(ProfileEventV2.OpenBadgeCatalog) },
+                        text = "全部徽章",
+                        variant = ThreadButtonVariant.Quiet,
+                        size = ThreadButtonSize.Compact,
+                    )
+                }
+            } else {
+                null
+            },
         )
     }
     when {

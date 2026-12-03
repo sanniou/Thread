@@ -717,6 +717,71 @@ class ProfileReducerV2Test {
     }
 
     @Test
+    fun badgeCatalogOpensOnlyWhenAdvertisedAndLoadsTheRealPage() {
+        val unsupported = testLoadedProfileState(
+            profile = testProfileV2(supportsBadges = true, supportsBadgeCatalog = false),
+        )
+        assertTrue(
+            ProfileReducerV2.reduce(unsupported, ProfileEventV2.OpenBadgeCatalog).effects.isEmpty(),
+        )
+
+        val supported = testLoadedProfileState(
+            profile = testProfileV2(supportsBadges = true, supportsBadgeCatalog = true),
+        ).copy(
+            badges = ProfileBadgeListV2(
+                items = testProfileBadges(),
+                phase = ProfileSectionPhaseV2.Ready,
+            ),
+        )
+        val opened = ProfileReducerV2.reduce(supported, ProfileEventV2.OpenBadgeCatalog)
+        assertEquals(ProfileSectionPhaseV2.Loading, opened.state.badgeCatalog?.phase)
+        assertEquals(
+            listOf(ProfileEffectV2.LoadBadgeCatalog("discourse")),
+            opened.effects,
+        )
+
+        val loaded = ProfileReducerV2.reduce(
+            opened.state,
+            ProfileEventV2.BadgeCatalogLoaded(testProfileBadges(), total = 42),
+        )
+        assertEquals(ProfileSectionPhaseV2.Ready, loaded.state.badgeCatalog?.phase)
+        assertEquals(2, loaded.state.badgeCatalog?.items?.size)
+        assertEquals(42, loaded.state.badgeCatalog?.total)
+        // Ownership is derived from the earned list, not invented by the catalog page.
+        assertTrue(loaded.state.ownsBadge("1"))
+        assertFalse(loaded.state.ownsBadge("missing"))
+    }
+
+    @Test
+    fun badgeCatalogFailureKeepsTheSheetAndRetryReloads() {
+        val base = testLoadedProfileState(
+            profile = testProfileV2(supportsBadges = true, supportsBadgeCatalog = true),
+        ).copy(
+            badges = ProfileBadgeListV2(
+                items = testProfileBadges(),
+                phase = ProfileSectionPhaseV2.Ready,
+            ),
+            badgeCatalog = ProfileBadgeCatalogV2(),
+        )
+
+        val failed = ProfileReducerV2.reduce(
+            base,
+            ProfileEventV2.BadgeCatalogFailed("目录接口超时"),
+        )
+        assertEquals(ProfileSectionPhaseV2.Error, failed.state.badgeCatalog?.phase)
+        assertEquals("目录接口超时", failed.state.badgeCatalog?.error)
+
+        assertEquals(
+            listOf(ProfileEffectV2.LoadBadgeCatalog("discourse")),
+            ProfileReducerV2.reduce(failed.state, ProfileEventV2.RetryBadgeCatalog).effects,
+        )
+        assertNull(
+            ProfileReducerV2.reduce(failed.state, ProfileEventV2.CloseBadgeCatalog)
+                .state.badgeCatalog,
+        )
+    }
+
+    @Test
     fun followListLoadsOnlyForSupportedSourcesAndReusesTheOpenSheet() {
         val unsupported = testLoadedProfileState(
             profile = testProfileV2(supportsFollowLists = false),

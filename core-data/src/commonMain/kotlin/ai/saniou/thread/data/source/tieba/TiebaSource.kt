@@ -62,6 +62,7 @@ class TiebaSource(
         supportsSearchSuggestions = true,
         supportsForumDetail = true,
         supportsTopicHub = true,
+        supportsChannelFollow = true,
         supportsReport = true,
     )
 

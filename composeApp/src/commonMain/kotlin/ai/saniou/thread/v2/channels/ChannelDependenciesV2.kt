@@ -33,6 +33,26 @@ interface ChannelDependenciesV2 {
     suspend fun forumDetail(sourceId: String, channelId: String): Result<ChannelDetailV2?> =
         Result.success(null)
 
+    /**
+     * Real forum follow/unfollow. Mirrors `ChannelFollowConnector`; sources without
+     * the connector never see the button because [ChannelSourceV2.supportsChannelFollow]
+     * is false.
+     */
+    suspend fun setChannelFollow(
+        sourceId: String,
+        channelId: String,
+        channelName: String,
+        follow: Boolean,
+    ): Result<Unit> = Result.failure(
+        UnsupportedOperationException("Source '$sourceId' does not support channel follow"),
+    )
+
+    /** Real topic aggregation hubs declared by the source's topic tab. */
+    suspend fun topicHubs(sourceId: String): Result<List<ChannelTopicHubV2>> =
+        Result.success(emptyList())
+
+    fun openTopicHub(hub: ChannelTopicHubV2) = Unit
+
     /** Honest empty port for previews/tests that do not exercise Channels. */
     object Empty : ChannelDependenciesV2 {
         override suspend fun sources(): List<ChannelSourceV2> = emptyList()

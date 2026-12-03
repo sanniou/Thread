@@ -3,6 +3,10 @@ package ai.saniou.thread.v2.channels
 import ai.saniou.coreui.v2.theme.ThreadSourceV2
 import ai.saniou.thread.domain.model.PagedResult
 import ai.saniou.thread.domain.model.SourceCapabilities
+import ai.saniou.thread.domain.model.TrendItem
+import ai.saniou.thread.domain.model.TrendParams
+import ai.saniou.thread.domain.model.TrendPayload
+import ai.saniou.thread.domain.model.TrendTab
 import ai.saniou.thread.domain.model.feed.AggregatedFeedPage
 import ai.saniou.thread.domain.model.forum.Author
 import ai.saniou.thread.domain.model.forum.Channel
@@ -12,8 +16,10 @@ import ai.saniou.thread.domain.model.forum.Topic
 import ai.saniou.thread.domain.model.user.LoginStrategy
 import ai.saniou.thread.domain.repository.Source
 import ai.saniou.thread.domain.repository.SourceRepository
+import ai.saniou.thread.domain.source.ChannelFollowConnector
 import ai.saniou.thread.domain.source.DefaultConnectorRegistry
 import ai.saniou.thread.domain.source.ForumDetailConnector
+import ai.saniou.thread.domain.source.TrendSource
 import ai.saniou.thread.v2.wiring.DomainChannelDependenciesV2
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -168,6 +174,47 @@ class DomainChannelDependenciesV2Test {
     }
 
     @Test
+    fun channelFollowUsesTheRegisteredConnectorOnly() = runTest {
+        val source = FakeForumSource(capabilities = SourceCapabilities(supportsChannelFollow = true))
+        val follow = FakeChannelFollowConnector()
+        val dependencies = DomainChannelDependenciesV2(
+            sourceRepository = FakeSourceRepository(listOf(source)),
+            registry = DefaultConnectorRegistry(
+                sources = setOf(source),
+                channelFollowConnectors = setOf(follow),
+            ),
+            nowMs = { nowMs },
+        )
+
+        assertTrue(dependencies.sources().single().supportsChannelFollow)
+        dependencies.setChannelFollow("nmb", "2", "技术版", follow = true).getOrThrow()
+        dependencies.setChannelFollow("nmb", "2", "技术版", follow = false).getOrThrow()
+        assertEquals(listOf(Triple("2", "技术版", true), Triple("2", "技术版", false)), follow.calls)
+
+        val without = DomainChannelDependenciesV2(
+            sourceRepository = FakeSourceRepository(listOf(source)),
+            nowMs = { nowMs },
+        )
+        assertFalse(without.sources().single().supportsChannelFollow)
+        assertTrue(without.setChannelFollow("nmb", "2", "技术版", true).isFailure)
+    }
+
+    @Test
+    fun topicHubsComeFromTheRealTopicTabAndSkipOrdinaryThreads() = runTest {
+        val trend = FakeTrendSource()
+        val source = FakeForumSource(trendSource = trend)
+        val dependencies = dependencies(source)
+
+        assertFalse(dependencies.sources().single().supportsTopicHub)
+        val hubs = dependencies.topicHubs("nmb").getOrThrow()
+
+        assertEquals(listOf("hub-1"), hubs.map { it.id })
+        assertEquals("秋季摄影", hubs.single().name)
+        assertEquals("记录城市里的秋天。", hubs.single().description)
+        assertEquals(1, trend.fetchCalls)
+    }
+
+    @Test
     fun forumDetailCapabilityComesFromTheConnectorRegistry() = runTest {
         val source = FakeForumSource()
         val other = FakeForumSource(id = "tieba", name = "贴吧")
@@ -271,6 +318,7 @@ private class FakeForumSource(
     override val name: String = "A岛",
     channels: List<Channel> = emptyList(),
     override val capabilities: SourceCapabilities = SourceCapabilities.Default,
+    override val trendSource: TrendSource? = null,
 ) : Source {
     private val catalog = MutableStateFlow(channels)
 
@@ -364,6 +412,71 @@ private fun topic(id: String, title: String) = Topic(
     sourceName = "A岛",
     sourceUrl = "https://nmb.test/t/$id",
 )
+
+private class FakeChannelFollowConnector : ChannelFollowConnector {
+    override val sourceId: String = "nmb"
+    val calls = mutableListOf<Triple<String, String, Boolean>>()
+
+    override suspend fun follow(channelId: String, channelName: String): Result<Unit> {
+        calls += Triple(channelId, channelName, true)
+        return Result.success(Unit)
+    }
+
+    override suspend fun unfollow(channelId: String, channelName: String): Result<Unit> {
+        calls += Triple(channelId, channelName, false)
+        return Result.success(Unit)
+    }
+}
+
+private class FakeTrendSource : TrendSource {
+    override val id: String = "nmb"
+    override val name: String = "A岛"
+    var fetchCalls = 0
+
+    override fun getTrendTabs(): List<TrendTab> = listOf(TrendTab(id = "tieba_topic", name = "话题"))
+
+    override suspend fun fetchTrendData(
+        tab: TrendTab,
+        params: TrendParams,
+        cursor: String?,
+    ): Result<List<TrendItem>> {
+        fetchCalls += 1
+        return Result.success(
+            listOf(
+                TrendItem(
+                    topicId = "hub-1",
+                    sourceId = "nmb",
+                    title = "秋季摄影",
+                    contentPreview = "记录城市里的秋天。",
+                    rank = null,
+                    hotness = null,
+                    channel = "摄影吧",
+                    author = null,
+                    payload = mapOf(
+                        TrendPayload.TOPIC_HUB_ID to "hub-1",
+                        TrendPayload.TOPIC_HUB_NAME to "秋季摄影",
+                    ),
+                ),
+                TrendItem(
+                    topicId = "thread-1",
+                    sourceId = "nmb",
+                    title = "普通帖子",
+                    contentPreview = null,
+                    rank = null,
+                    hotness = null,
+                    channel = "综合版",
+                    author = null,
+                ),
+            ),
+        )
+    }
+
+    override fun trendDataEnded(
+        tab: TrendTab,
+        params: TrendParams,
+        trends: List<TrendItem>,
+    ): Boolean = true
+}
 
 private class FakeForumDetailConnector(
     override val sourceId: String = "nmb",

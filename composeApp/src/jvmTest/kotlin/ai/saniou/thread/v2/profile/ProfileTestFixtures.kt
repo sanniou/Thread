@@ -14,6 +14,7 @@ internal fun testProfileV2(
     followerCount: Int? = 90,
     origin: ProfileOriginV2 = ProfileOriginV2.Full,
     supportsBadges: Boolean = false,
+    supportsBadgeCatalog: Boolean = false,
     supportsFollowLists: Boolean = false,
 ): ProfileV2 = ProfileV2(
     sourceId = "discourse",
@@ -41,6 +42,7 @@ internal fun testProfileV2(
     canEditProfile = canEditProfile,
     canReport = false,
     supportsBadges = supportsBadges,
+    supportsBadgeCatalog = supportsBadgeCatalog,
     supportsFollowLists = supportsFollowLists,
     origin = origin,
     accent = ThreadSourceV2.Discourse,
@@ -249,6 +251,9 @@ internal class FakeProfileDependencies(
     var badgesResult: Result<List<ProfileBadgeV2>> = Result.failure(
         ProfileUnsupportedExceptionV2("该来源未接入用户徽章"),
     ),
+    var badgeCatalogResult: Result<ProfileBadgeCatalogV2> = Result.failure(
+        ProfileUnsupportedExceptionV2("该来源未接入徽章目录"),
+    ),
     var followersResult: Result<ProfileFollowPageV2> = Result.success(
         ProfileFollowPageV2(testProfileFollowUsers()),
     ),
@@ -273,6 +278,7 @@ internal class FakeProfileDependencies(
     var topicPageRequests = 0
     var actionPageRequests = 0
     var badgeRequests = 0
+    var badgeCatalogRequests = 0
     val followPageRequests = mutableListOf<Pair<ProfileFollowKindV2, Int>>()
 
     override suspend fun load(sourceId: String, userId: String): Result<ProfileV2> = loadResult
@@ -315,6 +321,11 @@ internal class FakeProfileDependencies(
     ): Result<List<ProfileBadgeV2>> {
         badgeRequests += 1
         return badgesResult
+    }
+
+    override suspend fun badgeCatalog(sourceId: String): Result<ProfileBadgeCatalogV2> {
+        badgeCatalogRequests += 1
+        return badgeCatalogResult
     }
 
     override suspend fun followers(

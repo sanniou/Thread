@@ -32,16 +32,31 @@ object ChannelReducerV2 {
         ChannelEventV2.DismissBanner -> state.copy(
             bannerMessage = null,
             loadMoreError = null,
+            followError = null,
         ).reduction()
 
         is ChannelEventV2.OpenTopic -> onOpenTopic(state, event.topicId)
-        is ChannelEventV2.OpenChannelDetail -> onOpenChannelDetail(state, event.channelId)
+        is ChannelEventV2.OpenChannelDetail ->
+            ChannelDetailReducerV2.open(state, event.channelId)
         ChannelEventV2.CloseChannelDetail -> state.withoutDetail().reduction()
 
-        ChannelEventV2.RetryChannelDetail -> onRetryChannelDetail(state)
-        is ChannelEventV2.ChannelDetailLoaded -> onChannelDetailLoaded(state, event)
-        is ChannelEventV2.ChannelDetailFailed -> onChannelDetailFailed(state, event)
-        is ChannelEventV2.OpenChannelDetailThread -> onOpenChannelDetailThread(state, event)
+        ChannelEventV2.RetryChannelDetail -> ChannelDetailReducerV2.retry(state)
+        is ChannelEventV2.ChannelDetailLoaded -> ChannelDetailReducerV2.loaded(state, event)
+        is ChannelEventV2.ChannelDetailFailed -> ChannelDetailReducerV2.failed(state, event)
+        is ChannelEventV2.OpenChannelDetailThread ->
+            ChannelDetailReducerV2.openThread(state, event)
+
+        is ChannelEventV2.ToggleChannelFollow -> ChannelFollowReducerV2.toggle(state, event.channelId)
+        ChannelEventV2.ConfirmChannelFollow -> ChannelFollowReducerV2.confirm(state)
+        ChannelEventV2.CancelChannelFollow -> ChannelFollowReducerV2.cancel(state)
+        is ChannelEventV2.ChannelFollowSucceeded -> ChannelFollowReducerV2.succeeded(state, event)
+        is ChannelEventV2.ChannelFollowFailed -> ChannelFollowReducerV2.failed(state, event)
+
+        ChannelEventV2.OpenTopicHubs -> ChannelTopicHubReducerV2.open(state)
+        ChannelEventV2.CloseTopicHubs -> state.copy(topicHubPicker = null).reduction()
+        is ChannelEventV2.TopicHubsLoaded -> ChannelTopicHubReducerV2.loaded(state, event)
+        is ChannelEventV2.TopicHubsFailed -> ChannelTopicHubReducerV2.failed(state, event)
+        is ChannelEventV2.OpenTopicHub -> ChannelTopicHubReducerV2.openHub(state, event)
     }
 
     private fun onSourcesLoaded(
@@ -339,74 +354,6 @@ object ChannelReducerV2 {
         return state.reduction(ChannelEffectV2.OpenThread(topic))
     }
 
-    private fun onOpenChannelDetail(
-        state: ChannelStateV2,
-        channelId: String,
-    ): ChannelReductionV2 {
-        val channel = state.channel(channelId) ?: return state.reduction()
-        if (state.selectedChannelId != channel.id) return state.reduction()
-        val sourceId = state.selectedSourceId ?: return state.reduction()
-        if (state.selectedSource?.supportsForumDetail != true) return state.reduction()
-        // Reopening the ready sheet for the same channel must not refetch.
-        if (state.detailChannelId == channel.id &&
-            state.detailPhase == ChannelDetailPhaseV2.Ready
-        ) {
-            return state.reduction()
-        }
-        val next = state.copy(
-            detailChannelId = channel.id,
-            detail = null,
-            detailPhase = ChannelDetailPhaseV2.Loading,
-            detailError = null,
-        )
-        return next.reduction(ChannelEffectV2.LoadChannelDetail(sourceId, channel.id))
-    }
-
-    private fun onRetryChannelDetail(state: ChannelStateV2): ChannelReductionV2 {
-        val channelId = state.detailChannelId ?: return state.reduction()
-        val sourceId = state.selectedSourceId ?: return state.reduction()
-        if (state.detailPhase == ChannelDetailPhaseV2.Loading) return state.reduction()
-        val next = state.copy(
-            detail = null,
-            detailPhase = ChannelDetailPhaseV2.Loading,
-            detailError = null,
-        )
-        return next.reduction(ChannelEffectV2.LoadChannelDetail(sourceId, channelId))
-    }
-
-    private fun onChannelDetailLoaded(
-        state: ChannelStateV2,
-        event: ChannelEventV2.ChannelDetailLoaded,
-    ): ChannelReductionV2 {
-        if (event.channelId != state.detailChannelId) return state.reduction()
-        return state.copy(
-            detail = event.detail,
-            detailPhase = ChannelDetailPhaseV2.Ready,
-            detailError = null,
-        ).reduction()
-    }
-
-    private fun onChannelDetailFailed(
-        state: ChannelStateV2,
-        event: ChannelEventV2.ChannelDetailFailed,
-    ): ChannelReductionV2 {
-        if (event.channelId != state.detailChannelId) return state.reduction()
-        if (state.detailPhase != ChannelDetailPhaseV2.Loading) return state.reduction()
-        return state.copy(
-            detail = null,
-            detailPhase = ChannelDetailPhaseV2.Error,
-            detailError = event.message,
-        ).reduction()
-    }
-
-    private fun onOpenChannelDetailThread(
-        state: ChannelStateV2,
-        event: ChannelEventV2.OpenChannelDetailThread,
-    ): ChannelReductionV2 {
-        val topic = state.detailTopic(event.topicId) ?: return state.reduction()
-        return state.reduction(ChannelEffectV2.OpenThread(topic))
-    }
-
     private fun ChannelStateV2.resetForSource(sourceId: String?): ChannelStateV2 =
         withoutDetail().copy(
             selectedSourceId = sourceId,
@@ -430,6 +377,10 @@ object ChannelReducerV2 {
             hasMore = false,
             mobileShowsTopics = false,
             autoRefreshTried = false,
+            followPendingChannelId = null,
+            followConfirmChannelId = null,
+            followError = null,
+            topicHubPicker = null,
         )
 }
 
@@ -445,6 +396,8 @@ private fun ChannelStateV2.withoutDetail(): ChannelStateV2 = copy(
     detail = null,
     detailPhase = ChannelDetailPhaseV2.Idle,
     detailError = null,
+    followConfirmChannelId = null,
+    followError = null,
 )
 
 private fun Boolean.thenObserve(sourceId: String): List<ChannelEffectV2> =

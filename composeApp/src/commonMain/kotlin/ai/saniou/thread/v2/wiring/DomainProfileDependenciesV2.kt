@@ -22,6 +22,7 @@ import ai.saniou.thread.v2.dialect.SourceIdentityTableV2
 import ai.saniou.thread.v2.format.relativeTimeLabelV2
 import ai.saniou.thread.v2.profile.ProfileActionPageV2
 import ai.saniou.thread.v2.profile.ProfileActionV2
+import ai.saniou.thread.v2.profile.ProfileBadgeCatalogV2
 import ai.saniou.thread.v2.profile.ProfileBadgeV2
 import ai.saniou.thread.v2.profile.ProfileDependenciesV2
 import ai.saniou.thread.v2.profile.PROFILE_AVATAR_MAX_BYTES_V2
@@ -85,6 +86,8 @@ class DomainProfileDependenciesV2(
         // Capability *and* connector: a declared capability without a registered
         // connector must stay hidden, not fail a section the page just opened.
         val badgesAvailable = profileConnector != null && capabilities.supportsUserBadges
+        val badgeCatalogAvailable = profileConnector != null &&
+            capabilities.supportsUserBadges && capabilities.supportsBadgeCatalog
         val followListsAvailable =
             profileConnector != null && capabilities.supportsFollowLists
 
@@ -101,6 +104,7 @@ class DomainProfileDependenciesV2(
                     currentUser = currentUser,
                     canEditProfile = currentUser && relationConnector != null,
                     supportsBadges = badgesAvailable,
+                    supportsBadgeCatalog = badgeCatalogAvailable,
                     supportsFollowLists = followListsAvailable,
                 )
             }
@@ -188,6 +192,21 @@ class DomainProfileDependenciesV2(
         val now = nowMs()
         return profile.getUserBadges(userId).map { badges ->
             badges.map { it.toProfileBadgeV2(now) }
+        }
+    }
+
+    override suspend fun badgeCatalog(sourceId: String): Result<ProfileBadgeCatalogV2> {
+        val profile = registry.userProfile(sourceId)
+            ?: return Result.failure(ProfileUnsupportedExceptionV2("该来源未接入徽章目录"))
+        if (sourceRepository.getSource(sourceId)?.capabilities?.supportsBadgeCatalog != true) {
+            return Result.failure(ProfileUnsupportedExceptionV2("该来源未接入徽章目录"))
+        }
+        return profile.getBadges().map { page ->
+            ProfileBadgeCatalogV2(
+                items = page.badges.map { it.toProfileBadgeV2(nowMs()) },
+                phase = ai.saniou.thread.v2.profile.ProfileSectionPhaseV2.Ready,
+                total = page.total,
+            )
         }
     }
 
@@ -341,6 +360,7 @@ private fun UserProfile.toProfileV2(
     currentUser: Boolean,
     canEditProfile: Boolean,
     supportsBadges: Boolean,
+    supportsBadgeCatalog: Boolean,
     supportsFollowLists: Boolean,
 ): ProfileV2 {
     val username = username.ifBlank { routeUserId }
@@ -371,6 +391,7 @@ private fun UserProfile.toProfileV2(
         canEditProfile = canEditProfile,
         canReport = false,
         supportsBadges = supportsBadges,
+        supportsBadgeCatalog = supportsBadgeCatalog,
         supportsFollowLists = supportsFollowLists,
         origin = ProfileOriginV2.Full,
         accent = accent,

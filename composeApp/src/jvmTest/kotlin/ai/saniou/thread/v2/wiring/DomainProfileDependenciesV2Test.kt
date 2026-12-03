@@ -17,6 +17,7 @@ import ai.saniou.thread.domain.model.user.FollowUser
 import ai.saniou.thread.domain.model.user.LoginStrategy
 import ai.saniou.thread.domain.model.user.UserActionItem
 import ai.saniou.thread.domain.model.user.UserBadge
+import ai.saniou.thread.domain.model.user.UserBadgePage
 import ai.saniou.thread.domain.model.user.UserProfile
 import ai.saniou.thread.domain.model.user.UserSummary
 import ai.saniou.thread.domain.repository.AccountRepository
@@ -557,10 +558,57 @@ class DomainProfileDependenciesV2Test {
 
         val profile = dependencies.load("discourse", "alice").getOrThrow()
         assertFalse(profile.supportsBadges)
+        assertFalse(profile.supportsBadgeCatalog)
         assertFalse(profile.supportsFollowLists)
         assertTrue(dependencies.badges("discourse", "alice").isFailure)
+        assertTrue(dependencies.badgeCatalog("discourse").isFailure)
         assertTrue(dependencies.followers("discourse", "alice", 0).isFailure)
         assertTrue(connector.badgeRequests == 0)
+        assertEquals(0, connector.badgeCatalogRequests)
+    }
+
+    @Test
+    fun badgeCatalogUsesTheConnectorAndMapsCatalogEntries() = runTest {
+        val connector = ProfileTestUserProfileConnector(
+            profile = Result.success(domainProfile()),
+            badgeCatalog = Result.success(
+                UserBadgePage(
+                    badges = listOf(
+                        UserBadge(
+                            id = "7",
+                            name = "Welcome",
+                            description = "Joined the forum",
+                            iconUrl = "hand-wave",
+                            badgeTypeId = 3,
+                        ),
+                    ),
+                    total = 1,
+                ),
+            ),
+        )
+        val dependencies = dependencies(
+            profile = connector,
+            relation = null,
+            source = profileTestSource(
+                "discourse",
+                "Discourse",
+                SourceCapabilities(
+                    supportsUserProfile = true,
+                    supportsUserBadges = true,
+                    supportsBadgeCatalog = true,
+                ),
+            ),
+        )
+
+        val profile = dependencies.load("discourse", "alice").getOrThrow()
+        val catalog = dependencies.badgeCatalog("discourse").getOrThrow()
+
+        assertTrue(profile.supportsBadgeCatalog)
+        assertEquals(1, catalog.total)
+        assertEquals("Welcome", catalog.items.single().name)
+        assertEquals("hand-wave", catalog.items.single().iconUrl)
+        assertEquals(3, catalog.items.single().badgeTypeId)
+        assertEquals(1, connector.badgeCatalogRequests)
     }
 
     private fun relationDependencies(
@@ -660,12 +708,14 @@ private class ProfileTestUserProfileConnector(
     var topics: Result<PagedResult<Topic>> = Result.success(PagedResult(emptyList())),
     var actions: Result<List<UserActionItem>> = Result.success(emptyList()),
     var badges: Result<List<UserBadge>> = Result.success(emptyList()),
+    var badgeCatalog: Result<UserBadgePage> = Result.success(UserBadgePage()),
     var followers: Result<FollowListPage> = Result.success(FollowListPage()),
     var following: Result<FollowListPage> = Result.success(FollowListPage()),
 ) : UserProfileConnector {
     val topicRequests = mutableListOf<Int>()
     val actionRequests = mutableListOf<Triple<String, String?, Int>>()
     var badgeRequests = 0
+    var badgeCatalogRequests = 0
     val followerRequests = mutableListOf<Int>()
     val followingRequests = mutableListOf<Int>()
 
@@ -695,6 +745,11 @@ private class ProfileTestUserProfileConnector(
     override suspend fun getUserBadges(username: String): Result<List<UserBadge>> {
         badgeRequests += 1
         return badges
+    }
+
+    override suspend fun getBadges(): Result<UserBadgePage> {
+        badgeCatalogRequests += 1
+        return badgeCatalog
     }
 
     override suspend fun getFollowers(username: String, page: Int): Result<FollowListPage> {

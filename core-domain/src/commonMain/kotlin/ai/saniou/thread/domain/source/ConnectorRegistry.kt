@@ -110,6 +110,16 @@ interface TopicHubConnector : SourceConnector {
     suspend fun getTopicHub(topicId: String, topicName: String = ""): Result<TopicHub>
 }
 
+/**
+ * Follow / unfollow a forum itself. Sources whose "follow" is only a notification
+ * preference (Discourse category watching) do not implement this: that surface is
+ * a separate notification-level feature, not a follow graph.
+ */
+interface ChannelFollowConnector : SourceConnector {
+    suspend fun follow(channelId: String, channelName: String): Result<Unit>
+    suspend fun unfollow(channelId: String, channelName: String): Result<Unit>
+}
+
 /** Non-admin reporting (e.g. Tieba checkjubao). */
 interface ReportConnector : SourceConnector {
     /**
@@ -419,6 +429,9 @@ interface ConnectorRegistry {
     fun topicHub(sourceId: String): TopicHubConnector?
     fun report(sourceId: String): ReportConnector?
 
+    /** Real forum follow/unfollow connector; default null keeps unsupported sources honest. */
+    fun channelFollow(sourceId: String): ChannelFollowConnector? = null
+
     // Optional capability lookups default to null so lightweight catalogs only implement what
     // they wire; SourceConformance still requires a connector for every advertised capability.
     fun feed(sourceId: String): FeedConnector? = null
@@ -447,6 +460,7 @@ class DefaultConnectorRegistry(
     forumDetailConnectors: Set<ForumDetailConnector> = emptySet(),
     topicHubConnectors: Set<TopicHubConnector> = emptySet(),
     reportConnectors: Set<ReportConnector> = emptySet(),
+    channelFollowConnectors: Set<ChannelFollowConnector> = emptySet(),
     feedConnectors: Set<FeedConnector> = emptySet(),
     topicStreamConnectors: Set<TopicStreamConnector> = emptySet(),
     topicTrackingConnectors: Set<TopicTrackingConnector> = emptySet(),
@@ -471,6 +485,8 @@ class DefaultConnectorRegistry(
     private val forumDetails = forumDetailConnectors.uniqueBySourceId("forum detail") { it.sourceId }
     private val topicHubs = topicHubConnectors.uniqueBySourceId("topic hub") { it.sourceId }
     private val reports = reportConnectors.uniqueBySourceId("report") { it.sourceId }
+    private val channelFollows =
+        channelFollowConnectors.uniqueBySourceId("channel follow") { it.sourceId }
     private val feeds = feedConnectors.uniqueBySourceId("feed") { it.sourceId }
     private val topicStreams = topicStreamConnectors.uniqueBySourceId("topic stream") { it.sourceId }
     private val topicTrackings = topicTrackingConnectors.uniqueBySourceId("topic tracking") { it.sourceId }
@@ -496,6 +512,7 @@ class DefaultConnectorRegistry(
     override fun forumDetail(sourceId: String): ForumDetailConnector? = forumDetails[sourceId]
     override fun topicHub(sourceId: String): TopicHubConnector? = topicHubs[sourceId]
     override fun report(sourceId: String): ReportConnector? = reports[sourceId]
+    override fun channelFollow(sourceId: String): ChannelFollowConnector? = channelFollows[sourceId]
     override fun feed(sourceId: String): FeedConnector? = feeds[sourceId]
     override fun topicStream(sourceId: String): TopicStreamConnector? = topicStreams[sourceId]
     override fun topicTracking(sourceId: String): TopicTrackingConnector? = topicTrackings[sourceId]

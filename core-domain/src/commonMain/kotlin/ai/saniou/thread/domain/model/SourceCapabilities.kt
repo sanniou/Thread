@@ -35,6 +35,8 @@ data class SourceCapabilities(
     val supportsForumDetail: Boolean = false,
     /** Topic aggregation hub (e.g. Tieba topicDetail: topic intro + related threads). */
     val supportsTopicHub: Boolean = false,
+    /** Follow / unfollow a forum itself (e.g. Tieba likeForum / unlikeForum). */
+    val supportsChannelFollow: Boolean = false,
     /** Non-admin content reporting (e.g. Tieba checkjubao). */
     val supportsReport: Boolean = false,
     /** Feed filter set: latest/new/unread/unseen/hot/top plus order/period/tag/subset filters. */
@@ -57,6 +59,8 @@ data class SourceCapabilities(
     val supportsUserProfile: Boolean = false,
     /** Badges earned by a user and the site-wide badge catalog. */
     val supportsUserBadges: Boolean = false,
+    /** Site-wide badge catalog (`GET /badges.json`), independent of earned badges. */
+    val supportsBadgeCatalog: Boolean = false,
     /** Follower / following user lists. */
     val supportsFollowLists: Boolean = false,
     /** Invite link list/create/revoke for the authenticated user. */

@@ -102,7 +102,9 @@ fun DiscourseCategory.toDomainTree(sourceId: String, groupLabel: String = "Disco
         bannerUrl = uploadedBackground?.url ?: uploadedBackgroundDark?.url,
         slug = slug,
         canCreateTopic = null, // From API response (needed to pass down?)
-        children = children
+        children = children,
+        // Discourse category notification level: >= 2 means tracking/watching.
+        isFollowed = notificationLevel?.let { it >= 2 },
     )
 }
 

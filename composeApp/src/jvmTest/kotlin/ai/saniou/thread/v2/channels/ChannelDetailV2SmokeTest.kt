@@ -128,6 +128,75 @@ class ChannelDetailV2SmokeTest {
     }
 
     @Test
+    fun followCallsTheRealConnectorAndUpdatesTheButton() = runComposeUiTest {
+        val source = testChannelSource.copy(
+            supportsForumDetail = true,
+            supportsChannelFollow = true,
+        )
+        val dependencies = FakeChannelDependencies(
+            source = source,
+            forumDetails = mapOf("2" to testForumDetail.copy(isFollowed = false)),
+        )
+        setContent { Host(dependencies) }
+        waitForIdle()
+        onNodeWithText("技术版").performClick()
+        waitForIdle()
+        onNodeWithContentDescription("板块详情").performClick()
+        waitForIdle()
+
+        onNodeWithContentDescription("关注该板块").performClick()
+        waitUntil(timeoutMillis = 5_000) {
+            onAllNodesWithText("已关注该板块").fetchSemanticsNodes().isNotEmpty()
+        }
+        assertEquals(listOf(Triple("2", "技术版", true)), dependencies.followRequests)
+        onNodeWithContentDescription("取消关注该板块").assertExists()
+    }
+
+    @Test
+    fun unfollowConfirmsBeforeCallingTheConnector() = runComposeUiTest {
+        val source = testChannelSource.copy(
+            supportsForumDetail = true,
+            supportsChannelFollow = true,
+        )
+        val dependencies = FakeChannelDependencies(
+            source = source,
+            forumDetails = mapOf("2" to testForumDetail.copy(isFollowed = true)),
+        )
+        setContent { Host(dependencies) }
+        waitForIdle()
+        onNodeWithText("技术版").performClick()
+        waitForIdle()
+        onNodeWithContentDescription("板块详情").performClick()
+        waitForIdle()
+
+        onNodeWithContentDescription("取消关注该板块").performClick()
+        waitForIdle()
+        onNodeWithTag("v2-channel-follow-sheet").assertExists()
+        onNodeWithText("确定要取消关注「技术版」吗？").assertExists()
+        assertEquals(0, dependencies.followRequests.size)
+
+        onNodeWithText("确认取消关注").performClick()
+        waitUntil(timeoutMillis = 5_000) {
+            onAllNodesWithText("已取消关注").fetchSemanticsNodes().isNotEmpty()
+        }
+        assertEquals(listOf(Triple("2", "技术版", false)), dependencies.followRequests)
+    }
+
+    @Test
+    fun detailSaysWhenTheSourceCannotFollow() = runComposeUiTest {
+        val dependencies = supported()
+        setContent { Host(dependencies) }
+        waitForIdle()
+        onNodeWithText("技术版").performClick()
+        waitForIdle()
+        onNodeWithContentDescription("板块详情").performClick()
+        waitForIdle()
+
+        onNodeWithText("该来源不支持关注").assertExists()
+        onNodeWithContentDescription("关注该板块").assertDoesNotExist()
+    }
+
+    @Test
     fun phoneTopicsViewOwnsTheDetailAction() = runComposeUiTest {
         val dependencies = supported()
         setContent { Host(dependencies, width = 390.dp, height = 844.dp) }

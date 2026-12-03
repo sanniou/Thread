@@ -691,3 +691,133 @@ class ChannelReducerV2Test {
         ),
     )
 }
+
+/** Follow/unfollow transitions live in [ChannelFollowReducerV2]; these lock the page contract. */
+class ChannelFollowReducerV2Test {
+
+    private fun state(
+        followed: Boolean? = null,
+        pending: String? = null,
+        confirm: String? = null,
+        supports: Boolean = true,
+    ): ChannelStateV2 {
+        val channel = ChannelItemV2(
+            id = "2",
+            name = "技术版",
+            groupId = "技术",
+            groupName = "技术",
+            isFollowed = followed,
+        )
+        return ChannelStateV2(
+            sources = listOf(
+                ChannelSourceV2(
+                    id = "tieba",
+                    name = "贴吧",
+                    accent = ThreadSourceV2.Tieba,
+                    supportsChannelFollow = supports,
+                ),
+            ),
+            selectedSourceId = "tieba",
+            groups = listOf(ChannelGroupV2(id = "技术", name = "技术", channels = listOf(channel))),
+            selectedChannelId = "2",
+            catalogPhase = ChannelCatalogPhaseV2.Ready,
+            followPendingChannelId = pending,
+            followConfirmChannelId = confirm,
+        )
+    }
+
+    @Test
+    fun followStartsARealRequestAndMarksPending() {
+        val reduction = ChannelFollowReducerV2.toggle(state(followed = false), "2")
+
+        assertEquals("2", reduction.state.followPendingChannelId)
+        assertEquals(
+            listOf(
+                ChannelEffectV2.SetChannelFollow(
+                    sourceId = "tieba",
+                    channelId = "2",
+                    channelName = "技术版",
+                    follow = true,
+                ),
+            ),
+            reduction.effects,
+        )
+    }
+
+    @Test
+    fun unfollowRequiresConfirmationThenRequestsTheReverse() {
+        val confirm = ChannelFollowReducerV2.toggle(state(followed = true), "2")
+
+        assertEquals("2", confirm.state.followConfirmChannelId)
+        assertTrue(confirm.effects.isEmpty())
+
+        val reduction = ChannelFollowReducerV2.confirm(confirm.state)
+
+        assertEquals("2", reduction.state.followPendingChannelId)
+        assertEquals(null, reduction.state.followConfirmChannelId)
+        assertEquals(
+            listOf(
+                ChannelEffectV2.SetChannelFollow(
+                    sourceId = "tieba",
+                    channelId = "2",
+                    channelName = "技术版",
+                    follow = false,
+                ),
+            ),
+            reduction.effects,
+        )
+        assertEquals(
+            confirm.state.copy(followConfirmChannelId = null),
+            ChannelFollowReducerV2.cancel(confirm.state).state,
+        )
+    }
+
+    @Test
+    fun successUpdatesTheCatalogRowAndTheOpenDetail() {
+        val base = state(followed = false, pending = "2").copy(
+            detailChannelId = "2",
+            detail = ChannelDetailV2(
+                channelId = "2",
+                forumName = "tech",
+                displayName = "技术吧",
+                isFollowed = false,
+            ),
+            detailPhase = ChannelDetailPhaseV2.Ready,
+        )
+
+        val reduction = ChannelFollowReducerV2.succeeded(
+            base,
+            ChannelEventV2.ChannelFollowSucceeded(channelId = "2", followed = true),
+        )
+
+        assertEquals(null, reduction.state.followPendingChannelId)
+        assertEquals(true, reduction.state.channel("2")?.isFollowed)
+        assertEquals(true, reduction.state.detail?.isFollowed)
+        assertEquals("已关注该板块", reduction.state.bannerMessage)
+    }
+
+    @Test
+    fun failureClearsPendingAndKeepsThePreviousState() {
+        val base = state(followed = false, pending = "2")
+
+        val reduction = ChannelFollowReducerV2.failed(
+            base,
+            ChannelEventV2.ChannelFollowFailed(channelId = "2", message = "关注接口超时"),
+        )
+
+        assertEquals(null, reduction.state.followPendingChannelId)
+        assertEquals(false, reduction.state.channel("2")?.isFollowed)
+        assertEquals("关注接口超时", reduction.state.followError)
+        assertEquals("关注接口超时", reduction.state.bannerMessage)
+    }
+
+    @Test
+    fun sourcesWithoutTheConnectorCannotToggle() {
+        val unsupported = state(followed = false, supports = false)
+
+        val reduction = ChannelFollowReducerV2.toggle(unsupported, "2")
+
+        assertEquals(unsupported, reduction.state)
+        assertTrue(reduction.effects.isEmpty())
+    }
+}

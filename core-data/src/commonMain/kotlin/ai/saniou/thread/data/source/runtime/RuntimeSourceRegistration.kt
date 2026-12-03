@@ -3,6 +3,7 @@ package ai.saniou.thread.data.source.runtime
 import ai.saniou.thread.domain.model.source.SourceDescriptor
 import ai.saniou.thread.domain.repository.Source
 import ai.saniou.thread.domain.source.BookmarkConnector
+import ai.saniou.thread.domain.source.ChannelFollowConnector
 import ai.saniou.thread.domain.source.ChatConnector
 import ai.saniou.thread.domain.source.DraftConnector
 import ai.saniou.thread.domain.source.FeedConnector
@@ -38,6 +39,7 @@ data class RuntimeSourceRegistration(
     val forumDetail: ForumDetailConnector? = null,
     val topicHub: TopicHubConnector? = null,
     val report: ReportConnector? = null,
+    val channelFollow: ChannelFollowConnector? = null,
     val feed: FeedConnector? = null,
     val topicStream: TopicStreamConnector? = null,
     val topicTracking: TopicTrackingConnector? = null,
@@ -64,6 +66,7 @@ data class RuntimeSourceRegistration(
             forumDetail,
             topicHub,
             report,
+            channelFollow,
             feed,
             topicStream,
             topicTracking,
@@ -93,6 +96,7 @@ data class RuntimeSourceRegistration(
             forumDetail = forumDetail,
             topicHub = topicHub,
             report = report,
+            channelFollow = channelFollow,
             feed = feed,
             topicStream = topicStream,
             topicTracking = topicTracking,

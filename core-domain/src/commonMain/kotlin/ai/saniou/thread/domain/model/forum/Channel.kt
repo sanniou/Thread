@@ -53,4 +53,10 @@ data class Channel(
     val children: List<Channel> = emptyList(),
     /** Stable runtime source key. [sourceName] remains a user-facing label. */
     val sourceId: String = sourceName,
+    /**
+     * Whether the signed-in user follows this channel, when the source reports it
+     * in the catalog payload. `null` means the source did not say (the forum
+     * detail connector may still supply the real value).
+     */
+    val isFollowed: Boolean? = null,
 )

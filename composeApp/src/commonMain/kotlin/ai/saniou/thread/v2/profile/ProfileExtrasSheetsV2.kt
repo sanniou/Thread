@@ -177,7 +177,7 @@ internal fun ProfileBadgeSheetV2(
 }
 
 /** Discourse badge type ids; unknown ids stay unnamed rather than invented. */
-private fun badgeTypeLabelV2(typeId: Int): String? = when (typeId) {
+internal fun badgeTypeLabelV2(typeId: Int): String? = when (typeId) {
     1 -> "徽章类型：金"
     2 -> "徽章类型：银"
     3 -> "徽章类型：铜"

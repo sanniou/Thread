@@ -48,6 +48,7 @@ object WorkbenchRoutes {
     const val Chat = "chat"
     const val Channel = "channel"
     const val Thread = "thread"
+    const val TopicHub = "topic-hub"
     const val Article = "article"
     const val Reader = "reader"
     const val Settings = "settings"
@@ -69,6 +70,16 @@ object WorkbenchRoutes {
 
     fun thread(sourceId: String, threadId: String): WorkbenchRoute =
         WorkbenchRoute(Thread, mapOf("source" to sourceId, "thread" to threadId))
+
+    fun topicHub(sourceId: String, topicId: String, topicName: String = ""): WorkbenchRoute =
+        WorkbenchRoute(
+            TopicHub,
+            buildMap {
+                put("source", sourceId)
+                put("topic", topicId)
+                if (topicName.isNotBlank()) put("name", topicName)
+            },
+        )
 
     fun article(sourceId: String, articleId: String): WorkbenchRoute =
         WorkbenchRoute(Article, mapOf("source" to sourceId, "article" to articleId))

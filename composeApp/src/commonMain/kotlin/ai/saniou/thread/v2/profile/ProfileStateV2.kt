@@ -77,6 +77,7 @@ data class ProfileV2(
      * false flag hides the section instead of showing an empty placeholder.
      */
     val supportsBadges: Boolean = false,
+    val supportsBadgeCatalog: Boolean = false,
     val supportsFollowLists: Boolean = false,
     val origin: ProfileOriginV2 = ProfileOriginV2.Full,
     val accent: ThreadSourceV2 = ThreadSourceV2.Feed,
@@ -165,8 +166,19 @@ data class ProfileBadgeListV2(
     val items: List<ProfileBadgeV2> = emptyList(),
     val phase: ProfileSectionPhaseV2 = ProfileSectionPhaseV2.Idle,
     val error: String? = null,
-) {
-}
+)
+
+/**
+ * Site-wide badge catalog (`GET /badges.json`). Its presence is exactly "the
+ * catalog sheet is open"; [total] is the source-reported entry count when known.
+ */
+@Immutable
+data class ProfileBadgeCatalogV2(
+    val items: List<ProfileBadgeV2> = emptyList(),
+    val phase: ProfileSectionPhaseV2 = ProfileSectionPhaseV2.Loading,
+    val error: String? = null,
+    val total: Int? = null,
+)
 
 /** Follower vs following list. */
 enum class ProfileFollowKindV2(val label: String) {
@@ -308,6 +320,7 @@ data class ProfileStateV2(
     val activity: ProfileActionListV2 = ProfileActionListV2(),
     val badges: ProfileBadgeListV2 = ProfileBadgeListV2(),
     val badgeDetail: ProfileBadgeV2? = null,
+    val badgeCatalog: ProfileBadgeCatalogV2? = null,
     val followList: ProfileFollowListV2? = null,
     val edit: ProfileEditDraftV2? = null,
     val avatarUploading: Boolean = false,
@@ -339,6 +352,17 @@ data class ProfileStateV2(
     val showsBadges: Boolean
         get() = (phase == ProfilePhaseV2.Ready || phase == ProfilePhaseV2.Refreshing) &&
             profile?.supportsBadges == true
+
+    /** Badge catalog is a separate read and appears only when the source advertises it. */
+    val showsBadgeCatalog: Boolean
+        get() = (phase == ProfilePhaseV2.Ready || phase == ProfilePhaseV2.Refreshing) &&
+            profile?.supportsBadgeCatalog == true
+
+    /** Ids of badges this profile user actually earned; used to label catalog rows. */
+    val earnedBadgeIds: Set<String>
+        get() = badges.items.mapTo(HashSet()) { it.id }
+
+    fun ownsBadge(badgeId: String): Boolean = badgeId in earnedBadgeIds
 
     /** Follower/following rows exist only when the connector can list them. */
     val showsFollowLists: Boolean
@@ -428,6 +452,19 @@ sealed interface ProfileEventV2 {
 
     data object CloseBadge : ProfileEventV2
 
+    data object OpenBadgeCatalog : ProfileEventV2
+
+    data object CloseBadgeCatalog : ProfileEventV2
+
+    data class BadgeCatalogLoaded(
+        val badges: List<ProfileBadgeV2>,
+        val total: Int? = null,
+    ) : ProfileEventV2
+
+    data class BadgeCatalogFailed(val message: String) : ProfileEventV2
+
+    data object RetryBadgeCatalog : ProfileEventV2
+
     data class OpenFollowList(val kind: ProfileFollowKindV2) : ProfileEventV2
 
     data object CloseFollowList : ProfileEventV2
@@ -510,6 +547,8 @@ sealed interface ProfileEffectV2 {
     ) : ProfileEffectV2
 
     data class LoadBadges(val sourceId: String, val userId: String) : ProfileEffectV2
+
+    data class LoadBadgeCatalog(val sourceId: String) : ProfileEffectV2
 
     data class LoadFollowList(
         val sourceId: String,

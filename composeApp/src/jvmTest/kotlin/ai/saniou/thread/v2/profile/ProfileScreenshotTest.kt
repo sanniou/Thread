@@ -12,6 +12,7 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import androidx.compose.ui.unit.dp
@@ -91,6 +92,38 @@ class ProfileScreenshotTest {
         }
         val image = onNodeWithTag("v2-profile-page").captureToImage()
         writePng(image, "profile-badges-desktop.png")
+    }
+
+    @Test
+    fun profileBadgeCatalogDesktopScreenshot() = runDesktopComposeUiTest(width = 1280, height = 900) {
+        val dependencies = FakeProfileDependencies(
+            loadResult = Result.success(
+                testProfileV2(supportsBadges = true, supportsBadgeCatalog = true),
+            ),
+            badgesResult = Result.success(testProfileBadges().take(1)),
+            badgeCatalogResult = Result.success(
+                ProfileBadgeCatalogV2(
+                    items = testProfileBadges() + ProfileBadgeV2(
+                        id = "99",
+                        name = "首次引用",
+                        description = "第一次被引用",
+                        badgeTypeId = 1,
+                    ),
+                    phase = ProfileSectionPhaseV2.Ready,
+                    total = 3,
+                ),
+            ),
+        )
+        setContent { ExtrasHost(1280, 900, dependencies) }
+        waitUntil(timeoutMillis = 5_000) {
+            onAllNodesWithText("全部徽章").fetchSemanticsNodes().isNotEmpty()
+        }
+        onNodeWithText("全部徽章").performClick()
+        waitUntil(timeoutMillis = 5_000) {
+            onAllNodesWithText("徽章目录").fetchSemanticsNodes().isNotEmpty()
+        }
+        val image = onNodeWithTag("v2-profile-page").captureToImage()
+        writePng(image, "profile-badge-catalog-desktop.png")
     }
 
     @Test

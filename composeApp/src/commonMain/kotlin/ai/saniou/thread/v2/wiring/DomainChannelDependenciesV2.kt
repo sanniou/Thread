@@ -1,5 +1,6 @@
 package ai.saniou.thread.v2.wiring
 
+import ai.saniou.thread.domain.model.TrendParams
 import ai.saniou.thread.domain.model.forum.Channel
 import ai.saniou.thread.domain.model.forum.ForumDetail
 import ai.saniou.thread.domain.model.forum.ForumMember
@@ -10,6 +11,7 @@ import ai.saniou.thread.v2.channels.ChannelDetailV2
 import ai.saniou.thread.v2.channels.ChannelItemV2
 import ai.saniou.thread.v2.channels.ChannelMemberV2
 import ai.saniou.thread.v2.channels.ChannelSourceV2
+import ai.saniou.thread.v2.channels.ChannelTopicHubV2
 import ai.saniou.thread.v2.channels.ChannelTopicPageV2
 import ai.saniou.thread.v2.channels.ChannelTopicV2
 import ai.saniou.thread.v2.dialect.SourceIdentityTableV2
@@ -42,6 +44,7 @@ class DomainChannelDependenciesV2(
     private val sourceRepository: SourceRepository,
     private val registry: ConnectorRegistry? = null,
     private val onOpenThread: (ChannelTopicV2) -> Unit = {},
+    private val onOpenTopicHub: (ChannelTopicHubV2) -> Unit = {},
     private val nowMs: () -> Long = { currentTimeMs() },
 ) : ChannelDependenciesV2 {
 
@@ -55,6 +58,8 @@ class DomainChannelDependenciesV2(
                 accent = SourceIdentityTableV2.accentFor(source.id),
                 capabilities = source.capabilities,
                 supportsForumDetail = registry?.forumDetail(source.id) != null,
+                supportsChannelFollow = registry?.channelFollow(source.id) != null,
+                supportsTopicHub = registry?.topicHub(source.id) != null,
             )
         }
 
@@ -94,6 +99,50 @@ class DomainChannelDependenciesV2(
 
     override fun openThread(topic: ChannelTopicV2) = onOpenThread(topic)
 
+    override fun openTopicHub(hub: ChannelTopicHubV2) = onOpenTopicHub(hub)
+
+    override suspend fun setChannelFollow(
+        sourceId: String,
+        channelId: String,
+        channelName: String,
+        follow: Boolean,
+    ): Result<Unit> {
+        val connector = registry?.channelFollow(sourceId)
+            ?: return Result.failure(
+                UnsupportedOperationException("来源 $sourceId 不支持关注板块"),
+            )
+        return if (follow) {
+            connector.follow(channelId, channelName)
+        } else {
+            connector.unfollow(channelId, channelName)
+        }
+    }
+
+    /**
+     * Topic hubs come from the source's own topic tab (Tieba「话题」). Items without
+     * an aggregate id are ordinary threads and must not be presented as hubs.
+     */
+    override suspend fun topicHubs(sourceId: String): Result<List<ChannelTopicHubV2>> {
+        val trendSource = sourceRepository.getSource(sourceId)?.trendSource
+            ?: return Result.success(emptyList())
+        // Today only Tieba advertises `supportsTopicHub`; its hub tab is `tieba_topic`.
+        val tab = trendSource.getTrendTabs()
+            .firstOrNull { it.id == "tieba_topic" || it.id.endsWith("_topic") }
+            ?: return Result.success(emptyList())
+        return trendSource.fetchTrendData(tab, TrendParams(), cursor = null).map { items ->
+            items.mapNotNull { item ->
+                val id = item.aggregateTopicId?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                ChannelTopicHubV2(
+                    id = id,
+                    name = item.aggregateTopicName?.takeIf { it.isNotBlank() }
+                        ?: item.title.orEmpty(),
+                    description = item.contentPreview.orEmpty(),
+                    channelName = item.channel.orEmpty(),
+                )
+            }.distinctBy { it.id }
+        }
+    }
+
     override suspend fun forumDetail(
         sourceId: String,
         channelId: String,
@@ -123,6 +172,7 @@ internal fun Channel.toChannelItemV2(): ChannelItemV2 = ChannelItemV2(
     sort = sort,
     canCreateTopic = canCreateTopic,
     children = children.map { it.toChannelItemV2() },
+    isFollowed = isFollowed,
 )
 
 private fun List<Channel>.flattenedChannels(): List<Channel> =

@@ -10,6 +10,7 @@ import ai.saniou.thread.v2.channels.ChannelEventV2
 import ai.saniou.thread.v2.channels.ChannelPageV2
 import ai.saniou.thread.v2.channels.ChannelStateV2
 import ai.saniou.thread.v2.channels.ChannelStoreV2
+import ai.saniou.thread.v2.dialect.SourceIdentityTableV2
 import ai.saniou.thread.v2.dialect.threadDialectV2
 import ai.saniou.thread.v2.feed.FeedDependenciesV2
 import ai.saniou.thread.v2.feed.FeedPageV2
@@ -24,6 +25,10 @@ import ai.saniou.thread.v2.thread.ThreadReportDialogV2
 import ai.saniou.thread.v2.thread.ThreadStateV2
 import ai.saniou.thread.v2.thread.ThreadStoreV2
 import ai.saniou.thread.v2.thread.ThreadVariantV2
+import ai.saniou.thread.v2.topichub.TopicHubDependenciesV2
+import ai.saniou.thread.v2.topichub.TopicHubPageV2
+import ai.saniou.thread.v2.topichub.TopicHubStateV2
+import ai.saniou.thread.v2.topichub.TopicHubStoreV2
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -198,6 +203,44 @@ fun ChannelScreenV2(
     val state by store.state.collectAsState()
 
     ChannelPageV2(state = state, onEvent = store::dispatch, modifier = modifier)
+}
+
+/**
+ * Stateful topic-hub entry point. Route args are the source identity; the store
+ * owns the single connector read and the reducer owns all transitions.
+ */
+@Composable
+fun TopicHubScreenV2(
+    sourceId: String,
+    topicId: String,
+    topicName: String,
+    dependencies: TopicHubDependenciesV2,
+    modifier: Modifier = Modifier,
+    onBack: (() -> Unit)? = null,
+) {
+    val scope = rememberCoroutineScope()
+    val store = remember(dependencies, sourceId, topicId) {
+        TopicHubStoreV2(
+            dependencies = dependencies,
+            scope = scope,
+            initialState = TopicHubStateV2(
+                sourceId = sourceId,
+                topicId = topicId,
+                topicName = topicName,
+                accent = SourceIdentityTableV2.accentFor(sourceId),
+            ),
+        )
+    }
+    LaunchedEffect(store) { store.start() }
+    DisposableEffect(store) { onDispose { store.stop() } }
+    val state by store.state.collectAsState()
+
+    TopicHubPageV2(
+        state = state,
+        onEvent = store::dispatch,
+        modifier = modifier,
+        onBack = onBack,
+    )
 }
 
 /** Minimal state for mounting [ThreadScreenV2] before the first read. */
