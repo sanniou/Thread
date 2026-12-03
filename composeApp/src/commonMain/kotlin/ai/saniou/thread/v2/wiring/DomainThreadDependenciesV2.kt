@@ -1,16 +1,22 @@
 package ai.saniou.thread.v2.wiring
 
+import ai.saniou.forum.workflow.post.AttachmentPicker
 import ai.saniou.thread.domain.model.SourceCapabilities
 import ai.saniou.thread.domain.model.block.ContentBlockMatcher
 import ai.saniou.thread.domain.model.bookmark.BookmarkMutation
 import ai.saniou.thread.domain.model.bookmark.BookmarkTarget
 import ai.saniou.thread.domain.model.bookmark.BookmarkableType
 import ai.saniou.thread.domain.model.forum.Comment
+import ai.saniou.thread.domain.model.forum.PostAttachment
 import ai.saniou.thread.domain.model.forum.PostDraft
+import ai.saniou.thread.domain.model.forum.PostDraftKey
+import ai.saniou.thread.domain.model.forum.PostDraftTargetKind
 import ai.saniou.thread.domain.model.forum.PostReport
+import ai.saniou.thread.domain.model.forum.SavedPostDraft
 import ai.saniou.thread.domain.model.forum.Topic
 import ai.saniou.thread.domain.model.forum.TopicMetadata
 import ai.saniou.thread.domain.repository.ContentBlockRepository
+import ai.saniou.thread.domain.repository.PostDraftRepository
 import ai.saniou.thread.domain.repository.PostRepository
 import ai.saniou.thread.domain.repository.SourceRepository
 import ai.saniou.thread.domain.repository.TopicRepository
@@ -61,6 +67,10 @@ import kotlinx.coroutines.flow.first
  * - markRead → best-effort `TopicTrackingConnector.trackVisit` plus the local
  *   last-read marker (the local marker is authoritative for the list).
  *
+ * Reply drafts use the real `PostDraftRepository` under a `TOPIC` key when supplied; a
+ * picked attachment travels into `PostDraft.attachment` and is uploaded by the
+ * connector. `loadDraft` reads the index because it runs before the source is known.
+ *
  * Honesty rules: an action whose connector is missing returns a failure so the
  * page rolls back / toasts; nothing reports success without a completed call.
  * Explicit lambdas ([setLike], [setSaved], [report], [delete], [block]) still win
@@ -79,10 +89,11 @@ class DomainThreadDependenciesV2(
     private val delete: (suspend (topicId: String, postId: String) -> Result<Unit>)? = null,
     private val block: (suspend (sourceId: String, authorId: String) -> Result<Unit>)? = null,
     private val saveDraft: (suspend (topicId: String, text: String) -> Unit)? = null,
+    private val postDraftRepository: PostDraftRepository? = null,
+    private val attachmentPicker: AttachmentPicker? = null,
     private val onCopy: (String) -> Unit = {},
     private val onShare: (title: String, link: String) -> Unit = { _, _ -> },
     private val onOpenEditor: (postId: String) -> Unit = {},
-    private val onAttachments: () -> Unit = {},
     private val onEmoji: () -> Unit = {},
     private val nowMs: () -> Long = { currentTimeMs() },
     private val registry: ConnectorRegistry? = null,
@@ -206,6 +217,7 @@ class DomainThreadDependenciesV2(
                 content = draft.text,
                 quotePostId = draft.quotePostId,
                 subPostId = draft.replyToPostId,
+                attachment = draft.attachment,
             ),
         )
         // The connector returns no presentation post; the store refreshes the tail.
@@ -324,16 +336,53 @@ class DomainThreadDependenciesV2(
     }
 
     override suspend fun saveDraft(topicId: String, text: String) {
-        saveDraft?.invoke(topicId, text)
+        saveDraft?.let { callback -> return callback(topicId, text) }
+        val repository = postDraftRepository ?: return
+        val sourceId = sourceIdFor(topicId) ?: return
+        repository.save(
+            SavedPostDraft(
+                key = PostDraftKey(sourceId, PostDraftTargetKind.TOPIC, topicId),
+                draft = PostDraft(content = text),
+                updatedAtEpochMillis = nowMs(),
+            ),
+        )
     }
+
+    override suspend fun loadDraft(topicId: String): String? {
+        val repository = postDraftRepository ?: return null
+        // Runs before the thread load, so the source id is not known yet; the draft
+        // index is keyed by topic id and a topic id is unique within a source.
+        val match = runCatching { repository.observeAll().first() }.getOrDefault(emptyList())
+            .firstOrNull { entry ->
+                entry.key.targetKind == PostDraftTargetKind.TOPIC &&
+                    entry.key.targetId == topicId
+            }
+            ?: return null
+        return match.draft.content.takeIf { it.isNotBlank() }
+    }
+
+    override suspend fun discardDraft(topicId: String) {
+        val repository = postDraftRepository ?: return
+        val sourceId = sourceIdFor(topicId)
+        if (sourceId != null) {
+            repository.discard(PostDraftKey(sourceId, PostDraftTargetKind.TOPIC, topicId))
+            return
+        }
+        val match = runCatching { repository.observeAll().first() }.getOrDefault(emptyList())
+            .firstOrNull { entry ->
+                entry.key.targetKind == PostDraftTargetKind.TOPIC &&
+                    entry.key.targetId == topicId
+            }
+        if (match != null) repository.discard(match.key)
+    }
+
+    override suspend fun pickAttachment(): PostAttachment? = attachmentPicker?.pickImage()
 
     override fun copyText(text: String) = onCopy(text)
 
     override fun share(title: String, link: String) = onShare(title, link)
 
     override fun openEditor(postId: String) = onOpenEditor(postId)
-
-    override fun openAttachmentPicker() = onAttachments()
 
     override fun openEmojiPicker() = onEmoji()
 

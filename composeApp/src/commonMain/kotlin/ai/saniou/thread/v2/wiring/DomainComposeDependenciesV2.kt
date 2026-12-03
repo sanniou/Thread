@@ -1,16 +1,25 @@
 package ai.saniou.thread.v2.wiring
 
+import ai.saniou.forum.workflow.post.AttachmentPicker
 import ai.saniou.thread.domain.model.forum.Channel
+import ai.saniou.thread.domain.model.forum.PostAttachment
 import ai.saniou.thread.domain.model.forum.PostDraft
+import ai.saniou.thread.domain.model.forum.PostDraftKey
+import ai.saniou.thread.domain.model.forum.PostDraftTargetKind
+import ai.saniou.thread.domain.model.forum.SavedPostDraft
+import ai.saniou.thread.domain.repository.PostDraftRepository
 import ai.saniou.thread.domain.repository.PostRepository
 import ai.saniou.thread.domain.repository.Source
 import ai.saniou.thread.domain.repository.SourceRepository
 import ai.saniou.thread.v2.compose.ComposeChannelGroupV2
 import ai.saniou.thread.v2.compose.ComposeChannelV2
 import ai.saniou.thread.v2.compose.ComposeDependenciesV2
+import ai.saniou.thread.v2.compose.ComposeDraftV2
 import ai.saniou.thread.v2.compose.ComposeResultV2
 import ai.saniou.thread.v2.compose.ComposeSourceV2
 import ai.saniou.thread.v2.dialect.SourceIdentityTableV2
+import kotlin.time.Clock
+import kotlin.time.ExperimentalTime
 import kotlinx.coroutines.flow.first
 
 /**
@@ -21,7 +30,10 @@ import kotlinx.coroutines.flow.first
  * - [channels] is a snapshot of the real channel catalog; an empty cache triggers one
  *   `fetchChannels()` like the Channels page does, instead of showing a fake list.
  * - [submit] calls the real `PostRepository.createThread`; exceptions from a connector
- *   become a failed `Result` and the page keeps the typed text.
+ *   become a failed `Result` and the page keeps the typed text. An attachment picked
+ *   through [attachmentPicker] travels in `PostDraft.attachment` (connectors upload it).
+ * - [loadDraft]/[saveDraft]/[discardDraft] use the real `PostDraftRepository` under a
+ *   `CHANNEL` key; without one they stay honest no-ops.
  *
  * [requiresTitle] is a wiring-time policy, not a page rule. Today only the
  * Discourse-style connectors model a topic title (`supportsTopicWindow`); Tieba and
@@ -33,6 +45,9 @@ class DomainComposeDependenciesV2(
     private val postRepository: PostRepository,
     private val requiresTitle: (Source) -> Boolean = { it.capabilities.supportsTopicWindow },
     private val maxSnapshotReads: Int = 2,
+    private val draftRepository: PostDraftRepository? = null,
+    private val attachmentPicker: AttachmentPicker? = null,
+    private val nowMs: () -> Long = { currentTimeMillisV2() },
 ) : ComposeDependenciesV2 {
 
     override suspend fun sources(): List<ComposeSourceV2> = sourceRepository
@@ -77,6 +92,7 @@ class DomainComposeDependenciesV2(
         channelId: String,
         title: String,
         body: String,
+        attachment: PostAttachment?,
     ): Result<ComposeResultV2> {
         val source = sourceRepository.getSource(sourceId)
             ?: return Result.failure(IllegalArgumentException("未知来源：$sourceId"))
@@ -92,6 +108,7 @@ class DomainComposeDependenciesV2(
         val draft = PostDraft(
             content = body.trim(),
             title = title.trim().takeIf { it.isNotBlank() },
+            attachment = attachment,
         )
         return runCatching {
             postRepository.createThread(sourceId, channelId, draft)
@@ -104,7 +121,49 @@ class DomainComposeDependenciesV2(
             )
         }
     }
+
+    override suspend fun loadDraft(sourceId: String, channelId: String): ComposeDraftV2? {
+        val repository = draftRepository ?: return null
+        val saved = runCatching { repository.get(draftKey(sourceId, channelId)) }.getOrNull()
+            ?: return null
+        return ComposeDraftV2(
+            title = saved.draft.title.orEmpty(),
+            body = saved.draft.content,
+            attachment = saved.draft.attachment,
+        )
+    }
+
+    override suspend fun saveDraft(
+        sourceId: String,
+        channelId: String,
+        draft: ComposeDraftV2,
+    ) {
+        val repository = draftRepository ?: return
+        repository.save(
+            SavedPostDraft(
+                key = draftKey(sourceId, channelId),
+                draft = PostDraft(
+                    content = draft.body,
+                    title = draft.title.ifBlank { null },
+                    attachment = draft.attachment,
+                ),
+                updatedAtEpochMillis = nowMs(),
+            ),
+        )
+    }
+
+    override suspend fun discardDraft(sourceId: String, channelId: String) {
+        draftRepository?.discard(draftKey(sourceId, channelId))
+    }
+
+    override suspend fun pickAttachment(): PostAttachment? = attachmentPicker?.pickImage()
+
+    private fun draftKey(sourceId: String, channelId: String): PostDraftKey =
+        PostDraftKey(sourceId, PostDraftTargetKind.CHANNEL, channelId)
 }
+
+@OptIn(ExperimentalTime::class)
+private fun currentTimeMillisV2(): Long = Clock.System.now().toEpochMilliseconds()
 
 internal fun Channel.toComposeChannelV2(): ComposeChannelV2 = ComposeChannelV2(
     id = id,

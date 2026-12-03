@@ -1,5 +1,6 @@
 package ai.saniou.thread.v2.wiring
 
+import ai.saniou.forum.workflow.post.AttachmentPicker
 import ai.saniou.thread.domain.model.PagedResult
 import ai.saniou.thread.domain.model.SourceCapabilities
 import ai.saniou.thread.domain.model.block.ContentBlock
@@ -12,11 +13,18 @@ import ai.saniou.thread.domain.model.feed.AggregatedFeedPage
 import ai.saniou.thread.domain.model.forum.Author
 import ai.saniou.thread.domain.model.forum.Comment
 import ai.saniou.thread.domain.model.forum.Image
+import ai.saniou.thread.domain.model.forum.PostAttachment
+import ai.saniou.thread.domain.model.forum.PostDraft
+import ai.saniou.thread.domain.model.forum.PostDraftKey
+import ai.saniou.thread.domain.model.forum.PostDraftTargetKind
 import ai.saniou.thread.domain.model.forum.PostFlagReason
 import ai.saniou.thread.domain.model.forum.PostReport
+import ai.saniou.thread.domain.model.forum.SavedPostDraft
 import ai.saniou.thread.domain.model.forum.Topic
 import ai.saniou.thread.domain.model.forum.TopicMetadata
 import ai.saniou.thread.domain.repository.ContentBlockRepository
+import ai.saniou.thread.domain.repository.PostRepository
+import ai.saniou.thread.domain.repository.PostResult
 import ai.saniou.thread.domain.repository.Source
 import ai.saniou.thread.domain.repository.SourceRepository
 import ai.saniou.thread.domain.repository.TopicRepository
@@ -25,6 +33,7 @@ import ai.saniou.thread.domain.source.ConnectorRegistry
 import ai.saniou.thread.domain.source.DefaultConnectorRegistry
 import ai.saniou.thread.domain.source.PostActionConnector
 import ai.saniou.thread.domain.source.TopicTrackingConnector
+import ai.saniou.thread.v2.thread.ReplyDraftV2
 import ai.saniou.thread.v2.thread.SetLikeV2
 import ai.saniou.thread.v2.thread.ThreadRequestV2
 import androidx.paging.PagingData
@@ -267,21 +276,90 @@ class DomainThreadDependenciesV2Test {
         )
     }
 
+    @Test
+    fun replyDraftsUseTheRealRepositoryUnderTheTopicKey() = runTest {
+        val store = FakePostDraftStoreV2()
+        val dependencies = dependencies(draftRepository = store)
+        dependencies.loadThread(request()).getOrThrow()
+
+        dependencies.saveDraft("t1", "没发出去的回复")
+
+        val saved = store.stored.values.single()
+        assertEquals(PostDraftKey("discourse", PostDraftTargetKind.TOPIC, "t1"), saved.key)
+        assertEquals("没发出去的回复", saved.draft.content)
+        assertEquals("没发出去的回复", dependencies.loadDraft("t1"))
+
+        dependencies.discardDraft("t1")
+        assertNull(dependencies.loadDraft("t1"))
+        assertEquals(
+            PostDraftKey("discourse", PostDraftTargetKind.TOPIC, "t1"),
+            store.discarded.single(),
+        )
+    }
+
+    @Test
+    fun aDraftIsReadableBeforeTheThreadLoads() = runTest {
+        val store = FakePostDraftStoreV2()
+        store.save(
+            SavedPostDraft(
+                key = PostDraftKey("discourse", PostDraftTargetKind.TOPIC, "t1"),
+                draft = PostDraft(content = "早期草稿"),
+                updatedAtEpochMillis = 1,
+            ),
+        )
+        val dependencies = dependencies(draftRepository = store)
+
+        // No loadThread yet: the adapter must find the draft through the index.
+        assertEquals("早期草稿", dependencies.loadDraft("t1"))
+        dependencies.discardDraft("t1")
+        assertNull(dependencies.loadDraft("t1"))
+    }
+
+    @Test
+    fun sendReplyCarriesThePickedAttachmentIntoTheConnectorDraft() = runTest {
+        val postRepository = FakeReplyPostRepository()
+        val attachment = PostAttachment("pic.png", byteArrayOf(1), "image/png")
+        val dependencies = dependencies(
+            postRepository = postRepository,
+            picker = AttachmentPicker { attachment },
+        )
+        dependencies.loadThread(request()).getOrThrow()
+
+        dependencies.sendReply(
+            ReplyDraftV2(
+                topicId = "t1",
+                sourceId = "discourse",
+                text = "看图",
+                attachment = attachment,
+            ),
+        ).getOrThrow()
+
+        assertEquals(attachment, postRepository.drafts.single().attachment)
+        assertEquals("看图", postRepository.drafts.single().content)
+        assertEquals(attachment, dependencies.pickAttachment())
+    }
+
     private fun dependencies(
         repository: FakeThreadTopicRepository = FakeThreadTopicRepository(),
         actions: FakePostActions? = null,
         bookmarks: FakeBookmarks? = null,
         tracking: FakeTopicTracking? = null,
         blocks: FakeContentBlocks? = null,
+        postRepository: PostRepository? = null,
+        draftRepository: FakePostDraftStoreV2? = null,
+        picker: AttachmentPicker? = null,
     ): DomainThreadDependenciesV2 = DomainThreadDependenciesV2(
         topicRepository = repository,
         sourceRepository = FakeThreadSourceRepository(),
+        postRepository = postRepository,
         registry = DefaultConnectorRegistry(
             sources = emptySet(),
             postActionConnectors = setOfNotNull<PostActionConnector>(actions),
             bookmarkConnectors = setOfNotNull<BookmarkConnector>(bookmarks),
             topicTrackingConnectors = setOfNotNull<TopicTrackingConnector>(tracking),
         ),
+        postDraftRepository = draftRepository,
+        attachmentPicker = picker,
         contentBlockRepository = blocks,
     )
 
@@ -540,5 +618,24 @@ private class FakeContentBlocks : ContentBlockRepository {
 
     override suspend fun clearBlocks() {
         blocks.clear()
+    }
+}
+
+private class FakeReplyPostRepository : PostRepository {
+    val drafts: MutableList<PostDraft> = mutableListOf()
+
+    override suspend fun createThread(
+        sourceId: String,
+        channelId: String,
+        draft: PostDraft,
+    ): PostResult = PostResult(sourceId = sourceId)
+
+    override suspend fun createReply(
+        sourceId: String,
+        topicId: String,
+        draft: PostDraft,
+    ): PostResult {
+        drafts += draft
+        return PostResult(sourceId = sourceId)
     }
 }

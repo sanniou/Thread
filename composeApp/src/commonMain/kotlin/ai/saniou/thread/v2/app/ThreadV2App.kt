@@ -1,6 +1,7 @@
 package ai.saniou.thread.v2.app
 
 import ai.saniou.coreui.interaction.rememberThreadClipboard
+import ai.saniou.forum.workflow.post.AttachmentPicker
 import ai.saniou.coreui.platform.LocalShareService
 import ai.saniou.coreui.platform.ShareService
 import ai.saniou.coreui.v2.patterns.ThreadBreadcrumbSegmentV2
@@ -26,6 +27,7 @@ import ai.saniou.thread.domain.repository.ContentBlockRepository
 import ai.saniou.thread.domain.repository.HistoryRepository
 import ai.saniou.thread.domain.repository.InboxRepository
 import ai.saniou.thread.domain.repository.LoginRepository
+import ai.saniou.thread.domain.repository.PostDraftRepository
 import ai.saniou.thread.domain.repository.PostRepository
 import ai.saniou.thread.domain.repository.ReaderRepository
 import ai.saniou.thread.domain.repository.Source
@@ -216,10 +218,21 @@ fun ThreadV2App() {
  * production feed/thread adapters, then hands everything to [ThreadV2ShellHost].
  * Routes that are not migrated yet render an honest pending page instead of fake
  * content or a claim of feature parity.
+ *
+ * [attachmentPicker] is the platform file picker; when absent the composers offer no
+ * attachment control. [postDraftRepository] defaults to the DI binding, so a host that
+ * does not override it still gets real local draft persistence.
  */
 @Composable
-fun ThreadV2App(di: DI) {
+fun ThreadV2App(
+    di: DI,
+    attachmentPicker: AttachmentPicker? = null,
+    postDraftRepository: PostDraftRepository? = null,
+) {
     val repositories = remember(di) { resolveThreadV2Repositories(di) }
+    val drafts = remember(di, postDraftRepository) {
+        postDraftRepository ?: runCatching { di.direct.instance<PostDraftRepository>() }.getOrNull()
+    }
     val clipboard = rememberThreadClipboard()
     val shareService = LocalShareService.current
     val uriHandler = LocalUriHandler.current
@@ -269,6 +282,8 @@ fun ThreadV2App(di: DI) {
         repositories.postRepository,
         repositories.connectorRegistry,
         repositories.contentBlockRepository,
+        drafts,
+        attachmentPicker,
         clipboard,
         shareService,
     ) {
@@ -278,6 +293,8 @@ fun ThreadV2App(di: DI) {
             postRepository = repositories.postRepository,
             registry = repositories.connectorRegistry,
             contentBlockRepository = repositories.contentBlockRepository,
+            postDraftRepository = drafts,
+            attachmentPicker = attachmentPicker,
             onCopy = clipboard::copyText,
             onShare = { title, link -> shareService.shareLink(title, link) },
         )
@@ -285,10 +302,17 @@ fun ThreadV2App(di: DI) {
     val channelDependencies = remember(repositories.sourceRepository) {
         DomainChannelDependenciesV2(sourceRepository = repositories.sourceRepository)
     }
-    val composeDependencies = remember(repositories.sourceRepository, repositories.postRepository) {
+    val composeDependencies = remember(
+        repositories.sourceRepository,
+        repositories.postRepository,
+        drafts,
+        attachmentPicker,
+    ) {
         DomainComposeDependenciesV2(
             sourceRepository = repositories.sourceRepository,
             postRepository = repositories.postRepository,
+            draftRepository = drafts,
+            attachmentPicker = attachmentPicker,
         )
     }
     val articleDependencies = remember(

@@ -83,6 +83,7 @@ fun ThreadScreenV2(
         )
     }
     LaunchedEffect(store) { store.start() }
+    DisposableEffect(store) { onDispose { store.stop() } }
     val state by store.state.collectAsState()
 
     // The report sheet lives here so the reducer keeps its pure "fire report"

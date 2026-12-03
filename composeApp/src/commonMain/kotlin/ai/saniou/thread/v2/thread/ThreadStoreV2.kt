@@ -12,8 +12,10 @@ import kotlinx.coroutines.launch
 /**
  * Executes [ThreadEffectV2]s and owns the reading state.
  *
- * Draft saving is debounced here (500ms) because the specification makes it a
- * side effect of typing, not a reducer decision; every other transition is pure.
+ * Draft handling lives here because the specification makes it a side effect of
+ * typing, not a reducer decision: the stored text is read once on start and offered
+ * to the reducer (which only applies it to a blank composer), saves are debounced
+ * (800 ms), a sent reply discards its draft, and [stop] flushes the tail.
  */
 class ThreadStoreV2(
     private val dependencies: ThreadDependenciesV2,
@@ -26,10 +28,28 @@ class ThreadStoreV2(
 
     private var loadJob: Job? = null
     private var draftJob: Job? = null
+    private var draftLoadJob: Job? = null
+    private var pickJob: Job? = null
     private var generation: Int = 0
+    private var started: Boolean = false
 
     fun start() {
+        if (started) return
+        started = true
+        loadDraft()
         load(ThreadPageLoadV2.Refresh)
+    }
+
+    /** Best-effort flush when the route leaves; the debounced save is the normal path. */
+    fun stop() {
+        draftJob?.cancel()
+        draftLoadJob?.cancel()
+        pickJob?.cancel()
+        val snapshot = mutableState.value
+        val topicId = snapshot.header?.topicId ?: return
+        val text = snapshot.composer.text
+        if (snapshot.composer.sending || text.isBlank()) return
+        scope.launch { runCatching { dependencies.saveDraft(topicId, text) } }
     }
 
     fun dispatch(event: ThreadEventV2) {
@@ -43,6 +63,8 @@ class ThreadStoreV2(
             is ThreadEffectV2.LoadPage -> load(effect)
             is ThreadEffectV2.ScrollToPost -> Unit
             is ThreadEffectV2.SaveDraft -> saveDraft(effect)
+            is ThreadEffectV2.DiscardDraft -> discardDraft(effect.topicId)
+            ThreadEffectV2.PickAttachment -> pickAttachment()
             is ThreadEffectV2.SendReply -> send(effect)
             is ThreadEffectV2.SetLike -> scope.launch {
                 dependencies.setPostLiked(
@@ -101,7 +123,6 @@ class ThreadStoreV2(
             }
 
             is ThreadEffectV2.OpenEditor -> dependencies.openEditor(effect.postId)
-            ThreadEffectV2.OpenAttachments -> dependencies.openAttachmentPicker()
             ThreadEffectV2.OpenEmoji -> dependencies.openEmojiPicker()
             is ThreadEffectV2.MarkRead -> scope.launch {
                 dependencies.markRead(effect.sourceId, effect.topicId, effect.postIds)
@@ -190,12 +211,45 @@ class ThreadStoreV2(
         draftJob?.cancel()
         draftJob = scope.launch {
             delay(DRAFT_DEBOUNCE_MS)
-            dependencies.saveDraft(effect.topicId, effect.text)
-            emit(ThreadEventV2.DraftPersisted)
+            runCatching { dependencies.saveDraft(effect.topicId, effect.text) }.fold(
+                onSuccess = { emit(ThreadEventV2.DraftPersisted) },
+                onFailure = { emit(ThreadEventV2.DraftSaveFailed) },
+            )
+        }
+    }
+
+    private fun discardDraft(topicId: String) {
+        // Cancel the pending save first: a late write would resurrect the draft.
+        draftJob?.cancel()
+        scope.launch { runCatching { dependencies.discardDraft(topicId) } }
+    }
+
+    private fun loadDraft() {
+        val topicId = mutableState.value.header?.topicId ?: return
+        loadDraft(topicId)
+    }
+
+    private fun loadDraft(topicId: String) {
+        draftLoadJob?.cancel()
+        draftLoadJob = scope.launch {
+            val text = runCatching { dependencies.loadDraft(topicId) }.getOrNull()
+            if (text != null) emit(ThreadEventV2.DraftLoaded(topicId, text))
+        }
+    }
+
+    private fun pickAttachment() {
+        pickJob?.cancel()
+        pickJob = scope.launch {
+            runCatching { dependencies.pickAttachment() }.fold(
+                onSuccess = { attachment ->
+                    if (attachment != null) emit(ThreadEventV2.AttachmentPicked(attachment))
+                },
+                onFailure = { notify(it.message ?: "附件读取失败") },
+            )
         }
     }
 
     private companion object {
-        const val DRAFT_DEBOUNCE_MS = 500L
+        const val DRAFT_DEBOUNCE_MS = 800L
     }
 }

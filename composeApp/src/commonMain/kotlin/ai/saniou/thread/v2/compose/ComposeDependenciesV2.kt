@@ -1,20 +1,23 @@
 package ai.saniou.thread.v2.compose
 
+import ai.saniou.thread.domain.model.forum.PostAttachment
+
 /**
  * The narrow port the Compose surface needs.
  *
- * Wiring adapts `SourceRepository`/`PostRepository` to this interface; tests and
- * previews supply fakes. Nothing here mentions Paging, a connector type or a database.
+ * Wiring adapts `SourceRepository`/`PostRepository`/`PostDraftRepository` to this
+ * interface; tests and previews supply fakes. Nothing here mentions Paging, a
+ * connector type or a database.
  *
  * [channels] is a snapshot read of the source catalog (`observeChannels().first()`),
  * not a live collection: the composer keeps a stable channel choice while the user
  * types, and [refreshChannels] re-reads on demand. A live flow here would silently
  * reselect a channel mid-compose.
  *
- * There is deliberately no attachment, draft or preview port: the domain has
- * `PostDraft.attachment` but no cross-platform picker wired in v2 yet, and the
- * draft store is not part of this surface, so the page reports both as unavailable
- * instead of pretending.
+ * Draft methods are keyed by `(sourceId, channelId)` and are honest no-ops without a
+ * store: previews keep working, and a host that did not wire `PostDraftRepository`
+ * never sees a "saved" claim. [pickAttachment] returns the platform picker's result,
+ * or null when the host has no picker (nothing is fabricated).
  */
 interface ComposeDependenciesV2 {
     suspend fun sources(): List<ComposeSourceV2>
@@ -28,7 +31,19 @@ interface ComposeDependenciesV2 {
         channelId: String,
         title: String,
         body: String,
+        attachment: PostAttachment? = null,
     ): Result<ComposeResultV2>
+
+    /** The stored draft for this source/channel, or null when none exists. */
+    suspend fun loadDraft(sourceId: String, channelId: String): ComposeDraftV2? = null
+
+    /** Persists the draft; an empty payload must delete the stored copy instead. */
+    suspend fun saveDraft(sourceId: String, channelId: String, draft: ComposeDraftV2) = Unit
+
+    suspend fun discardDraft(sourceId: String, channelId: String) = Unit
+
+    /** Platform file picker; null when unavailable or cancelled. */
+    suspend fun pickAttachment(): PostAttachment? = null
 
     /** Honest empty port for previews/tests that do not exercise Compose. */
     object Empty : ComposeDependenciesV2 {
@@ -45,6 +60,7 @@ interface ComposeDependenciesV2 {
             channelId: String,
             title: String,
             body: String,
+            attachment: PostAttachment?,
         ): Result<ComposeResultV2> = Result.failure(
             UnsupportedOperationException("Compose is not wired for source '$sourceId'"),
         )

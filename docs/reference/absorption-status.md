@@ -44,7 +44,7 @@ Last verified: 2026-12-03, full JVM suite 2141 tests green.
 | Channel detail | forum rules/notices, forum detail actions, topic hub page |
 | Reader | JSON/HTML selector editor, filtered server paging, refresh scheduling UI |
 | Chat / PM | typing/presence, uploads, AI summaries, PM participant management |
-| Network | DoH resolver, CDN image variants, proxy/failover, connectivity diagnostics |
+| Network | DoH/CDN foundations exist (`70132223`); app wiring, proxy/failover, ECH, diagnostics still pending |
 | Desktop | splitter persistence, studio source-column resize, window state persistence |
 | Platform | Android/iOS UI verification, screenshot/golden gates |
 

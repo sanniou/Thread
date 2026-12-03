@@ -107,6 +107,21 @@ internal fun ComposerDockV2(
                     ) { Text("×", style = typography.label, color = colors.inkMuted) }
                 }
             }
+            composer.attachment?.let { attachment ->
+                Row(
+                    modifier = Modifier.heightIn(min = 28.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(spacing.s2),
+                ) {
+                    ThreadTag(text = composer.attachmentLabel ?: attachment.fileName)
+                    ThreadIconButton(
+                        contentDescription = "移除附件",
+                        onClick = { onEvent(ThreadEventV2.AttachmentRemoved) },
+                        enabled = !composer.sending,
+                        size = ThreadIconButtonSizeV2.Compact,
+                    ) { Text("×", style = typography.label, color = colors.inkMuted) }
+                }
+            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.Bottom,
@@ -212,4 +227,5 @@ private fun draftStatusLabel(status: DraftStatusV2): String = when (status) {
     DraftStatusV2.Idle -> ""
     DraftStatusV2.Saving -> "保存中…"
     DraftStatusV2.Saved -> "已保存 · 刚刚"
+    DraftStatusV2.Failed -> "草稿保存失败"
 }

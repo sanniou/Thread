@@ -1,15 +1,20 @@
 package ai.saniou.thread.v2.wiring
 
+import ai.saniou.forum.workflow.post.AttachmentPicker
 import ai.saniou.thread.domain.model.SourceCapabilities
 import ai.saniou.thread.domain.model.feed.AggregatedFeedPage
 import ai.saniou.thread.domain.model.forum.Channel
+import ai.saniou.thread.domain.model.forum.PostAttachment
 import ai.saniou.thread.domain.model.forum.PostDraft
+import ai.saniou.thread.domain.model.forum.PostDraftKey
+import ai.saniou.thread.domain.model.forum.PostDraftTargetKind
 import ai.saniou.thread.domain.model.forum.Topic
 import ai.saniou.thread.domain.model.user.LoginStrategy
 import ai.saniou.thread.domain.repository.PostRepository
 import ai.saniou.thread.domain.repository.PostResult
 import ai.saniou.thread.domain.repository.Source
 import ai.saniou.thread.domain.repository.SourceRepository
+import ai.saniou.thread.v2.compose.ComposeDraftV2
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
@@ -236,6 +241,86 @@ class DomainComposeDependenciesV2Test {
 
         assertTrue(result.isSuccess)
         assertEquals(1, source.fetchCount)
+    }
+
+    @Test
+    fun draftsRoundTripUnderTheChannelKeyAndDiscardRemovesThem() = runTest {
+        val store = FakePostDraftStoreV2()
+        val attachment = PostAttachment("photo.png", byteArrayOf(1, 2), "image/png")
+        val dependencies = DomainComposeDependenciesV2(
+            FakeComposeSourceRepository(emptyList()),
+            FakePostRepository(),
+            draftRepository = store,
+            nowMs = { 42L },
+        )
+
+        dependencies.saveDraft(
+            "tieba",
+            "1",
+            ComposeDraftV2(title = "标题", body = "正文", attachment = attachment),
+        )
+
+        val saved = store.stored.values.single()
+        assertEquals(PostDraftKey("tieba", PostDraftTargetKind.CHANNEL, "1"), saved.key)
+        assertEquals(42L, saved.updatedAtEpochMillis)
+        assertEquals("正文", saved.draft.content)
+        assertEquals("标题", saved.draft.title)
+
+        val loaded = dependencies.loadDraft("tieba", "1")
+        assertEquals("标题", loaded?.title)
+        assertEquals("正文", loaded?.body)
+        assertEquals(attachment, loaded?.attachment)
+
+        dependencies.discardDraft("tieba", "1")
+        assertNull(dependencies.loadDraft("tieba", "1"))
+        assertEquals(PostDraftKey("tieba", PostDraftTargetKind.CHANNEL, "1"), store.discarded.single())
+    }
+
+    @Test
+    fun withoutADraftRepositoryDraftsStayHonestlyEmpty() = runTest {
+        val dependencies = DomainComposeDependenciesV2(
+            FakeComposeSourceRepository(emptyList()),
+            FakePostRepository(),
+        )
+
+        assertNull(dependencies.loadDraft("tieba", "1"))
+        dependencies.saveDraft("tieba", "1", ComposeDraftV2(body = "正文"))
+        dependencies.discardDraft("tieba", "1")
+    }
+
+    @Test
+    fun submitPassesTheAttachmentIntoTheConnectorDraft() = runTest {
+        val postRepository = FakePostRepository()
+        val attachment = PostAttachment("photo.png", byteArrayOf(1), "image/png")
+        val dependencies = DomainComposeDependenciesV2(
+            FakeComposeSourceRepository(
+                listOf(fakeComposeSource("tieba", capabilities = posting(requiresTitle = false))),
+            ),
+            postRepository,
+        )
+
+        dependencies.submit("tieba", "1", "", "正文", attachment).getOrThrow()
+
+        assertEquals(attachment, postRepository.calls.single().draft.attachment)
+    }
+
+    @Test
+    fun pickAttachmentDelegatesToThePlatformPicker() = runTest {
+        val attachment = PostAttachment("photo.png", byteArrayOf(1), "image/png")
+        val picker = AttachmentPicker { attachment }
+        val dependencies = DomainComposeDependenciesV2(
+            FakeComposeSourceRepository(emptyList()),
+            FakePostRepository(),
+            attachmentPicker = picker,
+        )
+
+        assertEquals(attachment, dependencies.pickAttachment())
+        assertNull(
+            DomainComposeDependenciesV2(
+                FakeComposeSourceRepository(emptyList()),
+                FakePostRepository(),
+            ).pickAttachment(),
+        )
     }
 }
 

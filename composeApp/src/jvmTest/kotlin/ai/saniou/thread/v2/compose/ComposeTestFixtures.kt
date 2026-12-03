@@ -1,6 +1,7 @@
 package ai.saniou.thread.v2.compose
 
 import ai.saniou.coreui.v2.theme.ThreadSourceV2
+import ai.saniou.thread.domain.model.forum.PostAttachment
 
 /**
  * Test-only compose catalog and fake port. Lives in `jvmTest`: production must
@@ -55,6 +56,13 @@ data class ComposeSubmitCall(
     val channelId: String,
     val title: String,
     val body: String,
+    val attachment: PostAttachment? = null,
+)
+
+data class ComposeDraftSaveCall(
+    val sourceId: String,
+    val channelId: String,
+    val draft: ComposeDraftV2,
 )
 
 class FakeComposeDependencies(
@@ -66,11 +74,24 @@ class FakeComposeDependencies(
     var submitResult: Result<ComposeResultV2> = Result.success(
         ComposeResultV2(topicId = "t1", postId = "p1", message = null, sourceId = "tieba"),
     ),
+    var pickerResult: PostAttachment? = null,
+    var pickerFailure: Throwable? = null,
+    var loadDraftFailure: Throwable? = null,
+    var saveDraftFailure: Throwable? = null,
 ) : ComposeDependenciesV2 {
 
     val submitCalls: MutableList<ComposeSubmitCall> = mutableListOf()
     val channelRequests: MutableList<String> = mutableListOf()
     val refreshRequests: MutableList<String> = mutableListOf()
+
+    /** In-memory stand-in for `PostDraftRepository`, keyed by `"sourceId:channelId"`. */
+    val drafts: MutableMap<String, ComposeDraftV2> = mutableMapOf()
+    val draftLoads: MutableList<Pair<String, String>> = mutableListOf()
+    val draftSaves: MutableList<ComposeDraftSaveCall> = mutableListOf()
+    val draftDiscards: MutableList<Pair<String, String>> = mutableListOf()
+    var pickCalls: Int = 0
+
+    private fun key(sourceId: String, channelId: String) = "$sourceId:$channelId"
 
     override suspend fun sources(): List<ComposeSourceV2> {
         sourcesFailure?.let { throw it }
@@ -93,8 +114,36 @@ class FakeComposeDependencies(
         channelId: String,
         title: String,
         body: String,
+        attachment: PostAttachment?,
     ): Result<ComposeResultV2> {
-        submitCalls += ComposeSubmitCall(sourceId, channelId, title, body)
+        submitCalls += ComposeSubmitCall(sourceId, channelId, title, body, attachment)
         return submitResult
+    }
+
+    override suspend fun loadDraft(sourceId: String, channelId: String): ComposeDraftV2? {
+        draftLoads += sourceId to channelId
+        loadDraftFailure?.let { throw it }
+        return drafts[key(sourceId, channelId)]
+    }
+
+    override suspend fun saveDraft(sourceId: String, channelId: String, draft: ComposeDraftV2) {
+        saveDraftFailure?.let { throw it }
+        draftSaves += ComposeDraftSaveCall(sourceId, channelId, draft)
+        if (draft.isEmpty) {
+            drafts.remove(key(sourceId, channelId))
+        } else {
+            drafts[key(sourceId, channelId)] = draft
+        }
+    }
+
+    override suspend fun discardDraft(sourceId: String, channelId: String) {
+        draftDiscards += sourceId to channelId
+        drafts.remove(key(sourceId, channelId))
+    }
+
+    override suspend fun pickAttachment(): PostAttachment? {
+        pickCalls += 1
+        pickerFailure?.let { throw it }
+        return pickerResult
     }
 }

@@ -13,6 +13,7 @@ import ai.saniou.coreui.v2.primitives.ThreadIconButtonSizeV2
 import ai.saniou.coreui.v2.primitives.ThreadMinTouchTargetV2
 import ai.saniou.coreui.v2.primitives.ThreadSegmentedTabs
 import ai.saniou.coreui.v2.primitives.ThreadSpinner
+import ai.saniou.coreui.v2.primitives.ThreadTag
 import ai.saniou.coreui.v2.primitives.ThreadTextField
 import ai.saniou.coreui.v2.primitives.ThreadTextFieldAppearanceV2
 import ai.saniou.coreui.v2.theme.ThreadThemeV2
@@ -59,6 +60,7 @@ private const val COMPOSE_PAGE_TAG = "v2-compose-page"
 private const val COMPOSE_CHANNELS_TAG = "v2-compose-channels"
 private const val COMPOSE_TITLE_FIELD_TAG = "v2-compose-title-field"
 private const val COMPOSE_BODY_FIELD_TAG = "v2-compose-body-field"
+private const val COMPOSE_ATTACHMENT_TAG = "v2-compose-attachment"
 
 /** Stable row tag for tests and for hosts that need to address a channel. */
 internal fun composeChannelTagV2(channelId: String): String = "v2-compose-channel-$channelId"
@@ -151,6 +153,9 @@ fun ComposeScreenV2(
                 is ComposeEffectV2.LoadChannels,
                 is ComposeEffectV2.RefreshChannels,
                 is ComposeEffectV2.Submit,
+                is ComposeEffectV2.PersistDraft,
+                is ComposeEffectV2.DiscardDraft,
+                ComposeEffectV2.PickAttachment,
                 -> Unit
             }
         }
@@ -167,8 +172,10 @@ fun ComposeScreenV2(
  *
  * Real behaviour only: sources and channels come from the port, the capability gate
  * hides non-posting sources, and a failed submit keeps every character on screen
- * with the error inline. Attachments and draft persistence are not wired in v2 and
- * are labelled as such instead of rendered as disabled decoys.
+ * with the error inline. Drafts are persisted through the port (restored only while
+ * the form is blank, autosaved while typing, flushed on back) and attachments use the
+ * platform picker when the host supplies one (the button is capability-gated; a host
+ * without a picker simply returns null and nothing is attached).
  */
 @Composable
 fun ComposePageV2(
@@ -255,13 +262,43 @@ fun ComposePageV2(
                         appearance = ThreadTextFieldAppearanceV2.Boxed,
                         fieldModifier = Modifier.testTag(COMPOSE_BODY_FIELD_TAG),
                     )
-                    Row(modifier = Modifier.fillMaxWidth()) {
-                        Text(
-                            text = "附件与草稿暂未接入",
-                            style = typography.meta,
-                            color = colors.inkMuted,
-                            modifier = Modifier.weight(1f),
-                        )
+                    state.attachment?.let { attachment ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag(COMPOSE_ATTACHMENT_TAG),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(spacing.s2),
+                        ) {
+                            ThreadTag(
+                                text = state.attachmentLabel ?: attachment.fileName,
+                            )
+                            ThreadIconButton(
+                                contentDescription = "移除附件",
+                                onClick = { onEvent(ComposeEventV2.AttachmentRemoved) },
+                                enabled = !state.submitting,
+                                size = ThreadIconButtonSizeV2.Compact,
+                            ) { Text("×", style = typography.label, color = colors.inkMuted) }
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (state.draftStatusLabel.isNotBlank()) {
+                            Text(
+                                text = state.draftStatusLabel,
+                                style = typography.meta,
+                                color = if (state.draftStatus == ComposeDraftStatusV2.Error) {
+                                    colors.danger
+                                } else {
+                                    colors.inkMuted
+                                },
+                                modifier = Modifier.weight(1f),
+                            )
+                        } else {
+                            Spacer(Modifier.weight(1f))
+                        }
                         Text(
                             text = state.characterCountLabel,
                             style = typography.numeric,
@@ -271,6 +308,29 @@ fun ComposePageV2(
                                 colors.inkMuted
                             },
                         )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(spacing.s2),
+                    ) {
+                        if (state.selectedSource?.supportsAttachments == true) {
+                            ThreadButton(
+                                onClick = { onEvent(ComposeEventV2.PickAttachment) },
+                                text = if (state.attachment == null) "添加附件" else "更换附件",
+                                variant = ThreadButtonVariant.Secondary,
+                                size = ThreadButtonSize.Compact,
+                                enabled = !state.submitting,
+                            )
+                        }
+                        if (state.hasDraftContent && !state.submitting) {
+                            ThreadButton(
+                                onClick = { onEvent(ComposeEventV2.ClearDraft) },
+                                text = "清除草稿",
+                                variant = ThreadButtonVariant.Quiet,
+                                size = ThreadButtonSize.Compact,
+                            )
+                        }
                     }
                 }
 
@@ -530,7 +590,7 @@ private fun DiscardConfirmV2(
         },
     ) {
         Text(
-            text = "已输入的内容不会保存，离开后无法恢复。",
+            text = "已输入的内容会保存为本机草稿（若本机提供草稿存储），下次打开这个版块可以继续编辑。",
             style = typography.uiBody,
             color = colors.inkSecondary,
             modifier = Modifier.padding(bottom = spacing.s4),

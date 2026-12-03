@@ -1,5 +1,6 @@
 package ai.saniou.thread.v2.compose
 
+import ai.saniou.thread.domain.model.forum.PostAttachment
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -370,5 +371,117 @@ class ComposeReducerV2Test {
         assertEquals(ComposeChannelsPhaseV2.Ready, failed.channelsPhase)
         assertEquals("刷新失败", failed.channelsError)
         assertEquals(before.channelGroups, failed.channelGroups)
+    }
+
+    @Test
+    fun aStoredDraftIsRestoredOnlyIntoABlankForm() {
+        val draft = ComposeDraftV2(title = "旧标题", body = "旧正文")
+        val blank = ready()
+        val restored = ComposeReducerV2.reduce(
+            blank,
+            ComposeEventV2.DraftLoaded("tieba", "1", draft),
+        ).state
+
+        assertEquals("旧正文", restored.body)
+        assertEquals("旧标题", restored.title)
+        assertEquals(ComposeDraftStatusV2.Saved, restored.draftStatus)
+
+        val typed = blank.copy(body = "我正在写")
+        val untouched = ComposeReducerV2.reduce(
+            typed,
+            ComposeEventV2.DraftLoaded("tieba", "1", draft),
+        ).state
+
+        assertEquals("我正在写", untouched.body)
+    }
+
+    @Test
+    fun aDraftForAnotherChannelIsIgnored() {
+        val before = ready()
+        val reduction = ComposeReducerV2.reduce(
+            before,
+            ComposeEventV2.DraftLoaded("tieba", "2", ComposeDraftV2(body = "别处的草稿")),
+        )
+
+        assertEquals(before, reduction.state)
+        assertTrue(reduction.effects.isEmpty())
+    }
+
+    @Test
+    fun pickingAnAttachmentPersistsItAndRemovingItPersistsTheRemoval() {
+        val attachment = PostAttachment("photo.png", byteArrayOf(1, 2, 3), "image/png")
+        val picked = ComposeReducerV2.reduce(
+            ready(),
+            ComposeEventV2.AttachmentPicked(attachment),
+        )
+
+        assertEquals(attachment, picked.state.attachment)
+        assertEquals(ComposeDraftStatusV2.Unsaved, picked.state.draftStatus)
+        assertEquals(
+            listOf(ComposeEffectV2.PersistDraft("tieba", "1", ComposeDraftV2(attachment = attachment))),
+            picked.effects,
+        )
+
+        val removed = ComposeReducerV2.reduce(picked.state, ComposeEventV2.AttachmentRemoved)
+        assertNull(removed.state.attachment)
+        assertEquals(ComposeDraftStatusV2.Untouched, removed.state.draftStatus)
+        assertTrue(removed.effects.filterIsInstance<ComposeEffectV2.PersistDraft>().isNotEmpty())
+    }
+
+    @Test
+    fun thePickerOnlyOpensForSourcesThatSupportAttachments() {
+        val reduction = ComposeReducerV2.reduce(ready(), ComposeEventV2.PickAttachment)
+        assertEquals(listOf(ComposeEffectV2.PickAttachment), reduction.effects)
+
+        val readOnly = ready().copy(
+            sources = listOf(testComposeSources.first().copy(supportsAttachments = false)),
+        )
+        val blocked = ComposeReducerV2.reduce(readOnly, ComposeEventV2.PickAttachment)
+        assertTrue(blocked.effects.isEmpty())
+    }
+
+    @Test
+    fun clearingTheDraftResetsTheFormAndDiscardsTheStoredCopy() {
+        val dirty = ready().copy(
+            title = "标题",
+            body = "正文",
+            attachment = PostAttachment("a.pdf", byteArrayOf(9)),
+        )
+
+        val cleared = ComposeReducerV2.reduce(dirty, ComposeEventV2.ClearDraft)
+
+        assertEquals("", cleared.state.title)
+        assertEquals("", cleared.state.body)
+        assertNull(cleared.state.attachment)
+        assertEquals(ComposeDraftStatusV2.Untouched, cleared.state.draftStatus)
+        assertEquals(listOf(ComposeEffectV2.DiscardDraft("tieba", "1")), cleared.effects)
+    }
+
+    @Test
+    fun aSubmitCarriesTheAttachment() {
+        val attachment = PostAttachment("photo.png", byteArrayOf(1), "image/png")
+        val reduction = ComposeReducerV2.reduce(
+            ready().copy(body = "正文", attachment = attachment),
+            ComposeEventV2.Submit,
+        )
+
+        assertEquals(
+            listOf(ComposeEffectV2.Submit("tieba", "1", "", "正文", attachment)),
+            reduction.effects,
+        )
+    }
+
+    @Test
+    fun draftSaveFailuresAreSurfacedWithoutLosingInput() {
+        val saved = ComposeReducerV2.reduce(
+            ready().copy(body = "正文"),
+            ComposeEventV2.DraftSaved,
+        ).state
+        assertEquals(ComposeDraftStatusV2.Saved, saved.draftStatus)
+
+        val failed = ComposeReducerV2.reduce(saved, ComposeEventV2.DraftSaveFailed("磁盘已满")).state
+        assertEquals(ComposeDraftStatusV2.Error, failed.draftStatus)
+        assertEquals("磁盘已满", failed.draftError)
+        assertEquals("正文", failed.body)
     }
 }

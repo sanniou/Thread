@@ -1,5 +1,6 @@
 package ai.saniou.thread.v2.thread
 
+import ai.saniou.thread.domain.model.forum.PostAttachment
 import androidx.compose.runtime.Immutable
 
 /** One thread window request; [cursor] is filled when the connector pages by cursor. */
@@ -21,7 +22,7 @@ data class ReplyDraftV2(
     val text: String,
     val replyToPostId: String? = null,
     val quotePostId: String? = null,
-    val attachments: Int = 0,
+    val attachment: PostAttachment? = null,
 )
 
 /**
@@ -75,15 +76,21 @@ interface ThreadDependenciesV2 {
 
     suspend fun saveDraft(topicId: String, text: String) = Unit
 
+    /** Stored reply text for this topic, or null when none exists. */
+    suspend fun loadDraft(topicId: String): String? = null
+
+    suspend fun discardDraft(topicId: String) = Unit
+
+    /** Platform file picker; null when unavailable or cancelled. */
+    suspend fun pickAttachment(): PostAttachment? = null
+
     fun copyText(text: String) = Unit
 
     fun share(title: String, link: String) = Unit
 
     fun openEditor(postId: String) = Unit
 
-    /** Attachment and emoji pickers are platform services; a no-op hides them. */
-    fun openAttachmentPicker() = Unit
-
+    /** Emoji picker is a platform service; a no-op hides it. */
     fun openEmojiPicker() = Unit
 }
 

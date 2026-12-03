@@ -60,7 +60,13 @@ object ThreadReducerV2 {
         ThreadEventV2.CollapseComposer -> state.copy(
             composer = state.composer.copy(expanded = false),
         ).reduction()
-        ThreadEventV2.OpenAttachments -> state.reduction(ThreadEffectV2.OpenAttachments)
+        ThreadEventV2.OpenAttachments -> onOpenAttachments(state)
+        is ThreadEventV2.AttachmentPicked -> state.copy(
+            composer = state.composer.copy(attachment = event.attachment, error = null),
+        ).reduction()
+        ThreadEventV2.AttachmentRemoved -> state.copy(
+            composer = state.composer.copy(attachment = null),
+        ).reduction()
         ThreadEventV2.OpenEmoji -> state.reduction(ThreadEffectV2.OpenEmoji)
         ThreadEventV2.ClearComposerTarget -> state.copy(
             composer = state.composer.copy(
@@ -71,8 +77,12 @@ object ThreadReducerV2 {
             ),
         ).reduction()
         is ThreadEventV2.DraftChanged -> onDraftChanged(state, event.text)
+        is ThreadEventV2.DraftLoaded -> onDraftLoaded(state, event)
         ThreadEventV2.DraftPersisted -> state.copy(
             composer = state.composer.copy(draftStatus = DraftStatusV2.Saved),
+        ).reduction()
+        ThreadEventV2.DraftSaveFailed -> state.copy(
+            composer = state.composer.copy(draftStatus = DraftStatusV2.Failed),
         ).reduction()
         ThreadEventV2.SendReply -> onSend(state)
         is ThreadEventV2.SendSucceeded -> onSendSucceeded(state, event.post)
@@ -505,6 +515,11 @@ object ThreadReducerV2 {
         ).reduction()
     }
 
+    private fun onOpenAttachments(state: ThreadStateV2): ThreadReductionV2 {
+        if (!state.canCompose || state.dialect.maxAttachments <= 0) return state.reduction()
+        return state.reduction(ThreadEffectV2.PickAttachment)
+    }
+
     private fun onDraftChanged(state: ThreadStateV2, text: String): ThreadReductionV2 {
         val next = state.copy(
             composer = state.composer.copy(
@@ -515,6 +530,22 @@ object ThreadReducerV2 {
         )
         val topicId = state.header?.topicId ?: return next.reduction()
         return next.reduction(ThreadEffectV2.SaveDraft(topicId, text))
+    }
+
+    private fun onDraftLoaded(
+        state: ThreadStateV2,
+        event: ThreadEventV2.DraftLoaded,
+    ): ThreadReductionV2 {
+        if (state.header?.topicId != event.topicId) return state.reduction()
+        if (event.text.isBlank()) return state.reduction()
+        // A stored draft must never overwrite what the reader already typed.
+        if (state.composer.text.isNotBlank()) return state.reduction()
+        return state.copy(
+            composer = state.composer.copy(
+                text = event.text,
+                draftStatus = DraftStatusV2.Saved,
+            ),
+        ).reduction()
     }
 
     private fun onSend(state: ThreadStateV2): ThreadReductionV2 {
@@ -532,7 +563,7 @@ object ThreadReducerV2 {
                     text = composer.text,
                     replyToPostId = composer.replyToPostId,
                     quotePostId = composer.quotePostId,
-                    attachments = composer.attachments,
+                    attachment = composer.attachment,
                 ),
             ),
         )
@@ -544,11 +575,21 @@ object ThreadReducerV2 {
         } else {
             state.posts
         }
-        return state.copy(
+        val topicId = state.header?.topicId
+        val next = state.copy(
             posts = posts,
             composer = ComposerStateV2(),
             phase = ThreadPhaseV2.Ready,
-        ).reduction(ThreadEffectV2.Notify("回复成功"))
+        )
+        // The reply is committed: its local draft must not reappear on the next open.
+        return if (topicId != null) {
+            next.reduction(
+                ThreadEffectV2.DiscardDraft(topicId),
+                ThreadEffectV2.Notify("回复成功"),
+            )
+        } else {
+            next.reduction(ThreadEffectV2.Notify("回复成功"))
+        }
     }
 
     private fun onMarkRead(state: ThreadStateV2, postIds: Set<String>): ThreadReductionV2 {

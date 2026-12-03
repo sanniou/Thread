@@ -1,6 +1,7 @@
 package ai.saniou.thread.v2.thread
 
 import ai.saniou.thread.domain.model.SourceCapabilities
+import ai.saniou.thread.domain.model.forum.PostAttachment
 import ai.saniou.thread.v2.dialect.PostIdentityV2
 import ai.saniou.thread.v2.dialect.ReplyNestingV2
 import ai.saniou.thread.v2.dialect.threadDialectV2
@@ -349,5 +350,94 @@ class ThreadReducerV2Test {
 
         val settled = ThreadReducerV2.reduce(confirmed.state, ThreadEventV2.DeleteSettled(post.id))
         assertTrue(settled.state.posts.isEmpty())
+    }
+
+    @Test
+    fun aStoredReplyDraftFillsOnlyABlankComposer() {
+        val topicId = state().header!!.topicId
+        val restored = ThreadReducerV2.reduce(
+            state(),
+            ThreadEventV2.DraftLoaded(topicId, "上次没发出去"),
+        ).state
+
+        assertEquals("上次没发出去", restored.composer.text)
+        assertEquals(DraftStatusV2.Saved, restored.composer.draftStatus)
+
+        val typed = state().copy(composer = ComposerStateV2(text = "我正在回复"))
+        val untouched = ThreadReducerV2.reduce(
+            typed,
+            ThreadEventV2.DraftLoaded(topicId, "旧草稿"),
+        ).state
+
+        assertEquals("我正在回复", untouched.composer.text)
+    }
+
+    @Test
+    fun aDraftForAnotherTopicIsIgnored() {
+        val before = state()
+        val reduction = ThreadReducerV2.reduce(
+            before,
+            ThreadEventV2.DraftLoaded("another-topic", "不属于这里"),
+        )
+
+        assertEquals(before, reduction.state)
+    }
+
+    @Test
+    fun composerStatusReflectsSaveAndFailure() {
+        val typed = ThreadReducerV2.reduce(state(), ThreadEventV2.DraftChanged("hello")).state
+        assertEquals(DraftStatusV2.Saving, typed.composer.draftStatus)
+
+        val saved = ThreadReducerV2.reduce(typed, ThreadEventV2.DraftPersisted).state
+        assertEquals(DraftStatusV2.Saved, saved.composer.draftStatus)
+
+        val failed = ThreadReducerV2.reduce(saved, ThreadEventV2.DraftSaveFailed).state
+        assertEquals(DraftStatusV2.Failed, failed.composer.draftStatus)
+        assertEquals("hello", failed.composer.text)
+    }
+
+    @Test
+    fun anAttachmentIsPickedRemovedAndCarriedIntoTheReply() {
+        val attachment = PostAttachment("pic.png", byteArrayOf(1), "image/png")
+        val picked = ThreadReducerV2.reduce(
+            state().copy(composer = ComposerStateV2(expanded = true, text = "看图")),
+            ThreadEventV2.AttachmentPicked(attachment),
+        ).state
+        assertEquals(attachment, picked.composer.attachment)
+
+        val open = ThreadReducerV2.reduce(picked, ThreadEventV2.OpenAttachments)
+        assertEquals(listOf(ThreadEffectV2.PickAttachment), open.effects)
+
+        val sent = ThreadReducerV2.reduce(picked, ThreadEventV2.SendReply)
+        val draft = sent.effects.filterIsInstance<ThreadEffectV2.SendReply>().single()
+        assertEquals(attachment, draft.draft.attachment)
+
+        val removed = ThreadReducerV2.reduce(picked, ThreadEventV2.AttachmentRemoved).state
+        assertEquals(null, removed.composer.attachment)
+    }
+
+    @Test
+    fun anImageOnlyReplyIsSendable() {
+        val imageOnly = state().copy(
+            composer = ComposerStateV2(
+                expanded = true,
+                attachment = PostAttachment("pic.png", byteArrayOf(1), "image/png"),
+            ),
+        )
+
+        val reduction = ThreadReducerV2.reduce(imageOnly, ThreadEventV2.SendReply)
+
+        assertTrue(reduction.effects.any { it is ThreadEffectV2.SendReply })
+        assertTrue(reduction.state.composer.sending)
+    }
+
+    @Test
+    fun sendSuccessDiscardsTheStoredDraft() {
+        val state = state().copy(composer = ComposerStateV2(expanded = true, text = "hello"))
+        val reduction = ThreadReducerV2.reduce(state, ThreadEventV2.SendSucceeded(null))
+
+        assertEquals("", reduction.state.composer.text)
+        val discard = reduction.effects.filterIsInstance<ThreadEffectV2.DiscardDraft>().single()
+        assertEquals(state.header!!.topicId, discard.topicId)
     }
 }

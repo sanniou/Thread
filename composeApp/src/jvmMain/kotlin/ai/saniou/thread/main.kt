@@ -94,13 +94,14 @@ private fun runThreadV2Preview() {
             size = DpSize(1280.dp, 820.dp),
         )
         val di = remember { createAppDi() }
+        val attachmentPicker = remember { DesktopAttachmentPicker() }
         Window(
             onCloseRequest = ::exitApplication,
             title = "Thread 2.0 Preview",
             undecorated = false,
             state = windowState,
         ) {
-            ThreadV2App(di)
+            ThreadV2App(di = di, attachmentPicker = attachmentPicker)
         }
     }
 }

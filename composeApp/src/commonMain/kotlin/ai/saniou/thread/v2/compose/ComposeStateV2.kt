@@ -1,6 +1,7 @@
 package ai.saniou.thread.v2.compose
 
 import ai.saniou.coreui.v2.theme.ThreadSourceV2
+import ai.saniou.thread.domain.model.forum.PostAttachment
 import androidx.compose.runtime.Immutable
 
 /**
@@ -67,8 +68,22 @@ data class ComposeResultV2(
 /** Channel catalog phase for the selected source. */
 enum class ComposeChannelsPhaseV2 { Idle, Loading, Refreshing, Ready, Error }
 
-/** Honest draft status: this surface does not persist drafts yet (see wiring report). */
-enum class ComposeDraftStatusV2 { Untouched, Unsaved, Submitting, Submitted }
+/**
+ * Honest draft status. Drafts are persisted through [ComposeDependenciesV2] only when a
+ * host supplies a store; without one the surface stays [Untouched]/[Unsaved] and never
+ * claims a save that did not happen.
+ */
+enum class ComposeDraftStatusV2 { Untouched, Unsaved, Saving, Saved, Error, Submitting, Submitted }
+
+/** The persisted payload of one channel draft; attachments travel with it. */
+data class ComposeDraftV2(
+    val title: String = "",
+    val body: String = "",
+    val attachment: PostAttachment? = null,
+) {
+    val isEmpty: Boolean
+        get() = title.isBlank() && body.isBlank() && attachment == null
+}
 
 /** Limits are presentation-side because no domain capability declares them yet. */
 object ComposeLimitsV2 {
@@ -99,6 +114,8 @@ data class ComposeStateV2(
     val validation: ComposeValidationV2 = ComposeValidationV2(),
     val success: ComposeResultV2? = null,
     val draftStatus: ComposeDraftStatusV2 = ComposeDraftStatusV2.Untouched,
+    val draftError: String? = null,
+    val attachment: PostAttachment? = null,
     val confirmDiscard: Boolean = false,
     /** One-shot preselection requested by the shell; consumed once channels load. */
     val preferredChannelId: String? = null,
@@ -128,9 +145,28 @@ data class ComposeStateV2(
     val characterCountLabel: String
         get() = "$characterCount / ${ComposeLimitsV2.BODY_MAX_LENGTH}"
 
-    /** Unsaved input that a back/cancel must confirm before discarding. */
+    /** True when the form holds anything worth persisting or confirming. */
+    val hasDraftContent: Boolean
+        get() = title.isNotBlank() || body.isNotBlank() || attachment != null
+
+    /** Unsaved input that a back/cancel must confirm before leaving. */
     val hasUnsavedInput: Boolean
-        get() = success == null && (title.isNotBlank() || body.isNotBlank())
+        get() = success == null && hasDraftContent
+
+    /** `report.pdf · 1.2 MB` for the attachment chip; null when nothing is attached. */
+    val attachmentLabel: String?
+        get() = attachment?.let { "${it.fileName} · ${attachmentSizeLabelV2(it.bytes.size)}" }
+
+    val draftStatusLabel: String
+        get() = when (draftStatus) {
+            ComposeDraftStatusV2.Untouched -> ""
+            ComposeDraftStatusV2.Unsaved -> "草稿未保存"
+            ComposeDraftStatusV2.Saving -> "草稿保存中…"
+            ComposeDraftStatusV2.Saved -> "草稿已保存"
+            ComposeDraftStatusV2.Error -> draftError?.let { "草稿保存失败：$it" } ?: "草稿保存失败"
+            ComposeDraftStatusV2.Submitting -> "正在发布…"
+            ComposeDraftStatusV2.Submitted -> "已发布"
+        }
 
     /** Submit needs a capable source, a channel, a body and a title when required. */
     val canSubmit: Boolean
@@ -179,6 +215,30 @@ sealed interface ComposeEventV2 {
 
     data class BodyChanged(val body: String) : ComposeEventV2
 
+    /** A stored draft for the current source/channel; only applied while the form is blank. */
+    data class DraftLoaded(
+        val sourceId: String,
+        val channelId: String,
+        val draft: ComposeDraftV2,
+    ) : ComposeEventV2
+
+    data object DraftSaveStarted : ComposeEventV2
+
+    data object DraftSaved : ComposeEventV2
+
+    data class DraftSaveFailed(val message: String) : ComposeEventV2
+
+    /** Explicit "清除草稿": clears the form and deletes the persisted copy. */
+    data object ClearDraft : ComposeEventV2
+
+    data object PickAttachment : ComposeEventV2
+
+    data class AttachmentPicked(val attachment: PostAttachment) : ComposeEventV2
+
+    data object AttachmentRemoved : ComposeEventV2
+
+    data class AttachmentPickFailed(val message: String) : ComposeEventV2
+
     data object Submit : ComposeEventV2
 
     data class SubmitSucceeded(val result: ComposeResultV2) : ComposeEventV2
@@ -209,13 +269,38 @@ sealed interface ComposeEffectV2 {
         val channelId: String,
         val title: String,
         val body: String,
+        val attachment: PostAttachment? = null,
     ) : ComposeEffectV2
+
+    /** Debounced by the store (800 ms); an empty payload discards the stored copy. */
+    data class PersistDraft(
+        val sourceId: String,
+        val channelId: String,
+        val draft: ComposeDraftV2,
+    ) : ComposeEffectV2
+
+    data class DiscardDraft(
+        val sourceId: String,
+        val channelId: String,
+    ) : ComposeEffectV2
+
+    data object PickAttachment : ComposeEffectV2
 
     /** Success: the host opens the created topic (or goes back when [result] has no id). */
     data class Finished(val result: ComposeResultV2) : ComposeEffectV2
 
     /** Cancel/discard: the host pops the Compose route. */
     data object Cancelled : ComposeEffectV2
+}
+
+/** Compact byte label for the attachment chip; matches the picker's 20 MiB ceiling. */
+internal fun attachmentSizeLabelV2(bytes: Int): String = when {
+    bytes < 1024 -> "$bytes B"
+    bytes < 1024 * 1024 -> "${bytes / 1024} KB"
+    else -> {
+        val tenths = bytes * 10L / (1024L * 1024L)
+        "${tenths / 10}.${tenths % 10} MB"
+    }
 }
 
 /** Reducer result; effects are ordered and executed after the state is committed. */

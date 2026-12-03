@@ -1,5 +1,7 @@
 package ai.saniou.thread.v2.compose
 
+import ai.saniou.thread.domain.model.forum.PostAttachment
+
 /**
  * Pure Compose reducer. Performs no I/O: channel reads and submit calls are returned
  * as [ComposeEffectV2] so tests assert the state and the request together.
@@ -28,6 +30,19 @@ object ComposeReducerV2 {
         ComposeEventV2.RefreshChannels -> onRefreshChannels(state)
         is ComposeEventV2.TitleChanged -> onTitleChanged(state, event.title)
         is ComposeEventV2.BodyChanged -> onBodyChanged(state, event.body)
+        is ComposeEventV2.DraftLoaded -> onDraftLoaded(state, event)
+        ComposeEventV2.DraftSaveStarted -> onDraftSaveStarted(state)
+        ComposeEventV2.DraftSaved -> onDraftSaved(state)
+        is ComposeEventV2.DraftSaveFailed -> onDraftSaveFailed(state, event.message)
+
+        ComposeEventV2.ClearDraft -> onClearDraft(state)
+        ComposeEventV2.PickAttachment -> onPickAttachment(state)
+        is ComposeEventV2.AttachmentPicked -> onAttachmentChanged(state, event.attachment)
+        ComposeEventV2.AttachmentRemoved -> onAttachmentChanged(state, null)
+        is ComposeEventV2.AttachmentPickFailed -> state.copy(
+            error = event.message,
+        ).reduction()
+
         ComposeEventV2.Submit -> onSubmit(state)
         is ComposeEventV2.SubmitSucceeded -> onSubmitSucceeded(state, event.result)
         is ComposeEventV2.SubmitFailed -> state.copy(
@@ -175,18 +190,103 @@ object ComposeReducerV2 {
         val next = state.copy(
             title = title,
             error = null,
+            draftError = null,
             validation = state.validation.copy(title = null),
         )
-        return next.copy(draftStatus = next.draftStatusAfterEdit()).reduction()
+        return next.copy(draftStatus = next.draftStatusAfterEdit())
+            .reduction(next.persistEffects())
     }
 
     private fun onBodyChanged(state: ComposeStateV2, body: String): ComposeReductionV2 {
         val next = state.copy(
             body = body,
             error = null,
+            draftError = null,
             validation = state.validation.copy(body = null),
         )
-        return next.copy(draftStatus = next.draftStatusAfterEdit()).reduction()
+        return next.copy(draftStatus = next.draftStatusAfterEdit())
+            .reduction(next.persistEffects())
+    }
+
+    private fun onAttachmentChanged(
+        state: ComposeStateV2,
+        attachment: PostAttachment?,
+    ): ComposeReductionV2 {
+        val next = state.copy(
+            attachment = attachment,
+            error = null,
+            draftError = null,
+        )
+        return next.copy(draftStatus = next.draftStatusAfterEdit())
+            .reduction(next.persistEffects())
+    }
+
+    private fun onPickAttachment(state: ComposeStateV2): ComposeReductionV2 {
+        if (state.submitting || state.success != null) return state.reduction()
+        if (state.selectedSource?.supportsAttachments != true) return state.reduction()
+        return state.reduction(ComposeEffectV2.PickAttachment)
+    }
+
+    private fun onDraftLoaded(
+        state: ComposeStateV2,
+        event: ComposeEventV2.DraftLoaded,
+    ): ComposeReductionV2 {
+        if (event.sourceId != state.selectedSourceId) return state.reduction()
+        if (event.channelId != state.selectedChannelId) return state.reduction()
+        // Never clobber typed input: a restore is only legal while the form is blank.
+        if (state.hasDraftContent || state.submitting || state.success != null) {
+            return state.reduction()
+        }
+        if (event.draft.isEmpty) return state.reduction()
+        return state.copy(
+            title = event.draft.title,
+            body = event.draft.body,
+            attachment = event.draft.attachment,
+            draftStatus = ComposeDraftStatusV2.Saved,
+            draftError = null,
+        ).reduction()
+    }
+
+    private fun onDraftSaveStarted(state: ComposeStateV2): ComposeReductionV2 {
+        if (state.submitting || state.success != null) return state.reduction()
+        return state.copy(
+            draftStatus = ComposeDraftStatusV2.Saving,
+            draftError = null,
+        ).reduction()
+    }
+
+    private fun onDraftSaved(state: ComposeStateV2): ComposeReductionV2 {
+        if (state.submitting || state.success != null) return state.reduction()
+        return state.copy(
+            draftStatus = if (state.hasDraftContent) {
+                ComposeDraftStatusV2.Saved
+            } else {
+                ComposeDraftStatusV2.Untouched
+            },
+            draftError = null,
+        ).reduction()
+    }
+
+    private fun onDraftSaveFailed(state: ComposeStateV2, message: String): ComposeReductionV2 {
+        if (state.submitting || state.success != null) return state.reduction()
+        return state.copy(
+            draftStatus = ComposeDraftStatusV2.Error,
+            draftError = message,
+        ).reduction()
+    }
+
+    private fun onClearDraft(state: ComposeStateV2): ComposeReductionV2 {
+        if (state.submitting) return state.reduction()
+        val next = state.copy(
+            title = "",
+            body = "",
+            attachment = null,
+            error = null,
+            draftError = null,
+            validation = ComposeValidationV2(),
+            draftStatus = ComposeDraftStatusV2.Untouched,
+        )
+        return next.reduction(next.discardEffects())
     }
 
     private fun onSubmit(state: ComposeStateV2): ComposeReductionV2 {
@@ -201,6 +301,7 @@ object ComposeReducerV2 {
         val next = state.copy(
             submitting = true,
             error = null,
+            draftError = null,
             validation = ComposeValidationV2(),
             draftStatus = ComposeDraftStatusV2.Submitting,
             confirmDiscard = false,
@@ -211,6 +312,7 @@ object ComposeReducerV2 {
                 channelId = channelId,
                 title = state.title.trim(),
                 body = state.body,
+                attachment = state.attachment,
             ),
         )
     }
@@ -250,6 +352,7 @@ object ComposeReducerV2 {
         error = null,
         success = result,
         draftStatus = ComposeDraftStatusV2.Submitted,
+        draftError = null,
         confirmDiscard = false,
     ).reduction(ComposeEffectV2.Finished(result))
 
@@ -270,9 +373,32 @@ object ComposeReducerV2 {
 private fun ComposeStateV2.reduction(vararg effects: ComposeEffectV2): ComposeReductionV2 =
     ComposeReductionV2(this, effects.toList())
 
+private fun ComposeStateV2.reduction(effects: List<ComposeEffectV2>): ComposeReductionV2 =
+    ComposeReductionV2(this, effects)
+
 private fun ComposeStateV2.draftStatusAfterEdit(): ComposeDraftStatusV2 = when {
     submitting -> ComposeDraftStatusV2.Submitting
     success != null -> ComposeDraftStatusV2.Submitted
-    title.isNotBlank() || body.isNotBlank() -> ComposeDraftStatusV2.Unsaved
+    hasDraftContent -> ComposeDraftStatusV2.Unsaved
     else -> ComposeDraftStatusV2.Untouched
+}
+
+/** Only a selected source+channel names a storage key; an incomplete form has none. */
+private fun ComposeStateV2.persistEffects(): List<ComposeEffectV2> {
+    if (success != null || submitting) return emptyList()
+    val sourceId = selectedSourceId ?: return emptyList()
+    val channelId = selectedChannelId ?: return emptyList()
+    return listOf(
+        ComposeEffectV2.PersistDraft(
+            sourceId = sourceId,
+            channelId = channelId,
+            draft = ComposeDraftV2(title = title, body = body, attachment = attachment),
+        ),
+    )
+}
+
+private fun ComposeStateV2.discardEffects(): List<ComposeEffectV2> {
+    val sourceId = selectedSourceId ?: return emptyList()
+    val channelId = selectedChannelId ?: return emptyList()
+    return listOf(ComposeEffectV2.DiscardDraft(sourceId, channelId))
 }

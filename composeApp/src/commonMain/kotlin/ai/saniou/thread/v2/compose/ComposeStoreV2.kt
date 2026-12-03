@@ -3,6 +3,7 @@ package ai.saniou.thread.v2.compose
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -13,16 +14,25 @@ import kotlinx.coroutines.launch
 /**
  * Executes [ComposeEffectV2]s and owns the Compose state.
  *
- * The reducer stays pure; this holder performs the sources/channels reads and the
- * single create-thread call. A submit is never retried automatically and never
- * double-fired: the reducer refuses a second [ComposeEventV2.Submit] while one is in
- * flight, and [stop] cancels the coroutine when the route leaves.
+ * The reducer stays pure; this holder performs the sources/channels reads, the single
+ * create-thread call, and the draft lifecycle:
+ *
+ * - when a source+channel pair becomes addressable the stored draft is read once and
+ *   offered to the reducer, which only applies it while the form is blank;
+ * - edits schedule a debounced (800 ms) save, and an emptied form deletes the stored
+ *   copy instead of writing an empty one;
+ * - leaving the route (back/dispose) flushes the pending save before the host pops;
+ * - a successful submit discards the stored copy before navigation.
+ *
+ * A submit is never retried automatically and never double-fired: the reducer refuses a
+ * second [ComposeEventV2.Submit] while one is in flight.
  */
 class ComposeStoreV2(
     private val dependencies: ComposeDependenciesV2,
     private val scope: CoroutineScope,
     initialState: ComposeStateV2 = ComposeStateV2(),
     private val initialChannelId: String? = null,
+    private val draftDebounceMs: Long = DRAFT_DEBOUNCE_MS,
 ) {
     private val startSourceId: String? = initialState.selectedSourceId
 
@@ -34,12 +44,17 @@ class ComposeStoreV2(
 
     private var channelsJob: Job? = null
     private var submitJob: Job? = null
+    private var draftSaveJob: Job? = null
+    private var draftLoadJob: Job? = null
+    private var pickJob: Job? = null
+    private var loadedDraftKey: String? = null
     private var started: Boolean = false
 
     fun start() {
         if (started) return
         started = true
         loadSources()
+        maybeLoadDraft()
     }
 
     private fun loadSources(applyPreselection: Boolean = true) {
@@ -66,12 +81,24 @@ class ComposeStoreV2(
     fun stop() {
         channelsJob?.cancel()
         submitJob?.cancel()
+        draftLoadJob?.cancel()
+        pickJob?.cancel()
+        draftSaveJob?.cancel()
+        // Best-effort flush: the host's scope may already be cancelling, so the
+        // debounced save remains the normal path and this only catches the tail.
+        val snapshot = mutableState.value
+        if (snapshot.success != null || snapshot.submitting) return
+        val draft = pendingDraft() ?: return
+        val sourceId = snapshot.selectedSourceId ?: return
+        val channelId = snapshot.selectedChannelId ?: return
+        scope.launch { persist(ComposeEffectV2.PersistDraft(sourceId, channelId, draft)) }
     }
 
     fun dispatch(event: ComposeEventV2) {
         val reduction = ComposeReducerV2.reduce(mutableState.value, event)
         if (reduction.state != mutableState.value) mutableState.value = reduction.state
         reduction.effects.forEach(::execute)
+        maybeLoadDraft()
     }
 
     private fun execute(effect: ComposeEffectV2) {
@@ -80,8 +107,26 @@ class ComposeStoreV2(
             is ComposeEffectV2.LoadChannels -> loadChannels(effect.sourceId)
             is ComposeEffectV2.RefreshChannels -> refreshChannels(effect.sourceId)
             is ComposeEffectV2.Submit -> submit(effect)
-            is ComposeEffectV2.Finished -> effectChannel.trySend(effect)
-            ComposeEffectV2.Cancelled -> effectChannel.trySend(ComposeEffectV2.Cancelled)
+            is ComposeEffectV2.PersistDraft -> scheduleDraftSave(effect)
+            is ComposeEffectV2.DiscardDraft -> discardDraft(effect)
+            ComposeEffectV2.PickAttachment -> pickAttachment()
+            is ComposeEffectV2.Finished -> {
+                // The draft is committed as a topic; keeping the stored copy would
+                // resurrect it the next time the composer opens on this channel.
+                draftSaveJob?.cancel()
+                scope.launch {
+                    discardStoredDraft()
+                    effectChannel.trySend(effect)
+                }
+            }
+
+            ComposeEffectV2.Cancelled -> {
+                // Flush before the host pops so a back/dispose never loses the tail.
+                scope.launch {
+                    flushDraft()
+                    effectChannel.trySend(ComposeEffectV2.Cancelled)
+                }
+            }
         }
     }
 
@@ -129,6 +174,7 @@ class ComposeStoreV2(
                 channelId = effect.channelId,
                 title = effect.title,
                 body = effect.body,
+                attachment = effect.attachment,
             ).fold(
                 onSuccess = { result ->
                     dispatch(
@@ -146,5 +192,111 @@ class ComposeStoreV2(
                 },
             )
         }
+    }
+
+    /**
+     * Reads the stored draft once per (source, channel) pair. The key is remembered even
+     * when the read fails so a broken store does not retry on every keystroke.
+     */
+    private fun maybeLoadDraft() {
+        val snapshot = mutableState.value
+        if (snapshot.success != null) return
+        val sourceId = snapshot.selectedSourceId ?: return
+        val channelId = snapshot.selectedChannelId ?: return
+        val key = "$sourceId|$channelId"
+        if (key == loadedDraftKey) return
+        loadedDraftKey = key
+        draftLoadJob?.cancel()
+        draftLoadJob = scope.launch {
+            val draft = runCatching { dependencies.loadDraft(sourceId, channelId) }.getOrNull()
+            if (draft != null) {
+                dispatch(ComposeEventV2.DraftLoaded(sourceId, channelId, draft))
+            }
+        }
+    }
+
+    private fun scheduleDraftSave(effect: ComposeEffectV2.PersistDraft) {
+        draftSaveJob?.cancel()
+        draftSaveJob = scope.launch {
+            delay(draftDebounceMs)
+            persist(effect)
+        }
+    }
+
+    private suspend fun persist(effect: ComposeEffectV2.PersistDraft) {
+        if (mutableState.value.success != null) return
+        if (effect.draft.isEmpty) {
+            // An emptied form must not leave a stored draft behind.
+            runCatching { dependencies.discardDraft(effect.sourceId, effect.channelId) }
+            dispatch(ComposeEventV2.DraftSaved)
+            return
+        }
+        dispatch(ComposeEventV2.DraftSaveStarted)
+        runCatching {
+            dependencies.saveDraft(effect.sourceId, effect.channelId, effect.draft)
+        }.fold(
+            onSuccess = { dispatch(ComposeEventV2.DraftSaved) },
+            onFailure = { error ->
+                dispatch(ComposeEventV2.DraftSaveFailed(error.message ?: "草稿保存失败"))
+            },
+        )
+    }
+
+    private fun discardDraft(effect: ComposeEffectV2.DiscardDraft) {
+        draftSaveJob?.cancel()
+        scope.launch {
+            runCatching { dependencies.discardDraft(effect.sourceId, effect.channelId) }
+            dispatch(ComposeEventV2.DraftSaved)
+        }
+    }
+
+    /** Saves whatever is on screen right now, bypassing the debounce. */
+    private suspend fun flushDraft() {
+        val snapshot = mutableState.value
+        if (snapshot.success != null || snapshot.submitting) return
+        val sourceId = snapshot.selectedSourceId ?: return
+        val channelId = snapshot.selectedChannelId ?: return
+        val draft = pendingDraft() ?: return
+        draftSaveJob?.cancel()
+        persist(ComposeEffectV2.PersistDraft(sourceId, channelId, draft))
+    }
+
+    private fun pendingDraft(): ComposeDraftV2? {
+        val snapshot = mutableState.value
+        if (!snapshot.hasDraftContent) return null
+        return ComposeDraftV2(
+            title = snapshot.title,
+            body = snapshot.body,
+            attachment = snapshot.attachment,
+        )
+    }
+
+    private suspend fun discardStoredDraft() {
+        val snapshot = mutableState.value
+        val sourceId = snapshot.selectedSourceId ?: return
+        val channelId = snapshot.selectedChannelId ?: return
+        runCatching { dependencies.discardDraft(sourceId, channelId) }
+    }
+
+    private fun pickAttachment() {
+        pickJob?.cancel()
+        pickJob = scope.launch {
+            runCatching { dependencies.pickAttachment() }.fold(
+                onSuccess = { attachment ->
+                    if (attachment != null) {
+                        dispatch(ComposeEventV2.AttachmentPicked(attachment))
+                    }
+                },
+                onFailure = { error ->
+                    dispatch(
+                        ComposeEventV2.AttachmentPickFailed(error.message ?: "附件读取失败"),
+                    )
+                },
+            )
+        }
+    }
+
+    private companion object {
+        const val DRAFT_DEBOUNCE_MS = 800L
     }
 }
