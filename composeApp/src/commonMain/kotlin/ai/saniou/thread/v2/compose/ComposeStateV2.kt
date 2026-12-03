@@ -2,6 +2,7 @@ package ai.saniou.thread.v2.compose
 
 import ai.saniou.coreui.v2.theme.ThreadSourceV2
 import ai.saniou.thread.domain.model.forum.PostAttachment
+import ai.saniou.thread.domain.model.forum.PostPollDraft
 import androidx.compose.runtime.Immutable
 
 /**
@@ -20,6 +21,8 @@ data class ComposeSourceV2(
     val supportsTopicCreation: Boolean = false,
     val requiresTitle: Boolean = false,
     val supportsAttachments: Boolean = false,
+    /** The source accepts a composer poll (Discourse `[poll]` block); replies never do. */
+    val supportsPollCreation: Boolean = false,
 )
 
 /** One selectable channel. [canCreateTopic] mirrors the connector flag when it exists. */
@@ -47,9 +50,10 @@ data class ComposeValidationV2(
     val channel: String? = null,
     val title: String? = null,
     val body: String? = null,
+    val poll: String? = null,
 ) {
     val isValid: Boolean
-        get() = source == null && channel == null && title == null && body == null
+        get() = source == null && channel == null && title == null && body == null && poll == null
 }
 
 /**
@@ -75,14 +79,41 @@ enum class ComposeChannelsPhaseV2 { Idle, Loading, Refreshing, Ready, Error }
  */
 enum class ComposeDraftStatusV2 { Untouched, Unsaved, Saving, Saved, Error, Submitting, Submitted }
 
-/** The persisted payload of one channel draft; attachments travel with it. */
+/** The persisted payload of one channel draft; attachments and polls travel with it. */
 data class ComposeDraftV2(
     val title: String = "",
     val body: String = "",
     val attachment: PostAttachment? = null,
+    val poll: PostPollDraft? = null,
 ) {
     val isEmpty: Boolean
-        get() = title.isBlank() && body.isBlank() && attachment == null
+        get() = title.isBlank() && body.isBlank() && attachment == null && poll == null
+}
+
+/**
+ * Poll editor state. Null on [ComposeStateV2.poll] means "no poll"; an existing value
+ * keeps its options while the user edits so switching preview never loses input.
+ */
+@Immutable
+data class ComposePollV2(
+    val question: String = "",
+    val options: List<String> = listOf("", ""),
+    val multiple: Boolean = false,
+    val durationDays: Int? = null,
+) {
+    val canAddOption: Boolean
+        get() = options.size < PostPollDraft.MAX_OPTIONS
+
+    val canRemoveOption: Boolean
+        get() = options.size > PostPollDraft.MIN_OPTIONS
+
+    /** Trimmed payload sent to the connector once validation passes. */
+    fun toDraft(): PostPollDraft = PostPollDraft(
+        question = question.trim(),
+        options = options.map(String::trim),
+        multiple = multiple,
+        durationDays = durationDays,
+    )
 }
 
 /** Limits are presentation-side because no domain capability declares them yet. */
@@ -116,6 +147,15 @@ data class ComposeStateV2(
     val draftStatus: ComposeDraftStatusV2 = ComposeDraftStatusV2.Untouched,
     val draftError: String? = null,
     val attachment: PostAttachment? = null,
+    val poll: ComposePollV2? = null,
+    /** Rendered preview replaces the fields; the draft text/attachment/poll stay untouched. */
+    val previewMode: Boolean = false,
+    /** True while the attachment upload runs; submit is disabled until it settles. */
+    val uploading: Boolean = false,
+    val uploadedBytes: Long? = null,
+    val uploadTotalBytes: Long? = null,
+    /** Increments on every accepted submit; stale progress/result events carry an old id. */
+    val submitAttempt: Long = 0,
     val confirmDiscard: Boolean = false,
     /** One-shot preselection requested by the shell; consumed once channels load. */
     val preferredChannelId: String? = null,
@@ -136,6 +176,33 @@ data class ComposeStateV2(
     val channels: List<ComposeChannelV2>
         get() = channelGroups.flatMap { it.channels }
 
+    /** Poll builder is a source capability, not a page preference. */
+    val supportsPollCreation: Boolean
+        get() = selectedSource?.supportsPollCreation == true
+
+    /** A persisted poll from a source that cannot create one must be surfaced, not hidden. */
+    val pollUnsupported: Boolean
+        get() = poll != null && !supportsPollCreation
+
+    /** Real byte fraction; null until a transport reports a content length. */
+    val uploadFraction: Float?
+        get() {
+            val total = uploadTotalBytes ?: return null
+            if (total <= 0) return null
+            val uploaded = uploadedBytes ?: return 0f
+            return (uploaded.toDouble() / total.toDouble()).toFloat().coerceIn(0f, 1f)
+        }
+
+    val uploadLabel: String
+        get() {
+            if (!uploading) return ""
+            val fraction = uploadFraction ?: return "上传中…"
+            return "上传中 ${(fraction * 100).toInt()}%"
+        }
+
+    val showsUploadProgress: Boolean
+        get() = uploading && attachment != null
+
     val hasChannels: Boolean
         get() = channelGroups.any { it.channels.isNotEmpty() }
 
@@ -147,7 +214,7 @@ data class ComposeStateV2(
 
     /** True when the form holds anything worth persisting or confirming. */
     val hasDraftContent: Boolean
-        get() = title.isNotBlank() || body.isNotBlank() || attachment != null
+        get() = title.isNotBlank() || body.isNotBlank() || attachment != null || poll != null
 
     /** Unsaved input that a back/cancel must confirm before leaving. */
     val hasUnsavedInput: Boolean
@@ -168,16 +235,19 @@ data class ComposeStateV2(
             ComposeDraftStatusV2.Submitted -> "已发布"
         }
 
-    /** Submit needs a capable source, a channel, a body and a title when required. */
+    /** Submit needs a capable source, a channel, a body, a title when required and a valid poll. */
     val canSubmit: Boolean
         get() = !submitting &&
+            !uploading &&
             success == null &&
             selectedSource?.supportsTopicCreation == true &&
             selectedChannelId != null &&
             body.isNotBlank() &&
             (!requiresTitle || title.isNotBlank()) &&
             body.length <= ComposeLimitsV2.BODY_MAX_LENGTH &&
-            title.length <= ComposeLimitsV2.TITLE_MAX_LENGTH
+            title.length <= ComposeLimitsV2.TITLE_MAX_LENGTH &&
+            (poll == null || poll.toDraft().isValid) &&
+            (poll == null || supportsPollCreation)
 
     fun channel(channelId: String): ComposeChannelV2? =
         channelGroups.firstNotNullOfOrNull { group ->
@@ -215,6 +285,25 @@ sealed interface ComposeEventV2 {
 
     data class BodyChanged(val body: String) : ComposeEventV2
 
+    /** Rendered preview toggle; never mutates the draft text, attachment or poll. */
+    data object TogglePreview : ComposeEventV2
+
+    /** Adds an empty poll or removes the poll entirely. */
+    data object TogglePoll : ComposeEventV2
+
+    data class PollQuestionChanged(val question: String) : ComposeEventV2
+
+    data class PollOptionChanged(val index: Int, val text: String) : ComposeEventV2
+
+    data object PollOptionAdded : ComposeEventV2
+
+    data class PollOptionRemoved(val index: Int) : ComposeEventV2
+
+    data class PollMultipleChoiceChanged(val multiple: Boolean) : ComposeEventV2
+
+    /** Days until close; null keeps the poll open indefinitely. */
+    data class PollDurationChanged(val days: Int?) : ComposeEventV2
+
     /** A stored draft for the current source/channel; only applied while the form is blank. */
     data class DraftLoaded(
         val sourceId: String,
@@ -241,9 +330,23 @@ sealed interface ComposeEventV2 {
 
     data object Submit : ComposeEventV2
 
-    data class SubmitSucceeded(val result: ComposeResultV2) : ComposeEventV2
+    /** Real upload byte progress; ignored when it belongs to an older submit attempt. */
+    data class AttachmentUploadProgress(
+        val attemptId: Long,
+        val uploadedBytes: Long,
+        val totalBytes: Long,
+    ) : ComposeEventV2
 
-    data class SubmitFailed(val message: String) : ComposeEventV2
+    /** [attemptId] 0 is a legacy/test event and applies to the current attempt. */
+    data class SubmitSucceeded(
+        val result: ComposeResultV2,
+        val attemptId: Long = 0,
+    ) : ComposeEventV2
+
+    data class SubmitFailed(
+        val message: String,
+        val attemptId: Long = 0,
+    ) : ComposeEventV2
 
     /** Back/cancel intent: asks for confirmation when there is unsaved input. */
     data object CancelRequested : ComposeEventV2
@@ -270,6 +373,7 @@ sealed interface ComposeEffectV2 {
         val title: String,
         val body: String,
         val attachment: PostAttachment? = null,
+        val poll: PostPollDraft? = null,
     ) : ComposeEffectV2
 
     /** Debounced by the store (800 ms); an empty payload discards the stored copy. */

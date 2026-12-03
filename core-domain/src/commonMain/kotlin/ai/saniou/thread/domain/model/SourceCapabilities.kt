@@ -69,6 +69,8 @@ data class SourceCapabilities(
     val supportsChat: Boolean = false,
     /** Private-message mailboxes (inbox/sent/archive), compose and archive. */
     val supportsPrivateMessages: Boolean = false,
+    /** Composer poll creation (Discourse `[poll]` block); not every poll-reading source can create one. */
+    val supportsPollCreation: Boolean = false,
 ) {
     companion object {
         val Default = SourceCapabilities()

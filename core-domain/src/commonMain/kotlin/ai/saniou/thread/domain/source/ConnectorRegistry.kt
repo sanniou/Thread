@@ -19,6 +19,7 @@ import ai.saniou.thread.domain.model.forum.TopicNotificationLevel
 import ai.saniou.thread.domain.model.forum.TopicWindow
 import ai.saniou.thread.domain.model.forum.TopicWindowRequest
 import ai.saniou.thread.domain.model.forum.UploadAsset
+import ai.saniou.thread.domain.model.forum.UploadProgress
 import ai.saniou.thread.domain.model.forum.ForumDetail
 import ai.saniou.thread.domain.model.forum.TopicHub
 import ai.saniou.thread.domain.model.inbox.NotificationPage
@@ -405,6 +406,25 @@ data class UserRelationProfile(
 interface PostingConnector : SourceConnector {
     suspend fun createThread(channelId: String, draft: PostDraft): PostResult
     suspend fun createReply(topicId: String, draft: PostDraft): PostResult
+}
+
+/**
+ * Optional posting capability: the connector uploads attachments itself and can report
+ * real byte progress while it does. Connectors that cannot measure bytes simply do not
+ * implement this interface; callers then keep the honest indeterminate state.
+ */
+interface ProgressAwarePostingConnector : PostingConnector {
+    suspend fun createThread(
+        channelId: String,
+        draft: PostDraft,
+        onUploadProgress: (UploadProgress) -> Unit,
+    ): PostResult
+
+    suspend fun createReply(
+        topicId: String,
+        draft: PostDraft,
+        onUploadProgress: (UploadProgress) -> Unit,
+    ): PostResult = createReply(topicId, draft)
 }
 
 interface LoginConnector : SourceConnector {

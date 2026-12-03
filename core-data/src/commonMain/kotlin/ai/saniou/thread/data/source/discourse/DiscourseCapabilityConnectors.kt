@@ -6,49 +6,86 @@ import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseUploadResponse
 import ai.saniou.thread.data.source.nmb.required
 import ai.saniou.thread.domain.model.forum.Account
 import ai.saniou.thread.domain.model.forum.PostDraft
+import ai.saniou.thread.domain.model.forum.PostPollDraft
+import ai.saniou.thread.domain.model.forum.UploadProgress
 import ai.saniou.thread.domain.model.user.LoginStrategy
 import ai.saniou.thread.domain.repository.PostResult
 import ai.saniou.thread.domain.source.LoginConnector
-import ai.saniou.thread.domain.source.PostingConnector
+import ai.saniou.thread.domain.source.ProgressAwarePostingConnector
 import ai.saniou.thread.network.SaniouResult
 import io.ktor.client.request.forms.formData
 import io.ktor.http.Headers
 import io.ktor.http.HttpHeaders
 import kotlin.time.Clock
+import kotlin.time.Instant
 
 class DiscoursePostingConnector internal constructor(
     override val sourceId: String,
     private val transport: DiscoursePostTransport,
-) : PostingConnector {
+    private val now: () -> Instant = Clock.System::now,
+) : ProgressAwarePostingConnector {
     constructor(source: DiscourseSource, api: DiscourseApi) : this(
         sourceId = source.id,
         transport = ApiDiscoursePostTransport(api),
     )
 
-    override suspend fun createThread(channelId: String, draft: PostDraft): PostResult {
+    internal constructor(
+        source: DiscourseSource,
+        api: DiscourseApi,
+        streamingUploader: DiscourseStreamingUploader,
+    ) : this(
+        sourceId = source.id,
+        transport = ApiDiscoursePostTransport(api, streamingUploader),
+    )
+
+    override suspend fun createThread(channelId: String, draft: PostDraft): PostResult =
+        createThread(channelId, draft) { }
+
+    override suspend fun createThread(
+        channelId: String,
+        draft: PostDraft,
+        onUploadProgress: (UploadProgress) -> Unit,
+    ): PostResult {
         val title = draft.title?.takeIf { it.isNotBlank() }
             ?: throw IllegalArgumentException("Discourse topics require a title")
-        val raw = prepareRaw(draft)
+        val raw = prepareRaw(draft, onUploadProgress)
         require(raw.isNotBlank()) { "主题内容和附件不能同时为空" }
         return transport.createPost(raw = raw, title = title, category = channelId).toPostResult()
     }
 
-    override suspend fun createReply(topicId: String, draft: PostDraft): PostResult {
-        val raw = prepareRaw(draft)
+    override suspend fun createReply(topicId: String, draft: PostDraft): PostResult =
+        createReply(topicId, draft) { }
+
+    override suspend fun createReply(
+        topicId: String,
+        draft: PostDraft,
+        onUploadProgress: (UploadProgress) -> Unit,
+    ): PostResult {
+        require(draft.poll == null) { "回复不支持投票" }
+        val raw = prepareRaw(draft, onUploadProgress)
         require(raw.isNotBlank()) { "回复内容和附件不能同时为空" }
         return transport.createPost(raw = raw, topicId = topicId).toPostResult()
     }
 
-    private suspend fun prepareRaw(draft: PostDraft): String {
-        val uploaded = draft.attachment?.let { transport.upload(it) }
+    private suspend fun prepareRaw(
+        draft: PostDraft,
+        onUploadProgress: (UploadProgress) -> Unit,
+    ): String {
+        val uploaded = draft.attachment?.let { transport.uploadWithProgress(it, onUploadProgress) }
         return buildList {
             draft.content.trim().takeIf(String::isNotBlank)?.let(::add)
+            draft.poll?.let { poll -> add(renderPoll(poll)) }
             uploaded?.let { asset ->
                 val label = asset.originalFilename.ifBlank { draft.attachment?.fileName.orEmpty() }
                     .replace("]", "\\]")
                 add("![$label](${asset.shortUrl ?: asset.url})")
             }
         }.joinToString("\n\n")
+    }
+
+    private fun renderPoll(poll: PostPollDraft): String {
+        require(poll.isValid) { "投票内容不完整：需要问题与 2–20 个不重复的选项" }
+        return DiscoursePollMarkup.render(poll, now())
     }
 
     private fun DiscourseCreatePostResponse.toPostResult() = PostResult(
@@ -61,6 +98,16 @@ class DiscoursePostingConnector internal constructor(
 internal interface DiscoursePostTransport {
     suspend fun upload(attachment: ai.saniou.thread.domain.model.forum.PostAttachment): DiscourseUploadResponse
 
+    /**
+     * Upload with real byte progress when this transport can measure it. The default
+     * falls back to [upload], so a fake/legacy transport simply emits no progress and
+     * the composer keeps the honest indeterminate state.
+     */
+    suspend fun uploadWithProgress(
+        attachment: ai.saniou.thread.domain.model.forum.PostAttachment,
+        onProgress: (UploadProgress) -> Unit,
+    ): DiscourseUploadResponse = upload(attachment)
+
     suspend fun createPost(
         raw: String,
         title: String? = null,
@@ -71,6 +118,7 @@ internal interface DiscoursePostTransport {
 
 private class ApiDiscoursePostTransport(
     private val api: DiscourseApi,
+    private val streamingUploader: DiscourseStreamingUploader? = null,
 ) : DiscoursePostTransport {
     override suspend fun upload(
         attachment: ai.saniou.thread.domain.model.forum.PostAttachment,
@@ -89,6 +137,11 @@ private class ApiDiscoursePostTransport(
         }
         return api.upload(parts = parts).dataOrThrow()
     }
+
+    override suspend fun uploadWithProgress(
+        attachment: ai.saniou.thread.domain.model.forum.PostAttachment,
+        onProgress: (UploadProgress) -> Unit,
+    ): DiscourseUploadResponse = streamingUploader?.upload(attachment, onProgress) ?: upload(attachment)
 
     override suspend fun createPost(
         raw: String,

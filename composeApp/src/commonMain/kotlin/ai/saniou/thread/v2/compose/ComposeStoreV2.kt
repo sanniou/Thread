@@ -168,26 +168,41 @@ class ComposeStoreV2(
 
     private fun submit(effect: ComposeEffectV2.Submit) {
         submitJob?.cancel()
+        val attemptId = mutableState.value.submitAttempt
         submitJob = scope.launch {
-            dependencies.submit(
+            dependencies.submitWithProgress(
                 sourceId = effect.sourceId,
                 channelId = effect.channelId,
                 title = effect.title,
                 body = effect.body,
                 attachment = effect.attachment,
+                poll = effect.poll,
+                onUploadProgress = { progress ->
+                    dispatch(
+                        ComposeEventV2.AttachmentUploadProgress(
+                            attemptId = attemptId,
+                            uploadedBytes = progress.uploadedBytes,
+                            totalBytes = progress.totalBytes,
+                        ),
+                    )
+                },
             ).fold(
                 onSuccess = { result ->
                     dispatch(
                         ComposeEventV2.SubmitSucceeded(
-                            result.copy(
+                            result = result.copy(
                                 sourceId = result.sourceId.ifBlank { effect.sourceId },
                             ),
+                            attemptId = attemptId,
                         ),
                     )
                 },
                 onFailure = { error ->
                     dispatch(
-                        ComposeEventV2.SubmitFailed(error.message ?: "发布失败"),
+                        ComposeEventV2.SubmitFailed(
+                            message = error.message ?: "发布失败",
+                            attemptId = attemptId,
+                        ),
                     )
                 },
             )
@@ -268,6 +283,7 @@ class ComposeStoreV2(
             title = snapshot.title,
             body = snapshot.body,
             attachment = snapshot.attachment,
+            poll = snapshot.poll?.toDraft(),
         )
     }
 

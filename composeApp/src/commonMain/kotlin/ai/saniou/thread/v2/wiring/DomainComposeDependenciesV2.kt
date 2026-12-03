@@ -6,7 +6,9 @@ import ai.saniou.thread.domain.model.forum.PostAttachment
 import ai.saniou.thread.domain.model.forum.PostDraft
 import ai.saniou.thread.domain.model.forum.PostDraftKey
 import ai.saniou.thread.domain.model.forum.PostDraftTargetKind
+import ai.saniou.thread.domain.model.forum.PostPollDraft
 import ai.saniou.thread.domain.model.forum.SavedPostDraft
+import ai.saniou.thread.domain.model.forum.UploadProgress
 import ai.saniou.thread.domain.repository.PostDraftRepository
 import ai.saniou.thread.domain.repository.PostRepository
 import ai.saniou.thread.domain.repository.Source
@@ -61,6 +63,7 @@ class DomainComposeDependenciesV2(
                 supportsTopicCreation = source.capabilities.supportsTopicCreation,
                 requiresTitle = requiresTitle(source),
                 supportsAttachments = source.capabilities.supportsAttachments,
+                supportsPollCreation = source.capabilities.supportsPollCreation,
             )
         }
 
@@ -93,6 +96,43 @@ class DomainComposeDependenciesV2(
         title: String,
         body: String,
         attachment: PostAttachment?,
+        poll: PostPollDraft?,
+    ): Result<ComposeResultV2> = submitInternal(
+        sourceId = sourceId,
+        channelId = channelId,
+        title = title,
+        body = body,
+        attachment = attachment,
+        poll = poll,
+        onUploadProgress = null,
+    )
+
+    override suspend fun submitWithProgress(
+        sourceId: String,
+        channelId: String,
+        title: String,
+        body: String,
+        attachment: PostAttachment?,
+        poll: PostPollDraft?,
+        onUploadProgress: (UploadProgress) -> Unit,
+    ): Result<ComposeResultV2> = submitInternal(
+        sourceId = sourceId,
+        channelId = channelId,
+        title = title,
+        body = body,
+        attachment = attachment,
+        poll = poll,
+        onUploadProgress = onUploadProgress,
+    )
+
+    private suspend fun submitInternal(
+        sourceId: String,
+        channelId: String,
+        title: String,
+        body: String,
+        attachment: PostAttachment?,
+        poll: PostPollDraft?,
+        onUploadProgress: ((UploadProgress) -> Unit)?,
     ): Result<ComposeResultV2> {
         val source = sourceRepository.getSource(sourceId)
             ?: return Result.failure(IllegalArgumentException("未知来源：$sourceId"))
@@ -104,14 +144,29 @@ class DomainComposeDependenciesV2(
         if (channelId.isBlank()) {
             return Result.failure(IllegalArgumentException("缺少版块"))
         }
+        if (poll != null) {
+            if (!source.capabilities.supportsPollCreation) {
+                return Result.failure(
+                    UnsupportedOperationException("来源 '$sourceId' 不支持创建投票"),
+                )
+            }
+            if (!poll.isValid) {
+                return Result.failure(IllegalArgumentException("投票内容不完整"))
+            }
+        }
         // The connector decides whether a title is meaningful; never send a blank one.
         val draft = PostDraft(
             content = body.trim(),
             title = title.trim().takeIf { it.isNotBlank() },
             attachment = attachment,
+            poll = poll,
         )
         return runCatching {
-            postRepository.createThread(sourceId, channelId, draft)
+            if (onUploadProgress == null) {
+                postRepository.createThread(sourceId, channelId, draft)
+            } else {
+                postRepository.createThread(sourceId, channelId, draft, onUploadProgress)
+            }
         }.map { result ->
             ComposeResultV2(
                 topicId = result.topicId?.takeIf { it.isNotBlank() },
@@ -130,6 +185,7 @@ class DomainComposeDependenciesV2(
             title = saved.draft.title.orEmpty(),
             body = saved.draft.content,
             attachment = saved.draft.attachment,
+            poll = saved.draft.poll,
         )
     }
 
@@ -146,6 +202,7 @@ class DomainComposeDependenciesV2(
                     content = draft.body,
                     title = draft.title.ifBlank { null },
                     attachment = draft.attachment,
+                    poll = draft.poll,
                 ),
                 updatedAtEpochMillis = nowMs(),
             ),

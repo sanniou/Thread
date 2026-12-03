@@ -8,7 +8,9 @@ import ai.saniou.thread.domain.model.forum.PostAttachment
 import ai.saniou.thread.domain.model.forum.PostDraft
 import ai.saniou.thread.domain.model.forum.PostDraftKey
 import ai.saniou.thread.domain.model.forum.PostDraftTargetKind
+import ai.saniou.thread.domain.model.forum.PostPollDraft
 import ai.saniou.thread.domain.model.forum.Topic
+import ai.saniou.thread.domain.model.forum.UploadProgress
 import ai.saniou.thread.domain.model.user.LoginStrategy
 import ai.saniou.thread.domain.repository.PostRepository
 import ai.saniou.thread.domain.repository.PostResult
@@ -305,6 +307,92 @@ class DomainComposeDependenciesV2Test {
     }
 
     @Test
+    fun pollCreationCapabilityIsMappedAndThePollReachesTheDraft() = runTest {
+        val postRepository = FakePostRepository()
+        val dependencies = DomainComposeDependenciesV2(
+            FakeComposeSourceRepository(
+                listOf(
+                    fakeComposeSource(
+                        "discourse",
+                        capabilities = posting(requiresTitle = true, supportsPollCreation = true),
+                    ),
+                ),
+            ),
+            postRepository,
+        )
+
+        assertTrue(dependencies.sources().single().supportsPollCreation)
+
+        val poll = PostPollDraft("Q", listOf("A", "B"), multiple = true, durationDays = 7)
+        dependencies.submit("discourse", "5", "标题", "正文", poll = poll).getOrThrow()
+
+        assertEquals(poll, postRepository.calls.single().draft.poll)
+    }
+
+    @Test
+    fun aPollOnASourceWithoutTheCapabilityFailsBeforeTheRepository() = runTest {
+        val postRepository = FakePostRepository()
+        val dependencies = DomainComposeDependenciesV2(
+            FakeComposeSourceRepository(
+                listOf(fakeComposeSource("tieba", capabilities = posting(requiresTitle = false))),
+            ),
+            postRepository,
+        )
+
+        val result = dependencies.submit(
+            "tieba",
+            "1",
+            "",
+            "正文",
+            poll = PostPollDraft("Q", listOf("A", "B")),
+        )
+
+        assertTrue(result.isFailure)
+        assertTrue(postRepository.calls.isEmpty())
+    }
+
+    @Test
+    fun uploadProgressIsForwardedThroughTheProgressRepositoryOverload() = runTest {
+        val events = mutableListOf<UploadProgress>()
+        val postRepository = FakePostRepository(
+            progress = listOf(UploadProgress(0, 100), UploadProgress(100, 100)),
+        )
+        val dependencies = DomainComposeDependenciesV2(
+            FakeComposeSourceRepository(
+                listOf(fakeComposeSource("tieba", capabilities = posting(requiresTitle = false))),
+            ),
+            postRepository,
+        )
+
+        dependencies.submitWithProgress(
+            sourceId = "tieba",
+            channelId = "1",
+            title = "",
+            body = "正文",
+            attachment = PostAttachment("a.png", byteArrayOf(1), "image/png"),
+            onUploadProgress = events::add,
+        ).getOrThrow()
+
+        assertEquals(listOf(UploadProgress(0, 100), UploadProgress(100, 100)), events)
+        assertEquals(1, postRepository.progressCalls)
+    }
+
+    @Test
+    fun thePlainSubmitPathNeverTouchesTheProgressOverload() = runTest {
+        val postRepository = FakePostRepository()
+        val dependencies = DomainComposeDependenciesV2(
+            FakeComposeSourceRepository(
+                listOf(fakeComposeSource("tieba", capabilities = posting(requiresTitle = false))),
+            ),
+            postRepository,
+        )
+
+        dependencies.submit("tieba", "1", "", "正文").getOrThrow()
+
+        assertEquals(0, postRepository.progressCalls)
+    }
+
+    @Test
     fun pickAttachmentDelegatesToThePlatformPicker() = runTest {
         val attachment = PostAttachment("photo.png", byteArrayOf(1), "image/png")
         val picker = AttachmentPicker { attachment }
@@ -324,11 +412,15 @@ class DomainComposeDependenciesV2Test {
     }
 }
 
-private fun posting(requiresTitle: Boolean): SourceCapabilities = SourceCapabilities(
+private fun posting(
+    requiresTitle: Boolean,
+    supportsPollCreation: Boolean = false,
+): SourceCapabilities = SourceCapabilities(
     supportsTopicCreation = true,
     supportsReplies = true,
     // The adapter's default title policy reads this capability, matching Discourse.
     supportsTopicWindow = requiresTitle,
+    supportsPollCreation = supportsPollCreation,
 )
 
 private fun composeChannel(
@@ -413,8 +505,11 @@ private data class PostCall(
 private class FakePostRepository(
     private val result: PostResult = PostResult(sourceId = "tieba", postId = "p1", topicId = "t1"),
     private val failure: Throwable? = null,
+    private val progress: List<UploadProgress> = emptyList(),
 ) : PostRepository {
     val calls: MutableList<PostCall> = mutableListOf()
+    var progressCalls: Int = 0
+        private set
 
     override suspend fun createThread(
         sourceId: String,
@@ -422,6 +517,19 @@ private class FakePostRepository(
         draft: PostDraft,
     ): PostResult {
         calls += PostCall(sourceId, channelId, draft)
+        failure?.let { throw it }
+        return result
+    }
+
+    override suspend fun createThread(
+        sourceId: String,
+        channelId: String,
+        draft: PostDraft,
+        onUploadProgress: (UploadProgress) -> Unit,
+    ): PostResult {
+        progressCalls += 1
+        calls += PostCall(sourceId, channelId, draft)
+        progress.forEach(onUploadProgress)
         failure?.let { throw it }
         return result
     }

@@ -478,4 +478,5 @@ internal val discourseSourceCapabilities = SourceCapabilities(
     supportsInvites = true,
     supportsChat = true,
     supportsPrivateMessages = true,
+    supportsPollCreation = true,
 )

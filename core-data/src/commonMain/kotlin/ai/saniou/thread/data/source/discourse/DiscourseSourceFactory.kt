@@ -71,7 +71,14 @@ class DiscourseSourceFactory(
             source = source,
             search = source,
             userContent = source,
-            posting = DiscoursePostingConnector(source, api),
+            posting = DiscoursePostingConnector(
+                source = source,
+                api = api,
+                streamingUploader = DiscourseStreamingUploader(
+                    client = ktorfit.httpClient,
+                    baseUrl = connection.baseUrl,
+                ),
+            ),
             login = DiscourseLoginConnector(source, credentials),
             feed = feed,
             topicStream = DiscourseTopicStreamConnector(connectorContext),

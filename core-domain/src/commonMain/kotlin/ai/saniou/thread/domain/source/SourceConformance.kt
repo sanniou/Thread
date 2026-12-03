@@ -111,6 +111,9 @@ object SourceConformance {
             ) {
                 add("attachments require topic creation or replies")
             }
+            if (capabilities.supportsPollCreation && posting == null) {
+                add("poll creation is advertised without a posting connector")
+            }
         }
         return SourceConformanceReport(source.id, violations)
     }

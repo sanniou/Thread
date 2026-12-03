@@ -2,6 +2,9 @@ package ai.saniou.thread.v2.compose
 
 import ai.saniou.coreui.v2.theme.ThreadSourceV2
 import ai.saniou.thread.domain.model.forum.PostAttachment
+import ai.saniou.thread.domain.model.forum.PostPollDraft
+import ai.saniou.thread.domain.model.forum.UploadProgress
+import kotlinx.coroutines.CompletableDeferred
 
 /**
  * Test-only compose catalog and fake port. Lives in `jvmTest`: production must
@@ -15,6 +18,7 @@ val testComposeSources: List<ComposeSourceV2> = listOf(
         supportsTopicCreation = true,
         requiresTitle = false,
         supportsAttachments = true,
+        supportsPollCreation = false,
     ),
     ComposeSourceV2(
         id = "discourse",
@@ -23,6 +27,7 @@ val testComposeSources: List<ComposeSourceV2> = listOf(
         supportsTopicCreation = true,
         requiresTitle = true,
         supportsAttachments = true,
+        supportsPollCreation = true,
     ),
 )
 
@@ -57,6 +62,7 @@ data class ComposeSubmitCall(
     val title: String,
     val body: String,
     val attachment: PostAttachment? = null,
+    val poll: PostPollDraft? = null,
 )
 
 data class ComposeDraftSaveCall(
@@ -78,6 +84,10 @@ class FakeComposeDependencies(
     var pickerFailure: Throwable? = null,
     var loadDraftFailure: Throwable? = null,
     var saveDraftFailure: Throwable? = null,
+    /** Real progress values the fake transport reports before it settles. */
+    var uploadProgress: List<UploadProgress> = emptyList(),
+    /** When set, submit suspends until the test completes it (asserts the uploading state). */
+    var submitGate: CompletableDeferred<Unit>? = null,
 ) : ComposeDependenciesV2 {
 
     val submitCalls: MutableList<ComposeSubmitCall> = mutableListOf()
@@ -115,8 +125,29 @@ class FakeComposeDependencies(
         title: String,
         body: String,
         attachment: PostAttachment?,
+        poll: PostPollDraft?,
+    ): Result<ComposeResultV2> = submitWithProgress(
+        sourceId = sourceId,
+        channelId = channelId,
+        title = title,
+        body = body,
+        attachment = attachment,
+        poll = poll,
+        onUploadProgress = {},
+    )
+
+    override suspend fun submitWithProgress(
+        sourceId: String,
+        channelId: String,
+        title: String,
+        body: String,
+        attachment: PostAttachment?,
+        poll: PostPollDraft?,
+        onUploadProgress: (UploadProgress) -> Unit,
     ): Result<ComposeResultV2> {
-        submitCalls += ComposeSubmitCall(sourceId, channelId, title, body, attachment)
+        submitCalls += ComposeSubmitCall(sourceId, channelId, title, body, attachment, poll)
+        uploadProgress.forEach(onUploadProgress)
+        submitGate?.await()
         return submitResult
     }
 

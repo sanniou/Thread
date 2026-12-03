@@ -4,7 +4,10 @@ import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseCreatePostResp
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseUploadResponse
 import ai.saniou.thread.domain.model.forum.PostAttachment
 import ai.saniou.thread.domain.model.forum.PostDraft
+import ai.saniou.thread.domain.model.forum.PostPollDraft
+import ai.saniou.thread.domain.model.forum.UploadProgress
 import kotlinx.coroutines.runBlocking
+import kotlin.time.Instant
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -44,6 +47,165 @@ class DiscoursePostingConnectorTest {
         assertEquals(listOf("upload"), transport.calls)
         assertTrue(transport.lastRaw.isEmpty())
     }
+
+    @Test
+    fun aPollIsRenderedAsARealDiscourseMarkdownBlock() = runBlocking {
+        val transport = RecordingDiscoursePostTransport()
+        val connector = DiscoursePostingConnector(
+            sourceId = "forum",
+            transport = transport,
+            now = { Instant.parse("2026-01-01T00:00:00Z") },
+        )
+
+        connector.createThread(
+            channelId = "5",
+            draft = PostDraft(
+                title = "标题",
+                content = "正文",
+                poll = PostPollDraft(
+                    question = "先做哪个？",
+                    options = listOf("预览", "投票"),
+                    durationDays = 7,
+                ),
+            ),
+        )
+
+        val raw = transport.lastRaw
+        assertTrue(
+            raw.contains(
+                "[poll type=regular results=always public=true chartType=bar " +
+                    "close=2026-01-08T00:00:00Z]",
+            ),
+            raw,
+        )
+        assertTrue(raw.contains("# 先做哪个？"), raw)
+        assertTrue(raw.contains("* 预览"), raw)
+        assertTrue(raw.contains("* 投票"), raw)
+        assertTrue(raw.contains("[/poll]"), raw)
+        assertTrue(raw.startsWith("正文"), raw)
+        assertTrue(transport.lastTitle == "标题")
+        assertTrue(transport.lastCategory == "5")
+    }
+
+    @Test
+    fun aMultipleChoicePollUsesTypeMultipleAndOmitsCloseWhenUnlimited() = runBlocking {
+        val transport = RecordingDiscoursePostTransport()
+        val connector = DiscoursePostingConnector(
+            sourceId = "forum",
+            transport = transport,
+            now = { Instant.parse("2026-01-01T00:00:00Z") },
+        )
+
+        connector.createThread(
+            channelId = "5",
+            draft = PostDraft(
+                title = "标题",
+                content = "正文",
+                poll = PostPollDraft("Q", listOf("A", "B"), multiple = true),
+            ),
+        )
+
+        val raw = transport.lastRaw
+        assertTrue(raw.contains("[poll type=multiple results=always public=true chartType=bar]"), raw)
+        assertTrue(!raw.contains("close="), raw)
+    }
+
+    @Test
+    fun repliesRejectAPollBeforeAnySideEffect() = runBlocking {
+        val transport = RecordingDiscoursePostTransport()
+        val connector = DiscoursePostingConnector("forum", transport)
+
+        assertFailsWith<IllegalArgumentException> {
+            connector.createReply(
+                topicId = "42",
+                draft = PostDraft(
+                    content = "回复",
+                    poll = PostPollDraft("Q", listOf("A", "B")),
+                ),
+            )
+        }
+
+        assertTrue(transport.calls.isEmpty())
+    }
+
+    @Test
+    fun anInvalidPollIsRejectedBeforeThePostRequest() = runBlocking {
+        val transport = RecordingDiscoursePostTransport()
+        val connector = DiscoursePostingConnector("forum", transport)
+
+        assertFailsWith<IllegalArgumentException> {
+            connector.createThread(
+                channelId = "5",
+                draft = PostDraft(
+                    title = "标题",
+                    content = "正文",
+                    poll = PostPollDraft("Q", listOf("only one")),
+                ),
+            )
+        }
+
+        assertTrue(transport.calls.isEmpty())
+    }
+
+    @Test
+    fun progressAwareUploadsForwardRealTransportBytes() = runBlocking {
+        val transport = ProgressDiscoursePostTransport()
+        val connector = DiscoursePostingConnector("forum", transport)
+        val events = mutableListOf<UploadProgress>()
+
+        connector.createThread(
+            channelId = "5",
+            draft = PostDraft(
+                title = "标题",
+                content = "正文",
+                attachment = PostAttachment("big.bin", ByteArray(100) { 1 }),
+            ),
+            onUploadProgress = events::add,
+        )
+
+        assertEquals(
+            listOf(
+                UploadProgress(0, 100),
+                UploadProgress(40, 100),
+                UploadProgress(100, 100),
+            ),
+            events,
+        )
+        assertEquals("![big.bin](upload://asset)", transport.lastRaw.substringAfter("正文\n\n"))
+    }
+}
+
+private class ProgressDiscoursePostTransport : DiscoursePostTransport {
+    var lastRaw: String = ""
+
+    override suspend fun upload(attachment: PostAttachment): DiscourseUploadResponse =
+        error("the progress-aware path must be used")
+
+    override suspend fun uploadWithProgress(
+        attachment: PostAttachment,
+        onProgress: (UploadProgress) -> Unit,
+    ): DiscourseUploadResponse {
+        val total = attachment.bytes.size.toLong()
+        onProgress(UploadProgress(0, total))
+        onProgress(UploadProgress(total * 4 / 10, total))
+        onProgress(UploadProgress(total, total))
+        return DiscourseUploadResponse(
+            id = 7,
+            url = "/uploads/asset.png",
+            shortUrl = "upload://asset",
+            originalFilename = attachment.fileName,
+        )
+    }
+
+    override suspend fun createPost(
+        raw: String,
+        title: String?,
+        category: String?,
+        topicId: String?,
+    ): DiscourseCreatePostResponse {
+        lastRaw = raw
+        return DiscourseCreatePostResponse(id = 9, topicId = 8, postNumber = 2)
+    }
 }
 
 private class RecordingDiscoursePostTransport(
@@ -51,6 +213,8 @@ private class RecordingDiscoursePostTransport(
 ) : DiscoursePostTransport {
     val calls = mutableListOf<String>()
     var lastRaw = ""
+    var lastTitle: String? = null
+    var lastCategory: String? = null
 
     override suspend fun upload(attachment: PostAttachment): DiscourseUploadResponse {
         calls += "upload"
@@ -71,6 +235,8 @@ private class RecordingDiscoursePostTransport(
     ): DiscourseCreatePostResponse {
         calls += "post"
         lastRaw = raw
+        lastTitle = title
+        lastCategory = category
         return DiscourseCreatePostResponse(id = 9, topicId = topicId?.toLong() ?: 8, postNumber = 2)
     }
 }

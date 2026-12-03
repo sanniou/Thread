@@ -9,9 +9,11 @@ import ai.saniou.thread.domain.model.forum.Author
 import ai.saniou.thread.domain.model.forum.Comment
 import ai.saniou.thread.domain.model.forum.PostDraft
 import ai.saniou.thread.domain.model.forum.Topic
+import ai.saniou.thread.domain.model.forum.UploadProgress
 import ai.saniou.thread.domain.paging.threadPagingConfig
 import ai.saniou.thread.domain.repository.PostResult
 import ai.saniou.thread.domain.source.PostingConnector
+import ai.saniou.thread.domain.source.ProgressAwarePostingConnector
 import ai.saniou.thread.domain.source.UserContentConnector
 import androidx.paging.Pager
 import androidx.paging.PagingData
@@ -53,7 +55,7 @@ class TiebaPostingConnector internal constructor(
     private val database: Database,
     private val parameterProvider: TiebaParameterProvider,
     private val imageUploader: TiebaImageUploader,
-) : PostingConnector {
+) : ProgressAwarePostingConnector {
     constructor(
         source: TiebaSource,
         api: OfficialTiebaApi,
@@ -74,7 +76,15 @@ class TiebaPostingConnector internal constructor(
     )
     override val sourceId: String = source.id
 
-    override suspend fun createThread(channelId: String, draft: PostDraft): PostResult {
+    override suspend fun createThread(channelId: String, draft: PostDraft): PostResult =
+        createThread(channelId, draft) { }
+
+    override suspend fun createThread(
+        channelId: String,
+        draft: PostDraft,
+        onUploadProgress: (UploadProgress) -> Unit,
+    ): PostResult {
+        require(draft.poll == null) { "贴吧不支持投票" }
         require(draft.content.isNotBlank() || draft.attachment != null || !draft.title.isNullOrBlank()) {
             "发帖标题、正文和图片不能同时为空"
         }
@@ -85,7 +95,7 @@ class TiebaPostingConnector internal constructor(
             draft.title?.trim()?.takeIf(String::isNotBlank)?.let(::add)
             draft.content.trim().takeIf(String::isNotBlank)?.let(::add)
             draft.attachment?.let { attachment ->
-                add(imageUploader.upload(attachment, channel.name).markup)
+                add(imageUploader.upload(attachment, channel.name, onUploadProgress).markup)
             }
         }.joinToString("\n")
         return submitAddPost(
@@ -98,7 +108,15 @@ class TiebaPostingConnector internal constructor(
         )
     }
 
-    override suspend fun createReply(topicId: String, draft: PostDraft): PostResult {
+    override suspend fun createReply(topicId: String, draft: PostDraft): PostResult =
+        createReply(topicId, draft) { }
+
+    override suspend fun createReply(
+        topicId: String,
+        draft: PostDraft,
+        onUploadProgress: (UploadProgress) -> Unit,
+    ): PostResult {
+        require(draft.poll == null) { "贴吧不支持投票" }
         require(draft.content.isNotBlank() || draft.attachment != null) { "回复内容和图片不能同时为空" }
 
         val topic = database.topicQueries.getTopic(sourceId, topicId).executeAsOneOrNull()
@@ -108,7 +126,7 @@ class TiebaPostingConnector internal constructor(
         val content = buildList {
             draft.content.trim().takeIf(String::isNotBlank)?.let(::add)
             draft.attachment?.let { attachment ->
-                add(imageUploader.upload(attachment, channel.name).markup)
+                add(imageUploader.upload(attachment, channel.name, onUploadProgress).markup)
             }
         }.joinToString("\n")
         val quoteId = draft.quotePostId?.takeIf(String::isNotBlank)

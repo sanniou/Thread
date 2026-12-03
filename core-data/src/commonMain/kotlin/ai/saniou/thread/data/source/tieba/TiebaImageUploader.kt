@@ -3,6 +3,7 @@ package ai.saniou.thread.data.source.tieba
 import ai.saniou.corecommon.utils.toMD5
 import ai.saniou.thread.data.source.tieba.model.UploadPictureResultBean
 import ai.saniou.thread.domain.model.forum.PostAttachment
+import ai.saniou.thread.domain.model.forum.UploadProgress
 import io.ktor.client.request.forms.MultiPartFormDataContent
 import io.ktor.client.request.forms.formData
 import io.ktor.http.Headers
@@ -28,15 +29,21 @@ internal class TiebaImageUploader(
     private val client: TiebaPictureUploadClient,
     private val chunkSize: Int = DEFAULT_CHUNK_SIZE,
 ) {
-    suspend fun upload(attachment: PostAttachment, forumName: String): TiebaUploadedImage {
+    suspend fun upload(
+        attachment: PostAttachment,
+        forumName: String,
+        onProgress: (UploadProgress) -> Unit = {},
+    ): TiebaUploadedImage {
         require(attachment.bytes.isNotEmpty()) { "图片不能为空" }
         require(attachment.bytes.size <= MAX_IMAGE_BYTES) { "贴吧图片不能超过 10 MB" }
         val dimensions = ImageDimensions.read(attachment.bytes)
             ?: throw IllegalArgumentException("无法识别图片尺寸，仅支持 PNG/JPEG/GIF/WebP")
+        val totalBytes = attachment.bytes.size.toLong()
         val resourceId = "${attachment.bytes.toMD5()}$chunkSize"
         val chunks = attachment.bytes.asList().chunked(chunkSize)
         var result: UploadPictureResultBean? = null
 
+        onProgress(UploadProgress(uploadedBytes = 0, totalBytes = totalBytes))
         chunks.forEachIndexed { index, values ->
             val bytes = values.toByteArray()
             result = client.upload(
@@ -73,6 +80,10 @@ internal class TiebaImageUploader(
                     )
                 }
             }
+            // Tieba uploads one real chunk per request; each completed request is
+            // genuine byte progress, not an animation.
+            val uploadedBytes = ((index + 1).toLong() * chunkSize).coerceAtMost(totalBytes)
+            onProgress(UploadProgress(uploadedBytes = uploadedBytes, totalBytes = totalBytes))
         }
 
         val uploaded = requireNotNull(result) { "贴吧图片上传没有返回结果" }

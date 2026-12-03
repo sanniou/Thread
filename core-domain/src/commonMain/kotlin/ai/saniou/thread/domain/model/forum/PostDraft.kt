@@ -18,7 +18,50 @@ data class PostDraft(
     val replyUserId: String? = null,
     /** Optional nested sub-post id when replying inside 楼中楼 (Tieba spid family). */
     val subPostId: String? = null,
+    /** Optional poll for a new topic. Replies never carry one. */
+    val poll: PostPollDraft? = null,
 )
+
+/**
+ * Platform-neutral poll draft.
+ *
+ * Connectors that advertise `SourceCapabilities.supportsPollCreation` translate this
+ * into their own wire format (Discourse renders a `[poll]` Markdown block); sources
+ * without the capability must reject or drop it instead of silently publishing text.
+ *
+ * @param question the poll question shown above the options
+ * @param options 2–20 non-blank, unique labels
+ * @param multiple whether a voter may pick more than one option
+ * @param durationDays poll lifetime in days; null keeps it open until closed manually
+ */
+data class PostPollDraft(
+    val question: String,
+    val options: List<String>,
+    val multiple: Boolean = false,
+    val durationDays: Int? = null,
+) {
+    companion object {
+        const val MIN_OPTIONS: Int = 2
+        const val MAX_OPTIONS: Int = 20
+        const val MIN_DURATION_DAYS: Int = 1
+        const val MAX_DURATION_DAYS: Int = 365
+    }
+
+    /** Trimmed, non-blank options in input order. */
+    val normalizedOptions: List<String>
+        get() = options.map(String::trim).filter(String::isNotBlank)
+
+    /**
+     * Structurally valid poll: a question, 2–20 non-blank unique options and an
+     * in-range duration when one is set. Connectors may still reject server-side.
+     */
+    val isValid: Boolean
+        get() = question.isNotBlank() &&
+            normalizedOptions.size in MIN_OPTIONS..MAX_OPTIONS &&
+            normalizedOptions.size == options.size &&
+            normalizedOptions.distinct().size == normalizedOptions.size &&
+            (durationDays == null || durationDays in MIN_DURATION_DAYS..MAX_DURATION_DAYS)
+}
 
 class PostAttachment(
     val fileName: String,

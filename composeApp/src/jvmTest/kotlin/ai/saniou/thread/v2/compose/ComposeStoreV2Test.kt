@@ -1,6 +1,8 @@
 package ai.saniou.thread.v2.compose
 
 import ai.saniou.thread.domain.model.forum.PostAttachment
+import ai.saniou.thread.domain.model.forum.UploadProgress
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
@@ -10,6 +12,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -225,6 +228,111 @@ class ComposeStoreV2Test {
 
         assertEquals("技术版的草稿", store.state.value.body)
         assertEquals(ComposeDraftStatusV2.Saved, store.state.value.draftStatus)
+        store.stop()
+    }
+
+    @Test
+    fun realUploadProgressReachesTheComposerAndSubmitWaitsForIt() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val attachment = PostAttachment("photo.png", ByteArray(100) { 1 }, "image/png")
+        val dependencies = FakeComposeDependencies().apply {
+            submitGate = gate
+            uploadProgress = listOf(
+                UploadProgress(uploadedBytes = 0, totalBytes = 100),
+                UploadProgress(uploadedBytes = 50, totalBytes = 100),
+            )
+        }
+        val store = createStore(dependencies, this)
+        store.start()
+        advanceUntilIdle()
+
+        store.dispatch(ComposeEventV2.AttachmentPicked(attachment))
+        store.dispatch(ComposeEventV2.BodyChanged("正文"))
+        store.dispatch(ComposeEventV2.Submit)
+        advanceUntilIdle()
+
+        val uploading = store.state.value
+        assertTrue(uploading.uploading)
+        assertEquals(0.5f, uploading.uploadFraction)
+        assertEquals("上传中 50%", uploading.uploadLabel)
+        assertFalse(uploading.canSubmit, "submit must stay disabled while the upload runs")
+        assertEquals(1, dependencies.submitCalls.size)
+
+        gate.complete(Unit)
+        advanceUntilIdle()
+
+        val done = store.state.value
+        assertFalse(done.uploading)
+        assertNull(done.uploadFraction)
+        assertNotNull(done.success)
+        store.stop()
+    }
+
+    @Test
+    fun aTransportWithoutProgressKeepsAnIndeterminateUploadUntilSubmitSettles() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val attachment = PostAttachment("photo.png", ByteArray(10) { 1 }, "image/png")
+        val dependencies = FakeComposeDependencies().apply { submitGate = gate }
+        val store = createStore(dependencies, this)
+        store.start()
+        advanceUntilIdle()
+
+        store.dispatch(ComposeEventV2.AttachmentPicked(attachment))
+        store.dispatch(ComposeEventV2.BodyChanged("正文"))
+        store.dispatch(ComposeEventV2.Submit)
+        advanceUntilIdle()
+
+        assertTrue(store.state.value.uploading)
+        assertNull(store.state.value.uploadFraction)
+        assertEquals("上传中…", store.state.value.uploadLabel)
+
+        gate.complete(Unit)
+        advanceUntilIdle()
+        assertFalse(store.state.value.uploading)
+        store.stop()
+    }
+
+    @Test
+    fun thePollTravelsIntoTheSubmitAndTheDraft() = runTest {
+        val dependencies = FakeComposeDependencies()
+        val store = ComposeStoreV2(
+            dependencies = dependencies,
+            scope = this,
+            initialState = ComposeStateV2(selectedSourceId = "discourse"),
+            initialChannelId = "1",
+        )
+        store.start()
+        advanceUntilIdle()
+
+        store.dispatch(ComposeEventV2.TitleChanged("标题"))
+        store.dispatch(ComposeEventV2.BodyChanged("正文"))
+        store.dispatch(ComposeEventV2.TogglePoll)
+        store.dispatch(ComposeEventV2.PollQuestionChanged("先做哪个？"))
+        store.dispatch(ComposeEventV2.PollOptionChanged(0, "A"))
+        store.dispatch(ComposeEventV2.PollOptionChanged(1, "B"))
+        store.dispatch(ComposeEventV2.PollMultipleChoiceChanged(true))
+        store.dispatch(ComposeEventV2.PollDurationChanged(7))
+        advanceTimeBy(800)
+        runCurrent()
+
+        assertEquals(
+            ai.saniou.thread.domain.model.forum.PostPollDraft(
+                "先做哪个？",
+                listOf("A", "B"),
+                multiple = true,
+                durationDays = 7,
+            ),
+            dependencies.drafts["discourse:1"]?.poll,
+        )
+
+        store.dispatch(ComposeEventV2.Submit)
+        advanceUntilIdle()
+
+        val call = dependencies.submitCalls.single()
+        assertEquals(listOf("A", "B"), call.poll?.options)
+        assertNotNull(call.poll)
+        assertEquals(true, call.poll?.multiple)
+        assertEquals(7, call.poll?.durationDays)
         store.stop()
     }
 }

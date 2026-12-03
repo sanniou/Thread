@@ -1,5 +1,7 @@
 package ai.saniou.thread.v2.compose
 
+import ai.saniou.thread.domain.model.forum.PostAttachment
+import ai.saniou.thread.domain.model.forum.UploadProgress
 import ai.saniou.thread.v2.V2TestTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -8,14 +10,17 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toAwtImage
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import java.io.File
 import javax.imageio.ImageIO
+import kotlinx.coroutines.CompletableDeferred
 import kotlin.test.Test
 import kotlin.test.assertTrue
 
@@ -32,11 +37,12 @@ class ComposePageV2SmokeTest {
         width: Int,
         height: Int,
         sourceId: String,
+        dependencies: FakeComposeDependencies? = null,
     ) {
-        val dependencies = remember { FakeComposeDependencies() }
+        val resolved = dependencies ?: remember { FakeComposeDependencies() }
         V2TestTheme(width = width.dp, height = height.dp) {
             ComposeScreenV2(
-                dependencies = dependencies,
+                dependencies = resolved,
                 initialSourceId = sourceId,
                 initialChannelId = "2",
             )
@@ -55,7 +61,7 @@ class ComposePageV2SmokeTest {
         onNodeWithText("标题").assertExists()
         onNodeWithText("发布").assertExists()
 
-        onNodeWithTag("v2-compose-body-field").performTextInput("这是要发布的正文。")
+        onNodeWithTag(COMPOSE_BODY_FIELD_TAG).performTextInput("这是要发布的正文。")
         waitForIdle()
         onNodeWithText("9 / 20000").assertExists()
 
@@ -72,12 +78,122 @@ class ComposePageV2SmokeTest {
         onNodeWithText("技术版").assertExists()
         // Tieba prepends an optional title into the body; the field must not exist.
         onNodeWithText("标题").assertDoesNotExist()
+        // Tieba cannot create polls; the builder entry must be absent.
+        onNodeWithText("添加投票").assertDoesNotExist()
         onNodeWithText("发布").assertExists()
 
-        onNodeWithTag("v2-compose-body-field").performTextInput("手机上写的一小段。")
+        onNodeWithTag(COMPOSE_BODY_FIELD_TAG).performTextInput("手机上写的一小段。")
         waitForIdle()
 
         writePng(onNodeWithTag("v2-compose-page").captureToImage(), "compose-phone.png")
+    }
+
+    @Test
+    fun previewRendersTheSharedBodyMarkupAndOffersNoSubmit() = runComposeUiTest {
+        setContent { Host(width = 1280, height = 800, sourceId = "discourse") }
+        waitForIdle()
+
+        onNodeWithTag(COMPOSE_TITLE_FIELD_TAG).performTextInput("预览标题")
+        onNodeWithTag(COMPOSE_BODY_FIELD_TAG)
+            .performTextInput("**加粗** 和 [链接](https://example.com)")
+        waitForIdle()
+
+        onNodeWithText("预览").performClick()
+        waitForIdle()
+
+        onNodeWithTag(COMPOSE_PREVIEW_TAG).assertExists()
+        onNodeWithText("预览标题").assertExists()
+        // The markup is parsed, not echoed: no asterisks/brackets, link text stays.
+        onNodeWithText("加粗 和 链接").assertExists()
+        // Preview is not an editor and cannot publish.
+        onNodeWithTag(COMPOSE_BODY_FIELD_TAG).assertDoesNotExist()
+        onNodeWithText("发布").assertDoesNotExist()
+        onNodeWithText("预览模式 · 不会发布 · Esc 取消").assertExists()
+
+        writePng(onNodeWithTag("v2-compose-page").captureToImage(), "compose-preview-desktop.png")
+
+        onNodeWithText("返回编辑").performClick()
+        waitForIdle()
+        onNodeWithTag(COMPOSE_BODY_FIELD_TAG).assertExists()
+        onNodeWithText("发布").assertExists()
+    }
+
+    @Test
+    fun uploadingShowsRealProgressAndDisablesSubmit() = runComposeUiTest {
+        val gate = CompletableDeferred<Unit>()
+        val dependencies = FakeComposeDependencies().apply {
+            pickerResult = PostAttachment("photo.png", ByteArray(100) { 1 }, "image/png")
+            submitGate = gate
+            uploadProgress = listOf(
+                UploadProgress(uploadedBytes = 0, totalBytes = 100),
+                UploadProgress(uploadedBytes = 50, totalBytes = 100),
+            )
+        }
+        setContent {
+            Host(width = 1280, height = 800, sourceId = "tieba", dependencies = dependencies)
+        }
+        waitForIdle()
+
+        onNodeWithTag(COMPOSE_BODY_FIELD_TAG).performTextInput("带附件的正文")
+        onNodeWithText("添加附件").performClick()
+        waitForIdle()
+        onNodeWithTag(COMPOSE_ATTACHMENT_TAG).assertExists()
+
+        onNodeWithText("发布").performClick()
+        waitForIdle()
+
+        onNodeWithTag(COMPOSE_UPLOAD_TAG).assertExists()
+        onNodeWithText("上传中 50%").assertExists()
+        onNodeWithText("发布").assertIsNotEnabled()
+
+        writePng(onNodeWithTag("v2-compose-page").captureToImage(), "compose-uploading.png")
+
+        gate.complete(Unit)
+        waitForIdle()
+        onNodeWithTag(COMPOSE_UPLOAD_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    fun pollBuilderRendersForCapableSourcesAndScreenshots() = runComposeUiTest {
+        setContent { Host(width = 1280, height = 900, sourceId = "discourse") }
+        waitForIdle()
+
+        onNodeWithText("添加投票").performClick()
+        waitForIdle()
+
+        onNodeWithTag(COMPOSE_POLL_TAG).assertExists()
+        onNodeWithTag(COMPOSE_POLL_QUESTION_TAG).performTextInput("先做哪个功能？")
+        onNodeWithTag(composePollOptionTagV2(0)).performTextInput("预览")
+        onNodeWithTag(composePollOptionTagV2(1)).performTextInput("投票")
+        onNodeWithText("多选").performClick()
+        onNodeWithTag(COMPOSE_POLL_DURATION_TAG).performTextInput("7")
+        waitForIdle()
+
+        onNodeWithText("添加选项").assertExists()
+        onNodeWithText("多选").assertExists()
+
+        writePng(onNodeWithTag("v2-compose-page").captureToImage(), "compose-poll.png")
+    }
+
+    @Test
+    fun aPersistedPollOnAnIncapableSourceShowsTheHonestUnsupportedNotice() = runComposeUiTest {
+        val state = ComposeStateV2(
+            sources = testComposeSources,
+            selectedSourceId = "tieba",
+            channelGroups = testComposeChannelGroups,
+            selectedChannelId = "1",
+            body = "正文",
+            poll = ComposePollV2(question = "Q", options = listOf("A", "B")),
+        )
+        setContent {
+            V2TestTheme(width = 900.dp, height = 800.dp) {
+                ComposePageV2(state = state, onEvent = {})
+            }
+        }
+        waitForIdle()
+
+        onNodeWithTag(COMPOSE_POLL_TAG).assertDoesNotExist()
+        onNodeWithText("当前来源不支持创建投票，发布前请移除投票。").assertExists()
     }
 
     private fun writePng(image: ImageBitmap, name: String) {

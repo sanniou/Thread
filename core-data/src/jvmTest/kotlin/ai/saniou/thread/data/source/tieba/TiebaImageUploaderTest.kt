@@ -2,6 +2,7 @@ package ai.saniou.thread.data.source.tieba
 
 import ai.saniou.thread.data.source.tieba.model.UploadPictureResultBean
 import ai.saniou.thread.domain.model.forum.PostAttachment
+import ai.saniou.thread.domain.model.forum.UploadProgress
 import io.ktor.client.request.forms.MultiPartFormDataContent
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
@@ -26,6 +27,27 @@ class TiebaImageUploaderTest {
 
         assertEquals(3, requests.size)
         assertEquals("#(pic,pic-7,1,1)", uploaded.markup)
+    }
+
+    @Test
+    fun reportsRealChunkByteProgress() = runBlocking {
+        val events = mutableListOf<UploadProgress>()
+        val uploader = TiebaImageUploader(
+            client = TiebaPictureUploadClient { response("pic-7", 1, 1) },
+            chunkSize = 10,
+        )
+
+        uploader.upload(
+            PostAttachment("tiny.png", png(width = 3, height = 5), "image/png"),
+            forumName = "测试吧",
+            onProgress = events::add,
+        )
+
+        // 24-byte image in 10-byte chunks: cumulative bytes after each request.
+        assertEquals(0, events.first().uploadedBytes)
+        assertEquals(24, events.first().totalBytes)
+        assertEquals(listOf(10L, 20L, 24L), events.drop(1).map { it.uploadedBytes })
+        assertEquals(1f, events.last().fraction)
     }
 
     @Test

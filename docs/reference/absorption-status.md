@@ -6,7 +6,7 @@ Inventory lives in `tiebalite-inventory.md`, `lightdao-inventory.md`,
 It is intentionally blunt: a row is only "done" when the real connector,
 repository or platform API is wired, not when a preview exists.
 
-Last verified: 2026-12-04, full JVM suite 2435 tests green. Thread 2.0 is the default desktop UI; `--legacy-ui` runs the old shell.
+Last verified: 2026-12-04, full JVM suite 2475 tests green. Thread 2.0 is the default desktop UI; `--legacy-ui` runs the old shell.
 
 ## Done (real data or real platform capability)
 
@@ -19,12 +19,12 @@ Last verified: 2026-12-04, full JVM suite 2435 tests green. Thread 2.0 is the de
 | Channel detail | real forum profile sheet, Tieba forum follow/unfollow with unfollow confirm, topic-hub entry from the channel page |
 | Topic hub | real `TopicHubConnector` page: header, related forums, aggregated threads, loading/error/empty/unsupported, open thread/forum |
 | Feed | real aggregate feed, source scope, filter/sort UI |
-| Thread | real topic read, posts, nested replies, composer dock, floor rail, report picker |
+| Thread | real topic read, posts, nested replies, composer dock, floor rail, report picker; body text rendered by the shared `BodyMarkupV2` parser (cooked HTML + Markdown), not raw tags |
 | Post actions | like/unlike, bookmark, delete, report through connectors |
 | Library | real bookmarks, type filters, remove |
 | Inbox | real bounded inbox, filters, read/all-read, delete/undo |
 | Settings | real appearance preferences, AMOLED persistence, live font scale, reader width/line-height, DoH diagnostics, CDN config persistence |
-| Compose | real channels, title/body validation, `createThread`, success navigation |
+| Compose | real channels, title/body validation, `createThread`, success navigation; rendered preview (same `BodyMarkupV2`/`ThreadRichBodyV2` as reading, no submit), capability-gated poll builder serialized as Discourse `[poll]` raw, real attachment upload progress (Discourse Ktor `onUpload` bytes, Tieba chunk bytes) with honest indeterminate fallback and submit disabled while uploading |
 | Article | real reader article, read/bookmark, related, parsed body, hero image |
 | Search | grouped search through connectors, source scope, tabs, recents, suggestions |
 | Account | real account list, switch, sign out, Manual/API/WebView login host |
@@ -39,7 +39,6 @@ Last verified: 2026-12-04, full JVM suite 2435 tests green. Thread 2.0 is the de
 |---|---|
 | Feed | per-source filter gating beyond capability flags; partial-source failure banner |
 | Thread | server post windows, poll voting, reaction palette, boost/solution/vote plugins |
-| Composer | preview, upload progress, poll builder |
 | Library | article bookmark sync with Reader state, note/link detail, undo remove |
 | Inbox | paging beyond bounded 50, notification detail, per-source mute UI |
 | Profile | secondary activity tabs, trust-level requirements |
@@ -53,8 +52,14 @@ Last verified: 2026-12-04, full JVM suite 2435 tests green. Thread 2.0 is the de
 
 ## Priority order for the next slices
 
-1. Composer preview, upload progress, poll builder.
-2. Reader filtered server paging, refresh scheduling.
-3. Network engine DNS/CDN pipeline, proxy/failover, ECH.
-4. Media video/voice/original mode/save; chat typing/uploads/summaries/PM participants.
-5. Window/nav persistence, Android/iOS verification, screenshot gates.
+1. Reader filtered server paging, refresh scheduling.
+2. Network engine DNS/CDN pipeline, proxy/failover, ECH.
+3. Media video/voice/original mode/save; chat typing/uploads/summaries/PM participants.
+4. Window/nav persistence, Android/iOS verification, screenshot gates.
+5. Composer follow-ups: connectors without measurable upload bytes (NMB), multi-attachment, drafts conflict UX.
+
+### Composer follow-ups (honest gaps)
+
+- Upload progress is real only where the transport measures bytes: Discourse streams `uploads.json` through Ktor `onUpload`; Tieba reports cumulative chunk bytes. NMB and any connector without `ProgressAwarePostingConnector` stay on the indeterminate "上传中" state by design.
+- Poll creation is Discourse-only (`supportsPollCreation`); Tieba/NMB must not show the builder. Discourse poll voting/reading remains a separate gap (see the Thread row).
+- Preview covers title, markup body, attachment and poll. Inline images typed into Markdown are owned by the media slot and are not rendered inside the text body (same rule as the reading surface).

@@ -15,6 +15,7 @@ class SourceCapabilitiesTest {
         assertFalse(capabilities.hasSubComments)
         assertFalse(capabilities.hasUpvote)
         assertFalse(capabilities.hasPoll)
+        assertFalse(capabilities.supportsPollCreation)
         assertFalse(capabilities.supportsFeedFilters)
         assertFalse(capabilities.supportsTopicWindow)
         assertFalse(capabilities.supportsNotifications)

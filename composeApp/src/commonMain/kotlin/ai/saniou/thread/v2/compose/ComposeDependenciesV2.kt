@@ -1,6 +1,8 @@
 package ai.saniou.thread.v2.compose
 
 import ai.saniou.thread.domain.model.forum.PostAttachment
+import ai.saniou.thread.domain.model.forum.PostPollDraft
+import ai.saniou.thread.domain.model.forum.UploadProgress
 
 /**
  * The narrow port the Compose surface needs.
@@ -32,7 +34,23 @@ interface ComposeDependenciesV2 {
         title: String,
         body: String,
         attachment: PostAttachment? = null,
+        poll: PostPollDraft? = null,
     ): Result<ComposeResultV2>
+
+    /**
+     * Same submit with real attachment byte progress. The default ignores the callback,
+     * so a host/connector that cannot measure bytes never fabricates a percentage and
+     * the composer keeps the honest indeterminate "上传中" state.
+     */
+    suspend fun submitWithProgress(
+        sourceId: String,
+        channelId: String,
+        title: String,
+        body: String,
+        attachment: PostAttachment? = null,
+        poll: PostPollDraft? = null,
+        onUploadProgress: (UploadProgress) -> Unit,
+    ): Result<ComposeResultV2> = submit(sourceId, channelId, title, body, attachment, poll)
 
     /** The stored draft for this source/channel, or null when none exists. */
     suspend fun loadDraft(sourceId: String, channelId: String): ComposeDraftV2? = null
@@ -61,6 +79,7 @@ interface ComposeDependenciesV2 {
             title: String,
             body: String,
             attachment: PostAttachment?,
+            poll: PostPollDraft?,
         ): Result<ComposeResultV2> = Result.failure(
             UnsupportedOperationException("Compose is not wired for source '$sourceId'"),
         )

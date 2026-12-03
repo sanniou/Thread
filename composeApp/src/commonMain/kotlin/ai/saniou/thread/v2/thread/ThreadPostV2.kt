@@ -31,6 +31,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import ai.saniou.coreui.v2.content.ThreadRichBodyV2
 import ai.saniou.coreui.v2.patterns.ThreadPopoverEntryV2
 import ai.saniou.coreui.v2.patterns.ThreadPopoverMenu
 import ai.saniou.coreui.v2.primitives.ThreadAvatar
@@ -81,8 +82,8 @@ internal fun ThreadPostItemV2(
         Spacer(Modifier.height(spacing.s3))
         SelectionContainer {
             Column {
-                Text(
-                    text = post.body,
+                ThreadRichBodyV2(
+                    source = post.body,
                     style = if (state.variant == ThreadVariantV2.Article) {
                         typography.articleBody
                     } else {
