@@ -6,6 +6,7 @@ import ai.saniou.thread.domain.model.source.SourceDescriptor
 import ai.saniou.thread.domain.model.source.SourceType
 import ai.saniou.thread.domain.repository.Source
 import ai.saniou.thread.domain.source.BookmarkConnector
+import ai.saniou.thread.domain.source.ChatConnector
 import ai.saniou.thread.domain.source.DraftConnector
 import ai.saniou.thread.domain.source.FeedConnector
 import ai.saniou.thread.domain.source.ForumDetailConnector
@@ -14,6 +15,7 @@ import ai.saniou.thread.domain.source.LoginConnector
 import ai.saniou.thread.domain.source.NotificationConnector
 import ai.saniou.thread.domain.source.PostActionConnector
 import ai.saniou.thread.domain.source.PostingConnector
+import ai.saniou.thread.domain.source.PrivateMessageConnector
 import ai.saniou.thread.domain.source.ReactionConnector
 import ai.saniou.thread.domain.source.ReportConnector
 import ai.saniou.thread.domain.source.SourceCatalog
@@ -99,6 +101,9 @@ class DefaultSourceCatalog(
     override fun drafts(sourceId: String): DraftConnector? = activeRegistrations[sourceId]?.drafts
     override fun postActions(sourceId: String): PostActionConnector? = activeRegistrations[sourceId]?.postActions
     override fun uploads(sourceId: String): UploadConnector? = activeRegistrations[sourceId]?.uploads
+    override fun chat(sourceId: String): ChatConnector? = activeRegistrations[sourceId]?.chat
+    override fun privateMessages(sourceId: String): PrivateMessageConnector? =
+        activeRegistrations[sourceId]?.privateMessages
 
     override suspend fun upsert(descriptor: SourceDescriptor) = updateMutex.withLock {
         val existing = mutableDescriptors.value.firstOrNull { it.id == descriptor.id }

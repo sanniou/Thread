@@ -1,0 +1,22 @@
+{
+  "channels": [
+    {
+      "id": 11,
+      "title": "Random",
+      "slug": "random",
+      "chatable_type": "Category",
+      "chatable": {
+        "name": "Random"
+      },
+      "memberships_count": 42,
+      "current_user_membership": {
+        "following": false,
+        "muted": false,
+        "starred": false
+      }
+    }
+  ],
+  "meta": {
+    "load_more_url": "/chat/api/channels?offset=1&limit=25&status=open"
+  }
+}

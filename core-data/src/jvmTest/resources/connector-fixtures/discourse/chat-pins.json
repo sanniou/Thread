@@ -1,0 +1,29 @@
+{
+  "pinned_messages": [
+    {
+      "id": 1,
+      "chat_message_id": 101,
+      "pinned_at": "2026-07-16T09:30:00.000Z",
+      "excerpt": "Hello world",
+      "pinned_by": {
+        "id": 2,
+        "username": "bob"
+      },
+      "message": {
+        "id": 101,
+        "chat_channel_id": 9,
+        "message": "Hello **world**",
+        "created_at": "2026-07-16T09:00:00.000Z",
+        "user": {
+          "id": 2,
+          "username": "bob",
+          "name": "Bob"
+        }
+      }
+    }
+  ],
+  "membership": {
+    "following": true,
+    "has_unseen_pins": false
+  }
+}

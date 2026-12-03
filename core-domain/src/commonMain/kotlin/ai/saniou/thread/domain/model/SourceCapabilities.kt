@@ -55,6 +55,10 @@ data class SourceCapabilities(
     val supportsUploadLookup: Boolean = false,
     /** Profile, card, summary, activity stream and created topics of a user. */
     val supportsUserProfile: Boolean = false,
+    /** Chat channels, message windows, threads, pins, drafts and channel administration. */
+    val supportsChat: Boolean = false,
+    /** Private-message mailboxes (inbox/sent/archive), compose and archive. */
+    val supportsPrivateMessages: Boolean = false,
 ) {
     companion object {
         val Default = SourceCapabilities()

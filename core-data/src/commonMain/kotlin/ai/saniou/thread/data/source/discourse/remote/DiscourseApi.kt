@@ -4,8 +4,23 @@ import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseBasicResponse
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseBookmark
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseBulkBookmarksRequest
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseCategoriesResponse
+import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseChatChannelsListResponse
+import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseChatChannelsResponse
+import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseChatDraftRequest
+import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseChatEditMessageRequest
+import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseChatFlagRequest
+import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseChatMembershipsResponse
+import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseChatMessagesResponse
+import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseChatNotificationsSettingsRequest
+import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseChatPinsResponse
+import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseChatReactionRequest
+import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseChatSearchResponse
+import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseChatSendMessageRequest
+import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseChatSendMessageResponse
+import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseChatThreadsResponse
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseCreateBookmarkRequest
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseCreatePostResponse
+import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseCurrentSessionResponse
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseDraftResponse
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseDraftSaveResponse
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseDraftsResponse
@@ -474,6 +489,8 @@ interface DiscourseApi {
         @Field("title") title: String? = null,
         @Field("category") category: String? = null,
         @Field("topic_id") topicId: String? = null,
+        @Field("archetype") archetype: String? = null,
+        @Field("target_recipients") targetRecipients: String? = null,
     ): SaniouResult<DiscourseCreatePostResponse>
 
     /** Upload a temporary composer asset and return its Markdown-compatible URL. */
@@ -490,4 +507,184 @@ interface DiscourseApi {
     suspend fun lookupUploadUrls(
         @Body request: DiscourseUploadLookupRequest,
     ): SaniouResult<List<DiscourseUploadLookup>>
+
+    // ---------------------------------------------------------------------------------------------
+    // Chat plugin
+    // ---------------------------------------------------------------------------------------------
+
+    /** My channels: followed public channels plus all DM conversations (`/chat/api/me/channels`). */
+    @GET("chat/api/me/channels")
+    suspend fun getChatChannels(): SaniouResult<DiscourseChatChannelsResponse>
+
+    /**
+     * Message window. `direction=past|future` pages from `target_message_id`;
+     * `fetch_from_last_read=true` anchors the window at the server-side last-read position.
+     */
+    @GET("chat/api/channels/{id}/messages")
+    suspend fun getChatMessages(
+        @Path("id") channelId: String,
+        @Query("page_size") pageSize: Int = 50,
+        @Query("direction") direction: String? = null,
+        @Query("target_message_id") targetMessageId: String? = null,
+        @Query("fetch_from_last_read") fetchFromLastRead: Boolean? = null,
+    ): SaniouResult<DiscourseChatMessagesResponse>
+
+    /** Send a chat message (`POST /chat/{channelId}`), optionally into a thread. */
+    @POST("chat/{id}")
+    suspend fun sendChatMessage(
+        @Path("id") channelId: String,
+        @Body request: DiscourseChatSendMessageRequest,
+    ): SaniouResult<DiscourseChatSendMessageResponse>
+
+    @PUT("chat/api/channels/{id}/messages/{messageId}")
+    suspend fun editChatMessage(
+        @Path("id") channelId: String,
+        @Path("messageId") messageId: String,
+        @Body request: DiscourseChatEditMessageRequest,
+    ): SaniouResult<Unit>
+
+    @DELETE("chat/api/channels/{id}/messages/{messageId}")
+    suspend fun deleteChatMessage(
+        @Path("id") channelId: String,
+        @Path("messageId") messageId: String,
+    ): SaniouResult<Unit>
+
+    @PUT("chat/api/channels/{id}/messages/{messageId}/restore")
+    suspend fun restoreChatMessage(
+        @Path("id") channelId: String,
+        @Path("messageId") messageId: String,
+    ): SaniouResult<Unit>
+
+    /** Toggle an emoji reaction (`PUT /chat/{channelId}/react/{messageId}`). */
+    @PUT("chat/{id}/react/{messageId}")
+    suspend fun reactToChatMessage(
+        @Path("id") channelId: String,
+        @Path("messageId") messageId: String,
+        @Body request: DiscourseChatReactionRequest,
+    ): SaniouResult<Unit>
+
+    @GET("chat/api/channels/{id}/threads")
+    suspend fun getChatThreads(
+        @Path("id") channelId: String,
+    ): SaniouResult<DiscourseChatThreadsResponse>
+
+    @GET("chat/api/channels/{id}/pins")
+    suspend fun getChatPins(
+        @Path("id") channelId: String,
+    ): SaniouResult<DiscourseChatPinsResponse>
+
+    @POST("chat/api/channels/{id}/messages/{messageId}/pin")
+    suspend fun pinChatMessage(
+        @Path("id") channelId: String,
+        @Path("messageId") messageId: String,
+    ): SaniouResult<Unit>
+
+    @DELETE("chat/api/channels/{id}/messages/{messageId}/pin")
+    suspend fun unpinChatMessage(
+        @Path("id") channelId: String,
+        @Path("messageId") messageId: String,
+    ): SaniouResult<Unit>
+
+    @PUT("chat/api/channels/{id}/pins/read")
+    suspend fun markChatPinsRead(
+        @Path("id") channelId: String,
+    ): SaniouResult<Unit>
+
+    @POST("chat/api/channels/{id}/drafts")
+    suspend fun saveChatDraft(
+        @Path("id") channelId: String,
+        @Body request: DiscourseChatDraftRequest,
+    ): SaniouResult<Unit>
+
+    @POST("chat/api/channels/{id}/threads/{threadId}/drafts")
+    suspend fun saveChatThreadDraft(
+        @Path("id") channelId: String,
+        @Path("threadId") threadId: String,
+        @Body request: DiscourseChatDraftRequest,
+    ): SaniouResult<Unit>
+
+    @PUT("chat/api/channels/{id}/notifications-settings/me")
+    suspend fun updateChatNotificationsSettings(
+        @Path("id") channelId: String,
+        @Body request: DiscourseChatNotificationsSettingsRequest,
+    ): SaniouResult<Unit>
+
+    /** Browse public channels (`/chat/api/channels?filter=&offset=&limit=&status=open`). */
+    @GET("chat/api/channels")
+    suspend fun browseChatChannels(
+        @Query("filter") filter: String? = null,
+        @Query("offset") offset: Int = 0,
+        @Query("limit") limit: Int = 25,
+        @Query("status") status: String? = null,
+    ): SaniouResult<DiscourseChatChannelsListResponse>
+
+    @GET("chat/api/channels/{id}/memberships")
+    suspend fun getChatChannelMembers(
+        @Path("id") channelId: String,
+        @Query("offset") offset: Int = 0,
+        @Query("limit") limit: Int = 50,
+        @Query("username") username: String? = null,
+    ): SaniouResult<DiscourseChatMembershipsResponse>
+
+    @POST("chat/api/channels/{id}/memberships/me")
+    suspend fun joinChatChannel(
+        @Path("id") channelId: String,
+    ): SaniouResult<Unit>
+
+    @DELETE("chat/api/channels/{id}/memberships/me/follows")
+    suspend fun leaveChatChannel(
+        @Path("id") channelId: String,
+    ): SaniouResult<Unit>
+
+    /** Chat search; the plugin's parameter is `query` (not the site-wide `q`). */
+    @GET("chat/api/search")
+    suspend fun searchChatMessages(
+        @Query("query") query: String,
+        @Query("channel_id") channelId: String? = null,
+        @Query("offset") offset: Int = 0,
+        @Query("limit") limit: Int = 20,
+    ): SaniouResult<DiscourseChatSearchResponse>
+
+    @POST("chat/api/channels/{id}/messages/{messageId}/flags")
+    suspend fun flagChatMessage(
+        @Path("id") channelId: String,
+        @Path("messageId") messageId: String,
+        @Body request: DiscourseChatFlagRequest,
+    ): SaniouResult<Unit>
+
+    // ---------------------------------------------------------------------------------------------
+    // Private messages
+    // ---------------------------------------------------------------------------------------------
+
+    @GET("topics/private-messages/{username}.json")
+    suspend fun getPrivateMessages(
+        @Path("username") username: String,
+        @Query("page") page: Int = 0,
+    ): SaniouResult<DiscourseLatestPostsResponse>
+
+    @GET("topics/private-messages-sent/{username}.json")
+    suspend fun getSentPrivateMessages(
+        @Path("username") username: String,
+        @Query("page") page: Int = 0,
+    ): SaniouResult<DiscourseLatestPostsResponse>
+
+    @GET("topics/private-messages-archive/{username}.json")
+    suspend fun getArchivedPrivateMessages(
+        @Path("username") username: String,
+        @Query("page") page: Int = 0,
+    ): SaniouResult<DiscourseLatestPostsResponse>
+
+    @PUT("t/{id}/archive-message.json")
+    suspend fun archivePrivateMessage(
+        @Path("id") topicId: String,
+    ): SaniouResult<Unit>
+
+    @PUT("t/{id}/move-to-inbox.json")
+    suspend fun movePrivateMessageToInbox(
+        @Path("id") topicId: String,
+    ): SaniouResult<Unit>
+
+    /** Current session; used for `current_user.username` and `current_user.chat_drafts`. */
+    @GET("session/current.json")
+    suspend fun getCurrentSession(): SaniouResult<DiscourseCurrentSessionResponse>
 }

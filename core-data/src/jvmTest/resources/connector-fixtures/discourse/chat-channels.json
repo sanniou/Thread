@@ -1,0 +1,77 @@
+{
+  "public_channels": [
+    {
+      "id": 9,
+      "title": "Engineering",
+      "slug": "engineering",
+      "description": "Team chat",
+      "chatable_type": "Category",
+      "chatable": {
+        "id": 7,
+        "name": "Engineering",
+        "color": "0088CC"
+      },
+      "memberships_count": 12,
+      "threading_enabled": true,
+      "pinned_messages_count": 2,
+      "current_user_membership": {
+        "following": true,
+        "muted": false,
+        "starred": true,
+        "notification_level": "always",
+        "last_read_message_id": 101,
+        "has_unseen_pins": true
+      },
+      "last_message": {
+        "id": 104,
+        "chat_channel_id": 9,
+        "message": "Latest message",
+        "created_at": "2026-07-16T09:00:00.000Z",
+        "user": {
+          "id": 2,
+          "username": "bob"
+        }
+      }
+    }
+  ],
+  "direct_message_channels": [
+    {
+      "id": "10",
+      "title": "@alice",
+      "chatable_type": "DirectMessage",
+      "chatable": {
+        "users": [
+          {
+            "id": 3,
+            "username": "alice",
+            "name": "Alice"
+          }
+        ]
+      },
+      "current_user_membership": {
+        "following": true,
+        "muted": true,
+        "starred": false,
+        "last_read_message_id": "105"
+      }
+    }
+  ],
+  "tracking": {
+    "channel_tracking": {
+      "9": {
+        "unread_count": 3,
+        "mention_count": 1,
+        "last_read_message_id": 101
+      },
+      "10": {
+        "unread_count": 0,
+        "mention_count": 0
+      }
+    }
+  },
+  "meta": {
+    "message_bus_last_ids": {
+      "channel_message_bus_last_id": 7
+    }
+  }
+}

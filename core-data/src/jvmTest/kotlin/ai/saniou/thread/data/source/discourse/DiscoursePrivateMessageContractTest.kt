@@ -1,0 +1,171 @@
+package ai.saniou.thread.data.source.discourse
+
+import ai.saniou.thread.data.contract.FixtureExchange
+import ai.saniou.thread.data.contract.KtorfitContract
+import ai.saniou.thread.data.contract.discourseKtorfitContract
+import ai.saniou.thread.data.contract.formFields
+import ai.saniou.thread.data.contract.queryParameters
+import ai.saniou.thread.data.source.discourse.remote.DiscourseApi
+import ai.saniou.thread.data.source.discourse.remote.createDiscourseApi
+import ai.saniou.thread.domain.model.chat.PrivateMessageFolder
+import kotlinx.coroutines.runBlocking
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import io.ktor.http.HttpMethod
+
+class DiscoursePrivateMessageContractTest {
+
+    @Test
+    fun mailboxesResolveTheCurrentUserAndMapPrivateMessageTopics() = runBlocking {
+        contract(
+            FixtureExchange(
+                HttpMethod.Get,
+                "/session/current.json",
+                200,
+                "discourse/session-current.json",
+            ),
+            FixtureExchange(
+                HttpMethod.Get,
+                "/topics/private-messages/alice.json",
+                200,
+                "discourse/private-messages.json",
+            ),
+            FixtureExchange(
+                HttpMethod.Get,
+                "/topics/private-messages-sent/alice.json",
+                200,
+                "discourse/private-messages.json",
+            ),
+            FixtureExchange(
+                HttpMethod.Get,
+                "/topics/private-messages-archive/alice.json",
+                200,
+                "discourse/private-messages.json",
+            ),
+        ).use { contract ->
+            val connector = contract.privateMessageConnector()
+
+            val inbox = connector.list(PrivateMessageFolder.Inbox, page = 0).getOrThrow()
+            val sent = connector.list(PrivateMessageFolder.Sent, page = 2).getOrThrow()
+            val archive = connector.list(PrivateMessageFolder.Archive, page = 1).getOrThrow()
+
+            val topic = inbox.data.single()
+            assertEquals("300", topic.id)
+            assertEquals("Re: Deploy plan", topic.title)
+            assertEquals("Forum", topic.channelName)
+            assertEquals("forum", topic.sourceId)
+            assertEquals("bob", topic.author.id)
+            assertEquals("Bob", topic.author.name)
+            assertEquals(
+                "https://fixture.thread.test/user_avatar/forum/bob/80/2.png",
+                topic.author.avatar,
+            )
+            assertEquals("https://fixture.thread.test/t/re-deploy-plan/300", topic.sourceUrl)
+            assertNotNull(topic.lastReplyAt)
+            assertEquals("1", inbox.nextCursor)
+            assertNull(inbox.prevCursor)
+            assertEquals("1", sent.prevCursor)
+            assertEquals("3", sent.nextCursor)
+            assertEquals("0", archive.prevCursor)
+            assertEquals("2", archive.nextCursor)
+            assertEquals(1, sent.data.size)
+            assertEquals(1, archive.data.size)
+
+            val requests = contract.harness.requests
+            assertEquals(mapOf("page" to listOf("0")), requests[1].queryParameters())
+            assertEquals(mapOf("page" to listOf("2")), requests[2].queryParameters())
+            assertEquals(mapOf("page" to listOf("1")), requests[3].queryParameters())
+            assertExhausted(contract)
+        }
+    }
+
+    @Test
+    fun composeCreatesAPrivateMessageTopicWithTheDocumentedFormFields() = runBlocking {
+        contract(
+            FixtureExchange(HttpMethod.Post, "/posts.json", 200, "discourse/post-created.json"),
+        ).use { contract ->
+            val connector = contract.privateMessageConnector()
+
+            val result = connector.compose(
+                targetRecipients = listOf("bob", "alice"),
+                title = "Deploy plan",
+                body = "Can you review it?",
+            ).getOrThrow()
+
+            assertEquals("forum", result.sourceId)
+            assertEquals("501", result.postId)
+            assertEquals("300", result.topicId)
+
+            val fields = contract.harness.requests.single().formFields()
+            assertEquals("Deploy plan", fields["title"])
+            assertEquals("Can you review it?", fields["raw"])
+            assertEquals("private_message", fields["archetype"])
+            assertEquals("bob,alice", fields["target_recipients"])
+            assertExhausted(contract)
+        }
+    }
+
+    @Test
+    fun archiveAndMoveToInboxUseTopicStateEndpoints() = runBlocking {
+        contract(
+            FixtureExchange(HttpMethod.Put, "/t/300/archive-message.json", 200),
+            FixtureExchange(HttpMethod.Put, "/t/300/move-to-inbox.json", 200),
+        ).use { contract ->
+            val connector = contract.privateMessageConnector()
+
+            connector.archive("300", archive = true).getOrThrow()
+            connector.archive("300", archive = false).getOrThrow()
+
+            assertEquals(2, contract.harness.requests.size)
+            assertTrue(contract.harness.requests.all { it.queryParameters().isEmpty() })
+            assertExhausted(contract)
+        }
+    }
+
+    @Test
+    fun missingCurrentUserFailsWithoutInventingAMailboxName() = runBlocking {
+        contract(
+            FixtureExchange(
+                HttpMethod.Get,
+                "/session/current.json",
+                200,
+                body = """{"current_user":null}""",
+            ),
+        ).use { contract ->
+            val connector = contract.privateMessageConnector()
+
+            val error = runCatching {
+                connector.list(PrivateMessageFolder.Inbox).getOrThrow()
+            }.exceptionOrNull()
+
+            assertNotNull(error)
+            assertTrue(error.message.orEmpty().contains("current user"))
+            assertExhausted(contract)
+        }
+    }
+
+    private fun contract(vararg exchanges: FixtureExchange): KtorfitContract =
+        discourseKtorfitContract(*exchanges)
+
+    private fun assertExhausted(contract: KtorfitContract) = contract.harness.assertExhausted()
+
+    private val KtorfitContract.api: DiscourseApi get() = ktorfit.createDiscourseApi()
+
+    private fun KtorfitContract.privateMessageConnector(): DiscoursePrivateMessageConnector =
+        DiscoursePrivateMessageConnector(
+            DiscourseConnectorContext(
+                api = api,
+                sourceId = SOURCE_ID,
+                sourceName = SOURCE_NAME,
+                baseUrl = "https://fixture.thread.test",
+            ),
+        )
+
+    private companion object {
+        const val SOURCE_ID = "forum"
+        const val SOURCE_NAME = "Forum"
+    }
+}

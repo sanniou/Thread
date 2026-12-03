@@ -1,0 +1,27 @@
+{
+  "memberships": [
+    {
+      "user": {
+        "id": 2,
+        "username": "bob",
+        "name": "Bob",
+        "avatar_template": "/user_avatar/forum/bob/{size}/2.png"
+      },
+      "following": true,
+      "muted": false
+    },
+    {
+      "user": {
+        "id": "3",
+        "username": "alice",
+        "name": "Alice"
+      },
+      "following": false,
+      "muted": true
+    }
+  ],
+  "meta": {
+    "total_rows": 2,
+    "load_more_url": "/chat/api/channels/9/memberships?offset=2&limit=50"
+  }
+}

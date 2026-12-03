@@ -31,6 +31,22 @@ class ConnectorRegistryTest {
     }
 
     @Test
+    fun resolvesChatAndPrivateMessageConnectorsBySourceId() {
+        val chat = FakeChatConnector("alpha")
+        val privateMessages = FakePrivateMessageConnector("alpha")
+        val registry = DefaultConnectorRegistry(
+            sources = setOf(FakeSource("alpha")),
+            chatConnectors = setOf(chat),
+            privateMessageConnectors = setOf(privateMessages),
+        )
+
+        assertSame(chat, registry.chat("alpha"))
+        assertSame(privateMessages, registry.privateMessages("alpha"))
+        assertNull(registry.chat("missing"))
+        assertNull(registry.privateMessages("missing"))
+    }
+
+    @Test
     fun rejectsDuplicateCapabilityRegistration() {
         val error = assertFailsWith<IllegalArgumentException> {
             DefaultConnectorRegistry(
@@ -53,6 +69,10 @@ private data class FakeSearchConnector(
     override fun searchTopics(query: String): Flow<PagingData<Topic>> = flowOf(PagingData.empty())
     override fun searchComments(query: String): Flow<PagingData<Comment>> = flowOf(PagingData.empty())
 }
+
+private class FakeChatConnector(override val sourceId: String) : ChatConnector
+
+private class FakePrivateMessageConnector(override val sourceId: String) : PrivateMessageConnector
 
 private class FakeSource(
     override val id: String,

@@ -316,7 +316,7 @@ internal fun DiscourseUploadLookup.toDomain(): UploadAsset = UploadAsset(
     height = height,
 )
 
-private fun String?.parseInstant(): Instant = this?.let { value ->
+internal fun String?.parseInstant(): Instant = this?.let { value ->
     runCatching { Instant.parse(value) }.getOrNull()
 } ?: Instant.fromEpochMilliseconds(0)
 

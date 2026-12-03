@@ -1,0 +1,20 @@
+{
+  "current_user": {
+    "id": 1,
+    "username": "alice",
+    "name": "Alice",
+    "avatar_template": "/user_avatar/forum/alice/{size}/1.png",
+    "chat_drafts": [
+      {
+        "channel_id": 9,
+        "thread_id": null,
+        "data": "{\"message\":\"draft text\",\"uploads\":[77],\"replyToMsg\":101,\"editing\":false}"
+      },
+      {
+        "channel_id": 9,
+        "thread_id": 55,
+        "data": "{\"message\":\"thread draft\",\"uploads\":[],\"editing\":true}"
+      }
+    ]
+  }
+}

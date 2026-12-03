@@ -3,6 +3,7 @@ package ai.saniou.thread.data.source.runtime
 import ai.saniou.thread.domain.model.source.SourceDescriptor
 import ai.saniou.thread.domain.repository.Source
 import ai.saniou.thread.domain.source.BookmarkConnector
+import ai.saniou.thread.domain.source.ChatConnector
 import ai.saniou.thread.domain.source.DraftConnector
 import ai.saniou.thread.domain.source.FeedConnector
 import ai.saniou.thread.domain.source.ForumDetailConnector
@@ -11,6 +12,7 @@ import ai.saniou.thread.domain.source.LoginConnector
 import ai.saniou.thread.domain.source.NotificationConnector
 import ai.saniou.thread.domain.source.PostActionConnector
 import ai.saniou.thread.domain.source.PostingConnector
+import ai.saniou.thread.domain.source.PrivateMessageConnector
 import ai.saniou.thread.domain.source.ReactionConnector
 import ai.saniou.thread.domain.source.ReportConnector
 import ai.saniou.thread.domain.source.SourceConformance
@@ -44,6 +46,8 @@ data class RuntimeSourceRegistration(
     val drafts: DraftConnector? = null,
     val postActions: PostActionConnector? = null,
     val uploads: UploadConnector? = null,
+    val chat: ChatConnector? = null,
+    val privateMessages: PrivateMessageConnector? = null,
     val dispose: () -> Unit = {},
 ) {
     init {
@@ -67,6 +71,8 @@ data class RuntimeSourceRegistration(
             drafts,
             postActions,
             uploads,
+            chat,
+            privateMessages,
         ).forEach { connector ->
             require(connector.sourceId == source.id) {
                 "Connector '${connector::class.simpleName}' does not match source '${source.id}'"
@@ -93,6 +99,8 @@ data class RuntimeSourceRegistration(
             drafts = drafts,
             postActions = postActions,
             uploads = uploads,
+            chat = chat,
+            privateMessages = privateMessages,
         ).requireValid()
     }
 }

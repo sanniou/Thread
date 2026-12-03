@@ -472,4 +472,6 @@ internal val discourseSourceCapabilities = SourceCapabilities(
     supportsPostActions = true,
     supportsUploadLookup = true,
     supportsUserProfile = true,
+    supportsChat = true,
+    supportsPrivateMessages = true,
 )

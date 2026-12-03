@@ -1,0 +1,252 @@
+package ai.saniou.thread.data.source.discourse
+
+import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseChatDraftRequest
+import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseChatEditMessageRequest
+import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseChatFlagRequest
+import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseChatNotificationsSettings
+import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseChatNotificationsSettingsRequest
+import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseChatReactionRequest
+import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseChatSendMessageRequest
+import ai.saniou.thread.data.source.discourse.remote.dto.toDiscourseDraftData
+import ai.saniou.thread.data.source.discourse.remote.dto.toDomain
+import ai.saniou.thread.domain.model.chat.ChatChannel
+import ai.saniou.thread.domain.model.chat.ChatDraft
+import ai.saniou.thread.domain.model.chat.ChatMember
+import ai.saniou.thread.domain.model.chat.ChatMessageDirection
+import ai.saniou.thread.domain.model.chat.ChatMessagePage
+import ai.saniou.thread.domain.model.chat.ChatNotificationLevel
+import ai.saniou.thread.domain.model.chat.ChatPin
+import ai.saniou.thread.domain.model.chat.ChatReactionAction
+import ai.saniou.thread.domain.model.chat.ChatSearchPage
+import ai.saniou.thread.domain.model.chat.ChatThread
+import ai.saniou.thread.domain.source.ChatConnector
+
+/**
+ * Discourse chat plugin connector.
+ *
+ * Routes are split between the structured `/chat/api` API and two legacy verbs that still live
+ * at `/chat/{channelId}` (send and react); both shapes are pinned by contract tests.
+ */
+class DiscourseChatConnector internal constructor(
+    private val context: DiscourseConnectorContext,
+) : ChatConnector {
+    override val sourceId: String get() = context.sourceId
+
+    override suspend fun getChannels(): Result<List<ChatChannel>> =
+        discourseCall { context.api.getChatChannels() }.map { response ->
+            val tracking = response.tracking.channelTracking
+            response.publicChannels.map { it.toDomain(tracking) } +
+                response.directMessageChannels.map { it.toDomain(tracking) }
+        }
+
+    override suspend fun browseChannels(
+        filter: String?,
+        offset: Int,
+        limit: Int,
+    ): Result<List<ChatChannel>> = discourseCall {
+        context.api.browseChatChannels(
+            filter = filter,
+            offset = offset,
+            limit = limit,
+            status = BROWSE_STATUS_OPEN,
+        )
+    }.map { response -> response.channels.map { it.toDomain() } }
+
+    override suspend fun getMessages(
+        channelId: String,
+        direction: ChatMessageDirection?,
+        targetMessageId: String?,
+        fetchFromLastRead: Boolean,
+    ): Result<ChatMessagePage> = discourseCall {
+        context.api.getChatMessages(
+            channelId = channelId,
+            direction = direction?.wireValue,
+            targetMessageId = targetMessageId,
+            fetchFromLastRead = fetchFromLastRead.takeIf { it },
+        )
+    }.map { response ->
+        val channelTracking = response.tracking.channelTracking[channelId]
+        ChatMessagePage(
+            messages = response.messages.map { it.toDomain(context.baseUrl, channelId) },
+            canLoadMore = response.meta.canLoadMorePast || response.meta.canLoadMoreFuture,
+            lastReadMessageId = response.tracking.lastReadMessageId
+                ?: channelTracking?.lastReadMessageId,
+            canLoadMorePast = response.meta.canLoadMorePast,
+            canLoadMoreFuture = response.meta.canLoadMoreFuture,
+        )
+    }
+
+    override suspend fun sendMessage(
+        channelId: String,
+        message: String,
+        threadId: String?,
+        uploadIds: List<String>,
+    ): Result<String> = discourseCall {
+        context.api.sendChatMessage(
+            channelId = channelId,
+            request = DiscourseChatSendMessageRequest(
+                message = message,
+                threadId = threadId?.toLongOrNull(),
+                uploadIds = uploadIds.numericIds(),
+            ),
+        )
+    }.map { response ->
+        response.messageId
+            ?: throw IllegalStateException("Discourse did not return the sent message id")
+    }
+
+    override suspend fun editMessage(
+        channelId: String,
+        messageId: String,
+        message: String,
+        uploadIds: List<String>,
+    ): Result<Unit> = discourseCall {
+        context.api.editChatMessage(
+            channelId = channelId,
+            messageId = messageId,
+            request = DiscourseChatEditMessageRequest(
+                message = message,
+                uploadIds = uploadIds.numericIds(),
+            ),
+        )
+    }.map { }
+
+    override suspend fun deleteMessage(channelId: String, messageId: String): Result<Unit> =
+        discourseCall { context.api.deleteChatMessage(channelId, messageId) }.map { }
+
+    override suspend fun restoreMessage(channelId: String, messageId: String): Result<Unit> =
+        discourseCall { context.api.restoreChatMessage(channelId, messageId) }.map { }
+
+    override suspend fun react(
+        channelId: String,
+        messageId: String,
+        emoji: String,
+        action: ChatReactionAction,
+    ): Result<Unit> = discourseCall {
+        context.api.reactToChatMessage(
+            channelId = channelId,
+            messageId = messageId,
+            request = DiscourseChatReactionRequest(
+                emoji = emoji,
+                reactAction = action.wireValue,
+            ),
+        )
+    }.map { }
+
+    override suspend fun getThreads(channelId: String): Result<List<ChatThread>> =
+        discourseCall { context.api.getChatThreads(channelId) }.map { response ->
+            response.threads.map { it.toDomain(channelId) }
+        }
+
+    override suspend fun getPins(channelId: String): Result<List<ChatPin>> =
+        discourseCall { context.api.getChatPins(channelId) }.map { response ->
+            response.pinnedMessages.mapNotNull { it.toDomain(context.baseUrl, channelId) }
+        }
+
+    override suspend fun pin(channelId: String, messageId: String): Result<Unit> =
+        discourseCall { context.api.pinChatMessage(channelId, messageId) }.map { }
+
+    override suspend fun unpin(channelId: String, messageId: String): Result<Unit> =
+        discourseCall { context.api.unpinChatMessage(channelId, messageId) }.map { }
+
+    override suspend fun markPinsRead(channelId: String): Result<Unit> =
+        discourseCall { context.api.markChatPinsRead(channelId) }.map { }
+
+    /**
+     * Discourse exposes the current user's chat drafts through `/session/current.json`
+     * (`current_user.chat_drafts`), not through a per-channel GET route.
+     */
+    override suspend fun getDraft(channelId: String, threadId: String?): Result<ChatDraft?> =
+        discourseCall { context.api.getCurrentSession() }.map { session ->
+            session.currentUser?.chatDrafts.orEmpty()
+                .firstOrNull { it.channelId == channelId && it.threadId == threadId }
+                ?.toDomain()
+        }
+
+    override suspend fun saveDraft(draft: ChatDraft): Result<Unit> = discourseCall {
+        val request = DiscourseChatDraftRequest(data = draft.toDiscourseDraftData())
+        val threadId = draft.threadId
+        if (threadId != null) {
+            context.api.saveChatThreadDraft(draft.channelId, threadId, request)
+        } else {
+            context.api.saveChatDraft(draft.channelId, request)
+        }
+    }.map { }
+
+    override suspend fun setNotificationLevel(
+        channelId: String,
+        level: ChatNotificationLevel,
+    ): Result<Unit> = discourseCall {
+        context.api.updateChatNotificationsSettings(
+            channelId = channelId,
+            request = DiscourseChatNotificationsSettingsRequest(
+                notificationsSettings = DiscourseChatNotificationsSettings(
+                    muted = level == ChatNotificationLevel.Muted,
+                    notificationLevel = level.wireValue,
+                ),
+            ),
+        )
+    }.map { }
+
+    override suspend fun search(
+        query: String,
+        channelId: String?,
+        offset: Int,
+        limit: Int,
+    ): Result<ChatSearchPage> = discourseCall {
+        context.api.searchChatMessages(
+            query = query,
+            channelId = channelId,
+            offset = offset,
+            limit = limit,
+        )
+    }.map { response ->
+        ChatSearchPage(
+            messages = response.messages.map {
+                it.toDomain(context.baseUrl, channelId.orEmpty())
+            },
+            hasMore = response.meta.hasMore,
+        )
+    }
+
+    override suspend fun getMembers(
+        channelId: String,
+        offset: Int,
+        limit: Int,
+        username: String?,
+    ): Result<List<ChatMember>> = discourseCall {
+        context.api.getChatChannelMembers(
+            channelId = channelId,
+            offset = offset,
+            limit = limit,
+            username = username,
+        )
+    }.map { response ->
+        response.memberships.mapNotNull { it.toDomain(context.baseUrl) }
+    }
+
+    override suspend fun join(channelId: String): Result<Unit> =
+        discourseCall { context.api.joinChatChannel(channelId) }.map { }
+
+    override suspend fun leave(channelId: String): Result<Unit> =
+        discourseCall { context.api.leaveChatChannel(channelId) }.map { }
+
+    override suspend fun flag(
+        channelId: String,
+        messageId: String,
+        flagTypeId: Int,
+        message: String?,
+    ): Result<Unit> = discourseCall {
+        context.api.flagChatMessage(
+            channelId = channelId,
+            messageId = messageId,
+            request = DiscourseChatFlagRequest(flagTypeId = flagTypeId, message = message),
+        )
+    }.map { }
+
+    private companion object {
+        const val BROWSE_STATUS_OPEN = "open"
+    }
+}
+
+private fun List<String>.numericIds(): List<Long> = mapNotNull { it.toLongOrNull() }

@@ -1,0 +1,35 @@
+{
+  "users": [
+    {
+      "id": 2,
+      "username": "bob",
+      "name": "Bob",
+      "avatar_template": "/user_avatar/forum/bob/{size}/2.png"
+    }
+  ],
+  "topic_list": {
+    "more_topics_url": "/topics/private-messages/alice?page=1",
+    "topics": [
+      {
+        "id": 300,
+        "title": "Re: Deploy plan",
+        "fancy_title": "Re: Deploy plan",
+        "slug": "re-deploy-plan",
+        "posts_count": 2,
+        "reply_count": 1,
+        "highest_post_number": 2,
+        "created_at": "2026-07-16T09:00:00.000Z",
+        "last_posted_at": "2026-07-16T09:30:00.000Z",
+        "archetype": "private_message",
+        "category_id": 0,
+        "excerpt": "Can you review the deploy plan?",
+        "posters": [
+          {
+            "description": "Original Poster",
+            "user_id": 2
+          }
+        ]
+      }
+    ]
+  }
+}

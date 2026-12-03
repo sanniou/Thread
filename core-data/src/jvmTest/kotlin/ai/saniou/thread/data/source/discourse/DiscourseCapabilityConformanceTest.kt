@@ -49,6 +49,8 @@ class DiscourseCapabilityConformanceTest {
             drafts = DiscourseDraftConnector(context),
             postActions = DiscoursePostActionConnector(context),
             uploads = DiscourseUploadConnector(context),
+            chat = DiscourseChatConnector(context),
+            privateMessages = DiscoursePrivateMessageConnector(context),
         )
 
         assertTrue(report.isValid, report.violations.joinToString("; "))
@@ -56,6 +58,28 @@ class DiscourseCapabilityConformanceTest {
         assertTrue(source.capabilities.supportsFeedFilters)
         assertTrue(source.capabilities.supportsNotifications)
         assertTrue(source.capabilities.supportsServerBookmarks)
+        assertTrue(source.capabilities.supportsChat)
+        assertTrue(source.capabilities.supportsPrivateMessages)
+    }
+
+    @Test
+    fun missingChatConnectorIsRejectedWhenAdvertised() {
+        val source = CapabilitySource(SourceCapabilities(supportsChat = true))
+
+        val report = SourceConformance.inspect(source)
+
+        assertTrue(!report.isValid)
+        assertTrue(report.violations.any { "chat" in it })
+    }
+
+    @Test
+    fun missingPrivateMessageConnectorIsRejectedWhenAdvertised() {
+        val source = CapabilitySource(SourceCapabilities(supportsPrivateMessages = true))
+
+        val report = SourceConformance.inspect(source)
+
+        assertTrue(!report.isValid)
+        assertTrue(report.violations.any { "private messages" in it })
     }
 
     @Test

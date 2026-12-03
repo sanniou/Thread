@@ -1,0 +1,70 @@
+{
+  "messages": [
+    {
+      "id": 101,
+      "chat_channel_id": 9,
+      "message": "Hello **world**",
+      "cooked": "<p>Hello <strong>world</strong></p>",
+      "excerpt": "Hello world",
+      "created_at": "2026-07-16T09:00:00.000Z",
+      "edited": true,
+      "thread_id": 55,
+      "pinned": true,
+      "user": {
+        "id": 2,
+        "username": "bob",
+        "name": "Bob",
+        "avatar_template": "/user_avatar/forum/bob/{size}/2.png"
+      },
+      "uploads": [
+        {
+          "id": 77,
+          "url": "/uploads/default/a.png",
+          "original_filename": "a.png",
+          "width": 640,
+          "height": 480
+        }
+      ],
+      "reactions": [
+        {
+          "emoji": "heart",
+          "count": 2,
+          "reacted": true
+        }
+      ],
+      "in_reply_to": {
+        "id": 100,
+        "excerpt": "Earlier message",
+        "user": {
+          "id": 3,
+          "username": "alice"
+        }
+      }
+    },
+    {
+      "id": "102",
+      "channel_id": 9,
+      "message": "Deleted message",
+      "created_at": "2026-07-16T09:01:00.000Z",
+      "deleted_at": "2026-07-16T09:02:00.000Z",
+      "user": {
+        "id": "3",
+        "username": "alice"
+      }
+    }
+  ],
+  "tracking": {
+    "channel_tracking": {
+      "9": {
+        "unread_count": 0,
+        "mention_count": 0,
+        "last_read_message_id": 100
+      }
+    }
+  },
+  "meta": {
+    "target_message_id": 101,
+    "can_load_more_past": true,
+    "can_load_more_future": false
+  }
+}

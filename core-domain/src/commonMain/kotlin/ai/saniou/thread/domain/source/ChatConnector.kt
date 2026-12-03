@@ -1,0 +1,158 @@
+package ai.saniou.thread.domain.source
+
+import ai.saniou.thread.domain.model.PagedResult
+import ai.saniou.thread.domain.model.chat.ChatChannel
+import ai.saniou.thread.domain.model.chat.ChatDraft
+import ai.saniou.thread.domain.model.chat.ChatMember
+import ai.saniou.thread.domain.model.chat.ChatMessageDirection
+import ai.saniou.thread.domain.model.chat.ChatMessagePage
+import ai.saniou.thread.domain.model.chat.ChatNotificationLevel
+import ai.saniou.thread.domain.model.chat.ChatPin
+import ai.saniou.thread.domain.model.chat.ChatReactionAction
+import ai.saniou.thread.domain.model.chat.ChatSearchPage
+import ai.saniou.thread.domain.model.chat.ChatThread
+import ai.saniou.thread.domain.model.chat.PrivateMessageFolder
+import ai.saniou.thread.domain.model.forum.Topic
+import ai.saniou.thread.domain.repository.PostResult
+
+/**
+ * Discourse-style chat surface: channels, message windows, threads, pins, drafts, members and
+ * per-channel notification settings.
+ *
+ * Every method has a default "unsupported" failure so a source only overrides what it can
+ * honestly serve; [SourceConformance] still requires a connector whenever
+ * [ai.saniou.thread.domain.model.SourceCapabilities.supportsChat] is advertised.
+ */
+interface ChatConnector : SourceConnector {
+    /** Channels the current user follows, plus DM conversations. */
+    suspend fun getChannels(): Result<List<ChatChannel>> =
+        unsupported("chat channels")
+
+    /** Browse public channels, optionally filtered by a search term. */
+    suspend fun browseChannels(
+        filter: String? = null,
+        offset: Int = 0,
+        limit: Int = 25,
+    ): Result<List<ChatChannel>> = unsupported("chat channel browsing")
+
+    /**
+     * One message window. [direction] pages past/future from [targetMessageId];
+     * [fetchFromLastRead] anchors the window at the server-side last-read position.
+     */
+    suspend fun getMessages(
+        channelId: String,
+        direction: ChatMessageDirection? = null,
+        targetMessageId: String? = null,
+        fetchFromLastRead: Boolean = false,
+    ): Result<ChatMessagePage> = unsupported("chat message windows")
+
+    /** Send a message, optionally into a thread and with staged upload ids. */
+    suspend fun sendMessage(
+        channelId: String,
+        message: String,
+        threadId: String? = null,
+        uploadIds: List<String> = emptyList(),
+    ): Result<String> = unsupported("sending chat messages")
+
+    suspend fun editMessage(
+        channelId: String,
+        messageId: String,
+        message: String,
+        uploadIds: List<String> = emptyList(),
+    ): Result<Unit> = unsupported("editing chat messages")
+
+    suspend fun deleteMessage(channelId: String, messageId: String): Result<Unit> =
+        unsupported("deleting chat messages")
+
+    suspend fun restoreMessage(channelId: String, messageId: String): Result<Unit> =
+        unsupported("restoring chat messages")
+
+    suspend fun react(
+        channelId: String,
+        messageId: String,
+        emoji: String,
+        action: ChatReactionAction = ChatReactionAction.Add,
+    ): Result<Unit> = unsupported("chat message reactions")
+
+    suspend fun getThreads(channelId: String): Result<List<ChatThread>> =
+        unsupported("chat threads")
+
+    suspend fun getPins(channelId: String): Result<List<ChatPin>> =
+        unsupported("pinned chat messages")
+
+    suspend fun pin(channelId: String, messageId: String): Result<Unit> =
+        unsupported("pinning chat messages")
+
+    suspend fun unpin(channelId: String, messageId: String): Result<Unit> =
+        unsupported("unpinning chat messages")
+
+    suspend fun markPinsRead(channelId: String): Result<Unit> =
+        unsupported("marking chat pins read")
+
+    /** Server draft for [channelId] (and [threadId] when set); `null` when none exists. */
+    suspend fun getDraft(channelId: String, threadId: String? = null): Result<ChatDraft?> =
+        unsupported("chat drafts")
+
+    suspend fun saveDraft(draft: ChatDraft): Result<Unit> =
+        unsupported("chat drafts")
+
+    suspend fun setNotificationLevel(
+        channelId: String,
+        level: ChatNotificationLevel,
+    ): Result<Unit> = unsupported("chat notification settings")
+
+    suspend fun search(
+        query: String,
+        channelId: String? = null,
+        offset: Int = 0,
+        limit: Int = 20,
+    ): Result<ChatSearchPage> = unsupported("chat search")
+
+    suspend fun getMembers(
+        channelId: String,
+        offset: Int = 0,
+        limit: Int = 50,
+        username: String? = null,
+    ): Result<List<ChatMember>> = unsupported("chat channel members")
+
+    suspend fun join(channelId: String): Result<Unit> = unsupported("joining chat channels")
+
+    suspend fun leave(channelId: String): Result<Unit> = unsupported("leaving chat channels")
+
+    suspend fun flag(
+        channelId: String,
+        messageId: String,
+        flagTypeId: Int,
+        message: String? = null,
+    ): Result<Unit> = unsupported("flagging chat messages")
+
+    private fun <T> unsupported(action: String): Result<T> = Result.failure(
+        UnsupportedOperationException("Source '$sourceId' does not support $action"),
+    )
+}
+
+/**
+ * Discourse private-message mailboxes. Messages are regular topics with
+ * `archetype=private_message`, so the list returns the shared [Topic] model.
+ */
+interface PrivateMessageConnector : SourceConnector {
+    suspend fun list(
+        folder: PrivateMessageFolder = PrivateMessageFolder.Inbox,
+        page: Int = 0,
+    ): Result<PagedResult<Topic>> = unsupported("private messages")
+
+    /** Create a PM topic addressed to [targetRecipients] (usernames). */
+    suspend fun compose(
+        targetRecipients: List<String>,
+        title: String,
+        body: String,
+    ): Result<PostResult> = unsupported("composing private messages")
+
+    /** Move a PM topic to the archive ([archive] = true) or back to the inbox. */
+    suspend fun archive(topicId: String, archive: Boolean): Result<Unit> =
+        unsupported("archiving private messages")
+
+    private fun <T> unsupported(action: String): Result<T> = Result.failure(
+        UnsupportedOperationException("Source '$sourceId' does not support $action"),
+    )
+}

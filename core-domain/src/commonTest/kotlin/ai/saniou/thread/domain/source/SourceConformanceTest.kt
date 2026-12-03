@@ -78,6 +78,43 @@ class SourceConformanceTest {
 
         SourceConformance.inspect(source, feed = ContractFeed(source.id)).requireValid()
     }
+
+    @Test
+    fun rejectsAdvertisedChatCapabilityWithoutConnector() {
+        val source = ContractSource(capabilities = SourceCapabilities(supportsChat = true))
+
+        assertFailsWith<IllegalArgumentException> {
+            SourceConformance.inspect(source).requireValid()
+        }
+    }
+
+    @Test
+    fun acceptsChatCapabilityBackedByConnector() {
+        val source = ContractSource(capabilities = SourceCapabilities(supportsChat = true))
+
+        SourceConformance.inspect(source, chat = ContractChat(source.id)).requireValid()
+    }
+
+    @Test
+    fun rejectsAdvertisedPrivateMessagesWithoutConnector() {
+        val source = ContractSource(capabilities = SourceCapabilities(supportsPrivateMessages = true))
+
+        assertFailsWith<IllegalArgumentException> {
+            SourceConformance.inspect(source).requireValid()
+        }
+    }
+
+    @Test
+    fun rejectsRegisteredPrivateMessageConnectorThatIsNotAdvertised() {
+        val source = ContractSource()
+
+        assertFailsWith<IllegalArgumentException> {
+            SourceConformance.inspect(
+                source,
+                privateMessages = ContractPrivateMessages(source.id),
+            ).requireValid()
+        }
+    }
 }
 
 private class ContractFeed(override val sourceId: String) : FeedConnector {
@@ -89,6 +126,10 @@ private class ContractPosting(override val sourceId: String) : PostingConnector 
     override suspend fun createThread(channelId: String, draft: PostDraft) = PostResult(sourceId)
     override suspend fun createReply(topicId: String, draft: PostDraft) = PostResult(sourceId)
 }
+
+private class ContractChat(override val sourceId: String) : ChatConnector
+
+private class ContractPrivateMessages(override val sourceId: String) : PrivateMessageConnector
 
 private class ContractSource(
     override val capabilities: SourceCapabilities = SourceCapabilities(),

@@ -383,6 +383,8 @@ interface ConnectorRegistry {
     fun drafts(sourceId: String): DraftConnector? = null
     fun postActions(sourceId: String): PostActionConnector? = null
     fun uploads(sourceId: String): UploadConnector? = null
+    fun chat(sourceId: String): ChatConnector? = null
+    fun privateMessages(sourceId: String): PrivateMessageConnector? = null
 }
 
 class DefaultConnectorRegistry(
@@ -406,6 +408,8 @@ class DefaultConnectorRegistry(
     draftConnectors: Set<DraftConnector> = emptySet(),
     postActionConnectors: Set<PostActionConnector> = emptySet(),
     uploadConnectors: Set<UploadConnector> = emptySet(),
+    chatConnectors: Set<ChatConnector> = emptySet(),
+    privateMessageConnectors: Set<PrivateMessageConnector> = emptySet(),
 ) : ConnectorRegistry {
     private val sources = sources.uniqueBySourceId("source") { it.id }
     private val searches = searchConnectors.uniqueBySourceId("search") { it.sourceId }
@@ -427,6 +431,9 @@ class DefaultConnectorRegistry(
     private val drafts = draftConnectors.uniqueBySourceId("draft") { it.sourceId }
     private val postActions = postActionConnectors.uniqueBySourceId("post action") { it.sourceId }
     private val uploads = uploadConnectors.uniqueBySourceId("upload") { it.sourceId }
+    private val chats = chatConnectors.uniqueBySourceId("chat") { it.sourceId }
+    private val privateMessages =
+        privateMessageConnectors.uniqueBySourceId("private message") { it.sourceId }
 
     override fun source(sourceId: String): Source? = sources[sourceId]
     override fun search(sourceId: String): ForumSearchConnector? = searches[sourceId]
@@ -448,6 +455,9 @@ class DefaultConnectorRegistry(
     override fun drafts(sourceId: String): DraftConnector? = drafts[sourceId]
     override fun postActions(sourceId: String): PostActionConnector? = postActions[sourceId]
     override fun uploads(sourceId: String): UploadConnector? = uploads[sourceId]
+    override fun chat(sourceId: String): ChatConnector? = chats[sourceId]
+    override fun privateMessages(sourceId: String): PrivateMessageConnector? =
+        privateMessages[sourceId]
 }
 
 private inline fun <T> Set<T>.uniqueBySourceId(

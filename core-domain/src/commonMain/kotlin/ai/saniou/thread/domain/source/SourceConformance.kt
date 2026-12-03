@@ -44,6 +44,8 @@ object SourceConformance {
         drafts: DraftConnector? = null,
         postActions: PostActionConnector? = null,
         uploads: UploadConnector? = null,
+        chat: ChatConnector? = null,
+        privateMessages: PrivateMessageConnector? = null,
     ): SourceConformanceReport {
         val capabilities = source.capabilities
         val violations = buildList {
@@ -78,6 +80,12 @@ object SourceConformance {
             checkExact("server drafts", capabilities.supportsServerDrafts, drafts != null)
             checkExact("post actions", capabilities.supportsPostActions, postActions != null)
             checkExact("upload lookup", capabilities.supportsUploadLookup, uploads != null)
+            checkExact("chat", capabilities.supportsChat, chat != null)
+            checkExact(
+                "private messages",
+                capabilities.supportsPrivateMessages,
+                privateMessages != null,
+            )
 
             if (capabilities.commentPageSize != null && capabilities.commentPageSize <= 0) {
                 add("commentPageSize must be positive")

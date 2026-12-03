@@ -1,0 +1,161 @@
+package ai.saniou.thread.domain.model.chat
+
+import kotlin.time.Instant
+
+/**
+ * One chat channel or direct-message conversation.
+ *
+ * [isDirect] distinguishes DM conversations from public/category channels; sources that only
+ * expose one kind simply leave it at the default. Unread/mention counters are the server's
+ * authoritative tracking values, not a client-side count.
+ */
+data class ChatChannel(
+    val id: String,
+    val title: String,
+    val slug: String? = null,
+    val description: String? = null,
+    val unreadCount: Int = 0,
+    val mentionCount: Int = 0,
+    val muted: Boolean = false,
+    val starred: Boolean = false,
+    val isDirect: Boolean = false,
+    val lastMessageAt: Instant? = null,
+    val membersCount: Int? = null,
+)
+
+/** One aggregated emoji reaction on a chat message. */
+data class ChatMessageReaction(
+    val emoji: String,
+    val count: Int = 0,
+    val reacted: Boolean = false,
+)
+
+/**
+ * One chat message.
+ *
+ * [userId]/[username] are denormalised because message rows must render even when the source
+ * omits the nested user object (deleted or system messages). [editedAt] is only set when the
+ * server exposes an edit timestamp; [edited] covers sources that only send a flag.
+ */
+data class ChatMessage(
+    val id: String,
+    val channelId: String,
+    val userId: String,
+    val username: String,
+    val name: String? = null,
+    val avatar: String? = null,
+    val message: String,
+    val createdAt: Instant,
+    val editedAt: Instant? = null,
+    val deletedAt: Instant? = null,
+    val threadId: String? = null,
+    val uploadIds: List<String> = emptyList(),
+    val reactions: List<ChatMessageReaction> = emptyList(),
+    val edited: Boolean = false,
+    val inReplyToId: String? = null,
+    val pinned: Boolean = false,
+) {
+    val isDeleted: Boolean get() = deletedAt != null
+}
+
+/**
+ * One page of messages plus the paging flags the server returned for it.
+ *
+ * [canLoadMore] is the generic direction-agnostic flag; the directional flags keep the exact
+ * `can_load_more_past` / `can_load_more_future` information for connectors that support both.
+ */
+data class ChatMessagePage(
+    val messages: List<ChatMessage> = emptyList(),
+    val canLoadMore: Boolean = false,
+    val lastReadMessageId: String? = null,
+    val canLoadMorePast: Boolean = false,
+    val canLoadMoreFuture: Boolean = false,
+)
+
+/** Messages returned by a chat search, with the server's continuation flag. */
+data class ChatSearchPage(
+    val messages: List<ChatMessage> = emptyList(),
+    val hasMore: Boolean = false,
+)
+
+/** One message thread (reply chain) inside a channel. */
+data class ChatThread(
+    val id: String,
+    val channelId: String,
+    val title: String? = null,
+    val replyCount: Int = 0,
+    val lastReplyAt: Instant? = null,
+    val originalMessageId: String? = null,
+    val participantUsernames: List<String> = emptyList(),
+)
+
+/** One pinned message together with its pin metadata. */
+data class ChatPin(
+    val message: ChatMessage,
+    val pinnedAt: Instant? = null,
+    val pinnedByUsername: String? = null,
+    val excerpt: String? = null,
+)
+
+/**
+ * Server-side composer draft.
+ *
+ * [message] is the raw markdown source (not cooked HTML); [uploadIds] and [replyToMessageId]
+ * carry the staged composer state so a reopened channel restores the same reply target.
+ */
+data class ChatDraft(
+    val channelId: String,
+    val threadId: String? = null,
+    val message: String = "",
+    val uploadIds: List<String> = emptyList(),
+    val replyToMessageId: String? = null,
+    val editing: Boolean = false,
+) {
+    val isEmpty: Boolean get() = message.isBlank() && uploadIds.isEmpty()
+}
+
+/** One channel member row. */
+data class ChatMember(
+    val userId: String,
+    val username: String,
+    val name: String? = null,
+    val avatar: String? = null,
+    val following: Boolean = false,
+    val muted: Boolean = false,
+)
+
+/** Paging direction for [ai.saniou.thread.domain.source.ChatConnector.getMessages]. */
+enum class ChatMessageDirection(val wireValue: String) {
+    Past("past"),
+    Future("future"),
+}
+
+/** Add/remove action for a message reaction. */
+enum class ChatReactionAction(val wireValue: String) {
+    Add("add"),
+    Remove("remove"),
+}
+
+/** Per-channel notification level. */
+enum class ChatNotificationLevel(val wireValue: String) {
+    Normal("normal"),
+    Mention("mention"),
+    Always("always"),
+    Muted("never"),
+    ;
+
+    companion object {
+        fun fromWire(value: String?): ChatNotificationLevel? = when (value) {
+            null, "" -> null
+            "muted" -> Muted
+            else -> entries.firstOrNull { it.wireValue == value }
+        }
+    }
+}
+
+/** Private-message mailbox folder. */
+enum class PrivateMessageFolder(val pathSegment: String) {
+    Inbox("private-messages"),
+    Sent("private-messages-sent"),
+    Archive("private-messages-archive"),
+}

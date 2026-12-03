@@ -82,6 +82,8 @@ class DiscourseSourceFactory(
             drafts = DiscourseDraftConnector(connectorContext),
             postActions = DiscoursePostActionConnector(connectorContext),
             uploads = DiscourseUploadConnector(connectorContext),
+            chat = DiscourseChatConnector(connectorContext),
+            privateMessages = DiscoursePrivateMessageConnector(connectorContext),
             dispose = {
                 credentials.close()
                 ktorfit.httpClient.close()
