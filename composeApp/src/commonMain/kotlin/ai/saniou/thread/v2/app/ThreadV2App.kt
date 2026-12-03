@@ -50,6 +50,14 @@ import ai.saniou.thread.v2.article.ArticleStateV2
 import ai.saniou.thread.v2.article.ArticleSummaryV2
 import ai.saniou.thread.v2.channels.ChannelDependenciesV2
 import ai.saniou.thread.v2.channels.ChannelTopicV2
+import ai.saniou.thread.v2.chat.ChatChannelV2
+import ai.saniou.thread.v2.chat.ChatConversationDependenciesV2
+import ai.saniou.thread.v2.chat.ChatConversationScreenV2
+import ai.saniou.thread.v2.chat.ChatListDependenciesV2
+import ai.saniou.thread.v2.chat.ChatListScreenV2
+import ai.saniou.thread.v2.chat.ChatListStateV2
+import ai.saniou.thread.v2.chat.ChatPortsV2
+import ai.saniou.thread.v2.chat.ChatPrivateMessageV2
 import ai.saniou.thread.v2.compose.ComposeBackGuardV2
 import ai.saniou.thread.v2.compose.ComposeDependenciesV2
 import ai.saniou.thread.v2.compose.ComposeResultV2
@@ -99,6 +107,7 @@ import ai.saniou.thread.v2.threadInitialStateV2
 import ai.saniou.thread.v2.wiring.DomainAccountDependenciesV2
 import ai.saniou.thread.v2.wiring.DomainChannelDependenciesV2
 import ai.saniou.thread.v2.wiring.DomainArticleDependenciesV2
+import ai.saniou.thread.v2.wiring.DomainChatDependenciesV2
 import ai.saniou.thread.v2.wiring.DomainComposeDependenciesV2
 import ai.saniou.thread.v2.wiring.DomainFeedDependenciesV2
 import ai.saniou.thread.v2.wiring.DomainInboxDependenciesV2
@@ -344,6 +353,26 @@ fun ThreadV2App(di: DI) {
         )
     }
 
+    // Chat dependencies are per selected source; the factory is resolved by the
+    // host from the current nav source so switching sources rebuilds both ports.
+    val chatPortsFor: (String) -> ChatPortsV2 = remember(
+        repositories.sourceRepository,
+        repositories.connectorRegistry,
+        repositories.accountRepository,
+        clipboard,
+    ) {
+        { sourceId ->
+            val dependencies = DomainChatDependenciesV2(
+                sourceId = sourceId,
+                sourceRepository = repositories.sourceRepository,
+                registry = repositories.connectorRegistry,
+                accountRepository = repositories.accountRepository,
+                onCopyText = clipboard::copyText,
+            )
+            ChatPortsV2(list = dependencies, conversation = dependencies)
+        }
+    }
+
     val settingsDependencies = remember(
         repositories.appearanceRepository,
         repositories.sourceRepository,
@@ -378,6 +407,7 @@ fun ThreadV2App(di: DI) {
         settingsDependencies = settingsDependencies,
         settingsStore = settingsStore,
         accountDependencies = accountDependencies,
+        chatPortsFor = chatPortsFor,
         onHomeRefresh = homeHolder::refresh,
     )
 }
@@ -413,6 +443,7 @@ fun ThreadV2ShellHost(
     settingsStore: SettingsStoreV2? = null,
     accountDependencies: AccountDependenciesV2? = null,
     accountStore: AccountStoreV2? = null,
+    chatPortsFor: (String) -> ChatPortsV2 = EmptyChatPortsFor,
     onHomeRefresh: () -> Unit = {},
 ) {
     var nav by remember(initialNavState) { mutableStateOf(initialNavState) }
@@ -567,6 +598,63 @@ fun ThreadV2ShellHost(
             }
         }
 
+        // Chat ports are resolved for the selected source. The list row only names
+        // a channel/PM topic; the host owns the route grammar.
+        val chatSourceId = nav.sourceId.takeIf { it.isNotBlank() } ?: firstSourceId.orEmpty()
+        val chatSource = sources.firstOrNull { it.id == chatSourceId }
+        val chatPorts = remember(chatSourceId, chatPortsFor) { chatPortsFor(chatSourceId) }
+        val chatInitialState = remember(chatSourceId, chatSource) {
+            ChatListStateV2(
+                sourceId = chatSourceId,
+                sourceName = chatSource?.name.orEmpty(),
+                accent = chatSource?.accent ?: ThreadSourceV2.Discourse,
+                privateMessagesSupported =
+                    chatSource?.capabilities?.supportsPrivateMessages == true,
+            )
+        }
+        val chatSupported = chatSource?.capabilities?.supportsChat == true
+
+        // Leaving Chat via the source switcher must not strand the user on a
+        // destination the new source does not advertise.
+        LaunchedEffect(chatSupported, nav.destination, chatSource?.id) {
+            if (chatSource != null &&
+                !chatSupported &&
+                nav.destination == WorkbenchDestination.Chat
+            ) {
+                nav = reduceWorkbenchNav(
+                    nav,
+                    WorkbenchAction.SelectDestination(WorkbenchDestination.Home),
+                    widthClass,
+                )
+            }
+        }
+
+        val openChatChannel = rememberUpdatedState<(ChatChannelV2) -> Unit> { channel ->
+            dispatch(WorkbenchAction.OpenRoute(WorkbenchRoutes.chat(channel.id)))
+        }
+        val openChatPrivateMessage = rememberUpdatedState<(ChatPrivateMessageV2) -> Unit> { message ->
+            dispatch(
+                WorkbenchAction.OpenRoute(
+                    WorkbenchRoutes.thread(message.sourceId, message.topicId),
+                ),
+            )
+        }
+        val wiredChatList = remember(
+            chatPorts.list,
+            openChatChannel,
+            openChatPrivateMessage,
+        ) {
+            object : ChatListDependenciesV2 by chatPorts.list {
+                override fun openChannel(channel: ChatChannelV2) {
+                    openChatChannel.value(channel)
+                }
+
+                override fun openPrivateMessage(message: ChatPrivateMessageV2) {
+                    openChatPrivateMessage.value(message)
+                }
+            }
+        }
+
         // Search hits only carry ids; the host owns the route grammar. Thread post
         // authors use the same user route once their click callback is wired below.
         val wiredSearch = remember(searchDependencies) {
@@ -684,7 +772,8 @@ fun ThreadV2ShellHost(
                 nav.topRoute.name != WorkbenchRoutes.Article &&
                 nav.topRoute.name != WorkbenchRoutes.Reader &&
                 nav.topRoute.name != WorkbenchRoutes.Search &&
-                nav.topRoute.name != WorkbenchRoutes.User,
+                nav.topRoute.name != WorkbenchRoutes.User &&
+                nav.topRoute.name != WorkbenchRoutes.Chat,
             list = {
                 when (nav.destination) {
                     WorkbenchDestination.Home -> WorkbenchHomePage(
@@ -730,7 +819,10 @@ fun ThreadV2ShellHost(
                         },
                     )
                     WorkbenchDestination.Inbox -> InboxPaneV2(dependencies = wiredInbox)
-                    WorkbenchDestination.Chat -> V2PendingPage(strings.chat)
+                    WorkbenchDestination.Chat -> ChatListScreenV2(
+                        dependencies = wiredChatList,
+                        initialState = chatInitialState,
+                    )
                 }
             },
             reading = {
@@ -770,6 +862,12 @@ fun ThreadV2ShellHost(
                         onClose = ::finishCompose,
                     )
                     WorkbenchRoutes.Channel -> V2PendingPage(strings.channelPlaceholder)
+                    WorkbenchRoutes.Chat -> ChatConversationRoutePane(
+                        route = route,
+                        source = chatSource,
+                        dependencies = chatPorts.conversation,
+                        onBack = { dispatch(WorkbenchAction.Back) },
+                    )
                     WorkbenchRoutes.User -> ProfileRoutePane(
                         route = route,
                         dependencies = wiredProfile,
@@ -871,6 +969,28 @@ private fun ThreadRoutePane(
             onAuthorClick = { authorId -> onOpenAuthor(sourceId, authorId) },
         )
     }
+}
+
+/** Chat conversation route: the page owns its 56dp header, so the shell chrome is hidden. */
+@Composable
+private fun ChatConversationRoutePane(
+    route: WorkbenchRoute,
+    source: ThreadV2Source?,
+    dependencies: ChatConversationDependenciesV2,
+    onBack: () -> Unit,
+) {
+    val channelId = route.arguments["channel"].orEmpty()
+    if (channelId.isBlank()) {
+        V2PendingPage(WorkbenchStrings.Default.chat)
+        return
+    }
+    ChatConversationScreenV2(
+        sourceId = source?.id.orEmpty(),
+        channelId = channelId,
+        dependencies = dependencies,
+        sourceName = source?.name.orEmpty(),
+        onBack = onBack,
+    )
 }
 
 /** Profile reading route: the page owns its own 56 header, so the shell chrome is hidden. */
@@ -987,6 +1107,9 @@ private fun V2PendingPage(title: String) {
     }
 }
 
+/** Stable default so `remember(chatPortsFor)` never churns when Chat is not wired. */
+private val EmptyChatPortsFor: (String) -> ChatPortsV2 = { ChatPortsV2() }
+
 private const val PendingBody =
     "该路由仍在迁移到 Thread 2.0，暂未接入真实数据；当前只保留导航与返回。"
 
@@ -1016,6 +1139,7 @@ private fun buildChrome(
         WorkbenchRoutes.Reader -> breadcrumbFor(selected, "订阅")
         WorkbenchRoutes.Search -> breadcrumbFor(selected, strings.search)
         WorkbenchRoutes.User -> breadcrumbFor(selected, strings.userProfile)
+        WorkbenchRoutes.Chat -> breadcrumbFor(selected, strings.chat)
         else -> emptyList()
     }
     return WorkbenchChrome(
@@ -1032,7 +1156,7 @@ private fun buildChrome(
         },
         account = account,
         status = WorkbenchStatus(WorkbenchStatusKind.Ok),
-        chatSupported = false,
+        chatSupported = selected?.capabilities?.supportsChat == true,
         listTitle = listTitle,
         breadcrumb = breadcrumb,
         unreadCounts = if (unreadTotal > 0) {

@@ -63,6 +63,10 @@ object WorkbenchRoutes {
     fun channel(sourceId: String, channelId: String): WorkbenchRoute =
         WorkbenchRoute(Channel, mapOf("source" to sourceId, "channel" to channelId))
 
+    /** One chat conversation; the route name equals the Chat destination id. */
+    fun chat(channelId: String): WorkbenchRoute =
+        WorkbenchRoute(Chat, mapOf("channel" to channelId))
+
     fun thread(sourceId: String, threadId: String): WorkbenchRoute =
         WorkbenchRoute(Thread, mapOf("source" to sourceId, "thread" to threadId))
 

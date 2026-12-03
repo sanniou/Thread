@@ -1,0 +1,238 @@
+package ai.saniou.thread.v2.chat
+
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class ChatConversationStoreV2Test {
+
+    private fun createStore(
+        dependencies: FakeChatConversationDependencies,
+        scope: kotlinx.coroutines.CoroutineScope,
+        draftDebounceMs: Long = 800L,
+    ): ChatConversationStoreV2 = ChatConversationStoreV2(
+        dependencies = dependencies,
+        scope = scope,
+        initialState = ChatConversationStateV2(
+            sourceId = "discourse",
+            channelId = "general",
+            sourceName = "Discourse",
+        ),
+        draftDebounceMs = draftDebounceMs,
+    )
+
+    @Test
+    fun startLoadsChannelInitialWindowAndDraftOnce() = runTest {
+        val dependencies = FakeChatConversationDependencies()
+        val store = createStore(dependencies, this)
+
+        store.start()
+        store.start()
+        advanceUntilIdle()
+
+        assertEquals(listOf("general"), dependencies.channelCalls)
+        assertEquals(1, dependencies.windowCalls.size)
+        assertNull(dependencies.lastWindow()?.direction)
+        assertNull(dependencies.lastWindow()?.targetMessageId)
+        assertFalse(dependencies.lastWindow()?.fetchFromLastRead == true)
+        assertEquals(1, store.state.value.messages.size)
+        assertEquals(ChatConversationPhaseV2.Ready, store.state.value.phase)
+        store.stop()
+    }
+
+    @Test
+    fun sendSuccessReplacesThePendingRow() = runTest {
+        val dependencies = FakeChatConversationDependencies(sendResult = Result.success("m-99"))
+        val store = createStore(dependencies, this)
+        store.start()
+        advanceUntilIdle()
+
+        store.dispatch(ChatConversationEventV2.ComposerChanged("你好"))
+        store.dispatch(ChatConversationEventV2.Send)
+        advanceUntilIdle()
+
+        assertEquals(
+            listOf<Triple<String, String?, String?>>(Triple("general", "你好", null)),
+            dependencies.sent,
+        )
+        val last = store.state.value.messages.last()
+        assertEquals("m-99", last.id)
+        assertFalse(last.pending)
+        assertEquals("", store.state.value.composer.text)
+        store.stop()
+    }
+
+    @Test
+    fun sendFailureShowsRetryAndKeepsTheText() = runTest {
+        val dependencies = FakeChatConversationDependencies(
+            sendResult = Result.failure(IllegalStateException("timeout")),
+        )
+        val store = createStore(dependencies, this)
+        store.start()
+        advanceUntilIdle()
+
+        store.dispatch(ChatConversationEventV2.ComposerChanged("发不出去"))
+        store.dispatch(ChatConversationEventV2.Send)
+        advanceUntilIdle()
+
+        assertEquals("发不出去", store.state.value.composer.failed?.text)
+        assertTrue(store.state.value.messages.none { it.pending })
+        store.stop()
+    }
+
+    @Test
+    fun draftSaveIsDebouncedAndUsesTheLatestText() = runTest {
+        val dependencies = FakeChatConversationDependencies()
+        val store = createStore(dependencies, this, draftDebounceMs = 800L)
+        store.start()
+        advanceUntilIdle()
+
+        store.dispatch(ChatConversationEventV2.ComposerChanged("a"))
+        advanceTimeBy(300)
+        runCurrent()
+        assertTrue(dependencies.savedDrafts.isEmpty())
+
+        store.dispatch(ChatConversationEventV2.ComposerChanged("ab"))
+        advanceTimeBy(300)
+        runCurrent()
+        assertTrue(dependencies.savedDrafts.isEmpty())
+
+        advanceTimeBy(600)
+        runCurrent()
+        assertEquals(1, dependencies.savedDrafts.size)
+        assertEquals("ab", dependencies.savedDrafts.single().message)
+        store.stop()
+    }
+
+    @Test
+    fun editSuccessUpdatesTheMessageAndClearsEditMode() = runTest {
+        val dependencies = FakeChatConversationDependencies(
+            window = Result.success(
+                ChatMessageWindowV2(messages = listOf(testChatMessage(id = "m3", own = true))),
+            ),
+        )
+        val store = createStore(dependencies, this)
+        store.start()
+        advanceUntilIdle()
+
+        store.dispatch(ChatConversationEventV2.StartEdit("m3"))
+        store.dispatch(ChatConversationEventV2.ComposerChanged("改好了"))
+        store.dispatch(ChatConversationEventV2.Send)
+        advanceUntilIdle()
+
+        assertEquals(listOf(Triple("general", "m3", "改好了")), dependencies.edits)
+        assertEquals("改好了", store.state.value.message("m3")?.body)
+        assertTrue(store.state.value.message("m3")?.edited == true)
+        assertNull(store.state.value.composer.editingId)
+        store.stop()
+    }
+
+    @Test
+    fun deleteFailureKeepsTheMessageAndReportsTheError() = runTest {
+        val dependencies = FakeChatConversationDependencies(
+            window = Result.success(
+                ChatMessageWindowV2(messages = listOf(testChatMessage(id = "m3", own = true))),
+            ),
+            deleteResult = Result.failure(IllegalStateException("403")),
+        )
+        val store = createStore(dependencies, this)
+        store.start()
+        advanceUntilIdle()
+
+        store.dispatch(ChatConversationEventV2.RequestDelete("m3"))
+        store.dispatch(ChatConversationEventV2.ConfirmDelete)
+        advanceUntilIdle()
+
+        assertEquals(listOf("m3"), dependencies.deletes)
+        assertFalse(store.state.value.message("m3")?.deleted == true)
+        assertFalse(store.state.value.deleting)
+        assertTrue(store.state.value.bannerIsError)
+        store.stop()
+    }
+
+    @Test
+    fun draftRestoreUsesTheServerDraftOnStart() = runTest {
+        val dependencies = FakeChatConversationDependencies(
+            draftResult = Result.success(
+                ChatDraftSnapshotV2(message = "服务器草稿", threadId = "t1"),
+            ),
+        )
+        val store = createStore(dependencies, this)
+        store.start()
+        advanceUntilIdle()
+
+        assertEquals("服务器草稿", store.state.value.composer.text)
+        assertEquals("t1", store.state.value.composer.threadId)
+        assertTrue(store.state.value.draftRestored)
+        store.stop()
+    }
+
+    @Test
+    fun sendingInAThreadClearsTheThreadDraftThatWasJustSent() = runTest {
+        val dependencies = FakeChatConversationDependencies()
+        val store = createStore(dependencies, this)
+        store.start()
+        advanceUntilIdle()
+
+        store.dispatch(ChatConversationEventV2.ReplyInThread("t1", "发布清单"))
+        advanceUntilIdle()
+        store.dispatch(ChatConversationEventV2.ComposerChanged("线程回复"))
+        store.dispatch(ChatConversationEventV2.Send)
+        advanceUntilIdle()
+
+        assertEquals(
+            ChatDraftSnapshotV2(message = "", threadId = "t1"),
+            dependencies.savedDrafts.first(),
+        )
+        assertEquals("t1", dependencies.sent.single().third)
+        store.stop()
+    }
+
+    @Test
+    fun threadDraftIsRestoredWhenOpeningAThread() = runTest {
+        val dependencies = FakeChatConversationDependencies()
+        dependencies.threadDraftResult = Result.success(
+            ChatDraftSnapshotV2(message = "线程草稿", threadId = "t1"),
+        )
+        val store = createStore(dependencies, this)
+        store.start()
+        advanceUntilIdle()
+
+        store.dispatch(ChatConversationEventV2.ReplyInThread("t1", "发布清单"))
+        advanceUntilIdle()
+
+        assertEquals("t1", store.state.value.composer.threadId)
+        assertEquals("线程草稿", store.state.value.composer.text)
+        assertTrue(dependencies.draftCalls.contains("general" to "t1"))
+        store.stop()
+    }
+
+    @Test
+    fun notificationFailureRestoresThePreviousLevel() = runTest {
+        val dependencies = FakeChatConversationDependencies(
+            levelResult = Result.failure(IllegalStateException("无权限")),
+        )
+        val store = createStore(dependencies, this)
+        store.start()
+        advanceUntilIdle()
+
+        store.dispatch(
+            ChatConversationEventV2.SetNotificationLevel(ChatNotificationLevelV2.Muted),
+        )
+        advanceUntilIdle()
+
+        assertEquals(listOf(ChatNotificationLevelV2.Muted), dependencies.levels)
+        assertEquals(ChatNotificationLevelV2.Normal, store.state.value.notificationLevel)
+        assertNotNull(store.state.value.bannerMessage)
+        store.stop()
+    }
+}
