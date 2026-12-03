@@ -6,7 +6,7 @@ Inventory lives in `tiebalite-inventory.md`, `lightdao-inventory.md`,
 It is intentionally blunt: a row is only "done" when the real connector,
 repository or platform API is wired, not when a preview exists.
 
-Last verified: 2026-12-03, full JVM suite 1945 tests green.
+Last verified: 2026-12-03, full JVM suite 2141 tests green.
 
 ## Done (real data or real platform capability)
 
@@ -40,17 +40,17 @@ Last verified: 2026-12-03, full JVM suite 1945 tests green.
 | Inbox | paging beyond bounded 50, notification detail, per-source mute UI |
 | Profile | badges/trust/invites, followers/following lists, profile edit/avatar upload, secondary activity tabs |
 | Channel detail | forum rules/notices, forum detail actions, topic hub page |
-| Reader | feed-source management, article list, refresh scheduling UI, OPML import/export (in progress) |
-| Chat / PM | Discourse connectors for channels, messages, send/edit/delete/react/threads/pins/drafts/members/search and PM inbox/sent/archive/compose (committed `d03fcc86`); UI pending |
+| Reader | JSON/HTML selector editor, filtered server paging, refresh scheduling UI |
+| Chat / PM | typing/presence, uploads, AI summaries, PM participant management |
 | Network | DoH resolver, CDN image variants, proxy/failover, connectivity diagnostics |
 | Desktop | splitter persistence, studio source-column resize, window state persistence |
 | Platform | Android/iOS UI verification, screenshot/golden gates |
 
 ## Priority order for the next slices
 
-1. Wire media viewer into Thread and Article.
-2. User profile page (real `UserProfileConnector` / `UserRelationConnector`).
-3. Reader feed-source management + article list.
-4. Channel detail + topic hub.
-5. Chat/PM transport and surfaces.
-6. Network (DoH/CDN) and remaining composer/media capabilities.
+1. Channel detail + topic hub.
+2. Composer attachments, drafts, preview, poll builder.
+3. Profile edit/avatar, badges/trust/invites, follow lists.
+4. Reader selector editor + filtered paging; refresh scheduling.
+5. Network (DoH/CDN), remaining media (video/voice/original mode).
+6. Shell persistence, Android/iOS verification, screenshot gates.
