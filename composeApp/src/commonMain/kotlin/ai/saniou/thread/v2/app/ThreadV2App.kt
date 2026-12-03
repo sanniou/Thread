@@ -1,0 +1,495 @@
+package ai.saniou.thread.v2.app
+
+import ai.saniou.coreui.interaction.rememberThreadClipboard
+import ai.saniou.coreui.platform.LocalShareService
+import ai.saniou.coreui.platform.ShareService
+import ai.saniou.coreui.v2.patterns.ThreadBreadcrumbSegmentV2
+import ai.saniou.coreui.v2.primitives.ThreadEmptyReasonV2
+import ai.saniou.coreui.v2.primitives.ThreadEmptyState
+import ai.saniou.coreui.v2.primitives.ThreadToastHost
+import ai.saniou.coreui.v2.primitives.rememberThreadToastHostState
+import ai.saniou.coreui.v2.theme.ThreadSourceV2
+import ai.saniou.thread.createAppDi
+import ai.saniou.thread.domain.model.SourceCapabilities
+import ai.saniou.thread.domain.repository.ActivityCenterRepository
+import ai.saniou.thread.domain.repository.InboxRepository
+import ai.saniou.thread.domain.repository.PostRepository
+import ai.saniou.thread.domain.repository.Source
+import ai.saniou.thread.domain.repository.SourceRepository
+import ai.saniou.thread.domain.repository.TopicRepository
+import ai.saniou.thread.v2.FeedScreenV2
+import ai.saniou.thread.v2.ThreadScreenV2
+import ai.saniou.thread.v2.dialect.SourceIdentityTableV2
+import ai.saniou.thread.v2.feed.FeedDependenciesV2
+import ai.saniou.thread.v2.feed.FeedItemV2
+import ai.saniou.thread.v2.feed.FeedPageV2
+import ai.saniou.thread.v2.feed.FeedStateV2
+import ai.saniou.thread.v2.feed.FeedStoreV2
+import ai.saniou.thread.v2.home.WorkbenchHomePage
+import ai.saniou.thread.v2.home.WorkbenchHomeStateHolder
+import ai.saniou.thread.v2.home.WorkbenchHomeUiState
+import ai.saniou.thread.v2.shell.WorkbenchAction
+import ai.saniou.thread.v2.shell.WorkbenchChrome
+import ai.saniou.thread.v2.shell.WorkbenchDestination
+import ai.saniou.thread.v2.shell.WorkbenchNavState
+import ai.saniou.thread.v2.shell.WorkbenchRoute
+import ai.saniou.thread.v2.shell.WorkbenchRoutes
+import ai.saniou.thread.v2.shell.WorkbenchShell
+import ai.saniou.thread.v2.shell.WorkbenchSource
+import ai.saniou.thread.v2.shell.WorkbenchStatus
+import ai.saniou.thread.v2.shell.WorkbenchStatusKind
+import ai.saniou.thread.v2.shell.WorkbenchStrings
+import ai.saniou.thread.v2.shell.reduceWorkbenchNav
+import ai.saniou.thread.v2.shell.workbenchWidthClass
+import ai.saniou.thread.v2.thread.ThreadDependenciesV2
+import ai.saniou.thread.v2.thread.ThreadVariantV2
+import ai.saniou.thread.v2.threadInitialStateV2
+import ai.saniou.thread.v2.wiring.DomainFeedDependenciesV2
+import ai.saniou.thread.v2.wiring.DomainThreadDependenciesV2
+import ai.saniou.thread.v2.wiring.DomainWorkbenchHomeFeed
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
+import org.kodein.di.DI
+import org.kodein.di.direct
+import org.kodein.di.instance
+
+/**
+ * One source as the v2 app needs it: presentation identity plus the capabilities
+ * used to build a thread dialect before the first repository read.
+ */
+@Immutable
+data class ThreadV2Source(
+    val id: String,
+    val name: String,
+    val accent: ThreadSourceV2,
+    val unread: Int = 0,
+    val capabilities: SourceCapabilities = SourceCapabilities.Default,
+)
+
+internal fun Source.toThreadV2Source(unread: Int = 0): ThreadV2Source = ThreadV2Source(
+    id = id,
+    name = name,
+    accent = SourceIdentityTableV2.accentFor(id),
+    unread = unread,
+    capabilities = capabilities,
+)
+
+private class ThreadV2Repositories(
+    val sourceRepository: SourceRepository,
+    val inboxRepository: InboxRepository,
+    val topicRepository: TopicRepository,
+    val postRepository: PostRepository,
+    val activityCenterRepository: ActivityCenterRepository?,
+)
+
+private fun resolveThreadV2Repositories(di: DI): ThreadV2Repositories = ThreadV2Repositories(
+    sourceRepository = di.direct.instance(),
+    inboxRepository = di.direct.instance(),
+    topicRepository = di.direct.instance(),
+    postRepository = di.direct.instance(),
+    // Optional: older DI graphs may not bind the activity center; Home simply has no
+    // activity rows then instead of failing the whole preview.
+    activityCenterRepository = runCatching { di.direct.instance<ActivityCenterRepository>() }.getOrNull(),
+)
+
+/** Runnable Thread 2.0 entry. Builds the DI graph lazily and delegates to [ThreadV2App]. */
+@Composable
+fun ThreadV2App() {
+    val di = remember { createAppDi() }
+    ThreadV2App(di)
+}
+
+/**
+ * Thread 2.0 desktop preview entry.
+ *
+ * The composition root resolves repositories, owns Home's passive state and the
+ * production feed/thread adapters, then hands everything to [ThreadV2ShellHost].
+ * Routes that are not migrated yet render an honest pending page instead of fake
+ * content or a claim of feature parity.
+ */
+@Composable
+fun ThreadV2App(di: DI) {
+    val repositories = remember(di) { resolveThreadV2Repositories(di) }
+    val clipboard = rememberThreadClipboard()
+    val shareService = LocalShareService.current
+    val sources = rememberThreadV2Sources(repositories.sourceRepository, repositories.inboxRepository)
+    val scope = rememberCoroutineScope()
+
+    val homeFeed = remember(repositories) {
+        DomainWorkbenchHomeFeed(
+            sourceRepository = repositories.sourceRepository,
+            inboxRepository = repositories.inboxRepository,
+            activityCenterRepository = repositories.activityCenterRepository,
+        )
+    }
+    val homeHolder = remember(homeFeed, scope) { WorkbenchHomeStateHolder(homeFeed, scope) }
+    DisposableEffect(homeHolder) {
+        homeHolder.start()
+        onDispose { homeHolder.stop() }
+    }
+    val homeState by homeHolder.state.collectAsState()
+
+    val feedDependencies = remember(repositories.sourceRepository, clipboard, shareService) {
+        DomainFeedDependenciesV2(
+            sourceRepository = repositories.sourceRepository,
+            onCopy = clipboard::copyText,
+            onShare = { title, link -> shareService.shareLink(title, link) },
+        )
+    }
+    val threadDependencies = remember(
+        repositories.topicRepository,
+        repositories.sourceRepository,
+        repositories.postRepository,
+        clipboard,
+        shareService,
+    ) {
+        DomainThreadDependenciesV2(
+            topicRepository = repositories.topicRepository,
+            sourceRepository = repositories.sourceRepository,
+            postRepository = repositories.postRepository,
+            onCopy = clipboard::copyText,
+            onShare = { title, link -> shareService.shareLink(title, link) },
+        )
+    }
+
+    ThreadV2ShellHost(
+        homeState = homeState,
+        sources = sources,
+        feedDependencies = feedDependencies,
+        threadDependencies = threadDependencies,
+        onHomeRefresh = homeHolder::refresh,
+    )
+}
+
+/**
+ * Shell host with injected state and ports. Kept free of DI so tests and previews
+ * can render the real shell/home/feed/thread stack without constructing the app
+ * graph.
+ *
+ * Navigation is owned here: every shell/home/feed intent goes through
+ * [reduceWorkbenchNav], and feed rows are intercepted so opening a row pushes the
+ * thread route onto the current destination stack.
+ */
+@Composable
+fun ThreadV2ShellHost(
+    homeState: WorkbenchHomeUiState,
+    sources: List<ThreadV2Source>,
+    feedDependencies: FeedDependenciesV2,
+    threadDependencies: ThreadDependenciesV2,
+    modifier: Modifier = Modifier,
+    strings: WorkbenchStrings = WorkbenchStrings.Default,
+    initialNavState: WorkbenchNavState = WorkbenchNavState(),
+    onHomeRefresh: () -> Unit = {},
+) {
+    var nav by remember(initialNavState) { mutableStateOf(initialNavState) }
+
+    BoxWithConstraints(modifier.fillMaxSize()) {
+        val widthClass = workbenchWidthClass(maxWidth)
+
+        fun dispatch(action: WorkbenchAction) {
+            nav = reduceWorkbenchNav(nav, action, widthClass)
+        }
+
+        val firstSourceId = sources.firstOrNull()?.id
+        LaunchedEffect(firstSourceId) {
+            if (nav.sourceId.isBlank() && firstSourceId != null) {
+                nav = reduceWorkbenchNav(
+                    nav,
+                    WorkbenchAction.SelectSource(firstSourceId),
+                    widthClass,
+                )
+            }
+        }
+
+        // Feed rows only carry presentation data. Intercept the port so the host can
+        // translate a row into a thread route while keeping FeedPageV2 untouched.
+        val openFeedItem = rememberUpdatedState<(FeedItemV2) -> Unit> { item ->
+            dispatch(
+                WorkbenchAction.OpenRoute(
+                    WorkbenchRoutes.thread(item.sourceId, item.threadId()),
+                ),
+            )
+        }
+        val wiredFeed = remember(feedDependencies, openFeedItem) {
+            object : FeedDependenciesV2 by feedDependencies {
+                override fun openItem(item: FeedItemV2) {
+                    openFeedItem.value(item)
+                }
+            }
+        }
+
+        val chrome = remember(nav, sources, strings, homeState.refreshing) {
+            buildChrome(nav = nav, sources = sources, strings = strings, refreshing = homeState.refreshing)
+        }
+
+        WorkbenchShell(
+            state = nav,
+            chrome = chrome,
+            strings = strings,
+            onAction = ::dispatch,
+            onRefresh = onHomeRefresh,
+            onCompose = { dispatch(WorkbenchAction.OpenRoute(WorkbenchRoutes.compose())) },
+            onSearchSubmit = {
+                // Best effort until the connector-level FeedRequest exists: the feed
+                // adapter cannot forward a keyword today, so submit only leaves the
+                // overlay and lands on the real feed.
+                dispatch(WorkbenchAction.SelectDestination(WorkbenchDestination.Feed))
+            },
+            onAccount = {},
+            list = {
+                when (nav.destination) {
+                    WorkbenchDestination.Home -> WorkbenchHomePage(
+                        state = homeState,
+                        strings = strings,
+                        onContinue = { item ->
+                            dispatch(
+                                WorkbenchAction.OpenRoute(
+                                    WorkbenchRoutes.thread(item.sourceId, item.id),
+                                ),
+                            )
+                        },
+                        onUnreadSource = { item ->
+                            dispatch(WorkbenchAction.SelectSource(item.sourceId))
+                            dispatch(WorkbenchAction.SelectDestination(WorkbenchDestination.Channels))
+                        },
+                        onActivity = {
+                            // Activity ids are operation ids, not topic ids; send the
+                            // reader to the Inbox destination instead of opening a
+                            // thread that does not exist.
+                            dispatch(WorkbenchAction.SelectDestination(WorkbenchDestination.Inbox))
+                        },
+                        onDiscover = { item ->
+                            dispatch(WorkbenchAction.SelectSource(item.id))
+                            dispatch(WorkbenchAction.SelectDestination(WorkbenchDestination.Channels))
+                        },
+                        onCompose = { dispatch(WorkbenchAction.OpenRoute(WorkbenchRoutes.compose())) },
+                        onAddSource = { dispatch(WorkbenchAction.OpenRoute(WorkbenchRoutes.settings)) },
+                        onRefresh = onHomeRefresh,
+                    )
+
+                    WorkbenchDestination.Channels -> ChannelsFeedPaneV2(
+                        dependencies = wiredFeed,
+                        sourceId = nav.sourceId.takeIf { it.isNotBlank() } ?: firstSourceId,
+                    )
+
+                    WorkbenchDestination.Feed -> FeedScreenV2(dependencies = wiredFeed)
+
+                    WorkbenchDestination.Library -> V2PendingPage(strings.library)
+                    WorkbenchDestination.Inbox -> V2PendingPage(strings.inbox)
+                    WorkbenchDestination.Chat -> V2PendingPage(strings.chat)
+                }
+            },
+            reading = {
+                val route = nav.topRoute
+                when (route.name) {
+                    WorkbenchRoutes.Thread -> ThreadRoutePane(
+                        route = route,
+                        sources = sources,
+                        dependencies = threadDependencies,
+                        onBack = { dispatch(WorkbenchAction.Back) },
+                    )
+
+                    WorkbenchRoutes.Settings -> V2PendingPage(strings.settingsTitle)
+                    WorkbenchRoutes.Compose -> V2PendingPage(strings.composeHint)
+                    WorkbenchRoutes.Channel -> V2PendingPage(strings.channelPlaceholder)
+                    WorkbenchRoutes.Article -> V2PendingPage(strings.threadPlaceholder)
+                    else -> V2PendingPage(strings.readingEmptyTitle)
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun ThreadRoutePane(
+    route: WorkbenchRoute,
+    sources: List<ThreadV2Source>,
+    dependencies: ThreadDependenciesV2,
+    onBack: () -> Unit,
+) {
+    val sourceId = route.arguments["source"].orEmpty()
+    val threadId = route.arguments["thread"].orEmpty()
+    val source = sources.firstOrNull { it.id == sourceId }
+    val initialState = remember(sourceId, threadId, source) {
+        threadInitialStateV2(
+            topicId = threadId,
+            sourceId = sourceId,
+            sourceName = source?.name ?: sourceId,
+            accent = source?.accent ?: SourceIdentityTableV2.accentFor(sourceId),
+            capabilities = source?.capabilities ?: SourceCapabilities.Default,
+            variant = ThreadVariantV2.Discussion,
+        )
+    }
+    // ThreadScreenV2 keys its store on the topic id only; key the whole pane so the
+    // same topic id under a different source still gets a fresh read.
+    key(sourceId, threadId) {
+        ThreadScreenV2(
+            initialState = initialState,
+            dependencies = dependencies,
+            onBack = onBack,
+        )
+    }
+}
+
+/**
+ * Channels is a source-scoped view of the real feed. [FeedScreenV2] starts on "all
+ * sources", so this small host mirrors its store wiring with an initial source id
+ * instead of modifying the shared page.
+ */
+@Composable
+private fun ChannelsFeedPaneV2(
+    dependencies: FeedDependenciesV2,
+    sourceId: String?,
+) {
+    val scope = rememberCoroutineScope()
+    val toastHost = rememberThreadToastHostState()
+    val store = remember(dependencies, sourceId) {
+        FeedStoreV2(
+            dependencies = dependencies,
+            scope = scope,
+            initialState = FeedStateV2(selectedSourceId = sourceId),
+            toastHost = toastHost,
+        )
+    }
+    LaunchedEffect(store) { store.start() }
+    val state by store.state.collectAsState()
+
+    Box(Modifier.fillMaxSize()) {
+        FeedPageV2(state = state, onEvent = store::dispatch)
+        ThreadToastHost(state = toastHost)
+    }
+}
+
+/** Honest route placeholder: no fake rows and no claim that the feature is complete. */
+@Composable
+private fun V2PendingPage(title: String) {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        ThreadEmptyState(
+            reason = ThreadEmptyReasonV2.NoContent,
+            title = title,
+            body = PendingBody,
+        )
+    }
+}
+
+private const val PendingBody =
+    "该路由仍在迁移到 Thread 2.0，暂未接入真实数据；当前只保留导航与返回。"
+
+private fun buildChrome(
+    nav: WorkbenchNavState,
+    sources: List<ThreadV2Source>,
+    strings: WorkbenchStrings,
+    refreshing: Boolean,
+): WorkbenchChrome {
+    val selected = sources.firstOrNull { it.id == nav.sourceId } ?: sources.firstOrNull()
+    val unreadTotal = sources.sumOf { it.unread }
+    val listTitle = when (nav.destination) {
+        WorkbenchDestination.Home -> strings.home
+        WorkbenchDestination.Channels -> strings.channels
+        WorkbenchDestination.Feed -> strings.feed
+        WorkbenchDestination.Library -> strings.library
+        WorkbenchDestination.Inbox -> strings.inbox
+        WorkbenchDestination.Chat -> strings.chat
+    }
+    val breadcrumb = when (nav.topRoute.name) {
+        WorkbenchRoutes.Thread -> breadcrumbFor(selected, strings.threadPlaceholder)
+        WorkbenchRoutes.Settings -> breadcrumbFor(selected, strings.settingsTitle)
+        WorkbenchRoutes.Compose -> breadcrumbFor(selected, strings.composeHint)
+        WorkbenchRoutes.Channel -> breadcrumbFor(selected, strings.channelPlaceholder)
+        WorkbenchRoutes.Article -> breadcrumbFor(selected, strings.threadPlaceholder)
+        else -> emptyList()
+    }
+    return WorkbenchChrome(
+        sourceId = selected?.id.orEmpty(),
+        sourceName = selected?.name ?: strings.sources,
+        sourceKind = selected?.accent ?: ThreadSourceV2.Feed,
+        sources = sources.map { source ->
+            WorkbenchSource(
+                id = source.id,
+                name = source.name,
+                kind = source.accent,
+                unread = source.unread,
+            )
+        },
+        status = WorkbenchStatus(WorkbenchStatusKind.Ok),
+        chatSupported = false,
+        listTitle = listTitle,
+        breadcrumb = breadcrumb,
+        unreadCounts = if (unreadTotal > 0) {
+            mapOf(
+                WorkbenchDestination.Channels to unreadTotal,
+                WorkbenchDestination.Feed to unreadTotal,
+                WorkbenchDestination.Inbox to unreadTotal,
+            )
+        } else {
+            emptyMap()
+        },
+        refreshing = refreshing,
+    )
+}
+
+private fun breadcrumbFor(
+    source: ThreadV2Source?,
+    last: String,
+): List<ThreadBreadcrumbSegmentV2> = if (source == null) {
+    listOf(ThreadBreadcrumbSegmentV2(last))
+} else {
+    listOf(
+        ThreadBreadcrumbSegmentV2(source.name, source = source.accent),
+        ThreadBreadcrumbSegmentV2(last),
+    )
+}
+
+/** `FeedItemV2.id` is `"<sourceId>:<topicId>"` in the production adapter. */
+private fun FeedItemV2.threadId(): String {
+    val prefix = "$sourceId:"
+    return if (id.startsWith(prefix)) id.removePrefix(prefix) else id
+}
+
+/** Reads the catalog + unread counts once and keeps them live for the shell chrome. */
+@Composable
+private fun rememberThreadV2Sources(
+    sourceRepository: SourceRepository,
+    inboxRepository: InboxRepository,
+): List<ThreadV2Source> {
+    val state = produceState(
+        initialValue = emptyList<ThreadV2Source>(),
+        sourceRepository,
+        inboxRepository,
+    ) {
+        combine(
+            sourceRepository.observeAvailableSources(),
+            inboxRepository.observeSummary(),
+        ) { sources, summary ->
+            val unread = summary.sourceCounts.associate { count -> count.sourceId to count.unread }
+            sources.map { source -> source.toThreadV2Source(unread[source.id] ?: 0) }
+        }.catch { /* keep the last catalog on a transient repository error */ }
+            .collect { value = it }
+    }
+    return state.value
+}
+
+private fun ShareService?.shareLink(title: String, link: String) {
+    val text = listOf(title, link).filter { it.isNotBlank() }.joinToString("\n")
+    if (text.isNotBlank()) {
+        this?.shareText(text, title.ifBlank { null })
+    }
+}

@@ -23,6 +23,7 @@ import ai.saniou.coreui.platform.AppEntrySource
 import ai.saniou.thread.platform.DesktopShareService
 import ai.saniou.thread.platform.DesktopSystemNotificationService
 import ai.saniou.thread.platform.DesktopUserDataFileService
+import ai.saniou.thread.v2.app.ThreadV2App
 import app.cash.sqldelight.async.coroutines.synchronous
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import kotlinx.coroutines.flow.first
@@ -35,6 +36,10 @@ import java.io.File
 fun main(args: Array<String>) {
     if ("--smoke-check" in args) {
         runDesktopStartupProbe()
+        return
+    }
+    if ("--v2" in args) {
+        runThreadV2Preview()
         return
     }
     val entryController = AppEntryController()
@@ -78,6 +83,24 @@ fun main(args: Array<String>) {
                 // App-owned bridge reuses the live DI graph for Reader + Social refresh.
                 backgroundRefreshBridge = null,
             )
+        }
+    }
+}
+
+private fun runThreadV2Preview() {
+    application {
+        val windowState = rememberWindowState(
+            position = WindowPosition(Alignment.Center),
+            size = DpSize(1280.dp, 820.dp),
+        )
+        val di = remember { createAppDi() }
+        Window(
+            onCloseRequest = ::exitApplication,
+            title = "Thread 2.0 Preview",
+            undecorated = false,
+            state = windowState,
+        ) {
+            ThreadV2App(di)
         }
     }
 }

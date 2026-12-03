@@ -2,6 +2,7 @@ package ai.saniou.thread.v2
 
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.toAwtImage
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.captureToImage
@@ -10,6 +11,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import androidx.compose.ui.unit.dp
+import java.io.File
+import javax.imageio.ImageIO
 import kotlin.test.Test
 import kotlin.test.assertTrue
 
@@ -34,6 +37,7 @@ class WorkbenchHomeScreenshotTest {
 
         val image = onRoot().captureToImage()
         assertRasterized(image, "desktop")
+        writePng(image, "workbench-home-desktop.png")
     }
 
     @Test
@@ -47,6 +51,13 @@ class WorkbenchHomeScreenshotTest {
 
         val image = onRoot().captureToImage()
         assertRasterized(image, "phone")
+        writePng(image, "workbench-home-phone.png")
+    }
+
+    private fun writePng(image: ImageBitmap, name: String) {
+        val directory = File("build/reports/v2-screenshots")
+        directory.mkdirs()
+        ImageIO.write(image.toAwtImage(), "png", File(directory, name))
     }
 
     private fun assertRasterized(image: ImageBitmap, label: String) {
