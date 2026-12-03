@@ -6,7 +6,7 @@ Inventory lives in `tiebalite-inventory.md`, `lightdao-inventory.md`,
 It is intentionally blunt: a row is only "done" when the real connector,
 repository or platform API is wired, not when a preview exists.
 
-Last verified: 2026-12-03, full JVM suite 2215 tests green. Thread 2.0 is the default desktop UI; `--legacy-ui` runs the old shell.
+Last verified: 2026-12-03, full JVM suite 2400 tests green. Thread 2.0 is the default desktop UI; `--legacy-ui` runs the old shell.
 
 ## Done (real data or real platform capability)
 
@@ -21,14 +21,14 @@ Last verified: 2026-12-03, full JVM suite 2215 tests green. Thread 2.0 is the de
 | Post actions | like/unlike, bookmark, delete, report through connectors |
 | Library | real bookmarks, type filters, remove |
 | Inbox | real bounded inbox, filters, read/all-read, delete/undo |
-| Settings | real appearance preferences, live theme/density/motion, reader width/line-height persistence |
+| Settings | real appearance preferences, AMOLED persistence, live font scale, reader width/line-height, DoH diagnostics, CDN config persistence |
 | Compose | real channels, title/body validation, `createThread`, success navigation |
 | Article | real reader article, read/bookmark, related, parsed body, hero image |
 | Search | grouped search through connectors, source scope, tabs, recents, suggestions |
 | Account | real account list, switch, sign out, Manual/API/WebView login host |
-| Profile | real profile, stats, topics/activity tabs, follow/unfollow, local block, copy id, self edit/avatar upload |
+| Profile | real profile, stats, topics/activity tabs, follow/unfollow, local block, copy id, self edit/avatar upload, badges, follower/following lists, invite links |
 | Media | reusable v2 full-screen viewer; thread media grid and article cover wired |
-| Reader | real subscriptions, bounded article list, refresh, OPML/JSON transfer, article open |
+| Reader | real subscriptions, bounded article list, refresh, OPML/JSON transfer, article open, JSON/HTML selector editor |
 | Chat / PM | real channel list, message window, send/edit/delete/react, threads/pins/members/search, PM folders/compose |
 
 ## In progress / not yet wired
@@ -42,17 +42,18 @@ Last verified: 2026-12-03, full JVM suite 2215 tests green. Thread 2.0 is the de
 | Inbox | paging beyond bounded 50, notification detail, per-source mute UI |
 | Profile | badges/trust/invites, followers/following lists, secondary activity tabs |
 | Channel detail | topic hub page, forum follow action (connector lacks one) |
+| Profile extras | trust-level requirements, badge catalog browser, secondary activity tabs |
 | Reader | filtered server paging, refresh scheduling UI |
 | Chat / PM | typing/presence, uploads, AI summaries, PM participant management |
-| Network | DoH/CDN foundations exist (`70132223`); app wiring, proxy/failover, ECH, diagnostics still pending |
-| Desktop | splitter persistence, studio source-column resize, window state persistence |
+| Network | DoH diagnostics/config and CDN URL settings are wired; HTTP engine DNS, proxy/failover, ECH, image CDN pipeline still pending |
+| Desktop | window/nav state persistence, studio source-column resize |
 | Platform | Android/iOS UI verification, screenshot/golden gates |
 
 ## Priority order for the next slices
 
-1. Channel detail + topic hub.
-2. Composer attachments, drafts, preview, poll builder.
-3. Profile edit/avatar, badges/trust/invites, follow lists.
-4. Reader selector editor + filtered paging; refresh scheduling.
-5. Network (DoH/CDN), remaining media (video/voice/original mode).
-6. Shell persistence, Android/iOS verification, screenshot gates.
+1. Topic hub, forum follow, trust-level/badge catalog.
+2. Composer preview, upload progress, poll builder.
+3. Reader filtered server paging, refresh scheduling.
+4. Network engine DNS/CDN pipeline, proxy/failover, ECH.
+5. Media video/voice/original mode/save; chat typing/uploads/summaries/PM participants.
+6. Window/nav persistence, Android/iOS verification, screenshot gates.
