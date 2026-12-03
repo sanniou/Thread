@@ -70,6 +70,10 @@ kotlin {
             implementation(libs.compose.ui)
             implementation(libs.compose.components.resources)
             implementation(libs.compose.components.ui.tooling.preview)
+            // Nav/window state codecs (hand-written JsonObject documents, no
+            // serialization compiler plugin). Already on the classpath of core-data;
+            // declared here because this module now parses its own persisted state.
+            implementation(libs.kotlinx.serialization.json)
             implementation(libs.androidx.lifecycle.viewmodel)
             implementation(libs.androidx.lifecycle.viewmodel.compose)
             implementation(libs.androidx.lifecycle.runtimeCompose)

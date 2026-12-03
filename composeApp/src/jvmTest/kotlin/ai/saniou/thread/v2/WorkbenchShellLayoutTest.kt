@@ -4,6 +4,7 @@ import ai.saniou.coreui.v2.theme.ThreadWidthClassV2
 import ai.saniou.coreui.v2.theme.threadWidthClassV2
 import ai.saniou.thread.v2.shell.WorkbenchDestination
 import ai.saniou.thread.v2.shell.WorkbenchNavState
+import ai.saniou.thread.v2.shell.WorkbenchPaneState
 import ai.saniou.thread.v2.shell.WorkbenchRoutes
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -126,6 +127,29 @@ class WorkbenchShellLayoutTest {
 
             onNodeWithTag("workbench-list-pane").assertExists()
             onNodeWithTag("workbench-reading-pane").assertDoesNotExist()
+        }
+
+    @Test
+    fun restoredPaneWidthAndVisibilityApplyOnTheFirstFrame() =
+        runDesktopComposeUiTest(width = 1728, height = 1080) {
+            // Exactly what a restored `desktop-nav-v2.json` produces: a per-class
+            // splitter width plus a hidden source column.
+            val panes = WorkbenchPaneState()
+                .withListWidth(ThreadWidthClassV2.Studio, 480.dp)
+                .copy(sourceColumnVisible = false)
+            val initial = WorkbenchNavState(panes = panes, sourceId = "tieba")
+
+            setContent {
+                WorkbenchPreviewHost(
+                    width = 1728.dp,
+                    height = 1080.dp,
+                    initialNavState = initial,
+                )
+            }
+            waitForIdle()
+
+            onNodeWithTag("workbench-source-column").assertDoesNotExist()
+            onNodeWithTag("workbench-list-pane").assertWidthIsEqualTo(480.dp)
         }
 
     @Test

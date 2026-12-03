@@ -100,6 +100,7 @@ import ai.saniou.thread.v2.shell.WorkbenchAction
 import ai.saniou.thread.v2.shell.WorkbenchChrome
 import ai.saniou.thread.v2.shell.WorkbenchDestination
 import ai.saniou.thread.v2.shell.WorkbenchNavState
+import ai.saniou.thread.v2.shell.WorkbenchNavTextStoreV2
 import ai.saniou.thread.v2.shell.WorkbenchRoute
 import ai.saniou.thread.v2.shell.WorkbenchRoutes
 import ai.saniou.thread.v2.shell.WorkbenchShell
@@ -253,6 +254,7 @@ fun ThreadV2App(
     di: DI,
     attachmentPicker: AttachmentPicker? = null,
     postDraftRepository: PostDraftRepository? = null,
+    navStore: WorkbenchNavTextStoreV2? = null,
 ) {
     val repositories = remember(di) { resolveThreadV2Repositories(di) }
     val drafts = remember(di, postDraftRepository) {
@@ -263,6 +265,12 @@ fun ThreadV2App(
     val uriHandler = LocalUriHandler.current
     val sources = rememberThreadV2Sources(repositories.sourceRepository, repositories.inboxRepository)
     val scope = rememberCoroutineScope()
+
+    // Restored navigation is the shell's first frame: no flash of Home before the
+    // persisted destination appears. A host without a store keeps the defaults, so
+    // mobile/preview callers are unaffected; closing the window flushes the last
+    // debounced write.
+    val navSession = rememberWorkbenchNavSessionV2(navStore, scope)
 
     // The v2 shell owns the long-lived reader schedule. `start()` is idempotent
     // inside the scheduler and this composition root is the only v2 starter, so
@@ -530,6 +538,8 @@ fun ThreadV2App(
             invitesDependencies = invitesDependencies,
             chatPortsFor = chatPortsFor,
             onHomeRefresh = homeHolder::refresh,
+            initialNavState = navSession.initialState,
+            onNavChange = navSession.onNavChange,
         )
     }
 }
@@ -569,8 +579,13 @@ fun ThreadV2ShellHost(
     invitesDependencies: InvitesDependenciesV2? = null,
     chatPortsFor: (String) -> ChatPortsV2 = EmptyChatPortsFor,
     onHomeRefresh: () -> Unit = {},
+    /** Observation point for hosts that persist navigation; called for every new state. */
+    onNavChange: ((WorkbenchNavState) -> Unit)? = null,
 ) {
     var nav by remember(initialNavState) { mutableStateOf(initialNavState) }
+
+    val currentOnNavChange = rememberUpdatedState(onNavChange)
+    LaunchedEffect(nav) { currentOnNavChange.value?.invoke(nav) }
 
     // The account store lives above the sheet so the shell chrome can show the
     // current account while the overlay is closed. One instance per host.
@@ -643,11 +658,15 @@ fun ThreadV2ShellHost(
         }
 
         val firstSourceId = sources.firstOrNull()?.id
-        LaunchedEffect(firstSourceId) {
-            if (nav.sourceId.isBlank() && firstSourceId != null) {
+        LaunchedEffect(firstSourceId, sources) {
+            val target = firstSourceId ?: return@LaunchedEffect
+            // A restored nav may name a source that is no longer in the catalog
+            // (uninstalled provider, renamed id). Re-point it at a real source
+            // instead of rendering a page for an unknown source.
+            if (nav.sourceId.isBlank() || sources.none { it.id == nav.sourceId }) {
                 nav = reduceWorkbenchNav(
                     nav,
-                    WorkbenchAction.SelectSource(firstSourceId),
+                    WorkbenchAction.SelectSource(target),
                     widthClass,
                 )
             }
