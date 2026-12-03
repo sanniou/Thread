@@ -168,7 +168,7 @@ fun SettingsPageV2(
                     ThreadDivider(inset = ThreadDividerInset.Start16)
                     SettingsStepperRowV2(
                         title = "字号",
-                        summary = "0.85× – 1.40×，步进 0.05×；保存为阅读字号偏好",
+                        summary = "0.85× – 1.40×，步进 0.05×；2.0 界面文字即时缩放（渲染上限 0.90×–1.15×）",
                         valueText = "${state.fontScalePercent}%",
                         decreaseDescription = "减小字号",
                         increaseDescription = "增大字号",
@@ -722,7 +722,7 @@ private fun themeSummary(theme: ThreadThemeModeV2): String = when (theme) {
     ThreadThemeModeV2.Paper -> "暖纸浅色"
     ThreadThemeModeV2.Graphite -> "深灰暗色"
     ThreadThemeModeV2.Amoled ->
-        "纯黑省电；目前只保留在本次运行内，重启后按 Graphite 恢复"
+        "纯黑省电；重启后仍保持 AMOLED"
 }
 
 private fun densityLabel(density: ThreadDensityV2): String = when (density) {

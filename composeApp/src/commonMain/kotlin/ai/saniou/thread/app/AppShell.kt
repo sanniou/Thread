@@ -102,6 +102,8 @@ fun AppShell(
             ThemeMode.SYSTEM -> systemDark
             ThemeMode.LIGHT -> false
             ThemeMode.DARK -> true
+            // The legacy theme stack has no pure-black palette; AMOLED is dark.
+            ThemeMode.AMOLED -> true
         },
         interfaceDensity = when (appearance.density) {
             InterfaceDensity.COMPACT -> ThreadInterfaceDensity.COMPACT

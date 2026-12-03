@@ -152,7 +152,6 @@ fun ProfilePageV2(
         if (edit != null) {
             ProfileEditSheetV2(
                 state = state,
-                draft = edit,
                 onEvent = onEvent,
             )
         }
@@ -933,11 +932,12 @@ private fun LazyListScope.profilePagingFooterV2(
 }
 
 @Composable
-private fun ProfileEditSheetV2(
+fun ProfileEditSheetV2(
     state: ProfileStateV2,
-    draft: ProfileEditDraftV2,
     onEvent: (ProfileEventV2) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
+    val draft = state.edit ?: return
     val colors = ThreadThemeV2.colors
     val spacing = ThreadThemeV2.spacing
     val typography = ThreadThemeV2.typography
@@ -955,7 +955,7 @@ private fun ProfileEditSheetV2(
         subtitle = "仅修改 ${profile?.sourceName ?: state.sourceId} 上的公开资料",
         onDismiss = { onEvent(ProfileEventV2.CloseEditProfile) },
         dismissContentDescription = "关闭编辑资料",
-        modifier = Modifier.testTag(PROFILE_EDIT_SHEET_TAG),
+        modifier = modifier.testTag(PROFILE_EDIT_SHEET_TAG),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),

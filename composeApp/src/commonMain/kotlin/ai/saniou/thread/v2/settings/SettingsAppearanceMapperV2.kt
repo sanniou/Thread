@@ -14,14 +14,15 @@ import kotlin.math.roundToInt
  * Limitations, stated instead of faked:
  * - [ThemeMode.SYSTEM] resolves to [ThreadThemeModeV2.Paper]. v2 Settings has no
  *   platform-theme listener wired to the persisted preference, so a legacy
- *   "follow system" value is shown and painted as Paper. `threadDefaultThemeModeV2()`
- *   still exists for previews that do not read persisted preferences.
- * - The domain has no AMOLED value. [ThreadThemeModeV2.Amoled] saves as
- *   [ThemeMode.DARK]; the v2 selection keeps AMOLED for the current session so
- *   the shell does not flip back, but a restart resolves DARK to Graphite. There
- *   is no separate AMOLED key.
+ *   "follow system" value is shown and painted as Paper. The saved value stays
+ *   [ThemeMode.SYSTEM], but a restart renders it as Paper again;
+ *   `threadDefaultThemeModeV2()` still exists for previews that do not read
+ *   persisted preferences.
  * - [MotionMode.SYSTEM] maps to motion enabled. v2 does not read the platform
  *   "reduce motion" setting, so SYSTEM is not the same as "follow the OS".
+ *
+ * Theme round-trips are lossless except for [ThemeMode.SYSTEM]:
+ * LIGHT <-> Paper, DARK <-> Graphite, AMOLED <-> Amoled.
  */
 object SettingsAppearanceMapperV2 {
     const val FONT_SCALE_MIN_PERCENT: Int = 85
@@ -40,13 +41,14 @@ object SettingsAppearanceMapperV2 {
         ThemeMode.SYSTEM -> ThreadThemeModeV2.Paper
         ThemeMode.LIGHT -> ThreadThemeModeV2.Paper
         ThemeMode.DARK -> ThreadThemeModeV2.Graphite
+        ThemeMode.AMOLED -> ThreadThemeModeV2.Amoled
     }
 
-    /** Lossy for [ThreadThemeModeV2.Amoled]: the domain enum only has dark/light/system. */
+    /** Lossless except [ThreadThemeModeV2.Paper] -> [ThemeMode.LIGHT] (SYSTEM is not re-derivable). */
     fun themeMode(mode: ThreadThemeModeV2): ThemeMode = when (mode) {
         ThreadThemeModeV2.Paper -> ThemeMode.LIGHT
         ThreadThemeModeV2.Graphite -> ThemeMode.DARK
-        ThreadThemeModeV2.Amoled -> ThemeMode.DARK
+        ThreadThemeModeV2.Amoled -> ThemeMode.AMOLED
     }
 
     fun density(density: InterfaceDensity): ThreadDensityV2 = when (density) {
@@ -71,6 +73,9 @@ object SettingsAppearanceMapperV2 {
             themeMode = themeMode(preferences.themeMode),
             density = density(preferences.density),
             reducedMotion = reducedMotion(preferences.motionMode),
+            fontScale = clampFontScale(preferences.fontScale),
+            readerWidthDp = clampReaderWidthDp(preferences.readerWidthDp),
+            readerLineHeight = clampReaderLineHeight(preferences.readerLineHeight),
         )
 
     fun withTheme(

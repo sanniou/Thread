@@ -54,6 +54,8 @@ internal fun AppearanceSection(
                 ThemeMode.SYSTEM -> stringResource(Res.string.s_f4bbd91f79)
                 ThemeMode.LIGHT -> stringResource(Res.string.s_80ec9e2b1b)
                 ThemeMode.DARK -> stringResource(Res.string.s_30b2c979ac)
+                // No generated resource for this v2-only theme yet.
+                ThemeMode.AMOLED -> "纯黑 / AMOLED"
             },
             selected = appearance.themeMode == mode,
         )

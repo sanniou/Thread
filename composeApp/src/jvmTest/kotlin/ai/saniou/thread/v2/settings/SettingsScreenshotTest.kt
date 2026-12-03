@@ -85,8 +85,8 @@ class SettingsScreenshotTest {
 
     @Test
     fun settingsAmoledScreenshot() = runComposeUiTest {
-        val darkPreferences = AppearancePreferences(themeMode = ThemeMode.DARK)
-        val dependencies = FakeSettingsDependenciesV2(initial = darkPreferences)
+        val amoledPreferences = AppearancePreferences(themeMode = ThemeMode.AMOLED)
+        val dependencies = FakeSettingsDependenciesV2(initial = amoledPreferences)
         setContent {
             Host(
                 appearance = SettingsAppearanceV2(
@@ -95,9 +95,9 @@ class SettingsScreenshotTest {
                 ),
                 dependencies = dependencies,
                 initialState = SettingsStateV2(
-                    preferences = darkPreferences,
+                    preferences = amoledPreferences,
                     themeSelection = ThreadThemeModeV2.Amoled,
-                    lastSaved = SettingsSnapshotV2(darkPreferences, ThreadThemeModeV2.Amoled),
+                    lastSaved = SettingsSnapshotV2(amoledPreferences, ThreadThemeModeV2.Amoled),
                     loaded = true,
                     sources = testSettingsSources,
                     sourcesLoaded = true,

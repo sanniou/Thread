@@ -29,7 +29,9 @@ import ai.saniou.coreui.v2.primitives.ThreadSearchField
 import ai.saniou.coreui.v2.primitives.ThreadSearchGlyphV2
 import ai.saniou.coreui.v2.primitives.threadFocusRingV2
 import ai.saniou.coreui.v2.primitives.threadKeyboardFocusV2
+import ai.saniou.coreui.v2.theme.LocalReadingMeasureV2
 import ai.saniou.coreui.v2.theme.LocalThreadWindowGeometry
+import ai.saniou.coreui.v2.theme.ReadingMeasureV2
 import ai.saniou.coreui.v2.theme.ThreadDensityV2
 import ai.saniou.coreui.v2.theme.ThreadThemeModeV2
 import ai.saniou.coreui.v2.theme.ThreadThemeV2
@@ -130,7 +132,9 @@ fun WorkbenchShell(
     strings: WorkbenchStrings = WorkbenchStrings.Default,
     themeMode: ThreadThemeModeV2 = threadDefaultThemeModeV2(),
     density: ThreadDensityV2 = ThreadDensityV2.Comfortable,
+    typeScale: Float = 1f,
     reducedMotion: Boolean = false,
+    readingMeasure: ReadingMeasureV2 = ReadingMeasureV2.Default,
     onRefresh: () -> Unit = {},
     onCompose: () -> Unit = {},
     onSearchSubmit: (String) -> Unit = {},
@@ -146,24 +150,27 @@ fun WorkbenchShell(
             ThreadThemeV2(
                 mode = themeMode,
                 density = density,
+                typeScale = typeScale,
                 reducedMotion = reducedMotion,
             ) {
-                WorkbenchShellFrame(
-                    state = state,
-                    chrome = chrome,
-                    strings = strings,
-                    onAction = onAction,
-                    onRefresh = onRefresh,
-                    onCompose = onCompose,
-                    onSearchSubmit = onSearchSubmit,
-                    onAccount = onAccount,
-                    listHeaderActions = listHeaderActions,
-                    readingActions = readingActions,
-                    showListHeader = showListHeader,
-                    showReadingHeader = showReadingHeader,
-                    list = list,
-                    reading = reading,
-                )
+                CompositionLocalProvider(LocalReadingMeasureV2 provides readingMeasure) {
+                    WorkbenchShellFrame(
+                        state = state,
+                        chrome = chrome,
+                        strings = strings,
+                        onAction = onAction,
+                        onRefresh = onRefresh,
+                        onCompose = onCompose,
+                        onSearchSubmit = onSearchSubmit,
+                        onAccount = onAccount,
+                        listHeaderActions = listHeaderActions,
+                        readingActions = readingActions,
+                        showListHeader = showListHeader,
+                        showReadingHeader = showReadingHeader,
+                        list = list,
+                        reading = reading,
+                    )
+                }
             }
         }
     }

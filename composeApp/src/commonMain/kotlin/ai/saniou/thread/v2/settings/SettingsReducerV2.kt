@@ -117,7 +117,7 @@ object SettingsReducerV2 {
         // value. Keep the optimistic state; the save result resolves it.
         if (state.saving) return state.copy(loaded = true).reduction()
 
-        val theme = resolveLoadedTheme(state.themeSelection, event.preferences)
+        val theme = SettingsAppearanceMapperV2.themeMode(event.preferences.themeMode)
         val snapshot = SettingsSnapshotV2(event.preferences, theme)
         return state.copy(
             preferences = event.preferences,
@@ -125,23 +125,6 @@ object SettingsReducerV2 {
             lastSaved = snapshot,
             loaded = true,
         ).reduction()
-    }
-
-    /**
-     * AMOLED is not representable in [AppearancePreferences]; the repository
-     * therefore echoes DARK. Keep the in-memory AMOLED selection for this
-     * session instead of snapping the segmented control back to Graphite.
-     */
-    private fun resolveLoadedTheme(
-        current: ThreadThemeModeV2,
-        preferences: AppearancePreferences,
-    ): ThreadThemeModeV2 {
-        val mapped = SettingsAppearanceMapperV2.themeMode(preferences.themeMode)
-        return if (current == ThreadThemeModeV2.Amoled && mapped == ThreadThemeModeV2.Graphite) {
-            ThreadThemeModeV2.Amoled
-        } else {
-            mapped
-        }
     }
 
     private fun onPreferencesFailed(

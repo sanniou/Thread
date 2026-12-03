@@ -20,12 +20,23 @@ data class SourceSettingV2(
     }
 }
 
-/** The three values the v2 shell actually consumes for live appearance. */
+/**
+ * The appearance values the v2 shell and reading pages actually consume.
+ *
+ * [themeMode], [density] and [reducedMotion] drive the shell theme;
+ * [fontScale] is the persisted type scale handed to `ThreadThemeV2`;
+ * [readerWidthDp]/[readerLineHeight] are the persisted reading measure handed to
+ * article pages through `LocalReadingMeasureV2`. Defaults match the v2 page design
+ * (720dp measure, 1.65 line height) so hosts without a store keep their old look.
+ */
 @Immutable
 data class SettingsAppearanceV2(
     val themeMode: ThreadThemeModeV2 = ThreadThemeModeV2.Paper,
     val density: ThreadDensityV2 = ThreadDensityV2.Comfortable,
     val reducedMotion: Boolean = false,
+    val fontScale: Float = 1f,
+    val readerWidthDp: Int = 720,
+    val readerLineHeight: Float = 1.65f,
 ) {
     companion object {
         val Default: SettingsAppearanceV2 = SettingsAppearanceV2()
@@ -61,8 +72,8 @@ sealed interface SettingsFeedbackV2 {
  *
  * [preferences] is the domain truth that is written through
  * [SettingsDependenciesV2.save]. [themeSelection] is the v2 presentation
- * selection: it is normally derived from [preferences], but it also carries
- * AMOLED, which the domain enum cannot represent (see [SettingsAppearanceMapperV2]).
+ * selection; it is derived from [preferences] (including AMOLED, which the domain
+ * enum now carries as [ai.saniou.thread.domain.model.settings.ThemeMode.AMOLED]).
  *
  * [lastSaved] is the last snapshot confirmed by the repository. A failed save
  * restores it, so rapid stepper edits cannot leave an unconfirmed value on screen.
@@ -87,6 +98,10 @@ data class SettingsStateV2(
             themeMode = themeSelection,
             density = SettingsAppearanceMapperV2.density(preferences.density),
             reducedMotion = SettingsAppearanceMapperV2.reducedMotion(preferences.motionMode),
+            fontScale = SettingsAppearanceMapperV2.clampFontScale(preferences.fontScale),
+            readerWidthDp = SettingsAppearanceMapperV2.clampReaderWidthDp(preferences.readerWidthDp),
+            readerLineHeight =
+                SettingsAppearanceMapperV2.clampReaderLineHeight(preferences.readerLineHeight),
         )
 
     val fontScalePercent: Int

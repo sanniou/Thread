@@ -37,19 +37,59 @@ class SettingsAppearanceMapperV2Test {
     }
 
     @Test
-    fun themeEnumInverseRoundTripsExceptForAmoled() {
+    fun themeEnumInverseRoundTripsExceptForSystem() {
         assertEquals(ThreadThemeModeV2.Paper, mapperTheme(ThemeMode.LIGHT))
         assertEquals(ThreadThemeModeV2.Graphite, mapperTheme(ThemeMode.DARK))
+        assertEquals(ThreadThemeModeV2.Amoled, mapperTheme(ThemeMode.AMOLED))
         assertEquals(ThemeMode.LIGHT, SettingsAppearanceMapperV2.themeMode(ThreadThemeModeV2.Paper))
         assertEquals(
             ThemeMode.DARK,
             SettingsAppearanceMapperV2.themeMode(ThreadThemeModeV2.Graphite),
         )
-        // Documented lossy case: the domain enum has no AMOLED.
         assertEquals(
-            ThemeMode.DARK,
+            ThemeMode.AMOLED,
             SettingsAppearanceMapperV2.themeMode(ThreadThemeModeV2.Amoled),
         )
+    }
+
+    @Test
+    fun everyV2ThemeRoundTripsLosslesslyThroughTheDomain() {
+        for (theme in ThreadThemeModeV2.entries) {
+            val domain = SettingsAppearanceMapperV2.themeMode(theme)
+            assertEquals(theme, SettingsAppearanceMapperV2.themeMode(domain), "$theme")
+        }
+    }
+
+    @Test
+    fun amoledPersistsAsAmoledAndIsNoLongerLossy() {
+        val preferences = SettingsAppearanceMapperV2.withTheme(
+            AppearancePreferences(themeMode = ThemeMode.DARK),
+            ThreadThemeModeV2.Amoled,
+        )
+        assertEquals(ThemeMode.AMOLED, preferences.themeMode)
+        assertEquals(
+            ThreadThemeModeV2.Amoled,
+            SettingsAppearanceMapperV2.appearance(preferences).themeMode,
+        )
+        // A restart resolves the persisted value back to the same v2 theme.
+        assertEquals(
+            ThreadThemeModeV2.Amoled,
+            SettingsAppearanceMapperV2.themeMode(preferences.themeMode),
+        )
+    }
+
+    @Test
+    fun readingPreferencesFlowIntoTheShellAppearance() {
+        val appearance = SettingsAppearanceMapperV2.appearance(
+            AppearancePreferences(
+                fontScale = 1.4f,
+                readerWidthDp = 1_080,
+                readerLineHeight = 2.2f,
+            ),
+        )
+        assertEquals(1.4f, appearance.fontScale, 0.0001f)
+        assertEquals(1_080, appearance.readerWidthDp)
+        assertEquals(2.2f, appearance.readerLineHeight, 0.0001f)
     }
 
     @Test
@@ -136,7 +176,7 @@ class SettingsAppearanceMapperV2Test {
     fun preferenceTransformsStayInsideDomainValidation() {
         val base = AppearancePreferences()
         val theme = SettingsAppearanceMapperV2.withTheme(base, ThreadThemeModeV2.Amoled)
-        assertEquals(ThemeMode.DARK, theme.themeMode)
+        assertEquals(ThemeMode.AMOLED, theme.themeMode)
 
         val wide = SettingsAppearanceMapperV2.withReaderWidth(base, 5_000)
         assertEquals(1_080, wide.readerWidthDp)
@@ -161,6 +201,7 @@ class SettingsAppearanceMapperV2Test {
     private fun expectedTheme(mode: ThemeMode): ThreadThemeModeV2 = when (mode) {
         ThemeMode.SYSTEM, ThemeMode.LIGHT -> ThreadThemeModeV2.Paper
         ThemeMode.DARK -> ThreadThemeModeV2.Graphite
+        ThemeMode.AMOLED -> ThreadThemeModeV2.Amoled
     }
 
     private fun expectedDensity(density: InterfaceDensity): ThreadDensityV2 = when (density) {

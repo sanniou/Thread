@@ -3,7 +3,7 @@ package ai.saniou.thread.domain.model.settings
 import kotlinx.serialization.Serializable
 
 @Serializable
-enum class ThemeMode { SYSTEM, LIGHT, DARK }
+enum class ThemeMode { SYSTEM, LIGHT, DARK, AMOLED }
 
 @Serializable
 enum class InterfaceDensity { COMPACT, COMFORTABLE, SPACIOUS }

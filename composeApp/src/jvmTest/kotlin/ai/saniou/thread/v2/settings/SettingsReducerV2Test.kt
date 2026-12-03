@@ -25,14 +25,14 @@ class SettingsReducerV2Test {
     ): SettingsReductionV2 = SettingsReducerV2.reduce(state, event)
 
     @Test
-    fun themeSelectionIsOptimisticAndSavesTheDomainDarkMode() {
+    fun themeSelectionIsOptimisticAndSavesAmoledAsAmoled() {
         val reduction = reduce(loadedSettingsState(), SettingsEventV2.ThemeSelected(ThreadThemeModeV2.Amoled))
 
         assertEquals(ThreadThemeModeV2.Amoled, reduction.state.themeSelection)
         assertTrue(reduction.state.saving)
         assertEquals(1L, reduction.state.revision)
         val effect = assertIs<SettingsEffectV2.Save>(reduction.effects.single())
-        assertEquals(ThemeMode.DARK, effect.preferences.themeMode)
+        assertEquals(ThemeMode.AMOLED, effect.preferences.themeMode)
         assertEquals(ThreadThemeModeV2.Amoled, effect.themeSelection)
     }
 
@@ -182,11 +182,28 @@ class SettingsReducerV2Test {
     }
 
     @Test
-    fun loadedPreferencesPreserveTheSessionOnlyAmoledSelection() {
-        val amoled = loadedSettingsState(DarkPreferences, ThreadThemeModeV2.Amoled)
-        val reduction = reduce(amoled, SettingsEventV2.PreferencesLoaded(DarkPreferences))
+    fun loadedAmoledPreferencesKeepTheAmoledSelection() {
+        val amoled = loadedSettingsState(
+            AppearancePreferences(themeMode = ThemeMode.AMOLED),
+            ThreadThemeModeV2.Amoled,
+        )
+        val reduction = reduce(
+            amoled,
+            SettingsEventV2.PreferencesLoaded(AppearancePreferences(themeMode = ThemeMode.AMOLED)),
+        )
 
         assertEquals(ThreadThemeModeV2.Amoled, reduction.state.themeSelection)
+        assertEquals(ThemeMode.AMOLED, reduction.state.preferences.themeMode)
+    }
+
+    @Test
+    fun loadedDarkPreferencesResolveToGraphite() {
+        val reduction = reduce(
+            loadedSettingsState(theme = ThreadThemeModeV2.Amoled),
+            SettingsEventV2.PreferencesLoaded(DarkPreferences),
+        )
+
+        assertEquals(ThreadThemeModeV2.Graphite, reduction.state.themeSelection)
         assertEquals(DarkPreferences, reduction.state.preferences)
     }
 
@@ -291,6 +308,22 @@ class SettingsReducerV2Test {
         assertEquals(ThemeMode.DARK, dependencies.saved.last().themeMode)
         assertEquals(SettingsFeedbackV2.Saved, store.state.value.feedback)
         assertFalse(store.state.value.saving)
+    }
+
+    @Test
+    fun storeKeepsAmoledSelectedAfterThePortEchoesItBack() = runTest {
+        val dependencies = FakeSettingsDependenciesV2()
+        val store = SettingsStoreV2(dependencies, backgroundScope)
+        store.start()
+        runCurrent()
+
+        store.dispatch(SettingsEventV2.ThemeSelected(ThreadThemeModeV2.Amoled))
+        runCurrent()
+
+        assertEquals(ThemeMode.AMOLED, dependencies.saved.last().themeMode)
+        assertEquals(ThreadThemeModeV2.Amoled, store.state.value.themeSelection)
+        assertEquals(ThemeMode.AMOLED, store.state.value.preferences.themeMode)
+        assertEquals(SettingsFeedbackV2.Saved, store.state.value.feedback)
     }
 
     @Test

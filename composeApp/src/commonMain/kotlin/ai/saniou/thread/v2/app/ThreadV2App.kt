@@ -12,6 +12,7 @@ import ai.saniou.coreui.v2.primitives.ThreadEmptyState
 import ai.saniou.coreui.v2.primitives.ThreadIconButton
 import ai.saniou.coreui.v2.primitives.ThreadIconButtonSizeV2
 import ai.saniou.coreui.v2.theme.LocalThreadWindowGeometry
+import ai.saniou.coreui.v2.theme.ReadingMeasureV2
 import ai.saniou.coreui.v2.theme.ThreadSourceV2
 import ai.saniou.coreui.v2.theme.ThreadThemeV2
 import ai.saniou.coreui.v2.theme.ThreadWidthClassV2
@@ -749,7 +750,14 @@ fun ThreadV2ShellHost(
             strings = strings,
             themeMode = appearance.themeMode,
             density = appearance.density,
+            // The one store drives the whole shell, so a font-scale step repaints
+            // the shell in the same frame the stepper's optimistic state lands.
+            typeScale = appearance.fontScale,
             reducedMotion = appearance.reducedMotion,
+            readingMeasure = ReadingMeasureV2.of(
+                maxWidthDp = appearance.readerWidthDp,
+                lineHeightMultiplier = appearance.readerLineHeight,
+            ),
             onAction = ::dispatch,
             onRefresh = onHomeRefresh,
             onCompose = ::openCompose,
@@ -949,6 +957,7 @@ fun ThreadV2ShellHost(
                 ThreadThemeV2(
                     mode = appearance.themeMode,
                     density = appearance.density,
+                    typeScale = appearance.fontScale,
                     reducedMotion = appearance.reducedMotion,
                 ) {
                     when (accountSnapshot.mode) {

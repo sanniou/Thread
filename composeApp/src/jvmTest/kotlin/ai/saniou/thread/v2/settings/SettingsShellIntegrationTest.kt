@@ -88,7 +88,7 @@ class SettingsShellIntegrationTest {
         onNodeWithText("AMOLED").performClick()
         waitForIdle()
 
-        assertEquals(ThemeMode.DARK, dependencies.saved.last().themeMode)
+        assertEquals(ThemeMode.AMOLED, dependencies.saved.last().themeMode)
         onNodeWithText("AMOLED").assertIsSelected()
         onNodeWithText("AMOLED").assertExists()
 
@@ -96,6 +96,38 @@ class SettingsShellIntegrationTest {
         assertTrue(
             after < before - 0.25f,
             "AMOLED did not repaint the shell: luminance $before -> $after",
+        )
+    }
+
+    @Test
+    fun fontScaleStepRepaintsTheShellTextAtTheLargerSize() = runComposeUiTest {
+        val dependencies = FakeSettingsDependenciesV2()
+        setContent {
+            LiveHost(
+                width = 1280.dp,
+                height = 800.dp,
+                dependencies = dependencies,
+                initialNavState = WorkbenchNavState(),
+            )
+        }
+        waitForIdle()
+
+        onNodeWithTag("rail-settings").performClick()
+        waitForIdle()
+
+        val before = onNodeWithText("100%").fetchSemanticsNode().size.height
+
+        // One step is 5%: too small to survive pixel rounding, so step to 115%.
+        repeat(3) {
+            onNodeWithContentDescription("增大字号").performClick()
+            waitForIdle()
+        }
+
+        assertEquals(1.15f, dependencies.saved.last().fontScale, 0.0001f)
+        val after = onNodeWithText("115%").fetchSemanticsNode().size.height
+        assertTrue(
+            after > before,
+            "font scale did not reach the shell theme: text height $before -> $after",
         )
     }
 

@@ -26,7 +26,7 @@ Last verified: 2026-12-03, full JVM suite 2215 tests green. Thread 2.0 is the de
 | Article | real reader article, read/bookmark, related, parsed body, hero image |
 | Search | grouped search through connectors, source scope, tabs, recents, suggestions |
 | Account | real account list, switch, sign out, Manual/API/WebView login host |
-| Profile | real profile, stats, topics/activity tabs, follow/unfollow, local block, copy id |
+| Profile | real profile, stats, topics/activity tabs, follow/unfollow, local block, copy id, self edit/avatar upload |
 | Media | reusable v2 full-screen viewer; thread media grid and article cover wired |
 | Reader | real subscriptions, bounded article list, refresh, OPML/JSON transfer, article open |
 | Chat / PM | real channel list, message window, send/edit/delete/react, threads/pins/members/search, PM folders/compose |
@@ -40,7 +40,7 @@ Last verified: 2026-12-03, full JVM suite 2215 tests green. Thread 2.0 is the de
 | Composer | preview, upload progress, poll builder |
 | Library | article bookmark sync with Reader state, note/link detail, undo remove |
 | Inbox | paging beyond bounded 50, notification detail, per-source mute UI |
-| Profile | badges/trust/invites, followers/following lists, profile edit/avatar upload, secondary activity tabs |
+| Profile | badges/trust/invites, followers/following lists, secondary activity tabs |
 | Channel detail | topic hub page, forum follow action (connector lacks one) |
 | Reader | filtered server paging, refresh scheduling UI |
 | Chat / PM | typing/presence, uploads, AI summaries, PM participant management |

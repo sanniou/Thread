@@ -77,7 +77,7 @@ class SettingsPageV2SmokeTest {
     }
 
     @Test
-    fun choosingAmoledPersistsDarkAndKeepsTheSegmentSelected() = runComposeUiTest {
+    fun choosingAmoledPersistsAmoledAndKeepsTheSegmentSelected() = runComposeUiTest {
         val dependencies = FakeSettingsDependenciesV2()
         setContent { Host(1280.dp, 800.dp, dependencies) }
         waitForIdle()
@@ -85,7 +85,7 @@ class SettingsPageV2SmokeTest {
         onNodeWithText("AMOLED").performClick()
         waitForIdle()
 
-        assertEquals(ThemeMode.DARK, dependencies.saved.last().themeMode)
+        assertEquals(ThemeMode.AMOLED, dependencies.saved.last().themeMode)
         onNodeWithText("AMOLED").assertIsSelected()
         onNodeWithText("设置已保存").assertExists()
     }

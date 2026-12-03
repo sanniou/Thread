@@ -17,6 +17,8 @@ import ai.saniou.coreui.v2.primitives.LocalThreadMediaViewerV2
 import ai.saniou.coreui.v2.primitives.ThreadImageV2
 import ai.saniou.coreui.v2.primitives.ThreadMediaViewerHostV2
 import ai.saniou.coreui.v2.primitives.ThreadTag
+import ai.saniou.coreui.v2.theme.LocalReadingMeasureV2
+import ai.saniou.coreui.v2.theme.ReadingMeasureV2
 import ai.saniou.coreui.v2.theme.ThreadFontStacksV2
 import ai.saniou.coreui.v2.theme.ThreadThemeV2
 import androidx.compose.foundation.background
@@ -58,8 +60,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -67,8 +71,6 @@ import androidx.compose.ui.unit.sp
 
 internal const val ARTICLE_PAGE_TAG = "v2-article-page"
 internal const val ARTICLE_HERO_TAG = "v2-article-hero"
-
-private const val READING_MEASURE_MAX = 720
 
 /**
  * Stateful article reader entry point: owns the store and the first read.
@@ -106,7 +108,9 @@ fun ArticleScreenV2(
  * Article reader (T4 reading route).
  *
  * The page owns its 56dp reading header (the shell hides its own for this route),
- * a centered 720dp measure, 32/40 serif title, 17/28 serif body and the bottom
+ * a centered reading measure (persisted `readerWidthDp`, 720dp by default), a
+ * 32/40 serif title, 17sp serif body whose line height follows the persisted
+ * `readerLineHeight`, and the bottom
  * action row. Images are honest: the hero is only a reserved 16:9 box when the
  * domain row carries an `imageUrl`; no loader exists in v2 yet.
  */
@@ -307,12 +311,17 @@ private fun ArticleHeadV2(article: ArticleV2) {
     val colors = ThreadThemeV2.colors
     val spacing = ThreadThemeV2.spacing
     val typography = ThreadThemeV2.typography
+    val measure = LocalReadingMeasureV2.current
     val titleStyle = typography.articleBody.copy(
         fontFamily = ThreadFontStacksV2.ui,
         fontSize = 32.sp,
         lineHeight = 40.sp,
         fontWeight = FontWeight.SemiBold,
         textAlign = TextAlign.Start,
+    ).withReadingLineHeight(
+        multiplier = measure.lineHeightMultiplier,
+        minLineHeight = 40f,
+        maxLineHeight = 56f,
     )
     ReadingColumn {
         Spacer(Modifier.height(spacing.s8))
@@ -402,7 +411,9 @@ private fun ArticleBlockViewV2(block: ArticleBlockV2) {
     val colors = ThreadThemeV2.colors
     val spacing = ThreadThemeV2.spacing
     val typography = ThreadThemeV2.typography
-    val bodyStyle = typography.articleBody
+    val bodyStyle = typography.articleBody.withReadingLineHeight(
+        LocalReadingMeasureV2.current.lineHeightMultiplier,
+    )
 
     ReadingColumn {
         when (block.kind) {
@@ -584,9 +595,13 @@ private fun ArticleRelatedV2(
     }
 }
 
-/** Centered reading measure: 720dp content, 16dp phone / 24dp wide gutters. */
+/**
+ * Centered reading measure from [LocalReadingMeasureV2]: persisted width, 16dp
+ * phone / 24dp wide gutters.
+ */
 @Composable
 private fun ReadingColumn(content: @Composable ColumnScope.() -> Unit) {
+    val measure = LocalReadingMeasureV2.current
     val gutter = if (ThreadThemeV2.window.isPhone) {
         ThreadThemeV2.spacing.gutterPagePhone
     } else {
@@ -598,10 +613,37 @@ private fun ReadingColumn(content: @Composable ColumnScope.() -> Unit) {
     ) {
         Column(
             modifier = Modifier
-                .widthIn(max = READING_MEASURE_MAX.dp)
+                .widthIn(max = measure.maxWidthDp.dp)
                 .fillMaxWidth()
                 .padding(horizontal = gutter),
             content = content,
         )
     }
+}
+
+/**
+ * Scales a reading style's line height by the persisted multiplier, relative to
+ * the design baseline ([ReadingMeasureV2.DEFAULT_LINE_HEIGHT_MULTIPLIER]) so the
+ * default setting renders exactly as before.
+ *
+ * [minLineHeight]/[maxLineHeight] are sp clamps for display type: the article
+ * title must not collapse below its 40sp design height or balloon past 56sp.
+ *
+ * The explicit [LineHeightStyle] is load-bearing: without it the platform default
+ * trims the extra leading, so a persisted multiplier barely moves the rendered
+ * line spacing.
+ */
+private fun TextStyle.withReadingLineHeight(
+    multiplier: Float,
+    minLineHeight: Float = 0f,
+    maxLineHeight: Float = Float.MAX_VALUE,
+): TextStyle {
+    val scaled = lineHeight.value * multiplier / ReadingMeasureV2.DEFAULT_LINE_HEIGHT_MULTIPLIER
+    return copy(
+        lineHeight = scaled.coerceIn(minLineHeight, maxLineHeight).sp,
+        lineHeightStyle = LineHeightStyle(
+            alignment = LineHeightStyle.Alignment.Center,
+            trim = LineHeightStyle.Trim.None,
+        ),
+    )
 }

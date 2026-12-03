@@ -1,16 +1,21 @@
 package ai.saniou.thread.v2.article
 
+import ai.saniou.coreui.v2.theme.LocalReadingMeasureV2
+import ai.saniou.coreui.v2.theme.ReadingMeasureV2
 import ai.saniou.thread.v2.V2TestTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.v2.runComposeUiTest
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlin.test.Test
@@ -91,6 +96,46 @@ class ArticlePageV2SmokeTest {
         onNodeWithText("Slow reading in a fast feed").assertIsDisplayed()
         onNodeWithText("收藏").assertExists()
         onNodeWithText("相关阅读").assertExists()
+    }
+
+    @Test
+    fun persistedReadingMeasureSetsTheParagraphMeasureAndLineHeight() = runComposeUiTest {
+        val harness = Harness(stateFor(shortArticle(imageUrl = null)))
+        setContent {
+            V2TestTheme(width = 1280.dp, height = 800.dp) {
+                CompositionLocalProvider(
+                    LocalReadingMeasureV2 provides ReadingMeasureV2.of(
+                        maxWidthDp = 520,
+                        lineHeightMultiplier = 2.2f,
+                    ),
+                ) {
+                    ArticlePageV2(
+                        state = harness.state,
+                        onEvent = harness.onEvent,
+                        onBack = {},
+                        onOpenRelated = {},
+                    )
+                }
+            }
+        }
+        waitForIdle()
+
+        val paragraph = onNodeWithText("阅读应该慢下来，段落是作者和读者之间的节奏约定。")
+            .fetchSemanticsNode()
+        // 520dp measure minus the 24dp wide gutter on each side.
+        assertTrue(
+            paragraph.size.width <= 472,
+            "paragraph ignored the 520dp measure: width ${paragraph.size.width}",
+        )
+
+        val layouts = mutableListOf<TextLayoutResult>()
+        paragraph.config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
+        val lineHeight = layouts.first().multiParagraph.getLineHeight(0)
+        // 28sp base line height at 2.2 vs the 1.65 baseline is ~37px.
+        assertTrue(
+            lineHeight >= 36f,
+            "paragraph ignored the 2.2 line height: rendered $lineHeight",
+        )
     }
 
     @Test
