@@ -6,8 +6,6 @@ import ai.saniou.coreui.platform.ShareService
 import ai.saniou.coreui.v2.patterns.ThreadBreadcrumbSegmentV2
 import ai.saniou.coreui.v2.primitives.ThreadEmptyReasonV2
 import ai.saniou.coreui.v2.primitives.ThreadEmptyState
-import ai.saniou.coreui.v2.primitives.ThreadToastHost
-import ai.saniou.coreui.v2.primitives.rememberThreadToastHostState
 import ai.saniou.coreui.v2.theme.ThreadSourceV2
 import ai.saniou.thread.createAppDi
 import ai.saniou.thread.domain.model.SourceCapabilities
@@ -22,13 +20,13 @@ import ai.saniou.thread.domain.repository.Source
 import ai.saniou.thread.domain.repository.SourceRepository
 import ai.saniou.thread.domain.repository.TopicRepository
 import ai.saniou.thread.v2.FeedScreenV2
+import ai.saniou.thread.v2.ChannelScreenV2
 import ai.saniou.thread.v2.ThreadScreenV2
+import ai.saniou.thread.v2.channels.ChannelDependenciesV2
+import ai.saniou.thread.v2.channels.ChannelTopicV2
 import ai.saniou.thread.v2.dialect.SourceIdentityTableV2
 import ai.saniou.thread.v2.feed.FeedDependenciesV2
 import ai.saniou.thread.v2.feed.FeedItemV2
-import ai.saniou.thread.v2.feed.FeedPageV2
-import ai.saniou.thread.v2.feed.FeedStateV2
-import ai.saniou.thread.v2.feed.FeedStoreV2
 import ai.saniou.thread.v2.home.WorkbenchHomePage
 import ai.saniou.thread.v2.home.WorkbenchHomeStateHolder
 import ai.saniou.thread.v2.home.WorkbenchHomeUiState
@@ -60,6 +58,7 @@ import ai.saniou.thread.v2.shell.workbenchWidthClass
 import ai.saniou.thread.v2.thread.ThreadDependenciesV2
 import ai.saniou.thread.v2.thread.ThreadVariantV2
 import ai.saniou.thread.v2.threadInitialStateV2
+import ai.saniou.thread.v2.wiring.DomainChannelDependenciesV2
 import ai.saniou.thread.v2.wiring.DomainFeedDependenciesV2
 import ai.saniou.thread.v2.wiring.DomainInboxDependenciesV2
 import ai.saniou.thread.v2.wiring.DomainLibraryDependenciesV2
@@ -204,6 +203,9 @@ fun ThreadV2App(di: DI) {
             onShare = { title, link -> shareService.shareLink(title, link) },
         )
     }
+    val channelDependencies = remember(repositories.sourceRepository) {
+        DomainChannelDependenciesV2(sourceRepository = repositories.sourceRepository)
+    }
 
     val settingsDependencies = remember(
         repositories.appearanceRepository,
@@ -227,6 +229,7 @@ fun ThreadV2App(di: DI) {
         sources = sources,
         feedDependencies = feedDependencies,
         threadDependencies = threadDependencies,
+        channelDependencies = channelDependencies,
         libraryDependencies = libraryDependencies,
         inboxDependencies = inboxDependencies,
         appearance = settingsState.appearance,
@@ -251,6 +254,7 @@ fun ThreadV2ShellHost(
     sources: List<ThreadV2Source>,
     feedDependencies: FeedDependenciesV2,
     threadDependencies: ThreadDependenciesV2,
+    channelDependencies: ChannelDependenciesV2 = ChannelDependenciesV2.Empty,
     libraryDependencies: LibraryDependenciesV2,
     inboxDependencies: InboxDependenciesV2,
     modifier: Modifier = Modifier,
@@ -298,6 +302,23 @@ fun ThreadV2ShellHost(
             }
         }
 
+        // Channel topics open in the current destination stack as a thread route;
+        // the channel browser itself never fabricates a thread id.
+        val openChannelTopic = rememberUpdatedState<(ChannelTopicV2) -> Unit> { topic ->
+            dispatch(
+                WorkbenchAction.OpenRoute(
+                    WorkbenchRoutes.thread(topic.feed.sourceId, topic.topicId),
+                ),
+            )
+        }
+        val wiredChannels = remember(channelDependencies, openChannelTopic) {
+            object : ChannelDependenciesV2 by channelDependencies {
+                override fun openThread(topic: ChannelTopicV2) {
+                    openChannelTopic.value(topic)
+                }
+            }
+        }
+
         val openLibraryItem = rememberUpdatedState<(LibraryItemV2) -> Unit> { item ->
             dispatch(WorkbenchAction.OpenRoute(libraryRoute(item)))
         }
@@ -341,6 +362,12 @@ fun ThreadV2ShellHost(
                 dispatch(WorkbenchAction.SelectDestination(WorkbenchDestination.Feed))
             },
             onAccount = {},
+            showListHeader = nav.destination !in setOf(
+                WorkbenchDestination.Feed,
+                WorkbenchDestination.Library,
+                WorkbenchDestination.Inbox,
+            ),
+            showReadingHeader = nav.topRoute.name != WorkbenchRoutes.Thread,
             list = {
                 when (nav.destination) {
                     WorkbenchDestination.Home -> WorkbenchHomePage(
@@ -372,8 +399,8 @@ fun ThreadV2ShellHost(
                         onRefresh = onHomeRefresh,
                     )
 
-                    WorkbenchDestination.Channels -> ChannelsFeedPaneV2(
-                        dependencies = wiredFeed,
+                    WorkbenchDestination.Channels -> ChannelScreenV2(
+                        dependencies = wiredChannels,
                         sourceId = nav.sourceId.takeIf { it.isNotBlank() } ?: firstSourceId,
                     )
 
@@ -441,35 +468,6 @@ private fun ThreadRoutePane(
             dependencies = dependencies,
             onBack = onBack,
         )
-    }
-}
-
-/**
- * Channels is a source-scoped view of the real feed. [FeedScreenV2] starts on "all
- * sources", so this small host mirrors its store wiring with an initial source id
- * instead of modifying the shared page.
- */
-@Composable
-private fun ChannelsFeedPaneV2(
-    dependencies: FeedDependenciesV2,
-    sourceId: String?,
-) {
-    val scope = rememberCoroutineScope()
-    val toastHost = rememberThreadToastHostState()
-    val store = remember(dependencies, sourceId) {
-        FeedStoreV2(
-            dependencies = dependencies,
-            scope = scope,
-            initialState = FeedStateV2(selectedSourceId = sourceId),
-            toastHost = toastHost,
-        )
-    }
-    LaunchedEffect(store) { store.start() }
-    val state by store.state.collectAsState()
-
-    Box(Modifier.fillMaxSize()) {
-        FeedPageV2(state = state, onEvent = store::dispatch)
-        ThreadToastHost(state = toastHost)
     }
 }
 

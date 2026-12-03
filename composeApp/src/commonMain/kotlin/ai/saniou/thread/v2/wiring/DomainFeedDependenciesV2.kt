@@ -1,6 +1,5 @@
 package ai.saniou.thread.v2.wiring
 
-import ai.saniou.thread.domain.model.forum.Topic
 import ai.saniou.thread.domain.repository.SourceRepository
 import ai.saniou.thread.v2.dialect.SourceIdentityTableV2
 import ai.saniou.thread.v2.feed.FeedDependenciesV2
@@ -8,7 +7,6 @@ import ai.saniou.thread.v2.feed.FeedItemV2
 import ai.saniou.thread.v2.feed.FeedPageDataV2
 import ai.saniou.thread.v2.feed.FeedQueryV2
 import ai.saniou.thread.v2.feed.FeedSourceV2
-import ai.saniou.thread.v2.format.relativeTimeLabelV2
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
 
@@ -65,22 +63,6 @@ class DomainFeedDependenciesV2(
 
     override fun openItem(item: FeedItemV2) = onOpen(item)
 }
-
-@OptIn(ExperimentalTime::class)
-internal fun Topic.toFeedItem(nowMs: Long): FeedItemV2 = FeedItemV2(
-    id = "$sourceId:$id",
-    sourceId = sourceId,
-    sourceName = sourceName,
-    channelName = channelName,
-    title = title ?: content.lineSequence().firstOrNull().orEmpty().take(80),
-    excerpt = summary ?: content.replace('\n', ' ').take(120),
-    authorName = author.name,
-    replyCount = commentCount,
-    timeLabel = relativeTimeLabelV2(nowMs, createdAt.toEpochMilliseconds()),
-    saved = isCollected == true,
-    tags = tags.map { it.name },
-    link = sourceUrl,
-)
 
 @OptIn(ExperimentalTime::class)
 private fun currentTimeMs(): Long = Clock.System.now().toEpochMilliseconds()

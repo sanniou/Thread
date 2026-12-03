@@ -1,0 +1,142 @@
+package ai.saniou.thread.v2.channels
+
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.launch
+
+/**
+ * Executes [ChannelEffectV2]s and owns the Channels state.
+ *
+ * The reducer stays pure; this holder only performs I/O. Topic reads carry a
+ * generation token so a page for a channel the reader already left can never land in
+ * the new channel's list.
+ */
+class ChannelStoreV2(
+    private val dependencies: ChannelDependenciesV2,
+    private val scope: CoroutineScope,
+    initialState: ChannelStateV2 = ChannelStateV2(),
+) {
+    private val startSourceId: String? = initialState.selectedSourceId
+
+    private val mutableState = MutableStateFlow(initialState)
+    val state: StateFlow<ChannelStateV2> = mutableState.asStateFlow()
+
+    private var observeJob: Job? = null
+    private var refreshJob: Job? = null
+    private var topicsJob: Job? = null
+    private var topicsGeneration: Int = 0
+
+    fun start() {
+        scope.launch {
+            val sources = dependencies.sources()
+            dispatch(
+                ChannelEventV2.SourcesLoaded(
+                    sources = sources,
+                    preferredSourceId = startSourceId,
+                ),
+            )
+        }
+    }
+
+    fun stop() {
+        observeJob?.cancel()
+        refreshJob?.cancel()
+        topicsJob?.cancel()
+    }
+
+    fun dispatch(event: ChannelEventV2) {
+        val reduction = ChannelReducerV2.reduce(mutableState.value, event)
+        if (reduction.state != mutableState.value) mutableState.value = reduction.state
+        reduction.effects.forEach(::execute)
+    }
+
+    private fun execute(effect: ChannelEffectV2) {
+        when (effect) {
+            is ChannelEffectV2.ObserveChannels -> observe(effect.sourceId)
+            is ChannelEffectV2.RefreshChannels -> refreshChannels(effect.sourceId)
+            is ChannelEffectV2.LoadTopics -> loadTopics(effect)
+            is ChannelEffectV2.OpenThread -> dependencies.openThread(effect.topic)
+        }
+    }
+
+    private fun observe(sourceId: String) {
+        observeJob?.cancel()
+        observeJob = scope.launch {
+            dependencies.observeChannels(sourceId)
+                .catch { error ->
+                    dispatch(
+                        ChannelEventV2.ChannelsObserveFailed(
+                            sourceId = sourceId,
+                            message = error.message ?: "板块读取失败",
+                        ),
+                    )
+                }
+                .collect { channels ->
+                    dispatch(ChannelEventV2.ChannelsObserved(sourceId, channels))
+                }
+        }
+    }
+
+    private fun refreshChannels(sourceId: String) {
+        refreshJob?.cancel()
+        refreshJob = scope.launch {
+            dependencies.refreshChannels(sourceId).fold(
+                onSuccess = {
+                    dispatch(ChannelEventV2.ChannelsRefreshFinished(sourceId))
+                },
+                onFailure = { error ->
+                    dispatch(
+                        ChannelEventV2.ChannelsRefreshFailed(
+                            sourceId = sourceId,
+                            message = error.message ?: "刷新板块失败",
+                        ),
+                    )
+                },
+            )
+        }
+    }
+
+    private fun loadTopics(effect: ChannelEffectV2.LoadTopics) {
+        if (!effect.append) {
+            topicsJob?.cancel()
+            topicsGeneration += 1
+        }
+        val token = topicsGeneration
+        topicsJob = scope.launch {
+            val result = dependencies.loadTopics(
+                sourceId = effect.sourceId,
+                channelId = effect.channelId,
+                cursor = effect.cursor,
+            )
+            if (!effect.append && token != topicsGeneration) return@launch
+            result.fold(
+                onSuccess = { page ->
+                    dispatch(
+                        ChannelEventV2.TopicsLoaded(
+                            sourceId = effect.sourceId,
+                            channelId = effect.channelId,
+                            cursor = effect.cursor,
+                            append = effect.append,
+                            page = page,
+                        ),
+                    )
+                },
+                onFailure = { error ->
+                    dispatch(
+                        ChannelEventV2.TopicsFailed(
+                            sourceId = effect.sourceId,
+                            channelId = effect.channelId,
+                            append = effect.append,
+                            message = error.message ?: "加载主题失败",
+                        ),
+                    )
+                },
+            )
+        }
+    }
+}

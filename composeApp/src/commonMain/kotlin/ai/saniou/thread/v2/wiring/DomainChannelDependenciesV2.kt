@@ -1,0 +1,106 @@
+package ai.saniou.thread.v2.wiring
+
+import ai.saniou.thread.domain.model.forum.Channel
+import ai.saniou.thread.domain.repository.SourceRepository
+import ai.saniou.thread.v2.channels.ChannelDependenciesV2
+import ai.saniou.thread.v2.channels.ChannelItemV2
+import ai.saniou.thread.v2.channels.ChannelSourceV2
+import ai.saniou.thread.v2.channels.ChannelTopicPageV2
+import ai.saniou.thread.v2.channels.ChannelTopicV2
+import ai.saniou.thread.v2.dialect.SourceIdentityTableV2
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlin.time.Clock
+import kotlin.time.ExperimentalTime
+
+/**
+ * Production adapter from `SourceRepository`/`Source` to the Channels port.
+ *
+ * The channel catalog is source-scoped by design: [observeChannels] forwards the
+ * source's own tree and [loadTopics] asks the same source for a cursor page. Grouping
+ * and tree nesting happen in the presentation layer so a flat connector (Tieba/NMB)
+ * and a tree connector (Discourse) share one page.
+ *
+ * Known wiring gaps (reported, not hidden):
+ * - `PagedResult` exposes only `nextCursor`; prior-page information is not used.
+ * - `Topic` has no pinned flag, so `ChannelTopicV2.pinned` stays `false`.
+ */
+class DomainChannelDependenciesV2(
+    private val sourceRepository: SourceRepository,
+    private val onOpenThread: (ChannelTopicV2) -> Unit = {},
+    private val nowMs: () -> Long = { currentTimeMs() },
+) : ChannelDependenciesV2 {
+
+    override suspend fun sources(): List<ChannelSourceV2> = sourceRepository
+        .getAvailableSources()
+        .filter { it.capabilities.supportsChannelCatalog }
+        .map { source ->
+            ChannelSourceV2(
+                id = source.id,
+                name = source.name,
+                accent = SourceIdentityTableV2.accentFor(source.id),
+                capabilities = source.capabilities,
+            )
+        }
+
+    override fun observeChannels(sourceId: String): Flow<List<ChannelItemV2>> {
+        val source = sourceRepository.getSource(sourceId) ?: return flowOf(emptyList())
+        return source.observeChannels().map { channels ->
+            channels.map { it.toChannelItemV2() }
+        }
+    }
+
+    override suspend fun refreshChannels(sourceId: String): Result<Unit> {
+        val source = sourceRepository.getSource(sourceId)
+            ?: return Result.failure(IllegalArgumentException("未知来源：$sourceId"))
+        return source.fetchChannels()
+    }
+
+    override suspend fun loadTopics(
+        sourceId: String,
+        channelId: String,
+        cursor: String?,
+    ): Result<ChannelTopicPageV2> {
+        val source = sourceRepository.getSource(sourceId)
+            ?: return Result.failure(IllegalArgumentException("未知来源：$sourceId"))
+        val isTimeline = runCatching {
+            source.observeChannels().first()
+                .flattenedChannels()
+                .firstOrNull { it.id == channelId }
+                ?.tag == "timeline"
+        }.getOrDefault(false)
+        return source.getChannelTopics(channelId, cursor, isTimeline).map { page ->
+            ChannelTopicPageV2(
+                items = page.data.map { topic -> topic.toChannelTopicV2(nowMs()) },
+                nextCursor = page.nextCursor,
+            )
+        }
+    }
+
+    override fun openThread(topic: ChannelTopicV2) = onOpenThread(topic)
+}
+
+/** Maps a domain channel and its real sub-channel tree without inventing fields. */
+internal fun Channel.toChannelItemV2(): ChannelItemV2 = ChannelItemV2(
+    id = id,
+    name = name,
+    displayName = displayName,
+    groupId = groupId,
+    groupName = groupName,
+    topicCount = topicCount,
+    postCount = postCount,
+    description = descriptionText ?: "",
+    tag = tag,
+    parentId = parentId,
+    sort = sort,
+    canCreateTopic = canCreateTopic,
+    children = children.map { it.toChannelItemV2() },
+)
+
+private fun List<Channel>.flattenedChannels(): List<Channel> =
+    flatMap { channel -> listOf(channel) + channel.children.flattenedChannels() }
+
+@OptIn(ExperimentalTime::class)
+private fun currentTimeMs(): Long = Clock.System.now().toEpochMilliseconds()

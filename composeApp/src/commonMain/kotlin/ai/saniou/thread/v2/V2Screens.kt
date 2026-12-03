@@ -4,6 +4,11 @@ import ai.saniou.coreui.v2.primitives.ThreadToastHost
 import ai.saniou.coreui.v2.primitives.rememberThreadToastHostState
 import ai.saniou.coreui.v2.theme.ThreadSourceV2
 import ai.saniou.thread.domain.model.SourceCapabilities
+import ai.saniou.thread.v2.channels.ChannelDependenciesV2
+import ai.saniou.thread.v2.channels.ChannelEventV2
+import ai.saniou.thread.v2.channels.ChannelPageV2
+import ai.saniou.thread.v2.channels.ChannelStateV2
+import ai.saniou.thread.v2.channels.ChannelStoreV2
 import ai.saniou.thread.v2.dialect.threadDialectV2
 import ai.saniou.thread.v2.feed.FeedDependenciesV2
 import ai.saniou.thread.v2.feed.FeedPageV2
@@ -17,6 +22,7 @@ import ai.saniou.thread.v2.thread.ThreadVariantV2
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -75,6 +81,35 @@ fun ThreadScreenV2(
         ThreadPageV2(state = state, onEvent = store::dispatch, onBack = onBack)
         ThreadToastHost(state = toastHost)
     }
+}
+
+/**
+ * Stateful Channels entry point. The page stays stateless; this holder owns the
+ * channel catalog collection and the topic read generation. [sourceId] is the
+ * shell's selected source and re-scopes the page without recreating the store.
+ */
+@Composable
+fun ChannelScreenV2(
+    dependencies: ChannelDependenciesV2,
+    sourceId: String? = null,
+    modifier: Modifier = Modifier,
+) {
+    val scope = rememberCoroutineScope()
+    val store = remember(dependencies) {
+        ChannelStoreV2(
+            dependencies = dependencies,
+            scope = scope,
+            initialState = ChannelStateV2(selectedSourceId = sourceId),
+        )
+    }
+    LaunchedEffect(store) { store.start() }
+    LaunchedEffect(store, sourceId) {
+        if (sourceId != null) store.dispatch(ChannelEventV2.SelectSource(sourceId))
+    }
+    DisposableEffect(store) { onDispose { store.stop() } }
+    val state by store.state.collectAsState()
+
+    ChannelPageV2(state = state, onEvent = store::dispatch, modifier = modifier)
 }
 
 /** Minimal state for mounting [ThreadScreenV2] before the first read. */

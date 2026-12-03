@@ -137,6 +137,8 @@ fun WorkbenchShell(
     onAccount: (WorkbenchAccountCommand) -> Unit = {},
     listHeaderActions: (@Composable RowScope.() -> Unit)? = null,
     readingActions: (@Composable RowScope.() -> Unit)? = null,
+    showListHeader: Boolean = true,
+    showReadingHeader: Boolean = true,
 ) {
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val geometry = classifyThreadWindowV2(maxWidth, maxHeight)
@@ -157,6 +159,8 @@ fun WorkbenchShell(
                     onAccount = onAccount,
                     listHeaderActions = listHeaderActions,
                     readingActions = readingActions,
+                    showListHeader = showListHeader,
+                    showReadingHeader = showReadingHeader,
                     list = list,
                     reading = reading,
                 )
@@ -177,6 +181,8 @@ private fun WorkbenchShellFrame(
     onAccount: (WorkbenchAccountCommand) -> Unit,
     listHeaderActions: (@Composable RowScope.() -> Unit)?,
     readingActions: (@Composable RowScope.() -> Unit)?,
+    showListHeader: Boolean,
+    showReadingHeader: Boolean,
     list: @Composable () -> Unit,
     reading: @Composable () -> Unit,
 ) {
@@ -230,6 +236,8 @@ private fun WorkbenchShellFrame(
                         onAccount = onAccount,
                         listHeaderActions = listHeaderActions,
                         readingActions = readingActions,
+                        showListHeader = showListHeader,
+                        showReadingHeader = showReadingHeader,
                         list = list,
                         reading = reading,
                     )
@@ -270,6 +278,8 @@ private fun PaneRow(
     onAccount: (WorkbenchAccountCommand) -> Unit,
     listHeaderActions: (@Composable RowScope.() -> Unit)?,
     readingActions: (@Composable RowScope.() -> Unit)?,
+    showListHeader: Boolean,
+    showReadingHeader: Boolean,
     list: @Composable () -> Unit,
     reading: @Composable () -> Unit,
 ) {
@@ -291,6 +301,7 @@ private fun PaneRow(
                 strings = strings,
                 onAction = onAction,
                 readingActions = readingActions,
+                showHeader = showReadingHeader,
                 reading = reading,
             )
 
@@ -302,6 +313,7 @@ private fun PaneRow(
                 onRefresh = onRefresh,
                 onAccount = onAccount,
                 listHeaderActions = listHeaderActions,
+                showHeader = showListHeader,
                 list = list,
             )
         }
@@ -340,6 +352,7 @@ private fun PaneRow(
                         onRefresh = onRefresh,
                         onAccount = onAccount,
                         listHeaderActions = listHeaderActions,
+                        showHeader = showListHeader,
                         list = list,
                     )
                 }
@@ -351,6 +364,7 @@ private fun PaneRow(
                     strings = strings,
                     onAction = onAction,
                     readingActions = readingActions,
+                    showHeader = showReadingHeader,
                     reading = reading,
                 )
             },
@@ -973,6 +987,7 @@ private fun ListPane(
     onRefresh: () -> Unit,
     onAccount: (WorkbenchAccountCommand) -> Unit,
     listHeaderActions: (@Composable RowScope.() -> Unit)?,
+    showHeader: Boolean,
     list: @Composable () -> Unit,
 ) {
     val colors = ThreadThemeV2.colors
@@ -983,7 +998,7 @@ private fun ListPane(
             .background(colors.canvas)
             .testTag("workbench-list-pane"),
     ) {
-        ThreadPaneHeader(
+        if (showHeader) ThreadPaneHeader(
             title = chrome.listTitle,
             count = chrome.listCount,
             showDivider = true,
@@ -1170,6 +1185,7 @@ private fun ReadingPane(
     strings: WorkbenchStrings,
     onAction: (WorkbenchAction) -> Unit,
     readingActions: (@Composable RowScope.() -> Unit)?,
+    showHeader: Boolean,
     reading: @Composable () -> Unit,
 ) {
     val colors = ThreadThemeV2.colors
@@ -1179,7 +1195,9 @@ private fun ReadingPane(
             .background(colors.readingSurface)
             .testTag("workbench-reading-pane"),
     ) {
-        if (ThreadThemeV2.window.isPhone) {
+        if (!showHeader) {
+            // The page owns its chrome (thread reading header, settings sections).
+        } else if (ThreadThemeV2.window.isPhone) {
             ThreadPaneHeader(
                 title = chrome.breadcrumb.lastOrNull()?.label ?: strings.readingEmptyTitle,
                 showDivider = true,

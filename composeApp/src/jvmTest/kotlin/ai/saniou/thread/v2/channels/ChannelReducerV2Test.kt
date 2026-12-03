@@ -1,0 +1,490 @@
+package ai.saniou.thread.v2.channels
+
+import ai.saniou.coreui.v2.primitives.ThreadEmptyReasonV2
+import ai.saniou.coreui.v2.theme.ThreadSourceV2
+import ai.saniou.thread.v2.feed.FeedItemV2
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class ChannelReducerV2Test {
+
+    private val nmb = ChannelSourceV2(
+        id = "nmb",
+        name = "A岛",
+        accent = ThreadSourceV2.Nmbxd,
+    )
+    private val tieba = ChannelSourceV2(
+        id = "tieba",
+        name = "贴吧",
+        accent = ThreadSourceV2.Tieba,
+    )
+
+    private val catalog = listOf(
+        channel(id = "1", name = "综合版", group = "综合"),
+        channel(
+            id = "2",
+            name = "技术版",
+            group = "技术",
+            children = listOf(channel(id = "2-1", name = "Kotlin", group = "技术", parentId = "2")),
+        ),
+        channel(id = "3", name = "时间线", group = "时间线", tag = "timeline"),
+    )
+
+    private fun loadedState(
+        selectedChannelId: String? = null,
+        topics: List<ChannelTopicV2> = emptyList(),
+        cursor: String? = null,
+        hasMore: Boolean = false,
+        filter: String = "",
+    ): ChannelStateV2 {
+        val groups = catalog.toChannelGroupsV2()
+        return ChannelStateV2(
+            sources = listOf(nmb, tieba),
+            selectedSourceId = "nmb",
+            groups = groups,
+            expandedGroupIds = groups.mapTo(HashSet()) { it.id },
+            selectedChannelId = selectedChannelId,
+            filter = filter,
+            catalogPhase = ChannelCatalogPhaseV2.Ready,
+            topics = topics,
+            topicsPhase = if (topics.isEmpty()) {
+                ChannelTopicsPhaseV2.Idle
+            } else {
+                ChannelTopicsPhaseV2.Ready
+            },
+            cursor = cursor,
+            hasMore = hasMore,
+        )
+    }
+
+    @Test
+    fun sourcesLoadedUsesPreferredSourceAndStartsObserving() {
+        val reduction = ChannelReducerV2.reduce(
+            ChannelStateV2(),
+            ChannelEventV2.SourcesLoaded(listOf(nmb, tieba), preferredSourceId = "tieba"),
+        )
+
+        assertEquals("tieba", reduction.state.selectedSourceId)
+        assertEquals(ChannelCatalogPhaseV2.Loading, reduction.state.catalogPhase)
+        assertEquals(
+            listOf(ChannelEffectV2.ObserveChannels("tieba")),
+            reduction.effects,
+        )
+    }
+
+    @Test
+    fun sourcesLoadedFallsBackToFirstWhenPreferredIsUnknown() {
+        val reduction = ChannelReducerV2.reduce(
+            ChannelStateV2(),
+            ChannelEventV2.SourcesLoaded(listOf(nmb, tieba), preferredSourceId = "gone"),
+        )
+
+        assertEquals("nmb", reduction.state.selectedSourceId)
+        assertEquals(listOf(ChannelEffectV2.ObserveChannels("nmb")), reduction.effects)
+    }
+
+    @Test
+    fun selectingAnotherSourceResetsCatalogTopicsAndFilter() {
+        val state = loadedState(
+            selectedChannelId = "2",
+            topics = listOf(topic("t1")),
+            cursor = "2",
+            hasMore = true,
+            filter = "技术",
+        ).copy(mobileShowsTopics = true, bannerMessage = "旧提示")
+
+        val reduction = ChannelReducerV2.reduce(state, ChannelEventV2.SelectSource("tieba"))
+
+        assertEquals("tieba", reduction.state.selectedSourceId)
+        assertTrue(reduction.state.groups.isEmpty())
+        assertTrue(reduction.state.topics.isEmpty())
+        assertNull(reduction.state.selectedChannelId)
+        assertEquals("", reduction.state.filter)
+        assertEquals(ChannelCatalogPhaseV2.Loading, reduction.state.catalogPhase)
+        assertEquals(ChannelTopicsPhaseV2.Idle, reduction.state.topicsPhase)
+        assertFalse(reduction.state.mobileShowsTopics)
+        assertNull(reduction.state.bannerMessage)
+        assertEquals(listOf(ChannelEffectV2.ObserveChannels("tieba")), reduction.effects)
+    }
+
+    @Test
+    fun selectingUnknownOrCurrentSourceIsANoOp() {
+        val state = loadedState()
+
+        assertEquals(state, ChannelReducerV2.reduce(state, ChannelEventV2.SelectSource("gone")).state)
+        assertEquals(
+            state,
+            ChannelReducerV2.reduce(state, ChannelEventV2.SelectSource("nmb")).state,
+        )
+        assertTrue(ChannelReducerV2.reduce(state, ChannelEventV2.SelectSource("nmb")).effects.isEmpty())
+    }
+
+    @Test
+    fun channelsObservedBuildsGroupsAndExpandsFirstLoad() {
+        val state = ChannelStateV2(
+            sources = listOf(nmb, tieba),
+            selectedSourceId = "nmb",
+            catalogPhase = ChannelCatalogPhaseV2.Loading,
+        )
+
+        val reduction = ChannelReducerV2.reduce(
+            state,
+            ChannelEventV2.ChannelsObserved("nmb", catalog),
+        )
+
+        assertEquals(listOf("综合", "技术", "时间线"), reduction.state.groups.map { it.id })
+        assertEquals(
+            reduction.state.groups.mapTo(HashSet()) { it.id },
+            reduction.state.expandedGroupIds,
+        )
+        assertEquals(ChannelCatalogPhaseV2.Ready, reduction.state.catalogPhase)
+        assertEquals(2, reduction.state.groups[1].channelCount)
+        assertTrue(reduction.effects.isEmpty())
+    }
+
+    @Test
+    fun newerSnapshotKeepsCollapsedGroupsCollapsed() {
+        val loaded = loadedState().copy(expandedGroupIds = setOf("综合"))
+        val observed = listOf(
+            channel(id = "1", name = "综合版", group = "综合"),
+            channel(id = "4", name = "新分组版", group = "新分组"),
+        )
+
+        val reduction = ChannelReducerV2.reduce(
+            loaded,
+            ChannelEventV2.ChannelsObserved("nmb", observed),
+        )
+
+        assertEquals(setOf("综合", "新分组"), reduction.state.expandedGroupIds)
+    }
+
+    @Test
+    fun togglingGroupAndChannelChildrenIsStateOnly() {
+        val collapsed = ChannelReducerV2.reduce(
+            loadedState(),
+            ChannelEventV2.ToggleGroup("技术"),
+        )
+        assertFalse("技术" in collapsed.state.expandedGroupIds)
+        assertTrue(collapsed.effects.isEmpty())
+
+        val expandedAgain = ChannelReducerV2.reduce(
+            collapsed.state,
+            ChannelEventV2.ToggleGroup("技术"),
+        )
+        assertTrue("技术" in expandedAgain.state.expandedGroupIds)
+
+        val children = ChannelReducerV2.reduce(
+            expandedAgain.state,
+            ChannelEventV2.ToggleChannelChildren("2"),
+        )
+        assertTrue("2" in children.state.expandedChannelIds)
+        assertTrue(children.effects.isEmpty())
+
+        val leaf = ChannelReducerV2.reduce(
+            children.state,
+            ChannelEventV2.ToggleChannelChildren("1"),
+        )
+        assertEquals(children.state, leaf.state)
+    }
+
+    @Test
+    fun selectingChannelLoadsItsFirstTopicPage() {
+        val reduction = ChannelReducerV2.reduce(
+            loadedState(),
+            ChannelEventV2.SelectChannel("2"),
+        )
+
+        assertEquals("2", reduction.state.selectedChannelId)
+        assertTrue(reduction.state.mobileShowsTopics)
+        assertEquals(ChannelTopicsPhaseV2.Loading, reduction.state.topicsPhase)
+        assertEquals(
+            listOf(ChannelEffectV2.LoadTopics("nmb", "2", cursor = null, append = false)),
+            reduction.effects,
+        )
+    }
+
+    @Test
+    fun reselectingLoadedChannelOnlyReopensItOnPhone() {
+        val state = loadedState(selectedChannelId = "2", topics = listOf(topic("t1")))
+            .copy(mobileShowsTopics = false)
+
+        val reduction = ChannelReducerV2.reduce(state, ChannelEventV2.SelectChannel("2"))
+
+        assertEquals("2", reduction.state.selectedChannelId)
+        assertTrue(reduction.state.mobileShowsTopics)
+        assertEquals(listOf("t1"), reduction.state.topics.map { it.topicId })
+        assertTrue(reduction.effects.isEmpty())
+
+        val hidden = ChannelReducerV2.reduce(
+            reduction.state,
+            ChannelEventV2.ShowChannelList,
+        )
+        assertFalse(hidden.state.mobileShowsTopics)
+        assertEquals(listOf("t1"), hidden.state.topics.map { it.topicId })
+    }
+
+    @Test
+    fun firstPageReplacesRowsAndAppendDedupesAgainstKnownTopics() {
+        val selected = loadedState(selectedChannelId = "2").copy(
+            topicsPhase = ChannelTopicsPhaseV2.Loading,
+        )
+
+        val first = ChannelReducerV2.reduce(
+            selected,
+            ChannelEventV2.TopicsLoaded(
+                sourceId = "nmb",
+                channelId = "2",
+                cursor = null,
+                append = false,
+                page = ChannelTopicPageV2(listOf(topic("t1"), topic("t2")), nextCursor = "2"),
+            ),
+        )
+        assertEquals(listOf("t1", "t2"), first.state.topics.map { it.topicId })
+        assertEquals("2", first.state.cursor)
+        assertTrue(first.state.hasMore)
+        assertEquals(ChannelTopicsPhaseV2.Ready, first.state.topicsPhase)
+
+        val loadingMore = ChannelReducerV2.reduce(first.state, ChannelEventV2.LoadMore)
+        assertEquals(ChannelTopicsPhaseV2.LoadingMore, loadingMore.state.topicsPhase)
+        assertEquals(
+            listOf(ChannelEffectV2.LoadTopics("nmb", "2", cursor = "2", append = true)),
+            loadingMore.effects,
+        )
+
+        val appended = ChannelReducerV2.reduce(
+            loadingMore.state,
+            ChannelEventV2.TopicsLoaded(
+                sourceId = "nmb",
+                channelId = "2",
+                cursor = "2",
+                append = true,
+                page = ChannelTopicPageV2(listOf(topic("t2"), topic("t3")), nextCursor = null),
+            ),
+        )
+        assertEquals(listOf("t1", "t2", "t3"), appended.state.topics.map { it.topicId })
+        assertNull(appended.state.cursor)
+        assertFalse(appended.state.hasMore)
+        assertEquals(ChannelTopicsPhaseV2.Ready, appended.state.topicsPhase)
+    }
+
+    @Test
+    fun loadMoreWithoutCursorOrRowsIsIgnored() {
+        val withoutCursor = loadedState(
+            selectedChannelId = "2",
+            topics = listOf(topic("t1")),
+            cursor = null,
+            hasMore = false,
+        )
+        assertTrue(ChannelReducerV2.reduce(withoutCursor, ChannelEventV2.LoadMore).effects.isEmpty())
+
+        val withoutRows = loadedState(selectedChannelId = "2", cursor = "2", hasMore = true)
+        assertTrue(ChannelReducerV2.reduce(withoutRows, ChannelEventV2.LoadMore).effects.isEmpty())
+    }
+
+    @Test
+    fun refreshFailureKeepsRowsAndRaisesBanner() {
+        val state = loadedState(selectedChannelId = "2", topics = listOf(topic("t1")))
+            .copy(topicsPhase = ChannelTopicsPhaseV2.Refreshing)
+
+        val reduction = ChannelReducerV2.reduce(
+            state,
+            ChannelEventV2.TopicsFailed("nmb", "2", append = false, message = "网络错误"),
+        )
+
+        assertEquals(listOf("t1"), reduction.state.topics.map { it.topicId })
+        assertEquals(ChannelTopicsPhaseV2.Ready, reduction.state.topicsPhase)
+        assertNull(reduction.state.topicsError)
+        assertEquals("网络错误", reduction.state.bannerMessage)
+    }
+
+    @Test
+    fun initialTopicFailureShowsTheErrorPane() {
+        val state = loadedState(selectedChannelId = "2").copy(
+            topicsPhase = ChannelTopicsPhaseV2.Loading,
+        )
+
+        val reduction = ChannelReducerV2.reduce(
+            state,
+            ChannelEventV2.TopicsFailed("nmb", "2", append = false, message = "加载失败"),
+        )
+
+        assertEquals("加载失败", reduction.state.topicsError)
+        assertNull(reduction.state.bannerMessage)
+        assertEquals(ChannelTopicsPhaseV2.Ready, reduction.state.topicsPhase)
+        assertEquals(ThreadEmptyReasonV2.Error, reduction.state.topicsEmptyReason())
+    }
+
+    @Test
+    fun appendFailureKeepsRowsAndShowsFooterError() {
+        val state = loadedState(
+            selectedChannelId = "2",
+            topics = listOf(topic("t1")),
+            cursor = "2",
+            hasMore = true,
+        ).copy(topicsPhase = ChannelTopicsPhaseV2.LoadingMore)
+
+        val reduction = ChannelReducerV2.reduce(
+            state,
+            ChannelEventV2.TopicsFailed("nmb", "2", append = true, message = "下一页失败"),
+        )
+
+        assertEquals(listOf("t1"), reduction.state.topics.map { it.topicId })
+        assertEquals("下一页失败", reduction.state.loadMoreError)
+        assertEquals(ChannelTopicsPhaseV2.Ready, reduction.state.topicsPhase)
+    }
+
+    @Test
+    fun staleTopicPagesForAnotherChannelOrSourceAreDropped() {
+        val state = loadedState(selectedChannelId = "2").copy(
+            topicsPhase = ChannelTopicsPhaseV2.Loading,
+        )
+        val page = ChannelTopicPageV2(listOf(topic("t1")))
+
+        assertEquals(
+            state,
+            ChannelReducerV2.reduce(
+                state,
+                ChannelEventV2.TopicsLoaded("nmb", "1", null, append = false, page = page),
+            ).state,
+        )
+        assertEquals(
+            state,
+            ChannelReducerV2.reduce(
+                state,
+                ChannelEventV2.TopicsLoaded("tieba", "2", null, append = false, page = page),
+            ).state,
+        )
+    }
+
+    @Test
+    fun filterNarrowsGroupsByTitleAndKeepsMatchingChildren() {
+        val state = loadedState()
+
+        val filtered = ChannelReducerV2.reduce(
+            state,
+            ChannelEventV2.FilterChanged("Kotlin"),
+        )
+        assertEquals(1, filtered.state.visibleGroups.size)
+        val technical = filtered.state.visibleGroups.single()
+        assertEquals("技术", technical.id)
+        assertEquals(listOf("2"), technical.channels.map { it.id })
+        assertEquals(listOf("2-1"), technical.channels.single().children.map { it.id })
+
+        val byGroup = ChannelReducerV2.reduce(
+            filtered.state,
+            ChannelEventV2.FilterChanged("综合"),
+        )
+        assertEquals(listOf("综合"), byGroup.state.visibleGroups.map { it.id })
+        assertEquals(listOf("1"), byGroup.state.visibleGroups.single().channels.map { it.id })
+    }
+
+    @Test
+    fun filterWithNoMatchesReportsFilteredEmpty() {
+        val state = loadedState()
+
+        val reduction = ChannelReducerV2.reduce(
+            state,
+            ChannelEventV2.FilterChanged("不存在的板块"),
+        )
+
+        assertTrue(reduction.state.visibleGroups.isEmpty())
+        assertEquals(
+            ThreadEmptyReasonV2.FilteredEmpty,
+            reduction.state.catalogEmptyReason(),
+        )
+    }
+
+    @Test
+    fun emptyCatalogAutoRefreshesExactlyOnce() {
+        val state = ChannelStateV2(
+            sources = listOf(nmb),
+            selectedSourceId = "nmb",
+            catalogPhase = ChannelCatalogPhaseV2.Loading,
+        )
+
+        val first = ChannelReducerV2.reduce(
+            state,
+            ChannelEventV2.ChannelsObserved("nmb", emptyList()),
+        )
+        assertEquals(
+            listOf(ChannelEffectV2.RefreshChannels("nmb")),
+            first.effects,
+        )
+        assertTrue(first.state.autoRefreshTried)
+        assertEquals(ChannelCatalogPhaseV2.Ready, first.state.catalogPhase)
+        assertEquals(ThreadEmptyReasonV2.NoContent, first.state.catalogEmptyReason())
+
+        val second = ChannelReducerV2.reduce(
+            first.state,
+            ChannelEventV2.ChannelsObserved("nmb", emptyList()),
+        )
+        assertTrue(second.effects.isEmpty())
+    }
+
+    @Test
+    fun catalogRefreshFailureKeepsCachedGroups() {
+        val state = loadedState()
+
+        val reduction = ChannelReducerV2.reduce(
+            state,
+            ChannelEventV2.ChannelsRefreshFailed("nmb", "刷新失败"),
+        )
+
+        assertEquals(3, reduction.state.groups.size)
+        assertEquals(ChannelCatalogPhaseV2.Ready, reduction.state.catalogPhase)
+        assertEquals("刷新失败", reduction.state.bannerMessage)
+        assertNull(reduction.state.catalogError)
+    }
+
+    @Test
+    fun openingATopicEmitsOnlyTheOpenEffect() {
+        val state = loadedState(
+            selectedChannelId = "2",
+            topics = listOf(topic("t1"), topic("t2")),
+        )
+
+        val reduction = ChannelReducerV2.reduce(state, ChannelEventV2.OpenTopic("t2"))
+
+        assertEquals(listOf("t1", "t2"), reduction.state.topics.map { it.topicId })
+        assertEquals(
+            listOf(ChannelEffectV2.OpenThread(reduction.state.topics.last())),
+            reduction.effects,
+        )
+    }
+
+    private fun channel(
+        id: String,
+        name: String,
+        group: String,
+        tag: String? = null,
+        parentId: String? = null,
+        children: List<ChannelItemV2> = emptyList(),
+    ): ChannelItemV2 = ChannelItemV2(
+        id = id,
+        name = name,
+        groupId = group,
+        groupName = group,
+        topicCount = 12,
+        parentId = parentId,
+        tag = tag,
+        children = children,
+    )
+
+    private fun topic(id: String, title: String = "主题 $id"): ChannelTopicV2 = ChannelTopicV2(
+        topicId = id,
+        feed = FeedItemV2(
+            id = "nmb:$id",
+            sourceId = "nmb",
+            sourceName = "A岛",
+            channelName = "技术版",
+            title = title,
+            excerpt = "摘要",
+            authorName = "作者",
+            replyCount = 3,
+            timeLabel = "1 小时前",
+        ),
+    )
+}

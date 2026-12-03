@@ -1,0 +1,42 @@
+package ai.saniou.thread.v2.wiring
+
+import ai.saniou.thread.domain.model.forum.Topic
+import ai.saniou.thread.v2.channels.ChannelTopicV2
+import ai.saniou.thread.v2.feed.FeedItemV2
+import ai.saniou.thread.v2.format.relativeTimeLabelV2
+import kotlin.time.ExperimentalTime
+
+/**
+ * Shared `Topic` → presentation mapping for the aggregated feed and the channel
+ * browser. Keeping one function means title fallback, excerpt, author, reply count,
+ * tags, link and relative time cannot drift between the two list surfaces.
+ */
+@OptIn(ExperimentalTime::class)
+internal fun Topic.toFeedItem(nowMs: Long): FeedItemV2 = FeedItemV2(
+    id = "$sourceId:$id",
+    sourceId = sourceId,
+    sourceName = sourceName,
+    channelName = channelName,
+    title = title ?: content.lineSequence().firstOrNull().orEmpty().take(80),
+    excerpt = summary ?: content.replace('\n', ' ').take(120),
+    authorName = author.name,
+    replyCount = commentCount,
+    timeLabel = relativeTimeLabelV2(nowMs, createdAt.toEpochMilliseconds()),
+    saved = isCollected == true,
+    tags = tags.map { it.name },
+    link = sourceUrl,
+)
+
+/**
+ * Channel rows add only what the feed row does not need: the explicit topic id
+ * (no `"<source>:<id>"` parsing at the page) and a pin slot.
+ *
+ * `Topic` carries no pin flag, so production cannot honestly set [ChannelTopicV2.pinned];
+ * the UI reserves the badge for connectors that add it to the domain model.
+ */
+@OptIn(ExperimentalTime::class)
+internal fun Topic.toChannelTopicV2(nowMs: Long): ChannelTopicV2 = ChannelTopicV2(
+    topicId = id,
+    feed = toFeedItem(nowMs),
+    pinned = false,
+)
