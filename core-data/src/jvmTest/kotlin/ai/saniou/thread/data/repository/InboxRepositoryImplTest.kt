@@ -19,6 +19,61 @@ import kotlin.time.Instant
 
 class InboxRepositoryImplTest {
     @Test
+    fun observeRecentIsBoundedNewestFirstAndSkipsMuted() = runBlocking {
+        val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+        Database.Schema.synchronous().create(driver)
+        val database = createDatabase(driver)
+        val repository = InboxRepositoryImpl(database)
+
+        repository.setSourceMuted("muted-source", true)
+        repository.upsert(
+            InboxEvent(
+                id = "old",
+                kind = InboxKind.REPLY,
+                sourceId = "muted-source",
+                title = "Old muted",
+                summary = "hidden",
+                reference = null,
+                occurredAt = Instant.fromEpochMilliseconds(100),
+            ),
+        )
+        repository.upsert(
+            InboxEvent(
+                id = "middle",
+                kind = InboxKind.SYSTEM,
+                sourceId = "forum",
+                title = "Middle",
+                summary = "visible",
+                reference = null,
+                occurredAt = Instant.fromEpochMilliseconds(200),
+                readAt = Instant.fromEpochMilliseconds(250),
+            ),
+        )
+        repository.upsert(
+            InboxEvent(
+                id = "newest",
+                kind = InboxKind.MENTION,
+                sourceId = "forum",
+                title = "Newest",
+                summary = "visible",
+                reference = null,
+                occurredAt = Instant.fromEpochMilliseconds(300),
+            ),
+        )
+
+        val recent = repository.observeRecent(limit = 10).first()
+        assertEquals(listOf("newest", "middle"), recent.map { it.id })
+        assertEquals(InboxKind.MENTION, recent.first().kind)
+        assertTrue(recent.last().isRead)
+        assertFalse(recent.any { it.muted })
+
+        val limited = repository.observeRecent(limit = 1).first()
+        assertEquals(listOf("newest"), limited.map { it.id })
+
+        driver.close()
+    }
+
+    @Test
     fun largeMixedInboxSupportsCountsMuteAndBoundedPaging() = runBlocking {
         val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
         Database.Schema.synchronous().create(driver)

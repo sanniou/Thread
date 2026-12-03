@@ -11,7 +11,10 @@ import ai.saniou.coreui.v2.primitives.rememberThreadToastHostState
 import ai.saniou.coreui.v2.theme.ThreadSourceV2
 import ai.saniou.thread.createAppDi
 import ai.saniou.thread.domain.model.SourceCapabilities
+import ai.saniou.thread.domain.model.content.ContentReferenceKind
 import ai.saniou.thread.domain.repository.ActivityCenterRepository
+import ai.saniou.thread.domain.repository.BookmarkRepository
+import ai.saniou.thread.domain.repository.HistoryRepository
 import ai.saniou.thread.domain.repository.InboxRepository
 import ai.saniou.thread.domain.repository.PostRepository
 import ai.saniou.thread.domain.repository.Source
@@ -28,6 +31,14 @@ import ai.saniou.thread.v2.feed.FeedStoreV2
 import ai.saniou.thread.v2.home.WorkbenchHomePage
 import ai.saniou.thread.v2.home.WorkbenchHomeStateHolder
 import ai.saniou.thread.v2.home.WorkbenchHomeUiState
+import ai.saniou.thread.v2.inbox.InboxDependenciesV2
+import ai.saniou.thread.v2.inbox.InboxItemV2
+import ai.saniou.thread.v2.inbox.InboxPageV2
+import ai.saniou.thread.v2.inbox.InboxStoreV2
+import ai.saniou.thread.v2.library.LibraryDependenciesV2
+import ai.saniou.thread.v2.library.LibraryItemV2
+import ai.saniou.thread.v2.library.LibraryPageV2
+import ai.saniou.thread.v2.library.LibraryStoreV2
 import ai.saniou.thread.v2.shell.WorkbenchAction
 import ai.saniou.thread.v2.shell.WorkbenchChrome
 import ai.saniou.thread.v2.shell.WorkbenchDestination
@@ -45,6 +56,8 @@ import ai.saniou.thread.v2.thread.ThreadDependenciesV2
 import ai.saniou.thread.v2.thread.ThreadVariantV2
 import ai.saniou.thread.v2.threadInitialStateV2
 import ai.saniou.thread.v2.wiring.DomainFeedDependenciesV2
+import ai.saniou.thread.v2.wiring.DomainInboxDependenciesV2
+import ai.saniou.thread.v2.wiring.DomainLibraryDependenciesV2
 import ai.saniou.thread.v2.wiring.DomainThreadDependenciesV2
 import ai.saniou.thread.v2.wiring.DomainWorkbenchHomeFeed
 import androidx.compose.foundation.layout.Box
@@ -95,6 +108,8 @@ internal fun Source.toThreadV2Source(unread: Int = 0): ThreadV2Source = ThreadV2
 private class ThreadV2Repositories(
     val sourceRepository: SourceRepository,
     val inboxRepository: InboxRepository,
+    val historyRepository: HistoryRepository,
+    val bookmarkRepository: BookmarkRepository,
     val topicRepository: TopicRepository,
     val postRepository: PostRepository,
     val activityCenterRepository: ActivityCenterRepository?,
@@ -103,6 +118,8 @@ private class ThreadV2Repositories(
 private fun resolveThreadV2Repositories(di: DI): ThreadV2Repositories = ThreadV2Repositories(
     sourceRepository = di.direct.instance(),
     inboxRepository = di.direct.instance(),
+    historyRepository = di.direct.instance(),
+    bookmarkRepository = di.direct.instance(),
     topicRepository = di.direct.instance(),
     postRepository = di.direct.instance(),
     // Optional: older DI graphs may not bind the activity center; Home simply has no
@@ -137,7 +154,17 @@ fun ThreadV2App(di: DI) {
         DomainWorkbenchHomeFeed(
             sourceRepository = repositories.sourceRepository,
             inboxRepository = repositories.inboxRepository,
+            historyRepository = repositories.historyRepository,
             activityCenterRepository = repositories.activityCenterRepository,
+        )
+    }
+    val libraryDependencies = remember(repositories.bookmarkRepository) {
+        DomainLibraryDependenciesV2(bookmarkRepository = repositories.bookmarkRepository)
+    }
+    val inboxDependencies = remember(repositories.inboxRepository, repositories.sourceRepository) {
+        DomainInboxDependenciesV2(
+            inboxRepository = repositories.inboxRepository,
+            sourceRepository = repositories.sourceRepository,
         )
     }
     val homeHolder = remember(homeFeed, scope) { WorkbenchHomeStateHolder(homeFeed, scope) }
@@ -175,6 +202,8 @@ fun ThreadV2App(di: DI) {
         sources = sources,
         feedDependencies = feedDependencies,
         threadDependencies = threadDependencies,
+        libraryDependencies = libraryDependencies,
+        inboxDependencies = inboxDependencies,
         onHomeRefresh = homeHolder::refresh,
     )
 }
@@ -194,6 +223,8 @@ fun ThreadV2ShellHost(
     sources: List<ThreadV2Source>,
     feedDependencies: FeedDependenciesV2,
     threadDependencies: ThreadDependenciesV2,
+    libraryDependencies: LibraryDependenciesV2,
+    inboxDependencies: InboxDependenciesV2,
     modifier: Modifier = Modifier,
     strings: WorkbenchStrings = WorkbenchStrings.Default,
     initialNavState: WorkbenchNavState = WorkbenchNavState(),
@@ -232,6 +263,28 @@ fun ThreadV2ShellHost(
             object : FeedDependenciesV2 by feedDependencies {
                 override fun openItem(item: FeedItemV2) {
                     openFeedItem.value(item)
+                }
+            }
+        }
+
+        val openLibraryItem = rememberUpdatedState<(LibraryItemV2) -> Unit> { item ->
+            dispatch(WorkbenchAction.OpenRoute(libraryRoute(item)))
+        }
+        val wiredLibrary = remember(libraryDependencies, openLibraryItem) {
+            object : LibraryDependenciesV2 by libraryDependencies {
+                override fun openItem(item: LibraryItemV2) {
+                    openLibraryItem.value(item)
+                }
+            }
+        }
+
+        val openInboxItem = rememberUpdatedState<(InboxItemV2) -> Unit> { item ->
+            dispatch(WorkbenchAction.OpenRoute(inboxRoute(item)))
+        }
+        val wiredInbox = remember(inboxDependencies, openInboxItem) {
+            object : InboxDependenciesV2 by inboxDependencies {
+                override fun openItem(item: InboxItemV2) {
+                    openInboxItem.value(item)
                 }
             }
         }
@@ -292,8 +345,8 @@ fun ThreadV2ShellHost(
 
                     WorkbenchDestination.Feed -> FeedScreenV2(dependencies = wiredFeed)
 
-                    WorkbenchDestination.Library -> V2PendingPage(strings.library)
-                    WorkbenchDestination.Inbox -> V2PendingPage(strings.inbox)
+                    WorkbenchDestination.Library -> LibraryPaneV2(dependencies = wiredLibrary)
+                    WorkbenchDestination.Inbox -> InboxPaneV2(dependencies = wiredInbox)
                     WorkbenchDestination.Chat -> V2PendingPage(strings.chat)
                 }
             },
@@ -375,6 +428,55 @@ private fun ChannelsFeedPaneV2(
     Box(Modifier.fillMaxSize()) {
         FeedPageV2(state = state, onEvent = store::dispatch)
         ThreadToastHost(state = toastHost)
+    }
+}
+
+/** Library owns its store so switching destinations keeps filters and scroll semantics. */
+@Composable
+private fun LibraryPaneV2(dependencies: LibraryDependenciesV2) {
+    val scope = rememberCoroutineScope()
+    val store = remember(dependencies, scope) { LibraryStoreV2(dependencies, scope) }
+    LaunchedEffect(store) { store.start() }
+    val state by store.state.collectAsState()
+    LibraryPageV2(state = state, onEvent = store::dispatch)
+}
+
+/** Inbox collects the bounded repository flow; it stops when the pane leaves. */
+@Composable
+private fun InboxPaneV2(dependencies: InboxDependenciesV2) {
+    val scope = rememberCoroutineScope()
+    val store = remember(dependencies, scope) { InboxStoreV2(dependencies, scope) }
+    LaunchedEffect(store) { store.start() }
+    DisposableEffect(store) { onDispose { store.stop() } }
+    val state by store.state.collectAsState()
+    InboxPageV2(state = state, onEvent = store::dispatch)
+}
+
+/** Thread when the bookmark points at a topic; article/reading detail otherwise. */
+private fun libraryRoute(item: LibraryItemV2): WorkbenchRoute = when {
+    item.topicId != null && item.topicSourceId != null ->
+        WorkbenchRoutes.thread(item.topicSourceId, item.topicId)
+
+    item.articleId != null -> WorkbenchRoutes.article("feed", item.articleId)
+    else -> WorkbenchRoutes.article("library", item.id)
+}
+
+/** Route from the event's content reference; never a fabricated topic id. */
+private fun inboxRoute(item: InboxItemV2): WorkbenchRoute {
+    val reference = item.event.reference
+    return when (reference?.kind) {
+        ContentReferenceKind.TOPIC ->
+            WorkbenchRoutes.thread(reference.sourceId ?: item.sourceId, reference.id)
+
+        ContentReferenceKind.COMMENT -> WorkbenchRoutes.thread(
+            reference.sourceId ?: item.sourceId,
+            reference.parentId ?: reference.id,
+        )
+
+        ContentReferenceKind.ARTICLE ->
+            WorkbenchRoutes.article(reference.sourceId ?: item.sourceId, reference.id)
+
+        else -> WorkbenchRoutes.article(item.sourceId, reference?.id ?: item.id)
     }
 }
 

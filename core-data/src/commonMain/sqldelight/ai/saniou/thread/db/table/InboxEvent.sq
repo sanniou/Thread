@@ -36,6 +36,13 @@ WHERE (:unreadOnly = 0 OR readAt IS NULL)
 ORDER BY priority DESC, occurredAt DESC
 LIMIT :limit OFFSET :offset;
 
+-- 最近收件箱条目 (bounded read, no paging) — v2 Inbox page
+getRecentInbox:
+SELECT * FROM InboxEventEntity
+WHERE muted = 0
+ORDER BY priority DESC, occurredAt DESC
+LIMIT :limit;
+
 countInbox:
 SELECT count(*) FROM InboxEventEntity
 WHERE (:unreadOnly = 0 OR readAt IS NULL)

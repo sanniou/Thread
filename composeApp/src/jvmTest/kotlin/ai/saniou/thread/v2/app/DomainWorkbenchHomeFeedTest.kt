@@ -7,14 +7,20 @@ import ai.saniou.thread.domain.model.activity.ActivityItem
 import ai.saniou.thread.domain.model.activity.ActivityKind
 import ai.saniou.thread.domain.model.activity.ActivityState
 import ai.saniou.thread.domain.model.feed.AggregatedFeedPage
+import ai.saniou.thread.domain.model.forum.Author
 import ai.saniou.thread.domain.model.forum.Channel
 import ai.saniou.thread.domain.model.forum.Topic
+import ai.saniou.thread.domain.model.history.HistoryArticle
+import ai.saniou.thread.domain.model.history.HistoryItem
+import ai.saniou.thread.domain.model.history.HistoryPost
 import ai.saniou.thread.domain.model.inbox.InboxEvent
 import ai.saniou.thread.domain.model.inbox.InboxFilter
 import ai.saniou.thread.domain.model.inbox.InboxSourceCount
 import ai.saniou.thread.domain.model.inbox.InboxSummary
+import ai.saniou.thread.domain.model.reader.Article
 import ai.saniou.thread.domain.model.user.LoginStrategy
 import ai.saniou.thread.domain.repository.ActivityCenterRepository
+import ai.saniou.thread.domain.repository.HistoryRepository
 import ai.saniou.thread.domain.repository.InboxRepository
 import ai.saniou.thread.domain.repository.Source
 import ai.saniou.thread.domain.repository.SourceRepository
@@ -27,6 +33,7 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlin.time.Instant
 
 class DomainWorkbenchHomeFeedTest {
 
@@ -39,6 +46,7 @@ class DomainWorkbenchHomeFeedTest {
                     fakeSource("nmb", "A岛"),
                 ),
             ),
+            historyRepository = FakeHistoryRepository(),
             inboxRepository = FakeInboxRepository(
                 InboxSummary(
                     sourceCounts = listOf(
@@ -83,6 +91,7 @@ class DomainWorkbenchHomeFeedTest {
                     ),
                 ),
             ),
+            historyRepository = FakeHistoryRepository(),
             inboxRepository = FakeInboxRepository(InboxSummary()),
         )
 
@@ -125,6 +134,7 @@ class DomainWorkbenchHomeFeedTest {
             sourceRepository = FakeSourceRepository(
                 listOf(fakeSource("tieba", "贴吧"), fakeSource("nmb", "A岛")),
             ),
+            historyRepository = FakeHistoryRepository(),
             inboxRepository = FakeInboxRepository(InboxSummary()),
             activityCenterRepository = activity,
             nowMs = { 10_000L },
@@ -140,18 +150,86 @@ class DomainWorkbenchHomeFeedTest {
     }
 
     @Test
-    fun continueReadingStaysEmptyAndRefreshOnlyReReadsRealSources() = runTest {
+    fun continueReadingMapsRealHistoryRowsWithNeutralProgress() = runTest {
+        val article = Article(
+            id = "a1",
+            feedSourceId = "feed",
+            title = "文章一",
+            description = "description",
+            content = "content",
+            link = "https://reader.test/a1",
+            publishDate = Instant.fromEpochMilliseconds(1),
+        )
+        val history = FakeHistoryRepository(
+            listOf(
+                HistoryArticle(
+                    article = article,
+                    sourceName = "订阅源",
+                    accessTime = Instant.fromEpochMilliseconds(9_000),
+                ),
+                HistoryPost(
+                    post = historyTopic("t1", "nmb", "帖子一"),
+                    accessTime = Instant.fromEpochMilliseconds(5_000),
+                ),
+            ),
+        )
         val sources = FakeSourceRepository(listOf(fakeSource("tieba", "贴吧")))
         val inbox = FakeInboxRepository(InboxSummary())
-        val feed = DomainWorkbenchHomeFeed(sources, inbox)
+        val feed = DomainWorkbenchHomeFeed(
+            sourceRepository = sources,
+            inboxRepository = inbox,
+            historyRepository = history,
+            nowMs = { 10_000L },
+        )
 
-        assertTrue(feed.observeContinueReading().first().isEmpty())
+        val rows = feed.observeContinueReading().first()
+
+        assertEquals(listOf("a1", "t1"), rows.map { it.id })
+        assertEquals(listOf("feed", "nmb"), rows.map { it.sourceId })
+        assertEquals("文章一", rows.first().title)
+        assertEquals("订阅源", rows.first().sourceName)
+        assertEquals(ThreadSourceV2.Nmbxd, rows.last().source)
+        assertTrue(rows.all { it.progress == 0f })
+        assertTrue(rows.all { it.meta.startsWith("最近阅读") })
+        assertEquals(listOf(12), history.recentLimits)
 
         feed.refresh()
 
         assertEquals(1, sources.availableQueries)
         assertEquals(1, inbox.summaryQueries)
     }
+}
+
+private fun historyTopic(id: String, sourceId: String, title: String) = Topic(
+    id = id,
+    channelId = "4",
+    channelName = "Channel",
+    title = title,
+    content = "content",
+    summary = "summary",
+    author = Author(id = "author", name = "Author"),
+    createdAt = Instant.fromEpochMilliseconds(1),
+    commentCount = 0,
+    sourceId = sourceId,
+    sourceName = sourceId,
+    sourceUrl = "https://forum.test/t/$id",
+)
+
+private class FakeHistoryRepository(
+    private val recent: List<HistoryItem> = emptyList(),
+) : HistoryRepository {
+    val recentLimits = mutableListOf<Int>()
+
+    override fun getHistory(typeFilter: String?): Flow<PagingData<HistoryItem>> =
+        flowOf(PagingData.empty())
+
+    override fun observeRecent(limit: Int): Flow<List<HistoryItem>> {
+        recentLimits += limit
+        return flowOf(recent.take(limit))
+    }
+
+    override suspend fun addToHistory(item: HistoryItem) = Unit
+    override suspend fun clearHistory() = Unit
 }
 
 private fun fakeSource(
@@ -209,6 +287,8 @@ private class FakeInboxRepository(
         summaryQueries++
         return flowOf(summary)
     }
+
+    override fun observeRecent(limit: Int): Flow<List<InboxEvent>> = flowOf(emptyList())
 
     override suspend fun upsert(event: InboxEvent) = Unit
     override suspend fun markRead(id: String, read: Boolean) = Unit

@@ -5,6 +5,11 @@ import ai.saniou.thread.v2.feed.FeedDependenciesV2
 import ai.saniou.thread.v2.feed.FeedPageDataV2
 import ai.saniou.thread.v2.feed.FeedQueryV2
 import ai.saniou.thread.v2.feed.FeedSourceV2
+import ai.saniou.thread.v2.inbox.InboxDependenciesV2
+import ai.saniou.thread.v2.inbox.InboxItemV2
+import ai.saniou.thread.v2.library.LibraryDependenciesV2
+import ai.saniou.thread.v2.library.LibraryPageDataV2
+import ai.saniou.thread.v2.library.LibraryQueryV2
 import ai.saniou.thread.v2.preview.ThreadPreviewHostV2
 import ai.saniou.thread.v2.shell.WorkbenchAction
 import ai.saniou.thread.v2.shell.WorkbenchNavState
@@ -19,6 +24,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -51,6 +58,8 @@ class ThreadV2AppTest {
                     sources = sources,
                     feedDependencies = FakeFeedDependencies(),
                     threadDependencies = FakeThreadDependencies(),
+                    libraryDependencies = FakeLibraryDependencies(),
+                    inboxDependencies = FakeInboxDependencies(),
                 )
             }
         }
@@ -72,6 +81,8 @@ class ThreadV2AppTest {
                     sources = sources,
                     feedDependencies = FakeFeedDependencies(),
                     threadDependencies = FakeThreadDependencies(),
+                    libraryDependencies = FakeLibraryDependencies(),
+                    inboxDependencies = FakeInboxDependencies(),
                 )
             }
         }
@@ -110,4 +121,20 @@ private class FakeFeedDependencies : FeedDependenciesV2 {
 private class FakeThreadDependencies : ThreadDependenciesV2 {
     override suspend fun loadThread(request: ThreadRequestV2): Result<ThreadPageDataV2> =
         Result.failure(UnsupportedOperationException("thread read is not part of this smoke test"))
+}
+
+private class FakeLibraryDependencies : LibraryDependenciesV2 {
+    override suspend fun load(query: LibraryQueryV2): Result<LibraryPageDataV2> =
+        Result.success(LibraryPageDataV2(items = emptyList(), nextOffset = null))
+
+    override suspend fun remove(bookmarkId: String): Result<Unit> = Result.success(Unit)
+}
+
+private class FakeInboxDependencies : InboxDependenciesV2 {
+    override fun observe(limit: Int): Flow<List<InboxItemV2>> = flowOf(emptyList())
+    override suspend fun markRead(id: String): Result<Unit> = Result.success(Unit)
+    override suspend fun markAllRead(): Result<Unit> = Result.success(Unit)
+    override suspend fun delete(id: String): Result<Unit> = Result.success(Unit)
+    override suspend fun restore(event: ai.saniou.thread.domain.model.inbox.InboxEvent): Result<Unit> =
+        Result.success(Unit)
 }

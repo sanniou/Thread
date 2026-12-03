@@ -197,6 +197,8 @@ internal class FakeHistoryRepository : HistoryRepository {
         return flowOf(PagingData.empty())
     }
 
+    override fun observeRecent(limit: Int): Flow<List<HistoryItem>> = flowOf(emptyList())
+
     override suspend fun addToHistory(item: HistoryItem) = Unit
 
     override suspend fun clearHistory() = Unit
@@ -213,6 +215,8 @@ internal class FakeInboxRepository : InboxRepository {
         flowOf(PagingData.empty())
 
     override fun observeSummary(): Flow<InboxSummary> = summary
+
+    override fun observeRecent(limit: Int): Flow<List<InboxEvent>> = flowOf(emptyList())
 
     override suspend fun upsert(event: InboxEvent) = Unit
 

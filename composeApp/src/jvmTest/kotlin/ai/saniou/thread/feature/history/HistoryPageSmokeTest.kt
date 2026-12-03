@@ -53,6 +53,9 @@ class HistoryPageSmokeTest {
                 override fun getHistory(typeFilter: String?): Flow<PagingData<HistoryItem>> =
                     flowOf(PagingData.from(items))
 
+                override fun observeRecent(limit: Int): Flow<List<HistoryItem>> =
+                    flowOf(items)
+
                 override suspend fun addToHistory(item: HistoryItem) = Unit
                 override suspend fun clearHistory() = Unit
             }

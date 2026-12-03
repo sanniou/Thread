@@ -4,7 +4,9 @@ import ai.saniou.thread.domain.model.forum.Author
 import ai.saniou.thread.domain.model.forum.Topic
 import ai.saniou.thread.domain.model.history.HistoryArticle
 import ai.saniou.thread.domain.model.history.HistoryPost
+import ai.saniou.thread.db.Database
 import ai.saniou.thread.domain.model.reader.Article
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -49,6 +51,88 @@ class HistoryRepositoryImplTest {
 
             assertEquals(0, db.database.historyQueries.countAllHistory().executeAsOne())
             assertEquals(0, db.database.historyQueries.countPostHistory().executeAsOne())
+        }
+    }
+
+    @Test
+    fun observeRecentHonorsLimitAndReturnsNewestFirstWithoutSchemaChange() = runBlocking {
+        TestDb().use { db ->
+            db.database.topicQueries.upsertTopic(
+                ai.saniou.thread.db.table.forum.Topic(
+                    id = "t1",
+                    sourceId = "nmb",
+                    channelId = "4",
+                    commentCount = 0,
+                    authorId = "author",
+                    authorName = "Author",
+                    title = "Older topic",
+                    content = "content",
+                    summary = "summary",
+                    agreeCount = 0,
+                    disagreeCount = 0,
+                    isCollected = false,
+                    createdAt = 1,
+                    lastReplyAt = 0,
+                    lastVisitedAt = null,
+                    lastViewedCommentId = null,
+                ),
+            )
+            db.database.topicQueries.upsertTopic(
+                ai.saniou.thread.db.table.forum.Topic(
+                    id = "t2",
+                    sourceId = "nmb",
+                    channelId = "4",
+                    commentCount = 0,
+                    authorId = "author",
+                    authorName = "Author",
+                    title = "Newest topic",
+                    content = "content",
+                    summary = "summary",
+                    agreeCount = 0,
+                    disagreeCount = 0,
+                    isCollected = false,
+                    createdAt = 1,
+                    lastReplyAt = 0,
+                    lastVisitedAt = null,
+                    lastViewedCommentId = null,
+                ),
+            )
+            db.database.articleQueries.insertArticle(
+                id = "a1",
+                feedSourceId = "feed",
+                title = "Middle article",
+                description = "description",
+                content = "content",
+                link = "https://reader.test/a1",
+                author = null,
+                publishDate = 1,
+                isRead = 0,
+                isBookmarked = 0,
+                imageUrl = null,
+                rawContent = null,
+            )
+            db.database.historyQueries.insertHistory("post", "t1", "nmb", 100)
+            db.database.historyQueries.insertHistory("article", "a1", "feed", 200)
+            db.database.historyQueries.insertHistory("post", "t2", "nmb", 300)
+
+            val repository = HistoryRepositoryImpl(db.database, TestSourceCatalog())
+
+            val recent = repository.observeRecent(limit = 2).first()
+            assertEquals(listOf("t2", "a1"), recent.map { history ->
+                when (history) {
+                    is HistoryPost -> history.post.id
+                    is HistoryArticle -> history.article.id
+                }
+            })
+            assertEquals("Newest topic", (recent.first() as HistoryPost).post.title)
+
+            val limited = repository.observeRecent(limit = 1).first()
+            assertEquals(1, limited.size)
+            assertEquals("t2", (limited.single() as HistoryPost).post.id)
+            assertEquals(3, db.database.historyQueries.countAllHistory().executeAsOne())
+
+            // Queries were added, schema was not: the version stays put.
+            assertEquals(7L, Database.Schema.version)
         }
     }
 

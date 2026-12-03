@@ -379,6 +379,8 @@ internal class FakeHistoryRepository : HistoryRepository {
     override fun getHistory(typeFilter: String?): Flow<PagingData<HistoryItem>> =
         flowOf(PagingData.empty())
 
+    override fun observeRecent(limit: Int): Flow<List<HistoryItem>> = flowOf(emptyList())
+
     override suspend fun addToHistory(item: HistoryItem) {
         added += item
     }

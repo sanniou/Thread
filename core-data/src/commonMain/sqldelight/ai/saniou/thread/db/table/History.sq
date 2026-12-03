@@ -53,6 +53,12 @@ LIMIT :limit OFFSET :offset;
 countArticleHistory:
 SELECT count(*) FROM History WHERE type = 'article';
 
+-- 最近历史记录 (bounded read, no paging) — Home continue-reading
+getRecentHistory:
+SELECT * FROM History
+ORDER BY accessTime DESC
+LIMIT :limit;
+
 -- 查询所有历史记录 (混合) - 需要在代码层合并或分别查询
 -- 这里提供一个按时间倒序获取所有历史记录 ID 的查询，以便在 Repository 层进行处理
 getAllHistoryIds:

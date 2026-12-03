@@ -3,7 +3,11 @@ package ai.saniou.thread.v2.wiring
 import ai.saniou.thread.domain.model.SourceCapabilities
 import ai.saniou.thread.domain.model.activity.ActivityItem
 import ai.saniou.thread.domain.model.activity.ActivityState
+import ai.saniou.thread.domain.model.history.HistoryArticle
+import ai.saniou.thread.domain.model.history.HistoryItem
+import ai.saniou.thread.domain.model.history.HistoryPost
 import ai.saniou.thread.domain.repository.ActivityCenterRepository
+import ai.saniou.thread.domain.repository.HistoryRepository
 import ai.saniou.thread.domain.repository.InboxRepository
 import ai.saniou.thread.domain.repository.Source
 import ai.saniou.thread.domain.repository.SourceRepository
@@ -33,16 +37,14 @@ import kotlinx.coroutines.flow.map
  *   the catalog by source id. Zero counts are skipped; counts for sources that are
  *   no longer in the catalog are dropped because Home cannot render a name/accent
  *   for them.
+ * - continue-reading rows come from [HistoryRepository.observeRecent]: a bounded
+ *   SQL read (newest `accessTime` first), mapped to posts/articles. The domain has
+ *   no per-item reading-position field, so [WorkbenchContinueItem.progress] stays
+ *   `0f` (Home paints no progress rule) and the meta line is the neutral "最近阅读"
+ *   plus the real relative access time — no percentage is invented.
  * - activity rows come from [ActivityCenterRepository.observe] when that repository
  *   is supplied. Its snapshot is a bounded in-memory list, so no paging collector is
  *   involved.
- *
- * What is intentionally empty:
- * - continue-reading. `HistoryRepository` only exposes `PagingData` and has no
- *   bounded "recent N" query. Collecting it would need a Paging 3 bridge and would
- *   still be unbounded, so this adapter returns an empty flow instead of inventing
- *   progress or rows. Home renders its normal "no continue reading" state until a
- *   bounded history query exists.
  *
  * [refresh] is a read-through, not a content generator: `InboxRepository` has no
  * refresh command, so it re-reads the catalog and waits for one summary emission to
@@ -51,11 +53,16 @@ import kotlinx.coroutines.flow.map
 class DomainWorkbenchHomeFeed(
     private val sourceRepository: SourceRepository,
     private val inboxRepository: InboxRepository,
+    private val historyRepository: HistoryRepository,
     private val activityCenterRepository: ActivityCenterRepository? = null,
     private val nowMs: () -> Long = { currentTimeMs() },
 ) : WorkbenchHomeFeed {
 
-    override fun observeContinueReading(): Flow<List<WorkbenchContinueItem>> = flowOf(emptyList())
+    override fun observeContinueReading(): Flow<List<WorkbenchContinueItem>> =
+        historyRepository.observeRecent(ContinueReadingLimit).map { items ->
+            val now = nowMs()
+            items.mapNotNull { item -> item.toContinueItem(now) }
+        }
 
     override fun observeUnreadSources(): Flow<List<WorkbenchUnreadSourceItem>> =
         combine(
@@ -106,6 +113,38 @@ class DomainWorkbenchHomeFeed(
 
     private companion object {
         const val MaxActivityItems = 6
+        const val ContinueReadingLimit = 12
+    }
+}
+
+/**
+ * Real history row -> Home row. Only the two domain history shapes exist, so the
+ * `else` is unreachable; an unknown shape is skipped instead of inventing a row.
+ */
+@OptIn(ExperimentalTime::class)
+private fun HistoryItem.toContinueItem(nowMs: Long): WorkbenchContinueItem? {
+    val accessMs = accessTime.toEpochMilliseconds()
+    return when (this) {
+        is HistoryPost -> WorkbenchContinueItem(
+            id = post.id,
+            title = post.title?.ifBlank { "无标题帖子" } ?: "无标题帖子",
+            sourceId = post.sourceId,
+            sourceName = post.sourceName.ifBlank { post.sourceId },
+            source = SourceIdentityTableV2.accentFor(post.sourceId),
+            // No reading-position field in the domain; do not invent a percentage.
+            progress = 0f,
+            meta = "最近阅读 · " + relativeTimeLabelV2(nowMs, accessMs),
+        )
+
+        is HistoryArticle -> WorkbenchContinueItem(
+            id = article.id,
+            title = article.title.ifBlank { "无标题文章" },
+            sourceId = article.feedSourceId,
+            sourceName = sourceName.ifBlank { article.feedSourceId },
+            source = SourceIdentityTableV2.accentFor(article.feedSourceId),
+            progress = 0f,
+            meta = "最近阅读 · " + relativeTimeLabelV2(nowMs, accessMs),
+        )
     }
 }
 

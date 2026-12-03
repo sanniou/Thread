@@ -22,6 +22,7 @@ import app.cash.sqldelight.paging3.QueryPagingSource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import kotlin.time.Clock
@@ -57,6 +58,14 @@ class InboxRepositoryImpl(
             )
         },
     ).flow.map { data -> data.map(InboxEventEntity::toDomain) }
+
+    override fun observeRecent(limit: Int): Flow<List<InboxEvent>> {
+        if (limit <= 0) return flowOf(emptyList())
+        return db.inboxEventQueries.getRecentInbox(limit.toLong())
+            .asFlow()
+            .mapToList(ioDispatcher)
+            .map { rows -> rows.map(InboxEventEntity::toDomain) }
+    }
 
     override fun observeSummary(): Flow<InboxSummary> = combine(
         db.inboxEventQueries.getInboxSummary().asFlow().mapToOne(ioDispatcher),

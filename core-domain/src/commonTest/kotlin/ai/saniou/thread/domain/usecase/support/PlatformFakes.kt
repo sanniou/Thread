@@ -233,6 +233,8 @@ class FakeHistoryRepository : HistoryRepository {
         return historyFlow
     }
 
+    override fun observeRecent(limit: Int): Flow<List<HistoryItem>> = flowOf(emptyList())
+
     override suspend fun addToHistory(item: HistoryItem) {
         added += item
     }

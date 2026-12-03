@@ -13,9 +13,12 @@ import ai.saniou.thread.domain.source.SourceCatalog
 import androidx.paging.Pager
 import androidx.paging.PagingData
 import androidx.paging.map
+import app.cash.sqldelight.coroutines.asFlow
+import app.cash.sqldelight.coroutines.mapToList
 import app.cash.sqldelight.paging3.QueryPagingSource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import kotlin.time.Clock
@@ -50,42 +53,56 @@ class HistoryRepositoryImpl(
             }
         ).flow.map { pagingData ->
             pagingData.map { history ->
-                val accessTime = Instant.fromEpochMilliseconds(history.accessTime)
-                when (history.type) {
-                    "post" -> {
-                        // Fetch Topic details (原 Post)
-                        val post = db.topicQueries.getTopic(history.sourceId, history.itemId)
-                            .executeAsOneOrNull()?.let { entity ->
-                                // 需要传入 imageQueries
-                                entity.toDomain(db.commentQueries,db.imageQueries,db.topicTagQueries)
-                                    .copy(
-                                        sourceUrl = sourceCatalog.source(history.sourceId)
-                                            ?.topicUrl(history.itemId)
-                                            .orEmpty(),
-                                    )
-                            }
-                        if (post != null) {
-                            HistoryPost(post, accessTime)
-                        } else {
-                            throw IllegalStateException("Post not found for history item: ${history.itemId}")
-                        }
-                    }
+                mapHistoryRow(history)
+                    ?: throw IllegalStateException(
+                        "History target missing: ${history.type}/${history.itemId}",
+                    )
+            }
+        }
+    }
 
-                    "article" -> {
-                        val article = db.articleQueries.getArticleById(history.itemId)
-                            .executeAsOneOrNull()?.toDomain()
-                        if (article != null) {
-                            val sourceName = db.feedSourceQueries.getFeedSourceById(article.feedSourceId)
-                                .executeAsOneOrNull()?.name ?: article.feedSourceId
-                            HistoryArticle(article, sourceName, accessTime)
-                        } else {
-                            throw IllegalStateException("Article not found for history item: ${history.itemId}")
-                        }
-                    }
+    /**
+     * Bounded recent read: one SQL query, newest `accessTime` first. Rows whose
+     * topic/article was deleted since the history entry was written are skipped
+     * instead of failing the whole Home section.
+     */
+    override fun observeRecent(limit: Int): Flow<List<HistoryItem>> {
+        if (limit <= 0) return flowOf(emptyList())
+        return db.historyQueries.getRecentHistory(limit.toLong())
+            .asFlow()
+            .mapToList(Dispatchers.Default)
+            .map { rows -> rows.mapNotNull(::mapHistoryRow) }
+    }
 
-                    else -> throw IllegalArgumentException("Unknown history type: ${history.type}")
+    private fun mapHistoryRow(history: ai.saniou.thread.db.table.History): HistoryItem? {
+        val accessTime = Instant.fromEpochMilliseconds(history.accessTime)
+        return when (history.type) {
+            "post" -> {
+                // Fetch Topic details (原 Post)
+                val post = db.topicQueries.getTopic(history.sourceId, history.itemId)
+                    .executeAsOneOrNull()?.let { entity ->
+                        // 需要传入 imageQueries
+                        entity.toDomain(db.commentQueries, db.imageQueries, db.topicTagQueries)
+                            .copy(
+                                sourceUrl = sourceCatalog.source(history.sourceId)
+                                    ?.topicUrl(history.itemId)
+                                    .orEmpty(),
+                            )
+                    }
+                post?.let { HistoryPost(it, accessTime) }
+            }
+
+            "article" -> {
+                val article = db.articleQueries.getArticleById(history.itemId)
+                    .executeAsOneOrNull()?.toDomain()
+                article?.let {
+                    val sourceName = db.feedSourceQueries.getFeedSourceById(it.feedSourceId)
+                        .executeAsOneOrNull()?.name ?: it.feedSourceId
+                    HistoryArticle(it, sourceName, accessTime)
                 }
             }
+
+            else -> null
         }
     }
 
