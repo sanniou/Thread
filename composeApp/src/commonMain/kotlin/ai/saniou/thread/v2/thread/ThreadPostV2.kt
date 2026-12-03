@@ -34,6 +34,7 @@ import ai.saniou.coreui.v2.patterns.ThreadPopoverMenu
 import ai.saniou.coreui.v2.primitives.ThreadAvatar
 import ai.saniou.coreui.v2.primitives.ThreadAvatarSizeV2
 import ai.saniou.coreui.v2.primitives.ThreadBadge
+import ai.saniou.coreui.v2.primitives.ThreadImageV2
 import ai.saniou.coreui.v2.primitives.ThreadBadgeTone
 import ai.saniou.coreui.v2.primitives.ThreadButton
 import ai.saniou.coreui.v2.primitives.ThreadButtonSize
@@ -252,25 +253,26 @@ private fun PostMediaGridV2(images: List<PostMediaV2>) {
                 index = 0,
                 total = 1,
                 label = "图片",
+                image = images[0],
                 modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f),
             )
 
             2 -> Row(horizontalArrangement = Arrangement.spacedBy(spacing.s2)) {
-                MediaCellV2(0, 2, "1", Modifier.weight(1f).aspectRatio(1f))
-                MediaCellV2(1, 2, "2", Modifier.weight(1f).aspectRatio(1f))
+                MediaCellV2(0, 2, "1", Modifier.weight(1f).aspectRatio(1f), images[0])
+                MediaCellV2(1, 2, "2", Modifier.weight(1f).aspectRatio(1f), images[1])
             }
 
             3 -> Row(
                 modifier = Modifier.height(200.dp),
                 horizontalArrangement = Arrangement.spacedBy(spacing.s2),
             ) {
-                MediaCellV2(0, 3, "1", Modifier.weight(2f).fillMaxHeight())
+                MediaCellV2(0, 3, "1", Modifier.weight(2f).fillMaxHeight(), images[0])
                 Column(
                     modifier = Modifier.weight(1f).fillMaxHeight(),
                     verticalArrangement = Arrangement.spacedBy(spacing.s2),
                 ) {
-                    MediaCellV2(1, 3, "2", Modifier.weight(1f).fillMaxWidth())
-                    MediaCellV2(2, 3, "3", Modifier.weight(1f).fillMaxWidth())
+                    MediaCellV2(1, 3, "2", Modifier.weight(1f).fillMaxWidth(), images[1])
+                    MediaCellV2(2, 3, "3", Modifier.weight(1f).fillMaxWidth(), images[2])
                 }
             }
 
@@ -286,6 +288,7 @@ private fun PostMediaGridV2(images: List<PostMediaV2>) {
                                 index = index,
                                 total = images.size,
                                 label = if (isLast && remainder > 0) "+$remainder" else "${index + 1}",
+                                image = visible.getOrNull(index),
                                 modifier = Modifier.weight(1f).aspectRatio(1f),
                             )
                         }
@@ -303,16 +306,31 @@ private fun MediaCellV2(
     total: Int,
     label: String,
     modifier: Modifier,
+    image: PostMediaV2? = null,
 ) {
     val colors = ThreadThemeV2.colors
     Box(
         modifier = modifier
             .clip(ThreadThemeV2.radii.smShape)
             .background(colors.surfaceSunken)
-            .semantics { contentDescription = "图片 ${index + 1}/$total" },
+            .semantics { contentDescription = image?.description ?: "图片 ${index + 1}/$total" },
         contentAlignment = Alignment.Center,
     ) {
-        Text(text = label, style = ThreadThemeV2.typography.micro, color = colors.inkMuted)
+        ThreadImageV2(
+            url = image?.thumbnailUrl ?: image?.url,
+            contentDescription = image?.description ?: "图片 ${index + 1}/$total",
+            modifier = Modifier.fillMaxSize(),
+        )
+        if (label.startsWith("+")) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(colors.scrim),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(text = label, style = ThreadThemeV2.typography.sectionTitle, color = colors.onAccent)
+            }
+        }
     }
 }
 

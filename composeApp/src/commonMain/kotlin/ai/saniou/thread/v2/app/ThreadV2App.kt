@@ -16,12 +16,17 @@ import ai.saniou.thread.domain.repository.BookmarkRepository
 import ai.saniou.thread.domain.repository.HistoryRepository
 import ai.saniou.thread.domain.repository.InboxRepository
 import ai.saniou.thread.domain.repository.PostRepository
+import ai.saniou.thread.domain.repository.ReaderRepository
 import ai.saniou.thread.domain.repository.Source
 import ai.saniou.thread.domain.repository.SourceRepository
 import ai.saniou.thread.domain.repository.TopicRepository
 import ai.saniou.thread.v2.FeedScreenV2
 import ai.saniou.thread.v2.ChannelScreenV2
 import ai.saniou.thread.v2.ThreadScreenV2
+import ai.saniou.thread.v2.article.ArticleDependenciesV2
+import ai.saniou.thread.v2.article.ArticleScreenV2
+import ai.saniou.thread.v2.article.ArticleStateV2
+import ai.saniou.thread.v2.article.ArticleSummaryV2
 import ai.saniou.thread.v2.channels.ChannelDependenciesV2
 import ai.saniou.thread.v2.channels.ChannelTopicV2
 import ai.saniou.thread.v2.compose.ComposeBackGuardV2
@@ -63,6 +68,7 @@ import ai.saniou.thread.v2.thread.ThreadDependenciesV2
 import ai.saniou.thread.v2.thread.ThreadVariantV2
 import ai.saniou.thread.v2.threadInitialStateV2
 import ai.saniou.thread.v2.wiring.DomainChannelDependenciesV2
+import ai.saniou.thread.v2.wiring.DomainArticleDependenciesV2
 import ai.saniou.thread.v2.wiring.DomainComposeDependenciesV2
 import ai.saniou.thread.v2.wiring.DomainFeedDependenciesV2
 import ai.saniou.thread.v2.wiring.DomainInboxDependenciesV2
@@ -88,6 +94,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import org.kodein.di.DI
@@ -123,6 +130,7 @@ private class ThreadV2Repositories(
     val bookmarkRepository: BookmarkRepository,
     val topicRepository: TopicRepository,
     val postRepository: PostRepository,
+    val readerRepository: ReaderRepository,
     val activityCenterRepository: ActivityCenterRepository?,
 )
 
@@ -134,6 +142,7 @@ private fun resolveThreadV2Repositories(di: DI): ThreadV2Repositories = ThreadV2
     bookmarkRepository = di.direct.instance(),
     topicRepository = di.direct.instance(),
     postRepository = di.direct.instance(),
+    readerRepository = di.direct.instance(),
     // Optional: older DI graphs may not bind the activity center; Home simply has no
     // activity rows then instead of failing the whole preview.
     activityCenterRepository = runCatching { di.direct.instance<ActivityCenterRepository>() }.getOrNull(),
@@ -159,6 +168,7 @@ fun ThreadV2App(di: DI) {
     val repositories = remember(di) { resolveThreadV2Repositories(di) }
     val clipboard = rememberThreadClipboard()
     val shareService = LocalShareService.current
+    val uriHandler = LocalUriHandler.current
     val sources = rememberThreadV2Sources(repositories.sourceRepository, repositories.inboxRepository)
     val scope = rememberCoroutineScope()
 
@@ -217,6 +227,19 @@ fun ThreadV2App(di: DI) {
             postRepository = repositories.postRepository,
         )
     }
+    val articleDependencies = remember(
+        repositories.readerRepository,
+        clipboard,
+        shareService,
+        uriHandler,
+    ) {
+        DomainArticleDependenciesV2(
+            readerRepository = repositories.readerRepository,
+            onOpenOriginal = { link -> runCatching { uriHandler.openUri(link) } },
+            onShare = { title, link -> shareService.shareLink(title, link) },
+            onCopy = clipboard::copyText,
+        )
+    }
 
     val settingsDependencies = remember(
         repositories.appearanceRepository,
@@ -244,6 +267,7 @@ fun ThreadV2App(di: DI) {
         composeDependencies = composeDependencies,
         libraryDependencies = libraryDependencies,
         inboxDependencies = inboxDependencies,
+        articleDependencies = articleDependencies,
         appearance = settingsState.appearance,
         settingsDependencies = settingsDependencies,
         settingsStore = settingsStore,
@@ -270,6 +294,7 @@ fun ThreadV2ShellHost(
     composeDependencies: ComposeDependenciesV2 = ComposeDependenciesV2.Empty,
     libraryDependencies: LibraryDependenciesV2,
     inboxDependencies: InboxDependenciesV2,
+    articleDependencies: ArticleDependenciesV2 = ArticleDependenciesV2.Empty,
     modifier: Modifier = Modifier,
     strings: WorkbenchStrings = WorkbenchStrings.Default,
     initialNavState: WorkbenchNavState = WorkbenchNavState(),
@@ -426,7 +451,8 @@ fun ThreadV2ShellHost(
                 WorkbenchDestination.Library,
                 WorkbenchDestination.Inbox,
             ),
-            showReadingHeader = nav.topRoute.name != WorkbenchRoutes.Thread,
+            showReadingHeader = nav.topRoute.name != WorkbenchRoutes.Thread &&
+                nav.topRoute.name != WorkbenchRoutes.Article,
             list = {
                 when (nav.destination) {
                     WorkbenchDestination.Home -> WorkbenchHomePage(
@@ -498,7 +524,18 @@ fun ThreadV2ShellHost(
                         onClose = ::finishCompose,
                     )
                     WorkbenchRoutes.Channel -> V2PendingPage(strings.channelPlaceholder)
-                    WorkbenchRoutes.Article -> V2PendingPage(strings.threadPlaceholder)
+                    WorkbenchRoutes.Article -> ArticleRoutePane(
+                        route = route,
+                        dependencies = articleDependencies,
+                        onBack = { dispatch(WorkbenchAction.Back) },
+                        onOpenRelated = { summary ->
+                            dispatch(
+                                WorkbenchAction.OpenRoute(
+                                    WorkbenchRoutes.article(summary.sourceId, summary.id),
+                                ),
+                            )
+                        },
+                    )
                     else -> V2PendingPage(strings.readingEmptyTitle)
                 }
             },
@@ -533,6 +570,29 @@ private fun ThreadRoutePane(
             initialState = initialState,
             dependencies = dependencies,
             onBack = onBack,
+        )
+    }
+}
+
+/** Article reading route: the page owns its own 56 header, so the shell chrome is hidden. */
+@Composable
+private fun ArticleRoutePane(
+    route: WorkbenchRoute,
+    dependencies: ArticleDependenciesV2,
+    onBack: () -> Unit,
+    onOpenRelated: (ArticleSummaryV2) -> Unit,
+) {
+    val articleId = route.arguments["article"]
+    if (articleId.isNullOrBlank()) {
+        V2PendingPage(WorkbenchStrings.Default.readingEmptyTitle)
+        return
+    }
+    key(articleId) {
+        ArticleScreenV2(
+            initialState = remember(articleId) { ArticleStateV2(articleId = articleId) },
+            dependencies = dependencies,
+            onBack = onBack,
+            onOpenRelated = onOpenRelated,
         )
     }
 }
