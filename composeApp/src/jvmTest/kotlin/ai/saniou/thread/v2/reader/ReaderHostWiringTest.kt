@@ -83,7 +83,7 @@ class ReaderHostWiringTest {
 
         onNodeWithTag("v2-library-page").assertExists()
         onNodeWithContentDescription("打开订阅").performClick()
-        waitUntil(timeoutMillis = 5_000) { reader.recentCalls > 0 }
+        waitUntil(timeoutMillis = 5_000) { reader.pageCalls > 0 }
         waitForIdle()
 
         onNodeWithTag("v2-reader-page").assertExists()
@@ -103,7 +103,7 @@ class ReaderHostWiringTest {
         }
         waitForIdle()
         onNodeWithTag("v2-reader-page").assertExists()
-        assertTrue(reader.recentCalls >= 2)
+        assertTrue(reader.pageCalls >= 2)
 
         onNodeWithContentDescription("返回").performClick()
         waitForIdle()
@@ -118,17 +118,20 @@ class ReaderHostWiringTest {
 }
 
 private class FakeHostReaderDependencies : ReaderDependenciesV2 {
-    var recentCalls: Int = 0
+    var pageCalls: Int = 0
 
     override fun observeSources(): Flow<List<ReaderSourceV2>> = flowOf(
         listOf(readerSource("src-tech", "技术与生活")),
     )
 
-    override suspend fun recentArticles(
-        limit: Int,
+    override fun observeScheduler(): Flow<ReaderSchedulerV2?> = flowOf(null)
+
+    override suspend fun articlePage(
+        query: ReaderArticleQueryV2,
         offset: Int,
+        limit: Int,
     ): Result<ReaderArticlePageV2> {
-        recentCalls += 1
+        pageCalls += 1
         return Result.success(
             ReaderArticlePageV2(
                 items = listOf(
@@ -139,15 +142,29 @@ private class FakeHostReaderDependencies : ReaderDependenciesV2 {
                         title = "从资料库进入订阅",
                     ),
                 ),
-                hasMore = false,
+                totalCount = 1,
             ),
         )
     }
+
+    override suspend fun articleCounts(
+        query: ReaderArticleQueryV2,
+    ): Result<ReaderFilterCountsV2> =
+        Result.success(ReaderFilterCountsV2(all = 1, unread = 1, bookmarked = 0))
 
     override suspend fun refreshAll(): Result<ReaderRefreshReportV2> =
         Result.success(ReaderRefreshReportV2())
 
     override suspend fun refreshSource(sourceId: String): Result<Unit> = Result.success(Unit)
+
+    override suspend fun refreshDueNow(): Result<ReaderRefreshReportV2> =
+        Result.failure(UnsupportedOperationException("scheduler is not part of this wiring test"))
+
+    override suspend fun updateSourceRefresh(
+        sourceId: String,
+        autoRefresh: Boolean,
+        refreshIntervalMs: Long,
+    ): Result<ReaderSourceV2> = Result.success(readerSource("src-tech", "技术与生活"))
 
     override suspend fun addSource(draft: ReaderSourceDraftV2): Result<ReaderSourceV2> =
         Result.failure(UnsupportedOperationException())

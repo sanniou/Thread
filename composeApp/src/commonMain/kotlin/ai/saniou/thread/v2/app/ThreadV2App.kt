@@ -29,6 +29,7 @@ import ai.saniou.thread.domain.repository.HistoryRepository
 import ai.saniou.thread.domain.repository.InboxRepository
 import ai.saniou.thread.domain.repository.LoginRepository
 import ai.saniou.thread.domain.repository.PostDraftRepository
+import ai.saniou.thread.domain.reader.ReaderRefreshScheduler
 import ai.saniou.thread.domain.repository.PostRepository
 import ai.saniou.thread.domain.repository.ReaderRepository
 import ai.saniou.thread.domain.repository.SettingsRepository
@@ -192,6 +193,7 @@ private class ThreadV2Repositories(
     val topicHubRepository: TopicHubRepository,
     val postRepository: PostRepository,
     val readerRepository: ReaderRepository,
+    val readerScheduler: ReaderRefreshScheduler,
     val activityCenterRepository: ActivityCenterRepository?,
     val connectorRegistry: ConnectorRegistry,
     val settingsRepository: SettingsRepository,
@@ -210,6 +212,7 @@ private fun resolveThreadV2Repositories(di: DI): ThreadV2Repositories = ThreadV2
     topicHubRepository = di.direct.instance(),
     postRepository = di.direct.instance(),
     readerRepository = di.direct.instance(),
+    readerScheduler = di.direct.instance(),
     // Optional: older DI graphs may not bind the activity center; Home simply has no
     // activity rows then instead of failing the whole preview.
     activityCenterRepository = runCatching { di.direct.instance<ActivityCenterRepository>() }.getOrNull(),
@@ -251,6 +254,15 @@ fun ThreadV2App(
     val uriHandler = LocalUriHandler.current
     val sources = rememberThreadV2Sources(repositories.sourceRepository, repositories.inboxRepository)
     val scope = rememberCoroutineScope()
+
+    // The v2 shell owns the long-lived reader schedule. `start()` is idempotent
+    // inside the scheduler and this composition root is the only v2 starter, so
+    // opening/closing the Reader route never creates a second loop. Legacy
+    // `App` uses its own ShellBootstrapCoordinator and is not composed here.
+    DisposableEffect(repositories.readerScheduler) {
+        repositories.readerScheduler.start()
+        onDispose { repositories.readerScheduler.stop() }
+    }
 
     val homeFeed = remember(repositories) {
         DomainWorkbenchHomeFeed(
@@ -367,6 +379,7 @@ fun ThreadV2App(
     ) {
         DomainReaderDependenciesV2(
             readerRepository = repositories.readerRepository,
+            scheduler = repositories.readerScheduler,
             onShare = { title, link -> shareService.shareLink(title, link) },
             onCopy = clipboard::copyText,
         )

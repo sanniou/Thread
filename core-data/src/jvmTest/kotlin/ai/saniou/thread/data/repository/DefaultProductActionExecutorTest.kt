@@ -15,6 +15,8 @@ import ai.saniou.thread.domain.model.source.SourceType
 import ai.saniou.thread.domain.model.operations.DiagnosticExport
 import ai.saniou.thread.domain.model.operations.OperationsSnapshot
 import ai.saniou.thread.domain.model.reader.Article
+import ai.saniou.thread.domain.model.reader.ArticleFilterCounts
+import ai.saniou.thread.domain.model.reader.ArticlePage
 import ai.saniou.thread.domain.model.reader.ArticleWithSource
 import ai.saniou.thread.domain.model.reader.FeedSource
 import ai.saniou.thread.domain.model.reader.ReaderImportReport
@@ -265,6 +267,20 @@ private class ExecutorFakeReaderRepository : ReaderRepository {
     override fun getArticleCounts(feedSourceId: String): Flow<Pair<Int, Int>> = flowOf(0 to 0)
     override suspend fun getRecentArticles(limit: Long, offset: Long): List<ArticleWithSource> =
         emptyList()
+
+    override suspend fun getArticlesPage(
+        feedSourceId: String?,
+        query: String,
+        isRead: Boolean?,
+        isBookmarked: Boolean?,
+        limit: Int,
+        offset: Long,
+    ): ArticlePage = ArticlePage(emptyList(), 0)
+
+    override suspend fun getArticleFilterCounts(
+        feedSourceId: String?,
+        query: String,
+    ): ArticleFilterCounts = ArticleFilterCounts()
 
     override suspend fun refreshAllFeeds(): ReaderRefreshReport = report
 

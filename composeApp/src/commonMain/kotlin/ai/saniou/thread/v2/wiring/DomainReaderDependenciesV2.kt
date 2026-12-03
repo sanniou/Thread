@@ -4,19 +4,27 @@ package ai.saniou.thread.v2.wiring
 
 import ai.saniou.thread.domain.model.reader.FeedSource
 import ai.saniou.thread.domain.model.reader.FeedType
+import ai.saniou.thread.domain.reader.ReaderRefreshScheduler
 import ai.saniou.thread.domain.repository.ReaderRepository
 import ai.saniou.thread.v2.dialect.SourceIdentityTableV2
 import ai.saniou.thread.v2.format.relativeTimeLabelV2
 import ai.saniou.thread.v2.reader.ReaderArticlePageV2
+import ai.saniou.thread.v2.reader.ReaderArticleQueryV2
 import ai.saniou.thread.v2.reader.ReaderArticleV2
 import ai.saniou.thread.v2.reader.ReaderDependenciesV2
 import ai.saniou.thread.v2.reader.ReaderFeedTypeV2
+import ai.saniou.thread.v2.reader.ReaderFilterCountsV2
+import ai.saniou.thread.v2.reader.ReaderFilterV2
 import ai.saniou.thread.v2.reader.ReaderImportSummaryV2
 import ai.saniou.thread.v2.reader.ReaderRefreshReportV2
+import ai.saniou.thread.v2.reader.ReaderSchedulerV2
 import ai.saniou.thread.v2.reader.ReaderSourceDraftV2
 import ai.saniou.thread.v2.reader.ReaderSourceV2
 import ai.saniou.thread.v2.reader.ReaderTransferFormatV2
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
@@ -27,24 +35,27 @@ import kotlin.uuid.Uuid
  * Production [ReaderDependenciesV2] over [ReaderRepository].
  *
  * Mapping notes:
- * - `observeSources` maps the repository flow one-to-one; the page owns the
- *   bounded article window and filters it locally.
- * - `recentArticles` maps `getRecentArticles(limit, offset)` directly. There is
- *   no source/filter-aware non-Paging query on `ReaderRepository`, so source and
- *   All/Unread/Bookmarked filtering happens over the loaded window in the
- *   reducer. `hasMore` is only true when a full page came back.
+ * - `observeSources` joins the source flow with each source's total/unread
+ *   count flow, so the source column and phone chips show repository counts
+ *   instead of counting a loaded window.
+ * - `articlePage` maps the presentation query to the repository's own SQL
+ *   filters (source, read flag, bookmark flag, title/content search) and asks
+ *   for one offset page plus the matching total. This is database-filtered
+ *   paging over the local article cache; RSS/JSON/HTML feeds are fetched by
+ *   refresh jobs, so there is no per-request server-side article query.
+ * - `articleCounts` uses the same three SQL count queries as the paging filter.
+ * - `observeScheduler` maps the host-owned `ReaderRefreshScheduler` state; it
+ *   emits null when the adapter was built without one.
  * - Add/edit keeps repository invariants: a new id is generated for adds, and
  *   an edit preserves `lastUpdate`, icon, auto-refresh and interval because the
- *   v2 form does not edit them.
- * - `addSource` writes the draft's selector map unchanged; the add form now
- *   collects JSON/HTML selector rows, so a new non-RSS source carries its real
- *   configuration. `updateSource` only falls back to the stored map when the
- *   submitted draft has no selectors and the type is not RSS.
+ *   v2 form does not edit them. The scheduler sheet edits those two fields
+ *   through [updateSourceRefresh].
  * - OPML and JSON are both implemented by `ReaderSubscriptionCodec`; this
  *   adapter only maps the presentation enum.
  */
 class DomainReaderDependenciesV2(
     private val readerRepository: ReaderRepository,
+    private val scheduler: ReaderRefreshScheduler? = null,
     private val onOpenArticle: (String) -> Unit = {},
     private val onShare: (title: String, link: String) -> Unit = { _, _ -> },
     private val onCopy: (String) -> Unit = {},
@@ -53,25 +64,76 @@ class DomainReaderDependenciesV2(
 ) : ReaderDependenciesV2 {
 
     override fun observeSources(): Flow<List<ReaderSourceV2>> =
-        readerRepository.getAllFeedSources().map { sources ->
-            val now = nowMs()
-            sources.map { it.toReaderSourceV2(now) }
+        readerRepository.getAllFeedSources().flatMapLatest { sources ->
+            if (sources.isEmpty()) {
+                flowOf(emptyList())
+            } else {
+                val counts = sources.map { source ->
+                    readerRepository.getArticleCounts(source.id)
+                }
+                combine(counts) { perSource ->
+                    val now = nowMs()
+                    sources.mapIndexed { index, source ->
+                        source.toReaderSourceV2(
+                            nowMs = now,
+                            articleCount = perSource[index].first,
+                            unreadCount = perSource[index].second,
+                        )
+                    }
+                }
+            }
         }
 
-    override suspend fun recentArticles(
-        limit: Int,
+    override fun observeScheduler(): Flow<ReaderSchedulerV2?> {
+        val scheduler = scheduler ?: return flowOf(null)
+        return scheduler.state.map { state ->
+            ReaderSchedulerV2(
+                isRunning = state.isRunning,
+                dueCount = state.dueCount,
+                refreshingSourceIds = state.refreshingSourceIds,
+                lastRunEpochMillis = state.lastRunEpochMillis,
+                lastRunLabel = state.lastRunEpochMillis?.let { epoch ->
+                    relativeTimeLabelV2(nowMs(), epoch)
+                },
+                lastFailures = state.lastFailures,
+            )
+        }
+    }
+
+    override suspend fun articlePage(
+        query: ReaderArticleQueryV2,
         offset: Int,
+        limit: Int,
     ): Result<ReaderArticlePageV2> = runCatching {
-        require(limit > 0) { "limit must be positive" }
         require(offset >= 0) { "offset must not be negative" }
-        val now = nowMs()
-        val rows = readerRepository.getRecentArticles(
-            limit = limit.toLong(),
+        require(limit > 0) { "limit must be positive" }
+        val flags = query.flags()
+        val page = readerRepository.getArticlesPage(
+            feedSourceId = query.sourceId,
+            query = query.search,
+            isRead = flags.isRead,
+            isBookmarked = flags.isBookmarked,
+            limit = limit,
             offset = offset.toLong(),
         )
+        val now = nowMs()
         ReaderArticlePageV2(
-            items = rows.map { it.toReaderArticleV2(now) },
-            hasMore = rows.size >= limit,
+            items = page.items.map { it.toReaderArticleV2(now) },
+            totalCount = page.totalCount,
+        )
+    }
+
+    override suspend fun articleCounts(
+        query: ReaderArticleQueryV2,
+    ): Result<ReaderFilterCountsV2> = runCatching {
+        val counts = readerRepository.getArticleFilterCounts(
+            feedSourceId = query.sourceId,
+            query = query.search,
+        )
+        ReaderFilterCountsV2(
+            all = counts.all,
+            unread = counts.unread,
+            bookmarked = counts.bookmarked,
         )
     }
 
@@ -85,6 +147,32 @@ class DomainReaderDependenciesV2(
 
     override suspend fun refreshSource(sourceId: String): Result<Unit> = runCatching {
         readerRepository.refreshFeed(sourceId).getOrThrow()
+    }
+
+    override suspend fun refreshDueNow(): Result<ReaderRefreshReportV2> = runCatching {
+        val scheduler = scheduler
+            ?: error("当前外壳未接入定时刷新调度")
+        val report = scheduler.refreshDueNow()
+        ReaderRefreshReportV2(
+            refreshedSourceIds = report.refreshedSourceIds,
+            failures = report.failures,
+        )
+    }
+
+    override suspend fun updateSourceRefresh(
+        sourceId: String,
+        autoRefresh: Boolean,
+        refreshIntervalMs: Long,
+    ): Result<ReaderSourceV2> = runCatching {
+        require(refreshIntervalMs >= 60_000L) { "刷新间隔至少为 1 分钟" }
+        val existing = readerRepository.getFeedSource(sourceId)
+            ?: error("订阅源不存在：$sourceId")
+        val updated = existing.copy(
+            autoRefresh = autoRefresh,
+            refreshInterval = refreshIntervalMs,
+        )
+        readerRepository.updateFeedSource(updated)
+        updated.toReaderSourceV2(nowMs())
     }
 
     override suspend fun addSource(
@@ -172,12 +260,24 @@ class DomainReaderDependenciesV2(
         if (text.isNotBlank()) onCopy(text)
     }
 
+    private data class FilterFlags(val isRead: Boolean?, val isBookmarked: Boolean?)
+
+    private fun ReaderArticleQueryV2.flags(): FilterFlags = when (filter) {
+        ReaderFilterV2.All -> FilterFlags(isRead = null, isBookmarked = null)
+        ReaderFilterV2.Unread -> FilterFlags(isRead = false, isBookmarked = null)
+        ReaderFilterV2.Bookmarked -> FilterFlags(isRead = null, isBookmarked = true)
+    }
+
     private companion object {
         const val DefaultRefreshIntervalMs = 3_600_000L
     }
 }
 
-internal fun FeedSource.toReaderSourceV2(nowMs: Long): ReaderSourceV2 = ReaderSourceV2(
+internal fun FeedSource.toReaderSourceV2(
+    nowMs: Long,
+    articleCount: Int = 0,
+    unreadCount: Int = 0,
+): ReaderSourceV2 = ReaderSourceV2(
     id = id,
     name = name,
     url = url,
@@ -191,6 +291,10 @@ internal fun FeedSource.toReaderSourceV2(nowMs: Long): ReaderSourceV2 = ReaderSo
     },
     accent = SourceIdentityTableV2.accentFor(id),
     selectorConfig = selectorConfig,
+    autoRefresh = autoRefresh,
+    refreshIntervalMs = refreshInterval,
+    articleCount = articleCount,
+    unreadCount = unreadCount,
 )
 
 internal fun ai.saniou.thread.domain.model.reader.ArticleWithSource.toReaderArticleV2(

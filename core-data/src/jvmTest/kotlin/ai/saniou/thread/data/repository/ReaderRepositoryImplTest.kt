@@ -153,6 +153,121 @@ class ReaderRepositoryImplTest {
     }
 
     @Test
+    fun filteredPagingAppliesSourceReadBookmarkAndSearchWithExactTotals() = runBlocking {
+        TestDb().use { db ->
+            val repository = repository(db)
+            repository.addFeedSource(feedSource("feed", "https://example.test/rss"))
+            repository.addFeedSource(feedSource("other", "https://other.example/rss"))
+            insertArticle(db, "a1", "Kotlin 排版", publishDate = 10, isBookmarked = 1)
+            insertArticle(db, "a2", "Rust 所有权", publishDate = 20, isRead = 1)
+            insertArticle(db, "a3", "Kotlin 协程", publishDate = 20, sourceId = "other")
+            insertArticle(db, "a4", "设计系统", publishDate = 40, sourceId = "other")
+
+            val all = repository.getArticlesPage(limit = 10, offset = 0)
+            assertEquals(4, all.totalCount)
+            // publishDate DESC with the id tiebreaker keeps a2 before a3.
+            assertEquals(listOf("a4", "a2", "a3", "a1"), all.items.map { it.article.id })
+            assertEquals("Feed", all.items.first { it.article.id == "a1" }.sourceName)
+
+            val scoped = repository.getArticlesPage(
+                feedSourceId = "feed",
+                limit = 10,
+                offset = 0,
+            )
+            assertEquals(2, scoped.totalCount)
+            assertEquals(listOf("a2", "a1"), scoped.items.map { it.article.id })
+
+            val unread = repository.getArticlesPage(
+                isRead = false,
+                limit = 10,
+                offset = 0,
+            )
+            assertEquals(3, unread.totalCount)
+            assertEquals(listOf("a4", "a3", "a1"), unread.items.map { it.article.id })
+
+            val bookmarked = repository.getArticlesPage(
+                isBookmarked = true,
+                limit = 10,
+                offset = 0,
+            )
+            assertEquals(1, bookmarked.totalCount)
+            assertEquals(listOf("a1"), bookmarked.items.map { it.article.id })
+
+            val searched = repository.getArticlesPage(
+                query = "Kotlin",
+                limit = 10,
+                offset = 0,
+            )
+            assertEquals(2, searched.totalCount)
+            assertEquals(listOf("a3", "a1"), searched.items.map { it.article.id })
+
+            val combined = repository.getArticlesPage(
+                feedSourceId = "feed",
+                query = "Kotlin",
+                isRead = false,
+                limit = 10,
+                offset = 0,
+            )
+            assertEquals(1, combined.totalCount)
+            assertEquals(listOf("a1"), combined.items.map { it.article.id })
+        }
+    }
+
+    @Test
+    fun filteredPagingHasNoDuplicateRowsAcrossOffsets() = runBlocking {
+        TestDb().use { db ->
+            val repository = repository(db)
+            repository.addFeedSource(feedSource("feed", "https://example.test/rss"))
+            (1..7).forEach { index ->
+                insertArticle(
+                    db = db,
+                    id = "a$index",
+                    title = "文章 $index",
+                    publishDate = index.toLong(),
+                )
+            }
+
+            val first = repository.getArticlesPage(limit = 3, offset = 0)
+            val second = repository.getArticlesPage(limit = 3, offset = 3)
+            val third = repository.getArticlesPage(limit = 3, offset = 6)
+
+            assertEquals(7, first.totalCount)
+            assertEquals(listOf("a7", "a6", "a5"), first.items.map { it.article.id })
+            assertEquals(listOf("a4", "a3", "a2"), second.items.map { it.article.id })
+            assertEquals(listOf("a1"), third.items.map { it.article.id })
+            val ids = (first.items + second.items + third.items).map { it.article.id }
+            assertEquals(7, ids.distinct().size)
+        }
+    }
+
+    @Test
+    fun filteredPagingRejectsInvalidArgumentsAndCountsMatchThePagingScope() = runBlocking {
+        TestDb().use { db ->
+            val repository = repository(db)
+            repository.addFeedSource(feedSource("feed", "https://example.test/rss"))
+            insertArticle(db, "a1", "Kotlin 排版", publishDate = 10, isBookmarked = 1)
+            insertArticle(db, "a2", "Rust 所有权", publishDate = 20, isRead = 1)
+
+            assertFailsWith<IllegalArgumentException> {
+                repository.getArticlesPage(limit = 0, offset = 0)
+            }
+            assertFailsWith<IllegalArgumentException> {
+                repository.getArticlesPage(limit = 10, offset = -1)
+            }
+
+            val all = repository.getArticleFilterCounts()
+            assertEquals(2, all.all)
+            assertEquals(1, all.unread)
+            assertEquals(1, all.bookmarked)
+
+            val scoped = repository.getArticleFilterCounts(feedSourceId = "feed", query = "Kotlin")
+            assertEquals(1, scoped.all)
+            assertEquals(1, scoped.unread)
+            assertEquals(1, scoped.bookmarked)
+        }
+    }
+
+    @Test
     fun subscriptionExportImportAddsSkipsAndUpdatesSources() = runBlocking {
         TestDb().use { db ->
             val repository = repository(db)
@@ -197,18 +312,26 @@ class ReaderRepositoryImplTest {
         refreshInterval = 60_000,
     )
 
-    private suspend fun insertArticle(db: TestDb, id: String, title: String, publishDate: Long) {
+    private suspend fun insertArticle(
+        db: TestDb,
+        id: String,
+        title: String,
+        publishDate: Long,
+        sourceId: String = "feed",
+        isRead: Long = 0,
+        isBookmarked: Long = 0,
+    ) {
         db.database.articleQueries.insertArticle(
             id = id,
-            feedSourceId = "feed",
+            feedSourceId = sourceId,
             title = title,
             description = "description",
             content = "content",
             link = "https://example.test/$id",
             author = "author",
             publishDate = publishDate,
-            isRead = 0,
-            isBookmarked = 0,
+            isRead = isRead,
+            isBookmarked = isBookmarked,
             imageUrl = null,
             rawContent = null,
         )

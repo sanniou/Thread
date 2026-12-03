@@ -6,6 +6,8 @@ import ai.saniou.thread.domain.model.content.ContentEdge
 import ai.saniou.thread.domain.model.content.ContentReference
 import ai.saniou.thread.domain.model.content.RelatedContent
 import ai.saniou.thread.domain.model.reader.Article
+import ai.saniou.thread.domain.model.reader.ArticleFilterCounts
+import ai.saniou.thread.domain.model.reader.ArticlePage
 import ai.saniou.thread.domain.model.reader.FeedSource
 import ai.saniou.thread.domain.model.reader.FeedType
 import ai.saniou.thread.domain.model.reader.ReaderImportReport
@@ -99,6 +101,20 @@ private class FakeReaderRepository(
 
     override suspend fun getRecentArticles(limit: Long, offset: Long): List<ArticleWithSource> =
         emptyList()
+
+    override suspend fun getArticlesPage(
+        feedSourceId: String?,
+        query: String,
+        isRead: Boolean?,
+        isBookmarked: Boolean?,
+        limit: Int,
+        offset: Long,
+    ): ArticlePage = ArticlePage(emptyList(), 0)
+
+    override suspend fun getArticleFilterCounts(
+        feedSourceId: String?,
+        query: String,
+    ): ArticleFilterCounts = ArticleFilterCounts()
 
     override suspend fun refreshAllFeeds(): ReaderRefreshReport = ReaderRefreshReport()
 

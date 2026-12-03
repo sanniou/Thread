@@ -5,6 +5,8 @@ import ai.saniou.thread.db.Database
 import ai.saniou.thread.data.parser.FeedParserFactory
 import ai.saniou.thread.data.reader.ReaderSubscriptionCodec
 import ai.saniou.thread.domain.model.reader.Article
+import ai.saniou.thread.domain.model.reader.ArticleFilterCounts
+import ai.saniou.thread.domain.model.reader.ArticlePage
 import ai.saniou.thread.domain.model.reader.FeedSource
 import ai.saniou.thread.domain.model.reader.FeedType
 import ai.saniou.thread.domain.model.reader.ArticleWithSource
@@ -279,6 +281,77 @@ class ReaderRepositoryImpl(
                 )
             }
         }
+    }
+
+    override suspend fun getArticlesPage(
+        feedSourceId: String?,
+        query: String,
+        isRead: Boolean?,
+        isBookmarked: Boolean?,
+        limit: Int,
+        offset: Long,
+    ): ArticlePage {
+        require(limit > 0) { "limit must be positive" }
+        require(offset >= 0) { "offset must not be negative" }
+        return withContext(ioDispatcher) {
+            val readFlag = isRead?.let { if (it) 1L else 0L }
+            val bookmarkedFlag = isBookmarked?.let { if (it) 1L else 0L }
+            val total = db.articleQueries.countArticles(
+                feedSourceId = feedSourceId,
+                query = query,
+                isRead = readFlag,
+                isBookmarked = bookmarkedFlag,
+            ).executeAsOne().toInt()
+            val rows = db.articleQueries.getArticlesPageWithSource(
+                feedSourceId = feedSourceId,
+                query = query,
+                isRead = readFlag,
+                isBookmarked = bookmarkedFlag,
+                limit = limit.toLong(),
+                offset = offset,
+            ).executeAsList()
+            ArticlePage(
+                items = rows.map { row ->
+                    ArticleWithSource(
+                        article = Article(
+                            id = row.id,
+                            feedSourceId = row.feedSourceId,
+                            title = row.title,
+                            description = row.description,
+                            content = row.content,
+                            link = row.link,
+                            author = row.author,
+                            publishDate = Instant.fromEpochMilliseconds(row.publishDate),
+                            isRead = row.isRead == 1L,
+                            isBookmarked = row.isBookmarked == 1L,
+                            imageUrl = row.imageUrl,
+                            rawContent = row.rawContent,
+                        ),
+                        sourceName = row.sourceName,
+                        sourceIconUrl = row.sourceIconUrl,
+                    )
+                },
+                totalCount = total,
+            )
+        }
+    }
+
+    override suspend fun getArticleFilterCounts(
+        feedSourceId: String?,
+        query: String,
+    ): ArticleFilterCounts = withContext(ioDispatcher) {
+        fun count(isRead: Long?, isBookmarked: Long?): Int = db.articleQueries.countArticles(
+            feedSourceId = feedSourceId,
+            query = query,
+            isRead = isRead,
+            isBookmarked = isBookmarked,
+        ).executeAsOne().toInt()
+
+        ArticleFilterCounts(
+            all = count(null, null),
+            unread = count(0L, null),
+            bookmarked = count(null, 1L),
+        )
     }
 
     override suspend fun refreshAllFeeds(): ReaderRefreshReport = supervisorScope {

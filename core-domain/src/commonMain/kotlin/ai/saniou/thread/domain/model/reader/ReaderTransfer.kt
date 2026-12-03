@@ -17,4 +17,6 @@ data class ReaderSchedulerState(
     val dueCount: Int = 0,
     val refreshingSourceIds: Set<String> = emptySet(),
     val lastRunEpochMillis: Long? = null,
+    /** Source id -> error message from the most recent scheduler-driven run. */
+    val lastFailures: Map<String, String> = emptyMap(),
 )

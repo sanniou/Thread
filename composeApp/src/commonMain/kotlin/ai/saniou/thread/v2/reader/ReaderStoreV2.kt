@@ -2,6 +2,7 @@ package ai.saniou.thread.v2.reader
 
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -11,36 +12,48 @@ import kotlinx.coroutines.launch
 /**
  * Executes [ReaderEffectV2]s and owns the Reader state.
  *
- * The reducer stays pure. A generation token makes a slow initial read lose to a
- * newer retry/refresh, the source flow is restarted only by an explicit
- * [ReaderEffectV2.ReloadSources], and the store is the only place that talks to
- * the port.
+ * The reducer stays pure. A generation token makes a slow page lose to a newer
+ * query/retry, and each page carries the query it was loaded for so the reducer
+ * can drop stale results. The source flow is restarted only by an explicit
+ * [ReaderEffectV2.ReloadSources]; the scheduler flow is collected once per
+ * [start] and every emission becomes [ReaderEventV2.SchedulerStateLoaded].
  */
 class ReaderStoreV2(
     private val dependencies: ReaderDependenciesV2,
     private val scope: CoroutineScope,
     initialState: ReaderStateV2 = ReaderStateV2(),
     private val pageSize: Int = ReaderPageSizeV2,
+    private val searchDebounceMs: Long = ReaderSearchDebounceMsV2,
 ) {
     private val mutableState = MutableStateFlow(initialState)
     val state: StateFlow<ReaderStateV2> = mutableState.asStateFlow()
 
     private var sourcesJob: Job? = null
+    private var schedulerJob: Job? = null
     private var loadJob: Job? = null
+    private var countsJob: Job? = null
+    private var searchJob: Job? = null
     private var loadGeneration: Int = 0
     private var started: Boolean = false
 
     fun start() {
         if (started) return
         started = true
+        observeScheduler()
         dispatch(ReaderEventV2.Start)
     }
 
     fun stop() {
         sourcesJob?.cancel()
+        schedulerJob?.cancel()
         loadJob?.cancel()
+        countsJob?.cancel()
+        searchJob?.cancel()
         sourcesJob = null
+        schedulerJob = null
         loadJob = null
+        countsJob = null
+        searchJob = null
         started = false
     }
 
@@ -53,9 +66,12 @@ class ReaderStoreV2(
     private fun execute(effect: ReaderEffectV2) {
         when (effect) {
             ReaderEffectV2.ReloadSources -> observeSources()
-            is ReaderEffectV2.LoadArticles -> loadArticles(effect.offset, effect.append)
+            is ReaderEffectV2.LoadPage -> loadPage(effect.query, effect.offset, effect.append)
+            is ReaderEffectV2.ApplySearch -> applySearch(effect.text)
             ReaderEffectV2.RefreshAll -> refreshAll()
             is ReaderEffectV2.RefreshSource -> refreshSource(effect.sourceId)
+            ReaderEffectV2.RefreshDue -> refreshDueNow()
+            is ReaderEffectV2.UpdateSourceRefresh -> updateSourceRefresh(effect)
             is ReaderEffectV2.SaveSource -> saveSource(effect.draft)
             is ReaderEffectV2.DeleteSource -> deleteSource(effect.sourceId)
             is ReaderEffectV2.Export -> export(effect.format)
@@ -89,35 +105,69 @@ class ReaderStoreV2(
         }
     }
 
-    private fun loadArticles(offset: Int, append: Boolean) {
+    private fun observeScheduler() {
+        schedulerJob?.cancel()
+        schedulerJob = scope.launch {
+            dependencies.observeScheduler()
+                .catch { dispatch(ReaderEventV2.SchedulerStateLoaded(null)) }
+                .collect { scheduler ->
+                    dispatch(ReaderEventV2.SchedulerStateLoaded(scheduler))
+                }
+        }
+    }
+
+    private fun applySearch(text: String) {
+        searchJob?.cancel()
+        searchJob = scope.launch {
+            if (searchDebounceMs > 0) delay(searchDebounceMs)
+            dispatch(ReaderEventV2.SearchApplied(text))
+        }
+    }
+
+    private fun loadPage(query: ReaderArticleQueryV2, offset: Int, append: Boolean) {
         loadJob?.cancel()
         loadGeneration += 1
         val token = loadGeneration
         loadJob = scope.launch {
-            val result = dependencies.recentArticles(pageSize, offset)
+            val result = dependencies.articlePage(query, offset, pageSize)
             if (token != loadGeneration) return@launch
             result.fold(
                 onSuccess = { page ->
                     if (token != loadGeneration) return@launch
                     dispatch(
-                        ReaderEventV2.ArticlesLoaded(
-                            articles = page.items,
+                        ReaderEventV2.PageLoaded(
+                            query = query,
                             offset = offset,
-                            hasMore = page.hasMore,
+                            items = page.items,
+                            totalCount = page.totalCount,
                             append = append,
                         ),
                     )
+                    if (!append) loadCounts(query)
                 },
                 onFailure = { error ->
                     if (token != loadGeneration) return@launch
                     dispatch(
-                        ReaderEventV2.ArticlesFailed(
+                        ReaderEventV2.PageFailed(
+                            query = query,
                             message = error.message ?: "加载订阅文章失败",
                             append = append,
                         ),
                     )
                 },
             )
+        }
+    }
+
+    private fun loadCounts(query: ReaderArticleQueryV2) {
+        countsJob?.cancel()
+        countsJob = scope.launch {
+            // No generation check: a LoadMore bumps the page generation but the
+            // counts for the same query are still the right numbers. The reducer
+            // drops them when the query changed in the meantime.
+            dependencies.articleCounts(query).onSuccess { counts ->
+                dispatch(ReaderEventV2.CountsLoaded(query, counts))
+            }
         }
     }
 
@@ -141,6 +191,37 @@ class ReaderStoreV2(
                         ReaderEventV2.RefreshSourceSettled(
                             sourceId = sourceId,
                             message = it.message ?: "刷新失败",
+                        ),
+                    )
+                },
+            )
+        }
+    }
+
+    private fun refreshDueNow() {
+        scope.launch {
+            dependencies.refreshDueNow().fold(
+                onSuccess = { dispatch(ReaderEventV2.RefreshDueSettled(it)) },
+                onFailure = {
+                    dispatch(ReaderEventV2.RefreshDueFailed(it.message ?: "定时刷新失败"))
+                },
+            )
+        }
+    }
+
+    private fun updateSourceRefresh(effect: ReaderEffectV2.UpdateSourceRefresh) {
+        scope.launch {
+            dependencies.updateSourceRefresh(
+                sourceId = effect.sourceId,
+                autoRefresh = effect.autoRefresh,
+                refreshIntervalMs = effect.intervalMs,
+            ).fold(
+                onSuccess = { dispatch(ReaderEventV2.SourceRefreshSaved(it)) },
+                onFailure = {
+                    dispatch(
+                        ReaderEventV2.SourceRefreshSaveFailed(
+                            sourceId = effect.sourceId,
+                            message = it.message ?: "保存自动刷新设置失败",
                         ),
                     )
                 },
@@ -210,5 +291,8 @@ class ReaderStoreV2(
     }
 }
 
-/** One recent-article page. Forty rows keep the first paint cheap on phone. */
+/** Forty rows keep the first paint cheap on phone while staying a real page. */
 const val ReaderPageSizeV2: Int = 40
+
+/** Keystroke debounce before the search query is executed. */
+const val ReaderSearchDebounceMsV2: Long = 300

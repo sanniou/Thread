@@ -6,7 +6,7 @@ Inventory lives in `tiebalite-inventory.md`, `lightdao-inventory.md`,
 It is intentionally blunt: a row is only "done" when the real connector,
 repository or platform API is wired, not when a preview exists.
 
-Last verified: 2026-12-04, full JVM suite 2475 tests green. Thread 2.0 is the default desktop UI; `--legacy-ui` runs the old shell.
+Last verified: 2026-12-04, full JVM suite 2511 tests green. Thread 2.0 is the default desktop UI; `--legacy-ui` runs the old shell.
 
 ## Done (real data or real platform capability)
 
@@ -30,7 +30,7 @@ Last verified: 2026-12-04, full JVM suite 2475 tests green. Thread 2.0 is the de
 | Account | real account list, switch, sign out, Manual/API/WebView login host |
 | Profile | real profile, stats, topics/activity tabs, follow/unfollow, local block, copy id, self edit/avatar upload, badges + site badge catalog, follower/following lists, invite links |
 | Media | reusable v2 full-screen viewer; thread media grid and article cover wired |
-| Reader | real subscriptions, bounded article list, refresh, OPML/JSON transfer, article open, JSON/HTML selector editor |
+| Reader | real subscriptions; database-filtered article paging (source / All-Unread-Bookmarked / title-content search, repository totals and per-source counts, stable offsets, retry); refresh scheduler wired at the v2 app root with real running/due/refreshing/last-run/failure state, manual due refresh, and per-source auto-refresh toggle + interval persisted through `FeedSource`; OPML/JSON transfer; article open; JSON/HTML selector editor. Article paging is filtered against the local article cache — feeds are fetched by refresh jobs, so there is no per-request server-side article query |
 | Chat / PM | real channel list, message window, send/edit/delete/react, threads/pins/members/search, PM folders/compose |
 
 ## In progress / not yet wired
@@ -44,7 +44,6 @@ Last verified: 2026-12-04, full JVM suite 2475 tests green. Thread 2.0 is the de
 | Profile | secondary activity tabs, trust-level requirements |
 | Profile extras | trust-level promotion requirements (Discourse public API does not expose them; only the current level is shown), secondary activity tabs |
 | Channel follow | Tieba like/unlike is wired; Discourse category/tag "follow" is a notification level (`POST /category/{id}/notifications`), not a follow graph, so it is tracked as `forum.notifyLevel` (P2) and not advertised as forum follow |
-| Reader | filtered server paging, refresh scheduling UI |
 | Chat / PM | typing/presence, uploads, AI summaries, PM participant management |
 | Network | DoH diagnostics/config and CDN URL settings are wired; HTTP engine DNS, proxy/failover, ECH, image CDN pipeline still pending |
 | Desktop | window/nav state persistence, studio source-column resize |
@@ -52,11 +51,11 @@ Last verified: 2026-12-04, full JVM suite 2475 tests green. Thread 2.0 is the de
 
 ## Priority order for the next slices
 
-1. Reader filtered server paging, refresh scheduling.
-2. Network engine DNS/CDN pipeline, proxy/failover, ECH.
-3. Media video/voice/original mode/save; chat typing/uploads/summaries/PM participants.
-4. Window/nav persistence, Android/iOS verification, screenshot gates.
-5. Composer follow-ups: connectors without measurable upload bytes (NMB), multi-attachment, drafts conflict UX.
+1. Network engine DNS/CDN pipeline, proxy/failover, ECH.
+2. Media video/voice/original mode/save; chat typing/uploads/summaries/PM participants.
+3. Window/nav persistence, Android/iOS verification, screenshot gates.
+4. Composer follow-ups: connectors without measurable upload bytes (NMB), multi-attachment, drafts conflict UX.
+5. Reader follow-ups: the legacy shell's background-refresh bridge / inbox notification bootstrap is not started by the v2 entry point yet (the reader scheduler itself is).
 
 ### Composer follow-ups (honest gaps)
 

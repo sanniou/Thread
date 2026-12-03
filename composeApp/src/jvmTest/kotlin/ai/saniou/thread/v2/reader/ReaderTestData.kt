@@ -10,6 +10,10 @@ fun readerSource(
     lastUpdateLabel: String = "1 小时前",
     accent: ThreadSourceV2 = ThreadSourceV2.Feed,
     selectorConfig: Map<String, String> = emptyMap(),
+    autoRefresh: Boolean = true,
+    refreshIntervalMs: Long = ReaderDefaultRefreshIntervalMsV2,
+    articleCount: Int = 0,
+    unreadCount: Int = 0,
 ): ReaderSourceV2 = ReaderSourceV2(
     id = id,
     name = name,
@@ -19,6 +23,10 @@ fun readerSource(
     lastUpdateLabel = lastUpdateLabel,
     accent = accent,
     selectorConfig = selectorConfig,
+    autoRefresh = autoRefresh,
+    refreshIntervalMs = refreshIntervalMs,
+    articleCount = articleCount,
+    unreadCount = unreadCount,
 )
 
 fun readerArticle(
@@ -46,9 +54,21 @@ fun readerArticle(
 )
 
 val readerTestSources: List<ReaderSourceV2> = listOf(
-    readerSource("src-tech", "技术与生活"),
-    readerSource("src-design", "设计周刊", accent = ThreadSourceV2.Discourse),
-    readerSource("src-daily", "日常随笔", type = ReaderFeedTypeV2.Html),
+    readerSource("src-tech", "技术与生活", articleCount = 3, unreadCount = 2),
+    readerSource(
+        "src-design",
+        "设计周刊",
+        accent = ThreadSourceV2.Discourse,
+        articleCount = 2,
+        unreadCount = 1,
+    ),
+    readerSource(
+        "src-daily",
+        "日常随笔",
+        type = ReaderFeedTypeV2.Html,
+        articleCount = 1,
+        unreadCount = 0,
+    ),
 )
 
 val readerTestArticles: List<ReaderArticleV2> = listOf(
@@ -111,7 +131,13 @@ fun readerPreviewState(): ReaderStateV2 = ReaderStateV2(
     sources = readerTestSources,
     sourcesLoaded = true,
     articles = readerTestArticles,
+    totalCount = readerTestArticles.size,
+    counts = ReaderFilterCountsV2(
+        all = readerTestArticles.size,
+        unread = readerTestArticles.count { !it.read },
+        bookmarked = readerTestArticles.count { it.bookmarked },
+    ),
     phase = ReaderPhaseV2.Ready,
-    hasMore = true,
     nextOffset = readerTestArticles.size,
+    exhausted = true,
 )

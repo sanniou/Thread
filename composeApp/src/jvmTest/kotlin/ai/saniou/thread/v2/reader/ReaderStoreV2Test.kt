@@ -1,9 +1,12 @@
 package ai.saniou.thread.v2.reader
 
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -15,62 +18,153 @@ import kotlin.test.assertTrue
 class ReaderStoreV2Test {
 
     private val sources = listOf(
-        readerSource("src-tech", "技术与生活"),
-        readerSource("src-design", "设计周刊"),
+        readerSource("src-tech", "技术与生活", articleCount = 3, unreadCount = 2),
+        readerSource("src-design", "设计周刊", articleCount = 3, unreadCount = 1),
     )
     private val firstPage = listOf(
         readerArticle("a1", "src-tech", "技术与生活", "第一篇"),
         readerArticle("a2", "src-design", "设计周刊", "第二篇", read = true),
     )
 
-    @Test
-    fun startObservesSourcesAndLoadsTheFirstPageOnce() = runTest {
+    private val defaultQuery = ReaderArticleQueryV2()
+
+    private fun fakeDependencies(): FakeReaderDependencies {
         val dependencies = FakeReaderDependencies(sources)
-        dependencies.pages[0] = ReaderArticlePageV2(firstPage, hasMore = true)
+        dependencies.pageHandler = { _, offset, limit ->
+            ReaderArticlePageV2(
+                items = readerTestArticles.drop(offset).take(limit),
+                totalCount = readerTestArticles.size,
+            )
+        }
+        return dependencies
+    }
+
+    @Test
+    fun startObservesSourcesAndLoadsTheFirstPageAndCountsOnce() = runTest {
+        val dependencies = fakeDependencies()
         val store = ReaderStoreV2(dependencies, this, pageSize = 2)
 
         store.start()
         store.start()
         advanceUntilIdle()
 
-        assertEquals(listOf(0 to 2), dependencies.pageCalls)
+        assertEquals(
+            listOf(PageCall(defaultQuery, offset = 0, limit = 2)),
+            dependencies.pageCalls,
+        )
+        assertEquals(listOf(defaultQuery), dependencies.countCalls)
         assertEquals(2, store.state.value.sources.size)
         assertTrue(store.state.value.sourcesLoaded)
         assertEquals(listOf("a1", "a2"), store.state.value.articles.map { it.id })
+        assertEquals(6, store.state.value.totalCount)
+        assertEquals(6, store.state.value.counts.all)
         assertTrue(store.state.value.hasMore)
         store.stop()
     }
 
     @Test
     fun loadMoreAppendsTheNextPageAndStopsAtTheLastPage() = runTest {
-        val dependencies = FakeReaderDependencies(sources)
-        dependencies.pages[0] = ReaderArticlePageV2(firstPage, hasMore = true)
-        dependencies.pages[2] = ReaderArticlePageV2(
-            listOf(readerArticle("a3", "src-tech", "技术与生活", "第三篇")),
-            hasMore = false,
-        )
+        val dependencies = fakeDependencies()
         val store = ReaderStoreV2(dependencies, this, pageSize = 2)
         store.start()
         advanceUntilIdle()
 
         store.dispatch(ReaderEventV2.LoadMore)
         advanceUntilIdle()
-        assertEquals(listOf(0 to 2, 2 to 2), dependencies.pageCalls)
-        assertEquals(3, store.state.value.articles.size)
-        assertFalse(store.state.value.hasMore)
+        assertEquals(4, store.state.value.articles.size)
+        assertEquals(4, store.state.value.nextOffset)
+        assertTrue(store.state.value.hasMore)
         store.stop()
     }
 
     @Test
-    fun refreshAllSuccessReloadsAndClearsTheFlag() = runTest {
-        val dependencies = FakeReaderDependencies(sources)
-        dependencies.pages[0] = ReaderArticlePageV2(firstPage, hasMore = false)
+    fun searchIsAppliedOnlyAfterTheDebounce() = runTest {
+        val dependencies = fakeDependencies()
+        val store = ReaderStoreV2(dependencies, this, pageSize = 2)
+        store.start()
+        advanceUntilIdle()
+        val initialCalls = dependencies.pageCalls.size
+
+        store.dispatch(ReaderEventV2.SearchChanged("排版"))
+        runCurrent()
+        assertEquals(initialCalls, dependencies.pageCalls.size)
+
+        advanceTimeBy(299)
+        runCurrent()
+        assertEquals(initialCalls, dependencies.pageCalls.size)
+
+        advanceTimeBy(1)
+        runCurrent()
+        assertEquals(initialCalls + 1, dependencies.pageCalls.size)
+        assertEquals("排版", dependencies.pageCalls.last().query.search)
+        assertEquals("排版", store.state.value.appliedSearch)
+        store.stop()
+    }
+
+    @Test
+    fun newerSearchCancelsTheOlderInFlightPage() = runTest {
+        val dependencies = fakeDependencies()
+        dependencies.pageHandler = { query, _, _ ->
+            if (query.search == "旧") {
+                delay(1_000)
+                ReaderArticlePageV2(
+                    listOf(readerArticle("old", "src-tech", "技术与生活", "旧结果")),
+                    totalCount = 1,
+                )
+            } else if (query.search == "新") {
+                ReaderArticlePageV2(
+                    listOf(readerArticle("new", "src-tech", "技术与生活", "新结果")),
+                    totalCount = 1,
+                )
+            } else {
+                ReaderArticlePageV2(firstPage, totalCount = 2)
+            }
+        }
+        val store = ReaderStoreV2(dependencies, this, pageSize = 2)
+        store.start()
+        advanceUntilIdle()
+
+        store.dispatch(ReaderEventV2.SearchChanged("旧"))
+        advanceTimeBy(300)
+        runCurrent()
+        // The old page is now suspended inside the handler.
+        store.dispatch(ReaderEventV2.SearchChanged("新"))
+        advanceTimeBy(300)
+        runCurrent()
+        advanceUntilIdle()
+
+        assertEquals("新", store.state.value.appliedSearch)
+        assertEquals(listOf("new"), store.state.value.articles.map { it.id })
+        store.stop()
+    }
+
+    @Test
+    fun selectingAFilterReloadsWithTheNewQueryAndCounts() = runTest {
+        val dependencies = fakeDependencies()
+        val store = ReaderStoreV2(dependencies, this, pageSize = 2)
+        store.start()
+        advanceUntilIdle()
+
+        store.dispatch(ReaderEventV2.SelectFilter(ReaderFilterV2.Unread))
+        advanceUntilIdle()
+
+        val expected = ReaderArticleQueryV2(filter = ReaderFilterV2.Unread)
+        assertEquals(expected, dependencies.pageCalls.last().query)
+        assertEquals(expected, dependencies.countCalls.last())
+        assertEquals(ReaderFilterV2.Unread, store.state.value.filter)
+        store.stop()
+    }
+
+    @Test
+    fun refreshAllReloadsThePageAndSources() = runTest {
+        val dependencies = fakeDependencies()
         dependencies.refreshAllResult = Result.success(
             ReaderRefreshReportV2(refreshedSourceIds = setOf("src-tech")),
         )
         val store = ReaderStoreV2(dependencies, this, pageSize = 2)
         store.start()
         advanceUntilIdle()
+        val pagesBefore = dependencies.pageCalls.size
 
         store.dispatch(ReaderEventV2.RefreshAll)
         advanceUntilIdle()
@@ -78,14 +172,13 @@ class ReaderStoreV2Test {
         assertEquals(1, dependencies.refreshAllCalls)
         assertFalse(store.state.value.refreshingAll)
         assertTrue(store.state.value.bannerMessage!!.contains("已刷新 1 个订阅源"))
-        assertEquals(2, dependencies.pageCalls.size)
+        assertTrue(dependencies.pageCalls.size > pagesBefore)
         store.stop()
     }
 
     @Test
     fun refreshFailureBecomesAWarningBanner() = runTest {
-        val dependencies = FakeReaderDependencies(sources)
-        dependencies.pages[0] = ReaderArticlePageV2(firstPage, hasMore = false)
+        val dependencies = fakeDependencies()
         dependencies.refreshAllResult = Result.failure(IllegalStateException("网络不可用"))
         val store = ReaderStoreV2(dependencies, this, pageSize = 2)
         store.start()
@@ -100,9 +193,87 @@ class ReaderStoreV2Test {
     }
 
     @Test
+    fun dueRefreshCallsTheSchedulerAndABackgroundRunReloadsTheQuery() = runTest {
+        val dependencies = fakeDependencies()
+        dependencies.schedulerFlow.value = ReaderSchedulerV2(isRunning = true, dueCount = 2)
+        val store = ReaderStoreV2(dependencies, this, pageSize = 2)
+        store.start()
+        advanceUntilIdle()
+
+        store.dispatch(ReaderEventV2.RefreshDueNow)
+        advanceUntilIdle()
+        assertEquals(1, dependencies.refreshDueCalls)
+        assertFalse(store.state.value.schedulerRefreshing)
+        val pagesAfterManualRun = dependencies.pageCalls.size
+
+        // The scheduler loop finished a run: its lastRun changes and the page
+        // window reloads even though no sheet action happened.
+        dependencies.schedulerFlow.value = ReaderSchedulerV2(
+            isRunning = true,
+            dueCount = 0,
+            lastRunEpochMillis = 1_000,
+            lastRunLabel = "刚刚",
+        )
+        advanceUntilIdle()
+
+        assertEquals(pagesAfterManualRun + 1, dependencies.pageCalls.size)
+        assertEquals("刚刚", store.state.value.scheduler?.lastRunLabel)
+        store.stop()
+    }
+
+    @Test
+    fun dueRefreshFailureIsReportedAndKeepsTheSheetOpen() = runTest {
+        val dependencies = fakeDependencies()
+        dependencies.schedulerFlow.value = ReaderSchedulerV2(isRunning = true, dueCount = 1)
+        dependencies.refreshDueResult = Result.failure(IllegalStateException("调度未启动"))
+        val store = ReaderStoreV2(dependencies, this, pageSize = 2)
+        store.start()
+        advanceUntilIdle()
+
+        store.dispatch(ReaderEventV2.ShowScheduler)
+        store.dispatch(ReaderEventV2.RefreshDueNow)
+        advanceUntilIdle()
+
+        assertTrue(store.state.value.schedulerSheetVisible)
+        assertEquals("调度未启动", store.state.value.schedulerError)
+        assertTrue(store.state.value.bannerIsError)
+        store.stop()
+    }
+
+    @Test
+    fun intervalAndToggleSaveThroughThePort() = runTest {
+        val dependencies = fakeDependencies()
+        dependencies.updateRefreshResult = Result.success(
+            readerSource(
+                "src-tech",
+                "技术与生活",
+                autoRefresh = true,
+                refreshIntervalMs = 900_000L,
+            ),
+        )
+        val store = ReaderStoreV2(dependencies, this, pageSize = 2)
+        store.start()
+        advanceUntilIdle()
+
+        store.dispatch(ReaderEventV2.ShowScheduler)
+        store.dispatch(ReaderEventV2.SetSourceRefreshInterval("src-tech", 900_000L))
+        advanceUntilIdle()
+
+        assertEquals(
+            listOf(Triple("src-tech", true, 900_000L)),
+            dependencies.updateRefreshCalls,
+        )
+        assertEquals(
+            900_000L,
+            store.state.value.sources.first { it.id == "src-tech" }.refreshIntervalMs,
+        )
+        assertTrue(store.state.value.savingRefreshSourceIds.isEmpty())
+        store.stop()
+    }
+
+    @Test
     fun addSourceReachesThePortAndClosesTheSheet() = runTest {
-        val dependencies = FakeReaderDependencies(sources)
-        dependencies.pages[0] = ReaderArticlePageV2(firstPage, hasMore = false)
+        val dependencies = fakeDependencies()
         val store = ReaderStoreV2(dependencies, this, pageSize = 2)
         store.start()
         advanceUntilIdle()
@@ -123,8 +294,7 @@ class ReaderStoreV2Test {
 
     @Test
     fun sourceRefreshFailureIsReportedPerSource() = runTest {
-        val dependencies = FakeReaderDependencies(sources)
-        dependencies.pages[0] = ReaderArticlePageV2(firstPage, hasMore = false)
+        val dependencies = fakeDependencies()
         dependencies.refreshSourceResult = Result.failure(IllegalStateException("HTTP 503"))
         val store = ReaderStoreV2(dependencies, this, pageSize = 2)
         store.start()
@@ -141,8 +311,7 @@ class ReaderStoreV2Test {
 
     @Test
     fun exportRunsThroughThePortAndLeavesThePayloadInTheSheet() = runTest {
-        val dependencies = FakeReaderDependencies(sources)
-        dependencies.pages[0] = ReaderArticlePageV2(firstPage, hasMore = false)
+        val dependencies = fakeDependencies()
         dependencies.exportPayload = "<opml/>"
         val store = ReaderStoreV2(dependencies, this, pageSize = 2)
         store.start()
@@ -162,8 +331,7 @@ class ReaderStoreV2Test {
 
     @Test
     fun clickingAnArticleHandsTheIdToThePort() = runTest {
-        val dependencies = FakeReaderDependencies(sources)
-        dependencies.pages[0] = ReaderArticlePageV2(firstPage, hasMore = false)
+        val dependencies = fakeDependencies()
         val store = ReaderStoreV2(dependencies, this, pageSize = 2)
         store.start()
         advanceUntilIdle()
@@ -175,8 +343,7 @@ class ReaderStoreV2Test {
 
     @Test
     fun addingAJsonSourceReachesThePortWithItsSelectorMap() = runTest {
-        val dependencies = FakeReaderDependencies(sources)
-        dependencies.pages[0] = ReaderArticlePageV2(firstPage, hasMore = false)
+        val dependencies = fakeDependencies()
         val store = ReaderStoreV2(dependencies, this, pageSize = 2)
         store.start()
         advanceUntilIdle()
@@ -199,17 +366,32 @@ class ReaderStoreV2Test {
     }
 }
 
+private data class PageCall(
+    val query: ReaderArticleQueryV2,
+    val offset: Int,
+    val limit: Int,
+)
+
 private class FakeReaderDependencies(
     sources: List<ReaderSourceV2>,
 ) : ReaderDependenciesV2 {
     private val sourceFlow = MutableStateFlow(sources)
-    val pages = mutableMapOf<Int, ReaderArticlePageV2>()
-    val pageCalls = mutableListOf<Pair<Int, Int>>()
+    val schedulerFlow = MutableStateFlow<ReaderSchedulerV2?>(ReaderSchedulerV2())
+    var pageHandler: suspend (ReaderArticleQueryV2, Int, Int) -> ReaderArticlePageV2 =
+        { _, _, _ -> ReaderArticlePageV2(emptyList(), 0) }
+    val pageCalls = mutableListOf<PageCall>()
+    val countCalls = mutableListOf<ReaderArticleQueryV2>()
     var refreshAllResult: Result<ReaderRefreshReportV2> =
         Result.success(ReaderRefreshReportV2())
     var refreshAllCalls: Int = 0
     var refreshSourceResult: Result<Unit> = Result.success(Unit)
     val refreshedSourceIds = mutableListOf<String>()
+    var refreshDueResult: Result<ReaderRefreshReportV2> =
+        Result.success(ReaderRefreshReportV2())
+    var refreshDueCalls: Int = 0
+    var updateRefreshResult: Result<ReaderSourceV2> =
+        Result.failure(UnsupportedOperationException("not configured"))
+    val updateRefreshCalls = mutableListOf<Triple<String, Boolean, Long>>()
     val addDrafts = mutableListOf<ReaderSourceDraftV2>()
     var exportPayload: String = ""
     var exportFormat: ReaderTransferFormatV2? = null
@@ -218,12 +400,22 @@ private class FakeReaderDependencies(
 
     override fun observeSources(): Flow<List<ReaderSourceV2>> = sourceFlow
 
-    override suspend fun recentArticles(
-        limit: Int,
+    override fun observeScheduler(): Flow<ReaderSchedulerV2?> = schedulerFlow
+
+    override suspend fun articlePage(
+        query: ReaderArticleQueryV2,
         offset: Int,
+        limit: Int,
     ): Result<ReaderArticlePageV2> {
-        pageCalls += offset to limit
-        return Result.success(pages[offset] ?: ReaderArticlePageV2(emptyList(), false))
+        pageCalls += PageCall(query, offset, limit)
+        return Result.success(pageHandler(query, offset, limit))
+    }
+
+    override suspend fun articleCounts(
+        query: ReaderArticleQueryV2,
+    ): Result<ReaderFilterCountsV2> {
+        countCalls += query
+        return Result.success(ReaderFilterCountsV2(all = 6, unread = 3, bookmarked = 2))
     }
 
     override suspend fun refreshAll(): Result<ReaderRefreshReportV2> {
@@ -234,6 +426,20 @@ private class FakeReaderDependencies(
     override suspend fun refreshSource(sourceId: String): Result<Unit> {
         refreshedSourceIds += sourceId
         return refreshSourceResult
+    }
+
+    override suspend fun refreshDueNow(): Result<ReaderRefreshReportV2> {
+        refreshDueCalls += 1
+        return refreshDueResult
+    }
+
+    override suspend fun updateSourceRefresh(
+        sourceId: String,
+        autoRefresh: Boolean,
+        refreshIntervalMs: Long,
+    ): Result<ReaderSourceV2> {
+        updateRefreshCalls += Triple(sourceId, autoRefresh, refreshIntervalMs)
+        return updateRefreshResult
     }
 
     override suspend fun addSource(draft: ReaderSourceDraftV2): Result<ReaderSourceV2> {

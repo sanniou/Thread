@@ -14,6 +14,8 @@ import ai.saniou.thread.domain.model.history.HistoryItem
 import ai.saniou.thread.domain.model.operations.DiagnosticExport
 import ai.saniou.thread.domain.model.operations.OperationsSnapshot
 import ai.saniou.thread.domain.model.reader.Article
+import ai.saniou.thread.domain.model.reader.ArticleFilterCounts
+import ai.saniou.thread.domain.model.reader.ArticlePage
 import ai.saniou.thread.domain.model.reader.ArticleWithSource
 import ai.saniou.thread.domain.model.reader.FeedSource
 import ai.saniou.thread.domain.model.reader.ReaderImportReport
@@ -153,6 +155,20 @@ class FakeReaderRepository : ReaderRepository {
     }
 
     override suspend fun getRecentArticles(limit: Long, offset: Long): List<ArticleWithSource> = emptyList()
+
+    override suspend fun getArticlesPage(
+        feedSourceId: String?,
+        query: String,
+        isRead: Boolean?,
+        isBookmarked: Boolean?,
+        limit: Int,
+        offset: Long,
+    ): ArticlePage = error("FakeReaderRepository does not implement paged article reads")
+
+    override suspend fun getArticleFilterCounts(
+        feedSourceId: String?,
+        query: String,
+    ): ArticleFilterCounts = error("FakeReaderRepository does not implement filter counts")
 
     override suspend fun refreshAllFeeds(): ReaderRefreshReport {
         refreshAllCount += 1

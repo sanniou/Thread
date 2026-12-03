@@ -76,6 +76,11 @@ class DefaultReaderRefreshScheduler(
                 dueCount = dueSources(sources, now).size,
                 refreshingSourceIds = emptySet(),
                 lastRunEpochMillis = now,
+                lastFailures = results.mapNotNull { (id, result) ->
+                    result.exceptionOrNull()?.let { error ->
+                        id to (error.message ?: error::class.simpleName ?: "Unknown error")
+                    }
+                }.toMap(),
             )
         }
         ReaderRefreshReport(

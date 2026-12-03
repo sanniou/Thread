@@ -8,6 +8,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -30,10 +31,62 @@ class ReaderPageV2SmokeTest {
         V2TestTheme(width = width, height = height) {
             ReaderPageV2(
                 state = state,
-                onEvent = { event -> state = ReaderReducerV2.reduce(state, event).state },
+                onEvent = { event ->
+                    val reduction = ReaderReducerV2.reduce(state, event)
+                    state = reduction.state
+                    // Stand in for the store: answer every LoadPage from the
+                    // fixture catalog so the page's filtered paging is visible
+                    // without a coroutine-backed fake port.
+                    reduction.effects.forEach { effect ->
+                        if (effect is ReaderEffectV2.LoadPage) {
+                            state = applySmokePage(state, effect)
+                        }
+                    }
+                },
                 onBack = {},
             )
         }
+    }
+
+    private fun applySmokePage(
+        state: ReaderStateV2,
+        effect: ReaderEffectV2.LoadPage,
+    ): ReaderStateV2 {
+        val query = effect.query
+        val scope = readerTestArticles.filter { article ->
+            (query.sourceId == null || article.sourceId == query.sourceId) &&
+                (query.search.isBlank() ||
+                    article.title.contains(query.search) ||
+                    article.excerpt.contains(query.search))
+        }
+        val filtered = scope.filter { article ->
+            when (query.filter) {
+                ReaderFilterV2.All -> true
+                ReaderFilterV2.Unread -> !article.read
+                ReaderFilterV2.Bookmarked -> article.bookmarked
+            }
+        }
+        val loaded = ReaderReducerV2.reduce(
+            state,
+            ReaderEventV2.PageLoaded(
+                query = query,
+                offset = effect.offset,
+                items = filtered.drop(effect.offset),
+                totalCount = filtered.size,
+                append = effect.append,
+            ),
+        ).state
+        return ReaderReducerV2.reduce(
+            loaded,
+            ReaderEventV2.CountsLoaded(
+                query = query,
+                counts = ReaderFilterCountsV2(
+                    all = scope.size,
+                    unread = scope.count { !it.read },
+                    bookmarked = scope.count { it.bookmarked },
+                ),
+            ),
+        ).state
     }
 
     @Test
@@ -152,6 +205,59 @@ class ReaderPageV2SmokeTest {
 
         assertTrue(onAllNodesWithText("订阅列表里的信息密度").fetchSemanticsNodes().isNotEmpty())
         onNodeWithText("长文阅读的排版实验").assertDoesNotExist()
+    }
+
+    @Test
+    fun searchFieldIsAvailableOnDesktopAndPhone() = runComposeUiTest {
+        setContent { Host(1280.dp, 800.dp) }
+        waitForIdle()
+        onNodeWithContentDescription("搜索文章").assertExists()
+    }
+
+    @Test
+    fun theSchedulerSheetShowsRealStateAndPerSourceIntervals() = runComposeUiTest {
+        setContent {
+            Host(
+                width = 1280.dp,
+                height = 800.dp,
+                initial = readerPreviewState().copy(
+                    scheduler = ReaderSchedulerV2(
+                        isRunning = true,
+                        dueCount = 2,
+                        lastRunEpochMillis = 1_000,
+                        lastRunLabel = "5 分钟前",
+                    ),
+                    schedulerSheetVisible = true,
+                ),
+            )
+        }
+        waitForIdle()
+
+        assertTrue(onAllNodesWithText("自动刷新").fetchSemanticsNodes().isNotEmpty())
+        onNodeWithText("运行中").assertExists()
+        onNodeWithText("2 个到期").assertExists()
+        onNodeWithText("上次运行：5 分钟前").assertExists()
+        onNodeWithText("立即刷新到期源").assertExists()
+        assertTrue(onAllNodesWithText("技术与生活").fetchSemanticsNodes().isNotEmpty())
+        assertTrue(onAllNodesWithText("1 小时").fetchSemanticsNodes().isNotEmpty())
+        assertTrue(onAllNodesWithText("6 小时").fetchSemanticsNodes().isNotEmpty())
+    }
+
+    @Test
+    fun theSchedulerSheetSaysWhenTheHostHasNoScheduler() = runComposeUiTest {
+        setContent {
+            Host(
+                width = 1280.dp,
+                height = 800.dp,
+                initial = readerPreviewState().copy(
+                    scheduler = null,
+                    schedulerSheetVisible = true,
+                ),
+            )
+        }
+        waitForIdle()
+
+        onNodeWithText("当前外壳未接入定时刷新调度；手动刷新仍然可用。").assertExists()
     }
 
     @Test

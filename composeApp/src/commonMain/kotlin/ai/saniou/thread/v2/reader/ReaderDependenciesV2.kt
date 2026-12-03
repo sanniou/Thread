@@ -2,24 +2,48 @@ package ai.saniou.thread.v2.reader
 
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flowOf
 
 /**
  * The narrow port the Reader surface needs. The production adapter maps
  * `ReaderRepository` to it; previews and tests supply fakes.
  *
- * `recentArticles` is the only list read available without Paging. The adapter
- * maps `getRecentArticles(limit, offset)` one-to-one, so the source/filter
- * selection in [ReaderStateV2] operates on the bounded window already loaded.
- * `hasMore` is derived from a full page, never invented.
+ * The article list is a real filtered page read: [articlePage] receives the
+ * exact source/All-Unread-Bookmarked/search query plus an offset and returns the
+ * rows AND the total count for that query, so the store can page without ever
+ * loading a fixed in-memory window. [articleCounts] is the same scope's
+ * All/Unread/Bookmarked count, which is what the chips show.
+ *
+ * [observeScheduler] exposes the host's `ReaderRefreshScheduler` state. A null
+ * emission means the running shell does not own a scheduler; the sheet then
+ * says so instead of showing invented status.
  */
 interface ReaderDependenciesV2 {
     fun observeSources(): Flow<List<ReaderSourceV2>>
 
-    suspend fun recentArticles(limit: Int, offset: Int): Result<ReaderArticlePageV2>
+    fun observeScheduler(): Flow<ReaderSchedulerV2?>
+
+    suspend fun articlePage(
+        query: ReaderArticleQueryV2,
+        offset: Int,
+        limit: Int,
+    ): Result<ReaderArticlePageV2>
+
+    suspend fun articleCounts(query: ReaderArticleQueryV2): Result<ReaderFilterCountsV2>
 
     suspend fun refreshAll(): Result<ReaderRefreshReportV2>
 
     suspend fun refreshSource(sourceId: String): Result<Unit>
+
+    /** Runs the scheduler's due set right now and returns its report. */
+    suspend fun refreshDueNow(): Result<ReaderRefreshReportV2>
+
+    /** Persists `FeedSource.autoRefresh` / `refreshInterval` through the repository. */
+    suspend fun updateSourceRefresh(
+        sourceId: String,
+        autoRefresh: Boolean,
+        refreshIntervalMs: Long,
+    ): Result<ReaderSourceV2>
 
     suspend fun addSource(draft: ReaderSourceDraftV2): Result<ReaderSourceV2>
 
@@ -51,10 +75,18 @@ interface ReaderDependenciesV2 {
         val Empty: ReaderDependenciesV2 = object : ReaderDependenciesV2 {
             override fun observeSources(): Flow<List<ReaderSourceV2>> = emptyFlow()
 
-            override suspend fun recentArticles(
-                limit: Int,
+            override fun observeScheduler(): Flow<ReaderSchedulerV2?> = flowOf(null)
+
+            override suspend fun articlePage(
+                query: ReaderArticleQueryV2,
                 offset: Int,
+                limit: Int,
             ): Result<ReaderArticlePageV2> =
+                Result.failure(UnsupportedOperationException("订阅读取尚未接入"))
+
+            override suspend fun articleCounts(
+                query: ReaderArticleQueryV2,
+            ): Result<ReaderFilterCountsV2> =
                 Result.failure(UnsupportedOperationException("订阅读取尚未接入"))
 
             override suspend fun refreshAll(): Result<ReaderRefreshReportV2> =
@@ -62,6 +94,16 @@ interface ReaderDependenciesV2 {
 
             override suspend fun refreshSource(sourceId: String): Result<Unit> =
                 Result.failure(UnsupportedOperationException("订阅刷新尚未接入"))
+
+            override suspend fun refreshDueNow(): Result<ReaderRefreshReportV2> =
+                Result.failure(UnsupportedOperationException("定时刷新尚未接入"))
+
+            override suspend fun updateSourceRefresh(
+                sourceId: String,
+                autoRefresh: Boolean,
+                refreshIntervalMs: Long,
+            ): Result<ReaderSourceV2> =
+                Result.failure(UnsupportedOperationException("订阅写入尚未接入"))
 
             override suspend fun addSource(
                 draft: ReaderSourceDraftV2,

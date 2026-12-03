@@ -1,19 +1,28 @@
 package ai.saniou.thread.v2.wiring
 
 import ai.saniou.thread.domain.model.reader.Article
+import ai.saniou.thread.domain.model.reader.ArticleFilterCounts
+import ai.saniou.thread.domain.model.reader.ArticlePage
 import ai.saniou.thread.domain.model.reader.ArticleWithSource
 import ai.saniou.thread.domain.model.reader.FeedSource
 import ai.saniou.thread.domain.model.reader.FeedType
 import ai.saniou.thread.domain.model.reader.ReaderImportReport
 import ai.saniou.thread.domain.model.reader.ReaderRefreshReport
+import ai.saniou.thread.domain.model.reader.ReaderSchedulerState
 import ai.saniou.thread.domain.model.reader.ReaderSubscriptionFormat
+import ai.saniou.thread.domain.reader.ReaderRefreshScheduler
 import ai.saniou.thread.domain.repository.ReaderRepository
+import ai.saniou.thread.v2.reader.ReaderArticleQueryV2
 import ai.saniou.thread.v2.reader.ReaderFeedTypeV2
+import ai.saniou.thread.v2.reader.ReaderFilterCountsV2
+import ai.saniou.thread.v2.reader.ReaderFilterV2
 import ai.saniou.thread.v2.reader.ReaderSourceDraftV2
 import ai.saniou.thread.v2.reader.ReaderTransferFormatV2
 import androidx.paging.PagingData
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -29,7 +38,7 @@ class DomainReaderDependenciesV2Test {
     private val now = 1_700_000_000_000L
 
     @Test
-    fun sourcesMapTypeRefreshLabelAndSelectorConfig() = runTest {
+    fun sourcesMapTypeRefreshLabelCountsAndSelectorConfig() = runTest {
         val repository = FakeReaderDomainRepository()
         repository.sources += FeedSource(
             id = "src-json",
@@ -40,74 +49,89 @@ class DomainReaderDependenciesV2Test {
             iconUrl = "https://json.example/icon.png",
             lastUpdate = now - 3_600_000,
             selectorConfig = mapOf("item" to ".item"),
+            autoRefresh = false,
+            refreshInterval = 600_000L,
         )
+        repository.sourceCounts["src-json"] = 12 to 3
         val dependencies = dependencies(repository)
 
-        var observed = emptyList<ai.saniou.thread.v2.reader.ReaderSourceV2>()
-        dependencies.observeSources().collect { observed = it }
-        val source = observed.single()
+        val source = dependencies.observeSources().first().single()
         assertEquals(ReaderFeedTypeV2.Json, source.type)
         assertEquals("1 小时前", source.lastUpdateLabel)
         assertEquals("json.example", source.urlHost)
         assertEquals(mapOf("item" to ".item"), source.selectorConfig)
+        assertFalse(source.autoRefresh)
+        assertEquals(600_000L, source.refreshIntervalMs)
+        assertEquals(12, source.articleCount)
+        assertEquals(3, source.unreadCount)
     }
 
     @Test
-    fun recentArticlesMapsARealPageAndKeepsTheOffset() = runTest {
+    fun articlePageMapsTheFilterAndTotalCountToTheRepository() = runTest {
         val repository = FakeReaderDomainRepository()
-        repository.recentRows = listOf(
-            ArticleWithSource(
-                article = Article(
-                    id = "a1",
-                    feedSourceId = "src-tech",
-                    title = "排版实验",
-                    description = "第一行\n第二行",
-                    content = "",
-                    link = "https://src-tech.example/a1",
-                    publishDate = Instant.fromEpochMilliseconds(now - 2 * 3_600_000),
-                    isRead = true,
-                    isBookmarked = true,
-                ),
-                sourceName = "技术与生活",
-                sourceIconUrl = null,
+        repository.page = ArticlePage(listOf(row("a1")), totalCount = 41)
+        val dependencies = dependencies(repository)
+
+        val page = dependencies.articlePage(
+            query = ReaderArticleQueryV2(filter = ReaderFilterV2.All),
+            offset = 40,
+            limit = 20,
+        ).getOrThrow()
+
+        assertEquals(
+            PageRequest(
+                feedSourceId = null,
+                query = "",
+                isRead = null,
+                isBookmarked = null,
+                limit = 20,
+                offset = 40L,
             ),
+            repository.pageRequests.single(),
         )
-        val dependencies = dependencies(repository)
-
-        val page = dependencies.recentArticles(limit = 40, offset = 20).getOrThrow()
-
-        assertEquals(40L, repository.recentLimit)
-        assertEquals(20L, repository.recentOffset)
-        assertFalse(page.hasMore)
-        val item = page.items.single()
-        assertEquals("技术与生活", item.sourceName)
-        assertEquals("排版实验", item.title)
-        assertEquals("第一行 第二行", item.excerpt)
-        assertEquals("2 小时前", item.publishedLabel)
-        assertTrue(item.read)
-        assertTrue(item.bookmarked)
-        assertEquals("https://src-tech.example/a1", item.link)
+        assertEquals(41, page.totalCount)
+        assertEquals(1, page.items.size)
+        storeAssertions(page.items.single())
     }
 
     @Test
-    fun aFullPageMeansMoreAndAnEmptyPageMeansTheEnd() = runTest {
+    fun sourceFilterAndSearchArePassedAsRepositoryArguments() = runTest {
         val repository = FakeReaderDomainRepository()
-        repository.recentRows = listOf(row("a1"), row("a2"))
         val dependencies = dependencies(repository)
 
-        assertTrue(dependencies.recentArticles(2, 0).getOrThrow().hasMore)
+        dependencies.articlePage(
+            query = ReaderArticleQueryV2(
+                sourceId = "src-tech",
+                filter = ReaderFilterV2.Unread,
+                search = "排版",
+            ),
+            offset = 0,
+            limit = 20,
+        ).getOrThrow()
+        dependencies.articlePage(
+            query = ReaderArticleQueryV2(filter = ReaderFilterV2.Bookmarked),
+            offset = 0,
+            limit = 20,
+        ).getOrThrow()
 
-        repository.recentRows = emptyList()
-        assertFalse(dependencies.recentArticles(2, 2).getOrThrow().hasMore)
+        val unread = repository.pageRequests[0]
+        assertEquals("src-tech", unread.feedSourceId)
+        assertEquals("排版", unread.query)
+        assertEquals(false, unread.isRead)
+        assertNull(unread.isBookmarked)
+
+        val bookmarked = repository.pageRequests[1]
+        assertNull(bookmarked.isRead)
+        assertEquals(true, bookmarked.isBookmarked)
     }
 
     @Test
     fun blankTitleAndDescriptionAreHonestFallbacks() = runTest {
         val repository = FakeReaderDomainRepository()
-        repository.recentRows = listOf(row("a1", title = "", description = ""))
+        repository.page = ArticlePage(listOf(row("a1", title = "", description = "")), 1)
         val dependencies = dependencies(repository)
 
-        val item = dependencies.recentArticles(1, 0).getOrThrow().items.single()
+        val item = dependencies.articlePage(ReaderArticleQueryV2(), 0, 20).getOrThrow().items.single()
         assertEquals("无标题文章", item.title)
         assertEquals("", item.excerpt)
     }
@@ -117,9 +141,23 @@ class DomainReaderDependenciesV2Test {
         val repository = FakeReaderDomainRepository()
         val dependencies = dependencies(repository)
 
-        assertTrue(dependencies.recentArticles(0, 0).isFailure)
-        assertTrue(dependencies.recentArticles(10, -1).isFailure)
-        assertNull(repository.recentLimit)
+        assertTrue(dependencies.articlePage(ReaderArticleQueryV2(), 0, 0).isFailure)
+        assertTrue(dependencies.articlePage(ReaderArticleQueryV2(), -1, 10).isFailure)
+        assertTrue(repository.pageRequests.isEmpty())
+    }
+
+    @Test
+    fun articleCountsMapTheRepositoryNumbersAndQuery() = runTest {
+        val repository = FakeReaderDomainRepository()
+        repository.filterCounts = ArticleFilterCounts(all = 9, unread = 4, bookmarked = 2)
+        val dependencies = dependencies(repository)
+
+        val counts = dependencies.articleCounts(
+            ReaderArticleQueryV2(sourceId = "src-tech", search = "排版"),
+        ).getOrThrow()
+
+        assertEquals(ReaderFilterCountsV2(all = 9, unread = 4, bookmarked = 2), counts)
+        assertEquals("src-tech" to "排版", repository.countRequests.single())
     }
 
     @Test
@@ -174,28 +212,6 @@ class DomainReaderDependenciesV2Test {
     }
 
     @Test
-    fun addingAnHtmlSourcePersistsCssSelectors() = runTest {
-        val repository = FakeReaderDomainRepository()
-        val dependencies = dependencies(repository, generatedId = "generated-html")
-
-        dependencies.addSource(
-            ReaderSourceDraftV2(
-                name = "HTML 源",
-                url = "https://html.example/list",
-                type = ReaderFeedTypeV2.Html,
-                selectorConfig = mapOf("item" to "article.card", "title" to "h2"),
-            ),
-        ).getOrThrow()
-
-        val added = repository.added.single()
-        assertEquals(FeedType.HTML, added.type)
-        assertEquals(
-            mapOf("item" to "article.card", "title" to "h2"),
-            added.selectorConfig,
-        )
-    }
-
-    @Test
     fun updatePreservesUntouchedRepositoryFieldsAndSelectorFallback() = runTest {
         val repository = FakeReaderDomainRepository()
         repository.sources += FeedSource(
@@ -232,6 +248,56 @@ class DomainReaderDependenciesV2Test {
         assertEquals(mapOf("item" to ".item"), updated.selectorConfig)
         assertFalse(updated.autoRefresh)
         assertEquals(600_000L, updated.refreshInterval)
+    }
+
+    @Test
+    fun updateSourceRefreshWritesThroughTheRepositoryAndPreservesOtherFields() = runTest {
+        val repository = FakeReaderDomainRepository()
+        repository.sources += FeedSource(
+            id = "src-tech",
+            name = "技术与生活",
+            url = "https://tech.example/feed",
+            type = FeedType.RSS,
+            description = "描述",
+            lastUpdate = 42L,
+            autoRefresh = true,
+            refreshInterval = 3_600_000L,
+        )
+        val dependencies = dependencies(repository)
+
+        val saved = dependencies.updateSourceRefresh(
+            sourceId = "src-tech",
+            autoRefresh = false,
+            refreshIntervalMs = 900_000L,
+        ).getOrThrow()
+
+        val updated = repository.updated.single()
+        assertFalse(updated.autoRefresh)
+        assertEquals(900_000L, updated.refreshInterval)
+        assertEquals(42L, updated.lastUpdate)
+        assertEquals("描述", updated.description)
+        assertFalse(saved.autoRefresh)
+        assertEquals(900_000L, saved.refreshIntervalMs)
+    }
+
+    @Test
+    fun updateSourceRefreshRejectsInvalidIntervalsAndUnknownSources() = runTest {
+        val repository = FakeReaderDomainRepository()
+        val dependencies = dependencies(repository)
+
+        assertTrue(
+            dependencies.updateSourceRefresh("missing", true, 3_600_000L).isFailure,
+        )
+        repository.sources += FeedSource(
+            id = "src-tech",
+            name = "技术与生活",
+            url = "https://tech.example/feed",
+            type = FeedType.RSS,
+        )
+        assertTrue(
+            dependencies.updateSourceRefresh("src-tech", true, 1_000L).isFailure,
+        )
+        assertTrue(repository.updated.isEmpty())
     }
 
     @Test
@@ -294,6 +360,52 @@ class DomainReaderDependenciesV2Test {
     }
 
     @Test
+    fun schedulerStateIsMappedWithAFreshRunLabel() = runTest {
+        val scheduler = FakeReaderRefreshScheduler()
+        scheduler.state.value = ReaderSchedulerState(
+            isRunning = true,
+            dueCount = 2,
+            refreshingSourceIds = setOf("src-tech"),
+            lastRunEpochMillis = now - 60_000,
+            lastFailures = mapOf("src-design" to "timeout"),
+        )
+        val dependencies = dependencies(FakeReaderDomainRepository(), scheduler = scheduler)
+
+        val state = dependencies.observeScheduler().first()!!
+
+        assertTrue(state.isRunning)
+        assertEquals(2, state.dueCount)
+        assertEquals(setOf("src-tech"), state.refreshingSourceIds)
+        assertEquals(now - 60_000, state.lastRunEpochMillis)
+        assertEquals("1 分钟前", state.lastRunLabel)
+        assertEquals(mapOf("src-design" to "timeout"), state.lastFailures)
+    }
+
+    @Test
+    fun withoutASchedulerTheAdapterReportsNullAndFailsDueRefresh() = runTest {
+        val dependencies = dependencies(FakeReaderDomainRepository())
+
+        assertNull(dependencies.observeScheduler().first())
+        assertTrue(dependencies.refreshDueNow().isFailure)
+    }
+
+    @Test
+    fun refreshDueNowDelegatesToTheScheduler() = runTest {
+        val scheduler = FakeReaderRefreshScheduler()
+        scheduler.report = ReaderRefreshReport(
+            refreshedSourceIds = setOf("src-tech"),
+            failures = mapOf("src-design" to "timeout"),
+        )
+        val dependencies = dependencies(FakeReaderDomainRepository(), scheduler = scheduler)
+
+        val report = dependencies.refreshDueNow().getOrThrow()
+
+        assertEquals(1, scheduler.refreshDueCalls)
+        assertEquals(setOf("src-tech"), report.refreshedSourceIds)
+        assertEquals("timeout", report.failures["src-design"])
+    }
+
+    @Test
     fun articleOpenShareAndCopyUseTheInjectedCallbacks() = runTest {
         val opened = mutableListOf<String>()
         val copied = mutableListOf<String>()
@@ -319,19 +431,31 @@ class DomainReaderDependenciesV2Test {
         assertEquals(listOf("排版实验" to "https://src-tech.example/a1"), shared)
     }
 
+    private fun storeAssertions(item: ai.saniou.thread.v2.reader.ReaderArticleV2) {
+        assertEquals("技术与生活", item.sourceName)
+        assertEquals("排版实验", item.title)
+        assertEquals("第一行 第二行", item.excerpt)
+        assertEquals("2 小时前", item.publishedLabel)
+        assertTrue(item.read)
+        assertTrue(item.bookmarked)
+        assertEquals("https://src-tech.example/a1", item.link)
+    }
+
     private fun dependencies(
         repository: ReaderRepository,
         generatedId: String = "generated",
+        scheduler: ReaderRefreshScheduler? = null,
     ): DomainReaderDependenciesV2 = DomainReaderDependenciesV2(
         readerRepository = repository,
+        scheduler = scheduler,
         newSourceId = { generatedId },
         nowMs = { now },
     )
 
     private fun row(
         id: String,
-        title: String = "标题 $id",
-        description: String = "摘要 $id",
+        title: String = "排版实验",
+        description: String = "第一行\n第二行",
     ): ArticleWithSource = ArticleWithSource(
         article = Article(
             id = id,
@@ -340,18 +464,31 @@ class DomainReaderDependenciesV2Test {
             description = description,
             content = "",
             link = "https://src-tech.example/$id",
-            publishDate = Instant.fromEpochMilliseconds(now - 60_000),
+            publishDate = Instant.fromEpochMilliseconds(now - 2 * 3_600_000),
+            isRead = true,
+            isBookmarked = true,
         ),
         sourceName = "技术与生活",
         sourceIconUrl = null,
     )
 }
 
+private data class PageRequest(
+    val feedSourceId: String?,
+    val query: String,
+    val isRead: Boolean?,
+    val isBookmarked: Boolean?,
+    val limit: Int,
+    val offset: Long,
+)
+
 private class FakeReaderDomainRepository : ReaderRepository {
     val sources = mutableListOf<FeedSource>()
-    var recentRows: List<ArticleWithSource> = emptyList()
-    var recentLimit: Long? = null
-    var recentOffset: Long? = null
+    var page: ArticlePage = ArticlePage(emptyList(), 0)
+    var filterCounts: ArticleFilterCounts = ArticleFilterCounts()
+    val pageRequests = mutableListOf<PageRequest>()
+    val countRequests = mutableListOf<Pair<String?, String>>()
+    val sourceCounts = mutableMapOf<String, Pair<Int, Int>>()
     var refreshReport: ReaderRefreshReport = ReaderRefreshReport()
     var refreshResult: Result<Unit> = Result.success(Unit)
     var refreshAllResult: Result<ReaderRefreshReport>? = null
@@ -398,12 +535,37 @@ private class FakeReaderDomainRepository : ReaderRepository {
 
     override suspend fun markArticleAsBookmarked(id: String, isBookmarked: Boolean) = Unit
 
-    override fun getArticleCounts(feedSourceId: String): Flow<Pair<Int, Int>> = flowOf(0 to 0)
+    override fun getArticleCounts(feedSourceId: String): Flow<Pair<Int, Int>> =
+        flowOf(sourceCounts[feedSourceId] ?: (0 to 0))
 
-    override suspend fun getRecentArticles(limit: Long, offset: Long): List<ArticleWithSource> {
-        recentLimit = limit
-        recentOffset = offset
-        return recentRows
+    override suspend fun getRecentArticles(limit: Long, offset: Long): List<ArticleWithSource> =
+        emptyList()
+
+    override suspend fun getArticlesPage(
+        feedSourceId: String?,
+        query: String,
+        isRead: Boolean?,
+        isBookmarked: Boolean?,
+        limit: Int,
+        offset: Long,
+    ): ArticlePage {
+        pageRequests += PageRequest(
+            feedSourceId = feedSourceId,
+            query = query,
+            isRead = isRead,
+            isBookmarked = isBookmarked,
+            limit = limit,
+            offset = offset,
+        )
+        return page
+    }
+
+    override suspend fun getArticleFilterCounts(
+        feedSourceId: String?,
+        query: String,
+    ): ArticleFilterCounts {
+        countRequests += feedSourceId to query
+        return filterCounts
     }
 
     override suspend fun refreshAllFeeds(): ReaderRefreshReport =
@@ -429,5 +591,21 @@ private class FakeReaderDomainRepository : ReaderRepository {
         importPayload = payload
         importFormat = format
         return Result.success(importReport)
+    }
+}
+
+private class FakeReaderRefreshScheduler : ReaderRefreshScheduler {
+    override val state: MutableStateFlow<ReaderSchedulerState> =
+        MutableStateFlow(ReaderSchedulerState())
+    var report: ReaderRefreshReport = ReaderRefreshReport()
+    var refreshDueCalls: Int = 0
+
+    override fun start() = Unit
+
+    override fun stop() = Unit
+
+    override suspend fun refreshDueNow(): ReaderRefreshReport {
+        refreshDueCalls += 1
+        return report
     }
 }

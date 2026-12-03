@@ -7,6 +7,8 @@ import ai.saniou.thread.domain.model.forum.Channel
 import ai.saniou.thread.domain.model.operations.ContentSourceKind
 import ai.saniou.thread.domain.model.operations.SourceOperationalState
 import ai.saniou.thread.domain.model.reader.Article
+import ai.saniou.thread.domain.model.reader.ArticleFilterCounts
+import ai.saniou.thread.domain.model.reader.ArticlePage
 import ai.saniou.thread.domain.model.reader.ArticleWithSource
 import ai.saniou.thread.domain.model.reader.FeedSource
 import ai.saniou.thread.domain.model.reader.FeedType
@@ -307,6 +309,21 @@ private class FakeReaderRepository(
     override suspend fun markArticleAsBookmarked(id: String, isBookmarked: Boolean) = unsupportedUnit()
     override fun getArticleCounts(feedSourceId: String): Flow<Pair<Int, Int>> = unsupported()
     override suspend fun getRecentArticles(limit: Long, offset: Long): List<ArticleWithSource> = unsupported()
+
+    override suspend fun getArticlesPage(
+        feedSourceId: String?,
+        query: String,
+        isRead: Boolean?,
+        isBookmarked: Boolean?,
+        limit: Int,
+        offset: Long,
+    ): ArticlePage = unsupported()
+
+    override suspend fun getArticleFilterCounts(
+        feedSourceId: String?,
+        query: String,
+    ): ArticleFilterCounts = unsupported()
+
     override suspend fun refreshAllFeeds(): ReaderRefreshReport = unsupported()
     override suspend fun refreshFeed(feedSourceId: String, forceRefresh: Boolean): Result<Unit> = unsupported()
     override suspend fun exportSubscriptions(format: ReaderSubscriptionFormat): Result<String> = unsupported()

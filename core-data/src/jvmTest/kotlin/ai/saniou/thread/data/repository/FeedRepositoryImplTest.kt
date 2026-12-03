@@ -8,6 +8,8 @@ import ai.saniou.thread.domain.model.feed.SourceFeedFailure
 import ai.saniou.thread.domain.model.forum.Channel
 import ai.saniou.thread.domain.model.forum.Topic
 import ai.saniou.thread.domain.model.reader.Article
+import ai.saniou.thread.domain.model.reader.ArticleFilterCounts
+import ai.saniou.thread.domain.model.reader.ArticlePage
 import ai.saniou.thread.domain.model.reader.ArticleWithSource
 import ai.saniou.thread.domain.model.reader.FeedSource
 import ai.saniou.thread.domain.model.reader.ReaderImportReport
@@ -202,6 +204,21 @@ private class RecordingReaderRepository(
     override fun getArticleCounts(feedSourceId: String): Flow<Pair<Int, Int>> = unsupported()
     override suspend fun getRecentArticles(limit: Long, offset: Long): List<ArticleWithSource> =
         unsupported()
+
+    override suspend fun getArticlesPage(
+        feedSourceId: String?,
+        query: String,
+        isRead: Boolean?,
+        isBookmarked: Boolean?,
+        limit: Int,
+        offset: Long,
+    ): ArticlePage = unsupported()
+
+    override suspend fun getArticleFilterCounts(
+        feedSourceId: String?,
+        query: String,
+    ): ArticleFilterCounts = unsupported()
+
 
     override suspend fun refreshAllFeeds(): ReaderRefreshReport {
         refreshCalls += 1

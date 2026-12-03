@@ -3,6 +3,8 @@ package ai.saniou.reader.workflow.reader
 import ai.saniou.thread.domain.model.activity.ProductActionRequest
 import ai.saniou.thread.domain.model.activity.ProductActionResult
 import ai.saniou.thread.domain.model.reader.Article
+import ai.saniou.thread.domain.model.reader.ArticleFilterCounts
+import ai.saniou.thread.domain.model.reader.ArticlePage
 import ai.saniou.thread.domain.model.reader.ArticleWithSource
 import ai.saniou.thread.domain.model.reader.FeedSource
 import ai.saniou.thread.domain.model.reader.FeedType
@@ -159,6 +161,20 @@ internal class FakeReaderRepository : ReaderRepository {
     }
     override suspend fun getRecentArticles(limit: Long, offset: Long): List<ArticleWithSource> =
         emptyList()
+
+    override suspend fun getArticlesPage(
+        feedSourceId: String?,
+        query: String,
+        isRead: Boolean?,
+        isBookmarked: Boolean?,
+        limit: Int,
+        offset: Long,
+    ): ArticlePage = ArticlePage(emptyList(), 0)
+
+    override suspend fun getArticleFilterCounts(
+        feedSourceId: String?,
+        query: String,
+    ): ArticleFilterCounts = ArticleFilterCounts()
 
     override suspend fun refreshAllFeeds(): ReaderRefreshReport = ReaderRefreshReport()
 

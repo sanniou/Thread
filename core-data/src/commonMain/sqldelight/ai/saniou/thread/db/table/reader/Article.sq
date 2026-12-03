@@ -87,6 +87,24 @@ JOIN FeedSourceEntity AS source ON source.id = article.feedSourceId
 ORDER BY article.publishDate DESC
 LIMIT :limit OFFSET :offset;
 
+getArticlesPageWithSource:
+SELECT
+    article.*,
+    source.name AS sourceName,
+    source.iconUrl AS sourceIconUrl
+FROM ArticleEntity AS article
+JOIN FeedSourceEntity AS source ON source.id = article.feedSourceId
+WHERE (:feedSourceId IS NULL OR article.feedSourceId = :feedSourceId)
+  AND (
+      :query = ''
+      OR article.title LIKE '%' || :query || '%'
+      OR article.content LIKE '%' || :query || '%'
+  )
+  AND (:isRead IS NULL OR article.isRead = :isRead)
+  AND (:isBookmarked IS NULL OR article.isBookmarked = :isBookmarked)
+ORDER BY article.publishDate DESC, article.id ASC
+LIMIT :limit OFFSET :offset;
+
 getArticleById:
 SELECT * FROM ArticleEntity WHERE id = ?;
 
