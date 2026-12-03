@@ -1,0 +1,24 @@
+{
+  "badges": [
+    {
+      "id": 3,
+      "name": "Editor",
+      "description": "Edited a post",
+      "icon": "pencil",
+      "image_url": "/uploads/badge-editor.png",
+      "grant_count": 12,
+      "long_description": "Edited a post at least once",
+      "badge_type": {
+        "id": 1,
+        "name": "Community"
+      }
+    },
+    {
+      "id": 5,
+      "name": "Supporter",
+      "description": "",
+      "image_url": "/uploads/badge-supporter.png",
+      "badge_type_id": 3
+    }
+  ]
+}

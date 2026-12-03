@@ -46,6 +46,7 @@ class DiscourseCapabilityConformanceTest {
             notifications = DiscourseNotificationConnector(context),
             bookmarks = DiscourseBookmarkConnector(context),
             userProfile = DiscourseUserProfileConnector(context),
+            invites = DiscourseInviteConnector(context),
             drafts = DiscourseDraftConnector(context),
             postActions = DiscoursePostActionConnector(context),
             uploads = DiscourseUploadConnector(context),
@@ -58,6 +59,10 @@ class DiscourseCapabilityConformanceTest {
         assertTrue(source.capabilities.supportsFeedFilters)
         assertTrue(source.capabilities.supportsNotifications)
         assertTrue(source.capabilities.supportsServerBookmarks)
+        assertTrue(source.capabilities.supportsUserProfile)
+        assertTrue(source.capabilities.supportsUserBadges)
+        assertTrue(source.capabilities.supportsFollowLists)
+        assertTrue(source.capabilities.supportsInvites)
         assertTrue(source.capabilities.supportsChat)
         assertTrue(source.capabilities.supportsPrivateMessages)
     }
@@ -109,6 +114,29 @@ class DiscourseCapabilityConformanceTest {
 
         assertTrue(!report.isValid)
         assertTrue(report.violations.any { "notifications" in it })
+    }
+
+    @Test
+    fun missingInviteConnectorIsRejectedWhenAdvertised() {
+        val source = CapabilitySource(SourceCapabilities(supportsInvites = true))
+
+        val report = SourceConformance.inspect(source)
+
+        assertTrue(!report.isValid)
+        assertTrue(report.violations.any { "invites" in it })
+    }
+
+    @Test
+    fun missingUserProfileConnectorIsRejectedForBadgesAndFollowLists() {
+        val source = CapabilitySource(
+            SourceCapabilities(supportsUserBadges = true, supportsFollowLists = true),
+        )
+
+        val report = SourceConformance.inspect(source)
+
+        assertTrue(!report.isValid)
+        assertTrue(report.violations.any { "user badges" in it })
+        assertTrue(report.violations.any { "follow lists" in it })
     }
 
     private class CapabilitySource(override val capabilities: SourceCapabilities) : Source,

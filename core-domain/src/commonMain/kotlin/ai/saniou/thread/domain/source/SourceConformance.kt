@@ -41,6 +41,7 @@ object SourceConformance {
         notifications: NotificationConnector? = null,
         bookmarks: BookmarkConnector? = null,
         userProfile: UserProfileConnector? = null,
+        invites: InviteConnector? = null,
         drafts: DraftConnector? = null,
         postActions: PostActionConnector? = null,
         uploads: UploadConnector? = null,
@@ -77,6 +78,13 @@ object SourceConformance {
             checkExact("notifications", capabilities.supportsNotifications, notifications != null)
             checkExact("server bookmarks", capabilities.supportsServerBookmarks, bookmarks != null)
             checkExact("user profile", capabilities.supportsUserProfile, userProfile != null)
+            if (capabilities.supportsUserBadges && userProfile == null) {
+                add("user badges are advertised without a user profile connector")
+            }
+            if (capabilities.supportsFollowLists && userProfile == null) {
+                add("follow lists are advertised without a user profile connector")
+            }
+            checkExact("invites", capabilities.supportsInvites, invites != null)
             checkExact("server drafts", capabilities.supportsServerDrafts, drafts != null)
             checkExact("post actions", capabilities.supportsPostActions, postActions != null)
             checkExact("upload lookup", capabilities.supportsUploadLookup, uploads != null)

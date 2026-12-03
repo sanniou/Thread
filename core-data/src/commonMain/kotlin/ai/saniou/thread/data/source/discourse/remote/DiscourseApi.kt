@@ -1,5 +1,6 @@
 package ai.saniou.thread.data.source.discourse.remote
 
+import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseBadgesResponse
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseBasicResponse
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseBookmark
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseBulkBookmarksRequest
@@ -19,15 +20,19 @@ import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseChatSendMessag
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseChatSendMessageResponse
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseChatThreadsResponse
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseCreateBookmarkRequest
+import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseCreateInviteRequest
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseCreatePostResponse
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseCurrentSessionResponse
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseDraftResponse
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseDraftSaveResponse
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseDraftsResponse
+import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseFollowUser
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseGroupedSearchResponse
+import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseInvite
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseLatestPostsResponse
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseMentionCheckResponse
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseNotificationsResponse
+import ai.saniou.thread.data.source.discourse.remote.dto.DiscoursePendingInvitesResponse
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscoursePost
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscoursePostActionResult
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscoursePostActionTypesResponse
@@ -39,6 +44,7 @@ import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseUpdateBookmark
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseUploadLookup
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseUploadLookupRequest
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseUploadResponse
+import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseUserBadgesResponse
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseUserBookmarksResponse
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseUserProfileResponse
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseUserSearchResponse
@@ -442,6 +448,55 @@ interface DiscourseApi {
         @Path("username") username: String,
         @Query("page") page: Int = 0,
     ): SaniouResult<DiscourseLatestPostsResponse>
+
+    /** Badges earned by one user (`/user-badges/{username}.json`, grouped by badge). */
+    @GET("user-badges/{username}.json")
+    suspend fun getUserBadges(
+        @Path("username") username: String,
+        @Query("grouped") grouped: Boolean? = null,
+    ): SaniouResult<DiscourseUserBadgesResponse>
+
+    /** Site-wide badge catalog (`/badges.json`). */
+    @GET("badges.json")
+    suspend fun getBadges(): SaniouResult<DiscourseBadgesResponse>
+
+    /** Followers of a user. Served by the discourse-follow plugin as a plain array. */
+    @GET("u/{username}/follow/followers")
+    suspend fun getFollowers(
+        @Path("username") username: String,
+    ): SaniouResult<List<DiscourseFollowUser>>
+
+    /** Users followed by a user. Served by the discourse-follow plugin as a plain array. */
+    @GET("u/{username}/follow/following")
+    suspend fun getFollowing(
+        @Path("username") username: String,
+    ): SaniouResult<List<DiscourseFollowUser>>
+
+    // ---------------------------------------------------------------------------------------------
+    // Invites
+    // ---------------------------------------------------------------------------------------------
+
+    /**
+     * Pending invites created by [username] (`/u/{username}/invited/pending`).
+     * There is no `GET /invites` route in Discourse; this users#invited JSON view is the real
+     * listing endpoint (same one CFluxDo uses).
+     */
+    @GET("u/{username}/invited/pending")
+    suspend fun getPendingInvites(
+        @Path("username") username: String,
+    ): SaniouResult<DiscoursePendingInvitesResponse>
+
+    /** Create an invite link or email invite (`POST /invites.json`). */
+    @POST("invites.json")
+    suspend fun createInvite(
+        @Body request: DiscourseCreateInviteRequest,
+    ): SaniouResult<DiscourseInvite>
+
+    /** Revoke (trash) one invite (`DELETE /invites/{id}.json`). */
+    @DELETE("invites/{id}.json")
+    suspend fun revokeInvite(
+        @Path("id") id: String,
+    ): SaniouResult<Unit>
 
     // ---------------------------------------------------------------------------------------------
     // Drafts

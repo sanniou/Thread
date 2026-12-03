@@ -23,6 +23,9 @@ class SourceCapabilitiesTest {
         assertFalse(capabilities.supportsPostActions)
         assertFalse(capabilities.supportsUploadLookup)
         assertFalse(capabilities.supportsUserProfile)
+        assertFalse(capabilities.supportsUserBadges)
+        assertFalse(capabilities.supportsFollowLists)
+        assertFalse(capabilities.supportsInvites)
         assertFalse(capabilities.supportsChat)
         assertFalse(capabilities.supportsPrivateMessages)
     }

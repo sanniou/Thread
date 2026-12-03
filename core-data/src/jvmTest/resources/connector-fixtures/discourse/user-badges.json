@@ -1,0 +1,35 @@
+{
+  "user_badges": [
+    {
+      "id": 501,
+      "granted_at": "2026-07-16T09:00:00.000Z",
+      "count": 4,
+      "badge": {
+        "id": 3,
+        "name": "Editor",
+        "description": "Edited a post",
+        "icon": "pencil",
+        "image_url": "/uploads/badge-editor.png",
+        "long_description": "Edited a post at least once",
+        "badge_type": {
+          "id": 1,
+          "name": "Community"
+        }
+      }
+    },
+    {
+      "id": 502,
+      "badge_id": 4,
+      "granted_at": "2026-06-01T09:00:00.000Z"
+    }
+  ],
+  "badges": [
+    {
+      "id": 4,
+      "name": "Welcome",
+      "description": "Joined the forum",
+      "badge_type_id": 2,
+      "image_url": "https://cdn.example/badge-welcome.png"
+    }
+  ]
+}

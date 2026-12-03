@@ -55,6 +55,12 @@ data class SourceCapabilities(
     val supportsUploadLookup: Boolean = false,
     /** Profile, card, summary, activity stream and created topics of a user. */
     val supportsUserProfile: Boolean = false,
+    /** Badges earned by a user and the site-wide badge catalog. */
+    val supportsUserBadges: Boolean = false,
+    /** Follower / following user lists. */
+    val supportsFollowLists: Boolean = false,
+    /** Invite link list/create/revoke for the authenticated user. */
+    val supportsInvites: Boolean = false,
     /** Chat channels, message windows, threads, pins, drafts and channel administration. */
     val supportsChat: Boolean = false,
     /** Private-message mailboxes (inbox/sent/archive), compose and archive. */

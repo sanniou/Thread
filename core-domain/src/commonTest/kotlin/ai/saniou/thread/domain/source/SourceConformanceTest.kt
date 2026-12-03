@@ -6,7 +6,11 @@ import ai.saniou.thread.domain.model.forum.Channel
 import ai.saniou.thread.domain.model.forum.FeedRequest
 import ai.saniou.thread.domain.model.forum.PostDraft
 import ai.saniou.thread.domain.model.forum.Topic
+import ai.saniou.thread.domain.model.user.InviteLink
 import ai.saniou.thread.domain.model.user.LoginStrategy
+import ai.saniou.thread.domain.model.user.UserActionItem
+import ai.saniou.thread.domain.model.user.UserProfile
+import ai.saniou.thread.domain.model.user.UserSummary
 import ai.saniou.thread.domain.repository.PostResult
 import ai.saniou.thread.domain.repository.Source
 import kotlinx.coroutines.flow.Flow
@@ -14,6 +18,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlin.test.Test
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
+import kotlin.time.Instant
 
 class SourceConformanceTest {
     @Test
@@ -115,6 +120,63 @@ class SourceConformanceTest {
             ).requireValid()
         }
     }
+
+    @Test
+    fun rejectsAdvertisedInvitesWithoutConnector() {
+        val source = ContractSource(capabilities = SourceCapabilities(supportsInvites = true))
+
+        assertFailsWith<IllegalArgumentException> {
+            SourceConformance.inspect(source).requireValid()
+        }
+    }
+
+    @Test
+    fun rejectsRegisteredInviteConnectorThatIsNotAdvertised() {
+        val source = ContractSource()
+
+        assertFailsWith<IllegalArgumentException> {
+            SourceConformance.inspect(source, invites = ContractInvites(source.id)).requireValid()
+        }
+    }
+
+    @Test
+    fun acceptsInvitesCapabilityBackedByConnector() {
+        val source = ContractSource(capabilities = SourceCapabilities(supportsInvites = true))
+
+        SourceConformance.inspect(source, invites = ContractInvites(source.id)).requireValid()
+    }
+
+    @Test
+    fun rejectsBadgesAndFollowListsWithoutProfileConnector() {
+        val source = ContractSource(
+            capabilities = SourceCapabilities(
+                supportsUserBadges = true,
+                supportsFollowLists = true,
+            ),
+        )
+
+        val report = SourceConformance.inspect(source)
+
+        assertTrue(!report.isValid)
+        assertTrue(report.violations.any { "user badges" in it })
+        assertTrue(report.violations.any { "follow lists" in it })
+    }
+
+    @Test
+    fun acceptsBadgesAndFollowListsWithProfileConnector() {
+        val source = ContractSource(
+            capabilities = SourceCapabilities(
+                supportsUserProfile = true,
+                supportsUserBadges = true,
+                supportsFollowLists = true,
+            ),
+        )
+
+        SourceConformance.inspect(
+            source,
+            userProfile = ContractUserProfile(source.id),
+        ).requireValid()
+    }
 }
 
 private class ContractFeed(override val sourceId: String) : FeedConnector {
@@ -130,6 +192,42 @@ private class ContractPosting(override val sourceId: String) : PostingConnector 
 private class ContractChat(override val sourceId: String) : ChatConnector
 
 private class ContractPrivateMessages(override val sourceId: String) : PrivateMessageConnector
+
+private class ContractInvites(override val sourceId: String) : InviteConnector {
+    override suspend fun list(): Result<List<InviteLink>> = Result.success(emptyList())
+
+    override suspend fun create(
+        email: String?,
+        maxRedemptions: Int?,
+        expiresAt: Instant?,
+    ): Result<InviteLink> = Result.failure(UnsupportedOperationException())
+
+    override suspend fun revoke(id: String): Result<Unit> = Result.success(Unit)
+}
+
+private class ContractUserProfile(
+    override val sourceId: String,
+) : UserProfileConnector {
+    override suspend fun getProfile(username: String): Result<UserProfile> =
+        Result.failure(UnsupportedOperationException())
+
+    override suspend fun getCard(username: String, topicId: String?): Result<UserProfile> =
+        Result.failure(UnsupportedOperationException())
+
+    override suspend fun getSummary(username: String): Result<UserSummary> =
+        Result.failure(UnsupportedOperationException())
+
+    override suspend fun getActions(
+        username: String,
+        filter: String?,
+        offset: Int,
+    ): Result<List<UserActionItem>> = Result.failure(UnsupportedOperationException())
+
+    override suspend fun getCreatedTopics(
+        username: String,
+        page: Int,
+    ): Result<PagedResult<Topic>> = Result.failure(UnsupportedOperationException())
+}
 
 private class ContractSource(
     override val capabilities: SourceCapabilities = SourceCapabilities(),

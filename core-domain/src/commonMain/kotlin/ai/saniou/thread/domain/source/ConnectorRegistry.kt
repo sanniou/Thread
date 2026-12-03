@@ -25,8 +25,12 @@ import ai.saniou.thread.domain.model.inbox.NotificationPage
 import ai.saniou.thread.domain.model.search.ForumSearchRequest
 import ai.saniou.thread.domain.model.search.ForumSearchResult
 import ai.saniou.thread.domain.model.search.MentionCheck
+import ai.saniou.thread.domain.model.user.FollowListPage
+import ai.saniou.thread.domain.model.user.InviteLink
 import ai.saniou.thread.domain.model.user.LoginStrategy
 import ai.saniou.thread.domain.model.user.UserActionItem
+import ai.saniou.thread.domain.model.user.UserBadge
+import ai.saniou.thread.domain.model.user.UserBadgePage
 import ai.saniou.thread.domain.model.user.UserProfile
 import ai.saniou.thread.domain.model.user.UserSummary
 import ai.saniou.thread.domain.repository.PostResult
@@ -34,6 +38,7 @@ import ai.saniou.thread.domain.repository.Source
 import androidx.paging.PagingData
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
+import kotlin.time.Instant
 
 /** Marker shared by every optional source capability. */
 interface SourceConnector {
@@ -230,6 +235,48 @@ interface UserProfileConnector : SourceConnector {
 
     /** Topics created by the user (`/topics/created-by/{username}.json`). */
     suspend fun getCreatedTopics(username: String, page: Int = 0): Result<PagedResult<Topic>>
+
+    /** Badges earned by one user. Default: unsupported. */
+    suspend fun getUserBadges(username: String): Result<List<UserBadge>> =
+        Result.failure(
+            UnsupportedOperationException("Source '$sourceId' does not expose user badges"),
+        )
+
+    /** Site-wide badge catalog. Default: unsupported. */
+    suspend fun getBadges(): Result<UserBadgePage> =
+        Result.failure(
+            UnsupportedOperationException("Source '$sourceId' does not expose the badge catalog"),
+        )
+
+    /** Users following [username] (followers). Default: unsupported. */
+    suspend fun getFollowers(username: String, page: Int = 0): Result<FollowListPage> =
+        Result.failure(
+            UnsupportedOperationException("Source '$sourceId' does not expose follower lists"),
+        )
+
+    /** Users [username] follows. Default: unsupported. */
+    suspend fun getFollowing(username: String, page: Int = 0): Result<FollowListPage> =
+        Result.failure(
+            UnsupportedOperationException("Source '$sourceId' does not expose following lists"),
+        )
+}
+
+/**
+ * Invite links of the authenticated user: list pending links, create one and revoke one.
+ * Sources without an invite system simply do not register this connector.
+ */
+interface InviteConnector : SourceConnector {
+    /** Pending invite links/emails addressed to the current user. */
+    suspend fun list(): Result<List<InviteLink>>
+
+    /** Create an invite. `email = null` creates a reusable link instead of an email invite. */
+    suspend fun create(
+        email: String? = null,
+        maxRedemptions: Int? = null,
+        expiresAt: Instant? = null,
+    ): Result<InviteLink>
+
+    suspend fun revoke(id: String): Result<Unit>
 }
 
 /** Server drafts (list/save/get/delete) with optimistic-lock sequences. */
@@ -380,6 +427,7 @@ interface ConnectorRegistry {
     fun notifications(sourceId: String): NotificationConnector? = null
     fun bookmarks(sourceId: String): BookmarkConnector? = null
     fun userProfile(sourceId: String): UserProfileConnector? = null
+    fun invites(sourceId: String): InviteConnector? = null
     fun drafts(sourceId: String): DraftConnector? = null
     fun postActions(sourceId: String): PostActionConnector? = null
     fun uploads(sourceId: String): UploadConnector? = null
@@ -405,6 +453,7 @@ class DefaultConnectorRegistry(
     notificationConnectors: Set<NotificationConnector> = emptySet(),
     bookmarkConnectors: Set<BookmarkConnector> = emptySet(),
     userProfileConnectors: Set<UserProfileConnector> = emptySet(),
+    inviteConnectors: Set<InviteConnector> = emptySet(),
     draftConnectors: Set<DraftConnector> = emptySet(),
     postActionConnectors: Set<PostActionConnector> = emptySet(),
     uploadConnectors: Set<UploadConnector> = emptySet(),
@@ -428,6 +477,7 @@ class DefaultConnectorRegistry(
     private val notifications = notificationConnectors.uniqueBySourceId("notification") { it.sourceId }
     private val bookmarks = bookmarkConnectors.uniqueBySourceId("bookmark") { it.sourceId }
     private val userProfiles = userProfileConnectors.uniqueBySourceId("user profile") { it.sourceId }
+    private val inviteLinks = inviteConnectors.uniqueBySourceId("invite") { it.sourceId }
     private val drafts = draftConnectors.uniqueBySourceId("draft") { it.sourceId }
     private val postActions = postActionConnectors.uniqueBySourceId("post action") { it.sourceId }
     private val uploads = uploadConnectors.uniqueBySourceId("upload") { it.sourceId }
@@ -452,6 +502,7 @@ class DefaultConnectorRegistry(
     override fun notifications(sourceId: String): NotificationConnector? = notifications[sourceId]
     override fun bookmarks(sourceId: String): BookmarkConnector? = bookmarks[sourceId]
     override fun userProfile(sourceId: String): UserProfileConnector? = userProfiles[sourceId]
+    override fun invites(sourceId: String): InviteConnector? = inviteLinks[sourceId]
     override fun drafts(sourceId: String): DraftConnector? = drafts[sourceId]
     override fun postActions(sourceId: String): PostActionConnector? = postActions[sourceId]
     override fun uploads(sourceId: String): UploadConnector? = uploads[sourceId]

@@ -1,0 +1,14 @@
+[
+  {
+    "id": 9,
+    "username": "alice",
+    "name": "Alice",
+    "avatar_template": "/avatar/{size}/9.png"
+  },
+  {
+    "id": 10,
+    "username": "bob",
+    "name": "Bob",
+    "avatar_template": "https://cdn.example/avatar/{size}/10.png"
+  }
+]

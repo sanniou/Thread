@@ -1,0 +1,23 @@
+{
+  "invites": [
+    {
+      "id": 21,
+      "email": "newbie@example.com",
+      "invite_key": "abc123",
+      "link": "https://fixture.thread.test/invites/abc123",
+      "redemption_count": 1,
+      "max_redemptions_allowed": 5,
+      "expires_at": "2026-08-01T00:00:00.000Z",
+      "created_at": "2026-07-01T00:00:00.000Z",
+      "can_delete_invite": true
+    },
+    {
+      "id": 22,
+      "invite_key": "def456",
+      "redeemed_count": 2,
+      "expires_at": null,
+      "created_at": "2026-07-02T00:00:00.000Z"
+    }
+  ],
+  "can_see_invite_details": true
+}

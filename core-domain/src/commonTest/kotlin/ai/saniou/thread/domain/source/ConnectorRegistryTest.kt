@@ -3,6 +3,7 @@ package ai.saniou.thread.domain.source
 import ai.saniou.thread.domain.model.forum.Channel
 import ai.saniou.thread.domain.model.forum.Comment
 import ai.saniou.thread.domain.model.forum.Topic
+import ai.saniou.thread.domain.model.user.InviteLink
 import ai.saniou.thread.domain.model.user.LoginStrategy
 import ai.saniou.thread.domain.repository.Source
 import androidx.paging.PagingData
@@ -47,6 +48,18 @@ class ConnectorRegistryTest {
     }
 
     @Test
+    fun resolvesInviteConnectorBySourceId() {
+        val invites = FakeInviteConnector("alpha")
+        val registry = DefaultConnectorRegistry(
+            sources = setOf(FakeSource("alpha")),
+            inviteConnectors = setOf(invites),
+        )
+
+        assertSame(invites, registry.invites("alpha"))
+        assertNull(registry.invites("missing"))
+    }
+
+    @Test
     fun rejectsDuplicateCapabilityRegistration() {
         val error = assertFailsWith<IllegalArgumentException> {
             DefaultConnectorRegistry(
@@ -73,6 +86,18 @@ private data class FakeSearchConnector(
 private class FakeChatConnector(override val sourceId: String) : ChatConnector
 
 private class FakePrivateMessageConnector(override val sourceId: String) : PrivateMessageConnector
+
+private class FakeInviteConnector(override val sourceId: String) : InviteConnector {
+    override suspend fun list(): Result<List<InviteLink>> = Result.success(emptyList())
+
+    override suspend fun create(
+        email: String?,
+        maxRedemptions: Int?,
+        expiresAt: kotlin.time.Instant?,
+    ): Result<InviteLink> = Result.failure(UnsupportedOperationException())
+
+    override suspend fun revoke(id: String): Result<Unit> = Result.success(Unit)
+}
 
 private class FakeSource(
     override val id: String,

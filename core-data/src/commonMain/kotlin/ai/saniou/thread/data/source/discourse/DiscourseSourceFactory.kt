@@ -79,6 +79,7 @@ class DiscourseSourceFactory(
             notifications = DiscourseNotificationConnector(connectorContext),
             bookmarks = DiscourseBookmarkConnector(connectorContext),
             userProfile = DiscourseUserProfileConnector(connectorContext),
+            invites = DiscourseInviteConnector(connectorContext),
             drafts = DiscourseDraftConnector(connectorContext),
             postActions = DiscoursePostActionConnector(connectorContext),
             uploads = DiscourseUploadConnector(connectorContext),

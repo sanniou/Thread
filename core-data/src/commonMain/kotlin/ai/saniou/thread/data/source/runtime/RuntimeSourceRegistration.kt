@@ -8,6 +8,7 @@ import ai.saniou.thread.domain.source.DraftConnector
 import ai.saniou.thread.domain.source.FeedConnector
 import ai.saniou.thread.domain.source.ForumDetailConnector
 import ai.saniou.thread.domain.source.ForumSearchConnector
+import ai.saniou.thread.domain.source.InviteConnector
 import ai.saniou.thread.domain.source.LoginConnector
 import ai.saniou.thread.domain.source.NotificationConnector
 import ai.saniou.thread.domain.source.PostActionConnector
@@ -43,6 +44,7 @@ data class RuntimeSourceRegistration(
     val notifications: NotificationConnector? = null,
     val bookmarks: BookmarkConnector? = null,
     val userProfile: UserProfileConnector? = null,
+    val invites: InviteConnector? = null,
     val drafts: DraftConnector? = null,
     val postActions: PostActionConnector? = null,
     val uploads: UploadConnector? = null,
@@ -68,6 +70,7 @@ data class RuntimeSourceRegistration(
             notifications,
             bookmarks,
             userProfile,
+            invites,
             drafts,
             postActions,
             uploads,
@@ -96,6 +99,7 @@ data class RuntimeSourceRegistration(
             notifications = notifications,
             bookmarks = bookmarks,
             userProfile = userProfile,
+            invites = invites,
             drafts = drafts,
             postActions = postActions,
             uploads = uploads,
