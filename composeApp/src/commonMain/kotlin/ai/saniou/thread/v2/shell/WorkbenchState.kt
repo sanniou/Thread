@@ -52,6 +52,7 @@ object WorkbenchRoutes {
     const val Settings = "settings"
     const val Compose = "compose"
     const val Search = "search"
+    const val User = "user"
 
     val settings: WorkbenchRoute = WorkbenchRoute(Settings)
 
@@ -68,6 +69,15 @@ object WorkbenchRoutes {
         Compose,
         if (channelId == null) emptyMap() else mapOf("channel" to channelId),
     )
+
+    /** Search route; a blank query opens the page with an empty, unsent field. */
+    fun search(query: String? = null): WorkbenchRoute = WorkbenchRoute(
+        Search,
+        query?.trim()?.takeIf { it.isNotBlank() }?.let { mapOf("q" to it) }.orEmpty(),
+    )
+
+    fun user(sourceId: String, userId: String): WorkbenchRoute =
+        WorkbenchRoute(User, mapOf("source" to sourceId, "user" to userId))
 
     fun root(destination: WorkbenchDestination): WorkbenchRoute = WorkbenchRoute(destination.id)
 }

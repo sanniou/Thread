@@ -20,6 +20,7 @@ import ai.saniou.thread.domain.repository.ReaderRepository
 import ai.saniou.thread.domain.repository.Source
 import ai.saniou.thread.domain.repository.SourceRepository
 import ai.saniou.thread.domain.repository.TopicRepository
+import ai.saniou.thread.domain.source.ConnectorRegistry
 import ai.saniou.thread.v2.FeedScreenV2
 import ai.saniou.thread.v2.ChannelScreenV2
 import ai.saniou.thread.v2.ThreadScreenV2
@@ -60,6 +61,8 @@ import ai.saniou.thread.v2.shell.WorkbenchStatusKind
 import ai.saniou.thread.v2.settings.SettingsAppearanceV2
 import ai.saniou.thread.v2.settings.SettingsDependenciesV2
 import ai.saniou.thread.v2.settings.SettingsScreenV2
+import ai.saniou.thread.v2.search.SearchDependenciesV2
+import ai.saniou.thread.v2.search.SearchScreenV2
 import ai.saniou.thread.v2.settings.SettingsStoreV2
 import ai.saniou.thread.v2.shell.WorkbenchStrings
 import ai.saniou.thread.v2.shell.reduceWorkbenchNav
@@ -73,6 +76,7 @@ import ai.saniou.thread.v2.wiring.DomainComposeDependenciesV2
 import ai.saniou.thread.v2.wiring.DomainFeedDependenciesV2
 import ai.saniou.thread.v2.wiring.DomainInboxDependenciesV2
 import ai.saniou.thread.v2.wiring.DomainLibraryDependenciesV2
+import ai.saniou.thread.v2.wiring.DomainSearchDependenciesV2
 import ai.saniou.thread.v2.wiring.DomainSettingsDependenciesV2
 import ai.saniou.thread.v2.wiring.DomainThreadDependenciesV2
 import ai.saniou.thread.v2.wiring.DomainWorkbenchHomeFeed
@@ -132,6 +136,7 @@ private class ThreadV2Repositories(
     val postRepository: PostRepository,
     val readerRepository: ReaderRepository,
     val activityCenterRepository: ActivityCenterRepository?,
+    val connectorRegistry: ConnectorRegistry,
 )
 
 private fun resolveThreadV2Repositories(di: DI): ThreadV2Repositories = ThreadV2Repositories(
@@ -146,6 +151,7 @@ private fun resolveThreadV2Repositories(di: DI): ThreadV2Repositories = ThreadV2
     // Optional: older DI graphs may not bind the activity center; Home simply has no
     // activity rows then instead of failing the whole preview.
     activityCenterRepository = runCatching { di.direct.instance<ActivityCenterRepository>() }.getOrNull(),
+    connectorRegistry = di.direct.instance(),
 )
 
 /** Runnable Thread 2.0 entry. Builds the DI graph lazily and delegates to [ThreadV2App]. */
@@ -240,6 +246,15 @@ fun ThreadV2App(di: DI) {
             onCopy = clipboard::copyText,
         )
     }
+    val searchDependencies = remember(
+        repositories.sourceRepository,
+        repositories.connectorRegistry,
+    ) {
+        DomainSearchDependenciesV2(
+            sourceRepository = repositories.sourceRepository,
+            registry = repositories.connectorRegistry,
+        )
+    }
 
     val settingsDependencies = remember(
         repositories.appearanceRepository,
@@ -268,6 +283,7 @@ fun ThreadV2App(di: DI) {
         libraryDependencies = libraryDependencies,
         inboxDependencies = inboxDependencies,
         articleDependencies = articleDependencies,
+        searchDependencies = searchDependencies,
         appearance = settingsState.appearance,
         settingsDependencies = settingsDependencies,
         settingsStore = settingsStore,
@@ -295,6 +311,7 @@ fun ThreadV2ShellHost(
     libraryDependencies: LibraryDependenciesV2,
     inboxDependencies: InboxDependenciesV2,
     articleDependencies: ArticleDependenciesV2 = ArticleDependenciesV2.Empty,
+    searchDependencies: SearchDependenciesV2 = SearchDependenciesV2.Empty,
     modifier: Modifier = Modifier,
     strings: WorkbenchStrings = WorkbenchStrings.Default,
     initialNavState: WorkbenchNavState = WorkbenchNavState(),
@@ -425,6 +442,26 @@ fun ThreadV2ShellHost(
             }
         }
 
+        // Search hits only carry ids; the host owns the route grammar. A user hit
+        // lands on an honest pending page because no v2 profile page exists yet.
+        val wiredSearch = remember(searchDependencies) {
+            object : SearchDependenciesV2 by searchDependencies {
+                override fun openThread(sourceId: String, topicId: String) {
+                    dispatch(WorkbenchAction.OpenRoute(WorkbenchRoutes.thread(sourceId, topicId)))
+                }
+
+                override fun openUser(sourceId: String, userId: String) {
+                    dispatch(WorkbenchAction.OpenRoute(WorkbenchRoutes.user(sourceId, userId)))
+                }
+
+                override fun openChannel(sourceId: String, channelId: String) {
+                    dispatch(
+                        WorkbenchAction.OpenRoute(WorkbenchRoutes.channel(sourceId, channelId)),
+                    )
+                }
+            }
+        }
+
         val chrome = remember(nav, sources, strings, homeState.refreshing) {
             buildChrome(nav = nav, sources = sources, strings = strings, refreshing = homeState.refreshing)
         }
@@ -439,11 +476,10 @@ fun ThreadV2ShellHost(
             onAction = ::dispatch,
             onRefresh = onHomeRefresh,
             onCompose = ::openCompose,
-            onSearchSubmit = {
-                // Best effort until the connector-level FeedRequest exists: the feed
-                // adapter cannot forward a keyword today, so submit only leaves the
-                // overlay and lands on the real feed.
-                dispatch(WorkbenchAction.SelectDestination(WorkbenchDestination.Feed))
+            onSearchSubmit = { query ->
+                // Leave the overlay and push the real Search route with the query;
+                // SearchScreenV2 reads the `q` argument and starts the connector read.
+                dispatch(WorkbenchAction.OpenRoute(WorkbenchRoutes.search(query)))
             },
             onAccount = {},
             showListHeader = nav.destination !in setOf(
@@ -452,7 +488,8 @@ fun ThreadV2ShellHost(
                 WorkbenchDestination.Inbox,
             ),
             showReadingHeader = nav.topRoute.name != WorkbenchRoutes.Thread &&
-                nav.topRoute.name != WorkbenchRoutes.Article,
+                nav.topRoute.name != WorkbenchRoutes.Article &&
+                nav.topRoute.name != WorkbenchRoutes.Search,
             list = {
                 when (nav.destination) {
                     WorkbenchDestination.Home -> WorkbenchHomePage(
@@ -524,6 +561,14 @@ fun ThreadV2ShellHost(
                         onClose = ::finishCompose,
                     )
                     WorkbenchRoutes.Channel -> V2PendingPage(strings.channelPlaceholder)
+                    WorkbenchRoutes.User -> V2PendingPage(strings.userProfile)
+                    WorkbenchRoutes.Search -> SearchScreenV2(
+                        dependencies = wiredSearch,
+                        modifier = Modifier.fillMaxSize(),
+                        initialQuery = route.arguments["q"].orEmpty(),
+                        onBack = { dispatch(WorkbenchAction.Back) },
+                    )
+
                     WorkbenchRoutes.Article -> ArticleRoutePane(
                         route = route,
                         dependencies = articleDependencies,
@@ -683,6 +728,8 @@ private fun buildChrome(
         WorkbenchRoutes.Compose -> breadcrumbFor(selected, strings.composeHint)
         WorkbenchRoutes.Channel -> breadcrumbFor(selected, strings.channelPlaceholder)
         WorkbenchRoutes.Article -> breadcrumbFor(selected, strings.threadPlaceholder)
+        WorkbenchRoutes.Search -> breadcrumbFor(selected, strings.search)
+        WorkbenchRoutes.User -> breadcrumbFor(selected, strings.userProfile)
         else -> emptyList()
     }
     return WorkbenchChrome(

@@ -1550,6 +1550,10 @@ private fun handleWorkbenchKey(
     }
     return when (event.key) {
         Key.Escape -> {
+            // The Search page owns Esc for its query/selection and calls Back itself.
+            if (state.search == null && state.topRoute.name == WorkbenchRoutes.Search) {
+                return false
+            }
             onAction(WorkbenchAction.Back)
             true
         }
@@ -1560,7 +1564,10 @@ private fun handleWorkbenchKey(
         }
 
         Key.Slash -> {
-            if (state.search == null && state.palette == null) {
+            if (state.search == null &&
+                state.palette == null &&
+                state.topRoute.name != WorkbenchRoutes.Search
+            ) {
                 onAction(WorkbenchAction.OpenSearch)
                 true
             } else {

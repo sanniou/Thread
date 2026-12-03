@@ -90,6 +90,7 @@ data class WorkbenchStrings(
     val readingEmptyBody: String = "从列表打开内容，或按 / 搜索。",
     val threadPlaceholder: String = "帖子内容",
     val channelPlaceholder: String = "板块内容",
+    val userProfile: String = "用户主页",
     val composePlaceholder: String = "发帖编辑器",
     val settingsPlaceholder: String = "设置内容",
     val settingsTitle: String = "设置",
