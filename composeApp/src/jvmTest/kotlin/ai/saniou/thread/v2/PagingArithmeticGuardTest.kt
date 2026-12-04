@@ -20,23 +20,12 @@ class PagingArithmeticGuardTest {
         Regex("""\bnextCursor\s*[?]?\s*\.\s*toIntOrNull\(\)"""),
     )
 
-    /**
-     * Profile follow/activity and the PM mailbox still consume connector page numbers; those
-     * surfaces are intentionally outside Wave 3 and stay on their existing paging path.
-     */
-    private val allowed = setOf(
-        "profile/ProfileReducerV2.kt",
-        "wiring/DomainProfileDependenciesV2.kt",
-        "chat/ChatListReducerV2.kt",
-    )
-
     @Test
     fun v2DoesNotRebuildPageNumbersFromTokensOrCursors() {
         val root = sourceRoot()
         val violations = root.walkTopDown()
             .filter { it.isFile && it.extension == "kt" }
             .map { it to it.relativeTo(root).invariantSeparatorsPath }
-            .filterNot { (_, path) -> path in allowed }
             .flatMap { (file, path) ->
                 val code = stripCommentsAndStrings(file.readText())
                 patterns.flatMap { pattern ->
@@ -59,7 +48,8 @@ class PagingArithmeticGuardTest {
      * cursor/keyset surface after the social token migration: their reducers and
      * stores must not name an offset at all, not even as a local variable, because
      * `offset + items.size` is exactly the arithmetic that skipped or duplicated
-     * rows. Profile keeps its existing offset path on purpose.
+     * rows. Profile/chat are separate connector-token surfaces and have their own
+     * guard below.
      */
     private val keysetSurfaces = listOf("library", "inbox", "reader", "social")
 
@@ -88,6 +78,42 @@ class PagingArithmeticGuardTest {
         assertTrue(
             violations.isEmpty(),
             "offset arithmetic in a local keyset surface:\n${violations.joinToString("\n")}",
+        )
+    }
+
+    /**
+     * Profile follow/activity and the PM mailbox are token surfaces after the connector
+     * migration: none of them may name a connector page/offset number again. The
+     * connector pages are adapter-local values, never state.
+     */
+    @Test
+    fun connectorSurfacesDoNotOwnPageOrOffsetNumbers() {
+        val root = sourceRoot()
+        val forbidden = listOf(
+            Regex("""\bpmPage\b"""),
+            Regex("""\bnextPage\b"""),
+            Regex("""\bnextOffset\b"""),
+        )
+        val violations = root.walkTopDown()
+            .filter { it.isFile && it.extension == "kt" }
+            .map { it to it.relativeTo(root).invariantSeparatorsPath }
+            .filter { (_, path) ->
+                path.startsWith("profile/") || path.startsWith("chat/")
+            }
+            .flatMap { (file, path) ->
+                val code = stripCommentsAndStrings(file.readText())
+                forbidden.flatMap { pattern ->
+                    pattern.findAll(code).map { match ->
+                        val line = code.take(match.range.first).count { it == '\n' } + 1
+                        "$path:$line: ${match.value}"
+                    }
+                }
+            }
+            .toList()
+
+        assertTrue(
+            violations.isEmpty(),
+            "connector page numbers returned to a token surface:\n${violations.joinToString("\n")}",
         )
     }
 

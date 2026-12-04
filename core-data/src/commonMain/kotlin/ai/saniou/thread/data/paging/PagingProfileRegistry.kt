@@ -42,6 +42,10 @@ object PagingProfileRegistry {
     private const val SOCIAL_PAGE_SIZE = 40
     private const val LOCAL_PAGE_SIZE = 30
 
+    // 连接器表面：Discourse `/topics/created-by`、`/user_actions`（offset 步长）与
+    // 站内信 `/topics/private-messages*.json` 的服务端页大小都是 30。
+    private const val CONNECTOR_PAGE_SIZE = 30
+
     // 与 v2 表面的页大小常量保持一致（Library PageSize / InboxPageSizeV2 / ReaderPageSizeV2）。
     private const val LOCAL_LIBRARY_PAGE_SIZE = 30
     private const val LOCAL_INBOX_PAGE_SIZE = 50
@@ -174,6 +178,25 @@ object PagingProfileRegistry {
                 put("reader", localProfile(LOCAL_READER_PAGE_SIZE))
             },
         )
+        // 连接器表面。页码基准为 0（连接器直接接受 native 页码），仅向前、无跳页、
+        // 不声明 total：连接器没有给出条数/页数，适配器不得从满页推断“还有”。
+        put(
+            PROFILE_CONNECTOR_FAMILY,
+            buildMap {
+                put(PagingSurfaces.PROFILE_TOPICS, connectorNumbered())
+                // `/user_actions.json` 的 offset 以页大小递增，等价于零基页码。
+                put(PagingSurfaces.PROFILE_ACTIONS, connectorNumbered())
+                // Discourse follow 插件在 page 0 返回整表（more=false）；令牌仍按
+                // 档案换算，但适配器只在真实 more 信号出现时才给出 next。
+                put(PagingSurfaces.PROFILE_FOLLOWERS, connectorNumbered())
+            },
+        )
+        put(
+            CHAT_CONNECTOR_FAMILY,
+            buildMap {
+                put(PagingSurfaces.CHAT_PM, connectorNumbered())
+            },
+        )
     }
 
     /**
@@ -186,6 +209,15 @@ object PagingProfileRegistry {
         "nmb" to numbered(NMB_PAGE_SIZE, pageBase = 1),
         "social" to PagingProfile(kind = PagingKind.CURSOR, pageSize = SOCIAL_PAGE_SIZE),
         "local" to localProfile(LOCAL_PAGE_SIZE),
+        PROFILE_CONNECTOR_FAMILY to connectorNumbered(),
+        CHAT_CONNECTOR_FAMILY to connectorNumbered(),
+    )
+
+    /** 连接器表面的保守档案：零基页码、仅向前、无跳页、不声明 total。 */
+    private fun connectorNumbered(): PagingProfile = numbered(
+        pageSize = CONNECTOR_PAGE_SIZE,
+        pageBase = 0,
+        supportsBackward = false,
     )
 
     /** 完全未知 source 的确定性回退：一基 30 页码，无跳页。 */

@@ -1,5 +1,7 @@
 package ai.saniou.thread.v2.profile
 
+import ai.saniou.thread.domain.paging.PageAnchor
+
 /**
  * The narrow port the profile page needs. Wiring adapts `ConnectorRegistry` and
  * `SourceRepository` to this interface; tests and previews supply fakes.
@@ -17,18 +19,23 @@ interface ProfileDependenciesV2 {
     suspend fun unfollow(sourceId: String, userId: String): Result<String> =
         Result.failure(ProfileUnsupportedExceptionV2("该来源未接入取消关注"))
 
+    /**
+     * Authored topics. [anchor] is `Start` for the first page and `After(previous
+     * nextToken)` for load-more; the adapter keeps the connector page number.
+     */
     suspend fun topics(
         sourceId: String,
         userId: String,
-        page: Int,
+        anchor: PageAnchor = PageAnchor.Start,
     ): Result<ProfileTopicPageV2> =
         Result.failure(ProfileUnsupportedExceptionV2("该来源未接入用户主题列表"))
 
     suspend fun actions(
         sourceId: String,
         userId: String,
+        tab: ProfileTabV2,
         filter: String?,
-        offset: Int,
+        anchor: PageAnchor = PageAnchor.Start,
     ): Result<ProfileActionPageV2> =
         Result.failure(ProfileUnsupportedExceptionV2("该来源未接入用户动态"))
 
@@ -50,7 +57,7 @@ interface ProfileDependenciesV2 {
     suspend fun followers(
         sourceId: String,
         userId: String,
-        page: Int,
+        anchor: PageAnchor = PageAnchor.Start,
     ): Result<ProfileFollowPageV2> =
         Result.failure(ProfileUnsupportedExceptionV2("该来源未接入关注者列表"))
 
@@ -58,7 +65,7 @@ interface ProfileDependenciesV2 {
     suspend fun following(
         sourceId: String,
         userId: String,
-        page: Int,
+        anchor: PageAnchor = PageAnchor.Start,
     ): Result<ProfileFollowPageV2> =
         Result.failure(ProfileUnsupportedExceptionV2("该来源未接入关注列表"))
 

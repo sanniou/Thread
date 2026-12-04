@@ -2,6 +2,8 @@ package ai.saniou.thread.v2.chat
 
 import ai.saniou.coreui.v2.primitives.ThreadEmptyReasonV2
 import ai.saniou.coreui.v2.theme.ThreadSourceV2
+import ai.saniou.thread.domain.paging.PageAnchor
+import ai.saniou.thread.domain.paging.PageToken
 import androidx.compose.runtime.Immutable
 
 /**
@@ -89,12 +91,18 @@ data class ChatPrivateMessageV2(
         ).filter { it.isNotBlank() }.joinToString(" · ")
 }
 
-/** One PM mailbox page; [hasMore] is the connector's own `nextCursor`. */
+/**
+ * One PM mailbox page. [nextToken] is the opaque connector token for the next read, or
+ * `null` when the connector declared no further page; [hasMore] is derived so it can
+ * never disagree with the token.
+ */
 @Immutable
 data class ChatPrivateMessagePageV2(
     val items: List<ChatPrivateMessageV2> = emptyList(),
-    val hasMore: Boolean = false,
-)
+    val nextToken: PageToken? = null,
+) {
+    val hasMore: Boolean get() = nextToken != null
+}
 
 /**
  * Compose-PM sheet. [recipients] is raw text so a half-typed username never
@@ -153,8 +161,7 @@ data class ChatListStateV2(
     val pmPhase: ChatListPhaseV2 = ChatListPhaseV2.Loading,
     val pmError: String? = null,
     val pmItems: List<ChatPrivateMessageV2> = emptyList(),
-    val pmPage: Int = 0,
-    val pmHasMore: Boolean = false,
+    val pmNextToken: PageToken? = null,
     val pmLoadingMore: Boolean = false,
     val pmCompose: ChatComposeDialogV2? = null,
     val pendingArchiveId: String? = null,
@@ -162,12 +169,12 @@ data class ChatListStateV2(
     val bannerMessage: String? = null,
     val bannerIsError: Boolean = false,
 ) {
-    init {
-        require(pmPage >= 0) { "Private-message page must not be negative" }
-    }
-
     val loadedChannelIds: Set<String>
         get() = channels.mapTo(HashSet()) { it.id } + joinedIds
+
+    /** Continuation is exactly "the adapter returned a token"; a full page is not proof. */
+    val pmHasMore: Boolean
+        get() = pmNextToken != null
 
     /** Rows for the selected channel/DM tab before the local query is applied. */
     val tabChannels: List<ChatChannelV2>
@@ -279,9 +286,8 @@ sealed interface ChatListEventV2 {
     data class SelectPmFolder(val folder: ChatPmFolderV2) : ChatListEventV2
     data class PrivateMessagesLoaded(
         val folder: ChatPmFolderV2,
-        val page: Int,
         val items: List<ChatPrivateMessageV2>,
-        val hasMore: Boolean,
+        val nextToken: PageToken?,
         val append: Boolean,
     ) : ChatListEventV2
 
@@ -289,6 +295,8 @@ sealed interface ChatListEventV2 {
         val folder: ChatPmFolderV2,
         val message: String,
         val append: Boolean,
+        /** The connector rejected the anchor as stale; the mailbox restarts once. */
+        val staleToken: Boolean = false,
     ) : ChatListEventV2
 
     data object LoadMorePrivateMessages : ChatListEventV2
@@ -322,7 +330,7 @@ sealed interface ChatListEffectV2 {
     data class LeaveChannel(val channelId: String) : ChatListEffectV2
     data class LoadPrivateMessages(
         val folder: ChatPmFolderV2,
-        val page: Int,
+        val anchor: PageAnchor,
         val append: Boolean,
     ) : ChatListEffectV2
 

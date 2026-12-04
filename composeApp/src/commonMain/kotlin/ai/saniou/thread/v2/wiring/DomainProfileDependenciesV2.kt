@@ -1,15 +1,10 @@
 package ai.saniou.thread.v2.wiring
 
 import ai.saniou.forum.workflow.post.AttachmentPicker
-import ai.saniou.thread.domain.model.PagedResult
+import ai.saniou.thread.data.paging.ConnectorPageTokens
 import ai.saniou.thread.domain.model.SourceCapabilities
-import ai.saniou.thread.domain.model.forum.Topic
 import ai.saniou.thread.domain.model.user.FollowListPage
-import ai.saniou.thread.domain.model.user.FollowUser
-import ai.saniou.thread.domain.model.user.UserActionItem
-import ai.saniou.thread.domain.model.user.UserBadge
-import ai.saniou.thread.domain.model.user.UserProfile
-import ai.saniou.thread.domain.model.user.UserSummary
+import ai.saniou.thread.domain.paging.PageAnchor
 import ai.saniou.thread.domain.repository.AccountRepository
 import ai.saniou.thread.domain.repository.ContentBlockRepository
 import ai.saniou.thread.domain.repository.SourceRepository
@@ -17,27 +12,23 @@ import ai.saniou.thread.domain.source.ConnectorRegistry
 import ai.saniou.thread.domain.source.ProfileEditRequest
 import ai.saniou.thread.domain.source.UserProfileConnector
 import ai.saniou.thread.domain.source.UserRelationProfile
-import ai.saniou.thread.v2.article.ArticleHtmlParserV2
 import ai.saniou.thread.v2.dialect.SourceIdentityTableV2
-import ai.saniou.thread.v2.format.relativeTimeLabelV2
-import ai.saniou.thread.v2.profile.ProfileActionPageV2
-import ai.saniou.thread.v2.profile.ProfileActionV2
-import ai.saniou.thread.v2.profile.ProfileBadgeCatalogV2
-import ai.saniou.thread.v2.profile.ProfileBadgeV2
-import ai.saniou.thread.v2.profile.ProfileDependenciesV2
 import ai.saniou.thread.v2.profile.PROFILE_AVATAR_MAX_BYTES_V2
 import ai.saniou.thread.v2.profile.PROFILE_INTRO_MAX_V2
 import ai.saniou.thread.v2.profile.PROFILE_NICKNAME_MAX_V2
+import ai.saniou.thread.v2.profile.ProfileActionPageV2
+import ai.saniou.thread.v2.profile.ProfileBadgeCatalogV2
+import ai.saniou.thread.v2.profile.ProfileBadgeV2
+import ai.saniou.thread.v2.profile.ProfileDependenciesV2
+import ai.saniou.thread.v2.profile.ProfileFollowKindV2
 import ai.saniou.thread.v2.profile.ProfileFollowPageV2
-import ai.saniou.thread.v2.profile.ProfileFollowUserV2
 import ai.saniou.thread.v2.profile.ProfileOriginV2
 import ai.saniou.thread.v2.profile.ProfileSummaryV2
+import ai.saniou.thread.v2.profile.ProfileTabV2
 import ai.saniou.thread.v2.profile.ProfileTopicPageV2
-import ai.saniou.thread.v2.profile.ProfileTopicV2
 import ai.saniou.thread.v2.profile.ProfileUnsupportedExceptionV2
 import ai.saniou.thread.v2.profile.ProfileV2
 import kotlin.time.Clock
-import kotlin.time.ExperimentalTime
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 
@@ -147,30 +138,59 @@ class DomainProfileDependenciesV2(
     override suspend fun topics(
         sourceId: String,
         userId: String,
-        page: Int,
+        anchor: PageAnchor,
     ): Result<ProfileTopicPageV2> {
         val profile = registry.userProfile(sourceId)
             ?: return Result.failure(ProfileUnsupportedExceptionV2("该来源未接入用户主题列表"))
-        return profile.getCreatedTopics(userId, page).map { result ->
-            result.toProfileTopicPageV2(nowMs())
+        return try {
+            val tokens = profileTopicsTokens(sourceId, userId)
+            // Discourse 的 `/topics/created-by` 是零基页码；基准只在适配器里出现。
+            val nativePage = tokens.nativePageOf(tokens.request(anchor))
+            profile.getCreatedTopics(userId, nativePage).map { result ->
+                val page = tokens.page(
+                    items = result.data.map { it.toProfileTopicV2(nowMs()) },
+                    nativePage = nativePage,
+                    // `more_topics_url` 是连接器自己的“还有下一页”信号。
+                    hasMore = result.nextCursor != null,
+                )
+                ProfileTopicPageV2(items = page.items, nextToken = page.next)
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Throwable) {
+            Result.failure(error)
         }
     }
 
     override suspend fun actions(
         sourceId: String,
         userId: String,
+        tab: ProfileTabV2,
         filter: String?,
-        offset: Int,
+        anchor: PageAnchor,
     ): Result<ProfileActionPageV2> {
         val profile = registry.userProfile(sourceId)
             ?: return Result.failure(ProfileUnsupportedExceptionV2("该来源未接入用户动态"))
-        return profile.getActions(userId, filter, offset).map { actions ->
-            ProfileActionPageV2(
-                items = actions.mapIndexed { index, action ->
-                    action.toProfileActionV2(nowMs(), index)
-                },
-                nextOffset = if (actions.isEmpty()) null else offset + actions.size,
-            )
+        return try {
+            val tokens = profileActionsTokens(sourceId, userId, tab, filter)
+            val nativePage = tokens.nativePageOf(tokens.request(anchor))
+            // `/user_actions.json` 用 offset 取页，连接器签名保留 offset：零基页码
+            // 乘以页大小就是 offset。
+            val offset = (nativePage - tokens.pageBase) * tokens.pageSize
+            profile.getActions(userId, filter, offset).map { actions ->
+                // 该端点既没有 total 也没有 more 标记；满页不是“还有”的证据，所以
+                // 适配器只报告这一页，不伪造下一页令牌（见迁移报告里的 residual）。
+                ProfileActionPageV2(
+                    items = actions.mapIndexed { index, action ->
+                        action.toProfileActionV2(nowMs(), index)
+                    },
+                    nextToken = null,
+                )
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Throwable) {
+            Result.failure(error)
         }
     }
 
@@ -216,29 +236,61 @@ class DomainProfileDependenciesV2(
     override suspend fun followers(
         sourceId: String,
         userId: String,
-        page: Int,
-    ): Result<ProfileFollowPageV2> = followList(sourceId) { connector ->
-        connector.getFollowers(userId, page)
-    }
+        anchor: PageAnchor,
+    ): Result<ProfileFollowPageV2> = followList(
+        sourceId = sourceId,
+        userId = userId,
+        kind = ProfileFollowKindV2.Followers,
+        anchor = anchor,
+    ) { connector, nativePage -> connector.getFollowers(userId, nativePage) }
 
     override suspend fun following(
         sourceId: String,
         userId: String,
-        page: Int,
-    ): Result<ProfileFollowPageV2> = followList(sourceId) { connector ->
-        connector.getFollowing(userId, page)
-    }
+        anchor: PageAnchor,
+    ): Result<ProfileFollowPageV2> = followList(
+        sourceId = sourceId,
+        userId = userId,
+        kind = ProfileFollowKindV2.Following,
+        anchor = anchor,
+    ) { connector, nativePage -> connector.getFollowing(userId, nativePage) }
 
+    /**
+     * Follower/following paging.
+     *
+     * Discourse's follow plugin answers the whole list on page 0 with
+     * `more = false`; that is the connector's own answer, so page 0 returns every
+     * row and no next token (a list length is not a more-signal). A connector that
+     * really reports `more = true` gets a `page + 1` token through the same mapping.
+     */
     private suspend fun followList(
         sourceId: String,
-        read: suspend (UserProfileConnector) -> Result<FollowListPage>,
+        userId: String,
+        kind: ProfileFollowKindV2,
+        anchor: PageAnchor,
+        read: suspend (UserProfileConnector, Int) -> Result<FollowListPage>,
     ): Result<ProfileFollowPageV2> {
         val profile = registry.userProfile(sourceId)
             ?: return Result.failure(ProfileUnsupportedExceptionV2("该来源未接入关注列表"))
         if (sourceRepository.getSource(sourceId)?.capabilities?.supportsFollowLists != true) {
             return Result.failure(ProfileUnsupportedExceptionV2("该来源未接入关注列表"))
         }
-        return read(profile).map { page -> page.toProfileFollowPageV2() }
+        return try {
+            val tokens: ConnectorPageTokens = profileFollowersTokens(sourceId, userId, kind)
+            val nativePage = tokens.nativePageOf(tokens.request(anchor))
+            read(profile, nativePage).map { page ->
+                val result = tokens.page(
+                    items = page.users.map { it.toProfileFollowUserV2() },
+                    nativePage = nativePage,
+                    hasMore = page.more,
+                )
+                ProfileFollowPageV2(users = result.items, nextToken = result.next)
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Throwable) {
+            Result.failure(error)
+        }
     }
 
     override suspend fun block(sourceId: String, userId: String): Result<Unit> {
@@ -352,171 +404,4 @@ class DomainProfileDependenciesV2(
     }
 }
 
-@OptIn(ExperimentalTime::class)
-private fun UserProfile.toProfileV2(
-    routeUserId: String,
-    sourceId: String,
-    sourceName: String,
-    accent: ai.saniou.coreui.v2.theme.ThreadSourceV2,
-    nowMs: Long,
-    relationAvailable: Boolean,
-    currentUser: Boolean,
-    canEditProfile: Boolean,
-    supportsBadges: Boolean,
-    supportsBadgeCatalog: Boolean,
-    supportsFollowLists: Boolean,
-    supportsActionFilters: Boolean,
-): ProfileV2 {
-    val username = username.ifBlank { routeUserId }
-    return ProfileV2(
-        sourceId = sourceId,
-        sourceName = sourceName,
-        userId = routeUserId,
-        username = username,
-        displayName = name?.takeIf { it.isNotBlank() } ?: username,
-        avatarUrl = avatar?.takeIf { it.isNotBlank() },
-        bio = bioExcerpt?.takeIf { it.isNotBlank() }
-            ?: bio?.plainBioV2(),
-        title = title?.takeIf { it.isNotBlank() },
-        trustLevel = trustLevel,
-        isAdmin = admin,
-        isModerator = moderator,
-        joinedLabel = createdAt?.toEpochMilliseconds()?.let { relativeTimeLabelV2(nowMs, it) },
-        lastSeenLabel = lastSeenAt?.toEpochMilliseconds()?.let { relativeTimeLabelV2(nowMs, it) },
-        topicCount = topicCount,
-        postCount = postCount,
-        likesGiven = likesGiven,
-        likesReceived = likesReceived,
-        followerCount = followerCount,
-        followingCount = followingCount,
-        isFollowing = isFollowed == true,
-        canFollow = relationAvailable && canFollow != false && !currentUser,
-        isCurrentUser = currentUser,
-        canEditProfile = canEditProfile,
-        canReport = false,
-        supportsBadges = supportsBadges,
-        supportsBadgeCatalog = supportsBadgeCatalog,
-        supportsFollowLists = supportsFollowLists,
-        supportsActionFilters = supportsActionFilters,
-        origin = ProfileOriginV2.Full,
-        accent = accent,
-    )
-}
-
-/**
- * Relation-only mapping. It reads exactly the relation connector's fields; trust,
- * admin, post counts and join dates stay absent instead of being defaulted.
- */
-private fun UserRelationProfile.toProfileV2(
-    routeUserId: String,
-    sourceId: String,
-    sourceName: String,
-    accent: ai.saniou.coreui.v2.theme.ThreadSourceV2,
-    currentUser: Boolean,
-    canEditProfile: Boolean,
-): ProfileV2 = ProfileV2(
-    sourceId = sourceId,
-    sourceName = sourceName,
-    userId = routeUserId,
-    username = "",
-    displayName = name.takeIf { it.isNotBlank() } ?: routeUserId,
-    avatarUrl = avatar?.takeIf { it.isNotBlank() },
-    bio = intro?.takeIf { it.isNotBlank() },
-    trustLevel = null,
-    isAdmin = false,
-    isModerator = false,
-    joinedLabel = null,
-    lastSeenLabel = null,
-    topicCount = null,
-    postCount = null,
-    likesGiven = null,
-    likesReceived = null,
-    followerCount = fansCount?.coerceIn(0L, Int.MAX_VALUE.toLong())?.toInt(),
-    followingCount = followCount?.coerceIn(0L, Int.MAX_VALUE.toLong())?.toInt(),
-    isFollowing = isFollowing,
-    canFollow = !currentUser,
-    isCurrentUser = currentUser,
-    canEditProfile = canEditProfile,
-    canReport = false,
-    origin = ProfileOriginV2.RelationOnly,
-    accent = accent,
-)
-
-private fun UserSummary.toProfileSummaryV2(): ProfileSummaryV2 = ProfileSummaryV2(
-    daysVisited = daysVisited,
-    postsReadCount = postsReadCount,
-    topicsEntered = topicsEntered,
-    likesGiven = likesGiven,
-    likesReceived = likesReceived,
-    topicCount = topicCount,
-    postCount = postCount,
-    timeReadSeconds = timeReadSeconds,
-    bookmarkCount = bookmarkCount,
-)
-
-@OptIn(ExperimentalTime::class)
-private fun UserBadge.toProfileBadgeV2(nowMs: Long): ProfileBadgeV2 = ProfileBadgeV2(
-    id = id,
-    name = name,
-    description = description,
-    longDescription = longDescription,
-    iconUrl = iconUrl,
-    imageUrl = imageUrl,
-    grantedLabel = grantedAt
-        ?.toEpochMilliseconds()
-        ?.let { relativeTimeLabelV2(nowMs, it) }
-        ?.let { "获得于 $it" },
-    count = count,
-    badgeTypeId = badgeTypeId,
-)
-
-private fun FollowListPage.toProfileFollowPageV2(): ProfileFollowPageV2 = ProfileFollowPageV2(
-    users = users.map { it.toProfileFollowUserV2() },
-    page = page,
-    more = more,
-)
-
-private fun FollowUser.toProfileFollowUserV2(): ProfileFollowUserV2 = ProfileFollowUserV2(
-    id = id,
-    username = username,
-    name = name,
-    avatarUrl = avatar?.takeIf { it.isNotBlank() },
-    title = title?.takeIf { it.isNotBlank() },
-)
-
-@OptIn(ExperimentalTime::class)
-private fun PagedResult<Topic>.toProfileTopicPageV2(nowMs: Long): ProfileTopicPageV2 =
-    ProfileTopicPageV2(
-        items = data.map { topic ->
-            ProfileTopicV2(
-                topicId = topic.id,
-                feed = topic.toFeedItem(nowMs),
-            )
-        },
-        nextPage = nextCursor?.toIntOrNull(),
-    )
-
-@OptIn(ExperimentalTime::class)
-private fun UserActionItem.toProfileActionV2(
-    nowMs: Long,
-    index: Int,
-): ProfileActionV2 = ProfileActionV2(
-    id = listOf(topicId, postNumber.toString(), postId ?: index.toString()).joinToString(":"),
-    topicId = topicId,
-    postNumber = postNumber,
-    title = title,
-    excerpt = excerpt,
-    timeLabel = relativeTimeLabelV2(nowMs, createdAt.toEpochMilliseconds()),
-    link = url.orEmpty(),
-)
-
-/** Discourse bios can be cooked HTML; the profile renders plain readable text. */
-private fun String.plainBioV2(): String? =
-    ArticleHtmlParserV2.toPlainText(this)
-        .replace("\r", "")
-        .replace(Regex("\\n{2,}"), "\n")
-        .trim()
-        .takeIf { it.isNotBlank() }
-
-@OptIn(ExperimentalTime::class)
 private fun currentTimeMs(): Long = Clock.System.now().toEpochMilliseconds()

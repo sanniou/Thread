@@ -1,5 +1,7 @@
 package ai.saniou.thread.v2.profile
 
+import ai.saniou.thread.domain.paging.PageAnchor
+import ai.saniou.thread.domain.paging.PageToken
 import ai.saniou.thread.v2.V2TestTheme
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onAllNodesWithText
@@ -163,7 +165,10 @@ class ProfileExtrasSmokeTest {
                 testProfileV2(supportsFollowLists = true),
             ),
             followersResult = Result.success(
-                ProfileFollowPageV2(users = testProfileFollowUsers(), page = 0, more = true),
+                ProfileFollowPageV2(
+                    users = testProfileFollowUsers(),
+                    nextToken = PageToken("followers-page-1"),
+                ),
             ),
         )
         setContent {
@@ -189,13 +194,18 @@ class ProfileExtrasSmokeTest {
         onNodeWithText("Bob").assertExists()
         onNodeWithText("Carol").assertExists()
         assertEquals(
-            listOf(ProfileFollowKindV2.Followers to 0),
+            listOf<Pair<ProfileFollowKindV2, PageAnchor>>(
+                ProfileFollowKindV2.Followers to PageAnchor.Start,
+            ),
             dependencies.followPageRequests,
         )
 
         onNodeWithText("加载更多").performClick()
         waitUntil(timeoutMillis = 5_000) {
-            dependencies.followPageRequests.contains(ProfileFollowKindV2.Followers to 1)
+            dependencies.followPageRequests.contains(
+                ProfileFollowKindV2.Followers to
+                    PageAnchor.After(PageToken("followers-page-1")),
+            )
         }
     }
 

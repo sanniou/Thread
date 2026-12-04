@@ -40,6 +40,7 @@ import ai.saniou.thread.v2.chat.CHAT_TEST_NOW_MS
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
+import ai.saniou.thread.domain.paging.PageAnchor
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -295,7 +296,8 @@ class DomainChatDependenciesV2Test {
             ),
         )
         val deps = dependencies(pm = pm)
-        val page = deps.loadPrivateMessages(ChatPmFolderV2.Sent, page = 2).getOrThrow()
+        val anchor = PageAnchor.After(chatPmTokens("discourse", ChatPmFolderV2.Sent).encode(2))
+        val page = deps.loadPrivateMessages(ChatPmFolderV2.Sent, anchor).getOrThrow()
 
         assertEquals(listOf(PrivateMessageFolder.Sent to 2), pm.listCalls)
         assertEquals(1, page.items.size)
@@ -414,7 +416,10 @@ class DomainChatDependenciesV2Test {
         assertTrue(chatError is UnsupportedOperationException)
         assertTrue(chatError!!.message!!.contains("未接入聊天"))
 
-        val pmError = deps.loadPrivateMessages(ChatPmFolderV2.Inbox, 0).exceptionOrNull()
+        val pmError = deps.loadPrivateMessages(
+            ChatPmFolderV2.Inbox,
+            PageAnchor.Start,
+        ).exceptionOrNull()
         assertTrue(pmError is UnsupportedOperationException)
         assertTrue(pmError!!.message!!.contains("未接入站内信"))
     }

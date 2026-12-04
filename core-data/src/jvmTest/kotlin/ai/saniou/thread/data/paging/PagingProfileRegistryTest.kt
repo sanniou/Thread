@@ -160,6 +160,35 @@ class PagingProfileRegistryTest {
         }
     }
 
+    // ---- Connector surfaces (profile / chat) ----
+
+    @Test
+    fun connectorSurfacesAreZeroBasedNumberedWithoutMoreOrJumpPromises() {
+        val profileSurfaces = listOf(
+            PagingSurfaces.PROFILE_TOPICS,
+            PagingSurfaces.PROFILE_ACTIONS,
+            PagingSurfaces.PROFILE_FOLLOWERS,
+        )
+        for (surface in profileSurfaces) {
+            val profile = PagingProfileRegistry.pagingProfile(PROFILE_CONNECTOR_FAMILY, surface)
+
+            assertEquals(PagingKind.NUMBERED, profile.kind)
+            assertEquals(30, profile.pageSize)
+            assertEquals(0, profile.pageBase)
+            // 连接器没有声明条数/页数，适配器不得从满页推断“还有”。
+            assertFalse(profile.supportsTotalItems)
+            assertFalse(profile.supportsTotalPages)
+            assertFalse(profile.supportsBackward)
+            assertFalse(profile.supportsJump)
+        }
+
+        val pm = PagingProfileRegistry.pagingProfile(CHAT_CONNECTOR_FAMILY, PagingSurfaces.CHAT_PM)
+        assertEquals(PagingKind.NUMBERED, pm.kind)
+        assertEquals(0, pm.pageBase)
+        assertFalse(pm.supportsTotalItems)
+        assertFalse(pm.supportsJump)
+    }
+
     // ---- Fallbacks ----
 
     @Test

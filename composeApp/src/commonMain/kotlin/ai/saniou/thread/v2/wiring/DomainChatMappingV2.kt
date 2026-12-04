@@ -2,7 +2,6 @@
 
 package ai.saniou.thread.v2.wiring
 
-import ai.saniou.thread.domain.model.PagedResult
 import ai.saniou.thread.domain.model.chat.ChatChannel
 import ai.saniou.thread.domain.model.chat.ChatDraft
 import ai.saniou.thread.domain.model.chat.ChatMember
@@ -26,7 +25,6 @@ import ai.saniou.thread.v2.chat.ChatMessageWindowV2
 import ai.saniou.thread.v2.chat.ChatNotificationLevelV2
 import ai.saniou.thread.v2.chat.ChatPinV2
 import ai.saniou.thread.v2.chat.ChatPmFolderV2
-import ai.saniou.thread.v2.chat.ChatPrivateMessagePageV2
 import ai.saniou.thread.v2.chat.ChatPrivateMessageV2
 import ai.saniou.thread.v2.chat.ChatReactionActionV2
 import ai.saniou.thread.v2.chat.ChatReactionV2
@@ -171,12 +169,6 @@ internal fun ChatNotificationLevelV2.toDomain(): ChatNotificationLevel = when (t
     ChatNotificationLevelV2.Always -> ChatNotificationLevel.Always
     ChatNotificationLevelV2.Muted -> ChatNotificationLevel.Muted
 }
-
-internal fun PagedResult<Topic>.toPrivateMessagePageV2(now: Long): ChatPrivateMessagePageV2 =
-    ChatPrivateMessagePageV2(
-        items = data.map { it.toPrivateMessageV2(now) },
-        hasMore = nextCursor != null,
-    )
 
 internal fun Topic.toPrivateMessageV2(now: Long): ChatPrivateMessageV2 = ChatPrivateMessageV2(
     sourceId = sourceId,

@@ -1,5 +1,7 @@
 package ai.saniou.thread.v2.chat
 
+import ai.saniou.thread.domain.paging.PageAnchor
+
 /**
  * Pure chat-list reducer. Tab switching, local channel filtering, browse results,
  * mailbox paging bookkeeping and every dialog transition are data-only; the store
@@ -48,7 +50,7 @@ object ChatListReducerV2 {
             is ChatListEventV2.PrivateMessagesLoaded -> onPrivateMessagesLoaded(state, event)
             is ChatListEventV2.PrivateMessagesFailed -> onPrivateMessagesFailed(state, event)
             ChatListEventV2.LoadMorePrivateMessages -> onLoadMorePrivateMessages(state)
-            ChatListEventV2.ShowCompose -> onShowCompose(state)
+            ChatListEventV2.ShowCompose -> ChatComposeReducerV2.onShowCompose(state)
             is ChatListEventV2.ComposeRecipientsChanged -> state.updateCompose {
                 copy(recipients = event.value)
             }
@@ -58,10 +60,10 @@ object ChatListReducerV2 {
             is ChatListEventV2.ComposeBodyChanged -> state.updateCompose {
                 copy(body = event.value)
             }
-            ChatListEventV2.DismissCompose -> onDismissCompose(state)
-            ChatListEventV2.SubmitCompose -> onSubmitCompose(state)
-            is ChatListEventV2.ComposeSettled -> onComposeSettled(state)
-            is ChatListEventV2.ComposeFailed -> onComposeFailed(state, event)
+            ChatListEventV2.DismissCompose -> ChatComposeReducerV2.onDismissCompose(state)
+            ChatListEventV2.SubmitCompose -> ChatComposeReducerV2.onSubmitCompose(state)
+            is ChatListEventV2.ComposeSettled -> ChatComposeReducerV2.onComposeSettled(state)
+            is ChatListEventV2.ComposeFailed -> ChatComposeReducerV2.onComposeFailed(state, event)
             is ChatListEventV2.RequestArchive -> onRequestArchive(state, event)
             ChatListEventV2.CancelArchive -> state.copy(pendingArchiveId = null).reduction()
             ChatListEventV2.ConfirmArchive -> onConfirmArchive(state)
@@ -92,7 +94,7 @@ object ChatListReducerV2 {
                 add(
                     ChatListEffectV2.LoadPrivateMessages(
                         folder = state.pmFolder,
-                        page = 0,
+                        anchor = PageAnchor.Start,
                         append = false,
                     ),
                 )
@@ -112,7 +114,7 @@ object ChatListReducerV2 {
                 add(
                     ChatListEffectV2.LoadPrivateMessages(
                         folder = state.pmFolder,
-                        page = 0,
+                        anchor = PageAnchor.Start,
                         append = false,
                     ),
                 )
@@ -167,7 +169,7 @@ object ChatListReducerV2 {
             arrayOf<ChatListEffectV2>(
                 ChatListEffectV2.LoadPrivateMessages(
                     folder = state.pmFolder,
-                    page = 0,
+                    anchor = PageAnchor.Start,
                     append = false,
                 ),
             )
@@ -301,13 +303,12 @@ object ChatListReducerV2 {
             pmItems = emptyList(),
             pmPhase = ChatListPhaseV2.Loading,
             pmError = null,
-            pmPage = 0,
-            pmHasMore = false,
+            pmNextToken = null,
             pmLoadingMore = false,
         ).reduction(
             ChatListEffectV2.LoadPrivateMessages(
                 folder = event.folder,
-                page = 0,
+                anchor = PageAnchor.Start,
                 append = false,
             ),
         )
@@ -327,8 +328,7 @@ object ChatListReducerV2 {
             pmItems = items,
             pmPhase = ChatListPhaseV2.Ready,
             pmError = null,
-            pmPage = event.page,
-            pmHasMore = event.hasMore,
+            pmNextToken = event.nextToken,
             pmLoadingMore = false,
         ).reduction()
     }
@@ -338,7 +338,25 @@ object ChatListReducerV2 {
         event: ChatListEventV2.PrivateMessagesFailed,
     ): ChatListReductionV2 {
         if (event.folder != state.pmFolder) return state.reduction()
+        if (event.append && event.staleToken) {
+            // A stale mailbox anchor restarts once; the restart is non-append,
+            // so a second stale answer is an ordinary failure and cannot loop.
+            return state.copy(
+                pmItems = emptyList(),
+                pmPhase = ChatListPhaseV2.Loading,
+                pmError = null,
+                pmNextToken = null,
+                pmLoadingMore = false,
+            ).reduction(
+                ChatListEffectV2.LoadPrivateMessages(
+                    folder = state.pmFolder,
+                    anchor = PageAnchor.Start,
+                    append = false,
+                ),
+            )
+        }
         if (event.append) {
+            // Keep pmNextToken so the footer retry requests exactly the same anchor.
             return state.copy(
                 pmLoadingMore = false,
                 bannerMessage = event.message,
@@ -356,87 +374,21 @@ object ChatListReducerV2 {
     }
 
     private fun onLoadMorePrivateMessages(state: ChatListStateV2): ChatListReductionV2 {
-        if (!state.pmHasMore || state.pmLoadingMore) return state.reduction()
+        val token = state.pmNextToken ?: return state.reduction()
+        if (state.pmLoadingMore) return state.reduction()
         return state.copy(pmLoadingMore = true).reduction(
             ChatListEffectV2.LoadPrivateMessages(
                 folder = state.pmFolder,
-                page = state.pmPage + 1,
+                anchor = PageAnchor.After(token),
                 append = true,
             ),
         )
     }
 
-    private fun onShowCompose(state: ChatListStateV2): ChatListReductionV2 {
-        if (!state.privateMessagesSupported) return state.reduction()
-        if (state.pmCompose != null) return state.reduction()
-        return state.copy(
-            pmCompose = ChatComposeDialogV2(),
-            pendingArchiveId = null,
-        ).reduction()
-    }
 
-    private fun onDismissCompose(state: ChatListStateV2): ChatListReductionV2 {
-        val dialog = state.pmCompose ?: return state.reduction()
-        if (dialog.saving) return state.reduction()
-        return state.copy(pmCompose = null).reduction()
-    }
 
-    private fun onSubmitCompose(state: ChatListStateV2): ChatListReductionV2 {
-        val dialog = state.pmCompose ?: return state.reduction()
-        if (dialog.saving) return state.reduction()
-        val error = when {
-            dialog.recipientList.isEmpty() -> "请填写至少一位收件人"
-            dialog.title.isBlank() -> "请填写私信标题"
-            dialog.body.isBlank() -> "请填写私信内容"
-            else -> null
-        }
-        if (error != null) {
-            return state.copy(pmCompose = dialog.copy(error = error)).reduction()
-        }
-        val next = dialog.copy(
-            recipients = dialog.recipientList.joinToString(", "),
-            title = dialog.title.trim(),
-            body = dialog.body.trim(),
-            error = null,
-            saving = true,
-        )
-        return state.copy(pmCompose = next).reduction(
-            ChatListEffectV2.ComposePrivateMessage(
-                recipients = next.recipientList,
-                title = next.title,
-                body = next.body,
-            ),
-        )
-    }
 
-    private fun onComposeSettled(state: ChatListStateV2): ChatListReductionV2 = state.copy(
-        pmCompose = null,
-        tab = ChatListTabV2.PrivateMessages,
-        pmFolder = ChatPmFolderV2.Inbox,
-        pmItems = emptyList(),
-        pmPhase = ChatListPhaseV2.Loading,
-        pmError = null,
-        pmPage = 0,
-        pmHasMore = false,
-        pmLoadingMore = false,
-        bannerMessage = "私信已发送",
-        bannerIsError = false,
-    ).reduction(
-        ChatListEffectV2.LoadPrivateMessages(
-            folder = ChatPmFolderV2.Inbox,
-            page = 0,
-            append = false,
-        ),
-    )
 
-    private fun onComposeFailed(
-        state: ChatListStateV2,
-        event: ChatListEventV2.ComposeFailed,
-    ): ChatListReductionV2 {
-        val dialog = state.pmCompose ?: return state.reduction()
-        return state.copy(pmCompose = dialog.copy(saving = false, error = event.message))
-            .reduction()
-    }
 
     private fun onRequestArchive(
         state: ChatListStateV2,
@@ -489,16 +441,9 @@ object ChatListReducerV2 {
             ?: return state.reduction()
         return state.reduction(ChatListEffectV2.OpenPrivateMessage(message))
     }
-
-    private fun ChatListStateV2.updateCompose(
-        transform: ChatComposeDialogV2.() -> ChatComposeDialogV2,
-    ): ChatListReductionV2 {
-        val dialog = pmCompose ?: return reduction()
-        if (dialog.saving) return reduction()
-        return copy(pmCompose = dialog.transform().copy(error = null)).reduction()
-    }
-
-    private fun ChatListStateV2.reduction(
-        vararg effects: ChatListEffectV2,
-    ): ChatListReductionV2 = ChatListReductionV2(this, effects.toList())
 }
+
+/** Shared result builder, also used by [ChatComposeReducerV2]. */
+internal fun ChatListStateV2.reduction(
+    vararg effects: ChatListEffectV2,
+): ChatListReductionV2 = ChatListReductionV2(this, effects.toList())

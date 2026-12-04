@@ -20,4 +20,12 @@ object PagingSurfaces {
     const val LIBRARY = "library"
     const val INBOX = "inbox"
     const val READER = "reader"
+
+    // 连接器表面（source 家族为 "profile" / "chat"）：`UserProfileConnector` 与
+    // `PrivateMessageConnector` 仍以 native 页码（actions 为 offset）取页，页码基准
+    // 只在适配器里换算。
+    const val PROFILE_TOPICS = "topics"
+    const val PROFILE_ACTIONS = "actions"
+    const val PROFILE_FOLLOWERS = "followers"
+    const val CHAT_PM = "pm"
 }

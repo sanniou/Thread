@@ -1,6 +1,7 @@
 package ai.saniou.thread.v2.profile
 
 import ai.saniou.coreui.v2.theme.ThreadSourceV2
+import ai.saniou.thread.domain.paging.PageAnchor
 import ai.saniou.thread.v2.feed.FeedItemV2
 
 internal const val TEST_PROFILE_NOW_MS = 1_000_000_000L
@@ -211,17 +212,17 @@ internal fun testLoadedProfileState(
     topics = ProfileTopicListV2(
         items = testProfileTopics(),
         phase = ProfileSectionPhaseV2.Ready,
-        nextPage = null,
+        nextToken = null,
     ),
     replies = ProfileActionListV2(
         items = testProfileActions().filter { it.postNumber > 1 },
         phase = ProfileSectionPhaseV2.Ready,
-        nextOffset = null,
+        nextToken = null,
     ),
     activity = ProfileActionListV2(
         items = testProfileActions(),
         phase = ProfileSectionPhaseV2.Ready,
-        nextOffset = null,
+        nextToken = null,
     ),
 )
 
@@ -230,7 +231,7 @@ internal data class ProfileActionRequestV2(
     val sourceId: String,
     val userId: String,
     val filter: String?,
-    val offset: Int,
+    val anchor: PageAnchor,
 )
 
 /** One recorded update call from the test fake. */
@@ -290,7 +291,7 @@ internal class FakeProfileDependencies(
     val actionRequests = mutableListOf<ProfileActionRequestV2>()
     var badgeRequests = 0
     var badgeCatalogRequests = 0
-    val followPageRequests = mutableListOf<Pair<ProfileFollowKindV2, Int>>()
+    val followPageRequests = mutableListOf<Pair<ProfileFollowKindV2, PageAnchor>>()
 
     override suspend fun load(sourceId: String, userId: String): Result<ProfileV2> = loadResult
 
@@ -307,7 +308,7 @@ internal class FakeProfileDependencies(
     override suspend fun topics(
         sourceId: String,
         userId: String,
-        page: Int,
+        anchor: PageAnchor,
     ): Result<ProfileTopicPageV2> {
         topicPageRequests += 1
         return topicsResult
@@ -316,11 +317,12 @@ internal class FakeProfileDependencies(
     override suspend fun actions(
         sourceId: String,
         userId: String,
+        tab: ProfileTabV2,
         filter: String?,
-        offset: Int,
+        anchor: PageAnchor,
     ): Result<ProfileActionPageV2> {
         actionPageRequests += 1
-        actionRequests += ProfileActionRequestV2(sourceId, userId, filter, offset)
+        actionRequests += ProfileActionRequestV2(sourceId, userId, filter, anchor)
         return actionsResult
     }
 
@@ -343,18 +345,18 @@ internal class FakeProfileDependencies(
     override suspend fun followers(
         sourceId: String,
         userId: String,
-        page: Int,
+        anchor: PageAnchor,
     ): Result<ProfileFollowPageV2> {
-        followPageRequests += ProfileFollowKindV2.Followers to page
+        followPageRequests += ProfileFollowKindV2.Followers to anchor
         return followersResult
     }
 
     override suspend fun following(
         sourceId: String,
         userId: String,
-        page: Int,
+        anchor: PageAnchor,
     ): Result<ProfileFollowPageV2> {
-        followPageRequests += ProfileFollowKindV2.Following to page
+        followPageRequests += ProfileFollowKindV2.Following to anchor
         return followingResult
     }
 

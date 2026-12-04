@@ -21,6 +21,7 @@ import ai.saniou.thread.domain.model.forum.PostAttachment
 import ai.saniou.thread.domain.model.forum.Topic
 import ai.saniou.thread.domain.model.forum.UploadProgress
 import ai.saniou.thread.domain.repository.AccountRepository
+import ai.saniou.thread.domain.paging.PageAnchor
 import ai.saniou.thread.domain.repository.SourceRepository
 import ai.saniou.thread.domain.source.ChatConnector
 import ai.saniou.thread.domain.source.ConnectorRegistry
@@ -45,6 +46,7 @@ import ai.saniou.thread.v2.chat.ChatReactionV2
 import ai.saniou.thread.v2.chat.ChatThreadV2
 import ai.saniou.thread.v2.dialect.SourceIdentityTableV2
 import ai.saniou.thread.v2.format.relativeTimeLabelV2
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import kotlin.time.Clock
 
@@ -135,12 +137,27 @@ class DomainChatDependenciesV2(
 
     override suspend fun loadPrivateMessages(
         folder: ChatPmFolderV2,
-        page: Int,
+        anchor: PageAnchor,
     ): Result<ChatPrivateMessagePageV2> {
         val connector = privateMessages()
             ?: return Result.failure(UnsupportedOperationException("来源「$sourceName」未接入站内信"))
-        return connector.list(folder.toDomain(), page).map { result ->
-            result.toPrivateMessagePageV2(nowMs())
+        return try {
+            val tokens = chatPmTokens(sourceId, folder)
+            // 页码基准（Discourse 站内信零基）只在这里出现；连接器签名不变。
+            val nativePage = tokens.nativePageOf(tokens.request(anchor))
+            connector.list(folder.toDomain(), nativePage).map { result ->
+                val page = tokens.page(
+                    items = result.data.map { it.toPrivateMessageV2(nowMs()) },
+                    nativePage = nativePage,
+                    // `more_topics_url` 是连接器自己的“还有下一页”信号，不是满页推断。
+                    hasMore = result.nextCursor != null,
+                )
+                ChatPrivateMessagePageV2(items = page.items, nextToken = page.next)
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Throwable) {
+            Result.failure(error)
         }
     }
 

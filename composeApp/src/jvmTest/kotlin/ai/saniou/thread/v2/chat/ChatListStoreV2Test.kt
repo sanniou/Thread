@@ -1,5 +1,8 @@
 package ai.saniou.thread.v2.chat
 
+import ai.saniou.thread.data.paging.StalePageToken
+import ai.saniou.thread.domain.paging.PageAnchor
+import ai.saniou.thread.domain.paging.PageToken
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -91,6 +94,41 @@ class ChatListStoreV2Test {
         )
         assertEquals(ChatPmFolderV2.Sent, store.state.value.pmFolder)
         assertEquals(1, store.state.value.pmItems.size)
+        store.stop()
+    }
+
+    @Test
+    fun aStaleMailboxAnchorRestartsOnceFromStart() = runTest {
+        val dependencies = FakeChatListDependencies(
+            privateMessages = Result.success(
+                ChatPrivateMessagePageV2(
+                    items = listOf(testPrivateMessage()),
+                    nextToken = PageToken("pm-page-1"),
+                ),
+            ),
+        )
+        val store = ChatListStoreV2(dependencies, this, ChatListStateV2(sourceId = "discourse"))
+        store.start()
+        advanceUntilIdle()
+        store.dispatch(ChatListEventV2.SelectTab(ChatListTabV2.PrivateMessages))
+        advanceUntilIdle()
+
+        dependencies.privateMessages = Result.failure(StalePageToken("过期令牌"))
+        store.dispatch(ChatListEventV2.LoadMorePrivateMessages)
+        advanceUntilIdle()
+
+        // The append failure is reported as stale, so the store restarts with a
+        // non-append Start request; a second stale answer is a normal failure and
+        // cannot loop.
+        assertEquals(
+            listOf(
+                ChatPmFolderV2.Inbox to PageAnchor.Start,
+                ChatPmFolderV2.Inbox to PageAnchor.After(PageToken("pm-page-1")),
+                ChatPmFolderV2.Inbox to PageAnchor.Start,
+            ),
+            dependencies.pmCalls,
+        )
+        assertNull(store.state.value.pmNextToken)
         store.stop()
     }
 

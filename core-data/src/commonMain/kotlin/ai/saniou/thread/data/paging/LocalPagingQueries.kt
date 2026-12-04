@@ -53,6 +53,52 @@ object LocalPagingQueries {
     )
 
     /**
+     * 用户主页的“创作主题”列表：实例 source + 用户 id。
+     *
+     * 适配器（composeApp）构造令牌时调用它，令牌解码时 [ConnectorPageTokens] 用同一个
+     * 函数复核；换个用户或换个 source 的令牌就是过期的。
+     */
+    fun profileTopics(sourceId: String, userId: String): String = pagingQueryFingerprint(
+        "source" to sourceId.trim(),
+        "user" to userId.trim(),
+    )
+
+    /**
+     * 用户动态流：实例 source + 用户 id + tab + connector filter。
+     *
+     * [tab] 与 [filter] 都是稳定名称（`ProfileTabV2.name` / 连接器的 opaque filter），
+     * 因此 Replies 与 Activity、以及 Activity 的两个 chip 之间互不通用令牌。
+     */
+    fun profileActions(
+        sourceId: String,
+        userId: String,
+        tab: String,
+        filter: String?,
+    ): String = pagingQueryFingerprint(
+        "source" to sourceId.trim(),
+        "user" to userId.trim(),
+        "tab" to tab.trim(),
+        "filter" to filter?.trim()?.takeIf { it.isNotEmpty() },
+    )
+
+    /** 关注者/关注列表：实例 source + 用户 id + 列表种类。 */
+    fun profileFollowers(
+        sourceId: String,
+        userId: String,
+        kind: String,
+    ): String = pagingQueryFingerprint(
+        "source" to sourceId.trim(),
+        "user" to userId.trim(),
+        "kind" to kind.trim(),
+    )
+
+    /** 站内信邮箱：实例 source + 文件夹（收件箱/已发送/归档各一枚令牌）。 */
+    fun chatPm(sourceId: String, folder: String): String = pagingQueryFingerprint(
+        "source" to sourceId.trim(),
+        "folder" to folder.trim(),
+    )
+
+    /**
      * Social 时间线：选中的来源（null = 全部已启用来源）+ 去除首尾空白的搜索词。
      *
      * `sourceId == null` 与空白搜索词产生 `all`；因此“全部来源”的令牌不会被某个

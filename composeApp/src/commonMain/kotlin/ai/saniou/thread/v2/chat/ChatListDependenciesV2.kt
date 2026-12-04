@@ -1,5 +1,7 @@
 package ai.saniou.thread.v2.chat
 
+import ai.saniou.thread.domain.paging.PageAnchor
+
 /**
  * The narrow port the Chat list needs. The production adapter maps
  * `ChatConnector` and `PrivateMessageConnector`; previews and tests supply fakes.
@@ -16,9 +18,13 @@ interface ChatListDependenciesV2 {
 
     suspend fun leave(channelId: String): Result<Unit>
 
+    /**
+     * One mailbox page. [anchor] is `Start` for the first read and `After(previous
+     * nextToken)` for load-more; the adapter owns the connector's page number.
+     */
     suspend fun loadPrivateMessages(
         folder: ChatPmFolderV2,
-        page: Int,
+        anchor: PageAnchor = PageAnchor.Start,
     ): Result<ChatPrivateMessagePageV2>
 
     /** Returns the created PM topic id when the connector reports one. */
@@ -57,7 +63,7 @@ interface ChatListDependenciesV2 {
 
             override suspend fun loadPrivateMessages(
                 folder: ChatPmFolderV2,
-                page: Int,
+                anchor: PageAnchor,
             ): Result<ChatPrivateMessagePageV2> =
                 Result.failure(UnsupportedOperationException("站内信尚未接入"))
 

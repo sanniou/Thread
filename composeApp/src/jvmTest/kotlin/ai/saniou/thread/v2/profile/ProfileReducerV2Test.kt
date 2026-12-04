@@ -1,5 +1,7 @@
 package ai.saniou.thread.v2.profile
 
+import ai.saniou.thread.domain.paging.PageAnchor
+import ai.saniou.thread.domain.paging.PageToken
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -115,7 +117,14 @@ class ProfileReducerV2Test {
         )
         assertEquals(ProfileTabV2.Topics, topics.state.activeTab)
         assertEquals(
-            listOf(ProfileEffectV2.LoadTopics("discourse", "alice", page = 0, append = false)),
+            listOf(
+                ProfileEffectV2.LoadTopics(
+                    sourceId = "discourse",
+                    userId = "alice",
+                    anchor = PageAnchor.Start,
+                    append = false,
+                ),
+            ),
             topics.effects,
         )
 
@@ -130,7 +139,7 @@ class ProfileReducerV2Test {
                     userId = "alice",
                     tab = ProfileTabV2.Replies,
                     filter = "5",
-                    offset = 0,
+                    anchor = PageAnchor.Start,
                     append = false,
                 ),
             ),
@@ -148,7 +157,7 @@ class ProfileReducerV2Test {
                     userId = "alice",
                     tab = ProfileTabV2.Activity,
                     filter = null,
-                    offset = 0,
+                    anchor = PageAnchor.Start,
                     append = false,
                 ),
             ),
@@ -325,56 +334,132 @@ class ProfileReducerV2Test {
     }
 
     @Test
-    fun keepLoadedRowsWhenTheNextPageFails() {
+    fun anAppendFailureKeepsTheTokenSoRetryRequestsTheSamePage() {
+        val anchorToken = PageToken("topics-page-1")
         val state = testLoadedProfileState(activeTab = ProfileTabV2.Topics).copy(
             topics = ProfileTopicListV2(
                 items = testProfileTopics(),
                 phase = ProfileSectionPhaseV2.Ready,
-                nextPage = 1,
+                nextToken = anchorToken,
             ),
         )
 
         val failed = ProfileReducerV2.reduce(
             state,
-            ProfileEventV2.TopicsFailed(page = 1, append = true, message = "下一页失败"),
+            ProfileEventV2.TopicsFailed(append = true, message = "下一页失败"),
         )
 
         assertEquals(2, failed.state.topics.items.size)
         assertEquals(ProfileSectionPhaseV2.Ready, failed.state.topics.phase)
         assertEquals("下一页失败", failed.state.topics.error)
+        assertEquals(anchorToken, failed.state.topics.nextToken)
 
         val retry = ProfileReducerV2.reduce(failed.state, ProfileEventV2.LoadMore)
         assertEquals(
-            listOf(ProfileEffectV2.LoadTopics("discourse", "alice", page = 1, append = true)),
+            listOf(
+                ProfileEffectV2.LoadTopics(
+                    sourceId = "discourse",
+                    userId = "alice",
+                    anchor = PageAnchor.After(anchorToken),
+                    append = true,
+                ),
+            ),
             retry.effects,
         )
     }
 
     @Test
-    fun loadingMoreAppendsWithoutDuplicates() {
+    fun loadingMoreAppendsAtTheTokenAndHasMoreIsDerivedFromIt() {
+        val anchorToken = PageToken("topics-page-1")
+        val nextToken = PageToken("topics-page-2")
         val state = testLoadedProfileState(activeTab = ProfileTabV2.Topics).copy(
             topics = ProfileTopicListV2(
                 items = testProfileTopics().take(1),
                 phase = ProfileSectionPhaseV2.LoadingMore,
-                nextPage = 1,
+                nextToken = anchorToken,
             ),
         )
 
         val loaded = ProfileReducerV2.reduce(
             state,
             ProfileEventV2.TopicsLoaded(
-                page = 1,
                 append = true,
                 data = ProfileTopicPageV2(
                     items = testProfileTopics(),
-                    nextPage = 2,
+                    nextToken = nextToken,
                 ),
             ),
         )
 
         assertEquals(2, loaded.state.topics.items.size)
-        assertEquals(2, loaded.state.topics.nextPage)
+        assertEquals(nextToken, loaded.state.topics.nextToken)
+        assertTrue(loaded.state.topics.hasMore)
         assertEquals(ProfileSectionPhaseV2.Ready, loaded.state.topics.phase)
+    }
+
+    @Test
+    fun hasMoreIsOnlyTheTokenAndAFullPageWithoutOneEndsTheSection() {
+        val state = testLoadedProfileState(activeTab = ProfileTabV2.Topics)
+
+        val loaded = ProfileReducerV2.reduce(
+            state,
+            ProfileEventV2.TopicsLoaded(
+                append = false,
+                // 一整页但没有令牌：满页不是“还有”的证据。
+                data = ProfileTopicPageV2(items = testProfileTopics()),
+            ),
+        )
+
+        assertNull(loaded.state.topics.nextToken)
+        assertFalse(loaded.state.topics.hasMore)
+        assertEquals(
+            ProfileSectionPhaseV2.Ready,
+            ProfileReducerV2.reduce(loaded.state, ProfileEventV2.LoadMore).state.topics.phase,
+        )
+        assertTrue(ProfileReducerV2.reduce(loaded.state, ProfileEventV2.LoadMore).effects.isEmpty())
+    }
+
+    @Test
+    fun aStaleAppendTokenRestartsOnceFromStart() {
+        val state = testLoadedProfileState(activeTab = ProfileTabV2.Topics).copy(
+            topics = ProfileTopicListV2(
+                items = testProfileTopics(),
+                phase = ProfileSectionPhaseV2.LoadingMore,
+                nextToken = PageToken("topics-page-1"),
+            ),
+        )
+
+        val restarted = ProfileReducerV2.reduce(
+            state,
+            ProfileEventV2.TopicsFailed(
+                append = true,
+                message = "令牌过期",
+                staleToken = true,
+            ),
+        )
+
+        assertTrue(restarted.state.topics.items.isEmpty())
+        assertNull(restarted.state.topics.nextToken)
+        assertEquals(ProfileSectionPhaseV2.Loading, restarted.state.topics.phase)
+        assertEquals(
+            listOf(
+                ProfileEffectV2.LoadTopics(
+                    sourceId = "discourse",
+                    userId = "alice",
+                    anchor = PageAnchor.Start,
+                    append = false,
+                ),
+            ),
+            restarted.effects,
+        )
+
+        // 重启是非 append 读取：再一次过期就是普通失败，不会循环。
+        val secondFailure = ProfileReducerV2.reduce(
+            restarted.state,
+            ProfileEventV2.TopicsFailed(append = false, message = "还是失败"),
+        )
+        assertEquals(ProfileSectionPhaseV2.Error, secondFailure.state.topics.phase)
+        assertTrue(secondFailure.effects.isEmpty())
     }
 
     @Test
@@ -808,7 +893,7 @@ class ProfileReducerV2Test {
                     sourceId = "discourse",
                     userId = "alice",
                     kind = ProfileFollowKindV2.Followers,
-                    page = 0,
+                    anchor = PageAnchor.Start,
                     append = false,
                 ),
             ),
@@ -832,12 +917,10 @@ class ProfileReducerV2Test {
             opened,
             ProfileEventV2.FollowListLoaded(
                 kind = ProfileFollowKindV2.Followers,
-                page = 0,
                 append = false,
                 data = ProfileFollowPageV2(
                     users = testProfileFollowUsers(),
-                    page = 0,
-                    more = true,
+                    nextToken = PageToken("followers-page-1"),
                 ),
             ),
         )
@@ -855,7 +938,7 @@ class ProfileReducerV2Test {
                     sourceId = "discourse",
                     userId = "alice",
                     kind = ProfileFollowKindV2.Followers,
-                    page = 1,
+                    anchor = PageAnchor.After(PageToken("followers-page-1")),
                     append = true,
                 ),
             ),
@@ -866,14 +949,12 @@ class ProfileReducerV2Test {
             loadingMore.state,
             ProfileEventV2.FollowListLoaded(
                 kind = ProfileFollowKindV2.Followers,
-                page = 1,
                 append = true,
                 data = ProfileFollowPageV2(
                     users = listOf(
                         ProfileFollowUserV2(id = "44", username = "dave", name = "Dave"),
                     ),
-                    page = 1,
-                    more = false,
+                    nextToken = null,
                 ),
             ),
         )
@@ -891,7 +972,6 @@ class ProfileReducerV2Test {
             opened,
             ProfileEventV2.FollowListFailed(
                 kind = ProfileFollowKindV2.Following,
-                page = 0,
                 append = false,
                 message = "网络不可用",
             ),
@@ -910,7 +990,7 @@ class ProfileReducerV2Test {
                     sourceId = "discourse",
                     userId = "alice",
                     kind = ProfileFollowKindV2.Following,
-                    page = 0,
+                    anchor = PageAnchor.Start,
                     append = false,
                 ),
             ),
@@ -921,14 +1001,13 @@ class ProfileReducerV2Test {
             followList = failed.state.followList?.copy(
                 users = testProfileFollowUsers(),
                 phase = ProfileSectionPhaseV2.Ready,
-                more = true,
+                nextToken = PageToken("following-page-1"),
             ),
         )
         val appendFailure = ProfileReducerV2.reduce(
             withRows,
             ProfileEventV2.FollowListFailed(
                 kind = ProfileFollowKindV2.Following,
-                page = 1,
                 append = true,
                 message = "加载更多失败",
             ),
@@ -936,6 +1015,8 @@ class ProfileReducerV2Test {
         assertEquals(2, appendFailure.state.followList?.users?.size)
         assertEquals(ProfileSectionPhaseV2.Ready, appendFailure.state.followList?.phase)
         assertEquals("加载更多失败", appendFailure.state.followList?.error)
+        // 失败保留令牌，footer 重试请求同一个锚点。
+        assertEquals(PageToken("following-page-1"), appendFailure.state.followList?.nextToken)
     }
 
     @Test
@@ -992,7 +1073,7 @@ class ProfileReducerV2Test {
         assertEquals("1", reduction.state.activity.filter)
         assertEquals(ProfileSectionPhaseV2.Loading, reduction.state.activity.phase)
         assertTrue(reduction.state.activity.items.isEmpty())
-        assertNull(reduction.state.activity.nextOffset)
+        assertNull(reduction.state.activity.nextToken)
         assertEquals(
             listOf(
                 ProfileEffectV2.LoadActions(
@@ -1000,7 +1081,7 @@ class ProfileReducerV2Test {
                     userId = "alice",
                     tab = ProfileTabV2.Activity,
                     filter = "1",
-                    offset = 0,
+                    anchor = PageAnchor.Start,
                     append = false,
                 ),
             ),
@@ -1076,10 +1157,12 @@ class ProfileReducerV2Test {
             switched,
             ProfileEventV2.ActionsLoaded(
                 tab = ProfileTabV2.Activity,
-                offset = 0,
                 append = false,
                 filter = null,
-                data = ProfileActionPageV2(testProfileActions(), nextOffset = 30),
+                data = ProfileActionPageV2(
+                    testProfileActions(),
+                    nextToken = PageToken("activity-page-1"),
+                ),
             ),
         )
         assertEquals(ProfileSectionPhaseV2.Loading, stale.state.activity.phase)
@@ -1089,16 +1172,18 @@ class ProfileReducerV2Test {
             stale.state,
             ProfileEventV2.ActionsLoaded(
                 tab = ProfileTabV2.Activity,
-                offset = 0,
                 append = false,
                 filter = "1",
-                data = ProfileActionPageV2(testProfileActions(), nextOffset = 30),
+                data = ProfileActionPageV2(
+                    testProfileActions(),
+                    nextToken = PageToken("activity-page-1"),
+                ),
             ),
         )
         assertEquals(ProfileSectionPhaseV2.Ready, fresh.state.activity.phase)
         assertEquals(2, fresh.state.activity.items.size)
         assertEquals("1", fresh.state.activity.filter)
-        assertEquals(30, fresh.state.activity.nextOffset)
+        assertEquals(PageToken("activity-page-1"), fresh.state.activity.nextToken)
     }
 
     @Test
@@ -1110,7 +1195,7 @@ class ProfileReducerV2Test {
             activity = ProfileActionListV2(
                 items = testProfileActions(),
                 phase = ProfileSectionPhaseV2.Ready,
-                nextOffset = 30,
+                nextToken = PageToken("activity-page-1"),
                 filter = "1",
             ),
         )
@@ -1124,7 +1209,7 @@ class ProfileReducerV2Test {
                     userId = "alice",
                     tab = ProfileTabV2.Activity,
                     filter = "1",
-                    offset = 30,
+                    anchor = PageAnchor.After(PageToken("activity-page-1")),
                     append = true,
                 ),
             ),
@@ -1137,7 +1222,7 @@ class ProfileReducerV2Test {
                 items = emptyList(),
                 phase = ProfileSectionPhaseV2.Error,
                 error = "网络不可用",
-                nextOffset = null,
+                nextToken = null,
             ),
         )
         val retry = ProfileReducerV2.reduce(failed, ProfileEventV2.Retry)
@@ -1149,11 +1234,64 @@ class ProfileReducerV2Test {
                     userId = "alice",
                     tab = ProfileTabV2.Activity,
                     filter = "1",
-                    offset = 0,
+                    anchor = PageAnchor.Start,
                     append = false,
                 ),
             ),
             retry.effects,
+        )
+    }
+
+    @Test
+    fun anActionAppendFailureKeepsTheTokenAndAStaleOneRestartsOnce() {
+        val list = ProfileActionListV2(
+            items = testProfileActions(),
+            phase = ProfileSectionPhaseV2.LoadingMore,
+            nextToken = PageToken("activity-page-1"),
+            filter = "1",
+        )
+        val base = testLoadedProfileState(activeTab = ProfileTabV2.Activity).copy(
+            activity = list,
+        )
+
+        val transient = ProfileReducerV2.reduce(
+            base,
+            ProfileEventV2.ActionsFailed(
+                tab = ProfileTabV2.Activity,
+                append = true,
+                filter = "1",
+                message = "网络不可用",
+            ),
+        )
+        assertEquals(ProfileSectionPhaseV2.Ready, transient.state.activity.phase)
+        assertEquals(PageToken("activity-page-1"), transient.state.activity.nextToken)
+        assertTrue(transient.effects.isEmpty())
+
+        val stale = ProfileReducerV2.reduce(
+            base,
+            ProfileEventV2.ActionsFailed(
+                tab = ProfileTabV2.Activity,
+                append = true,
+                filter = "1",
+                message = "令牌过期",
+                staleToken = true,
+            ),
+        )
+        assertTrue(stale.state.activity.items.isEmpty())
+        assertNull(stale.state.activity.nextToken)
+        assertEquals(ProfileSectionPhaseV2.Loading, stale.state.activity.phase)
+        assertEquals(
+            listOf(
+                ProfileEffectV2.LoadActions(
+                    sourceId = "discourse",
+                    userId = "alice",
+                    tab = ProfileTabV2.Activity,
+                    filter = "1",
+                    anchor = PageAnchor.Start,
+                    append = false,
+                ),
+            ),
+            stale.effects,
         )
     }
 
@@ -1166,7 +1304,7 @@ class ProfileReducerV2Test {
             replies = ProfileActionListV2(
                 items = testProfileActions(),
                 phase = ProfileSectionPhaseV2.Ready,
-                nextOffset = 20,
+                nextToken = PageToken("replies-page-1"),
                 filter = "5",
             ),
         )
@@ -1190,7 +1328,7 @@ class ProfileReducerV2Test {
                     userId = "alice",
                     tab = ProfileTabV2.Replies,
                     filter = "5",
-                    offset = 20,
+                    anchor = PageAnchor.After(PageToken("replies-page-1")),
                     append = true,
                 ),
             ),

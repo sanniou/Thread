@@ -1,5 +1,8 @@
 package ai.saniou.thread.v2.chat
 
+import ai.saniou.thread.data.paging.InvalidPageToken
+import ai.saniou.thread.data.paging.StalePageToken
+import ai.saniou.thread.domain.paging.PageAnchor
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -71,7 +74,7 @@ class ChatListStoreV2(
             is ChatListEffectV2.JoinChannel -> join(effect.channelId)
             is ChatListEffectV2.LeaveChannel -> leave(effect.channelId)
             is ChatListEffectV2.LoadPrivateMessages ->
-                loadPrivateMessages(effect.folder, effect.page, effect.append)
+                loadPrivateMessages(effect.folder, effect.anchor, effect.append)
             is ChatListEffectV2.ComposePrivateMessage -> compose(effect)
             is ChatListEffectV2.ArchivePrivateMessage -> archive(effect)
             is ChatListEffectV2.OpenChannel -> dependencies.openChannel(effect.channel)
@@ -152,21 +155,20 @@ class ChatListStoreV2(
 
     private fun loadPrivateMessages(
         folder: ChatPmFolderV2,
-        page: Int,
+        anchor: PageAnchor,
         append: Boolean,
     ) {
         if (append) {
             // The page stays visible while the next page loads; do not cancel the
             // in-flight page with a new generation, the reducer guards duplicates.
             pmJob = scope.launch {
-                dependencies.loadPrivateMessages(folder, page).fold(
+                dependencies.loadPrivateMessages(folder, anchor).fold(
                     onSuccess = { loaded ->
                         dispatch(
                             ChatListEventV2.PrivateMessagesLoaded(
                                 folder = folder,
-                                page = page,
                                 items = loaded.items,
-                                hasMore = loaded.hasMore,
+                                nextToken = loaded.nextToken,
                                 append = true,
                             ),
                         )
@@ -177,6 +179,7 @@ class ChatListStoreV2(
                                 folder = folder,
                                 message = it.message ?: "加载站内信失败",
                                 append = true,
+                                staleToken = it.isStaleToken(),
                             ),
                         )
                     },
@@ -188,15 +191,14 @@ class ChatListStoreV2(
         pmGeneration += 1
         val token = pmGeneration
         pmJob = scope.launch {
-            dependencies.loadPrivateMessages(folder, page).fold(
+            dependencies.loadPrivateMessages(folder, anchor).fold(
                 onSuccess = { loaded ->
                     if (token != pmGeneration) return@launch
                     dispatch(
                         ChatListEventV2.PrivateMessagesLoaded(
                             folder = folder,
-                            page = page,
                             items = loaded.items,
-                            hasMore = loaded.hasMore,
+                            nextToken = loaded.nextToken,
                             append = false,
                         ),
                     )
@@ -208,6 +210,7 @@ class ChatListStoreV2(
                             folder = folder,
                             message = error.message ?: "加载站内信失败",
                             append = false,
+                            staleToken = error.isStaleToken(),
                         ),
                     )
                 },
@@ -248,3 +251,7 @@ class ChatListStoreV2(
         }
     }
 }
+
+/** Decode failure and a query mismatch both mean "restart", never "reuse". */
+private fun Throwable.isStaleToken(): Boolean =
+    this is StalePageToken || this is InvalidPageToken

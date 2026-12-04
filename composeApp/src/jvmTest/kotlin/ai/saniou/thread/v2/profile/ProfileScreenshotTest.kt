@@ -1,5 +1,6 @@
 package ai.saniou.thread.v2.profile
 
+import ai.saniou.thread.domain.paging.PageToken
 import ai.saniou.thread.v2.V2TestTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -131,7 +132,10 @@ class ProfileScreenshotTest {
         val dependencies = FakeProfileDependencies(
             loadResult = Result.success(testProfileV2(supportsFollowLists = true)),
             followersResult = Result.success(
-                ProfileFollowPageV2(users = testProfileFollowUsers(), page = 0, more = true),
+                ProfileFollowPageV2(
+                    users = testProfileFollowUsers(),
+                    nextToken = PageToken("followers-page-1"),
+                ),
             ),
         )
         setContent { ExtrasHost(1280, 900, dependencies) }

@@ -1,5 +1,7 @@
 package ai.saniou.thread.v2.profile
 
+import ai.saniou.thread.data.paging.InvalidPageToken
+import ai.saniou.thread.data.paging.StalePageToken
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -114,11 +116,10 @@ class ProfileStoreV2(
     private fun loadTopics(effect: ProfileEffectV2.LoadTopics) {
         topicsJob?.cancel()
         topicsJob = scope.launch {
-            dependencies.topics(effect.sourceId, effect.userId, effect.page).fold(
+            dependencies.topics(effect.sourceId, effect.userId, effect.anchor).fold(
                 onSuccess = { page ->
                     dispatch(
                         ProfileEventV2.TopicsLoaded(
-                            page = effect.page,
                             append = effect.append,
                             data = page,
                         ),
@@ -127,9 +128,9 @@ class ProfileStoreV2(
                 onFailure = { error ->
                     dispatch(
                         ProfileEventV2.TopicsFailed(
-                            page = effect.page,
                             append = effect.append,
                             message = error.message ?: "加载用户主题失败",
+                            staleToken = error.isStaleToken(),
                         ),
                     )
                 },
@@ -142,14 +143,14 @@ class ProfileStoreV2(
             dependencies.actions(
                 sourceId = effect.sourceId,
                 userId = effect.userId,
+                tab = effect.tab,
                 filter = effect.filter,
-                offset = effect.offset,
+                anchor = effect.anchor,
             ).fold(
                 onSuccess = { page ->
                     dispatch(
                         ProfileEventV2.ActionsLoaded(
                             tab = effect.tab,
-                            offset = effect.offset,
                             append = effect.append,
                             filter = effect.filter,
                             data = page,
@@ -160,10 +161,10 @@ class ProfileStoreV2(
                     dispatch(
                         ProfileEventV2.ActionsFailed(
                             tab = effect.tab,
-                            offset = effect.offset,
                             append = effect.append,
                             filter = effect.filter,
                             message = error.message ?: "加载用户动态失败",
+                            staleToken = error.isStaleToken(),
                         ),
                     )
                 },
@@ -222,17 +223,16 @@ class ProfileStoreV2(
         followListJob = scope.launch {
             val result = when (effect.kind) {
                 ProfileFollowKindV2.Followers ->
-                    dependencies.followers(effect.sourceId, effect.userId, effect.page)
+                    dependencies.followers(effect.sourceId, effect.userId, effect.anchor)
 
                 ProfileFollowKindV2.Following ->
-                    dependencies.following(effect.sourceId, effect.userId, effect.page)
+                    dependencies.following(effect.sourceId, effect.userId, effect.anchor)
             }
             result.fold(
                 onSuccess = { page ->
                     dispatch(
                         ProfileEventV2.FollowListLoaded(
                             kind = effect.kind,
-                            page = effect.page,
                             append = effect.append,
                             data = page,
                         ),
@@ -242,9 +242,9 @@ class ProfileStoreV2(
                     dispatch(
                         ProfileEventV2.FollowListFailed(
                             kind = effect.kind,
-                            page = effect.page,
                             append = effect.append,
                             message = error.message ?: "加载关注列表失败",
+                            staleToken = error.isStaleToken(),
                         ),
                     )
                 },
@@ -328,3 +328,7 @@ class ProfileStoreV2(
         }
     }
 }
+
+/** Decode failure and a query mismatch both mean "restart", never "reuse". */
+private fun Throwable.isStaleToken(): Boolean =
+    this is StalePageToken || this is InvalidPageToken

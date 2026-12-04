@@ -1,6 +1,8 @@
 package ai.saniou.thread.v2.chat
 
 import ai.saniou.coreui.v2.primitives.ThreadEmptyReasonV2
+import ai.saniou.thread.domain.paging.PageAnchor
+import ai.saniou.thread.domain.paging.PageToken
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -175,7 +177,11 @@ class ChatListReducerV2Test {
         assertEquals(ChatListTabV2.PrivateMessages, selected.state.tab)
         assertEquals(
             listOf<ChatListEffectV2>(
-                ChatListEffectV2.LoadPrivateMessages(ChatPmFolderV2.Inbox, 0, append = false),
+                ChatListEffectV2.LoadPrivateMessages(
+                    ChatPmFolderV2.Inbox,
+                    PageAnchor.Start,
+                    append = false,
+                ),
             ),
             selected.effects,
         )
@@ -184,9 +190,8 @@ class ChatListReducerV2Test {
             selected.state,
             ChatListEventV2.PrivateMessagesLoaded(
                 folder = ChatPmFolderV2.Inbox,
-                page = 0,
                 items = listOf(testPrivateMessage(), testPrivateMessage(topicId = "pm-2")),
-                hasMore = true,
+                nextToken = PageToken("pm-page-1"),
                 append = false,
             ),
         ).state
@@ -198,7 +203,11 @@ class ChatListReducerV2Test {
         assertTrue(more.state.pmLoadingMore)
         assertEquals(
             listOf<ChatListEffectV2>(
-                ChatListEffectV2.LoadPrivateMessages(ChatPmFolderV2.Inbox, 1, append = true),
+                ChatListEffectV2.LoadPrivateMessages(
+                    ChatPmFolderV2.Inbox,
+                    PageAnchor.After(PageToken("pm-page-1")),
+                    append = true,
+                ),
             ),
             more.effects,
         )
@@ -208,7 +217,11 @@ class ChatListReducerV2Test {
         assertTrue(folder.state.pmItems.isEmpty())
         assertEquals(
             listOf<ChatListEffectV2>(
-                ChatListEffectV2.LoadPrivateMessages(ChatPmFolderV2.Sent, 0, append = false),
+                ChatListEffectV2.LoadPrivateMessages(
+                    ChatPmFolderV2.Sent,
+                    PageAnchor.Start,
+                    append = false,
+                ),
             ),
             folder.effects,
         )
@@ -218,13 +231,62 @@ class ChatListReducerV2Test {
             folder.state,
             ChatListEventV2.PrivateMessagesLoaded(
                 folder = ChatPmFolderV2.Inbox,
-                page = 0,
                 items = listOf(testPrivateMessage()),
-                hasMore = false,
+                nextToken = null,
                 append = false,
             ),
         ).state
         assertTrue(stale.pmItems.isEmpty())
+    }
+
+    @Test
+    fun anAppendFailureKeepsThePmTokenAndAStaleOneRestartsOnce() {
+        val loaded = reduce(
+            loadedState().copy(tab = ChatListTabV2.PrivateMessages),
+            ChatListEventV2.PrivateMessagesLoaded(
+                folder = ChatPmFolderV2.Inbox,
+                items = listOf(testPrivateMessage()),
+                nextToken = PageToken("pm-page-1"),
+                append = false,
+            ),
+        ).state
+
+        val transient = reduce(
+            loaded,
+            ChatListEventV2.PrivateMessagesFailed(
+                folder = ChatPmFolderV2.Inbox,
+                message = "网络不可用",
+                append = true,
+            ),
+        )
+        assertEquals(1, transient.state.pmItems.size)
+        assertEquals(PageToken("pm-page-1"), transient.state.pmNextToken)
+        assertTrue(transient.state.pmHasMore)
+        assertTrue(transient.effects.isEmpty())
+
+        val stale = reduce(
+            loaded.copy(pmLoadingMore = true),
+            ChatListEventV2.PrivateMessagesFailed(
+                folder = ChatPmFolderV2.Inbox,
+                message = "令牌过期",
+                append = true,
+                staleToken = true,
+            ),
+        )
+        assertTrue(stale.state.pmItems.isEmpty())
+        assertNull(stale.state.pmNextToken)
+        assertFalse(stale.state.pmHasMore)
+        assertEquals(ChatListPhaseV2.Loading, stale.state.pmPhase)
+        assertEquals(
+            listOf<ChatListEffectV2>(
+                ChatListEffectV2.LoadPrivateMessages(
+                    ChatPmFolderV2.Inbox,
+                    PageAnchor.Start,
+                    append = false,
+                ),
+            ),
+            stale.effects,
+        )
     }
 
     @Test
@@ -287,7 +349,11 @@ class ChatListReducerV2Test {
         assertEquals("私信已发送", sent.state.bannerMessage)
         assertEquals(
             listOf<ChatListEffectV2>(
-                ChatListEffectV2.LoadPrivateMessages(ChatPmFolderV2.Inbox, 0, append = false),
+                ChatListEffectV2.LoadPrivateMessages(
+                    ChatPmFolderV2.Inbox,
+                    PageAnchor.Start,
+                    append = false,
+                ),
             ),
             sent.effects,
         )
@@ -366,7 +432,11 @@ class ChatListReducerV2Test {
         assertEquals(
             listOf(
                 ChatListEffectV2.LoadChannels,
-                ChatListEffectV2.LoadPrivateMessages(ChatPmFolderV2.Sent, 0, append = false),
+                ChatListEffectV2.LoadPrivateMessages(
+                    ChatPmFolderV2.Sent,
+                    PageAnchor.Start,
+                    append = false,
+                ),
             ),
             reduction.effects,
         )

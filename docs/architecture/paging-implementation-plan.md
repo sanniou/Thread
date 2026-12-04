@@ -462,3 +462,86 @@ position.
 Residual for this item: forward-only (no previous token, no jump); no search
 text is exposed by the v2 social surface yet, so it always passes an empty query
 (the fingerprint still binds it); the connector cursor direction is unchanged.
+
+### Wave 3 item 8 — done (profile lists and chat PM use connector tokens)
+
+The last two integer-page paths. Neither the profile sections nor the PM mailbox name a
+connector page/offset any more; the connector signatures are unchanged.
+
+- Registry (`core-data/.../paging/PagingProfileRegistry.kt`): new families `profile`
+  (`topics`, `actions`, `followers`) and `chat` (`pm`), all `PagingKind.NUMBERED`,
+  page base 0, page size 30, `supportsBackward = false`, no jump, and
+  `supportsTotalItems = false` — the connectors do not declare a count or a definitive
+  end. `PagingSurfaces` gained `PROFILE_TOPICS/PROFILE_ACTIONS/PROFILE_FOLLOWERS/CHAT_PM`;
+  the family keys live in `ConnectorPageTokens.kt` (`PROFILE_CONNECTOR_FAMILY`,
+  `CHAT_CONNECTOR_FAMILY`) so the registry and the adapter cannot spell them differently.
+- `core-data/.../paging/ConnectorPageTokens.kt`: the public NUMBERED helper for connector
+  surfaces. Same envelope as `NumberedPageTokens` (`PageTokenCodec`, `InvalidPageToken`,
+  `StalePageToken`, limit == profile size) with connector-surface anchor rules:
+  `Before` and `Index` are rejected instead of faked, `previous` is always null, and
+  `page(..., hasMore = false)` never emits a next token. `nativePageOf` also rejects a
+  request whose fingerprint differs from the surface query. `NumberedPageTokens` is
+  untouched.
+- `core-data/.../paging/LocalPagingQueries.kt`: `profileTopics(sourceId, userId)`,
+  `profileActions(sourceId, userId, tab, filter)`, `profileFollowers(sourceId, userId,
+  kind)`, `chatPm(sourceId, folder)`. `composeApp/.../wiring/ConnectorPagingTokensV2.kt`
+  is the only place that builds `ConnectorPageTokens`, so the adapter fingerprint is the
+  canonical function by construction (the token's `source` is the instance id; the
+  family is only the profile key).
+- v2 state: `ProfileTopicPageV2/ProfileActionPageV2/ProfileFollowPageV2` and
+  `ProfileTopicListV2/ProfileActionListV2/ProfileFollowListV2` carry `nextToken: PageToken?`
+  with `hasMore` derived; `ChatPrivateMessagePageV2` likewise; `ChatListStateV2.pmPage`
+  became `pmNextToken` with `pmHasMore` derived. Effects
+  (`ProfileEffectV2.LoadTopics/LoadActions/LoadFollowList`, `ChatListEffectV2.LoadPrivateMessages`)
+  carry `anchor: PageAnchor`; events no longer carry page/offset numbers and failures carry
+  `staleToken`.
+- Reducers/stores: load-more uses `PageAnchor.After(nextToken)`, an append failure keeps
+  the token (footer retry reuses the same anchor), a stale append restarts once from
+  `Start` (non-append, so it cannot loop), and a filter/tab/folder change clears the token
+  and reloads. The stores map `StalePageToken` to the failure event.
+- Adapters: `DomainProfileDependenciesV2.topics/actions/followers/following` and
+  `DomainChatDependenciesV2.loadPrivateMessages` take `PageAnchor`; the token → native page
+  conversion stays inside the adapter (`actions`: `(nativePage - pageBase) * pageSize` for
+  the connector's `offset`; PM/topics: `page`). `DomainProfileDependenciesV2` was split:
+  the mapping extensions now live in `DomainProfileMappingV2.kt`.
+- `PagingArithmeticGuardTest`: the three allow-list entries are gone (the guard now fails
+  on any `page ± 1` / cursor `toInt*` in `composeApp/.../v2`), and a new
+  `connectorSurfacesDoNotOwnPageOrOffsetNumbers` test fails if `pmPage`, `nextPage` or
+  `nextOffset` reappears under `v2/profile` or `v2/chat`.
+
+Honest "no more signal" cases (documented, not guessed from a full page):
+
+- `UserProfileConnector.getActions` returns a bare list — no total, no more flag. The
+  adapter reports a single page and no token, so the Replies/Activity footer stops after
+  the connector's first page (previously it fabricated `offset + size`, costing one empty
+  request at the end).
+- `UserProfileConnector.getFollowers/getFollowing` on Discourse return the whole list on
+  page 0 with `more = false`; the adapter passes the connector's `more` through, so page 0
+  is the whole list and there is no token. A connector that really reports `more = true`
+  gets a page-1 token through the same mapping.
+
+Tests added/updated:
+
+- `core-data`: `ConnectorPageTokensTest` 11 (pages 0/1/2, no-next on a full page, an empty
+  page never gets a token, real-more next, stale query/source/surface, wrong kind on
+  decode and on an anchor, forward-only anchors, fingerprint equality, PM family); `PagingProfileRegistryTest.connectorSurfacesAreZeroBasedNumberedWithoutMoreOrJumpPromises`.
+- `composeApp`: `ConnectorPageTokenPagingTest` 10 — store-driven walks for topics
+  (0→1→2, page 0 not refetched), PM mailbox (0→1→2), honest single-page actions and the
+  whole-list follow sheet; adapter page/offset mapping 0/1/2 for all four surfaces; stale
+  user/folder tokens; canonical fingerprint equality.
+  `ProfileReducerV2Test` 50 (token append, append-failure keeps token, stale restart once,
+  token-only `hasMore`, filter change resets, actions stale/keep),
+  `ChatListReducerV2Test` 14 (token append, append-failure keeps token, stale restart,
+  folder reset) and `ChatListStoreV2Test` 6 (a `StalePageToken` append restarts once
+  from `Start` and does not loop).
+
+Verification: `JAVA_HOME=/usr/lib/jvm/java-21-openjdk ./gradlew :composeApp:jvmTest
+:core-domain:jvmTest :core-data:jvmTest` → 1588 / 240 / 491 tests, 0 failures;
+`./gradlew jvmTest` green (core-network 48, core-ui 203, feature-feed 35,
+feature-forum 512, feature-reader 91); `:composeApp:run --args="--smoke-check"` printed
+`Thread Desktop offline startup probe passed: discourse, nmb, tieba`.
+
+Residual for this item: forward-only (no previous token, no jump). Live Discourse/PM
+servers are not exercised — contract tests use fakes. The activity stream is one page
+because the connector exposes no more signal; the follow list is one page because
+Discourse returns the whole list. Neither fabricates a token to hide that.

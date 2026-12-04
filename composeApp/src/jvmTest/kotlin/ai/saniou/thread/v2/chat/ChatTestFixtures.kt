@@ -1,6 +1,7 @@
 package ai.saniou.thread.v2.chat
 
 import ai.saniou.coreui.v2.theme.ThreadSourceV2
+import ai.saniou.thread.domain.paging.PageAnchor
 import ai.saniou.thread.domain.model.forum.PostAttachment
 import ai.saniou.thread.domain.model.forum.UploadProgress
 
@@ -206,7 +207,7 @@ class FakeChatListDependencies(
     val browseCalls = mutableListOf<String?>()
     val joined = mutableListOf<String>()
     val left = mutableListOf<String>()
-    val pmCalls = mutableListOf<Pair<ChatPmFolderV2, Int>>()
+    val pmCalls = mutableListOf<Pair<ChatPmFolderV2, PageAnchor>>()
     val composed = mutableListOf<Triple<List<String>, String, String>>()
     val archived = mutableListOf<Pair<String, Boolean>>()
     val openedChannels = mutableListOf<ChatChannelV2>()
@@ -234,9 +235,9 @@ class FakeChatListDependencies(
 
     override suspend fun loadPrivateMessages(
         folder: ChatPmFolderV2,
-        page: Int,
+        anchor: PageAnchor,
     ): Result<ChatPrivateMessagePageV2> {
-        pmCalls += folder to page
+        pmCalls += folder to anchor
         return privateMessages
     }
 

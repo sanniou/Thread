@@ -20,6 +20,7 @@ import ai.saniou.thread.domain.model.user.UserBadge
 import ai.saniou.thread.domain.model.user.UserBadgePage
 import ai.saniou.thread.domain.model.user.UserProfile
 import ai.saniou.thread.domain.model.user.UserSummary
+import ai.saniou.thread.domain.paging.PageAnchor
 import ai.saniou.thread.domain.repository.AccountRepository
 import ai.saniou.thread.domain.repository.ContentBlockRepository
 import ai.saniou.thread.domain.repository.Source
@@ -30,7 +31,9 @@ import ai.saniou.thread.domain.source.UserProfileConnector
 import ai.saniou.thread.domain.source.UserRelationConnector
 import ai.saniou.thread.domain.source.UserRelationProfile
 import ai.saniou.thread.v2.profile.PROFILE_AVATAR_MAX_BYTES_V2
+import ai.saniou.thread.v2.profile.ProfileFollowKindV2
 import ai.saniou.thread.v2.profile.ProfileOriginV2
+import ai.saniou.thread.v2.profile.ProfileTabV2
 import ai.saniou.thread.v2.profile.ProfileUnsupportedExceptionV2
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -183,19 +186,42 @@ class DomainProfileDependenciesV2Test {
         assertEquals(7_200, summary.timeReadSeconds)
         assertEquals(21, summary.bookmarkCount)
 
-        val topics = dependencies.topics("discourse", "alice", page = 0).getOrThrow()
+        val topics = dependencies.topics(
+            "discourse",
+            "alice",
+            anchor = PageAnchor.Start,
+        ).getOrThrow()
         assertEquals(listOf("t1"), topics.items.map { it.topicId })
         assertEquals("第一条", topics.items.single().feed.title)
-        assertEquals(2, topics.nextPage)
+        // `more_topics_url` 是真实的 more 信号；令牌解回连接器第 1 页。
+        assertEquals(
+            1,
+            profileTopicsTokens("discourse", "alice").decode(checkNotNull(topics.nextToken)),
+        )
         assertEquals(listOf(0), connector.topicRequests)
 
-        val actions = dependencies.actions("discourse", "alice", filter = "5", offset = 20)
-            .getOrThrow()
+        // 适配器把令牌里的 native 页码翻成 user_actions 的 offset（零基 30）。
+        val actionsAnchor = PageAnchor.After(
+            profileActionsTokens(
+                sourceId = "discourse",
+                userId = "alice",
+                tab = ProfileTabV2.Activity,
+                filter = "5",
+            ).encode(1),
+        )
+        val actions = dependencies.actions(
+            sourceId = "discourse",
+            userId = "alice",
+            tab = ProfileTabV2.Activity,
+            filter = "5",
+            anchor = actionsAnchor,
+        ).getOrThrow()
         assertEquals(1, actions.items.size)
         assertEquals("回复 #12", actions.items.single().label)
         assertEquals("t1", actions.items.single().topicId)
-        assertEquals(21, actions.nextOffset)
-        assertEquals(Triple("alice", "5", 20), connector.actionRequests.single())
+        // user_actions 没有 more/total 标记：适配器不伪造下一页令牌。
+        assertNull(actions.nextToken)
+        assertEquals(Triple("alice", "5", 30), connector.actionRequests.single())
     }
 
     @Test
@@ -532,17 +558,33 @@ class DomainProfileDependenciesV2Test {
         assertNull(badges[1].iconImageUrl)
         assertEquals("hand-wave", badges[1].iconName)
 
-        val followers = dependencies.followers("discourse", "alice", page = 0).getOrThrow()
+        val followers = dependencies.followers(
+            "discourse",
+            "alice",
+            anchor = PageAnchor.Start,
+        ).getOrThrow()
         assertEquals(listOf("bob"), followers.users.map { it.username })
         assertEquals("Bob", followers.users.single().displayName)
         assertEquals("bob", followers.users.single().routeId)
         assertEquals("https://cdn.example.com/bob.png", followers.users.single().avatarUrl)
-        assertTrue(followers.more)
-        assertEquals(0, followers.page)
+        assertTrue(followers.hasMore)
+        assertEquals(
+            1,
+            profileFollowersTokens("discourse", "alice", ProfileFollowKindV2.Followers)
+                .decode(checkNotNull(followers.nextToken)),
+        )
 
-        val following = dependencies.following("discourse", "alice", page = 1).getOrThrow()
+        val followingAnchor = PageAnchor.After(
+            profileFollowersTokens("discourse", "alice", ProfileFollowKindV2.Following).encode(1),
+        )
+        val following = dependencies.following(
+            "discourse",
+            "alice",
+            anchor = followingAnchor,
+        ).getOrThrow()
         assertEquals("carol", following.users.single().routeId)
-        assertFalse(following.more)
+        assertFalse(following.hasMore)
+        assertNull(following.nextToken)
         assertEquals(listOf(0), connector.followerRequests)
         assertEquals(listOf(1), connector.followingRequests)
     }
@@ -562,7 +604,9 @@ class DomainProfileDependenciesV2Test {
         assertFalse(profile.supportsFollowLists)
         assertTrue(dependencies.badges("discourse", "alice").isFailure)
         assertTrue(dependencies.badgeCatalog("discourse").isFailure)
-        assertTrue(dependencies.followers("discourse", "alice", 0).isFailure)
+        assertTrue(
+            dependencies.followers("discourse", "alice", PageAnchor.Start).isFailure,
+        )
         assertTrue(connector.badgeRequests == 0)
         assertEquals(0, connector.badgeCatalogRequests)
     }
@@ -668,7 +712,7 @@ class DomainProfileDependenciesV2Test {
     }
 
     @Test
-    fun activityFilterIsForwardedUnchangedAndPagingResumesFromTheOffset() = runTest {
+    fun activityFilterIsForwardedUnchangedAndTheTokenMapsToTheOffset() = runTest {
         val connector = ProfileTestUserProfileConnector(
             profile = Result.success(domainProfile()),
             actions = Result.success(
@@ -683,8 +727,22 @@ class DomainProfileDependenciesV2Test {
             relation = null,
             source = profileTestSource("discourse", "Discourse"),
         )
+        val anchor = PageAnchor.After(
+            profileActionsTokens(
+                sourceId = "discourse",
+                userId = "alice",
+                tab = ProfileTabV2.Replies,
+                filter = "1",
+            ).encode(1),
+        )
 
-        val page = dependencies.actions("discourse", "alice", filter = "1", offset = 30).getOrThrow()
+        val page = dependencies.actions(
+            sourceId = "discourse",
+            userId = "alice",
+            tab = ProfileTabV2.Replies,
+            filter = "1",
+            anchor = anchor,
+        ).getOrThrow()
 
         assertEquals(1, connector.actionRequests.size)
         val (username, filter, offset) = connector.actionRequests.single()
@@ -692,7 +750,9 @@ class DomainProfileDependenciesV2Test {
         assertEquals("1", filter)
         assertEquals(30, offset)
         assertEquals(2, page.items.size)
-        assertEquals(32, page.nextOffset)
+        // 端点没有 more 标记：不伪造 (offset + size) 的下一页。
+        assertNull(page.nextToken)
+        assertFalse(page.hasMore)
     }
 
     private fun dependencies(

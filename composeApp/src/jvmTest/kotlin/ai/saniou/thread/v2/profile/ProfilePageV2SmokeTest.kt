@@ -1,5 +1,6 @@
 package ai.saniou.thread.v2.profile
 
+import ai.saniou.thread.domain.paging.PageAnchor
 import ai.saniou.thread.v2.V2TestTheme
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onAllNodesWithText
@@ -170,7 +171,12 @@ class ProfilePageV2SmokeTest {
             // The chip row only appears once the declared filter capability is present.
             onNodeWithTag("profile-activity-filters").assertExists()
             assertEquals(
-                ProfileActionRequestV2("discourse", "alice", filter = null, offset = 0),
+                ProfileActionRequestV2(
+                    "discourse",
+                    "alice",
+                    filter = null,
+                    anchor = PageAnchor.Start,
+                ),
                 dependencies.actionRequests.last(),
             )
 
@@ -179,7 +185,12 @@ class ProfilePageV2SmokeTest {
                 dependencies.actionRequests.lastOrNull()?.filter == "1"
             }
             assertEquals(
-                ProfileActionRequestV2("discourse", "alice", filter = "1", offset = 0),
+                ProfileActionRequestV2(
+                    "discourse",
+                    "alice",
+                    filter = "1",
+                    anchor = PageAnchor.Start,
+                ),
                 dependencies.actionRequests.last(),
             )
             // The header survives a filter switch; only the activity rows reload.
