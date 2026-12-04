@@ -147,3 +147,42 @@ Each wave records:
 
 No claim that a source works without a contract test or a real/mocked
 transport run.
+
+## Progress log
+
+### Wave 1 — done (commit `f713d07d`)
+
+- `core-domain/.../paging/PagingContract.kt`: `PageToken`, `PagingKind`,
+  `PageAnchor`, `PageRequest`, `Page<T>`, `PagingProfile`, `JumpTarget`,
+  `JumpAccuracy`, `JumpCapability`, `JumpRequest`. `PagingProfile.supportsJump`
+  is derived from `jump`, so the two can never disagree.
+- `core-data/.../paging/PageTokenCodec.kt`: strict JSON envelope
+  (`v`, `source`, `surface`, `query`, `kind`, `payload`); unknown version /
+  shape / missing field / wrong source or surface / malformed payload →
+  `InvalidPageToken`; query mismatch → `StalePageToken`.
+- `core-data/.../paging/PagingProfileRegistry.kt`: declared profiles per
+  source family × surface, with a deterministic conservative fallback.
+- Tests: `PagingContractTest` 20, `PageTokenCodecTest` 13,
+  `PagingProfileRegistryTest` 13. `:core-domain:jvmTest` 239 and
+  `:core-data:jvmTest` 389 green.
+
+Decisions taken during Wave 1:
+
+- Discourse `comments` declare **no jump** (only `topic` has exact post-number
+  jump). The contract does not claim a comments jump that the source does not
+  demonstrate.
+- Discourse search is **1-based 30**; feed/channel stay 0-based 30.
+- Tieba `frsPage` reports `page.has_more` (used by the reference client), not
+  `total_page`; Tieba topic/comments do expose `total_page`. The registry keeps
+  `supportsTotal = true` only for the surfaces that really return it.
+- NMB has no total; a page past the end must be reported, never clamped.
+- `PageDirection` was dropped from the contract: direction is already carried
+  by `PageAnchor` (`After`/`Before`); an unused enum is a second source of
+  truth.
+
+Residual at Wave 1:
+
+- Tokens/profiles are declared but not consumed by any surface yet.
+- `PagingProfileRegistry` keys on the canonical family (`discourse`), not a
+  user-configured Discourse instance id; Wave 2 must resolve the family.
+- Only JVM tests run (no native targets).
