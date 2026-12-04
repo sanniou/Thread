@@ -104,6 +104,22 @@ interface TopicRepository {
     fun getTopicComments(sourceId: String, topicId: String, isPoOnly: Boolean): Flow<List<Comment>>
 
     /**
+     * Ensures one comment page is present in the local cache before [getTopicComments] is read.
+     *
+     * Connectors without a server post-window (Tieba/NMB) page by offset; the v2 reader reads
+     * the cache flow, so it must explicitly request the page it wants. Default is a no-op for
+     * fakes and repositories that already populate their flow.
+     */
+    suspend fun ensureTopicComments(
+        sourceId: String,
+        topicId: String,
+        page: Int,
+        isPoOnly: Boolean = false,
+        isReverse: Boolean = false,
+        forceRefresh: Boolean = false,
+    ): Result<Unit> = Result.success(Unit)
+
+    /**
      * 更新帖子最后已读的回复ID
      *
      * @param sourceId 来源ID

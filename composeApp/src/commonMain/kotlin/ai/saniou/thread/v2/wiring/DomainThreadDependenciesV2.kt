@@ -161,6 +161,18 @@ class DomainThreadDependenciesV2(
         } catch (_: Throwable) {
             null
         }
+        // Tieba/NMB page by offset and the v2 reader reads the cached flow, so the page
+        // must be fetched explicitly. Without this, the reader only ever sees whatever
+        // happened to be cached and reports an empty thread even though the server has replies.
+        val commentFetch = runCatching {
+            topicRepository.ensureTopicComments(
+                sourceId = request.sourceId,
+                topicId = request.topicId,
+                page = request.page,
+                isPoOnly = request.poOnly,
+                isReverse = request.reverse,
+            )
+        }
         val comments = try {
             topicRepository.getTopicComments(
                 sourceId = request.sourceId,
@@ -171,6 +183,12 @@ class DomainThreadDependenciesV2(
             throw cancelled
         } catch (_: Throwable) {
             topic?.comments.orEmpty()
+        }
+        if (comments.isEmpty() && commentFetch.isFailure) {
+            return Result.failure(
+                commentFetch.exceptionOrNull()
+                    ?: IllegalStateException("回复加载失败"),
+            )
         }
         if (metadata == null && topic == null) {
             return Result.failure(IllegalStateException("帖子不存在或加载失败"))
@@ -569,8 +587,13 @@ class DomainThreadDependenciesV2(
     ): ThreadPageDataV2 {
         val now = nowMs()
         val pageSize = (capabilities.commentPageSize ?: 20).coerceAtLeast(1)
-        val ordered = if (request.reverse) comments.sortedByDescending { it.floor } else comments.sortedBy { it.floor }
-        val totalPages = ceil(ordered.size.toDouble() / pageSize).toInt().coerceAtLeast(1)
+        // The OP is rendered from the topic header, not from the reply list. Tieba's page 1
+        // includes floor 1 in post_list, so filtering here also prevents a duplicate OP.
+        val replies = comments.filter { it.floor != 1L }
+        val ordered = if (request.reverse) replies.sortedByDescending { it.floor } else replies.sortedBy { it.floor }
+        val totalCount = (metadata?.commentCount ?: topic?.commentCount ?: 0L)
+            .coerceAtLeast(replies.size.toLong())
+        val totalPages = ceil(totalCount.toDouble() / pageSize).toInt().coerceAtLeast(1)
         val page = request.page.coerceIn(1, totalPages)
         val slice = ordered.drop((page - 1) * pageSize).take(pageSize)
         val byId = comments.associateBy { it.id }

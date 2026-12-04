@@ -5,7 +5,9 @@ import ai.saniou.thread.data.cache.SqlDelightSourceCache
 import ai.saniou.thread.data.cache.TopicPollStore
 import ai.saniou.thread.domain.cache.DefaultCachePolicyProvider
 import ai.saniou.thread.domain.model.SourceCapabilities
+import ai.saniou.thread.domain.model.PagedResult
 import ai.saniou.thread.domain.model.forum.Author
+import ai.saniou.thread.domain.model.forum.Comment
 import ai.saniou.thread.domain.model.forum.Poll
 import ai.saniou.thread.domain.model.forum.PollOption
 import ai.saniou.thread.domain.model.forum.Topic
@@ -55,6 +57,53 @@ class TopicRepositoryImplTest {
             assertEquals(20, metadata.capabilities.commentPageSize)
             assertEquals("https://forum.test/t/t1", metadata.sourceUrl)
             assertTrue(metadata.tags.isEmpty())
+        }
+    }
+
+    @Test
+    fun ensureTopicCommentsFetchesTheRequestedPageAndCachesIt() = runBlocking {
+        TestDb().use { db ->
+            val source = TestSource(
+                id = "nmb",
+                capabilitiesValue = SourceCapabilities(commentPageSize = 30),
+                topicCommentsPage = { cursor ->
+                    val page = cursor?.toIntOrNull() ?: 1
+                    Result.success(
+                        PagedResult(
+                            data = listOf(
+                                Comment(
+                                    id = "c$page",
+                                    topicId = "t1",
+                                    author = Author("a1", "Author"),
+                                    createdAt = Instant.fromEpochMilliseconds(1),
+                                    title = null,
+                                    content = "reply $page",
+                                    isAdmin = false,
+                                    floor = page.toLong() + 1,
+                                    sourceId = "nmb",
+                                ),
+                            ),
+                            nextCursor = (page + 1).toString(),
+                        ),
+                    )
+                },
+            )
+            val repository = repository(db, source)
+
+            repository.ensureTopicComments("nmb", "t1", page = 1).getOrThrow()
+            assertEquals(listOf("c1"), repository.getTopicComments("nmb", "t1", isPoOnly = false).first().map { it.id })
+            assertEquals(1, source.topicCommentsCalls)
+
+            // A cached page must not hit the connector again.
+            repository.ensureTopicComments("nmb", "t1", page = 1).getOrThrow()
+            assertEquals(1, source.topicCommentsCalls)
+
+            repository.ensureTopicComments("nmb", "t1", page = 2).getOrThrow()
+            assertEquals(2, source.topicCommentsCalls)
+            assertEquals(
+                listOf("c1", "c2"),
+                repository.getTopicComments("nmb", "t1", isPoOnly = false).first().map { it.id },
+            )
         }
     }
 

@@ -403,6 +403,27 @@ class DomainThreadDependenciesV2Test {
         assertTrue(page.header.privateMessage)
     }
 
+    @Test
+    fun pageSliceRequestsTheServerPageAndUsesTheServerReplyTotal() = runTest {
+        val repository = FakeThreadTopicRepository().apply {
+            metadata = threadMetadata().copy(
+                commentCount = 385,
+                capabilities = threadMetadata().capabilities.copy(commentPageSize = 30),
+            )
+            comments = emptyList()
+            onEnsurePage = { page ->
+                if (page == 1) comments = listOf(threadComment("p2", "a2", 2))
+            }
+        }
+
+        val data = dependencies(repository).loadThread(request()).getOrThrow()
+
+        assertEquals(listOf(1), repository.ensuredPages)
+        assertEquals(13, data.totalPages)
+        assertTrue(data.hasNext)
+        assertEquals(listOf(2L), data.posts.filter { it.kind == ai.saniou.thread.v2.thread.PostKindV2.Reply }.mapNotNull { it.floor })
+    }
+
     private fun request(): ThreadRequestV2 = ThreadRequestV2(topicId = "t1", sourceId = "discourse")
 }
 
@@ -483,6 +504,8 @@ private class FakeThreadTopicRepository : TopicRepository {
         threadComment("p3", "a3", 3),
     )
     val lastReadUpdates = mutableListOf<Triple<String, String, String>>()
+    val ensuredPages = mutableListOf<Int>()
+    var onEnsurePage: (Int) -> Unit = {}
 
     override fun getTopicDetail(sourceId: String, id: String, forceRefresh: Boolean): Flow<Topic> =
         flowOf(topic)
@@ -522,6 +545,19 @@ private class FakeThreadTopicRepository : TopicRepository {
         forward: Boolean,
         batchSize: Int,
     ): Result<List<Image>> = Result.success(emptyList())
+
+    override suspend fun ensureTopicComments(
+        sourceId: String,
+        topicId: String,
+        page: Int,
+        isPoOnly: Boolean,
+        isReverse: Boolean,
+        forceRefresh: Boolean,
+    ): Result<Unit> {
+        ensuredPages += page
+        onEnsurePage(page)
+        return Result.success(Unit)
+    }
 
     override fun getTopicComments(
         sourceId: String,

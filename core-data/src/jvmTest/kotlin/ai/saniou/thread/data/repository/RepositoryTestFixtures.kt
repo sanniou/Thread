@@ -115,6 +115,9 @@ internal class TestSource(
     private val channelById: (String) -> Channel? = { null },
     private val fetchChannels: () -> Result<Unit> = { Result.success(Unit) },
     private val feedFlow: (FeedType) -> Flow<PagingData<Topic>> = { emptyFlow() },
+    private val topicCommentsPage: (String?) -> Result<PagedResult<Comment>> = {
+        Result.failure(UnsupportedOperationException("no comment fixture"))
+    },
 ) : Source {
     override val isInitialized: Flow<Boolean> = flowOf(true)
     override val capabilities: SourceCapabilities = capabilitiesValue
@@ -122,6 +125,7 @@ internal class TestSource(
     var topicDetailCalls = 0
     var fetchChannelsCalls = 0
     var feedFlowCalls = 0
+    var topicCommentsCalls = 0
 
     override fun observeChannels(): Flow<List<Channel>> = flowOf(channels)
     override suspend fun fetchChannels(): Result<Unit> {
@@ -135,6 +139,16 @@ internal class TestSource(
     }
 
     override suspend fun getFeedPage(cursor: String?): Result<PagedResult<Topic>> = feedPage(cursor)
+
+    override suspend fun getTopicComments(
+        threadId: String,
+        cursor: String?,
+        isPoOnly: Boolean,
+        isReverse: Boolean,
+    ): Result<PagedResult<Comment>> {
+        topicCommentsCalls += 1
+        return topicCommentsPage(cursor)
+    }
     override fun getChannel(channelId: String): Flow<Channel?> = flowOf(channelById(channelId))
     override fun topicUrl(topicId: String): String = "https://forum.test/t/$topicId"
 

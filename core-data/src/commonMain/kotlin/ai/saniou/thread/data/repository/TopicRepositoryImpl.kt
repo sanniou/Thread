@@ -24,6 +24,7 @@ import app.cash.sqldelight.coroutines.mapToList
 import app.cash.sqldelight.paging3.QueryPagingSource
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.withContext
+import kotlin.time.Clock
 
 class TopicRepositoryImpl(
     private val db: Database,
@@ -319,6 +320,44 @@ class TopicRepositoryImpl(
             }
     }
 
+    override suspend fun ensureTopicComments(
+        sourceId: String,
+        topicId: String,
+        page: Int,
+        isPoOnly: Boolean,
+        isReverse: Boolean,
+        forceRefresh: Boolean,
+    ): Result<Unit> = runCatching {
+        require(page >= 1) { "page must be positive" }
+        val source = sourceCatalog.source(sourceId)
+            ?: error("Source '$sourceId' is not registered")
+        val viewMode = commentViewMode(isPoOnly, isReverse)
+        val cached = db.commentQueries.hasCommentListingForPage(
+            sourceId = sourceId,
+            topicId = topicId,
+            viewMode = viewMode,
+            page = page.toLong(),
+        ).executeAsOne()
+        if (cached && !forceRefresh) return@runCatching
+        if (forceRefresh) cache.clearTopicCommentsCache(sourceId, topicId)
+        val result = source.getTopicComments(
+            threadId = topicId,
+            cursor = page.toString(),
+            isPoOnly = isPoOnly,
+            isReverse = isReverse,
+        ).getOrThrow()
+        val pageSize = (source.capabilities.commentPageSize ?: 20).coerceAtLeast(1)
+        cache.saveComments(
+            comments = result.data,
+            sourceId = sourceId,
+            topicId = topicId,
+            viewMode = viewMode,
+            page = page.toLong(),
+            receiveDate = Clock.System.now().toEpochMilliseconds(),
+            startOrder = (page - 1L) * pageSize,
+        )
+    }
+
     override fun getTopicComments(
         sourceId: String,
         topicId: String,
@@ -360,4 +399,9 @@ private fun ai.saniou.thread.db.table.forum.Image.toDomain(): Image {
         width = width?.toInt(),
         height = height?.toInt()
     )
+}
+
+private fun commentViewMode(isPoOnly: Boolean, isReverse: Boolean): String = buildString {
+    append(if (isPoOnly) "po" else "all")
+    if (isReverse) append("_desc")
 }
