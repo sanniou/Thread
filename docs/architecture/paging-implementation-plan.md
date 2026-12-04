@@ -68,8 +68,9 @@ Deliverables:
    - `jump(...): Result<Page<Comment>?>` for topic surfaces.
 2. Sources keep their native calls but return normalized `Page<T>`:
    - Discourse maps zero/one-based pages inside the adapter, sets
-     `previous`, `total`, `pageIndex`, and exact `POST_NUMBER` jump.
-   - Tieba uses one-based `pn`, reports `total_page`, and marks
+     `previous`, `totalItems`/`totalPages`, `pageIndex`, and exact
+     `POST_NUMBER` jump.
+   - Tieba uses one-based `pn`, reports `total_page` as `totalPages`, and marks
      `NEAREST_PAGE` for floor jumps.
    - NMB uses one-based page, reports `hasMore` only when the source says so
      (full page is a fallback), and fails a page past the end rather than
@@ -77,7 +78,7 @@ Deliverables:
    - Social maps connector `max_id` to a cursor token and cache offset to a
      local token; jump is unsupported.
    - Local DB surfaces add keyset `PageToken` helpers
-     (`Library`, `Inbox`, `Reader`) with `total`.
+     (`Library`, `Inbox`, `Reader`) with `totalItems`.
 3. Tests:
    - Per-source conformance walks three pages and asserts no duplicate or
      skipped ids.
@@ -94,7 +95,8 @@ methods, so no behavior change on screens.
 Deliverables:
 
 1. `FeedStateV2`/`FeedDependenciesV2`/`FeedStoreV2`: replace `page: Int`
-   with `nextToken: PageToken?`, `previousToken`, `hasMore`, `total`. The
+   with `nextToken: PageToken?`, `previousToken`, `hasMore`,
+   `totalItems`/`totalPages`. The
    reducer never increments a page.
 2. `DomainFeedDependenciesV2`: per-source paging, and a
    `FeedMergeCoordinator` for multi-source reads with per-source buffers,
@@ -111,7 +113,7 @@ Deliverables:
    - jump uses `JumpRequest` + `JumpCapability`: exact resolves focus id,
      nearest page sets a scroll target and an honest not-in-this-page notice.
    - remove `totalFloors = replyCount + 1` as a source of truth; use
-     `Page.total` or leave the range open-ended.
+     `Page.totalPages`/`Page.totalItems` or leave the range open-ended.
 6. Local surfaces: Library/Inbox/Reader switch to keyset tokens, keep total
    separate, and keep `hasMore = nextToken != null && served < total`.
 
@@ -185,4 +187,138 @@ Residual at Wave 1:
 - Tokens/profiles are declared but not consumed by any surface yet.
 - `PagingProfileRegistry` keys on the canonical family (`discourse`), not a
   user-configured Discourse instance id; Wave 2 must resolve the family.
+- The registry declares an `EXACT` `PAGE` jump for the Discourse
+  `feed`/`channel` surfaces, but `Source.jump` is thread-scoped and returns
+  `Page<Comment>`, so channel page jumps are not wired in Wave 2 (a channel
+  jump would return `Page<Topic>`; Wave 3 should route it through
+  `getChannelTopicsPage(PageAnchor.Index(page))` instead of adding a second
+  jump method).
 - Only JVM tests run (no native targets).
+
+### Wave 2 — done (source adapters own tokens, not committed by the implementer)
+
+Scope kept to Wave 2: no v2 UI/state/reducer touched, every existing
+`PagedResult` method keeps its old behavior, and the new token methods sit
+next to them.
+
+- `core-data/.../paging/PagingSurfaces.kt`: `feed`/`channel`/`comments`/
+  `topic`/`search` constants, shared by registry keys and token surfaces.
+- `core-data/.../paging/PagingFamily.kt`: `PagingFamily(sourceId, family)`
+  with `of(sourceId, SourceType)`. The registry keys
+  on the canonical family; the token envelope carries the instance id, so two
+  user-configured Discourse sites cannot accept each other's tokens. The
+  family comes from `SourceDescriptor.type`, never from the id string.
+- `core-data/.../paging/PagingQueryFingerprint.kt`:
+  `pagingQueryFingerprint(vararg Pair<String, Any?>)` — components sorted by
+  key, `null`/blank omitted, Boolean → `1`/`0`, iterables joined in caller
+  order, `% & = , space` escaped, empty → `all`. The overload
+  `pagingQueryFingerprint(request: PageRequest, vararg scope)` folds the
+  surface instance into the caller fingerprint; the agreed instance keys are
+  `channel`, `thread`, `po`, `reverse`, `keyword`, `type`, `filter`. Without
+  it a token for channel 7 would be accepted as channel 8's page.
+- `core-data/.../paging/NumberedPageTokens.kt`: the only place that knows a
+  page base. `nativePageOf(request)` validates `limit == profile.pageSize`,
+  maps `Start`/`Index` to a native page, decodes `After`/`Before` tokens;
+  `page(items, nativePage, hasMore, total)` emits `next` only when the
+  adapter reports more and `previous` only when a previous page exists. The
+  token payload is the next request's native page.
+- `Source` (core-domain): `getChannelTopicsPage`, `getTopicCommentsPage`,
+  `getFeedPageV2`, `getSearchPage`, `jump` with honest
+  `UnsupportedOperationException` defaults.
+- Discourse: channel/feed are zero-based (converted in the adapter), comments
+  and search one-based. `more_topics_url` / `more_full_page_results` /
+  `more_posts` are the explicit "more" signals; comments use
+  `posts_count` for `totalItems` and `posts_count / 20` for `totalPages`, so an
+  exactly-full last page has no next.
+  `jump` sends only `postNumber` (no `page`) and is exact. `poOnly` filters by
+  `details.created_by` with a floor-1 fallback.
+- Tieba: one-based `pn`, `rn = 30`; channel `hasMore` comes from
+  `data.page.has_more == 1` only (per the reference client), both totals stay
+  null; comments use `page.total_page` for `totalPages`/`hasMore`. Floor jump maps
+  `floor` to `pn = ((floor - 1) / 30) + 1` and is declared `NEAREST_PAGE`; the
+  `poOnly` case computes the same page and honestly reports that the landing
+  page may not contain the requested floor.
+- NMB: one-based page, no total; `hasMore` is the fallback signal (a page
+  with no replies ends the walk), and a page past the end returns an empty
+  page with `next = null` instead of clamping.
+- `DiscourseConnectionConfig` gained `sourceType` (default
+  `SourceType.DISCOURSE`) so `DiscourseSourceFactory` can pass
+  `descriptor.type` into `PagingFamily`.
+
+Tests added (JVM, MockEngine/protobuf fixtures only, no real network):
+
+- `paging/PagingFamilyTest` 5, `paging/PagingQueryFingerprintTest` 8,
+  `paging/NumberedPageTokensTest` 7.
+- `source/discourse/DiscoursePagingAdapterTest` 10,
+  `source/tieba/TiebaPagingAdapterTest` 7,
+  `source/nmb/NmbPagingAdapterTest` 7.
+- Coverage: three-page walks with disjoint/ordered ids, exactly-full last page
+  without a fabricated next token (Discourse `posts_count`, Tieba
+  `total_page`, NMB empty page), stale-token rejection on a fingerprint
+  mismatch, cross-instance tokens (another channel / thread / poOnly mode) as
+  `StalePageToken`, Discourse exact post-number jump, Tieba floor jump at page
+  size 30 plus the honest poOnly case, NMB out-of-range page, custom Discourse
+  id → discourse profile.
+
+Commands run: `JAVA_HOME=/usr/lib/jvm/java-21-openjdk ./gradlew
+:core-domain:jvmTest :core-data:jvmTest` (239 and 433 tests, 0 failures) and
+`:composeApp:compileKotlinJvm` (BUILD SUCCESSFUL).
+
+Decisions taken during Wave 2:
+
+- New methods are additive; `getChannelTopics`/`getTopicComments`/
+  `getFeedPage` keep their legacy cursors so the legacy UI cannot regress.
+- `getFeedPageV2(request: PageRequest)` takes no `FeedRequest`: it serves the
+  default feed only. Filtered feeds need the request in the signature (Wave
+  3); relying on the fingerprint alone would let a filter change reuse a
+  token.
+- Adapters never infer "more" from a full page when the source has an explicit
+  signal; a full page is only the last-resort fallback for sources without one
+  (NMB).
+- Jump is a window replacement: the returned `Page` has no `next`/`previous`,
+  because a landing page is not a resumable stream position.
+- Tieba's legacy channel cursor keeps "non-empty page ⇒ more" while the token
+  method requires `data.page.has_more`; the legacy UI therefore sees exactly
+  the behavior it had before Wave 2.
+
+Residual at Wave 2:
+
+- `social`, `local` (library/inbox/reader) surfaces still use
+  `PagedResult`; only the three network forum sources were in scope.
+- Tieba/NMB live servers are not exercised (contract tests use protobuf/JSON
+  fixtures); the NMB exactly-full last page costs one extra empty request,
+  which never fabricates a next token or duplicates data.
+- The registry declares an `EXACT` `PAGE` jump for the Discourse
+  `feed`/`channel` surfaces, but `Source.jump` is thread-scoped and returns
+  `Page<Comment>`, so channel page jumps are not wired in Wave 2 (a channel
+  jump would return `Page<Topic>`; Wave 3 should route it through
+  `getChannelTopicsPage(PageAnchor.Index(page))` instead of adding a second
+  jump method).
+- Only JVM tests run (no native targets).
+
+### Wave 2 review fix — totals are unit-typed, not a single number
+
+Found while reviewing the Wave 2 diff, before committing it:
+
+- `Page.total: Long?` carried two different units. Discourse filled it with a
+  page count derived from `posts_count`, Tieba filled it with the server's
+  `total_page`, and the contract doc described it as coming from
+  `total_page` / `reply_count` — i.e. both pages and rows. A jump dialog
+  reading it would divide or print the wrong unit depending on the source.
+  Replaced with `totalItems` (rows) and `totalPages` (pages); `PagingProfile`
+  now declares `supportsTotalItems` / `supportsTotalPages` separately.
+- Discourse `poOnly` is a **client-side** filter: `/t/{id}.json` has no
+  author filter, so the adapter drops non-OP posts after fetching a full
+  page. `posts_count` therefore no longer describes the filtered result, and
+  the page now reports **no** total under `poOnly` instead of a number that
+  contradicts the pane. Same reasoning applies to the exact post-number jump
+  window.
+- NMB has no `total_page`, but its thread payload does declare `ReplyCount`,
+  so `comments`/`topic` now declare `supportsTotalItems = true` and report
+  `thread.replyCount` when not filtering by OP.
+- Tests updated/added: `PagingContractTest.rowCountAndPageCountAreSeparateFacts`,
+  `DiscoursePagingAdapterTest.poOnlyDoesNotClaimAServerTotalBecauseTheFilterIsClientSide`,
+  and the Tieba/NMB/registry assertions now check the specific unit field.
+
+Residual: no v2 surface consumes these fields yet (Wave 3), so the fix is
+contract-level only.

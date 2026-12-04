@@ -108,30 +108,43 @@ class PagingContractTest {
     }
 
     @Test
-    fun pageDefaultsNullForTokensTotalAndIndex() {
+    fun pageDefaultsNullForTokensTotalsAndIndex() {
         val page = Page<String>(items = listOf("a"))
 
         assertNull(page.next)
         assertNull(page.previous)
-        assertNull(page.total)
+        assertNull(page.totalItems)
+        assertNull(page.totalPages)
         assertNull(page.pageIndex)
     }
 
     @Test
-    fun pageCarriesTokensTotalAndIndexWhenProvided() {
+    fun pageCarriesTokensTotalsAndIndexWhenProvided() {
         val page = Page<String>(
             items = listOf("a", "b"),
             next = PageToken("next"),
             previous = PageToken("prev"),
-            total = 57,
+            totalItems = 57,
+            totalPages = 3,
             pageIndex = 3,
         )
 
         assertEquals(PageToken("next"), page.next)
         assertEquals(PageToken("prev"), page.previous)
-        assertEquals(57L, page.total)
+        assertEquals(57L, page.totalItems)
+        assertEquals(3L, page.totalPages)
         assertEquals(3, page.pageIndex)
         assertTrue(page.hasMore)
+    }
+
+    @Test
+    fun rowCountAndPageCountAreSeparateFacts() {
+        // 两个总数是不同单位：57 条与 3 页可以同时存在，也可以只声明其中一个。
+        val rowsOnly = Page<String>(items = listOf("a"), totalItems = 57)
+        val pagesOnly = Page<String>(items = listOf("a"), totalPages = 3)
+
+        assertNull(rowsOnly.totalPages)
+        assertNull(pagesOnly.totalItems)
     }
 
     // ---- PageToken / anchors ----

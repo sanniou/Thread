@@ -7,7 +7,11 @@ import ai.saniou.thread.domain.model.forum.Channel
 import ai.saniou.thread.domain.model.forum.Comment
 import ai.saniou.thread.domain.model.forum.Image
 import ai.saniou.thread.domain.model.forum.Topic
+import ai.saniou.thread.domain.model.search.SearchTypeFilter
 import ai.saniou.thread.domain.model.user.LoginStrategy
+import ai.saniou.thread.domain.paging.JumpRequest
+import ai.saniou.thread.domain.paging.Page
+import ai.saniou.thread.domain.paging.PageRequest
 import ai.saniou.thread.domain.source.TrendSource
 import androidx.paging.PagingData
 import kotlinx.coroutines.flow.Flow
@@ -150,6 +154,76 @@ interface Source {
      * 获取 Feed 流（分页）
      */
     fun getFeedFlow(feedType: FeedType): Flow<PagingData<Topic>> = emptyFlow()
+
+    // ---------------------------------------------------------------------------------------------
+    // Token paging (paging contract, Wave 2)
+    //
+    // These methods return a bounded [Page] whose `next`/`previous` are opaque `PageToken`s owned
+    // by the source adapter. Page bases (zero/one) never leave the adapter: a caller stores tokens
+    // verbatim. The legacy `PagedResult` methods above stay the contract for the legacy UI.
+    //
+    // Defaults fail honestly: a token can only be produced by the adapter that owns the native
+    // page base, so the domain interface cannot fabricate one for a source that has not adopted
+    // the contract yet.
+    // ---------------------------------------------------------------------------------------------
+
+    /**
+     * 板块帖子的一页（令牌分页）。
+     *
+     * 适配器按自身 native 页码基准换算；`request.limit` 必须等于该 surface 声明的页大小，
+     * 否则拒绝而不是静默返回另一种大小的页。
+     */
+    suspend fun getChannelTopicsPage(
+        channelId: String,
+        request: PageRequest,
+        isTimeline: Boolean = false,
+    ): Result<Page<Topic>> = Result.failure(
+        UnsupportedOperationException("$name does not expose token-based channel paging")
+    )
+
+    /** 帖子回复的一页（令牌分页），`poOnly`/`reverse` 参与查询指纹。 */
+    suspend fun getTopicCommentsPage(
+        threadId: String,
+        isPoOnly: Boolean,
+        isReverse: Boolean,
+        request: PageRequest,
+    ): Result<Page<Comment>> = Result.failure(
+        UnsupportedOperationException("$name does not expose token-based comment paging")
+    )
+
+    /**
+     * 聚合 Feed 的一页（令牌分页）。只有拥有真实 feed 端点的 source 覆盖它。
+     *
+     * Feed 的过滤/排序不在签名里：当前实现只服务默认 feed（Discourse `latest`）。
+     * 带过滤的 feed 需要 Wave 3 把 `FeedRequest` 接进签名，否则不能只靠指纹区分。
+     */
+    suspend fun getFeedPageV2(request: PageRequest): Result<Page<Topic>> = Result.failure(
+        UnsupportedOperationException("$name does not expose token-based feed paging")
+    )
+
+    /** 搜索话题的一页（令牌分页）。`query`/`typeFilter` 参与查询指纹。 */
+    suspend fun getSearchPage(
+        query: String,
+        typeFilter: SearchTypeFilter?,
+        request: PageRequest,
+    ): Result<Page<Topic>> = Result.failure(
+        UnsupportedOperationException("$name does not expose token-based search paging")
+    )
+
+    /**
+     * 跳页 / 跳楼。适配器把 [JumpRequest] 解析成 native 请求并返回落地页，
+     * 真实精度由 source 声明的 [ai.saniou.thread.domain.paging.JumpCapability] 决定，
+     * 适配器不得宣称比声明更精确。
+     *
+     * 默认诚实失败：没有跳页能力的 surface 不提供该操作。
+     */
+    suspend fun jump(
+        threadId: String,
+        request: JumpRequest,
+        isPoOnly: Boolean = false,
+    ): Result<Page<Comment>> = Result.failure(
+        UnsupportedOperationException("$name does not expose topic jumping")
+    )
 }
 
 private fun List<Channel>.flattenChannels(): List<Channel> = flatMap { channel ->

@@ -6,12 +6,21 @@ import ai.saniou.thread.data.mapper.toDomain
 import ai.saniou.thread.data.mapper.toMetadata
 import ai.saniou.thread.data.model.CommentKey
 import ai.saniou.thread.data.model.TopicKey
+import ai.saniou.thread.data.paging.NumberedPageTokens
+import ai.saniou.thread.data.paging.PagingFamily
+import ai.saniou.thread.data.paging.PagingSurfaces
+import ai.saniou.thread.data.paging.pagingQueryFingerprint
 import ai.saniou.thread.data.source.nmb.remote.NmbXdApi
 import ai.saniou.thread.data.source.nmb.remote.dto.*
 import ai.saniou.thread.db.Database
 import ai.saniou.thread.db.table.forum.Image
 import ai.saniou.thread.domain.model.PagedResult
 import ai.saniou.thread.domain.model.SourceCapabilities
+import ai.saniou.thread.domain.model.source.SourceType
+import ai.saniou.thread.domain.paging.JumpRequest
+import ai.saniou.thread.domain.paging.JumpTarget
+import ai.saniou.thread.domain.paging.Page
+import ai.saniou.thread.domain.paging.PageRequest
 import ai.saniou.thread.domain.paging.threadPagingConfig
 import ai.saniou.thread.domain.model.forum.*
 import ai.saniou.thread.domain.model.user.LoginField
@@ -71,6 +80,8 @@ class NmbSource(
     override fun topicUrl(topicId: String): String = "https://nmb.ai/thread/$topicId"
 
     override val trendSource by lazy { NmbTrendSource(this) }
+
+    private val pagingFamily: PagingFamily = PagingFamily.of(id, SourceType.NMB)
 
     override val loginStrategy: LoginStrategy = LoginStrategy.Manual(
         title = "A岛匿名版 - 饼干导入",
@@ -179,45 +190,73 @@ class NmbSource(
         cursor: String?,
         isTimeline: Boolean,
     ): Result<PagedResult<Topic>> {
-        // NMB uses page numbers. Cursor is expected to be "1", "2", etc.
-        // If cursor is null, it means page 1.
+        // NMB 用一基页码：cursor 为 null 表示第 1 页，否则就是 "2"、"3" 这样的页码。
         val page = cursor?.toIntOrNull() ?: 1
         val fid = channelId.toLongOrNull()
             ?: return Result.failure(IllegalArgumentException("Invalid NMB channel ID"))
 
         return try {
-            val response = if (isTimeline) {
-                nmbXdApi.timeline(fid, page.toLong())
-            } else {
-                nmbXdApi.showf(fid, page.toLong())
-            }
-
-            if (response is SaniouResult.Success) {
-                val topics = response.data.map {
-                    it.toDomain(cdnManager.currentCdnUrl.value)
-                }
-                // NMB doesn't tell us if there's a next page easily, but we can assume
-                // if we got a full page (19 or 20 items), there might be more.
-                // Or simply always return page + 1.
-                // If list is empty, nextCursor should be null.
-                val nextCursor = if (topics.isNotEmpty()) (page + 1).toString() else null
-                val prevCursor = if (page > 1) (page - 1).toString() else null
-
-                Result.success(
-                    PagedResult(
-                        data = topics,
-                        prevCursor = prevCursor,
-                        nextCursor = nextCursor
-                    )
+            val topics = fetchChannelTopics(fid, page, isTimeline)
+            Result.success(
+                PagedResult(
+                    data = topics,
+                    prevCursor = if (page > 1) (page - 1).toString() else null,
+                    nextCursor = if (topics.isNotEmpty()) (page + 1).toString() else null,
                 )
-            } else {
-                Result.failure((response as SaniouResult.Error).ex)
-            }
+            )
         } catch (e: Exception) {
             Result.failure(e)
         }
     }
 
+    /**
+     * 一页令牌。指纹必须限定到 surface 实例（channel / thread / po），
+     * 否则 `channel A` 的令牌会被 `channel B` 当成自己的页码接受。
+     */
+    private fun pageTokens(
+        surface: String,
+        request: PageRequest,
+        vararg scope: Pair<String, Any?>,
+    ): NumberedPageTokens =
+        NumberedPageTokens(pagingFamily, surface, pagingQueryFingerprint(request, *scope))
+
+    override suspend fun getChannelTopicsPage(
+        channelId: String,
+        request: PageRequest,
+        isTimeline: Boolean,
+    ): Result<Page<Topic>> {
+        val fid = channelId.toLongOrNull()
+            ?: return Result.failure(IllegalArgumentException("Invalid NMB channel ID"))
+        return runCatching {
+            // NMB 的 page 是一基；页码基准只在适配器里换算。
+            val tokens = pageTokens(PagingSurfaces.CHANNEL, request, "channel" to channelId)
+            val page = tokens.nativePageOf(request)
+            val topics = fetchChannelTopics(fid, page, isTimeline)
+            // NMB 不给 total：非空页只是“可能还有”的回退信号（恰好满页的最后一页会多一次
+            // 请求并拿到空页）；空页不会伪造 next，所以不会重复或跳过数据。
+            tokens.page(topics, page, hasMore = topics.isNotEmpty())
+        }
+    }
+
+    private suspend fun fetchChannelTopics(
+        fid: Long,
+        page: Int,
+        isTimeline: Boolean,
+    ): List<Topic> {
+        val response = if (isTimeline) {
+            nmbXdApi.timeline(fid, page.toLong())
+        } else {
+            nmbXdApi.showf(fid, page.toLong())
+        }
+        return when (response) {
+            is SaniouResult.Success -> response.data.map {
+                it.toDomain(cdnManager.currentCdnUrl.value)
+            }
+
+            is SaniouResult.Error -> throw response.ex as? Exception
+                ?: RuntimeException(response.ex.message, response.ex)
+        }
+    }
 
     override suspend fun getTopicDetail(threadId: String, page: Int): Result<Topic> {
         return try {
@@ -378,54 +417,103 @@ class NmbSource(
             ?: return Result.failure(IllegalArgumentException("Invalid NMB thread ID"))
 
         return try {
-            val apiCall = if (isPoOnly) {
-                nmbXdApi.po(tid, page.toLong())
-            } else {
-                nmbXdApi.thread(tid, page.toLong())
-            }
-
-            when (apiCall) {
-                is SaniouResult.Success -> {
-                    val thread = apiCall.data
-                    val comments = mutableListOf<Comment>()
-
-                    if (page == 1) {
-                        // 将 Thread (主楼) 作为 Comment 存入
-                        // 主楼也视为一个 Comment
-                        comments.add(
-                            thread.toDomainComment(
-                                sourceId = id,
-                                cdnUrl = cdnManager.currentCdnUrl.value
-                            )
-                        )
-                    }
-
-                    // 添加回复
-                    comments.addAll(
-                        thread.replies
-                            //"id":9999999,"user_hash":"Tips"
-                            .filter { it.id != 9999999L }
-                            .map { it.toDomain(threadId, cdnManager.currentCdnUrl.value) })
-
-                    val nextCursor = if (comments.isNotEmpty()) (page + 1).toString() else null
-                    val prevCursor = if (page > 1) (page - 1).toString() else null
-
-                    Result.success(
-                        PagedResult(
-                            data = comments,
-                            prevCursor = prevCursor,
-                            nextCursor = nextCursor
-                        )
-                    )
-                }
-
-                is SaniouResult.Error -> {
-                    Result.failure(apiCall.ex)
-                }
-            }
+            val thread = fetchThread(tid, page, isPoOnly)
+            val comments = buildComments(threadId, thread, page)
+            Result.success(
+                PagedResult(
+                    data = comments,
+                    prevCursor = if (page > 1) (page - 1).toString() else null,
+                    nextCursor = if (comments.isNotEmpty()) (page + 1).toString() else null,
+                )
+            )
         } catch (e: Exception) {
             Result.failure(e)
         }
+    }
+
+    override suspend fun getTopicCommentsPage(
+        threadId: String,
+        isPoOnly: Boolean,
+        isReverse: Boolean,
+        request: PageRequest,
+    ): Result<Page<Comment>> {
+        val tid = threadId.toLongOrNull()
+            ?: return Result.failure(IllegalArgumentException("Invalid NMB thread ID"))
+        return runCatching {
+            val tokens = pageTokens(
+                PagingSurfaces.COMMENTS,
+                request,
+                "thread" to threadId,
+                "po" to isPoOnly,
+            )
+            val page = tokens.nativePageOf(request)
+            val thread = fetchThread(tid, page, isPoOnly)
+            val comments = buildComments(threadId, thread, page)
+            // NMB 没有分页 total，但串本身声明了总回复数（参考客户端 lightdao 用
+            // `ceil(replyCount / 19)` 算页数）。`po` 端点由服务端过滤，过滤后的总数
+            // 与 `replyCount` 不是同一份事实，所以只在不过滤时声称。
+            // 注意 `items` 在第一页含主楼（legacy 形状），而 `replyCount` 只数回复：
+            // 表面层渲染时本来就丢掉 floor 1，所以两者对齐的是“回复列表”。
+            tokens.page(
+                items = comments,
+                nativePage = page,
+                hasMore = thread.replies.isNotEmpty(),
+                totalItems = thread.replyCount.takeIf { !isPoOnly && it > 0 },
+            )
+        }
+    }
+
+    override suspend fun jump(
+        threadId: String,
+        request: JumpRequest,
+        isPoOnly: Boolean,
+    ): Result<Page<Comment>> {
+        val tid = threadId.toLongOrNull()
+            ?: return Result.failure(IllegalArgumentException("Invalid NMB thread ID"))
+        return runCatching {
+            if (request.target != JumpTarget.PAGE) {
+                throw UnsupportedOperationException(
+                    "$name 只支持 PAGE 跳转（声明精度：${pagingFamily.jumpCapability(PagingSurfaces.COMMENTS).accuracy}）"
+                )
+            }
+            // 跳页是替换：没有可续接的前后令牌；超范围页就是空页，不能钳制。
+            val page = request.value.toInt()
+            val thread = fetchThread(tid, page, isPoOnly)
+            val comments = buildComments(threadId, thread, page)
+            Page(
+                items = comments,
+                next = null,
+                previous = null,
+                hasMore = false,
+                totalItems = thread.replyCount.takeIf { !isPoOnly && it > 0 },
+                pageIndex = page,
+            )
+        }
+    }
+
+    private suspend fun fetchThread(tid: Long, page: Int, isPoOnly: Boolean): Thread {
+        val response = if (isPoOnly) {
+            nmbXdApi.po(tid, page.toLong())
+        } else {
+            nmbXdApi.thread(tid, page.toLong())
+        }
+        return when (response) {
+            is SaniouResult.Success -> response.data
+            is SaniouResult.Error -> throw response.ex as? Exception
+                ?: RuntimeException(response.ex.message, response.ex)
+        }
+    }
+
+    private fun buildComments(threadId: String, thread: Thread, page: Int): List<Comment> = buildList {
+        if (page == 1) {
+            // 主楼在 NMB 的线程页里是一条回复，保持与 legacy `getTopicComments` 一致的形状。
+            add(thread.toDomainComment(sourceId = id, cdnUrl = cdnManager.currentCdnUrl.value))
+        }
+        addAll(
+            thread.replies
+                .filter { it.id != 9999999L }
+                .map { it.toDomain(threadId, cdnManager.currentCdnUrl.value) },
+        )
     }
 
     suspend fun getTrendThread(page: Int): Result<Thread> {

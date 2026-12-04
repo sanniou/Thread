@@ -28,7 +28,8 @@ class PagingProfileRegistryTest {
             assertEquals(30, profile.pageSize)
             assertEquals(0, profile.pageBase)
             assertTrue(profile.supportsBackward)
-            assertFalse(profile.supportsTotal)
+            assertFalse(profile.supportsTotalItems)
+            assertFalse(profile.supportsTotalPages)
             assertEquals(JumpCapability(JumpTarget.PAGE, JumpAccuracy.EXACT), profile.jump)
         }
     }
@@ -79,14 +80,16 @@ class PagingProfileRegistryTest {
     }
 
     @Test
-    fun tiebaTopicAndCommentsDeclareNearestPageFloorJumpWithTotal() {
+    fun tiebaTopicAndCommentsDeclareNearestPageFloorJumpWithPageTotal() {
         for (surface in listOf("topic", "comments")) {
             val profile = PagingProfileRegistry.pagingProfile("tieba", surface)
 
             assertEquals(PagingKind.NUMBERED, profile.kind)
             assertEquals(30, profile.pageSize)
             assertEquals(1, profile.pageBase)
-            assertTrue(profile.supportsTotal)
+            // `total_page` 是页数，不是条数：只声明 supportsTotalPages。
+            assertTrue(profile.supportsTotalPages)
+            assertFalse(profile.supportsTotalItems)
             assertEquals(
                 JumpCapability(JumpTarget.POST_NUMBER, JumpAccuracy.NEAREST_PAGE),
                 profile.jump,
@@ -104,19 +107,22 @@ class PagingProfileRegistryTest {
             assertEquals(PagingKind.NUMBERED, profile.kind)
             assertEquals(19, profile.pageSize)
             assertEquals(1, profile.pageBase)
-            assertFalse(profile.supportsTotal)
+            assertFalse(profile.supportsTotalItems)
+            assertFalse(profile.supportsTotalPages)
             assertEquals(JumpCapability(JumpTarget.PAGE, JumpAccuracy.EXACT), profile.jump)
         }
     }
 
     @Test
-    fun nmbCommentsDeclareExactPageJumpWithoutTotal() {
+    fun nmbCommentsDeclareExactPageJumpWithoutPageTotal() {
         val profile = PagingProfileRegistry.pagingProfile("nmb", "comments")
 
         assertEquals(PagingKind.NUMBERED, profile.kind)
         assertEquals(19, profile.pageSize)
         assertEquals(1, profile.pageBase)
-        assertFalse(profile.supportsTotal)
+        // 串载荷带 `ReplyCount`（条数），但没有 total_page。
+        assertTrue(profile.supportsTotalItems)
+        assertFalse(profile.supportsTotalPages)
         assertEquals(
             JumpCapability(JumpTarget.PAGE, JumpAccuracy.EXACT, requiresTotal = false),
             profile.jump,
@@ -146,7 +152,8 @@ class PagingProfileRegistryTest {
             assertEquals(PagingKind.LOCAL_OFFSET, profile.kind)
             assertEquals(30, profile.pageSize)
             assertNull(profile.pageBase)
-            assertTrue(profile.supportsTotal)
+            assertTrue(profile.supportsTotalItems)
+            assertFalse(profile.supportsTotalPages)
             assertFalse(profile.supportsJump)
         }
     }

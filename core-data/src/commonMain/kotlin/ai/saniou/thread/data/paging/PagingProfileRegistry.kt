@@ -12,7 +12,7 @@ import ai.saniou.thread.domain.paging.PagingProfile
  * 各档案的页大小与页码基准与现有 source 常量一致：
  * - Discourse feed/channel 零基 30；Discourse 搜索一基 30；
  * - Discourse comments 一基 20；Discourse topic 为窗口策略；
- * - Tieba feed/channel/topic/comments 一基 30，comments 暴露 total_page；
+ * - Tieba feed/channel/topic/comments 一基 30，topic/comments 暴露 `total_page`（页数）；
  * - NMB 全表面一基 19，无可靠 total；
  * - ActivityPub 社交时间线 40 游标；
  * - 本地 Library / Inbox / Reader 为 30 条 keyset，带 total。
@@ -53,14 +53,16 @@ object PagingProfileRegistry {
     private fun numbered(
         pageSize: Int,
         pageBase: Int,
-        supportsTotal: Boolean = false,
+        supportsTotalItems: Boolean = false,
+        supportsTotalPages: Boolean = false,
         supportsBackward: Boolean = true,
         jump: JumpCapability? = null,
     ): PagingProfile = PagingProfile(
         kind = PagingKind.NUMBERED,
         pageSize = pageSize,
         pageBase = pageBase,
-        supportsTotal = supportsTotal,
+        supportsTotalItems = supportsTotalItems,
+        supportsTotalPages = supportsTotalPages,
         supportsBackward = supportsBackward,
         jump = jump,
     )
@@ -90,7 +92,12 @@ object PagingProfileRegistry {
                 )
                 put(
                     "comments",
-                    numbered(DISCOURSE_COMMENT_PAGE_SIZE, pageBase = 1),
+                    numbered(
+                        DISCOURSE_COMMENT_PAGE_SIZE,
+                        pageBase = 1,
+                        // 服务端给 `posts_count`（条数），页数由适配器按自己的页大小算。
+                        supportsTotalItems = true,
+                    ),
                 )
             },
         )
@@ -104,7 +111,8 @@ object PagingProfileRegistry {
                     numbered(
                         TIEBA_PAGE_SIZE,
                         pageBase = 1,
-                        supportsTotal = true,
+                        // `pbPage.page.total_page` 是页数，不是条数。
+                        supportsTotalPages = true,
                         jump = postNumberJump(JumpAccuracy.NEAREST_PAGE),
                     ),
                 )
@@ -113,7 +121,7 @@ object PagingProfileRegistry {
                     numbered(
                         TIEBA_PAGE_SIZE,
                         pageBase = 1,
-                        supportsTotal = true,
+                        supportsTotalPages = true,
                         jump = postNumberJump(JumpAccuracy.NEAREST_PAGE),
                     ),
                 )
@@ -125,7 +133,16 @@ object PagingProfileRegistry {
                 put("feed", numbered(NMB_PAGE_SIZE, pageBase = 1, jump = pageJump()))
                 put("channel", numbered(NMB_PAGE_SIZE, pageBase = 1, jump = pageJump()))
                 put("topic", numbered(NMB_PAGE_SIZE, pageBase = 1, jump = pageJump()))
-                put("comments", numbered(NMB_PAGE_SIZE, pageBase = 1, jump = pageJump(requiresTotal = false)))
+                put(
+                    "comments",
+                    numbered(
+                        NMB_PAGE_SIZE,
+                        pageBase = 1,
+                        // 串载荷里的 `ReplyCount` 是服务端声明的条数；没有页数。
+                        supportsTotalItems = true,
+                        jump = pageJump(requiresTotal = false),
+                    ),
+                )
             },
         )
         put(
@@ -173,7 +190,8 @@ object PagingProfileRegistry {
     private fun localProfile(): PagingProfile = PagingProfile(
         kind = PagingKind.LOCAL_OFFSET,
         pageSize = LOCAL_PAGE_SIZE,
-        supportsTotal = true,
+        // 本地查询有独立的 count 查询，返回的是条数。
+        supportsTotalItems = true,
     )
 
     /**

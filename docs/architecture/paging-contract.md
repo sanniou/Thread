@@ -103,7 +103,10 @@ data class Page<T>(
     val next: PageToken? = null,
     val previous: PageToken? = null,
     val hasMore: Boolean = next != null,
-    val total: Long? = null,
+    /** Rows the source declares. Never divided by a page size outside the adapter. */
+    val totalItems: Long? = null,
+    /** Pages the source declares (or the adapter derives from its own page size). */
+    val totalPages: Long? = null,
     val pageIndex: Int? = null,
 )
 ```
@@ -197,7 +200,7 @@ WHERE (sortKey, id) < token ORDER BY sortKey DESC, id DESC LIMIT n
 
 Offset is acceptable only for a snapshot that cannot change; Library/Inbox
 mutate on read/mute/delete, so offset can skip or duplicate. Count queries stay
-separate and are returned as `total`, not used to infer `hasMore`.
+separate and are returned as `totalItems`, not used to infer `hasMore`.
 
 ### Social
 
@@ -222,7 +225,7 @@ limit` heuristic is acceptable only as a fallback; prefer an explicit
 
 - Normalize all source `nextCursor` values into opaque tokens. Fix the
   zero/one bases inside Discourse/Tieba/NMB adapters and set explicit
-  `hasMore`/`total`.
+  `hasMore`/`totalItems`/`totalPages`.
 - Add a test per source that walks three pages and asserts no duplicates and
   no skipped ids.
 
@@ -328,11 +331,18 @@ data class JumpRequest(
 5. **A jump is a replace, not an append.** It resets the loaded window, sets the
    anchor to the focus row, and records a scroll request. It never merges into
    the previous page list.
-6. **Totals are optional and source-reported.** `Page.total` comes from
-   `total_page` / `reply_count`. When absent, the jump dialog must not claim
-   `第 1–N 楼`; it offers an open-ended input
+6. **Totals are optional, source-reported, and unit-typed.** Rows and pages are
+   different facts and live in different fields: `Page.totalItems` (Discourse
+   `posts_count`, NMB `ReplyCount`) and `Page.totalPages` (Tieba `total_page`).
+   A row count must never be divided by a page size outside the adapter, and a
+   page count must never be shown as a reply count. When both are absent the
+   jump dialog must not claim `第 1–N 楼`; it offers an open-ended input
    (`ThreadJumpDialogV2` currently renders `第 1–${state.totalFloors} 楼` for
    every source, which is a lie when the total is unknown).
+7. **A client-side filter invalidates the server total.** Discourse `poOnly`
+   fetches a full page and drops non-OP posts in the adapter, so `posts_count`
+   no longer describes the filtered result: the page reports no total at all
+   rather than a number that contradicts what the pane shows.
 7. **Out-of-range is a source failure, not a silent clamp.** NMB has no total;
    a page far past the end returns an empty page and the pane reports
    `没有该页` with the current range, instead of showing an empty thread.

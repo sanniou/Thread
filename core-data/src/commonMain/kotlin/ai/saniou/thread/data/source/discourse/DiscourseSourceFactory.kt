@@ -35,6 +35,7 @@ class DiscourseSourceFactory(
             displayName = descriptor.displayName,
             baseUrl = descriptor.baseUrl.orEmpty().ensureTrailingSlash(),
             developmentApiKey = descriptor.options[OPTION_DEVELOPMENT_API_KEY]?.takeIf(String::isNotBlank),
+            sourceType = descriptor.type,
         )
         val credentials = DiscourseCredentialProvider(
             sourceId = descriptor.id,

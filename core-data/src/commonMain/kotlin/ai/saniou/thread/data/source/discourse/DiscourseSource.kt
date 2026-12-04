@@ -5,9 +5,15 @@ import ai.saniou.thread.data.mapper.flatten
 import ai.saniou.thread.data.mapper.toDomain
 import ai.saniou.thread.data.mapper.toDomainTree
 import ai.saniou.thread.data.mapper.toEntity
+import ai.saniou.thread.data.paging.NumberedPageTokens
+import ai.saniou.thread.data.paging.PagingFamily
+import ai.saniou.thread.data.paging.PagingSurfaces
+import ai.saniou.thread.data.paging.pagingQueryFingerprint
 import ai.saniou.thread.data.source.discourse.remote.DiscourseApi
+import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseLatestPostsResponse
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseSearchPost
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseTopic
+import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseTopicDetailResponse
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseUser
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseUserAction
 import ai.saniou.thread.data.source.discourse.remote.dto.extractDiscourseImages
@@ -25,11 +31,17 @@ import ai.saniou.thread.domain.model.forum.FeedCapabilities
 import ai.saniou.thread.domain.model.forum.FeedFilter
 import ai.saniou.thread.domain.model.forum.FeedRequest
 import ai.saniou.thread.domain.model.forum.Topic
+import ai.saniou.thread.domain.model.forum.TopicWindow
 import ai.saniou.thread.domain.model.search.ForumSearchRequest
 import ai.saniou.thread.domain.model.search.ForumSearchResult
 import ai.saniou.thread.domain.model.search.MentionCheck
+import ai.saniou.thread.domain.model.search.SearchTypeFilter
 import ai.saniou.thread.domain.model.user.LoginField
 import ai.saniou.thread.domain.model.user.LoginStrategy
+import ai.saniou.thread.domain.paging.JumpAccuracy
+import ai.saniou.thread.domain.paging.JumpRequest
+import ai.saniou.thread.domain.paging.Page
+import ai.saniou.thread.domain.paging.PageRequest
 import ai.saniou.thread.domain.paging.threadPagingConfig
 import ai.saniou.thread.domain.repository.SettingsRepository
 import ai.saniou.thread.domain.repository.Source
@@ -58,6 +70,7 @@ class DiscourseSource(
     override val name: String = connection.displayName
     override val capabilities: SourceCapabilities = discourseSourceCapabilities
     private val baseUrl: String = connection.baseUrl.trimEnd('/')
+    private val pagingFamily: PagingFamily = PagingFamily.of(id, connection.sourceType)
     override fun topicUrl(topicId: String): String = "$baseUrl/t/$topicId"
     override fun getFeedCursor(page: Int): String? = if (page <= 1) null else (page - 1).toString()
 
@@ -127,6 +140,17 @@ class DiscourseSource(
         }.sortedBy { it.sort }
     }
 
+    /**
+     * 一页令牌。指纹必须限定到 surface 实例（channel / thread / 搜索词 / po / reverse），
+     * 否则 `channel A` 的令牌会被 `channel B` 当成自己的页码接受。
+     */
+    private fun pageTokens(
+        surface: String,
+        request: PageRequest,
+        vararg scope: Pair<String, Any?>,
+    ): NumberedPageTokens =
+        NumberedPageTokens(pagingFamily, surface, pagingQueryFingerprint(request, *scope))
+
     override suspend fun getChannelTopics(
         channelId: String,
         cursor: String?,
@@ -134,33 +158,60 @@ class DiscourseSource(
     ): Result<PagedResult<Topic>> {
         val page = cursor?.toIntOrNull() ?: 0
         return try {
-            val result = if (channelId == "0" || channelId == "latest") {
-                api.getLatestTopics(page)
-            } else {
-                api.getCategoryTopics(channelId, page)
-            }
-
-            when (result) {
-                is SaniouResult.Success -> {
-                    val usersMap = result.data.users.associateBy { it.id }
-                    val categoryNames = cache.getChannels(id).associate { it.id to it.name }
-                    val topics = result.data.topicList.topics.map { topic ->
-                        topic.toDomainTopic(usersMap, id, name, baseUrl, categoryNames)
-                    }
-                    val nextCursor = if (topics.isNotEmpty()) (page + 1).toString() else null
-                    val prevCursor = if (page > 0) (page - 1).toString() else null
-                    Result.success(PagedResult(topics, prevCursor, nextCursor))
-                }
-
-                is SaniouResult.Error -> Result.failure(result.ex)
-            }
+            val topics = mapChannelTopics(fetchChannelTopics(channelId, page))
+            val nextCursor = if (topics.isNotEmpty()) (page + 1).toString() else null
+            val prevCursor = if (page > 0) (page - 1).toString() else null
+            Result.success(PagedResult(topics, prevCursor, nextCursor))
         } catch (e: Exception) {
             Result.failure(e)
         }
     }
 
+    override suspend fun getChannelTopicsPage(
+        channelId: String,
+        request: PageRequest,
+        isTimeline: Boolean,
+    ): Result<Page<Topic>> = runCatching {
+        // 板块 / 最新流的 native page 是零基，页码基准只在适配器里换算。
+        val tokens = pageTokens(PagingSurfaces.CHANNEL, request, "channel" to channelId)
+        val page = tokens.nativePageOf(request)
+        val response = fetchChannelTopics(channelId, page)
+        val topics = mapChannelTopics(response)
+        // Discourse 用 `more_topics_url` 明确表示还有下一页；满页本身不是证据。
+        val hasMore = topics.isNotEmpty() && response.topicList.moreTopicsUrl != null
+        tokens.page(topics, page, hasMore)
+    }
+
+    /** 取一页板块话题（Discourse 的 latest 或分类 page 参数都是零基）。 */
+    private suspend fun fetchChannelTopics(
+        channelId: String,
+        page: Int,
+    ): DiscourseLatestPostsResponse =
+        if (channelId == "0" || channelId == "latest") {
+            api.getLatestTopics(page).dataOrThrow()
+        } else {
+            api.getCategoryTopics(channelId, page).dataOrThrow()
+        }
+
+    private suspend fun mapChannelTopics(response: DiscourseLatestPostsResponse): List<Topic> {
+        val usersMap = response.users.associateBy { it.id }
+        val categoryNames = cache.getChannels(id).associate { it.id to it.name }
+        return response.topicList.topics.map { topic ->
+            topic.toDomainTopic(usersMap, id, name, baseUrl, categoryNames)
+        }
+    }
+
     override suspend fun getFeedPage(cursor: String?): Result<PagedResult<Topic>> =
         feedConnector.getFeedPage(FeedRequest(page = cursor?.toIntOrNull() ?: 0))
+
+    override suspend fun getFeedPageV2(request: PageRequest): Result<Page<Topic>> = runCatching {
+        val tokens = pageTokens(PagingSurfaces.FEED, request, "filter" to "latest")
+        val page = tokens.nativePageOf(request)
+        val result = feedConnector.getFeedPage(FeedRequest(page = page)).getOrThrow()
+        // DiscourseFeedConnector 只在 `topic_list.more_topics_url` 存在时给出 nextCursor，
+        // 所以 nextCursor 就是 source 的明确“还有更多”信号。
+        tokens.page(result.data, page, hasMore = result.nextCursor != null)
+    }
 
     override suspend fun getTopicComments(
         threadId: String,
@@ -184,6 +235,115 @@ class DiscourseSource(
             Result.failure(e)
         }
     }
+
+    override suspend fun getTopicCommentsPage(
+        threadId: String,
+        isPoOnly: Boolean,
+        isReverse: Boolean,
+        request: PageRequest,
+    ): Result<Page<Comment>> = runCatching {
+        val tokens = pageTokens(
+            PagingSurfaces.COMMENTS,
+            request,
+            "thread" to threadId,
+            "po" to isPoOnly,
+            "reverse" to isReverse,
+        )
+        val page = tokens.nativePageOf(request)
+        val topic = api.getTopic(threadId, page = page).dataOrThrow()
+        val window = topic.toDomainWindow(id, name, baseUrl)
+        val opAuthorId = opAuthorId(topic, window)
+        val comments = window.posts
+            .filter { it.floor != 1L }
+            .filter { !isPoOnly || it.author.id == opAuthorId }
+            .let { if (isReverse) it.reversed() else it }
+        // `posts_count` 是服务端声明的总**条数**（包含主帖）：回复条数是它减 1，
+        // 页数由适配器按自己的页大小算，满页的最后一页不会伪造 next。
+        // `poOnly` 是客户端过滤（服务端不支持按楼主分页），过滤后条数不再等于
+        // `posts_count`，所以此时不声称任何总数。
+        val replyRows = (topic.postsCount - 1).coerceAtLeast(0)
+        val pageCount = totalPages(topic.postsCount, tokens.pageSize)
+        val hasMore = pageCount?.let { page < it } ?: (window.posts.size >= tokens.pageSize)
+        tokens.page(
+            items = comments,
+            nativePage = page,
+            hasMore = hasMore,
+            // `Page.items` 不含主帖，总数也必须不含主帖，否则两个数字互相矛盾。
+            totalItems = replyRows.takeIf { !isPoOnly && it > 0 }?.toLong(),
+            // 页数是适配器从条数 + 自己的页大小推出来的（页大小不离开适配器）。
+            totalPages = pageCount.takeIf { !isPoOnly },
+        )
+    }
+
+    override suspend fun getSearchPage(
+        query: String,
+        typeFilter: SearchTypeFilter?,
+        request: PageRequest,
+    ): Result<Page<Topic>> = runCatching {
+        require(query.isNotBlank()) { "Search query must not be blank" }
+        // Discourse 搜索是 1-based，与 feed/channel 的零基相反，换算只在这里发生。
+        val tokens = pageTokens(
+            PagingSurfaces.SEARCH,
+            request,
+            "keyword" to query,
+            "type" to typeFilter?.value,
+        )
+        val page = tokens.nativePageOf(request)
+        val response = api.search(query, page, typeFilter?.value).dataOrThrow()
+        val topics = response.topics.map { it.toDomainTopic(emptyMap(), id, name, baseUrl) }
+        // 搜索没有 total；`more_full_page_results` / `more_posts` 是服务端明确信号，
+        // 两者都缺失时才退回“满页”这个保守回退。
+        val hasMore = response.moreFullPageResults
+            ?: response.morePosts
+            ?: (topics.size >= tokens.pageSize)
+        tokens.page(topics, page, hasMore)
+    }
+
+    override suspend fun jump(
+        threadId: String,
+        request: JumpRequest,
+        isPoOnly: Boolean,
+    ): Result<Page<Comment>> = runCatching {
+        val capability = pagingFamily.jumpCapability(PagingSurfaces.TOPIC)
+        if (capability.target != request.target ||
+            capability.accuracy == JumpAccuracy.UNSUPPORTED
+        ) {
+            throw UnsupportedOperationException(
+                "$name 只支持 ${capability.target} 跳转（声明精度：${capability.accuracy}）"
+            )
+        }
+        val floor = request.value.toInt()
+        val topic = api.getTopic(threadId, postNumber = floor).dataOrThrow()
+        val window = topic.toDomainWindow(id, name, baseUrl)
+        val opAuthorId = opAuthorId(topic, window)
+        val comments = window.posts
+            .filter { it.floor != 1L }
+            .filter { !isPoOnly || it.author.id == opAuthorId }
+        val pageSize = pagingFamily.profile(PagingSurfaces.TOPIC).pageSize
+        // 精确跳楼由服务端解析楼层；返回的是围绕该楼的一页窗口，不是可续接的页码流。
+        // `poOnly` 同理是客户端过滤，过滤后总数不再成立。
+        val replyRows = (topic.postsCount - 1).coerceAtLeast(0)
+        Page(
+            items = comments,
+            next = null,
+            previous = null,
+            hasMore = false,
+            totalItems = replyRows.takeIf { !isPoOnly && it > 0 }?.toLong(),
+            totalPages = totalPages(topic.postsCount, pageSize).takeIf { !isPoOnly },
+            pageIndex = (floor - 1) / pageSize + 1,
+        )
+    }
+
+    /**
+     * 楼主的 author id：优先用服务端 `details.created_by`，否则退回第一页里 floor 1 的作者。
+     * `poOnly` 依赖它过滤，所以两种来源都必须给出同一个 id 形状。
+     */
+    private fun opAuthorId(topic: DiscourseTopicDetailResponse, window: TopicWindow): String? =
+        topic.details?.createdBy?.username
+            ?: window.posts.firstOrNull { it.floor == 1L }?.author?.id
+
+    private fun totalPages(postsCount: Int, pageSize: Int): Long? =
+        postsCount.takeIf { it > 0 }?.let { ((it + pageSize - 1) / pageSize).toLong() }
 
     override suspend fun getTopicDetail(threadId: String, page: Int): Result<Topic> {
         return try {
