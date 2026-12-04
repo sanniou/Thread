@@ -39,6 +39,8 @@ import androidx.compose.ui.text.style.TextOverflow
 internal fun FeedFilterRowV2(
     state: FeedStateV2,
     onEvent: (FeedEventV2) -> Unit,
+    /** 社交 scope entry (spec §6.2 filter bar); null renders no chip. */
+    onOpenSocial: (() -> Unit)? = null,
 ) {
     val spacing = ThreadThemeV2.spacing
     val typography = ThreadThemeV2.typography
@@ -61,6 +63,9 @@ internal fun FeedFilterRowV2(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(spacing.s3),
         ) {
+            if (onOpenSocial != null) {
+                ThreadChip(label = "社交", onClick = onOpenSocial)
+            }
             ThreadPopoverMenu(
                 expanded = sourceMenuOpen,
                 onDismissRequest = { sourceMenuOpen = false },

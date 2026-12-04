@@ -63,6 +63,8 @@ object WorkbenchNavCodecV2 {
     private const val ArgTopicName = "name"
     private const val ArgArticle = "article"
     private const val ArgUser = "user"
+    private const val ArgPost = "post"
+    private const val ArgLink = "link"
 
     /**
      * Route name → the only arguments that may be restored for it. A name that is
@@ -75,6 +77,7 @@ object WorkbenchNavCodecV2 {
         WorkbenchRoutes.Article to setOf(ArgSource, ArgArticle),
         WorkbenchRoutes.User to setOf(ArgSource, ArgUser),
         WorkbenchRoutes.Chat to setOf(ArgChannel),
+        WorkbenchRoutes.SocialPost to setOf(ArgSource, ArgPost, ArgLink),
     )
 
     /** Argument-free routes: destination roots plus the single-pane reader/settings pages. */
@@ -86,6 +89,7 @@ object WorkbenchNavCodecV2 {
         WorkbenchRoutes.Inbox,
         WorkbenchRoutes.Reader,
         WorkbenchRoutes.Settings,
+        WorkbenchRoutes.Social,
     )
 
     private val requiredArguments: Map<String, List<String>> = mapOf(
@@ -94,6 +98,7 @@ object WorkbenchNavCodecV2 {
         WorkbenchRoutes.TopicHub to listOf(ArgSource, ArgTopic),
         WorkbenchRoutes.Article to listOf(ArgSource, ArgArticle),
         WorkbenchRoutes.User to listOf(ArgSource, ArgUser),
+        WorkbenchRoutes.SocialPost to listOf(ArgSource, ArgPost),
     )
 
     fun encode(state: WorkbenchNavState): String = buildJsonObject {

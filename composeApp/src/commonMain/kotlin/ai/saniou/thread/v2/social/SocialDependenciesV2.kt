@@ -1,0 +1,197 @@
+package ai.saniou.thread.v2.social
+
+import ai.saniou.coreui.v2.theme.ThreadSourceV2
+import ai.saniou.thread.domain.model.social.SocialInteraction
+import androidx.compose.runtime.Immutable
+
+/** Offset page size of the social timeline; one page is one repository read. */
+const val SocialPageSizeV2: Int = 30
+
+/**
+ * Interactions the v2 surface may execute through
+ * [ai.saniou.thread.domain.repository.SocialRepository.interact].
+ *
+ * The container's adapter (`SocialConnector.interact`) toggles exactly these
+ * three; `REPLY` and `SHARE` are rejected there ("requires a separate
+ * system/composer action"), so the UI never offers them as toggles. A post may
+ * still *permit* them (`permittedInteractions`); the surface then shows the reply
+ * count as a metric and shares/opens the canonical post instead of faking a
+ * repository write.
+ */
+val SocialExecutableInteractionsV2: Set<SocialInteraction> = setOf(
+    SocialInteraction.LIKE,
+    SocialInteraction.REPOST,
+    SocialInteraction.BOOKMARK,
+)
+
+/** Presentation order of the interaction buttons. */
+val SocialInteractionOrderV2: List<SocialInteraction> = listOf(
+    SocialInteraction.LIKE,
+    SocialInteraction.REPOST,
+    SocialInteraction.BOOKMARK,
+)
+
+/** One configured social source as the filter bar sees it. */
+@Immutable
+data class SocialSourceV2(
+    val id: String,
+    val name: String,
+    val accent: ThreadSourceV2 = ThreadSourceV2.Social,
+)
+
+/** One source that failed during a refresh, in presentation form. */
+@Immutable
+data class SocialSourceFailureV2(
+    val sourceId: String,
+    val sourceName: String,
+    val message: String,
+)
+
+/** One offset page request; a null [sourceId] means every enabled source. */
+@Immutable
+data class SocialQueryV2(
+    val sourceId: String? = null,
+    val offset: Int = 0,
+    val limit: Int = SocialPageSizeV2,
+)
+
+/** One loaded page of the local social cache. */
+@Immutable
+data class SocialPageDataV2(
+    val items: List<SocialPostV2>,
+    /** True when the page was full, i.e. the cache may hold more rows. */
+    val hasMore: Boolean = false,
+)
+
+/** The outcome of one connector refresh for the active scope. */
+@Immutable
+data class SocialRefreshOutcomeV2(
+    val refreshedSourceIds: Set<String> = emptySet(),
+    val failures: List<SocialSourceFailureV2> = emptyList(),
+) {
+    val hasAnySuccess: Boolean get() = refreshedSourceIds.isNotEmpty()
+}
+
+/** One connector sync plus the cache page that was read after it. */
+@Immutable
+data class SocialSyncResultV2(
+    val page: SocialPageDataV2,
+    val refreshedSourceIds: Set<String> = emptySet(),
+    val failures: List<SocialSourceFailureV2> = emptyList(),
+)
+
+/** A post with the chain of posts it answers, both read from the local cache. */
+@Immutable
+data class SocialDetailDataV2(
+    val post: SocialPostV2,
+    /** Oldest-last chain of the post's parents, at most [SocialParentDepthV2] long. */
+    val parents: List<SocialPostV2> = emptyList(),
+)
+
+/** How many "in reply to" hops the detail view walks. */
+const val SocialParentDepthV2: Int = 4
+
+/**
+ * The narrow port the v2 social surface needs. Wiring adapts the real
+ * `SocialRepository`; previews and tests supply fakes. Nothing here mentions a
+ * connector, a platform, or a Paging source.
+ *
+ * Reads are offset reads over the local cache (the repository persists what the
+ * connectors return), [refresh] is the only network call, and every interaction
+ * goes through the repository so counts come back from the server.
+ */
+interface SocialDependenciesV2 {
+    suspend fun sources(): List<SocialSourceV2>
+
+    /** One cache page; never performs a network request. */
+    suspend fun load(query: SocialQueryV2): Result<SocialPageDataV2>
+
+    /**
+     * Connector sync for the scope, then the requested cache page.
+     *
+     * A failing source is reported in [SocialSyncResultV2.failures] and the cached
+     * rows still load; only a failing cache read fails the call.
+     */
+    suspend fun sync(
+        query: SocialQueryV2,
+        older: Boolean = false,
+    ): Result<SocialSyncResultV2>
+
+    /** Real interaction; the returned post carries the server's counts. */
+    suspend fun interact(
+        item: SocialPostV2,
+        interaction: SocialInteraction,
+        enabled: Boolean,
+    ): Result<SocialPostV2>
+
+    /** The cached post plus its cached parent chain; null when it is not cached. */
+    suspend fun detail(sourceId: String, postId: String): Result<SocialDetailDataV2?>
+
+    /** Navigation is a host concern; the page only reports the row. */
+    fun openItem(item: SocialPostV2) = Unit
+
+    fun openExternal(url: String) = Unit
+
+    fun copyText(text: String) = Unit
+
+    fun share(title: String, link: String) = Unit
+
+    /**
+     * Empty graph (previews, hosts that do not wire social): no sources, no rows,
+     * and a visible failure instead of a fabricated timeline.
+     */
+    companion object {
+        val Empty: SocialDependenciesV2 = object : SocialDependenciesV2 {
+            override suspend fun sources(): List<SocialSourceV2> = emptyList()
+
+            override suspend fun load(query: SocialQueryV2): Result<SocialPageDataV2> =
+                Result.success(SocialPageDataV2(items = emptyList()))
+
+            override suspend fun sync(
+                query: SocialQueryV2,
+                older: Boolean,
+            ): Result<SocialSyncResultV2> = Result.failure(
+                UnsupportedOperationException("社交时间线未接入"),
+            )
+
+            override suspend fun interact(
+                item: SocialPostV2,
+                interaction: SocialInteraction,
+                enabled: Boolean,
+            ): Result<SocialPostV2> = Result.failure(
+                UnsupportedOperationException("社交互动未接入"),
+            )
+
+            override suspend fun detail(
+                sourceId: String,
+                postId: String,
+            ): Result<SocialDetailDataV2?> = Result.failure(
+                UnsupportedOperationException("社交动态详情未接入"),
+            )
+
+            override fun openItem(item: SocialPostV2) = Unit
+        }
+    }
+}
+
+/**
+ * Maps a domain post into the row/reading model.
+ *
+ * Time labels are formatted here so the page renders no clocks and tests are
+ * deterministic. Social posts keep the [ThreadSourceV2.Social] identity: the
+ * accent table maps forum sources by id, and a social source id (a Mastodon host)
+ * has no forum identity of its own.
+ */
+fun socialPostV2(
+    post: ai.saniou.thread.domain.model.social.SocialPost,
+    sourceName: String,
+    nowMs: Long,
+    accent: ThreadSourceV2 = ThreadSourceV2.Social,
+): SocialPostV2 = SocialPostV2(
+    post = post,
+    sourceName = sourceName,
+    accent = accent,
+    timeLabel = ai.saniou.thread.v2.format.relativeTimeLabelV2(nowMs, post.createdAtEpochMillis),
+    absoluteTimeLabel = ai.saniou.thread.v2.format.absoluteDateTimeLabelV2(post.createdAtEpochMillis),
+    bodyText = ai.saniou.coreui.v2.content.BodyMarkupV2.toPlainText(post.body),
+)

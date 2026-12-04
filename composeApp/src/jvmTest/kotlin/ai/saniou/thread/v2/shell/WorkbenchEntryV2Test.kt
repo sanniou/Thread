@@ -103,7 +103,8 @@ class WorkbenchEntryV2Test {
             "thread://forum",
             "thread://forum/tieba",
             "thread://reader",
-            "thread://social/mastodon/1",
+            "thread://social/mastodon",
+            "thread://social/mastodon/1/extra",
             "thread://does-not-exist/1",
             "mailto:someone@example.com",
             "javascript:alert(1)",
@@ -255,8 +256,23 @@ class WorkbenchEntryV2Test {
     }
 
     @Test
-    fun socialPostsOpenTheirCanonicalUrlOrStayUnsupported() = runTest {
-        val withUrl = assertIs<WorkbenchEntryTargetV2.External>(
+    fun socialDeepLinksOpenTheTimelineOrOnePost() = runTest {
+        val timeline = navigate("thread://social")
+        assertEquals(WorkbenchDestination.Feed, timeline.destination)
+        assertEquals(WorkbenchRoutes.Social, timeline.route.name)
+        assertTrue(timeline.route.arguments.isEmpty())
+
+        val post = navigate("thread://social/mastodon/1")
+        assertEquals(WorkbenchDestination.Feed, post.destination)
+        assertEquals(WorkbenchRoutes.SocialPost, post.route.name)
+        assertEquals("mastodon", post.route.arguments["source"])
+        assertEquals("1", post.route.arguments["post"])
+        assertNull(post.sourceId)
+    }
+
+    @Test
+    fun aStoredSocialPostOpensTheLocalReadingPaneWithItsCanonicalLink() = runTest {
+        val target = assertIs<WorkbenchEntryTargetV2.Navigate>(
             resolveWorkbenchUrlV2(
                 "https://social.example/@a/1",
                 FakeContentLinks(
@@ -272,9 +288,15 @@ class WorkbenchEntryV2Test {
                 ),
             ),
         )
-        assertEquals("https://social.example/@a/1", withUrl.url)
+        assertEquals(WorkbenchDestination.Feed, target.destination)
+        assertEquals(WorkbenchRoutes.SocialPost, target.route.name)
+        assertEquals("mastodon", target.route.arguments["source"])
+        assertEquals("1", target.route.arguments["post"])
+        assertEquals("https://social.example/@a/1", target.route.arguments["link"])
 
-        val withoutUrl = assertIs<WorkbenchEntryTargetV2.Ignored>(
+        // A social reference always carries its source; without a stored link the
+        // local reading pane is still the destination and the pane reports it.
+        val withoutLink = assertIs<WorkbenchEntryTargetV2.Navigate>(
             resolveWorkbenchUrlV2(
                 "https://social.example/@a/2",
                 FakeContentLinks(
@@ -289,7 +311,8 @@ class WorkbenchEntryV2Test {
                 ),
             ),
         )
-        assertTrue(withoutUrl.reason.contains("社交"))
+        assertEquals(WorkbenchRoutes.SocialPost, withoutLink.route.name)
+        assertNull(withoutLink.route.arguments["link"])
     }
 
     @Test

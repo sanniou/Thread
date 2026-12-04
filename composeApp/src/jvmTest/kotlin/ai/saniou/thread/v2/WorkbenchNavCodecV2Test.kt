@@ -86,6 +86,38 @@ class WorkbenchNavCodecV2Test {
     }
 
     @Test
+    fun roundTripKeepsTheSocialTimelineAndOnePost() {
+        var state = reduceWorkbenchNav(
+            WorkbenchNavState(),
+            WorkbenchAction.OpenRoute(
+                WorkbenchRoutes.social,
+                WorkbenchDestination.Feed,
+            ),
+        )
+        state = reduceWorkbenchNav(
+            state,
+            WorkbenchAction.OpenRoute(
+                WorkbenchRoutes.socialPost(
+                    "mastodon",
+                    "abc",
+                    "https://social.example/@jia/abc",
+                ),
+            ),
+        )
+
+        val restored = roundTrip(state)
+
+        assertEquals(
+            listOf(
+                "feed",
+                "social",
+                "social-post:link=https://social.example/@jia/abc:post=abc:source=mastodon",
+            ),
+            restored.stackFor(WorkbenchDestination.Feed).map { it.key },
+        )
+    }
+
+    @Test
     fun paneWidthsRoundTripPerWidthClassAndStayClamped() {
         var panes = WorkbenchPaneState()
         panes = panes.withListWidth(ThreadWidthClassV2.Desktop, 420.dp)

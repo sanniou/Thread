@@ -59,6 +59,11 @@ fun FeedPageV2(
     state: FeedStateV2,
     onEvent: (FeedEventV2) -> Unit,
     modifier: Modifier = Modifier,
+    /**
+     * Opens the v2 social timeline (the 社交 scope of this destination). The host
+     * supplies it; null keeps the page free of a destination it does not own.
+     */
+    onOpenSocial: (() -> Unit)? = null,
 ) {
     val colors = ThreadThemeV2.colors
     val window = ThreadThemeV2.window
@@ -77,10 +82,10 @@ fun FeedPageV2(
             if (state.selectionMode) {
                 FeedSelectionBarV2(state, onEvent)
             } else {
-                FeedHeaderV2(state, onEvent)
+                FeedHeaderV2(state, onEvent, onOpenSocial)
             }
             if (!window.isShort) {
-                FeedFilterRowV2(state, onEvent)
+                FeedFilterRowV2(state, onEvent, onOpenSocial)
             }
             if (state.showsSourceFailures) {
                 FeedSourceFailuresBannerV2(state, onEvent)
@@ -125,6 +130,7 @@ fun FeedPageV2(
 private fun FeedHeaderV2(
     state: FeedStateV2,
     onEvent: (FeedEventV2) -> Unit,
+    onOpenSocial: (() -> Unit)?,
 ) {
     val colors = ThreadThemeV2.colors
     val spacing = ThreadThemeV2.spacing
@@ -185,6 +191,18 @@ private fun FeedHeaderV2(
                 expanded = overflowOpen,
                 onDismissRequest = { overflowOpen = false },
                 items = buildList {
+                    if (onOpenSocial != null) {
+                        add(
+                            ThreadPopoverEntryV2.Item(
+                                label = "社交动态",
+                                onClick = {
+                                    overflowOpen = false
+                                    onOpenSocial()
+                                },
+                            ),
+                        )
+                        add(ThreadPopoverEntryV2.Divider)
+                    }
                     add(
                         ThreadPopoverEntryV2.Item(
                             label = "多选",

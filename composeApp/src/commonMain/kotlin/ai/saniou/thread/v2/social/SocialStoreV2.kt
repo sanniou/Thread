@@ -1,0 +1,255 @@
+package ai.saniou.thread.v2.social
+
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+
+/**
+ * Executes [SocialEffectV2]s and owns the timeline state.
+ *
+ * The reducer stays pure; this holder only performs I/O and drops a page that
+ * lands after the reader changed the source scope (generation token). A cold
+ * cache triggers exactly one automatic sync, so opening the surface does not
+ * perform a hidden network read on a populated cache and does not leave a
+ * first-run reader in an empty pane either.
+ */
+class SocialStoreV2(
+    private val dependencies: SocialDependenciesV2,
+    private val scope: CoroutineScope,
+    initialState: SocialStateV2 = SocialStateV2(),
+    private val pageSize: Int = SocialPageSizeV2,
+) {
+    private val mutableState = MutableStateFlow(initialState)
+    val state: StateFlow<SocialStateV2> = mutableState.asStateFlow()
+
+    private var loadJob: Job? = null
+    private var syncJob: Job? = null
+    private var generation: Int = 0
+    private var started: Boolean = false
+    private var autoSynced: Boolean = false
+
+    fun start() {
+        if (started) return
+        started = true
+        scope.launch {
+            val sources = dependencies.sources()
+            dispatch(SocialEventV2.SourcesLoaded(sources))
+        }
+    }
+
+    fun stop() {
+        loadJob?.cancel()
+        loadJob = null
+        syncJob?.cancel()
+        syncJob = null
+        started = false
+    }
+
+    fun dispatch(event: SocialEventV2) {
+        val reduction = SocialReducerV2.reduce(mutableState.value, event)
+        if (reduction.state != mutableState.value) mutableState.value = reduction.state
+        reduction.effects.forEach(::execute)
+    }
+
+    private fun execute(effect: SocialEffectV2) {
+        when (effect) {
+            is SocialEffectV2.Load -> load(effect)
+            is SocialEffectV2.Sync -> sync(effect)
+            is SocialEffectV2.PersistInteraction -> persistInteraction(effect)
+            is SocialEffectV2.OpenItem -> dependencies.openItem(effect.item)
+            is SocialEffectV2.OpenExternal -> dependencies.openExternal(effect.url)
+            is SocialEffectV2.CopyToClipboard -> dependencies.copyText(effect.text)
+            is SocialEffectV2.ShareItem -> dependencies.share(effect.title, effect.link)
+        }
+    }
+
+    private fun load(effect: SocialEffectV2.Load) {
+        if (!effect.append) {
+            syncJob?.cancel()
+            generation += 1
+        }
+        val token = generation
+        loadJob?.cancel()
+        loadJob = scope.launch {
+            val result = dependencies.load(effect.query.copy(limit = pageSize))
+            if (token != generation) return@launch
+            result.fold(
+                onSuccess = { page ->
+                    dispatch(
+                        SocialEventV2.Loaded(
+                            offset = effect.query.offset,
+                            items = page.items,
+                            hasMore = page.hasMore,
+                            append = effect.append,
+                        ),
+                    )
+                    if (!effect.append) maybeAutoSync()
+                },
+                onFailure = { error ->
+                    dispatch(
+                        SocialEventV2.LoadFailed(
+                            message = error.message ?: "加载失败",
+                            append = effect.append,
+                            offline = socialLooksOffline(error),
+                        ),
+                    )
+                },
+            )
+        }
+    }
+
+    private fun sync(effect: SocialEffectV2.Sync) {
+        if (!effect.append) generation += 1
+        val token = generation
+        syncJob?.cancel()
+        syncJob = scope.launch {
+            val result = dependencies.sync(
+                query = effect.query.copy(limit = pageSize),
+                older = effect.older,
+            )
+            if (token != generation) return@launch
+            result.fold(
+                onSuccess = { outcome ->
+                    dispatch(
+                        SocialEventV2.Synced(
+                            refreshedSourceIds = outcome.refreshedSourceIds,
+                            failures = outcome.failures,
+                        ),
+                    )
+                    dispatch(
+                        SocialEventV2.Loaded(
+                            offset = effect.query.offset,
+                            items = outcome.page.items,
+                            hasMore = outcome.page.hasMore,
+                            append = effect.append,
+                        ),
+                    )
+                },
+                onFailure = { error ->
+                    dispatch(
+                        SocialEventV2.SyncFailed(
+                            message = error.message ?: "刷新失败",
+                            offline = socialLooksOffline(error),
+                        ),
+                    )
+                },
+            )
+        }
+    }
+
+    private fun persistInteraction(effect: SocialEffectV2.PersistInteraction) {
+        scope.launch {
+            dependencies.interact(effect.item, effect.interaction, effect.enabled).fold(
+                onSuccess = { updated ->
+                    dispatch(SocialEventV2.InteractionSucceeded(updated))
+                },
+                onFailure = { error ->
+                    dispatch(
+                        SocialEventV2.InteractionFailed(
+                            id = effect.item.id,
+                            interaction = effect.interaction,
+                            message = error.message ?: "操作失败",
+                        ),
+                    )
+                },
+            )
+        }
+    }
+
+    /** One sync for a cold cache: real, once, and only when the read found nothing. */
+    private fun maybeAutoSync() {
+        if (autoSynced) return
+        val snapshot = mutableState.value
+        if (snapshot.sources.isEmpty() || snapshot.items.isNotEmpty()) return
+        if (snapshot.errorMessage != null) return
+        autoSynced = true
+        dispatch(SocialEventV2.Refresh)
+    }
+}
+
+/** Adapters may signal a connectivity failure with this marker in the message. */
+internal fun socialLooksOffline(error: Throwable): Boolean =
+    error.message?.contains("offline", ignoreCase = true) == true ||
+        error.message?.contains("连通", ignoreCase = true) == true ||
+        error.message?.contains("connect", ignoreCase = true) == true
+
+/** Executes [SocialDetailEffectV2]s and owns one post's detail state. */
+class SocialDetailStoreV2(
+    private val dependencies: SocialDependenciesV2,
+    private val scope: CoroutineScope,
+    initialState: SocialDetailStateV2,
+) {
+    private val mutableState = MutableStateFlow(initialState)
+    val state: StateFlow<SocialDetailStateV2> = mutableState.asStateFlow()
+
+    private var job: Job? = null
+    private var started: Boolean = false
+
+    fun start() {
+        if (started) return
+        started = true
+        dispatch(SocialDetailEventV2.Retry)
+    }
+
+    fun stop() {
+        job?.cancel()
+        job = null
+        started = false
+    }
+
+    fun dispatch(event: SocialDetailEventV2) {
+        val reduction = SocialDetailReducerV2.reduce(mutableState.value, event)
+        if (reduction.state != mutableState.value) mutableState.value = reduction.state
+        reduction.effects.forEach(::execute)
+    }
+
+    private fun execute(effect: SocialDetailEffectV2) {
+        when (effect) {
+            is SocialDetailEffectV2.Load -> load(effect)
+            is SocialDetailEffectV2.PersistInteraction -> persistInteraction(effect)
+            is SocialDetailEffectV2.OpenItem -> dependencies.openItem(effect.item)
+            is SocialDetailEffectV2.OpenExternal -> dependencies.openExternal(effect.url)
+            is SocialDetailEffectV2.CopyToClipboard -> dependencies.copyText(effect.text)
+            is SocialDetailEffectV2.ShareItem -> dependencies.share(effect.title, effect.link)
+        }
+    }
+
+    private fun load(effect: SocialDetailEffectV2.Load) {
+        job?.cancel()
+        job = scope.launch {
+            dependencies.detail(effect.sourceId, effect.postId).fold(
+                onSuccess = { detail ->
+                    if (detail == null) {
+                        dispatch(SocialDetailEventV2.Missing)
+                    } else {
+                        dispatch(SocialDetailEventV2.Loaded(detail))
+                    }
+                },
+                onFailure = { error ->
+                    dispatch(
+                        SocialDetailEventV2.LoadFailed(error.message ?: "加载动态失败"),
+                    )
+                },
+            )
+        }
+    }
+
+    private fun persistInteraction(effect: SocialDetailEffectV2.PersistInteraction) {
+        scope.launch {
+            dependencies.interact(effect.item, effect.interaction, effect.enabled).fold(
+                onSuccess = { updated -> dispatch(SocialDetailEventV2.InteractionSucceeded(updated)) },
+                onFailure = { error ->
+                    dispatch(
+                        SocialDetailEventV2.InteractionFailed(
+                            interaction = effect.interaction,
+                            message = error.message ?: "操作失败",
+                        ),
+                    )
+                },
+            )
+        }
+    }
+}

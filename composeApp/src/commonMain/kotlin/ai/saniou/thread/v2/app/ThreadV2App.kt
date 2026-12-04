@@ -50,6 +50,7 @@ import ai.saniou.thread.domain.repository.PostRepository
 import ai.saniou.thread.domain.repository.ReaderRepository
 import ai.saniou.thread.data.network.SettingsNetworkPolicyStore
 import ai.saniou.thread.domain.repository.SettingsRepository
+import ai.saniou.thread.domain.repository.SocialRepository
 import ai.saniou.thread.domain.repository.Source
 import ai.saniou.thread.domain.repository.SourceRepository
 import ai.saniou.thread.domain.repository.TopicHubRepository
@@ -57,6 +58,8 @@ import ai.saniou.thread.domain.repository.TopicRepository
 import ai.saniou.thread.domain.source.ConnectorRegistry
 import ai.saniou.thread.domain.usecase.reader.SetArticleBookmarkUseCase
 import ai.saniou.thread.v2.FeedScreenV2
+import ai.saniou.thread.v2.SocialPostScreenV2
+import ai.saniou.thread.v2.SocialScreenV2
 import ai.saniou.thread.v2.ChannelScreenV2
 import ai.saniou.thread.v2.ThreadScreenV2
 import ai.saniou.thread.v2.account.AccountDependenciesV2
@@ -127,6 +130,8 @@ import ai.saniou.thread.v2.settings.SettingsAppearanceV2
 import ai.saniou.thread.v2.settings.SettingsDependenciesV2
 import ai.saniou.thread.v2.settings.SettingsScreenV2
 import ai.saniou.thread.v2.search.SearchDependenciesV2
+import ai.saniou.thread.v2.social.SocialDependenciesV2
+import ai.saniou.thread.v2.social.SocialPostV2
 import ai.saniou.thread.v2.search.SearchScreenV2
 import ai.saniou.thread.v2.settings.SettingsStoreV2
 import ai.saniou.thread.v2.shell.WorkbenchStrings
@@ -144,6 +149,7 @@ import ai.saniou.thread.v2.wiring.DomainArticleDependenciesV2
 import ai.saniou.thread.v2.wiring.DomainChatDependenciesV2
 import ai.saniou.thread.v2.wiring.DomainComposeDependenciesV2
 import ai.saniou.thread.v2.wiring.DomainFeedDependenciesV2
+import ai.saniou.thread.v2.wiring.DomainSocialDependenciesV2
 import ai.saniou.thread.v2.wiring.DomainInboxDependenciesV2
 import ai.saniou.thread.v2.wiring.DomainLibraryDependenciesV2
 import ai.saniou.thread.v2.wiring.ReaderArticleStateV2
@@ -222,6 +228,7 @@ private class ThreadV2Repositories(
     val contentBlockRepository: ContentBlockRepository,
     val topicRepository: TopicRepository,
     val topicHubRepository: TopicHubRepository,
+    val socialRepository: SocialRepository,
     val postRepository: PostRepository,
     val readerRepository: ReaderRepository,
     val readerScheduler: ReaderRefreshScheduler,
@@ -246,6 +253,7 @@ private fun resolveThreadV2Repositories(di: DI): ThreadV2Repositories = ThreadV2
     contentBlockRepository = di.direct.instance(),
     topicRepository = di.direct.instance(),
     topicHubRepository = di.direct.instance(),
+    socialRepository = di.direct.instance(),
     postRepository = di.direct.instance(),
     readerRepository = di.direct.instance(),
     readerScheduler = di.direct.instance(),
@@ -424,6 +432,19 @@ fun ThreadV2App(
         DomainFeedDependenciesV2(
             sourceRepository = repositories.sourceRepository,
             registry = repositories.connectorRegistry,
+            onCopy = clipboard::copyText,
+            onShare = { title, link -> shareService.shareLink(title, link) },
+        )
+    }
+    val socialDependencies = remember(
+        repositories.socialRepository,
+        clipboard,
+        shareService,
+        uriHandler,
+    ) {
+        DomainSocialDependenciesV2(
+            socialRepository = repositories.socialRepository,
+            onOpenExternal = { url -> runCatching { uriHandler.openUri(url) } },
             onCopy = clipboard::copyText,
             onShare = { title, link -> shareService.shareLink(title, link) },
         )
@@ -637,6 +658,7 @@ fun ThreadV2App(
             homeState = homeState,
             sources = sources,
             feedDependencies = feedDependencies,
+            socialDependencies = socialDependencies,
             threadDependencies = threadDependencies,
             channelDependencies = channelDependencies,
             topicHubDependencies = topicHubDependencies,
@@ -678,6 +700,8 @@ fun ThreadV2ShellHost(
     sources: List<ThreadV2Source>,
     feedDependencies: FeedDependenciesV2,
     threadDependencies: ThreadDependenciesV2,
+    /** Social timeline/detail port; [SocialDependenciesV2.Empty] keeps the surface honest-empty. */
+    socialDependencies: SocialDependenciesV2 = SocialDependenciesV2.Empty,
     channelDependencies: ChannelDependenciesV2 = ChannelDependenciesV2.Empty,
     topicHubDependencies: TopicHubDependenciesV2 = TopicHubDependenciesV2.Empty,
     composeDependencies: ComposeDependenciesV2 = ComposeDependenciesV2.Empty,
@@ -717,6 +741,13 @@ fun ThreadV2ShellHost(
 
     val currentOnNavChange = rememberUpdatedState(onNavChange)
     LaunchedEffect(nav) { currentOnNavChange.value?.invoke(nav) }
+
+    // The 社交 scope is a real route inside the Feed destination: the list pane
+    // shows the social timeline while that route is on the stack, and the post
+    // route keeps the timeline in the list pane and opens the detail beside it.
+    val socialScope = nav.currentStack.any {
+        it.name == WorkbenchRoutes.Social || it.name == WorkbenchRoutes.SocialPost
+    }
 
     // The account store lives above the sheet so the shell chrome can show the
     // current account while the overlay is closed. One instance per host.
@@ -855,6 +886,24 @@ fun ThreadV2ShellHost(
             object : FeedDependenciesV2 by feedDependencies {
                 override fun openItem(item: FeedItemV2) {
                     openFeedItem.value(item)
+                }
+            }
+        }
+
+        // Social rows open the real post route (`social/{source}/{id}`) in the Feed
+        // destination; the canonical link travels so an uncached post can still be
+        // opened in the browser instead of dead-ending.
+        val openSocialPost = rememberUpdatedState<(SocialPostV2) -> Unit> { item ->
+            dispatch(
+                WorkbenchAction.OpenRoute(
+                    WorkbenchRoutes.socialPost(item.sourceId, item.id, item.canonicalUrl),
+                ),
+            )
+        }
+        val wiredSocial = remember(socialDependencies, openSocialPost) {
+            object : SocialDependenciesV2 by socialDependencies {
+                override fun openItem(item: SocialPostV2) {
+                    openSocialPost.value(item)
                 }
             }
         }
@@ -1125,6 +1174,8 @@ fun ThreadV2ShellHost(
                 nav.topRoute.name != WorkbenchRoutes.Search &&
                 nav.topRoute.name != WorkbenchRoutes.User &&
                 nav.topRoute.name != WorkbenchRoutes.Chat &&
+                nav.topRoute.name != WorkbenchRoutes.Social &&
+                nav.topRoute.name != WorkbenchRoutes.SocialPost &&
                 nav.topRoute.name != WorkbenchRoutes.TopicHub,
             list = {
                 when (nav.destination) {
@@ -1162,7 +1213,21 @@ fun ThreadV2ShellHost(
                         sourceId = nav.sourceId.takeIf { it.isNotBlank() } ?: firstSourceId,
                     )
 
-                    WorkbenchDestination.Feed -> FeedScreenV2(dependencies = wiredFeed)
+                    WorkbenchDestination.Feed -> if (socialScope) {
+                        SocialScreenV2(
+                            dependencies = wiredSocial,
+                            onBack = { dispatch(WorkbenchAction.Back) },
+                        )
+                    } else {
+                        FeedScreenV2(
+                            dependencies = wiredFeed,
+                            onOpenSocial = {
+                                dispatch(
+                                    WorkbenchAction.OpenRoute(WorkbenchRoutes.social),
+                                )
+                            },
+                        )
+                    }
 
                     WorkbenchDestination.Library -> LibraryPaneV2(
                         dependencies = wiredLibrary,
@@ -1184,6 +1249,23 @@ fun ThreadV2ShellHost(
             reading = {
                 val route = nav.topRoute
                 when (route.name) {
+                    WorkbenchRoutes.SocialPost -> SocialPostRoutePane(
+                        route = route,
+                        dependencies = wiredSocial,
+                        onBack = { dispatch(WorkbenchAction.Back) },
+                    )
+
+                    // Phone geometry hides the list pane behind the reading slot, so
+                    // the timeline itself is the reading content for that route.
+                    WorkbenchRoutes.Social -> if (widthClass == ThreadWidthClassV2.Phone) {
+                        SocialScreenV2(
+                            dependencies = wiredSocial,
+                            onBack = { dispatch(WorkbenchAction.Back) },
+                        )
+                    } else {
+                        SocialReadingEmpty()
+                    }
+
                     WorkbenchRoutes.Thread -> ThreadRoutePane(
                         route = route,
                         sources = sources,
@@ -1304,6 +1386,35 @@ fun ThreadV2ShellHost(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun SocialPostRoutePane(
+    route: WorkbenchRoute,
+    dependencies: SocialDependenciesV2,
+    onBack: () -> Unit,
+) {
+    val sourceId = route.arguments["source"].orEmpty()
+    val postId = route.arguments["post"].orEmpty()
+    SocialPostScreenV2(
+        sourceId = sourceId,
+        postId = postId,
+        dependencies = dependencies,
+        link = route.arguments["link"],
+        onBack = onBack,
+    )
+}
+
+/** Desktop reading pane for the social timeline: pick a post, nothing else. */
+@Composable
+private fun SocialReadingEmpty() {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        ThreadEmptyState(
+            reason = ThreadEmptyReasonV2.NoContent,
+            title = "社交",
+            body = "从左侧选择一条动态查看详情。",
+        )
     }
 }
 

@@ -121,9 +121,28 @@ internal object WorkbenchDeepLinkV2 {
                 }
             }
 
-            "social" -> WorkbenchEntryIntentV2.Unsupported("社交动态尚未迁移到 Thread 2.0")
+            "social" -> socialIntent(arguments)
             else -> WorkbenchEntryIntentV2.Unsupported("未知的 Thread 链接：$host")
         }
+    }
+
+    /**
+     * `thread://social` opens the social timeline, `thread://social/{source}/{post}`
+     * opens that post's detail. Anything in between is malformed and reported, not
+     * guessed into a route with a missing id.
+     */
+    private fun socialIntent(arguments: List<String>): WorkbenchEntryIntentV2 = when (arguments.size) {
+        0 -> WorkbenchEntryIntentV2.Navigate(
+            route = WorkbenchRoutes.social,
+            destination = WorkbenchDestination.Feed,
+        )
+
+        2 -> WorkbenchEntryIntentV2.Navigate(
+            route = WorkbenchRoutes.socialPost(arguments[0], arguments[1]),
+            destination = WorkbenchDestination.Feed,
+        )
+
+        else -> WorkbenchEntryIntentV2.Unsupported("社交链接缺少来源或动态 ID")
     }
 
     private fun destination(destination: WorkbenchDestination): WorkbenchEntryIntentV2 =
@@ -202,10 +221,22 @@ private fun ContentReference.toEntryTargetV2(): WorkbenchEntryTargetV2 = when (k
         destination = WorkbenchDestination.Library,
     )
 
-    ContentReferenceKind.SOCIAL_POST -> canonicalUrl
-        ?.takeIf { it.isHttpUrl() }
-        ?.let(WorkbenchEntryTargetV2::External)
-        ?: WorkbenchEntryTargetV2.Ignored("社交动态尚未迁移到 Thread 2.0")
+    // A social post is local content once the link table resolved it: open the v2
+    // reading pane. Without a source there is no post to address, so the stored
+    // canonical URL (or an honest no-op) is the only real destination left.
+    ContentReferenceKind.SOCIAL_POST -> {
+        val socialSourceId = sourceId?.takeIf { it.isNotBlank() }
+        val socialUrl = canonicalUrl?.takeIf { it.isHttpUrl() }
+        when {
+            socialSourceId != null -> WorkbenchEntryTargetV2.Navigate(
+                route = WorkbenchRoutes.socialPost(socialSourceId, id, socialUrl),
+                destination = WorkbenchDestination.Feed,
+            )
+
+            socialUrl != null -> WorkbenchEntryTargetV2.External(socialUrl)
+            else -> WorkbenchEntryTargetV2.Ignored("社交动态缺少来源 ID")
+        }
+    }
 
     ContentReferenceKind.EXTERNAL_URL -> {
         val target = canonicalUrl ?: id

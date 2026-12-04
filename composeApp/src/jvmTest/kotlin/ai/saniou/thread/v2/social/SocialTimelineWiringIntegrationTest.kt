@@ -1,0 +1,285 @@
+package ai.saniou.thread.v2.social
+
+import ai.saniou.thread.data.database.createDatabase
+import ai.saniou.thread.data.repository.SocialRepositoryImpl
+import ai.saniou.thread.db.Database
+import ai.saniou.thread.domain.model.social.SocialInteraction
+import ai.saniou.thread.domain.model.social.SocialSourceDescriptor
+import ai.saniou.thread.v2.SocialScreenV2
+import ai.saniou.thread.v2.V2TestTheme
+import ai.saniou.thread.v2.wiring.DomainSocialDependenciesV2
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.v2.runComposeUiTest
+import app.cash.sqldelight.async.coroutines.synchronous
+import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.headersOf
+import kotlinx.coroutines.runBlocking
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
+
+/**
+ * The real vertical slice: in-memory SQLite + the real `SocialRepositoryImpl` +
+ * the real ActivityPub adapter answering a Ktor MockEngine + the production v2
+ * adapter. A refresh really parses a Mastodon home timeline, persists it, and the
+ * page reads it back; interactions really POST and return the server's counts.
+ */
+@OptIn(ExperimentalTestApi::class)
+class SocialTimelineWiringIntegrationTest {
+
+    private val now = 1_700_100_000_000L
+    private val body = "这是一条真实动态"
+
+    private val timelineJson = """
+        [
+          {
+            "id": "a",
+            "created_at": "2023-11-14T22:13:20Z",
+            "in_reply_to_id": "parent",
+            "url": "https://social.example/@jia/a",
+            "content": "<p>$body</p>",
+            "account": {
+              "id": "author-1",
+              "username": "jia",
+              "acct": "jia@social.example",
+              "display_name": "岛民甲"
+            },
+            "replies_count": 1,
+            "reblogs_count": 2,
+            "favourites_count": 3,
+            "favourited": false,
+            "reblogged": false,
+            "bookmarked": false
+          },
+          {
+            "id": "parent",
+            "created_at": "2023-11-14T21:13:20Z",
+            "url": "https://social.example/@jia/parent",
+            "content": "<p>父帖正文</p>",
+            "account": {
+              "id": "author-2",
+              "username": "yi",
+              "acct": "yi@social.example",
+              "display_name": "岛民乙"
+            },
+            "replies_count": 0,
+            "reblogs_count": 0,
+            "favourites_count": 1
+          }
+        ]
+    """.trimIndent()
+
+    private val favouriteJson = """
+        {
+          "id": "a",
+          "created_at": "2023-11-14T22:13:20Z",
+          "in_reply_to_id": "parent",
+          "url": "https://social.example/@jia/a",
+          "content": "<p>$body</p>",
+          "account": {
+            "id": "author-1",
+            "username": "jia",
+            "acct": "jia@social.example",
+            "display_name": "岛民甲"
+          },
+          "replies_count": 1,
+          "reblogs_count": 2,
+          "favourites_count": 4,
+          "favourited": true
+        }
+    """.trimIndent()
+
+    private class Harness(
+        val database: Database,
+        val repository: SocialRepositoryImpl,
+        val requests: MutableList<String>,
+        val driver: JdbcSqliteDriver,
+    ) {
+        fun close() {
+            driver.close()
+        }
+    }
+
+    private fun harness(): Harness {
+        val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+        Database.Schema.synchronous().create(driver)
+        val database = createDatabase(driver)
+        val requests = mutableListOf<String>()
+        val engine = MockEngine { request ->
+            requests += request.url.toString()
+            when (request.url.encodedPath) {
+                "/api/v1/timelines/home" -> respond(
+                    content = this@SocialTimelineWiringIntegrationTest.timelineJson,
+                    status = HttpStatusCode.OK,
+                    headers = headersOf(HttpHeaders.ContentType, "application/json"),
+                )
+
+                "/api/v1/statuses/a/favourite" -> respond(
+                    content = this@SocialTimelineWiringIntegrationTest.favouriteJson,
+                    status = HttpStatusCode.OK,
+                    headers = headersOf(HttpHeaders.ContentType, "application/json"),
+                )
+
+                else -> respond("{}", HttpStatusCode.NotFound)
+            }
+        }
+        val repository = SocialRepositoryImpl(database, HttpClient(engine))
+        runBlocking {
+            repository.upsertSource(
+                SocialSourceDescriptor("mastodon", "Mastodon 实例", "https://social.example"),
+                accessToken = "token-1",
+            )
+        }
+        return Harness(database, repository, requests, driver)
+    }
+
+    @Test
+    fun aRefreshParsesPersistsAndPagesTheRealMastodonTimeline() = runBlocking {
+        val harness = harness()
+        try {
+            val dependencies = DomainSocialDependenciesV2(harness.repository, nowMs = { now })
+
+            val synced = dependencies.sync(SocialQueryV2()).getOrThrow()
+
+            assertEquals(1, harness.requests.size)
+            assertTrue(harness.requests.single().contains("/api/v1/timelines/home"))
+            assertTrue(harness.requests.single().contains("limit=40"))
+            assertEquals(setOf("mastodon"), synced.refreshedSourceIds)
+            assertEquals(
+                listOf("a", "parent"),
+                synced.page.items.map { it.id },
+            )
+            val item = synced.page.items.first()
+            assertEquals("岛民甲", item.authorName)
+            assertEquals("jia@social.example", item.authorHandle)
+            assertEquals("Mastodon 实例", item.sourceName)
+            assertEquals(body, item.bodyText)
+            assertEquals(3, item.count(SocialInteraction.LIKE))
+            assertEquals(1, item.replyCount)
+            assertEquals(
+                listOf(
+                    SocialInteraction.LIKE,
+                    SocialInteraction.REPOST,
+                    SocialInteraction.BOOKMARK,
+                ),
+                item.actions,
+            )
+
+            // The second read is cache-only: same rows, no second network call.
+            val cached = dependencies.load(SocialQueryV2()).getOrThrow()
+            assertEquals(listOf("a", "parent"), cached.items.map { it.id })
+            assertEquals(1, harness.requests.size)
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun loadingOlderAsksTheConnectorForTheOlderCursorPage() = runBlocking {
+        val harness = harness()
+        try {
+            val dependencies = DomainSocialDependenciesV2(harness.repository, nowMs = { now })
+            dependencies.sync(SocialQueryV2()).getOrThrow()
+
+            val older = dependencies.sync(SocialQueryV2(offset = 30), older = true).getOrThrow()
+
+            assertTrue(older.refreshedSourceIds.contains("mastodon"))
+            assertTrue(
+                harness.requests.last().contains("max_id=parent"),
+                "older sync must carry the stored older cursor: ${harness.requests.last()}",
+            )
+            // The refreshed cache page is still reported for the requested offset.
+            assertEquals(emptyList(), older.page.items)
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun anInteractionPostsAndReturnsTheServerCounts() = runBlocking {
+        val harness = harness()
+        try {
+            val dependencies = DomainSocialDependenciesV2(harness.repository, nowMs = { now })
+            val item = dependencies.sync(SocialQueryV2()).getOrThrow().page.items.first()
+
+            val updated = dependencies.interact(item, SocialInteraction.LIKE, true).getOrThrow()
+
+            assertTrue(harness.requests.last().contains("/api/v1/statuses/a/favourite"))
+            assertEquals(4, updated.count(SocialInteraction.LIKE))
+            assertTrue(updated.active(SocialInteraction.LIKE))
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun detailReadsThePersistedPostAndItsParentChain() = runBlocking {
+        val harness = harness()
+        try {
+            val dependencies = DomainSocialDependenciesV2(harness.repository, nowMs = { now })
+            dependencies.sync(SocialQueryV2()).getOrThrow()
+
+            val detail = dependencies.detail("mastodon", "a").getOrThrow()
+
+            assertNotNull(detail)
+            assertEquals("a", detail.post.id)
+            assertEquals(listOf("parent"), detail.parents.map { it.id })
+            assertEquals("父帖正文", detail.parents.single().bodyText)
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun aSourceWithoutTokenIsReportedByItsNameAndDoesNotHideTheRows() = runBlocking {
+        val harness = harness()
+        try {
+            harness.repository.upsertSource(
+                SocialSourceDescriptor("another", "没有令牌的实例", "https://another.example"),
+            )
+            val dependencies = DomainSocialDependenciesV2(harness.repository, nowMs = { now })
+
+            val synced = dependencies.sync(SocialQueryV2()).getOrThrow()
+
+            assertTrue(synced.refreshedSourceIds.contains("mastodon"))
+            val failure = synced.failures.single()
+            assertEquals("another", failure.sourceId)
+            assertEquals("没有令牌的实例", failure.sourceName)
+            assertTrue(failure.message.isNotBlank())
+            assertTrue(synced.page.items.isNotEmpty())
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun theRealRepositoryDataRendersInTheSocialSurface() = runComposeUiTest {
+        val harness = harness()
+        try {
+            runBlocking {
+                DomainSocialDependenciesV2(harness.repository, nowMs = { now })
+                    .sync(SocialQueryV2())
+                    .getOrThrow()
+            }
+            val dependencies = DomainSocialDependenciesV2(harness.repository, nowMs = { now })
+            setContent {
+                V2TestTheme {
+                    SocialScreenV2(dependencies = dependencies)
+                }
+            }
+            waitUntil(timeoutMillis = 10_000) {
+                onAllNodesWithText(body).fetchSemanticsNodes().isNotEmpty()
+            }
+            onAllNodesWithText("岛民甲")[0].assertExists()
+        } finally {
+            harness.close()
+        }
+    }
+}

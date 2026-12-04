@@ -15,6 +15,12 @@ import ai.saniou.thread.v2.dialect.threadDialectV2
 import ai.saniou.thread.v2.feed.FeedDependenciesV2
 import ai.saniou.thread.v2.feed.FeedPageV2
 import ai.saniou.thread.v2.feed.FeedStoreV2
+import ai.saniou.thread.v2.social.SocialDependenciesV2
+import ai.saniou.thread.v2.social.SocialDetailStateV2
+import ai.saniou.thread.v2.social.SocialDetailStoreV2
+import ai.saniou.thread.v2.social.SocialPageV2
+import ai.saniou.thread.v2.social.SocialPostPageV2
+import ai.saniou.thread.v2.social.SocialStoreV2
 import ai.saniou.thread.v2.thread.ReportReasonV2
 import ai.saniou.thread.v2.thread.PmParticipantsEventV2
 import ai.saniou.thread.v2.thread.PmParticipantsSheetV2
@@ -54,6 +60,8 @@ import kotlinx.coroutines.launch
 fun FeedScreenV2(
     dependencies: FeedDependenciesV2,
     modifier: Modifier = Modifier,
+    /** 社交 scope entry; the host owns the social route and its dependencies. */
+    onOpenSocial: (() -> Unit)? = null,
 ) {
     val scope = rememberCoroutineScope()
     val toastHost = rememberThreadToastHostState()
@@ -64,9 +72,64 @@ fun FeedScreenV2(
     val state by store.state.collectAsState()
 
     Box(modifier.fillMaxSize()) {
-        FeedPageV2(state = state, onEvent = store::dispatch)
+        FeedPageV2(state = state, onEvent = store::dispatch, onOpenSocial = onOpenSocial)
         ThreadToastHost(state = toastHost)
     }
+}
+
+/**
+ * Stateful social timeline entry point (the Feed destination's 社交 scope).
+ * The store owns the source scope, the offset paging and the connector sync; the
+ * page stays stateless and every interaction is a [ai.saniou.thread.v2.social.SocialEventV2].
+ */
+@Composable
+fun SocialScreenV2(
+    dependencies: SocialDependenciesV2,
+    modifier: Modifier = Modifier,
+    /** Pops back to the forum feed; null keeps the surface entry-free (previews). */
+    onBack: (() -> Unit)? = null,
+) {
+    val scope = rememberCoroutineScope()
+    val store = remember(dependencies) {
+        SocialStoreV2(dependencies = dependencies, scope = scope)
+    }
+    LaunchedEffect(store) { store.start() }
+    DisposableEffect(store) { onDispose { store.stop() } }
+    val state by store.state.collectAsState()
+    SocialPageV2(state = state, onEvent = store::dispatch, modifier = modifier, onBack = onBack)
+}
+
+/**
+ * Stateful social post entry point. Route args are the post identity; the store
+ * performs the single cached read (the adapter refines it with one real sync when
+ * the post was never synced) and owns the interaction round-trips.
+ */
+@Composable
+fun SocialPostScreenV2(
+    sourceId: String,
+    postId: String,
+    dependencies: SocialDependenciesV2,
+    modifier: Modifier = Modifier,
+    /** Canonical URL the entry carried, so an uncached post can still open原帖. */
+    link: String? = null,
+    onBack: (() -> Unit)? = null,
+) {
+    val scope = rememberCoroutineScope()
+    val store = remember(dependencies, sourceId, postId, link) {
+        SocialDetailStoreV2(
+            dependencies = dependencies,
+            scope = scope,
+            initialState = SocialDetailStateV2(
+                sourceId = sourceId,
+                postId = postId,
+                link = link,
+            ),
+        )
+    }
+    LaunchedEffect(store) { store.start() }
+    DisposableEffect(store) { onDispose { store.stop() } }
+    val state by store.state.collectAsState()
+    SocialPostPageV2(state = state, onEvent = store::dispatch, modifier = modifier, onBack = onBack)
 }
 
 /**

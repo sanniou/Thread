@@ -66,6 +66,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.DynamicFeed
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.MoreHoriz
@@ -1404,6 +1405,22 @@ private fun CommandPaletteOverlay(
             icon = Icons.Outlined.Settings,
         ).also {
             actions[it.id] = { onAction(WorkbenchAction.OpenRoute(WorkbenchRoutes.settings)) }
+        },
+        // The social timeline lives in the Feed destination; the palette is the
+        // keyboard route to it (the feed filter bar carries the pointer entry).
+        ThreadCommandItemV2(
+            id = "route:social",
+            label = "社交动态",
+            icon = Icons.Outlined.DynamicFeed,
+        ).also {
+            actions[it.id] = {
+                onAction(
+                    WorkbenchAction.OpenRoute(
+                        route = WorkbenchRoutes.social,
+                        destination = WorkbenchDestination.Feed,
+                    ),
+                )
+            }
         },
     )
     val actionItems = listOf(

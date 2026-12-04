@@ -56,6 +56,12 @@ object WorkbenchRoutes {
     const val Search = "search"
     const val User = "user"
 
+    /** Social timeline route inside the Feed destination (spec §6.2 `[Social]`). */
+    const val Social = "social"
+
+    /** One social post: the T4 social variant in the reading pane (spec route 7). */
+    const val SocialPost = "social-post"
+
     val settings: WorkbenchRoute = WorkbenchRoute(Settings)
 
     /** Reader (subscriptions + recent articles) is a reading-pane route. */
@@ -107,6 +113,23 @@ object WorkbenchRoutes {
 
     fun user(sourceId: String, userId: String): WorkbenchRoute =
         WorkbenchRoute(User, mapOf("source" to sourceId, "user" to userId))
+
+    /** The social timeline: a real route inside the Feed destination. */
+    val social: WorkbenchRoute = WorkbenchRoute(Social)
+
+    /**
+     * One social post. [link] is the canonical URL the entry carried, so the pane
+     * can offer "打开原帖" even when the post itself is not cached yet.
+     */
+    fun socialPost(sourceId: String, postId: String, link: String? = null): WorkbenchRoute =
+        WorkbenchRoute(
+            SocialPost,
+            buildMap {
+                put("source", sourceId)
+                put("post", postId)
+                if (!link.isNullOrBlank()) put("link", link)
+            },
+        )
 
     fun root(destination: WorkbenchDestination): WorkbenchRoute = WorkbenchRoute(destination.id)
 }
