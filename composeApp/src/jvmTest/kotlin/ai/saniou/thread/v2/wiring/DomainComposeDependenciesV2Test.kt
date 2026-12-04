@@ -259,7 +259,7 @@ class DomainComposeDependenciesV2Test {
         dependencies.saveDraft(
             "tieba",
             "1",
-            ComposeDraftV2(title = "标题", body = "正文", attachment = attachment),
+            ComposeDraftV2(title = "标题", body = "正文", attachments = listOf(attachment)),
         )
 
         val saved = store.stored.values.single()
@@ -271,7 +271,7 @@ class DomainComposeDependenciesV2Test {
         val loaded = dependencies.loadDraft("tieba", "1")
         assertEquals("标题", loaded?.title)
         assertEquals("正文", loaded?.body)
-        assertEquals(attachment, loaded?.attachment)
+        assertEquals(listOf(attachment), loaded?.attachments)
 
         dependencies.discardDraft("tieba", "1")
         assertNull(dependencies.loadDraft("tieba", "1"))
@@ -291,9 +291,10 @@ class DomainComposeDependenciesV2Test {
     }
 
     @Test
-    fun submitPassesTheAttachmentIntoTheConnectorDraft() = runTest {
+    fun submitPassesEveryAttachmentIntoTheConnectorDraft() = runTest {
         val postRepository = FakePostRepository()
-        val attachment = PostAttachment("photo.png", byteArrayOf(1), "image/png")
+        val first = PostAttachment("a.png", byteArrayOf(1), "image/png")
+        val second = PostAttachment("b.png", byteArrayOf(2), "image/png")
         val dependencies = DomainComposeDependenciesV2(
             FakeComposeSourceRepository(
                 listOf(fakeComposeSource("tieba", capabilities = posting(requiresTitle = false))),
@@ -301,7 +302,26 @@ class DomainComposeDependenciesV2Test {
             postRepository,
         )
 
-        dependencies.submit("tieba", "1", "", "正文", attachment).getOrThrow()
+        dependencies.submit("tieba", "1", "", "正文", listOf(first, second)).getOrThrow()
+
+        val draft = postRepository.calls.single().draft
+        assertEquals(listOf(first, second), draft.resolvedAttachments)
+        // Two files never masquerade as the legacy single field.
+        assertNull(draft.attachment)
+    }
+
+    @Test
+    fun oneAttachmentIsAlsoMirroredIntoTheLegacySingleField() = runTest {
+        val postRepository = FakePostRepository()
+        val attachment = PostAttachment("a.png", byteArrayOf(1), "image/png")
+        val dependencies = DomainComposeDependenciesV2(
+            FakeComposeSourceRepository(
+                listOf(fakeComposeSource("tieba", capabilities = posting(requiresTitle = false))),
+            ),
+            postRepository,
+        )
+
+        dependencies.submit("tieba", "1", "", "正文", listOf(attachment)).getOrThrow()
 
         assertEquals(attachment, postRepository.calls.single().draft.attachment)
     }
@@ -369,7 +389,7 @@ class DomainComposeDependenciesV2Test {
             channelId = "1",
             title = "",
             body = "正文",
-            attachment = PostAttachment("a.png", byteArrayOf(1), "image/png"),
+            attachments = listOf(PostAttachment("a.png", byteArrayOf(1), "image/png")),
             onUploadProgress = events::add,
         ).getOrThrow()
 

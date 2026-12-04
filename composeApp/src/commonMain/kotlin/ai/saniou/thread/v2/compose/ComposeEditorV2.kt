@@ -13,10 +13,7 @@ import androidx.compose.ui.platform.testTag
 import ai.saniou.coreui.v2.primitives.ThreadButton
 import ai.saniou.coreui.v2.primitives.ThreadButtonSize
 import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.primitives.ThreadIconButton
-import ai.saniou.coreui.v2.primitives.ThreadIconButtonSizeV2
 import ai.saniou.coreui.v2.primitives.ThreadProgressBar
-import ai.saniou.coreui.v2.primitives.ThreadTag
 import ai.saniou.coreui.v2.primitives.ThreadTextField
 import ai.saniou.coreui.v2.primitives.ThreadTextFieldAppearanceV2
 import ai.saniou.coreui.v2.theme.ThreadThemeV2
@@ -59,25 +56,7 @@ internal fun ComposeBodyEditorV2(
             appearance = ThreadTextFieldAppearanceV2.Boxed,
             fieldModifier = Modifier.testTag(COMPOSE_BODY_FIELD_TAG),
         )
-        state.attachment?.let { attachment ->
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag(COMPOSE_ATTACHMENT_TAG),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(spacing.s2),
-            ) {
-                ThreadTag(
-                    text = state.attachmentLabel ?: attachment.fileName,
-                )
-                ThreadIconButton(
-                    contentDescription = "移除附件",
-                    onClick = { onEvent(ComposeEventV2.AttachmentRemoved) },
-                    enabled = !state.submitting,
-                    size = ThreadIconButtonSizeV2.Compact,
-                ) { Text("×", style = typography.label, color = colors.inkMuted) }
-            }
-        }
+        ComposeAttachmentListV2(state = state, onEvent = onEvent)
         if (state.showsUploadProgress) {
             ComposeUploadProgressV2(state = state)
         }
@@ -117,10 +96,16 @@ internal fun ComposeBodyEditorV2(
             if (state.selectedSource?.supportsAttachments == true) {
                 ThreadButton(
                     onClick = { onEvent(ComposeEventV2.PickAttachment) },
-                    text = if (state.attachment == null) "添加附件" else "更换附件",
+                    text = when {
+                        !state.canAddAttachment && state.attachments.isNotEmpty() ->
+                            "附件已达上限（${state.attachments.size}/${state.attachmentLimit}）"
+
+                        state.attachments.isEmpty() -> "添加附件"
+                        else -> "继续添加（${state.attachments.size}/${state.attachmentLimit}）"
+                    },
                     variant = ThreadButtonVariant.Secondary,
                     size = ThreadButtonSize.Compact,
-                    enabled = !state.submitting,
+                    enabled = !state.submitting && state.canAddAttachment,
                 )
             }
             if (state.hasDraftContent && !state.submitting) {

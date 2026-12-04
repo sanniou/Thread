@@ -18,6 +18,7 @@ val testComposeSources: List<ComposeSourceV2> = listOf(
         supportsTopicCreation = true,
         requiresTitle = false,
         supportsAttachments = true,
+        maxAttachments = 1,
         supportsPollCreation = false,
     ),
     ComposeSourceV2(
@@ -27,6 +28,7 @@ val testComposeSources: List<ComposeSourceV2> = listOf(
         supportsTopicCreation = true,
         requiresTitle = true,
         supportsAttachments = true,
+        maxAttachments = 10,
         supportsPollCreation = true,
     ),
 )
@@ -61,7 +63,7 @@ data class ComposeSubmitCall(
     val channelId: String,
     val title: String,
     val body: String,
-    val attachment: PostAttachment? = null,
+    val attachments: List<PostAttachment> = emptyList(),
     val poll: PostPollDraft? = null,
 )
 
@@ -81,6 +83,8 @@ class FakeComposeDependencies(
         ComposeResultV2(topicId = "t1", postId = "p1", message = null, sourceId = "tieba"),
     ),
     var pickerResult: PostAttachment? = null,
+    /** Files returned by successive picks; when empty, [pickerResult] is returned. */
+    val pickerQueue: MutableList<PostAttachment> = mutableListOf(),
     var pickerFailure: Throwable? = null,
     var loadDraftFailure: Throwable? = null,
     var saveDraftFailure: Throwable? = null,
@@ -124,14 +128,14 @@ class FakeComposeDependencies(
         channelId: String,
         title: String,
         body: String,
-        attachment: PostAttachment?,
+        attachments: List<PostAttachment>,
         poll: PostPollDraft?,
     ): Result<ComposeResultV2> = submitWithProgress(
         sourceId = sourceId,
         channelId = channelId,
         title = title,
         body = body,
-        attachment = attachment,
+        attachments = attachments,
         poll = poll,
         onUploadProgress = {},
     )
@@ -141,11 +145,11 @@ class FakeComposeDependencies(
         channelId: String,
         title: String,
         body: String,
-        attachment: PostAttachment?,
+        attachments: List<PostAttachment>,
         poll: PostPollDraft?,
         onUploadProgress: (UploadProgress) -> Unit,
     ): Result<ComposeResultV2> {
-        submitCalls += ComposeSubmitCall(sourceId, channelId, title, body, attachment, poll)
+        submitCalls += ComposeSubmitCall(sourceId, channelId, title, body, attachments, poll)
         uploadProgress.forEach(onUploadProgress)
         submitGate?.await()
         return submitResult
@@ -175,6 +179,6 @@ class FakeComposeDependencies(
     override suspend fun pickAttachment(): PostAttachment? {
         pickCalls += 1
         pickerFailure?.let { throw it }
-        return pickerResult
+        return if (pickerQueue.isNotEmpty()) pickerQueue.removeAt(0) else pickerResult
     }
 }

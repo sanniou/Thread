@@ -45,9 +45,15 @@ class ComposeStoreV2Test {
         store.start()
         advanceUntilIdle()
 
+        // The stored draft is offered, not applied: the form stays blank until restore.
+        assertEquals("", store.state.value.body)
+        assertEquals(ComposeDraftDecisionV2.Pending, store.state.value.draftDecision)
+        assertEquals(listOf("tieba" to "1"), dependencies.draftLoads)
+
+        store.dispatch(ComposeEventV2.DraftRestoreAccepted)
+        advanceUntilIdle()
         assertEquals("上次写了一半", store.state.value.body)
         assertEquals(ComposeDraftStatusV2.Saved, store.state.value.draftStatus)
-        assertEquals(listOf("tieba" to "1"), dependencies.draftLoads)
         store.stop()
     }
 
@@ -162,18 +168,21 @@ class ComposeStoreV2Test {
 
         store.dispatch(ComposeEventV2.PickAttachment)
         advanceUntilIdle()
-        assertEquals(attachment, store.state.value.attachment)
-        assertEquals("photo.png", store.state.value.attachment?.fileName)
+        assertEquals(listOf(attachment), store.state.value.attachments.map { it.attachment })
+        assertEquals("photo.png", store.state.value.attachments.single().attachment.fileName)
         assertEquals(1, dependencies.pickCalls)
 
         advanceTimeBy(800)
         runCurrent()
-        assertEquals(attachment, dependencies.drafts["tieba:1"]?.attachment)
+        assertEquals(
+            listOf(attachment),
+            dependencies.drafts["tieba:1"]?.attachments,
+        )
 
-        store.dispatch(ComposeEventV2.AttachmentRemoved)
+        store.dispatch(ComposeEventV2.AttachmentRemoved(0))
         advanceTimeBy(800)
         runCurrent()
-        assertNull(store.state.value.attachment)
+        assertTrue(store.state.value.attachments.isEmpty())
         assertNull(dependencies.drafts["tieba:1"])
         store.stop()
     }
@@ -190,7 +199,7 @@ class ComposeStoreV2Test {
         store.dispatch(ComposeEventV2.PickAttachment)
         advanceUntilIdle()
 
-        assertNull(store.state.value.attachment)
+        assertTrue(store.state.value.attachments.isEmpty())
         assertEquals("文件过大", store.state.value.error)
         store.stop()
     }
@@ -224,6 +233,12 @@ class ComposeStoreV2Test {
         advanceUntilIdle()
 
         store.dispatch(ComposeEventV2.SelectChannel("2"))
+        advanceUntilIdle()
+
+        // A stored draft is offered, never applied silently; the user restores it.
+        assertEquals("", store.state.value.body)
+        assertEquals(ComposeDraftDecisionV2.Pending, store.state.value.draftDecision)
+        store.dispatch(ComposeEventV2.DraftRestoreAccepted)
         advanceUntilIdle()
 
         assertEquals("技术版的草稿", store.state.value.body)

@@ -3,6 +3,7 @@ package ai.saniou.thread.domain.model
 import ai.saniou.thread.domain.model.forum.FeedCapabilities
 import ai.saniou.thread.domain.model.forum.FeedFilter
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -55,6 +56,28 @@ class SourceCapabilitiesTest {
         assertTrue(capabilities.hasSubComments)
         assertTrue(capabilities.hasUpvote)
         assertTrue(capabilities.hasJumpPage)
+    }
+
+    @Test
+    fun theAttachmentLimitFollowsTheDeclaredCapability() {
+        assertEquals(0, SourceCapabilities.Default.attachmentLimit)
+
+        val single = SourceCapabilities(supportsAttachments = true, hasSubComments = false)
+        assertEquals(1, single.attachmentLimit)
+
+        val multi = SourceCapabilities(
+            supportsAttachments = true,
+            supportsMultipleAttachments = true,
+            maxAttachmentsPerPost = 10,
+        )
+        assertEquals(10, multi.attachmentLimit)
+
+        // A single-file source ignores a larger declared number: one file is the promise.
+        val singleWithNumber = SourceCapabilities(
+            supportsAttachments = true,
+            maxAttachmentsPerPost = 4,
+        )
+        assertEquals(1, singleWithNumber.attachmentLimit)
     }
 
     @Test

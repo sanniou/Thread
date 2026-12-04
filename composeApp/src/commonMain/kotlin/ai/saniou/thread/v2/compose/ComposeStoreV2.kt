@@ -175,7 +175,7 @@ class ComposeStoreV2(
                 channelId = effect.channelId,
                 title = effect.title,
                 body = effect.body,
-                attachment = effect.attachment,
+                attachments = effect.attachments,
                 poll = effect.poll,
                 onUploadProgress = { progress ->
                     dispatch(
@@ -282,7 +282,7 @@ class ComposeStoreV2(
         return ComposeDraftV2(
             title = snapshot.title,
             body = snapshot.body,
-            attachment = snapshot.attachment,
+            attachments = snapshot.attachments.map { it.attachment },
             poll = snapshot.poll?.toDraft(),
         )
     }

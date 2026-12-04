@@ -32,8 +32,9 @@ import kotlinx.coroutines.flow.first
  * - [channels] is a snapshot of the real channel catalog; an empty cache triggers one
  *   `fetchChannels()` like the Channels page does, instead of showing a fake list.
  * - [submit] calls the real `PostRepository.createThread`; exceptions from a connector
- *   become a failed `Result` and the page keeps the typed text. An attachment picked
- *   through [attachmentPicker] travels in `PostDraft.attachment` (connectors upload it).
+ *   become a failed `Result` and the page keeps the typed text. The files picked
+ *   through [attachmentPicker] travel in `PostDraft.resolvedAttachments` (each is uploaded by
+ *   the connector; a single-file source rejects a longer list).
  * - [loadDraft]/[saveDraft]/[discardDraft] use the real `PostDraftRepository` under a
  *   `CHANNEL` key; without one they stay honest no-ops.
  *
@@ -63,6 +64,7 @@ class DomainComposeDependenciesV2(
                 supportsTopicCreation = source.capabilities.supportsTopicCreation,
                 requiresTitle = requiresTitle(source),
                 supportsAttachments = source.capabilities.supportsAttachments,
+                maxAttachments = source.capabilities.attachmentLimit.takeIf { it > 0 } ?: 1,
                 supportsPollCreation = source.capabilities.supportsPollCreation,
             )
         }
@@ -95,14 +97,14 @@ class DomainComposeDependenciesV2(
         channelId: String,
         title: String,
         body: String,
-        attachment: PostAttachment?,
+        attachments: List<PostAttachment>,
         poll: PostPollDraft?,
     ): Result<ComposeResultV2> = submitInternal(
         sourceId = sourceId,
         channelId = channelId,
         title = title,
         body = body,
-        attachment = attachment,
+        attachments = attachments,
         poll = poll,
         onUploadProgress = null,
     )
@@ -112,7 +114,7 @@ class DomainComposeDependenciesV2(
         channelId: String,
         title: String,
         body: String,
-        attachment: PostAttachment?,
+        attachments: List<PostAttachment>,
         poll: PostPollDraft?,
         onUploadProgress: (UploadProgress) -> Unit,
     ): Result<ComposeResultV2> = submitInternal(
@@ -120,7 +122,7 @@ class DomainComposeDependenciesV2(
         channelId = channelId,
         title = title,
         body = body,
-        attachment = attachment,
+        attachments = attachments,
         poll = poll,
         onUploadProgress = onUploadProgress,
     )
@@ -130,7 +132,7 @@ class DomainComposeDependenciesV2(
         channelId: String,
         title: String,
         body: String,
-        attachment: PostAttachment?,
+        attachments: List<PostAttachment>,
         poll: PostPollDraft?,
         onUploadProgress: ((UploadProgress) -> Unit)?,
     ): Result<ComposeResultV2> {
@@ -155,10 +157,13 @@ class DomainComposeDependenciesV2(
             }
         }
         // The connector decides whether a title is meaningful; never send a blank one.
+        // The single field mirrors the only file so a legacy single-attachment reader keeps
+        // seeing it; connectors upload `resolvedAttachments`, which dedupes the two fields.
         val draft = PostDraft(
             content = body.trim(),
             title = title.trim().takeIf { it.isNotBlank() },
-            attachment = attachment,
+            attachment = attachments.singleOrNull(),
+            attachments = attachments,
             poll = poll,
         )
         return runCatching {
@@ -184,7 +189,7 @@ class DomainComposeDependenciesV2(
         return ComposeDraftV2(
             title = saved.draft.title.orEmpty(),
             body = saved.draft.content,
-            attachment = saved.draft.attachment,
+            attachments = saved.draft.resolvedAttachments,
             poll = saved.draft.poll,
         )
     }
@@ -201,7 +206,8 @@ class DomainComposeDependenciesV2(
                 draft = PostDraft(
                     content = draft.body,
                     title = draft.title.ifBlank { null },
-                    attachment = draft.attachment,
+                    attachment = draft.attachments.singleOrNull(),
+                    attachments = draft.attachments,
                     poll = draft.poll,
                 ),
                 updatedAtEpochMillis = nowMs(),

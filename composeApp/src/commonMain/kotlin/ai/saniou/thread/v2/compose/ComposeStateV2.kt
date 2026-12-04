@@ -1,7 +1,6 @@
 package ai.saniou.thread.v2.compose
 
 import ai.saniou.coreui.v2.theme.ThreadSourceV2
-import ai.saniou.thread.domain.model.forum.PostAttachment
 import ai.saniou.thread.domain.model.forum.PostPollDraft
 import androidx.compose.runtime.Immutable
 
@@ -21,9 +20,18 @@ data class ComposeSourceV2(
     val supportsTopicCreation: Boolean = false,
     val requiresTitle: Boolean = false,
     val supportsAttachments: Boolean = false,
+    /**
+     * Client-side ceiling for one post. Sources that only take one file leave it at 1; the
+     * composer appends up to this many and never invents a server limit it cannot read.
+     */
+    val maxAttachments: Int = 1,
     /** The source accepts a composer poll (Discourse `[poll]` block); replies never do. */
     val supportsPollCreation: Boolean = false,
-)
+) {
+    /** Real files one post may carry: 0 when the source takes none at all. */
+    val attachmentLimit: Int
+        get() = if (!supportsAttachments) 0 else maxAttachments.coerceAtLeast(1)
+}
 
 /** One selectable channel. [canCreateTopic] mirrors the connector flag when it exists. */
 @Immutable
@@ -78,17 +86,6 @@ enum class ComposeChannelsPhaseV2 { Idle, Loading, Refreshing, Ready, Error }
  * claims a save that did not happen.
  */
 enum class ComposeDraftStatusV2 { Untouched, Unsaved, Saving, Saved, Error, Submitting, Submitted }
-
-/** The persisted payload of one channel draft; attachments and polls travel with it. */
-data class ComposeDraftV2(
-    val title: String = "",
-    val body: String = "",
-    val attachment: PostAttachment? = null,
-    val poll: PostPollDraft? = null,
-) {
-    val isEmpty: Boolean
-        get() = title.isBlank() && body.isBlank() && attachment == null && poll == null
-}
 
 /**
  * Poll editor state. Null on [ComposeStateV2.poll] means "no poll"; an existing value
@@ -146,7 +143,13 @@ data class ComposeStateV2(
     val success: ComposeResultV2? = null,
     val draftStatus: ComposeDraftStatusV2 = ComposeDraftStatusV2.Untouched,
     val draftError: String? = null,
-    val attachment: PostAttachment? = null,
+    /** A stored draft found on open, offered for restore; the form stays untouched until chosen. */
+    val pendingDraft: ComposeDraftV2? = null,
+    /** Recorded restore decision for the current stored draft (see [ComposeDraftDecisionV2]). */
+    val draftDecision: ComposeDraftDecisionV2? = null,
+    val attachments: List<ComposeAttachmentV2> = emptyList(),
+    /** Visible notice about the list: limit reached, duplicate, or a source-switch clamp. */
+    val attachmentNotice: String? = null,
     val poll: ComposePollV2? = null,
     /** Rendered preview replaces the fields; the draft text/attachment/poll stay untouched. */
     val previewMode: Boolean = false,
@@ -187,10 +190,26 @@ data class ComposeStateV2(
     /** Real byte fraction; null until a transport reports a content length. */
     val uploadFraction: Float?
         get() {
-            val total = uploadTotalBytes ?: return null
-            if (total <= 0) return null
-            val uploaded = uploadedBytes ?: return 0f
+            if (!uploading) return null
+            val uploaded = uploadedBytes ?: return null
+            val total = uploadBytesTotal ?: return null
             return (uploaded.toDouble() / total.toDouble()).toFloat().coerceIn(0f, 1f)
+        }
+
+    /** Sum of the picked file sizes: the honest denominator for multi-file progress. */
+    val attachmentTotalBytes: Long
+        get() = attachments.sumOf { it.attachment.bytes.size.toLong() }
+
+    /**
+     * Denominator for the aggregate bar: the sum of the picked files for a multi-file post
+     * (the composer knows it exactly), otherwise the transport's own reported length, which
+     * for one file is the real multipart body size.
+     */
+    private val uploadBytesTotal: Long?
+        get() = if (attachments.size > 1) {
+            attachmentTotalBytes.takeIf { it > 0 }
+        } else {
+            uploadTotalBytes?.takeIf { it > 0 } ?: attachmentTotalBytes.takeIf { it > 0 }
         }
 
     val uploadLabel: String
@@ -201,7 +220,59 @@ data class ComposeStateV2(
         }
 
     val showsUploadProgress: Boolean
-        get() = uploading && attachment != null
+        get() = uploading && attachments.isNotEmpty()
+
+    /**
+     * Per-file status derived from the real aggregate byte counter. Connectors upload
+     * sequentially, so a file is uploaded once its own byte range is covered, and the file
+     * whose range contains the current offset is the one in flight. With no measurable bytes
+     * every chip stays honestly "uploading" instead of faking an order.
+     */
+    val attachmentStatuses: List<ComposeAttachmentStatusV2>
+        get() {
+            if (attachments.isEmpty()) return emptyList()
+            if (!uploading) {
+                return attachments.map {
+                    if (it.failed) ComposeAttachmentStatusV2.Failed else ComposeAttachmentStatusV2.Ready
+                }
+            }
+            val uploaded = uploadedBytes
+                ?: return attachments.map {
+                    if (it.failed) ComposeAttachmentStatusV2.Failed
+                    else ComposeAttachmentStatusV2.Uploading
+                }
+            var offset = 0L
+            var activeAssigned = false
+            return attachments.map { chip ->
+                val end = offset + chip.attachment.bytes.size
+                offset = end
+                when {
+                    chip.failed -> ComposeAttachmentStatusV2.Failed
+                    uploaded >= end -> ComposeAttachmentStatusV2.Uploaded
+                    // Uploads are sequential: the first file without all bytes sent is
+                    // the one the connector is working on now, the rest wait their turn.
+                    !activeAssigned -> {
+                        activeAssigned = true
+                        ComposeAttachmentStatusV2.Uploading
+                    }
+
+                    else -> ComposeAttachmentStatusV2.Queued
+                }
+            }
+        }
+
+    /** Files one post may carry for the selected source; 0 when it takes none. */
+    val attachmentLimit: Int
+        get() = selectedSource?.attachmentLimit ?: 0
+
+    val canAddAttachment: Boolean
+        get() = !submitting &&
+            success == null &&
+            selectedSource?.supportsAttachments == true &&
+            attachments.size < attachmentLimit
+
+    val failedAttachmentCount: Int
+        get() = attachments.count { it.failed }
 
     val hasChannels: Boolean
         get() = channelGroups.any { it.channels.isNotEmpty() }
@@ -214,15 +285,19 @@ data class ComposeStateV2(
 
     /** True when the form holds anything worth persisting or confirming. */
     val hasDraftContent: Boolean
-        get() = title.isNotBlank() || body.isNotBlank() || attachment != null || poll != null
+        get() = title.isNotBlank() || body.isNotBlank() || attachments.isNotEmpty() || poll != null
 
     /** Unsaved input that a back/cancel must confirm before leaving. */
     val hasUnsavedInput: Boolean
         get() = success == null && hasDraftContent
 
-    /** `report.pdf · 1.2 MB` for the attachment chip; null when nothing is attached. */
-    val attachmentLabel: String?
-        get() = attachment?.let { "${it.fileName} · ${attachmentSizeLabelV2(it.bytes.size)}" }
+    /** `2 个附件 · 3.4 MB`; null when nothing is attached. */
+    val attachmentSummaryLabel: String?
+        get() = if (attachments.isEmpty()) {
+            null
+        } else {
+            "${attachments.size} 个附件 · ${attachmentSizeLabelV2(attachmentTotalBytes.toInt())}"
+        }
 
     val draftStatusLabel: String
         get() = when (draftStatus) {
@@ -246,6 +321,8 @@ data class ComposeStateV2(
             (!requiresTitle || title.isNotBlank()) &&
             body.length <= ComposeLimitsV2.BODY_MAX_LENGTH &&
             title.length <= ComposeLimitsV2.TITLE_MAX_LENGTH &&
+            attachments.size <= attachmentLimit &&
+            attachments.none { it.failed } &&
             (poll == null || poll.toDraft().isValid) &&
             (poll == null || supportsPollCreation)
 
@@ -257,159 +334,3 @@ data class ComposeStateV2(
     fun groupOf(channelId: String): ComposeChannelGroupV2? =
         channelGroups.firstOrNull { group -> group.channels.any { it.id == channelId } }
 }
-
-/** Page events. Every mutation flows through [ComposeReducerV2]. */
-sealed interface ComposeEventV2 {
-    data class SourcesLoaded(
-        val sources: List<ComposeSourceV2>,
-        val preferredSourceId: String? = null,
-        val preferredChannelId: String? = null,
-    ) : ComposeEventV2
-
-    data class SourcesFailed(val message: String) : ComposeEventV2
-
-    data class SelectSource(val sourceId: String) : ComposeEventV2
-
-    data class ChannelsLoaded(
-        val sourceId: String,
-        val groups: List<ComposeChannelGroupV2>,
-    ) : ComposeEventV2
-
-    data class ChannelsFailed(val sourceId: String, val message: String) : ComposeEventV2
-
-    data class SelectChannel(val channelId: String) : ComposeEventV2
-
-    data object RefreshChannels : ComposeEventV2
-
-    data class TitleChanged(val title: String) : ComposeEventV2
-
-    data class BodyChanged(val body: String) : ComposeEventV2
-
-    /** Rendered preview toggle; never mutates the draft text, attachment or poll. */
-    data object TogglePreview : ComposeEventV2
-
-    /** Adds an empty poll or removes the poll entirely. */
-    data object TogglePoll : ComposeEventV2
-
-    data class PollQuestionChanged(val question: String) : ComposeEventV2
-
-    data class PollOptionChanged(val index: Int, val text: String) : ComposeEventV2
-
-    data object PollOptionAdded : ComposeEventV2
-
-    data class PollOptionRemoved(val index: Int) : ComposeEventV2
-
-    data class PollMultipleChoiceChanged(val multiple: Boolean) : ComposeEventV2
-
-    /** Days until close; null keeps the poll open indefinitely. */
-    data class PollDurationChanged(val days: Int?) : ComposeEventV2
-
-    /** A stored draft for the current source/channel; only applied while the form is blank. */
-    data class DraftLoaded(
-        val sourceId: String,
-        val channelId: String,
-        val draft: ComposeDraftV2,
-    ) : ComposeEventV2
-
-    data object DraftSaveStarted : ComposeEventV2
-
-    data object DraftSaved : ComposeEventV2
-
-    data class DraftSaveFailed(val message: String) : ComposeEventV2
-
-    /** Explicit "清除草稿": clears the form and deletes the persisted copy. */
-    data object ClearDraft : ComposeEventV2
-
-    data object PickAttachment : ComposeEventV2
-
-    data class AttachmentPicked(val attachment: PostAttachment) : ComposeEventV2
-
-    data object AttachmentRemoved : ComposeEventV2
-
-    data class AttachmentPickFailed(val message: String) : ComposeEventV2
-
-    data object Submit : ComposeEventV2
-
-    /** Real upload byte progress; ignored when it belongs to an older submit attempt. */
-    data class AttachmentUploadProgress(
-        val attemptId: Long,
-        val uploadedBytes: Long,
-        val totalBytes: Long,
-    ) : ComposeEventV2
-
-    /** [attemptId] 0 is a legacy/test event and applies to the current attempt. */
-    data class SubmitSucceeded(
-        val result: ComposeResultV2,
-        val attemptId: Long = 0,
-    ) : ComposeEventV2
-
-    data class SubmitFailed(
-        val message: String,
-        val attemptId: Long = 0,
-    ) : ComposeEventV2
-
-    /** Back/cancel intent: asks for confirmation when there is unsaved input. */
-    data object CancelRequested : ComposeEventV2
-
-    data object DiscardConfirmed : ComposeEventV2
-
-    data object DiscardDismissed : ComposeEventV2
-
-    /** Retry the failed read: sources when the catalog is empty, channels otherwise. */
-    data object Retry : ComposeEventV2
-}
-
-/** One-shot side effects executed by [ComposeStoreV2]; the reducer stays pure. */
-sealed interface ComposeEffectV2 {
-    data object LoadSources : ComposeEffectV2
-
-    data class LoadChannels(val sourceId: String) : ComposeEffectV2
-
-    data class RefreshChannels(val sourceId: String) : ComposeEffectV2
-
-    data class Submit(
-        val sourceId: String,
-        val channelId: String,
-        val title: String,
-        val body: String,
-        val attachment: PostAttachment? = null,
-        val poll: PostPollDraft? = null,
-    ) : ComposeEffectV2
-
-    /** Debounced by the store (800 ms); an empty payload discards the stored copy. */
-    data class PersistDraft(
-        val sourceId: String,
-        val channelId: String,
-        val draft: ComposeDraftV2,
-    ) : ComposeEffectV2
-
-    data class DiscardDraft(
-        val sourceId: String,
-        val channelId: String,
-    ) : ComposeEffectV2
-
-    data object PickAttachment : ComposeEffectV2
-
-    /** Success: the host opens the created topic (or goes back when [result] has no id). */
-    data class Finished(val result: ComposeResultV2) : ComposeEffectV2
-
-    /** Cancel/discard: the host pops the Compose route. */
-    data object Cancelled : ComposeEffectV2
-}
-
-/** Compact byte label for the attachment chip; matches the picker's 20 MiB ceiling. */
-internal fun attachmentSizeLabelV2(bytes: Int): String = when {
-    bytes < 1024 -> "$bytes B"
-    bytes < 1024 * 1024 -> "${bytes / 1024} KB"
-    else -> {
-        val tenths = bytes * 10L / (1024L * 1024L)
-        "${tenths / 10}.${tenths % 10} MB"
-    }
-}
-
-/** Reducer result; effects are ordered and executed after the state is committed. */
-@Immutable
-data class ComposeReductionV2(
-    val state: ComposeStateV2,
-    val effects: List<ComposeEffectV2> = emptyList(),
-)

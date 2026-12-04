@@ -173,6 +173,109 @@ class DiscoursePostingConnectorTest {
         )
         assertEquals("![big.bin](upload://asset)", transport.lastRaw.substringAfter("正文\n\n"))
     }
+
+    @Test
+    fun everyFileIsUploadedAndReferencedInOrder() = runBlocking {
+        val transport = RecordingDiscoursePostTransport()
+        val connector = DiscoursePostingConnector("forum", transport)
+
+        connector.createThread(
+            channelId = "5",
+            draft = PostDraft(
+                title = "标题",
+                content = "正文",
+                attachments = listOf(
+                    PostAttachment("a.png", byteArrayOf(1), "image/png"),
+                    PostAttachment("b.png", byteArrayOf(2), "image/png"),
+                ),
+            ),
+        )
+
+        assertEquals(listOf("upload", "upload", "post"), transport.calls)
+        assertEquals(listOf("a.png", "b.png"), transport.uploadedNames)
+        assertEquals(
+            "正文\n\n![a.png](upload://asset)\n\n![b.png](upload://asset)",
+            transport.lastRaw,
+        )
+    }
+
+    @Test
+    fun aggregateProgressCountsBytesAcrossEveryFile() = runBlocking {
+        val transport = ProgressDiscoursePostTransport()
+        val connector = DiscoursePostingConnector("forum", transport)
+        val events = mutableListOf<UploadProgress>()
+
+        connector.createThread(
+            channelId = "5",
+            draft = PostDraft(
+                title = "标题",
+                content = "正文",
+                attachments = listOf(
+                    PostAttachment("a.bin", ByteArray(100) { 1 }),
+                    PostAttachment("b.bin", ByteArray(50) { 2 }),
+                ),
+            ),
+            onUploadProgress = events::add,
+        )
+
+        // Sequential uploads report post-wide bytes: 0..100 for the first file, then
+        // 100..150 for the second, never a per-file percentage reset.
+        assertEquals(
+            listOf(
+                UploadProgress(0, 150),
+                UploadProgress(40, 150),
+                UploadProgress(100, 150),
+                UploadProgress(100, 150),
+                UploadProgress(120, 150),
+                UploadProgress(150, 150),
+            ),
+            events,
+        )
+    }
+
+    @Test
+    fun moreThanTenAttachmentsAreRejectedBeforeAnyUpload() = runBlocking {
+        val transport = RecordingDiscoursePostTransport()
+        val connector = DiscoursePostingConnector("forum", transport)
+
+        assertFailsWith<IllegalArgumentException> {
+            connector.createThread(
+                channelId = "5",
+                draft = PostDraft(
+                    title = "标题",
+                    content = "正文",
+                    attachments = (1..11).map {
+                        PostAttachment("$it.png", byteArrayOf(it.toByte()), "image/png")
+                    },
+                ),
+            )
+        }
+
+        assertTrue(transport.calls.isEmpty())
+    }
+
+    @Test
+    fun aFailedFileNamesItselfAndStopsThePost() = runBlocking {
+        val transport = RecordingDiscoursePostTransport(failOnFileName = "b.png")
+        val connector = DiscoursePostingConnector("forum", transport)
+
+        val error = assertFailsWith<IllegalStateException> {
+            connector.createReply(
+                "42",
+                PostDraft(
+                    content = "回复",
+                    attachments = listOf(
+                        PostAttachment("a.png", byteArrayOf(1), "image/png"),
+                        PostAttachment("b.png", byteArrayOf(2), "image/png"),
+                    ),
+                ),
+            )
+        }
+
+        assertTrue(error.message.orEmpty().contains("b.png"), error.message.orEmpty())
+        assertEquals(listOf("upload", "upload"), transport.calls)
+        assertTrue(transport.lastRaw.isEmpty())
+    }
 }
 
 private class ProgressDiscoursePostTransport : DiscoursePostTransport {
@@ -210,8 +313,10 @@ private class ProgressDiscoursePostTransport : DiscoursePostTransport {
 
 private class RecordingDiscoursePostTransport(
     private val failUpload: Boolean = false,
+    private val failOnFileName: String? = null,
 ) : DiscoursePostTransport {
     val calls = mutableListOf<String>()
+    val uploadedNames = mutableListOf<String>()
     var lastRaw = ""
     var lastTitle: String? = null
     var lastCategory: String? = null
@@ -219,6 +324,8 @@ private class RecordingDiscoursePostTransport(
     override suspend fun upload(attachment: PostAttachment): DiscourseUploadResponse {
         calls += "upload"
         if (failUpload) error("upload failed")
+        if (attachment.fileName == failOnFileName) error("upload failed")
+        uploadedNames += attachment.fileName
         return DiscourseUploadResponse(
             id = 7,
             url = "/uploads/asset.png",

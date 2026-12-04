@@ -461,6 +461,11 @@ internal val discourseSourceCapabilities = SourceCapabilities(
     supportsTopicCreation = true,
     supportsReplies = true,
     supportsAttachments = true,
+    // Discourse uploads every file through `POST uploads.json` and embeds one reference per
+    // file, so the composer may attach several. The server has no public per-post count
+    // limit; 10 is the client ceiling the connector enforces.
+    supportsMultipleAttachments = true,
+    maxAttachmentsPerPost = 10,
     supportsUserContent = true,
     supportsLogin = true,
     commentPageSize = 20,

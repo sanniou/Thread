@@ -5,6 +5,7 @@ import ai.saniou.thread.data.source.tieba.remote.MiniTiebaApi
 import ai.saniou.thread.data.source.tieba.remote.OfficialTiebaApi
 import ai.saniou.thread.data.source.tieba.remote.WebTiebaApi
 import ai.saniou.thread.db.Database
+import ai.saniou.thread.data.source.requireAttachmentsWithinLimit
 import ai.saniou.thread.domain.model.forum.Author
 import ai.saniou.thread.domain.model.forum.Comment
 import ai.saniou.thread.domain.model.forum.PostDraft
@@ -49,7 +50,7 @@ class TiebaUserContentConnector(
 }
 
 class TiebaPostingConnector internal constructor(
-    private val source: TiebaSource,
+    override val sourceId: String,
     private val api: OfficialTiebaApi,
     private val webApi: WebTiebaApi,
     private val database: Database,
@@ -63,7 +64,7 @@ class TiebaPostingConnector internal constructor(
         database: Database,
         parameterProvider: TiebaParameterProvider,
     ) : this(
-        source = source,
+        sourceId = source.id,
         api = api,
         webApi = webApi,
         database = database,
@@ -74,7 +75,6 @@ class TiebaPostingConnector internal constructor(
             },
         ),
     )
-    override val sourceId: String = source.id
 
     override suspend fun createThread(channelId: String, draft: PostDraft): PostResult =
         createThread(channelId, draft) { }
@@ -85,7 +85,9 @@ class TiebaPostingConnector internal constructor(
         onUploadProgress: (UploadProgress) -> Unit,
     ): PostResult {
         require(draft.poll == null) { "贴吧不支持投票" }
-        require(draft.content.isNotBlank() || draft.attachment != null || !draft.title.isNullOrBlank()) {
+        // Tieba's addPost carries one inline image markup; a longer list must fail loudly.
+        val files = draft.requireAttachmentsWithinLimit(DRAFT_LABEL, limit = 1)
+        require(draft.content.isNotBlank() || files.isNotEmpty() || !draft.title.isNullOrBlank()) {
             "发帖标题、正文和图片不能同时为空"
         }
         val channel = database.channelQueries.getChannel(sourceId, channelId).executeAsOneOrNull()
@@ -94,7 +96,7 @@ class TiebaPostingConnector internal constructor(
         val content = buildList {
             draft.title?.trim()?.takeIf(String::isNotBlank)?.let(::add)
             draft.content.trim().takeIf(String::isNotBlank)?.let(::add)
-            draft.attachment?.let { attachment ->
+            files.singleOrNull()?.let { attachment ->
                 add(imageUploader.upload(attachment, channel.name, onUploadProgress).markup)
             }
         }.joinToString("\n")
@@ -117,7 +119,8 @@ class TiebaPostingConnector internal constructor(
         onUploadProgress: (UploadProgress) -> Unit,
     ): PostResult {
         require(draft.poll == null) { "贴吧不支持投票" }
-        require(draft.content.isNotBlank() || draft.attachment != null) { "回复内容和图片不能同时为空" }
+        val files = draft.requireAttachmentsWithinLimit(DRAFT_LABEL, limit = 1)
+        require(draft.content.isNotBlank() || files.isNotEmpty()) { "回复内容和图片不能同时为空" }
 
         val topic = database.topicQueries.getTopic(sourceId, topicId).executeAsOneOrNull()
             ?: throw IllegalStateException("本地未找到贴吧主题 $topicId，请先打开主题详情")
@@ -125,7 +128,7 @@ class TiebaPostingConnector internal constructor(
             ?: throw IllegalStateException("本地未找到贴吧版块 ${topic.channelId}")
         val content = buildList {
             draft.content.trim().takeIf(String::isNotBlank)?.let(::add)
-            draft.attachment?.let { attachment ->
+            files.singleOrNull()?.let { attachment ->
                 add(imageUploader.upload(attachment, channel.name, onUploadProgress).markup)
             }
         }.joinToString("\n")
@@ -182,6 +185,11 @@ class TiebaPostingConnector internal constructor(
     }
 
     private suspend fun ensureTbs(): String = parameterProvider.ensureTbs(webApi)
+
+    private companion object {
+        /** Label used by the shared single-attachment policy error. */
+        const val DRAFT_LABEL = "贴吧"
+    }
 }
 
 private class TiebaUserContentPagingSource<T : Any>(

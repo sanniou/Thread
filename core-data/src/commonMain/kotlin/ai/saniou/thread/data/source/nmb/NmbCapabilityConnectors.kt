@@ -1,7 +1,9 @@
 package ai.saniou.thread.data.source.nmb
 
+import ai.saniou.thread.data.source.requireAttachmentsWithinLimit
 import ai.saniou.thread.data.source.nmb.remote.NmbXdApi
 import ai.saniou.thread.domain.model.forum.Account
+import ai.saniou.thread.domain.model.forum.PostAttachment
 import ai.saniou.thread.domain.model.forum.PostDraft
 import ai.saniou.thread.domain.model.user.LoginStrategy
 import ai.saniou.thread.domain.repository.PostResult
@@ -20,13 +22,16 @@ class NmbPostingConnector(
     override suspend fun createThread(channelId: String, draft: PostDraft): PostResult {
         val forumId = channelId.toIntOrNull()
             ?: throw IllegalArgumentException("Invalid NMB channel id: $channelId")
-        return api.postThread(forumId, draft.content, draft.toOptionalParts()).toResult()
+        val file = draft.requireAttachmentsWithinLimit(DRAFT_LABEL, limit = 1).singleOrNull()
+        return api.postThread(forumId, draft.content, draft.toOptionalParts(file)).toResult()
     }
 
     override suspend fun createReply(topicId: String, draft: PostDraft): PostResult {
         val replyTopicId = topicId.toIntOrNull()
             ?: throw IllegalArgumentException("Invalid NMB topic id: $topicId")
-        return api.postReply(replyTopicId, draft.content, draft.toOptionalParts()).toResult(topicId)
+        val file = draft.requireAttachmentsWithinLimit(DRAFT_LABEL, limit = 1).singleOrNull()
+        return api.postReply(replyTopicId, draft.content, draft.toOptionalParts(file))
+            .toResult(topicId)
     }
 
     private fun String.toResult(topicId: String? = null): PostResult = PostResult(
@@ -35,20 +40,25 @@ class NmbPostingConnector(
         message = extractNmbError(this),
     )
 
-    private fun PostDraft.toOptionalParts() = formData {
+    private fun PostDraft.toOptionalParts(file: PostAttachment?) = formData {
         name?.let { append("name", it) }
         title?.let { append("title", it) }
         if (water) append("water", "true")
-        attachment?.let { file ->
+        file?.let {
             append(
                 key = "image",
-                value = file.bytes,
+                value = it.bytes,
                 headers = Headers.build {
-                    append(HttpHeaders.ContentType, file.contentType)
-                    append(HttpHeaders.ContentDisposition, "filename=\"${file.fileName}\"")
+                    append(HttpHeaders.ContentType, it.contentType)
+                    append(HttpHeaders.ContentDisposition, "filename=\"${it.fileName}\"")
                 },
             )
         }
+    }
+
+    private companion object {
+        /** Label used by the shared single-attachment policy error. */
+        const val DRAFT_LABEL = "NMB"
     }
 }
 

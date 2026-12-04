@@ -49,6 +49,7 @@ internal const val COMPOSE_CHANNELS_TAG = "v2-compose-channels"
 internal const val COMPOSE_TITLE_FIELD_TAG = "v2-compose-title-field"
 internal const val COMPOSE_BODY_FIELD_TAG = "v2-compose-body-field"
 internal const val COMPOSE_ATTACHMENT_TAG = "v2-compose-attachment"
+internal const val COMPOSE_DRAFT_PROMPT_TAG = "v2-compose-draft-prompt"
 internal const val COMPOSE_PREVIEW_TAG = "v2-compose-preview"
 internal const val COMPOSE_UPLOAD_TAG = "v2-compose-upload"
 internal const val COMPOSE_POLL_TAG = "v2-compose-poll"
@@ -236,6 +237,7 @@ fun ComposePageV2(
                 } else {
                     SourceSectionV2(state = state, onEvent = onEvent)
                     ChannelSectionV2(state = state, onEvent = onEvent)
+                    ComposeDraftPromptV2(state = state, onEvent = onEvent)
                     if (state.showsTitleField) {
                         ComposeTitleFieldV2(state = state, onEvent = onEvent)
                     }

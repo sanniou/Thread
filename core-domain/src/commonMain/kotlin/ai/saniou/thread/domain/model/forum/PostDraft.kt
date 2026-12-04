@@ -11,7 +11,20 @@ data class PostDraft(
     val name: String? = null,
     val title: String? = null,
     val water: Boolean = false,
+    /**
+     * The legacy single attachment. Kept so existing callers (and older drafts) keep working;
+     * connectors read [resolvedAttachments], never this field alone.
+     */
     val attachment: PostAttachment? = null,
+    /**
+     * Ordered files for sources that accept more than one upload in a post.
+     *
+     * Precedence is documented on [resolvedAttachments]: this list first, then the legacy
+     * single [attachment], with byte-identical duplicates collapsed to their first
+     * occurrence. A source that only accepts one file must reject a longer list explicitly
+     * instead of dropping entries.
+     */
+    val attachments: List<PostAttachment> = emptyList(),
     /** Floor post id when composing a 楼中楼 / quoted reply (Tieba quote_id / repostid). */
     val quotePostId: String? = null,
     /** Target user id for the quoted floor (Tieba reply_uid). */
@@ -20,7 +33,29 @@ data class PostDraft(
     val subPostId: String? = null,
     /** Optional poll for a new topic. Replies never carry one. */
     val poll: PostPollDraft? = null,
-)
+) {
+    /**
+     * Files this draft actually carries: [attachments] in order, then the legacy single
+     * [attachment] when it is not already listed there.
+     *
+     * A file counts as the same one when [fileName] matches and the bytes are identical, so a
+     * caller that sets both fields never uploads a file twice and a caller that only sets the
+     * single field still uploads exactly one.
+     */
+    val resolvedAttachments: List<PostAttachment>
+        get() {
+            val files = buildList {
+                addAll(attachments)
+                attachment?.let(::add)
+            }
+            if (files.size < 2) return files
+            val unique = ArrayList<PostAttachment>(files.size)
+            files.forEach { candidate ->
+                if (unique.none { it.isSameFileAs(candidate) }) unique += candidate
+            }
+            return unique
+        }
+}
 
 /**
  * Platform-neutral poll draft.
@@ -68,3 +103,12 @@ class PostAttachment(
     val bytes: ByteArray,
     val contentType: String = "application/octet-stream",
 )
+
+/**
+ * Identity of one picked file: same name, same length and identical bytes. Used to collapse
+ * a duplicated pick (and a draft that carries the same file in both fields) instead of
+ * uploading it twice.
+ */
+fun PostAttachment.isSameFileAs(other: PostAttachment): Boolean =
+    fileName == other.fileName && bytes.size == other.bytes.size && bytes.contentEquals(other.bytes)
+

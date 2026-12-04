@@ -124,6 +124,18 @@ object SourceConformance {
             ) {
                 add("attachments require topic creation or replies")
             }
+            if (capabilities.maxAttachmentsPerPost < 1) {
+                add("maxAttachmentsPerPost must be positive")
+            }
+            if (!capabilities.supportsAttachments && capabilities.maxAttachmentsPerPost != 1) {
+                add("maxAttachmentsPerPost requires attachment support")
+            }
+            if (capabilities.supportsMultipleAttachments && !capabilities.supportsAttachments) {
+                add("multiple attachments require attachment support")
+            }
+            if (capabilities.supportsMultipleAttachments && capabilities.maxAttachmentsPerPost < 2) {
+                add("multiple attachments need maxAttachmentsPerPost >= 2")
+            }
             if (capabilities.supportsPollCreation && posting == null) {
                 add("poll creation is advertised without a posting connector")
             }

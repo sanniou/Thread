@@ -5,6 +5,7 @@ import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseCreatePostResp
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseUploadResponse
 import ai.saniou.thread.data.source.nmb.required
 import ai.saniou.thread.domain.model.forum.Account
+import ai.saniou.thread.domain.model.forum.PostAttachment
 import ai.saniou.thread.domain.model.forum.PostDraft
 import ai.saniou.thread.domain.model.forum.PostPollDraft
 import ai.saniou.thread.domain.model.forum.UploadProgress
@@ -16,6 +17,7 @@ import ai.saniou.thread.network.SaniouResult
 import io.ktor.client.request.forms.formData
 import io.ktor.http.Headers
 import io.ktor.http.HttpHeaders
+import kotlinx.coroutines.CancellationException
 import kotlin.time.Clock
 import kotlin.time.Instant
 
@@ -71,16 +73,59 @@ class DiscoursePostingConnector internal constructor(
         draft: PostDraft,
         onUploadProgress: (UploadProgress) -> Unit,
     ): String {
-        val uploaded = draft.attachment?.let { transport.uploadWithProgress(it, onUploadProgress) }
+        val files = draft.resolvedAttachments
+        require(files.size <= MAX_ATTACHMENTS_PER_POST) {
+            "Discourse 每条内容最多附加 $MAX_ATTACHMENTS_PER_POST 个附件，当前 ${files.size} 个"
+        }
+        // Uploads run sequentially, so a multi-file post reports the bytes already sent for
+        // the whole post instead of restarting per file. A single file keeps the transport's
+        // own numbers (the multipart body length is the real denominator there).
+        val postBytes = files.sumOf { it.bytes.size.toLong() }
+        val aggregate = files.size > 1
+        var uploadedBefore = 0L
+        val uploaded = files.map { file ->
+            val asset = uploadOne(file, uploadedBefore, postBytes, aggregate, onUploadProgress)
+            uploadedBefore += file.bytes.size
+            file to asset
+        }
         return buildList {
             draft.content.trim().takeIf(String::isNotBlank)?.let(::add)
             draft.poll?.let { poll -> add(renderPoll(poll)) }
-            uploaded?.let { asset ->
-                val label = asset.originalFilename.ifBlank { draft.attachment?.fileName.orEmpty() }
-                    .replace("]", "\\]")
+            uploaded.forEach { (file, asset) ->
+                val label = asset.originalFilename.ifBlank { file.fileName }.replace("]", "\\]")
                 add("![$label](${asset.shortUrl ?: asset.url})")
             }
         }.joinToString("\n\n")
+    }
+
+    /**
+     * One real upload with post-wide progress. A failure names its file and aborts the post:
+     * publishing a reference to a file that was never stored would be a silent data loss.
+     */
+    private suspend fun uploadOne(
+        file: PostAttachment,
+        uploadedBefore: Long,
+        postBytes: Long,
+        aggregate: Boolean,
+        onUploadProgress: (UploadProgress) -> Unit,
+    ): DiscourseUploadResponse = try {
+        transport.uploadWithProgress(file) { progress ->
+            if (!aggregate) {
+                onUploadProgress(progress)
+            } else {
+                val fileBytes = uploadedBefore + file.bytes.size
+                val sent = (uploadedBefore + progress.uploadedBytes.coerceAtLeast(0))
+                    .coerceIn(uploadedBefore, fileBytes)
+                onUploadProgress(UploadProgress(uploadedBytes = sent, totalBytes = postBytes))
+            }
+        }
+    } catch (error: CancellationException) {
+        throw error
+    } catch (error: Exception) {
+        throw IllegalStateException(
+            "附件「${file.fileName}」上传失败：${error.message ?: "未知错误"}",
+            error,
+        )
     }
 
     private fun renderPoll(poll: PostPollDraft): String {
@@ -93,6 +138,15 @@ class DiscoursePostingConnector internal constructor(
         postId = id.toString(),
         topicId = topicId.toString(),
     )
+
+    private companion object {
+        /**
+         * Client-side ceiling. Discourse publishes no per-post attachment-count setting
+         * (`config/site_settings.yml` only has trust-level `newuser_max_*` limits), so a
+         * stricter server stays authoritative and its rejection is surfaced verbatim.
+         */
+        const val MAX_ATTACHMENTS_PER_POST = 10
+    }
 }
 
 internal interface DiscoursePostTransport {

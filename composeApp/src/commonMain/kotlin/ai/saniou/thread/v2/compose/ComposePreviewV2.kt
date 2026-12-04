@@ -24,8 +24,8 @@ import ai.saniou.coreui.v2.theme.ThreadThemeV2
  * The body goes through [ThreadRichBodyV2] — the exact composable and
  * [ai.saniou.coreui.v2.content.BodyMarkupV2] parser the thread reading surface uses —
  * so the preview is a real render (headings, emphasis, lists, links, quotes), not a
- * second `Text` of the editor buffer. Title, attachment and poll mirror what the
- * reader will see; nothing here can submit.
+ * second `Text` of the editor buffer. Title, every attachment and the poll mirror what
+ * the reader will see; nothing here can submit.
  */
 @Composable
 internal fun ComposePreviewV2(
@@ -62,15 +62,27 @@ internal fun ComposePreviewV2(
                 color = colors.ink,
             )
         }
-        state.attachment?.let { attachment ->
-            Row(
+        if (state.attachments.isNotEmpty()) {
+            Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(spacing.s2),
+                verticalArrangement = Arrangement.spacedBy(spacing.s1),
             ) {
-                ThreadTag(text = state.attachmentLabel ?: attachment.fileName)
                 Text(
-                    text = "附件会随主题一起发布",
+                    text = state.attachmentSummaryLabel ?: "",
+                    style = typography.label,
+                    color = colors.ink,
+                )
+                state.attachments.forEach { chip ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(spacing.s2),
+                    ) {
+                        ThreadTag(text = chip.label)
+                    }
+                }
+                Text(
+                    text = "附件会按顺序随主题一起发布",
                     style = typography.meta,
                     color = colors.inkMuted,
                 )

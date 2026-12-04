@@ -165,10 +165,15 @@ internal class FakeNmbXdApi(
         SaniouResult.Success(NmbNotice(content = "公告内容", date = 1L, enable = true))
     },
     var onRefHtml: (Long) -> String = { error("FakeNmbXdApi.refHtml is not configured") },
+    var onPostThread: (Int, String, List<io.ktor.http.content.PartData>) -> String = { _, _, _ ->
+        error("FakeNmbXdApi.postThread is not configured")
+    },
 ) : NmbXdApi {
     val addFeedCalls = mutableListOf<Pair<String, Long>>()
     val delFeedCalls = mutableListOf<Pair<String, Long>>()
     val refHtmlCalls = mutableListOf<Long>()
+    val postThreadCalls = mutableListOf<Pair<Int, String>>()
+    var lastPostParts: List<io.ktor.http.content.PartData> = emptyList()
     var noticeCalls = 0
 
     override suspend fun addFeed(uuid: String, tid: Long): String {
@@ -204,7 +209,11 @@ internal class FakeNmbXdApi(
         fid: Int,
         content: String,
         parts: List<io.ktor.http.content.PartData>,
-    ): String = unsupported()
+    ): String {
+        postThreadCalls += fid to content
+        lastPostParts = parts
+        return onPostThread(fid, content, parts)
+    }
     override suspend fun postReply(
         resto: Int,
         content: String,

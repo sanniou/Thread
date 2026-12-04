@@ -1,6 +1,5 @@
 package ai.saniou.thread.v2.compose
 
-import ai.saniou.thread.domain.model.forum.PostAttachment
 
 /**
  * Pure Compose reducer. Performs no I/O: channel reads and submit calls are returned
@@ -12,11 +11,17 @@ import ai.saniou.thread.domain.model.forum.PostAttachment
  * - the title field is required exactly when the selected source wants a title;
  * - validation runs on submit, not on every keystroke, but editing a field clears
  *   that field's error;
- * - there is never more than one in-flight submit and never a submit after success.
+ * - there is never more than one in-flight submit and never a submit after success;
+ * - the attachment list is the source of truth (a single-file source caps it at one), a
+ *   duplicate pick is refused, and a source switch clamps the list with a visible notice;
+ * - typing before answering the draft-restore prompt always wins over the stored copy.
  */
 object ComposeReducerV2 {
 
-    fun reduce(state: ComposeStateV2, event: ComposeEventV2): ComposeReductionV2 = when (event) {
+    fun reduce(state: ComposeStateV2, event: ComposeEventV2): ComposeReductionV2 =
+        reduceEvent(state, event).supersedePendingDraftOnEdit(event)
+
+    private fun reduceEvent(state: ComposeStateV2, event: ComposeEventV2): ComposeReductionV2 = when (event) {
         is ComposeEventV2.SourcesLoaded -> onSourcesLoaded(state, event)
         is ComposeEventV2.SourcesFailed -> state.copy(
             channelsPhase = ComposeChannelsPhaseV2.Idle,
@@ -51,9 +56,18 @@ object ComposeReducerV2 {
         is ComposeEventV2.DraftSaveFailed -> ComposeDraftReducerV2.saveFailed(state, event.message)
 
         ComposeEventV2.ClearDraft -> ComposeDraftReducerV2.clear(state)
-        ComposeEventV2.PickAttachment -> onPickAttachment(state)
-        is ComposeEventV2.AttachmentPicked -> onAttachmentChanged(state, event.attachment)
-        ComposeEventV2.AttachmentRemoved -> onAttachmentChanged(state, null)
+        ComposeEventV2.DraftRestoreAccepted -> ComposeDraftReducerV2.restoreAccepted(state)
+        ComposeEventV2.DraftRestoreDeclined -> ComposeDraftReducerV2.restoreDeclined(state)
+        ComposeEventV2.PickAttachment -> ComposeAttachmentReducerV2.pick(state)
+        is ComposeEventV2.AttachmentPicked ->
+            ComposeAttachmentReducerV2.picked(state, event.attachment)
+
+        is ComposeEventV2.AttachmentRemoved ->
+            ComposeAttachmentReducerV2.removed(state, event.index)
+
+        is ComposeEventV2.AttachmentRetried ->
+            ComposeAttachmentReducerV2.retried(state, event.index)
+        ComposeEventV2.AttachmentNoticeDismissed -> state.copy(attachmentNotice = null).reduction()
         is ComposeEventV2.AttachmentPickFailed -> state.copy(
             error = event.message,
         ).reduction()
@@ -119,8 +133,12 @@ object ComposeReducerV2 {
     private fun onSelectSource(state: ComposeStateV2, sourceId: String): ComposeReductionV2 {
         if (sourceId == state.selectedSourceId) return state.reduction()
         val source = state.sources.firstOrNull { it.id == sourceId } ?: return state.reduction()
-        // Typed text and the attachment survive a source switch; a poll does not when
-        // the new source cannot create one (submitting it would be silently ignored).
+        // Typed text survives a source switch; a poll does not when the new source cannot
+        // create one (submitting it would be silently ignored), and the attachment list is
+        // clamped to the new source's real limit with a visible notice.
+        val limit = source.attachmentLimit
+        val kept = state.attachments.take(limit).map { it.copy(failed = false) }
+        val dropped = state.attachments.size - kept.size
         return state.copy(
             selectedSourceId = sourceId,
             channelGroups = emptyList(),
@@ -130,6 +148,12 @@ object ComposeReducerV2 {
             preferredChannelId = null,
             validation = ComposeValidationV2(),
             poll = state.poll.takeIf { source.supportsPollCreation },
+            attachments = kept,
+            attachmentNotice = when {
+                dropped <= 0 -> state.attachmentNotice
+                limit <= 0 -> "「${source.name}」不支持附件，已移除 $dropped 个附件"
+                else -> "「${source.name}」最多附加 $limit 个文件，已移除 $dropped 个附件"
+            },
             error = null,
         ).reduction(ComposeEffectV2.LoadChannels(sourceId))
     }
@@ -227,24 +251,6 @@ object ComposeReducerV2 {
         return state.copy(previewMode = !state.previewMode).reduction()
     }
 
-    private fun onAttachmentChanged(
-        state: ComposeStateV2,
-        attachment: PostAttachment?,
-    ): ComposeReductionV2 {
-        val next = state.copy(
-            attachment = attachment,
-            error = null,
-            draftError = null,
-        )
-        return next.copy(draftStatus = next.draftStatusAfterEdit())
-            .reduction(next.persistEffects())
-    }
-
-    private fun onPickAttachment(state: ComposeStateV2): ComposeReductionV2 {
-        if (state.submitting || state.success != null) return state.reduction()
-        if (state.selectedSource?.supportsAttachments != true) return state.reduction()
-        return state.reduction(ComposeEffectV2.PickAttachment)
-    }
 
     private fun onSubmit(state: ComposeStateV2): ComposeReductionV2 {
         if (state.submitting || state.success != null) return state.reduction()
@@ -259,15 +265,17 @@ object ComposeReducerV2 {
         }
         val channelId = state.selectedChannelId ?: return state.reduction()
         val attemptId = state.submitAttempt + 1
+        val files = state.attachments.map { it.attachment }
         val next = state.copy(
             submitting = true,
-            uploading = state.attachment != null,
+            uploading = files.isNotEmpty(),
             uploadedBytes = null,
             uploadTotalBytes = null,
             submitAttempt = attemptId,
             previewMode = false,
             error = null,
             draftError = null,
+            attachmentNotice = null,
             validation = ComposeValidationV2(),
             draftStatus = ComposeDraftStatusV2.Submitting,
             confirmDiscard = false,
@@ -278,7 +286,7 @@ object ComposeReducerV2 {
                 channelId = channelId,
                 title = state.title.trim(),
                 body = state.body,
-                attachment = state.attachment,
+                attachments = files,
                 poll = state.poll?.toDraft(),
             ),
         )
@@ -353,11 +361,22 @@ object ComposeReducerV2 {
         if (event.attemptId != 0L && event.attemptId != state.submitAttempt) {
             return state.reduction()
         }
+        // The chip whose byte range contains the last reported offset is the file the
+        // attempt stopped in; when the transport reports no bytes the file cannot be
+        // attributed and no chip is blamed (the error line still names it).
+        val failedIndex = state.failedAttachmentIndex()
         return state.copy(
             submitting = false,
             uploading = false,
             uploadedBytes = null,
             uploadTotalBytes = null,
+            attachments = if (failedIndex >= 0) {
+                state.attachments.mapIndexed { index, chip ->
+                    if (index == failedIndex) chip.copy(failed = true) else chip
+                }
+            } else {
+                state.attachments
+            },
             error = event.message,
             draftStatus = ComposeDraftStatusV2.Unsaved,
         ).reduction()
@@ -402,12 +421,13 @@ internal fun ComposeStateV2.persistEffects(): List<ComposeEffectV2> {
             draft = ComposeDraftV2(
                 title = title,
                 body = body,
-                attachment = attachment,
+                attachments = attachments.map { it.attachment },
                 poll = poll?.toDraft(),
             ),
         ),
     )
 }
+
 
 internal fun ComposeStateV2.discardEffects(): List<ComposeEffectV2> {
     val sourceId = selectedSourceId ?: return emptyList()

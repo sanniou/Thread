@@ -35,6 +35,55 @@ class SourceConformanceTest {
     }
 
     @Test
+    fun rejectsAMultipleAttachmentPromiseWithoutAttachmentSupport() {
+        val source = ContractSource(
+            capabilities = SourceCapabilities(
+                supportsMultipleAttachments = true,
+                maxAttachmentsPerPost = 5,
+            ),
+        )
+        val report = SourceConformance.inspect(source, posting = ContractPosting(source.id))
+
+        assertTrue(
+            report.violations.any { it.contains("multiple attachments require attachment support") },
+            report.violations.joinToString("; "),
+        )
+    }
+
+    @Test
+    fun rejectsAMultiAttachmentPromiseWithACeilingBelowTwo() {
+        val source = ContractSource(
+            capabilities = SourceCapabilities(
+                supportsTopicCreation = true,
+                supportsAttachments = true,
+                supportsMultipleAttachments = true,
+                maxAttachmentsPerPost = 1,
+            ),
+        )
+        val report = SourceConformance.inspect(source, posting = ContractPosting(source.id))
+
+        assertTrue(
+            report.violations.any { it.contains("maxAttachmentsPerPost >= 2") },
+            report.violations.joinToString("; "),
+        )
+    }
+
+    @Test
+    fun acceptsAMultiAttachmentSourceWithARealCeiling() {
+        val source = ContractSource(
+            capabilities = SourceCapabilities(
+                supportsTopicCreation = true,
+                supportsAttachments = true,
+                supportsMultipleAttachments = true,
+                maxAttachmentsPerPost = 10,
+            ),
+        )
+        val report = SourceConformance.inspect(source, posting = ContractPosting(source.id))
+
+        assertTrue(report.isValid, report.violations.joinToString("; "))
+    }
+
+    @Test
     fun rejectsAdvertisedCapabilityWithoutConnector() {
         val source = ContractSource(capabilities = SourceCapabilities(supportsSearch = true))
 

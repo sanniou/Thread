@@ -22,6 +22,10 @@ data class SavedPostDraft(
     val updatedAtEpochMillis: Long,
 ) {
     companion object {
-        const val CURRENT_VERSION = 1
+        /**
+         * Version 2 stores an ordered attachment list. Version 1 documents (one optional
+         * `attachment`) still decode: their single file becomes the list's first entry.
+         */
+        const val CURRENT_VERSION = 2
     }
 }

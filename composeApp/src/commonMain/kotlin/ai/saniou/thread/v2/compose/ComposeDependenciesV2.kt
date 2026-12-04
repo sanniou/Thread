@@ -19,7 +19,8 @@ import ai.saniou.thread.domain.model.forum.UploadProgress
  * Draft methods are keyed by `(sourceId, channelId)` and are honest no-ops without a
  * store: previews keep working, and a host that did not wire `PostDraftRepository`
  * never sees a "saved" claim. [pickAttachment] returns the platform picker's result,
- * or null when the host has no picker (nothing is fabricated).
+ * or null when the host has no picker (nothing is fabricated); repeated picks append
+ * until the source's declared limit.
  */
 interface ComposeDependenciesV2 {
     suspend fun sources(): List<ComposeSourceV2>
@@ -33,24 +34,25 @@ interface ComposeDependenciesV2 {
         channelId: String,
         title: String,
         body: String,
-        attachment: PostAttachment? = null,
+        attachments: List<PostAttachment> = emptyList(),
         poll: PostPollDraft? = null,
     ): Result<ComposeResultV2>
 
     /**
-     * Same submit with real attachment byte progress. The default ignores the callback,
-     * so a host/connector that cannot measure bytes never fabricates a percentage and
-     * the composer keeps the honest indeterminate "上传中" state.
+     * Same submit with real aggregate byte progress over the whole attachment list (the
+     * connector uploads sequentially and reports post-wide bytes). The default ignores the
+     * callback, so a host/connector that cannot measure bytes never fabricates a percentage
+     * and the composer keeps the honest indeterminate "上传中" state.
      */
     suspend fun submitWithProgress(
         sourceId: String,
         channelId: String,
         title: String,
         body: String,
-        attachment: PostAttachment? = null,
+        attachments: List<PostAttachment> = emptyList(),
         poll: PostPollDraft? = null,
         onUploadProgress: (UploadProgress) -> Unit,
-    ): Result<ComposeResultV2> = submit(sourceId, channelId, title, body, attachment, poll)
+    ): Result<ComposeResultV2> = submit(sourceId, channelId, title, body, attachments, poll)
 
     /** The stored draft for this source/channel, or null when none exists. */
     suspend fun loadDraft(sourceId: String, channelId: String): ComposeDraftV2? = null
@@ -78,7 +80,7 @@ interface ComposeDependenciesV2 {
             channelId: String,
             title: String,
             body: String,
-            attachment: PostAttachment?,
+            attachments: List<PostAttachment>,
             poll: PostPollDraft?,
         ): Result<ComposeResultV2> = Result.failure(
             UnsupportedOperationException("Compose is not wired for source '$sourceId'"),

@@ -12,6 +12,7 @@ import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -151,6 +152,54 @@ class ComposePageV2SmokeTest {
         gate.complete(Unit)
         waitForIdle()
         onNodeWithTag(COMPOSE_UPLOAD_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    fun multipleAttachmentChipsRenderWithPerFileStatusAndRemove() = runComposeUiTest {
+        val first = PostAttachment("a.png", ByteArray(2048) { 1 }, "image/png")
+        val second = PostAttachment("b.pdf", ByteArray(4096) { 2 }, "application/pdf")
+        val dependencies = FakeComposeDependencies().apply {
+            pickerQueue += listOf(first, second)
+        }
+        setContent { Host(width = 1280, height = 800, sourceId = "discourse", dependencies = dependencies) }
+        waitForIdle()
+
+        onNodeWithText("添加附件").performClick()
+        waitForIdle()
+        onNodeWithText("继续添加（1/10）").performClick()
+        waitForIdle()
+
+        onNodeWithTag(composeAttachmentTagV2(0)).assertExists()
+        onNodeWithTag(composeAttachmentTagV2(1)).assertExists()
+        onNodeWithText("a.png · 2 KB").assertExists()
+        onNodeWithText("b.pdf · 4 KB").assertExists()
+        onNodeWithText("附件已达上限（2/10）").assertDoesNotExist()
+
+        onNodeWithContentDescription("移除附件 b.pdf").performClick()
+        waitForIdle()
+        onNodeWithTag(composeAttachmentTagV2(1)).assertDoesNotExist()
+        onNodeWithTag(composeAttachmentTagV2(0)).assertExists()
+
+        writePng(onNodeWithTag("v2-compose-page").captureToImage(), "compose-attachments.png")
+    }
+
+    @Test
+    fun aStoredDraftIsOfferedAsAPromptAndRestoresOnDemand() = runComposeUiTest {
+        val dependencies = FakeComposeDependencies().apply {
+            drafts["discourse:2"] = ComposeDraftV2(body = "上次写了一半")
+        }
+        setContent { Host(width = 1280, height = 800, sourceId = "discourse", dependencies = dependencies) }
+        waitForIdle()
+
+        onNodeWithTag(COMPOSE_DRAFT_PROMPT_TAG).assertExists()
+        onNodeWithText("发现未发布的草稿").assertExists()
+        onNodeWithText("上次写了一半").assertExists()
+
+        onNodeWithText("恢复").performClick()
+        waitForIdle()
+
+        onNodeWithTag(COMPOSE_DRAFT_PROMPT_TAG).assertDoesNotExist()
+        onNodeWithText("上次写了一半").assertExists()
     }
 
     @Test

@@ -12,6 +12,20 @@ data class SourceCapabilities(
     val supportsTopicCreation: Boolean = false,
     val supportsReplies: Boolean = false,
     val supportsAttachments: Boolean = false,
+    /**
+     * The posting connector uploads several files for one post (Discourse uploads each and
+     * embeds one reference per file). Single-image sources (Tieba, NMB) keep this false and
+     * reject a longer list instead of silently dropping files.
+     */
+    val supportsMultipleAttachments: Boolean = false,
+    /**
+     * Upper bound on files one post may carry. Only meaningful together with
+     * [supportsMultipleAttachments]; a single-file source is always 1.
+     *
+     * This is a client-side ceiling: no connector can read a server-side per-post limit from
+     * its public API, so a stricter server still rejects the post and its message is surfaced.
+     */
+    val maxAttachmentsPerPost: Int = 1,
     val supportsUserContent: Boolean = false,
     val supportsLogin: Boolean = false,
     val supportsPagination: Boolean = true,
@@ -96,6 +110,17 @@ data class SourceCapabilities(
     /** True when the feed offers anything beyond the plain latest read. */
     val supportsFeedFilters: Boolean
         get() = feed.isExtended
+
+    /**
+     * Real number of files a composer may attach for this source: 0 when attachments are not
+     * supported at all, 1 for single-file sources, the declared ceiling otherwise.
+     */
+    val attachmentLimit: Int
+        get() = when {
+            !supportsAttachments -> 0
+            supportsMultipleAttachments -> maxAttachmentsPerPost.coerceAtLeast(2)
+            else -> 1
+        }
 
     companion object {
         val Default = SourceCapabilities()
