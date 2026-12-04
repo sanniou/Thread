@@ -1,0 +1,36 @@
+package ai.saniou.thread.domain.repository
+
+import ai.saniou.thread.domain.model.inbox.InboxEvent
+import ai.saniou.thread.domain.model.inbox.InboxFilter
+import ai.saniou.thread.domain.model.inbox.InboxFilterCounts
+import ai.saniou.thread.domain.model.inbox.InboxPage
+import kotlinx.coroutines.flow.Flow
+
+/**
+ * Offset-paged inbox reads for the Thread 2.0 Inbox surface.
+ *
+ * This is deliberately narrower than [InboxRepository]: a page is one explicit
+ * `LIMIT/OFFSET` query with the matching row count, so the caller never wraps a
+ * bounded "recent 50" list in a paging gesture. Every filter is applied by the
+ * inbox SQL (`unreadOnly`, `kind`, `sourceId`, `query`, `includeMuted`), and the
+ * mute preference is a real repository write, not a client-side row filter.
+ */
+interface InboxPagingRepository {
+    /**
+     * One page ordered by priority then `occurredAt` (newest first) with `id` as
+     * the tie-break, so offsets are stable for equal timestamps.
+     */
+    suspend fun getInboxPage(filter: InboxFilter, limit: Int, offset: Int): InboxPage
+
+    /** Database counts for the filter chips; muted rows are excluded. */
+    suspend fun getInboxFilterCounts(): InboxFilterCounts
+
+    /**
+     * Source ids whose inbox preference is muted. A source with no preference row
+     * is absent, which the UI reads as "not muted".
+     */
+    fun observeMutedSourceIds(): Flow<Set<String>>
+
+    /** One stored event, used by the detail sheet; null when it was deleted. */
+    suspend fun getInboxEvent(id: String): InboxEvent?
+}

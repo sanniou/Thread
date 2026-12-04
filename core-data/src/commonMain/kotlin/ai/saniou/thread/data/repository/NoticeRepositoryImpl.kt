@@ -64,6 +64,7 @@ class NoticeRepositoryImpl(
                             readAt = null,
                             muted = muted,
                             priority = 2,
+                            actorName = null,
                         )
                     }
                     settingsRepository.saveValue(KEY_LAST_FETCH_TIME, Clock.System.now().toEpochMilliseconds())

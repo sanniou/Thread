@@ -25,6 +25,12 @@ data class InboxEvent(
     val readAt: Instant? = null,
     val muted: Boolean = false,
     val priority: Int = 0,
+    /**
+     * Who caused the event when the writer knows it (Tieba message payloads,
+     * ActivityPub authors). Null means the source did not report a separate
+     * actor — the UI must not guess one out of [title].
+     */
+    val actorName: String? = null,
 ) {
     init {
         require(id.isNotBlank())
@@ -42,6 +48,12 @@ data class InboxFilter(
     val kind: InboxKind? = null,
     val includeMuted: Boolean = false,
     val query: String = "",
+    /**
+     * Match the two kinds the UI groups as "system" ([InboxKind.SYSTEM] and
+     * [InboxKind.ANNOUNCEMENT]). [kind] can only name one value, so this flag is
+     * the repository-level way to ask for both.
+     */
+    val systemOnly: Boolean = false,
 )
 
 data class InboxSourceCount(
@@ -56,4 +68,31 @@ data class InboxSummary(
     val unread: Int = 0,
     val muted: Int = 0,
     val sourceCounts: List<InboxSourceCount> = emptyList(),
+)
+
+/**
+ * One offset page of inbox rows plus the row count for the same filter.
+ *
+ * [total] comes from the repository's own count query, so the page can decide
+ * whether another offset is worth reading without loading the whole inbox.
+ */
+data class InboxPage(
+    val items: List<InboxEvent> = emptyList(),
+    val total: Int = 0,
+    val limit: Int = 0,
+    val offset: Int = 0,
+)
+
+/**
+ * Non-muted counts for the four inbox filter chips.
+ *
+ * [system] includes both [InboxKind.SYSTEM] and [InboxKind.ANNOUNCEMENT], which
+ * is exactly what the System chip shows; the numbers are database aggregates,
+ * never counts of the loaded window.
+ */
+data class InboxFilterCounts(
+    val all: Int = 0,
+    val unread: Int = 0,
+    val mentions: Int = 0,
+    val system: Int = 0,
 )

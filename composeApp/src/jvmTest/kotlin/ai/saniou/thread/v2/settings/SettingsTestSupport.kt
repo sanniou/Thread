@@ -4,6 +4,8 @@ import ai.saniou.coreui.v2.theme.ThreadSourceV2
 import ai.saniou.thread.domain.model.inbox.InboxEvent
 import ai.saniou.thread.domain.model.settings.AppearancePreferences
 import ai.saniou.thread.domain.model.settings.ThemeMode
+import ai.saniou.thread.v2.EmptyInboxPortV2
+import ai.saniou.thread.v2.EmptyLibraryPortV2
 import ai.saniou.thread.v2.app.ThreadV2Source
 import ai.saniou.thread.v2.feed.FeedDependenciesV2
 import ai.saniou.thread.v2.feed.FeedPageDataV2
@@ -187,17 +189,6 @@ object SettingsShellThreadDependencies : ThreadDependenciesV2 {
         Result.failure(UnsupportedOperationException("not used by the Settings screens"))
 }
 
-object SettingsShellLibraryDependencies : LibraryDependenciesV2 {
-    override suspend fun load(query: LibraryQueryV2): Result<LibraryPageDataV2> =
-        Result.success(LibraryPageDataV2(items = emptyList(), nextOffset = null))
+val SettingsShellLibraryDependencies: LibraryDependenciesV2 = EmptyLibraryPortV2
 
-    override suspend fun remove(bookmarkId: String): Result<Unit> = Result.success(Unit)
-}
-
-object SettingsShellInboxDependencies : InboxDependenciesV2 {
-    override fun observe(limit: Int): Flow<List<InboxItemV2>> = flowOf(emptyList())
-    override suspend fun markRead(id: String): Result<Unit> = Result.success(Unit)
-    override suspend fun markAllRead(): Result<Unit> = Result.success(Unit)
-    override suspend fun delete(id: String): Result<Unit> = Result.success(Unit)
-    override suspend fun restore(event: InboxEvent): Result<Unit> = Result.success(Unit)
-}
+val SettingsShellInboxDependencies: InboxDependenciesV2 = EmptyInboxPortV2

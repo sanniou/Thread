@@ -90,7 +90,7 @@ class DatabaseMigrationTest {
             "idx_topic_source_author_reply",
         )
         assertTrue(driver.indexNames().containsAll(expected))
-        assertEquals(7L, Database.Schema.version)
+        assertEquals(8L, Database.Schema.version)
         driver.close()
     }
 
@@ -179,7 +179,7 @@ class DatabaseMigrationTest {
         ).value
         assertEquals(1L, socialCount)
         assertEquals(1L, edgeCount)
-        assertEquals(7L, Database.Schema.version)
+        assertEquals(8L, Database.Schema.version)
         driver.close()
     }
 
@@ -204,7 +204,70 @@ class DatabaseMigrationTest {
             parameters = 0,
         ).value
         assertEquals(1L, count)
-        assertEquals(7L, Database.Schema.version)
+        assertEquals(8L, Database.Schema.version)
+        driver.close()
+    }
+
+    @Test
+    fun addsVersionEightInboxActorWithoutRecreatingExistingRows() = runBlocking {
+        val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+        // The version-7 table shape (no actorName yet).
+        driver.executeStatement(
+            """
+            CREATE TABLE InboxEventEntity (
+                id TEXT NOT NULL PRIMARY KEY,
+                kind TEXT NOT NULL,
+                sourceId TEXT NOT NULL,
+                title TEXT NOT NULL,
+                summary TEXT NOT NULL,
+                contentKind TEXT,
+                contentId TEXT,
+                contentSourceId TEXT,
+                parentId TEXT,
+                canonicalUrl TEXT,
+                occurredAt INTEGER NOT NULL,
+                readAt INTEGER,
+                muted INTEGER NOT NULL DEFAULT 0,
+                priority INTEGER NOT NULL DEFAULT 0
+            )
+            """.trimIndent(),
+        )
+        driver.executeStatement(
+            """
+            INSERT INTO InboxEventEntity(
+                id, kind, sourceId, title, summary, occurredAt, muted, priority
+            ) VALUES ('legacy', 'SYSTEM', 'thread', 'Ready', '', 1, 0, 0)
+            """.trimIndent(),
+        )
+        Database.Schema.synchronous().migrate(driver, oldVersion = 7L, newVersion = 8L)
+        // The pre-existing row survives with a NULL actor, which the UI shows as
+        // "source did not report one".
+        val legacyActor = driver.executeQuery(
+            identifier = null,
+            sql = "SELECT actorName FROM InboxEventEntity WHERE id = 'legacy'",
+            mapper = { cursor ->
+                cursor.next()
+                QueryResult.Value(cursor.getString(0))
+            },
+            parameters = 0,
+        ).value
+        assertEquals(null, legacyActor)
+        driver.executeStatement(
+            """
+            UPDATE InboxEventEntity SET actorName = '岛民甲' WHERE id = 'legacy'
+            """.trimIndent(),
+        )
+        val actor = driver.executeQuery(
+            identifier = null,
+            sql = "SELECT actorName FROM InboxEventEntity WHERE id = 'legacy'",
+            mapper = { cursor ->
+                cursor.next()
+                QueryResult.Value(cursor.getString(0))
+            },
+            parameters = 0,
+        ).value
+        assertEquals("岛民甲", actor)
+        assertEquals(8L, Database.Schema.version)
         driver.close()
     }
 

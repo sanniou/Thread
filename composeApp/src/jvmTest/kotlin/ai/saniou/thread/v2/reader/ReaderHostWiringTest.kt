@@ -2,6 +2,8 @@ package ai.saniou.thread.v2.reader
 
 import ai.saniou.coreui.v2.theme.ThreadSourceV2
 import ai.saniou.thread.domain.model.inbox.InboxEvent
+import ai.saniou.thread.v2.EmptyInboxPortV2
+import ai.saniou.thread.v2.EmptyLibraryPortV2
 import ai.saniou.thread.v2.V2TestTheme
 import ai.saniou.thread.v2.app.ThreadV2ShellHost
 import ai.saniou.thread.v2.app.ThreadV2Source
@@ -225,12 +227,7 @@ private class FakeHostArticleDependencies : ArticleDependenciesV2 {
     override fun copyLink(link: String) = Unit
 }
 
-private object EmptyReaderLibraryDependencies : LibraryDependenciesV2 {
-    override suspend fun load(query: LibraryQueryV2): Result<LibraryPageDataV2> =
-        Result.success(LibraryPageDataV2(items = emptyList(), nextOffset = null))
-
-    override suspend fun remove(bookmarkId: String): Result<Unit> = Result.success(Unit)
-}
+private val EmptyReaderLibraryDependencies: LibraryDependenciesV2 = EmptyLibraryPortV2
 
 private object EmptyReaderFeedDependencies : FeedDependenciesV2 {
     override suspend fun sources(): List<FeedSourceV2> = emptyList()
@@ -244,14 +241,4 @@ private object FailingReaderThreadDependencies : ThreadDependenciesV2 {
         Result.failure(UnsupportedOperationException("thread read is not part of this wiring test"))
 }
 
-private object EmptyReaderInboxDependencies : InboxDependenciesV2 {
-    override fun observe(limit: Int): Flow<List<InboxItemV2>> = flowOf(emptyList())
-
-    override suspend fun markRead(id: String): Result<Unit> = Result.success(Unit)
-
-    override suspend fun markAllRead(): Result<Unit> = Result.success(Unit)
-
-    override suspend fun delete(id: String): Result<Unit> = Result.success(Unit)
-
-    override suspend fun restore(event: InboxEvent): Result<Unit> = Result.success(Unit)
-}
+private val EmptyReaderInboxDependencies: InboxDependenciesV2 = EmptyInboxPortV2

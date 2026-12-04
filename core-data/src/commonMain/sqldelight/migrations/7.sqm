@@ -1,0 +1,4 @@
+-- Thread 2.0 inbox detail: I1 (actor) is stored instead of being re-derived from
+-- the title. Existing rows keep NULL, which the UI reads as "source reported no
+-- separate actor" rather than inventing a name.
+ALTER TABLE InboxEventEntity ADD COLUMN actorName TEXT;

@@ -1,34 +1,22 @@
 package ai.saniou.thread.domain.usecase.reader
 
-import ai.saniou.thread.domain.model.bookmark.Bookmark
 import ai.saniou.thread.domain.repository.BookmarkRepository
 import ai.saniou.thread.domain.repository.ReaderRepository
-import kotlin.time.Clock
 
+/**
+ * Flips the Reader bookmark state of one article.
+ *
+ * The write itself lives in [SetArticleBookmarkUseCase]; this use case only
+ * reads the caller's current status and inverts it, so both entry points share
+ * the Library/Reader sync rules.
+ */
 class ToggleArticleBookmarkUseCase(
     private val repository: ReaderRepository,
-    private val bookmarkRepository: BookmarkRepository
+    private val bookmarkRepository: BookmarkRepository,
 ) {
-    suspend operator fun invoke(id: String, currentStatus: Boolean) {
-        val newStatus = !currentStatus
-        repository.markArticleAsBookmarked(id, newStatus)
+    private val setArticleBookmark = SetArticleBookmarkUseCase(repository, bookmarkRepository)
 
-        if (newStatus) {
-            val article = repository.getArticle(id)
-            if (article != null) {
-                val bookmark = Bookmark.Quote(
-                    id = "article_${article.id}", // Ensure unique ID for bookmark
-                    createdAt = Clock.System.now(),
-                    tags = emptyList(),
-                    content = article.title, // Use title as content for bookmark
-                    sourceId = article.id,
-                    sourceType = "article"
-                )
-                bookmarkRepository.addBookmark(bookmark)
-            }
-        } else {
-             // We construct the ID based on our convention to remove it
-             bookmarkRepository.removeBookmark("article_$id")
-        }
+    suspend operator fun invoke(id: String, currentStatus: Boolean) {
+        setArticleBookmark(id, !currentStatus)
     }
 }

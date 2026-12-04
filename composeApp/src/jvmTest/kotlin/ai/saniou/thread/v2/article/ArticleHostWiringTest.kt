@@ -9,6 +9,9 @@ import ai.saniou.thread.v2.feed.FeedDependenciesV2
 import ai.saniou.thread.v2.feed.FeedPageDataV2
 import ai.saniou.thread.v2.feed.FeedQueryV2
 import ai.saniou.thread.v2.feed.FeedSourceV2
+import ai.saniou.thread.domain.model.bookmark.Bookmark
+import ai.saniou.thread.v2.EmptyInboxPortV2
+import ai.saniou.thread.v2.EmptyLibraryPortV2
 import ai.saniou.thread.v2.inbox.InboxDependenciesV2
 import ai.saniou.thread.v2.inbox.InboxItemV2
 import ai.saniou.thread.v2.library.LibraryDependenciesV2
@@ -35,6 +38,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlin.time.Instant
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlin.test.Test
@@ -87,7 +91,10 @@ class ArticleHostWiringTest {
         waitForIdle()
 
         onNodeWithTag("v2-library-page").assertExists()
+        // The row opens the stored-payload detail sheet; its primary action hands
+        // the article to the host route grammar.
         onNodeWithText("收藏的文章").performClick()
+        onNodeWithText("阅读文章").performClick()
         waitUntil(timeoutMillis = 5_000) { article.loadCalls > 0 }
         waitForIdle()
 
@@ -157,7 +164,14 @@ private object ArticleLibraryDependencies : LibraryDependenciesV2 {
             LibraryPageDataV2(
                 items = listOf(
                     LibraryItemV2(
-                        id = "article_a1",
+                        bookmark = Bookmark.Quote(
+                            id = "article_a1",
+                            createdAt = Instant.fromEpochMilliseconds(1_000_000),
+                            tags = emptyList(),
+                            content = "收藏的文章",
+                            sourceId = "a1",
+                            sourceType = "article",
+                        ),
                         type = LibraryTypeV2.Quote,
                         title = "收藏的文章",
                         snippet = "摘录",
@@ -170,15 +184,12 @@ private object ArticleLibraryDependencies : LibraryDependenciesV2 {
             ),
         )
 
-    override suspend fun remove(bookmarkId: String): Result<Unit> = Result.success(Unit)
+    override suspend fun remove(item: LibraryItemV2): Result<Unit> = Result.success(Unit)
+
+    override suspend fun restore(bookmark: Bookmark): Result<Unit> = Result.success(Unit)
 }
 
-private object EmptyArticleLibraryDependencies : LibraryDependenciesV2 {
-    override suspend fun load(query: LibraryQueryV2): Result<LibraryPageDataV2> =
-        Result.success(LibraryPageDataV2(items = emptyList(), nextOffset = null))
-
-    override suspend fun remove(bookmarkId: String): Result<Unit> = Result.success(Unit)
-}
+private val EmptyArticleLibraryDependencies: LibraryDependenciesV2 = EmptyLibraryPortV2
 
 private object EmptyArticleFeedDependencies : FeedDependenciesV2 {
     override suspend fun sources(): List<FeedSourceV2> = emptyList()
@@ -192,14 +203,4 @@ private object FailingArticleThreadDependencies : ThreadDependenciesV2 {
         Result.failure(UnsupportedOperationException("thread read is not part of this wiring test"))
 }
 
-private object EmptyArticleInboxDependencies : InboxDependenciesV2 {
-    override fun observe(limit: Int): Flow<List<InboxItemV2>> = flowOf(emptyList())
-
-    override suspend fun markRead(id: String): Result<Unit> = Result.success(Unit)
-
-    override suspend fun markAllRead(): Result<Unit> = Result.success(Unit)
-
-    override suspend fun delete(id: String): Result<Unit> = Result.success(Unit)
-
-    override suspend fun restore(event: InboxEvent): Result<Unit> = Result.success(Unit)
-}
+private val EmptyArticleInboxDependencies: InboxDependenciesV2 = EmptyInboxPortV2

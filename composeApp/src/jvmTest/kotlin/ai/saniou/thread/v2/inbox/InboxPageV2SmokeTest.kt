@@ -1,5 +1,7 @@
 package ai.saniou.thread.v2.inbox
 
+import ai.saniou.thread.domain.model.inbox.InboxFilterCounts
+import ai.saniou.thread.domain.model.inbox.InboxKind
 import ai.saniou.thread.v2.V2TestTheme
 import ai.saniou.thread.v2.inboxPreviewState
 import androidx.compose.runtime.Composable
@@ -10,6 +12,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.v2.runComposeUiTest
@@ -20,17 +23,65 @@ import kotlin.test.Test
 @OptIn(ExperimentalTestApi::class)
 class InboxPageV2SmokeTest {
 
+    private val fixture = inboxPreviewState()
     private val mentionTitle = "有人在帖子里提到了你"
 
+    /**
+     * Stands in for the store: answers every `Load`/`LoadMutes` from the fixture
+     * catalog so the page's DB-filtered paging and mute sheet are exercised.
+     */
     @Composable
     private fun Host(width: Dp, height: Dp) {
-        var state by remember { mutableStateOf(inboxPreviewState()) }
+        var state by remember { mutableStateOf(fixture) }
         V2TestTheme(width = width, height = height) {
             InboxPageV2(
                 state = state,
-                onEvent = { event -> state = InboxReducerV2.reduce(state, event).state },
+                onEvent = { event ->
+                    val reduction = InboxReducerV2.reduce(state, event)
+                    state = reduction.state
+                    reduction.effects.forEach { effect ->
+                        when (effect) {
+                            is InboxEffectV2.Load -> state = applySmokePage(state, effect)
+                            is InboxEffectV2.LoadMutes -> state = InboxReducerV2.reduce(
+                                state,
+                                InboxEventV2.MutesLoaded(
+                                    listOf(
+                                        InboxMuteSourceV2("nmb", "A岛", muted = false),
+                                        InboxMuteSourceV2("tieba", "贴吧", muted = false),
+                                    ),
+                                ),
+                            ).state
+                            else -> Unit
+                        }
+                    }
+                },
             )
         }
+    }
+
+    private fun applySmokePage(state: InboxStateV2, effect: InboxEffectV2.Load): InboxStateV2 {
+        val scoped = when (effect.filter) {
+            InboxFilterKindV2.All -> fixture.items
+            InboxFilterKindV2.Unread -> fixture.items.filterNot { it.read }
+            InboxFilterKindV2.Mentions -> fixture.items.filter { it.kind == InboxKind.MENTION }
+            InboxFilterKindV2.System -> fixture.items.filter { it.system }
+        }
+        val page = scoped.drop(effect.offset).take(2)
+        return InboxReducerV2.reduce(
+            state,
+            InboxEventV2.Loaded(
+                items = page,
+                totalCount = scoped.size,
+                counts = InboxFilterCounts(
+                    all = fixture.items.size,
+                    unread = fixture.items.count { !it.read },
+                    mentions = fixture.items.count { it.kind == InboxKind.MENTION },
+                    system = fixture.items.count { it.system },
+                ),
+                offset = effect.offset,
+                append = effect.append,
+            ),
+        ).state
     }
 
     @Test
@@ -55,10 +106,11 @@ class InboxPageV2SmokeTest {
     }
 
     @Test
-    fun mentionsFilterKeepsOnlyMentions() = runComposeUiTest {
+    fun mentionsChipAsksTheRepositoryForTheMentionFilter() = runComposeUiTest {
         setContent { Host(1280.dp, 800.dp) }
         waitForIdle()
         onAllNodesWithText("提到我")[0].performClick()
+        waitForIdle()
         onNodeWithText(mentionTitle).assertExists()
         onNodeWithText("系统维护通知").assertDoesNotExist()
     }
@@ -72,5 +124,42 @@ class InboxPageV2SmokeTest {
         onNodeWithText("撤销").assertExists()
         onNodeWithText("撤销").performClick()
         onAllNodesWithText(mentionTitle)[0].assertExists()
+    }
+
+    @Test
+    fun clickingARowOpensTheRealDetailPayload() = runComposeUiTest {
+        setContent { Host(1280.dp, 800.dp) }
+        waitForIdle()
+        onAllNodesWithText(mentionTitle)[0].performClick()
+        waitForIdle()
+        onNodeWithTag("v2-inbox-detail-sheet").assertExists()
+        onNodeWithText("岛民甲").assertExists()
+        onNodeWithText("2023-11-14 22:13").assertExists()
+        onNodeWithText("打开内容").assertExists()
+    }
+
+    @Test
+    fun systemNoticeDetailHasNoFabricatedDestination() = runComposeUiTest {
+        setContent { Host(1280.dp, 800.dp) }
+        waitForIdle()
+        onAllNodesWithText("系统维护通知")[0].performClick()
+        waitForIdle()
+        onNodeWithTag("v2-inbox-detail-sheet").assertExists()
+        onNodeWithText("来源未提供操作者字段").assertExists()
+        onNodeWithText("打开内容").assertDoesNotExist()
+    }
+
+    @Test
+    fun muteSheetListsRealSourcesAndTogglesThem() = runComposeUiTest {
+        setContent { Host(1280.dp, 800.dp) }
+        waitForIdle()
+        onAllNodesWithContentDescription("通知来源屏蔽")[0].performClick()
+        waitForIdle()
+        onNodeWithTag("v2-inbox-mute-sheet").assertExists()
+        onNodeWithText("A岛").assertExists()
+        onNodeWithText("贴吧").assertExists()
+        onAllNodesWithText("接收通知")[0].performClick()
+        waitForIdle()
+        onAllNodesWithText("已屏蔽")[0].assertExists()
     }
 }

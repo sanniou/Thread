@@ -88,6 +88,7 @@ import ai.saniou.thread.data.reader.DefaultReaderRefreshScheduler
 import ai.saniou.thread.data.reader.ReaderSubscriptionCodec
 import ai.saniou.thread.data.sync.webdav.WebDavSyncTransport
 import ai.saniou.thread.data.sync.webdav.UserDataRemoteTransport
+import ai.saniou.thread.domain.repository.BookmarkQueryRepository
 import ai.saniou.thread.domain.repository.BookmarkRepository
 import ai.saniou.thread.domain.repository.FavoriteRepository
 import ai.saniou.thread.domain.repository.FeedRepository
@@ -106,6 +107,7 @@ import ai.saniou.thread.domain.repository.ReactionRepository
 import ai.saniou.thread.domain.repository.ReferenceRepository
 import ai.saniou.thread.domain.repository.SettingsRepository
 import ai.saniou.thread.domain.repository.GlobalSearchRepository
+import ai.saniou.thread.domain.repository.InboxPagingRepository
 import ai.saniou.thread.domain.repository.InboxRepository
 import ai.saniou.thread.domain.repository.ContentLinkRepository
 import ai.saniou.thread.domain.repository.SmartCollectionRepository
@@ -320,6 +322,9 @@ val dataModule = DI.Module("dataModule") {
     bind<SourceRepository>() with singleton { SourceRepositoryImpl(instance()) }
 
     bind<BookmarkRepository>() with singleton { BookmarkRepositoryImpl(instance(), instance()) }
+    bind<BookmarkQueryRepository>() with singleton {
+        instance<BookmarkRepository>() as BookmarkQueryRepository
+    }
     bind<TagRepository>() with singleton { TagRepositoryImpl(instance()) }
     bind<FavoriteRepository>() with singleton { FavoriteRepositoryImpl(instance(), instance()) }
     bind<FeedRepository>() with singleton {
@@ -338,7 +343,10 @@ val dataModule = DI.Module("dataModule") {
     }
     bind<AccountRepository>() with singleton { AccountRepositoryImpl(instance()) }
     bind<SettingsRepository>() with singleton { SettingsRepositoryImpl(instance()) }
+    // The concrete implementation is also the offset-paged read used by the v2
+    // Inbox surface. Both bindings resolve the same singleton instance.
     bind<InboxRepository>() with singleton { InboxRepositoryImpl(instance()) }
+    bind<InboxPagingRepository>() with singleton { instance<InboxRepository>() as InboxPagingRepository }
     bind<ContentLinkRepository>() with singleton { ContentLinkRepositoryImpl(instance(), instance()) }
     bind<SmartCollectionRepository>() with singleton { SmartCollectionRepositoryImpl(instance(), instance()) }
     bind<AppearanceRepository>() with singleton { AppearanceRepositoryImpl(instance()) }

@@ -442,6 +442,7 @@ class ReaderRepositoryImpl(
                                 readAt = null,
                                 muted = muted,
                                 priority = 0,
+                                actorName = article.author?.takeIf { it.isNotBlank() },
                             )
                         }
                     }

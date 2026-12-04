@@ -118,6 +118,7 @@ class TiebaInboxSync(
                     InboxKind.SYSTEM -> 0
                     else -> 0
                 },
+                actorName = actor,
             ),
         )
         return 1

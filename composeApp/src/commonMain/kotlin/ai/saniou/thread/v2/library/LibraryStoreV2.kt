@@ -11,7 +11,10 @@ import kotlinx.coroutines.launch
  * Executes [LibraryEffectV2]s and owns Library state.
  *
  * The reducer stays pure; this holder only performs I/O and guards against a
- * stale page landing after the user changed a filter (generation token).
+ * stale page landing after the user changed a filter (generation token). Every
+ * page is an explicit offset read; a remove/restore write is followed by no
+ * implicit reload, because the reducer already applied the row change and a
+ * reload would fight the undo bar.
  */
 class LibraryStoreV2(
     private val dependencies: LibraryDependenciesV2,
@@ -29,6 +32,12 @@ class LibraryStoreV2(
         dispatch(LibraryEventV2.Refresh)
     }
 
+    /** Reloads the first page, keeping the current rows on screen meanwhile. */
+    fun refresh() {
+        if (mutableState.value.phase == LibraryLoadPhaseV2.Loading) return
+        dispatch(LibraryEventV2.Refresh)
+    }
+
     fun dispatch(event: LibraryEventV2) {
         val reduction = LibraryReducerV2.reduce(mutableState.value, event)
         if (reduction.state != mutableState.value) mutableState.value = reduction.state
@@ -39,11 +48,20 @@ class LibraryStoreV2(
         when (effect) {
             is LibraryEffectV2.Load -> load(effect)
             is LibraryEffectV2.OpenItem -> dependencies.openItem(effect.item)
+            is LibraryEffectV2.CopyLink -> dependencies.copyLink(effect.link)
+            is LibraryEffectV2.OpenLink -> dependencies.openLink(effect.link)
             is LibraryEffectV2.RemoveBookmark -> scope.launch {
-                dependencies.remove(effect.item.id)
+                dependencies.remove(effect.item)
                     .onSuccess { dispatch(LibraryEventV2.Removed(effect.item.id)) }
                     .onFailure {
                         dispatch(LibraryEventV2.RemoveFailed(effect.item.id, it.message))
+                    }
+            }
+
+            is LibraryEffectV2.RestoreBookmark -> scope.launch {
+                dependencies.restore(effect.bookmark)
+                    .onFailure {
+                        dispatch(LibraryEventV2.RestoreFailed(effect.bookmark.id, it.message))
                     }
             }
 
@@ -59,7 +77,9 @@ class LibraryStoreV2(
         val token = generation
         loadJob = scope.launch {
             val result = dependencies.load(effect.query)
-            if (!effect.append && token != generation) return@launch
+            // A refresh/filter change bumps the generation; an append that was in
+            // flight for the previous query must not merge into the new one.
+            if (token != generation) return@launch
             result.fold(
                 onSuccess = { page ->
                     dispatch(
@@ -68,6 +88,8 @@ class LibraryStoreV2(
                             nextOffset = page.nextOffset,
                             offset = effect.query.offset,
                             append = effect.append,
+                            totalCount = page.totalCount,
+                            typeCounts = page.typeCounts,
                         ),
                     )
                 },
@@ -76,6 +98,7 @@ class LibraryStoreV2(
                         LibraryEventV2.LoadFailed(
                             message = error.message ?: "加载收藏失败",
                             offset = effect.query.offset,
+                            append = effect.append,
                         ),
                     )
                 },

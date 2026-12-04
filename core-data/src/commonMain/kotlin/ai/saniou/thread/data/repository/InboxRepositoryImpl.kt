@@ -7,10 +7,13 @@ import ai.saniou.thread.domain.model.content.ContentReference
 import ai.saniou.thread.domain.model.content.ContentReferenceKind
 import ai.saniou.thread.domain.model.inbox.InboxEvent
 import ai.saniou.thread.domain.model.inbox.InboxFilter
+import ai.saniou.thread.domain.model.inbox.InboxFilterCounts
 import ai.saniou.thread.domain.model.inbox.InboxKind
+import ai.saniou.thread.domain.model.inbox.InboxPage
 import ai.saniou.thread.domain.model.inbox.InboxSourceCount
 import ai.saniou.thread.domain.model.inbox.InboxSummary
 import ai.saniou.thread.domain.paging.threadPagingConfig
+import ai.saniou.thread.domain.repository.InboxPagingRepository
 import ai.saniou.thread.domain.repository.InboxRepository
 import androidx.paging.Pager
 import androidx.paging.PagingData
@@ -22,7 +25,6 @@ import app.cash.sqldelight.paging3.QueryPagingSource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import kotlin.time.Clock
@@ -30,7 +32,7 @@ import kotlin.time.Instant
 
 class InboxRepositoryImpl(
     private val db: Database,
-) : InboxRepository {
+) : InboxRepository, InboxPagingRepository {
     override fun getInbox(filter: InboxFilter): Flow<PagingData<InboxEvent>> = Pager(
         config = threadPagingConfig(),
         pagingSourceFactory = {
@@ -41,6 +43,7 @@ class InboxRepositoryImpl(
                     unreadOnly = filter.unreadOnly.asLong(),
                     sourceIdFilter = filter.sourceId,
                     kindFilter = filter.kind?.name,
+                    systemOnly = filter.systemOnly.asLong(),
                     includeMuted = filter.includeMuted.asLong(),
                     query = filter.query.trim(),
                 ),
@@ -49,6 +52,7 @@ class InboxRepositoryImpl(
                         unreadOnly = filter.unreadOnly.asLong(),
                         sourceIdFilter = filter.sourceId,
                         kindFilter = filter.kind?.name,
+                        systemOnly = filter.systemOnly.asLong(),
                         includeMuted = filter.includeMuted.asLong(),
                         query = filter.query.trim(),
                         limit = limit,
@@ -59,12 +63,55 @@ class InboxRepositoryImpl(
         },
     ).flow.map { data -> data.map(InboxEventEntity::toDomain) }
 
-    override fun observeRecent(limit: Int): Flow<List<InboxEvent>> {
-        if (limit <= 0) return flowOf(emptyList())
-        return db.inboxEventQueries.getRecentInbox(limit.toLong())
+    override suspend fun getInboxPage(filter: InboxFilter, limit: Int, offset: Int): InboxPage =
+        withContext(ioDispatcher) {
+            require(limit > 0) { "limit must be positive" }
+            require(offset >= 0) { "offset must not be negative" }
+            val query = filter.query.trim()
+            val rows = db.inboxEventQueries.getInboxPaging(
+                unreadOnly = filter.unreadOnly.asLong(),
+                sourceIdFilter = filter.sourceId,
+                kindFilter = filter.kind?.name,
+                systemOnly = filter.systemOnly.asLong(),
+                includeMuted = filter.includeMuted.asLong(),
+                query = query,
+                limit = limit.toLong(),
+                offset = offset.toLong(),
+            ).executeAsList()
+            val total = db.inboxEventQueries.countInbox(
+                unreadOnly = filter.unreadOnly.asLong(),
+                sourceIdFilter = filter.sourceId,
+                kindFilter = filter.kind?.name,
+                systemOnly = filter.systemOnly.asLong(),
+                includeMuted = filter.includeMuted.asLong(),
+                query = query,
+            ).executeAsOne().toInt()
+            InboxPage(
+                items = rows.map(InboxEventEntity::toDomain),
+                total = total,
+                limit = limit,
+                offset = offset,
+            )
+        }
+
+    override suspend fun getInboxFilterCounts(): InboxFilterCounts = withContext(ioDispatcher) {
+        val row = db.inboxEventQueries.getInboxFilterCounts().executeAsOne()
+        InboxFilterCounts(
+            all = row.allCount.toInt(),
+            unread = row.unreadCount.toInt(),
+            mentions = row.mentionCount.toInt(),
+            system = row.systemCount.toInt(),
+        )
+    }
+
+    override fun observeMutedSourceIds(): Flow<Set<String>> =
+        db.inboxEventQueries.getAllInboxSourcePreferences()
             .asFlow()
             .mapToList(ioDispatcher)
-            .map { rows -> rows.map(InboxEventEntity::toDomain) }
+            .map { rows -> rows.filter { it.muted != 0L }.mapTo(mutableSetOf()) { it.sourceId } }
+
+    override suspend fun getInboxEvent(id: String): InboxEvent? = withContext(ioDispatcher) {
+        db.inboxEventQueries.getInboxEvent(id).executeAsOneOrNull()?.toDomain()
     }
 
     override fun observeSummary(): Flow<InboxSummary> = combine(
@@ -105,6 +152,7 @@ class InboxRepositoryImpl(
             readAt = event.readAt?.toEpochMilliseconds(),
             muted = (event.muted || sourceMuted).asLong(),
             priority = event.priority.toLong(),
+            actorName = event.actorName?.takeIf { it.isNotBlank() },
         )
         Unit
     }
@@ -122,6 +170,7 @@ class InboxRepositoryImpl(
             readAt = Clock.System.now().toEpochMilliseconds(),
             sourceIdFilter = filter.sourceId,
             kindFilter = filter.kind?.name,
+            systemOnly = filter.systemOnly.asLong(),
             includeMuted = filter.includeMuted.asLong(),
             query = filter.query.trim(),
         )
@@ -168,9 +217,10 @@ private fun InboxEventEntity.toDomain(): InboxEvent {
         summary = summary,
         reference = reference,
         occurredAt = Instant.fromEpochMilliseconds(occurredAt),
-        readAt = readAt?.let(Instant::fromEpochMilliseconds),
+        readAt = readAt?.let { Instant.fromEpochMilliseconds(it) },
         muted = muted != 0L,
         priority = priority.toInt().coerceIn(0, 3),
+        actorName = actorName?.takeIf { it.isNotBlank() },
     )
 }
 

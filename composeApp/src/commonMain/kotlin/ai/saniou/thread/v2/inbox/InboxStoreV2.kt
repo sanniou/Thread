@@ -5,42 +5,49 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.launch
 
 /**
  * Executes [InboxEffectV2]s and owns Inbox state.
  *
- * [start] subscribes to the bounded repository flow once; every DB change
- * (mark-read, delete, undo/restore) re-emits through it, so the store never has
- * to invent rows. Optimistic state in the reducer covers the latency between the
- * user action and the next emission.
+ * Every list page is an explicit offset read; a generation token makes a slow
+ * page lose to a newer filter/refresh. Mark-read, delete, undo and mute writes
+ * are real repository calls that the reducer already applied optimistically, so
+ * the store never invents rows and never hides rows client-side.
  */
 class InboxStoreV2(
     private val dependencies: InboxDependenciesV2,
     private val scope: CoroutineScope,
     initialState: InboxStateV2 = InboxStateV2(),
-    private val limit: Int = 50,
+    private val pageSize: Int = InboxPageSizeV2,
 ) {
     private val mutableState = MutableStateFlow(initialState)
     val state: StateFlow<InboxStateV2> = mutableState.asStateFlow()
 
-    private var collectJob: Job? = null
+    private var loadJob: Job? = null
+    private var generation: Int = 0
+    private var started: Boolean = false
 
     fun start() {
-        if (collectJob?.isActive == true) return
-        collectJob = scope.launch {
-            dependencies.observe(limit)
-                .catch { error ->
-                    dispatch(InboxEventV2.LoadFailed(error.message ?: "加载收件箱失败"))
-                }
-                .collect { items -> dispatch(InboxEventV2.Loaded(items)) }
-        }
+        if (started) return
+        started = true
+        dispatch(InboxEventV2.Refresh)
+    }
+
+    /**
+     * Re-reads the first page and counts for the active filter, keeping the rows
+     * on screen. The host calls this when the pane becomes active again so a
+     * read state changed elsewhere is picked up.
+     */
+    fun refresh() {
+        if (mutableState.value.phase == InboxLoadPhaseV2.Loading) return
+        dispatch(InboxEventV2.Refresh)
     }
 
     fun stop() {
-        collectJob?.cancel()
-        collectJob = null
+        loadJob?.cancel()
+        loadJob = null
+        started = false
     }
 
     fun dispatch(event: InboxEventV2) {
@@ -51,14 +58,23 @@ class InboxStoreV2(
 
     private fun execute(effect: InboxEffectV2) {
         when (effect) {
+            is InboxEffectV2.Load -> load(effect)
+            InboxEffectV2.LoadCounts -> scope.launch {
+                dependencies.counts().onSuccess { counts ->
+                    dispatch(InboxEventV2.CountsLoaded(counts))
+                }
+            }
+
             is InboxEffectV2.OpenItem -> dependencies.openItem(effect.item)
+            is InboxEffectV2.CopyLink -> dependencies.copyText(effect.link)
             is InboxEffectV2.PersistRead -> scope.launch {
                 dependencies.markRead(effect.id)
                     .onFailure { dispatch(InboxEventV2.MarkReadFailed(effect.id, it.message)) }
             }
 
-            InboxEffectV2.PersistAllRead -> scope.launch {
-                dependencies.markAllRead()
+            is InboxEffectV2.PersistAllRead -> scope.launch {
+                dependencies.markAllRead(effect.filter)
+                    .onSuccess { dispatch(InboxEventV2.CountsLoaded(reloadCounts())) }
                     .onFailure { dispatch(InboxEventV2.MarkAllReadFailed(it.message)) }
             }
 
@@ -69,9 +85,71 @@ class InboxStoreV2(
 
             is InboxEffectV2.RestoreRow -> scope.launch {
                 dependencies.restore(effect.event)
+                    .onFailure {
+                        dispatch(InboxEventV2.RestoreFailed(effect.event.id, it.message))
+                    }
+            }
+
+            InboxEffectV2.LoadMutes -> scope.launch {
+                dependencies.muteSources().fold(
+                    onSuccess = { dispatch(InboxEventV2.MutesLoaded(it)) },
+                    onFailure = {
+                        dispatch(InboxEventV2.MutesFailed(it.message ?: "读取通知来源失败"))
+                    },
+                )
+            }
+
+            is InboxEffectV2.PersistMute -> scope.launch {
+                dependencies.setSourceMuted(effect.sourceId, effect.muted).fold(
+                    onSuccess = {
+                        dispatch(InboxEventV2.MuteSettled(effect.sourceId, effect.muted))
+                    },
+                    onFailure = {
+                        dispatch(InboxEventV2.MuteFailed(effect.sourceId, it.message))
+                    },
+                )
             }
 
             is InboxEffectV2.Notify -> Unit
         }
     }
+
+    private fun load(effect: InboxEffectV2.Load) {
+        if (!effect.append) {
+            loadJob?.cancel()
+            generation += 1
+        }
+        val token = generation
+        loadJob = scope.launch {
+            val result = dependencies.loadPage(effect.filter, effect.offset, pageSize)
+            if (token != generation) return@launch
+            result.fold(
+                onSuccess = { page ->
+                    dispatch(
+                        InboxEventV2.Loaded(
+                            items = page.items,
+                            totalCount = page.totalCount,
+                            counts = page.counts,
+                            offset = effect.offset,
+                            append = effect.append,
+                        ),
+                    )
+                },
+                onFailure = { error ->
+                    dispatch(
+                        InboxEventV2.LoadFailed(
+                            message = error.message ?: "加载收件箱失败",
+                            append = effect.append,
+                        ),
+                    )
+                },
+            )
+        }
+    }
+
+    private suspend fun reloadCounts(): ai.saniou.thread.domain.model.inbox.InboxFilterCounts =
+        dependencies.counts().getOrElse { mutableState.value.counts }
 }
+
+/** Fifty rows per page: enough for a full desktop viewport without over-reading. */
+const val InboxPageSizeV2: Int = 50

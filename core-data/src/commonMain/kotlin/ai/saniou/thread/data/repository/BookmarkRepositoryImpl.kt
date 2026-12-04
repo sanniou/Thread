@@ -8,6 +8,8 @@ import ai.saniou.thread.data.source.tieba.TiebaMapper
 import ai.saniou.thread.data.source.tieba.TiebaThreadStoreSync
 import ai.saniou.thread.data.source.tieba.parseTiebaTopicBookmarkId
 import ai.saniou.thread.domain.model.bookmark.Bookmark
+import ai.saniou.thread.domain.repository.BookmarkPage
+import ai.saniou.thread.domain.repository.BookmarkQueryRepository
 import ai.saniou.thread.domain.repository.BookmarkRepository
 import androidx.paging.PagingSource
 import app.cash.sqldelight.coroutines.asFlow
@@ -22,7 +24,7 @@ import kotlin.time.Instant
 class BookmarkRepositoryImpl(
     private val db: Database,
     private val tiebaThreadStore: TiebaThreadStoreSync,
-) : BookmarkRepository {
+) : BookmarkRepository, BookmarkQueryRepository {
     override fun getBookmarks(query: String?, tags: List<String>?): PagingSource<Int, Bookmark> {
         val normalizedQuery = query.orEmpty()
         val normalizedTags = tags.orEmpty()
@@ -34,10 +36,15 @@ class BookmarkRepositoryImpl(
                 query = normalizedQuery,
                 tags = normalizedTags,
                 tagCount = normalizedTags.size.toLong(),
+                type = null,
             )
-            hasQuery -> db.bookmarkQueries.searchByQueryCount(normalizedQuery)
-            hasTags -> db.bookmarkQueries.searchByTagsCount(normalizedTags, normalizedTags.size.toLong())
-            else -> db.bookmarkQueries.searchAllCount()
+            hasQuery -> db.bookmarkQueries.searchByQueryCount(normalizedQuery, type = null)
+            hasTags -> db.bookmarkQueries.searchByTagsCount(
+                tags = normalizedTags,
+                tagCount = normalizedTags.size.toLong(),
+                type = null,
+            )
+            else -> db.bookmarkQueries.searchAllCount(type = null)
         }
 
         return QueryPagingSource(
@@ -47,30 +54,141 @@ class BookmarkRepositoryImpl(
             queryProvider = { limit, offset ->
                 when {
                     hasQuery && hasTags -> db.bookmarkQueries.searchByQueryAndTags(
-                        normalizedQuery,
-                        normalizedTags,
-                        normalizedTags.size.toLong(),
-                        limit,
-                        offset,
-                        ::mapBookmark,
+                        query = normalizedQuery,
+                        tags = normalizedTags,
+                        tagCount = normalizedTags.size.toLong(),
+                        type = null,
+                        limit = limit,
+                        offset = offset,
+                        mapper = ::mapBookmark,
                     )
                     hasQuery -> db.bookmarkQueries.searchByQuery(
-                        normalizedQuery,
-                        limit,
-                        offset,
-                        ::mapBookmark,
+                        query = normalizedQuery,
+                        type = null,
+                        limit = limit,
+                        offset = offset,
+                        mapper = ::mapBookmark,
                     )
                     hasTags -> db.bookmarkQueries.searchByTags(
-                        normalizedTags,
-                        normalizedTags.size.toLong(),
-                        limit,
-                        offset,
-                        ::mapBookmark,
+                        tags = normalizedTags,
+                        tagCount = normalizedTags.size.toLong(),
+                        type = null,
+                        limit = limit,
+                        offset = offset,
+                        mapper = ::mapBookmark,
                     )
-                    else -> db.bookmarkQueries.searchAll(limit, offset, ::mapBookmark)
+                    else -> db.bookmarkQueries.searchAll(
+                        type = null,
+                        limit = limit,
+                        offset = offset,
+                        mapper = ::mapBookmark,
+                    )
                 }
             },
         )
+    }
+
+    override suspend fun getBookmarksPage(
+        query: String?,
+        tags: List<String>?,
+        type: String?,
+        limit: Int,
+        offset: Int,
+    ): BookmarkPage = withContext(Dispatchers.Default) {
+        require(limit > 0) { "limit must be positive" }
+        require(offset >= 0) { "offset must not be negative" }
+        val keyword = query.orEmpty()
+        val normalizedTags = tags.orEmpty()
+        val hasQuery = keyword.isNotBlank()
+        val hasTags = normalizedTags.isNotEmpty()
+        val typeFilter = type?.takeIf { it.isNotBlank() }
+
+        val rows = when {
+            hasQuery && hasTags -> db.bookmarkQueries.searchByQueryAndTags(
+                query = keyword,
+                tags = normalizedTags,
+                tagCount = normalizedTags.size.toLong(),
+                type = typeFilter,
+                limit = limit.toLong(),
+                offset = offset.toLong(),
+                mapper = ::mapBookmark,
+            ).executeAsList()
+            hasQuery -> db.bookmarkQueries.searchByQuery(
+                query = keyword,
+                type = typeFilter,
+                limit = limit.toLong(),
+                offset = offset.toLong(),
+                mapper = ::mapBookmark,
+            ).executeAsList()
+            hasTags -> db.bookmarkQueries.searchByTags(
+                tags = normalizedTags,
+                tagCount = normalizedTags.size.toLong(),
+                type = typeFilter,
+                limit = limit.toLong(),
+                offset = offset.toLong(),
+                mapper = ::mapBookmark,
+            ).executeAsList()
+            else -> db.bookmarkQueries.searchAll(
+                type = typeFilter,
+                limit = limit.toLong(),
+                offset = offset.toLong(),
+                mapper = ::mapBookmark,
+            ).executeAsList()
+        }
+
+        val total = when {
+            hasQuery && hasTags -> db.bookmarkQueries.searchByQueryAndTagsCount(
+                query = keyword,
+                tags = normalizedTags,
+                tagCount = normalizedTags.size.toLong(),
+                type = typeFilter,
+            ).executeAsOne()
+            hasQuery -> db.bookmarkQueries.searchByQueryCount(keyword, typeFilter).executeAsOne()
+            hasTags -> db.bookmarkQueries.searchByTagsCount(
+                tags = normalizedTags,
+                tagCount = normalizedTags.size.toLong(),
+                type = typeFilter,
+            ).executeAsOne()
+            else -> db.bookmarkQueries.searchAllCount(typeFilter).executeAsOne()
+        }.toInt()
+
+        BookmarkPage(items = rows, total = total)
+    }
+
+    override suspend fun getBookmarkTypeCounts(
+        query: String?,
+        tags: List<String>?,
+    ): Map<String, Int> = withContext(Dispatchers.Default) {
+        val keyword = query.orEmpty()
+        val normalizedTags = tags.orEmpty()
+        when {
+            keyword.isNotBlank() && normalizedTags.isNotEmpty() ->
+                db.bookmarkQueries.typeCountsByQueryAndTags(
+                    query = keyword,
+                    tags = normalizedTags,
+                    tagCount = normalizedTags.size.toLong(),
+                ).executeAsList().associate { it.type to it.totalCount.toInt() }
+
+            keyword.isNotBlank() ->
+                db.bookmarkQueries.typeCountsByQuery(keyword)
+                    .executeAsList().associate { it.type to it.totalCount.toInt() }
+
+            normalizedTags.isNotEmpty() -> db.bookmarkQueries.typeCountsByTags(
+                tags = normalizedTags,
+                tagCount = normalizedTags.size.toLong(),
+            ).executeAsList().associate { it.type to it.totalCount.toInt() }
+
+            else -> db.bookmarkQueries.typeCounts()
+                .executeAsList().associate { it.type to it.totalCount.toInt() }
+        }
+    }
+
+    override suspend fun getKnownTags(): List<String> = withContext(Dispatchers.Default) {
+        db.tagQueries.getAllTags().executeAsList()
+            .map { it.name }
+            .filter { it.isNotBlank() }
+            .distinct()
+            .sorted()
     }
 
     private fun mapBookmark(

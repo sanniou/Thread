@@ -3,6 +3,7 @@ package ai.saniou.thread.v2.inbox
 import ai.saniou.coreui.v2.primitives.ThreadEmptyReasonV2
 import ai.saniou.thread.domain.model.content.ContentReference
 import ai.saniou.thread.domain.model.content.ContentReferenceKind
+import ai.saniou.thread.domain.model.inbox.InboxFilterCounts
 import ai.saniou.thread.domain.model.inbox.InboxKind
 import ai.saniou.thread.v2.inboxItem
 import kotlin.test.Test
@@ -12,6 +13,8 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class InboxReducerV2Test {
+
+    private val counts = InboxFilterCounts(all = 4, unread = 3, mentions = 1, system = 2)
 
     private val loaded = InboxStateV2(
         items = listOf(
@@ -27,41 +30,61 @@ class InboxReducerV2Test {
             inboxItem(id = "a1", kind = InboxKind.ANNOUNCEMENT, title = "公告", timeLabel = "2 天前"),
         ),
         phase = InboxLoadPhaseV2.Ready,
+        counts = counts,
+        totalCount = 4,
+        nextOffset = null,
     )
 
     @Test
-    fun filtersCoverAllUnreadMentionsAndSystem() {
-        assertEquals(4, loaded.visibleItems.size)
-        assertEquals(3, loaded.visibleItemsFor(InboxFilterKindV2.Unread).size)
-        assertEquals(listOf("m1"), loaded.visibleItemsFor(InboxFilterKindV2.Mentions).map { it.id })
-        assertEquals(
-            listOf("s1", "a1"),
-            loaded.visibleItemsFor(InboxFilterKindV2.System).map { it.id },
-        )
-        assertEquals(3, loaded.count(InboxFilterKindV2.Unread))
-        assertEquals(2, loaded.count(InboxFilterKindV2.System))
+    fun filterChipsReloadFromTheRepositoryInsteadOfHidingRows() {
+        val unread = InboxReducerV2.reduce(loaded, InboxEventV2.SelectFilter(InboxFilterKindV2.Unread))
+
+        assertEquals(InboxFilterKindV2.Unread, unread.state.filter)
+        assertTrue(unread.state.items.isEmpty())
+        assertEquals(InboxLoadPhaseV2.Loading, unread.state.phase)
+        val effect = unread.effects.single() as InboxEffectV2.Load
+        assertEquals(InboxFilterKindV2.Unread, effect.filter)
+        assertEquals(0, effect.offset)
+        assertFalse(effect.append)
     }
 
     @Test
-    fun clickingUnreadMarksReadAndOpens() {
+    fun chipCountsAreTheReportedDatabaseCounts() {
+        assertEquals(4, loaded.count(InboxFilterKindV2.All))
+        assertEquals(3, loaded.count(InboxFilterKindV2.Unread))
+        assertEquals(1, loaded.count(InboxFilterKindV2.Mentions))
+        assertEquals(2, loaded.count(InboxFilterKindV2.System))
+        assertEquals(3, loaded.unreadCount)
+    }
+
+    @Test
+    fun clickingUnreadMarksReadAndOpensTheDetail() {
         val reduction = InboxReducerV2.reduce(loaded, InboxEventV2.ItemClicked("m1"))
 
         assertTrue(reduction.state.item("m1")!!.read)
-        assertEquals(2, reduction.state.unreadCount)
-        assertEquals(2, reduction.effects.size)
-        assertTrue(reduction.effects[0] is InboxEffectV2.OpenItem)
-        assertEquals("m1", (reduction.effects[1] as InboxEffectV2.PersistRead).id)
+        assertEquals("m1", reduction.state.detailId)
+        assertEquals(2, reduction.state.counts.unread)
+        val effect = reduction.effects.single() as InboxEffectV2.PersistRead
+        assertEquals("m1", effect.id)
+    }
+
+    @Test
+    fun clickingReadRowOnlyOpensTheDetail() {
+        val reduction = InboxReducerV2.reduce(loaded, InboxEventV2.ItemClicked("r1"))
+
+        assertEquals("r1", reduction.state.detailId)
+        assertTrue(reduction.effects.isEmpty())
     }
 
     @Test
     fun markReadRollsBackWhenTheRepositoryWriteFails() {
         val marked = InboxReducerV2.reduce(loaded, InboxEventV2.MarkRead("r1"))
-        // r1 was already read, so the reducer is a no-op.
         assertTrue(marked.effects.isEmpty())
 
         val unread = loaded.copy(items = loaded.items.map { it.copy(read = false) })
         val optimistic = InboxReducerV2.reduce(unread, InboxEventV2.MarkRead("r1"))
         assertTrue(optimistic.state.item("r1")!!.read)
+        assertEquals(2, optimistic.state.counts.unread)
         assertEquals("r1", (optimistic.effects.single() as InboxEffectV2.PersistRead).id)
 
         val rolledBack = InboxReducerV2.reduce(
@@ -69,17 +92,21 @@ class InboxReducerV2Test {
             InboxEventV2.MarkReadFailed("r1", "写入失败"),
         )
         assertFalse(rolledBack.state.item("r1")!!.read)
+        assertEquals(3, rolledBack.state.counts.unread)
         assertTrue(rolledBack.effects.single() is InboxEffectV2.Notify)
     }
 
     @Test
-    fun markAllReadRollsBackTheCapturedReadFlags() {
+    fun markAllReadRollsBackTheCapturedReadFlagsAndCounts() {
         val reduction = InboxReducerV2.reduce(loaded, InboxEventV2.MarkAllRead)
 
         assertTrue(reduction.state.items.all { it.read })
-        assertEquals(0, reduction.state.unreadCount)
+        assertEquals(0, reduction.state.counts.unread)
         assertEquals(loaded.items.associate { it.id to it.read }, reduction.state.readBackup)
-        assertTrue(reduction.effects.single() is InboxEffectV2.PersistAllRead)
+        assertEquals(
+            InboxFilterKindV2.All,
+            (reduction.effects.single() as InboxEffectV2.PersistAllRead).filter,
+        )
 
         val failed = InboxReducerV2.reduce(
             reduction.state,
@@ -87,20 +114,41 @@ class InboxReducerV2Test {
         )
         assertEquals(loaded.items.map { it.read }, failed.state.items.map { it.read })
         assertNull(failed.state.readBackup)
+        assertTrue(failed.effects.any { it is InboxEffectV2.LoadCounts })
     }
 
     @Test
-    fun deleteThenUndoRestoresTheRowAndRecreatesItInTheRepository() {
+    fun markAllReadUsesTheDatabaseUnreadCountEvenWhenLoadedRowsAreRead() {
+        val allLoadedRead = loaded.copy(
+            items = loaded.items.map { it.copy(read = true) },
+            counts = InboxFilterCounts(all = 9, unread = 4, mentions = 1, system = 2),
+        )
+
+        val reduction = InboxReducerV2.reduce(allLoadedRead, InboxEventV2.MarkAllRead)
+
+        assertEquals(0, reduction.state.counts.unread)
+        assertEquals(
+            InboxFilterKindV2.All,
+            (reduction.effects.single() as InboxEffectV2.PersistAllRead).filter,
+        )
+    }
+
+    @Test
+    fun deleteThenUndoRestoresTheRowCountsAndRecreatesItInTheRepository() {
         val deleted = InboxReducerV2.reduce(loaded, InboxEventV2.Delete("r1"))
 
         assertEquals(listOf("m1", "s1", "a1"), deleted.state.items.map { it.id })
         assertEquals(1, deleted.state.deleted?.index)
+        assertEquals(3, deleted.state.totalCount)
+        assertEquals(3, deleted.state.counts.all)
         assertEquals("r1", (deleted.effects.single() as InboxEffectV2.DeleteRow).item.id)
 
         val undone = InboxReducerV2.reduce(deleted.state, InboxEventV2.UndoDelete)
 
         assertEquals(listOf("m1", "r1", "s1", "a1"), undone.state.items.map { it.id })
         assertNull(undone.state.deleted)
+        assertEquals(4, undone.state.totalCount)
+        assertEquals(4, undone.state.counts.all)
         val restore = undone.effects.filterIsInstance<InboxEffectV2.RestoreRow>().single()
         assertEquals("r1", restore.event.id)
         assertTrue(undone.effects.any { it is InboxEffectV2.Notify })
@@ -115,20 +163,199 @@ class InboxReducerV2Test {
         )
 
         assertEquals(listOf("m1", "r1", "s1", "a1"), failed.state.items.map { it.id })
+        assertEquals(4, failed.state.counts.all)
         assertNull(failed.state.deleted)
     }
 
     @Test
-    fun loadedReplacesRowsAndClearsAStaleError() {
-        val error = loaded.copy(errorMessage = "旧错误", phase = InboxLoadPhaseV2.Ready)
-        val next = InboxReducerV2.reduce(
-            error,
-            InboxEventV2.Loaded(error.items.take(2)),
+    fun pagedLoadMergesByStableKeyAndTracksTheWindow() {
+        val empty = InboxStateV2()
+        val first = InboxReducerV2.reduce(
+            empty,
+            InboxEventV2.Loaded(
+                items = listOf(
+                    inboxItem("m1", InboxKind.MENTION, "提到你", "刚刚"),
+                    inboxItem("r1", InboxKind.REPLY, "回复", "1 小时前"),
+                ),
+                totalCount = 4,
+                counts = InboxFilterCounts(all = 4, unread = 3, mentions = 1),
+                offset = 0,
+            ),
+        )
+        assertEquals(2, first.state.nextOffset)
+        assertEquals(InboxLoadPhaseV2.Ready, first.state.phase)
+        assertEquals(4, first.state.totalCount)
+
+        val second = InboxReducerV2.reduce(
+            first.state,
+            InboxEventV2.Loaded(
+                items = listOf(
+                    inboxItem("r1", InboxKind.REPLY, "回复", "1 小时前"),
+                    inboxItem("s1", InboxKind.SYSTEM, "系统", "昨天"),
+                ),
+                totalCount = 4,
+                counts = first.state.counts,
+                offset = 2,
+                append = true,
+            ),
         )
 
-        assertEquals(listOf("m1", "r1"), next.state.items.map { it.id })
-        assertNull(next.state.errorMessage)
-        assertEquals(InboxLoadPhaseV2.Ready, next.state.phase)
+        assertEquals(listOf("m1", "r1", "s1"), second.state.items.map { it.id })
+        assertNull(second.state.nextOffset)
+        assertEquals(3, second.state.items.size)
+
+        val full = InboxReducerV2.reduce(
+            second.state,
+            InboxEventV2.Loaded(
+                items = listOf(inboxItem("a1", InboxKind.ANNOUNCEMENT, "公告", "2 天前")),
+                totalCount = 4,
+                counts = second.state.counts,
+                offset = 4,
+                append = true,
+            ),
+        )
+        // An offset past the reported total is exhausted, not an empty loop.
+        assertNull(full.state.nextOffset)
+        assertEquals(4, full.state.items.size)
+    }
+
+    @Test
+    fun appendFailureKeepsRowsAndRetryReadsTheSameOffset() {
+        val first = InboxReducerV2.reduce(
+            InboxStateV2(),
+            InboxEventV2.Loaded(
+                items = listOf(inboxItem("m1", InboxKind.MENTION, "提到你", "刚刚")),
+                totalCount = 9,
+                counts = counts,
+            ),
+        )
+        val failed = InboxReducerV2.reduce(
+            first.state,
+            InboxEventV2.LoadFailed("timeout", append = true),
+        )
+        assertEquals(1, failed.state.items.size)
+        assertEquals("timeout", failed.state.appendError)
+        assertNull(failed.state.errorMessage)
+
+        assertFalse(failed.state.loadingMore)
+        val retried = InboxReducerV2.reduce(failed.state, InboxEventV2.Retry)
+        val effect = retried.effects.single() as InboxEffectV2.Load
+        assertEquals(1, effect.offset)
+        assertTrue(effect.append)
+        assertNull(retried.state.appendError)
+        assertTrue(retried.state.loadingMore)
+
+        // A second LoadMore while the first is in flight is ignored.
+        assertTrue(
+            InboxReducerV2.reduce(retried.state, InboxEventV2.LoadMore).effects.isEmpty(),
+        )
+
+        val landed = InboxReducerV2.reduce(
+            retried.state,
+            InboxEventV2.Loaded(
+                items = listOf(inboxItem("s1", InboxKind.SYSTEM, "系统", "昨天")),
+                totalCount = 9,
+                counts = counts,
+                offset = 1,
+                append = true,
+            ),
+        )
+        assertFalse(landed.state.loadingMore)
+    }
+
+    @Test
+    fun detailOffersOpenOnlyForRouteableReferences() {
+        val mention = InboxReducerV2.reduce(loaded, InboxEventV2.ItemClicked("m1"))
+        val open = InboxReducerV2.reduce(mention.state, InboxEventV2.OpenContent)
+        assertEquals("m1", (open.effects.single() as InboxEffectV2.OpenItem).item.id)
+
+        val system = InboxReducerV2.reduce(loaded, InboxEventV2.ItemClicked("s1"))
+        assertFalse(system.state.detailItem!!.canOpenContent)
+        assertTrue(InboxReducerV2.reduce(system.state, InboxEventV2.OpenContent).effects.isEmpty())
+    }
+
+    @Test
+    fun copyLinkUsesTheStoredCanonicalUrlOnly() {
+        val withLink = loaded.copy(
+            items = listOf(
+                inboxItem(
+                    id = "m2",
+                    kind = InboxKind.REPLY,
+                    title = "带链接的回复",
+                    timeLabel = "刚刚",
+                    reference = ContentReference(
+                        kind = ContentReferenceKind.TOPIC,
+                        id = "42",
+                        sourceId = "nmb",
+                        canonicalUrl = "https://nmb.example/t/42",
+                    ),
+                ),
+            ),
+            detailId = "m2",
+        )
+        val copied = InboxReducerV2.reduce(withLink, InboxEventV2.CopyLink)
+        assertEquals(
+            "https://nmb.example/t/42",
+            (copied.effects.first() as InboxEffectV2.CopyLink).link,
+        )
+
+        assertTrue(
+            InboxReducerV2.reduce(loaded.copy(detailId = "s1"), InboxEventV2.CopyLink)
+                .effects.isEmpty(),
+        )
+    }
+
+    @Test
+    fun muteSheetTogglesOptimisticallyThenReloadsTheFilteredPage() {
+        val open = InboxReducerV2.reduce(loaded, InboxEventV2.OpenMutes)
+        assertTrue(open.state.muteSheetOpen)
+        assertTrue(open.effects.single() is InboxEffectV2.LoadMutes)
+
+        val withSources = InboxReducerV2.reduce(
+            open.state,
+            InboxEventV2.MutesLoaded(
+                listOf(
+                    InboxMuteSourceV2("nmb", "A岛", muted = false),
+                    InboxMuteSourceV2("tieba", "贴吧", muted = true),
+                ),
+            ),
+        )
+        assertEquals(2, withSources.state.muteSources.size)
+
+        val toggled = InboxReducerV2.reduce(
+            withSources.state,
+            InboxEventV2.SetSourceMuted("nmb", muted = true),
+        )
+        assertTrue(toggled.state.muteSource("nmb")!!.muted)
+        assertTrue("nmb" in toggled.state.muteSavingSourceIds)
+        val persist = toggled.effects.single() as InboxEffectV2.PersistMute
+        assertEquals("nmb", persist.sourceId)
+        assertTrue(persist.muted)
+
+        val settled = InboxReducerV2.reduce(toggled.state, InboxEventV2.MuteSettled("nmb", true))
+        assertTrue(settled.state.muteSavingSourceIds.isEmpty())
+        // Muting is a repository change: the page re-reads the filtered rows.
+        assertTrue(settled.effects.single() is InboxEffectV2.Load)
+    }
+
+    @Test
+    fun failedMuteRevertsTheToggle() {
+        val withSources = loaded.copy(
+            muteSheetOpen = true,
+            muteSources = listOf(InboxMuteSourceV2("nmb", "A岛", muted = false)),
+        )
+        val toggled = InboxReducerV2.reduce(
+            withSources,
+            InboxEventV2.SetSourceMuted("nmb", muted = true),
+        )
+        val failed = InboxReducerV2.reduce(
+            toggled.state,
+            InboxEventV2.MuteFailed("nmb", "写入失败"),
+        )
+
+        assertFalse(failed.state.muteSource("nmb")!!.muted)
+        assertTrue(failed.state.muteSavingSourceIds.isEmpty())
+        assertEquals("写入失败", failed.state.muteError)
     }
 
     @Test
@@ -141,14 +368,11 @@ class InboxReducerV2Test {
         assertEquals(
             ThreadEmptyReasonV2.FilteredEmpty,
             InboxStateV2(
-                items = listOf(inboxItem("r1", InboxKind.REPLY, "回复", "1 小时前", read = true)),
+                items = emptyList(),
                 filter = InboxFilterKindV2.Unread,
                 phase = InboxLoadPhaseV2.Ready,
+                counts = InboxFilterCounts(all = 3),
             ).emptyReason(),
         )
     }
 }
-
-private fun InboxStateV2.visibleItemsFor(filter: InboxFilterKindV2): List<InboxItemV2> =
-    InboxReducerV2.reduce(copy(filter = InboxFilterKindV2.All), InboxEventV2.SelectFilter(filter))
-        .state.visibleItems

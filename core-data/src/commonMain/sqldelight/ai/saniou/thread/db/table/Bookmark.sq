@@ -37,31 +37,38 @@ CREATE INDEX idx_bookmark_type ON Bookmark(type);
 
 
 selectAll:
-SELECT * FROM Bookmark ORDER BY createdAt DESC;
+SELECT * FROM Bookmark ORDER BY createdAt DESC, id ASC;
 
 selectPaging:
-SELECT * FROM Bookmark ORDER BY createdAt DESC LIMIT :limit OFFSET :offset;
+SELECT * FROM Bookmark ORDER BY createdAt DESC, id ASC LIMIT :limit OFFSET :offset;
 
 count:
 SELECT count(*) FROM Bookmark;
 
+-- One offset page for the v2 Library; :type is the bookmark kind (optional) and
+-- the ordering carries an id tie-break so equal createdAt values never reorder
+-- between two offsets.
 searchAll:
 SELECT * FROM Bookmark
-ORDER BY createdAt DESC
+WHERE (:type IS NULL OR type = :type)
+ORDER BY createdAt DESC, id ASC
 LIMIT :limit OFFSET :offset;
 
 searchAllCount:
-SELECT count(*) FROM Bookmark;
+SELECT count(*) FROM Bookmark
+WHERE (:type IS NULL OR type = :type);
 
 searchByQuery:
 SELECT * FROM Bookmark
-WHERE content LIKE '%' || :query || '%' OR title LIKE '%' || :query || '%'
-ORDER BY createdAt DESC
+WHERE (content LIKE '%' || :query || '%' OR title LIKE '%' || :query || '%')
+  AND (:type IS NULL OR type = :type)
+ORDER BY createdAt DESC, id ASC
 LIMIT :limit OFFSET :offset;
 
 searchByQueryCount:
 SELECT count(*) FROM Bookmark
-WHERE content LIKE '%' || :query || '%' OR title LIKE '%' || :query || '%';
+WHERE (content LIKE '%' || :query || '%' OR title LIKE '%' || :query || '%')
+  AND (:type IS NULL OR type = :type);
 
 searchByTags:
 SELECT B.*
@@ -74,7 +81,8 @@ WHERE B.id IN (
     GROUP BY BT.bookmarkId
     HAVING count(DISTINCT T.name) = :tagCount
 )
-ORDER BY B.createdAt DESC
+  AND (:type IS NULL OR B.type = :type)
+ORDER BY B.createdAt DESC, B.id ASC
 LIMIT :limit OFFSET :offset;
 
 searchByTagsCount:
@@ -87,7 +95,8 @@ WHERE B.id IN (
     WHERE T.name IN :tags
     GROUP BY BT.bookmarkId
     HAVING count(DISTINCT T.name) = :tagCount
-);
+)
+  AND (:type IS NULL OR B.type = :type);
 
 searchByQueryAndTags:
 SELECT B.*
@@ -101,7 +110,8 @@ WHERE (B.content LIKE '%' || :query || '%' OR B.title LIKE '%' || :query || '%')
       GROUP BY BT.bookmarkId
       HAVING count(DISTINCT T.name) = :tagCount
   )
-ORDER BY B.createdAt DESC
+  AND (:type IS NULL OR B.type = :type)
+ORDER BY B.createdAt DESC, B.id ASC
 LIMIT :limit OFFSET :offset;
 
 searchByQueryAndTagsCount:
@@ -115,7 +125,45 @@ WHERE (B.content LIKE '%' || :query || '%' OR B.title LIKE '%' || :query || '%')
       WHERE T.name IN :tags
       GROUP BY BT.bookmarkId
       HAVING count(DISTINCT T.name) = :tagCount
-  );
+  )
+  AND (:type IS NULL OR B.type = :type);
+
+-- Per-type totals for the type filter chips, under the same keyword/tag scope.
+typeCounts:
+SELECT type, count(*) AS totalCount FROM Bookmark
+GROUP BY type;
+
+typeCountsByQuery:
+SELECT type, count(*) AS totalCount FROM Bookmark
+WHERE content LIKE '%' || :query || '%' OR title LIKE '%' || :query || '%'
+GROUP BY type;
+
+typeCountsByTags:
+SELECT B.type AS type, count(*) AS totalCount
+FROM Bookmark B
+WHERE B.id IN (
+    SELECT BT.bookmarkId
+    FROM BookmarkTag BT
+    JOIN Tag T ON BT.tagId = T.id
+    WHERE T.name IN :tags
+    GROUP BY BT.bookmarkId
+    HAVING count(DISTINCT T.name) = :tagCount
+)
+GROUP BY B.type;
+
+typeCountsByQueryAndTags:
+SELECT B.type AS type, count(*) AS totalCount
+FROM Bookmark B
+WHERE (B.content LIKE '%' || :query || '%' OR B.title LIKE '%' || :query || '%')
+  AND B.id IN (
+      SELECT BT.bookmarkId
+      FROM BookmarkTag BT
+      JOIN Tag T ON BT.tagId = T.id
+      WHERE T.name IN :tags
+      GROUP BY BT.bookmarkId
+      HAVING count(DISTINCT T.name) = :tagCount
+  )
+GROUP BY B.type;
 
 insert:
 INSERT OR REPLACE INTO Bookmark(

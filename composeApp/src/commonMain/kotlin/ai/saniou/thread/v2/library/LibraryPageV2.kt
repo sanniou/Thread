@@ -1,31 +1,23 @@
 package ai.saniou.thread.v2.library
 
 import ai.saniou.coreui.v2.patterns.ThreadListRow
-import ai.saniou.coreui.v2.patterns.ThreadPopoverEntryV2
-import ai.saniou.coreui.v2.patterns.ThreadPopoverMenu
 import ai.saniou.coreui.v2.patterns.ThreadSectionHeader
-import ai.saniou.coreui.v2.patterns.ThreadSheetScaffold
 import ai.saniou.coreui.v2.primitives.ThreadBadge
-import ai.saniou.coreui.v2.primitives.ThreadBadgeDot
 import ai.saniou.coreui.v2.primitives.ThreadBadgeTone
 import ai.saniou.coreui.v2.primitives.ThreadButton
 import ai.saniou.coreui.v2.primitives.ThreadButtonSize
 import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.primitives.ThreadChip
 import ai.saniou.coreui.v2.primitives.ThreadEmptyReasonV2
 import ai.saniou.coreui.v2.primitives.ThreadEmptyState
 import ai.saniou.coreui.v2.primitives.ThreadErrorState
-import ai.saniou.coreui.v2.primitives.ThreadFilterChip
 import ai.saniou.coreui.v2.primitives.ThreadIconButton
 import ai.saniou.coreui.v2.primitives.ThreadIconButtonSizeV2
-import ai.saniou.coreui.v2.primitives.ThreadSearchField
 import ai.saniou.coreui.v2.primitives.ThreadSkeletonRow
 import ai.saniou.coreui.v2.primitives.ThreadSpinner
 import ai.saniou.coreui.v2.primitives.ThreadTag
 import ai.saniou.coreui.v2.theme.ThreadThemeV2
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -38,19 +30,14 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.DynamicFeed
 import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -63,19 +50,20 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 
-private const val LIBRARY_PAGE_TAG = "v2-library-page"
+const val LIBRARY_PAGE_TAG = "v2-library-page"
 private const val LOAD_MORE_DWELL_MS = 400L
 
 /**
- * T2 / Library. Bookmark rows grouped by kind, with repository-backed search and
- * tag filtering. The page is stateless: [state] comes from [LibraryStoreV2] and
- * every interaction is a [LibraryEventV2].
+ * T2 / Library. Repository-paged bookmark rows grouped by kind, with DB-side
+ * type/tag/keyword filters, a real detail sheet, and remove-with-undo.
+ *
+ * Stateless: [state] comes from [LibraryStoreV2] and every interaction is a
+ * [LibraryEventV2]. The trailing footer requests the next offset once it is
+ * reached; a failed page keeps the loaded rows and offers a retry there.
  */
 @Composable
 fun LibraryPageV2(
@@ -85,7 +73,6 @@ fun LibraryPageV2(
     onOpenReader: (() -> Unit)? = null,
 ) {
     val colors = ThreadThemeV2.colors
-    val window = ThreadThemeV2.window
     val focusRequester = remember { FocusRequester() }
 
     Box(
@@ -102,6 +89,11 @@ fun LibraryPageV2(
                         when {
                             state.pendingRemovalId != null -> {
                                 onEvent(LibraryEventV2.CancelRemove)
+                                true
+                            }
+
+                            state.detailId != null -> {
+                                onEvent(LibraryEventV2.CloseDetail)
                                 true
                             }
 
@@ -133,6 +125,7 @@ fun LibraryPageV2(
                     onDismiss = { onEvent(LibraryEventV2.DismissBanner) },
                 )
             }
+            LibraryUndoBarV2(state, onEvent)
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 when {
                     state.isInitialLoading -> LibrarySkeletonV2()
@@ -149,245 +142,8 @@ fun LibraryPageV2(
             }
         }
 
-        val pending = state.pendingRemovalId?.let(state::item)
-        if (pending != null) {
-            ThreadSheetScaffold(
-                title = "移除收藏？",
-                subtitle = pending.title,
-                onDismiss = { onEvent(LibraryEventV2.CancelRemove) },
-                dismissContentDescription = "取消移除",
-                actions = {
-                    ThreadButton(
-                        onClick = { onEvent(LibraryEventV2.CancelRemove) },
-                        text = "取消",
-                        variant = ThreadButtonVariant.Quiet,
-                        size = ThreadButtonSize.Compact,
-                    )
-                    ThreadButton(
-                        onClick = { onEvent(LibraryEventV2.ConfirmRemove) },
-                        text = "移除",
-                        variant = ThreadButtonVariant.Destructive,
-                        size = ThreadButtonSize.Compact,
-                    )
-                },
-            ) {
-                Text(
-                    text = "收藏会从本机资料库移除，来源内容不会被删除。",
-                    style = ThreadThemeV2.typography.uiBody,
-                    color = colors.inkSecondary,
-                    modifier = Modifier.padding(
-                        horizontal = ThreadThemeV2.spacing.s6,
-                        vertical = ThreadThemeV2.spacing.s4,
-                    ),
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun LibraryHeaderV2(
-    state: LibraryStateV2,
-    onEvent: (LibraryEventV2) -> Unit,
-    onOpenReader: (() -> Unit)?,
-) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
-    val window = ThreadThemeV2.window
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = window.panes.headerHeight)
-            .padding(horizontal = spacing.s5),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(spacing.s3),
-    ) {
-        if (state.searchOpen) {
-            ThreadSearchField(
-                value = state.searchQuery,
-                onValueChange = { onEvent(LibraryEventV2.SearchQueryChanged(it)) },
-                onSearch = { onEvent(LibraryEventV2.SearchSubmitted) },
-                placeholder = "搜索收藏",
-                modifier = Modifier.weight(1f),
-            )
-            ThreadIconButton(
-                contentDescription = "关闭搜索",
-                onClick = { onEvent(LibraryEventV2.SearchDismissed) },
-                size = ThreadIconButtonSizeV2.Compact,
-            ) {
-                Icon(Icons.Outlined.Close, contentDescription = null)
-            }
-        } else {
-            Text(
-                text = "资料库",
-                style = if (window.usesLargePageTitle) typography.pageTitle else typography.sectionTitle,
-                color = colors.ink,
-                maxLines = 1,
-            )
-            Text(
-                text = "(${state.visibleItems.size})",
-                style = typography.meta,
-                color = colors.inkMuted,
-                maxLines = 1,
-            )
-            Spacer(Modifier.weight(1f))
-            if (onOpenReader != null) {
-                ThreadIconButton(
-                    contentDescription = "打开订阅",
-                    onClick = onOpenReader,
-                    size = ThreadIconButtonSizeV2.Compact,
-                ) {
-                    Icon(Icons.Outlined.DynamicFeed, contentDescription = null)
-                }
-            }
-            ThreadIconButton(
-                contentDescription = "搜索收藏",
-                onClick = { onEvent(LibraryEventV2.ToggleSearch) },
-                size = ThreadIconButtonSizeV2.Compact,
-            ) {
-                Icon(Icons.Outlined.Search, contentDescription = null)
-            }
-            ThreadIconButton(
-                contentDescription = "刷新收藏",
-                onClick = { onEvent(LibraryEventV2.Refresh) },
-                loading = state.phase == LibraryLoadPhaseV2.Refreshing,
-                size = ThreadIconButtonSizeV2.Compact,
-            ) {
-                Icon(Icons.Outlined.Refresh, contentDescription = null)
-            }
-        }
-    }
-}
-
-@Composable
-private fun LibraryFilterRowV2(
-    state: LibraryStateV2,
-    onEvent: (LibraryEventV2) -> Unit,
-) {
-    val spacing = ThreadThemeV2.spacing
-    val colors = ThreadThemeV2.colors
-    val typography = ThreadThemeV2.typography
-    var tagMenuOpen by remember { mutableStateOf(false) }
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = ThreadThemeV2.window.panes.filterBarHeight)
-            .padding(horizontal = spacing.s5),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(spacing.s2),
-    ) {
-        Row(
-            modifier = Modifier
-                .weight(1f)
-                .horizontalScroll(rememberScrollState()),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(spacing.s3),
-        ) {
-            LibraryTypeV2.entries.forEach { type ->
-                ThreadFilterChip(
-                    label = type.label,
-                    selected = state.type == type,
-                    onClick = { onEvent(LibraryEventV2.SelectType(type)) },
-                    count = if (type == LibraryTypeV2.All) {
-                        state.items.size
-                    } else {
-                        state.items.count { it.type == type }
-                    },
-                )
-            }
-            ThreadPopoverMenu(
-                expanded = tagMenuOpen,
-                onDismissRequest = { tagMenuOpen = false },
-                items = buildList {
-                    add(
-                        ThreadPopoverEntryV2.Item(
-                            label = (if (state.selectedTag == null) "✓ " else "   ") + "全部标签",
-                            onClick = {
-                                tagMenuOpen = false
-                                onEvent(LibraryEventV2.SelectTag(null))
-                            },
-                        ),
-                    )
-                    if (state.knownTags.isNotEmpty()) add(ThreadPopoverEntryV2.Divider)
-                    state.knownTags.forEach { tag ->
-                        add(
-                            ThreadPopoverEntryV2.Item(
-                                label = (if (tag == state.selectedTag) "✓ " else "   ") + tag,
-                                onClick = {
-                                    tagMenuOpen = false
-                                    onEvent(LibraryEventV2.SelectTag(tag))
-                                },
-                            ),
-                        )
-                    }
-                },
-                anchor = {
-                    ThreadChip(
-                        label = (state.selectedTag ?: "全部标签") + " ▾",
-                        onClick = { tagMenuOpen = true },
-                        leadingIcon = {
-                            ThreadBadgeDot(
-                                tone = ThreadBadgeTone.Accent,
-                                source = state.items.firstOrNull()?.source,
-                            )
-                        },
-                    )
-                },
-            )
-        }
-        if (state.hasActiveFilters) {
-            ThreadButton(
-                onClick = { onEvent(LibraryEventV2.ClearFilters) },
-                text = "清除",
-                variant = ThreadButtonVariant.Quiet,
-                size = ThreadButtonSize.Compact,
-            )
-        }
-        if (state.type != LibraryTypeV2.All && state.visibleItems.isEmpty() && state.items.isNotEmpty()) {
-            Text(
-                text = "此类型暂无收藏",
-                style = typography.micro,
-                color = colors.inkMuted,
-            )
-        }
-    }
-}
-
-@Composable
-private fun LibraryInlineBannerV2(
-    message: String,
-    onDismiss: () -> Unit,
-) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 44.dp)
-            .background(colors.warnSoft)
-            .padding(start = spacing.s5, end = spacing.s2),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(spacing.s3),
-    ) {
-        Text(
-            text = message,
-            style = typography.uiBody,
-            color = colors.warn,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
-        ThreadIconButton(
-            contentDescription = "关闭提示",
-            onClick = onDismiss,
-            size = ThreadIconButtonSizeV2.Compact,
-        ) {
-            Icon(Icons.Outlined.Close, contentDescription = null)
-        }
+        LibraryRemoveSheetV2(state, onEvent)
+        LibraryDetailSheetV2(state, onEvent)
     }
 }
 
@@ -426,7 +182,6 @@ private fun LibraryRowV2(
     state: LibraryStateV2,
     onEvent: (LibraryEventV2) -> Unit,
 ) {
-    val typography = ThreadThemeV2.typography
     val meta = listOfNotNull(
         item.meta.takeIf { it.isNotBlank() },
         item.snippet.takeIf { it.isNotBlank() }?.replace('\n', ' ')?.take(60),
@@ -437,10 +192,14 @@ private fun LibraryRowV2(
         meta = meta,
         onClick = { onEvent(LibraryEventV2.ItemClicked(item.id)) },
         selected = state.selectedId == item.id,
+        unread = item.opensArticle && !item.read,
         avatarName = item.title,
         avatarSource = item.source,
         badges = {
             ThreadBadge(text = item.type.label, tone = ThreadBadgeTone.Neutral)
+            if (item.opensArticle && item.read) {
+                ThreadBadge(text = "已读", tone = ThreadBadgeTone.Neutral)
+            }
             item.tags.take(2).forEach { tag -> ThreadTag(text = tag) }
         },
         trailing = {
@@ -466,8 +225,11 @@ private fun LibraryFooterV2(
     val typography = ThreadThemeV2.typography
     val spacing = ThreadThemeV2.spacing
 
-    LaunchedEffect(state.nextOffset, state.phase) {
-        if (state.nextOffset != null && state.phase == LibraryLoadPhaseV2.Ready) {
+    LaunchedEffect(state.nextOffset, state.phase, state.appendError) {
+        if (state.nextOffset != null &&
+            state.appendError == null &&
+            state.phase == LibraryLoadPhaseV2.Ready
+        ) {
             delay(LOAD_MORE_DWELL_MS)
             onEvent(LibraryEventV2.LoadMore)
         }
@@ -476,7 +238,7 @@ private fun LibraryFooterV2(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 40.dp)
+            .heightIn(min = 44.dp)
             .padding(horizontal = spacing.s5),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
@@ -486,6 +248,24 @@ private fun LibraryFooterV2(
                 ThreadSpinner(size = 16.dp)
                 Spacer(Modifier.width(spacing.s3))
                 Text("加载中…", style = typography.meta, color = colors.inkMuted)
+            }
+
+            state.appendError != null -> {
+                Text(
+                    text = state.appendError,
+                    style = typography.meta,
+                    color = colors.warn,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                Spacer(Modifier.width(spacing.s3))
+                ThreadButton(
+                    onClick = { onEvent(LibraryEventV2.Retry) },
+                    text = "重试",
+                    variant = ThreadButtonVariant.Quiet,
+                    size = ThreadButtonSize.Compact,
+                )
             }
 
             state.nextOffset != null -> Text(

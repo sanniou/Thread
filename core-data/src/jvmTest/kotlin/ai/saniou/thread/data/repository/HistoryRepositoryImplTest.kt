@@ -131,8 +131,9 @@ class HistoryRepositoryImplTest {
             assertEquals("t2", (limited.single() as HistoryPost).post.id)
             assertEquals(3, db.database.historyQueries.countAllHistory().executeAsOne())
 
-            // Queries were added, schema was not: the version stays put.
-            assertEquals(7L, Database.Schema.version)
+            // Queries were added, schema was not: the version stayed at 8 (the
+            // inbox actor column is the only v8 change).
+            assertEquals(8L, Database.Schema.version)
         }
     }
 

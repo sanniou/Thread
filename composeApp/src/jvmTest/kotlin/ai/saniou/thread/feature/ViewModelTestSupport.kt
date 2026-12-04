@@ -216,7 +216,6 @@ internal class FakeInboxRepository : InboxRepository {
 
     override fun observeSummary(): Flow<InboxSummary> = summary
 
-    override fun observeRecent(limit: Int): Flow<List<InboxEvent>> = flowOf(emptyList())
 
     override suspend fun upsert(event: InboxEvent) = Unit
 

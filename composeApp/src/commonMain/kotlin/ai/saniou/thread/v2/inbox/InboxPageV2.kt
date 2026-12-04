@@ -10,15 +10,13 @@ import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
 import ai.saniou.coreui.v2.primitives.ThreadEmptyReasonV2
 import ai.saniou.coreui.v2.primitives.ThreadEmptyState
 import ai.saniou.coreui.v2.primitives.ThreadErrorState
-import ai.saniou.coreui.v2.primitives.ThreadFilterChip
 import ai.saniou.coreui.v2.primitives.ThreadIconButton
 import ai.saniou.coreui.v2.primitives.ThreadIconButtonSizeV2
 import ai.saniou.coreui.v2.primitives.ThreadSkeletonRow
+import ai.saniou.coreui.v2.primitives.ThreadSpinner
 import ai.saniou.coreui.v2.theme.ThreadThemeV2
-import ai.saniou.thread.domain.model.inbox.InboxKind
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,15 +27,15 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -51,13 +49,16 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 
-private const val INBOX_PAGE_TAG = "v2-inbox-page"
+const val INBOX_PAGE_TAG = "v2-inbox-page"
+private const val INBOX_LOAD_MORE_DWELL_MS = 400L
 
 /**
- * T2 / Inbox. Bounded recent rows with all/unread/mentions/system filters,
- * optimistic mark-read and delete-with-undo. Stateless: [state] comes from
- * [InboxStoreV2], every interaction is an [InboxEventV2].
+ * T2 / Inbox. Repository-paged rows with DB-side filter chips, real counts,
+ * load-more with retry, a notification detail sheet and per-source mute.
+ * Stateless: [state] comes from [InboxStoreV2], every interaction is an
+ * [InboxEventV2].
  */
 @Composable
 fun InboxPageV2(
@@ -77,11 +78,23 @@ fun InboxPageV2(
             .focusable()
             .onPreviewKeyEvent { event ->
                 if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                if (event.key == Key.Escape && state.deleted != null) {
-                    onEvent(InboxEventV2.DismissUndo)
-                    true
-                } else {
-                    false
+                when {
+                    event.key == Key.Escape && state.muteSheetOpen -> {
+                        onEvent(InboxEventV2.CloseMutes)
+                        true
+                    }
+
+                    event.key == Key.Escape && state.detailId != null -> {
+                        onEvent(InboxEventV2.CloseDetail)
+                        true
+                    }
+
+                    event.key == Key.Escape && state.deleted != null -> {
+                        onEvent(InboxEventV2.DismissUndo)
+                        true
+                    }
+
+                    else -> false
                 }
             },
     ) {
@@ -110,116 +123,9 @@ fun InboxPageV2(
             }
         }
     }
-}
 
-@Composable
-private fun InboxHeaderV2(
-    state: InboxStateV2,
-    onEvent: (InboxEventV2) -> Unit,
-) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
-    val window = ThreadThemeV2.window
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = window.panes.headerHeight)
-            .padding(horizontal = spacing.s5),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(spacing.s3),
-    ) {
-        Text(
-            text = "收件箱",
-            style = if (window.usesLargePageTitle) typography.pageTitle else typography.sectionTitle,
-            color = colors.ink,
-            maxLines = 1,
-        )
-        Text(
-            text = if (state.unreadCount > 0) "${state.unreadCount} 条未读" else "全部已读",
-            style = typography.meta,
-            color = colors.inkMuted,
-            maxLines = 1,
-        )
-        Spacer(Modifier.weight(1f))
-        if (state.unreadCount > 0) {
-            ThreadButton(
-                onClick = { onEvent(InboxEventV2.MarkAllRead) },
-                text = "全部已读",
-                variant = ThreadButtonVariant.Quiet,
-                size = ThreadButtonSize.Compact,
-            )
-        }
-    }
-}
-
-@Composable
-private fun InboxFilterRowV2(
-    state: InboxStateV2,
-    onEvent: (InboxEventV2) -> Unit,
-) {
-    val spacing = ThreadThemeV2.spacing
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = ThreadThemeV2.window.panes.filterBarHeight)
-            .padding(horizontal = spacing.s5)
-            .horizontalScroll(rememberScrollState()),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(spacing.s3),
-    ) {
-        InboxFilterKindV2.entries.forEach { filter ->
-            ThreadFilterChip(
-                label = filter.label,
-                selected = state.filter == filter,
-                onClick = { onEvent(InboxEventV2.SelectFilter(filter)) },
-                count = state.count(filter),
-            )
-        }
-    }
-}
-
-@Composable
-private fun InboxUndoBarV2(
-    title: String,
-    onUndo: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 44.dp)
-            .background(colors.surfaceSunken)
-            .padding(start = spacing.s5, end = spacing.s2),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(spacing.s3),
-    ) {
-        Text(
-            text = "已删除「$title」",
-            style = typography.uiBody,
-            color = colors.inkSecondary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
-        ThreadButton(
-            onClick = onUndo,
-            text = "撤销",
-            variant = ThreadButtonVariant.Quiet,
-            size = ThreadButtonSize.Compact,
-        )
-        ThreadIconButton(
-            contentDescription = "关闭撤销提示",
-            onClick = onDismiss,
-            size = ThreadIconButtonSizeV2.Compact,
-        ) {
-            Icon(Icons.Outlined.Close, contentDescription = null)
-        }
-    }
+    InboxDetailSheetV2(state, onEvent)
+    InboxMuteSheetV2(state, onEvent)
 }
 
 @Composable
@@ -235,6 +141,9 @@ private fun InboxListV2(
         items(state.visibleItems, key = { it.id }) { item ->
             InboxRowV2(item, onEvent)
         }
+        item(key = "inbox-footer") {
+            InboxFooterV2(state, onEvent)
+        }
     }
 }
 
@@ -245,6 +154,7 @@ private fun InboxRowV2(
 ) {
     val meta = listOfNotNull(
         item.sourceName.takeIf { it.isNotBlank() },
+        item.actorName,
         item.timeLabel.takeIf { it.isNotBlank() },
         item.summary.takeIf { it.isNotBlank() }?.replace('\n', ' ')?.take(60),
     ).joinToString(" · ")
@@ -289,6 +199,73 @@ private fun InboxRowV2(
 }
 
 @Composable
+private fun InboxFooterV2(
+    state: InboxStateV2,
+    onEvent: (InboxEventV2) -> Unit,
+) {
+    val colors = ThreadThemeV2.colors
+    val typography = ThreadThemeV2.typography
+    val spacing = ThreadThemeV2.spacing
+
+    LaunchedEffect(state.nextOffset, state.phase, state.appendError) {
+        if (state.nextOffset != null &&
+            state.appendError == null &&
+            state.phase == InboxLoadPhaseV2.Ready
+        ) {
+            delay(INBOX_LOAD_MORE_DWELL_MS)
+            onEvent(InboxEventV2.LoadMore)
+        }
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 44.dp)
+            .padding(horizontal = spacing.s5),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+    ) {
+        when {
+            state.appendError != null -> {
+                Text(
+                    text = state.appendError,
+                    style = typography.meta,
+                    color = colors.warn,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                Spacer(Modifier.width(spacing.s3))
+                ThreadButton(
+                    onClick = { onEvent(InboxEventV2.Retry) },
+                    text = "重试",
+                    variant = ThreadButtonVariant.Quiet,
+                    size = ThreadButtonSize.Compact,
+                )
+            }
+
+            state.loadingMore -> {
+                ThreadSpinner(size = 16.dp)
+                Spacer(Modifier.width(spacing.s3))
+                Text("加载中…", style = typography.meta, color = colors.inkMuted)
+            }
+
+            state.nextOffset != null -> Text(
+                text = "继续滚动加载更多",
+                style = typography.meta,
+                color = colors.inkMuted,
+            )
+
+            state.items.isNotEmpty() -> Text(
+                text = "没有更多通知了",
+                style = typography.meta,
+                color = colors.inkMuted,
+            )
+        }
+    }
+}
+
+@Composable
 private fun InboxSkeletonV2() {
     val spacing = ThreadThemeV2.spacing
     Column(Modifier.fillMaxSize()) {
@@ -315,8 +292,7 @@ private fun InboxEmptyV2(
         title = reason.defaultTitle,
         body = when {
             filtered -> "当前筛选没有通知；切换到「全部」可查看已读内容。"
-            state.items.isEmpty() -> "订阅、回复和系统通知会出现在这里。"
-            else -> reason.defaultBody
+            else -> "订阅、回复和系统通知会出现在这里。"
         },
         primaryAction = {
             if (filtered) {
@@ -336,14 +312,3 @@ private fun InboxEmptyV2(
         modifier = Modifier.fillMaxWidth(),
     )
 }
-
-/** Badge copy for one inbox kind; kept here so the domain enum owns no UI strings. */
-private val InboxKind.label: String
-    get() = when (this) {
-        InboxKind.ANNOUNCEMENT -> "公告"
-        InboxKind.MENTION -> "提到我"
-        InboxKind.REPLY -> "回复"
-        InboxKind.SUBSCRIPTION_UPDATE -> "订阅"
-        InboxKind.READER_UPDATE -> "阅读"
-        InboxKind.SYSTEM -> "系统"
-    }

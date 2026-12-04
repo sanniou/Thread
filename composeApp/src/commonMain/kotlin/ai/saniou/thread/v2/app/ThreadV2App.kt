@@ -26,9 +26,11 @@ import ai.saniou.thread.domain.model.content.ContentReferenceKind
 import ai.saniou.thread.domain.repository.AccountRepository
 import ai.saniou.thread.domain.repository.ActivityCenterRepository
 import ai.saniou.thread.domain.repository.AppearanceRepository
+import ai.saniou.thread.domain.repository.BookmarkQueryRepository
 import ai.saniou.thread.domain.repository.BookmarkRepository
 import ai.saniou.thread.domain.repository.ContentBlockRepository
 import ai.saniou.thread.domain.repository.HistoryRepository
+import ai.saniou.thread.domain.repository.InboxPagingRepository
 import ai.saniou.thread.domain.repository.InboxRepository
 import ai.saniou.thread.domain.repository.LoginRepository
 import ai.saniou.thread.domain.repository.PostDraftRepository
@@ -42,6 +44,7 @@ import ai.saniou.thread.domain.repository.SourceRepository
 import ai.saniou.thread.domain.repository.TopicHubRepository
 import ai.saniou.thread.domain.repository.TopicRepository
 import ai.saniou.thread.domain.source.ConnectorRegistry
+import ai.saniou.thread.domain.usecase.reader.SetArticleBookmarkUseCase
 import ai.saniou.thread.v2.FeedScreenV2
 import ai.saniou.thread.v2.ChannelScreenV2
 import ai.saniou.thread.v2.ThreadScreenV2
@@ -80,6 +83,7 @@ import ai.saniou.thread.v2.home.WorkbenchHomePage
 import ai.saniou.thread.v2.home.WorkbenchHomeStateHolder
 import ai.saniou.thread.v2.home.WorkbenchHomeUiState
 import ai.saniou.thread.v2.inbox.InboxDependenciesV2
+import ai.saniou.thread.v2.inbox.InboxEventV2
 import ai.saniou.thread.v2.inbox.InboxItemV2
 import ai.saniou.thread.v2.inbox.InboxPageV2
 import ai.saniou.thread.v2.inbox.InboxStoreV2
@@ -129,6 +133,7 @@ import ai.saniou.thread.v2.wiring.DomainComposeDependenciesV2
 import ai.saniou.thread.v2.wiring.DomainFeedDependenciesV2
 import ai.saniou.thread.v2.wiring.DomainInboxDependenciesV2
 import ai.saniou.thread.v2.wiring.DomainLibraryDependenciesV2
+import ai.saniou.thread.v2.wiring.ReaderArticleStateV2
 import ai.saniou.thread.v2.wiring.DomainProfileDependenciesV2
 import ai.saniou.thread.v2.wiring.DomainInvitesDependenciesV2
 import ai.saniou.thread.v2.wiring.DomainReaderDependenciesV2
@@ -289,13 +294,41 @@ fun ThreadV2App(
             activityCenterRepository = repositories.activityCenterRepository,
         )
     }
-    val libraryDependencies = remember(repositories.bookmarkRepository) {
-        DomainLibraryDependenciesV2(bookmarkRepository = repositories.bookmarkRepository)
+    // The DI graph binds BookmarkRepositoryImpl, which also implements the paged
+    // read. A graph that binds a different implementation must fail loudly here
+    // instead of silently serving an approximate page.
+    val bookmarkQueryRepository = remember(repositories.bookmarkRepository) {
+        repositories.bookmarkRepository as BookmarkQueryRepository
     }
-    val inboxDependencies = remember(repositories.inboxRepository, repositories.sourceRepository) {
+    val libraryDependencies = remember(
+        repositories.bookmarkRepository,
+        bookmarkQueryRepository,
+        repositories.readerRepository,
+        clipboard,
+        uriHandler,
+    ) {
+        DomainLibraryDependenciesV2(
+            bookmarkRepository = repositories.bookmarkRepository,
+            bookmarkQuery = bookmarkQueryRepository,
+            articleState = ReaderArticleStateV2(repositories.readerRepository),
+            onCopyLink = clipboard::copyText,
+            onOpenLink = { link -> runCatching { uriHandler.openUri(link) } },
+        )
+    }
+    val inboxPagingRepository = remember(repositories.inboxRepository) {
+        repositories.inboxRepository as InboxPagingRepository
+    }
+    val inboxDependencies = remember(
+        repositories.inboxRepository,
+        repositories.sourceRepository,
+        inboxPagingRepository,
+        clipboard,
+    ) {
         DomainInboxDependenciesV2(
             inboxRepository = repositories.inboxRepository,
             sourceRepository = repositories.sourceRepository,
+            inboxPaging = inboxPagingRepository,
+            onCopy = clipboard::copyText,
         )
     }
     val homeHolder = remember(homeFeed, scope) { WorkbenchHomeStateHolder(homeFeed, scope) }
@@ -382,6 +415,12 @@ fun ThreadV2App(
     ) {
         DomainArticleDependenciesV2(
             readerRepository = repositories.readerRepository,
+            setArticleBookmarked = { articleId, bookmarked ->
+                SetArticleBookmarkUseCase(
+                    repositories.readerRepository,
+                    repositories.bookmarkRepository,
+                )(articleId, bookmarked)
+            },
             onOpenOriginal = { link -> runCatching { uriHandler.openUri(link) } },
             onShare = { title, link -> shareService.shareLink(title, link) },
             onCopy = clipboard::copyText,
@@ -727,7 +766,9 @@ fun ThreadV2ShellHost(
         }
 
         val openLibraryItem = rememberUpdatedState<(LibraryItemV2) -> Unit> { item ->
-            dispatch(WorkbenchAction.OpenRoute(libraryRoute(item)))
+            // Only a quote/article row has a real reading destination; a note or
+            // link is fully described by its detail sheet (the link opens externally).
+            libraryRoute(item)?.let { route -> dispatch(WorkbenchAction.OpenRoute(route)) }
         }
         val wiredLibrary = remember(libraryDependencies, openLibraryItem) {
             object : LibraryDependenciesV2 by libraryDependencies {
@@ -993,11 +1034,15 @@ fun ThreadV2ShellHost(
 
                     WorkbenchDestination.Library -> LibraryPaneV2(
                         dependencies = wiredLibrary,
+                        refreshToken = nav.topRoute,
                         onOpenReader = {
                             dispatch(WorkbenchAction.OpenRoute(WorkbenchRoutes.reader))
                         },
                     )
-                    WorkbenchDestination.Inbox -> InboxPaneV2(dependencies = wiredInbox)
+                    WorkbenchDestination.Inbox -> InboxPaneV2(
+                        dependencies = wiredInbox,
+                        refreshToken = nav.topRoute,
+                    )
                     WorkbenchDestination.Chat -> ChatListScreenV2(
                         dependencies = wiredChatList,
                         initialState = chatInitialState,
@@ -1254,11 +1299,16 @@ private fun ArticleRoutePane(
 @Composable
 private fun LibraryPaneV2(
     dependencies: LibraryDependenciesV2,
+    refreshToken: WorkbenchRoute,
     onOpenReader: (() -> Unit)? = null,
 ) {
     val scope = rememberCoroutineScope()
     val store = remember(dependencies, scope) { LibraryStoreV2(dependencies, scope) }
     LaunchedEffect(store) { store.start() }
+    // Returning from an article keeps this pane composed; the route token is the
+    // cue to re-read the database so an article unbookmarked in the reader no
+    // longer shows a Library row.
+    LaunchedEffect(refreshToken) { store.refresh() }
     val state by store.state.collectAsState()
     LibraryPageV2(
         state = state,
@@ -1267,24 +1317,34 @@ private fun LibraryPaneV2(
     )
 }
 
-/** Inbox collects the bounded repository flow; it stops when the pane leaves. */
+/** Inbox pages through the repository; it stops when the pane leaves. */
 @Composable
-private fun InboxPaneV2(dependencies: InboxDependenciesV2) {
+private fun InboxPaneV2(
+    dependencies: InboxDependenciesV2,
+    refreshToken: WorkbenchRoute,
+) {
     val scope = rememberCoroutineScope()
     val store = remember(dependencies, scope) { InboxStoreV2(dependencies, scope) }
     LaunchedEffect(store) { store.start() }
     DisposableEffect(store) { onDispose { store.stop() } }
+    // Reading a notification's content can change its read state elsewhere; the
+    // route token re-reads the first page when the pane becomes active again.
+    LaunchedEffect(refreshToken) { store.refresh() }
     val state by store.state.collectAsState()
     InboxPageV2(state = state, onEvent = store::dispatch)
 }
 
-/** Thread when the bookmark points at a topic; article/reading detail otherwise. */
-private fun libraryRoute(item: LibraryItemV2): WorkbenchRoute = when {
+/**
+ * Thread when the bookmark points at a topic, article when it points at a reader
+ * article. Note/link/image/media rows have no reading route — null means the
+ * detail sheet is the destination instead of a fabricated article id.
+ */
+private fun libraryRoute(item: LibraryItemV2): WorkbenchRoute? = when {
     item.topicId != null && item.topicSourceId != null ->
         WorkbenchRoutes.thread(item.topicSourceId, item.topicId)
 
     item.articleId != null -> WorkbenchRoutes.article("feed", item.articleId)
-    else -> WorkbenchRoutes.article("library", item.id)
+    else -> null
 }
 
 /** Route from the event's content reference; never a fabricated topic id. */

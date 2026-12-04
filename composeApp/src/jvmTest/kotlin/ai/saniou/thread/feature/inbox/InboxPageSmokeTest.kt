@@ -118,7 +118,6 @@ class InboxPageSmokeTest {
         override fun getInbox(filter: InboxFilter): Flow<PagingData<InboxEvent>> =
             flowOf(PagingData.from(events))
 
-        override fun observeRecent(limit: Int): Flow<List<InboxEvent>> = staticFlow(events)
 
         override fun observeSummary(): Flow<InboxSummary> = staticFlow(
             InboxSummary(

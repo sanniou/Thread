@@ -10,6 +10,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.v2.runComposeUiTest
@@ -20,17 +21,52 @@ import kotlin.test.Test
 @OptIn(ExperimentalTestApi::class)
 class LibraryPageV2SmokeTest {
 
-    private val firstTitle = libraryPreviewState().items.first().title
+    private val fixture = libraryPreviewState()
+    private val firstTitle = fixture.items.first().title
 
+    /**
+     * Stands in for the store: answers every `Load` from the fixture catalog so
+     * the page's DB-filtered paging is visible without a coroutine-backed port.
+     */
     @Composable
     private fun Host(width: Dp, height: Dp) {
-        var state by remember { mutableStateOf(libraryPreviewState()) }
+        var state by remember { mutableStateOf(fixture) }
         V2TestTheme(width = width, height = height) {
             LibraryPageV2(
                 state = state,
-                onEvent = { event -> state = LibraryReducerV2.reduce(state, event).state },
+                onEvent = { event ->
+                    val reduction = LibraryReducerV2.reduce(state, event)
+                    state = reduction.state
+                    reduction.effects.forEach { effect ->
+                        if (effect is LibraryEffectV2.Load) state = applySmokePage(state, effect)
+                    }
+                },
             )
         }
+    }
+
+    private fun applySmokePage(state: LibraryStateV2, effect: LibraryEffectV2.Load): LibraryStateV2 {
+        val query = effect.query
+        val scoped = fixture.items.filter { item ->
+            (query.type == LibraryTypeV2.All || item.type == query.type) &&
+                (query.tags.isEmpty() || item.tags.any { it in query.tags }) &&
+                (query.keyword.isBlank() || item.title.contains(query.keyword))
+        }
+        val page = scoped.drop(query.offset).take(2)
+        return LibraryReducerV2.reduce(
+            state,
+            LibraryEventV2.Loaded(
+                items = page,
+                nextOffset = (query.offset + page.size).takeIf { it < scoped.size },
+                offset = query.offset,
+                append = effect.append,
+                totalCount = scoped.size,
+                typeCounts = LibraryTypeV2.concrete.mapNotNull { type ->
+                    val count = fixture.items.count { it.type == type }
+                    if (count == 0) null else type to count
+                }.toMap(),
+            ),
+        ).state
     }
 
     @Test
@@ -53,7 +89,7 @@ class LibraryPageV2SmokeTest {
     }
 
     @Test
-    fun removeRequiresConfirmationThenDropsTheRow() = runComposeUiTest {
+    fun removeRequiresConfirmationThenDropsTheRowWithUndo() = runComposeUiTest {
         setContent { Host(1280.dp, 800.dp) }
         waitForIdle()
         onAllNodesWithContentDescription("移除收藏")[0].performClick()
@@ -64,14 +100,43 @@ class LibraryPageV2SmokeTest {
         onAllNodesWithContentDescription("移除收藏")[0].performClick()
         onNodeWithText("移除").performClick()
         onNodeWithText(firstTitle).assertDoesNotExist()
+        onNodeWithText("撤销").assertExists()
+
+        onNodeWithText("撤销").performClick()
+        onAllNodesWithText(firstTitle)[0].assertExists()
     }
 
     @Test
-    fun typeFilterHidesOtherKinds() = runComposeUiTest {
+    fun typeChipReloadsTheDatabaseFilteredPage() = runComposeUiTest {
         setContent { Host(1280.dp, 800.dp) }
         waitForIdle()
         onAllNodesWithText("笔记")[0].performClick()
+        waitForIdle()
         onNodeWithText("笔记：阅读摘录").assertExists()
         onNodeWithText(firstTitle).assertDoesNotExist()
+    }
+
+    @Test
+    fun clickingARowOpensTheStoredNoteDetail() = runComposeUiTest {
+        setContent { Host(1280.dp, 800.dp) }
+        waitForIdle()
+        onAllNodesWithText("笔记：阅读摘录")[0].performClick()
+        waitForIdle()
+        onNodeWithTag("v2-library-detail-sheet").assertExists()
+        onNodeWithText("笔记：阅读摘录 的笔记正文").assertExists()
+        onNodeWithText("本机收藏").assertExists()
+        onAllNodesWithText("收藏时间")[0].assertExists()
+    }
+
+    @Test
+    fun linkDetailShowsTheStoredPayloadAndCopiesIt() = runComposeUiTest {
+        setContent { Host(1280.dp, 800.dp) }
+        waitForIdle()
+        onAllNodesWithText("链接收藏：Kotlin")[0].performClick()
+        waitForIdle()
+        onNodeWithText("https://example.test/l1").assertExists()
+        onNodeWithText("关于 链接收藏：Kotlin 的描述").assertExists()
+        onNodeWithText("复制链接").assertExists()
+        onNodeWithText("打开链接").assertExists()
     }
 }

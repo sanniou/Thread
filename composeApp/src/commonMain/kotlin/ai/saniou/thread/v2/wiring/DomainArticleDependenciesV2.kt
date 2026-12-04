@@ -24,12 +24,17 @@ import kotlin.time.ExperimentalTime
  *   the byline source; a failing source read degrades to the source id.
  * - Related rows come from `getRecentArticles`, exclude the open article and are
  *   de-duplicated before the limit is applied.
- * - Bookmarking writes `ReaderRepository` user state only. The separate
- *   `BookmarkRepository` entry used by Library is not touched here; that sync
- *   lives in `ToggleArticleBookmarkUseCase` and is a known wiring gap for v2.
+ * - Bookmarking goes through the injected [setArticleBookmarked] write. The
+ *   production host binds `SetArticleBookmarkUseCase`, so the Reader article flag
+ *   and the Library bookmark row are written together instead of letting the two
+ *   surfaces drift.
  */
 class DomainArticleDependenciesV2(
     private val readerRepository: ReaderRepository,
+    private val setArticleBookmarked: suspend (articleId: String, bookmarked: Boolean) -> Unit =
+        { articleId, bookmarked ->
+            readerRepository.markArticleAsBookmarked(articleId, bookmarked)
+        },
     private val onOpenOriginal: (String) -> Unit = {},
     private val onShare: (title: String, link: String) -> Unit = { _, _ -> },
     private val onCopy: (String) -> Unit = {},
@@ -46,7 +51,7 @@ class DomainArticleDependenciesV2(
     }
 
     override suspend fun setBookmarked(articleId: String, bookmarked: Boolean): Result<Unit> =
-        runCatching { readerRepository.markArticleAsBookmarked(articleId, bookmarked) }
+        runCatching { setArticleBookmarked(articleId, bookmarked) }
 
     override suspend fun setRead(articleId: String, read: Boolean): Result<Unit> =
         runCatching { readerRepository.markArticleAsRead(articleId, read) }

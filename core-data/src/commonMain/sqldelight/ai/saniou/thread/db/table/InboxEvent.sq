@@ -12,7 +12,8 @@ CREATE TABLE InboxEventEntity (
     occurredAt INTEGER NOT NULL,
     readAt INTEGER,
     muted INTEGER NOT NULL DEFAULT 0,
-    priority INTEGER NOT NULL DEFAULT 0
+    priority INTEGER NOT NULL DEFAULT 0,
+    actorName TEXT
 );
 
 CREATE TABLE InboxSourcePreferenceEntity (
@@ -31,25 +32,29 @@ SELECT * FROM InboxEventEntity
 WHERE (:unreadOnly = 0 OR readAt IS NULL)
   AND (:sourceIdFilter IS NULL OR sourceId = :sourceIdFilter)
   AND (:kindFilter IS NULL OR kind = :kindFilter)
+  AND (:systemOnly = 0 OR kind IN ('SYSTEM', 'ANNOUNCEMENT'))
   AND (:includeMuted = 1 OR muted = 0)
   AND (:query = '' OR title LIKE '%' || :query || '%' OR summary LIKE '%' || :query || '%')
-ORDER BY priority DESC, occurredAt DESC
+ORDER BY priority DESC, occurredAt DESC, id ASC
 LIMIT :limit OFFSET :offset;
-
--- 最近收件箱条目 (bounded read, no paging) — v2 Inbox page
-getRecentInbox:
-SELECT * FROM InboxEventEntity
-WHERE muted = 0
-ORDER BY priority DESC, occurredAt DESC
-LIMIT :limit;
 
 countInbox:
 SELECT count(*) FROM InboxEventEntity
 WHERE (:unreadOnly = 0 OR readAt IS NULL)
   AND (:sourceIdFilter IS NULL OR sourceId = :sourceIdFilter)
   AND (:kindFilter IS NULL OR kind = :kindFilter)
+  AND (:systemOnly = 0 OR kind IN ('SYSTEM', 'ANNOUNCEMENT'))
   AND (:includeMuted = 1 OR muted = 0)
   AND (:query = '' OR title LIKE '%' || :query || '%' OR summary LIKE '%' || :query || '%');
+
+getInboxFilterCounts:
+SELECT
+    count(*) AS allCount,
+    count(CASE WHEN readAt IS NULL THEN 1 END) AS unreadCount,
+    count(CASE WHEN kind = 'MENTION' THEN 1 END) AS mentionCount,
+    count(CASE WHEN kind IN ('SYSTEM', 'ANNOUNCEMENT') THEN 1 END) AS systemCount
+FROM InboxEventEntity
+WHERE muted = 0;
 
 getInboxSummary:
 SELECT
@@ -74,10 +79,10 @@ SELECT * FROM InboxEventEntity WHERE id = :id;
 upsertInboxEvent:
 INSERT INTO InboxEventEntity(
     id, kind, sourceId, title, summary, contentKind, contentId, contentSourceId,
-    parentId, canonicalUrl, occurredAt, readAt, muted, priority
+    parentId, canonicalUrl, occurredAt, readAt, muted, priority, actorName
 ) VALUES (
     :id, :kind, :sourceId, :title, :summary, :contentKind, :contentId, :contentSourceId,
-    :parentId, :canonicalUrl, :occurredAt, :readAt, :muted, :priority
+    :parentId, :canonicalUrl, :occurredAt, :readAt, :muted, :priority, :actorName
 )
 ON CONFLICT(id) DO UPDATE SET
     kind = excluded.kind,
@@ -91,7 +96,8 @@ ON CONFLICT(id) DO UPDATE SET
     canonicalUrl = excluded.canonicalUrl,
     occurredAt = excluded.occurredAt,
     muted = excluded.muted,
-    priority = excluded.priority;
+    priority = excluded.priority,
+    actorName = excluded.actorName;
 
 markInboxRead:
 UPDATE InboxEventEntity SET readAt = :readAt WHERE id = :id;
@@ -100,6 +106,7 @@ markAllInboxRead:
 UPDATE InboxEventEntity SET readAt = :readAt
 WHERE (:sourceIdFilter IS NULL OR sourceId = :sourceIdFilter)
   AND (:kindFilter IS NULL OR kind = :kindFilter)
+  AND (:systemOnly = 0 OR kind IN ('SYSTEM', 'ANNOUNCEMENT'))
   AND (:includeMuted = 1 OR muted = 0)
   AND (:query = '' OR title LIKE '%' || :query || '%' OR summary LIKE '%' || :query || '%');
 
@@ -108,6 +115,9 @@ UPDATE InboxEventEntity SET muted = :muted WHERE sourceId = :sourceId;
 
 deleteInboxEvent:
 DELETE FROM InboxEventEntity WHERE id = :id;
+
+getAllInboxSourcePreferences:
+SELECT * FROM InboxSourcePreferenceEntity ORDER BY sourceId ASC;
 
 getInboxSourcePreference:
 SELECT * FROM InboxSourcePreferenceEntity WHERE sourceId = :sourceId;

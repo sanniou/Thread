@@ -204,6 +204,7 @@ class SocialRepositoryImpl(
                         readAt = null,
                         muted = muted,
                         priority = 0,
+                        actorName = post.author.displayName.takeIf { it.isNotBlank() },
                     )
                 }
                 post.replyToId?.takeIf { it != post.id }?.let { targetId ->

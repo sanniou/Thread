@@ -128,6 +128,7 @@ val domainModule = DI.Module("domainModule") {
     bindProvider { RefreshFeedSourceUseCase(instance()) }
     bindProvider { RefreshAllFeedsUseCase(instance()) }
     bindProvider { ToggleArticleBookmarkUseCase(instance(), instance()) }
+    bindProvider { SetArticleBookmarkUseCase(instance(), instance()) }
     bindProvider { GetFeedSourceUseCase(instance()) }
     bindProvider { ExportReaderSubscriptionsUseCase(instance()) }
     bindProvider { ImportReaderSubscriptionsUseCase(instance()) }

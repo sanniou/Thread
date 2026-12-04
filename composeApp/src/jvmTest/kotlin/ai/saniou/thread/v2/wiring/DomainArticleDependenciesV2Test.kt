@@ -195,6 +195,27 @@ class DomainArticleDependenciesV2Test {
     }
 
     @Test
+    fun bookmarkedWriteGoesThroughTheInjectedTwoSurfacePort() = runTest {
+        val repository = FakeReaderRepository(articles = mapOf("a2" to testArticle(id = "a2")))
+        val calls = mutableListOf<Pair<String, Boolean>>()
+        val dependencies = DomainArticleDependenciesV2(
+            readerRepository = repository,
+            setArticleBookmarked = { articleId, bookmarked ->
+                calls += articleId to bookmarked
+            },
+            nowMs = { now },
+        )
+
+        dependencies.setBookmarked("a2", true).getOrThrow()
+        dependencies.setBookmarked("a2", false).getOrThrow()
+
+        assertEquals(listOf("a2" to true, "a2" to false), calls)
+        // The host owns the Reader + Library write; the adapter must not also
+        // write the reader flag directly, or the two surfaces could diverge.
+        assertTrue(repository.bookmarkCalls.isEmpty())
+    }
+
+    @Test
     fun readingMinutesIsAtLeastOneAndGrowsWithText() {
         assertEquals(1, readingMinutesV2(emptyList()))
         assertEquals(1, readingMinutesV2(listOf("short")))

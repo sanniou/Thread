@@ -1,14 +1,15 @@
 package ai.saniou.thread.v2.library
 
 /**
- * Pure Library reducer: filter/search/remove transitions only. Repository reads
- * and deletes are returned as [LibraryEffectV2] so tests can assert both halves.
+ * Pure Library reducer: query/filter/search transitions, paging merges, detail
+ * selection and remove/undo. Repository reads and writes are returned as
+ * [LibraryEffectV2] so tests assert both halves.
  */
 object LibraryReducerV2 {
 
     fun reduce(state: LibraryStateV2, event: LibraryEventV2): LibraryReductionV2 = when (event) {
         LibraryEventV2.Refresh -> reload(state, keepRows = state.items.isNotEmpty())
-        LibraryEventV2.Retry -> reload(state.copy(errorMessage = null), state.items.isNotEmpty())
+        LibraryEventV2.Retry -> onRetry(state)
         LibraryEventV2.LoadMore -> onLoadMore(state)
         is LibraryEventV2.Loaded -> onLoaded(state, event)
         is LibraryEventV2.LoadFailed -> onLoadFailed(state, event)
@@ -16,15 +17,21 @@ object LibraryReducerV2 {
         is LibraryEventV2.SearchQueryChanged -> state.copy(searchQuery = event.query).reduction()
         LibraryEventV2.SearchSubmitted -> onSearchSubmitted(state)
         LibraryEventV2.SearchDismissed -> onSearchDismissed(state)
-        is LibraryEventV2.SelectType -> state.copy(type = event.type).reduction()
+        is LibraryEventV2.SelectType -> onSelectType(state, event.type)
         is LibraryEventV2.SelectTag -> onSelectTag(state, event.tag)
         LibraryEventV2.ClearFilters -> onClearFilters(state)
         is LibraryEventV2.ItemClicked -> onItemClicked(state, event.id)
+        LibraryEventV2.CloseDetail -> state.copy(detailId = null).reduction()
+        LibraryEventV2.OpenContent -> onOpenContent(state)
+        LibraryEventV2.CopyLink -> onCopyLink(state)
         is LibraryEventV2.RequestRemove -> onRequestRemove(state, event.id)
         LibraryEventV2.CancelRemove -> state.copy(pendingRemovalId = null).reduction()
         LibraryEventV2.ConfirmRemove -> onConfirmRemove(state)
         is LibraryEventV2.Removed -> onRemoved(state, event.id)
         is LibraryEventV2.RemoveFailed -> onRemoveFailed(state, event)
+        LibraryEventV2.UndoRemove -> onUndoRemove(state)
+        is LibraryEventV2.RestoreFailed -> onRestoreFailed(state, event)
+        LibraryEventV2.DismissUndo -> state.copy(lastRemoved = null).reduction()
         LibraryEventV2.DismissBanner -> state.copy(bannerMessage = null).reduction()
     }
 
@@ -33,20 +40,23 @@ object LibraryReducerV2 {
             phase = if (keepRows) LibraryLoadPhaseV2.Refreshing else LibraryLoadPhaseV2.Loading,
             errorMessage = null,
             bannerMessage = null,
+            appendError = null,
             pendingRemovalId = null,
         )
         return next.reduction(LibraryEffectV2.Load(next.query(0), append = false))
     }
 
+    /** Retry reloads the first page, or the failed append page when rows exist. */
+    private fun onRetry(state: LibraryStateV2): LibraryReductionV2 = if (state.items.isEmpty()) {
+        reload(state.copy(errorMessage = null, appendError = null), keepRows = false)
+    } else {
+        onLoadMore(state.copy(appendError = null))
+    }
+
     private fun onLoadMore(state: LibraryStateV2): LibraryReductionV2 {
         val offset = state.nextOffset ?: return state.reduction()
-        if (state.phase == LibraryLoadPhaseV2.Loading ||
-            state.phase == LibraryLoadPhaseV2.Refreshing ||
-            state.phase == LibraryLoadPhaseV2.LoadingMore
-        ) {
-            return state.reduction()
-        }
-        val next = state.copy(phase = LibraryLoadPhaseV2.LoadingMore)
+        if (state.phase != LibraryLoadPhaseV2.Ready) return state.reduction()
+        val next = state.copy(phase = LibraryLoadPhaseV2.LoadingMore, appendError = null)
         return next.reduction(LibraryEffectV2.Load(next.query(offset), append = true))
     }
 
@@ -62,10 +72,17 @@ object LibraryReducerV2 {
             items = merged,
             knownTags = tags,
             nextOffset = event.nextOffset,
+            totalCount = event.totalCount.coerceAtLeast(merged.size),
+            typeCounts = if (event.typeCounts.isEmpty()) state.typeCounts else event.typeCounts,
             phase = LibraryLoadPhaseV2.Ready,
             errorMessage = null,
             bannerMessage = null,
+            appendError = null,
             pendingRemovalId = state.pendingRemovalId?.takeIf { id -> merged.any { it.id == id } },
+            detailId = state.detailId?.takeIf { id -> merged.any { it.id == id } },
+            lastRemoved = state.lastRemoved?.takeIf { removed ->
+                merged.none { it.id == removed.item.id }
+            },
         )
         return next.reduction()
     }
@@ -74,14 +91,18 @@ object LibraryReducerV2 {
         state: LibraryStateV2,
         event: LibraryEventV2.LoadFailed,
     ): LibraryReductionV2 {
-        val isAppend = event.offset > 0
-        val next = if (isAppend) {
-            state.copy(phase = LibraryLoadPhaseV2.Ready, bannerMessage = event.message)
+        val next = if (event.append) {
+            state.copy(
+                phase = LibraryLoadPhaseV2.Ready,
+                appendError = event.message,
+                // Keep the offset so the footer retry reads the same page again.
+                nextOffset = state.nextOffset ?: event.offset,
+            )
         } else {
             state.copy(
                 phase = LibraryLoadPhaseV2.Ready,
-                errorMessage = event.message.takeIf { state.items.isEmpty() },
-                bannerMessage = event.message.takeIf { state.items.isNotEmpty() },
+                errorMessage = event.message,
+                bannerMessage = null,
             )
         }
         return next.reduction()
@@ -95,7 +116,11 @@ object LibraryReducerV2 {
             phase = LibraryLoadPhaseV2.Loading,
             items = emptyList(),
             nextOffset = 0,
+            totalCount = 0,
+            typeCounts = emptyMap(),
             pendingRemovalId = null,
+            detailId = null,
+            lastRemoved = null,
         )
         return next.reduction(LibraryEffectV2.Load(next.query(0), append = false))
     }
@@ -108,8 +133,26 @@ object LibraryReducerV2 {
             phase = LibraryLoadPhaseV2.Loading,
             items = emptyList(),
             nextOffset = 0,
+            totalCount = 0,
+            typeCounts = emptyMap(),
+            detailId = null,
         )
         return cleared.reduction(LibraryEffectV2.Load(cleared.query(0), append = false))
+    }
+
+    private fun onSelectType(state: LibraryStateV2, type: LibraryTypeV2): LibraryReductionV2 {
+        if (type == state.type) return state.reduction()
+        val next = state.copy(
+            type = type,
+            phase = LibraryLoadPhaseV2.Loading,
+            items = emptyList(),
+            nextOffset = 0,
+            totalCount = 0,
+            pendingRemovalId = null,
+            detailId = null,
+            lastRemoved = null,
+        )
+        return next.reduction(LibraryEffectV2.Load(next.query(0), append = false))
     }
 
     private fun onSelectTag(state: LibraryStateV2, tag: String?): LibraryReductionV2 {
@@ -119,7 +162,10 @@ object LibraryReducerV2 {
             phase = LibraryLoadPhaseV2.Loading,
             items = emptyList(),
             nextOffset = 0,
+            totalCount = 0,
             pendingRemovalId = null,
+            detailId = null,
+            lastRemoved = null,
         )
         return next.reduction(LibraryEffectV2.Load(next.query(0), append = false))
     }
@@ -135,16 +181,33 @@ object LibraryReducerV2 {
             phase = LibraryLoadPhaseV2.Loading,
             items = emptyList(),
             nextOffset = 0,
+            totalCount = 0,
             pendingRemovalId = null,
+            detailId = null,
+            lastRemoved = null,
         )
         return next.reduction(LibraryEffectV2.Load(next.query(0), append = false))
     }
 
     private fun onItemClicked(state: LibraryStateV2, id: String): LibraryReductionV2 {
-        val item = state.item(id) ?: return state.reduction()
-        return state.copy(selectedId = id, pendingRemovalId = null).reduction(
-            LibraryEffectV2.OpenItem(item),
-        )
+        if (state.item(id) == null) return state.reduction()
+        return state.copy(selectedId = id, detailId = id, pendingRemovalId = null).reduction()
+    }
+
+    private fun onOpenContent(state: LibraryStateV2): LibraryReductionV2 {
+        val item = state.detailItem ?: return state.reduction()
+        return when {
+            item.opensThread || item.opensArticle ->
+                state.reduction(LibraryEffectV2.OpenItem(item))
+
+            item.opensLink -> state.reduction(LibraryEffectV2.OpenLink(item.url.orEmpty()))
+            else -> state.reduction()
+        }
+    }
+
+    private fun onCopyLink(state: LibraryStateV2): LibraryReductionV2 {
+        val link = state.detailItem?.url?.takeIf { it.isNotBlank() } ?: return state.reduction()
+        return state.reduction(LibraryEffectV2.CopyLink(link))
     }
 
     private fun onRequestRemove(state: LibraryStateV2, id: String): LibraryReductionV2 {
@@ -159,19 +222,18 @@ object LibraryReducerV2 {
         val item = state.items[index]
         return state.copy(
             items = state.items.filterNot { it.id == id },
+            totalCount = (state.totalCount - 1).coerceAtLeast(0),
             pendingRemovalId = null,
             lastRemoved = RemovedLibraryItemV2(index, item),
+            detailId = state.detailId?.takeUnless { it == id },
             selectedId = state.selectedId?.takeUnless { it == id },
         ).reduction(LibraryEffectV2.RemoveBookmark(item))
     }
 
     private fun onRemoved(state: LibraryStateV2, id: String): LibraryReductionV2 {
-        // Confirm already removed the row optimistically; this event only lands the
-        // banner. A row can still be present if a refresh raced the delete.
-        val next = state.copy(
-            items = state.items.filterNot { it.id == id },
-            bannerMessage = "已移除收藏",
-        )
+        // The confirm step already dropped the row; this only lands any raced copy
+        // and keeps the undo bar for [lastRemoved].
+        val next = state.copy(items = state.items.filterNot { it.id == id })
         return next.reduction()
     }
 
@@ -189,10 +251,48 @@ object LibraryReducerV2 {
         }
         return state.copy(
             items = restored,
+            totalCount = if (removed != null && state.items.none { it.id == event.id }) {
+                state.totalCount + 1
+            } else {
+                state.totalCount
+            },
             lastRemoved = null,
             pendingRemovalId = null,
             bannerMessage = event.message ?: "移除收藏失败，已恢复",
         ).reduction(LibraryEffectV2.Notify(event.message ?: "移除收藏失败，已恢复"))
+    }
+
+    private fun onUndoRemove(state: LibraryStateV2): LibraryReductionV2 {
+        val removed = state.lastRemoved ?: return state.reduction()
+        val restored = if (state.items.none { it.id == removed.item.id }) {
+            state.items.toMutableList().apply {
+                add(removed.index.coerceIn(0, size), removed.item)
+            }
+        } else {
+            state.items
+        }
+        return state.copy(
+            items = restored,
+            totalCount = (state.totalCount + 1).coerceAtLeast(restored.size),
+            lastRemoved = null,
+            bannerMessage = "已撤销移除",
+        ).reduction(
+            LibraryEffectV2.RestoreBookmark(removed.item.bookmark),
+            LibraryEffectV2.Notify("已撤销移除"),
+        )
+    }
+
+    private fun onRestoreFailed(
+        state: LibraryStateV2,
+        event: LibraryEventV2.RestoreFailed,
+    ): LibraryReductionV2 {
+        // The re-inserted row is not in the repository: drop it again instead of
+        // showing a row that will vanish on the next reload.
+        return state.copy(
+            items = state.items.filterNot { it.id == event.id },
+            totalCount = (state.totalCount - 1).coerceAtLeast(0),
+            bannerMessage = event.message ?: "撤销失败",
+        ).reduction(LibraryEffectV2.Notify(event.message ?: "撤销失败"))
     }
 }
 
