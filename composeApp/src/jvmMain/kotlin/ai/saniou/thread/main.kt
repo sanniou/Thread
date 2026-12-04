@@ -12,6 +12,8 @@ import cafe.adriel.voyager.core.annotation.ExperimentalVoyagerApi
 import com.multiplatform.webview.util.addTempDirectoryRemovalHook
 import ai.saniou.thread.domain.reader.ReaderRefreshScheduler
 import ai.saniou.thread.domain.repository.ReaderRepository
+import ai.saniou.thread.domain.inbox.NotificationInboxSync
+import ai.saniou.thread.data.source.tieba.TiebaInboxSync
 import ai.saniou.thread.domain.source.SourceCatalog
 import ai.saniou.thread.data.cache.SourceCache
 import ai.saniou.thread.data.database.createDatabase
@@ -20,9 +22,11 @@ import ai.saniou.thread.db.table.forum.Topic
 import ai.saniou.thread.db.table.forum.TopicListing
 import ai.saniou.coreui.platform.AppEntryController
 import ai.saniou.coreui.platform.AppEntrySource
+import ai.saniou.thread.platform.DesktopBackgroundRefreshBridge
 import ai.saniou.thread.platform.DesktopShareService
 import ai.saniou.thread.platform.DesktopSystemNotificationService
 import ai.saniou.thread.platform.DesktopUserDataFileService
+import ai.saniou.thread.v2.app.ThreadV2BackgroundRefreshCycle
 import ai.saniou.thread.v2.desktop.DesktopNavTextStoreV2
 import ai.saniou.thread.v2.desktop.DesktopWindowStateStoreV2
 import ai.saniou.thread.v2.desktop.runThreadV2DesktopWindow
@@ -92,9 +96,28 @@ fun main(args: Array<String>) {
 private fun runThreadV2Window() {
     // Both slots live next to the database in the app storage directory, so the
     // window can be sized before the DI graph and the schema exist.
+    //
+    // The graph is built here, not inside the window, because the platform refresh
+    // bridge ticks the same repositories the composition uses: reader due refresh,
+    // the server-notification sync and the Tieba inbox writer. Passing a bridge that
+    // is not wired to the graph would be a timer that refreshes nothing.
+    val di = createAppDi()
+    val entryController = AppEntryController()
+    val notificationService = DesktopSystemNotificationService(entryController)
+    val refreshCycle = ThreadV2BackgroundRefreshCycle(
+        readerScheduler = di.direct.instance<ReaderRefreshScheduler>(),
+        notificationSync = runCatching { di.direct.instance<NotificationInboxSync>() }.getOrNull(),
+        refreshTiebaInbox = runCatching { di.direct.instance<TiebaInboxSync>() }.getOrNull()
+            ?.let { sync -> { sync.refresh(maxPages = 1) } },
+    )
     runThreadV2DesktopWindow(
         windowStore = DesktopWindowStateStoreV2(),
         navStore = DesktopNavTextStoreV2(),
+        di = di,
+        systemNotificationService = notificationService,
+        backgroundRefreshBridge = DesktopBackgroundRefreshBridge(
+            onTick = { refreshCycle.refreshOnce() },
+        ),
     )
 }
 

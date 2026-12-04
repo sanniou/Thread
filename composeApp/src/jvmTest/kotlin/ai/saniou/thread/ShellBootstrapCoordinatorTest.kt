@@ -6,6 +6,9 @@ import ai.saniou.thread.app.ShellBootstrapCoordinator
 import ai.saniou.thread.app.ShellBootstrapDependencies
 import ai.saniou.thread.app.ShellNotificationText
 import ai.saniou.thread.app.ShellNotificationTextResolver
+import ai.saniou.thread.domain.inbox.NotificationInboxSync
+import ai.saniou.thread.domain.inbox.NotificationSyncReport
+import ai.saniou.thread.domain.inbox.NotificationSyncState
 import ai.saniou.thread.domain.model.inbox.InboxSummary
 import ai.saniou.thread.domain.model.reader.ReaderRefreshReport
 import ai.saniou.thread.domain.model.reader.ReaderSchedulerState
@@ -13,6 +16,7 @@ import ai.saniou.thread.domain.reader.ReaderRefreshScheduler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.test.advanceTimeBy
@@ -166,6 +170,88 @@ class ShellBootstrapCoordinatorTest {
     }
 
     @Test
+    fun startAndStopNotificationSyncOnce() = runTest {
+        val scheduler = FakeReaderScheduler()
+        val bridge = FakeBridge()
+        val sync = FakeNotificationSync()
+        val holder = coordinator(
+            backgroundScope,
+            scheduler = scheduler,
+            bridge = bridge,
+            notificationSync = sync,
+        )
+
+        holder.start()
+        holder.start()
+        assertEquals(1, sync.startCount)
+        assertEquals(0, sync.stopCount)
+
+        holder.stop()
+        holder.stop()
+        assertEquals(1, sync.stopCount)
+    }
+
+    @Test
+    fun unavailableNotificationServiceIsSkipped() = runTest {
+        val summary = MutableStateFlow(InboxSummary(unread = 0))
+        val notifications = FakeNotificationService(available = false)
+        val holder = coordinator(backgroundScope, summary = summary, service = notifications)
+
+        holder.start()
+        runCurrent()
+        summary.value = InboxSummary(unread = 1)
+        runCurrent()
+
+        assertEquals(0, notifications.sent.size)
+    }
+
+    @Test
+    fun throwingNotificationServiceDoesNotStopLaterNotifications() = runTest {
+        val summary = MutableStateFlow(InboxSummary(unread = 0))
+        val notifications = FakeNotificationService(failOnNotify = true)
+        val holder = coordinator(backgroundScope, summary = summary, service = notifications)
+
+        holder.start()
+        runCurrent()
+        summary.value = InboxSummary(unread = 1)
+        runCurrent()
+        summary.value = InboxSummary(unread = 2)
+        runCurrent()
+
+        assertEquals(2, notifications.attempts)
+        assertEquals(0, notifications.sent.size)
+    }
+
+    @Test
+    fun coalescesOneSyncPassIntoOneNotificationWithTheTotalDelta() = runTest {
+        val summary = MutableSharedFlow<InboxSummary>(replay = 1)
+        summary.emit(InboxSummary(unread = 0))
+        val notifications = FakeNotificationService()
+        val holder = coordinator(
+            backgroundScope,
+            summary = summary,
+            service = notifications,
+            notificationCoalesceMillis = 1_000L,
+        )
+
+        holder.start()
+        advanceTimeBy(1_000L)
+        runCurrent()
+        assertEquals(0, notifications.sent.size)
+
+        // A sync pass writes its rows one at a time; the debounce folds the burst
+        // into one notification carrying the total increase.
+        summary.emit(InboxSummary(unread = 1))
+        advanceTimeBy(100L)
+        summary.emit(InboxSummary(unread = 3))
+        advanceTimeBy(1_000L)
+        runCurrent()
+
+        assertEquals(1, notifications.sent.size)
+        assertEquals("multiple-3", notifications.sent.single().body)
+    }
+
+    @Test
     fun stopCancelsTheNotificationCollector() = runTest {
         val summary = MutableStateFlow(InboxSummary(unread = 0))
         val notifications = FakeNotificationService()
@@ -189,6 +275,8 @@ class ShellBootstrapCoordinatorTest {
         service: SystemNotificationService? = FakeNotificationService(),
         fallbackRefresh: suspend () -> Unit = {},
         intervalMillis: Long = ShellBootstrapDependencies.DEFAULT_REFRESH_INTERVAL_MILLIS,
+        notificationSync: NotificationInboxSync? = null,
+        notificationCoalesceMillis: Long = 0L,
     ) = ShellBootstrapCoordinator(
         dependencies = ShellBootstrapDependencies(
             readerScheduler = scheduler,
@@ -197,6 +285,8 @@ class ShellBootstrapCoordinatorTest {
             observeInboxSummary = { summary },
             notificationService = service,
             notificationTexts = TestNotificationTexts,
+            notificationSync = notificationSync,
+            notificationCoalesceMillis = notificationCoalesceMillis,
             refreshIntervalMillis = intervalMillis,
         ),
         scope = scope,
@@ -239,10 +329,14 @@ class ShellBootstrapCoordinatorTest {
         }
     }
 
-    private class FakeNotificationService : SystemNotificationService {
+    private class FakeNotificationService(
+        private val available: Boolean = true,
+        private val failOnNotify: Boolean = false,
+    ) : SystemNotificationService {
         val sent = mutableListOf<Sent>()
+        var attempts = 0
 
-        override fun isAvailable(): Boolean = true
+        override fun isAvailable(): Boolean = available
 
         override fun notify(
             title: String,
@@ -250,9 +344,27 @@ class ShellBootstrapCoordinatorTest {
             deepLink: String?,
             notificationId: String,
         ): Boolean {
+            attempts += 1
+            if (failOnNotify) error("tray unavailable")
             sent += Sent(title, body, deepLink, notificationId)
             return true
         }
+    }
+
+    private class FakeNotificationSync : NotificationInboxSync {
+        override val state: StateFlow<NotificationSyncState> = MutableStateFlow(NotificationSyncState())
+        var startCount = 0
+        var stopCount = 0
+
+        override fun start() {
+            startCount += 1
+        }
+
+        override fun stop() {
+            stopCount += 1
+        }
+
+        override suspend fun syncNow(): NotificationSyncReport = NotificationSyncReport()
     }
 
     private data class Sent(

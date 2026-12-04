@@ -1,6 +1,8 @@
 package ai.saniou.thread.v2.app
 
 import ai.saniou.coreui.interaction.rememberThreadClipboard
+import ai.saniou.coreui.platform.BackgroundRefreshBridge
+import ai.saniou.coreui.platform.SystemNotificationService
 import ai.saniou.forum.workflow.post.AttachmentPicker
 import ai.saniou.coreui.platform.LocalShareService
 import ai.saniou.coreui.platform.ShareService
@@ -21,6 +23,11 @@ import ai.saniou.coreui.v2.theme.ThreadThemeV2
 import ai.saniou.coreui.v2.theme.ThreadWidthClassV2
 import ai.saniou.coreui.v2.theme.classifyThreadWindowV2
 import ai.saniou.thread.createAppDi
+import ai.saniou.thread.app.ShellBootstrapCoordinator
+import ai.saniou.thread.app.ShellBootstrapDependencies
+import ai.saniou.thread.app.ShellNotificationText
+import ai.saniou.thread.app.ShellNotificationTextResolver
+import ai.saniou.thread.data.source.tieba.TiebaInboxSync
 import ai.saniou.thread.domain.inbox.NotificationInboxSync
 import ai.saniou.thread.domain.model.SourceCapabilities
 import ai.saniou.thread.domain.model.content.ContentReferenceKind
@@ -169,9 +176,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import org.jetbrains.compose.resources.getString
 import org.kodein.di.DI
 import org.kodein.di.direct
 import org.kodein.di.instance
+import thread.composeapp.generated.resources.Res
+import thread.composeapp.generated.resources.s_543fab9d19
+import thread.composeapp.generated.resources.s_abe10f8a12
+import thread.composeapp.generated.resources.s_cd0aecbcd0
 
 /**
  * One source as the v2 app needs it: presentation identity plus the capabilities
@@ -214,6 +226,8 @@ private class ThreadV2Repositories(
     val networkPolicy: SettingsNetworkPolicyStore?,
     /** Optional: a graph without the sync binding simply has no notification loop. */
     val notificationSync: NotificationInboxSync?,
+    /** Tieba reply/at/agree writer; optional for graphs that do not bind it. */
+    val tiebaInboxSync: TiebaInboxSync?,
 )
 
 private fun resolveThreadV2Repositories(di: DI): ThreadV2Repositories = ThreadV2Repositories(
@@ -237,6 +251,7 @@ private fun resolveThreadV2Repositories(di: DI): ThreadV2Repositories = ThreadV2
     settingsRepository = di.direct.instance(),
     networkPolicy = runCatching { di.direct.instance<SettingsNetworkPolicyStore>() }.getOrNull(),
     notificationSync = runCatching { di.direct.instance<NotificationInboxSync>() }.getOrNull(),
+    tiebaInboxSync = runCatching { di.direct.instance<TiebaInboxSync>() }.getOrNull(),
 )
 
 /** Runnable Thread 2.0 entry. Builds the DI graph lazily and delegates to [ThreadV2App]. */
@@ -264,6 +279,10 @@ fun ThreadV2App(
     attachmentPicker: AttachmentPicker? = null,
     postDraftRepository: PostDraftRepository? = null,
     navStore: WorkbenchNavTextStoreV2? = null,
+    /** OS notification surface; null keeps the shell notification-free (tests/previews). */
+    systemNotificationService: SystemNotificationService? = null,
+    /** Platform lifecycle bridge; null installs the fixed-interval fallback over the real cycle. */
+    backgroundRefreshBridge: BackgroundRefreshBridge? = null,
 ) {
     val repositories = remember(di) { resolveThreadV2Repositories(di) }
     val drafts = remember(di, postDraftRepository) {
@@ -281,23 +300,53 @@ fun ThreadV2App(
     // debounced write.
     val navSession = rememberWorkbenchNavSessionV2(navStore, scope)
 
-    // The v2 shell owns the long-lived reader schedule. `start()` is idempotent
-    // inside the scheduler and this composition root is the only v2 starter, so
-    // opening/closing the Reader route never creates a second loop. Legacy
-    // `App` uses its own ShellBootstrapCoordinator and is not composed here.
-    DisposableEffect(repositories.readerScheduler) {
-        repositories.readerScheduler.start()
-        onDispose { repositories.readerScheduler.stop() }
+    // The v2 shell owns the long-lived background concerns through one coordinator:
+    // the reader schedule, the platform refresh bridge (or a fixed interval over the
+    // real cycle), the server-notification loop and the inbox OS notification. The
+    // legacy `App` uses its own coordinator and is not composed here, so exactly one
+    // shell starts each loop.
+    val refreshCycle = remember(repositories) {
+        ThreadV2BackgroundRefreshCycle(
+            readerScheduler = repositories.readerScheduler,
+            notificationSync = repositories.notificationSync,
+            refreshTiebaInbox = repositories.tiebaInboxSync?.let { sync ->
+                { sync.refresh(maxPages = 1) }
+            },
+        )
     }
-
-    // The v2 root owns the server-notification loop as well: one real pass at
-    // start, then every 60 s while the app is open. The legacy shell's
-    // ShellBootstrapCoordinator is never composed here, so there is exactly one
-    // loop per running shell. The Inbox header can trigger a pass through the
-    // same instance, so a manual refresh is the same code path.
-    DisposableEffect(repositories.notificationSync) {
-        repositories.notificationSync?.start()
-        onDispose { repositories.notificationSync?.stop() }
+    val bootstrap = remember(
+        repositories,
+        refreshCycle,
+        systemNotificationService,
+        backgroundRefreshBridge,
+        scope,
+    ) {
+        ShellBootstrapCoordinator(
+            dependencies = ShellBootstrapDependencies(
+                readerScheduler = repositories.readerScheduler,
+                backgroundRefreshBridge = backgroundRefreshBridge,
+                fallbackRefresh = { refreshCycle.refreshOnce() },
+                observeInboxSummary = { repositories.inboxRepository.observeSummary() },
+                notificationService = systemNotificationService,
+                notificationTexts = ShellNotificationTextResolver { text ->
+                    when (text) {
+                        ShellNotificationText.InboxTitle -> getString(Res.string.s_cd0aecbcd0)
+                        ShellNotificationText.SingleUnread -> getString(Res.string.s_543fab9d19)
+                        is ShellNotificationText.MultipleUnread ->
+                            getString(Res.string.s_abe10f8a12, text.delta)
+                    }
+                },
+                notificationSync = repositories.notificationSync,
+                // One sync pass writes rows one at a time; fold that burst into one
+                // notification carrying the total delta instead of one per row.
+                notificationCoalesceMillis = 1_000L,
+            ),
+            scope = scope,
+        )
+    }
+    DisposableEffect(bootstrap) {
+        bootstrap.start()
+        onDispose { bootstrap.stop() }
     }
 
     val homeFeed = remember(repositories) {

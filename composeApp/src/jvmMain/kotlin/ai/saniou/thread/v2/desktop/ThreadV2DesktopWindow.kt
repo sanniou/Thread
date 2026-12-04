@@ -1,5 +1,7 @@
 package ai.saniou.thread.v2.desktop
 
+import ai.saniou.coreui.platform.BackgroundRefreshBridge
+import ai.saniou.coreui.platform.SystemNotificationService
 import ai.saniou.thread.DesktopAttachmentPicker
 import ai.saniou.thread.createAppDi
 import ai.saniou.thread.v2.app.ThreadV2App
@@ -25,6 +27,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import org.kodein.di.DI
 import java.awt.Window as AwtWindow
 
 /**
@@ -43,8 +46,11 @@ import java.awt.Window as AwtWindow
 fun runThreadV2DesktopWindow(
     windowStore: DesktopWindowStateStoreV2 = DesktopWindowStateStoreV2(),
     navStore: WorkbenchNavTextStoreV2 = DesktopNavTextStoreV2(),
+    /** One graph per window; `main` builds it so the platform bridge can share it. */
+    di: DI = createAppDi(),
+    systemNotificationService: SystemNotificationService? = null,
+    backgroundRefreshBridge: BackgroundRefreshBridge? = null,
 ) = application {
-    val di = remember { createAppDi() }
     val attachmentPicker = remember { DesktopAttachmentPicker() }
     val scope = rememberCoroutineScope()
     // Window state is expressed in dp; the stored document is dp too. The
@@ -98,6 +104,8 @@ fun runThreadV2DesktopWindow(
             di = di,
             attachmentPicker = attachmentPicker,
             navStore = navStore,
+            systemNotificationService = systemNotificationService,
+            backgroundRefreshBridge = backgroundRefreshBridge,
         )
     }
 }
