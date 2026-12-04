@@ -139,6 +139,45 @@ class WorkbenchNavReducerTest {
     }
 
     @Test
+    fun deepLinkWithReplaceStackDropsUnrelatedDetailRoutes() {
+        var state = reduce(
+            WorkbenchNavState(destination = WorkbenchDestination.Channels),
+            WorkbenchAction.OpenRoute(WorkbenchRoutes.thread("tieba", "1")),
+        )
+        assertEquals(2, state.stackFor(WorkbenchDestination.Channels).size)
+
+        state = reduce(
+            state,
+            WorkbenchAction.DeepLink(
+                route = WorkbenchRoutes.thread("nmb", "2"),
+                destination = WorkbenchDestination.Channels,
+                replaceStack = true,
+            ),
+        )
+        assertEquals(2, state.stackFor(WorkbenchDestination.Channels).size)
+        assertEquals(
+            WorkbenchRoutes.thread("nmb", "2").key,
+            state.topRoute.key,
+        )
+        assertEquals(
+            WorkbenchRoutes.Channels,
+            state.stackFor(WorkbenchDestination.Channels).first().name,
+        )
+
+        // A destination-root entry keeps exactly the root, not root + old detail.
+        state = reduce(
+            state,
+            WorkbenchAction.DeepLink(
+                route = WorkbenchRoutes.root(WorkbenchDestination.Inbox),
+                destination = WorkbenchDestination.Inbox,
+                replaceStack = true,
+            ),
+        )
+        assertEquals(1, state.stackFor(WorkbenchDestination.Inbox).size)
+        assertEquals(WorkbenchDestination.Inbox, state.destination)
+    }
+
+    @Test
     fun selectionAndScrollAreKeptPerDestinationAndRoute() {
         var state = reduce(
             WorkbenchNavState(),

@@ -45,25 +45,11 @@ fun main(args: Array<String>) {
         return
     }
     if ("--legacy-ui" !in args) {
-        runThreadV2Window()
+        runThreadV2Window(args)
         return
     }
     val entryController = AppEntryController()
-    args.asSequence()
-        .filter { it != "--smoke-check" }
-        .forEach { arg ->
-            when {
-                arg.startsWith("thread://") || arg.startsWith("http://") || arg.startsWith("https://") ->
-                    entryController.open(arg, AppEntrySource.LAUNCH_ARG)
-                arg.endsWith(".json", ignoreCase = true) || arg.endsWith(".txt", ignoreCase = true) -> {
-                    val file = File(arg)
-                    if (file.isFile) {
-                        runCatching { file.readText() }
-                            .onSuccess { entryController.open(it, AppEntrySource.FILE_IMPORT) }
-                    }
-                }
-            }
-        }
+    enqueueLaunchArgs(entryController, args)
     application {
         addTempDirectoryRemovalHook()
         val windowState = rememberWindowState(
@@ -93,7 +79,7 @@ fun main(args: Array<String>) {
     }
 }
 
-private fun runThreadV2Window() {
+private fun runThreadV2Window(args: Array<String>) {
     // Both slots live next to the database in the app storage directory, so the
     // window can be sized before the DI graph and the schema exist.
     //
@@ -103,6 +89,10 @@ private fun runThreadV2Window() {
     // is not wired to the graph would be a timer that refreshes nothing.
     val di = createAppDi()
     val entryController = AppEntryController()
+    // Same launch-arg grammar as the legacy path: URLs are entries, existing
+    // .json/.txt files are import payloads. The controller is a buffered queue,
+    // so enqueueing here (before the window composes) is delivered on first frame.
+    enqueueLaunchArgs(entryController, args)
     val notificationService = DesktopSystemNotificationService(entryController)
     val refreshCycle = ThreadV2BackgroundRefreshCycle(
         readerScheduler = di.direct.instance<ReaderRefreshScheduler>(),
@@ -118,7 +108,34 @@ private fun runThreadV2Window() {
         backgroundRefreshBridge = DesktopBackgroundRefreshBridge(
             onTick = { refreshCycle.refreshOnce() },
         ),
+        appEntryController = entryController,
     )
+}
+
+/**
+ * Shared launch-arg parsing for both desktop shells.
+ *
+ * URL arguments become [AppEntrySource.LAUNCH_ARG] entries; an existing
+ * `.json`/`.txt` file is read and enqueued as a [AppEntrySource.FILE_IMPORT]
+ * payload. The v2 router has no import surface yet, so that source is ignored
+ * there with a visible reason instead of being parsed as a URL.
+ */
+private fun enqueueLaunchArgs(entryController: AppEntryController, args: Array<String>) {
+    args.asSequence()
+        .filter { it != "--smoke-check" }
+        .forEach { arg ->
+            when {
+                arg.startsWith("thread://") || arg.startsWith("http://") || arg.startsWith("https://") ->
+                    entryController.open(arg, AppEntrySource.LAUNCH_ARG)
+                arg.endsWith(".json", ignoreCase = true) || arg.endsWith(".txt", ignoreCase = true) -> {
+                    val file = File(arg)
+                    if (file.isFile) {
+                        runCatching { file.readText() }
+                            .onSuccess { entryController.open(it, AppEntrySource.FILE_IMPORT) }
+                    }
+                }
+            }
+        }
 }
 
 internal fun runDesktopStartupProbe() {

@@ -1,5 +1,6 @@
 package ai.saniou.thread.v2.desktop
 
+import ai.saniou.coreui.platform.AppEntryController
 import ai.saniou.coreui.platform.BackgroundRefreshBridge
 import ai.saniou.coreui.platform.SystemNotificationService
 import ai.saniou.thread.DesktopAttachmentPicker
@@ -50,6 +51,8 @@ fun runThreadV2DesktopWindow(
     di: DI = createAppDi(),
     systemNotificationService: SystemNotificationService? = null,
     backgroundRefreshBridge: BackgroundRefreshBridge? = null,
+    /** Same instance the notification service enqueues into; entries are buffered. */
+    appEntryController: AppEntryController? = null,
 ) = application {
     val attachmentPicker = remember { DesktopAttachmentPicker() }
     val scope = rememberCoroutineScope()
@@ -106,6 +109,7 @@ fun runThreadV2DesktopWindow(
             navStore = navStore,
             systemNotificationService = systemNotificationService,
             backgroundRefreshBridge = backgroundRefreshBridge,
+            appEntryController = appEntryController,
         )
     }
 }

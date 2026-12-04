@@ -264,10 +264,17 @@ sealed interface WorkbenchAction {
         val destination: WorkbenchDestination? = null,
     ) : WorkbenchAction
 
-    /** Deep link: switch to [destination] (if needed) and push [route] onto its stack. */
+    /**
+     * Deep link: switch to [destination] (if needed) and push [route] onto its stack.
+     *
+     * [replaceStack] drops whatever detail route the destination had open before
+     * pushing, so an incoming link always lands on a known back stack (the
+     * destination root) instead of stacking on top of unrelated history.
+     */
     data class DeepLink(
         val route: WorkbenchRoute,
         val destination: WorkbenchDestination,
+        val replaceStack: Boolean = false,
     ) : WorkbenchAction
 
     data object Back : WorkbenchAction
@@ -338,7 +345,12 @@ fun reduceWorkbenchNav(
     )
 
     is WorkbenchAction.OpenRoute -> openRoute(state, action.route, action.destination ?: state.destination)
-    is WorkbenchAction.DeepLink -> openRoute(state, action.route, action.destination)
+    is WorkbenchAction.DeepLink -> openRoute(
+        state = state,
+        route = action.route,
+        destination = action.destination,
+        replaceStack = action.replaceStack,
+    )
 
     WorkbenchAction.Back -> back(state, widthClass)
     WorkbenchAction.Forward -> forward(state)
@@ -409,9 +421,18 @@ private fun openRoute(
     state: WorkbenchNavState,
     route: WorkbenchRoute,
     destination: WorkbenchDestination,
+    replaceStack: Boolean = false,
 ): WorkbenchNavState {
     val stack = state.stackFor(destination)
-    val nextStack = if (stack.last().key == route.key) stack else stack + route
+    val nextStack = when {
+        replaceStack -> {
+            val root = WorkbenchRoutes.root(destination)
+            if (route.key == root.key) listOf(root) else listOf(root, route)
+        }
+
+        stack.last().key == route.key -> stack
+        else -> stack + route
+    }
     return state
         .withStack(destination, nextStack)
         .copy(

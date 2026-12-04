@@ -85,6 +85,8 @@ data class WorkbenchStrings(
     val discoverEmpty: String = "还没有可发现的来源",
     val loading: String = "正在加载",
     val loadMore: String = "加载更多",
+    // Entries
+    val entryUnsupported: String = "无法打开此链接",
     // Reading / routes
     val readingEmptyTitle: String = "选择一篇帖子",
     val readingEmptyBody: String = "从列表打开内容，或按 / 搜索。",

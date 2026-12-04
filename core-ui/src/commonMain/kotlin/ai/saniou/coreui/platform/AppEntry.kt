@@ -1,22 +1,27 @@
 package ai.saniou.coreui.platform
 
 import androidx.compose.runtime.staticCompositionLocalOf
-import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.SharedFlow
-import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.receiveAsFlow
 
 /**
  * Cross-platform entry bus for deep links, notification clicks and file-open intents.
  * Platform shells only enqueue URLs; common App code owns routing.
+ *
+ * Entries are a **one-shot queue**, not a broadcast: a launch argument enqueued
+ * before the composition subscribes is buffered and delivered to the first
+ * collector exactly once. Once consumed it is gone, so a recomposition, a
+ * recreated window or a second collector never replays an old link.
  */
 class AppEntryController {
-    private val _entries = MutableSharedFlow<AppEntry>(extraBufferCapacity = 16)
-    val entries: SharedFlow<AppEntry> = _entries.asSharedFlow()
+    private val channel = Channel<AppEntry>(capacity = Channel.BUFFERED)
+    val entries: Flow<AppEntry> = channel.receiveAsFlow()
 
     fun open(url: String, source: AppEntrySource = AppEntrySource.EXTERNAL) {
         val normalized = url.trim()
         if (normalized.isBlank()) return
-        _entries.tryEmit(AppEntry(normalized, source))
+        channel.trySend(AppEntry(normalized, source))
     }
 }
 

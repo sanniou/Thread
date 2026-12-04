@@ -26,6 +26,8 @@ import ai.saniou.coreui.v2.primitives.ThreadIconButton
 import ai.saniou.coreui.v2.primitives.ThreadIconButtonSizeV2
 import ai.saniou.coreui.v2.primitives.ThreadSearchField
 import ai.saniou.coreui.v2.primitives.ThreadSearchGlyphV2
+import ai.saniou.coreui.v2.primitives.ThreadToastHost
+import ai.saniou.coreui.v2.primitives.ThreadToastHostState
 import ai.saniou.coreui.v2.primitives.threadFocusRingV2
 import ai.saniou.coreui.v2.primitives.threadKeyboardFocusV2
 import ai.saniou.coreui.v2.theme.LocalReadingMeasureV2
@@ -140,6 +142,8 @@ fun WorkbenchShell(
     onAccount: (WorkbenchAccountCommand) -> Unit = {},
     listHeaderActions: (@Composable RowScope.() -> Unit)? = null,
     readingActions: (@Composable RowScope.() -> Unit)? = null,
+    /** Shell-level toast queue (entry errors, page notices); null renders no host. */
+    toastHost: ThreadToastHostState? = null,
     showListHeader: Boolean = true,
     showReadingHeader: Boolean = true,
 ) {
@@ -164,6 +168,7 @@ fun WorkbenchShell(
                         onAccount = onAccount,
                         listHeaderActions = listHeaderActions,
                         readingActions = readingActions,
+                        toastHost = toastHost,
                         showListHeader = showListHeader,
                         showReadingHeader = showReadingHeader,
                         list = list,
@@ -187,6 +192,7 @@ private fun WorkbenchShellFrame(
     onAccount: (WorkbenchAccountCommand) -> Unit,
     listHeaderActions: (@Composable RowScope.() -> Unit)?,
     readingActions: (@Composable RowScope.() -> Unit)?,
+    toastHost: ThreadToastHostState?,
     showListHeader: Boolean,
     showReadingHeader: Boolean,
     list: @Composable () -> Unit,
@@ -268,6 +274,9 @@ private fun WorkbenchShellFrame(
                 onCompose = onCompose,
             )
         }
+        // Inside the shell theme: the toast host reads the same window spacing and
+        // colors as the shell, and never covers the composer's send control.
+        toastHost?.let { ThreadToastHost(state = it) }
     }
 }
 

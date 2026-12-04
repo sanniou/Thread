@@ -1,6 +1,7 @@
 package ai.saniou.thread.v2.app
 
 import ai.saniou.coreui.interaction.rememberThreadClipboard
+import ai.saniou.coreui.platform.AppEntryController
 import ai.saniou.coreui.platform.BackgroundRefreshBridge
 import ai.saniou.coreui.platform.SystemNotificationService
 import ai.saniou.forum.workflow.post.AttachmentPicker
@@ -16,6 +17,7 @@ import ai.saniou.coreui.v2.primitives.ThreadEmptyReasonV2
 import ai.saniou.coreui.v2.primitives.ThreadEmptyState
 import ai.saniou.coreui.v2.primitives.ThreadIconButton
 import ai.saniou.coreui.v2.primitives.ThreadIconButtonSizeV2
+import ai.saniou.coreui.v2.primitives.rememberThreadToastHostState
 import ai.saniou.coreui.v2.theme.LocalThreadWindowGeometry
 import ai.saniou.coreui.v2.theme.ReadingMeasureV2
 import ai.saniou.coreui.v2.theme.ThreadSourceV2
@@ -37,6 +39,7 @@ import ai.saniou.thread.domain.repository.AppearanceRepository
 import ai.saniou.thread.domain.repository.BookmarkQueryRepository
 import ai.saniou.thread.domain.repository.BookmarkRepository
 import ai.saniou.thread.domain.repository.ContentBlockRepository
+import ai.saniou.thread.domain.repository.ContentLinkRepository
 import ai.saniou.thread.domain.repository.HistoryRepository
 import ai.saniou.thread.domain.repository.InboxPagingRepository
 import ai.saniou.thread.domain.repository.InboxRepository
@@ -111,6 +114,7 @@ import ai.saniou.thread.v2.shell.WorkbenchAccountCommand
 import ai.saniou.thread.v2.shell.WorkbenchAction
 import ai.saniou.thread.v2.shell.WorkbenchChrome
 import ai.saniou.thread.v2.shell.WorkbenchDestination
+import ai.saniou.thread.v2.shell.WorkbenchEntryTargetV2
 import ai.saniou.thread.v2.shell.WorkbenchNavState
 import ai.saniou.thread.v2.shell.WorkbenchNavTextStoreV2
 import ai.saniou.thread.v2.shell.WorkbenchRoute
@@ -127,6 +131,7 @@ import ai.saniou.thread.v2.search.SearchScreenV2
 import ai.saniou.thread.v2.settings.SettingsStoreV2
 import ai.saniou.thread.v2.shell.WorkbenchStrings
 import ai.saniou.thread.v2.shell.reduceWorkbenchNav
+import ai.saniou.thread.v2.shell.resolveWorkbenchEntryV2
 import ai.saniou.thread.v2.shell.workbenchWidthClass
 import ai.saniou.thread.v2.thread.ThreadDependenciesV2
 import ai.saniou.thread.v2.thread.ThreadVariantV2
@@ -283,6 +288,8 @@ fun ThreadV2App(
     systemNotificationService: SystemNotificationService? = null,
     /** Platform lifecycle bridge; null installs the fixed-interval fallback over the real cycle. */
     backgroundRefreshBridge: BackgroundRefreshBridge? = null,
+    /** Launch/notification entry bus; the desktop shell enqueues launch args here. */
+    appEntryController: AppEntryController? = null,
 ) {
     val repositories = remember(di) { resolveThreadV2Repositories(di) }
     val drafts = remember(di, postDraftRepository) {
@@ -291,6 +298,11 @@ fun ThreadV2App(
     val clipboard = rememberThreadClipboard()
     val shareService = LocalShareService.current
     val uriHandler = LocalUriHandler.current
+    // Optional: a graph without the link binding still routes thread:// destinations;
+    // only http(s) entry resolution needs it and then reports a visible no-op.
+    val contentLinks = remember(di) {
+        runCatching { di.direct.instance<ContentLinkRepository>() }.getOrNull()
+    }
     val sources = rememberThreadV2Sources(repositories.sourceRepository, repositories.inboxRepository)
     val scope = rememberCoroutineScope()
 
@@ -644,6 +656,9 @@ fun ThreadV2App(
             onHomeRefresh = homeHolder::refresh,
             initialNavState = navSession.initialState,
             onNavChange = navSession.onNavChange,
+            appEntryController = appEntryController,
+            contentLinks = contentLinks,
+            onOpenExternal = { url -> runCatching { uriHandler.openUri(url) } },
         )
     }
 }
@@ -685,8 +700,20 @@ fun ThreadV2ShellHost(
     onHomeRefresh: () -> Unit = {},
     /** Observation point for hosts that persist navigation; called for every new state. */
     onNavChange: ((WorkbenchNavState) -> Unit)? = null,
+    /** Entry bus for deep links and notification clicks; null keeps the host entry-free. */
+    appEntryController: AppEntryController? = null,
+    /** Real link resolver for http(s) entries; null ignores them with a visible reason. */
+    contentLinks: ContentLinkRepository? = null,
+    /** External-open path for links that do not address local content. */
+    onOpenExternal: ((String) -> Unit)? = null,
 ) {
     var nav by remember(initialNavState) { mutableStateOf(initialNavState) }
+
+    val toastHost = rememberThreadToastHostState()
+    val uriHandler = LocalUriHandler.current
+    val openExternal = remember(uriHandler, onOpenExternal) {
+        onOpenExternal ?: { url: String -> runCatching { uriHandler.openUri(url) } }
+    }
 
     val currentOnNavChange = rememberUpdatedState(onNavChange)
     LaunchedEffect(nav) { currentOnNavChange.value?.invoke(nav) }
@@ -718,6 +745,45 @@ fun ThreadV2ShellHost(
         fun dispatch(action: WorkbenchAction) {
             if (action == WorkbenchAction.Back && composeBackGuard.intercept()) return
             nav = reduceWorkbenchNav(nav, action, widthClass)
+        }
+
+        // One collector for the app's whole lifetime: entries are consumed exactly
+        // once (the controller is a buffered one-shot queue, not a replaying flow),
+        // so a recomposition or a recreated window never re-applies an old launch
+        // argument. Cancelling this effect (host leaves composition) stops routing.
+        val currentDispatch = rememberUpdatedState<(WorkbenchAction) -> Unit>(::dispatch)
+        val currentOpenExternal = rememberUpdatedState(openExternal)
+        val currentStrings = rememberUpdatedState(strings)
+        LaunchedEffect(appEntryController, contentLinks) {
+            val controller = appEntryController ?: return@LaunchedEffect
+            controller.entries.collect { entry ->
+                when (val target = resolveWorkbenchEntryV2(entry, contentLinks)) {
+                    is WorkbenchEntryTargetV2.Navigate -> {
+                        target.sourceId?.let { sourceId ->
+                            currentDispatch.value(WorkbenchAction.SelectSource(sourceId))
+                        }
+                        val destination = target.destination
+                        currentDispatch.value(
+                            if (destination == null) {
+                                WorkbenchAction.OpenRoute(target.route)
+                            } else {
+                                WorkbenchAction.DeepLink(
+                                    route = target.route,
+                                    destination = destination,
+                                    replaceStack = true,
+                                )
+                            },
+                        )
+                    }
+
+                    is WorkbenchEntryTargetV2.External ->
+                        currentOpenExternal.value(target.url)
+
+                    is WorkbenchEntryTargetV2.Ignored -> toastHost.show(
+                        "${currentStrings.value.entryUnsupported}：${target.reason}",
+                    )
+                }
+            }
         }
 
         fun openCompose() {
@@ -1047,6 +1113,7 @@ fun ThreadV2ShellHost(
                     }
                 }
             },
+            toastHost = toastHost,
             showListHeader = nav.destination !in setOf(
                 WorkbenchDestination.Feed,
                 WorkbenchDestination.Library,
