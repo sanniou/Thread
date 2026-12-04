@@ -2,9 +2,11 @@ package ai.saniou.thread.v2.social
 
 import ai.saniou.coreui.v2.theme.ThreadSourceV2
 import ai.saniou.thread.domain.model.social.SocialInteraction
+import ai.saniou.thread.domain.paging.PageAnchor
+import ai.saniou.thread.domain.paging.PageToken
 import androidx.compose.runtime.Immutable
 
-/** Offset page size of the social timeline; one page is one repository read. */
+/** Page size of the social timeline; one page is one repository keyset read. */
 const val SocialPageSizeV2: Int = 30
 
 /**
@@ -75,20 +77,34 @@ data class SocialSourceFailureV2(
     val message: String,
 )
 
-/** One offset page request; a null [sourceId] means every enabled source. */
+/**
+ * One cache page request. A null [sourceId] means every enabled source.
+ *
+ * [anchor] is the opaque page position (`Start` for the first page,
+ * `After(previous.nextToken)` to append older cached rows); there is no offset
+ * to add up. The connector's `max_id`/`min_id` cursor stays inside
+ * `SocialRepository.refresh` and never appears here.
+ */
 @Immutable
 data class SocialQueryV2(
     val sourceId: String? = null,
-    val offset: Int = 0,
+    val anchor: PageAnchor = PageAnchor.Start,
     val limit: Int = SocialPageSizeV2,
 )
 
-/** One loaded page of the local social cache. */
+/**
+ * One loaded page of the local social cache.
+ *
+ * [nextToken] is null when the repository proved there is no further row;
+ * [hasMore] is that same proven fact, never a full-page guess. [totalItems] is
+ * the separate count query for the same scope.
+ */
 @Immutable
 data class SocialPageDataV2(
     val items: List<SocialPostV2>,
-    /** True when the page was full, i.e. the cache may hold more rows. */
-    val hasMore: Boolean = false,
+    val nextToken: PageToken? = null,
+    val hasMore: Boolean = nextToken != null,
+    val totalItems: Long? = null,
 )
 
 /** The outcome of one connector refresh for the active scope. */
@@ -137,9 +153,9 @@ const val SocialReplyLimitV2: Int = 60
  * `SocialRepository`; previews and tests supply fakes. Nothing here mentions a
  * connector, a platform, or a Paging source.
  *
- * Reads are offset reads over the local cache (the repository persists what the
- * connectors return), [refresh] is the only network call, and every interaction
- * goes through the repository so counts come back from the server.
+ * Reads are bounded keyset pages over the local cache (the repository persists
+ * what the connectors return), [refresh] is the only network call, and every
+ * interaction goes through the repository so counts come back from the server.
  */
 interface SocialDependenciesV2 {
     suspend fun sources(): List<SocialSourceV2>
@@ -169,7 +185,9 @@ interface SocialDependenciesV2 {
      * Connector sync for the scope, then the requested cache page.
      *
      * A failing source is reported in [SocialSyncResultV2.failures] and the cached
-     * rows still load; only a failing cache read fails the call.
+     * rows still load; only a failing cache read fails the call. For an older
+     * sync the caller passes the previous page's `After` anchor, so the re-read
+     * continues after the loaded rows instead of restarting at page one.
      */
     suspend fun sync(
         query: SocialQueryV2,

@@ -3,6 +3,7 @@ package ai.saniou.thread.v2.social
 import ai.saniou.thread.domain.model.social.SocialInteraction
 import ai.saniou.thread.domain.model.social.SocialRefreshReport
 import ai.saniou.thread.domain.model.social.SocialSourceDescriptor
+import ai.saniou.thread.domain.paging.PageAnchor
 import ai.saniou.thread.v2.SocialPostScreenV2
 import ai.saniou.thread.v2.SocialScreenV2
 import ai.saniou.thread.v2.V2TestTheme
@@ -82,11 +83,11 @@ class SocialPageV2SmokeTest {
         onNodeWithText("社交").assertExists()
         onAllNodesWithText(body)[0].assertExists()
         onAllNodesWithText("岛民甲")[0].assertExists()
-        // The adapter read the whole scope (null source filter) from offset 0.
-        val query = repo.cachedQueries.single()
+        // The adapter read the whole scope (null source filter) from Start.
+        val query = repo.pageRequests.single()
         assertEquals(null, query.first)
-        assertEquals(0L, query.third)
-        assertEquals(SocialPageSizeV2.toLong(), query.second)
+        assertEquals(PageAnchor.Start, query.third.anchor)
+        assertEquals(SocialPageSizeV2, query.third.limit)
     }
 
     @Test
@@ -152,7 +153,7 @@ class SocialPageV2SmokeTest {
         onNodeWithText("另一个实例").performClick()
         waitForIdle()
 
-        assertEquals(setOf("another"), repo.cachedQueries.last().first)
+        assertEquals(setOf("another"), repo.pageRequests.last().first)
     }
 
     @Test
@@ -162,7 +163,7 @@ class SocialPageV2SmokeTest {
         waitForIdle()
 
         onNodeWithText("还没有社交来源").assertExists()
-        assertTrue(repo.cachedQueries.isEmpty())
+        assertTrue(repo.pageRequests.isEmpty() && repo.cachedQueries.isEmpty())
     }
 
     @Test
@@ -276,7 +277,7 @@ class SocialPageV2SmokeTest {
         waitForIdle()
         onNodeWithText("Mastodon 实例").performClick()
         waitForIdle()
-        assertEquals(setOf("mastodon"), repo.cachedQueries.last().first)
+        assertEquals(setOf("mastodon"), repo.pageRequests.last().first)
 
         onNodeWithTag(SOCIAL_SOURCES_OPEN_TAG).performClick()
         waitForIdle()
@@ -287,7 +288,7 @@ class SocialPageV2SmokeTest {
 
         assertEquals(listOf("mastodon"), repo.removals)
         // The selected source disappeared, so the timeline re-read the whole scope.
-        assertEquals(null, repo.cachedQueries.last().first)
+        assertEquals(null, repo.pageRequests.last().first)
         onNodeWithText("全部社交来源 ▾").assertExists()
     }
 

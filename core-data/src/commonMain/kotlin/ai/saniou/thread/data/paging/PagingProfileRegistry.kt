@@ -159,7 +159,9 @@ object PagingProfileRegistry {
                     PagingProfile(
                         kind = PagingKind.CURSOR,
                         pageSize = SOCIAL_PAGE_SIZE,
-                        supportsBackward = true,
+                        // 缓存令牌流仅向前（更旧行）；连接器的 newer/older 两个方向
+                        // 只存在于 refresh 内部，不产生 previous 令牌。
+                        supportsBackward = false,
                     ),
                 )
             },

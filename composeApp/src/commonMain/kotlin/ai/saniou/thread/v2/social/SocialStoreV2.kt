@@ -1,5 +1,6 @@
 package ai.saniou.thread.v2.social
 
+import ai.saniou.thread.data.paging.StalePageToken
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -113,9 +114,9 @@ class SocialStoreV2(
                 onSuccess = { page ->
                     dispatch(
                         SocialEventV2.Loaded(
-                            offset = effect.query.offset,
                             items = page.items,
-                            hasMore = page.hasMore,
+                            nextToken = page.nextToken,
+                            totalItems = page.totalItems,
                             append = effect.append,
                         ),
                     )
@@ -127,6 +128,7 @@ class SocialStoreV2(
                             message = error.message ?: "加载失败",
                             append = effect.append,
                             offline = socialLooksOffline(error),
+                            staleToken = error is StalePageToken,
                         ),
                     )
                 },
@@ -154,20 +156,34 @@ class SocialStoreV2(
                     )
                     dispatch(
                         SocialEventV2.Loaded(
-                            offset = effect.query.offset,
                             items = outcome.page.items,
-                            hasMore = outcome.page.hasMore,
+                            nextToken = outcome.page.nextToken,
+                            totalItems = outcome.page.totalItems,
                             append = effect.append,
                         ),
                     )
                 },
                 onFailure = { error ->
-                    dispatch(
-                        SocialEventV2.SyncFailed(
-                            message = error.message ?: "刷新失败",
-                            offline = socialLooksOffline(error),
-                        ),
-                    )
+                    // A load-more is a Sync effect, but its failure is an append
+                    // failure: keep the token for retry, or restart once when the
+                    // anchor is stale. Reporting SyncFailed here would lose both.
+                    if (effect.append) {
+                        dispatch(
+                            SocialEventV2.LoadFailed(
+                                message = error.message ?: "加载更早的动态失败",
+                                append = true,
+                                offline = socialLooksOffline(error),
+                                staleToken = error is StalePageToken,
+                            ),
+                        )
+                    } else {
+                        dispatch(
+                            SocialEventV2.SyncFailed(
+                                message = error.message ?: "刷新失败",
+                                offline = socialLooksOffline(error),
+                            ),
+                        )
+                    }
                 },
             )
         }

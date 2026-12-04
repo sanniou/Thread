@@ -5,6 +5,7 @@ import ai.saniou.thread.data.repository.SocialRepositoryImpl
 import ai.saniou.thread.db.Database
 import ai.saniou.thread.domain.model.social.SocialInteraction
 import ai.saniou.thread.domain.model.social.SocialSourceDescriptor
+import ai.saniou.thread.domain.paging.PageAnchor
 import ai.saniou.thread.v2.SocialScreenV2
 import ai.saniou.thread.v2.V2TestTheme
 import ai.saniou.thread.v2.wiring.DomainSocialDependenciesV2
@@ -22,7 +23,9 @@ import io.ktor.http.headersOf
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
@@ -247,17 +250,50 @@ class SocialTimelineWiringIntegrationTest {
         val harness = harness()
         try {
             val dependencies = DomainSocialDependenciesV2(harness.repository, nowMs = { now })
-            dependencies.sync(SocialQueryV2()).getOrThrow()
+            val first = dependencies.sync(SocialQueryV2(limit = 1)).getOrThrow()
+            assertEquals(listOf("a"), first.page.items.map { it.id })
+            val token = assertNotNull(first.page.nextToken)
 
-            val older = dependencies.sync(SocialQueryV2(offset = 30), older = true).getOrThrow()
+            val older = dependencies.sync(
+                SocialQueryV2(anchor = PageAnchor.After(token), limit = 1),
+                older = true,
+            ).getOrThrow()
 
             assertTrue(older.refreshedSourceIds.contains("mastodon"))
             assertTrue(
                 harness.requests.last().contains("max_id=parent"),
                 "older sync must carry the stored older cursor: ${harness.requests.last()}",
             )
-            // The refreshed cache page is still reported for the requested offset.
-            assertEquals(emptyList(), older.page.items)
+            // The refreshed cache page continues after the loaded row instead of
+            // re-reading page one, so the already emitted post is not repeated.
+            assertEquals(listOf("parent"), older.page.items.map { it.id })
+            assertNull(older.page.nextToken)
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun theAdapterTokenContinuesTheRealCacheWalkWithoutReEmittingRows() = runBlocking {
+        val harness = harness()
+        try {
+            val dependencies = DomainSocialDependenciesV2(harness.repository, nowMs = { now })
+            dependencies.sync(SocialQueryV2()).getOrThrow()
+
+            val first = dependencies.load(SocialQueryV2(limit = 1)).getOrThrow()
+            assertEquals(listOf("a"), first.items.map { it.id })
+            val token = assertNotNull(first.nextToken)
+            assertTrue(first.hasMore)
+
+            // The same opaque token is accepted by the real repository keyset page:
+            // adapter and repository produce the same fingerprint for this scope.
+            val second = dependencies.load(
+                SocialQueryV2(anchor = PageAnchor.After(token), limit = 1),
+            ).getOrThrow()
+
+            assertEquals(listOf("parent"), second.items.map { it.id })
+            assertFalse(second.hasMore)
+            assertNull(second.nextToken)
         } finally {
             harness.close()
         }

@@ -51,4 +51,15 @@ object LocalPagingQueries {
         "read" to isRead,
         "bookmarked" to isBookmarked,
     )
+
+    /**
+     * Social 时间线：选中的来源（null = 全部已启用来源）+ 去除首尾空白的搜索词。
+     *
+     * `sourceId == null` 与空白搜索词产生 `all`；因此“全部来源”的令牌不会被某个
+     * 单来源查询接受。适配器传选中的来源 id，仓库传同一个来源 id，两边必须逐字节一致。
+     */
+    fun social(sourceId: String?, query: String): String = pagingQueryFingerprint(
+        "source" to sourceId?.takeIf { it.isNotBlank() },
+        "query" to query.trim(),
+    )
 }

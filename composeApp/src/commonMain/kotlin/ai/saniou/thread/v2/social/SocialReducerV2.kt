@@ -1,5 +1,7 @@
 package ai.saniou.thread.v2.social
 
+import ai.saniou.thread.domain.paging.PageAnchor
+
 /**
  * Pure social-timeline reducer. Every transition is one call; effects are
  * returned instead of executed, so a test can assert both halves.
@@ -84,7 +86,9 @@ object SocialReducerV2 {
             sources.isEmpty() -> next.copy(
                 phase = SocialLoadPhaseV2.Ready,
                 items = emptyList(),
+                nextToken = null,
                 hasMore = false,
+                totalItems = null,
                 errorMessage = null,
                 bannerMessage = null,
                 loadMoreError = null,
@@ -96,12 +100,14 @@ object SocialReducerV2 {
             ).reduction()
 
             // A source was added, edited, removed or disabled: the old window may
-            // contain rows from a scope that no longer exists, so read it again.
+            // contain rows from a scope that no longer exists, so read it again
+            // from the first page instead of reusing the previous token.
             reloadTimeline || scopeLost -> next.copy(
                 items = emptyList(),
                 phase = SocialLoadPhaseV2.Loading,
-                nextOffset = 0,
-                hasMore = true,
+                nextToken = null,
+                hasMore = false,
+                totalItems = null,
                 errorMessage = null,
                 bannerMessage = null,
                 loadMoreError = null,
@@ -111,12 +117,12 @@ object SocialReducerV2 {
                 offline = false,
                 pendingInteractions = emptySet(),
                 interactionBackup = emptyMap(),
-            ).reduction(SocialEffectV2.Load(next.query(0), append = false))
+            ).reduction(SocialEffectV2.Load(next.query(), append = false))
 
             // First frame: read the cache immediately. A cold cache is a real empty
             // state; the reader asks for the network with 刷新.
             state.phase == SocialLoadPhaseV2.Loading && state.items.isEmpty() ->
-                next.reduction(SocialEffectV2.Load(next.query(0), append = false))
+                next.reduction(SocialEffectV2.Load(next.query(), append = false))
 
             else -> next.reduction()
         }
@@ -128,8 +134,9 @@ object SocialReducerV2 {
             selectedSourceId = sourceId,
             items = emptyList(),
             phase = SocialLoadPhaseV2.Loading,
-            nextOffset = 0,
-            hasMore = true,
+            nextToken = null,
+            hasMore = false,
+            totalItems = null,
             errorMessage = null,
             bannerMessage = null,
             loadMoreError = null,
@@ -141,7 +148,7 @@ object SocialReducerV2 {
             pendingInteractions = emptySet(),
             interactionBackup = emptyMap(),
         )
-        return next.reduction(SocialEffectV2.Load(next.query(0), append = false))
+        return next.reduction(SocialEffectV2.Load(next.query(), append = false))
     }
 
     private fun onSyncStart(state: SocialStateV2): SocialReductionV2 {
@@ -151,6 +158,11 @@ object SocialReducerV2 {
             } else {
                 SocialLoadPhaseV2.Refreshing
             },
+            // Refresh starts at the first page: the old token described the
+            // previous window and must not be reused for the new scope.
+            nextToken = null,
+            hasMore = false,
+            totalItems = null,
             errorMessage = null,
             bannerMessage = null,
             loadMoreError = null,
@@ -158,32 +170,44 @@ object SocialReducerV2 {
             sourceFailures = emptyList(),
             failuresDismissed = false,
         )
-        return next.reduction(SocialEffectV2.Sync(next.query(0), older = false, append = false))
+        return next.reduction(SocialEffectV2.Sync(next.query(), older = false, append = false))
     }
 
     private fun onLoadMore(state: SocialStateV2): SocialReductionV2 {
+        val token = state.nextToken ?: return state.reduction()
         val busy = state.phase == SocialLoadPhaseV2.Loading ||
             state.phase == SocialLoadPhaseV2.Refreshing ||
             state.phase == SocialLoadPhaseV2.LoadingMore
-        if (!state.hasMore || busy) return state.reduction()
+        if (busy) return state.reduction()
         val next = state.copy(
             phase = SocialLoadPhaseV2.LoadingMore,
             loadMoreError = null,
             notice = null,
         )
+        // Continue exactly after the loaded rows; the connector's older sync runs
+        // first, then the repository reads the cache at this same anchor. Page one
+        // is never re-read and loaded rows are not re-emitted.
         return next.reduction(
-            SocialEffectV2.Sync(next.query(next.nextOffset), older = true, append = true),
+            SocialEffectV2.Sync(
+                next.query(PageAnchor.After(token)),
+                older = true,
+                append = true,
+            ),
         )
     }
 
     private fun onLoaded(state: SocialStateV2, event: SocialEventV2.Loaded): SocialReductionV2 {
+        // hasMore is derived from the token, never from a full page or a separate
+        // boolean that could disagree with it.
+        val hasMore = event.nextToken != null
         if (event.append) {
             val known = state.items.mapTo(HashSet()) { it.id }
             val merged = state.items + event.items.filter { known.add(it.id) }
             return state.copy(
                 items = merged,
-                nextOffset = merged.size,
-                hasMore = event.hasMore,
+                nextToken = event.nextToken,
+                hasMore = hasMore,
+                totalItems = event.totalItems,
                 phase = SocialLoadPhaseV2.Ready,
                 loadMoreError = null,
                 offline = false,
@@ -191,8 +215,9 @@ object SocialReducerV2 {
         }
         return state.copy(
             items = event.items,
-            nextOffset = event.items.size,
-            hasMore = event.hasMore,
+            nextToken = event.nextToken,
+            hasMore = hasMore,
+            totalItems = event.totalItems,
             phase = SocialLoadPhaseV2.Ready,
             errorMessage = null,
             offline = false,
@@ -204,23 +229,48 @@ object SocialReducerV2 {
     private fun onLoadFailed(
         state: SocialStateV2,
         event: SocialEventV2.LoadFailed,
-    ): SocialReductionV2 = when {
-        event.append -> state.copy(
-            phase = SocialLoadPhaseV2.Ready,
-            loadMoreError = event.message,
-        ).reduction()
-
-        state.items.isEmpty() -> state.copy(
-            phase = SocialLoadPhaseV2.Ready,
-            errorMessage = event.message,
-            offline = event.offline,
-        ).reduction()
-
-        else -> state.copy(
-            phase = SocialLoadPhaseV2.Ready,
-            bannerMessage = event.message,
-            offline = event.offline,
-        ).reduction()
+    ): SocialReductionV2 {
+        // A stale append token can only restart the first page once: the restarted
+        // request is non-append, so a second stale answer is a normal failure and
+        // cannot loop.
+        if (event.append && event.staleToken) {
+            val restarted = state.copy(
+                phase = if (state.items.isEmpty()) {
+                    SocialLoadPhaseV2.Loading
+                } else {
+                    SocialLoadPhaseV2.Refreshing
+                },
+                nextToken = null,
+                hasMore = false,
+                totalItems = null,
+                loadMoreError = null,
+            )
+            return restarted.reduction(SocialEffectV2.Load(restarted.query(), append = false))
+        }
+        if (event.append) {
+            // Keep nextToken so a footer retry requests exactly the same page.
+            return state.copy(
+                phase = SocialLoadPhaseV2.Ready,
+                loadMoreError = event.message,
+            ).reduction()
+        }
+        return if (state.items.isEmpty()) {
+            state.copy(
+                phase = SocialLoadPhaseV2.Ready,
+                nextToken = null,
+                hasMore = false,
+                errorMessage = event.message,
+                offline = event.offline,
+            ).reduction()
+        } else {
+            state.copy(
+                phase = SocialLoadPhaseV2.Ready,
+                nextToken = null,
+                hasMore = false,
+                bannerMessage = event.message,
+                offline = event.offline,
+            ).reduction()
+        }
     }
 
     private fun onSynced(state: SocialStateV2, event: SocialEventV2.Synced): SocialReductionV2 {

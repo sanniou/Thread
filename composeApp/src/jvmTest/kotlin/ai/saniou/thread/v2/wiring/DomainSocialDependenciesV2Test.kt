@@ -8,7 +8,12 @@ import ai.saniou.thread.domain.model.social.SocialMedia
 import ai.saniou.thread.domain.model.social.SocialMediaKind
 import ai.saniou.thread.domain.model.social.SocialPost
 import ai.saniou.thread.domain.model.social.SocialRefreshReport
+import ai.saniou.thread.data.paging.LocalPagingQueries
 import ai.saniou.thread.domain.model.social.SocialSourceDescriptor
+import ai.saniou.thread.domain.paging.Page
+import ai.saniou.thread.domain.paging.PageAnchor
+import ai.saniou.thread.domain.paging.PageRequest
+import ai.saniou.thread.domain.paging.PageToken
 import ai.saniou.thread.domain.repository.SocialRepository
 import ai.saniou.thread.v2.social.SocialQueryV2
 import ai.saniou.thread.v2.social.SocialSourceAccountV2
@@ -20,13 +25,14 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
  * The production social adapter against a fake `SocialRepository`: source scope,
- * offset reads, cursor direction, failure mapping, interaction forwarding and the
- * cached parent chain.
+ * keyset page anchors, cursor direction, failure mapping, interaction forwarding
+ * and the cached parent chain.
  */
 class DomainSocialDependenciesV2Test {
 
@@ -48,7 +54,7 @@ class DomainSocialDependenciesV2Test {
     }
 
     @Test
-    fun onePageIsARealOffsetReadWithThePagesOwnSize() = runTest {
+    fun onePageIsARealKeysetReadWithThePagesOwnSize() = runTest {
         val repository = FakeSocialRepository(
             sources = listOf(mastodon),
             posts = listOf(post("a"), post("b"), post("c")),
@@ -59,17 +65,31 @@ class DomainSocialDependenciesV2Test {
         val page = custom.load(SocialQueryV2(limit = 2)).getOrThrow()
         assertEquals(listOf("a", "b"), page.items.map { it.id })
         assertTrue(page.hasMore)
+        val token = assertNotNull(
+            page.nextToken,
+            "two rows for a limit of two must carry the next token",
+        )
+        assertEquals(3L, page.totalItems)
 
-        val second = custom.load(SocialQueryV2(offset = 2, limit = 2)).getOrThrow()
+        val second = custom.load(
+            SocialQueryV2(anchor = PageAnchor.After(token), limit = 2),
+        ).getOrThrow()
         assertEquals(listOf("c"), second.items.map { it.id })
         assertFalse(second.hasMore)
+        assertNull(second.nextToken)
 
         assertEquals(
-            listOf(
-                Triple(null as Set<String>?, 2L, 0L),
-                Triple(null, 2L, 2L),
-            ),
-            repository.cachedQueries,
+            listOf(PageAnchor.Start, PageAnchor.After(token)),
+            repository.pageRequests.map { it.third.anchor },
+        )
+        assertEquals(
+            listOf(2, 2),
+            repository.pageRequests.map { it.third.limit },
+        )
+        // Both requests carry the fingerprint this adapter owns for the scope.
+        assertEquals(
+            listOf("all", "all"),
+            repository.pageRequests.map { it.third.queryFingerprint },
         )
         // The adapter under test never refreshes on a plain read.
         assertTrue(repository.refreshCalls.isEmpty())
@@ -82,7 +102,12 @@ class DomainSocialDependenciesV2Test {
         val custom = DomainSocialDependenciesV2(repository, nowMs = { now })
 
         custom.load(SocialQueryV2(sourceId = "mastodon")).getOrThrow()
-        assertEquals(setOf("mastodon"), repository.cachedQueries.single().first)
+        val request = repository.pageRequests.single()
+        assertEquals(setOf("mastodon"), request.first)
+        assertEquals(
+            LocalPagingQueries.social("mastodon", ""),
+            request.third.queryFingerprint,
+        )
     }
 
     @Test
@@ -148,7 +173,10 @@ class DomainSocialDependenciesV2Test {
         assertEquals("已停用", result.failures.single().sourceName)
         assertEquals("token 已过期", result.failures.single().message)
 
-        custom.sync(SocialQueryV2(sourceId = "mastodon", offset = 30), older = true)
+        custom.sync(
+            SocialQueryV2(sourceId = "mastodon", anchor = PageAnchor.After(PageToken("fake:0"))),
+            older = true,
+        )
         assertEquals(
             listOf<Pair<Set<String>?, CursorDirection>>(
                 null to CursorDirection.NEWER,
@@ -612,6 +640,7 @@ internal class FakeSocialRepository(
     var removeFailure: Throwable? = null,
 ) : SocialRepository {
     val cachedQueries = mutableListOf<Triple<Set<String>?, Long, Long>>()
+    val pageRequests = mutableListOf<Triple<Set<String>?, String, PageRequest>>()
     val refreshCalls = mutableListOf<Pair<Set<String>?, CursorDirection>>()
     val interactions = mutableListOf<Triple<String, String, Pair<SocialInteraction, Boolean>>>()
     val upserts = mutableListOf<Pair<SocialSourceDescriptor, String?>>()
@@ -634,13 +663,46 @@ internal class FakeSocialRepository(
         offset: Long,
     ): List<SocialPost> {
         cachedQueries += Triple(sourceIds, limit, offset)
+        return scopedPosts(sourceIds).drop(offset.toInt()).take(limit.toInt())
+    }
+
+    /**
+     * Keyset-shaped fake: the token is the fake's own `fake:<index>` position and
+     * the adapter never parses it. The recorded request lets a test assert the
+     * anchored page and the shared fingerprint.
+     */
+    override suspend fun getCachedPostsPage(
+        sourceIds: Set<String>?,
+        query: String,
+        request: PageRequest,
+    ): Result<Page<SocialPost>> {
+        pageRequests += Triple(sourceIds, query, request)
+        val scoped = scopedPosts(sourceIds)
+        val start = when (val anchor = request.anchor) {
+            PageAnchor.Start -> 0
+            is PageAnchor.After -> anchor.token.value.removePrefix("fake:").toIntOrNull()
+                ?: return Result.failure(IllegalStateException("bad fake token"))
+
+            is PageAnchor.Before, is PageAnchor.Index ->
+                return Result.failure(IllegalArgumentException("fake is forward-only"))
+        }
+        val items = scoped.drop(start).take(request.limit)
+        val next = (start + items.size).takeIf { it < scoped.size }?.let { PageToken("fake:$it") }
+        return Result.success(
+            Page(
+                items = items,
+                next = next,
+                hasMore = next != null,
+                totalItems = scoped.size.toLong(),
+            ),
+        )
+    }
+
+    private fun scopedPosts(sourceIds: Set<String>?): List<SocialPost> {
         val enabledIds = sources.filter { it.enabled }.mapTo(HashSet()) { it.id }
-        return posts
-            .filter { post ->
-                if (sourceIds == null) post.sourceId in enabledIds else post.sourceId in sourceIds
-            }
-            .drop(offset.toInt())
-            .take(limit.toInt())
+        return posts.filter { post ->
+            if (sourceIds == null) post.sourceId in enabledIds else post.sourceId in sourceIds
+        }
     }
 
     override suspend fun getPost(sourceId: String, postId: String): SocialPost? =

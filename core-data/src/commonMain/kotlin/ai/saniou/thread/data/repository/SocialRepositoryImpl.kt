@@ -1,6 +1,9 @@
 package ai.saniou.thread.data.repository
 
 import ai.saniou.corecommon.coroutines.ioDispatcher
+import ai.saniou.thread.data.paging.LocalPagingQueries
+import ai.saniou.thread.data.paging.SocialCursorPosition
+import ai.saniou.thread.data.paging.SocialCursorTokens
 import ai.saniou.thread.data.source.social.ActivityPubSocialConnector
 import ai.saniou.thread.db.Database
 import ai.saniou.thread.db.table.SocialPostEntity
@@ -16,6 +19,8 @@ import ai.saniou.thread.domain.model.social.SocialMedia
 import ai.saniou.thread.domain.model.social.SocialPost
 import ai.saniou.thread.domain.model.social.SocialRefreshReport
 import ai.saniou.thread.domain.model.social.SocialSourceDescriptor
+import ai.saniou.thread.domain.paging.Page
+import ai.saniou.thread.domain.paging.PageRequest
 import ai.saniou.thread.domain.paging.threadPagingConfig
 import ai.saniou.thread.domain.repository.SocialRepository
 import androidx.paging.Pager
@@ -82,6 +87,72 @@ class SocialRepositoryImpl(
         else db.socialQueries.getSocialTimelinePaging(ids, "", limit, offset)
             .executeAsList()
             .map(SocialPostEntity::toDomain)
+    }
+
+    /**
+     * One keyset page of the local social cache.
+     *
+     * The token is the `(createdAt, sourceId, id)` position of the previous page's
+     * last row; the SQL predicate is the strict "after" position in the same
+     * `createdAt DESC, sourceId ASC, id DESC` order as the legacy offset query.
+     * One extra row is read so `next` only exists when another row really does.
+     * The connector's `max_id`/`min_id` cursor is not part of this token: it stays
+     * inside [refresh], which is the only method that talks to the network.
+     */
+    override suspend fun getCachedPostsPage(
+        sourceIds: Set<String>?,
+        query: String,
+        request: PageRequest,
+    ): Result<Page<SocialPost>> = withContext(ioDispatcher) {
+        runCatching {
+            require(sourceIds == null || sourceIds.size <= 1) {
+                "A social cache page is scoped to all enabled sources or one selected source; " +
+                    "got ${sourceIds?.size ?: 0} sources"
+            }
+            val normalizedQuery = query.trim()
+            val scopeSourceId = sourceIds?.singleOrNull()
+            val tokens = SocialCursorTokens(
+                query = LocalPagingQueries.social(scopeSourceId, normalizedQuery),
+            )
+            val cursor = tokens.cursorOf(request)
+            val ids = sourceIds ?: db.socialQueries.getEnabledSocialSources()
+                .executeAsList()
+                .mapTo(mutableSetOf()) { it.id }
+            if (ids.isEmpty()) {
+                return@runCatching tokens.page(
+                    items = emptyList<SocialPost>(),
+                    nextToken = null,
+                    totalItems = 0L,
+                )
+            }
+
+            val rows = db.socialQueries.getSocialTimelineKeyset(
+                sourceIds = ids,
+                query = normalizedQuery,
+                cursorCreatedAt = cursor?.createdAt,
+                cursorSourceId = cursor?.sourceId,
+                cursorId = cursor?.id,
+                limit = request.limit.toLong() + 1,
+            ).executeAsList()
+            val items = rows.take(request.limit).map(SocialPostEntity::toDomain)
+            val nextToken = if (rows.size > request.limit && items.isNotEmpty()) {
+                val last = items.last()
+                tokens.encode(
+                    SocialCursorPosition(
+                        createdAt = last.createdAtEpochMillis,
+                        sourceId = last.sourceId,
+                        id = last.id,
+                    )
+                )
+            } else {
+                null
+            }
+            tokens.page(
+                items = items,
+                nextToken = nextToken,
+                totalItems = db.socialQueries.countSocialTimeline(ids, normalizedQuery).executeAsOne(),
+            )
+        }
     }
 
     override suspend fun getPost(sourceId: String, postId: String): SocialPost? = withContext(ioDispatcher) {

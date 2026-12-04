@@ -2,6 +2,8 @@ package ai.saniou.thread.v2.social
 
 import ai.saniou.coreui.v2.primitives.ThreadEmptyReasonV2
 import ai.saniou.thread.domain.model.social.SocialInteraction
+import ai.saniou.thread.domain.paging.PageAnchor
+import ai.saniou.thread.domain.paging.PageToken
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -16,15 +18,14 @@ class SocialReducerV2Test {
 
     private fun loadedState(
         items: List<SocialPostV2> = listOf(testSocialPostV2()),
-        hasMore: Boolean = true,
-        nextOffset: Int = items.size,
+        nextToken: PageToken? = PageToken("next-token"),
     ): SocialStateV2 = SocialReducerV2.reduce(
         SocialStateV2().copy(
             sources = listOf(mastodon, another),
             phase = SocialLoadPhaseV2.Loading,
         ),
-        SocialEventV2.Loaded(offset = 0, items = items, hasMore = hasMore),
-    ).state.let { it.copy(nextOffset = nextOffset) }
+        SocialEventV2.Loaded(items = items, nextToken = nextToken),
+    ).state
 
     @Test
     fun sourcesLoadedWithNoRowsAsksForTheFirstCachePage() {
@@ -35,7 +36,7 @@ class SocialReducerV2Test {
 
         assertEquals(listOf(mastodon, another), reduction.state.sources)
         assertEquals(
-            listOf(SocialEffectV2.Load(SocialQueryV2(offset = 0), append = false)),
+            listOf(SocialEffectV2.Load(SocialQueryV2(), append = false)),
             reduction.effects,
         )
     }
@@ -54,30 +55,45 @@ class SocialReducerV2Test {
     }
 
     @Test
-    fun loadedPageDrivesRowsOffsetAndMoreFlag() {
+    fun loadedPageDrivesRowsTokenAndMoreFlag() {
         val rows = listOf(testSocialPostV2(id = "a"), testSocialPostV2(id = "b"))
+        val token = PageToken("page-2")
         val state = SocialReducerV2.reduce(
             SocialStateV2(sources = listOf(mastodon)),
-            SocialEventV2.Loaded(offset = 0, items = rows, hasMore = true),
+            SocialEventV2.Loaded(items = rows, nextToken = token, totalItems = 7),
         ).state
 
         assertEquals(rows, state.items)
-        assertEquals(2, state.nextOffset)
+        assertEquals(token, state.nextToken)
         assertTrue(state.hasMore)
+        assertEquals(7L, state.totalItems)
         assertEquals(SocialLoadPhaseV2.Ready, state.phase)
         assertNull(state.emptyReason())
     }
 
     @Test
-    fun loadMoreAsksForTheNextOffsetOlderCursor() {
-        val state = loadedState()
+    fun aPageWithoutATokenEndsTheWalkEvenWhenItWasFull() {
+        val rows = listOf(testSocialPostV2(id = "a"), testSocialPostV2(id = "b"))
+        val state = SocialReducerV2.reduce(
+            SocialStateV2(sources = listOf(mastodon)),
+            SocialEventV2.Loaded(items = rows, nextToken = null),
+        ).state
+
+        assertNull(state.nextToken)
+        assertFalse(state.hasMore, "hasMore comes from the token, never from a full page")
+    }
+
+    @Test
+    fun loadMoreAsksForThePageAfterTheReturnedToken() {
+        val token = PageToken("after-last-row")
+        val state = loadedState(nextToken = token)
         val reduction = SocialReducerV2.reduce(state, SocialEventV2.LoadMore)
 
         assertEquals(SocialLoadPhaseV2.LoadingMore, reduction.state.phase)
         assertEquals(
             listOf(
                 SocialEffectV2.Sync(
-                    query = SocialQueryV2(offset = 1),
+                    query = SocialQueryV2(anchor = PageAnchor.After(token)),
                     older = true,
                     append = true,
                 ),
@@ -90,7 +106,7 @@ class SocialReducerV2Test {
     fun loadMoreIsIgnoredWhenTheCacheSaysThereIsNothingOlderOrAPageIsInFlight() {
         assertTrue(
             SocialReducerV2.reduce(
-                loadedState(hasMore = false),
+                loadedState(nextToken = null),
                 SocialEventV2.LoadMore,
             ).effects.isEmpty(),
         )
@@ -111,16 +127,67 @@ class SocialReducerV2Test {
         val appended = SocialReducerV2.reduce(
             state,
             SocialEventV2.Loaded(
-                offset = 1,
                 items = listOf(first, second),
-                hasMore = false,
+                nextToken = null,
                 append = true,
             ),
         ).state
 
         assertEquals(listOf("a", "b"), appended.items.map { it.id })
         assertFalse(appended.hasMore)
-        assertEquals(2, appended.nextOffset)
+        assertNull(appended.nextToken)
+    }
+
+    @Test
+    fun anAppendFailureKeepsTheTokenSoRetryRequestsTheSamePage() {
+        val token = PageToken("same-page")
+        val failed = SocialReducerV2.reduce(
+            loadedState(nextToken = token),
+            SocialEventV2.LoadFailed("网络不可用", append = true),
+        ).state
+
+        assertEquals(token, failed.nextToken)
+        assertTrue(failed.hasMore, "a failed append keeps the token for a retry")
+        assertEquals("网络不可用", failed.loadMoreError)
+        assertEquals(1, failed.items.size)
+
+        val retry = SocialReducerV2.reduce(failed, SocialEventV2.LoadMore)
+        assertEquals(
+            listOf(
+                SocialEffectV2.Sync(
+                    query = SocialQueryV2(anchor = PageAnchor.After(token)),
+                    older = true,
+                    append = true,
+                ),
+            ),
+            retry.effects,
+        )
+    }
+
+    @Test
+    fun aStaleAppendTokenRestartsTheFirstPageOnce() {
+        val stale = SocialReducerV2.reduce(
+            loadedState(nextToken = PageToken("stale")),
+            SocialEventV2.LoadFailed("token is stale", append = true, staleToken = true),
+        )
+
+        assertNull(stale.state.nextToken)
+        assertFalse(stale.state.hasMore)
+        assertEquals(SocialLoadPhaseV2.Refreshing, stale.state.phase)
+        assertEquals(
+            listOf(SocialEffectV2.Load(SocialQueryV2(), append = false)),
+            stale.effects,
+        )
+
+        // A stale answer to that restart is a normal first-page failure, not
+        // another restart: the reducer cannot loop.
+        val again = SocialReducerV2.reduce(
+            stale.state,
+            SocialEventV2.LoadFailed("token is stale", append = false, staleToken = true),
+        )
+        assertTrue(again.effects.isEmpty())
+        assertEquals(SocialLoadPhaseV2.Ready, again.state.phase)
+        assertEquals("token is stale", again.state.bannerMessage)
     }
 
     @Test
@@ -200,7 +267,7 @@ class SocialReducerV2Test {
         assertEquals(SocialLoadPhaseV2.Refreshing, reduction.state.phase)
         assertEquals(1, reduction.state.items.size)
         assertEquals(
-            listOf(SocialEffectV2.Sync(SocialQueryV2(offset = 0), older = false, append = false)),
+            listOf(SocialEffectV2.Sync(SocialQueryV2(), older = false, append = false)),
             reduction.effects,
         )
     }

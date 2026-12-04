@@ -115,7 +115,7 @@ A token payload is source-private, for example:
 
 ```json
 {"v":1,"source":"tieba","surface":"comments","query":"po:0;rev:0","kind":"page","page":2}
-{"v":1,"source":"social","surface":"timeline","query":"all","kind":"max_id","value":"12345"}
+{"v":1,"source":"social","surface":"timeline","query":"all","kind":"CURSOR","payload":{"createdAt":1700000000000,"sourceId":"mastodon","id":"1138"}}
 {"v":1,"source":"discourse","surface":"topic","query":"t1","kind":"window","postIds":["..."],"highest":42}
 ```
 
@@ -135,8 +135,9 @@ Source mappings:
 - Discourse: token page is zero-based internally; adapter adds/removes the
   zero base. `FeedRequest.page` remains zero-based for that connector.
 - Tieba/NMB: token page is one-based internally; adapter maps to `pn`.
-- Social: token is the repository's cache offset or connector `max_id`; keep
-  them separate surfaces (`timeline` vs `older`).
+- Social: the token is the local cache keyset position `(createdAt, sourceId,
+  id)` with `PagingKind.CURSOR`, not the connector `max_id`. The connector cursor
+  is internal to `SocialRepository.refresh`; the UI never sees it.
 
 ### Feed (multi-source)
 
@@ -204,11 +205,29 @@ separate and are returned as `totalItems`, not used to infer `hasMore`.
 
 ### Social
 
-The timeline is a local cache read with an `offset` token; "load older" is a
-connector `CursorDirection.OLDER` read (`max_id`), then a cache re-read. These
-are two tokens, not one page counter. The current `hasMore = posts.size >=
-limit` heuristic is acceptable only as a fallback; prefer an explicit
-`nextOffset`/end marker when the cache can answer it.
+The timeline is a local cache read in the stable order `createdAt DESC,
+sourceId ASC, id DESC`. Its token is a `PagingKind.CURSOR` keyset position
+`(createdAt, sourceId, id)` of the last loaded row, bound to the surface
+`social`/`timeline` and the fingerprint `LocalPagingQueries.social(sourceId,
+query)`. The SQL predicate matches the order exactly:
+
+```sql
+WHERE createdAt < :cursorCreatedAt
+   OR (createdAt = :cursorCreatedAt AND sourceId > :cursorSourceId)
+   OR (createdAt = :cursorCreatedAt AND sourceId = :cursorSourceId AND id < :cursorId)
+ORDER BY createdAt DESC, sourceId ASC, id DESC LIMIT :limit
+```
+
+The repository reads `limit + 1` rows, so `next` exists only when another row
+really does; `hasMore` is exactly `next != null` and a full page is not proof.
+`previous` is null (forward-only older timeline), and `totalItems` comes from
+the separate count query.
+
+"Load older" is two steps, not one page counter: a connector
+`CursorDirection.OLDER` read (`max_id`) fills the cache, then the cache is read
+at the **same** token so already loaded rows are not re-emitted. The connector
+`max_id`/`min_id` cursor stays inside `SocialRepository.refresh`; the UI token
+is always the local cache position.
 
 ## Migration waves
 

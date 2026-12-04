@@ -55,24 +55,25 @@ class PagingArithmeticGuardTest {
     }
 
     /**
-     * Library / Inbox / Reader are keyset surfaces after Wave 3: their reducers and
+     * Library / Inbox / Reader are keyset surfaces after Wave 3 and Social is a
+     * cursor/keyset surface after the social token migration: their reducers and
      * stores must not name an offset at all, not even as a local variable, because
      * `offset + items.size` is exactly the arithmetic that skipped or duplicated
-     * rows. Social and Profile keep their existing offset paths on purpose.
+     * rows. Profile keeps its existing offset path on purpose.
      */
-    private val localKeysetSurfaces = listOf("library", "inbox", "reader")
+    private val keysetSurfaces = listOf("library", "inbox", "reader", "social")
 
     private val offsetPatterns = listOf(
         Regex("""\b\w*[Oo]ffset\w*\b"""),
     )
 
     @Test
-    fun localKeysetSurfacesDoNotUseOffsets() {
+    fun keysetSurfacesDoNotUseOffsets() {
         val root = sourceRoot()
         val violations = root.walkTopDown()
             .filter { it.isFile && it.extension == "kt" }
             .map { it to it.relativeTo(root).invariantSeparatorsPath }
-            .filter { (_, path) -> localKeysetSurfaces.any { path.startsWith("$it/") } }
+            .filter { (_, path) -> keysetSurfaces.any { path.startsWith("$it/") } }
             .flatMap { (file, path) ->
                 val code = stripCommentsAndStrings(file.readText())
                 offsetPatterns.flatMap { pattern ->

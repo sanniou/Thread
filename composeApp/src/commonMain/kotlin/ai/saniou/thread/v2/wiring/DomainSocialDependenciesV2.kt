@@ -1,9 +1,11 @@
 package ai.saniou.thread.v2.wiring
 
+import ai.saniou.thread.data.paging.LocalPagingQueries
 import ai.saniou.thread.domain.model.social.CursorDirection
 import ai.saniou.thread.domain.model.social.SocialInteraction
 import ai.saniou.thread.domain.model.social.SocialPost
 import ai.saniou.thread.domain.model.social.SocialSourceDescriptor
+import ai.saniou.thread.domain.paging.PageRequest
 import ai.saniou.thread.domain.repository.SocialRepository
 import ai.saniou.thread.v2.social.SocialDependenciesV2
 import ai.saniou.thread.v2.social.SocialDetailDataV2
@@ -26,13 +28,19 @@ import kotlin.time.ExperimentalTime
  * Production [SocialDependenciesV2] over the real [SocialRepository].
  *
  * Reads:
- * - A page is one `getCachedPosts(sourceIds, limit, offset)` read of the local
- *   cache with the same offset grammar the Library/Inbox surfaces use; `hasMore`
- *   is the repository's "the page was full" signal, not a fabricated total.
+ * - A page is one `getCachedPostsPage(sourceIds, query, PageRequest)` read of the
+ *   local cache. The anchor is the previous page's opaque token
+ *   (`(createdAt, sourceId, id)` position) and the fingerprint comes from
+ *   [LocalPagingQueries.social], so the adapter and the repository cannot
+ *   disagree about the scope. `hasMore` is the repository's proven
+ *   `nextToken != null`, never a full-page guess, and `totalItems` is the
+ *   separate count query.
  * - [sync] is the only network call: `SocialRepository.refresh` writes the
  *   connector's page into the cache (newer cursor for 刷新, older cursor for
- *   加载更早) and the requested cache page is read afterwards. A failing source is
- *   reported with its display name and does not hide the other sources' rows.
+ *   加载更早) and the requested cache page is read afterwards **at the same
+ *   anchor**. An older load-more therefore continues after the loaded rows
+ *   instead of restarting at page one. A failing source is reported with its
+ *   display name and does not hide the other sources' rows.
  * - [detail] reads `getPost` and walks `replyToId` at most
  *   [SocialParentDepthV2] hops; a post this device never synced gets exactly one
  *   real refresh for its source before it is reported missing. Replies already in
@@ -289,14 +297,25 @@ class DomainSocialDependenciesV2(
     private suspend fun page(query: SocialQueryV2): SocialPageDataV2 {
         val names = sourceNames()
         val now = nowMs()
-        val posts = socialRepository.getCachedPosts(
+        // The v2 timeline has no search box yet; the repository's query text is
+        // empty and both sides fold that same value into the fingerprint.
+        val searchText = ""
+        val page = socialRepository.getCachedPostsPage(
             sourceIds = query.sourceId?.let { setOf(it) },
-            limit = query.limit.toLong(),
-            offset = query.offset.toLong(),
-        )
+            query = searchText,
+            request = PageRequest(
+                anchor = query.anchor,
+                limit = query.limit,
+                queryFingerprint = LocalPagingQueries.social(query.sourceId, searchText),
+            ),
+        ).getOrThrow()
         return SocialPageDataV2(
-            items = posts.map { post -> socialPostV2(post, names[post.sourceId] ?: post.sourceId, now) },
-            hasMore = posts.size >= query.limit,
+            items = page.items.map { post ->
+                socialPostV2(post, names[post.sourceId] ?: post.sourceId, now)
+            },
+            nextToken = page.next,
+            hasMore = page.hasMore,
+            totalItems = page.totalItems,
         )
     }
 

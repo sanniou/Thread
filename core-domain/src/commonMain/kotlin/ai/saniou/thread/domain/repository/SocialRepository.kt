@@ -6,6 +6,8 @@ import ai.saniou.thread.domain.model.social.SocialPost
 import ai.saniou.thread.domain.model.social.SocialRefreshReport
 import ai.saniou.thread.domain.model.social.SocialSourceDescriptor
 import ai.saniou.thread.domain.model.social.CursorDirection
+import ai.saniou.thread.domain.paging.Page
+import ai.saniou.thread.domain.paging.PageRequest
 import androidx.paging.PagingData
 import kotlinx.coroutines.flow.Flow
 
@@ -18,6 +20,35 @@ interface SocialRepository {
         limit: Long = 30,
         offset: Long = 0,
     ): List<SocialPost>
+
+    /**
+     * One bounded page of the local social cache, in the timeline's stable order
+     * (`createdAt DESC, sourceId ASC, id DESC`).
+     *
+     * The request anchor is the opaque token returned by the previous page; the
+     * repository maps it to a keyset position and reads `limit + 1` rows, so a
+     * next token exists only when another row really does. A full page is not
+     * proof and never fabricates a token. `previous` stays null: the local cache
+     * timeline is forward-only (older rows), because the connector's `max_id`/
+     * `min_id` cursor is internal to [refresh] and is not this token.
+     *
+     * [query] is the same body/author search text as [getCachedPosts]; the
+     * request fingerprint must come from `LocalPagingQueries.social(sourceId,
+     * query)` so the adapter and this repository cannot disagree about the scope.
+     * [totalItems] is the separate count query for the same scope.
+     *
+     * The scope is either every enabled source (`sourceIds == null`) or one
+     * selected source; a multi-source set has no single token identity and is
+     * rejected rather than folded into a colliding fingerprint.
+     */
+    suspend fun getCachedPostsPage(
+        sourceIds: Set<String>? = null,
+        query: String = "",
+        request: PageRequest,
+    ): Result<Page<SocialPost>> = Result.failure(
+        UnsupportedOperationException("社交缓存分页未接入"),
+    )
+
     suspend fun getPost(sourceId: String, postId: String): SocialPost?
     suspend fun upsertSource(descriptor: SocialSourceDescriptor, accessToken: String? = null)
     suspend fun removeSource(sourceId: String)

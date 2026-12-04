@@ -6,6 +6,8 @@ import ai.saniou.thread.domain.model.social.SocialInteraction
 import ai.saniou.thread.domain.model.social.SocialMedia
 import ai.saniou.thread.domain.model.social.SocialMediaKind
 import ai.saniou.thread.domain.model.social.SocialPost
+import ai.saniou.thread.domain.paging.PageAnchor
+import ai.saniou.thread.domain.paging.PageToken
 import androidx.compose.runtime.Immutable
 
 /**
@@ -90,9 +92,14 @@ enum class SocialLoadPhaseV2 { Loading, Refreshing, LoadingMore, Ready }
 /**
  * The single immutable state of the v2 social timeline.
  *
- * [items] is the loaded window of the local cache (offset pages merged by id),
- * [hasMore] is the repository's "the last page was full" signal, and every
- * network read is the explicit [SocialEventV2.Refresh] / [SocialEventV2.LoadMore].
+ * [items] is the loaded window of the local cache (keyset pages merged by id),
+ * [nextToken] is the opaque position of the last loaded row, and [hasMore] is
+ * exactly `nextToken != null` — a full page alone is never proof. Every network
+ * read is the explicit [SocialEventV2.Refresh] / [SocialEventV2.LoadMore].
+ *
+ * Paging is forward-only: there is no previous token, because the cache walks
+ * older rows in one stable order. The connector's `max_id` cursor is internal to
+ * the repository sync and is not this token.
  */
 @Immutable
 data class SocialStateV2(
@@ -101,8 +108,12 @@ data class SocialStateV2(
     val selectedSourceId: String? = null,
     val items: List<SocialPostV2> = emptyList(),
     val phase: SocialLoadPhaseV2 = SocialLoadPhaseV2.Loading,
-    val nextOffset: Int = 0,
-    val hasMore: Boolean = true,
+    /** Opaque keyset position of the next page; null means the walk ended. */
+    val nextToken: PageToken? = null,
+    /** True only when the repository proved another cached row exists. */
+    val hasMore: Boolean = false,
+    /** Row count for the current scope, from the separate count query. */
+    val totalItems: Long? = null,
     val errorMessage: String? = null,
     /** Refresh failure while cached rows stay visible. */
     val bannerMessage: String? = null,
@@ -151,9 +162,9 @@ data class SocialStateV2(
         else -> ThreadEmptyReasonV2.NoContent
     }
 
-    fun query(offset: Int): SocialQueryV2 = SocialQueryV2(
+    fun query(anchor: PageAnchor = PageAnchor.Start): SocialQueryV2 = SocialQueryV2(
         sourceId = selectedSourceId,
-        offset = offset,
+        anchor = anchor,
         limit = SocialPageSizeV2,
     )
 }
@@ -184,16 +195,22 @@ sealed interface SocialEventV2 {
     data object LoadMore : SocialEventV2
 
     data class Loaded(
-        val offset: Int,
         val items: List<SocialPostV2>,
-        val hasMore: Boolean,
+        val nextToken: PageToken? = null,
+        val totalItems: Long? = null,
         val append: Boolean = false,
     ) : SocialEventV2
 
+    /**
+     * A failed page. [staleToken] means the anchor no longer describes the query
+     * (the repository rejected it); an append failure then restarts the first
+     * page once instead of reusing the token.
+     */
     data class LoadFailed(
         val message: String,
         val append: Boolean = false,
         val offline: Boolean = false,
+        val staleToken: Boolean = false,
     ) : SocialEventV2
 
     /** Result of the connector sync for the scope; failures keep the cached rows. */
@@ -233,7 +250,7 @@ sealed interface SocialEffectV2 {
 
     data class Load(val query: SocialQueryV2, val append: Boolean) : SocialEffectV2
 
-    /** Connector sync for the scope, then the cache page at [query]'s offset. */
+    /** Connector sync for the scope, then the cache page at [query]'s anchor. */
     data class Sync(
         val query: SocialQueryV2,
         val older: Boolean,

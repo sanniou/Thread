@@ -397,3 +397,68 @@ Residual: no backward paging (forward-only, `previousToken` is always null); the
 local surfaces have no jump. Legacy `PagedResult` and the offset repository
 methods are untouched for the old UI. Profile follow/activity, chat PM and the
 social cache still page by connector number/offset and are outside this item.
+
+### Wave 3 item 7 — done (social timeline uses cursor keyset tokens)
+
+The last surface whose UI owned a page/offset number is migrated. `SocialStateV2`
+now stores `nextToken: PageToken?` + `hasMore`; `SocialQueryV2.offset` became
+`anchor: PageAnchor`. The connector `max_id`/`min_id` cursor was **not** exposed:
+it stays inside `SocialRepository.refresh`, and the UI token is the local cache
+position.
+
+- Core port: `SocialRepository.getCachedPostsPage(sourceIds: Set<String>?,
+  query: String, request: PageRequest): Result<Page<SocialPost>>`. The default
+  (fakes without cache paging) is a real `UnsupportedOperationException`, not a
+  fabricated page. Legacy `getCachedPosts(limit, offset)` and
+  `getTimeline(...): Flow<PagingData<SocialPost>>` are untouched.
+- `core-data/.../paging/SocialCursorTokens.kt`: `PagingKind.CURSOR` token whose
+  payload is `(createdAt, sourceId, id)` of the last loaded row. The envelope
+  source is `social` and the surface is `timeline` (`PagingSurfaces.SOCIAL`) —
+  the registry's existing family × surface key and the contract example, not a
+  second spelling of the source family. Decode validates source/surface/query/
+  kind (`InvalidPageToken`/`StalePageToken`); `Before`/`Index` anchors are
+  rejected; `previous` is always null.
+- The `social`/`timeline` registry profile now declares `supportsBackward =
+  false`: the cache token stream is forward-only, while the connector still
+  syncs newer/older directions internally.
+- `LocalPagingQueries.social(sourceId, query)`: null source = all enabled,
+  trimmed query; the adapter and repository both call it, so a token cannot be
+  bound to a different scope and still be accepted. The repository rejects a
+  multi-source set (no single token identity) instead of folding it into a
+  colliding fingerprint.
+- SQL `Social.sq getSocialTimelineKeyset` (new query; `getSocialTimelinePaging`
+  untouched): nullable `(cursorCreatedAt, cursorSourceId, cursorId)` over
+  `ORDER BY createdAt DESC, sourceId ASC, id DESC`, with the exact predicate
+  `createdAt < cursor OR (createdAt = cursor AND sourceId > cursorSourceId) OR
+  (createdAt = cursor AND sourceId = cursorSourceId AND id < cursorId)`,
+  `LIMIT :limit`. The repository reads `limit + 1`, so `next` exists only when
+  another row really does; `totalItems` comes from `countSocialTimeline`.
+- v2: `SocialPageDataV2` carries `nextToken`/`hasMore`/`totalItems`;
+  `SocialStateV2` derives `hasMore` from the token only. Refresh, filter and
+  source changes clear the token and load from `Start`; load-more uses
+  `Sync(query(PageAnchor.After(token)), older = true, append = true)` so the
+  older connector page is synced **and then** the cache is read at the same
+  anchor (no page-one reset, no re-emitted rows). An append failure keeps the
+  token for retry; a stale append token restarts once and cannot loop because
+  the restart is a non-append request.
+- Guard: `PagingArithmeticGuardTest` now includes `social` in the surfaces that
+  must not name an `offset` identifier (comments/strings stripped).
+- Tests: `SocialKeysetPagingTest` 9 (real in-memory SQLite three-page walk,
+  source/id tie-breaks, newer insert, deleted row, exactly-full last page, stale
+  source/query token, adapter fingerprint equality, scoped totals, empty scope),
+  `SocialCursorTokensTest` 4 (round-trip, wrong surface/kind, stale query,
+  forward-only anchors);
+  `SocialReducerV2Test` 30 (token append, append retry, stale restart, token-only
+  `hasMore`), `SocialStoreV2Test` 2 (a load-more `Sync` failure is routed as an
+  append failure, so a stale anchor restarts and a transient one keeps the
+  token); `DomainSocialDependenciesV2Test` 24 and
+  `SocialTimelineWiringIntegrationTest` 8 (real adapter + real repository token
+  continuation and older sync). Commands run:
+  `JAVA_HOME=/usr/lib/jvm/java-21-openjdk ./gradlew :composeApp:jvmTest
+  :core-domain:jvmTest :core-data:jvmTest` → 1572 / 240 / 479 tests, 0 failures;
+  `./gradlew jvmTest` green; `:composeApp:run --args="--smoke-check"` printed
+  `Thread Desktop offline startup probe passed: discourse, nmb, tieba`.
+
+Residual for this item: forward-only (no previous token, no jump); no search
+text is exposed by the v2 social surface yet, so it always passes an empty query
+(the fingerprint still binds it); the connector cursor direction is unchanged.

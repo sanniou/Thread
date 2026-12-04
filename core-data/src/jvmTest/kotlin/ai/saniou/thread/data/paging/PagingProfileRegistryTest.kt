@@ -138,7 +138,7 @@ class PagingProfileRegistryTest {
         assertEquals(PagingKind.CURSOR, profile.kind)
         assertEquals(40, profile.pageSize)
         assertNull(profile.pageBase)
-        assertTrue(profile.supportsBackward)
+        assertFalse(profile.supportsBackward)
         assertFalse(profile.supportsJump)
     }
 

@@ -13,6 +13,9 @@ object PagingSurfaces {
     const val TOPIC = "topic"
     const val SEARCH = "search"
 
+    // 社交时间线的本地缓存游标表面（source 家族为 "social"）。
+    const val SOCIAL = "timeline"
+
     // 本地 keyset 表面（Library / Inbox / Reader 各自独立，令牌互不通用）。
     const val LIBRARY = "library"
     const val INBOX = "inbox"

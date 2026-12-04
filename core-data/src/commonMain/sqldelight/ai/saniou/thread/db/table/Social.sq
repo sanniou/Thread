@@ -70,6 +70,31 @@ WHERE sourceId IN :sourceIds
 ORDER BY createdAt DESC, sourceId, id DESC
 LIMIT :limit OFFSET :offset;
 
+-- Keyset continuation of the timeline in the same createdAt DESC, sourceId ASC,
+-- id DESC order as getSocialTimelinePaging. The cursor is the position of the
+-- last row already read; a null cursor is the first page. Matching the ORDER BY
+-- exactly is what keeps a concurrent insert/delete from shifting surviving rows.
+-- The inner `IS NULL` branches keep SQLDelight from inferring the source/id
+-- cursor parameters as non-null; a token always carries all three columns.
+getSocialTimelineKeyset:
+SELECT * FROM SocialPostEntity
+WHERE sourceId IN :sourceIds
+  AND (:query = '' OR body LIKE '%' || :query || '%' OR authorName LIKE '%' || :query || '%')
+  AND (
+    :cursorCreatedAt IS NULL
+    OR createdAt < :cursorCreatedAt
+    OR (
+      createdAt = :cursorCreatedAt
+      AND (
+        :cursorSourceId IS NULL
+        OR sourceId > :cursorSourceId
+        OR (sourceId = :cursorSourceId AND (:cursorId IS NULL OR id < :cursorId))
+      )
+    )
+  )
+ORDER BY createdAt DESC, sourceId ASC, id DESC
+LIMIT :limit;
+
 countSocialTimeline:
 SELECT count(*) FROM SocialPostEntity
 WHERE sourceId IN :sourceIds
