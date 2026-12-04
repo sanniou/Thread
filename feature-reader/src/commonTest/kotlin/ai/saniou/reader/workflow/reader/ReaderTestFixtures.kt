@@ -171,6 +171,15 @@ internal class FakeReaderRepository : ReaderRepository {
         offset: Long,
     ): ArticlePage = ArticlePage(emptyList(), 0)
 
+    override suspend fun getArticlesPage(
+        feedSourceId: String?,
+        query: String,
+        isRead: Boolean?,
+        isBookmarked: Boolean?,
+        request: ai.saniou.thread.domain.paging.PageRequest,
+    ): Result<ai.saniou.thread.domain.paging.Page<ai.saniou.thread.domain.model.reader.ArticleWithSource>> =
+        error("these fixtures only exercise the legacy offset page")
+
     override suspend fun getArticleFilterCounts(
         feedSourceId: String?,
         query: String,

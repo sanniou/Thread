@@ -62,7 +62,7 @@ private const val LOAD_MORE_DWELL_MS = 400L
  * type/tag/keyword filters, a real detail sheet, and remove-with-undo.
  *
  * Stateless: [state] comes from [LibraryStoreV2] and every interaction is a
- * [LibraryEventV2]. The trailing footer requests the next offset once it is
+ * [LibraryEventV2]. The trailing footer requests the next token once it is
  * reached; a failed page keeps the loaded rows and offers a retry there.
  */
 @Composable
@@ -225,8 +225,8 @@ private fun LibraryFooterV2(
     val typography = ThreadThemeV2.typography
     val spacing = ThreadThemeV2.spacing
 
-    LaunchedEffect(state.nextOffset, state.phase, state.appendError) {
-        if (state.nextOffset != null &&
+    LaunchedEffect(state.nextToken, state.phase, state.appendError) {
+        if (state.hasMore && state.nextToken != null &&
             state.appendError == null &&
             state.phase == LibraryLoadPhaseV2.Ready
         ) {
@@ -268,7 +268,7 @@ private fun LibraryFooterV2(
                 )
             }
 
-            state.nextOffset != null -> Text(
+            state.hasMore -> Text(
                 text = "继续滚动加载更多",
                 style = typography.meta,
                 color = colors.inkMuted,

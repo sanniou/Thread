@@ -1,5 +1,8 @@
 package ai.saniou.thread.v2.inbox
 
+import ai.saniou.thread.domain.paging.PageAnchor
+import ai.saniou.thread.domain.paging.PageToken
+
 import ai.saniou.thread.domain.model.inbox.InboxFilterCounts
 import ai.saniou.thread.domain.model.inbox.InboxKind
 import ai.saniou.thread.v2.V2TestTheme
@@ -67,7 +70,13 @@ class InboxPageV2SmokeTest {
             InboxFilterKindV2.Mentions -> fixture.items.filter { it.kind == InboxKind.MENTION }
             InboxFilterKindV2.System -> fixture.items.filter { it.system }
         }
-        val page = scoped.drop(effect.offset).take(2)
+        // The smoke port mints its own opaque token that names the next position;
+        // the reducer and the page never parse it.
+        val start = (effect.anchor as? PageAnchor.After)
+            ?.token?.value?.removePrefix(SmokeTokenPrefix)?.toIntOrNull()
+            ?: 0
+        val page = scoped.drop(start).take(2)
+        val nextIndex = start + page.size
         return InboxReducerV2.reduce(
             state,
             InboxEventV2.Loaded(
@@ -79,10 +88,18 @@ class InboxPageV2SmokeTest {
                     mentions = fixture.items.count { it.kind == InboxKind.MENTION },
                     system = fixture.items.count { it.system },
                 ),
-                offset = effect.offset,
+                nextToken = if (nextIndex < scoped.size) {
+                    PageToken("$SmokeTokenPrefix$nextIndex")
+                } else {
+                    null
+                },
                 append = effect.append,
             ),
         ).state
+    }
+
+    private companion object {
+        const val SmokeTokenPrefix = "smoke-at-"
     }
 
     @Test

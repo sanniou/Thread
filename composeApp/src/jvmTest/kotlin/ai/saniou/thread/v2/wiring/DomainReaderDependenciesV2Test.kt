@@ -2,7 +2,12 @@ package ai.saniou.thread.v2.wiring
 
 import ai.saniou.thread.domain.model.reader.Article
 import ai.saniou.thread.domain.model.reader.ArticleFilterCounts
+import ai.saniou.thread.data.paging.LocalPagingQueries
 import ai.saniou.thread.domain.model.reader.ArticlePage
+import ai.saniou.thread.domain.paging.Page
+import ai.saniou.thread.domain.paging.PageAnchor
+import ai.saniou.thread.domain.paging.PageRequest
+import ai.saniou.thread.domain.paging.PageToken
 import ai.saniou.thread.domain.model.reader.ArticleWithSource
 import ai.saniou.thread.domain.model.reader.FeedSource
 import ai.saniou.thread.domain.model.reader.FeedType
@@ -70,26 +75,30 @@ class DomainReaderDependenciesV2Test {
     fun articlePageMapsTheFilterAndTotalCountToTheRepository() = runTest {
         val repository = FakeReaderDomainRepository()
         repository.page = ArticlePage(listOf(row("a1")), totalCount = 41)
+        repository.nextToken = PageToken("reader-token")
         val dependencies = dependencies(repository)
+        val token = PageToken("previous-page")
 
         val page = dependencies.articlePage(
             query = ReaderArticleQueryV2(filter = ReaderFilterV2.All),
-            offset = 40,
+            anchor = PageAnchor.After(token),
             limit = 20,
         ).getOrThrow()
 
         assertEquals(
-            PageRequest(
+            ArticlePageCall(
                 feedSourceId = null,
                 query = "",
                 isRead = null,
                 isBookmarked = null,
                 limit = 20,
-                offset = 40L,
+                anchor = PageAnchor.After(token),
+                queryFingerprint = LocalPagingQueries.reader(null, "", null, null),
             ),
-            repository.pageRequests.single(),
+            repository.pageCalls.single(),
         )
         assertEquals(41, page.totalCount)
+        assertEquals(PageToken("reader-token"), page.nextToken)
         assertEquals(1, page.items.size)
         storeAssertions(page.items.single())
     }
@@ -105,22 +114,22 @@ class DomainReaderDependenciesV2Test {
                 filter = ReaderFilterV2.Unread,
                 search = "排版",
             ),
-            offset = 0,
+            anchor = PageAnchor.Start,
             limit = 20,
         ).getOrThrow()
         dependencies.articlePage(
             query = ReaderArticleQueryV2(filter = ReaderFilterV2.Bookmarked),
-            offset = 0,
+            anchor = PageAnchor.Start,
             limit = 20,
         ).getOrThrow()
 
-        val unread = repository.pageRequests[0]
+        val unread = repository.pageCalls[0]
         assertEquals("src-tech", unread.feedSourceId)
         assertEquals("排版", unread.query)
         assertEquals(false, unread.isRead)
         assertNull(unread.isBookmarked)
 
-        val bookmarked = repository.pageRequests[1]
+        val bookmarked = repository.pageCalls[1]
         assertNull(bookmarked.isRead)
         assertEquals(true, bookmarked.isBookmarked)
     }
@@ -131,7 +140,11 @@ class DomainReaderDependenciesV2Test {
         repository.page = ArticlePage(listOf(row("a1", title = "", description = "")), 1)
         val dependencies = dependencies(repository)
 
-        val item = dependencies.articlePage(ReaderArticleQueryV2(), 0, 20).getOrThrow().items.single()
+        val item = dependencies.articlePage(
+            ReaderArticleQueryV2(),
+            PageAnchor.Start,
+            20,
+        ).getOrThrow().items.single()
         assertEquals("无标题文章", item.title)
         assertEquals("", item.excerpt)
     }
@@ -141,9 +154,10 @@ class DomainReaderDependenciesV2Test {
         val repository = FakeReaderDomainRepository()
         val dependencies = dependencies(repository)
 
-        assertTrue(dependencies.articlePage(ReaderArticleQueryV2(), 0, 0).isFailure)
-        assertTrue(dependencies.articlePage(ReaderArticleQueryV2(), -1, 10).isFailure)
-        assertTrue(repository.pageRequests.isEmpty())
+        assertTrue(
+            dependencies.articlePage(ReaderArticleQueryV2(), PageAnchor.Start, 0).isFailure,
+        )
+        assertTrue(repository.pageCalls.isEmpty())
     }
 
     @Test
@@ -473,20 +487,22 @@ class DomainReaderDependenciesV2Test {
     )
 }
 
-private data class PageRequest(
+private data class ArticlePageCall(
     val feedSourceId: String?,
     val query: String,
     val isRead: Boolean?,
     val isBookmarked: Boolean?,
     val limit: Int,
-    val offset: Long,
+    val anchor: PageAnchor,
+    val queryFingerprint: String,
 )
 
 private class FakeReaderDomainRepository : ReaderRepository {
     val sources = mutableListOf<FeedSource>()
     var page: ArticlePage = ArticlePage(emptyList(), 0)
+    var nextToken: PageToken? = null
     var filterCounts: ArticleFilterCounts = ArticleFilterCounts()
-    val pageRequests = mutableListOf<PageRequest>()
+    val pageCalls = mutableListOf<ArticlePageCall>()
     val countRequests = mutableListOf<Pair<String?, String>>()
     val sourceCounts = mutableMapOf<String, Pair<Int, Int>>()
     var refreshReport: ReaderRefreshReport = ReaderRefreshReport()
@@ -546,19 +562,34 @@ private class FakeReaderDomainRepository : ReaderRepository {
         query: String,
         isRead: Boolean?,
         isBookmarked: Boolean?,
-        limit: Int,
-        offset: Long,
-    ): ArticlePage {
-        pageRequests += PageRequest(
+        request: PageRequest,
+    ): Result<Page<ArticleWithSource>> {
+        pageCalls += ArticlePageCall(
             feedSourceId = feedSourceId,
             query = query,
             isRead = isRead,
             isBookmarked = isBookmarked,
-            limit = limit,
-            offset = offset,
+            limit = request.limit,
+            anchor = request.anchor,
+            queryFingerprint = request.queryFingerprint,
         )
-        return page
+        return Result.success(
+            Page(
+                items = page.items,
+                next = nextToken,
+                totalItems = page.totalCount.toLong(),
+            ),
+        )
     }
+
+    override suspend fun getArticlesPage(
+        feedSourceId: String?,
+        query: String,
+        isRead: Boolean?,
+        isBookmarked: Boolean?,
+        limit: Int,
+        offset: Long,
+    ): ArticlePage = error("the v2 reader must not read offset pages")
 
     override suspend fun getArticleFilterCounts(
         feedSourceId: String?,

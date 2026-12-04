@@ -1,5 +1,8 @@
 package ai.saniou.thread.v2.reader
 
+import ai.saniou.thread.domain.paging.PageAnchor
+import ai.saniou.thread.domain.paging.PageToken
+
 import ai.saniou.thread.v2.V2TestTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -66,13 +69,24 @@ class ReaderPageV2SmokeTest {
                 ReaderFilterV2.Bookmarked -> article.bookmarked
             }
         }
+        // The smoke port mints its own opaque token that names the next position;
+        // the reducer and the page never parse it.
+        val start = (effect.anchor as? PageAnchor.After)
+            ?.token?.value?.removePrefix(SmokeTokenPrefix)?.toIntOrNull()
+            ?: 0
+        val page = filtered.drop(start)
+        val nextIndex = start + page.size
         val loaded = ReaderReducerV2.reduce(
             state,
             ReaderEventV2.PageLoaded(
                 query = query,
-                offset = effect.offset,
-                items = filtered.drop(effect.offset),
+                items = page,
                 totalCount = filtered.size,
+                nextToken = if (nextIndex < filtered.size) {
+                    PageToken("$SmokeTokenPrefix$nextIndex")
+                } else {
+                    null
+                },
                 append = effect.append,
             ),
         ).state
@@ -87,6 +101,10 @@ class ReaderPageV2SmokeTest {
                 ),
             ),
         ).state
+    }
+
+    private companion object {
+        const val SmokeTokenPrefix = "smoke-at-"
     }
 
     @Test

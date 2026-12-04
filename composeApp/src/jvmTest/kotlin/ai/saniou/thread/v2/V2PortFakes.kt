@@ -19,7 +19,7 @@ import ai.saniou.thread.v2.library.LibraryQueryV2
  */
 val EmptyLibraryPortV2: LibraryDependenciesV2 = object : LibraryDependenciesV2 {
     override suspend fun load(query: LibraryQueryV2): Result<LibraryPageDataV2> =
-        Result.success(LibraryPageDataV2(items = emptyList(), nextOffset = null))
+        Result.success(LibraryPageDataV2(items = emptyList()))
 
     override suspend fun remove(item: LibraryItemV2): Result<Unit> = Result.success(Unit)
 
@@ -30,7 +30,7 @@ val EmptyLibraryPortV2: LibraryDependenciesV2 = object : LibraryDependenciesV2 {
 val EmptyInboxPortV2: InboxDependenciesV2 = object : InboxDependenciesV2 {
     override suspend fun loadPage(
         filter: InboxFilterKindV2,
-        offset: Int,
+        anchor: ai.saniou.thread.domain.paging.PageAnchor,
         limit: Int,
     ): Result<InboxPageDataV2> = Result.success(
         InboxPageDataV2(

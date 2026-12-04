@@ -1,5 +1,7 @@
 package ai.saniou.thread.v2.reader
 
+import ai.saniou.thread.domain.paging.PageAnchor
+
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -20,7 +22,6 @@ class ReaderSchedulerReducerV2Test {
             loaded,
             ReaderEventV2.PageLoaded(
                 query = defaultQuery,
-                offset = 0,
                 items = readerTestArticles,
                 totalCount = readerTestArticles.size,
                 append = false,
@@ -57,7 +58,7 @@ class ReaderSchedulerReducerV2Test {
         assertEquals(landed, reduction.state.scheduler)
         assertEquals(
             listOf(
-                ReaderEffectV2.LoadPage(defaultQuery, offset = 0, append = false),
+                ReaderEffectV2.LoadPage(defaultQuery, anchor = PageAnchor.Start, append = false),
                 ReaderEffectV2.ReloadSources,
             ),
             reduction.effects,
@@ -120,7 +121,7 @@ class ReaderSchedulerReducerV2Test {
         assertFalse(settled.state.bannerIsError)
         assertEquals(
             listOf(
-                ReaderEffectV2.LoadPage(defaultQuery, offset = 0, append = false),
+                ReaderEffectV2.LoadPage(defaultQuery, anchor = PageAnchor.Start, append = false),
                 ReaderEffectV2.ReloadSources,
             ),
             settled.effects,

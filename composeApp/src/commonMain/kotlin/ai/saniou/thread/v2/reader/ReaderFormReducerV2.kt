@@ -1,5 +1,7 @@
 package ai.saniou.thread.v2.reader
 
+import ai.saniou.thread.domain.paging.PageAnchor
+
 /**
  * Add/edit source, delete confirmation and subscription transfer transitions.
  *
@@ -166,7 +168,7 @@ internal object ReaderFormReducerV2 {
             },
             bannerIsError = false,
         ).reduction(
-            ReaderEffectV2.LoadPage(state.query, offset = 0, append = false),
+            ReaderEffectV2.LoadPage(state.query, anchor = PageAnchor.Start, append = false),
             ReaderEffectV2.RefreshSource(event.source.id),
         )
     }
@@ -223,12 +225,12 @@ internal object ReaderFormReducerV2 {
             val query = base.query.copy(sourceId = selected)
             return base.withQuery(query).reduction(
                 ReaderEffectV2.ReloadSources,
-                ReaderEffectV2.LoadPage(query, offset = 0, append = false),
+                ReaderEffectV2.LoadPage(query, anchor = PageAnchor.Start, append = false),
             )
         }
         return base.reduction(
             ReaderEffectV2.ReloadSources,
-            ReaderEffectV2.LoadPage(base.query, offset = 0, append = false),
+            ReaderEffectV2.LoadPage(base.query, anchor = PageAnchor.Start, append = false),
         )
     }
 
@@ -299,7 +301,7 @@ internal object ReaderFormReducerV2 {
             bannerIsError = false,
         ).reduction(
             ReaderEffectV2.ReloadSources,
-            ReaderEffectV2.LoadPage(state.query, offset = 0, append = false),
+            ReaderEffectV2.LoadPage(state.query, anchor = PageAnchor.Start, append = false),
         )
     }
 

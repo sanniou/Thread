@@ -2,14 +2,24 @@ package ai.saniou.thread.v2.inbox
 
 import ai.saniou.thread.domain.model.inbox.InboxEvent
 import ai.saniou.thread.domain.model.inbox.InboxFilterCounts
+import ai.saniou.thread.domain.paging.PageAnchor
+import ai.saniou.thread.domain.paging.PageToken
 import androidx.compose.runtime.Immutable
 
-/** One offset page plus the counts for the filter chips. */
+/**
+ * One keyset page plus the counts for the filter chips.
+ *
+ * [hasMore] and [nextToken] are what the repository proved with an extra row;
+ * [totalCount] is the same filter's count query and is never divided by a page
+ * size to infer "more".
+ */
 @Immutable
 data class InboxPageDataV2(
     val items: List<InboxItemV2>,
     val totalCount: Int,
     val counts: InboxFilterCounts,
+    val nextToken: PageToken? = null,
+    val hasMore: Boolean = nextToken != null,
 )
 
 /**
@@ -49,15 +59,17 @@ interface InboxSyncPortV2 {
 /**
  * The narrow port the Inbox page needs.
  *
- * Paging is an explicit offset read ([loadPage]); the production adapter maps
- * the chip to a real repository filter and returns the repository's own counts.
+ * Paging is one keyset read ([loadPage]) anchored on the previous page's opaque
+ * token; the production adapter maps the chip to a real repository filter and
+ * returns the repository's own counts. A stale token reaches the store as
+ * `StalePageToken`, which restarts the filter instead of reusing it.
  * Mute writes go through [setSourceMuted], which flips the source preference and
  * the stored rows, so the inbox query itself starts excluding them.
  */
 interface InboxDependenciesV2 {
     suspend fun loadPage(
         filter: InboxFilterKindV2,
-        offset: Int,
+        anchor: PageAnchor,
         limit: Int,
     ): Result<InboxPageDataV2>
 

@@ -138,6 +138,6 @@ fun readerPreviewState(): ReaderStateV2 = ReaderStateV2(
         bookmarked = readerTestArticles.count { it.bookmarked },
     ),
     phase = ReaderPhaseV2.Ready,
-    nextOffset = readerTestArticles.size,
-    exhausted = true,
+    nextToken = null,
+    hasMore = false,
 )

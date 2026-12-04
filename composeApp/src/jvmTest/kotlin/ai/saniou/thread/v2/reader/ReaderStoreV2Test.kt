@@ -1,5 +1,7 @@
 package ai.saniou.thread.v2.reader
 
+import ai.saniou.thread.domain.paging.PageAnchor
+import ai.saniou.thread.domain.paging.PageToken
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -30,13 +32,32 @@ class ReaderStoreV2Test {
 
     private fun fakeDependencies(): FakeReaderDependencies {
         val dependencies = FakeReaderDependencies(sources)
-        dependencies.pageHandler = { _, offset, limit ->
+        dependencies.pageHandler = { _, anchor, limit ->
+            val start = anchor.smokeOffset()
+            val items = readerTestArticles.drop(start).take(limit)
+            val next = start + items.size
             ReaderArticlePageV2(
-                items = readerTestArticles.drop(offset).take(limit),
+                items = items,
                 totalCount = readerTestArticles.size,
+                nextToken = if (next < readerTestArticles.size) {
+                    PageToken("$SmokeTokenPrefix$next")
+                } else {
+                    null
+                },
             )
         }
         return dependencies
+    }
+
+    /**
+     * The fake mints its own opaque token naming the next position; the store just
+     * passes it back. Nothing in production parses a token this way.
+     */
+    private fun PageAnchor.smokeOffset(): Int = when (this) {
+        PageAnchor.Start -> 0
+        is PageAnchor.After -> token.value.removePrefix(SmokeTokenPrefix).toInt()
+        is PageAnchor.Before -> error("local surfaces are forward-only")
+        is PageAnchor.Index -> error("local surfaces have no jump")
     }
 
     @Test
@@ -49,7 +70,7 @@ class ReaderStoreV2Test {
         advanceUntilIdle()
 
         assertEquals(
-            listOf(PageCall(defaultQuery, offset = 0, limit = 2)),
+            listOf(PageCall(defaultQuery, anchor = PageAnchor.Start, limit = 2)),
             dependencies.pageCalls,
         )
         assertEquals(listOf(defaultQuery), dependencies.countCalls)
@@ -72,7 +93,7 @@ class ReaderStoreV2Test {
         store.dispatch(ReaderEventV2.LoadMore)
         advanceUntilIdle()
         assertEquals(4, store.state.value.articles.size)
-        assertEquals(4, store.state.value.nextOffset)
+        assertEquals(PageToken("${SmokeTokenPrefix}4"), store.state.value.nextToken)
         assertTrue(store.state.value.hasMore)
         store.stop()
     }
@@ -368,16 +389,18 @@ class ReaderStoreV2Test {
 
 private data class PageCall(
     val query: ReaderArticleQueryV2,
-    val offset: Int,
+    val anchor: PageAnchor,
     val limit: Int,
 )
+
+private const val SmokeTokenPrefix = "at-"
 
 private class FakeReaderDependencies(
     sources: List<ReaderSourceV2>,
 ) : ReaderDependenciesV2 {
     private val sourceFlow = MutableStateFlow(sources)
     val schedulerFlow = MutableStateFlow<ReaderSchedulerV2?>(ReaderSchedulerV2())
-    var pageHandler: suspend (ReaderArticleQueryV2, Int, Int) -> ReaderArticlePageV2 =
+    var pageHandler: suspend (ReaderArticleQueryV2, PageAnchor, Int) -> ReaderArticlePageV2 =
         { _, _, _ -> ReaderArticlePageV2(emptyList(), 0) }
     val pageCalls = mutableListOf<PageCall>()
     val countCalls = mutableListOf<ReaderArticleQueryV2>()
@@ -404,11 +427,11 @@ private class FakeReaderDependencies(
 
     override suspend fun articlePage(
         query: ReaderArticleQueryV2,
-        offset: Int,
+        anchor: PageAnchor,
         limit: Int,
     ): Result<ReaderArticlePageV2> {
-        pageCalls += PageCall(query, offset, limit)
-        return Result.success(pageHandler(query, offset, limit))
+        pageCalls += PageCall(query, anchor, limit)
+        return Result.success(pageHandler(query, anchor, limit))
     }
 
     override suspend fun articleCounts(

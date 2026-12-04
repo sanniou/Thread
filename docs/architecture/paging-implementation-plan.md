@@ -353,7 +353,47 @@ explicitly. It must not be inferred from an empty token map: an exhausted
 source (`next == null`) can still hold buffered rows, and treating that as a
 restart refetched page one and stalled the "load more" loop.
 
-Residual: legacy UI and `PagedResult` untouched; Library/Inbox/Reader keep
-their offset/keyset paths; profile follow/activity and chat PM still page by
-connector number; Tieba/NMB filtered feeds fall back to their timeline channel
-and reject unsupported axes.
+### Wave 3 item 6 — done (local Library/Inbox/Reader use keyset tokens)
+
+- `core-data/.../paging/LocalKeysetTokens.kt`: `LocalKeysetCursor(sortKeys, id)`
+  and `LocalKeysetTokens`. The token payload is the **position of the last row**
+  (`keys`, `id`) inside the existing `PageTokenCodec` envelope with
+  `PagingKind.LOCAL_KEYSET`; decode validates source/surface/query/kind and throws
+  `InvalidPageToken`/`StalePageToken` like `NumberedPageTokens`. `page()` always
+  sets `previous = null` (forward-only; `Before`/`Index` anchors are rejected,
+  not faked) and `hasMore == next != null`.
+- `core-data/.../paging/LocalPagingQueries.kt`: the one place that builds the
+  query fingerprint for each local surface. Adapter and repository both call it,
+  so a token cannot be bound to a different filter and still be accepted.
+- SQL (new queries only, existing offset queries untouched):
+  - `Bookmark.sq` `keysetAll/ByQuery/ByTags/ByQueryAndTags`:
+    `(createdAt < :cursorSortKey OR (createdAt = :cursorSortKey AND id > :cursorId))`
+    over `ORDER BY createdAt DESC, id ASC` (the Library's existing tie-break).
+  - `InboxEvent.sq` `getInboxPagingKeyset`: three-branch predicate over
+    `priority, occurredAt, id` matching `ORDER BY priority DESC, occurredAt DESC,
+    id ASC`; priority is part of the cursor because it is part of the order.
+  - `Article.sq` `getArticlesPageWithSourceKeyset`:
+    `(publishDate < :cursorSortKey OR (publishDate = :cursorSortKey AND id > :cursorId))`
+    over `ORDER BY publishDate DESC, id ASC`.
+  Every repository reads `limit + 1` rows, so `next` exists only when another row
+  really does; `totalItems` stays the separate count query.
+- Core-domain ports: `BookmarkQueryRepository.getBookmarksPage(..., request)`,
+  `InboxPagingRepository.getInboxPage(filter, request)`,
+  `ReaderRepository.getArticlesPage(..., request)` return `Result<Page<T>>` with
+  `totalItems`. The Reader page returns `Page<ArticleWithSource>` because the row
+  needs the joined source name.
+- v2 surfaces: `LibraryQueryV2.offset` → `anchor: PageAnchor`,
+  `LibraryStateV2/InboxStateV2/ReaderStateV2` carry `nextToken` + `hasMore` +
+  total, events/effects carry `PageAnchor`, load-more uses
+  `PageAnchor.After(previous.nextToken)`, retry reuses the same token, and a
+  filter/query/search change clears the token and reloads from `Start`. A
+  `StalePageToken` failure restarts the surface instead of being reused.
+- `ReaderArticleStore` was split out of `ReaderRepositoryImpl` so both files stay
+  under 450 lines; it owns article reads, marks and the two page shapes.
+- `PagingArithmeticGuardTest.localKeysetSurfacesDoNotUseOffsets` fails if any
+  identifier containing `offset` reappears under `v2/{library,inbox,reader}`.
+
+Residual: no backward paging (forward-only, `previousToken` is always null); the
+local surfaces have no jump. Legacy `PagedResult` and the offset repository
+methods are untouched for the old UI. Profile follow/activity, chat PM and the
+social cache still page by connector number/offset and are outside this item.

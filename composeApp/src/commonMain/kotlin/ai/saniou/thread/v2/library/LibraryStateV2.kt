@@ -3,6 +3,8 @@ package ai.saniou.thread.v2.library
 import ai.saniou.coreui.v2.primitives.ThreadEmptyReasonV2
 import ai.saniou.coreui.v2.theme.ThreadSourceV2
 import ai.saniou.thread.domain.model.bookmark.Bookmark
+import ai.saniou.thread.domain.paging.PageAnchor
+import ai.saniou.thread.domain.paging.PageToken
 import androidx.compose.runtime.Immutable
 
 /**
@@ -74,25 +76,31 @@ data class LibraryItemV2(
 
 /**
  * One page request. Keyword, tags and [type] are the repository's own SQL
- * filters; [offset] is the row offset of this page.
+ * filters; [anchor] is the opaque page position (`Start` for the first page,
+ * `After(previous.nextToken)` to append). There is no offset to add up.
  */
 @Immutable
 data class LibraryQueryV2(
     val keyword: String = "",
     val tags: List<String> = emptyList(),
     val type: LibraryTypeV2 = LibraryTypeV2.All,
-    val offset: Int = 0,
+    val anchor: PageAnchor = PageAnchor.Start,
 )
 
 /**
- * One loaded page: [nextOffset] is null when the repository has no more rows,
- * [totalCount] is the row count for the same filter and [typeCounts] are the
- * per-kind totals under the keyword/tag scope.
+ * One loaded page: [nextToken] is null when the repository proved there is no
+ * further row, [hasMore] is that same proven fact, [totalCount] is the row count
+ * for the same filter and [typeCounts] are the per-kind totals under the
+ * keyword/tag scope.
+ *
+ * `hasMore` is not derived from a full page or from `items.size < totalCount`:
+ * the keyset query reads one extra row to prove it.
  */
 @Immutable
 data class LibraryPageDataV2(
     val items: List<LibraryItemV2>,
-    val nextOffset: Int? = null,
+    val nextToken: PageToken? = null,
+    val hasMore: Boolean = nextToken != null,
     val totalCount: Int = items.size,
     val typeCounts: Map<LibraryTypeV2, Int> = emptyMap(),
 )
@@ -110,6 +118,10 @@ data class RemovedLibraryItemV2(val index: Int, val item: LibraryItemV2)
  * the current query so far and [totalCount] is the row count the repository
  * reported. Rows stay in one list and the page groups them by
  * [LibraryItemV2.type] for rendering.
+ *
+ * Paging is **forward-only**: [nextToken] is an opaque keyset position and there
+ * is no previous token, because a local keyset cannot walk backwards without a
+ * second index. A backward cursor is not faked.
  */
 @Immutable
 data class LibraryStateV2(
@@ -121,7 +133,10 @@ data class LibraryStateV2(
     val searchQuery: String = "",
     val appliedQuery: String = "",
     val phase: LibraryLoadPhaseV2 = LibraryLoadPhaseV2.Loading,
-    val nextOffset: Int? = 0,
+    /** Opaque keyset position of the next page; null means the walk ended. */
+    val nextToken: PageToken? = null,
+    /** True only when the repository proved another row exists. */
+    val hasMore: Boolean = false,
     val totalCount: Int = 0,
     val typeCounts: Map<LibraryTypeV2, Int> = emptyMap(),
     val errorMessage: String? = null,
@@ -140,8 +155,6 @@ data class LibraryStateV2(
     val hasActiveFilters: Boolean
         get() = type != LibraryTypeV2.All || appliedQuery.isNotBlank() || selectedTag != null
 
-    val hasMore: Boolean get() = nextOffset != null
-
     /** Rows of the current query; the type filter already ran in SQL. */
     val visibleItems: List<LibraryItemV2> get() = items
 
@@ -156,11 +169,11 @@ data class LibraryStateV2(
 
     fun item(id: String): LibraryItemV2? = items.firstOrNull { it.id == id }
 
-    fun query(offset: Int = 0): LibraryQueryV2 = LibraryQueryV2(
+    fun query(anchor: PageAnchor = PageAnchor.Start): LibraryQueryV2 = LibraryQueryV2(
         keyword = appliedQuery.trim(),
         tags = listOfNotNull(selectedTag),
         type = type,
-        offset = offset,
+        anchor = anchor,
     )
 
     /** Database count for one chip; All is the sum of the concrete kinds. */
@@ -187,17 +200,22 @@ sealed interface LibraryEventV2 {
 
     data class Loaded(
         val items: List<LibraryItemV2>,
-        val nextOffset: Int?,
-        val offset: Int = 0,
+        val nextToken: PageToken? = null,
+        val hasMore: Boolean = nextToken != null,
         val append: Boolean = false,
         val totalCount: Int = 0,
         val typeCounts: Map<LibraryTypeV2, Int> = emptyMap(),
     ) : LibraryEventV2
 
+    /**
+     * A failed page. [staleToken] means the page token no longer describes the
+     * query (the repository rejected it); the reducer restarts from the first
+     * page instead of reusing it.
+     */
     data class LoadFailed(
         val message: String,
-        val offset: Int = 0,
         val append: Boolean = false,
+        val staleToken: Boolean = false,
     ) : LibraryEventV2
 
     data object ToggleSearch : LibraryEventV2

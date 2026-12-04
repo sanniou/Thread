@@ -207,8 +207,8 @@ private fun InboxFooterV2(
     val typography = ThreadThemeV2.typography
     val spacing = ThreadThemeV2.spacing
 
-    LaunchedEffect(state.nextOffset, state.phase, state.appendError) {
-        if (state.nextOffset != null &&
+    LaunchedEffect(state.nextToken, state.phase, state.appendError) {
+        if (state.hasMore && state.nextToken != null &&
             state.appendError == null &&
             state.phase == InboxLoadPhaseV2.Ready
         ) {
@@ -250,7 +250,7 @@ private fun InboxFooterV2(
                 Text("加载中…", style = typography.meta, color = colors.inkMuted)
             }
 
-            state.nextOffset != null -> Text(
+            state.hasMore -> Text(
                 text = "继续滚动加载更多",
                 style = typography.meta,
                 color = colors.inkMuted,

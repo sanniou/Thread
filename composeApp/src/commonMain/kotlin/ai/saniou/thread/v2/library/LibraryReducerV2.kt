@@ -1,5 +1,7 @@
 package ai.saniou.thread.v2.library
 
+import ai.saniou.thread.domain.paging.PageAnchor
+
 /**
  * Pure Library reducer: query/filter/search transitions, paging merges, detail
  * selection and remove/undo. Repository reads and writes are returned as
@@ -43,21 +45,29 @@ object LibraryReducerV2 {
             appendError = null,
             pendingRemovalId = null,
         )
-        return next.reduction(LibraryEffectV2.Load(next.query(0), append = false))
+        return next.reduction(LibraryEffectV2.Load(next.query(), append = false))
     }
 
     /** Retry reloads the first page, or the failed append page when rows exist. */
-    private fun onRetry(state: LibraryStateV2): LibraryReductionV2 = if (state.items.isEmpty()) {
-        reload(state.copy(errorMessage = null, appendError = null), keepRows = false)
-    } else {
-        onLoadMore(state.copy(appendError = null))
-    }
+    private fun onRetry(state: LibraryStateV2): LibraryReductionV2 =
+        if (state.items.isEmpty() || state.errorMessage != null) {
+            reload(
+                state.copy(errorMessage = null, appendError = null),
+                keepRows = state.items.isNotEmpty(),
+            )
+        } else {
+            onLoadMore(state.copy(appendError = null))
+        }
 
     private fun onLoadMore(state: LibraryStateV2): LibraryReductionV2 {
-        val offset = state.nextOffset ?: return state.reduction()
+        // Appending continues after the token the previous page returned; there is
+        // no offset to recompute, and retry reuses this exact token.
+        val token = state.nextToken ?: return state.reduction()
         if (state.phase != LibraryLoadPhaseV2.Ready) return state.reduction()
         val next = state.copy(phase = LibraryLoadPhaseV2.LoadingMore, appendError = null)
-        return next.reduction(LibraryEffectV2.Load(next.query(offset), append = true))
+        return next.reduction(
+            LibraryEffectV2.Load(next.query(PageAnchor.After(token)), append = true),
+        )
     }
 
     private fun onLoaded(state: LibraryStateV2, event: LibraryEventV2.Loaded): LibraryReductionV2 {
@@ -71,7 +81,8 @@ object LibraryReducerV2 {
         val next = state.copy(
             items = merged,
             knownTags = tags,
-            nextOffset = event.nextOffset,
+            nextToken = event.nextToken,
+            hasMore = event.hasMore,
             totalCount = event.totalCount.coerceAtLeast(merged.size),
             typeCounts = if (event.typeCounts.isEmpty()) state.typeCounts else event.typeCounts,
             phase = LibraryLoadPhaseV2.Ready,
@@ -91,12 +102,24 @@ object LibraryReducerV2 {
         state: LibraryStateV2,
         event: LibraryEventV2.LoadFailed,
     ): LibraryReductionV2 {
+        if (event.staleToken) {
+            // The token no longer describes this query: restart the first page and
+            // drop the token instead of reusing it.
+            return reload(
+                state.copy(
+                    nextToken = null,
+                    hasMore = false,
+                    appendError = null,
+                    errorMessage = null,
+                ),
+                keepRows = state.items.isNotEmpty(),
+            )
+        }
         val next = if (event.append) {
+            // Keep nextToken so the footer retry requests the same page again.
             state.copy(
                 phase = LibraryLoadPhaseV2.Ready,
                 appendError = event.message,
-                // Keep the offset so the footer retry reads the same page again.
-                nextOffset = state.nextOffset ?: event.offset,
             )
         } else {
             state.copy(
@@ -115,14 +138,15 @@ object LibraryReducerV2 {
             searchOpen = query.isNotEmpty() || state.searchOpen,
             phase = LibraryLoadPhaseV2.Loading,
             items = emptyList(),
-            nextOffset = 0,
+            nextToken = null,
+            hasMore = false,
             totalCount = 0,
             typeCounts = emptyMap(),
             pendingRemovalId = null,
             detailId = null,
             lastRemoved = null,
         )
-        return next.reduction(LibraryEffectV2.Load(next.query(0), append = false))
+        return next.reduction(LibraryEffectV2.Load(next.query(), append = false))
     }
 
     private fun onSearchDismissed(state: LibraryStateV2): LibraryReductionV2 {
@@ -132,12 +156,13 @@ object LibraryReducerV2 {
         val cleared = next.copy(
             phase = LibraryLoadPhaseV2.Loading,
             items = emptyList(),
-            nextOffset = 0,
+            nextToken = null,
+            hasMore = false,
             totalCount = 0,
             typeCounts = emptyMap(),
             detailId = null,
         )
-        return cleared.reduction(LibraryEffectV2.Load(cleared.query(0), append = false))
+        return cleared.reduction(LibraryEffectV2.Load(cleared.query(), append = false))
     }
 
     private fun onSelectType(state: LibraryStateV2, type: LibraryTypeV2): LibraryReductionV2 {
@@ -146,13 +171,14 @@ object LibraryReducerV2 {
             type = type,
             phase = LibraryLoadPhaseV2.Loading,
             items = emptyList(),
-            nextOffset = 0,
+            nextToken = null,
+            hasMore = false,
             totalCount = 0,
             pendingRemovalId = null,
             detailId = null,
             lastRemoved = null,
         )
-        return next.reduction(LibraryEffectV2.Load(next.query(0), append = false))
+        return next.reduction(LibraryEffectV2.Load(next.query(), append = false))
     }
 
     private fun onSelectTag(state: LibraryStateV2, tag: String?): LibraryReductionV2 {
@@ -161,13 +187,14 @@ object LibraryReducerV2 {
             selectedTag = tag,
             phase = LibraryLoadPhaseV2.Loading,
             items = emptyList(),
-            nextOffset = 0,
+            nextToken = null,
+            hasMore = false,
             totalCount = 0,
             pendingRemovalId = null,
             detailId = null,
             lastRemoved = null,
         )
-        return next.reduction(LibraryEffectV2.Load(next.query(0), append = false))
+        return next.reduction(LibraryEffectV2.Load(next.query(), append = false))
     }
 
     private fun onClearFilters(state: LibraryStateV2): LibraryReductionV2 {
@@ -180,13 +207,14 @@ object LibraryReducerV2 {
             appliedQuery = "",
             phase = LibraryLoadPhaseV2.Loading,
             items = emptyList(),
-            nextOffset = 0,
+            nextToken = null,
+            hasMore = false,
             totalCount = 0,
             pendingRemovalId = null,
             detailId = null,
             lastRemoved = null,
         )
-        return next.reduction(LibraryEffectV2.Load(next.query(0), append = false))
+        return next.reduction(LibraryEffectV2.Load(next.query(), append = false))
     }
 
     private fun onItemClicked(state: LibraryStateV2, id: String): LibraryReductionV2 {

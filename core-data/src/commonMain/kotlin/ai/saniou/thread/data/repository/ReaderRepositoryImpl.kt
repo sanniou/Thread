@@ -13,25 +13,22 @@ import ai.saniou.thread.domain.model.reader.ArticleWithSource
 import ai.saniou.thread.domain.model.reader.ReaderRefreshReport
 import ai.saniou.thread.domain.model.reader.ReaderImportReport
 import ai.saniou.thread.domain.model.reader.ReaderSubscriptionFormat
-import ai.saniou.thread.domain.paging.threadPagingConfig
+import ai.saniou.thread.domain.paging.Page
+import ai.saniou.thread.domain.paging.PageRequest
 import ai.saniou.thread.domain.repository.ReaderRepository
 import ai.saniou.thread.domain.refresh.RefreshCoordinator
 import ai.saniou.thread.data.cache.CacheFreshnessStore
 import ai.saniou.thread.domain.cache.CachePolicyProvider
 import ai.saniou.thread.domain.cache.CacheResource
-import androidx.paging.Pager
 import androidx.paging.PagingData
 import androidx.paging.map
 import app.cash.sqldelight.coroutines.asFlow
 import app.cash.sqldelight.coroutines.mapToList
-import app.cash.sqldelight.coroutines.mapToOne
-import app.cash.sqldelight.paging3.QueryPagingSource
 import io.ktor.client.HttpClient
 import io.ktor.client.request.get
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.isSuccess
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.async
@@ -52,6 +49,9 @@ class ReaderRepositoryImpl(
     private val cachePolicyProvider: CachePolicyProvider,
     private val subscriptionCodec: ReaderSubscriptionCodec,
 ) : ReaderRepository {
+
+    /** Article-table reads and marks; see [ReaderArticleStore]. */
+    private val articles = ReaderArticleStore(db)
 
     override fun getAllFeedSources(): Flow<List<FeedSource>> {
         return db.feedSourceQueries.getAllFeedSources()
@@ -140,149 +140,24 @@ class ReaderRepositoryImpl(
         query: String,
         isRead: Boolean?,
         isBookmarked: Boolean?
-    ): Flow<PagingData<Article>> {
-        return Pager(
-            config = threadPagingConfig(),
-            pagingSourceFactory = {
-                QueryPagingSource(
-                    countQuery = db.articleQueries.countArticles(
-                        feedSourceId = feedSourceId,
-                        query = query,
-                        isRead = isRead?.let { if (it) 1L else 0L },
-                        isBookmarked = isBookmarked?.let { if (it) 1L else 0L }
-                    ),
-                    transacter = db.articleQueries,
-                    context = ioDispatcher,
-                    queryProvider = { limit, offset ->
-                        db.articleQueries.getArticlesPaging(
-                            feedSourceId = feedSourceId,
-                            query = query,
-                            isRead = isRead?.let { if (it) 1L else 0L },
-                            isBookmarked = isBookmarked?.let { if (it) 1L else 0L },
-                            limit = limit,
-                            offset = offset
-                        )
-                    }
-                )
-            }
-        ).flow.map { pagingData ->
-            pagingData.map { entity ->
-                Article(
-                    id = entity.id,
-                    feedSourceId = entity.feedSourceId,
-                    title = entity.title,
-                    description = entity.description,
-                    content = entity.content,
-                    link = entity.link,
-                    author = entity.author,
-                    publishDate = Instant.fromEpochMilliseconds(entity.publishDate),
-                    isRead = entity.isRead == 1L,
-                    isBookmarked = entity.isBookmarked == 1L,
-                    imageUrl = entity.imageUrl,
-                    rawContent = entity.rawContent
-                )
-            }
-        }
-    }
+    ): Flow<PagingData<Article>> =
+        articles.pagingSource(feedSourceId, query, isRead, isBookmarked)
 
-    override suspend fun getArticle(id: String): Article? {
-        return withContext(ioDispatcher) {
-            db.articleQueries.getArticleById(id).executeAsOneOrNull()?.let { entity ->
-                Article(
-                    id = entity.id,
-                    feedSourceId = entity.feedSourceId,
-                    title = entity.title,
-                    description = entity.description,
-                    content = entity.content,
-                    link = entity.link,
-                    author = entity.author,
-                    publishDate = Instant.fromEpochMilliseconds(entity.publishDate),
-                    isRead = entity.isRead == 1L,
-                    isBookmarked = entity.isBookmarked == 1L,
-                    imageUrl = entity.imageUrl,
-                    rawContent = entity.rawContent
-                )
-            }
-        }
-    }
+    override suspend fun getArticle(id: String): Article? = articles.getArticle(id)
 
-    override suspend fun markArticleAsRead(id: String, isRead: Boolean) {
-        withContext(ioDispatcher) {
-            val article = db.articleQueries.getArticleById(id).executeAsOneOrNull() ?: return@withContext
-            val state = db.articleQueries.getArticleUserState(id).executeAsOneOrNull()
-            val bookmarked = state?.isBookmarked ?: article.isBookmarked
-            db.transaction {
-                db.articleQueries.markArticleAsRead(if (isRead) 1L else 0L, id)
-                db.articleQueries.upsertArticleUserState(
-                    articleId = id,
-                    isRead = if (isRead) 1L else 0L,
-                    isBookmarked = bookmarked,
-                    updatedAt = Clock.System.now().toEpochMilliseconds(),
-                )
-            }
-        }
-    }
+    override suspend fun markArticleAsRead(id: String, isRead: Boolean) =
+        articles.markAsRead(id, isRead)
 
-    override suspend fun markArticleAsBookmarked(id: String, isBookmarked: Boolean) {
-         withContext(ioDispatcher) {
-            val article = db.articleQueries.getArticleById(id).executeAsOneOrNull() ?: return@withContext
-            val state = db.articleQueries.getArticleUserState(id).executeAsOneOrNull()
-            val read = state?.isRead ?: article.isRead
-            db.transaction {
-                db.articleQueries.markArticleAsBookmarked(if (isBookmarked) 1L else 0L, id)
-                db.articleQueries.upsertArticleUserState(
-                    articleId = id,
-                    isRead = read,
-                    isBookmarked = if (isBookmarked) 1L else 0L,
-                    updatedAt = Clock.System.now().toEpochMilliseconds(),
-                )
-            }
-         }
-    }
+    override suspend fun markArticleAsBookmarked(id: String, isBookmarked: Boolean) =
+        articles.markAsBookmarked(id, isBookmarked)
 
-    override fun getArticleCounts(feedSourceId: String): Flow<Pair<Int, Int>> {
-        val totalFlow = db.articleQueries.countTotalArticlesByFeedSource(feedSourceId)
-            .asFlow()
-            .mapToOne(ioDispatcher)
-            .map { it.toInt() }
+    override fun getArticleCounts(feedSourceId: String): Flow<Pair<Int, Int>> =
+        articles.counts(feedSourceId)
 
-        val unreadFlow = db.articleQueries.countUnreadArticlesByFeedSource(feedSourceId)
-            .asFlow()
-            .mapToOne(ioDispatcher)
-            .map { it.toInt() }
+    override suspend fun getRecentArticles(limit: Long, offset: Long): List<ArticleWithSource> =
+        articles.recent(limit, offset)
 
-        return combine(totalFlow, unreadFlow) { total, unread ->
-            total to unread
-        }
-    }
-
-    override suspend fun getRecentArticles(limit: Long, offset: Long): List<ArticleWithSource> {
-        require(limit > 0) { "limit must be positive" }
-        require(offset >= 0) { "offset must not be negative" }
-        return withContext(ioDispatcher) {
-            db.articleQueries.getRecentArticlesWithSource(limit, offset).executeAsList().map { row ->
-                ArticleWithSource(
-                    article = Article(
-                        id = row.id,
-                        feedSourceId = row.feedSourceId,
-                        title = row.title,
-                        description = row.description,
-                        content = row.content,
-                        link = row.link,
-                        author = row.author,
-                        publishDate = Instant.fromEpochMilliseconds(row.publishDate),
-                        isRead = row.isRead == 1L,
-                        isBookmarked = row.isBookmarked == 1L,
-                        imageUrl = row.imageUrl,
-                        rawContent = row.rawContent,
-                    ),
-                    sourceName = row.sourceName,
-                    sourceIconUrl = row.sourceIconUrl,
-                )
-            }
-        }
-    }
-
+    /** Legacy `LIMIT/OFFSET` page kept for the pre-v2 Reader. */
     override suspend fun getArticlesPage(
         feedSourceId: String?,
         query: String,
@@ -290,69 +165,34 @@ class ReaderRepositoryImpl(
         isBookmarked: Boolean?,
         limit: Int,
         offset: Long,
-    ): ArticlePage {
-        require(limit > 0) { "limit must be positive" }
-        require(offset >= 0) { "offset must not be negative" }
-        return withContext(ioDispatcher) {
-            val readFlag = isRead?.let { if (it) 1L else 0L }
-            val bookmarkedFlag = isBookmarked?.let { if (it) 1L else 0L }
-            val total = db.articleQueries.countArticles(
-                feedSourceId = feedSourceId,
-                query = query,
-                isRead = readFlag,
-                isBookmarked = bookmarkedFlag,
-            ).executeAsOne().toInt()
-            val rows = db.articleQueries.getArticlesPageWithSource(
-                feedSourceId = feedSourceId,
-                query = query,
-                isRead = readFlag,
-                isBookmarked = bookmarkedFlag,
-                limit = limit.toLong(),
-                offset = offset,
-            ).executeAsList()
-            ArticlePage(
-                items = rows.map { row ->
-                    ArticleWithSource(
-                        article = Article(
-                            id = row.id,
-                            feedSourceId = row.feedSourceId,
-                            title = row.title,
-                            description = row.description,
-                            content = row.content,
-                            link = row.link,
-                            author = row.author,
-                            publishDate = Instant.fromEpochMilliseconds(row.publishDate),
-                            isRead = row.isRead == 1L,
-                            isBookmarked = row.isBookmarked == 1L,
-                            imageUrl = row.imageUrl,
-                            rawContent = row.rawContent,
-                        ),
-                        sourceName = row.sourceName,
-                        sourceIconUrl = row.sourceIconUrl,
-                    )
-                },
-                totalCount = total,
-            )
-        }
-    }
+    ): ArticlePage = articles.offsetPage(
+        feedSourceId = feedSourceId,
+        query = query,
+        isRead = isRead,
+        isBookmarked = isBookmarked,
+        limit = limit,
+        offset = offset,
+    )
+
+    /** v2 keyset page; see [ReaderArticleStore.keysetPage]. */
+    override suspend fun getArticlesPage(
+        feedSourceId: String?,
+        query: String,
+        isRead: Boolean?,
+        isBookmarked: Boolean?,
+        request: PageRequest,
+    ): Result<Page<ArticleWithSource>> = articles.keysetPage(
+        feedSourceId = feedSourceId,
+        query = query,
+        isRead = isRead,
+        isBookmarked = isBookmarked,
+        request = request,
+    )
 
     override suspend fun getArticleFilterCounts(
         feedSourceId: String?,
         query: String,
-    ): ArticleFilterCounts = withContext(ioDispatcher) {
-        fun count(isRead: Long?, isBookmarked: Long?): Int = db.articleQueries.countArticles(
-            feedSourceId = feedSourceId,
-            query = query,
-            isRead = isRead,
-            isBookmarked = isBookmarked,
-        ).executeAsOne().toInt()
-
-        ArticleFilterCounts(
-            all = count(null, null),
-            unread = count(0L, null),
-            bookmarked = count(null, 1L),
-        )
-    }
+    ): ArticleFilterCounts = articles.filterCounts(feedSourceId, query)
 
     override suspend fun refreshAllFeeds(): ReaderRefreshReport = supervisorScope {
         val sources = withContext(ioDispatcher) {

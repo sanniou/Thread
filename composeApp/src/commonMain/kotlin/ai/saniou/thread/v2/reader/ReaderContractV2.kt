@@ -1,5 +1,7 @@
 package ai.saniou.thread.v2.reader
 
+import ai.saniou.thread.domain.paging.PageAnchor
+import ai.saniou.thread.domain.paging.PageToken
 import androidx.compose.runtime.Immutable
 
 /** Every reader mutation flows through [ReaderReducerV2]. */
@@ -50,15 +52,23 @@ sealed interface ReaderEventV2 {
     data object LoadMore : ReaderEventV2
     data class PageLoaded(
         val query: ReaderArticleQueryV2,
-        val offset: Int,
         val items: List<ReaderArticleV2>,
         val totalCount: Int,
+        val nextToken: PageToken? = null,
+        val hasMore: Boolean = nextToken != null,
         val append: Boolean,
     ) : ReaderEventV2
+
+    /**
+     * A failed page. [staleToken] means the token no longer describes the query
+     * (the repository rejected it); the reducer restarts the query instead of
+     * reusing it.
+     */
     data class PageFailed(
         val query: ReaderArticleQueryV2,
         val message: String,
         val append: Boolean,
+        val staleToken: Boolean = false,
     ) : ReaderEventV2
     data class CountsLoaded(
         val query: ReaderArticleQueryV2,
@@ -115,7 +125,7 @@ sealed interface ReaderEffectV2 {
     data object ReloadSources : ReaderEffectV2
     data class LoadPage(
         val query: ReaderArticleQueryV2,
-        val offset: Int,
+        val anchor: PageAnchor,
         val append: Boolean,
     ) : ReaderEffectV2
 

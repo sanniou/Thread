@@ -1,5 +1,7 @@
 package ai.saniou.thread.v2.reader
 
+import ai.saniou.thread.domain.paging.PageAnchor
+
 /**
  * Pure reader reducer. Source selection, the executed query, paging
  * bookkeeping, scheduler state, optimistic refresh flags and article actions are
@@ -109,7 +111,7 @@ object ReaderReducerV2 {
         loadingMore = false,
     ).reduction(
         ReaderEffectV2.ReloadSources,
-        ReaderEffectV2.LoadPage(state.query, offset = 0, append = false),
+        ReaderEffectV2.LoadPage(state.query, anchor = PageAnchor.Start, append = false),
     )
 
     private fun onRetry(state: ReaderStateV2): ReaderReductionV2 {
@@ -117,7 +119,7 @@ object ReaderReducerV2 {
             if (state.sourcesError != null || !state.sourcesLoaded) {
                 add(ReaderEffectV2.ReloadSources)
             }
-            add(ReaderEffectV2.LoadPage(state.query, offset = 0, append = false))
+            add(ReaderEffectV2.LoadPage(state.query, anchor = PageAnchor.Start, append = false))
         }
         return state.copy(
             phase = if (state.articles.isEmpty()) ReaderPhaseV2.Loading else ReaderPhaseV2.Ready,
@@ -147,14 +149,14 @@ object ReaderReducerV2 {
         if (selected != state.query.sourceId) {
             val query = base.query.copy(sourceId = selected)
             return base.withQuery(query).reduction(
-                ReaderEffectV2.LoadPage(query, offset = 0, append = false),
+                ReaderEffectV2.LoadPage(query, anchor = PageAnchor.Start, append = false),
             )
         }
-        // Rows vanished with a deleted source: the offset window no longer maps
+        // Rows vanished with a deleted source: the loaded window no longer maps
         // to the stored order, so restart the page instead of appending later.
         if (articles.size != state.articles.size) {
             return base.reduction(
-                ReaderEffectV2.LoadPage(base.query, offset = 0, append = false),
+                ReaderEffectV2.LoadPage(base.query, anchor = PageAnchor.Start, append = false),
             )
         }
         return base.reduction()
@@ -178,7 +180,7 @@ object ReaderReducerV2 {
         if (state.query.sourceId == id) return state.reduction()
         val query = state.query.copy(sourceId = id)
         return state.withQuery(query).reduction(
-            ReaderEffectV2.LoadPage(query, offset = 0, append = false),
+            ReaderEffectV2.LoadPage(query, anchor = PageAnchor.Start, append = false),
         )
     }
 
@@ -189,7 +191,7 @@ object ReaderReducerV2 {
         if (state.query.filter == event.filter) return state.reduction()
         val query = state.query.copy(filter = event.filter)
         return state.withQuery(query).reduction(
-            ReaderEffectV2.LoadPage(query, offset = 0, append = false),
+            ReaderEffectV2.LoadPage(query, anchor = PageAnchor.Start, append = false),
         )
     }
 
@@ -197,7 +199,7 @@ object ReaderReducerV2 {
         if (!state.hasActiveFilters && state.searchInput.isBlank()) return state.reduction()
         val query = ReaderArticleQueryV2()
         return state.copy(searchInput = "").withQuery(query).reduction(
-            ReaderEffectV2.LoadPage(query, offset = 0, append = false),
+            ReaderEffectV2.LoadPage(query, anchor = PageAnchor.Start, append = false),
         )
     }
 
@@ -218,7 +220,7 @@ object ReaderReducerV2 {
         if (normalized == state.query.search) return state.reduction()
         val query = state.query.copy(search = normalized)
         return state.withQuery(query).reduction(
-            ReaderEffectV2.LoadPage(query, offset = 0, append = false),
+            ReaderEffectV2.LoadPage(query, anchor = PageAnchor.Start, append = false),
         )
     }
 
@@ -240,7 +242,7 @@ object ReaderReducerV2 {
         val finished = report.refreshedSourceIds + report.failures.keys
         val effects = buildList {
             if (report.refreshedSourceIds.isNotEmpty()) {
-                add(ReaderEffectV2.LoadPage(state.query, offset = 0, append = false))
+                add(ReaderEffectV2.LoadPage(state.query, anchor = PageAnchor.Start, append = false))
                 add(ReaderEffectV2.ReloadSources)
             }
         }
@@ -299,7 +301,7 @@ object ReaderReducerV2 {
         val failed = event.message != null
         val effects = buildList {
             if (!failed) {
-                add(ReaderEffectV2.LoadPage(state.query, offset = 0, append = false))
+                add(ReaderEffectV2.LoadPage(state.query, anchor = PageAnchor.Start, append = false))
                 add(ReaderEffectV2.ReloadSources)
             }
         }
@@ -312,10 +314,13 @@ object ReaderReducerV2 {
     }
 
     private fun onLoadMore(state: ReaderStateV2): ReaderReductionV2 {
+        // Appending continues after the token the previous page returned; the
+        // store retries with this exact token, never with an offset.
+        val token = state.nextToken ?: return state.reduction()
         if (!state.hasMore) return state.reduction()
         if (state.loadingMore) return state.reduction()
         return state.copy(loadingMore = true).reduction(
-            ReaderEffectV2.LoadPage(state.query, offset = state.nextOffset, append = true),
+            ReaderEffectV2.LoadPage(state.query, PageAnchor.After(token), append = true),
         )
     }
 
@@ -327,13 +332,12 @@ object ReaderReducerV2 {
         if (event.query != state.query) return state.reduction()
         val merged = if (event.append) state.articles + event.items else event.items
         val articles = merged.distinctBy { it.id }
-        val nextOffset = event.offset + event.items.size
         val total = maxOf(event.totalCount, articles.size)
         return state.copy(
             articles = articles,
             totalCount = total,
-            nextOffset = nextOffset,
-            exhausted = event.items.isEmpty() || nextOffset >= total,
+            nextToken = event.nextToken,
+            hasMore = event.hasMore,
             phase = ReaderPhaseV2.Ready,
             errorMessage = null,
             loadingMore = false,
@@ -345,6 +349,14 @@ object ReaderReducerV2 {
         event: ReaderEventV2.PageFailed,
     ): ReaderReductionV2 {
         if (event.query != state.query) return state.reduction()
+        if (event.staleToken) {
+            // The token does not describe this query any more: drop the window and
+            // restart from the first page instead of reusing it.
+            val query = state.query
+            return state.withQuery(query).reduction(
+                ReaderEffectV2.LoadPage(query, PageAnchor.Start, append = false),
+            )
+        }
         if (event.append) {
             return state.copy(
                 loadingMore = false,

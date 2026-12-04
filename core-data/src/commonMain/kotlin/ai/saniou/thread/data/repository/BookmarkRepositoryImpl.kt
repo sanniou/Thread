@@ -4,10 +4,16 @@ import ai.saniou.thread.db.Database
 import ai.saniou.thread.db.table.BookmarkTag
 import ai.saniou.thread.data.mapper.toDomain
 import ai.saniou.thread.data.mapper.toEntity
+import ai.saniou.thread.data.paging.LocalKeysetCursor
+import ai.saniou.thread.data.paging.LocalKeysetTokens
+import ai.saniou.thread.data.paging.LocalPagingQueries
+import ai.saniou.thread.data.paging.PagingSurfaces
 import ai.saniou.thread.data.source.tieba.TiebaMapper
 import ai.saniou.thread.data.source.tieba.TiebaThreadStoreSync
 import ai.saniou.thread.data.source.tieba.parseTiebaTopicBookmarkId
 import ai.saniou.thread.domain.model.bookmark.Bookmark
+import ai.saniou.thread.domain.paging.Page
+import ai.saniou.thread.domain.paging.PageRequest
 import ai.saniou.thread.domain.repository.BookmarkPage
 import ai.saniou.thread.domain.repository.BookmarkQueryRepository
 import ai.saniou.thread.domain.repository.BookmarkRepository
@@ -136,24 +142,119 @@ class BookmarkRepositoryImpl(
             ).executeAsList()
         }
 
-        val total = when {
-            hasQuery && hasTags -> db.bookmarkQueries.searchByQueryAndTagsCount(
-                query = keyword,
-                tags = normalizedTags,
-                tagCount = normalizedTags.size.toLong(),
-                type = typeFilter,
-            ).executeAsOne()
-            hasQuery -> db.bookmarkQueries.searchByQueryCount(keyword, typeFilter).executeAsOne()
-            hasTags -> db.bookmarkQueries.searchByTagsCount(
-                tags = normalizedTags,
-                tagCount = normalizedTags.size.toLong(),
-                type = typeFilter,
-            ).executeAsOne()
-            else -> db.bookmarkQueries.searchAllCount(typeFilter).executeAsOne()
-        }.toInt()
+        val total = countRows(keyword, normalizedTags, typeFilter).toInt()
 
         BookmarkPage(items = rows, total = total)
     }
+
+    /**
+     * One keyset page for the v2 Library.
+     *
+     * The cursor is the `(createdAt, id)` position of the previous page's last
+     * row; the SQL predicate is the strict "after" position in the same
+     * `createdAt DESC, id ASC` order the legacy queries use. One extra row is
+     * read so `next` only exists when another row really does.
+     */
+    override suspend fun getBookmarksPage(
+        query: String?,
+        tags: List<String>?,
+        type: String?,
+        request: PageRequest,
+    ): Result<Page<Bookmark>> = withContext(Dispatchers.Default) {
+        runCatching {
+            val keyword = query.orEmpty()
+            val normalizedTags = tags.orEmpty()
+            val typeFilter = type?.takeIf { it.isNotBlank() }
+            val tokens = LocalKeysetTokens(
+                surface = PagingSurfaces.LIBRARY,
+                query = LocalPagingQueries.library(keyword, normalizedTags, typeFilter),
+            )
+            val cursor = tokens.cursorOf(request)
+            val cursorCreatedAt = cursor?.sortKeys
+                ?.firstOrNull()
+                ?.let(Instant::fromEpochMilliseconds)
+            val cursorId = cursor?.id
+            val limit = request.limit.toLong()
+
+            val rows = when {
+                keyword.isNotBlank() && normalizedTags.isNotEmpty() -> db.bookmarkQueries.keysetByQueryAndTags(
+                    query = keyword,
+                    tags = normalizedTags,
+                    tagCount = normalizedTags.size.toLong(),
+                    type = typeFilter,
+                    cursorSortKey = cursorCreatedAt,
+                    cursorId = cursorId,
+                    limit = limit + 1,
+                    mapper = ::mapBookmark,
+                ).executeAsList()
+
+                keyword.isNotBlank() -> db.bookmarkQueries.keysetByQuery(
+                    query = keyword,
+                    type = typeFilter,
+                    cursorSortKey = cursorCreatedAt,
+                    cursorId = cursorId,
+                    limit = limit + 1,
+                    mapper = ::mapBookmark,
+                ).executeAsList()
+
+                normalizedTags.isNotEmpty() -> db.bookmarkQueries.keysetByTags(
+                    tags = normalizedTags,
+                    tagCount = normalizedTags.size.toLong(),
+                    type = typeFilter,
+                    cursorSortKey = cursorCreatedAt,
+                    cursorId = cursorId,
+                    limit = limit + 1,
+                    mapper = ::mapBookmark,
+                ).executeAsList()
+
+                else -> db.bookmarkQueries.keysetAll(
+                    type = typeFilter,
+                    cursorSortKey = cursorCreatedAt,
+                    cursorId = cursorId,
+                    limit = limit + 1,
+                    mapper = ::mapBookmark,
+                ).executeAsList()
+            }
+
+            val pageRows = rows.take(request.limit)
+            val next = if (rows.size > request.limit) {
+                tokens.encode(pageRows.last().toKeysetCursor())
+            } else {
+                null
+            }
+            tokens.page(
+                items = pageRows,
+                nextToken = next,
+                totalItems = countRows(keyword, normalizedTags, typeFilter),
+            )
+        }
+    }
+
+    /** Row count for the same filter, shared by the offset and keyset reads. */
+    private fun countRows(
+        keyword: String,
+        normalizedTags: List<String>,
+        typeFilter: String?,
+    ): Long = when {
+        keyword.isNotBlank() && normalizedTags.isNotEmpty() -> db.bookmarkQueries.searchByQueryAndTagsCount(
+            query = keyword,
+            tags = normalizedTags,
+            tagCount = normalizedTags.size.toLong(),
+            type = typeFilter,
+        ).executeAsOne()
+
+        keyword.isNotBlank() -> db.bookmarkQueries.searchByQueryCount(keyword, typeFilter).executeAsOne()
+        normalizedTags.isNotEmpty() -> db.bookmarkQueries.searchByTagsCount(
+            tags = normalizedTags,
+            tagCount = normalizedTags.size.toLong(),
+            type = typeFilter,
+        ).executeAsOne()
+
+        else -> db.bookmarkQueries.searchAllCount(typeFilter).executeAsOne()
+    }
+
+    private fun Bookmark.toKeysetCursor(): LocalKeysetCursor =
+        LocalKeysetCursor(createdAt.toEpochMilliseconds(), id)
 
     override suspend fun getBookmarkTypeCounts(
         query: String?,

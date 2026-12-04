@@ -1,5 +1,7 @@
 package ai.saniou.thread.v2.reader
 
+import ai.saniou.thread.data.paging.StalePageToken
+import ai.saniou.thread.domain.paging.PageAnchor
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -66,7 +68,7 @@ class ReaderStoreV2(
     private fun execute(effect: ReaderEffectV2) {
         when (effect) {
             ReaderEffectV2.ReloadSources -> observeSources()
-            is ReaderEffectV2.LoadPage -> loadPage(effect.query, effect.offset, effect.append)
+            is ReaderEffectV2.LoadPage -> loadPage(effect.query, effect.anchor, effect.append)
             is ReaderEffectV2.ApplySearch -> applySearch(effect.text)
             ReaderEffectV2.RefreshAll -> refreshAll()
             is ReaderEffectV2.RefreshSource -> refreshSource(effect.sourceId)
@@ -124,12 +126,12 @@ class ReaderStoreV2(
         }
     }
 
-    private fun loadPage(query: ReaderArticleQueryV2, offset: Int, append: Boolean) {
+    private fun loadPage(query: ReaderArticleQueryV2, anchor: PageAnchor, append: Boolean) {
         loadJob?.cancel()
         loadGeneration += 1
         val token = loadGeneration
         loadJob = scope.launch {
-            val result = dependencies.articlePage(query, offset, pageSize)
+            val result = dependencies.articlePage(query, anchor, pageSize)
             if (token != loadGeneration) return@launch
             result.fold(
                 onSuccess = { page ->
@@ -137,9 +139,10 @@ class ReaderStoreV2(
                     dispatch(
                         ReaderEventV2.PageLoaded(
                             query = query,
-                            offset = offset,
                             items = page.items,
                             totalCount = page.totalCount,
+                            nextToken = page.nextToken,
+                            hasMore = page.hasMore,
                             append = append,
                         ),
                     )
@@ -152,6 +155,7 @@ class ReaderStoreV2(
                             query = query,
                             message = error.message ?: "加载订阅文章失败",
                             append = append,
+                            staleToken = error is StalePageToken,
                         ),
                     )
                 },

@@ -130,7 +130,7 @@ private class FakeHostReaderDependencies : ReaderDependenciesV2 {
 
     override suspend fun articlePage(
         query: ReaderArticleQueryV2,
-        offset: Int,
+        anchor: ai.saniou.thread.domain.paging.PageAnchor,
         limit: Int,
     ): Result<ReaderArticlePageV2> {
         pageCalls += 1

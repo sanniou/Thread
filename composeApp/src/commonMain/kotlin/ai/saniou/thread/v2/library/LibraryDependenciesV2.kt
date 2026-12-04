@@ -3,9 +3,12 @@ package ai.saniou.thread.v2.library
 import ai.saniou.thread.domain.model.bookmark.Bookmark
 
 /**
- * The narrow port the Library page needs. The production adapter reads the
- * repository's offset pages ([ai.saniou.thread.domain.repository.BookmarkQueryRepository])
- * and syncs the Reader article state; previews and tests supply fakes.
+ * The narrow port the Library page needs. The production adapter reads one
+ * repository keyset page ([ai.saniou.thread.domain.repository.BookmarkQueryRepository])
+ * per call and syncs the Reader article state; previews and tests supply fakes.
+ * The query carries an opaque [ai.saniou.thread.domain.paging.PageAnchor]; a
+ * stale token surfaces as `StalePageToken` so the store can restart instead of
+ * reusing it.
  *
  * [remove] takes the row, not just its id: the adapter needs the stored payload
  * to know whether this bookmark is a Reader article (and must clear the article's

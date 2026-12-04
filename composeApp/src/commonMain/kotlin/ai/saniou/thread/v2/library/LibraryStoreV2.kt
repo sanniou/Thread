@@ -1,5 +1,6 @@
 package ai.saniou.thread.v2.library
 
+import ai.saniou.thread.data.paging.StalePageToken
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -12,9 +13,9 @@ import kotlinx.coroutines.launch
  *
  * The reducer stays pure; this holder only performs I/O and guards against a
  * stale page landing after the user changed a filter (generation token). Every
- * page is an explicit offset read; a remove/restore write is followed by no
- * implicit reload, because the reducer already applied the row change and a
- * reload would fight the undo bar.
+ * page is one keyset read whose anchor is the previous page's token; a
+ * remove/restore write is followed by no implicit reload, because the reducer
+ * already applied the row change and a reload would fight the undo bar.
  */
 class LibraryStoreV2(
     private val dependencies: LibraryDependenciesV2,
@@ -85,8 +86,8 @@ class LibraryStoreV2(
                     dispatch(
                         LibraryEventV2.Loaded(
                             items = page.items,
-                            nextOffset = page.nextOffset,
-                            offset = effect.query.offset,
+                            nextToken = page.nextToken,
+                            hasMore = page.hasMore,
                             append = effect.append,
                             totalCount = page.totalCount,
                             typeCounts = page.typeCounts,
@@ -97,8 +98,8 @@ class LibraryStoreV2(
                     dispatch(
                         LibraryEventV2.LoadFailed(
                             message = error.message ?: "加载收藏失败",
-                            offset = effect.query.offset,
                             append = effect.append,
+                            staleToken = error is StalePageToken,
                         ),
                     )
                 },

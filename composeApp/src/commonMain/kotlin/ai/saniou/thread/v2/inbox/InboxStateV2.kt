@@ -7,6 +7,8 @@ import ai.saniou.thread.domain.model.content.ContentReferenceKind
 import ai.saniou.thread.domain.model.inbox.InboxEvent
 import ai.saniou.thread.domain.model.inbox.InboxFilterCounts
 import ai.saniou.thread.domain.model.inbox.InboxKind
+import ai.saniou.thread.domain.paging.PageAnchor
+import ai.saniou.thread.domain.paging.PageToken
 import androidx.compose.runtime.Immutable
 
 /**
@@ -98,11 +100,15 @@ enum class InboxLoadPhaseV2 { Loading, Ready }
 /**
  * The single immutable state of the v2 Inbox page.
  *
- * [items] is everything loaded for the current filter so far (offset pages merged
+ * [items] is everything loaded for the current filter so far (keyset pages merged
  * by id), [totalCount] is the row count the repository reported for the filter,
- * and [counts] are the database chip counts. Marking a row read in the Unread
+ * [nextToken] is the opaque position of the next page, and [counts] are the
+ * database chip counts. Marking a row read in the Unread
  * view keeps it visible with a read style until the next load; nothing is faked
  * into a different filter.
+ *
+ * Paging is **forward-only**: [nextToken] is an opaque keyset position and there
+ * is no previous token. A backward cursor is not faked.
  */
 @Immutable
 data class InboxStateV2(
@@ -114,7 +120,10 @@ data class InboxStateV2(
     val appendError: String? = null,
     val counts: InboxFilterCounts = InboxFilterCounts(),
     val totalCount: Int = 0,
-    val nextOffset: Int? = 0,
+    /** Opaque keyset position of the next page; null means the walk ended. */
+    val nextToken: PageToken? = null,
+    /** True only when the repository proved another row exists. */
+    val hasMore: Boolean = false,
     /** True while the next page is in flight, so the footer shows a spinner. */
     val loadingMore: Boolean = false,
     val deleted: DeletedInboxItemV2? = null,
@@ -136,8 +145,6 @@ data class InboxStateV2(
 
     /** Status line copy for the header, or null when there is no sync to report. */
     val syncStatusLabel: String? get() = sync?.statusLabel
-
-    val hasMore: Boolean get() = nextOffset != null
 
     /** Rows of the active filter; the filter already ran in SQL. */
     val visibleItems: List<InboxItemV2> get() = items
@@ -173,11 +180,21 @@ sealed interface InboxEventV2 {
         val items: List<InboxItemV2>,
         val totalCount: Int,
         val counts: InboxFilterCounts,
-        val offset: Int = 0,
+        val nextToken: PageToken? = null,
+        val hasMore: Boolean = nextToken != null,
         val append: Boolean = false,
     ) : InboxEventV2
 
-    data class LoadFailed(val message: String, val append: Boolean = false) : InboxEventV2
+    /**
+     * A failed page. [staleToken] means the token no longer describes the filter
+     * (the repository rejected it); the reducer restarts from the first page
+     * instead of reusing it.
+     */
+    data class LoadFailed(
+        val message: String,
+        val append: Boolean = false,
+        val staleToken: Boolean = false,
+    ) : InboxEventV2
     data class CountsLoaded(val counts: InboxFilterCounts) : InboxEventV2
 
     /** First page for the active filter; keeps the rows on screen while it loads. */
@@ -228,7 +245,7 @@ sealed interface InboxEventV2 {
 sealed interface InboxEffectV2 {
     data class Load(
         val filter: InboxFilterKindV2,
-        val offset: Int,
+        val anchor: PageAnchor,
         val append: Boolean,
     ) : InboxEffectV2
 

@@ -15,7 +15,12 @@ import ai.saniou.thread.domain.model.inbox.InboxFilterCounts
 import ai.saniou.thread.domain.model.inbox.InboxKind
 import ai.saniou.thread.domain.model.inbox.InboxPage
 import ai.saniou.thread.domain.model.inbox.InboxSummary
+import ai.saniou.thread.data.paging.LocalPagingQueries
 import ai.saniou.thread.domain.model.user.LoginStrategy
+import ai.saniou.thread.domain.paging.Page
+import ai.saniou.thread.domain.paging.PageAnchor
+import ai.saniou.thread.domain.paging.PageRequest
+import ai.saniou.thread.domain.paging.PageToken
 import ai.saniou.thread.domain.repository.InboxPagingRepository
 import ai.saniou.thread.domain.repository.InboxRepository
 import ai.saniou.thread.domain.repository.Source
@@ -46,39 +51,57 @@ class DomainInboxDependenciesV2Test {
     fun eachChipMapsToARealRepositoryFilter() = runTest {
         val paging = FakeInboxPaging()
         val dependencies = dependencies(paging)
+        val token = PageToken("inbox-token")
 
-        dependencies.loadPage(InboxFilterKindV2.All, offset = 0, limit = 50).getOrThrow()
-        dependencies.loadPage(InboxFilterKindV2.Unread, offset = 50, limit = 50).getOrThrow()
-        dependencies.loadPage(InboxFilterKindV2.Mentions, offset = 0, limit = 50).getOrThrow()
-        dependencies.loadPage(InboxFilterKindV2.System, offset = 0, limit = 50).getOrThrow()
+        dependencies.loadPage(InboxFilterKindV2.All, PageAnchor.Start, limit = 50).getOrThrow()
+        dependencies.loadPage(
+            InboxFilterKindV2.Unread,
+            PageAnchor.After(token),
+            limit = 50,
+        ).getOrThrow()
+        dependencies.loadPage(InboxFilterKindV2.Mentions, PageAnchor.Start, limit = 50).getOrThrow()
+        dependencies.loadPage(InboxFilterKindV2.System, PageAnchor.Start, limit = 50).getOrThrow()
 
         assertEquals(
             listOf(
-                InboxFilter() to 0,
-                InboxFilter(unreadOnly = true) to 50,
-                InboxFilter(kind = InboxKind.MENTION) to 0,
-                InboxFilter(systemOnly = true) to 0,
+                InboxFilter() to PageAnchor.Start,
+                InboxFilter(unreadOnly = true) to PageAnchor.After(token),
+                InboxFilter(kind = InboxKind.MENTION) to PageAnchor.Start,
+                InboxFilter(systemOnly = true) to PageAnchor.Start,
             ),
             paging.filterCalls,
         )
+        // The adapter must bind the token to the same fingerprint the repository
+        // derives, otherwise every append would be rejected as stale.
+        assertEquals(
+            LocalPagingQueries.inbox(InboxFilter()),
+            paging.requestCalls.first().queryFingerprint,
+        )
+        assertEquals(50, paging.requestCalls.first().limit)
     }
 
     @Test
     fun pageCarriesRepositoryTotalsCountsAndMappedRows() = runTest {
+        val token = PageToken("inbox-token")
         val paging = FakeInboxPaging(
-            page = InboxPage(
+            page = Page(
                 items = listOf(event(id = "m1", actor = "岛民甲")),
-                total = 81,
-                limit = 50,
-                offset = 0,
+                next = token,
+                totalItems = 81,
             ),
             counts = InboxFilterCounts(all = 81, unread = 40, mentions = 3, system = 2),
         )
         val dependencies = dependencies(paging)
 
-        val page = dependencies.loadPage(InboxFilterKindV2.All, offset = 0, limit = 50).getOrThrow()
+        val page = dependencies.loadPage(
+            InboxFilterKindV2.All,
+            PageAnchor.Start,
+            limit = 50,
+        ).getOrThrow()
 
         assertEquals(81, page.totalCount)
+        assertEquals(token, page.nextToken)
+        assertTrue(page.hasMore)
         assertEquals(81, page.counts.all)
         assertEquals(40, page.counts.unread)
         val item = page.items.single()
@@ -245,16 +268,24 @@ private class InboxFakeSourceRepository(
 }
 
 private class FakeInboxPaging(
-    private val page: InboxPage = InboxPage(items = emptyList(), total = 0),
+    private val page: Page<InboxEvent> = Page(items = emptyList(), totalItems = 0),
     private val counts: InboxFilterCounts = InboxFilterCounts(),
     private val mutedSourceIds: Set<String> = emptySet(),
 ) : InboxPagingRepository {
-    val filterCalls = mutableListOf<Pair<InboxFilter, Int>>()
+    val filterCalls = mutableListOf<Pair<InboxFilter, PageAnchor>>()
+    val requestCalls = mutableListOf<PageRequest>()
 
-    override suspend fun getInboxPage(filter: InboxFilter, limit: Int, offset: Int): InboxPage {
-        filterCalls += filter to offset
-        return page
+    override suspend fun getInboxPage(
+        filter: InboxFilter,
+        request: PageRequest,
+    ): Result<Page<InboxEvent>> {
+        filterCalls += filter to request.anchor
+        requestCalls += request
+        return Result.success(page)
     }
+
+    override suspend fun getInboxPage(filter: InboxFilter, limit: Int, offset: Int): InboxPage =
+        error("the v2 inbox must not read offset pages")
 
     override suspend fun getInboxFilterCounts(): InboxFilterCounts = counts
 

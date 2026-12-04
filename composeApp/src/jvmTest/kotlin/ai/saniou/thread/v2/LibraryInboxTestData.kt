@@ -109,7 +109,8 @@ fun libraryPreviewState(): LibraryStateV2 = LibraryStateV2(
     ),
     knownTags = listOf("技术", "日常", "摘录"),
     phase = ai.saniou.thread.v2.library.LibraryLoadPhaseV2.Ready,
-    nextOffset = null,
+    nextToken = null,
+    hasMore = false,
     totalCount = 5,
     typeCounts = mapOf(
         LibraryTypeV2.Quote to 2,
@@ -199,7 +200,8 @@ fun inboxPreviewState(): InboxStateV2 = InboxStateV2(
     phase = ai.saniou.thread.v2.inbox.InboxLoadPhaseV2.Ready,
     counts = InboxFilterCounts(all = 3, unread = 2, mentions = 1, system = 1),
     totalCount = 3,
-    nextOffset = null,
+    nextToken = null,
+    hasMore = false,
 )
 
 /** Named constructors so reducer tests read by intent, not by enum wiring. */

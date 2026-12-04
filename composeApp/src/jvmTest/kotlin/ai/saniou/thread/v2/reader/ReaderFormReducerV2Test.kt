@@ -1,5 +1,8 @@
 package ai.saniou.thread.v2.reader
 
+import ai.saniou.thread.domain.paging.PageAnchor
+import ai.saniou.thread.domain.paging.PageToken
+
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -24,7 +27,6 @@ class ReaderFormReducerV2Test {
             loaded,
             ReaderEventV2.PageLoaded(
                 query = defaultQuery,
-                offset = 0,
                 items = readerTestArticles,
                 totalCount = readerTestArticles.size,
                 append = false,
@@ -95,7 +97,7 @@ class ReaderFormReducerV2Test {
         assertTrue("src-new" in saved.state.refreshingSourceIds)
         assertEquals(
             listOf(
-                ReaderEffectV2.LoadPage(defaultQuery, offset = 0, append = false),
+                ReaderEffectV2.LoadPage(defaultQuery, PageAnchor.Start, append = false),
                 ReaderEffectV2.RefreshSource("src-new"),
             ),
             saved.effects,
@@ -196,7 +198,7 @@ class ReaderFormReducerV2Test {
         assertEquals(
             listOf(
                 ReaderEffectV2.ReloadSources,
-                ReaderEffectV2.LoadPage(defaultQuery, offset = 0, append = false),
+                ReaderEffectV2.LoadPage(defaultQuery, PageAnchor.Start, append = false),
             ),
             deleted.effects,
         )
@@ -301,7 +303,7 @@ class ReaderFormReducerV2Test {
         assertEquals(
             listOf(
                 ReaderEffectV2.ReloadSources,
-                ReaderEffectV2.LoadPage(defaultQuery, offset = 0, append = false),
+                ReaderEffectV2.LoadPage(defaultQuery, PageAnchor.Start, append = false),
             ),
             settled.effects,
         )

@@ -15,7 +15,8 @@ import ai.saniou.thread.domain.paging.PagingProfile
  * - Tieba feed/channel/topic/comments 一基 30，topic/comments 暴露 `total_page`（页数）；
  * - NMB 全表面一基 19，无可靠 total；
  * - ActivityPub 社交时间线 40 游标；
- * - 本地 Library / Inbox / Reader 为 30 条 keyset，带 total。
+ * - 本地 Library / Inbox / Reader 为 keyset（不再用 offset），带条数 total，仅向前；
+ *   页大小分别为 30 / 50 / 40，与 v2 表面的页大小常量一致。
  *
  * 跳页能力按真实可达性声明：
  * - Discourse topic：POST_NUMBER 精确（服务端直接解析楼层）；
@@ -40,6 +41,11 @@ object PagingProfileRegistry {
     private const val NMB_PAGE_SIZE = 19
     private const val SOCIAL_PAGE_SIZE = 40
     private const val LOCAL_PAGE_SIZE = 30
+
+    // 与 v2 表面的页大小常量保持一致（Library PageSize / InboxPageSizeV2 / ReaderPageSizeV2）。
+    private const val LOCAL_LIBRARY_PAGE_SIZE = 30
+    private const val LOCAL_INBOX_PAGE_SIZE = 50
+    private const val LOCAL_READER_PAGE_SIZE = 40
 
     /** 未知 source 的保守回退页大小。 */
     private const val FALLBACK_PAGE_SIZE = 30
@@ -161,9 +167,9 @@ object PagingProfileRegistry {
         put(
             "local",
             buildMap {
-                put("library", localProfile())
-                put("inbox", localProfile())
-                put("reader", localProfile())
+                put("library", localProfile(LOCAL_LIBRARY_PAGE_SIZE))
+                put("inbox", localProfile(LOCAL_INBOX_PAGE_SIZE))
+                put("reader", localProfile(LOCAL_READER_PAGE_SIZE))
             },
         )
     }
@@ -177,7 +183,7 @@ object PagingProfileRegistry {
         "tieba" to numbered(TIEBA_PAGE_SIZE, pageBase = 1),
         "nmb" to numbered(NMB_PAGE_SIZE, pageBase = 1),
         "social" to PagingProfile(kind = PagingKind.CURSOR, pageSize = SOCIAL_PAGE_SIZE),
-        "local" to localProfile(),
+        "local" to localProfile(LOCAL_PAGE_SIZE),
     )
 
     /** 完全未知 source 的确定性回退：一基 30 页码，无跳页。 */
@@ -187,11 +193,14 @@ object PagingProfileRegistry {
     private val fallbackJump: JumpCapability =
         JumpCapability(JumpTarget.PAGE, JumpAccuracy.UNSUPPORTED)
 
-    private fun localProfile(): PagingProfile = PagingProfile(
-        kind = PagingKind.LOCAL_OFFSET,
-        pageSize = LOCAL_PAGE_SIZE,
+    private fun localProfile(pageSize: Int = LOCAL_PAGE_SIZE): PagingProfile = PagingProfile(
+        // keyset：令牌是 (排序键, id) 位置，不是 offset；行变化不会跳过/重复存活行。
+        kind = PagingKind.LOCAL_KEYSET,
+        pageSize = pageSize,
         // 本地查询有独立的 count 查询，返回的是条数。
         supportsTotalItems = true,
+        // 仅向前：本地表面没有跳页，也没有反向游标。
+        supportsBackward = false,
     )
 
     /**

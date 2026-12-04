@@ -61,6 +61,11 @@ internal class TestDb : AutoCloseable {
         database = createDatabase(driver)
     }
 
+    /** Raw statement for test-only mutations the production queries do not expose. */
+    fun execute(sql: String) {
+        driver.execute(identifier = null, sql = sql, parameters = 0)
+    }
+
     override fun close() = driver.close()
 }
 

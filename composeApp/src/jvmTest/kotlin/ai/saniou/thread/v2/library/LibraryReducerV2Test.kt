@@ -1,5 +1,7 @@
 package ai.saniou.thread.v2.library
 
+import ai.saniou.thread.domain.paging.PageAnchor
+import ai.saniou.thread.domain.paging.PageToken
 import ai.saniou.thread.v2.V2LibraryFixtures
 import ai.saniou.thread.v2.libraryItem
 import kotlin.test.Test
@@ -19,7 +21,8 @@ class LibraryReducerV2Test {
         ),
         knownTags = listOf("技术", "日常"),
         phase = LibraryLoadPhaseV2.Ready,
-        nextOffset = null,
+        nextToken = null,
+        hasMore = false,
         totalCount = 4,
         typeCounts = mapOf(
             LibraryTypeV2.Quote to 2,
@@ -37,7 +40,7 @@ class LibraryReducerV2Test {
         assertEquals(LibraryLoadPhaseV2.Loading, reduction.state.phase)
         val effect = reduction.effects.single() as LibraryEffectV2.Load
         assertEquals(LibraryTypeV2.Text, effect.query.type)
-        assertEquals(0, effect.query.offset)
+        assertEquals(PageAnchor.Start, effect.query.anchor)
         assertFalse(effect.append)
     }
 
@@ -58,7 +61,7 @@ class LibraryReducerV2Test {
         val effect = reduction.effects.single() as LibraryEffectV2.Load
         assertEquals(listOf("技术"), effect.query.tags)
         assertEquals(LibraryTypeV2.All, effect.query.type)
-        assertEquals(0, effect.query.offset)
+        assertEquals(PageAnchor.Start, effect.query.anchor)
         assertFalse(effect.append)
     }
 
@@ -77,7 +80,7 @@ class LibraryReducerV2Test {
             submitted.state,
             LibraryEventV2.Loaded(
                 items = listOf(V2LibraryFixtures.link("l1", "链接一")),
-                nextOffset = null,
+                nextToken = null,
                 totalCount = 1,
             ),
         ).state
@@ -167,59 +170,109 @@ class LibraryReducerV2Test {
 
     @Test
     fun initialFailureShowsErrorAndAppendFailureKeepsRowsWithRetry() {
-        val empty = LibraryStateV2(phase = LibraryLoadPhaseV2.Loading, nextOffset = 0)
-        val initial = LibraryReducerV2.reduce(
-            empty,
-            LibraryEventV2.LoadFailed("network", offset = 0),
-        )
+        val empty = LibraryStateV2(phase = LibraryLoadPhaseV2.Loading)
+        val initial = LibraryReducerV2.reduce(empty, LibraryEventV2.LoadFailed("network"))
         assertEquals("network", initial.state.errorMessage)
         assertEquals(LibraryLoadPhaseV2.Ready, initial.state.phase)
 
+        val token = PageToken("q1-page-2")
         val append = LibraryReducerV2.reduce(
-            loaded.copy(nextOffset = 30),
-            LibraryEventV2.LoadFailed("timeout", offset = 30, append = true),
+            loaded.copy(nextToken = token, hasMore = true),
+            LibraryEventV2.LoadFailed("timeout", append = true),
         )
         assertNull(append.state.errorMessage)
         assertEquals("timeout", append.state.appendError)
         assertEquals(4, append.state.items.size)
-        assertEquals(30, append.state.nextOffset)
+        assertEquals(token, append.state.nextToken)
 
         val retried = LibraryReducerV2.reduce(append.state, LibraryEventV2.Retry)
-        assertEquals(30, (retried.effects.single() as LibraryEffectV2.Load).query.offset)
-        assertTrue((retried.effects.single() as LibraryEffectV2.Load).append)
+        val retriedLoad = retried.effects.single() as LibraryEffectV2.Load
+        // Retry reuses the exact token the failed append was using.
+        assertEquals(PageAnchor.After(token), retriedLoad.query.anchor)
+        assertTrue(retriedLoad.append)
         assertNull(retried.state.appendError)
     }
 
     @Test
-    fun loadedPagesAppendWithoutDuplicatesAndTrackNextOffset() {
+    fun loadMoreUsesTheReturnedTokenAndLoadedPagesAppendWithoutDuplicates() {
+        val firstToken = PageToken("q1-page-2")
         val first = LibraryReducerV2.reduce(
             LibraryStateV2(),
             LibraryEventV2.Loaded(
                 items = listOf(V2LibraryFixtures.quote("q1", "帖子一")),
-                nextOffset = 30,
+                nextToken = firstToken,
                 totalCount = 2,
                 typeCounts = mapOf(LibraryTypeV2.Quote to 2),
             ),
         )
         assertEquals(LibraryLoadPhaseV2.Ready, first.state.phase)
-        assertEquals(30, first.state.nextOffset)
+        assertEquals(firstToken, first.state.nextToken)
+        assertTrue(first.state.hasMore)
         assertEquals(2, first.state.totalCount)
 
+        val loadMore = LibraryReducerV2.reduce(first.state, LibraryEventV2.LoadMore)
+        assertEquals(
+            PageAnchor.After(firstToken),
+            (loadMore.effects.single() as LibraryEffectV2.Load).query.anchor,
+        )
+
         val second = LibraryReducerV2.reduce(
-            first.state,
+            loadMore.state,
             LibraryEventV2.Loaded(
                 items = listOf(
                     V2LibraryFixtures.quote("q1", "帖子一"),
                     V2LibraryFixtures.link("l1", "链接一"),
                 ),
-                nextOffset = null,
-                offset = 30,
+                nextToken = null,
                 append = true,
                 totalCount = 2,
             ),
         )
         assertEquals(listOf("q1", "l1"), second.state.items.map { it.id })
-        assertNull(second.state.nextOffset)
+        assertNull(second.state.nextToken)
+        assertFalse(second.state.hasMore)
+    }
+
+    @Test
+    fun filterOrSearchChangeDropsTheTokenAndRestartsFromTheFirstPage() {
+        val token = PageToken("library-page-2")
+        val pageable = loaded.copy(nextToken = token, hasMore = true)
+
+        val typed = LibraryReducerV2.reduce(pageable, LibraryEventV2.SelectType(LibraryTypeV2.Text))
+        assertNull(typed.state.nextToken)
+        assertFalse(typed.state.hasMore)
+        val typeEffect = typed.effects.single() as LibraryEffectV2.Load
+        assertEquals(PageAnchor.Start, typeEffect.query.anchor)
+        assertFalse(typeEffect.append)
+
+        val searched = LibraryReducerV2.reduce(
+            pageable.copy(searchOpen = true, searchQuery = "kotlin"),
+            LibraryEventV2.SearchSubmitted,
+        )
+        assertNull(searched.state.nextToken)
+        assertFalse(searched.state.hasMore)
+        val searchEffect = searched.effects.single() as LibraryEffectV2.Load
+        assertEquals(PageAnchor.Start, searchEffect.query.anchor)
+        assertFalse(searchEffect.append)
+    }
+
+    @Test
+    fun staleTokenRestartsTheFirstPageInsteadOfReusingIt() {
+        val stale = loaded.copy(nextToken = PageToken("old-filter"), hasMore = true)
+
+        val restart = LibraryReducerV2.reduce(
+            stale,
+            LibraryEventV2.LoadFailed("stale", append = true, staleToken = true),
+        )
+
+        assertNull(restart.state.nextToken)
+        assertFalse(restart.state.hasMore)
+        assertNull(restart.state.appendError)
+        val effect = restart.effects.single() as LibraryEffectV2.Load
+        assertEquals(PageAnchor.Start, effect.query.anchor)
+        assertFalse(effect.append)
+        // The restart keeps the rows on screen while the first page reloads.
+        assertEquals(4, restart.state.items.size)
     }
 
     @Test

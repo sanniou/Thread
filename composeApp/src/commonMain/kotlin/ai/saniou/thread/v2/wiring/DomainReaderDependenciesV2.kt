@@ -3,7 +3,10 @@
 package ai.saniou.thread.v2.wiring
 
 import ai.saniou.thread.domain.model.reader.FeedSource
+import ai.saniou.thread.data.paging.LocalPagingQueries
 import ai.saniou.thread.domain.model.reader.FeedType
+import ai.saniou.thread.domain.paging.PageAnchor
+import ai.saniou.thread.domain.paging.PageRequest
 import ai.saniou.thread.domain.reader.ReaderRefreshScheduler
 import ai.saniou.thread.domain.repository.ReaderRepository
 import ai.saniou.thread.v2.dialect.SourceIdentityTableV2
@@ -40,9 +43,10 @@ import kotlin.uuid.Uuid
  *   instead of counting a loaded window.
  * - `articlePage` maps the presentation query to the repository's own SQL
  *   filters (source, read flag, bookmark flag, title/content search) and asks
- *   for one offset page plus the matching total. This is database-filtered
- *   paging over the local article cache; RSS/JSON/HTML feeds are fetched by
- *   refresh jobs, so there is no per-request server-side article query.
+ *   for one keyset page (anchored on the previous page's token) plus the
+ *   matching total. This is database-filtered paging over the local article
+ *   cache; RSS/JSON/HTML feeds are fetched by refresh jobs, so there is no
+ *   per-request server-side article query.
  * - `articleCounts` uses the same three SQL count queries as the paging filter.
  * - `observeScheduler` maps the host-owned `ReaderRefreshScheduler` state; it
  *   emits null when the adapter was built without one.
@@ -102,10 +106,9 @@ class DomainReaderDependenciesV2(
 
     override suspend fun articlePage(
         query: ReaderArticleQueryV2,
-        offset: Int,
+        anchor: PageAnchor,
         limit: Int,
     ): Result<ReaderArticlePageV2> = runCatching {
-        require(offset >= 0) { "offset must not be negative" }
         require(limit > 0) { "limit must be positive" }
         val flags = query.flags()
         val page = readerRepository.getArticlesPage(
@@ -113,13 +116,27 @@ class DomainReaderDependenciesV2(
             query = query.search,
             isRead = flags.isRead,
             isBookmarked = flags.isBookmarked,
-            limit = limit,
-            offset = offset.toLong(),
-        )
+            request = PageRequest(
+                anchor = anchor,
+                limit = limit,
+                queryFingerprint = LocalPagingQueries.reader(
+                    feedSourceId = query.sourceId,
+                    query = query.search,
+                    isRead = flags.isRead,
+                    isBookmarked = flags.isBookmarked,
+                ),
+            ),
+        ).getOrThrow()
         val now = nowMs()
         ReaderArticlePageV2(
             items = page.items.map { it.toReaderArticleV2(now) },
-            totalCount = page.totalCount,
+            // The count query runs after the rows; a delete in between must not make
+            // the page claim fewer rows than it actually carries.
+            totalCount = (page.totalItems ?: page.items.size.toLong())
+                .coerceAtLeast(page.items.size.toLong())
+                .toInt(),
+            nextToken = page.next,
+            hasMore = page.hasMore,
         )
     }
 

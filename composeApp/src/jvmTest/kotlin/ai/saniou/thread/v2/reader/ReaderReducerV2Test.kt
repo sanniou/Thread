@@ -1,6 +1,8 @@
 package ai.saniou.thread.v2.reader
 
 import ai.saniou.coreui.v2.primitives.ThreadEmptyReasonV2
+import ai.saniou.thread.domain.paging.PageAnchor
+import ai.saniou.thread.domain.paging.PageToken
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -36,7 +38,6 @@ class ReaderReducerV2Test {
             sourcesLoaded(),
             ReaderEventV2.PageLoaded(
                 query = defaultQuery,
-                offset = 0,
                 items = readerTestArticles,
                 totalCount = readerTestArticles.size,
                 append = false,
@@ -53,7 +54,7 @@ class ReaderReducerV2Test {
         assertEquals(
             listOf(
                 ReaderEffectV2.ReloadSources,
-                ReaderEffectV2.LoadPage(defaultQuery, offset = 0, append = false),
+                ReaderEffectV2.LoadPage(defaultQuery, PageAnchor.Start, append = false),
             ),
             reduction.effects,
         )
@@ -94,7 +95,7 @@ class ReaderReducerV2Test {
         assertNull(refreshed.state.selectedSourceId)
         assertEquals(ReaderPhaseV2.Loading, refreshed.state.phase)
         assertEquals(
-            listOf(ReaderEffectV2.LoadPage(defaultQuery, offset = 0, append = false)),
+            listOf(ReaderEffectV2.LoadPage(defaultQuery, PageAnchor.Start, append = false)),
             refreshed.effects,
         )
     }
@@ -118,7 +119,7 @@ class ReaderReducerV2Test {
         assertEquals(0, reduction.state.totalCount)
         assertEquals(ReaderPhaseV2.Loading, reduction.state.phase)
         assertEquals(
-            listOf(ReaderEffectV2.LoadPage(query, offset = 0, append = false)),
+            listOf(ReaderEffectV2.LoadPage(query, PageAnchor.Start, append = false)),
             reduction.effects,
         )
     }
@@ -134,7 +135,7 @@ class ReaderReducerV2Test {
         assertEquals(query, reduction.state.query)
         assertTrue(reduction.state.articles.isEmpty())
         assertEquals(
-            listOf(ReaderEffectV2.LoadPage(query, offset = 0, append = false)),
+            listOf(ReaderEffectV2.LoadPage(query, PageAnchor.Start, append = false)),
             reduction.effects,
         )
     }
@@ -162,7 +163,7 @@ class ReaderReducerV2Test {
         assertEquals(query, applied.state.query)
         assertTrue(applied.state.articles.isEmpty())
         assertEquals(
-            listOf(ReaderEffectV2.LoadPage(query, offset = 0, append = false)),
+            listOf(ReaderEffectV2.LoadPage(query, PageAnchor.Start, append = false)),
             applied.effects,
         )
     }
@@ -198,7 +199,7 @@ class ReaderReducerV2Test {
         assertEquals(ReaderArticleQueryV2(), cleared.state.query)
         assertEquals("", cleared.state.searchInput)
         assertEquals(
-            listOf<ReaderEffectV2>(ReaderEffectV2.LoadPage(defaultQuery, 0, append = false)),
+            listOf<ReaderEffectV2>(ReaderEffectV2.LoadPage(defaultQuery, PageAnchor.Start, append = false)),
             cleared.effects,
         )
     }
@@ -256,7 +257,6 @@ class ReaderReducerV2Test {
                 it,
                 ReaderEventV2.PageLoaded(
                     query = bookmarkedQuery,
-                    offset = 0,
                     items = emptyList(),
                     totalCount = 0,
                     append = false,
@@ -289,7 +289,7 @@ class ReaderReducerV2Test {
         assertTrue(settled.state.bannerMessage.contains("日常随笔"))
         assertEquals(
             listOf(
-                ReaderEffectV2.LoadPage(defaultQuery, offset = 0, append = false),
+                ReaderEffectV2.LoadPage(defaultQuery, PageAnchor.Start, append = false),
                 ReaderEffectV2.ReloadSources,
             ),
             settled.effects,
@@ -329,7 +329,7 @@ class ReaderReducerV2Test {
         assertEquals("「技术与生活」已刷新", settled.state.bannerMessage)
         assertEquals(
             listOf(
-                ReaderEffectV2.LoadPage(defaultQuery, offset = 0, append = false),
+                ReaderEffectV2.LoadPage(defaultQuery, PageAnchor.Start, append = false),
                 ReaderEffectV2.ReloadSources,
             ),
             settled.effects,
@@ -355,12 +355,13 @@ class ReaderReducerV2Test {
     }
 
     @Test
-    fun loadMoreRequestsTheNextOffsetAndAppendsWithoutDuplicates() {
-        val pageable = ready().copy(totalCount = 8, exhausted = false)
+    fun loadMoreRequestsTheNextTokenAndAppendsWithoutDuplicates() {
+        val token = PageToken("reader-page-2")
+        val pageable = ready().copy(totalCount = 8, nextToken = token, hasMore = true)
         val loaded = ReaderReducerV2.reduce(pageable, ReaderEventV2.LoadMore)
         assertTrue(loaded.state.loadingMore)
         assertEquals(
-            listOf(ReaderEffectV2.LoadPage(defaultQuery, offset = 6, append = true)),
+            listOf(ReaderEffectV2.LoadPage(defaultQuery, PageAnchor.After(token), append = true)),
             loaded.effects,
         )
 
@@ -374,19 +375,72 @@ class ReaderReducerV2Test {
             loaded.state,
             ReaderEventV2.PageLoaded(
                 query = defaultQuery,
-                offset = 6,
                 items = listOf(readerTestArticles.first(), next),
                 totalCount = 8,
+                nextToken = null,
                 append = true,
             ),
         )
         assertEquals(7, appended.state.articles.size)
         assertEquals(7, appended.state.articles.map { it.id }.distinct().size)
-        assertEquals(8, appended.state.nextOffset)
+        assertNull(appended.state.nextToken)
         assertEquals(8, appended.state.totalCount)
         assertFalse(appended.state.hasMore)
-        assertTrue(appended.state.exhausted)
         assertFalse(appended.state.loadingMore)
+    }
+
+    @Test
+    fun changingTheSourceOrFilterDropsTheTokenAndRestarts() {
+        val token = PageToken("reader-page-2")
+        val pageable = ready().copy(nextToken = token, hasMore = true)
+
+        val source = ReaderReducerV2.reduce(pageable, ReaderEventV2.SelectSource("src-tech"))
+        assertNull(source.state.nextToken)
+        assertFalse(source.state.hasMore)
+        assertEquals(
+            listOf<ReaderEffectV2>(
+                ReaderEffectV2.LoadPage(source.state.query, PageAnchor.Start, append = false),
+            ),
+            source.effects,
+        )
+
+        val filter = ReaderReducerV2.reduce(
+            pageable,
+            ReaderEventV2.SelectFilter(ReaderFilterV2.Unread),
+        )
+        assertNull(filter.state.nextToken)
+        assertFalse(filter.state.hasMore)
+        assertEquals(
+            PageAnchor.Start,
+            (filter.effects.single() as ReaderEffectV2.LoadPage).anchor,
+        )
+    }
+
+    @Test
+    fun staleTokenRestartsTheQueryInsteadOfReusingIt() {
+        val stale = ready().copy(
+            nextToken = PageToken("old-filter"),
+            hasMore = true,
+            loadingMore = true,
+        )
+
+        val restarted = ReaderReducerV2.reduce(
+            stale,
+            ReaderEventV2.PageFailed(
+                query = defaultQuery,
+                message = "stale",
+                append = true,
+                staleToken = true,
+            ),
+        )
+
+        assertNull(restarted.state.nextToken)
+        assertFalse(restarted.state.hasMore)
+        assertFalse(restarted.state.loadingMore)
+        assertTrue(restarted.state.articles.isEmpty())
+        val effect = restarted.effects.single() as ReaderEffectV2.LoadPage
+        assertEquals(PageAnchor.Start, effect.anchor)
+        assertFalse(effect.append)
     }
 
     @Test
@@ -398,7 +452,6 @@ class ReaderReducerV2Test {
             state,
             ReaderEventV2.PageLoaded(
                 query = defaultQuery,
-                offset = 0,
                 items = readerTestArticles,
                 totalCount = 6,
                 append = false,
@@ -412,7 +465,7 @@ class ReaderReducerV2Test {
     @Test
     fun appendFailureKeepsTheListAndFlagsABanner() {
         val loaded = ReaderReducerV2.reduce(
-            ready().copy(totalCount = 8, exhausted = false),
+            ready().copy(totalCount = 8, nextToken = PageToken("p2"), hasMore = true),
             ReaderEventV2.LoadMore,
         ).state
         val failed = ReaderReducerV2.reduce(
@@ -450,7 +503,7 @@ class ReaderReducerV2Test {
 
         assertEquals(ReaderPhaseV2.Loading, retried.state.phase)
         assertEquals(
-            listOf<ReaderEffectV2>(ReaderEffectV2.LoadPage(defaultQuery, 0, append = false)),
+            listOf<ReaderEffectV2>(ReaderEffectV2.LoadPage(defaultQuery, PageAnchor.Start, append = false)),
             retried.effects,
         )
 
@@ -459,7 +512,7 @@ class ReaderReducerV2Test {
         assertEquals(
             listOf(
                 ReaderEffectV2.ReloadSources,
-                ReaderEffectV2.LoadPage(defaultQuery, 0, append = false),
+                ReaderEffectV2.LoadPage(defaultQuery, PageAnchor.Start, append = false),
             ),
             retriedBoth.effects,
         )

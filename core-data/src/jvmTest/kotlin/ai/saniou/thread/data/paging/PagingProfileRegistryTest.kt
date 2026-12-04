@@ -146,15 +146,17 @@ class PagingProfileRegistryTest {
 
     @Test
     fun localSurfacesAreKeysetWithTotalAndNoJump() {
-        for (surface in listOf("library", "inbox", "reader")) {
+        val pageSizes = mapOf("library" to 30, "inbox" to 50, "reader" to 40)
+        for ((surface, pageSize) in pageSizes) {
             val profile = PagingProfileRegistry.pagingProfile("local", surface)
 
-            assertEquals(PagingKind.LOCAL_OFFSET, profile.kind)
-            assertEquals(30, profile.pageSize)
+            assertEquals(PagingKind.LOCAL_KEYSET, profile.kind)
+            assertEquals(pageSize, profile.pageSize)
             assertNull(profile.pageBase)
             assertTrue(profile.supportsTotalItems)
             assertFalse(profile.supportsTotalPages)
             assertFalse(profile.supportsJump)
+            assertFalse(profile.supportsBackward)
         }
     }
 

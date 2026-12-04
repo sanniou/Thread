@@ -1,5 +1,7 @@
 package ai.saniou.thread.v2.reader
 
+import ai.saniou.thread.domain.paging.PageToken
+
 import ai.saniou.coreui.v2.theme.ThreadSourceV2
 import androidx.compose.runtime.Immutable
 
@@ -142,6 +144,10 @@ data class ReaderArticleQueryV2(
 data class ReaderArticlePageV2(
     val items: List<ReaderArticleV2>,
     val totalCount: Int,
+    /** Opaque keyset position of the next page; null when the walk ended. */
+    val nextToken: PageToken? = null,
+    /** True only when the repository proved another row exists. */
+    val hasMore: Boolean = nextToken != null,
 ) {
     init {
         require(totalCount >= items.size) {

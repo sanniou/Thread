@@ -38,6 +38,29 @@ WHERE (:unreadOnly = 0 OR readAt IS NULL)
 ORDER BY priority DESC, occurredAt DESC, id ASC
 LIMIT :limit OFFSET :offset;
 
+-- One keyset page for the v2 Inbox. The order is the existing stable order
+-- (`priority DESC, occurredAt DESC, id ASC`); the predicate is the strict
+-- "after" position in that same order. The adapter fetches :limit + 1 rows,
+-- so an exactly-full last page never fabricates a next token.
+getInboxPagingKeyset:
+SELECT * FROM InboxEventEntity
+WHERE (:unreadOnly = 0 OR readAt IS NULL)
+  AND (:sourceIdFilter IS NULL OR sourceId = :sourceIdFilter)
+  AND (:kindFilter IS NULL OR kind = :kindFilter)
+  AND (:systemOnly = 0 OR kind IN ('SYSTEM', 'ANNOUNCEMENT'))
+  AND (:includeMuted = 1 OR muted = 0)
+  AND (:query = '' OR title LIKE '%' || :query || '%' OR summary LIKE '%' || :query || '%')
+  AND (
+      :cursorPriority IS NULL
+      OR :cursorOccurredAt IS NULL
+      OR :cursorId IS NULL
+      OR priority < :cursorPriority
+      OR (priority = :cursorPriority AND occurredAt < :cursorOccurredAt)
+      OR (priority = :cursorPriority AND occurredAt = :cursorOccurredAt AND id > :cursorId)
+  )
+ORDER BY priority DESC, occurredAt DESC, id ASC
+LIMIT :limit;
+
 countInbox:
 SELECT count(*) FROM InboxEventEntity
 WHERE (:unreadOnly = 0 OR readAt IS NULL)

@@ -8,6 +8,8 @@ import ai.saniou.thread.domain.model.reader.ArticleWithSource
 import ai.saniou.thread.domain.model.reader.ReaderRefreshReport
 import ai.saniou.thread.domain.model.reader.ReaderImportReport
 import ai.saniou.thread.domain.model.reader.ReaderSubscriptionFormat
+import ai.saniou.thread.domain.paging.Page
+import ai.saniou.thread.domain.paging.PageRequest
 import androidx.paging.PagingData
 import kotlinx.coroutines.flow.Flow
 
@@ -50,6 +52,30 @@ interface ReaderRepository {
         limit: Int,
         offset: Long,
     ): ArticlePage
+
+    /**
+     * One filtered keyset page for the v2 Reader, joined with its source name.
+     *
+     * The order matches [getArticlesPage] (`publishDate DESC, id ASC`); the token
+     * in [request] is the last row's position, so a refresh that inserts or
+     * removes an article between two reads cannot skip a surviving row. The
+     * repository reads `request.limit + 1` rows and returns [Page.next] only when
+     * another row exists; [Page.totalItems] is the same filter's count query.
+     *
+     * Items carry `ArticleWithSource` (not bare `Article`) because the Reader
+     * rows show the feed source name; the join is the same one
+     * [getArticlesPage] already performs.
+     *
+     * A request whose fingerprint (`LocalPagingQueries.reader`) describes another
+     * query fails with `StalePageToken`.
+     */
+    suspend fun getArticlesPage(
+        feedSourceId: String? = null,
+        query: String = "",
+        isRead: Boolean? = null,
+        isBookmarked: Boolean? = null,
+        request: PageRequest,
+    ): Result<Page<ArticleWithSource>>
 
     /** Counts for All/Unread/Bookmarked under the same source + search scope. */
     suspend fun getArticleFilterCounts(

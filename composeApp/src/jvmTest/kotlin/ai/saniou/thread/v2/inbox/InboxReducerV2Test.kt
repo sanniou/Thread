@@ -1,5 +1,8 @@
 package ai.saniou.thread.v2.inbox
 
+import ai.saniou.thread.domain.paging.PageAnchor
+import ai.saniou.thread.domain.paging.PageToken
+
 import ai.saniou.coreui.v2.primitives.ThreadEmptyReasonV2
 import ai.saniou.thread.domain.model.content.ContentReference
 import ai.saniou.thread.domain.model.content.ContentReferenceKind
@@ -32,7 +35,8 @@ class InboxReducerV2Test {
         phase = InboxLoadPhaseV2.Ready,
         counts = counts,
         totalCount = 4,
-        nextOffset = null,
+        nextToken = null,
+        hasMore = false,
     )
 
     @Test
@@ -44,7 +48,7 @@ class InboxReducerV2Test {
         assertEquals(InboxLoadPhaseV2.Loading, unread.state.phase)
         val effect = unread.effects.single() as InboxEffectV2.Load
         assertEquals(InboxFilterKindV2.Unread, effect.filter)
-        assertEquals(0, effect.offset)
+        assertEquals(PageAnchor.Start, effect.anchor)
         assertFalse(effect.append)
     }
 
@@ -170,6 +174,7 @@ class InboxReducerV2Test {
     @Test
     fun pagedLoadMergesByStableKeyAndTracksTheWindow() {
         val empty = InboxStateV2()
+        val firstToken = PageToken("inbox-page-2")
         val first = InboxReducerV2.reduce(
             empty,
             InboxEventV2.Loaded(
@@ -179,15 +184,22 @@ class InboxReducerV2Test {
                 ),
                 totalCount = 4,
                 counts = InboxFilterCounts(all = 4, unread = 3, mentions = 1),
-                offset = 0,
+                nextToken = firstToken,
             ),
         )
-        assertEquals(2, first.state.nextOffset)
+        assertEquals(firstToken, first.state.nextToken)
+        assertTrue(first.state.hasMore)
         assertEquals(InboxLoadPhaseV2.Ready, first.state.phase)
         assertEquals(4, first.state.totalCount)
 
+        val loadMore = InboxReducerV2.reduce(first.state, InboxEventV2.LoadMore)
+        assertEquals(
+            PageAnchor.After(firstToken),
+            (loadMore.effects.single() as InboxEffectV2.Load).anchor,
+        )
+
         val second = InboxReducerV2.reduce(
-            first.state,
+            loadMore.state,
             InboxEventV2.Loaded(
                 items = listOf(
                     inboxItem("r1", InboxKind.REPLY, "回复", "1 小时前"),
@@ -195,13 +207,14 @@ class InboxReducerV2Test {
                 ),
                 totalCount = 4,
                 counts = first.state.counts,
-                offset = 2,
+                nextToken = null,
                 append = true,
             ),
         )
 
         assertEquals(listOf("m1", "r1", "s1"), second.state.items.map { it.id })
-        assertNull(second.state.nextOffset)
+        assertNull(second.state.nextToken)
+        assertFalse(second.state.hasMore)
         assertEquals(3, second.state.items.size)
 
         val full = InboxReducerV2.reduce(
@@ -210,23 +223,43 @@ class InboxReducerV2Test {
                 items = listOf(inboxItem("a1", InboxKind.ANNOUNCEMENT, "公告", "2 天前")),
                 totalCount = 4,
                 counts = second.state.counts,
-                offset = 4,
+                nextToken = null,
                 append = true,
             ),
         )
-        // An offset past the reported total is exhausted, not an empty loop.
-        assertNull(full.state.nextOffset)
+        // A page that proves there is no further row ends the walk.
+        assertNull(full.state.nextToken)
         assertEquals(4, full.state.items.size)
     }
 
     @Test
-    fun appendFailureKeepsRowsAndRetryReadsTheSameOffset() {
+    fun staleTokenRestartsTheFilterInsteadOfReusingIt() {
+        val stale = loaded.copy(nextToken = PageToken("old-filter"), hasMore = true)
+
+        val restart = InboxReducerV2.reduce(
+            stale,
+            InboxEventV2.LoadFailed("stale", append = true, staleToken = true),
+        )
+
+        assertNull(restart.state.nextToken)
+        assertFalse(restart.state.hasMore)
+        assertTrue(restart.state.items.isEmpty())
+        val effect = restart.effects.single() as InboxEffectV2.Load
+        assertEquals(PageAnchor.Start, effect.anchor)
+        assertEquals(InboxFilterKindV2.All, effect.filter)
+        assertFalse(effect.append)
+    }
+
+    @Test
+    fun appendFailureKeepsRowsAndRetryReadsTheSameToken() {
+        val token = PageToken("inbox-page-2")
         val first = InboxReducerV2.reduce(
             InboxStateV2(),
             InboxEventV2.Loaded(
                 items = listOf(inboxItem("m1", InboxKind.MENTION, "提到你", "刚刚")),
                 totalCount = 9,
                 counts = counts,
+                nextToken = token,
             ),
         )
         val failed = InboxReducerV2.reduce(
@@ -240,7 +273,7 @@ class InboxReducerV2Test {
         assertFalse(failed.state.loadingMore)
         val retried = InboxReducerV2.reduce(failed.state, InboxEventV2.Retry)
         val effect = retried.effects.single() as InboxEffectV2.Load
-        assertEquals(1, effect.offset)
+        assertEquals(PageAnchor.After(token), effect.anchor)
         assertTrue(effect.append)
         assertNull(retried.state.appendError)
         assertTrue(retried.state.loadingMore)
@@ -256,7 +289,7 @@ class InboxReducerV2Test {
                 items = listOf(inboxItem("s1", InboxKind.SYSTEM, "系统", "昨天")),
                 totalCount = 9,
                 counts = counts,
-                offset = 1,
+                nextToken = null,
                 append = true,
             ),
         )
@@ -425,7 +458,7 @@ class InboxReducerV2Test {
 
         assertFalse(finished.state.sync!!.running)
         val load = finished.effects.filterIsInstance<InboxEffectV2.Load>().single()
-        assertEquals(0, load.offset)
+        assertEquals(PageAnchor.Start, load.anchor)
         assertFalse(load.append)
         assertEquals(listOf<InboxEffectV2>(InboxEffectV2.LoadCounts), finished.effects.filter { it is InboxEffectV2.LoadCounts })
     }

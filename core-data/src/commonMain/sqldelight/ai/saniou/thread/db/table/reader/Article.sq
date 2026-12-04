@@ -105,6 +105,34 @@ WHERE (:feedSourceId IS NULL OR article.feedSourceId = :feedSourceId)
 ORDER BY article.publishDate DESC, article.id ASC
 LIMIT :limit OFFSET :offset;
 
+-- One keyset page for the v2 Reader. The order matches
+-- `getArticlesPageWithSource` (`publishDate DESC, id ASC`); the cursor is the
+-- last row of the previous page. The adapter fetches :limit + 1 rows so a next
+-- token is only produced when another row really exists.
+getArticlesPageWithSourceKeyset:
+SELECT
+    article.*,
+    source.name AS sourceName,
+    source.iconUrl AS sourceIconUrl
+FROM ArticleEntity AS article
+JOIN FeedSourceEntity AS source ON source.id = article.feedSourceId
+WHERE (:feedSourceId IS NULL OR article.feedSourceId = :feedSourceId)
+  AND (
+      :query = ''
+      OR article.title LIKE '%' || :query || '%'
+      OR article.content LIKE '%' || :query || '%'
+  )
+  AND (:isRead IS NULL OR article.isRead = :isRead)
+  AND (:isBookmarked IS NULL OR article.isBookmarked = :isBookmarked)
+  AND (
+      :cursorSortKey IS NULL
+      OR :cursorId IS NULL
+      OR article.publishDate < :cursorSortKey
+      OR (article.publishDate = :cursorSortKey AND article.id > :cursorId)
+  )
+ORDER BY article.publishDate DESC, article.id ASC
+LIMIT :limit;
+
 getArticleById:
 SELECT * FROM ArticleEntity WHERE id = ?;
 

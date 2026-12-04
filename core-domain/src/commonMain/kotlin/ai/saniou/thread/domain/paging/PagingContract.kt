@@ -43,7 +43,17 @@ enum class PagingKind {
     CURSOR,
     /** 窗口分页（帖子流窗口，按 post id / post number 定位，如 Discourse topic）。 */
     WINDOW,
-    /** 本地分页（本地数据库 keyset / offset，如 Library / Inbox / Reader）。 */
+    /**
+     * 本地 keyset 分页：令牌是最后一行的 `(sortKeys, id)` 位置，
+     * SQL 用同一稳定顺序的严格“之后”谓词继续（Library / Inbox / Reader）。
+     * 行在两次翻页之间被插入或删除也不会跳过/重复存活行。
+     */
+    LOCAL_KEYSET,
+    /**
+     * 本地 offset 分页（`LIMIT/OFFSET`）。仅保留给无法提供稳定排序快照的
+     * 本地缓存读取；Library / Inbox / Reader 已改用 [LOCAL_KEYSET]，
+     * 因为它们的行会在读取之间变化。
+     */
     LOCAL_OFFSET,
 }
 

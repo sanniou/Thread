@@ -1,15 +1,18 @@
 package ai.saniou.thread.domain.repository
 
 import ai.saniou.thread.domain.model.bookmark.Bookmark
+import ai.saniou.thread.domain.paging.Page
+import ai.saniou.thread.domain.paging.PageRequest
 
 /**
- * Offset-paged, database-filtered bookmark reads for the Thread 2.0 Library.
+ * Database-filtered bookmark reads for the Thread 2.0 Library.
  *
  * [BookmarkRepository.getBookmarks] stays the Paging 3 surface the legacy
- * bookmark page collects. This port is the explicit `LIMIT/OFFSET` + count read
- * the v2 page needs: `type` is a real SQL predicate (`TEXT`/`QUOTE`/`LINK`/
- * `IMAGE`/`MEDIA`), keyword and tags keep the repository's existing rules, and
- * [BookmarkPage.total] is the row count for the same filter.
+ * bookmark page collects. This port has two explicit reads: the legacy
+ * `LIMIT/OFFSET` + count page kept for the old UI, and the keyset [Page] read the
+ * v2 page uses. `type` is a real SQL predicate (`TEXT`/`QUOTE`/`LINK`/`IMAGE`/
+ * `MEDIA`), keyword and tags keep the repository's existing rules, and the total
+ * is the row count for the same filter, never a page-size multiple.
  */
 interface BookmarkQueryRepository {
     /**
@@ -23,6 +26,27 @@ interface BookmarkQueryRepository {
         limit: Int,
         offset: Int,
     ): BookmarkPage
+
+    /**
+     * One keyset page for the v2 Library.
+     *
+     * The token in [request] is the `(createdAt, id)` position of the last row of
+     * the previous page, not an offset: a bookmark inserted or deleted between two
+     * reads cannot skip or duplicate a surviving row. `request.limit + 1` rows are
+     * read internally so [Page.next] is only returned when another row exists.
+     * [Page.totalItems] comes from the same filter's count query and is never used
+     * to infer `hasMore`.
+     *
+     * The repository derives the binding fingerprint from the arguments it really
+     * executed (see `LocalPagingQueries.library`); a request whose fingerprint
+     * names a different query fails with `StalePageToken`.
+     */
+    suspend fun getBookmarksPage(
+        query: String? = null,
+        tags: List<String>? = null,
+        type: String? = null,
+        request: PageRequest,
+    ): Result<Page<Bookmark>>
 
     /**
      * Per-type row counts for the current keyword/tag scope (the type chip

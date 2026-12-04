@@ -1,9 +1,11 @@
 package ai.saniou.thread.v2.wiring
 
 import ai.saniou.coreui.v2.theme.ThreadSourceV2
+import ai.saniou.thread.data.paging.LocalPagingQueries
 import ai.saniou.thread.domain.model.bookmark.Bookmark
 import ai.saniou.thread.domain.repository.BookmarkQueryRepository
 import ai.saniou.thread.domain.repository.BookmarkRepository
+import ai.saniou.thread.domain.paging.PageRequest
 import ai.saniou.thread.domain.repository.ReaderRepository
 import ai.saniou.thread.v2.dialect.SourceIdentityTableV2
 import ai.saniou.thread.v2.format.absoluteDateTimeLabelV2
@@ -54,10 +56,10 @@ class ReaderArticleStateV2(
 /**
  * Production [LibraryDependenciesV2].
  *
- * - Pages are explicit `LIMIT/OFFSET` reads from
- *   [BookmarkQueryRepository.getBookmarksPage]; the type chip is a real SQL
- *   predicate, keyword and tag keep the repository's own rules, and `totalCount`
- *   plus the per-type counts come from the same queries.
+ * - A page is one keyset read from the repository: the [LibraryQueryV2.anchor]
+ *   is the previous page's opaque token (`(createdAt, id)` position), the type
+ *   chip is a real SQL predicate, keyword and tag keep the repository's own
+ *   rules, and the total plus the per-type counts come from the same queries.
  * - Reader article rows join the article's read flag through
  *   [LibraryArticleStateV2]; a failing article read degrades to "unread" instead
  *   of failing the whole page.
@@ -76,26 +78,30 @@ class DomainLibraryDependenciesV2(
 
     override suspend fun load(query: LibraryQueryV2): Result<LibraryPageDataV2> = runCatching {
         val keyword = query.keyword.trim()
+        val tags = query.tags
         val page = bookmarkQuery.getBookmarksPage(
             query = keyword.ifBlank { null },
-            tags = query.tags.ifEmpty { null },
+            tags = tags.ifEmpty { null },
             type = query.type.wireName,
-            limit = PageSize,
-            offset = query.offset,
-        )
+            request = PageRequest(
+                anchor = query.anchor,
+                limit = PageSize,
+                queryFingerprint = LocalPagingQueries.library(keyword, tags, query.type.wireName),
+            ),
+        ).getOrThrow()
         val now = nowMs()
         val items = page.items.toLibraryItems(now)
         val typeCounts = bookmarkQuery.getBookmarkTypeCounts(
             query = keyword.ifBlank { null },
-            tags = query.tags.ifEmpty { null },
+            tags = tags.ifEmpty { null },
         ).mapNotNull { (wireName, count) ->
             LibraryTypeV2.fromWireName(wireName)?.let { it to count }
         }.toMap()
         LibraryPageDataV2(
             items = items,
-            nextOffset = (query.offset + items.size)
-                .takeIf { items.isNotEmpty() && it < page.total },
-            totalCount = page.total,
+            nextToken = page.next,
+            hasMore = page.hasMore,
+            totalCount = (page.totalItems ?: items.size.toLong()).toInt(),
             typeCounts = typeCounts,
         )
     }

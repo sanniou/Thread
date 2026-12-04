@@ -1,6 +1,7 @@
 package ai.saniou.thread.v2.inbox
 
 import ai.saniou.thread.domain.model.inbox.InboxFilterCounts
+import ai.saniou.thread.domain.paging.PageAnchor
 
 /**
  * Pure Inbox reducer: filter/paging merges, optimistic mark-read/delete,
@@ -76,7 +77,7 @@ object InboxReducerV2 {
         val wroteRows = wasRunning && !status.running && status.upserted > 0
         return if (wroteRows && state.phase == InboxLoadPhaseV2.Ready) {
             next.reduction(
-                InboxEffectV2.Load(next.filter, offset = 0, append = false),
+                InboxEffectV2.Load(next.filter, PageAnchor.Start, append = false),
                 InboxEffectV2.LoadCounts,
             )
         } else {
@@ -91,15 +92,15 @@ object InboxReducerV2 {
         } else {
             event.items
         }
-        // The offset advances by the rows the page returned, not by the merged
-        // count, so a duplicate row never makes the next request re-read it.
-        val served = event.offset + event.items.size
-        val hasMore = event.items.isNotEmpty() && served < event.totalCount
+        // The next position is the token the SQL proved, never an offset derived
+        // from the row count: a page that merged duplicates cannot make the next
+        // request re-read or skip rows.
         val next = state.copy(
             items = merged,
             counts = event.counts,
             totalCount = event.totalCount.coerceAtLeast(merged.size),
-            nextOffset = served.takeIf { hasMore },
+            nextToken = event.nextToken,
+            hasMore = event.hasMore,
             loadingMore = false,
             phase = InboxLoadPhaseV2.Ready,
             errorMessage = null,
@@ -118,6 +119,22 @@ object InboxReducerV2 {
         state: InboxStateV2,
         event: InboxEventV2.LoadFailed,
     ): InboxReductionV2 {
+        if (event.staleToken) {
+            // The token does not describe this filter any more: restart the first
+            // page and drop it instead of reusing it.
+            return state.copy(
+                items = emptyList(),
+                totalCount = 0,
+                nextToken = null,
+                hasMore = false,
+                phase = InboxLoadPhaseV2.Loading,
+                errorMessage = null,
+                appendError = null,
+                loadingMore = false,
+                detailId = null,
+                deleted = null,
+            ).reduction(InboxEffectV2.Load(state.filter, PageAnchor.Start, append = false))
+        }
         val next = if (event.append) {
             state.copy(
                 phase = InboxLoadPhaseV2.Ready,
@@ -144,25 +161,30 @@ object InboxReducerV2 {
             loadingMore = false,
         )
         return next.reduction(
-            InboxEffectV2.Load(next.filter, offset = 0, append = false),
+            InboxEffectV2.Load(next.filter, PageAnchor.Start, append = false),
         )
     }
 
-    private fun onRetry(state: InboxStateV2): InboxReductionV2 = if (state.items.isEmpty()) {
-        state.copy(
-            phase = InboxLoadPhaseV2.Loading,
-            errorMessage = null,
-            appendError = null,
-        ).reduction(InboxEffectV2.Load(state.filter, offset = 0, append = false))
-    } else {
-        onLoadMore(state.copy(appendError = null))
-    }
+    private fun onRetry(state: InboxStateV2): InboxReductionV2 =
+        if (state.items.isEmpty() || state.errorMessage != null) {
+            state.copy(
+                phase = InboxLoadPhaseV2.Loading,
+                errorMessage = null,
+                appendError = null,
+            ).reduction(InboxEffectV2.Load(state.filter, PageAnchor.Start, append = false))
+        } else {
+            onLoadMore(state.copy(appendError = null))
+        }
 
     private fun onLoadMore(state: InboxStateV2): InboxReductionV2 {
-        val offset = state.nextOffset ?: return state.reduction()
+        // Appending continues after the token the previous page returned; retry
+        // reuses this exact token.
+        val token = state.nextToken ?: return state.reduction()
         if (state.phase != InboxLoadPhaseV2.Ready || state.loadingMore) return state.reduction()
         val next = state.copy(appendError = null, loadingMore = true)
-        return next.reduction(InboxEffectV2.Load(next.filter, offset, append = true))
+        return next.reduction(
+            InboxEffectV2.Load(next.filter, PageAnchor.After(token), append = true),
+        )
     }
 
     private fun onSelectFilter(
@@ -174,7 +196,8 @@ object InboxReducerV2 {
             filter = filter,
             items = emptyList(),
             totalCount = 0,
-            nextOffset = 0,
+            nextToken = null,
+            hasMore = false,
             phase = InboxLoadPhaseV2.Loading,
             errorMessage = null,
             appendError = null,
@@ -184,7 +207,7 @@ object InboxReducerV2 {
             readBackup = null,
             markReadBackup = null,
         )
-        return next.reduction(InboxEffectV2.Load(filter, offset = 0, append = false))
+        return next.reduction(InboxEffectV2.Load(filter, PageAnchor.Start, append = false))
     }
 
     private fun onItemClicked(state: InboxStateV2, id: String): InboxReductionV2 {
@@ -354,7 +377,7 @@ object InboxReducerV2 {
         // Muting is a real repository change: the DB now filters those rows, so
         // the list and the chip counts are re-read instead of hiding rows locally.
         return next.reduction(
-            InboxEffectV2.Load(next.filter, offset = 0, append = false),
+            InboxEffectV2.Load(next.filter, PageAnchor.Start, append = false),
         )
     }
 

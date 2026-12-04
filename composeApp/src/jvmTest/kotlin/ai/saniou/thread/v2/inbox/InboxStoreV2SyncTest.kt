@@ -86,7 +86,7 @@ private class FakeInboxDependencies(
 
     override suspend fun loadPage(
         filter: InboxFilterKindV2,
-        offset: Int,
+        anchor: ai.saniou.thread.domain.paging.PageAnchor,
         limit: Int,
     ): Result<InboxPageDataV2> {
         loadCalls += 1

@@ -11,7 +11,13 @@ import ai.saniou.thread.domain.model.inbox.InboxFilterCounts
 import ai.saniou.thread.domain.model.inbox.InboxKind
 import ai.saniou.thread.domain.model.inbox.InboxPage
 import ai.saniou.thread.domain.model.inbox.InboxSourceCount
+import ai.saniou.thread.data.paging.LocalKeysetCursor
+import ai.saniou.thread.data.paging.LocalKeysetTokens
+import ai.saniou.thread.data.paging.LocalPagingQueries
+import ai.saniou.thread.data.paging.PagingSurfaces
 import ai.saniou.thread.domain.model.inbox.InboxSummary
+import ai.saniou.thread.domain.paging.Page
+import ai.saniou.thread.domain.paging.PageRequest
 import ai.saniou.thread.domain.paging.threadPagingConfig
 import ai.saniou.thread.domain.repository.InboxPagingRepository
 import ai.saniou.thread.domain.repository.InboxRepository
@@ -93,6 +99,64 @@ class InboxRepositoryImpl(
                 offset = offset,
             )
         }
+
+    /**
+     * One keyset page for the v2 Inbox.
+     *
+     * The token carries `(priority, occurredAt, id)`: the same three columns the
+     * existing query orders by. The predicate is that order's strict "after"
+     * position, so a newly synced event (or a deletion) between two reads cannot
+     * shift the next page the way an offset would. One extra row is read so
+     * `next` only exists when another row really does.
+     */
+    override suspend fun getInboxPage(
+        filter: InboxFilter,
+        request: PageRequest,
+    ): Result<Page<InboxEvent>> = withContext(ioDispatcher) {
+        runCatching {
+            val query = filter.query.trim()
+            val tokens = LocalKeysetTokens(
+                surface = PagingSurfaces.INBOX,
+                query = LocalPagingQueries.inbox(filter),
+            )
+            val cursor = tokens.cursorOf(request)
+            val rows = db.inboxEventQueries.getInboxPagingKeyset(
+                unreadOnly = filter.unreadOnly.asLong(),
+                sourceIdFilter = filter.sourceId,
+                kindFilter = filter.kind?.name,
+                systemOnly = filter.systemOnly.asLong(),
+                includeMuted = filter.includeMuted.asLong(),
+                query = query,
+                cursorPriority = cursor?.sortKeys?.getOrNull(0),
+                cursorOccurredAt = cursor?.sortKeys?.getOrNull(1),
+                cursorId = cursor?.id,
+                limit = (request.limit + 1).toLong(),
+            ).executeAsList()
+            val pageRows = rows.take(request.limit).map(InboxEventEntity::toDomain)
+            val next = if (rows.size > request.limit) {
+                tokens.encode(pageRows.last().toKeysetCursor())
+            } else {
+                null
+            }
+            tokens.page(
+                items = pageRows,
+                nextToken = next,
+                totalItems = db.inboxEventQueries.countInbox(
+                    unreadOnly = filter.unreadOnly.asLong(),
+                    sourceIdFilter = filter.sourceId,
+                    kindFilter = filter.kind?.name,
+                    systemOnly = filter.systemOnly.asLong(),
+                    includeMuted = filter.includeMuted.asLong(),
+                    query = query,
+                ).executeAsOne(),
+            )
+        }
+    }
+
+    private fun InboxEvent.toKeysetCursor(): LocalKeysetCursor = LocalKeysetCursor(
+        sortKeys = listOf(priority.toLong(), occurredAt.toEpochMilliseconds()),
+        id = id,
+    )
 
     override suspend fun getInboxFilterCounts(): InboxFilterCounts = withContext(ioDispatcher) {
         val row = db.inboxEventQueries.getInboxFilterCounts().executeAsOne()

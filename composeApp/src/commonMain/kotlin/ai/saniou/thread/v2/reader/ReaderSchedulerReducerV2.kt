@@ -1,5 +1,7 @@
 package ai.saniou.thread.v2.reader
 
+import ai.saniou.thread.domain.paging.PageAnchor
+
 /**
  * Refresh-scheduler and per-source refresh-settings transitions.
  *
@@ -58,7 +60,7 @@ internal object ReaderSchedulerReducerV2 {
             !state.schedulerRefreshing
         val effects = if (backgroundRunLanded && state.articles.isNotEmpty()) {
             arrayOf(
-                ReaderEffectV2.LoadPage(state.query, offset = 0, append = false),
+                ReaderEffectV2.LoadPage(state.query, anchor = PageAnchor.Start, append = false),
                 ReaderEffectV2.ReloadSources,
             )
         } else {
@@ -97,7 +99,7 @@ internal object ReaderSchedulerReducerV2 {
         }
         val effects = buildList {
             if (report.refreshedSourceIds.isNotEmpty()) {
-                add(ReaderEffectV2.LoadPage(state.query, offset = 0, append = false))
+                add(ReaderEffectV2.LoadPage(state.query, anchor = PageAnchor.Start, append = false))
                 add(ReaderEffectV2.ReloadSources)
             }
         }

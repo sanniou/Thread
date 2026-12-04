@@ -1,5 +1,7 @@
 package ai.saniou.thread.v2.library
 
+import ai.saniou.thread.domain.paging.PageAnchor
+import ai.saniou.thread.domain.paging.PageToken
 import ai.saniou.thread.v2.V2TestTheme
 import ai.saniou.thread.v2.libraryPreviewState
 import androidx.compose.runtime.Composable
@@ -52,13 +54,22 @@ class LibraryPageV2SmokeTest {
                 (query.tags.isEmpty() || item.tags.any { it in query.tags }) &&
                 (query.keyword.isBlank() || item.title.contains(query.keyword))
         }
-        val page = scoped.drop(query.offset).take(2)
+        // The smoke port mints its own opaque token that names the next position;
+        // the reducer and the page never parse it.
+        val start = (query.anchor as? PageAnchor.After)
+            ?.token?.value?.removePrefix(SmokeTokenPrefix)?.toIntOrNull()
+            ?: 0
+        val page = scoped.drop(start).take(2)
+        val nextIndex = start + page.size
         return LibraryReducerV2.reduce(
             state,
             LibraryEventV2.Loaded(
                 items = page,
-                nextOffset = (query.offset + page.size).takeIf { it < scoped.size },
-                offset = query.offset,
+                nextToken = if (nextIndex < scoped.size) {
+                    PageToken("$SmokeTokenPrefix$nextIndex")
+                } else {
+                    null
+                },
                 append = effect.append,
                 totalCount = scoped.size,
                 typeCounts = LibraryTypeV2.concrete.mapNotNull { type ->
@@ -67,6 +78,10 @@ class LibraryPageV2SmokeTest {
                 }.toMap(),
             ),
         ).state
+    }
+
+    private companion object {
+        const val SmokeTokenPrefix = "smoke-at-"
     }
 
     @Test

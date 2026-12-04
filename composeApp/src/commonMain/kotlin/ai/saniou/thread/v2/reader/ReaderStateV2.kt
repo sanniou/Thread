@@ -1,6 +1,7 @@
 package ai.saniou.thread.v2.reader
 
 import ai.saniou.coreui.v2.primitives.ThreadEmptyReasonV2
+import ai.saniou.thread.domain.paging.PageToken
 import androidx.compose.runtime.Immutable
 
 /**
@@ -11,6 +12,9 @@ import androidx.compose.runtime.Immutable
  * [articles] is everything loaded for it so far, and [totalCount] is the row
  * count for the same filter. Source and filter counts are read from the
  * repository, never recomputed from the loaded window.
+ *
+ * Paging is **forward-only**: [nextToken] is an opaque keyset position and there
+ * is no previous token. A backward cursor is not faked.
  */
 @Immutable
 data class ReaderStateV2(
@@ -27,9 +31,13 @@ data class ReaderStateV2(
     val errorMessage: String? = null,
     val bannerMessage: String? = null,
     val bannerIsError: Boolean = false,
-    val nextOffset: Int = 0,
-    /** True when a page came back empty, so no further offset is worth reading. */
-    val exhausted: Boolean = false,
+    /**
+     * Opaque keyset position of the next page; null means the walk ended or the
+     * surface was reset. The UI never parses or increments it.
+     */
+    val nextToken: PageToken? = null,
+    /** True only when the repository proved another row exists. */
+    val hasMore: Boolean = false,
     val loadingMore: Boolean = false,
     val refreshingAll: Boolean = false,
     val refreshingSourceIds: Set<String> = emptySet(),
@@ -48,7 +56,6 @@ data class ReaderStateV2(
     val transferError: String? = null,
 ) {
     init {
-        require(nextOffset >= 0) { "Reader offset must not be negative" }
         require(totalCount >= 0) { "Reader total must not be negative" }
         require(totalCount >= articles.size) {
             "Reader total ($totalCount) must not be smaller than loaded rows (${articles.size})"
@@ -66,9 +73,6 @@ data class ReaderStateV2(
 
     val pendingDeleteSource: ReaderSourceV2?
         get() = pendingDeleteId?.let { id -> sources.firstOrNull { it.id == id } }
-
-    /** True while more rows exist beyond the loaded window. */
-    val hasMore: Boolean get() = !exhausted && nextOffset < totalCount
 
     val hasActiveFilters: Boolean get() = query.isFiltered
 
@@ -119,8 +123,8 @@ data class ReaderStateV2(
         articles = emptyList(),
         totalCount = 0,
         counts = ReaderFilterCountsV2(),
-        nextOffset = 0,
-        exhausted = false,
+        nextToken = null,
+        hasMore = false,
         loadingMore = false,
         phase = if (noSources) ReaderPhaseV2.Ready else ReaderPhaseV2.Loading,
         errorMessage = null,

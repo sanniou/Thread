@@ -128,6 +128,81 @@ WHERE (B.content LIKE '%' || :query || '%' OR B.title LIKE '%' || :query || '%')
   )
   AND (:type IS NULL OR B.type = :type);
 
+-- One keyset page for the v2 Library; :type is the bookmark kind (optional).
+-- The cursor is the last row of the previous page; the predicate below is the
+-- strict "after" position in the same order (createdAt DESC, id ASC), so an
+-- insert/delete between two page reads cannot skip or duplicate a surviving row.
+-- The adapter fetches :limit + 1 rows to prove whether another page exists.
+-- A null cursor (first page) short-circuits the predicate; every cursor column is
+-- checked for null so a cursor is either fully present or absent.
+keysetAll:
+SELECT * FROM Bookmark
+WHERE (:type IS NULL OR type = :type)
+  AND (
+      :cursorSortKey IS NULL
+      OR :cursorId IS NULL
+      OR createdAt < :cursorSortKey
+      OR (createdAt = :cursorSortKey AND id > :cursorId)
+  )
+ORDER BY createdAt DESC, id ASC
+LIMIT :limit;
+
+keysetByQuery:
+SELECT * FROM Bookmark
+WHERE (content LIKE '%' || :query || '%' OR title LIKE '%' || :query || '%')
+  AND (:type IS NULL OR type = :type)
+  AND (
+      :cursorSortKey IS NULL
+      OR :cursorId IS NULL
+      OR createdAt < :cursorSortKey
+      OR (createdAt = :cursorSortKey AND id > :cursorId)
+  )
+ORDER BY createdAt DESC, id ASC
+LIMIT :limit;
+
+keysetByTags:
+SELECT B.*
+FROM Bookmark B
+WHERE B.id IN (
+    SELECT BT.bookmarkId
+    FROM BookmarkTag BT
+    JOIN Tag T ON BT.tagId = T.id
+    WHERE T.name IN :tags
+    GROUP BY BT.bookmarkId
+    HAVING count(DISTINCT T.name) = :tagCount
+)
+  AND (:type IS NULL OR B.type = :type)
+  AND (
+      :cursorSortKey IS NULL
+      OR :cursorId IS NULL
+      OR B.createdAt < :cursorSortKey
+      OR (B.createdAt = :cursorSortKey AND B.id > :cursorId)
+  )
+ORDER BY B.createdAt DESC, B.id ASC
+LIMIT :limit;
+
+keysetByQueryAndTags:
+SELECT B.*
+FROM Bookmark B
+WHERE (B.content LIKE '%' || :query || '%' OR B.title LIKE '%' || :query || '%')
+  AND B.id IN (
+      SELECT BT.bookmarkId
+      FROM BookmarkTag BT
+      JOIN Tag T ON BT.tagId = T.id
+      WHERE T.name IN :tags
+      GROUP BY BT.bookmarkId
+      HAVING count(DISTINCT T.name) = :tagCount
+  )
+  AND (:type IS NULL OR B.type = :type)
+  AND (
+      :cursorSortKey IS NULL
+      OR :cursorId IS NULL
+      OR B.createdAt < :cursorSortKey
+      OR (B.createdAt = :cursorSortKey AND B.id > :cursorId)
+  )
+ORDER BY B.createdAt DESC, B.id ASC
+LIMIT :limit;
+
 -- Per-type totals for the type filter chips, under the same keyword/tag scope.
 typeCounts:
 SELECT type, count(*) AS totalCount FROM Bookmark

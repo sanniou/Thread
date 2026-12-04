@@ -7,6 +7,9 @@ import ai.saniou.thread.domain.model.inbox.InboxEvent
 import ai.saniou.thread.domain.model.inbox.InboxFilter
 import ai.saniou.thread.domain.model.inbox.InboxFilterCounts
 import ai.saniou.thread.domain.model.inbox.InboxKind
+import ai.saniou.thread.data.paging.LocalPagingQueries
+import ai.saniou.thread.domain.paging.PageAnchor
+import ai.saniou.thread.domain.paging.PageRequest
 import ai.saniou.thread.domain.repository.InboxPagingRepository
 import ai.saniou.thread.domain.repository.InboxRepository
 import ai.saniou.thread.domain.repository.SourceRepository
@@ -29,9 +32,9 @@ import kotlinx.coroutines.flow.map
 /**
  * Production [InboxDependenciesV2].
  *
- * - A page is one `LIMIT/OFFSET` read from [InboxPagingRepository] with the
- *   repository's own total, so "load more" is real paging rather than a bounded
- *   recent list. The chip is mapped to a repository filter (unread / mention /
+ * - A page is one keyset read from [InboxPagingRepository] with the repository's
+ *   own total, so "load more" continues after the previous page's token rather
+ *   than re-counting rows; the total is shown, never used to infer "more". The chip is mapped to a repository filter (unread / mention /
  *   the SYSTEM+ANNOUNCEMENT pair), never to a client-side row filter.
  * - Chip counts come from a database aggregate, not from the loaded window.
  * - Source names and accents are joined from the live catalog; relative + absolute
@@ -66,16 +69,26 @@ class DomainInboxDependenciesV2(
 
     override suspend fun loadPage(
         filter: InboxFilterKindV2,
-        offset: Int,
+        anchor: PageAnchor,
         limit: Int,
     ): Result<InboxPageDataV2> = runCatching {
         val names = sourceNames()
-        val page = inboxPaging.getInboxPage(filter.toDomainFilter(), limit = limit, offset = offset)
+        val domainFilter = filter.toDomainFilter()
+        val page = inboxPaging.getInboxPage(
+            filter = domainFilter,
+            request = PageRequest(
+                anchor = anchor,
+                limit = limit,
+                queryFingerprint = LocalPagingQueries.inbox(domainFilter),
+            ),
+        ).getOrThrow()
         val now = nowMs()
         InboxPageDataV2(
             items = page.items.map { it.toInboxItem(now, names[it.sourceId]) },
-            totalCount = page.total,
+            totalCount = (page.totalItems ?: page.items.size.toLong()).toInt(),
             counts = inboxPaging.getInboxFilterCounts(),
+            nextToken = page.next,
+            hasMore = page.hasMore,
         )
     }
 

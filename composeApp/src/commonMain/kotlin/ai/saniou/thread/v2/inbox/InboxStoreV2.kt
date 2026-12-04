@@ -1,5 +1,6 @@
 package ai.saniou.thread.v2.inbox
 
+import ai.saniou.thread.data.paging.StalePageToken
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -10,8 +11,9 @@ import kotlinx.coroutines.launch
 /**
  * Executes [InboxEffectV2]s and owns Inbox state.
  *
- * Every list page is an explicit offset read; a generation token makes a slow
- * page lose to a newer filter/refresh. Mark-read, delete, undo and mute writes
+ * Every list page is one keyset read anchored on the previous page's token; a
+ * generation token makes a slow page lose to a newer filter/refresh, and a token
+ * the repository rejects as stale restarts the surface instead of being reused. Mark-read, delete, undo and mute writes
  * are real repository calls that the reducer already applied optimistically, so
  * the store never invents rows and never hides rows client-side.
  */
@@ -138,7 +140,7 @@ class InboxStoreV2(
         }
         val token = generation
         loadJob = scope.launch {
-            val result = dependencies.loadPage(effect.filter, effect.offset, pageSize)
+            val result = dependencies.loadPage(effect.filter, effect.anchor, pageSize)
             if (token != generation) return@launch
             result.fold(
                 onSuccess = { page ->
@@ -147,7 +149,8 @@ class InboxStoreV2(
                             items = page.items,
                             totalCount = page.totalCount,
                             counts = page.counts,
-                            offset = effect.offset,
+                            nextToken = page.nextToken,
+                            hasMore = page.hasMore,
                             append = effect.append,
                         ),
                     )
@@ -157,6 +160,7 @@ class InboxStoreV2(
                         InboxEventV2.LoadFailed(
                             message = error.message ?: "加载收件箱失败",
                             append = effect.append,
+                            staleToken = error is StalePageToken,
                         ),
                     )
                 },

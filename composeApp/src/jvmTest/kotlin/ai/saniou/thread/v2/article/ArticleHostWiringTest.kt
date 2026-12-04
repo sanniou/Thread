@@ -180,7 +180,7 @@ private object ArticleLibraryDependencies : LibraryDependenciesV2 {
                         source = ThreadSourceV2.Feed,
                     ),
                 ),
-                nextOffset = null,
+                nextToken = null,
             ),
         )
 

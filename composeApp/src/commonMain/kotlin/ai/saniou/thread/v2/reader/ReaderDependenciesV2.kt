@@ -1,5 +1,6 @@
 package ai.saniou.thread.v2.reader
 
+import ai.saniou.thread.domain.paging.PageAnchor
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flowOf
@@ -8,10 +9,11 @@ import kotlinx.coroutines.flow.flowOf
  * The narrow port the Reader surface needs. The production adapter maps
  * `ReaderRepository` to it; previews and tests supply fakes.
  *
- * The article list is a real filtered page read: [articlePage] receives the
- * exact source/All-Unread-Bookmarked/search query plus an offset and returns the
- * rows AND the total count for that query, so the store can page without ever
- * loading a fixed in-memory window. [articleCounts] is the same scope's
+ * The article list is a real filtered keyset read: [articlePage] receives the
+ * exact source/All-Unread-Bookmarked/search query plus an opaque [PageAnchor] and
+ * returns the rows, the next token and the total count for that query, so the
+ * store can page without ever loading a fixed in-memory window or doing offset
+ * arithmetic. A stale token surfaces as `StalePageToken` so the store restarts. [articleCounts] is the same scope's
  * All/Unread/Bookmarked count, which is what the chips show.
  *
  * [observeScheduler] exposes the host's `ReaderRefreshScheduler` state. A null
@@ -25,7 +27,7 @@ interface ReaderDependenciesV2 {
 
     suspend fun articlePage(
         query: ReaderArticleQueryV2,
-        offset: Int,
+        anchor: PageAnchor,
         limit: Int,
     ): Result<ReaderArticlePageV2>
 
@@ -79,7 +81,7 @@ interface ReaderDependenciesV2 {
 
             override suspend fun articlePage(
                 query: ReaderArticleQueryV2,
-                offset: Int,
+                anchor: PageAnchor,
                 limit: Int,
             ): Result<ReaderArticlePageV2> =
                 Result.failure(UnsupportedOperationException("订阅读取尚未接入"))

@@ -6,6 +6,11 @@ import ai.saniou.thread.domain.model.bookmark.Bookmark
 import ai.saniou.thread.domain.repository.BookmarkPage
 import ai.saniou.thread.domain.repository.BookmarkQueryRepository
 import ai.saniou.thread.domain.repository.BookmarkRepository
+import ai.saniou.thread.data.paging.LocalPagingQueries
+import ai.saniou.thread.domain.paging.Page
+import ai.saniou.thread.domain.paging.PageAnchor
+import ai.saniou.thread.domain.paging.PageRequest
+import ai.saniou.thread.domain.paging.PageToken
 import ai.saniou.thread.v2.format.absoluteDateTimeLabelV2
 import ai.saniou.thread.v2.library.LibraryItemV2
 import ai.saniou.thread.v2.library.LibraryQueryV2
@@ -31,14 +36,16 @@ class DomainLibraryDependenciesV2Test {
 
     @Test
     fun pagedReadPassesTheDatabaseFiltersAndReturnsRealTotals() = runTest {
+        val token = PageToken("keyset-token")
         val query = LibraryQueryV2(
             keyword = " kotlin ",
             tags = listOf("技术"),
             type = LibraryTypeV2.Text,
-            offset = 30,
+            anchor = PageAnchor.After(token),
         )
         val bookmarks = FakeBookmarkRepository(
             page = BookmarkPage(items = listOf(text("t1", "Kotlin 笔记")), total = 61),
+            nextToken = token,
         )
         val dependencies = DomainLibraryDependenciesV2(
             bookmarkRepository = bookmarks,
@@ -52,9 +59,17 @@ class DomainLibraryDependenciesV2Test {
         assertEquals("kotlin", call.query)
         assertEquals(listOf("技术"), call.tags)
         assertEquals("TEXT", call.type)
-        assertEquals(30, call.offset)
+        assertEquals(PageAnchor.After(token), call.request.anchor)
+        assertEquals(30, call.request.limit)
+        // The adapter and the repository must agree on the fingerprint, otherwise
+        // every append would be rejected as stale.
+        assertEquals(
+            LocalPagingQueries.library("kotlin", listOf("技术"), "TEXT"),
+            call.request.queryFingerprint,
+        )
         assertEquals(61, page.totalCount)
-        assertEquals(31, page.nextOffset)
+        assertEquals(token, page.nextToken)
+        assertTrue(page.hasMore)
         assertEquals(listOf("t1"), page.items.map { it.id })
         assertEquals(LibraryTypeV2.Text, page.items.single().type)
     }
@@ -74,7 +89,8 @@ class DomainLibraryDependenciesV2Test {
         val page = dependencies.load(LibraryQueryV2()).getOrThrow()
 
         assertEquals(mapOf(LibraryTypeV2.Quote to 4, LibraryTypeV2.Link to 2), page.typeCounts)
-        assertNull(page.nextOffset)
+        assertNull(page.nextToken)
+        assertTrue(!page.hasMore)
     }
 
     @Test
@@ -238,12 +254,13 @@ private data class PageCall(
     val query: String?,
     val tags: List<String>?,
     val type: String?,
-    val offset: Int,
+    val request: PageRequest,
 )
 
 private class FakeBookmarkRepository(
     private val page: BookmarkPage,
     private val typeCounts: Map<String, Int> = emptyMap(),
+    private val nextToken: PageToken? = null,
 ) : BookmarkRepository, BookmarkQueryRepository {
     val pageCalls = mutableListOf<PageCall>()
     val added = mutableListOf<Bookmark>()
@@ -253,12 +270,21 @@ private class FakeBookmarkRepository(
         query: String?,
         tags: List<String>?,
         type: String?,
+        request: PageRequest,
+    ): Result<Page<Bookmark>> {
+        pageCalls += PageCall(query, tags, type, request)
+        return Result.success(
+            Page(items = page.items, next = nextToken, totalItems = page.total.toLong()),
+        )
+    }
+
+    override suspend fun getBookmarksPage(
+        query: String?,
+        tags: List<String>?,
+        type: String?,
         limit: Int,
         offset: Int,
-    ): BookmarkPage {
-        pageCalls += PageCall(query, tags, type, offset)
-        return page
-    }
+    ): BookmarkPage = error("the v2 Library must not read offset pages")
 
     override suspend fun getBookmarkTypeCounts(query: String?, tags: List<String>?): Map<String, Int> =
         typeCounts

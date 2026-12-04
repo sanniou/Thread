@@ -12,4 +12,9 @@ object PagingSurfaces {
     const val COMMENTS = "comments"
     const val TOPIC = "topic"
     const val SEARCH = "search"
+
+    // 本地 keyset 表面（Library / Inbox / Reader 各自独立，令牌互不通用）。
+    const val LIBRARY = "library"
+    const val INBOX = "inbox"
+    const val READER = "reader"
 }
