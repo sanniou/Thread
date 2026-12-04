@@ -71,6 +71,9 @@ internal val PreviewDiscourseCapabilities = SourceCapabilities(
     hasSubComments = true,
     hasUpvote = true,
     hasPoll = true,
+    supportsPollVoting = true,
+    supportsPostReactions = true,
+    supportsAcceptedAnswer = true,
     commentPageSize = 20,
 )
 
@@ -161,6 +164,7 @@ internal fun previewPosts(): List<ThreadPostV2> = listOf(
             "在 1280 的窗口里刚好落在视觉中心。\n\n这是第二段，用来验证多段文本的行高与选择行为。",
         images = listOf(PostMediaV2("m1", "https://example.test/1.jpg", width = 1600, height = 900)),
         poll = ThreadPollV2(
+            name = "reading-width",
             question = "你更习惯哪种阅读宽度？",
             options = listOf(
                 ThreadPollOptionV2("a", "42em（推荐）", 0.62f, 128),

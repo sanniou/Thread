@@ -16,10 +16,13 @@ import ai.saniou.thread.domain.source.InviteConnector
 import ai.saniou.thread.domain.source.LoginConnector
 import ai.saniou.thread.domain.source.NotificationConnector
 import ai.saniou.thread.domain.source.PostActionConnector
+import ai.saniou.thread.domain.source.PollVotingConnector
+import ai.saniou.thread.domain.source.PostReactionConnector
 import ai.saniou.thread.domain.source.PostingConnector
 import ai.saniou.thread.domain.source.PrivateMessageConnector
 import ai.saniou.thread.domain.source.ReactionConnector
 import ai.saniou.thread.domain.source.ReportConnector
+import ai.saniou.thread.domain.source.SolvedConnector
 import ai.saniou.thread.domain.source.SourceCatalog
 import ai.saniou.thread.domain.source.SubCommentConnector
 import ai.saniou.thread.domain.source.TopicHubConnector
@@ -98,6 +101,11 @@ class DefaultSourceCatalog(
         activeRegistrations[sourceId]?.channelFollow
     override fun feed(sourceId: String): FeedConnector? = activeRegistrations[sourceId]?.feed
     override fun topicStream(sourceId: String): TopicStreamConnector? = activeRegistrations[sourceId]?.topicStream
+    override fun pollVoting(sourceId: String): PollVotingConnector? =
+        activeRegistrations[sourceId]?.pollVoting
+    override fun postReactions(sourceId: String): PostReactionConnector? =
+        activeRegistrations[sourceId]?.postReactions
+    override fun solved(sourceId: String): SolvedConnector? = activeRegistrations[sourceId]?.solved
     override fun topicTracking(sourceId: String): TopicTrackingConnector? = activeRegistrations[sourceId]?.topicTracking
     override fun notifications(sourceId: String): NotificationConnector? = activeRegistrations[sourceId]?.notifications
     override fun bookmarks(sourceId: String): BookmarkConnector? = activeRegistrations[sourceId]?.bookmarks

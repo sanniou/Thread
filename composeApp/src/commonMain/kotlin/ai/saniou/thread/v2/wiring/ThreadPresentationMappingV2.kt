@@ -2,6 +2,8 @@ package ai.saniou.thread.v2.wiring
 
 import ai.saniou.thread.domain.model.SourceCapabilities
 import ai.saniou.thread.domain.model.forum.Comment
+import ai.saniou.thread.domain.model.forum.Poll
+import ai.saniou.thread.domain.model.forum.PostExtras
 import ai.saniou.thread.domain.model.forum.Topic
 import ai.saniou.thread.domain.model.forum.TopicMetadata
 import ai.saniou.thread.domain.repository.SourceRepository
@@ -11,6 +13,9 @@ import ai.saniou.thread.v2.thread.PostBadgeToneV2
 import ai.saniou.thread.v2.thread.PostIdentityBadgeV2
 import ai.saniou.thread.v2.thread.PostKindV2
 import ai.saniou.thread.v2.thread.PostQuoteV2
+import ai.saniou.thread.v2.thread.ThreadPollOptionV2
+import ai.saniou.thread.v2.thread.ThreadPollV2
+import ai.saniou.thread.v2.thread.ThreadReactionV2
 import ai.saniou.thread.v2.thread.ThreadHeaderV2
 import ai.saniou.thread.v2.thread.ThreadNestedReplyV2
 import ai.saniou.thread.v2.thread.ThreadPostV2
@@ -69,6 +74,8 @@ internal fun Topic.toOriginalPostV2(
     capabilities: SourceCapabilities,
     now: Long,
     currentUserId: String?,
+    /** Plugin payload carried by post #1 (window reads); empty on the page-slice path. */
+    extras: PostExtras = PostExtras(),
 ): ThreadPostV2 {
     val badges = buildList {
         add(PostIdentityBadgeV2("楼主", PostBadgeToneV2.Accent))
@@ -76,23 +83,7 @@ internal fun Topic.toOriginalPostV2(
             add(PostIdentityBadgeV2(it.name, PostBadgeToneV2.Neutral))
         }
     }
-    val poll = metadata?.poll?.let { poll ->
-        ai.saniou.thread.v2.thread.ThreadPollV2(
-            question = poll.title ?: "投票",
-            options = poll.options.map { option ->
-                ai.saniou.thread.v2.thread.ThreadPollOptionV2(
-                    id = option.id,
-                    label = option.text,
-                    percent = option.percent / 100f,
-                    votes = option.votes,
-                )
-            },
-            totalVotes = poll.totalVotes,
-            closed = poll.isExpired,
-            multiSelect = poll.isMultiSelect,
-            voted = poll.userVotedOptions.isNotEmpty(),
-        )
-    }
+    val poll = metadata?.poll?.toThreadPollV2()
     val mediaSplit = postMediaSplitV2(images = images, body = content, idPrefix = "op-$id")
     return ThreadPostV2(
         id = "op-${id}",
@@ -106,7 +97,15 @@ internal fun Topic.toOriginalPostV2(
         body = content,
         images = mediaSplit.images,
         media = mediaSplit.clips,
-        poll = if (capabilities.hasPoll) poll else null,
+        poll = if (capabilities.hasPoll) {
+            poll ?: extras.polls.firstOrNull().toThreadPollV2OrNull()
+        } else {
+            null
+        },
+        reactions = extras.reactions.map { ThreadReactionV2(it.id, it.count) },
+        myReaction = extras.currentReaction,
+        acceptedAnswer = extras.acceptedAnswer,
+        canAcceptAnswer = capabilities.supportsAcceptedAnswer && extras.canAcceptAnswer,
         likeCount = agreeCount ?: 0,
         saved = isCollected == true,
         isOwn = currentUserId != null && currentUserId == author.id,
@@ -163,6 +162,12 @@ internal fun Comment.toReplyPostV2(
         images = mediaSplit.images,
         media = mediaSplit.clips,
         quote = quote,
+        poll = if (capabilities.hasPoll) extras.polls.firstOrNull().toThreadPollV2OrNull() else null,
+        reactions = extras.reactions.map { ThreadReactionV2(it.id, it.count) },
+        myReaction = extras.currentReaction,
+        acceptedAnswer = extras.acceptedAnswer,
+        canAcceptAnswer = capabilities.supportsAcceptedAnswer &&
+            (extras.canAcceptAnswer || extras.canUnacceptAnswer),
         likeCount = agreeCount ?: 0,
         nestedReplies = nested,
         nestedTotal = maxOf(subCommentCount, nested.size),
@@ -173,3 +178,31 @@ internal fun Comment.toReplyPostV2(
         link = topic?.sourceUrl?.let { "$it#floor-$floor" }.orEmpty(),
     )
 }
+
+/**
+ * Domain [Poll] -> presentation poll.
+ *
+ * The server owns the percentages (the poll connector recomputes them from real vote counts);
+ * `resultsVisible` is false when the server withheld counts, so the page draws no bars instead
+ * of a fake 0 %.
+ */
+internal fun Poll.toThreadPollV2(): ThreadPollV2 = ThreadPollV2(
+    name = id,
+    question = title ?: "投票",
+    options = options.map { option ->
+        ThreadPollOptionV2(
+            id = option.id,
+            label = option.text,
+            percent = option.percent / 100f,
+            votes = option.votes,
+        )
+    },
+    totalVotes = totalVotes,
+    closed = isExpired,
+    multiSelect = isMultiSelect,
+    voted = userVotedOptions.isNotEmpty(),
+    votedOptionIds = userVotedOptions.toSet(),
+    resultsVisible = totalVotes > 0 || options.any { it.votes > 0 },
+)
+
+internal fun Poll?.toThreadPollV2OrNull(): ThreadPollV2? = this?.toThreadPollV2()

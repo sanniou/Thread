@@ -1,8 +1,19 @@
 package ai.saniou.thread.v2.thread
 
 /**
- * Pure thread reducer. Paging, first-unread, optimistic actions and composer
- * state are all here; the page and the store never mutate state directly.
+ * Pure thread reducer: loading, paging, post windows, floor jumps and read marking.
+ *
+ * The reader had two paging models and now has exactly one entry point per event:
+ *
+ * - **server windows** ([ThreadStateV2.serverWindows]): the loaded slice comes from
+ *   `TopicStreamConnector`, the full id [ThreadStateV2.stream] is kept, and earlier/later loads
+ *   name real post ids (or a target floor). Loaded header and posts are never replaced by a
+ *   spinner or an error — a failed edge becomes a [ThreadWindowErrorV2] beside that edge.
+ * - **page slices** (the fallback for sources without a stream connector): the previous
+ *   in-memory page model, unchanged.
+ *
+ * Post actions live in [ThreadReducerPostV2], composer/draft transitions in
+ * [ThreadReducerComposerV2].
  */
 object ThreadReducerV2 {
 
@@ -11,10 +22,16 @@ object ThreadReducerV2 {
         is ThreadEventV2.LoadFailed -> onLoadFailed(state, event)
         ThreadEventV2.Refresh -> reload(state, ThreadPageLoadV2.Refresh)
         ThreadEventV2.Retry -> reload(state.clearErrors(), ThreadPageLoadV2.Refresh)
-        ThreadEventV2.LoadNextPage -> loadNext(state)
-        ThreadEventV2.LoadPreviousPage -> loadPrevious(state)
+        ThreadEventV2.LoadNextPage -> loadEdge(state, earlier = false)
+        ThreadEventV2.LoadPreviousPage -> loadEdge(state, earlier = true)
         is ThreadEventV2.RetryPage -> retryPage(state, event.page)
-        is ThreadEventV2.AnchorChanged -> state.copy(anchorPostId = event.postId).reduction()
+        is ThreadEventV2.RetryWindow -> retryWindow(state, event.earlier)
+        is ThreadEventV2.AnchorChanged -> state.copy(
+            anchorPostId = event.postId,
+            // The jump highlight belongs to the moment of the jump: once the reader scrolls
+            // somewhere else it must not reappear when that row is composed again.
+            highlightPostId = state.highlightPostId?.takeIf { it == event.postId },
+        ).reduction()
         ThreadEventV2.JumpToFirstUnread -> onJumpToFirstUnread(state)
         ThreadEventV2.OpenJumpDialog -> onOpenJumpDialog(state)
         is ThreadEventV2.JumpInputChanged ->
@@ -29,124 +46,167 @@ object ThreadReducerV2 {
             state.copy(nestedVisible = !state.nestedVisible).reduction()
         is ThreadEventV2.ToggleNested -> toggleNested(state, event.postId)
         is ThreadEventV2.ToggleBodyExpanded -> toggleBody(state, event.postId)
-        is ThreadEventV2.ToggleLike -> toggleLike(state, event.postId)
-        is ThreadEventV2.LikeSettled -> onLikeSettled(state, event)
-        is ThreadEventV2.LikeFailed -> onLikeFailed(state, event)
-        is ThreadEventV2.ToggleSaved -> toggleSaved(state, event.postId)
-        is ThreadEventV2.SaveFailed -> onSaveFailed(state, event)
-        is ThreadEventV2.OpenMenu -> state.copy(menuPostId = event.postId).reduction()
-        ThreadEventV2.DismissMenu -> state.copy(menuPostId = null).reduction()
-        ThreadEventV2.ShareThread -> state.reduction(
-            ThreadEffectV2.ShareThread(
-                title = state.header?.title.orEmpty().ifBlank { "帖子" },
-                link = state.header?.link.orEmpty(),
-            ),
-        )
-        is ThreadEventV2.CopyPostLink -> onCopyPostLink(state, event.postId)
-        is ThreadEventV2.SharePost -> onSharePost(state, event.postId)
-        is ThreadEventV2.ReportPost -> onReportPost(state, event.postId)
-        is ThreadEventV2.BlockAuthor -> onBlockAuthor(state, event.postId)
-        is ThreadEventV2.EditPost -> onEditPost(state, event.postId)
-        is ThreadEventV2.RequestDeletePost -> onRequestDelete(state, event.postId)
-        is ThreadEventV2.ConfirmDeletePost -> onConfirmDelete(state, event.postId)
-        ThreadEventV2.DismissDelete -> state.copy(deleteTargetPostId = null).reduction()
-        is ThreadEventV2.DeleteSettled -> onDeleteSettled(state, event)
-        ThreadEventV2.StartReply -> startReply(state)
-        is ThreadEventV2.ReplyTo -> replyTo(state, event.postId)
-        is ThreadEventV2.Quote -> quote(state, event.postId)
-        ThreadEventV2.ExpandComposer -> state.copy(
-            composer = state.composer.copy(expanded = true),
-        ).reduction()
-        ThreadEventV2.CollapseComposer -> state.copy(
-            composer = state.composer.copy(expanded = false),
-        ).reduction()
-        ThreadEventV2.OpenAttachments -> onOpenAttachments(state)
-        is ThreadEventV2.AttachmentPicked -> state.copy(
-            composer = state.composer.copy(attachment = event.attachment, error = null),
-        ).reduction()
-        ThreadEventV2.AttachmentRemoved -> state.copy(
-            composer = state.composer.copy(attachment = null),
-        ).reduction()
-        ThreadEventV2.OpenEmoji -> state.reduction(ThreadEffectV2.OpenEmoji)
-        ThreadEventV2.ClearComposerTarget -> state.copy(
-            composer = state.composer.copy(
-                replyToPostId = null,
-                replyToName = null,
-                quotePostId = null,
-                quoteLabel = null,
-            ),
-        ).reduction()
-        is ThreadEventV2.DraftChanged -> onDraftChanged(state, event.text)
-        is ThreadEventV2.DraftLoaded -> onDraftLoaded(state, event)
-        ThreadEventV2.DraftPersisted -> state.copy(
-            composer = state.composer.copy(draftStatus = DraftStatusV2.Saved),
-        ).reduction()
-        ThreadEventV2.DraftSaveFailed -> state.copy(
-            composer = state.composer.copy(draftStatus = DraftStatusV2.Failed),
-        ).reduction()
-        ThreadEventV2.SendReply -> onSend(state)
-        is ThreadEventV2.SendSucceeded -> onSendSucceeded(state, event.post)
-        is ThreadEventV2.SendFailed -> state.copy(
-            composer = state.composer.copy(sending = false, error = event.message),
-        ).reduction()
-        ThreadEventV2.DismissComposerError -> state.copy(
-            composer = state.composer.copy(error = null),
-        ).reduction()
         is ThreadEventV2.MarkRead -> onMarkRead(state, event.postIds)
+        // Composer and draft transitions.
+        ThreadEventV2.StartReply,
+        is ThreadEventV2.ReplyTo,
+        is ThreadEventV2.Quote,
+        ThreadEventV2.ExpandComposer,
+        ThreadEventV2.CollapseComposer,
+        ThreadEventV2.OpenAttachments,
+        ThreadEventV2.OpenEmoji,
+        ThreadEventV2.ClearComposerTarget,
+        is ThreadEventV2.DraftChanged,
+        is ThreadEventV2.DraftLoaded,
+        ThreadEventV2.DraftPersisted,
+        ThreadEventV2.DraftSaveFailed,
+        is ThreadEventV2.AttachmentPicked,
+        ThreadEventV2.AttachmentRemoved,
+        ThreadEventV2.SendReply,
+        is ThreadEventV2.SendSucceeded,
+        is ThreadEventV2.SendFailed,
+        ThreadEventV2.DismissComposerError -> ThreadReducerComposerV2.reduce(state, event)
+        else -> ThreadReducerPostV2.reduce(state, event)
     }
+
+    // ---------------------------------------------------------------------------------------------
+    // Loading and window merging
+    // ---------------------------------------------------------------------------------------------
 
     private fun onLoaded(
         state: ThreadStateV2,
         event: ThreadEventV2.Loaded,
     ): ThreadReductionV2 {
         val data = event.data
-        val incoming = data.posts
-        val posts = when (event.mode) {
-            ThreadPageLoadV2.Previous -> (incoming + state.posts).distinctBy { it.id }
-            ThreadPageLoadV2.Next -> (state.posts + incoming).distinctBy { it.id }
-            ThreadPageLoadV2.Refresh, ThreadPageLoadV2.Jump -> incoming
+        val windowMode = data.serverWindows || state.serverWindows
+        val posts = if (windowMode) {
+            windowPosts(state, data, event.mode)
+        } else {
+            pagePosts(state, data, event.mode)
         }
-        val pendingFloor = state.pendingFocusFloor
-        val jumpTarget = pendingFloor?.let { floor -> posts.firstOrNull { it.floor == floor } }
         val effects = mutableListOf<ThreadEffectV2>()
-        if (jumpTarget != null) {
-            effects += ThreadEffectV2.ScrollToPost(jumpTarget.id)
-        } else if (pendingFloor != null) {
-            effects += ThreadEffectV2.Notify("未找到 $pendingFloor 楼")
-        }
-        val anchor = state.anchorPostId
-        if (event.mode == ThreadPageLoadV2.Previous && anchor != null) {
-            effects += ThreadEffectV2.ScrollToPost(anchor, highlight = false)
+
+        val pendingFloor = state.pendingFocusFloor
+        // A scroll is only requested for an actual jump; an appended window must not yank the
+        // reader back to the post that was focused before.
+        val jumpTargetId = when {
+            pendingFloor != null ->
+                data.focusPostId ?: posts.firstOrNull { it.floor == pendingFloor }?.id
+
+            event.mode == ThreadPageLoadV2.Jump -> data.focusPostId
+            else -> null
         }
 
+        if (pendingFloor != null) {
+            if (jumpTargetId != null) {
+                effects += ThreadEffectV2.ScrollToPost(jumpTargetId)
+            } else {
+                effects += ThreadEffectV2.Notify("未找到 $pendingFloor 楼")
+            }
+        }
+        val anchor = state.anchorPostId
+        val keepAnchor = event.mode == ThreadPageLoadV2.Previous && anchor != null
+
+        val bounds = if (windowMode) windowBounds(state, data, posts) else null
         val next = state.copy(
-            header = data.header,
+            header = data.header ?: state.header,
             dialect = data.dialect,
             posts = posts,
             phase = ThreadPhaseV2.Ready,
             errorMessage = null,
             bannerMessage = null,
-            page = data.page,
-            totalPages = data.totalPages,
-            nextCursor = data.nextCursor,
-            previousCursor = data.previousCursor,
-            hasNext = data.hasNext,
-            hasPrevious = data.hasPrevious,
+            page = if (windowMode) 1 else data.page,
+            totalPages = if (windowMode) 1 else data.totalPages,
+            nextCursor = if (windowMode) null else data.nextCursor,
+            previousCursor = if (windowMode) null else data.previousCursor,
+            hasNext = bounds?.second ?: data.hasNext,
+            hasPrevious = bounds?.first ?: data.hasPrevious,
             loadingPage = null,
             pageErrors = state.pageErrors.filterNot { it.page == data.page },
+            windowError = null,
             firstUnreadPostId = state.firstUnreadPostId ?: data.firstUnreadPostId,
-            focusPostId = jumpTarget?.id ?: state.focusPostId,
-            highlightPostId = jumpTarget?.id ?: state.highlightPostId,
-            pendingFocusFloor = if (jumpTarget != null) null else pendingFloor,
+            pendingFocusFloor = if (jumpTargetId != null) null else pendingFloor,
             offline = data.cached,
+            stream = data.stream.ifEmpty { state.stream },
+            highestFloor = maxOf(state.highestFloor, data.highestPostNumber),
+            availableReactions = data.availableReactions.ifEmpty { state.availableReactions },
+            serverWindows = windowMode,
         )
-        return next.reduction(effects)
+        return when {
+            keepAnchor -> {
+                effects += ThreadEffectV2.ScrollToPost(anchor, highlight = false)
+                next.withScroll(anchor).reduction(effects)
+            }
+
+            jumpTargetId != null -> {
+                effects += ThreadEffectV2.ScrollToPost(jumpTargetId)
+                next.withScroll(jumpTargetId).reduction(effects)
+            }
+
+            else -> next.reduction(effects)
+        }
+    }
+
+    private fun pagePosts(
+        state: ThreadStateV2,
+        data: ThreadPageDataV2,
+        mode: ThreadPageLoadV2,
+    ): List<ThreadPostV2> = when (mode) {
+        ThreadPageLoadV2.Previous -> (data.posts + state.posts).distinctBy { it.id }
+        ThreadPageLoadV2.Next -> (state.posts + data.posts).distinctBy { it.id }
+        ThreadPageLoadV2.Refresh, ThreadPageLoadV2.Jump -> data.posts
+    }
+
+    private fun windowPosts(
+        state: ThreadStateV2,
+        data: ThreadPageDataV2,
+        mode: ThreadPageLoadV2,
+    ): List<ThreadPostV2> = when (mode) {
+        ThreadPageLoadV2.Previous, ThreadPageLoadV2.Next ->
+            ThreadWindowV2.merge(state.posts, data.posts)
+
+        ThreadPageLoadV2.Refresh ->
+            ThreadWindowV2.keepOriginal(ThreadWindowV2.merge(emptyList(), data.posts), state.posts)
+
+        ThreadPageLoadV2.Jump -> ThreadWindowV2.keepOriginal(
+            ThreadWindowV2.merge(emptyList(), data.posts),
+            state.posts,
+        )
+    }
+
+    /** `hasPrevious` (earlier) to `hasNext` (later) for the merged window. */
+    private fun windowBounds(
+        state: ThreadStateV2,
+        data: ThreadPageDataV2,
+        posts: List<ThreadPostV2>,
+    ): Pair<Boolean, Boolean> {
+        val stream = data.stream.ifEmpty { state.stream }
+        val loaded = posts.filter { it.kind != PostKindV2.Original }.map { it.id }.toSet()
+        val earliest = posts.filter { it.kind != PostKindV2.Original }
+            .mapNotNull { it.floor }.minOrNull()
+        val latest = posts.mapNotNull { it.floor }.maxOrNull()
+        val highest = maxOf(state.highestFloor, data.highestPostNumber, latest ?: 0L)
+        return ThreadWindowV2.hasEarlier(stream, loaded, earliest) to
+            ThreadWindowV2.hasLater(stream, loaded, latest, highest)
     }
 
     private fun onLoadFailed(
         state: ThreadStateV2,
         event: ThreadEventV2.LoadFailed,
     ): ThreadReductionV2 {
+        val edgeFailure = state.serverWindows &&
+            (event.mode == ThreadPageLoadV2.Next || event.mode == ThreadPageLoadV2.Previous)
+        if (edgeFailure) {
+            // The loaded header/posts stay; only this edge gains a retry row.
+            return state.copy(
+                phase = ThreadPhaseV2.Ready,
+                loadingPage = null,
+                windowError = ThreadWindowErrorV2(
+                    earlier = event.mode == ThreadPageLoadV2.Previous,
+                    message = event.message,
+                ),
+            ).reduction()
+        }
         val next = when (event.mode) {
             ThreadPageLoadV2.Refresh -> if (state.posts.isEmpty()) {
                 state.copy(
@@ -196,30 +256,33 @@ object ThreadReducerV2 {
             errorMessage = null,
             bannerMessage = null,
             pageErrors = emptyList(),
+            windowError = null,
         )
         return next.reduction(ThreadEffectV2.LoadPage(next.request(1), mode))
     }
 
-    private fun loadNext(state: ThreadStateV2): ThreadReductionV2 {
-        if (!state.hasNext || state.loadingPage != null) return state.reduction()
-        val next = state.copy(loadingPage = ThreadPageLoadV2.Next)
-        return next.reduction(
-            ThreadEffectV2.LoadPage(
-                next.request(state.page + 1, cursor = state.nextCursor),
-                ThreadPageLoadV2.Next,
-            ),
-        )
+    private fun loadEdge(state: ThreadStateV2, earlier: Boolean): ThreadReductionV2 {
+        if (state.loadingPage != null) return state.reduction()
+        if (earlier && !state.hasPrevious) return state.reduction()
+        if (!earlier && !state.hasNext) return state.reduction()
+        val mode = if (earlier) ThreadPageLoadV2.Previous else ThreadPageLoadV2.Next
+        val request = if (state.serverWindows) {
+            state.edgeRequest(earlier) ?: return state.reduction()
+        } else if (earlier) {
+            state.request((state.page - 1).coerceAtLeast(1), cursor = state.previousCursor)
+        } else {
+            state.request(state.page + 1, cursor = state.nextCursor)
+        }
+        val next = state.copy(loadingPage = mode, windowError = null)
+        return next.reduction(ThreadEffectV2.LoadPage(request, mode))
     }
 
-    private fun loadPrevious(state: ThreadStateV2): ThreadReductionV2 {
-        if (!state.hasPrevious || state.loadingPage != null) return state.reduction()
-        val next = state.copy(loadingPage = ThreadPageLoadV2.Previous)
-        return next.reduction(
-            ThreadEffectV2.LoadPage(
-                next.request((state.page - 1).coerceAtLeast(1), cursor = state.previousCursor),
-                ThreadPageLoadV2.Previous,
-            ),
-        )
+    private fun retryWindow(state: ThreadStateV2, earlier: Boolean): ThreadReductionV2 {
+        if (state.windowError?.earlier != earlier) return state.reduction()
+        val request = state.edgeRequest(earlier) ?: return state.reduction()
+        val mode = if (earlier) ThreadPageLoadV2.Previous else ThreadPageLoadV2.Next
+        val next = state.copy(loadingPage = mode, windowError = null)
+        return next.reduction(ThreadEffectV2.LoadPage(request, mode))
     }
 
     private fun retryPage(state: ThreadStateV2, page: Int): ThreadReductionV2 {
@@ -233,15 +296,24 @@ object ThreadReducerV2 {
         return next.reduction(ThreadEffectV2.LoadPage(next.request(page, cursor), mode))
     }
 
+    // ---------------------------------------------------------------------------------------------
+    // Jumping
+    // ---------------------------------------------------------------------------------------------
+
     private fun onJumpToFirstUnread(state: ThreadStateV2): ThreadReductionV2 {
         val targetId = state.firstUnreadPostId
             ?: return state.reduction(ThreadEffectV2.Notify("没有未读回复"))
         val post = state.post(targetId)
-            ?: return state.reduction(ThreadEffectV2.Notify("未读楼层还未加载"))
-        return state.copy(
-            focusPostId = post.id,
-            highlightPostId = post.id,
-        ).reduction(ThreadEffectV2.ScrollToPost(post.id))
+        if (post != null) {
+            return state.withScroll(post.id).reduction(ThreadEffectV2.ScrollToPost(post.id))
+        }
+        // A window source knows the unread post id but may not have loaded it yet: the id's
+        // position in the stream is its post number, so the jump is a real window request.
+        val floor = state.stream.indexOf(targetId)
+        if (state.serverWindows && floor >= 0) {
+            return jumpToFloor(state, (floor + 1).toLong())
+        }
+        return state.reduction(ThreadEffectV2.Notify("未读楼层还未加载"))
     }
 
     private fun onOpenJumpDialog(state: ThreadStateV2): ThreadReductionV2 {
@@ -270,22 +342,33 @@ object ThreadReducerV2 {
             return state.copy(
                 jumpDialogOpen = false,
                 jumpError = null,
-                focusPostId = post.id,
-                highlightPostId = post.id,
-            ).reduction(ThreadEffectV2.ScrollToPost(post.id))
+            ).withScroll(post.id).reduction(ThreadEffectV2.ScrollToPost(post.id))
         }
-        val pageSize = state.dialect.commentPageSize.coerceAtLeast(1)
-        val page = (((target - 1) / pageSize) + 1).toInt()
+        return jumpToFloor(state, target)
+    }
+
+    /** Requests the window at [floor]; the reducer focuses the server-resolved post on load. */
+    private fun jumpToFloor(state: ThreadStateV2, floor: Long): ThreadReductionV2 {
         val next = state.copy(
             jumpDialogOpen = false,
             jumpError = null,
-            pendingFocusFloor = target,
+            pendingFocusFloor = floor,
             loadingPage = ThreadPageLoadV2.Jump,
+            windowError = null,
         )
-        return next.reduction(
-            ThreadEffectV2.LoadPage(next.request(page), ThreadPageLoadV2.Jump),
-        )
+        val request = if (state.serverWindows) {
+            next.request(page = 1, postNumber = floor.toInt())
+        } else {
+            val pageSize = state.dialect.commentPageSize.coerceAtLeast(1)
+            val page = (((floor - 1) / pageSize) + 1).toInt()
+            next.request(page)
+        }
+        return next.reduction(ThreadEffectV2.LoadPage(request, ThreadPageLoadV2.Jump))
     }
+
+    // ---------------------------------------------------------------------------------------------
+    // Filters and per-post toggles
+    // ---------------------------------------------------------------------------------------------
 
     private fun togglePoOnly(state: ThreadStateV2): ThreadReductionV2 {
         if (!state.dialect.supportsPoOnly) return state.reduction()
@@ -298,6 +381,7 @@ object ThreadReducerV2 {
             page = 1,
             loadingPage = ThreadPageLoadV2.Refresh,
             expandedNested = emptySet(),
+            stream = emptyList(),
         )
         return next.reduction(
             ThreadEffectV2.LoadPage(next.request(1), ThreadPageLoadV2.Refresh),
@@ -314,6 +398,7 @@ object ThreadReducerV2 {
             hasPrevious = false,
             page = 1,
             loadingPage = ThreadPageLoadV2.Refresh,
+            stream = emptyList(),
         )
         return next.reduction(
             ThreadEffectV2.LoadPage(next.request(1), ThreadPageLoadV2.Refresh),
@@ -340,258 +425,6 @@ object ThreadReducerV2 {
         return state.copy(expandedBodies = expanded).reduction()
     }
 
-    private fun toggleLike(state: ThreadStateV2, postId: String): ThreadReductionV2 {
-        if (!state.dialect.supportsLike) return state.reduction()
-        val post = state.post(postId) ?: return state.reduction()
-        val liked = !post.liked
-        val updated = post.copy(
-            liked = liked,
-            likeCount = if (liked) post.likeCount + 1 else (post.likeCount - 1).coerceAtLeast(0),
-        )
-        val next = state.copy(posts = state.posts.replaced(updated))
-        return next.reduction(
-            ThreadEffectV2.SetLike(
-                topicId = updated.topicId,
-                postId = updated.id,
-                liked = liked,
-            ),
-        )
-    }
-
-    private fun onLikeSettled(
-        state: ThreadStateV2,
-        event: ThreadEventV2.LikeSettled,
-    ): ThreadReductionV2 {
-        val post = state.post(event.postId) ?: return state.reduction()
-        return state.copy(
-            posts = state.posts.replaced(post.copy(likeCount = event.count, liked = event.liked)),
-        ).reduction()
-    }
-
-    private fun onLikeFailed(
-        state: ThreadStateV2,
-        event: ThreadEventV2.LikeFailed,
-    ): ThreadReductionV2 {
-        val post = state.post(event.postId) ?: return state.reduction()
-        val previous = post.copy(
-            liked = !post.liked,
-            likeCount = if (post.liked) (post.likeCount - 1).coerceAtLeast(0) else post.likeCount + 1,
-        )
-        return state.copy(posts = state.posts.replaced(previous)).reduction(
-            ThreadEffectV2.Notify(event.message ?: "点赞失败，已还原"),
-        )
-    }
-
-    private fun toggleSaved(state: ThreadStateV2, postId: String): ThreadReductionV2 {
-        val post = state.post(postId) ?: return state.reduction()
-        val saved = !post.saved
-        val updated = post.copy(saved = saved)
-        val next = state.copy(posts = state.posts.replaced(updated))
-        return next.reduction(
-            ThreadEffectV2.SetSaved(postId = updated.id, saved = saved),
-            ThreadEffectV2.Notify(if (saved) "已收藏" else "已取消收藏"),
-        )
-    }
-
-    private fun onSaveFailed(
-        state: ThreadStateV2,
-        event: ThreadEventV2.SaveFailed,
-    ): ThreadReductionV2 {
-        val post = state.post(event.postId) ?: return state.reduction()
-        return state.copy(
-            posts = state.posts.replaced(post.copy(saved = !post.saved)),
-        ).reduction(ThreadEffectV2.Notify(event.message ?: "收藏失败，已还原"))
-    }
-
-    private fun onCopyPostLink(state: ThreadStateV2, postId: String): ThreadReductionV2 {
-        val post = state.post(postId) ?: return state.reduction()
-        val link = post.link.ifBlank { state.header?.link.orEmpty() }
-        if (link.isBlank()) return state.reduction(ThreadEffectV2.Notify("无可复制的链接"))
-        return state.copy(menuPostId = null).reduction(
-            ThreadEffectV2.CopyText(link),
-            ThreadEffectV2.Notify("链接已复制"),
-        )
-    }
-
-    private fun onSharePost(state: ThreadStateV2, postId: String): ThreadReductionV2 {
-        val post = state.post(postId) ?: return state.reduction()
-        val link = post.link.ifBlank { state.header?.link.orEmpty() }
-        return state.copy(menuPostId = null).reduction(
-            ThreadEffectV2.ShareThread(
-                title = state.header?.title.orEmpty().ifBlank { "帖子" },
-                link = link,
-            ),
-        )
-    }
-
-    private fun onReportPost(state: ThreadStateV2, postId: String): ThreadReductionV2 {
-        val post = state.post(postId) ?: return state.reduction()
-        if (!state.dialect.supportsReport || !post.canReport) return state.reduction()
-        return state.copy(menuPostId = null).reduction(
-            ThreadEffectV2.ReportPost(post.id),
-        )
-    }
-
-    private fun onBlockAuthor(state: ThreadStateV2, postId: String): ThreadReductionV2 {
-        val post = state.post(postId) ?: return state.reduction()
-        return state.copy(menuPostId = null).reduction(
-            ThreadEffectV2.BlockAuthor(post.authorId, post.authorName),
-        )
-    }
-
-    private fun onEditPost(state: ThreadStateV2, postId: String): ThreadReductionV2 {
-        val post = state.post(postId) ?: return state.reduction()
-        if (!post.canEdit) return state.reduction()
-        return state.copy(menuPostId = null).reduction(ThreadEffectV2.OpenEditor(post.id))
-    }
-
-    private fun onRequestDelete(state: ThreadStateV2, postId: String): ThreadReductionV2 {
-        val post = state.post(postId) ?: return state.reduction()
-        if (!post.canDelete) return state.reduction()
-        return state.copy(menuPostId = null, deleteTargetPostId = post.id).reduction()
-    }
-
-    private fun onConfirmDelete(state: ThreadStateV2, postId: String): ThreadReductionV2 {
-        if (state.deleteTargetPostId != postId) return state.reduction()
-        return state.copy(deleteTargetPostId = null).reduction(
-            ThreadEffectV2.DeletePost(postId),
-        )
-    }
-
-    private fun onDeleteSettled(
-        state: ThreadStateV2,
-        event: ThreadEventV2.DeleteSettled,
-    ): ThreadReductionV2 {
-        if (event.message != null) {
-            return state.reduction(ThreadEffectV2.Notify(event.message))
-        }
-        return state.copy(posts = state.posts.filterNot { it.id == event.postId }).reduction(
-            ThreadEffectV2.Notify("已删除"),
-        )
-    }
-
-    private fun startReply(state: ThreadStateV2): ThreadReductionV2 {
-        if (!state.canCompose) return state.reduction()
-        return state.copy(
-            composer = state.composer.copy(
-                expanded = true,
-                replyToPostId = null,
-                replyToName = null,
-                quotePostId = null,
-                quoteLabel = null,
-                error = null,
-            ),
-        ).reduction()
-    }
-
-    private fun replyTo(state: ThreadStateV2, postId: String): ThreadReductionV2 {
-        val post = state.post(postId) ?: return state.reduction()
-        if (!state.canCompose) return state.reduction()
-        return state.copy(
-            composer = state.composer.copy(
-                expanded = true,
-                replyToPostId = post.id,
-                replyToName = post.authorName,
-                quotePostId = null,
-                quoteLabel = null,
-                error = null,
-            ),
-        ).reduction()
-    }
-
-    private fun quote(state: ThreadStateV2, postId: String): ThreadReductionV2 {
-        if (!state.dialect.supportsQuote) return state.reduction()
-        val post = state.post(postId) ?: return state.reduction()
-        if (!state.canCompose) return state.reduction()
-        return state.copy(
-            composer = state.composer.copy(
-                expanded = true,
-                replyToPostId = null,
-                replyToName = post.authorName,
-                quotePostId = post.id,
-                quoteLabel = "${post.authorName} · ${state.identityLabel(post) ?: "楼主"}",
-                error = null,
-            ),
-        ).reduction()
-    }
-
-    private fun onOpenAttachments(state: ThreadStateV2): ThreadReductionV2 {
-        if (!state.canCompose || state.dialect.maxAttachments <= 0) return state.reduction()
-        return state.reduction(ThreadEffectV2.PickAttachment)
-    }
-
-    private fun onDraftChanged(state: ThreadStateV2, text: String): ThreadReductionV2 {
-        val next = state.copy(
-            composer = state.composer.copy(
-                text = text,
-                draftStatus = DraftStatusV2.Saving,
-                error = null,
-            ),
-        )
-        val topicId = state.header?.topicId ?: return next.reduction()
-        return next.reduction(ThreadEffectV2.SaveDraft(topicId, text))
-    }
-
-    private fun onDraftLoaded(
-        state: ThreadStateV2,
-        event: ThreadEventV2.DraftLoaded,
-    ): ThreadReductionV2 {
-        if (state.header?.topicId != event.topicId) return state.reduction()
-        if (event.text.isBlank()) return state.reduction()
-        // A stored draft must never overwrite what the reader already typed.
-        if (state.composer.text.isNotBlank()) return state.reduction()
-        return state.copy(
-            composer = state.composer.copy(
-                text = event.text,
-                draftStatus = DraftStatusV2.Saved,
-            ),
-        ).reduction()
-    }
-
-    private fun onSend(state: ThreadStateV2): ThreadReductionV2 {
-        val composer = state.composer
-        if (!composer.canSend(state.dialect, state.isLocked)) return state.reduction()
-        val header = state.header ?: return state.reduction()
-        val next = state.copy(
-            composer = composer.copy(sending = true, error = null),
-        )
-        return next.reduction(
-            ThreadEffectV2.SendReply(
-                ReplyDraftV2(
-                    topicId = header.topicId,
-                    sourceId = header.sourceId,
-                    text = composer.text,
-                    replyToPostId = composer.replyToPostId,
-                    quotePostId = composer.quotePostId,
-                    attachment = composer.attachment,
-                ),
-            ),
-        )
-    }
-
-    private fun onSendSucceeded(state: ThreadStateV2, post: ThreadPostV2?): ThreadReductionV2 {
-        val posts = if (post != null && state.posts.none { it.id == post.id }) {
-            state.posts + post
-        } else {
-            state.posts
-        }
-        val topicId = state.header?.topicId
-        val next = state.copy(
-            posts = posts,
-            composer = ComposerStateV2(),
-            phase = ThreadPhaseV2.Ready,
-        )
-        // The reply is committed: its local draft must not reappear on the next open.
-        return if (topicId != null) {
-            next.reduction(
-                ThreadEffectV2.DiscardDraft(topicId),
-                ThreadEffectV2.Notify("回复成功"),
-            )
-        } else {
-            next.reduction(ThreadEffectV2.Notify("回复成功"))
-        }
-    }
-
     private fun onMarkRead(state: ThreadStateV2, postIds: Set<String>): ThreadReductionV2 {
         if (postIds.isEmpty()) return state.reduction()
         val header = state.header ?: return state.reduction()
@@ -599,30 +432,4 @@ object ThreadReducerV2 {
             ThreadEffectV2.MarkRead(header.sourceId, header.topicId, postIds),
         )
     }
-
-    private fun ThreadStateV2.request(page: Int, cursor: String? = null): ThreadRequestV2 =
-        ThreadRequestV2(
-            topicId = header?.topicId.orEmpty(),
-            sourceId = header?.sourceId.orEmpty(),
-            page = page,
-            cursor = cursor,
-            poOnly = poOnly,
-            reverse = reverse,
-            privateMessage = header?.privateMessage == true,
-        )
-
-    private fun ThreadStateV2.clearErrors(): ThreadStateV2 = copy(
-        errorMessage = null,
-        bannerMessage = null,
-        pageErrors = emptyList(),
-    )
 }
-
-private fun ThreadStateV2.reduction(vararg effects: ThreadEffectV2): ThreadReductionV2 =
-    ThreadReductionV2(this, effects.toList())
-
-private fun ThreadStateV2.reduction(effects: List<ThreadEffectV2>): ThreadReductionV2 =
-    ThreadReductionV2(this, effects)
-
-private fun List<ThreadPostV2>.replaced(post: ThreadPostV2): List<ThreadPostV2> =
-    map { if (it.id == post.id) post else it }

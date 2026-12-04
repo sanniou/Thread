@@ -16,7 +16,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.clickable
+import kotlinx.coroutines.delay
 import androidx.compose.ui.semantics.Role
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -67,9 +69,22 @@ internal fun ThreadPostItemV2(
     val longBody = post.body.length > ThreadStateV2.LONG_POST_CHAR_LIMIT
     val expanded = state.isBodyExpanded(post.id)
 
+    // A jump target is highlighted for a moment; the flag is cleared by the page's scroll
+    // effect, so the highlight never sticks to a post the reader scrolled past.
+    var highlighted by remember(post.id, state.highlightPostId) {
+        mutableStateOf(post.id == state.highlightPostId)
+    }
+    LaunchedEffect(highlighted) {
+        if (highlighted) {
+            delay(HIGHLIGHT_MS)
+            highlighted = false
+        }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .then(if (highlighted) Modifier.background(colors.accentSoft) else Modifier)
             .padding(vertical = if (state.variant == ThreadVariantV2.Article) spacing.s6 else spacing.s5),
     ) {
         PostHeaderV2(post = post, state = state, onAuthorClick = onAuthorClick)
@@ -111,10 +126,25 @@ internal fun ThreadPostItemV2(
         }
         if (dialect.supportsPoll && post.poll != null) {
             Spacer(Modifier.height(spacing.s3))
-            PollBlockV2(poll = post.poll, canVote = dialect.supportsPollVoting)
+            PollBlockV2(
+                poll = post.poll,
+                selection = state.pollSelection(post),
+                canVote = dialect.supportsPollVoting,
+                submitting = post.id in state.pollSubmitting,
+                onToggle = { optionId -> onEvent(ThreadEventV2.TogglePollOption(post.id, optionId)) },
+                onSubmit = { onEvent(ThreadEventV2.SubmitPollVote(post.id)) },
+            )
         }
         NestedRepliesV2(post = post, state = state, onEvent = onEvent)
         if (state.variant != ThreadVariantV2.Article) {
+            if (state.availableReactions.isNotEmpty()) {
+                Spacer(Modifier.height(spacing.s2))
+                ReactionBarV2(
+                    post = post,
+                    availableReactions = state.availableReactions,
+                    onEvent = onEvent,
+                )
+            }
             Spacer(Modifier.height(spacing.s2))
             PostActionBarV2(post = post, state = state, onEvent = onEvent)
         }
@@ -174,6 +204,9 @@ private fun PostHeaderV2(
                 )
                 post.identityBadges.take(3).forEach { badge ->
                     ThreadBadge(text = badge.label, tone = badge.tone.toBadgeTone())
+                }
+                if (post.acceptedAnswer) {
+                    ThreadBadge(text = "已采纳", tone = ThreadBadgeTone.Ok)
                 }
             }
             Row(
@@ -347,6 +380,14 @@ private fun postMenuItems(
 ): List<ThreadPopoverEntryV2> = buildList {
     add(ThreadPopoverEntryV2.Item("复制链接", { onEvent(ThreadEventV2.CopyPostLink(post.id)) }))
     add(ThreadPopoverEntryV2.Item("分享", { onEvent(ThreadEventV2.SharePost(post.id)) }))
+    if (post.canAcceptAnswer || post.acceptedAnswer) {
+        add(
+            ThreadPopoverEntryV2.Item(
+                label = if (post.acceptedAnswer) "取消采纳答案" else "采纳为答案",
+                onClick = { onEvent(ThreadEventV2.ToggleAcceptedAnswer(post.id)) },
+            ),
+        )
+    }
     if (state.dialect.supportsReport && post.canReport) {
         add(ThreadPopoverEntryV2.Item("举报", { onEvent(ThreadEventV2.ReportPost(post.id)) }))
     }
@@ -376,3 +417,5 @@ private fun PostBadgeToneV2.toBadgeTone(): ThreadBadgeTone = when (this) {
     PostBadgeToneV2.Danger -> ThreadBadgeTone.Danger
     PostBadgeToneV2.Source -> ThreadBadgeTone.Source
 }
+
+private const val HIGHLIGHT_MS = 1_400L

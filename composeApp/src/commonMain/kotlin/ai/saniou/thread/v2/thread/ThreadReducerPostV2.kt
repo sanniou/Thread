@@ -1,0 +1,367 @@
+package ai.saniou.thread.v2.thread
+
+/**
+ * Post-level transitions: actions (like/save/report/delete/block/edit), poll votes, emoji
+ * reactions and accepted answers.
+ *
+ * Every optimistic branch publishes the same deterministic transformation that its failure
+ * event reverses, so a failed connector call never leaves a phantom count behind. Actions that
+ * the source did not advertise (no reaction palette, no poll voting, no solved flags) are no-ops
+ * with no effect, never a dead button.
+ */
+internal object ThreadReducerPostV2 {
+
+    fun reduce(state: ThreadStateV2, event: ThreadEventV2): ThreadReductionV2 = when (event) {
+        is ThreadEventV2.ToggleLike -> toggleLike(state, event.postId)
+        is ThreadEventV2.LikeSettled -> onLikeSettled(state, event)
+        is ThreadEventV2.LikeFailed -> onLikeFailed(state, event)
+        is ThreadEventV2.ToggleSaved -> toggleSaved(state, event.postId)
+        is ThreadEventV2.SaveFailed -> onSaveFailed(state, event)
+        is ThreadEventV2.OpenMenu -> state.copy(menuPostId = event.postId).reduction()
+        ThreadEventV2.DismissMenu -> state.copy(menuPostId = null).reduction()
+        ThreadEventV2.ShareThread -> state.reduction(
+            ThreadEffectV2.ShareThread(
+                title = state.header?.title.orEmpty().ifBlank { "帖子" },
+                link = state.header?.link.orEmpty(),
+            ),
+        )
+        is ThreadEventV2.CopyPostLink -> onCopyPostLink(state, event.postId)
+        is ThreadEventV2.SharePost -> onSharePost(state, event.postId)
+        is ThreadEventV2.ReportPost -> onReportPost(state, event.postId)
+        is ThreadEventV2.BlockAuthor -> onBlockAuthor(state, event.postId)
+        is ThreadEventV2.EditPost -> onEditPost(state, event.postId)
+        is ThreadEventV2.RequestDeletePost -> onRequestDelete(state, event.postId)
+        is ThreadEventV2.ConfirmDeletePost -> onConfirmDelete(state, event.postId)
+        ThreadEventV2.DismissDelete -> state.copy(deleteTargetPostId = null).reduction()
+        is ThreadEventV2.DeleteSettled -> onDeleteSettled(state, event)
+        is ThreadEventV2.TogglePollOption -> togglePollOption(state, event)
+        is ThreadEventV2.SubmitPollVote -> submitPollVote(state, event.postId)
+        is ThreadEventV2.PollVoteSettled -> onPollVoteSettled(state, event)
+        is ThreadEventV2.PollVoteFailed -> onPollVoteFailed(state, event)
+        is ThreadEventV2.ToggleReaction -> toggleReaction(state, event)
+        is ThreadEventV2.ReactionSettled -> onReactionSettled(state, event)
+        is ThreadEventV2.ReactionFailed -> onReactionFailed(state, event)
+        is ThreadEventV2.ToggleAcceptedAnswer -> toggleAcceptedAnswer(state, event.postId)
+        is ThreadEventV2.AcceptedAnswerSettled -> onAcceptedAnswerSettled(state, event)
+        is ThreadEventV2.AcceptedAnswerFailed -> onAcceptedAnswerFailed(state, event)
+        else -> state.reduction()
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    // Actions
+    // ---------------------------------------------------------------------------------------------
+
+    private fun toggleLike(state: ThreadStateV2, postId: String): ThreadReductionV2 {
+        if (!state.dialect.supportsLike) return state.reduction()
+        val post = state.post(postId) ?: return state.reduction()
+        val liked = !post.liked
+        val updated = post.copy(
+            liked = liked,
+            likeCount = if (liked) post.likeCount + 1 else (post.likeCount - 1).coerceAtLeast(0),
+        )
+        val next = state.copy(posts = state.posts.replaced(updated))
+        return next.reduction(
+            ThreadEffectV2.SetLike(
+                topicId = updated.topicId,
+                postId = updated.id,
+                liked = liked,
+            ),
+        )
+    }
+
+    private fun onLikeSettled(
+        state: ThreadStateV2,
+        event: ThreadEventV2.LikeSettled,
+    ): ThreadReductionV2 {
+        val post = state.post(event.postId) ?: return state.reduction()
+        return state.copy(
+            posts = state.posts.replaced(post.copy(likeCount = event.count, liked = event.liked)),
+        ).reduction()
+    }
+
+    private fun onLikeFailed(
+        state: ThreadStateV2,
+        event: ThreadEventV2.LikeFailed,
+    ): ThreadReductionV2 {
+        val post = state.post(event.postId) ?: return state.reduction()
+        val previous = post.copy(
+            liked = !post.liked,
+            likeCount = if (post.liked) (post.likeCount - 1).coerceAtLeast(0) else post.likeCount + 1,
+        )
+        return state.copy(posts = state.posts.replaced(previous)).reduction(
+            ThreadEffectV2.Notify(event.message ?: "点赞失败，已还原"),
+        )
+    }
+
+    private fun toggleSaved(state: ThreadStateV2, postId: String): ThreadReductionV2 {
+        val post = state.post(postId) ?: return state.reduction()
+        val saved = !post.saved
+        val updated = post.copy(saved = saved)
+        val next = state.copy(posts = state.posts.replaced(updated))
+        return next.reduction(
+            ThreadEffectV2.SetSaved(postId = updated.id, saved = saved),
+            ThreadEffectV2.Notify(if (saved) "已收藏" else "已取消收藏"),
+        )
+    }
+
+    private fun onSaveFailed(
+        state: ThreadStateV2,
+        event: ThreadEventV2.SaveFailed,
+    ): ThreadReductionV2 {
+        val post = state.post(event.postId) ?: return state.reduction()
+        return state.copy(
+            posts = state.posts.replaced(post.copy(saved = !post.saved)),
+        ).reduction(ThreadEffectV2.Notify(event.message ?: "收藏失败，已还原"))
+    }
+
+    private fun onCopyPostLink(state: ThreadStateV2, postId: String): ThreadReductionV2 {
+        val post = state.post(postId) ?: return state.reduction()
+        val link = post.link.ifBlank { state.header?.link.orEmpty() }
+        if (link.isBlank()) return state.reduction(ThreadEffectV2.Notify("无可复制的链接"))
+        return state.copy(menuPostId = null).reduction(
+            ThreadEffectV2.CopyText(link),
+            ThreadEffectV2.Notify("链接已复制"),
+        )
+    }
+
+    private fun onSharePost(state: ThreadStateV2, postId: String): ThreadReductionV2 {
+        val post = state.post(postId) ?: return state.reduction()
+        val link = post.link.ifBlank { state.header?.link.orEmpty() }
+        return state.copy(menuPostId = null).reduction(
+            ThreadEffectV2.ShareThread(
+                title = state.header?.title.orEmpty().ifBlank { "帖子" },
+                link = link,
+            ),
+        )
+    }
+
+    private fun onReportPost(state: ThreadStateV2, postId: String): ThreadReductionV2 {
+        val post = state.post(postId) ?: return state.reduction()
+        if (!state.dialect.supportsReport || !post.canReport) return state.reduction()
+        return state.copy(menuPostId = null).reduction(ThreadEffectV2.ReportPost(post.id))
+    }
+
+    private fun onBlockAuthor(state: ThreadStateV2, postId: String): ThreadReductionV2 {
+        val post = state.post(postId) ?: return state.reduction()
+        return state.copy(menuPostId = null).reduction(
+            ThreadEffectV2.BlockAuthor(post.authorId, post.authorName),
+        )
+    }
+
+    private fun onEditPost(state: ThreadStateV2, postId: String): ThreadReductionV2 {
+        val post = state.post(postId) ?: return state.reduction()
+        if (!post.canEdit) return state.reduction()
+        return state.copy(menuPostId = null).reduction(ThreadEffectV2.OpenEditor(post.id))
+    }
+
+    private fun onRequestDelete(state: ThreadStateV2, postId: String): ThreadReductionV2 {
+        val post = state.post(postId) ?: return state.reduction()
+        if (!post.canDelete) return state.reduction()
+        return state.copy(menuPostId = null, deleteTargetPostId = post.id).reduction()
+    }
+
+    private fun onConfirmDelete(state: ThreadStateV2, postId: String): ThreadReductionV2 {
+        if (state.deleteTargetPostId != postId) return state.reduction()
+        return state.copy(deleteTargetPostId = null).reduction(ThreadEffectV2.DeletePost(postId))
+    }
+
+    private fun onDeleteSettled(
+        state: ThreadStateV2,
+        event: ThreadEventV2.DeleteSettled,
+    ): ThreadReductionV2 {
+        if (event.message != null) {
+            return state.reduction(ThreadEffectV2.Notify(event.message))
+        }
+        return state.copy(posts = state.posts.filterNot { it.id == event.postId }).reduction(
+            ThreadEffectV2.Notify("已删除"),
+        )
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    // Polls
+    // ---------------------------------------------------------------------------------------------
+
+    private fun togglePollOption(
+        state: ThreadStateV2,
+        event: ThreadEventV2.TogglePollOption,
+    ): ThreadReductionV2 {
+        if (!state.dialect.supportsPollVoting) return state.reduction()
+        val post = state.post(event.postId) ?: return state.reduction()
+        val poll = post.poll ?: return state.reduction()
+        if (poll.closed) {
+            return state.reduction(ThreadEffectV2.Notify("投票已结束"))
+        }
+        if (post.id in state.pollSubmitting) return state.reduction()
+        val current = state.pollSelection(post)
+        val next = when {
+            poll.multiSelect -> if (event.optionId in current) {
+                current - event.optionId
+            } else {
+                current + event.optionId
+            }
+
+            event.optionId in current -> emptySet()
+            else -> setOf(event.optionId)
+        }
+        return state.copy(pollSelections = state.pollSelections + (post.id to next)).reduction()
+    }
+
+    private fun submitPollVote(state: ThreadStateV2, postId: String): ThreadReductionV2 {
+        if (!state.dialect.supportsPollVoting) return state.reduction()
+        val post = state.post(postId) ?: return state.reduction()
+        val poll = post.poll ?: return state.reduction()
+        if (poll.closed) return state.reduction(ThreadEffectV2.Notify("投票已结束"))
+        if (poll.name.isBlank()) {
+            // The vote endpoint is keyed by `poll_name`; without it the request cannot be built.
+            return state.reduction(ThreadEffectV2.Notify("该投票缺少服务器标识，无法投票"))
+        }
+        if (postId in state.pollSubmitting) return state.reduction()
+        val selection = state.pollSelection(post)
+        if (selection.isEmpty()) {
+            return state.reduction(ThreadEffectV2.Notify("请先选择选项"))
+        }
+        val topicId = state.header?.topicId ?: return state.reduction()
+        val next = state.copy(pollSubmitting = state.pollSubmitting + postId)
+        return next.reduction(
+            ThreadEffectV2.VotePoll(
+                topicId = topicId,
+                postId = postId,
+                pollName = poll.name,
+                optionIds = selection.toList(),
+            ),
+        )
+    }
+
+    private fun onPollVoteSettled(
+        state: ThreadStateV2,
+        event: ThreadEventV2.PollVoteSettled,
+    ): ThreadReductionV2 {
+        val post = state.post(event.postId) ?: return state.reduction()
+        val next = state.copy(
+            posts = state.posts.replaced(post.copy(poll = event.poll)),
+            pollSelections = state.pollSelections - event.postId,
+            pollSubmitting = state.pollSubmitting - event.postId,
+        )
+        return next.reduction(ThreadEffectV2.Notify("已投票"))
+    }
+
+    private fun onPollVoteFailed(
+        state: ThreadStateV2,
+        event: ThreadEventV2.PollVoteFailed,
+    ): ThreadReductionV2 {
+        // Roll back to the server's own votes: the optimistic checkmarks are dropped, the
+        // reader's intent is not silently kept as if it had been accepted.
+        return state.copy(
+            pollSelections = state.pollSelections - event.postId,
+            pollSubmitting = state.pollSubmitting - event.postId,
+        ).reduction(ThreadEffectV2.Notify(event.message ?: "投票失败，已还原"))
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    // Reactions and accepted answers
+    // ---------------------------------------------------------------------------------------------
+
+    private fun toggleReaction(
+        state: ThreadStateV2,
+        event: ThreadEventV2.ToggleReaction,
+    ): ThreadReductionV2 {
+        if (event.reaction !in state.availableReactions) return state.reduction()
+        val post = state.post(event.postId) ?: return state.reduction()
+        val previous = post.myReaction
+        val target = if (previous == event.reaction) null else event.reaction
+        val updated = post.withReaction(previous, target)
+        val topicId = state.header?.topicId ?: return state.reduction()
+        return state.copy(posts = state.posts.replaced(updated)).reduction(
+            ThreadEffectV2.SetReaction(
+                topicId = topicId,
+                postId = post.id,
+                reaction = event.reaction,
+                previous = previous,
+            ),
+        )
+    }
+
+    private fun onReactionSettled(
+        state: ThreadStateV2,
+        event: ThreadEventV2.ReactionSettled,
+    ): ThreadReductionV2 {
+        val post = state.post(event.postId) ?: return state.reduction()
+        return state.copy(
+            posts = state.posts.replaced(
+                post.copy(reactions = event.reactions, myReaction = event.mine),
+            ),
+        ).reduction()
+    }
+
+    private fun onReactionFailed(
+        state: ThreadStateV2,
+        event: ThreadEventV2.ReactionFailed,
+    ): ThreadReductionV2 {
+        val post = state.post(event.postId) ?: return state.reduction()
+        // Undo exactly what the optimistic tap did: move the count back to the previous reaction.
+        val reverted = post.withReaction(from = post.myReaction, to = event.previous)
+        return state.copy(posts = state.posts.replaced(reverted)).reduction(
+            ThreadEffectV2.Notify(event.message ?: "回应失败，已还原"),
+        )
+    }
+
+    private fun toggleAcceptedAnswer(state: ThreadStateV2, postId: String): ThreadReductionV2 {
+        val post = state.post(postId) ?: return state.reduction()
+        if (!post.canAcceptAnswer && !post.acceptedAnswer) return state.reduction()
+        val topicId = state.header?.topicId ?: return state.reduction()
+        val accept = !post.acceptedAnswer
+        val posts = state.posts.map { candidate ->
+            when {
+                candidate.id == postId -> candidate.copy(acceptedAnswer = accept)
+                accept && candidate.acceptedAnswer -> candidate.copy(acceptedAnswer = false)
+                else -> candidate
+            }
+        }
+        return state.copy(posts = posts).reduction(
+            ThreadEffectV2.SetAcceptedAnswer(topicId = topicId, postId = postId, accepted = accept),
+        )
+    }
+
+    private fun onAcceptedAnswerSettled(
+        state: ThreadStateV2,
+        event: ThreadEventV2.AcceptedAnswerSettled,
+    ): ThreadReductionV2 {
+        val posts = state.posts.map { post ->
+            post.copy(acceptedAnswer = event.accepted && post.id == event.postId)
+        }
+        return state.copy(posts = posts).reduction(
+            ThreadEffectV2.Notify(if (event.accepted) "已采纳答案" else "已取消采纳"),
+        )
+    }
+
+    private fun onAcceptedAnswerFailed(
+        state: ThreadStateV2,
+        event: ThreadEventV2.AcceptedAnswerFailed,
+    ): ThreadReductionV2 {
+        val post = state.post(event.postId) ?: return state.reduction()
+        val revert = !post.acceptedAnswer
+        val posts = state.posts.map { candidate ->
+            when {
+                candidate.id == post.id -> candidate.copy(acceptedAnswer = revert)
+                revert -> candidate
+                else -> candidate
+            }
+        }
+        return state.copy(posts = posts).reduction(
+            ThreadEffectV2.Notify(event.message ?: "操作失败，已还原"),
+        )
+    }
+}
+
+/** Applies a reaction change to the local counts (the server settles the real ones). */
+private fun ThreadPostV2.withReaction(from: String?, to: String?): ThreadPostV2 {
+    if (from == to) return this
+    val counts = reactions.associate { it.id to it.count }.toMutableMap()
+    from?.let { counts[it] = ((counts[it] ?: 0) - 1).coerceAtLeast(0) }
+    to?.let { counts[it] = (counts[it] ?: 0) + 1 }
+    val next = counts
+        .filterValues { it > 0 }
+        .map { (id, count) -> ThreadReactionV2(id = id, count = count) }
+        .sortedWith(compareByDescending<ThreadReactionV2> { it.count }.thenBy { it.id })
+    return copy(reactions = next, myReaction = to)
+}

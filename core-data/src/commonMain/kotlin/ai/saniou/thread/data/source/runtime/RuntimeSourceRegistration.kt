@@ -13,11 +13,14 @@ import ai.saniou.thread.domain.source.InviteConnector
 import ai.saniou.thread.domain.source.LoginConnector
 import ai.saniou.thread.domain.source.NotificationConnector
 import ai.saniou.thread.domain.source.PostActionConnector
+import ai.saniou.thread.domain.source.PollVotingConnector
+import ai.saniou.thread.domain.source.PostReactionConnector
 import ai.saniou.thread.domain.source.PostingConnector
 import ai.saniou.thread.domain.source.PrivateMessageConnector
 import ai.saniou.thread.domain.source.ReactionConnector
 import ai.saniou.thread.domain.source.ReportConnector
 import ai.saniou.thread.domain.source.SourceConformance
+import ai.saniou.thread.domain.source.SolvedConnector
 import ai.saniou.thread.domain.source.SubCommentConnector
 import ai.saniou.thread.domain.source.TopicHubConnector
 import ai.saniou.thread.domain.source.TopicStreamConnector
@@ -42,6 +45,9 @@ data class RuntimeSourceRegistration(
     val channelFollow: ChannelFollowConnector? = null,
     val feed: FeedConnector? = null,
     val topicStream: TopicStreamConnector? = null,
+    val pollVoting: PollVotingConnector? = null,
+    val postReactions: PostReactionConnector? = null,
+    val solved: SolvedConnector? = null,
     val topicTracking: TopicTrackingConnector? = null,
     val notifications: NotificationConnector? = null,
     val bookmarks: BookmarkConnector? = null,
@@ -69,6 +75,9 @@ data class RuntimeSourceRegistration(
             channelFollow,
             feed,
             topicStream,
+            pollVoting,
+            postReactions,
+            solved,
             topicTracking,
             notifications,
             bookmarks,
@@ -99,6 +108,9 @@ data class RuntimeSourceRegistration(
             channelFollow = channelFollow,
             feed = feed,
             topicStream = topicStream,
+            pollVoting = pollVoting,
+            postReactions = postReactions,
+            solved = solved,
             topicTracking = topicTracking,
             notifications = notifications,
             bookmarks = bookmarks,

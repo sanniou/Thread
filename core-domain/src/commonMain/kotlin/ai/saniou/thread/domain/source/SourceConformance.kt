@@ -38,6 +38,9 @@ object SourceConformance {
         channelFollow: ChannelFollowConnector? = null,
         feed: FeedConnector? = null,
         topicStream: TopicStreamConnector? = null,
+        pollVoting: PollVotingConnector? = null,
+        postReactions: PostReactionConnector? = null,
+        solved: SolvedConnector? = null,
         topicTracking: TopicTrackingConnector? = null,
         notifications: NotificationConnector? = null,
         bookmarks: BookmarkConnector? = null,
@@ -76,6 +79,13 @@ object SourceConformance {
             checkExact("channel follow", capabilities.supportsChannelFollow, channelFollow != null)
             checkExact("feed filters", capabilities.supportsFeedFilters, feed != null)
             checkExact("topic window", capabilities.supportsTopicWindow, topicStream != null)
+            checkExact("poll voting", capabilities.supportsPollVoting, pollVoting != null)
+            checkExact("post reactions", capabilities.supportsPostReactions, postReactions != null)
+            checkExact(
+                "accepted answer",
+                capabilities.supportsAcceptedAnswer,
+                solved != null,
+            )
             checkExact("topic tracking", capabilities.supportsTopicTracking, topicTracking != null)
             checkExact("notifications", capabilities.supportsNotifications, notifications != null)
             checkExact("server bookmarks", capabilities.supportsServerBookmarks, bookmarks != null)

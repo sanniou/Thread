@@ -78,6 +78,12 @@ data class SourceCapabilities(
     val supportsPrivateMessages: Boolean = false,
     /** Composer poll creation (Discourse `[poll]` block); not every poll-reading source can create one. */
     val supportsPollCreation: Boolean = false,
+    /** Voting on a server-side poll (`PUT /polls/vote`), independent of poll creation. */
+    val supportsPollVoting: Boolean = false,
+    /** Emoji reaction palette on posts; the site may still have the plugin switched off. */
+    val supportsPostReactions: Boolean = false,
+    /** Accepted-answer marking on Q&A topics (`discourse-solved`). */
+    val supportsAcceptedAnswer: Boolean = false,
 ) {
     /** True when the feed offers anything beyond the plain latest read. */
     val supportsFeedFilters: Boolean

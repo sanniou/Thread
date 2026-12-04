@@ -4,7 +4,9 @@ import ai.saniou.thread.v2.feed.FeedPageV2
 import ai.saniou.thread.v2.feed.FeedSourceFailureV2
 import ai.saniou.thread.v2.feed.FeedStateV2
 import ai.saniou.thread.v2.preview.PreviewFeedState
+import ai.saniou.thread.v2.preview.PreviewDiscourseCapabilities
 import ai.saniou.thread.v2.preview.previewThreadState
+import ai.saniou.thread.v2.thread.ThreadReactionV2
 import ai.saniou.thread.v2.thread.ThreadPageV2
 import ai.saniou.thread.v2.thread.ThreadStateV2
 import androidx.compose.runtime.Composable
@@ -18,6 +20,8 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.dp
@@ -46,8 +50,8 @@ class V2ScreenshotTest {
     }
 
     @Composable
-    private fun ThreadHost() {
-        var state by remember { mutableStateOf<ThreadStateV2>(previewThreadState()) }
+    private fun ThreadHost(initial: ThreadStateV2 = previewThreadState()) {
+        var state by remember(initial) { mutableStateOf(initial) }
         V2TestTheme(width = 1280.dp, height = 800.dp) {
             ThreadPageV2(
                 state = state,
@@ -89,6 +93,27 @@ class V2ScreenshotTest {
         waitForIdle()
         val image = onNodeWithTag("v2-thread-page").captureToImage()
         writePng(image, "thread-desktop.png")
+    }
+
+    @Test
+    fun threadPollScreenshot() = runComposeUiTest {
+        val base = previewThreadState(PreviewDiscourseCapabilities)
+        val state = base.copy(
+            availableReactions = listOf("heart", "+1"),
+            posts = base.posts.map { post ->
+                when {
+                    post.poll != null -> post.copy(reactions = listOf(ThreadReactionV2("heart", 2)))
+                    else -> post
+                }
+            },
+        )
+        setContent { ThreadHost(state) }
+        waitForIdle()
+        // The poll sits under the OP body; scroll it into the captured frame.
+        onNodeWithTag("v2-thread-stream").performScrollToNode(hasTestTag("poll-block"))
+        waitForIdle()
+        val image = onNodeWithTag("v2-thread-page").captureToImage()
+        writePng(image, "thread-poll-desktop.png")
     }
 
     private fun writePng(image: ImageBitmap, name: String) {

@@ -41,6 +41,13 @@ data class DiscourseTopicDetailResponse(
     val details: DiscourseTopicDetails? = null,
     @SerialName("suggested_topics")
     val suggestedTopics: List<DiscourseTopic> = emptyList(),
+    /**
+     * Reaction ids the site offers (`topic_view.valid_reactions`, added by
+     * `discourse-reactions`). Absent/empty when the plugin is not enabled, which makes it a
+     * real capability probe rather than a guess.
+     */
+    @SerialName("valid_reactions")
+    val validReactions: List<String> = emptyList(),
 )
 
 @Serializable

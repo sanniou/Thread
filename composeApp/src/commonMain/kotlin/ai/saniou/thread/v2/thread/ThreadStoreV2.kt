@@ -128,6 +128,65 @@ class ThreadStoreV2(
                 dependencies.markRead(effect.sourceId, effect.topicId, effect.postIds)
             }
 
+            is ThreadEffectV2.VotePoll -> scope.launch {
+                dependencies.votePoll(
+                    topicId = effect.topicId,
+                    postId = effect.postId,
+                    pollName = effect.pollName,
+                    optionIds = effect.optionIds,
+                ).fold(
+                    onSuccess = { poll -> emit(ThreadEventV2.PollVoteSettled(effect.postId, poll)) },
+                    onFailure = { emit(ThreadEventV2.PollVoteFailed(effect.postId, it.message)) },
+                )
+            }
+
+            is ThreadEffectV2.SetReaction -> scope.launch {
+                dependencies.setReaction(
+                    topicId = effect.topicId,
+                    postId = effect.postId,
+                    reaction = effect.reaction,
+                ).fold(
+                    onSuccess = { state ->
+                        emit(
+                            ThreadEventV2.ReactionSettled(
+                                postId = effect.postId,
+                                reactions = state.reactions,
+                                mine = state.mine,
+                            ),
+                        )
+                    },
+                    onFailure = {
+                        emit(
+                            ThreadEventV2.ReactionFailed(
+                                postId = effect.postId,
+                                previous = effect.previous,
+                                message = it.message,
+                            ),
+                        )
+                    },
+                )
+            }
+
+            is ThreadEffectV2.SetAcceptedAnswer -> scope.launch {
+                dependencies.setAcceptedAnswer(
+                    topicId = effect.topicId,
+                    postId = effect.postId,
+                    accepted = effect.accepted,
+                ).fold(
+                    onSuccess = {
+                        emit(
+                            ThreadEventV2.AcceptedAnswerSettled(
+                                postId = effect.postId,
+                                accepted = effect.accepted,
+                            ),
+                        )
+                    },
+                    onFailure = {
+                        emit(ThreadEventV2.AcceptedAnswerFailed(effect.postId, it.message))
+                    },
+                )
+            }
+
             is ThreadEffectV2.Notify -> notify(effect.message)
         }
     }

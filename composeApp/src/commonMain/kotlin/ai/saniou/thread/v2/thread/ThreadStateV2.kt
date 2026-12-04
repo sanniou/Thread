@@ -62,14 +62,32 @@ data class ThreadPollOptionV2(
     val votes: Long,
 )
 
+/**
+ * One server poll in presentation form.
+ *
+ * [name] is the poll name the vote endpoint needs (`post_id` + `poll_name` + `options[]`).
+ * [votedOptionIds] are the reader's own current votes; [resultsVisible] is false when the
+ * server withheld vote counts (a poll that only shows results after voting), in which case
+ * the page shows no bars instead of inventing percentages.
+ */
 @Immutable
 data class ThreadPollV2(
+    val name: String = "",
     val question: String,
     val options: List<ThreadPollOptionV2>,
     val totalVotes: Long,
     val closed: Boolean = false,
     val multiSelect: Boolean = false,
     val voted: Boolean = false,
+    val votedOptionIds: Set<String> = emptySet(),
+    val resultsVisible: Boolean = true,
+)
+
+/** One emoji reaction with its server count (`discourse-reactions`). */
+@Immutable
+data class ThreadReactionV2(
+    val id: String,
+    val count: Long,
 )
 
 /** One 楼中楼 / nested reply. [depth] is clamped by the dialect at render time. */
@@ -110,6 +128,14 @@ data class ThreadPostV2(
     val media: List<MediaRefV2> = emptyList(),
     val quote: PostQuoteV2? = null,
     val poll: ThreadPollV2? = null,
+    /** Emoji reactions with server counts; empty when the site has no reaction plugin. */
+    val reactions: List<ThreadReactionV2> = emptyList(),
+    /** The reader's own reaction id, when the server reported one. */
+    val myReaction: String? = null,
+    /** Post is the accepted answer on a solved topic (`discourse-solved`). */
+    val acceptedAnswer: Boolean = false,
+    /** The server says this reader may accept/unaccept an answer here. */
+    val canAcceptAnswer: Boolean = false,
     val likeCount: Long = 0,
     val liked: Boolean = false,
     val saved: Boolean = false,
@@ -189,6 +215,25 @@ data class ComposerStateV2(
 data class ThreadPageErrorV2(val page: Int, val message: String)
 
 /**
+ * A failed post-window edge. [earlier] selects which end of the loaded range failed so the
+ * page can show the retry row where the gap is; the loaded header and posts are untouched.
+ */
+@Immutable
+data class ThreadWindowErrorV2(val earlier: Boolean, val message: String)
+
+/**
+ * One scroll request. [nonce] makes a repeated request for the same post observable to
+ * `LaunchedEffect`, so prepending an earlier window can restore the reader's anchor even when
+ * the anchor id did not change.
+ */
+@Immutable
+data class ThreadScrollV2(
+    val postId: String,
+    val nonce: Int,
+    val highlight: Boolean = true,
+)
+
+/**
  * The single immutable state of the v2 thread page.
  *
  * Transitions live in [ThreadReducerV2]. Paging is explicit (`page`, cursors,
@@ -229,6 +274,22 @@ data class ThreadStateV2(
     val jumpInput: String = "",
     val jumpError: String? = null,
     val readPostIds: Set<String> = emptySet(),
+    /** Full server post-id stream when the source exposes post windows; empty for page sources. */
+    val stream: List<String> = emptyList(),
+    /** Highest post number the server reported for this topic (0 when unknown). */
+    val highestFloor: Long = 0,
+    /** Reaction ids the site offers (`valid_reactions`); empty hides the palette. */
+    val availableReactions: List<String> = emptyList(),
+    /** Poll selections per post, before the vote is submitted. */
+    val pollSelections: Map<String, Set<String>> = emptyMap(),
+    /** Posts whose poll vote is in flight. */
+    val pollSubmitting: Set<String> = emptySet(),
+    /** A failed earlier/later window, shown as a retry row at that edge. */
+    val windowError: ThreadWindowErrorV2? = null,
+    /** Last scroll request; drives the page's `LaunchedEffect` scroll. */
+    val scrollRequest: ThreadScrollV2? = null,
+    /** True when the loaded page came from a real server post window. */
+    val serverWindows: Boolean = false,
 ) {
     val variant: ThreadVariantV2 get() = header?.variant ?: ThreadVariantV2.Discussion
     val isLocked: Boolean get() = header?.locked == true
@@ -287,8 +348,21 @@ data class ThreadStateV2(
         get() {
             val headerFloors = (header?.replyCount ?: 0L) + 1L
             val loadedFloor = posts.mapNotNull { it.floor }.maxOrNull() ?: 0L
-            return maxOf(headerFloors, loadedFloor)
+            return maxOf(headerFloors, loadedFloor, highestFloor)
         }
+
+    /** Current pending selection for a post's poll; falls back to the server's own votes. */
+    fun pollSelection(post: ThreadPostV2): Set<String> =
+        pollSelections[post.id] ?: post.poll?.votedOptionIds.orEmpty()
+
+    /** `true` when this source reads through server post windows. */
+    val usesServerWindows: Boolean get() = serverWindows
+
+    /** First loaded post id in the stream order (used as the earlier-window anchor). */
+    fun firstLoadedIndex(): Int = stream.indexOfFirst { id -> posts.any { it.id == id } }
+
+    /** Last loaded post id index in the stream order (used as the later-window anchor). */
+    fun lastLoadedIndex(): Int = stream.indexOfLast { id -> posts.any { it.id == id } }
 
     companion object {
         const val NESTED_PREVIEW_COUNT = 2
@@ -312,8 +386,28 @@ data class ThreadPageDataV2(
     val hasPrevious: Boolean = false,
     val firstUnreadPostId: String? = null,
     val cached: Boolean = false,
+    /** Full server id stream when [serverWindows]; empty for page-sliced sources. */
+    val stream: List<String> = emptyList(),
+    /** Highest post number reported by the window (0 when unknown). */
+    val highestPostNumber: Long = 0,
+    /** Reaction palette the site advertises (`valid_reactions`). */
+    val availableReactions: List<String> = emptyList(),
+    /** True when this page was read through `TopicStreamConnector` windows. */
+    val serverWindows: Boolean = false,
+    /** Post id the server resolved for a requested floor (floor jumps). */
+    val focusPostId: String? = null,
 ) {
-    val dialect: ThreadDialectV2 get() = threadDialectV2(capabilities)
+    /**
+     * Reading grammar for this page.
+     *
+     * A source that reads through post windows has no page order to flip: the window is always
+     * in post-number order, so the 倒序 toggle is not advertised for it (it would have to
+     * re-fetch the tail window to mean anything).
+     */
+    val dialect: ThreadDialectV2
+        get() = threadDialectV2(capabilities).let { dialect ->
+            if (serverWindows) dialect.copy(supportsReverse = false) else dialect
+        }
 }
 
 sealed interface ThreadEventV2 {
@@ -333,6 +427,9 @@ sealed interface ThreadEventV2 {
     data object LoadNextPage : ThreadEventV2
     data object LoadPreviousPage : ThreadEventV2
     data class RetryPage(val page: Int) : ThreadEventV2
+
+    /** Retry the failed earlier/later window edge. */
+    data class RetryWindow(val earlier: Boolean) : ThreadEventV2
 
     data class AnchorChanged(val postId: String?) : ThreadEventV2
 
@@ -396,6 +493,40 @@ sealed interface ThreadEventV2 {
     data object DismissComposerError : ThreadEventV2
 
     data class MarkRead(val postIds: Set<String>) : ThreadEventV2
+
+    // --- polls -------------------------------------------------------------------------------
+    /** Toggle one option in the local selection (optimistic; nothing is sent yet). */
+    data class TogglePollOption(val postId: String, val optionId: String) : ThreadEventV2
+
+    data class SubmitPollVote(val postId: String) : ThreadEventV2
+
+    /** Server aggregate after a vote; replaces the optimistic selection. */
+    data class PollVoteSettled(val postId: String, val poll: ThreadPollV2) : ThreadEventV2
+
+    data class PollVoteFailed(val postId: String, val message: String? = null) : ThreadEventV2
+
+    // --- reactions / solved answers -----------------------------------------------------------
+    data class ToggleReaction(val postId: String, val reaction: String) : ThreadEventV2
+
+    data class ReactionSettled(
+        val postId: String,
+        val reactions: List<ThreadReactionV2>,
+        val mine: String?,
+    ) : ThreadEventV2
+
+    /** [previous] is the reaction the post had before the tap, so the rollback is exact. */
+    data class ReactionFailed(
+        val postId: String,
+        val previous: String? = null,
+        val message: String? = null,
+    ) : ThreadEventV2
+
+    /** Accept (or unaccept) this post as the topic's answer. */
+    data class ToggleAcceptedAnswer(val postId: String) : ThreadEventV2
+
+    data class AcceptedAnswerSettled(val postId: String, val accepted: Boolean) : ThreadEventV2
+
+    data class AcceptedAnswerFailed(val postId: String, val message: String? = null) : ThreadEventV2
 }
 
 sealed interface ThreadEffectV2 {
@@ -424,6 +555,25 @@ sealed interface ThreadEffectV2 {
         val postIds: Set<String>,
     ) : ThreadEffectV2
     data class Notify(val message: String) : ThreadEffectV2
+    data class VotePoll(
+        val topicId: String,
+        val postId: String,
+        val pollName: String,
+        val optionIds: List<String>,
+    ) : ThreadEffectV2
+
+    data class SetReaction(
+        val topicId: String,
+        val postId: String,
+        val reaction: String,
+        val previous: String? = null,
+    ) : ThreadEffectV2
+
+    data class SetAcceptedAnswer(
+        val topicId: String,
+        val postId: String,
+        val accepted: Boolean,
+    ) : ThreadEffectV2
 }
 
 @Immutable

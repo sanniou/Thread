@@ -1,0 +1,82 @@
+package ai.saniou.thread.v2.thread
+
+/** Builds a window/page request from the current state. */
+internal fun ThreadStateV2.request(
+    page: Int,
+    cursor: String? = null,
+    postNumber: Int? = null,
+    postIds: List<String> = emptyList(),
+): ThreadRequestV2 = ThreadRequestV2(
+    topicId = header?.topicId.orEmpty(),
+    sourceId = header?.sourceId.orEmpty(),
+    page = page,
+    cursor = cursor,
+    poOnly = poOnly,
+    reverse = reverse,
+    privateMessage = header?.privateMessage == true,
+    window = serverWindows,
+    postNumber = postNumber,
+    postIds = postIds,
+)
+
+internal fun ThreadStateV2.reduction(vararg effects: ThreadEffectV2): ThreadReductionV2 =
+    ThreadReductionV2(this, effects.toList())
+
+internal fun ThreadStateV2.reduction(effects: List<ThreadEffectV2>): ThreadReductionV2 =
+    ThreadReductionV2(this, effects)
+
+internal fun List<ThreadPostV2>.replaced(post: ThreadPostV2): List<ThreadPostV2> =
+    map { if (it.id == post.id) post else it }
+
+internal fun ThreadStateV2.clearErrors(): ThreadStateV2 = copy(
+    errorMessage = null,
+    bannerMessage = null,
+    pageErrors = emptyList(),
+    windowError = null,
+)
+
+/**
+ * Records a scroll target.
+ *
+ * [ThreadScrollV2.nonce] is bumped on every request so the page's `LaunchedEffect` re-runs even
+ * when the reader is asked to stay on the same post (the anchor after prepending an earlier
+ * window). The [ThreadEffectV2.ScrollToPost] effect stays for the store/tests.
+ */
+internal fun ThreadStateV2.withScroll(postId: String, highlight: Boolean = true): ThreadStateV2 = copy(
+    focusPostId = postId,
+    highlightPostId = if (highlight) postId else highlightPostId,
+    scrollRequest = ThreadScrollV2(
+        postId = postId,
+        nonce = (scrollRequest?.nonce ?: 0) + 1,
+        highlight = highlight,
+    ),
+)
+
+internal fun ThreadStateV2.replyIds(): Set<String> =
+    posts.filter { it.kind != PostKindV2.Original }.map { it.id }.toSet()
+
+internal fun ThreadStateV2.earliestReplyFloor(): Long? =
+    posts.filter { it.kind != PostKindV2.Original }.mapNotNull { it.floor }.minOrNull()
+
+internal fun ThreadStateV2.latestFloor(): Long? = posts.mapNotNull { it.floor }.maxOrNull()
+
+/** Request for the window at one edge, or null when the stream/existing posts say there is none. */
+internal fun ThreadStateV2.edgeRequest(earlier: Boolean): ThreadRequestV2? {
+    if (!serverWindows) return null
+    val loaded = replyIds()
+    val ids = if (earlier) {
+        ThreadWindowV2.earlierIds(stream, loaded)
+    } else {
+        ThreadWindowV2.laterIds(stream, loaded)
+    }
+    if (ids.isNotEmpty()) {
+        return request(page = 1, postIds = ids)
+    }
+    // No usable stream position: fall back to the floor just outside the loaded range.
+    val floor = if (earlier) {
+        (earliestReplyFloor()?.minus(1))?.takeIf { it > 0 }
+    } else {
+        latestFloor()?.plus(1)
+    }?.toInt() ?: return null
+    return request(page = 1, postNumber = floor)
+}

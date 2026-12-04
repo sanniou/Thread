@@ -3,7 +3,13 @@ package ai.saniou.thread.v2.thread
 import ai.saniou.thread.domain.model.forum.PostAttachment
 import androidx.compose.runtime.Immutable
 
-/** One thread window request; [cursor] is filled when the connector pages by cursor. */
+/**
+ * One thread read request.
+ *
+ * [cursor] is filled when the connector pages by cursor. [window] selects the server post
+ * window path (`TopicStreamConnector`): [postNumber] targets a floor and [postIds] names the
+ * exact posts at a window edge, so earlier/later loads never re-slice an in-memory list.
+ */
 @Immutable
 data class ThreadRequestV2(
     val topicId: String,
@@ -14,6 +20,9 @@ data class ThreadRequestV2(
     val reverse: Boolean = false,
     /** The route was opened from a PM folder; the page keeps the flag on reloads. */
     val privateMessage: Boolean = false,
+    val window: Boolean = false,
+    val postNumber: Int? = null,
+    val postIds: List<String> = emptyList(),
 )
 
 /** What the composer sends; quote/reply targets are ids, never UI models. */
@@ -46,6 +55,26 @@ data class ReportReasonV2(
  */
 interface ThreadDependenciesV2 {
     suspend fun loadThread(request: ThreadRequestV2): Result<ThreadPageDataV2>
+
+    /** Vote in a server poll; the result is the server's fresh aggregate. */
+    suspend fun votePoll(
+        topicId: String,
+        postId: String,
+        pollName: String,
+        optionIds: List<String>,
+    ): Result<ThreadPollV2> = Result.failure(UnsupportedOperationException("该来源未接入投票"))
+
+    /** Toggle one emoji reaction; returns the server's aggregate for that post. */
+    suspend fun setReaction(
+        topicId: String,
+        postId: String,
+        reaction: String,
+    ): Result<ThreadReactionUpdateV2> =
+        Result.failure(UnsupportedOperationException("该来源未接入表情回应"))
+
+    /** Accept or unaccept this post as the topic's answer. */
+    suspend fun setAcceptedAnswer(topicId: String, postId: String, accepted: Boolean): Result<Unit> =
+        Result.failure(UnsupportedOperationException("该来源未接入采纳答案"))
 
     /** Returns the authoritative like count when the source reports one. */
     suspend fun setPostLiked(request: SetLikeV2): Result<Long?> = Result.success(null)
@@ -110,6 +139,12 @@ interface ThreadDependenciesV2 {
     suspend fun removePmParticipant(topicId: String, username: String): Result<Unit> =
         Result.failure(UnsupportedOperationException("移除私信参与者尚未接入"))
 }
+
+@Immutable
+data class ThreadReactionUpdateV2(
+    val reactions: List<ThreadReactionV2> = emptyList(),
+    val mine: String? = null,
+)
 
 @Immutable
 data class SetLikeV2(

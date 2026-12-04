@@ -6,7 +6,7 @@ Inventory lives in `tiebalite-inventory.md`, `lightdao-inventory.md`,
 It is intentionally blunt: a row is only "done" when the real connector,
 repository or platform API is wired, not when a preview exists.
 
-Last verified: 2026-12-04, full JVM suite 2705 tests green. Thread 2.0 is the default desktop UI; `--legacy-ui` runs the old shell.
+Last verified: 2026-12-04, full JVM suite 2739 tests green. Thread 2.0 is the default desktop UI; `--legacy-ui` runs the old shell.
 
 ## Done (real data or real platform capability)
 
@@ -21,8 +21,8 @@ Last verified: 2026-12-04, full JVM suite 2705 tests green. Thread 2.0 is the de
 | Channel detail | real forum profile sheet, Tieba forum follow/unfollow with unfollow confirm, topic-hub entry from the channel page |
 | Topic hub | real `TopicHubConnector` page: header, related forums, aggregated threads, loading/error/empty/unsupported, open thread/forum |
 | Feed | real aggregate feed; source scope; filters/sorts derived from each source's declared `FeedCapabilities` (aggregate scope uses the intersection and labels restricted chips); partial-source failures kept as a compact banner with per-source names, details and retry-only-failed; all-failed keeps the error pane |
-| Thread | real topic read, posts, nested replies, composer dock, floor rail, report picker; body text rendered by the shared `BodyMarkupV2` parser (cooked HTML + Markdown), not raw tags |
-| Post actions | like/unlike, bookmark, delete, report through connectors |
+| Thread | real topic read, posts, nested replies, composer dock, floor rail, report picker; body text rendered by the shared `BodyMarkupV2` parser (cooked HTML + Markdown), not raw tags. **Server post windows**: a source that registers `TopicStreamConnector` (Discourse) is read through real windows instead of a fully loaded comment list — the initial window (`GET /t/{id}.json`), later/earlier edges built from the returned id stream (`GET /t/{id}/posts.json` with `post_ids[]`, 20 posts per edge), and floor jumps (`GET /t/{id}/{post_number}.json`). The full stream and the server's highest post number are kept, so the floor rail total, `#floor / total` chip and first-unread jump are real; merging is id-stable (fresh server copy wins, order by post number with the OP pinned, so the header bookmark and poll stay addressable after a jump). Loading and failed edges never replace the loaded header/posts: the edge keeps a spinner, and a failure becomes a retry row at that edge while the rest of the stream stays. Earlier windows restore the reader's anchor through a nonce-keyed scroll request. Sources without a stream connector (Tieba, NMB) keep the in-memory page slice. The 倒序 toggle is not advertised for window sources (a post-number window has no page order to flip) |
+| Post actions | like/unlike, bookmark, delete, report through connectors. Discourse poll voting (`PUT/DELETE /polls/vote`, options are option digests) is optimistic with an exact rollback to the server's own votes, and shows the server's freshly returned percentages/counts — no local counting. Emoji reactions (`discourse-reactions`) render only what the topic payload advertises in `valid_reactions`, use `PUT /discourse-reactions/posts/{post_id}/custom-reactions/{reaction}/toggle.json`, and take counts from the returned post payload. Solved answers (`discourse-solved`) show an `已采纳` badge and an accept/unaccept menu entry only when the post payload carries `can_accept_answer`/`accepted_answer`, through `POST /solution/accept|unaccept` (`id`) |
 | Library | real bookmarks, type filters, remove |
 | Inbox | real bounded inbox, filters, read/all-read, delete/undo |
 | Settings | real appearance preferences, AMOLED persistence, live font scale, reader width/line-height, DoH diagnostics against the selected provider, image CDN and HTTP/SOCKS5 proxy configuration, engine resolution diagnostics (real last provider + latency) |
@@ -40,7 +40,7 @@ Last verified: 2026-12-04, full JVM suite 2705 tests green. Thread 2.0 is the de
 
 | Area | Gap |
 |---|---|
-| Thread | server post windows, poll voting, reaction palette, boost/solution/vote plugins |
+| Thread | boost / post-voting plugins are not implemented — no reliable capability probe or documented endpoint was verified for them, so no button is rendered. Discourse poll **reading** is also partial: the payload maps `polls` on any post, but Tieba's protobuf `poll_info` is still unmapped, so Tieba polls stay invisible (`hasPoll = false`) instead of rendering a guess. Window reads also lose the 倒序 toggle (see the Thread row). A reaction toggle is one-way per state (no per-emotion "undo" restriction beyond `can_undo`), and reaction users lists are not shown |
 | Library | article bookmark sync with Reader state, note/link detail, undo remove |
 | Inbox | paging beyond bounded 50, notification detail, per-source mute UI |
 | Profile | secondary activity tabs, trust-level requirements |
@@ -61,5 +61,5 @@ Last verified: 2026-12-04, full JVM suite 2705 tests green. Thread 2.0 is the de
 ### Composer follow-ups (honest gaps)
 
 - Upload progress is real only where the transport measures bytes: Discourse streams `uploads.json` through Ktor `onUpload`; Tieba reports cumulative chunk bytes. NMB and any connector without `ProgressAwarePostingConnector` stay on the indeterminate "上传中" state by design.
-- Poll creation is Discourse-only (`supportsPollCreation`); Tieba/NMB must not show the builder. Discourse poll voting/reading remains a separate gap (see the Thread row).
+- Poll creation is Discourse-only (`supportsPollCreation`); Tieba/NMB must not show the builder. Reading and voting are now separate, narrower capabilities (`hasPoll` + `supportsPollVoting`), so a source can read results without a vote endpoint.
 - Preview covers title, markup body, attachment and poll. Inline images typed into Markdown are owned by the media slot and are not rendered inside the text body (same rule as the reading surface).

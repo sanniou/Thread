@@ -30,6 +30,8 @@ enum class TopicNotificationLevel(val apiValue: Int) {
  * @param postPositions post id -> post number for every loaded post
  * @param highestPostNumber last floor in the topic
  * @param notificationLevel current subscription level when the server includes it
+ * @param validReactions reaction ids the site offers (`topic_view.valid_reactions`);
+ *   empty when `discourse-reactions` is not enabled on the site
  */
 data class TopicWindow(
     val topic: Topic? = null,
@@ -40,6 +42,7 @@ data class TopicWindow(
     val notificationLevel: TopicNotificationLevel? = null,
     val bookmarked: Boolean = false,
     val suggestedTopics: List<Topic> = emptyList(),
+    val validReactions: List<String> = emptyList(),
 )
 
 /** Target selector for [ai.saniou.thread.domain.source.TopicStreamConnector.getTopicWindow]. */

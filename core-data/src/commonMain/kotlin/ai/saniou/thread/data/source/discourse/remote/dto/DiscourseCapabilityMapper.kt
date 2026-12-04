@@ -117,6 +117,7 @@ internal fun DiscourseTopicDetailResponse.toDomainWindow(
             notificationLevel ?: details?.notificationLevel,
         ),
         bookmarked = bookmarked,
+        validReactions = validReactions,
         suggestedTopics = suggestedTopics.map {
             it.toDomainTopic(emptyMap(), sourceId, sourceName, sourceBaseUrl, categoryNames)
         },

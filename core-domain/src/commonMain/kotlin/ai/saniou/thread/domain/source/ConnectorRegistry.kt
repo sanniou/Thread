@@ -9,8 +9,10 @@ import ai.saniou.thread.domain.model.forum.Author
 import ai.saniou.thread.domain.model.forum.Channel
 import ai.saniou.thread.domain.model.forum.Comment
 import ai.saniou.thread.domain.model.forum.FeedRequest
+import ai.saniou.thread.domain.model.forum.Poll
 import ai.saniou.thread.domain.model.forum.PostDraft
 import ai.saniou.thread.domain.model.forum.PostFlagReason
+import ai.saniou.thread.domain.model.forum.PostReaction
 import ai.saniou.thread.domain.model.forum.PostReport
 import ai.saniou.thread.domain.model.forum.RemoteDraft
 import ai.saniou.thread.domain.model.forum.RemoteDraftSaveResult
@@ -323,6 +325,48 @@ interface UploadConnector : SourceConnector {
     suspend fun lookupUrls(shortUrls: List<String>): Result<List<UploadAsset>>
 }
 
+/**
+ * Poll voting for a post that carries a server-side poll.
+ *
+ * Discourse (`plugins/poll`) exposes the poll inline on the post payload and votes through
+ * `PUT /polls/vote` (`post_id`, `poll_name`, `options[]`) / `DELETE /polls/vote`. The
+ * returned [Poll] is the server's fresh aggregate (votes/percent), so a caller never has to
+ * compute results locally.
+ */
+interface PollVotingConnector : SourceConnector {
+    suspend fun vote(
+        topicId: String,
+        postId: String,
+        pollName: String,
+        optionIds: List<String>,
+    ): Result<Poll>
+
+    suspend fun removeVote(topicId: String, postId: String, pollName: String): Result<Poll>
+}
+
+/** One post's reaction state after a toggle, exactly as the server reported it. */
+data class PostReactionState(
+    val reactions: List<PostReaction> = emptyList(),
+    val currentReaction: String? = null,
+)
+
+/**
+ * Emoji reaction palette on posts (`discourse-reactions`).
+ *
+ * The palette itself is discovered from the topic payload (`topic_view.valid_reactions`); this
+ * connector only toggles one reaction and reports the server's aggregate back.
+ */
+interface PostReactionConnector : SourceConnector {
+    suspend fun toggleReaction(topicId: String, postId: String, reaction: String): Result<PostReactionState>
+}
+
+/** Accepted-answer marking on Q&A topics (`discourse-solved`). */
+interface SolvedConnector : SourceConnector {
+    suspend fun acceptAnswer(topicId: String, postId: String): Result<Unit>
+
+    suspend fun unacceptAnswer(topicId: String, postId: String): Result<Unit>
+}
+
 interface SubCommentConnector : SourceConnector {
     suspend fun getSubComments(
         topicId: String,
@@ -456,6 +500,9 @@ interface ConnectorRegistry {
     // they wire; SourceConformance still requires a connector for every advertised capability.
     fun feed(sourceId: String): FeedConnector? = null
     fun topicStream(sourceId: String): TopicStreamConnector? = null
+    fun pollVoting(sourceId: String): PollVotingConnector? = null
+    fun postReactions(sourceId: String): PostReactionConnector? = null
+    fun solved(sourceId: String): SolvedConnector? = null
     fun topicTracking(sourceId: String): TopicTrackingConnector? = null
     fun notifications(sourceId: String): NotificationConnector? = null
     fun bookmarks(sourceId: String): BookmarkConnector? = null

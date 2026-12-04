@@ -1,5 +1,6 @@
 package ai.saniou.thread.data.source.discourse.remote
 
+import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseAcceptedAnswerDto
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseBadgesResponse
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseBasicResponse
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseBookmark
@@ -35,6 +36,7 @@ import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseLatestPostsRes
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseMentionCheckResponse
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseNotificationsResponse
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscoursePendingInvitesResponse
+import ai.saniou.thread.data.source.discourse.remote.dto.DiscoursePollVoteResponse
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscoursePost
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscoursePostActionResult
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscoursePostActionTypesResponse
@@ -266,6 +268,66 @@ interface DiscourseApi {
     suspend fun getPost(
         @Path("id") id: String,
     ): SaniouResult<DiscoursePost>
+
+    // ---------------------------------------------------------------------------------------------
+    // Polls (plugins/poll), reactions (discourse-reactions), solved answers (discourse-solved)
+    // ---------------------------------------------------------------------------------------------
+
+    /**
+     * Cast or change a poll vote.
+     *
+     * Verified route (`plugins/poll/config/routes.rb`): `PUT /polls/vote`, params
+     * `post_id`, `poll_name`, `options[]` (option digests). Response is
+     * `{ poll: <PollSerializer>, vote: [digest...] }`.
+     */
+    @PUT("polls/vote")
+    @FormUrlEncoded
+    suspend fun votePoll(
+        @Field("post_id") postId: String,
+        @Field("poll_name") pollName: String,
+        @Field("options[]") options: List<String>,
+    ): SaniouResult<DiscoursePollVoteResponse>
+
+    /**
+     * Withdraw the current user's vote.
+     *
+     * Same route as [votePoll] with `DELETE`. Discourse's own client posts the two params as a
+     * form body; Rails `params.require` reads query params identically, and Ktorfit's `@DELETE`
+     * carries no body, so they travel as query parameters here.
+     */
+    @DELETE("polls/vote")
+    suspend fun removePollVote(
+        @Query("post_id") postId: String,
+        @Query("poll_name") pollName: String,
+    ): SaniouResult<DiscoursePollVoteResponse>
+
+    /**
+     * Toggle one emoji reaction on a post.
+     *
+     * Verified route (`discourse-reactions` engine): `PUT
+     * /discourse-reactions/posts/{post_id}/custom-reactions/{reaction}/toggle.json`. The same
+     * call removes an existing reaction (it toggles) and the response is the full
+     * `PostSerializer` payload, so `reactions`/`current_user_reaction` are authoritative.
+     */
+    @PUT("discourse-reactions/posts/{post_id}/custom-reactions/{reaction}/toggle.json")
+    suspend fun togglePostReaction(
+        @Path("post_id") postId: String,
+        @Path("reaction") reaction: String,
+    ): SaniouResult<DiscoursePost>
+
+    /** Mark a post as the accepted answer (`POST /solution/accept`, param `id`). */
+    @POST("solution/accept")
+    @FormUrlEncoded
+    suspend fun acceptAnswer(
+        @Field("id") postId: String,
+    ): SaniouResult<List<DiscourseAcceptedAnswerDto>?>
+
+    /** Remove the accepted answer (`POST /solution/unaccept`, param `id`). */
+    @POST("solution/unaccept")
+    @FormUrlEncoded
+    suspend fun unacceptAnswer(
+        @Field("id") postId: String,
+    ): SaniouResult<List<DiscourseAcceptedAnswerDto>?>
 
     // ---------------------------------------------------------------------------------------------
     // Topic tracking and post actions

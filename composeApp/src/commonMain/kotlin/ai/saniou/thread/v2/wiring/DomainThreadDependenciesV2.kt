@@ -8,9 +8,11 @@ import ai.saniou.thread.domain.model.bookmark.BookmarkTarget
 import ai.saniou.thread.domain.model.bookmark.BookmarkableType
 import ai.saniou.thread.domain.model.forum.Comment
 import ai.saniou.thread.domain.model.forum.PostAttachment
+import ai.saniou.thread.domain.model.forum.PostExtras
 import ai.saniou.thread.domain.model.forum.PostDraft
 import ai.saniou.thread.domain.model.forum.PostReport
 import ai.saniou.thread.domain.model.forum.Topic
+import ai.saniou.thread.domain.model.forum.TopicWindowRequest
 import ai.saniou.thread.domain.model.forum.TopicMetadata
 import ai.saniou.thread.domain.repository.ContentBlockRepository
 import ai.saniou.thread.domain.repository.PostDraftRepository
@@ -18,13 +20,18 @@ import ai.saniou.thread.domain.repository.PostRepository
 import ai.saniou.thread.domain.repository.SourceRepository
 import ai.saniou.thread.domain.repository.TopicRepository
 import ai.saniou.thread.domain.source.ConnectorRegistry
+import ai.saniou.thread.domain.source.TopicStreamConnector
 import ai.saniou.thread.v2.thread.PmParticipantV2
 import ai.saniou.thread.v2.thread.ReplyDraftV2
 import ai.saniou.thread.v2.thread.ReportReasonV2
 import ai.saniou.thread.v2.thread.SetLikeV2
 import ai.saniou.thread.v2.thread.ThreadDependenciesV2
+import ai.saniou.thread.v2.thread.ThreadHeaderV2
 import ai.saniou.thread.v2.thread.ThreadPageDataV2
+import ai.saniou.thread.v2.thread.ThreadPollV2
 import ai.saniou.thread.v2.thread.ThreadPostV2
+import ai.saniou.thread.v2.thread.ThreadReactionUpdateV2
+import ai.saniou.thread.v2.thread.ThreadReactionV2
 import ai.saniou.thread.v2.thread.ThreadRequestV2
 import ai.saniou.thread.v2.thread.ThreadVariantV2
 import kotlin.math.ceil
@@ -99,6 +106,18 @@ class DomainThreadDependenciesV2(
     /** Topics whose server visit was already tracked, so paging does not re-POST it. */
     private val trackedVisits = mutableSetOf<String>()
 
+    /**
+     * Header of the last full topic window per topic.
+     *
+     * `/t/{id}/posts.json` (earlier/later/floor windows) has no topic payload, and replacing the
+     * loaded header with a placeholder is exactly what the reader must not do, so the header
+     * from the topic-level window is reused until the next refresh replaces it.
+     */
+    private val threadHeaders = mutableMapOf<String, ThreadHeaderV2>()
+
+    /** Reaction palette advertised by the last topic window (`valid_reactions`). */
+    private val reactionPalettes = mutableMapOf<String, List<String>>()
+
     /** PM participant management; unsupported for sources without the capability. */
     private val pm = ThreadPmPortV2(
         registry = registry,
@@ -122,6 +141,18 @@ class DomainThreadDependenciesV2(
             throw cancelled
         } catch (_: Throwable) {
             null
+        }
+        val capabilities = resolveThreadCapabilitiesV2(
+            sourceId = request.sourceId,
+            metadata = metadata,
+            sourceRepository = sourceRepository,
+        )
+        // A real post window beats the in-memory slice whenever the source exposes one. The
+        // page-slice path below stays for connectors without `TopicStreamConnector` (Tieba/NMB).
+        val stream = registry?.topicStream(request.sourceId)
+            ?.takeIf { capabilities.supportsTopicWindow }
+        if (stream != null) {
+            return loadWindow(stream, request, metadata, capabilities)
         }
         val topic = try {
             topicRepository.getTopicDetail(request.sourceId, request.topicId).first()
@@ -150,17 +181,100 @@ class DomainThreadDependenciesV2(
                 metadata = metadata,
                 topic = topic,
                 comments = commentsWithoutBlockedAuthors(comments),
-                capabilities = resolveThreadCapabilitiesV2(
-                    sourceId = request.sourceId,
-                    metadata = metadata,
-                    sourceRepository = sourceRepository,
-                ),
+                capabilities = capabilities,
             ),
         )
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (error: Throwable) {
         Result.failure(error)
+    }
+
+    /**
+     * Reads a real post window through `TopicStreamConnector`.
+     *
+     * - no `postIds` and no `postNumber`: topic-level window (`GET /t/{id}.json`), which is the
+     *   only call that also carries the topic header and `valid_reactions`,
+     * - `postIds`: earlier/later edges name the exact posts, never an offset,
+     * - `postNumber`: floor jump (`GET /t/{id}/{n}.json`), the server picks the window.
+     *
+     * Post #1 is presented as the OP and replies are everything else; the OP survives a floor
+     * jump because the reducer keeps it when the window does not include it.
+     */
+    private suspend fun loadWindow(
+        stream: TopicStreamConnector,
+        request: ThreadRequestV2,
+        metadata: TopicMetadata?,
+        capabilities: SourceCapabilities,
+    ): Result<ThreadPageDataV2> {
+        val topicId = request.topicId
+        val window = if (request.postIds.isNotEmpty() || request.postNumber != null) {
+            stream.getPostWindow(
+                topicId = topicId,
+                postIds = request.postIds,
+                postNumber = request.postNumber,
+                ascending = true,
+                includeSuggested = false,
+            )
+        } else {
+            stream.getTopicWindow(
+                TopicWindowRequest(topicId = topicId, trackVisit = true),
+            )
+        }.getOrThrow()
+
+        val now = nowMs()
+        val header = window.topic?.let { topic ->
+            buildThreadHeaderV2(request, metadata, topic, window.posts, now, variant)
+        } ?: threadHeaders[topicId]
+        reactionPalettes[topicId] = window.validReactions
+        header?.let { threadHeaders[topicId] = it }
+
+        val blocked = commentsWithoutBlockedAuthors(window.posts).filter { it.floor != 1L }
+        val byId = blocked.associateBy { it.id }
+        val posts = buildList {
+            val original = window.topic?.toOriginalPostV2(
+                metadata = metadata,
+                capabilities = capabilities,
+                now = now,
+                currentUserId = currentUserId,
+                extras = window.posts.firstOrNull { it.floor == 1L }?.extras ?: PostExtras(),
+            )
+            if (original != null) add(original)
+            blocked.forEach { comment ->
+                add(comment.toReplyPostV2(window.topic, capabilities, now, byId, currentUserId))
+            }
+        }
+        val resolvedHeader = header ?: buildThreadHeaderV2(
+            request = request,
+            metadata = metadata,
+            topic = null,
+            comments = window.posts,
+            now = now,
+            variant = variant,
+        )
+        if (header == null) threadHeaders[topicId] = resolvedHeader
+
+        return Result.success(
+            ThreadPageDataV2(
+                header = resolvedHeader,
+                capabilities = capabilities,
+                posts = posts,
+                page = 1,
+                totalPages = 1,
+                hasNext = false,
+                hasPrevious = false,
+                firstUnreadPostId = metadata?.lastViewedCommentId ?: window.topic?.lastViewedCommentId,
+                stream = window.stream,
+                highestPostNumber = window.highestPostNumber.toLong(),
+                availableReactions = window.validReactions.ifEmpty {
+                    reactionPalettes[topicId].orEmpty()
+                },
+                serverWindows = true,
+                focusPostId = request.postNumber?.let { floor ->
+                    posts.firstOrNull { it.floor == floor.toLong() }?.id
+                },
+            ),
+        )
     }
 
     override suspend fun setPostLiked(request: SetLikeV2): Result<Long?> {
@@ -210,6 +324,50 @@ class DomainThreadDependenciesV2(
             UnsupportedOperationException("未取得收藏记录 ID，无法取消收藏"),
         )
         return bookmarks.deleteBookmark(id).map { bookmarkIds.remove(key) }
+    }
+
+    override suspend fun votePoll(
+        topicId: String,
+        postId: String,
+        pollName: String,
+        optionIds: List<String>,
+    ): Result<ThreadPollV2> {
+        val sourceId = sourceIdFor(topicId)
+            ?: return Result.failure(IllegalStateException("尚未加载帖子来源"))
+        val polls = registry?.pollVoting(sourceId)
+            ?: return Result.failure(UnsupportedOperationException("该来源未接入投票"))
+        return polls.vote(topicId, serverPostId(topicId, postId), pollName, optionIds)
+            .map { it.toThreadPollV2() }
+    }
+
+    override suspend fun setReaction(
+        topicId: String,
+        postId: String,
+        reaction: String,
+    ): Result<ThreadReactionUpdateV2> {
+        val sourceId = sourceIdFor(topicId)
+            ?: return Result.failure(IllegalStateException("尚未加载帖子来源"))
+        val reactions = registry?.postReactions(sourceId)
+            ?: return Result.failure(UnsupportedOperationException("该来源未接入表情回应"))
+        return reactions.toggleReaction(topicId, serverPostId(topicId, postId), reaction).map { state ->
+            ThreadReactionUpdateV2(
+                reactions = state.reactions.map { ThreadReactionV2(it.id, it.count) },
+                mine = state.currentReaction,
+            )
+        }
+    }
+
+    override suspend fun setAcceptedAnswer(
+        topicId: String,
+        postId: String,
+        accepted: Boolean,
+    ): Result<Unit> {
+        val sourceId = sourceIdFor(topicId)
+            ?: return Result.failure(IllegalStateException("尚未加载帖子来源"))
+        val solved = registry?.solved(sourceId)
+            ?: return Result.failure(UnsupportedOperationException("该来源未接入采纳答案"))
+        val serverId = serverPostId(topicId, postId)
+        return if (accepted) solved.acceptAnswer(topicId, serverId) else solved.unacceptAnswer(topicId, serverId)
     }
 
     override suspend fun sendReply(draft: ReplyDraftV2): Result<ThreadPostV2?> {

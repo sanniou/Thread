@@ -2,6 +2,7 @@ package ai.saniou.thread.data.source.discourse.remote.dto
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
 
 @Serializable
 data class DiscoursePost(
@@ -52,6 +53,22 @@ data class DiscoursePost(
     val canFlag: Boolean = false,
     @SerialName("actions_summary")
     val actionsSummary: List<DiscoursePostActionSummary> = emptyList(),
+    // --- plugins/poll ---------------------------------------------------------------
+    val polls: List<DiscoursePollDto> = emptyList(),
+    /** `{ "<poll name>": [digest, ...] }` (regular/multiple) or `[{digest, rank}]` (ranked). */
+    @SerialName("polls_votes")
+    val pollsVotes: JsonObject? = null,
+    // --- discourse-reactions --------------------------------------------------------
+    val reactions: List<DiscourseReactionDto> = emptyList(),
+    @SerialName("current_user_reaction")
+    val currentUserReaction: DiscourseCurrentReactionDto? = null,
+    // --- discourse-solved -----------------------------------------------------------
+    @SerialName("can_accept_answer")
+    val canAcceptAnswer: Boolean? = null,
+    @SerialName("can_unaccept_answer")
+    val canUnacceptAnswer: Boolean? = null,
+    @SerialName("accepted_answer")
+    val acceptedAnswer: Boolean? = null,
 )
 
 /** One reaction slot of a post (`likes`, `flag`, ...). */

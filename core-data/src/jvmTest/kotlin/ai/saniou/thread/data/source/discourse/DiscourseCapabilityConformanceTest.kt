@@ -43,6 +43,9 @@ class DiscourseCapabilityConformanceTest {
             login = FakeLogin,
             feed = DiscourseFeedConnector(context),
             topicStream = DiscourseTopicStreamConnector(context),
+            pollVoting = DiscoursePollVotingConnector(context),
+            postReactions = DiscoursePostReactionConnector(context),
+            solved = DiscourseSolvedConnector(context),
             topicTracking = DiscourseTopicTrackingConnector(context),
             notifications = DiscourseNotificationConnector(context),
             bookmarks = DiscourseBookmarkConnector(context),
@@ -66,6 +69,9 @@ class DiscourseCapabilityConformanceTest {
         assertTrue(source.capabilities.supportsInvites)
         assertTrue(source.capabilities.supportsChat)
         assertTrue(source.capabilities.supportsPrivateMessages)
+        assertTrue(source.capabilities.supportsPollVoting)
+        assertTrue(source.capabilities.supportsPostReactions)
+        assertTrue(source.capabilities.supportsAcceptedAnswer)
     }
 
     @Test
