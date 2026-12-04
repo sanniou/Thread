@@ -96,6 +96,61 @@ class SocialTimelineWiringIntegrationTest {
         }
     """.trimIndent()
 
+    private val contextJson = """
+        {
+          "ancestors": [
+            {
+              "id": "parent",
+              "created_at": "2023-11-14T21:13:20Z",
+              "url": "https://social.example/@jia/parent",
+              "content": "<p>父帖正文</p>",
+              "account": {
+                "id": "author-2",
+                "username": "yi",
+                "acct": "yi@social.example",
+                "display_name": "岛民乙"
+              }
+            }
+          ],
+          "descendants": [
+            {
+              "id": "reply-2",
+              "created_at": "2023-11-14T22:20:00Z",
+              "in_reply_to_id": "reply-1",
+              "url": "https://social.example/@bing/reply-2",
+              "content": "<p>回复二</p>",
+              "account": {
+                "id": "author-3",
+                "username": "bing",
+                "acct": "bing@social.example",
+                "display_name": "岛民丙"
+              }
+            },
+            {
+              "id": "reply-1",
+              "created_at": "2023-11-14T22:15:00Z",
+              "in_reply_to_id": "a",
+              "url": "https://social.example/@bing/reply-1",
+              "content": "<p>回复一</p>",
+              "account": {
+                "id": "author-3",
+                "username": "bing",
+                "acct": "bing@social.example",
+                "display_name": "岛民丙"
+              },
+              "media_attachments": [
+                {
+                  "id": "r1",
+                  "type": "image",
+                  "url": "https://social.example/media/r1.png",
+                  "preview_url": "https://social.example/media/r1-preview.png"
+                }
+              ]
+            }
+          ]
+        }
+    """.trimIndent()
+
     private class Harness(
         val database: Database,
         val repository: SocialRepositoryImpl,
@@ -123,6 +178,12 @@ class SocialTimelineWiringIntegrationTest {
 
                 "/api/v1/statuses/a/favourite" -> respond(
                     content = this@SocialTimelineWiringIntegrationTest.favouriteJson,
+                    status = HttpStatusCode.OK,
+                    headers = headersOf(HttpHeaders.ContentType, "application/json"),
+                )
+
+                "/api/v1/statuses/a/context" -> respond(
+                    content = this@SocialTimelineWiringIntegrationTest.contextJson,
                     status = HttpStatusCode.OK,
                     headers = headersOf(HttpHeaders.ContentType, "application/json"),
                 )
@@ -232,6 +293,52 @@ class SocialTimelineWiringIntegrationTest {
             assertEquals("a", detail.post.id)
             assertEquals(listOf("parent"), detail.parents.map { it.id })
             assertEquals("父帖正文", detail.parents.single().bodyText)
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun theContextReadPersistsRepliesThatTheNextDetailAlsoShows() = runBlocking {
+        val harness = harness()
+        try {
+            val dependencies = DomainSocialDependenciesV2(harness.repository, nowMs = { now })
+            dependencies.sync(SocialQueryV2()).getOrThrow()
+
+            val replies = dependencies.loadConversation("mastodon", "a").getOrThrow()
+
+            assertTrue(
+                harness.requests.last().contains("/api/v1/statuses/a/context"),
+                "the conversation read must hit the context endpoint: ${harness.requests.last()}",
+            )
+            // The post and the ancestor are filtered; only real descendants remain.
+            assertEquals(listOf("reply-1", "reply-2"), replies.map { it.id })
+            assertEquals("回复一", replies.first().bodyText)
+            assertEquals(
+                listOf("https://social.example/media/r1-preview.png"),
+                replies.first().media.map { it.previewUrl },
+            )
+
+            // The reply rows were written into the social cache under that source.
+            val cachedReply2 = assertNotNull(harness.repository.getPost("mastodon", "reply-2"))
+            assertEquals("<p>回复二</p>", cachedReply2.body)
+            // reply-2 is a nested reply, so only reply-1 is a direct child of the post.
+            assertEquals("reply-1", cachedReply2.replyToId)
+            assertEquals(
+                listOf("reply-1"),
+                harness.repository.getReplies("mastodon", "a").map { it.id },
+            )
+            assertEquals(
+                listOf("reply-2"),
+                harness.repository.getReplies("mastodon", "reply-1").map { it.id },
+            )
+
+            // A later detail read shows those cached replies without another network read.
+            val requestsBeforeDetail = harness.requests.size
+            val detail = dependencies.detail("mastodon", "a").getOrThrow()!!
+            assertEquals(requestsBeforeDetail, harness.requests.size)
+            assertEquals(listOf("reply-1", "reply-2"), detail.replies.map { it.id })
+            assertEquals(listOf("parent"), detail.parents.map { it.id })
         } finally {
             harness.close()
         }

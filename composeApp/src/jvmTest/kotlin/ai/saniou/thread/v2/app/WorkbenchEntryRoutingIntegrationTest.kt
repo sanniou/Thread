@@ -437,6 +437,11 @@ private class RecordingSocialDependencies : SocialDependenciesV2 {
             post?.let { ai.saniou.thread.v2.social.SocialDetailDataV2(post = it, parents = emptyList()) },
         )
     }
+
+    override suspend fun loadConversation(
+        sourceId: String,
+        postId: String,
+    ): Result<List<SocialPostV2>> = Result.failure(UnsupportedOperationException("会话读取未接入"))
 }
 
 private fun entrySocialPost(id: String, body: String): SocialPostV2 {

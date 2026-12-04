@@ -7,6 +7,12 @@ import androidx.compose.runtime.Immutable
 enum class SocialDetailPhaseV2 { Loading, Ready, Missing }
 
 /**
+ * Replies load phases. [Failed] keeps whatever cached replies are shown and adds a
+ * retry; it never pretends the conversation is empty.
+ */
+enum class SocialRepliesPhaseV2 { Loading, Ready, Failed }
+
+/**
  * The single immutable state of the v2 social post detail (`social/{source}/{id}`).
  *
  * [link] is the canonical URL a deep link/entry carried, so "打开原帖" is offered
@@ -23,12 +29,22 @@ data class SocialDetailStateV2(
     val post: SocialPostV2? = null,
     /** Cached posts this one answers, nearest parent first. */
     val parents: List<SocialPostV2> = emptyList(),
+    /** Replies the server/cache returned for this post, oldest first. */
+    val replies: List<SocialPostV2> = emptyList(),
+    val repliesPhase: SocialRepliesPhaseV2 = SocialRepliesPhaseV2.Loading,
+    val repliesError: String? = null,
     val errorMessage: String? = null,
     val pendingInteractions: Set<String> = emptySet(),
     val interactionBackup: SocialPostV2? = null,
     val notice: String? = null,
 ) {
     val isPending: Boolean get() = pendingInteractions.isNotEmpty()
+
+    val isLoadingReplies: Boolean get() = repliesPhase == SocialRepliesPhaseV2.Loading
+
+    /** True when the section has no rows and no error to show. */
+    val repliesAreEmpty: Boolean
+        get() = replies.isEmpty() && repliesPhase == SocialRepliesPhaseV2.Ready && repliesError == null
 
     fun isPending(interaction: SocialInteraction): Boolean =
         "${postId}:${interaction.name}" in pendingInteractions
@@ -53,6 +69,12 @@ sealed interface SocialDetailEventV2 {
     data object Missing : SocialDetailEventV2
     data class LoadFailed(val message: String) : SocialDetailEventV2
 
+    /** Server/cache conversation answer for the current post. */
+    data class RepliesLoaded(val replies: List<SocialPostV2>) : SocialDetailEventV2
+
+    data class RepliesFailed(val message: String) : SocialDetailEventV2
+    data object RetryReplies : SocialDetailEventV2
+
     data class ToggleInteraction(val interaction: SocialInteraction) : SocialDetailEventV2
     data class InteractionSucceeded(val item: SocialPostV2) : SocialDetailEventV2
     data class InteractionFailed(
@@ -63,6 +85,9 @@ sealed interface SocialDetailEventV2 {
     /** Opens a cached parent post in the same reading pane. */
     data class OpenParent(val id: String) : SocialDetailEventV2
 
+    /** Opens one reply row as its own social post route. */
+    data class OpenReply(val id: String) : SocialDetailEventV2
+
     data object OpenOriginal : SocialDetailEventV2
     data object CopyLink : SocialDetailEventV2
     data object Share : SocialDetailEventV2
@@ -72,6 +97,10 @@ sealed interface SocialDetailEventV2 {
 /** Effects executed by [SocialDetailStoreV2]. */
 sealed interface SocialDetailEffectV2 {
     data class Load(val sourceId: String, val postId: String) : SocialDetailEffectV2
+
+    /** Real conversation read; the repository persists what the connector returns. */
+    data class LoadReplies(val sourceId: String, val postId: String) : SocialDetailEffectV2
+
     data class PersistInteraction(
         val item: SocialPostV2,
         val interaction: SocialInteraction,
@@ -95,6 +124,10 @@ data class SocialDetailReductionV2(
  * Pure detail reducer. Interactions are optimistic with an exact rollback: the
  * pre-toggle post is kept in [SocialDetailStateV2.interactionBackup] until the
  * repository answers.
+ *
+ * Replies have their own phase because the conversation read is a separate, real
+ * network call: a detail render never blocks on it, a failure keeps cached rows,
+ * and [SocialDetailEventV2.RetryReplies] is the only way it is retried.
  */
 object SocialDetailReducerV2 {
 
@@ -102,30 +135,50 @@ object SocialDetailReducerV2 {
         when (event) {
             SocialDetailEventV2.Retry -> state.copy(
                 phase = SocialDetailPhaseV2.Loading,
+                repliesPhase = SocialRepliesPhaseV2.Loading,
+                repliesError = null,
                 errorMessage = null,
                 notice = null,
             ).reduction(SocialDetailEffectV2.Load(state.sourceId, state.postId))
 
-            is SocialDetailEventV2.Loaded -> state.copy(
-                phase = SocialDetailPhaseV2.Ready,
-                post = event.detail.post,
-                parents = event.detail.parents,
-                errorMessage = null,
-                pendingInteractions = emptySet(),
-                interactionBackup = null,
-            ).reduction()
+            is SocialDetailEventV2.Loaded -> onLoaded(state, event.detail)
 
             SocialDetailEventV2.Missing -> state.copy(
                 phase = SocialDetailPhaseV2.Missing,
                 post = null,
                 parents = emptyList(),
+                replies = emptyList(),
+                repliesPhase = SocialRepliesPhaseV2.Ready,
+                repliesError = null,
                 errorMessage = null,
             ).reduction()
 
             is SocialDetailEventV2.LoadFailed -> state.copy(
                 phase = SocialDetailPhaseV2.Missing,
                 errorMessage = event.message,
+                repliesPhase = SocialRepliesPhaseV2.Ready,
+                repliesError = null,
             ).reduction()
+
+            is SocialDetailEventV2.RepliesLoaded -> state.copy(
+                replies = repliesWithoutDuplicates(
+                    replies = event.replies,
+                    postId = state.postId,
+                    parents = state.parents,
+                ),
+                repliesPhase = SocialRepliesPhaseV2.Ready,
+                repliesError = null,
+            ).reduction()
+
+            is SocialDetailEventV2.RepliesFailed -> state.copy(
+                repliesPhase = SocialRepliesPhaseV2.Failed,
+                repliesError = event.message.ifBlank { "回复加载失败" },
+            ).reduction()
+
+            SocialDetailEventV2.RetryReplies -> state.copy(
+                repliesPhase = SocialRepliesPhaseV2.Loading,
+                repliesError = null,
+            ).reduction(SocialDetailEffectV2.LoadReplies(state.sourceId, state.postId))
 
             is SocialDetailEventV2.ToggleInteraction -> onToggle(state, event.interaction)
             is SocialDetailEventV2.InteractionSucceeded -> state.copy(
@@ -143,6 +196,11 @@ object SocialDetailReducerV2 {
             ).reduction()
 
             is SocialDetailEventV2.OpenParent -> state.parents
+                .firstOrNull { it.id == event.id }
+                ?.let { state.reduction(SocialDetailEffectV2.OpenItem(it)) }
+                ?: state.reduction()
+
+            is SocialDetailEventV2.OpenReply -> state.replies
                 .firstOrNull { it.id == event.id }
                 ?.let { state.reduction(SocialDetailEffectV2.OpenItem(it)) }
                 ?: state.reduction()
@@ -177,6 +235,38 @@ object SocialDetailReducerV2 {
 
             SocialDetailEventV2.DismissNotice -> state.copy(notice = null).reduction()
         }
+
+    /**
+     * A loaded detail always asks for the real conversation next: the cached replies
+     * render immediately and the server's answer replaces them when it arrives. Rows
+     * that are the post itself or one of its parents are never listed twice.
+     */
+    private fun onLoaded(
+        state: SocialDetailStateV2,
+        detail: SocialDetailDataV2,
+    ): SocialDetailReductionV2 = state.copy(
+        phase = SocialDetailPhaseV2.Ready,
+        post = detail.post,
+        parents = detail.parents,
+        replies = repliesWithoutDuplicates(detail.replies, detail.post.id, detail.parents),
+        repliesPhase = SocialRepliesPhaseV2.Loading,
+        repliesError = null,
+        errorMessage = null,
+        pendingInteractions = emptySet(),
+        interactionBackup = null,
+    ).reduction(SocialDetailEffectV2.LoadReplies(state.sourceId, state.postId))
+
+    private fun repliesWithoutDuplicates(
+        replies: List<SocialPostV2>,
+        postId: String,
+        parents: List<SocialPostV2>,
+    ): List<SocialPostV2> {
+        val excluded = buildSet {
+            add(postId)
+            parents.forEach { add(it.id) }
+        }
+        return replies.filterNot { it.id in excluded }.distinctBy { it.id }
+    }
 
     private fun onToggle(
         state: SocialDetailStateV2,

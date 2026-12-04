@@ -23,6 +23,9 @@ import ai.saniou.thread.domain.model.social.SocialInteraction
 import ai.saniou.thread.domain.model.social.SocialMediaKind
 import ai.saniou.thread.v2.format.compactCountLabelV2
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -46,10 +49,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-
-/** Test tag of the social post reading pane. */
 
 @Composable
 internal fun SocialDetailAuthorV2(post: SocialPostV2) {
@@ -201,41 +203,7 @@ internal fun SocialDetailInteractionsV2(
     }
 }
 
-@Composable
-internal fun SocialDetailRepliesNoteV2(
-    post: SocialPostV2,
-    state: SocialDetailStateV2,
-    onEvent: (SocialDetailEventV2) -> Unit,
-) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
-    Column(verticalArrangement = Arrangement.spacedBy(spacing.s2)) {
-        Text(
-            text = "回复",
-            style = typography.label,
-            color = colors.ink,
-        )
-        Text(
-            text = if (post.replyCount > 0) {
-                "该动态有 ${post.replyCount} 条回复；回复列表需要原站接口，当前只显示已缓存的正文。"
-            } else {
-                "这条动态还没有回复。"
-            },
-            style = typography.meta,
-            color = colors.inkMuted,
-        )
-        if (state.canOpenOriginal) {
-            ThreadButton(
-                onClick = { onEvent(SocialDetailEventV2.OpenOriginal) },
-                text = "在原站查看回复",
-                variant = ThreadButtonVariant.Quiet,
-                size = ThreadButtonSize.Compact,
-            )
-        }
-    }
-}
-
+/** Test tag of the replies block inside the social reading pane. */
 @Composable
 internal fun SocialDetailParentsV2(
     state: SocialDetailStateV2,
@@ -341,10 +309,4 @@ private fun interactionContentDescriptionV2(
     val label = interactionLabelV2(interaction)
     val prefix = if (active) "取消" else ""
     return if (count > 0) "$prefix$label，$count 次" else "$prefix$label"
-}
-
-/** Spacer kept so the detail never renders an empty trailing row. */
-@Composable
-internal fun SocialDetailSpacerV2() {
-    Spacer(Modifier.width(0.dp))
 }

@@ -11,6 +11,8 @@ import ai.saniou.thread.v2.social.SocialPageDataV2
 import ai.saniou.thread.v2.social.SocialParentDepthV2
 import ai.saniou.thread.v2.social.SocialPostV2
 import ai.saniou.thread.v2.social.SocialQueryV2
+import ai.saniou.thread.v2.social.SocialReplyDepthV2
+import ai.saniou.thread.v2.social.SocialReplyLimitV2
 import ai.saniou.thread.v2.social.SocialSourceAccountV2
 import ai.saniou.thread.v2.social.SocialSourceDraftV2
 import ai.saniou.thread.v2.social.SocialSourceFailureV2
@@ -33,7 +35,16 @@ import kotlin.time.ExperimentalTime
  *   reported with its display name and does not hide the other sources' rows.
  * - [detail] reads `getPost` and walks `replyToId` at most
  *   [SocialParentDepthV2] hops; a post this device never synced gets exactly one
- *   real refresh for its source before it is reported missing.
+ *   real refresh for its source before it is reported missing. Replies already in
+ *   the cache come from [SocialReplyDepthV2] reply hops (at most
+ *   [SocialReplyLimitV2] rows) so reopening a post shows real cached replies while
+ *   the conversation read refreshes them.
+ * - [loadConversation] is the one conversation network call:
+ *   `SocialRepository.conversation` runs the connector's
+ *   `statuses/{id}/context` read, persists the returned posts in the social cache,
+ *   and this adapter maps the server's descendants. Source-scoped by construction:
+ *   the repository only ever asks that source's connector, and a source/connector
+ *   without the endpoint propagates a real failure instead of an empty list.
  *
  * Interactions go through `SocialRepository.interact`, whose adapter toggles
  * LIKE/REPOST/BOOKMARK only, and the returned post (server counts) replaces the
@@ -196,7 +207,69 @@ class DomainSocialDependenciesV2(
             parents += mapPost(parent, name)
             cursor = parent.replyToId?.takeIf { it.isNotBlank() }
         }
-        SocialDetailDataV2(post = mapPost(cached, name), parents = parents)
+        SocialDetailDataV2(
+            post = mapPost(cached, name),
+            parents = parents,
+            replies = cachedReplies(
+                sourceId = cached.sourceId,
+                postId = cached.id,
+                sourceName = name,
+                exclude = parents.mapTo(HashSet()) { it.id },
+            ),
+        )
+    }
+
+    override suspend fun loadConversation(
+        sourceId: String,
+        postId: String,
+    ): Result<List<SocialPostV2>> = runCatching {
+        val conversation = socialRepository.conversation(sourceId, postId).getOrThrow()
+        val name = sourceNames()[sourceId] ?: sourceId
+        val now = nowMs()
+        val ancestors = conversation.ancestors.mapTo(HashSet()) { it.id }
+        conversation.descendants
+            .asSequence()
+            .filter { it.id != postId && it.id !in ancestors }
+            .distinctBy { it.id }
+            .sortedBy { it.createdAtEpochMillis }
+            .map { socialPostV2(it, name, now) }
+            .toList()
+    }
+
+    /**
+     * Real cached replies under [postId], breadth-first at most
+     * [SocialReplyDepthV2] levels deep and [SocialReplyLimitV2] rows long. The post
+     * itself and its parents are excluded so the pane never lists one row twice.
+     */
+    private suspend fun cachedReplies(
+        sourceId: String,
+        postId: String,
+        sourceName: String,
+        exclude: Set<String>,
+    ): List<SocialPostV2> {
+        val seen = buildSet {
+            add(postId)
+            addAll(exclude)
+        }.toMutableSet()
+        val rows = mutableListOf<SocialPost>()
+        var frontier = listOf(postId)
+        var depth = 0
+        while (frontier.isNotEmpty() && depth < SocialReplyDepthV2 && rows.size < SocialReplyLimitV2) {
+            val next = mutableListOf<String>()
+            frontier.forEach { parentId ->
+                socialRepository.getReplies(sourceId, parentId)
+                    .sortedBy { it.createdAtEpochMillis }
+                    .forEach { reply ->
+                        if (rows.size < SocialReplyLimitV2 && seen.add(reply.id)) {
+                            rows += reply
+                            next += reply.id
+                        }
+                    }
+            }
+            frontier = next
+            depth += 1
+        }
+        return rows.map { mapPost(it, sourceName) }
     }
 
     override fun openItem(item: SocialPostV2) = onOpenItem(item)

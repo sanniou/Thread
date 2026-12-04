@@ -219,6 +219,7 @@ class SocialDetailStoreV2(
     val state: StateFlow<SocialDetailStateV2> = mutableState.asStateFlow()
 
     private var job: Job? = null
+    private var repliesJob: Job? = null
     private var started: Boolean = false
 
     fun start() {
@@ -230,6 +231,8 @@ class SocialDetailStoreV2(
     fun stop() {
         job?.cancel()
         job = null
+        repliesJob?.cancel()
+        repliesJob = null
         started = false
     }
 
@@ -242,6 +245,7 @@ class SocialDetailStoreV2(
     private fun execute(effect: SocialDetailEffectV2) {
         when (effect) {
             is SocialDetailEffectV2.Load -> load(effect)
+            is SocialDetailEffectV2.LoadReplies -> loadReplies(effect)
             is SocialDetailEffectV2.PersistInteraction -> persistInteraction(effect)
             is SocialDetailEffectV2.OpenItem -> dependencies.openItem(effect.item)
             is SocialDetailEffectV2.OpenExternal -> dependencies.openExternal(effect.url)
@@ -252,6 +256,8 @@ class SocialDetailStoreV2(
 
     private fun load(effect: SocialDetailEffectV2.Load) {
         job?.cancel()
+        repliesJob?.cancel()
+        repliesJob = null
         job = scope.launch {
             dependencies.detail(effect.sourceId, effect.postId).fold(
                 onSuccess = { detail ->
@@ -264,6 +270,23 @@ class SocialDetailStoreV2(
                 onFailure = { error ->
                     dispatch(
                         SocialDetailEventV2.LoadFailed(error.message ?: "加载动态失败"),
+                    )
+                },
+            )
+        }
+    }
+
+    /** The conversation read is independent of the post read, so its failure keeps the post. */
+    private fun loadReplies(effect: SocialDetailEffectV2.LoadReplies) {
+        repliesJob?.cancel()
+        repliesJob = scope.launch {
+            dependencies.loadConversation(effect.sourceId, effect.postId).fold(
+                onSuccess = { replies ->
+                    dispatch(SocialDetailEventV2.RepliesLoaded(replies))
+                },
+                onFailure = { error ->
+                    dispatch(
+                        SocialDetailEventV2.RepliesFailed(error.message ?: "加载回复失败"),
                     )
                 },
             )

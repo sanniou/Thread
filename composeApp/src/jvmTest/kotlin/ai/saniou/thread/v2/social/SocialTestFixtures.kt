@@ -59,6 +59,8 @@ internal fun testSocialPost(
 internal fun testSocialPostV2(
     id: String = "post-1",
     sourceName: String = "Mastodon",
+    authorName: String = "岛民甲",
+    body: String = "<p>这是一条真实动态</p>",
     counts: Map<SocialInteraction, Long> = mapOf(
         SocialInteraction.LIKE to 3,
         SocialInteraction.REPOST to 1,
@@ -78,6 +80,8 @@ internal fun testSocialPostV2(
 ): SocialPostV2 = socialPostV2(
     post = testSocialPost(
         id = id,
+        authorName = authorName,
+        body = body,
         counts = counts,
         permitted = permitted,
         active = active,
@@ -123,6 +127,9 @@ internal class FakeSocialDependencies(
     var onDetail: suspend (String, String) -> Result<SocialDetailDataV2?> = { _, _ ->
         Result.success(null)
     },
+    var onLoadConversation: suspend (String, String) -> Result<List<SocialPostV2>> = { _, _ ->
+        Result.success(emptyList())
+    },
     var onSourceAccounts: suspend () -> List<SocialSourceAccountV2> = {
         sources.map { SocialSourceAccountV2(it.id, it.name, "https://${it.id}.example", true) }
     },
@@ -139,6 +146,7 @@ internal class FakeSocialDependencies(
     val loads = mutableListOf<SocialQueryV2>()
     val syncs = mutableListOf<Pair<SocialQueryV2, Boolean>>()
     val interactions = mutableListOf<Triple<String, SocialInteraction, Boolean>>()
+    val conversationRequests = mutableListOf<Pair<String, String>>()
     val opened = mutableListOf<SocialPostV2>()
     val openedExternal = mutableListOf<String>()
     val copied = mutableListOf<String>()
@@ -194,6 +202,14 @@ internal class FakeSocialDependencies(
         sourceId: String,
         postId: String,
     ): Result<SocialDetailDataV2?> = onDetail(sourceId, postId)
+
+    override suspend fun loadConversation(
+        sourceId: String,
+        postId: String,
+    ): Result<List<SocialPostV2>> {
+        conversationRequests += sourceId to postId
+        return onLoadConversation(sourceId, postId)
+    }
 
     override fun openItem(item: SocialPostV2) {
         opened += item

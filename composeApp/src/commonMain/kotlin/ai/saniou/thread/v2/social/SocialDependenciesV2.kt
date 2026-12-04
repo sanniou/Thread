@@ -108,16 +108,29 @@ data class SocialSyncResultV2(
     val failures: List<SocialSourceFailureV2> = emptyList(),
 )
 
-/** A post with the chain of posts it answers, both read from the local cache. */
+/** A post with the chain of posts it answers and the replies known for it. */
 @Immutable
 data class SocialDetailDataV2(
     val post: SocialPostV2,
     /** Oldest-last chain of the post's parents, at most [SocialParentDepthV2] long. */
     val parents: List<SocialPostV2> = emptyList(),
+    /**
+     * Replies already in the local cache when the detail was read, oldest first.
+     *
+     * These are real cached rows, never synthesized: an empty list means no cached
+     * reply row, and the conversation read refines it with the server's answer.
+     */
+    val replies: List<SocialPostV2> = emptyList(),
 )
 
 /** How many "in reply to" hops the detail view walks. */
 const val SocialParentDepthV2: Int = 4
+
+/** How many reply hops the cached conversation walk follows (cycles are guarded by id). */
+const val SocialReplyDepthV2: Int = 4
+
+/** Upper bound of reply rows one detail pane reads from the cache. */
+const val SocialReplyLimitV2: Int = 60
 
 /**
  * The narrow port the v2 social surface needs. Wiring adapts the real
@@ -173,6 +186,16 @@ interface SocialDependenciesV2 {
     /** The cached post plus its cached parent chain; null when it is not cached. */
     suspend fun detail(sourceId: String, postId: String): Result<SocialDetailDataV2?>
 
+    /**
+     * The post's real conversation: one connector read (`statuses/{id}/context` for
+     * ActivityPub), persisted into the social cache by the repository.
+     *
+     * Returns the descendants the server reported (oldest first, without the post
+     * or its ancestors). A source that cannot read conversations fails; it never
+     * answers with an empty list that would look like "no replies".
+     */
+    suspend fun loadConversation(sourceId: String, postId: String): Result<List<SocialPostV2>>
+
     /** Navigation is a host concern; the page only reports the row. */
     fun openItem(item: SocialPostV2) = Unit
 
@@ -227,6 +250,13 @@ interface SocialDependenciesV2 {
                 postId: String,
             ): Result<SocialDetailDataV2?> = Result.failure(
                 UnsupportedOperationException("社交动态详情未接入"),
+            )
+
+            override suspend fun loadConversation(
+                sourceId: String,
+                postId: String,
+            ): Result<List<SocialPostV2>> = Result.failure(
+                UnsupportedOperationException("社交回复未接入"),
             )
 
             override fun openItem(item: SocialPostV2) = Unit

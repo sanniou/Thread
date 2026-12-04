@@ -55,10 +55,11 @@ const val SOCIAL_DETAIL_TAG = "v2-social-detail"
 /**
  * T4 / 社交 — one social post in the reading pane (`social/{source}/{id}`).
  *
- * The post, its "in reply to" chain and every count come from the local cache
- * through `SocialRepository.getPost`. Replies are not rendered because the
- * repository exposes no replies-by-parent read; the reply count is shown as a
- * metric and the original post is one real action away.
+ * The post, its "in reply to" chain and its replies come from the repository: the
+ * cached read renders immediately, then the real conversation call
+ * (`statuses/{id}/context` for ActivityPub) refines the reply list. A reply row
+ * opens its own route, a parent row opens the cached parent route, and the
+ * server's reply count stays a metric instead of standing in for the list.
  */
 @Composable
 fun SocialPostPageV2(
@@ -120,7 +121,7 @@ fun SocialPostPageV2(
                     SocialDetailBodyV2(post, onEvent)
                     SocialDetailInteractionsV2(post, state, onEvent)
                     ThreadDivider()
-                    SocialDetailRepliesNoteV2(post, state, onEvent)
+                    SocialDetailRepliesV2(state, onEvent)
                     if (state.parents.isNotEmpty()) {
                         ThreadDivider()
                         SocialDetailParentsV2(state, onEvent)

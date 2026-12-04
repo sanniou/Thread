@@ -1,0 +1,272 @@
+package ai.saniou.thread.v2.social
+
+import ai.saniou.coreui.v2.patterns.ThreadPopoverEntryV2
+import ai.saniou.coreui.v2.patterns.ThreadPopoverMenu
+import ai.saniou.coreui.v2.primitives.ThreadAvatar
+import ai.saniou.coreui.v2.primitives.ThreadAvatarSizeV2
+import ai.saniou.coreui.v2.primitives.ThreadBadge
+import ai.saniou.coreui.v2.primitives.ThreadBadgeTone
+import ai.saniou.coreui.v2.primitives.ThreadButton
+import ai.saniou.coreui.v2.primitives.ThreadButtonSize
+import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
+import ai.saniou.coreui.v2.primitives.ThreadDivider
+import ai.saniou.coreui.v2.primitives.ThreadEmptyReasonV2
+import ai.saniou.coreui.v2.primitives.ThreadEmptyState
+import ai.saniou.coreui.v2.primitives.ThreadErrorState
+import ai.saniou.coreui.v2.primitives.ThreadIconButton
+import ai.saniou.coreui.v2.primitives.ThreadIconButtonSizeV2
+import ai.saniou.coreui.v2.primitives.ThreadImageV2
+import ai.saniou.coreui.v2.primitives.ThreadSpinner
+import ai.saniou.coreui.v2.theme.ThreadSourceV2
+import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.thread.domain.model.social.SocialInteraction
+import ai.saniou.thread.domain.model.social.SocialMediaKind
+import ai.saniou.thread.v2.format.compactCountLabelV2
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+
+
+const val SOCIAL_DETAIL_REPLIES_TAG = "v2-social-detail-replies"
+
+/** Retry affordance of a failed conversation read. */
+const val SOCIAL_REPLIES_RETRY_TAG = "v2-social-replies-retry"
+
+/** Test tag of one reply row. */
+fun socialReplyRowTag(id: String): String = "v2-social-reply-$id"
+
+@Composable
+internal fun SocialDetailRepliesV2(
+    state: SocialDetailStateV2,
+    onEvent: (SocialDetailEventV2) -> Unit,
+) {
+    val colors = ThreadThemeV2.colors
+    val spacing = ThreadThemeV2.spacing
+    val typography = ThreadThemeV2.typography
+    val post = state.post ?: return
+    val error = state.repliesError
+
+    Column(
+        modifier = Modifier.fillMaxWidth().testTag(SOCIAL_DETAIL_REPLIES_TAG),
+        verticalArrangement = Arrangement.spacedBy(spacing.s3),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(spacing.s2),
+        ) {
+            Text(text = "回复", style = typography.label, color = colors.ink)
+            if (state.isLoadingReplies) ThreadSpinner(size = 12.dp)
+            Spacer(Modifier.weight(1f))
+            // The server's reply count is a metric, never the length of this list.
+            if (post.replyCount > 0) {
+                Text(
+                    text = "原站计 ${compactCountLabelV2(post.replyCount)}",
+                    style = typography.micro,
+                    color = colors.inkMuted,
+                    maxLines = 1,
+                )
+            }
+        }
+        if (error != null) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(spacing.s2),
+            ) {
+                Text(
+                    text = error,
+                    style = typography.meta,
+                    color = colors.warn,
+                    modifier = Modifier.weight(1f),
+                )
+                ThreadButton(
+                    onClick = { onEvent(SocialDetailEventV2.RetryReplies) },
+                    text = "重试",
+                    modifier = Modifier.testTag(SOCIAL_REPLIES_RETRY_TAG),
+                    variant = ThreadButtonVariant.Quiet,
+                    size = ThreadButtonSize.Compact,
+                    contentDescription = "重试加载回复",
+                )
+            }
+        }
+        when {
+            state.replies.isNotEmpty() -> state.replies.forEach { reply ->
+                SocialReplyRowV2(reply = reply, onEvent = onEvent)
+            }
+
+            state.isLoadingReplies && error == null -> Text(
+                text = "正在读取回复…",
+                style = typography.meta,
+                color = colors.inkMuted,
+            )
+
+            error == null -> Text(
+                text = "这条动态还没有回复。",
+                style = typography.meta,
+                color = colors.inkMuted,
+            )
+        }
+        if (state.canOpenOriginal) {
+            ThreadButton(
+                onClick = { onEvent(SocialDetailEventV2.OpenOriginal) },
+                text = "在原站查看回复",
+                variant = ThreadButtonVariant.Quiet,
+                size = ThreadButtonSize.Compact,
+            )
+        }
+    }
+}
+
+/**
+ * One reply row: author, time, body and media from the real conversation read.
+ * The row is the route to that reply's own social post, and a content warning
+ * keeps the body and media hidden until the reader asks for them.
+ */
+@Composable
+internal fun SocialReplyRowV2(
+    reply: SocialPostV2,
+    onEvent: (SocialDetailEventV2) -> Unit,
+) {
+    val colors = ThreadThemeV2.colors
+    val spacing = ThreadThemeV2.spacing
+    val typography = ThreadThemeV2.typography
+    val interaction = remember(reply.id) { MutableInteractionSource() }
+    var revealed by remember(reply.id) { mutableStateOf(false) }
+    val warning = reply.contentWarning
+    val open = { onEvent(SocialDetailEventV2.OpenReply(reply.id)) }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag(socialReplyRowTag(reply.id))
+            .hoverable(interaction)
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                role = Role.Button,
+                onClick = open,
+            )
+            .clip(RoundedCornerShape(ThreadThemeV2.radii.sm))
+            .background(colors.surfaceSunken)
+            .padding(spacing.s3),
+        horizontalArrangement = Arrangement.spacedBy(spacing.s3),
+    ) {
+        ThreadAvatar(
+            name = reply.authorName,
+            size = ThreadAvatarSizeV2.Sm,
+            source = ThreadSourceV2.Social,
+        )
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(spacing.s2),
+            ) {
+                Text(
+                    text = reply.authorName,
+                    style = typography.label,
+                    color = colors.ink,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                reply.authorHandle?.let { handle ->
+                    Text(
+                        text = handle,
+                        style = typography.micro,
+                        color = colors.inkMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Spacer(Modifier.weight(1f))
+                Text(
+                    text = reply.timeLabel,
+                    style = typography.micro,
+                    color = colors.inkMuted,
+                    maxLines = 1,
+                )
+            }
+            if (warning != null) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(spacing.s2),
+                ) {
+                    ThreadBadge(text = "内容警告", tone = ThreadBadgeTone.Warn)
+                    Text(
+                        text = warning,
+                        style = typography.meta,
+                        color = colors.warn,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    ThreadButton(
+                        onClick = { revealed = !revealed },
+                        text = if (revealed) "隐藏" else "显示",
+                        variant = ThreadButtonVariant.Quiet,
+                        size = ThreadButtonSize.Compact,
+                    )
+                }
+            }
+            if (warning == null || revealed) {
+                Text(
+                    text = reply.bodyText.ifBlank { "（无正文）" },
+                    style = typography.meta,
+                    color = colors.inkSecondary,
+                    maxLines = 6,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                reply.media.take(2).forEach { media ->
+                    val image = media.previewUrl?.takeIf(String::isNotBlank) ?: media.url
+                    ThreadImageV2(
+                        url = image,
+                        contentDescription = media.altText ?: "回复媒体",
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 96.dp, max = 200.dp)
+                            .clip(RoundedCornerShape(ThreadThemeV2.radii.sm)),
+                    )
+                }
+                if (reply.media.size > 2) {
+                    Text(
+                        text = "媒体 ${reply.media.size} 项",
+                        style = typography.micro,
+                        color = colors.inkMuted,
+                    )
+                }
+            }
+        }
+        Text(
+            text = "›",
+            style = typography.label,
+            color = colors.inkMuted,
+        )
+    }
+}
+

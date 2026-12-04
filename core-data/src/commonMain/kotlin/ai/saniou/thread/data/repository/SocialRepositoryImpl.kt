@@ -8,6 +8,7 @@ import ai.saniou.thread.domain.model.content.ContentReferenceKind
 import ai.saniou.thread.domain.model.content.ContentRelationKind
 import ai.saniou.thread.domain.model.inbox.InboxKind
 import ai.saniou.thread.domain.model.social.CursorDirection
+import ai.saniou.thread.domain.model.social.SocialConversation
 import ai.saniou.thread.domain.model.social.SocialCursor
 import ai.saniou.thread.domain.model.social.SocialIdentity
 import ai.saniou.thread.domain.model.social.SocialInteraction
@@ -87,6 +88,13 @@ class SocialRepositoryImpl(
         db.socialQueries.getSocialPost(sourceId, postId).executeAsOneOrNull()?.toDomain()
     }
 
+    override suspend fun getReplies(sourceId: String, parentId: String): List<SocialPost> =
+        withContext(ioDispatcher) {
+            db.socialQueries.getSocialReplies(sourceId, parentId)
+                .executeAsList()
+                .map(SocialPostEntity::toDomain)
+        }
+
     override suspend fun upsertSource(
         descriptor: SocialSourceDescriptor,
         accessToken: String?,
@@ -163,6 +171,47 @@ class SocialRepositoryImpl(
             .interact(postId, interaction, enabled).getOrThrow()
         withContext(ioDispatcher) { db.socialQueries.upsert(updated) }
         updated
+    }
+
+    /**
+     * One real conversation read for one post of one source. The connector's answer
+     * is written into the cache as plain posts plus their reply edges, so the
+     * timeline/detail reads and [getReplies] see the same rows. Timeline cursors and
+     * the source's last-sync stamp are deliberately not touched: a conversation read
+     * is not a timeline sync and must not advance either.
+     */
+    override suspend fun conversation(sourceId: String, postId: String): Result<SocialConversation> =
+        runCatching {
+            val source = withContext(ioDispatcher) {
+                db.socialQueries.getSocialSource(sourceId).executeAsOneOrNull()
+                    ?: error("Social source not found: $sourceId")
+            }
+            val conversation = connector(source.id, source.baseUrl)
+                .conversation(postId).getOrThrow()
+            persistConversation(source.id, conversation)
+            conversation
+        }
+
+    private suspend fun persistConversation(
+        sourceId: String,
+        conversation: SocialConversation,
+    ) = withContext(ioDispatcher) {
+        val now = Clock.System.now().toEpochMilliseconds()
+        db.transaction {
+            (conversation.ancestors + conversation.descendants)
+                .distinctBy { it.id }
+                .forEach { post ->
+                    db.socialQueries.upsert(post.copy(sourceId = sourceId))
+                    post.replyToId?.takeIf { it != post.id }?.let { targetId ->
+                        db.contentGraphQueries.upsertSocialEdge(
+                            post.copy(sourceId = sourceId),
+                            targetId,
+                            ContentRelationKind.REPLY_TO,
+                            now,
+                        )
+                    }
+                }
+        }
     }
 
     private suspend fun connector(sourceId: String, baseUrl: String): ActivityPubSocialConnector {

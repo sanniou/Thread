@@ -3,6 +3,7 @@ package ai.saniou.thread.v2.social
 import ai.saniou.thread.domain.model.social.SocialInteraction
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -24,6 +25,117 @@ class SocialDetailReducerV2Test {
             ),
         ),
     ).state
+
+    /** The post and conversation are both loaded, which is the steady detail state. */
+    private fun withReplies(vararg replies: SocialPostV2): SocialDetailStateV2 =
+        SocialDetailReducerV2.reduce(
+            ready(),
+            SocialDetailEventV2.RepliesLoaded(replies.toList()),
+        ).state
+
+    @Test
+    fun loadedAsksForTheRealConversationAndKeepsCachedRepliesVisible() {
+        val reduction = SocialDetailReducerV2.reduce(
+            state(),
+            SocialDetailEventV2.Loaded(
+                SocialDetailDataV2(
+                    post = testSocialPostV2(),
+                    parents = listOf(testSocialPostV2(id = "parent-1")),
+                    replies = listOf(
+                        testSocialPostV2(id = "reply-1"),
+                        // The post itself and a parent must never be listed as replies.
+                        testSocialPostV2(id = "post-1"),
+                        testSocialPostV2(id = "parent-1"),
+                    ),
+                ),
+            ),
+        )
+
+        assertEquals(SocialDetailPhaseV2.Ready, reduction.state.phase)
+        assertEquals(listOf("reply-1"), reduction.state.replies.map { it.id })
+        assertEquals(SocialRepliesPhaseV2.Loading, reduction.state.repliesPhase)
+        assertEquals(
+            listOf(SocialDetailEffectV2.LoadReplies(SOCIAL_SOURCE_ID, "post-1")),
+            reduction.effects,
+        )
+    }
+
+    @Test
+    fun aConversationFailureKeepsCachedRepliesAndOffersARetry() {
+        val withError = SocialDetailReducerV2.reduce(
+            withReplies(testSocialPostV2(id = "reply-1")),
+            SocialDetailEventV2.RepliesFailed("HTTP 500"),
+        ).state
+
+        assertEquals(SocialRepliesPhaseV2.Failed, withError.repliesPhase)
+        assertEquals("HTTP 500", withError.repliesError)
+        // The cached reply row survives the failure instead of blanking the section.
+        assertEquals(listOf("reply-1"), withError.replies.map { it.id })
+        assertFalse(withError.repliesAreEmpty)
+
+        val retry = SocialDetailReducerV2.reduce(withError, SocialDetailEventV2.RetryReplies)
+        assertEquals(SocialRepliesPhaseV2.Loading, retry.state.repliesPhase)
+        assertNull(retry.state.repliesError)
+        assertEquals(
+            listOf(SocialDetailEffectV2.LoadReplies(SOCIAL_SOURCE_ID, "post-1")),
+            retry.effects,
+        )
+    }
+
+    @Test
+    fun anEmptyConversationIsReadyAndEmptyNotFailed() {
+        val state = withReplies()
+
+        assertEquals(SocialRepliesPhaseV2.Ready, state.repliesPhase)
+        assertTrue(state.repliesAreEmpty)
+        assertNull(state.repliesError)
+    }
+
+    @Test
+    fun conversationRowsDeduplicateAgainstThePostAndItsParents() {
+        val state = SocialDetailReducerV2.reduce(
+            ready(),
+            SocialDetailEventV2.RepliesLoaded(
+                listOf(
+                    testSocialPostV2(id = "reply-1"),
+                    testSocialPostV2(id = "reply-1"),
+                    testSocialPostV2(id = "post-1"),
+                    testSocialPostV2(id = "parent-1"),
+                ),
+            ),
+        ).state
+
+        assertEquals(listOf("reply-1"), state.replies.map { it.id })
+    }
+
+    @Test
+    fun aReplyRowOpensItsOwnRoute() {
+        val state = withReplies(testSocialPostV2(id = "reply-1"))
+
+        val reduction = SocialDetailReducerV2.reduce(
+            state,
+            SocialDetailEventV2.OpenReply("reply-1"),
+        )
+
+        val effect = reduction.effects.single() as SocialDetailEffectV2.OpenItem
+        assertEquals("reply-1", effect.item.id)
+        assertTrue(
+            SocialDetailReducerV2.reduce(state, SocialDetailEventV2.OpenReply("ghost")).effects.isEmpty(),
+        )
+    }
+
+    @Test
+    fun retryResetsTheConversationPhaseToo() {
+        val failed = SocialDetailReducerV2.reduce(
+            ready(),
+            SocialDetailEventV2.RepliesFailed("超时"),
+        ).state
+
+        val reduction = SocialDetailReducerV2.reduce(failed, SocialDetailEventV2.Retry)
+
+        assertEquals(SocialRepliesPhaseV2.Loading, reduction.state.repliesPhase)
+        assertNull(reduction.state.repliesError)
+    }
 
     @Test
     fun retryReadsTheRouteIdentity() {

@@ -1,6 +1,7 @@
 package ai.saniou.thread.domain.source
 
 import ai.saniou.thread.domain.model.social.SocialCapabilities
+import ai.saniou.thread.domain.model.social.SocialConversation
 import ai.saniou.thread.domain.model.social.SocialCursor
 import ai.saniou.thread.domain.model.social.SocialInteraction
 import ai.saniou.thread.domain.model.social.SocialPost
@@ -12,4 +13,16 @@ interface SocialConnector : SourceConnector {
     suspend fun timeline(cursor: SocialCursor? = null): Result<SocialTimelinePage>
 
     suspend fun interact(postId: String, interaction: SocialInteraction, enabled: Boolean): Result<SocialPost>
+
+    /**
+     * The post's real conversation (ancestors and descendants) from the server.
+     *
+     * Connectors whose platform exposes no conversation endpoint keep this
+     * default: an honest failure, never an empty success that would read as
+     * "this post has no replies".
+     */
+    suspend fun conversation(postId: String): Result<SocialConversation> =
+        Result.failure(
+            UnsupportedOperationException("$sourceId 的社交来源不支持会话读取"),
+        )
 }

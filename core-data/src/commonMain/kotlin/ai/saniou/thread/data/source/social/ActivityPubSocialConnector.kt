@@ -2,6 +2,7 @@ package ai.saniou.thread.data.source.social
 
 import ai.saniou.thread.domain.model.social.CursorDirection
 import ai.saniou.thread.domain.model.social.SocialCapabilities
+import ai.saniou.thread.domain.model.social.SocialConversation
 import ai.saniou.thread.domain.model.social.SocialCursor
 import ai.saniou.thread.domain.model.social.SocialIdentity
 import ai.saniou.thread.domain.model.social.SocialInteraction
@@ -84,6 +85,25 @@ class ActivityPubSocialConnector(
         json.decodeFromString<ActivityPubStatusDto>(response.bodyAsText()).toDomain(sourceId)
     }
 
+    /**
+     * `GET /api/v1/statuses/{id}/context` is the Mastodon-compatible conversation
+     * read: the ancestors the post answers plus every descendant the server knows.
+     * A non-2xx answer is a real failure, never an empty conversation.
+     */
+    override suspend fun conversation(postId: String): Result<SocialConversation> = runCatching {
+        require(postId.isNotBlank()) { "ActivityPub context requires a post id" }
+        val response = client.get("$baseUrl/api/v1/statuses/$postId/context") { authenticated() }
+        check(response.status.isSuccess()) {
+            "ActivityPub context failed: HTTP ${response.status.value} ${response.bodyAsText().take(240)}"
+        }
+        val context = json.decodeFromString<ActivityPubContextDto>(response.bodyAsText())
+        SocialConversation(
+            postId = postId,
+            ancestors = context.ancestors.map { it.toDomain(sourceId) },
+            descendants = context.descendants.map { it.toDomain(sourceId) },
+        )
+    }
+
     private fun io.ktor.client.request.HttpRequestBuilder.authenticated() {
         header(HttpHeaders.Authorization, "Bearer $accessToken")
     }
@@ -92,6 +112,12 @@ class ActivityPubSocialConnector(
         const val PAGE_SIZE = 40
     }
 }
+
+@Serializable
+private data class ActivityPubContextDto(
+    val ancestors: List<ActivityPubStatusDto> = emptyList(),
+    val descendants: List<ActivityPubStatusDto> = emptyList(),
+)
 
 @Serializable
 private data class ActivityPubStatusDto(

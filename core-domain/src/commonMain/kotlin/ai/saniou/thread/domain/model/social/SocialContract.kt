@@ -63,6 +63,19 @@ data class SocialPost(
     val repostOfId: String? = null,
 )
 
+/**
+ * One post's server-side conversation, as a connector read it.
+ *
+ * Post ids are opaque and source-scoped; neither list is derived locally, so an
+ * empty [descendants] means the server answered with no replies, not "not loaded".
+ */
+@Serializable
+data class SocialConversation(
+    val postId: String,
+    val ancestors: List<SocialPost> = emptyList(),
+    val descendants: List<SocialPost> = emptyList(),
+)
+
 @Serializable
 data class SocialTimelinePage(
     val items: List<SocialPost>,
