@@ -1,0 +1,149 @@
+# Paging + jump implementation plan
+
+Companion to `paging-contract.md`. Contract first, adapters second, UI last.
+
+Goal: every source keeps its native paging, but the presentation layer only
+stores opaque `PageToken`s and never computes page numbers. Jumping is part of
+the same contract: a source declares what it can resolve exactly, and the UI
+never derives a page from a floor.
+
+## Baseline truths
+
+- Discourse channel/feed pages are zero-based (`DiscourseSource.kt:130-152`);
+  Discourse search is one-based; Discourse topics use post-number windows.
+- Tieba uses one-based `pn`, `rn=30`, and comment `total_page`
+  (`TiebaSource.kt:128-140`, `:186-240`).
+- NMB uses one-based pages, `commentPageSize=19`, and no reliable total
+  (`NmbSource.kt:177-205`, `:369-412`).
+- Social uses `max_id`/`min_id` over a local cache; Library/Inbox/Reader use
+  local offset + count.
+- UI page arithmetic currently lives in `FeedReducerV2.kt:242-251`,
+  `ThreadReducerV2.kt:268-296` (and jump at `:351-362`), and
+  `DomainFeedDependenciesV2.kt:147/177/229`.
+
+## Wave 1 — contract and conformance (no UI behavior change)
+
+Deliverables:
+
+1. `core-domain/.../paging/PagingContract.kt`:
+   - `PageToken(value)`, `PagingKind`, `PageDirection`, `PageAnchor`,
+     `PageRequest`, `Page<T>`, `PagingProfile`, `JumpTarget`, `JumpAccuracy`,
+     `JumpRequest`, `JumpCapability`.
+   - Pure validation: `PageRequest` requires a positive limit and a
+     non-blank query fingerprint; `Page` defaults `hasMore` to `next != null`.
+2. `core-data/.../paging/PageTokenCodec.kt`:
+   - Encode/decode tokens as a JSON object carrying `source`, `surface`,
+     `query`, `kind`, and source-private payload.
+   - Validation is total: unknown version/shape/source/surface mismatch throws
+     `InvalidPageToken`, which the surface converts to a reset-and-retry.
+   - Query mismatch is `StalePageToken`; the surface restarts at `Start`.
+3. `core-data/.../paging/PagingProfileRegistry.kt`:
+   - Declared profiles for `feed`, `channel`, `comments`, `topic`, `search`,
+     `social`, `local` per source family (Discourse, Tieba, NMB, ActivityPub,
+     local DB). Include page base, page size, total support, backward support,
+     stable-order support, and jump capability.
+4. Tests:
+   - Pure contract tests for anchors, limits, fingerprints, `Page` defaults.
+   - Codec round-trip, version/shape rejection, source/surface mismatch,
+     query mismatch, tampered payload.
+   - Registry conformance tests asserting the profile contract: Tieba
+     comments declare `NEAREST_PAGE` jump and total support; NMB comments
+     declare no total and no post-number jump; Discourse topic declares
+     `POST_NUMBER` exact jump; local surfaces declare `UNSUPPORTED` jump.
+
+Exit criteria: `:core-domain:jvmTest` and `:core-data:jvmTest` green; no UI
+type or state changed.
+
+## Wave 2 — source adapters own the tokens
+
+Deliverables:
+
+1. Add default `Page`-returning methods to `Source` that delegate to the
+   existing `PagedResult` methods and are the only place that knows a source's
+   page base:
+   - `getChannelTopicsPage(...): Result<Page<Topic>>`
+   - `getTopicCommentsPage(...): Result<Page<Comment>>`
+   - `getFeedPageV2(...): Result<Page<Topic>>`
+   - `getSearchPage(...): Result<Page<Topic>>`
+   - `jump(...): Result<Page<Comment>?>` for topic surfaces.
+2. Sources keep their native calls but return normalized `Page<T>`:
+   - Discourse maps zero/one-based pages inside the adapter, sets
+     `previous`, `total`, `pageIndex`, and exact `POST_NUMBER` jump.
+   - Tieba uses one-based `pn`, reports `total_page`, and marks
+     `NEAREST_PAGE` for floor jumps.
+   - NMB uses one-based page, reports `hasMore` only when the source says so
+     (full page is a fallback), and fails a page past the end rather than
+     clamping.
+   - Social maps connector `max_id` to a cursor token and cache offset to a
+     local token; jump is unsupported.
+   - Local DB surfaces add keyset `PageToken` helpers
+     (`Library`, `Inbox`, `Reader`) with `total`.
+3. Tests:
+   - Per-source conformance walks three pages and asserts no duplicate or
+     skipped ids.
+   - Exactly-full last page does not fabricate a next token.
+   - Backward/reverse tokens do not cross into the forward stream.
+   - Jump tests: Discourse exact post id; Tieba nearest page and the
+     `poOnly` honest-missing case; NMB out-of-range empty-page failure.
+
+Exit criteria: adapter tests green; UI still uses existing `PagedResult`
+methods, so no behavior change on screens.
+
+## Wave 3 — v2 surfaces store tokens only
+
+Deliverables:
+
+1. `FeedStateV2`/`FeedDependenciesV2`/`FeedStoreV2`: replace `page: Int`
+   with `nextToken: PageToken?`, `previousToken`, `hasMore`, `total`. The
+   reducer never increments a page.
+2. `DomainFeedDependenciesV2`: per-source paging, and a
+   `FeedMergeCoordinator` for multi-source reads with per-source buffers,
+   dedupe by `sourceId:itemId`, and `hasMore = any source has token or buffer`.
+3. `SearchStateV2`/`DomainSearchDependenciesV2`: token-based pages; search
+   page bases stay adapter-local.
+4. `ChannelStateV2`/`DomainChannelDependenciesV2`: token-based
+   `nextToken`; no `items.isNotEmpty()` inference for `hasMore`.
+5. `ThreadStateV2`/`ThreadReducerV2`/`DomainThreadDependenciesV2`:
+   - window sources use window tokens (`postIds`/`postNumber`);
+   - page-slice sources use a bounded `ensureTopicComments(token)` plus
+     `getTopicCommentsPage(token)`;
+   - `buildPage` no longer slices an unbounded in-memory list;
+   - jump uses `JumpRequest` + `JumpCapability`: exact resolves focus id,
+     nearest page sets a scroll target and an honest not-in-this-page notice.
+   - remove `totalFloors = replyCount + 1` as a source of truth; use
+     `Page.total` or leave the range open-ended.
+6. Local surfaces: Library/Inbox/Reader switch to keyset tokens, keep total
+   separate, and keep `hasMore = nextToken != null && served < total`.
+
+Exit criteria: no `page + 1`, `page - 1`, or `cursor.toInt()` in
+`composeApp/.../v2` outside adapter mapping; full suite green; per-surface
+scroll tests prove append keeps the anchor and jump replaces the window.
+
+## Wave 4 — legacy Pager and cleanup
+
+Deliverables:
+
+1. `GenericRemoteMediator`/`RemoteKeyStrategy`: remote key type includes the
+   query fingerprint (filter/sort/po/reverse/source), so a filter change never
+   reuses stale keys.
+2. Convert legacy repositories to token-based fetches where they still feed
+   the old UI (`feature-forum`, `feature-feed`, `feature-reader`).
+3. Remove the now-dead `page` fields and `ThreadRequestV2.page`.
+4. Add a repo-wide grep guard test/CI check: `page + 1`, `page - 1`,
+   `cursor.toIntOrNull` are only allowed in source adapters and their tests.
+
+Exit criteria: full suite green; a repo-wide contract test fails if page
+arithmetic returns outside the allow-list.
+
+## Verification ledger
+
+Each wave records:
+
+- commands run (`JAVA_HOME=/usr/lib/jvm/java-21-openjdk ./gradlew ...`),
+- test counts by module and failures,
+- files changed,
+- real vs residual (e.g. "Tieba `poOnly` jump is nearest page, confirmed by
+  contract test; live server not exercised").
+
+No claim that a source works without a contract test or a real/mocked
+transport run.
