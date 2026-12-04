@@ -2,9 +2,12 @@ package ai.saniou.thread.data.repository
 
 import ai.saniou.thread.data.cache.CacheFreshnessStore
 import ai.saniou.thread.data.cache.SqlDelightSourceCache
+import ai.saniou.thread.data.cache.TopicPollStore
 import ai.saniou.thread.domain.cache.DefaultCachePolicyProvider
 import ai.saniou.thread.domain.model.SourceCapabilities
 import ai.saniou.thread.domain.model.forum.Author
+import ai.saniou.thread.domain.model.forum.Poll
+import ai.saniou.thread.domain.model.forum.PollOption
 import ai.saniou.thread.domain.model.forum.Topic
 import ai.saniou.thread.domain.model.source.SourceDescriptor
 import ai.saniou.thread.domain.model.source.SourceType
@@ -52,6 +55,38 @@ class TopicRepositoryImplTest {
             assertEquals(20, metadata.capabilities.commentPageSize)
             assertEquals("https://forum.test/t/t1", metadata.sourceUrl)
             assertTrue(metadata.tags.isEmpty())
+        }
+    }
+
+    @Test
+    fun aTopicPollSurvivesTheCacheAndClearsWhenTheServerStopsSendingIt() = runBlocking {
+        TestDb().use { db ->
+            val poll = Poll(
+                id = "nmb:thread:t1:poll",
+                title = "投票",
+                options = listOf(
+                    PollOption(id = "1", text = "A", votes = 3, percent = 60f),
+                    PollOption(id = "2", text = "B", votes = 2, percent = 40f),
+                ),
+                totalVotes = 5,
+                isMultiSelect = false,
+                isExpired = false,
+                userVotedOptions = listOf("1"),
+            )
+            var result = Result.success(topic("t1").copy(poll = poll))
+            val source = TestSource(id = "nmb", topicDetail = { result })
+            val repository = repository(db, source)
+
+            assertEquals(poll, repository.getTopicDetail("nmb", "t1").first().poll)
+            // The DB row has no poll column: a cache hit still has to rebuild it from the store.
+            assertEquals(poll, repository.getTopicDetail("nmb", "t1").first().poll)
+            assertEquals(1, source.topicDetailCalls, "fresh cache must skip the connector")
+            assertEquals(poll, repository.getTopicMetadata("nmb", "t1").first().poll)
+
+            // A later read without a poll must not leave the previous card behind.
+            result = Result.success(topic("t1"))
+            assertNull(repository.getTopicDetail("nmb", "t1", forceRefresh = true).first().poll)
+            assertNull(repository.getTopicMetadata("nmb", "t1").first().poll)
         }
     }
 
@@ -168,6 +203,7 @@ class TopicRepositoryImplTest {
             refreshCoordinator = ImmediateRefreshCoordinator(),
             cachePolicyProvider = DefaultCachePolicyProvider(),
             freshnessStore = CacheFreshnessStore(database),
+            pollStore = TopicPollStore(database),
         )
     }
 

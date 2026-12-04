@@ -83,7 +83,9 @@ internal fun Topic.toOriginalPostV2(
             add(PostIdentityBadgeV2(it.name, PostBadgeToneV2.Neutral))
         }
     }
-    val poll = metadata?.poll?.toThreadPollV2()
+    // The topic payload can carry the poll directly (Tieba `thread.poll_info`); metadata
+    // repeats it on the cache-backed path, so either one is a real server value.
+    val poll = metadata?.poll?.toThreadPollV2() ?: this.poll?.toThreadPollV2()
     val mediaSplit = postMediaSplitV2(images = images, body = content, idPrefix = "op-$id")
     return ThreadPostV2(
         id = "op-${id}",

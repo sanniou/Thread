@@ -54,4 +54,12 @@ data class Topic(
     val tags: List<Tag> = emptyList(),
     val lastViewedCommentId: String? = null,
     val lastReplyAt: Long? = null,
+
+    /**
+     * 主题级投票（Tieba `thread.poll_info` / `origin_thread_info.poll_info`）。
+     *
+     * 只在读取该主题时由来源的真实负载填充：它不是话题列表字段，也不参与本地
+     * 持久化模型（数据库行没有投票列），所以缓存层必须显式保留它。
+     */
+    val poll: Poll? = null,
 )

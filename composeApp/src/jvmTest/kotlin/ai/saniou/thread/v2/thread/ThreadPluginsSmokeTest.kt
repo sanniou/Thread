@@ -133,6 +133,9 @@ class ThreadPluginsSmokeTest {
         onNodeWithTag("poll-block").assertIsDisplayed()
         onAllNodesWithText("当前来源不支持应用内投票")[0].assertIsDisplayed()
         onNodeWithTag("poll-submit").assertDoesNotExist()
+        // No submit affordance at all: the only "投票" the block may print is the read-only
+        // sentence above or the 已投票/已结束 badges, never a standalone vote button label.
+        assertEquals(0, onAllNodesWithText("投票").fetchSemanticsNodes().size)
     }
 
     @Test

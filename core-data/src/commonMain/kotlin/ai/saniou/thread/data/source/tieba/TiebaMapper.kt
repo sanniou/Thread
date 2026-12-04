@@ -8,6 +8,8 @@ import ai.saniou.thread.domain.model.forum.Author
 import ai.saniou.thread.domain.model.forum.Channel
 import ai.saniou.thread.domain.model.forum.Comment
 import ai.saniou.thread.domain.model.forum.Image
+import ai.saniou.thread.domain.model.forum.Poll
+import ai.saniou.thread.domain.model.forum.PollOption
 import ai.saniou.thread.domain.model.Tag
 import ai.saniou.thread.domain.model.TagType
 import ai.saniou.thread.domain.model.forum.Topic
@@ -19,6 +21,7 @@ import com.huanchengfly.tieba.post.api.models.protos.personalized.PersonalizedRe
 import com.huanchengfly.tieba.post.api.models.protos.topicList.TopicListResponse
 import com.huanchengfly.tieba.post.api.models.protos.pbFloor.PbFloorResponse
 import com.huanchengfly.tieba.post.api.models.protos.userLike.UserLikeResponse
+import kotlin.time.Clock
 import kotlin.time.Instant
 
 object TiebaMapper {
@@ -660,8 +663,99 @@ object TiebaMapper {
             sourceName = SOURCE_NAME,
             sourceId = SOURCE_ID,
             sourceUrl = "$BASE_URL/p/$threadId",
-            tags = emptyList()
+            tags = emptyList(),
+            poll = mapPbPageThreadPoll(thread, threadId),
         )
+    }
+
+    /**
+     * 主题投票：字段号来自官方客户端 12.51.7.1 的 proto（`ThreadInfo.poll_info = 74`，
+     * `ThreadInfo.OriginThreadInfo.poll_info = 21`）。
+     *
+     * 同一个 `c/f/pb/page` 响应里两处都可能出现：aiotieba 的 pb 页解码把普通帖的真实
+     * 主题数据（正文、投票）从 `origin_thread_info` 取，Tieba-Remix 的投票模块也是只读
+     * `origin_thread_info.poll_info`；Aur5411 的客户端先读这一处、取不到再回退
+     * `thread.poll_info`，并记录游客请求不下发后者。这里按同样顺序取，两处都缺就没有
+     * 投票可读，返回 null，页面不渲染投票卡片。
+     */
+    fun mapPbPageThreadPoll(
+        thread: com.huanchengfly.tieba.post.api.models.protos.ThreadInfo,
+        threadId: String,
+    ): Poll? = mapPollInfoToPoll(
+        pollInfo = thread.origin_thread_info?.poll_info ?: thread.pollInfo,
+        threadId = threadId,
+    )
+
+    /**
+     * Tieba 投票负载 -> 领域 [Poll]。
+     *
+     * 规则全部来自真实字段，没有猜测：
+     * - 没有选项（例如未登录/非投票帖）就不算投票，返回 null。
+     * - `id`：主题内稳定，`tieba:thread:{threadId}:poll`。负载本身没有投票 id。
+     * - 票数：选项 `num`；总票数取 `total_poll`（总票数），它为 0 时回退 `total_num`
+     *   （参与人数；单选时两者相等，多选时总票数更大，百分比因此不会被放大）。
+     *   两个都是 0（全新投票）时百分比为 0，不伪造分母。
+     * - 多选：`is_multi == 1`。
+     * - 已结束：`end_time` 是截止时间的 Unix 秒（`-1`/0 表示没有截止）。只有"有截止且
+     *   已过"才算结束。`status` 没有可验证的枚举定义（官方客户端、aiotieba、两个第三方
+     *   客户端都不解释它），所以这里不使用它，避免用猜测隐藏一个仍在进行的投票。
+     * - 自己投过的选项：`polled_value` 是"选项 id，逗号分隔"（提交接口也发
+     *   `options=1,2`）。解析失败或指向不存在的选项就丢弃，宁可没有"已投"状态也不
+     *   标错选项。
+     *
+     * @param nowEpochSeconds 判断截止用的当前时间，测试注入。
+     */
+    fun mapPollInfoToPoll(
+        pollInfo: com.huanchengfly.tieba.post.api.models.protos.PollInfo?,
+        threadId: String,
+        nowEpochSeconds: Long = Clock.System.now().epochSeconds,
+    ): Poll? {
+        if (pollInfo == null) return null
+        val options = pollInfo.options.filter { it.id > 0 }
+        if (options.isEmpty()) return null
+
+        val totalVotes = when {
+            pollInfo.total_poll > 0 -> pollInfo.total_poll
+            pollInfo.total_num > 0 -> pollInfo.total_num
+            else -> 0L
+        }
+        val voted = parsePolledOptionIds(pollInfo.polled_value, options)
+        return Poll(
+            id = "$SOURCE_ID:thread:$threadId:poll",
+            title = pollInfo.title.trim().ifBlank { null },
+            options = options.map { option ->
+                val id = option.id.toString()
+                val votes = option.num.coerceAtLeast(0)
+                PollOption(
+                    id = id,
+                    // A blank label is shown as the payload's own option id rather than
+                    // invented text; Tieba always sends one in practice.
+                    text = option.text.trim().ifBlank { id },
+                    votes = votes,
+                    percent = if (totalVotes > 0) (votes * 100f) / totalVotes else 0f,
+                    imageUrl = option.image.takeIf { it.isNotBlank() },
+                )
+            },
+            totalVotes = totalVotes,
+            isMultiSelect = pollInfo.is_multi == 1,
+            isExpired = pollInfo.end_time > 0 && pollInfo.end_time <= nowEpochSeconds,
+            userVotedOptions = voted,
+        )
+    }
+
+    /** `polled_value` 的"逗号分隔选项 id"编码；只保留真实存在的选项 id。 */
+    private fun parsePolledOptionIds(
+        raw: String,
+        options: List<com.huanchengfly.tieba.post.api.models.protos.PollOption>,
+    ): List<String> {
+        if (raw.isBlank()) return emptyList()
+        val known = options.map { it.id.toString() }.toSet()
+        return raw.split(',')
+            .mapNotNull { token -> token.trim().toIntOrNull() }
+            .filter { it > 0 }
+            .map { it.toString() }
+            .filter { it in known }
+            .distinct()
     }
 
     fun mapPbPageResponseToComments(response: PbPageResponse, topicId: String): List<Comment> {

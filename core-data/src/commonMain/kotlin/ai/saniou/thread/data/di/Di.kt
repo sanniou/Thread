@@ -66,6 +66,7 @@ import ai.saniou.thread.data.source.nmb.remote.createNmbXdApi
 import ai.saniou.thread.data.cache.SourceCache
 import ai.saniou.thread.data.cache.SqlDelightSourceCache
 import ai.saniou.thread.data.cache.CacheFreshnessStore
+import ai.saniou.thread.data.cache.TopicPollStore
 import ai.saniou.thread.data.source.discourse.DiscourseSourceFactory
 import ai.saniou.thread.data.source.tieba.TiebaLoginConnector
 import ai.saniou.thread.data.source.tieba.TiebaReactionConnector
@@ -198,6 +199,7 @@ val dataModule = DI.Module("dataModule") {
     // cache
     bindSingleton<SourceCache> { SqlDelightSourceCache(instance()) }
     bindSingleton { CacheFreshnessStore(instance()) }
+    bindSingleton { TopicPollStore(instance()) }
     bindSingleton<CachePolicyProvider> { DefaultCachePolicyProvider() }
 
     // source and repository
@@ -412,6 +414,7 @@ val dataModule = DI.Module("dataModule") {
     bind<ReferenceRepository>() with singleton { ReferenceRepositoryImpl(instance(), instance()) }
     bind<TopicRepository>() with singleton {
         TopicRepositoryImpl(
+            instance(),
             instance(),
             instance(),
             instance(),

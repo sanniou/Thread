@@ -208,7 +208,7 @@ Legend for "Applies": **T** TiebaLite (Tieba/NMB-adjacent Android app), **L** li
 | `react.downvote` | Dislike / 点踩 | Symmetric negative reaction. | T, C | T: same endpoint with `agree_type=5` (`MiniTiebaApi.disagree`), UI surface incomplete. C: Q&A `post_voting` ▲/▼. Thread: `ReactionConnector.downvote` exists (`ConnectorRegistry.kt:112-115`). |
 | `react.custom` | Custom reaction palette | Pick from an emoji palette, long-press to change, see who reacted. | C | C: `discourse-reactions` toggle + `reactions-users.json`; touch drag / desktop hover 300 ms (`post_reaction_picker.dart`). |
 | `react.count` | Reaction count display | Short-number formatting, filled state. | all | T: `getShortNumString` (万/亿). |
-| `poll.vote` | Poll voting | Render single/multi/number polls, vote/unvote, show results chart. | C | C: `/polls/vote`, bar/pie charts, `is_expired` handling (`poll_builder.dart`). Thread: `Poll` model + `hasPoll` exist but the UI prints `poll_not_implemented` (`TopicHero.kt:188-196`). |
+| `poll.vote` | Poll voting | Render single/multi/number polls, vote/unvote, show results chart. | C | C: `/polls/vote`, bar/pie charts, `is_expired` handling (`poll_builder.dart`). Thread: real poll payloads render in `ThreadPollV2`/`PollBlockV2` read-only or with voting per capability — Discourse (`polls` on any post) can vote, Tieba (`ThreadInfo.poll_info` / `origin_thread_info.poll_info`) shows results with no vote control (`hasPoll = true`, `supportsPollVoting = false`); no bar/pie chart, bars only. |
 | `vote.topic` | Topic upvote plugin | Topic-level ▲ vote with voters list. | C | C: `/voting/vote`, `/unvote`, `/who`, `TopicVoteButton`. |
 | `vote.postQA` | Q&A post voting + comments | Per-post ▲/▼ with score, voters, comments. | C | C: `/post_voting/*` (`_voting.dart:111-228`). |
 | `solution.accept` | Solved / accepted answer | Mark/unmark a solution, banner, stamps, shared-issue. | C | C: `/solution/accept`, `/unaccept`, `/shared_issue`, `PostSolutionBanner`, `PostSolutionStamp`. |
@@ -580,7 +580,7 @@ One row per user-visible feature/action. Reference cells: ✅ full · ◐ partia
 | `composer.discardConfirm` | 放弃 / 保留草稿 | ✅ | ✗ | ✅ | `extend` — 5 overlays today | One sheet: 保存草稿 / 放弃 / 取消 | P0 |
 | `composer.fullscreen` | 全屏 | ✗ | ✅ | ✅ | `new` | Expand/collapse without losing text or selection | P2 |
 | `composer.imeSend` | send next to IME | ✗ (top bar) | ◐ tool row | ✅ Ctrl+Enter, chat Enter | `extend` — send is top-right only | Persistent send in the IME toolbar; document Enter behavior | P0 |
-| `composer.pollBuilder` | 投票 | ✗ | ✗ | ✅ builder → BBCode | `new` | Builder gated by `hasPoll` | P2 |
+| `composer.pollBuilder` | 投票 | ✗ | ✗ | ✅ builder → BBCode | `new` | Builder gated by `supportsPollCreation` (Discourse only; `hasPoll` is reading) | P2 |
 | `composer.template` | 模板 | ✗ | ✗ | ✅ | `new` | Only when the source lists templates | P2 |
 | `composer.encrypt` | 加密块 | ✗ | ✗ | ✅ | `new` | Out of scope until a source needs it | P2 |
 | `composer.blocks` | 表格/callout/details/日期 | ✗ | ✗ | ✅ | `new` | Source-markdown subset only | P2 |
@@ -615,7 +615,7 @@ One row per user-visible feature/action. Reference cells: ✅ full · ◐ partia
 | `react.downvote` | 点踩 / ▼ | ◐ connector, thin UI | ✗ | ✅ Q&A voting | `extend` — topic hero only (`TopicHero.kt:219`); no per-reply downvote | Expose only when `hasDownvote`; symmetric confirm-free toggle on floors too | P1 |
 | `react.custom` | 反应 picker + who reacted | ✗ | ✗ | ✅ drag/hover picker | `new` | Long-press the reaction button → palette; count → users sheet | P2 |
 | `react.count` | 简短数字 (万/亿) | ✅ | ✗ | ✅ | `reuse` | One formatter shared by all surfaces | P1 |
-| `poll.vote` | 投票 / 已结束 | ✗ | ✗ | ✅ bar/pie + unvote | `new` — `TopicHero.kt:188` prints `poll_not_implemented` | Render options with percentages; vote/unvote; expired state | P1 |
+| `poll.vote` | 投票 / 已结束 | ✅ 只读 | ✗ | ✅ bar/pie + unvote | `reuse` — Tieba `poll_info` 只读映射，Discourse 可投票 | Render options with percentages; vote/unvote; expired state | P1 |
 | `vote.topic` | ▲ vote topic | ✗ | ✗ | ✅ | `new` | Capability-gated; voters sheet | P2 |
 | `vote.postQA` | ▲▼ + score + comments | ✗ | ✗ | ✅ | `new` | Post-level vote with a comment sheet | P2 |
 | `solution.accept` | 已解决 N 解决方案 | ✗ | ✗ | ✅ banner + stamp | `new` | Banner + jump to accepted; accept gated by permission | P2 |
@@ -1524,8 +1524,9 @@ non-deferred capability set already exists in some form.
    (`core-domain/.../forum/PostDraft.kt:19`), a text-only emoticon grid (no image emoticons), no
    formatting, no preview, no draft list, send in the top bar away from the IME. TiebaLite ships
    9 images + image emoticons + `原图`; CFluxDo ships a 20-tool markdown editor with 1:1 preview.
-3. **Poll/vote/solution/boost render nothing.** `TopicHero.kt:188-196` prints
-   `poll_not_implemented`; `hasPoll` is advertised by the model but no interaction exists.
+3. **Vote/solution/boost interactions are absent.** Poll *results* do render now: v2 draws
+   `PollBlockV2` from the real payload (Discourse can vote, Tieba is read-only) and the legacy
+   hero lists the same options; solution/boost still have no affordance.
 4. **No video and no voice at all.** TiebaLite has ExoPlayer with double-tap seek and drag scrub;
    CFluxDo has volume/brightness gestures and 2× long-press. Thread ships neither player nor recorder.
 5. **Settings is not settings.** `SyncSettingsPage` is labelled 数据与同步 and holds appearance,

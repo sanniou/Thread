@@ -173,6 +173,7 @@ fun Topic.toMetadata(
         agreeCount = agreeCount,
         disagreeCount = disagreeCount,
         isCollected = isCollected,
+        poll = poll,
         capabilities = capabilities,
     )
 }

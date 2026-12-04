@@ -59,7 +59,6 @@ import thread.feature_forum.generated.resources.bookmark_thread
 import thread.feature_forum.generated.resources.copy_content
 import thread.feature_forum.generated.resources.empty_title
 import thread.feature_forum.generated.resources.open_original_link
-import thread.feature_forum.generated.resources.poll_not_implemented
 import thread.feature_forum.generated.resources.report_action
 import thread.feature_forum.generated.resources.share
 import thread.feature_forum.generated.resources.s_b239bbd1d5
@@ -185,14 +184,39 @@ fun TopicHero(
                 }
             }
 
-            if (metadata.capabilities.hasPoll && metadata.poll != null) {
+            val poll = metadata.poll
+            if (metadata.capabilities.hasPoll && poll != null) {
                 Spacer(modifier = Modifier.size(spacing.md))
-                Text(
-                    text = stringResource(Res.string.poll_not_implemented),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.outline,
-                    modifier = Modifier.padding(horizontal = spacing.md),
-                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = spacing.md),
+                    verticalArrangement = Arrangement.spacedBy(spacing.xs),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = poll.title ?: "投票",
+                            style = MaterialTheme.typography.titleSmall,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(
+                            text = buildString {
+                                append("${poll.totalVotes} 票")
+                                if (poll.isMultiSelect) append(" · 多选")
+                                if (poll.isExpired) append(" · 已结束")
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.outline,
+                        )
+                    }
+                    // 只读结果：旧版界面没有投票控件，这里只展示来源给出的票数。
+                    poll.options.forEach { option ->
+                        Text(
+                            text = "${option.text} · ${option.votes} 票 · ${option.percent.toInt()}%",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                }
             }
 
             Spacer(modifier = Modifier.size(spacing.md))

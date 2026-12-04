@@ -13,6 +13,7 @@ import "HotTWThreadInfo.proto";
 import "Media.proto";
 import "OriginThreadInfo.proto";
 import "PbContent.proto";
+import "PollInfo.proto";
 import "SimpleForum.proto";
 import "TiebaPlusAd.proto";
 import "User.proto";
@@ -32,6 +33,9 @@ message ThreadInfo {
   int32 threadTypes = 8;
   int32 isTop = 9;
   int32 isGood = 10;
+  // 投票主题标记（官方客户端 12.51.7.1：ThreadInfo.is_vote = 11）。
+  // 游客请求也可能为 0，因此渲染判断只依据 poll_info。
+  int32 isVote = 11;
   User author = 18;
   User lastReplyer = 19;
   int32 commentNum = 20;
@@ -49,6 +53,9 @@ message ThreadInfo {
   int64 authorId = 56;
   string pids = 61;
   ZhiBoInfoTW twzhibo_info = 72;
+  // 主题自身的投票数据（官方客户端 12.51.7.1：ThreadInfo.poll_info = 74）。
+  // 未登录请求不下发该字段，此时回退 origin_thread_info.poll_info（字段 21）。
+  PollInfo pollInfo = 74;
   optional VideoInfo videoInfo = 79;
   repeated PbContent richTitle = 111;
   repeated PbContent richAbstract = 112;

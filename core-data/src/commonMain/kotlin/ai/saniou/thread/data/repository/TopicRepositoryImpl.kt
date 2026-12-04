@@ -3,6 +3,7 @@ package ai.saniou.thread.data.repository
 import ai.saniou.corecommon.coroutines.ioDispatcher
 import ai.saniou.thread.data.cache.SourceCache
 import ai.saniou.thread.data.cache.CacheFreshnessStore
+import ai.saniou.thread.data.cache.TopicPollStore
 import ai.saniou.thread.data.mapper.toDomain
 import ai.saniou.thread.data.mapper.toMetadata
 import ai.saniou.thread.data.paging.DataPolicy
@@ -31,12 +32,17 @@ class TopicRepositoryImpl(
     private val refreshCoordinator: RefreshCoordinator,
     private val cachePolicyProvider: CachePolicyProvider,
     private val freshnessStore: CacheFreshnessStore,
+    private val pollStore: TopicPollStore,
 ) : TopicRepository {
 
     override fun getTopicDetail(sourceId: String, id: String, forceRefresh: Boolean): Flow<Topic> {
         return cache.observeTopic(sourceId, id)
             .map { topic ->
-                topic.copy(sourceUrl = sourceCatalog.source(sourceId)?.topicUrl(id).orEmpty())
+                topic.copy(
+                    sourceUrl = sourceCatalog.source(sourceId)?.topicUrl(id).orEmpty(),
+                    // 投票不在 Topic 行里：读缓存时把来源上次给的投票接回去。
+                    poll = pollStore.get(sourceId, id),
+                )
             }
             .onStart {
                 val source = sourceCatalog.source(sourceId)
@@ -51,6 +57,10 @@ class TopicRepositoryImpl(
                             operation = { source.getTopicDetail(id, 1) },
                         )
                         result.onSuccess { post ->
+                            // Persist the poll before the topic row: the topic write ends the
+                            // transaction that emits to `observeTopic`, so writing it afterwards
+                            // would let the first mapped emission read a stale/absent poll.
+                            pollStore.save(sourceId, post.id, post.poll)
                             cache.saveTopic(post)
                             freshnessStore.markFresh(key)
                         }.onFailure {
@@ -73,7 +83,7 @@ class TopicRepositoryImpl(
                 topic.toMetadata(
                     capabilities = source?.capabilities ?: ai.saniou.thread.domain.model.SourceCapabilities.Default,
                     sourceUrl = source?.topicUrl(id).orEmpty(),
-                )
+                ).copy(poll = pollStore.get(sourceId, id))
             }
             .onStart {
                 val source = sourceCatalog.source(sourceId)
@@ -88,6 +98,10 @@ class TopicRepositoryImpl(
                             operation = { source.getTopicDetail(id, 1) },
                         )
                         result.onSuccess { post ->
+                            // Persist the poll before the topic row: the topic write ends the
+                            // transaction that emits to `observeTopic`, so writing it afterwards
+                            // would let the first mapped emission read a stale/absent poll.
+                            pollStore.save(sourceId, post.id, post.poll)
                             cache.saveTopic(post)
                             freshnessStore.markFresh(key)
                         }.onFailure {
