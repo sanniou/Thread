@@ -262,3 +262,107 @@ limit` heuristic is acceptable only as a fallback; prefer an explicit
   either use an aggregate endpoint or declare a merge order.
 - Teaching the UI each source's page base. That is the bug this contract is
   designed to remove.
+
+## Jump (跳页 / 跳楼) — part of the same contract
+
+Jumping is **not** a separate feature bolted onto paging: a jump is a
+`PageAnchor.Index` request whose accuracy the source declares. Keeping the two
+apart is what produced the current `page = ((floor - 1) / pageSize) + 1`
+arithmetic in `ThreadReducerV2.kt:351-362`.
+
+### What each source can actually do
+
+| Surface | Jump input | Native mechanism | Real accuracy |
+|---|---|---|---|
+| Discourse topic | post number (floor) | `GET /t/{id}/{post_number}.json` | **Exact**: server resolves the post |
+| Discourse channel/feed | page index | `page` query | Exact page, not a row id |
+| Tieba topic | floor → page | `pn` only (`c/f/pb/page`) | **Nearest page**; the floor is then located inside that page. `poOnly=1` makes floors non-contiguous, so the floor cannot be derived from the page |
+| Tieba channel | page index | `pn` | Exact page |
+| NMB topic/channel | page index | page query | Exact page; no total, so a too-large page returns empty (must be reported, not silently clamped) |
+| Social / Library / Inbox / Reader | none | keyset/offset | **No jump**; only "load more" (a jump to an unknown token is not supported) |
+
+`hasJumpPage` on `SourceCapabilities` is a boolean that conflates "can jump to a
+page" with "can jump to a floor". It must become a declared target set.
+
+### Types
+
+```kotlin
+enum class JumpTarget { PAGE, POST_NUMBER, POST_ID }
+
+enum class JumpAccuracy {
+    EXACT,          // the surface lands on the requested row
+    NEAREST_PAGE,   // the surface lands on the page that should contain it
+    UNSUPPORTED,
+}
+
+data class JumpCapability(
+    val target: JumpTarget,
+    val accuracy: JumpAccuracy,
+    val requiresTotal: Boolean = false,
+)
+
+data class JumpRequest(
+    val target: JumpTarget,
+    val value: Long,          // page index (1-based) or post number
+    val postId: String? = null, // POST_ID target
+)
+```
+
+`PagingProfile` carries the declared jump capabilities for its surface.
+
+### Resolution rules
+
+1. **The adapter resolves a jump to a token.** `JumpRequest` never reaches a
+   connector as a page computed by the UI. `ThreadDependenciesV2.jumpTo(request)`
+   returns a `Page<T>` plus `focusItemId` (or `focusMissing = true`).
+2. **Exact targets win.** A `POST_NUMBER` jump for Discourse is one window
+   request; the returned page carries the focus post. No page arithmetic.
+3. **`NEAREST_PAGE` is stated in the UI.** Tieba's jump lands on the page the
+   source computed; the pane then scrolls to the floor if it is present and
+   says `已定位到第 N 页，楼层 #M 不在本页` when it is not. It must not pretend
+   the jump was exact.
+4. **Filters change the meaning of a jump.** With `poOnly`, floors are not
+   contiguous, so a floor→page mapping is only valid against the server's own
+   `pn` semantics. A filter change drops `pendingFocusFloor` and the jump token
+   (query fingerprint mismatch), rather than carrying it into an unrelated page.
+5. **A jump is a replace, not an append.** It resets the loaded window, sets the
+   anchor to the focus row, and records a scroll request. It never merges into
+   the previous page list.
+6. **Totals are optional and source-reported.** `Page.total` comes from
+   `total_page` / `reply_count`. When absent, the jump dialog must not claim
+   `第 1–N 楼`; it offers an open-ended input
+   (`ThreadJumpDialogV2` currently renders `第 1–${state.totalFloors} 楼` for
+   every source, which is a lie when the total is unknown).
+7. **Out-of-range is a source failure, not a silent clamp.** NMB has no total;
+   a page far past the end returns an empty page and the pane reports
+   `没有该页` with the current range, instead of showing an empty thread.
+
+### Where the current implementation breaks
+
+- `ThreadStateV2.totalFloors` falls back to `replyCount + 1`; for Tieba that
+  number is a reply count, not a floor number, so the dialog's range and the
+  validation at `ThreadReducerV2.kt:337` are both unsound.
+- `jumpToFloor` divides by `dialect.commentPageSize` while the connector pages
+  by its own size (Tieba 30, NMB 19, Discourse 20). Any mismatch is a silent
+  off-by-one page.
+- `ThreadEventV2.JumpToFloor(String)` carries a raw string into the reducer,
+  which parses it; parsing belongs in one place with the capability check.
+- The floor rail samples ticks and jumps by floor even for sources whose
+  identity is `No.` (`SourceDialectV2.identity`), so the affordance can appear
+  where the concept does not exist.
+
+### Acceptance criteria for jump
+
+- No floor→page arithmetic outside a source adapter (`grep -n "pageSize"` in
+  `v2/thread` must not appear in jump code).
+- A jump request carries `JumpTarget` + declared accuracy; the UI renders
+  "精确 / 最近页" from that declaration, never from the source id.
+- Tests per source:
+  - Discourse: `POST_NUMBER` jump resolves the exact post id.
+  - Tieba: floor→page uses the adapter's page size; `poOnly` jump either
+    resolves through the server or reports `NEAREST_PAGE` honestly.
+  - NMB: page jump past the end reports an empty range; no clamp.
+  - A surface without jump capability hides the affordance (already true for
+    the dialog, not for the rail).
+- A stale jump (filter changed while in flight) is dropped by the query
+  fingerprint, not applied to the new page.
