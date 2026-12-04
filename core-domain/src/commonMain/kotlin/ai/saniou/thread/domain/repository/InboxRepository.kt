@@ -11,6 +11,20 @@ interface InboxRepository {
 
     fun observeSummary(): Flow<InboxSummary>
     suspend fun upsert(event: InboxEvent)
+
+    /**
+     * Upsert one row written by a server sync (`NotificationConnector`, ...).
+     *
+     * The policy is narrower than [upsert]: local state wins where the server cannot
+     * describe it. An existing row keeps its read state unless it is still unread and
+     * the server reports it read (the server never moves a read row back to unread),
+     * and an existing muted row is never unmuted. Everything else (kind, title,
+     * summary, reference, occurrence time, actor, priority) is refreshed, so repeated
+     * runs over the same page are idempotent.
+     */
+    suspend fun upsertSynced(event: InboxEvent) {
+        upsert(event)
+    }
     suspend fun markRead(id: String, read: Boolean = true)
     suspend fun markAllRead(filter: InboxFilter = InboxFilter())
     suspend fun setSourceMuted(sourceId: String, muted: Boolean)

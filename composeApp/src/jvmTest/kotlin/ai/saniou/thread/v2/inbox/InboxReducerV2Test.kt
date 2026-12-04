@@ -375,4 +375,72 @@ class InboxReducerV2Test {
             ).emptyReason(),
         )
     }
+    @Test
+    fun syncNowIsIgnoredWithoutASyncPort() {
+        val reduction = InboxReducerV2.reduce(loaded, InboxEventV2.SyncNow)
+
+        assertTrue(reduction.effects.isEmpty())
+        assertEquals(loaded, reduction.state)
+    }
+
+    @Test
+    fun syncNowRunsOneRealPassThroughThePort() {
+        val withSync = loaded.copy(sync = InboxSyncStatusV2())
+
+        val reduction = InboxReducerV2.reduce(withSync, InboxEventV2.SyncNow)
+
+        // The page never flips a local "running" flag; only the port's status does.
+        assertFalse(reduction.state.sync!!.running)
+        assertEquals(listOf(InboxEffectV2.RunSync), reduction.effects)
+    }
+
+    @Test
+    fun syncStatusCopyComesFromTheRealRunState() {
+        assertEquals(
+            "正在同步…",
+            InboxSyncStatusV2(running = true).statusLabel,
+        )
+        assertEquals(
+            "同步失败：discourse: 401",
+            InboxSyncStatusV2(failureMessage = "discourse: 401", lastSuccessLabel = "刚刚").statusLabel,
+        )
+        assertEquals(
+            "上次同步 3 分钟前",
+            InboxSyncStatusV2(lastSuccessLabel = "3 分钟前").statusLabel,
+        )
+        assertEquals("尚未同步", InboxSyncStatusV2().statusLabel)
+        assertNull(loaded.syncStatusLabel)
+    }
+
+    @Test
+    fun finishedSyncThatWroteRowsReloadsTheFirstPageAndCounts() {
+        val running = loaded.copy(sync = InboxSyncStatusV2(running = true))
+
+        val finished = InboxReducerV2.reduce(
+            running,
+            InboxEventV2.SyncStatusChanged(
+                InboxSyncStatusV2(running = false, lastSuccessLabel = "刚刚", upserted = 3),
+            ),
+        )
+
+        assertFalse(finished.state.sync!!.running)
+        val load = finished.effects.filterIsInstance<InboxEffectV2.Load>().single()
+        assertEquals(0, load.offset)
+        assertFalse(load.append)
+        assertEquals(listOf<InboxEffectV2>(InboxEffectV2.LoadCounts), finished.effects.filter { it is InboxEffectV2.LoadCounts })
+    }
+
+    @Test
+    fun finishedSyncWithoutRowsDoesNotReload() {
+        val running = loaded.copy(sync = InboxSyncStatusV2(running = true))
+
+        val finished = InboxReducerV2.reduce(
+            running,
+            InboxEventV2.SyncStatusChanged(InboxSyncStatusV2(running = false, upserted = 0)),
+        )
+
+        assertTrue(finished.effects.isEmpty())
+        assertEquals(loaded.items, finished.state.items)
+    }
+
 }

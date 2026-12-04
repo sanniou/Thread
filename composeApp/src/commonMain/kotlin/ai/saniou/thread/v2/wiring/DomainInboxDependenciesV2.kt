@@ -1,5 +1,8 @@
 package ai.saniou.thread.v2.wiring
 
+import ai.saniou.thread.domain.inbox.NotificationInboxSync
+import ai.saniou.thread.domain.inbox.NotificationSyncReport
+import ai.saniou.thread.domain.inbox.NotificationSyncState
 import ai.saniou.thread.domain.model.inbox.InboxEvent
 import ai.saniou.thread.domain.model.inbox.InboxFilter
 import ai.saniou.thread.domain.model.inbox.InboxFilterCounts
@@ -15,9 +18,13 @@ import ai.saniou.thread.v2.inbox.InboxFilterKindV2
 import ai.saniou.thread.v2.inbox.InboxItemV2
 import ai.saniou.thread.v2.inbox.InboxMuteSourceV2
 import ai.saniou.thread.v2.inbox.InboxPageDataV2
+import ai.saniou.thread.v2.inbox.InboxSyncPortV2
+import ai.saniou.thread.v2.inbox.InboxSyncStatusV2
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 
 /**
  * Production [InboxDependenciesV2].
@@ -32,15 +39,30 @@ import kotlinx.coroutines.flow.first
  * - Mute reads the stored source preference rows and writes through
  *   [InboxRepository.setSourceMuted], which also mutes the stored events so the
  *   inbox query excludes them.
+ * - [notificationSync] is the app-root sync loop; the page only sees its real
+ *   status and can ask for one pass through [sync]. Null keeps both hidden.
  */
 class DomainInboxDependenciesV2(
     private val inboxRepository: InboxRepository,
     private val sourceRepository: SourceRepository,
     private val inboxPaging: InboxPagingRepository,
+    private val notificationSync: NotificationInboxSync? = null,
     private val nowMs: () -> Long = { currentTimeMs() },
     private val onOpenItem: (InboxItemV2) -> Unit = {},
     private val onCopy: (String) -> Unit = {},
 ) : InboxDependenciesV2 {
+    override val sync: InboxSyncPortV2? = notificationSync?.let { source ->
+        object : InboxSyncPortV2 {
+            override val status: Flow<InboxSyncStatusV2> = source.state.map { state ->
+                state.toStatusV2(nowMs())
+            }
+
+            override suspend fun syncNow(): Result<Unit> = runCatching {
+                source.syncNow()
+                Unit
+            }
+        }
+    }
 
     override suspend fun loadPage(
         filter: InboxFilterKindV2,
@@ -119,3 +141,24 @@ internal fun InboxEvent.toInboxItem(nowMs: Long, sourceName: String?): InboxItem
 
 @OptIn(ExperimentalTime::class)
 private fun currentTimeMs(): Long = Clock.System.now().toEpochMilliseconds()
+
+/**
+ * The sync state as the header renders it: no invented progress, and only the last
+ * run's own failures. Failures keep the source id, so the copy names the source
+ * that actually failed.
+ */
+internal fun NotificationSyncState.toStatusV2(nowEpochMs: Long): InboxSyncStatusV2 {
+    val report: NotificationSyncReport? = lastReport
+    return InboxSyncStatusV2(
+        running = running,
+        lastSuccessLabel = lastSuccessAt?.let { instant ->
+            relativeTimeLabelV2(nowEpochMs, instant.toEpochMilliseconds())
+        },
+        failureMessage = report?.failures
+            ?.entries
+            ?.sortedBy { it.key }
+            ?.joinToString("；") { (sourceId, message) -> "$sourceId: $message" }
+            ?.takeIf { it.isNotBlank() },
+        upserted = report?.upsertedEvents ?: 0,
+    )
+}

@@ -56,6 +56,32 @@ object InboxReducerV2 {
         is InboxEventV2.SetSourceMuted -> onSetSourceMuted(state, event)
         is InboxEventV2.MuteSettled -> onMuteSettled(state, event)
         is InboxEventV2.MuteFailed -> onMuteFailed(state, event)
+        InboxEventV2.SyncNow -> onSyncNow(state)
+        is InboxEventV2.SyncStatusChanged -> onSyncStatusChanged(state, event.status)
+    }
+
+    /** No local "running" flag: the manual pass is only shown once the sync reports it. */
+    private fun onSyncNow(state: InboxStateV2): InboxReductionV2 =
+        if (state.sync == null) state.reduction() else state.reduction(InboxEffectV2.RunSync)
+
+    private fun onSyncStatusChanged(
+        state: InboxStateV2,
+        status: InboxSyncStatusV2,
+    ): InboxReductionV2 {
+        val wasRunning = state.sync?.running == true
+        val next = state.copy(sync = status)
+        // A finished pass that wrote rows changed the database behind the loaded
+        // window, so the first page and the chip counts are re-read. Nothing is
+        // re-read for a pass that wrote nothing (e.g. all sources skipped).
+        val wroteRows = wasRunning && !status.running && status.upserted > 0
+        return if (wroteRows && state.phase == InboxLoadPhaseV2.Ready) {
+            next.reduction(
+                InboxEffectV2.Load(next.filter, offset = 0, append = false),
+                InboxEffectV2.LoadCounts,
+            )
+        } else {
+            next.reduction()
+        }
     }
 
     private fun onLoaded(state: InboxStateV2, event: InboxEventV2.Loaded): InboxReductionV2 {

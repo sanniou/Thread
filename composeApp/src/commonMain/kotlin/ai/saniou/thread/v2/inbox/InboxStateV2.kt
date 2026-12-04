@@ -128,9 +128,14 @@ data class InboxStateV2(
     val muteSourcesLoading: Boolean = false,
     val muteError: String? = null,
     val muteSavingSourceIds: Set<String> = emptySet(),
+    /** Real server-sync status; null when this graph has no notification sync. */
+    val sync: InboxSyncStatusV2? = null,
 ) {
     val isInitialLoading: Boolean
         get() = phase == InboxLoadPhaseV2.Loading && items.isEmpty()
+
+    /** Status line copy for the header, or null when there is no sync to report. */
+    val syncStatusLabel: String? get() = sync?.statusLabel
 
     val hasMore: Boolean get() = nextOffset != null
 
@@ -211,6 +216,12 @@ sealed interface InboxEventV2 {
     data class SetSourceMuted(val sourceId: String, val muted: Boolean) : InboxEventV2
     data class MuteSettled(val sourceId: String, val muted: Boolean) : InboxEventV2
     data class MuteFailed(val sourceId: String, val message: String? = null) : InboxEventV2
+
+    /** Manual refresh: asks the shared sync loop for one real pass. */
+    data object SyncNow : InboxEventV2
+
+    /** Live sync status from [InboxSyncPortV2]; never synthesized locally. */
+    data class SyncStatusChanged(val status: InboxSyncStatusV2) : InboxEventV2
 }
 
 /** One-shot side effects executed by [InboxStoreV2]. */
@@ -230,6 +241,8 @@ sealed interface InboxEffectV2 {
     data class RestoreRow(val event: InboxEvent) : InboxEffectV2
     data object LoadMutes : InboxEffectV2
     data class PersistMute(val sourceId: String, val muted: Boolean) : InboxEffectV2
+    /** Run one real sync pass; its result arrives through the status flow. */
+    data object RunSync : InboxEffectV2
     data class Notify(val message: String) : InboxEffectV2
 }
 

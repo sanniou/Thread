@@ -13,6 +13,40 @@ data class InboxPageDataV2(
 )
 
 /**
+ * Real state of the server-notification sync behind the inbox, or null in a graph
+ * that has no sync loop (then the page shows no status line and no refresh button).
+ */
+@Immutable
+data class InboxSyncStatusV2(
+    val running: Boolean = false,
+    /** Relative label of the last run without failures; null when none succeeded yet. */
+    val lastSuccessLabel: String? = null,
+    /** Real error text of the last run that had a failing source. */
+    val failureMessage: String? = null,
+    /** Events written by the last run (insert or update; the upsert is idempotent). */
+    val upserted: Int = 0,
+) {
+    val statusLabel: String
+        get() = when {
+            running -> "正在同步…"
+            failureMessage != null -> "同步失败：$failureMessage"
+            lastSuccessLabel != null -> "上次同步 $lastSuccessLabel"
+            else -> "尚未同步"
+        }
+}
+
+/**
+ * Narrow port onto the shared notification sync: the live status and the manual
+ * refresh. The loop itself is owned by the app root, not by this page.
+ */
+interface InboxSyncPortV2 {
+    val status: kotlinx.coroutines.flow.Flow<InboxSyncStatusV2>
+
+    /** Runs one real sync pass and returns its report; failures come back in the report. */
+    suspend fun syncNow(): Result<Unit>
+}
+
+/**
  * The narrow port the Inbox page needs.
  *
  * Paging is an explicit offset read ([loadPage]); the production adapter maps
@@ -45,4 +79,7 @@ interface InboxDependenciesV2 {
 
     /** Copies the event's stored canonical link; the host owns the clipboard. */
     fun copyText(text: String) = Unit
+
+    /** Server-notification sync; null when this graph has none, and then the UI hides it. */
+    val sync: InboxSyncPortV2? get() = null
 }

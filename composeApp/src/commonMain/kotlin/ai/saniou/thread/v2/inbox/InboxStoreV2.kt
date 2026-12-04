@@ -25,12 +25,22 @@ class InboxStoreV2(
     val state: StateFlow<InboxStateV2> = mutableState.asStateFlow()
 
     private var loadJob: Job? = null
+    private var syncJob: Job? = null
     private var generation: Int = 0
     private var started: Boolean = false
 
     fun start() {
         if (started) return
         started = true
+        // The status flow is the only source of "syncing": the page never flips a
+        // local flag, so a slow or failed pass is reported as it really happened.
+        syncJob = dependencies.sync?.let { sync ->
+            scope.launch {
+                sync.status.collect { status ->
+                    dispatch(InboxEventV2.SyncStatusChanged(status))
+                }
+            }
+        }
         dispatch(InboxEventV2.Refresh)
     }
 
@@ -47,6 +57,8 @@ class InboxStoreV2(
     fun stop() {
         loadJob?.cancel()
         loadJob = null
+        syncJob?.cancel()
+        syncJob = null
         started = false
     }
 
@@ -111,6 +123,11 @@ class InboxStoreV2(
             }
 
             is InboxEffectV2.Notify -> Unit
+
+            InboxEffectV2.RunSync -> scope.launch {
+                val sync = dependencies.sync ?: return@launch
+                sync.syncNow()
+            }
         }
     }
 

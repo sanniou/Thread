@@ -10,6 +10,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
@@ -31,8 +32,8 @@ class InboxPageV2SmokeTest {
      * catalog so the page's DB-filtered paging and mute sheet are exercised.
      */
     @Composable
-    private fun Host(width: Dp, height: Dp) {
-        var state by remember { mutableStateOf(fixture) }
+    private fun Host(width: Dp, height: Dp, sync: InboxSyncStatusV2? = null) {
+        var state by remember { mutableStateOf(fixture.copy(sync = sync)) }
         V2TestTheme(width = width, height = height) {
             InboxPageV2(
                 state = state,
@@ -161,5 +162,49 @@ class InboxPageV2SmokeTest {
         onAllNodesWithText("接收通知")[0].performClick()
         waitForIdle()
         onAllNodesWithText("已屏蔽")[0].assertExists()
+    }
+
+    @Test
+    fun withoutASyncPortTheHeaderShowsNoFakeSyncState() = runComposeUiTest {
+        setContent { Host(1280.dp, 800.dp) }
+        waitForIdle()
+        onNodeWithText("尚未同步").assertDoesNotExist()
+        onAllNodesWithContentDescription("立即同步通知").assertCountEquals(0)
+    }
+
+    @Test
+    fun syncStatusLineReflectsTheRealSyncState() = runComposeUiTest {
+        setContent {
+            Host(
+                1280.dp,
+                800.dp,
+                sync = InboxSyncStatusV2(running = false, lastSuccessLabel = "刚刚", upserted = 3),
+            )
+        }
+        waitForIdle()
+        onNodeWithText("上次同步 刚刚").assertExists()
+        onAllNodesWithContentDescription("立即同步通知")[0].assertExists()
+    }
+
+    @Test
+    fun runningSyncShowsProgressFromTheSyncItself() = runComposeUiTest {
+        setContent {
+            Host(1280.dp, 800.dp, sync = InboxSyncStatusV2(running = true))
+        }
+        waitForIdle()
+        onNodeWithText("正在同步…").assertExists()
+    }
+
+    @Test
+    fun failedSyncShowsTheRealErrorText() = runComposeUiTest {
+        setContent {
+            Host(
+                1280.dp,
+                800.dp,
+                sync = InboxSyncStatusV2(failureMessage = "discourse: 401"),
+            )
+        }
+        waitForIdle()
+        onNodeWithText("同步失败：discourse: 401").assertExists()
     }
 }

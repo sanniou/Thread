@@ -20,6 +20,12 @@ data class NotificationItem(
     val title: String? = null,
     val actorUsername: String? = null,
     val actorAvatar: String? = null,
+    /**
+     * Canonical page for this notification, when the source can build one from real
+     * payload fields (Discourse: `{base}/t/{slug}/{topicId}[/{postNumber}]`). Null means
+     * the source did not report an addressable page.
+     */
+    val canonicalUrl: String? = null,
     /** Opaque connector payload (`data` object, flattened to strings). */
     val data: Map<String, String> = emptyMap(),
 )

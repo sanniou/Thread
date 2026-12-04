@@ -31,6 +31,7 @@ import ai.saniou.thread.data.repository.DefaultProductActionExecutor
 import ai.saniou.thread.data.repository.ActivityCenterRepositoryImpl
 import ai.saniou.thread.data.repository.WorkspaceSessionRepositoryImpl
 import ai.saniou.thread.data.repository.WorkspaceRestorationRepositoryImpl
+import ai.saniou.thread.data.inbox.DefaultNotificationInboxSync
 import ai.saniou.thread.data.repository.InboxRepositoryImpl
 import ai.saniou.thread.data.repository.ContentLinkRepositoryImpl
 import ai.saniou.thread.data.repository.SmartCollectionRepositoryImpl
@@ -107,6 +108,7 @@ import ai.saniou.thread.domain.repository.ReactionRepository
 import ai.saniou.thread.domain.repository.ReferenceRepository
 import ai.saniou.thread.domain.repository.SettingsRepository
 import ai.saniou.thread.domain.repository.GlobalSearchRepository
+import ai.saniou.thread.domain.inbox.NotificationInboxSync
 import ai.saniou.thread.domain.repository.InboxPagingRepository
 import ai.saniou.thread.domain.repository.InboxRepository
 import ai.saniou.thread.domain.repository.ContentLinkRepository
@@ -164,6 +166,7 @@ import ai.saniou.thread.network.cookie.CookieStore
 import ai.saniou.thread.data.network.SettingsCookieStore
 import ai.saniou.thread.network.installCookieAuth
 import io.ktor.client.HttpClient
+import kotlinx.coroutines.flow.first
 import org.kodein.di.DI
 import org.kodein.di.bind
 import org.kodein.di.bindConstant
@@ -347,6 +350,17 @@ val dataModule = DI.Module("dataModule") {
     // Inbox surface. Both bindings resolve the same singleton instance.
     bind<InboxRepository>() with singleton { InboxRepositoryImpl(instance()) }
     bind<InboxPagingRepository>() with singleton { instance<InboxRepository>() as InboxPagingRepository }
+    // Server notifications are pulled per signed-in source into the same inbox rows;
+    // the v2 root starts/stops the loop and the Inbox header can refresh it.
+    bind<NotificationInboxSync>() with singleton {
+        val accounts = instance<AccountRepository>()
+        DefaultNotificationInboxSync(
+            sourceRepository = instance(),
+            registry = instance(),
+            inboxRepository = instance(),
+            isSignedIn = { sourceId -> accounts.getCurrentAccount(sourceId).first() != null },
+        )
+    }
     bind<ContentLinkRepository>() with singleton { ContentLinkRepositoryImpl(instance(), instance()) }
     bind<SmartCollectionRepository>() with singleton { SmartCollectionRepositoryImpl(instance(), instance()) }
     bind<AppearanceRepository>() with singleton { AppearanceRepositoryImpl(instance()) }

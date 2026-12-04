@@ -21,6 +21,7 @@ import ai.saniou.coreui.v2.theme.ThreadThemeV2
 import ai.saniou.coreui.v2.theme.ThreadWidthClassV2
 import ai.saniou.coreui.v2.theme.classifyThreadWindowV2
 import ai.saniou.thread.createAppDi
+import ai.saniou.thread.domain.inbox.NotificationInboxSync
 import ai.saniou.thread.domain.model.SourceCapabilities
 import ai.saniou.thread.domain.model.content.ContentReferenceKind
 import ai.saniou.thread.domain.repository.AccountRepository
@@ -211,6 +212,8 @@ private class ThreadV2Repositories(
     val connectorRegistry: ConnectorRegistry,
     val settingsRepository: SettingsRepository,
     val networkPolicy: SettingsNetworkPolicyStore?,
+    /** Optional: a graph without the sync binding simply has no notification loop. */
+    val notificationSync: NotificationInboxSync?,
 )
 
 private fun resolveThreadV2Repositories(di: DI): ThreadV2Repositories = ThreadV2Repositories(
@@ -233,6 +236,7 @@ private fun resolveThreadV2Repositories(di: DI): ThreadV2Repositories = ThreadV2
     connectorRegistry = di.direct.instance(),
     settingsRepository = di.direct.instance(),
     networkPolicy = runCatching { di.direct.instance<SettingsNetworkPolicyStore>() }.getOrNull(),
+    notificationSync = runCatching { di.direct.instance<NotificationInboxSync>() }.getOrNull(),
 )
 
 /** Runnable Thread 2.0 entry. Builds the DI graph lazily and delegates to [ThreadV2App]. */
@@ -286,6 +290,16 @@ fun ThreadV2App(
         onDispose { repositories.readerScheduler.stop() }
     }
 
+    // The v2 root owns the server-notification loop as well: one real pass at
+    // start, then every 60 s while the app is open. The legacy shell's
+    // ShellBootstrapCoordinator is never composed here, so there is exactly one
+    // loop per running shell. The Inbox header can trigger a pass through the
+    // same instance, so a manual refresh is the same code path.
+    DisposableEffect(repositories.notificationSync) {
+        repositories.notificationSync?.start()
+        onDispose { repositories.notificationSync?.stop() }
+    }
+
     val homeFeed = remember(repositories) {
         DomainWorkbenchHomeFeed(
             sourceRepository = repositories.sourceRepository,
@@ -322,12 +336,14 @@ fun ThreadV2App(
         repositories.inboxRepository,
         repositories.sourceRepository,
         inboxPagingRepository,
+        repositories.notificationSync,
         clipboard,
     ) {
         DomainInboxDependenciesV2(
             inboxRepository = repositories.inboxRepository,
             sourceRepository = repositories.sourceRepository,
             inboxPaging = inboxPagingRepository,
+            notificationSync = repositories.notificationSync,
             onCopy = clipboard::copyText,
         )
     }

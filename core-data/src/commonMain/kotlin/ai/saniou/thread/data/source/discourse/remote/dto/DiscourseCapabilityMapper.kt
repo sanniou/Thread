@@ -169,6 +169,15 @@ internal fun DiscourseNotification.toDomain(sourceBaseUrl: String): Notification
         title = fancyTitle ?: dataObject["topic_title"],
         actorUsername = actor,
         actorAvatar = avatarTemplate?.avatarUrl()?.resolveDiscourseUrl(sourceBaseUrl),
+        canonicalUrl = topicId?.let { id ->
+            buildString {
+                append(sourceBaseUrl.trimEnd('/'))
+                append("/t/")
+                slug?.takeIf { it.isNotBlank() }?.let { append(it).append('/') }
+                append(id)
+                postNumber?.takeIf { it > 0 }?.let { append('/').append(it) }
+            }
+        },
         data = dataObject.filterValues { it.length < MAX_NOTIFICATION_DATA_VALUE },
     )
 }

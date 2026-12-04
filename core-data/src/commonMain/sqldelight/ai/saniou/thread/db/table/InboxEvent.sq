@@ -99,6 +99,30 @@ ON CONFLICT(id) DO UPDATE SET
     priority = excluded.priority,
     actorName = excluded.actorName;
 
+upsertSyncedInboxEvent:
+INSERT INTO InboxEventEntity(
+    id, kind, sourceId, title, summary, contentKind, contentId, contentSourceId,
+    parentId, canonicalUrl, occurredAt, readAt, muted, priority, actorName
+) VALUES (
+    :id, :kind, :sourceId, :title, :summary, :contentKind, :contentId, :contentSourceId,
+    :parentId, :canonicalUrl, :occurredAt, :readAt, :muted, :priority, :actorName
+)
+ON CONFLICT(id) DO UPDATE SET
+    kind = excluded.kind,
+    sourceId = excluded.sourceId,
+    title = excluded.title,
+    summary = excluded.summary,
+    contentKind = excluded.contentKind,
+    contentId = excluded.contentId,
+    contentSourceId = excluded.contentSourceId,
+    parentId = excluded.parentId,
+    canonicalUrl = excluded.canonicalUrl,
+    occurredAt = excluded.occurredAt,
+    readAt = COALESCE(InboxEventEntity.readAt, excluded.readAt),
+    muted = MAX(InboxEventEntity.muted, excluded.muted),
+    priority = excluded.priority,
+    actorName = excluded.actorName;
+
 markInboxRead:
 UPDATE InboxEventEntity SET readAt = :readAt WHERE id = :id;
 

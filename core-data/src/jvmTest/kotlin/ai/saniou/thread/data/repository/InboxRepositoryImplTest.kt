@@ -247,4 +247,69 @@ class InboxRepositoryImplTest {
         assertNull(repository.getInboxEvent("missing"))
         driver.close()
     }
+    @Test
+    fun syncedUpsertKeepsLocalReadAndMuteState() = runBlocking {
+        val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+        Database.Schema.synchronous().create(driver)
+        val database = createDatabase(driver)
+        val repository = InboxRepositoryImpl(database)
+
+        fun event(readAt: Instant?, title: String = "服务器标题") = InboxEvent(
+            id = "discourse:notif:1",
+            kind = InboxKind.MENTION,
+            sourceId = "discourse",
+            title = title,
+            summary = "",
+            reference = null,
+            occurredAt = Instant.fromEpochMilliseconds(100),
+            readAt = readAt,
+        )
+
+        // First sync inserts an unread row.
+        repository.upsertSynced(event(readAt = null))
+        assertNull(repository.getInboxEvent("discourse:notif:1")?.readAt)
+
+        // The reader marks it read and mutes the source; the next sync still reports
+        // it unread, and both local flags must survive.
+        repository.markRead("discourse:notif:1", read = true)
+        repository.setSourceMuted("discourse", true)
+        repository.upsertSynced(event(readAt = null, title = "更新后的标题"))
+
+        val kept = requireNotNull(repository.getInboxEvent("discourse:notif:1"))
+        assertTrue(kept.isRead)
+        assertTrue(kept.muted)
+        // Everything the server owns is still refreshed.
+        assertEquals("更新后的标题", kept.title)
+
+        // An unread local row does follow the server's read flag.
+        repository.upsert(
+            InboxEvent(
+                id = "other:notif:1",
+                kind = InboxKind.REPLY,
+                sourceId = "other",
+                title = "未读",
+                summary = "",
+                reference = null,
+                occurredAt = Instant.fromEpochMilliseconds(200),
+            ),
+        )
+        repository.upsertSynced(
+            InboxEvent(
+                id = "other:notif:1",
+                kind = InboxKind.REPLY,
+                sourceId = "other",
+                title = "未读",
+                summary = "",
+                reference = null,
+                occurredAt = Instant.fromEpochMilliseconds(200),
+                readAt = Instant.fromEpochMilliseconds(300),
+            ),
+        )
+        assertEquals(
+            Instant.fromEpochMilliseconds(300),
+            repository.getInboxEvent("other:notif:1")?.readAt,
+        )
+        driver.close()
+    }
+
 }

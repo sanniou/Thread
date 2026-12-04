@@ -1,5 +1,8 @@
 package ai.saniou.thread.v2.wiring
 
+import ai.saniou.thread.domain.inbox.NotificationInboxSync
+import ai.saniou.thread.domain.inbox.NotificationSyncReport
+import ai.saniou.thread.domain.inbox.NotificationSyncState
 import ai.saniou.thread.domain.model.SourceCapabilities
 import ai.saniou.thread.domain.model.content.ContentReference
 import ai.saniou.thread.domain.model.content.ContentReferenceKind
@@ -20,10 +23,14 @@ import ai.saniou.thread.domain.repository.SourceRepository
 import ai.saniou.thread.v2.inbox.InboxFilterKindV2
 import androidx.paging.PagingData
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Instant
 
@@ -128,6 +135,64 @@ class DomainInboxDependenciesV2Test {
         nowMs = { now },
     )
 
+    @Test
+    fun withoutASyncPortThePageHasNoSyncStatus() {
+        assertNull(dependencies(FakeInboxPaging()).sync)
+    }
+
+    @Test
+    fun syncPortReportsTheRealLastRunAndRunsOnePass() = runTest {
+        val sync = FakeNotificationInboxSync(
+            initial = NotificationSyncState(
+                running = false,
+                lastSuccessAt = Instant.fromEpochMilliseconds(now - 180_000),
+                lastFailureAt = Instant.fromEpochMilliseconds(now - 60_000),
+                lastReport = NotificationSyncReport(
+                    syncedSourceIds = setOf("healthy"),
+                    upsertedEvents = 5,
+                    failures = mapOf("discourse" to "401"),
+                ),
+            ),
+        )
+        val dependencies = DomainInboxDependenciesV2(
+            inboxRepository = FakeInboxRepository(),
+            sourceRepository = InboxFakeSourceRepository(sources()),
+            inboxPaging = FakeInboxPaging(),
+            notificationSync = sync,
+            nowMs = { now },
+        )
+
+        val port = requireNotNull(dependencies.sync)
+        val status = port.status.first()
+
+        assertEquals(false, status.running)
+        assertEquals("3 分钟前", status.lastSuccessLabel)
+        assertEquals("discourse: 401", status.failureMessage)
+        assertEquals(5, status.upserted)
+        assertEquals("同步失败：discourse: 401", status.statusLabel)
+
+        port.syncNow().getOrThrow()
+        assertEquals(1, sync.calls)
+    }
+
+    @Test
+    fun syncStatusAsksForThePortOnlyAfterASyncActuallyRan() = runTest {
+        val dependencies = DomainInboxDependenciesV2(
+            inboxRepository = FakeInboxRepository(),
+            sourceRepository = InboxFakeSourceRepository(sources()),
+            inboxPaging = FakeInboxPaging(),
+            notificationSync = FakeNotificationInboxSync(),
+            nowMs = { now },
+        )
+
+        val status = requireNotNull(dependencies.sync).status.first()
+
+        assertEquals(false, status.running)
+        assertNull(status.lastSuccessLabel)
+        assertNull(status.failureMessage)
+        assertEquals("尚未同步", status.statusLabel)
+    }
+
     private fun event(id: String, actor: String?) = InboxEvent(
         id = id,
         kind = InboxKind.MENTION,
@@ -220,4 +285,22 @@ private class FakeInboxRepository : InboxRepository {
     }
 
     override suspend fun delete(id: String) = Unit
+}
+
+private class FakeNotificationInboxSync(
+    initial: NotificationSyncState = NotificationSyncState(),
+) : NotificationInboxSync {
+    private val mutableState = MutableStateFlow(initial)
+    override val state: StateFlow<NotificationSyncState> = mutableState
+    var calls: Int = 0
+
+    override fun start() = Unit
+
+    override fun stop() = Unit
+
+    override suspend fun syncNow(): NotificationSyncReport {
+        calls += 1
+        mutableState.value = mutableState.value.copy(running = false)
+        return mutableState.value.lastReport ?: NotificationSyncReport()
+    }
 }

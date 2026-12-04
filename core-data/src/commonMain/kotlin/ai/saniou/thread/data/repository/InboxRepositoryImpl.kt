@@ -157,6 +157,30 @@ class InboxRepositoryImpl(
         Unit
     }
 
+    override suspend fun upsertSynced(event: InboxEvent) = withContext(ioDispatcher) {
+        val sourceMuted = db.inboxEventQueries.getInboxSourcePreference(event.sourceId)
+            .executeAsOneOrNull()?.muted == 1L
+        val reference = event.reference
+        db.inboxEventQueries.upsertSyncedInboxEvent(
+            id = event.id,
+            kind = event.kind.name,
+            sourceId = event.sourceId,
+            title = event.title,
+            summary = event.summary,
+            contentKind = reference?.kind?.name,
+            contentId = reference?.id,
+            contentSourceId = reference?.sourceId,
+            parentId = reference?.parentId,
+            canonicalUrl = reference?.canonicalUrl,
+            occurredAt = event.occurredAt.toEpochMilliseconds(),
+            readAt = event.readAt?.toEpochMilliseconds(),
+            muted = (event.muted || sourceMuted).asLong(),
+            priority = event.priority.toLong(),
+            actorName = event.actorName?.takeIf { it.isNotBlank() },
+        )
+        Unit
+    }
+
     override suspend fun markRead(id: String, read: Boolean) = withContext(ioDispatcher) {
         db.inboxEventQueries.markInboxRead(
             readAt = Clock.System.now().toEpochMilliseconds().takeIf { read },

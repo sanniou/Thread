@@ -20,6 +20,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.NotificationsOff
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -59,7 +60,32 @@ internal fun InboxHeaderV2(
             color = colors.inkMuted,
             maxLines = 1,
         )
-        Spacer(Modifier.weight(1f))
+        // Real sync status only: the copy comes from the sync's own state flow, so a
+        // failed or unfinished pass is never rendered as progress. The label owns the
+        // flexible slot, so a narrow header ellipsizes the text instead of dropping it.
+        val syncLabel = state.syncStatusLabel
+        if (syncLabel != null) {
+            Text(
+                text = syncLabel,
+                style = typography.meta,
+                color = if (state.sync?.failureMessage != null) colors.warn else colors.inkMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+        } else {
+            Spacer(Modifier.weight(1f))
+        }
+        if (state.sync != null) {
+            ThreadIconButton(
+                contentDescription = "立即同步通知",
+                onClick = { onEvent(InboxEventV2.SyncNow) },
+                size = ThreadIconButtonSizeV2.Compact,
+                loading = state.sync.running,
+            ) {
+                Icon(Icons.Outlined.Refresh, contentDescription = null)
+            }
+        }
         ThreadIconButton(
             contentDescription = "通知来源屏蔽",
             onClick = { onEvent(InboxEventV2.OpenMutes) },
