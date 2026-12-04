@@ -1,6 +1,7 @@
 package ai.saniou.thread.v2.wiring
 
 import ai.saniou.thread.domain.model.social.CursorDirection
+import ai.saniou.thread.domain.model.social.SocialConversation
 import ai.saniou.thread.domain.model.social.SocialIdentity
 import ai.saniou.thread.domain.model.social.SocialInteraction
 import ai.saniou.thread.domain.model.social.SocialMedia
@@ -208,6 +209,79 @@ class DomainSocialDependenciesV2Test {
             listOf<Pair<Set<String>?, CursorDirection>>(setOf("mastodon") to CursorDirection.NEWER),
             repository.refreshCalls,
         )
+    }
+
+    @Test
+    fun detailCarriesCachedRepliesWithoutDuplicatingThePostOrItsParents() = runTest {
+        val repository = FakeSocialRepository(
+            sources = listOf(mastodon),
+            byId = mapOf(
+                ("mastodon" to "a") to post("a", replyToId = "b"),
+                ("mastodon" to "b") to post("b"),
+            ),
+            repliesByParent = mapOf(
+                ("mastodon" to "a") to listOf(
+                    post("r2", createdAt = now - 5_000L),
+                    post("r1", createdAt = now - 10_000L),
+                    post("b"),
+                ),
+                ("mastodon" to "r1") to listOf(post("nested")),
+                // A cycle back to the post itself must not re-enter the list.
+                ("mastodon" to "nested") to listOf(post("a"), post("r1")),
+            ),
+        )
+        val custom = DomainSocialDependenciesV2(repository, nowMs = { now })
+
+        val detail = custom.detail("mastodon", "a").getOrThrow()!!
+
+        assertEquals(listOf("b"), detail.parents.map { it.id })
+        assertEquals(listOf("r1", "r2", "nested"), detail.replies.map { it.id })
+        assertEquals(
+            // Level 1 reads the post's own replies; level 2 walks each reply once.
+            listOf("mastodon" to "a", "mastodon" to "r1", "mastodon" to "r2", "mastodon" to "nested"),
+            repository.replyReads,
+        )
+    }
+
+    @Test
+    fun conversationIsSourceScopedAndMapsOnlyTheServersDescendants() = runTest {
+        val repository = FakeSocialRepository(
+            sources = listOf(mastodon),
+            conversationResult = SocialConversation(
+                postId = "a",
+                ancestors = listOf(post("parent")),
+                descendants = listOf(
+                    post("late", createdAt = now - 1_000L),
+                    post("a"),
+                    post("parent"),
+                    post("early", createdAt = now - 5_000L),
+                    post("late", createdAt = now - 1_000L),
+                ),
+            ),
+        )
+        val custom = DomainSocialDependenciesV2(repository, nowMs = { now })
+
+        val replies = custom.loadConversation("mastodon", "a").getOrThrow()
+
+        assertEquals(listOf("mastodon" to "a"), repository.conversationCalls)
+        // The post itself and the ancestors are filtered; duplicates collapse; oldest first.
+        assertEquals(listOf("early", "late"), replies.map { it.id })
+        assertEquals("Mastodon 实例", replies.first().sourceName)
+        assertTrue(repository.refreshCalls.isEmpty())
+    }
+
+    @Test
+    fun aConversationFailurePropagatesInsteadOfLookingLikeNoReplies() = runTest {
+        val repository = FakeSocialRepository(
+            sources = listOf(mastodon),
+            conversationFailure = UnsupportedOperationException("该来源不支持会话读取"),
+        )
+        val custom = DomainSocialDependenciesV2(repository, nowMs = { now })
+
+        val result = custom.loadConversation("mastodon", "a")
+
+        assertTrue(result.isFailure)
+        assertEquals("该来源不支持会话读取", result.exceptionOrNull()?.message)
     }
 
     @Test
@@ -505,6 +579,7 @@ internal fun post(
     active: Set<SocialInteraction> = emptySet(),
     replyToId: String? = null,
     canonicalUrl: String? = null,
+    createdAt: Long = 1_700_099_940_000L,
 ): SocialPost = SocialPost(
     id = id,
     sourceId = sourceId,
@@ -514,7 +589,7 @@ internal fun post(
         handle = "@jia@social.example",
     ),
     body = body,
-    createdAtEpochMillis = 1_700_099_940_000L,
+    createdAtEpochMillis = createdAt,
     media = media,
     interactionCounts = counts,
     permittedInteractions = permitted,
@@ -527,6 +602,10 @@ internal class FakeSocialRepository(
     var sources: List<SocialSourceDescriptor> = emptyList(),
     var posts: List<SocialPost> = emptyList(),
     var byId: Map<Pair<String, String>, SocialPost> = emptyMap(),
+    /** parent key -> cached replies, in whatever order the caller supplied. */
+    var repliesByParent: Map<Pair<String, String>, List<SocialPost>> = emptyMap(),
+    var conversationResult: SocialConversation? = null,
+    var conversationFailure: Throwable? = null,
     var report: SocialRefreshReport = SocialRefreshReport(),
     var interactionResult: SocialPost? = null,
     var upsertFailure: Throwable? = null,
@@ -537,6 +616,8 @@ internal class FakeSocialRepository(
     val interactions = mutableListOf<Triple<String, String, Pair<SocialInteraction, Boolean>>>()
     val upserts = mutableListOf<Pair<SocialSourceDescriptor, String?>>()
     val removals = mutableListOf<String>()
+    val replyReads = mutableListOf<Pair<String, String>>()
+    val conversationCalls = mutableListOf<Pair<String, String>>()
 
     override fun observeSources(): Flow<List<SocialSourceDescriptor>> = flowOf(sources)
 
@@ -564,6 +645,22 @@ internal class FakeSocialRepository(
 
     override suspend fun getPost(sourceId: String, postId: String): SocialPost? =
         byId[sourceId to postId]
+
+    override suspend fun getReplies(sourceId: String, parentId: String): List<SocialPost> {
+        replyReads += sourceId to parentId
+        return repliesByParent[sourceId to parentId].orEmpty()
+    }
+
+    override suspend fun conversation(
+        sourceId: String,
+        postId: String,
+    ): Result<SocialConversation> {
+        conversationCalls += sourceId to postId
+        conversationFailure?.let { return Result.failure(it) }
+        return conversationResult
+            ?.let { Result.success(it) }
+            ?: Result.failure(IllegalStateException("没有配置会话结果"))
+    }
 
     override suspend fun upsertSource(
         descriptor: SocialSourceDescriptor,

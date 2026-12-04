@@ -1,0 +1,203 @@
+package ai.saniou.thread.data.paging
+
+import ai.saniou.thread.domain.paging.JumpAccuracy
+import ai.saniou.thread.domain.paging.JumpCapability
+import ai.saniou.thread.domain.paging.JumpTarget
+import ai.saniou.thread.domain.paging.PagingKind
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/**
+ * Wave 1 分页档案注册表一致性测试：逐 source 家族 × surface 断言
+ * 页码基准、页大小、总数支持与跳页能力，并覆盖未知 source/surface
+ * 的确定性回退。
+ */
+class PagingProfileRegistryTest {
+
+    // ---- Discourse ----
+
+    @Test
+    fun discourseFeedAndChannelAreZeroBasedNumberedWithExactPageJump() {
+        for (surface in listOf("feed", "channel")) {
+            val profile = PagingProfileRegistry.pagingProfile("discourse", surface)
+
+            assertEquals(PagingKind.NUMBERED, profile.kind)
+            assertEquals(30, profile.pageSize)
+            assertEquals(0, profile.pageBase)
+            assertTrue(profile.supportsBackward)
+            assertFalse(profile.supportsTotal)
+            assertEquals(JumpCapability(JumpTarget.PAGE, JumpAccuracy.EXACT), profile.jump)
+        }
+    }
+
+    @Test
+    fun discourseSearchIsOneBasedNumberedWithExactPageJump() {
+        val profile = PagingProfileRegistry.pagingProfile("discourse", "search")
+
+        assertEquals(PagingKind.NUMBERED, profile.kind)
+        assertEquals(30, profile.pageSize)
+        assertEquals(1, profile.pageBase)
+        assertEquals(JumpCapability(JumpTarget.PAGE, JumpAccuracy.EXACT), profile.jump)
+    }
+
+    @Test
+    fun discourseTopicIsWindowWithExactPostNumberJump() {
+        val profile = PagingProfileRegistry.pagingProfile("discourse", "topic")
+
+        assertEquals(PagingKind.WINDOW, profile.kind)
+        assertEquals(20, profile.pageSize)
+        assertNull(profile.pageBase)
+        assertTrue(profile.supportsBackward)
+        assertEquals(JumpCapability(JumpTarget.POST_NUMBER, JumpAccuracy.EXACT), profile.jump)
+    }
+
+    @Test
+    fun discourseCommentsIsOneBasedNumberedWithoutJump() {
+        val profile = PagingProfileRegistry.pagingProfile("discourse", "comments")
+
+        assertEquals(PagingKind.NUMBERED, profile.kind)
+        assertEquals(20, profile.pageSize)
+        assertEquals(1, profile.pageBase)
+        assertFalse(profile.supportsJump)
+    }
+
+    // ---- Tieba ----
+
+    @Test
+    fun tiebaFeedAndChannelAreOneBasedNumberedWithExactPageJump() {
+        for (surface in listOf("feed", "channel")) {
+            val profile = PagingProfileRegistry.pagingProfile("tieba", surface)
+
+            assertEquals(PagingKind.NUMBERED, profile.kind)
+            assertEquals(30, profile.pageSize)
+            assertEquals(1, profile.pageBase)
+            assertEquals(JumpCapability(JumpTarget.PAGE, JumpAccuracy.EXACT), profile.jump)
+        }
+    }
+
+    @Test
+    fun tiebaTopicAndCommentsDeclareNearestPageFloorJumpWithTotal() {
+        for (surface in listOf("topic", "comments")) {
+            val profile = PagingProfileRegistry.pagingProfile("tieba", surface)
+
+            assertEquals(PagingKind.NUMBERED, profile.kind)
+            assertEquals(30, profile.pageSize)
+            assertEquals(1, profile.pageBase)
+            assertTrue(profile.supportsTotal)
+            assertEquals(
+                JumpCapability(JumpTarget.POST_NUMBER, JumpAccuracy.NEAREST_PAGE),
+                profile.jump,
+            )
+        }
+    }
+
+    // ---- NMB ----
+
+    @Test
+    fun nmbFeedChannelAndTopicAreOneBasedNumberedWithExactPageJump() {
+        for (surface in listOf("feed", "channel", "topic")) {
+            val profile = PagingProfileRegistry.pagingProfile("nmb", surface)
+
+            assertEquals(PagingKind.NUMBERED, profile.kind)
+            assertEquals(19, profile.pageSize)
+            assertEquals(1, profile.pageBase)
+            assertFalse(profile.supportsTotal)
+            assertEquals(JumpCapability(JumpTarget.PAGE, JumpAccuracy.EXACT), profile.jump)
+        }
+    }
+
+    @Test
+    fun nmbCommentsDeclareExactPageJumpWithoutTotal() {
+        val profile = PagingProfileRegistry.pagingProfile("nmb", "comments")
+
+        assertEquals(PagingKind.NUMBERED, profile.kind)
+        assertEquals(19, profile.pageSize)
+        assertEquals(1, profile.pageBase)
+        assertFalse(profile.supportsTotal)
+        assertEquals(
+            JumpCapability(JumpTarget.PAGE, JumpAccuracy.EXACT, requiresTotal = false),
+            profile.jump,
+        )
+    }
+
+    // ---- Social ----
+
+    @Test
+    fun socialTimelineIsCursorWithoutJump() {
+        val profile = PagingProfileRegistry.pagingProfile("social", "timeline")
+
+        assertEquals(PagingKind.CURSOR, profile.kind)
+        assertEquals(40, profile.pageSize)
+        assertNull(profile.pageBase)
+        assertTrue(profile.supportsBackward)
+        assertFalse(profile.supportsJump)
+    }
+
+    // ---- Local ----
+
+    @Test
+    fun localSurfacesAreKeysetWithTotalAndNoJump() {
+        for (surface in listOf("library", "inbox", "reader")) {
+            val profile = PagingProfileRegistry.pagingProfile("local", surface)
+
+            assertEquals(PagingKind.LOCAL_OFFSET, profile.kind)
+            assertEquals(30, profile.pageSize)
+            assertNull(profile.pageBase)
+            assertTrue(profile.supportsTotal)
+            assertFalse(profile.supportsJump)
+        }
+    }
+
+    // ---- Fallbacks ----
+
+    @Test
+    fun unknownSourceFallsBackDeterministically() {
+        val first = PagingProfileRegistry.pagingProfile("unknown-source", "feed")
+        val second = PagingProfileRegistry.pagingProfile("unknown-source", "feed")
+
+        assertEquals(first, second)
+        assertEquals(PagingKind.NUMBERED, first.kind)
+        assertEquals(30, first.pageSize)
+        assertEquals(1, first.pageBase)
+        assertFalse(first.supportsJump)
+
+        assertEquals(
+            JumpCapability(JumpTarget.PAGE, JumpAccuracy.UNSUPPORTED),
+            PagingProfileRegistry.jumpCapability("unknown-source", "feed"),
+        )
+    }
+
+    @Test
+    fun knownFamilyUnknownSurfaceFallsBackToFamilyDefault() {
+        val profile = PagingProfileRegistry.pagingProfile("tieba", "not-a-surface")
+
+        assertEquals(PagingKind.NUMBERED, profile.kind)
+        assertEquals(30, profile.pageSize)
+        assertEquals(1, profile.pageBase)
+        assertFalse(profile.supportsJump)
+
+        assertEquals(
+            JumpCapability(JumpTarget.PAGE, JumpAccuracy.UNSUPPORTED),
+            PagingProfileRegistry.jumpCapability("tieba", "not-a-surface"),
+        )
+    }
+
+    @Test
+    fun jumpCapabilityMirrorsDeclaredProfile() {
+        assertEquals(
+            JumpCapability(JumpTarget.POST_NUMBER, JumpAccuracy.EXACT),
+            PagingProfileRegistry.jumpCapability("discourse", "topic"),
+        )
+        assertEquals(
+            JumpCapability(JumpTarget.PAGE, JumpAccuracy.EXACT),
+            PagingProfileRegistry.jumpCapability("nmb", "channel"),
+        )
+        assertEquals(
+            JumpCapability(JumpTarget.PAGE, JumpAccuracy.UNSUPPORTED),
+            PagingProfileRegistry.jumpCapability("social", "timeline"),
+        )
+    }
+}

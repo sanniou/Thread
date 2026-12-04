@@ -1,0 +1,198 @@
+package ai.saniou.thread.data.paging
+
+import ai.saniou.thread.domain.paging.JumpAccuracy
+import ai.saniou.thread.domain.paging.JumpCapability
+import ai.saniou.thread.domain.paging.JumpTarget
+import ai.saniou.thread.domain.paging.PagingKind
+import ai.saniou.thread.domain.paging.PagingProfile
+
+/**
+ * source 家族 × surface 的分页档案注册表（Wave 1 契约声明）。
+ *
+ * 各档案的页大小与页码基准与现有 source 常量一致：
+ * - Discourse feed/channel 零基 30；Discourse 搜索一基 30；
+ * - Discourse comments 一基 20；Discourse topic 为窗口策略；
+ * - Tieba feed/channel/topic/comments 一基 30，comments 暴露 total_page；
+ * - NMB 全表面一基 19，无可靠 total；
+ * - ActivityPub 社交时间线 40 游标；
+ * - 本地 Library / Inbox / Reader 为 30 条 keyset，带 total。
+ *
+ * 跳页能力按真实可达性声明：
+ * - Discourse topic：POST_NUMBER 精确（服务端直接解析楼层）；
+ * - Discourse feed/channel/search：PAGE 精确；
+ * - Discourse comments：契约未声明跳页，按不支持处理；
+ * - Tieba topic/comments：POST_NUMBER 最近页（pn 只能到页，`poOnly`
+ *   使楼层不连续，无法由页反推楼层）；
+ * - Tieba/NMB feed/channel：PAGE 精确；
+ * - NMB comments：PAGE 精确，不依赖 total（无 total，远端页返回空页
+ *   应报告而不是钳制）；
+ * - 社交与本地表面：不支持跳页，只有"加载更多"。
+ *
+ * 对未知 source 或未知 surface 提供确定性的保守回退。
+ */
+object PagingProfileRegistry {
+
+    // ---- 页大小常量（与现有 source 一致）----
+
+    private const val DISCOURSE_FEED_PAGE_SIZE = 30
+    private const val DISCOURSE_COMMENT_PAGE_SIZE = 20
+    private const val TIEBA_PAGE_SIZE = 30
+    private const val NMB_PAGE_SIZE = 19
+    private const val SOCIAL_PAGE_SIZE = 40
+    private const val LOCAL_PAGE_SIZE = 30
+
+    /** 未知 source 的保守回退页大小。 */
+    private const val FALLBACK_PAGE_SIZE = 30
+
+    private fun pageJump(requiresTotal: Boolean = false): JumpCapability =
+        JumpCapability(JumpTarget.PAGE, JumpAccuracy.EXACT, requiresTotal = requiresTotal)
+
+    private fun postNumberJump(accuracy: JumpAccuracy): JumpCapability =
+        JumpCapability(JumpTarget.POST_NUMBER, accuracy)
+
+    private fun numbered(
+        pageSize: Int,
+        pageBase: Int,
+        supportsTotal: Boolean = false,
+        supportsBackward: Boolean = true,
+        jump: JumpCapability? = null,
+    ): PagingProfile = PagingProfile(
+        kind = PagingKind.NUMBERED,
+        pageSize = pageSize,
+        pageBase = pageBase,
+        supportsTotal = supportsTotal,
+        supportsBackward = supportsBackward,
+        jump = jump,
+    )
+
+    /**
+     * sourceId -> surface -> profile。
+     *
+     * sourceId 使用契约中的规范家族标识："discourse"、"tieba"、"nmb"、
+     * "social"、"local"。Discourse 实例的运行期 sourceId 由用户配置决定，
+     * 在 Wave 2 适配器接入时按家族解析；未注册的标识走确定性回退。
+     */
+    private val profiles: Map<String, Map<String, PagingProfile>> = buildMap {
+        put(
+            "discourse",
+            buildMap {
+                put("feed", numbered(DISCOURSE_FEED_PAGE_SIZE, pageBase = 0, jump = pageJump()))
+                put("channel", numbered(DISCOURSE_FEED_PAGE_SIZE, pageBase = 0, jump = pageJump()))
+                put("search", numbered(DISCOURSE_FEED_PAGE_SIZE, pageBase = 1, jump = pageJump()))
+                put(
+                    "topic",
+                    PagingProfile(
+                        kind = PagingKind.WINDOW,
+                        pageSize = DISCOURSE_COMMENT_PAGE_SIZE,
+                        supportsBackward = true,
+                        jump = postNumberJump(JumpAccuracy.EXACT),
+                    ),
+                )
+                put(
+                    "comments",
+                    numbered(DISCOURSE_COMMENT_PAGE_SIZE, pageBase = 1),
+                )
+            },
+        )
+        put(
+            "tieba",
+            buildMap {
+                put("feed", numbered(TIEBA_PAGE_SIZE, pageBase = 1, jump = pageJump()))
+                put("channel", numbered(TIEBA_PAGE_SIZE, pageBase = 1, jump = pageJump()))
+                put(
+                    "topic",
+                    numbered(
+                        TIEBA_PAGE_SIZE,
+                        pageBase = 1,
+                        supportsTotal = true,
+                        jump = postNumberJump(JumpAccuracy.NEAREST_PAGE),
+                    ),
+                )
+                put(
+                    "comments",
+                    numbered(
+                        TIEBA_PAGE_SIZE,
+                        pageBase = 1,
+                        supportsTotal = true,
+                        jump = postNumberJump(JumpAccuracy.NEAREST_PAGE),
+                    ),
+                )
+            },
+        )
+        put(
+            "nmb",
+            buildMap {
+                put("feed", numbered(NMB_PAGE_SIZE, pageBase = 1, jump = pageJump()))
+                put("channel", numbered(NMB_PAGE_SIZE, pageBase = 1, jump = pageJump()))
+                put("topic", numbered(NMB_PAGE_SIZE, pageBase = 1, jump = pageJump()))
+                put("comments", numbered(NMB_PAGE_SIZE, pageBase = 1, jump = pageJump(requiresTotal = false)))
+            },
+        )
+        put(
+            "social",
+            buildMap {
+                put(
+                    "timeline",
+                    PagingProfile(
+                        kind = PagingKind.CURSOR,
+                        pageSize = SOCIAL_PAGE_SIZE,
+                        supportsBackward = true,
+                    ),
+                )
+            },
+        )
+        put(
+            "local",
+            buildMap {
+                put("library", localProfile())
+                put("inbox", localProfile())
+                put("reader", localProfile())
+            },
+        )
+    }
+
+    /**
+     * 已知家族但未声明的 surface 的保守档案：保留家族的页大小与页码
+     * 基准，但不支持跳页。
+     */
+    private val familyDefaults: Map<String, PagingProfile> = mapOf(
+        "discourse" to numbered(DISCOURSE_FEED_PAGE_SIZE, pageBase = 0),
+        "tieba" to numbered(TIEBA_PAGE_SIZE, pageBase = 1),
+        "nmb" to numbered(NMB_PAGE_SIZE, pageBase = 1),
+        "social" to PagingProfile(kind = PagingKind.CURSOR, pageSize = SOCIAL_PAGE_SIZE),
+        "local" to localProfile(),
+    )
+
+    /** 完全未知 source 的确定性回退：一基 30 页码，无跳页。 */
+    private val fallbackProfile: PagingProfile = numbered(FALLBACK_PAGE_SIZE, pageBase = 1)
+
+    /** 无跳页能力时的确定性回退。 */
+    private val fallbackJump: JumpCapability =
+        JumpCapability(JumpTarget.PAGE, JumpAccuracy.UNSUPPORTED)
+
+    private fun localProfile(): PagingProfile = PagingProfile(
+        kind = PagingKind.LOCAL_OFFSET,
+        pageSize = LOCAL_PAGE_SIZE,
+        supportsTotal = true,
+    )
+
+    /**
+     * 返回某 source + surface 的分页档案。
+     *
+     * 查找顺序：已声明的 (source, surface) 档案 → 已知家族的保守默认 →
+     * 完全未知 source 的确定性回退。结果对同一输入是确定的。
+     */
+    fun pagingProfile(sourceId: String, surface: String): PagingProfile =
+        profiles[sourceId]?.get(surface)
+            ?: familyDefaults[sourceId]
+            ?: fallbackProfile
+
+    /**
+     * 返回某 source + surface 声明的跳页能力。
+     *
+     * 档案未声明跳页或 source/surface 未知时，返回确定性的
+     * `PAGE + UNSUPPORTED` 回退。
+     */
+    fun jumpCapability(sourceId: String, surface: String): JumpCapability =
+        pagingProfile(sourceId, surface).jump ?: fallbackJump
+}
