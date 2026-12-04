@@ -99,6 +99,9 @@ object SourceConformance {
             if (capabilities.supportsFollowLists && userProfile == null) {
                 add("follow lists are advertised without a user profile connector")
             }
+            if (capabilities.supportsUserActionFilters && userProfile == null) {
+                add("user action filters are advertised without a user profile connector")
+            }
             checkExact("invites", capabilities.supportsInvites, invites != null)
             checkExact("server drafts", capabilities.supportsServerDrafts, drafts != null)
             checkExact("post actions", capabilities.supportsPostActions, postActions != null)

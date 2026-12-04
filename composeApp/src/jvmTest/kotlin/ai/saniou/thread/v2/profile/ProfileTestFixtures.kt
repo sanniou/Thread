@@ -16,6 +16,7 @@ internal fun testProfileV2(
     supportsBadges: Boolean = false,
     supportsBadgeCatalog: Boolean = false,
     supportsFollowLists: Boolean = false,
+    supportsActionFilters: Boolean = false,
 ): ProfileV2 = ProfileV2(
     sourceId = "discourse",
     sourceName = "Discourse",
@@ -44,6 +45,7 @@ internal fun testProfileV2(
     supportsBadges = supportsBadges,
     supportsBadgeCatalog = supportsBadgeCatalog,
     supportsFollowLists = supportsFollowLists,
+    supportsActionFilters = supportsActionFilters,
     origin = origin,
     accent = ThreadSourceV2.Discourse,
 )
@@ -223,6 +225,14 @@ internal fun testLoadedProfileState(
     ),
 )
 
+/** One recorded activity read from the test fake. */
+internal data class ProfileActionRequestV2(
+    val sourceId: String,
+    val userId: String,
+    val filter: String?,
+    val offset: Int,
+)
+
 /** One recorded update call from the test fake. */
 internal data class ProfileUpdateCallV2(
     val sourceId: String,
@@ -277,6 +287,7 @@ internal class FakeProfileDependencies(
     var avatarUploads = 0
     var topicPageRequests = 0
     var actionPageRequests = 0
+    val actionRequests = mutableListOf<ProfileActionRequestV2>()
     var badgeRequests = 0
     var badgeCatalogRequests = 0
     val followPageRequests = mutableListOf<Pair<ProfileFollowKindV2, Int>>()
@@ -309,6 +320,7 @@ internal class FakeProfileDependencies(
         offset: Int,
     ): Result<ProfileActionPageV2> {
         actionPageRequests += 1
+        actionRequests += ProfileActionRequestV2(sourceId, userId, filter, offset)
         return actionsResult
     }
 

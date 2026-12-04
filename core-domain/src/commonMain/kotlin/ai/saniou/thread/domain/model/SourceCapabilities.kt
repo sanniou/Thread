@@ -64,6 +64,14 @@ data class SourceCapabilities(
     val supportsUploadLookup: Boolean = false,
     /** Profile, card, summary, activity stream and created topics of a user. */
     val supportsUserProfile: Boolean = false,
+    /**
+     * The activity stream accepts named `getActions(filter = ...)` slices, not just the
+     * connector's default window. The filter string stays connector-owned; a source that
+     * declares this promises that the ids the UI sends are documented by that connector
+     * (Discourse: user-action types). A source that does not declare it keeps one
+     * unfiltered activity list.
+     */
+    val supportsUserActionFilters: Boolean = false,
     /** Badges earned by a user and the site-wide badge catalog. */
     val supportsUserBadges: Boolean = false,
     /** Site-wide badge catalog (`GET /badges.json`), independent of earned badges. */

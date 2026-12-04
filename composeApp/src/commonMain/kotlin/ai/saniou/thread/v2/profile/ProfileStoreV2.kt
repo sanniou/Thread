@@ -151,6 +151,7 @@ class ProfileStoreV2(
                             tab = effect.tab,
                             offset = effect.offset,
                             append = effect.append,
+                            filter = effect.filter,
                             data = page,
                         ),
                     )
@@ -161,6 +162,7 @@ class ProfileStoreV2(
                             tab = effect.tab,
                             offset = effect.offset,
                             append = effect.append,
+                            filter = effect.filter,
                             message = error.message ?: "加载用户动态失败",
                         ),
                     )

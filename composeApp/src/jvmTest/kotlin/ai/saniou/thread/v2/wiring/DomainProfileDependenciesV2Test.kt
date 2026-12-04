@@ -627,6 +627,74 @@ class DomainProfileDependenciesV2Test {
         )
     }
 
+    @Test
+    fun activityFilterCapabilityNeedsBothTheDeclarationAndTheProfileConnector() = runTest {
+        val declared = SourceCapabilities.Default.copy(supportsUserActionFilters = true)
+        val withConnector = dependencies(
+            profile = ProfileTestUserProfileConnector(profile = Result.success(domainProfile())),
+            relation = null,
+            source = profileTestSource("discourse", "Discourse", declared),
+        ).load("discourse", "alice").getOrThrow()
+        assertTrue(withConnector.supportsActionFilters)
+
+        val withoutDeclaration = dependencies(
+            profile = ProfileTestUserProfileConnector(profile = Result.success(domainProfile())),
+            relation = null,
+            source = profileTestSource("discourse", "Discourse"),
+        ).load("discourse", "alice").getOrThrow()
+        assertFalse(withoutDeclaration.supportsActionFilters)
+
+        // A declared capability on a relation-only page is not a filterable stream.
+        val relationOnly = dependencies(
+            profile = null,
+            relation = ProfileTestUserRelationConnector(
+                sourceId = "tieba",
+                profile = Result.success(
+                    UserRelationProfile(
+                        userId = "778899",
+                        name = "贴吧用户",
+                        avatar = null,
+                        intro = null,
+                        isFollowing = false,
+                        fansCount = 0L,
+                        followCount = 0L,
+                        sex = 0,
+                    ),
+                ),
+            ),
+            source = profileTestSource("tieba", "贴吧", declared),
+        ).load("tieba", "778899").getOrThrow()
+        assertFalse(relationOnly.supportsActionFilters)
+    }
+
+    @Test
+    fun activityFilterIsForwardedUnchangedAndPagingResumesFromTheOffset() = runTest {
+        val connector = ProfileTestUserProfileConnector(
+            profile = Result.success(domainProfile()),
+            actions = Result.success(
+                listOf(
+                    domainAction("1", 1, "First", "one"),
+                    domainAction("2", 2, "Second", "two"),
+                ),
+            ),
+        )
+        val dependencies = dependencies(
+            profile = connector,
+            relation = null,
+            source = profileTestSource("discourse", "Discourse"),
+        )
+
+        val page = dependencies.actions("discourse", "alice", filter = "1", offset = 30).getOrThrow()
+
+        assertEquals(1, connector.actionRequests.size)
+        val (username, filter, offset) = connector.actionRequests.single()
+        assertEquals("alice", username)
+        assertEquals("1", filter)
+        assertEquals(30, offset)
+        assertEquals(2, page.items.size)
+        assertEquals(32, page.nextOffset)
+    }
+
     private fun dependencies(
         profile: UserProfileConnector?,
         relation: UserRelationConnector?,

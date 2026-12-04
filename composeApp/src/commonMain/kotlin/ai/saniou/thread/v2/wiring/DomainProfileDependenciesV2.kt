@@ -90,6 +90,8 @@ class DomainProfileDependenciesV2(
             capabilities.supportsUserBadges && capabilities.supportsBadgeCatalog
         val followListsAvailable =
             profileConnector != null && capabilities.supportsFollowLists
+        val actionFiltersAvailable =
+            profileConnector != null && capabilities.supportsUserActionFilters
 
         when {
             profileConnector != null -> {
@@ -106,6 +108,7 @@ class DomainProfileDependenciesV2(
                     supportsBadges = badgesAvailable,
                     supportsBadgeCatalog = badgeCatalogAvailable,
                     supportsFollowLists = followListsAvailable,
+                    supportsActionFilters = actionFiltersAvailable,
                 )
             }
 
@@ -362,6 +365,7 @@ private fun UserProfile.toProfileV2(
     supportsBadges: Boolean,
     supportsBadgeCatalog: Boolean,
     supportsFollowLists: Boolean,
+    supportsActionFilters: Boolean,
 ): ProfileV2 {
     val username = username.ifBlank { routeUserId }
     return ProfileV2(
@@ -393,6 +397,7 @@ private fun UserProfile.toProfileV2(
         supportsBadges = supportsBadges,
         supportsBadgeCatalog = supportsBadgeCatalog,
         supportsFollowLists = supportsFollowLists,
+        supportsActionFilters = supportsActionFilters,
         origin = ProfileOriginV2.Full,
         accent = accent,
     )

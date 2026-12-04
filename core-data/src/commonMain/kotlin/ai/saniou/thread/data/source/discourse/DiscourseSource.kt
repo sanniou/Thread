@@ -488,6 +488,7 @@ internal val discourseSourceCapabilities = SourceCapabilities(
     supportsPostActions = true,
     supportsUploadLookup = true,
     supportsUserProfile = true,
+    supportsUserActionFilters = true,
     supportsUserBadges = true,
     supportsBadgeCatalog = true,
     supportsFollowLists = true,

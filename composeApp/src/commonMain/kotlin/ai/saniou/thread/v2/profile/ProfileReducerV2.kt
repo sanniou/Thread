@@ -36,6 +36,7 @@ object ProfileReducerV2 {
 
         ProfileEventV2.Refresh -> onRefresh(state)
         is ProfileEventV2.SelectTab -> onSelectTab(state, event.tab)
+        is ProfileEventV2.SelectActivityFilter -> onSelectActivityFilter(state, event.filter)
         ProfileEventV2.ToggleFollow -> onToggleFollow(state)
         is ProfileEventV2.FollowSucceeded -> state.copy(
             followPending = false,
@@ -301,7 +302,11 @@ object ProfileReducerV2 {
             )
 
             ProfileTabV2.Replies -> copy(
-                replies = replies.copy(phase = ProfileSectionPhaseV2.Loading, error = null),
+                replies = replies.copy(
+                    phase = ProfileSectionPhaseV2.Loading,
+                    error = null,
+                    filter = REPLIES_FILTER,
+                ),
             ).reduction(
                 ProfileEffectV2.LoadActions(
                     sourceId = sourceId,
@@ -320,7 +325,7 @@ object ProfileReducerV2 {
                     sourceId = sourceId,
                     userId = userId,
                     tab = ProfileTabV2.Activity,
-                    filter = null,
+                    filter = activity.filter,
                     offset = 0,
                     append = false,
                 ),
@@ -583,6 +588,7 @@ object ProfileReducerV2 {
                     replies = next.replies.copy(
                         phase = ProfileSectionPhaseV2.Loading,
                         error = null,
+                        filter = REPLIES_FILTER,
                     ),
                 ).reduction(
                     ProfileEffectV2.LoadActions(
@@ -612,7 +618,7 @@ object ProfileReducerV2 {
                         sourceId = next.sourceId,
                         userId = next.userId,
                         tab = ProfileTabV2.Activity,
-                        filter = null,
+                        filter = next.activity.filter,
                         offset = 0,
                         append = false,
                     ),
@@ -722,11 +728,40 @@ object ProfileReducerV2 {
         ).reduction()
     }
 
+    private fun onSelectActivityFilter(
+        state: ProfileStateV2,
+        filter: ProfileActivityFilterV2,
+    ): ProfileReductionV2 {
+        // Chips are only real for a source that declared named filters; a relation-only
+        // page and a plain activity source keep exactly one unfiltered list.
+        if (!state.showsActivityFilters) return state.reduction()
+        if (state.activeTab != ProfileTabV2.Activity) return state.reduction()
+        if (state.activity.filter == filter.filter) return state.reduction()
+        return state.copy(
+            activity = ProfileActionListV2(
+                phase = ProfileSectionPhaseV2.Loading,
+                filter = filter.filter,
+            ),
+        ).reduction(
+            ProfileEffectV2.LoadActions(
+                sourceId = state.sourceId,
+                userId = state.userId,
+                tab = ProfileTabV2.Activity,
+                filter = filter.filter,
+                offset = 0,
+                append = false,
+            ),
+        )
+    }
+
     private fun onActionsLoaded(
         state: ProfileStateV2,
         event: ProfileEventV2.ActionsLoaded,
     ): ProfileReductionV2 {
         val current = state.actionList(event.tab) ?: return state.reduction()
+        // The user may have switched to another filter while this page was in flight;
+        // a late answer for the old filter must not replace the new stream.
+        if (current.filter != event.filter) return state.reduction()
         val items = if (event.append) {
             (current.items + event.data.items).distinctBy { it.id }
         } else {
@@ -744,6 +779,7 @@ object ProfileReducerV2 {
                 phase = ProfileSectionPhaseV2.Ready,
                 error = null,
                 nextOffset = nextOffset,
+                filter = event.filter,
             ),
         ).reduction()
     }
@@ -753,6 +789,7 @@ object ProfileReducerV2 {
         event: ProfileEventV2.ActionsFailed,
     ): ProfileReductionV2 {
         val current = state.actionList(event.tab) ?: return state.reduction()
+        if (current.filter != event.filter) return state.reduction()
         val keepRows = event.append && current.items.isNotEmpty()
         return state.withActionList(
             event.tab,
@@ -801,7 +838,7 @@ object ProfileReducerV2 {
                         sourceId = state.sourceId,
                         userId = state.userId,
                         tab = state.activeTab,
-                        filter = if (state.activeTab == ProfileTabV2.Replies) REPLIES_FILTER else null,
+                        filter = list.filter,
                         offset = next,
                         append = true,
                     ),
@@ -865,11 +902,7 @@ object ProfileReducerV2 {
                             sourceId = state.sourceId,
                             userId = state.userId,
                             tab = state.activeTab,
-                            filter = if (state.activeTab == ProfileTabV2.Replies) {
-                                REPLIES_FILTER
-                            } else {
-                                null
-                            },
+                            filter = list.filter,
                             offset = 0,
                             append = false,
                         ),

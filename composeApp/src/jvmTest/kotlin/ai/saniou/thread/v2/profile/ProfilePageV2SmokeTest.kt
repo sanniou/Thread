@@ -145,4 +145,97 @@ class ProfilePageV2SmokeTest {
 
         assertTrue(dependencies.loadResult.isSuccess)
     }
+
+    @Test
+    fun activityFilterChipsReloadTheStreamWithTheRealConnectorFilter() =
+        runDesktopComposeUiTest(width = 1280, height = 800) {
+            val dependencies = FakeProfileDependencies(
+                loadResult = Result.success(testProfileV2(supportsActionFilters = true)),
+            )
+            setContent {
+                V2TestTheme(width = 1280.dp, height = 800.dp) {
+                    ProfileScreenV2(
+                        sourceId = "discourse",
+                        userId = "alice",
+                        dependencies = dependencies,
+                    )
+                }
+            }
+
+            waitUntil(timeoutMillis = 5_000) {
+                onAllNodesWithText("社区数据").fetchSemanticsNodes().isNotEmpty()
+            }
+            onNodeWithText("动态").performClick()
+            waitUntil(timeoutMillis = 5_000) { dependencies.actionRequests.isNotEmpty() }
+            // The chip row only appears once the declared filter capability is present.
+            onNodeWithTag("profile-activity-filters").assertExists()
+            assertEquals(
+                ProfileActionRequestV2("discourse", "alice", filter = null, offset = 0),
+                dependencies.actionRequests.last(),
+            )
+
+            onNodeWithText("点赞").performClick()
+            waitUntil(timeoutMillis = 5_000) {
+                dependencies.actionRequests.lastOrNull()?.filter == "1"
+            }
+            assertEquals(
+                ProfileActionRequestV2("discourse", "alice", filter = "1", offset = 0),
+                dependencies.actionRequests.last(),
+            )
+            // The header survives a filter switch; only the activity rows reload.
+            onNodeWithTag("profile-bio").assertExists()
+            onNodeWithTag("profile-stats").assertExists()
+            assertTrue(onAllNodesWithText("Alice").fetchSemanticsNodes().isNotEmpty())
+        }
+
+    @Test
+    fun activityFiltersStayHiddenForSourcesWithoutTheCapability() =
+        runDesktopComposeUiTest(width = 1280, height = 800) {
+            val dependencies = FakeProfileDependencies()
+            setContent {
+                V2TestTheme(width = 1280.dp, height = 800.dp) {
+                    ProfileScreenV2(
+                        sourceId = "discourse",
+                        userId = "alice",
+                        dependencies = dependencies,
+                    )
+                }
+            }
+
+            waitUntil(timeoutMillis = 5_000) {
+                onAllNodesWithText("社区数据").fetchSemanticsNodes().isNotEmpty()
+            }
+            onNodeWithText("动态").performClick()
+            waitUntil(timeoutMillis = 5_000) { dependencies.actionRequests.isNotEmpty() }
+
+            onNodeWithTag("profile-activity-filters").assertDoesNotExist()
+            onNodeWithText("点赞").assertDoesNotExist()
+            assertEquals(1, dependencies.actionRequests.size)
+            assertEquals(null, dependencies.actionRequests.single().filter)
+        }
+
+    @Test
+    fun trustLevelShowsTheCurrentLevelAndAnHonestNoteInsteadOfARequirementsButton() =
+        runDesktopComposeUiTest(width = 1280, height = 800) {
+            setContent {
+                V2TestTheme(width = 1280.dp, height = 800.dp) {
+                    ProfileScreenV2(
+                        sourceId = "discourse",
+                        userId = "alice",
+                        dependencies = FakeProfileDependencies(),
+                    )
+                }
+            }
+
+            waitUntil(timeoutMillis = 5_000) {
+                onAllNodesWithText("社区数据").fetchSemanticsNodes().isNotEmpty()
+            }
+
+            onNodeWithText("信任等级 3").assertExists()
+            onNodeWithTag("profile-trust-note").assertExists()
+            // Discourse exposes only the current level; there is no requirements payload
+            // to open, so no button may pretend otherwise.
+            onNodeWithText("信任等级要求").assertDoesNotExist()
+            onNodeWithText("查看晋升条件").assertDoesNotExist()
+        }
 }

@@ -417,6 +417,12 @@ class DiscourseCapabilityContractTest {
                 200,
                 "discourse/latest-success.json",
             ),
+            FixtureExchange(
+                HttpMethod.Get,
+                "/user_actions.json",
+                200,
+                "discourse/user-actions.json",
+            ),
         ).use { contract ->
             val connector = contract.userProfileConnector()
 
@@ -425,6 +431,9 @@ class DiscourseCapabilityContractTest {
             val summary = connector.getSummary("alice").getOrThrow()
             val actions = connector.getActions("alice", filter = "4,5", offset = 20).getOrThrow()
             val topics = connector.getCreatedTopics("alice", page = 1).getOrThrow()
+            // The secondary activity chips send a single action type; the connector
+            // forwards the opaque string unchanged.
+            val likes = connector.getActions("alice", filter = "1", offset = 0).getOrThrow()
 
             assertEquals("alice", profile.username)
             assertEquals(3, profile.trustLevel)
@@ -447,6 +456,11 @@ class DiscourseCapabilityContractTest {
                 requests[3].queryParameters(),
             )
             assertEquals(mapOf("page" to listOf("1")), requests[4].queryParameters())
+            assertEquals(
+                mapOf("username" to listOf("alice"), "filter" to listOf("1"), "offset" to listOf("0")),
+                requests[5].queryParameters(),
+            )
+            assertEquals("alice", likes.single().username)
             assertExhausted(contract)
         }
     }

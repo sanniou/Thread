@@ -389,8 +389,7 @@ private fun ProfileBodyV2(
                 when (state.activeTab) {
                     ProfileTabV2.Summary -> profileSummarySectionV2(state, onEvent)
                     ProfileTabV2.Topics -> profileTopicsSectionV2(state, onEvent)
-                    ProfileTabV2.Replies -> profileActionsSectionV2(
-                        state = state,
+                    ProfileTabV2.Replies -> profileActionListSectionV2(
                         list = state.replies,
                         tab = ProfileTabV2.Replies,
                         emptyTitle = "还没有回复",
@@ -398,12 +397,8 @@ private fun ProfileBodyV2(
                         onEvent = onEvent,
                     )
 
-                    ProfileTabV2.Activity -> profileActionsSectionV2(
+                    ProfileTabV2.Activity -> profileActivitySectionV2(
                         state = state,
-                        list = state.activity,
-                        tab = ProfileTabV2.Activity,
-                        emptyTitle = "还没有动态",
-                        emptyBody = "该用户还没有可显示的活动。",
                         onEvent = onEvent,
                     )
                 }
@@ -468,6 +463,17 @@ private fun ProfileHeroV2(
                     )
                 }
                 ProfileIdentityBadgesV2(profile = profile, blocked = state.isBlocked)
+                profile.trustLevel?.takeIf { it > 0 }?.let {
+                    // Discourse's public payload carries the current level only. Promotion
+                    // requirements live in the site's admin settings and have no public
+                    // endpoint, so the page states that instead of offering a dead button.
+                    Text(
+                        text = "信任等级由站点授予；晋升条件只在站点管理设置中，公开 API 不提供。",
+                        style = typography.micro,
+                        color = colors.inkMuted,
+                        modifier = Modifier.testTag("profile-trust-note"),
+                    )
+                }
             }
             if (showFollow && !window.isPhone) {
                 ProfileFollowButtonV2(state = state, onEvent = onEvent)
@@ -987,153 +993,6 @@ private fun ProfileTopicRowV2(
     )
 }
 
-private fun LazyListScope.profileActionsSectionV2(
-    state: ProfileStateV2,
-    list: ProfileActionListV2,
-    tab: ProfileTabV2,
-    emptyTitle: String,
-    emptyBody: String,
-    onEvent: (ProfileEventV2) -> Unit,
-) {
-    when {
-        list.phase == ProfileSectionPhaseV2.Idle || list.phase == ProfileSectionPhaseV2.Loading -> {
-            item(key = "profile-${tab.name}-loading") { ProfileSectionSkeletonV2(rows = 4) }
-        }
-
-        list.items.isEmpty() && list.phase == ProfileSectionPhaseV2.Error -> {
-            item(key = "profile-${tab.name}-error") {
-                ProfileSectionErrorV2(
-                    title = "加载动态失败",
-                    message = list.error,
-                    onRetry = { onEvent(ProfileEventV2.Retry) },
-                )
-            }
-        }
-
-        list.items.isEmpty() -> {
-            item(key = "profile-${tab.name}-empty") {
-                ThreadEmptyState(
-                    reason = ThreadEmptyReasonV2.NoContent,
-                    title = emptyTitle,
-                    body = emptyBody,
-                )
-            }
-        }
-
-        else -> {
-            items(
-                items = list.items,
-                key = { "profile-action:${tab.name}:${it.id}" },
-                contentType = { "profile-action" },
-            ) { action ->
-                ProfileActionRowV2(action = action, onEvent = onEvent)
-            }
-            profilePagingFooterV2(
-                keyPrefix = "profile-${tab.name}",
-                phase = list.phase,
-                error = list.error,
-                hasMore = list.hasMore,
-                itemCount = list.items.size,
-                onEvent = onEvent,
-            )
-        }
-    }
-}
-
-@Composable
-private fun ProfileActionRowV2(
-    action: ProfileActionV2,
-    onEvent: (ProfileEventV2) -> Unit,
-) {
-    val colors = ThreadThemeV2.colors
-    val typography = ThreadThemeV2.typography
-    val title = action.title.ifBlank {
-        action.excerpt.lineSequence().firstOrNull().orEmpty()
-    }.ifBlank { action.label }
-    val meta = action.excerpt.ifBlank { action.label }
-    ThreadListRow(
-        title = title,
-        meta = meta,
-        onClick = { onEvent(ProfileEventV2.OpenTopic(action.topicId)) },
-        minHeight = if (ThreadThemeV2.window.isPhone) 64.dp else 68.dp,
-        badges = {
-            ThreadBadge(text = action.label, tone = ThreadBadgeTone.Neutral)
-        },
-        trailing = {
-            Text(
-                text = action.timeLabel,
-                style = typography.meta,
-                color = colors.inkMuted,
-                maxLines = 1,
-            )
-        },
-        contentDescription = "打开主题：${action.title.ifBlank { action.label }}",
-    )
-}
-
-private fun LazyListScope.profilePagingFooterV2(
-    keyPrefix: String,
-    phase: ProfileSectionPhaseV2,
-    error: String?,
-    hasMore: Boolean,
-    itemCount: Int,
-    onEvent: (ProfileEventV2) -> Unit,
-) {
-    if (itemCount == 0) return
-    item(key = "$keyPrefix-footer", contentType = "profile-footer") {
-        val colors = ThreadThemeV2.colors
-        val typography = ThreadThemeV2.typography
-        val spacing = ThreadThemeV2.spacing
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 44.dp)
-                .padding(horizontal = spacing.s5, vertical = spacing.s2),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center,
-        ) {
-            when {
-                phase == ProfileSectionPhaseV2.LoadingMore -> {
-                    ThreadSpinner(size = 16.dp)
-                    Spacer(Modifier.width(spacing.s3))
-                    Text("加载中…", style = typography.meta, color = colors.inkMuted)
-                }
-
-                error != null -> {
-                    Text(
-                        text = error,
-                        style = typography.meta,
-                        color = colors.danger,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                    Spacer(Modifier.width(spacing.s3))
-                    ThreadButton(
-                        onClick = { onEvent(ProfileEventV2.LoadMore) },
-                        text = "重试",
-                        variant = ThreadButtonVariant.Quiet,
-                        size = ThreadButtonSize.Compact,
-                    )
-                }
-
-                hasMore -> ThreadButton(
-                    onClick = { onEvent(ProfileEventV2.LoadMore) },
-                    text = "加载更多",
-                    variant = ThreadButtonVariant.Quiet,
-                    size = ThreadButtonSize.Compact,
-                )
-
-                else -> Text(
-                    text = "没有更多了",
-                    style = typography.meta,
-                    color = colors.inkMuted,
-                )
-            }
-        }
-    }
-}
-
 @Composable
 fun ProfileEditSheetV2(
     state: ProfileStateV2,
@@ -1355,7 +1214,7 @@ internal fun ProfileBannerV2(
 }
 
 @Composable
-private fun ProfileSectionSkeletonV2(rows: Int) {
+internal fun ProfileSectionSkeletonV2(rows: Int) {
     val spacing = ThreadThemeV2.spacing
     Column(Modifier.fillMaxWidth()) {
         repeat(rows.coerceAtLeast(1)) {
@@ -1369,7 +1228,7 @@ private fun ProfileSectionSkeletonV2(rows: Int) {
 }
 
 @Composable
-private fun ProfileSectionErrorV2(
+internal fun ProfileSectionErrorV2(
     title: String,
     message: String?,
     onRetry: () -> Unit,

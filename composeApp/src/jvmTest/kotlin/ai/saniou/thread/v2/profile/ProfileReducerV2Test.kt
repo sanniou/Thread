@@ -957,6 +957,247 @@ class ProfileReducerV2Test {
         )
     }
 
+    @Test
+    fun activityFiltersMapToTheRealDiscourseActionTypes() {
+        // Discourse UserAction ids: 1 = like, 15 = solved. 3 (bookmark) no longer
+        // produces action rows, and 2/6/7/9/11 are private types the endpoint answers
+        // 404 for on another user's profile, so neither is offered.
+        assertNull(ProfileActivityFilterV2.All.filter)
+        assertEquals("1", ProfileActivityFilterV2.Likes.filter)
+        assertEquals("15", ProfileActivityFilterV2.Solved.filter)
+        assertEquals(
+            listOf("全部", "点赞", "已解决"),
+            ProfileActivityFilterV2.entries.map { it.label },
+        )
+        assertEquals(
+            ProfileActivityFilterV2.All,
+            testLoadedProfileState().activityFilter,
+        )
+    }
+
+    @Test
+    fun switchingActivityFilterReloadsOnlyThatSectionFromZero() {
+        val base = testLoadedProfileState(
+            profile = testProfileV2(supportsActionFilters = true),
+            activeTab = ProfileTabV2.Activity,
+        )
+        assertTrue(base.showsActivityFilters)
+
+        val reduction = ProfileReducerV2.reduce(
+            base,
+            ProfileEventV2.SelectActivityFilter(ProfileActivityFilterV2.Likes),
+        )
+
+        assertEquals(ProfileActivityFilterV2.Likes, reduction.state.activityFilter)
+        assertEquals("1", reduction.state.activity.filter)
+        assertEquals(ProfileSectionPhaseV2.Loading, reduction.state.activity.phase)
+        assertTrue(reduction.state.activity.items.isEmpty())
+        assertNull(reduction.state.activity.nextOffset)
+        assertEquals(
+            listOf(
+                ProfileEffectV2.LoadActions(
+                    sourceId = "discourse",
+                    userId = "alice",
+                    tab = ProfileTabV2.Activity,
+                    filter = "1",
+                    offset = 0,
+                    append = false,
+                ),
+            ),
+            reduction.effects,
+        )
+        // The header and the other tabs keep their rows and their loaded phase.
+        assertEquals(base.profile, reduction.state.profile)
+        assertEquals(base.topics, reduction.state.topics)
+        assertEquals(base.replies, reduction.state.replies)
+        assertEquals(ProfileTabV2.Activity, reduction.state.activeTab)
+    }
+
+    @Test
+    fun reselectingTheActiveFilterDoesNothing() {
+        val switched = ProfileReducerV2.reduce(
+            testLoadedProfileState(
+                profile = testProfileV2(supportsActionFilters = true),
+                activeTab = ProfileTabV2.Activity,
+            ),
+            ProfileEventV2.SelectActivityFilter(ProfileActivityFilterV2.Likes),
+        ).state
+
+        val again = ProfileReducerV2.reduce(
+            switched,
+            ProfileEventV2.SelectActivityFilter(ProfileActivityFilterV2.Likes),
+        )
+
+        assertTrue(again.effects.isEmpty())
+        assertEquals(switched.activity, again.state.activity)
+    }
+
+    @Test
+    fun filtersAreHiddenWithoutTheDeclaredCapability() {
+        val base = testLoadedProfileState(activeTab = ProfileTabV2.Activity)
+
+        assertFalse(base.showsActivityFilters)
+        val reduction = ProfileReducerV2.reduce(
+            base,
+            ProfileEventV2.SelectActivityFilter(ProfileActivityFilterV2.Solved),
+        )
+
+        assertTrue(reduction.effects.isEmpty())
+        assertEquals(base.activity, reduction.state.activity)
+    }
+
+    @Test
+    fun relationOnlyProfileNeverOffersActivityFilters() {
+        val base = testLoadedProfileState(
+            profile = testRelationProfileV2().copy(supportsActionFilters = true),
+            activeTab = ProfileTabV2.Activity,
+        )
+
+        assertFalse(base.showsActivityFilters)
+        assertTrue(
+            ProfileReducerV2.reduce(
+                base,
+                ProfileEventV2.SelectActivityFilter(ProfileActivityFilterV2.Likes),
+            ).effects.isEmpty(),
+        )
+    }
+
+    @Test
+    fun latePageForThePreviousFilterIsDropped() {
+        val switched = ProfileReducerV2.reduce(
+            testLoadedProfileState(
+                profile = testProfileV2(supportsActionFilters = true),
+                activeTab = ProfileTabV2.Activity,
+            ),
+            ProfileEventV2.SelectActivityFilter(ProfileActivityFilterV2.Likes),
+        ).state
+
+        val stale = ProfileReducerV2.reduce(
+            switched,
+            ProfileEventV2.ActionsLoaded(
+                tab = ProfileTabV2.Activity,
+                offset = 0,
+                append = false,
+                filter = null,
+                data = ProfileActionPageV2(testProfileActions(), nextOffset = 30),
+            ),
+        )
+        assertEquals(ProfileSectionPhaseV2.Loading, stale.state.activity.phase)
+        assertTrue(stale.state.activity.items.isEmpty())
+
+        val fresh = ProfileReducerV2.reduce(
+            stale.state,
+            ProfileEventV2.ActionsLoaded(
+                tab = ProfileTabV2.Activity,
+                offset = 0,
+                append = false,
+                filter = "1",
+                data = ProfileActionPageV2(testProfileActions(), nextOffset = 30),
+            ),
+        )
+        assertEquals(ProfileSectionPhaseV2.Ready, fresh.state.activity.phase)
+        assertEquals(2, fresh.state.activity.items.size)
+        assertEquals("1", fresh.state.activity.filter)
+        assertEquals(30, fresh.state.activity.nextOffset)
+    }
+
+    @Test
+    fun pagingAndRetryKeepTheSelectedFilter() {
+        val liked = testLoadedProfileState(
+            profile = testProfileV2(supportsActionFilters = true),
+            activeTab = ProfileTabV2.Activity,
+        ).copy(
+            activity = ProfileActionListV2(
+                items = testProfileActions(),
+                phase = ProfileSectionPhaseV2.Ready,
+                nextOffset = 30,
+                filter = "1",
+            ),
+        )
+
+        val more = ProfileReducerV2.reduce(liked, ProfileEventV2.LoadMore)
+
+        assertEquals(
+            listOf(
+                ProfileEffectV2.LoadActions(
+                    sourceId = "discourse",
+                    userId = "alice",
+                    tab = ProfileTabV2.Activity,
+                    filter = "1",
+                    offset = 30,
+                    append = true,
+                ),
+            ),
+            more.effects,
+        )
+        assertEquals(ProfileSectionPhaseV2.LoadingMore, more.state.activity.phase)
+
+        val failed = liked.copy(
+            activity = liked.activity.copy(
+                items = emptyList(),
+                phase = ProfileSectionPhaseV2.Error,
+                error = "网络不可用",
+                nextOffset = null,
+            ),
+        )
+        val retry = ProfileReducerV2.reduce(failed, ProfileEventV2.Retry)
+
+        assertEquals(
+            listOf(
+                ProfileEffectV2.LoadActions(
+                    sourceId = "discourse",
+                    userId = "alice",
+                    tab = ProfileTabV2.Activity,
+                    filter = "1",
+                    offset = 0,
+                    append = false,
+                ),
+            ),
+            retry.effects,
+        )
+    }
+
+    @Test
+    fun repliesTabKeepsItsOwnFilterWhenTheActivityFilterChanges() {
+        val base = testLoadedProfileState(
+            profile = testProfileV2(supportsActionFilters = true),
+            activeTab = ProfileTabV2.Replies,
+        ).copy(
+            replies = ProfileActionListV2(
+                items = testProfileActions(),
+                phase = ProfileSectionPhaseV2.Ready,
+                nextOffset = 20,
+                filter = "5",
+            ),
+        )
+
+        val switched = ProfileReducerV2.reduce(
+            base,
+            ProfileEventV2.SelectActivityFilter(ProfileActivityFilterV2.Likes),
+        )
+        // Chips belong to the activity tab; a switch never re-reads the replies list.
+        assertTrue(switched.effects.isEmpty())
+        assertEquals("5", switched.state.replies.filter)
+
+        val repliesMore = ProfileReducerV2.reduce(
+            base.copy(activeTab = ProfileTabV2.Replies),
+            ProfileEventV2.LoadMore,
+        )
+        assertEquals(
+            listOf(
+                ProfileEffectV2.LoadActions(
+                    sourceId = "discourse",
+                    userId = "alice",
+                    tab = ProfileTabV2.Replies,
+                    filter = "5",
+                    offset = 20,
+                    append = true,
+                ),
+            ),
+            repliesMore.effects,
+        )
+    }
+
     private fun editableState(): ProfileStateV2 {
         val base = testLoadedProfileState(
             profile = testProfileV2(isCurrentUser = true, canEditProfile = true),

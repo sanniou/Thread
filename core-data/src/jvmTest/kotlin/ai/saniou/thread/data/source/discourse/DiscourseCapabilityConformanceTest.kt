@@ -72,6 +72,7 @@ class DiscourseCapabilityConformanceTest {
         assertTrue(source.capabilities.supportsPollVoting)
         assertTrue(source.capabilities.supportsPostReactions)
         assertTrue(source.capabilities.supportsAcceptedAnswer)
+        assertTrue(source.capabilities.supportsUserActionFilters)
     }
 
     @Test

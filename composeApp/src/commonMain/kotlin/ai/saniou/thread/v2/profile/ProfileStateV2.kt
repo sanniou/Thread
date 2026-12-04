@@ -13,6 +13,29 @@ enum class ProfileTabV2(val label: String) {
 }
 
 /**
+ * Secondary slices of the user-actions stream (`GET /user_actions.json`).
+ *
+ * [filter] is the connector's opaque filter string and is sent verbatim. The ids are
+ * Discourse `UserAction` action types, so only types the public endpoint actually
+ * answers for another user are offered here:
+ * - `1` like (likes given) and `15` solved are public action types;
+ * - `2`, `6`, `7`, `9`, `11` are `UserAction.private_types` — the server answers 404 to
+ *   another user's stream, so they are never offered as chips;
+ * - `3` (bookmark) has no rows any more: Discourse removed that action type when
+ *   bookmarks moved to their own model, so a 书签 chip would always be empty.
+ *
+ * Badges are not an action type at all; they stay the separate earned-badge section fed
+ * by `/user-badges/{username}.json`. A source that does not declare
+ * [ProfileV2.supportsActionFilters] shows one unfiltered list and no chips.
+ */
+enum class ProfileActivityFilterV2(val label: String, val filter: String?) {
+    /** Blank filter: the server answers every public action type it can show. */
+    All("全部", null),
+    Likes("点赞", "1"),
+    Solved("已解决", "15"),
+}
+
+/**
  * Whole-page phase.
  *
  * [Ready] and [Refreshing] keep the loaded profile on screen; [Empty] is a real
@@ -79,6 +102,13 @@ data class ProfileV2(
     val supportsBadges: Boolean = false,
     val supportsBadgeCatalog: Boolean = false,
     val supportsFollowLists: Boolean = false,
+
+    /**
+     * True only when the source declares that its activity stream accepts named
+     * filter slices *and* registers the profile connector that serves it. It gates the
+     * secondary activity chips; a source without it keeps a single unfiltered list.
+     */
+    val supportsActionFilters: Boolean = false,
     val origin: ProfileOriginV2 = ProfileOriginV2.Full,
     val accent: ThreadSourceV2 = ThreadSourceV2.Feed,
 ) {
@@ -262,6 +292,12 @@ data class ProfileActionListV2(
     val phase: ProfileSectionPhaseV2 = ProfileSectionPhaseV2.Idle,
     val error: String? = null,
     val nextOffset: Int? = null,
+    /**
+     * The connector filter these rows were requested with. A late response for a
+     * previous filter is recognised by this value and dropped, so switching a chip can
+     * never mix two streams. `null` is the connector's default (unfiltered) read.
+     */
+    val filter: String? = null,
 ) {
     val hasMore: Boolean get() = nextOffset != null
 }
@@ -369,6 +405,18 @@ data class ProfileStateV2(
         get() = (phase == ProfilePhaseV2.Ready || phase == ProfilePhaseV2.Refreshing) &&
             profile?.supportsFollowLists == true
 
+    /**
+     * Secondary activity chips are offered only when the source declares real named
+     * filters. The header and the other tabs do not depend on this flag.
+     */
+    val showsActivityFilters: Boolean
+        get() = showsTabs && profile?.supportsActionFilters == true
+
+    /** The chip matching the rows currently loaded (or being loaded) in the activity tab. */
+    val activityFilter: ProfileActivityFilterV2
+        get() = ProfileActivityFilterV2.entries.firstOrNull { it.filter == activity.filter }
+            ?: ProfileActivityFilterV2.All
+
     fun actionList(tab: ProfileTabV2): ProfileActionListV2? = when (tab) {
         ProfileTabV2.Replies -> replies
         ProfileTabV2.Activity -> activity
@@ -389,6 +437,9 @@ sealed interface ProfileEventV2 {
     data object Refresh : ProfileEventV2
 
     data class SelectTab(val tab: ProfileTabV2) : ProfileEventV2
+
+    /** Switches the activity stream to another real connector filter, reloading at offset 0. */
+    data class SelectActivityFilter(val filter: ProfileActivityFilterV2) : ProfileEventV2
 
     data object ToggleFollow : ProfileEventV2
 
@@ -430,6 +481,7 @@ sealed interface ProfileEventV2 {
         val tab: ProfileTabV2,
         val offset: Int,
         val append: Boolean,
+        val filter: String?,
         val data: ProfileActionPageV2,
     ) : ProfileEventV2
 
@@ -437,6 +489,7 @@ sealed interface ProfileEventV2 {
         val tab: ProfileTabV2,
         val offset: Int,
         val append: Boolean,
+        val filter: String?,
         val message: String,
     ) : ProfileEventV2
 
