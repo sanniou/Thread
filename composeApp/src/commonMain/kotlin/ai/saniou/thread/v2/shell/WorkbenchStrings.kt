@@ -97,6 +97,7 @@ data class WorkbenchStrings(
     val diagnostics: String = "诊断",
     val toggleRail: String = "显示或隐藏导航栏",
     val toggleSourceColumn: String = "显示或隐藏来源栏",
+    val resizeSourceColumn: String = "调整来源栏宽度",
     val paneList: String = "列表",
     val paneReading: String = "阅读",
 ) {

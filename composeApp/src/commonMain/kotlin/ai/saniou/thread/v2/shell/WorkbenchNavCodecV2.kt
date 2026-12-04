@@ -1,6 +1,7 @@
 package ai.saniou.thread.v2.shell
 
 import ai.saniou.coreui.v2.theme.ThreadWidthClassV2
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -21,8 +22,8 @@ import kotlinx.serialization.json.put
  * a restart.
  *
  * Persisted: the selected destination, every destination's route stack, the
- * selected source and the pane geometry (splitter widths per width class, rail
- * and source-column visibility).
+ * selected source and the pane geometry (list and source-column widths per
+ * width class, rail and source-column visibility).
  *
  * Deliberately **not** persisted, because restoring any of them would resurrect
  * state the user never asked to see again:
@@ -51,6 +52,7 @@ object WorkbenchNavCodecV2 {
     private const val KeyRouteName = "name"
     private const val KeyRouteArguments = "arguments"
     private const val KeyListWidths = "listWidths"
+    private const val KeySourceColumnWidths = "sourceColumnWidths"
     private const val KeyRailExpanded = "railExpanded"
     private const val KeySourceColumnVisible = "sourceColumnVisible"
 
@@ -108,6 +110,11 @@ object WorkbenchNavCodecV2 {
         put(KeyPanes, buildJsonObject {
             put(KeyListWidths, buildJsonObject {
                 state.panes.listWidths.forEach { (widthClass, width) ->
+                    put(widthClass.name, JsonPrimitive(width.value))
+                }
+            })
+            put(KeySourceColumnWidths, buildJsonObject {
+                state.panes.sourceColumnWidths.forEach { (widthClass, width) ->
                     put(widthClass.name, JsonPrimitive(width.value))
                 }
             })
@@ -187,19 +194,29 @@ object WorkbenchNavCodecV2 {
     private fun decodePanes(panes: JsonObject?): WorkbenchPaneState {
         if (panes == null) return WorkbenchPaneState()
         var state = WorkbenchPaneState()
-        panes[KeyListWidths]?.objectOrNull()?.forEach { (name, value) ->
-            val widthClass = ThreadWidthClassV2.entries.firstOrNull { it.name == name } ?: return@forEach
-            val width = value.doubleValue() ?: return@forEach
-            if (!width.isFinite() || width <= 0.0) return@forEach
+        decodeWidthMap(panes[KeyListWidths]).forEach { (widthClass, width) ->
             // `withListWidth` clamps to MinListWidth..MaxListWidth, so a corrupted
             // width cannot produce an unusable split ratio.
-            state = state.withListWidth(widthClass, width.toFloat().dp)
+            state = state.withListWidth(widthClass, width)
+        }
+        decodeWidthMap(panes[KeySourceColumnWidths]).forEach { (widthClass, width) ->
+            state = state.withSourceColumnWidth(widthClass, width)
         }
         return state.copy(
             railExpanded = panes[KeyRailExpanded]?.boolOrNull() ?: state.railExpanded,
             sourceColumnVisible = panes[KeySourceColumnVisible]?.boolOrNull()
                 ?: state.sourceColumnVisible,
         )
+    }
+
+    /** Valid width entries only: a known width class with a finite, positive dp value. */
+    private fun decodeWidthMap(element: JsonElement?): List<Pair<ThreadWidthClassV2, Dp>> = buildList {
+        element?.objectOrNull()?.forEach { (name, value) ->
+            val widthClass = ThreadWidthClassV2.entries.firstOrNull { it.name == name } ?: return@forEach
+            val width = value.doubleValue() ?: return@forEach
+            if (!width.isFinite() || width <= 0.0) return@forEach
+            add(widthClass to width.toFloat().dp)
+        }
     }
 
     private fun JsonElement?.stringOrNull(): String? {

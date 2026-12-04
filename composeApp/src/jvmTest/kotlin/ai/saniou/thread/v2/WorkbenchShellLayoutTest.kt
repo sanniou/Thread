@@ -6,14 +6,20 @@ import ai.saniou.thread.v2.shell.WorkbenchDestination
 import ai.saniou.thread.v2.shell.WorkbenchNavState
 import ai.saniou.thread.v2.shell.WorkbenchPaneState
 import ai.saniou.thread.v2.shell.WorkbenchRoutes
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.assertWidthIsEqualTo
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
@@ -99,6 +105,64 @@ class WorkbenchShellLayoutTest {
     }
 
     @Test
+    fun studioSourceColumnStartsAt260AndExposesAnAccessibleHandle() =
+        runDesktopComposeUiTest(width = 1728, height = 1080) {
+            setContent { WorkbenchPreviewHost(width = 1728.dp, height = 1080.dp) }
+            waitForIdle()
+
+            onNodeWithTag("workbench-source-column").assertWidthIsEqualTo(260.dp)
+            onNodeWithTag("workbench-source-column-handle").assertExists()
+            onNodeWithContentDescription("调整来源栏宽度").assertExists()
+            onNodeWithTag("workbench-list-pane").assertWidthIsEqualTo(380.dp)
+        }
+
+    @Test
+    fun restoredSourceColumnWidthAppliesAndHandleResizeIsClamped() =
+        runDesktopComposeUiTest(width = 1728, height = 1080) {
+            val panes = WorkbenchPaneState()
+                .withListWidth(ThreadWidthClassV2.Studio, 480.dp)
+                .withSourceColumnWidth(ThreadWidthClassV2.Studio, 280.dp)
+            setContent {
+                WorkbenchPreviewHost(
+                    width = 1728.dp,
+                    height = 1080.dp,
+                    initialNavState = WorkbenchNavState(panes = panes, sourceId = "tieba"),
+                )
+            }
+            waitForIdle()
+
+            onNodeWithTag("workbench-source-column").assertWidthIsEqualTo(280.dp)
+            // Widening the source column must not push the list off its width.
+            onNodeWithTag("workbench-list-pane").assertWidthIsEqualTo(480.dp)
+
+            onNodeWithTag("workbench-source-column-handle")
+                .performSemanticsAction(SemanticsActions.SetProgress) { set -> set(1f) }
+            waitForIdle()
+            onNodeWithTag("workbench-source-column").assertWidthIsEqualTo(300.dp)
+            onNodeWithTag("workbench-list-pane").assertWidthIsEqualTo(480.dp)
+
+            onNodeWithTag("workbench-source-column-handle")
+                .performSemanticsAction(SemanticsActions.SetProgress) { set -> set(0f) }
+            waitForIdle()
+            onNodeWithTag("workbench-source-column").assertWidthIsEqualTo(220.dp)
+            onNodeWithTag("workbench-list-pane").assertWidthIsEqualTo(480.dp)
+
+            // Double-click is the explicit reset action: back to the 260dp default.
+            onNodeWithTag("workbench-source-column-handle")
+                .performTouchInput { doubleClick() }
+            waitForIdle()
+            onNodeWithTag("workbench-source-column").assertWidthIsEqualTo(260.dp)
+
+            // A real drag (not just the semantic): far left of the 260dp default
+            // lands on the 220dp floor, so the handle cannot underflow.
+            onNodeWithTag("workbench-source-column-handle").performTouchInput {
+                swipe(center, center + Offset(-120.dp.toPx(), 0f), durationMillis = 300)
+            }
+            waitForIdle()
+            onNodeWithTag("workbench-source-column").assertWidthIsEqualTo(220.dp)
+        }
+
+    @Test
     fun phoneDetailPushesTheReadingPaneAndBackReturnsToList() =
         runDesktopComposeUiTest(width = 390, height = 844) {
             val thread = WorkbenchRoutes.thread("tieba", "1024")
@@ -149,6 +213,7 @@ class WorkbenchShellLayoutTest {
             waitForIdle()
 
             onNodeWithTag("workbench-source-column").assertDoesNotExist()
+            onNodeWithTag("workbench-source-column-handle").assertDoesNotExist()
             onNodeWithTag("workbench-list-pane").assertWidthIsEqualTo(480.dp)
         }
 

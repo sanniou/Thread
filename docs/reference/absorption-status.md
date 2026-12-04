@@ -6,7 +6,7 @@ Inventory lives in `tiebalite-inventory.md`, `lightdao-inventory.md`,
 It is intentionally blunt: a row is only "done" when the real connector,
 repository or platform API is wired, not when a preview exists.
 
-Last verified: 2026-12-04, full JVM suite 2739 tests green. Thread 2.0 is the default desktop UI; `--legacy-ui` runs the old shell.
+Last verified: 2026-12-04, full JVM suite 2746 tests green. Thread 2.0 is the default desktop UI; `--legacy-ui` runs the old shell.
 
 ## Done (real data or real platform capability)
 
@@ -16,6 +16,7 @@ Last verified: 2026-12-04, full JVM suite 2739 tests green. Thread 2.0 is the de
 | Shell | five destinations, rail / bottom bar, three-pane split, source switcher, command palette, search overlay, shortcuts |
 | Desktop window | the real v2 window restores size, position and maximized state from `~/.thread/desktop-window-v2.json` (versioned dp document, next to the database). The restored placement is clamped against the monitors AWT reports at launch (`GraphicsEnvironment`, never a hardcoded display size): a disconnected monitor re-centers the window on the nearest visible screen, an oversized window is fitted to the target panel, and a missing/corrupt/unknown-version file keeps the 1280x820 centered default. Saved on close and debounced (400 ms) on resize/move — not per frame. Verified on a live launch: the restored bounds are what AWT reports back, and a maximized placement sets `_NET_WM_STATE_MAXIMIZED_VERT/HORZ` on the window |
 | Navigation persistence | real per-destination nav persistence in `~/.thread/desktop-nav-v2.json`: selected destination, every destination's route stack, selected source, and the per-width-class splitter width (the drag and double-click reset now survive a restart), plus rail/source-column visibility. Versioned narrow codec; decoding is total — corrupt or unknown-version state falls back to Home with default stacks, a route with a missing required argument or an unknown name ends the restorable prefix, a stack that does not begin at its destination root is replaced by that root, and the nested stack depth is capped. Search/palette overlays and queries, the composer route, forward stacks, list selection and scroll anchors are never restored. A restored source id that is no longer in the catalog is re-pointed at a real source instead of rendering a page for an unknown one |
+| Desktop source column | the studio source column is a real resizable pane (spec §3.2: 220–300dp): an accessible vertical handle sits between the column and the list/reading split. It reuses the one `ThreadResizeHandle` (8dp hit area, 1dp `lineStrong` line that turns `accent` 2dp on hover/drag, `Alt+←/→` when focused, double-click reset, adjustable progress semantic with a content description) instead of a second ad-hoc splitter. Dragging moves the column in dp, the width is clamped 220–300 per width class and further against the live row so the nested split keeps its list/reading minimums (the list width is preserved while the column moves), and the double-click reset is an explicit `ResetSourceColumnWidth` action. Widths persist per width class in the same `desktop-nav-v2.json` document (`sourceColumnWidths`, additive in version 1: an absent, corrupt or out-of-range entry falls back to the 260dp default), next to the existing list width and rail/source-column visibility |
 | Home | real history continuation, unread per source, activity, discoveries |
 | Channels | real channel tree, source scope, cursor-paged topics, open thread |
 | Channel detail | real forum profile sheet, Tieba forum follow/unfollow with unfollow confirm, topic-hub entry from the channel page |
@@ -47,14 +48,13 @@ Last verified: 2026-12-04, full JVM suite 2739 tests green. Thread 2.0 is the de
 | Profile extras | trust-level promotion requirements (Discourse public API does not expose them; only the current level is shown), secondary activity tabs |
 | Channel follow | Tieba like/unlike is wired; Discourse category/tag "follow" is a notification level (`POST /category/{id}/notifications`), not a follow graph, so it is tracked as `forum.notifyLevel` (P2) and not advertised as forum follow |
 | Chat / PM | AI summaries: the Discourse AI plugin route (`/discourse-ai/summarization/channels/{id}`) is not gated by any site capability flag, so the reader shows no summary action rather than a button that may 404 |
-| Desktop | source column is still a fixed 260dp (spec §3.2 calls it resizable 220–300): it has no drag handle and no persisted width. Only the list/reading splitter is resizable and persisted |
 | Platform | Android/iOS UI verification, screenshot/golden gates |
 | Media (mobile) | Inline video/audio and save/copy are desktop-only: `rememberPlatformMediaPlaybackV2` / `rememberPlatformMediaFileServiceV2` return null on Android and iOS by design, so those targets show the external-open action and hide save/copy. An Android WebView player and a MediaStore/photo-library save are not built or verified. Desktop playback codecs are unverified in this environment: the CEF runtime is not downloaded here, so the element path is exercised only through its HTML contract and the fake-port tests — if Chromium lacks H.264/AAC the element reports it and the slot falls back to external open. `mkv`/`avi`/`flv` are classified as video but no Chromium build plays them in-page |
 
 ## Priority order for the next slices
 
 1. Chat AI summaries (plugin-gated); Android/iOS inline player + save path.
-2. Android/iOS verification, screenshot gates, studio source column resize.
+2. Android/iOS verification, screenshot gates.
 3. Composer follow-ups: connectors without measurable upload bytes (NMB), multi-attachment, drafts conflict UX.
 4. Reader follow-ups: the legacy shell's background-refresh bridge / inbox notification bootstrap is not started by the v2 entry point yet (the reader scheduler itself is).
 

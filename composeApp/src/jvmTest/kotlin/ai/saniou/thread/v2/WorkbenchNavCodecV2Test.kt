@@ -106,6 +106,43 @@ class WorkbenchNavCodecV2Test {
     }
 
     @Test
+    fun sourceColumnWidthsRoundTripPerWidthClassAndStayClamped() {
+        val panes = WorkbenchPaneState()
+            .withSourceColumnWidth(ThreadWidthClassV2.Studio, 280.dp)
+            .withSourceColumnWidth(ThreadWidthClassV2.Desktop, 900.dp)
+        val state = WorkbenchNavState(panes = panes)
+
+        val restored = roundTrip(state).panes
+
+        assertEquals(280.dp, restored.sourceColumnWidthFor(ThreadWidthClassV2.Studio))
+        assertEquals(300.dp, restored.sourceColumnWidthFor(ThreadWidthClassV2.Desktop))
+        // Untouched classes use the spec default, not a zero width.
+        assertEquals(260.dp, restored.sourceColumnWidthFor(ThreadWidthClassV2.Tablet))
+    }
+
+    @Test
+    fun legacyDocumentWithoutSourceColumnWidthsKeepsTheDefault() {
+        val restored = WorkbenchNavCodecV2.decode(
+            """{"version":1,"destination":"home","stacks":{"home":[{"name":"home"}]},
+             "panes":{"listWidths":{"Studio":440},"railExpanded":true,"sourceColumnVisible":true}}""".trimIndent(),
+        )
+        assertEquals(440.dp, restored.panes.listWidthFor(ThreadWidthClassV2.Studio))
+        assertEquals(260.dp, restored.panes.sourceColumnWidthFor(ThreadWidthClassV2.Studio))
+        assertTrue(restored.panes.sourceColumnWidths.isEmpty())
+    }
+
+    @Test
+    fun corruptSourceColumnWidthsAreIgnoredInsteadOfFailingTheDocument() {
+        val restored = WorkbenchNavCodecV2.decode(
+            """{"version":1,"destination":"library","stacks":{"library":[{"name":"library"}]},
+             "panes":{"sourceColumnWidths":{"Studio":-5,"Desktop":0,"Tablet":"wide","Nope":250}}}""".trimIndent(),
+        )
+        assertEquals(WorkbenchDestination.Library, restored.destination)
+        assertEquals(emptyMap(), restored.panes.sourceColumnWidths)
+        assertEquals(260.dp, restored.panes.sourceColumnWidthFor(ThreadWidthClassV2.Studio))
+    }
+
+    @Test
     fun corruptDocumentFallsBackToDefaults() {
         listOf(
             "",

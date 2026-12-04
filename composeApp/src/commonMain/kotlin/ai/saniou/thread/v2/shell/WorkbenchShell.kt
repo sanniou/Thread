@@ -16,7 +16,6 @@ import ai.saniou.coreui.v2.primitives.ThreadAvatarSizeV2
 import ai.saniou.coreui.v2.primitives.ThreadBadge
 import ai.saniou.coreui.v2.primitives.ThreadBadgeTone
 import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
 import ai.saniou.coreui.v2.primitives.ThreadChip
 import ai.saniou.coreui.v2.primitives.ThreadChipRow
 import ai.saniou.coreui.v2.primitives.ThreadDivider
@@ -328,16 +327,48 @@ private fun PaneRow(
     }
 
     val showSourceColumn = window.showsSourceColumn && state.panes.sourceColumnVisible
-    val sourceColumnWidth = if (showSourceColumn) panes.sourceColumnDefault else 0.dp
-    val splitWidth = (availableWidth - sourceColumnWidth).coerceAtLeast(1.dp)
+    val sourceColumnBounds = workbenchSourceColumnBounds(
+        availableWidth = availableWidth,
+        min = panes.sourceColumnMin,
+        max = panes.sourceColumnMax,
+        minSplitWidth = panes.listMin + panes.readingMin + panes.splitterHit,
+        handleWidth = panes.splitterHit,
+    )
+    val sourceColumnWidth = state.panes.sourceColumnWidthFor(window.widthClass)
+        .coerceIn(sourceColumnBounds)
+    // The handle is part of the row, so the nested split gets what is left after
+    // the column *and* the handle; otherwise dragging the column would push the
+    // reading pane past the row width.
+    val splitWidth = if (showSourceColumn) {
+        (availableWidth - sourceColumnWidth - panes.splitterHit).coerceAtLeast(1.dp)
+    } else {
+        availableWidth.coerceAtLeast(1.dp)
+    }
     Row(modifier = Modifier.fillMaxSize()) {
         if (showSourceColumn) {
-            SourceColumn(
+            WorkbenchSourceColumn(
                 width = sourceColumnWidth,
                 state = state,
                 chrome = chrome,
                 strings = strings,
                 onAction = onAction,
+            )
+            SourceColumnResizeHandle(
+                width = sourceColumnWidth,
+                bounds = sourceColumnBounds,
+                testTag = "workbench-source-column-handle",
+                contentDescription = strings.resizeSourceColumn,
+                onWidthChange = { width ->
+                    onAction(
+                        WorkbenchAction.SetSourceColumnWidth(
+                            widthClass = window.widthClass,
+                            width = width,
+                        ),
+                    )
+                },
+                onReset = {
+                    onAction(WorkbenchAction.ResetSourceColumnWidth(window.widthClass))
+                },
             )
         }
         ThreadSplitPane(
@@ -918,73 +949,6 @@ private fun PhoneBottomBar(
                     maxLines = 1,
                 )
             }
-        }
-    }
-}
-
-@Composable
-private fun SourceColumn(
-    width: Dp,
-    state: WorkbenchNavState,
-    chrome: WorkbenchChrome,
-    strings: WorkbenchStrings,
-    onAction: (WorkbenchAction) -> Unit,
-) {
-    val colors = ThreadThemeV2.colors
-    Column(
-        modifier = Modifier
-            .width(width)
-            .fillMaxHeight()
-            .background(colors.canvas)
-            .testTag("workbench-source-column")
-            .drawBehind {
-                drawRect(
-                    color = colors.lineStrong,
-                    topLeft = Offset(size.width - 1.dp.toPx(), 0f),
-                    size = Size(1.dp.toPx(), size.height),
-                )
-            },
-    ) {
-        ThreadPaneHeader(
-            title = strings.sources,
-            count = chrome.sources.size.toString(),
-            showDivider = true,
-        )
-        Column(modifier = Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())) {
-            chrome.sources.forEach { source ->
-                ThreadListRow(
-                    title = source.name,
-                    meta = if (source.unread > 0) {
-                        strings.unreadCount(source.unread)
-                    } else {
-                        strings.allRead
-                    },
-                    onClick = { onAction(WorkbenchAction.SelectSource(source.id)) },
-                    avatarName = source.name,
-                    avatarSource = source.kind,
-                    selected = source.id == state.sourceId,
-                    unread = source.unread > 0,
-                    minHeight = 56.dp,
-                    trailing = {
-                        if (source.unread > 0) {
-                            ThreadBadge(
-                                text = source.unread.toString(),
-                                tone = ThreadBadgeTone.Accent,
-                            )
-                        }
-                    },
-                )
-            }
-            ThreadButton(
-                onClick = { onAction(WorkbenchAction.OpenRoute(WorkbenchRoutes.settings)) },
-                text = strings.addSource,
-                variant = ThreadButtonVariant.Secondary,
-                size = ai.saniou.coreui.v2.primitives.ThreadButtonSize.Compact,
-                modifier = Modifier.padding(
-                    horizontal = ThreadThemeV2.spacing.s5,
-                    vertical = ThreadThemeV2.spacing.s3,
-                ),
-            )
         }
     }
 }

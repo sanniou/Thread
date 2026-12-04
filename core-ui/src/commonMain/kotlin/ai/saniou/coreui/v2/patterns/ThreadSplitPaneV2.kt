@@ -1,12 +1,6 @@
 package ai.saniou.coreui.v2.patterns
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.focusable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.hoverable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import ai.saniou.coreui.v2.theme.ThreadThemeV2
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
@@ -16,30 +10,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.isAltPressed
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onKeyEvent
-import androidx.compose.ui.input.key.type
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.ProgressBarRangeInfo
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.progressBarRangeInfo
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import ai.saniou.coreui.v2.primitives.threadFocusRingV2
-import ai.saniou.coreui.v2.primitives.threadKeyboardFocusV2
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
 
 /**
  * Allowed split ratios for a horizontal split pane. The list never shrinks below
@@ -145,92 +121,14 @@ private fun ThreadSplitter(
     onRatioChange: (Float) -> Unit,
     onReset: () -> Unit,
 ) {
-    val colors = ThreadThemeV2.colors
-    val interactionSource = remember { MutableInteractionSource() }
-    var focused by remember { mutableStateOf(false) }
-    var dragging by remember { mutableStateOf(false) }
-    val hovered by interactionSource.collectIsHoveredAsState()
-    val keyboardFocus = threadKeyboardFocusV2(focused)
-    val active = (hovered || dragging) && resizable
-
-    Box(
-        modifier = Modifier
-            .width(splitterWidth)
-            .fillMaxHeight()
-            .testTag(testTag)
-            .onFocusChanged { focused = it.isFocused }
-            .hoverable(interactionSource = interactionSource, enabled = resizable)
-            .then(
-                if (resizable) {
-                    Modifier
-                        .pointerInput(totalWidth, bounds) {
-                            detectHorizontalDragGestures(
-                                onDragStart = { dragging = true },
-                                onDragEnd = { dragging = false },
-                                onDragCancel = { dragging = false },
-                            ) { change, dragAmount ->
-                                change.consume()
-                                val total = totalWidth.value.coerceAtLeast(1f)
-                                onRatioChange(
-                                    (ratio + dragAmount / total).coerceIn(bounds),
-                                )
-                            }
-                        }
-                        .pointerInput(bounds) {
-                            detectTapGestures(onDoubleTap = { onReset() })
-                        }
-                        .focusable(interactionSource = interactionSource)
-                        .onKeyEvent { event ->
-                            if (event.type != KeyEventType.KeyDown || !event.isAltPressed) {
-                                return@onKeyEvent false
-                            }
-                            val step = 16f / totalWidth.value.coerceAtLeast(1f)
-                            when (event.key) {
-                                Key.DirectionLeft -> {
-                                    onRatioChange((ratio - step).coerceIn(bounds))
-                                    true
-                                }
-
-                                Key.DirectionRight -> {
-                                    onRatioChange((ratio + step).coerceIn(bounds))
-                                    true
-                                }
-
-                                else -> false
-                            }
-                        }
-                } else {
-                    Modifier
-                },
-            )
-            .semantics {
-                contentDescription = resizeContentDescription
-                progressBarRangeInfo = ProgressBarRangeInfo(
-                    current = ratio,
-                    range = 0f..1f,
-                    steps = 0,
-                )
-                setProgress { target ->
-                    if (resizable) {
-                        onRatioChange(target.coerceIn(bounds))
-                        true
-                    } else {
-                        false
-                    }
-                }
-            }
-            .threadFocusRingV2(
-                visible = keyboardFocus,
-                cornerRadius = 0.dp,
-                color = colors.focusRing,
-            ),
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxHeight()
-                .width(if (active) 2.dp else 1.dp)
-                .background(if (active) colors.accent else colors.lineStrong),
-        )
-    }
+    ThreadResizeHandle(
+        progress = ratio,
+        onProgressChange = { onRatioChange(it.coerceIn(bounds)) },
+        onReset = onReset,
+        testTag = testTag,
+        contentDescription = resizeContentDescription,
+        modifier = Modifier.width(splitterWidth).fillMaxHeight(),
+        resizable = resizable,
+        progressPerDp = 1f / totalWidth.value.coerceAtLeast(1f),
+    )
 }

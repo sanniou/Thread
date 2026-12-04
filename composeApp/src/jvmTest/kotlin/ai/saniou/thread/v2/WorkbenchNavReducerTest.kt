@@ -9,6 +9,7 @@ import ai.saniou.thread.v2.shell.WorkbenchRoute
 import ai.saniou.thread.v2.shell.WorkbenchRoutes
 import ai.saniou.thread.v2.shell.WorkbenchScrollAnchor
 import ai.saniou.thread.v2.shell.reduceWorkbenchNav
+import ai.saniou.thread.v2.shell.workbenchSourceColumnBounds
 import androidx.compose.ui.unit.dp
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -184,6 +185,83 @@ class WorkbenchNavReducerTest {
 
         state = reduce(state, WorkbenchAction.ResetListWidth(desktop))
         assertEquals(380.dp, state.panes.listWidthFor(desktop))
+    }
+
+    @Test
+    fun sourceColumnWidthClampsTo220And300AndResetsPerWidthClass() {
+        var state = reduce(
+            WorkbenchNavState(),
+            WorkbenchAction.SetSourceColumnWidth(ThreadWidthClassV2.Studio, 999.dp),
+        )
+        assertEquals(300.dp, state.panes.sourceColumnWidthFor(ThreadWidthClassV2.Studio))
+
+        state = reduce(
+            state,
+            WorkbenchAction.SetSourceColumnWidth(ThreadWidthClassV2.Studio, 10.dp),
+        )
+        assertEquals(220.dp, state.panes.sourceColumnWidthFor(ThreadWidthClassV2.Studio))
+
+        state = reduce(
+            state,
+            WorkbenchAction.SetSourceColumnWidth(ThreadWidthClassV2.Studio, 280.dp),
+        )
+        state = reduce(
+            state,
+            WorkbenchAction.SetSourceColumnWidth(ThreadWidthClassV2.Desktop, 240.dp),
+        )
+        assertEquals(280.dp, state.panes.sourceColumnWidthFor(ThreadWidthClassV2.Studio))
+        assertEquals(240.dp, state.panes.sourceColumnWidthFor(ThreadWidthClassV2.Desktop))
+        // A class the user never dragged keeps the class default.
+        assertEquals(260.dp, state.panes.sourceColumnWidthFor(ThreadWidthClassV2.Tablet))
+
+        state = reduce(state, WorkbenchAction.ResetSourceColumnWidth(ThreadWidthClassV2.Studio))
+        assertEquals(260.dp, state.panes.sourceColumnWidthFor(ThreadWidthClassV2.Studio))
+        assertEquals(240.dp, state.panes.sourceColumnWidthFor(ThreadWidthClassV2.Desktop))
+    }
+
+    @Test
+    fun sourceColumnBoundsKeepRoomForListAndReading() {
+        val bounds = workbenchSourceColumnBounds(
+            availableWidth = 1444.dp,
+            min = 220.dp,
+            max = 300.dp,
+            minSplitWidth = 768.dp,
+            handleWidth = 8.dp,
+        )
+        assertEquals(220.dp, bounds.start)
+        assertEquals(300.dp, bounds.endInclusive)
+
+        // At the studio minimum the column still has to leave the split intact,
+        // so the upper bound shrinks below the 300dp maximum.
+        val tight = workbenchSourceColumnBounds(
+            availableWidth = 1000.dp,
+            min = 220.dp,
+            max = 300.dp,
+            minSplitWidth = 768.dp,
+            handleWidth = 8.dp,
+        )
+        assertEquals(224.dp, tight.endInclusive)
+        // The exact fit: 220 + 8 + 768 = 996dp, so the split keeps both minimums.
+        val exact = workbenchSourceColumnBounds(
+            availableWidth = 996.dp,
+            min = 220.dp,
+            max = 300.dp,
+            minSplitWidth = 768.dp,
+            handleWidth = 8.dp,
+        )
+        assertEquals(220.dp, exact.start)
+        assertEquals(220.dp, exact.endInclusive)
+        // A window narrower than the minimum keeps the minimum and lets the split
+        // clamp itself; the handle never reports a range that overflows the row.
+        val tooNarrow = workbenchSourceColumnBounds(
+            availableWidth = 200.dp,
+            min = 220.dp,
+            max = 300.dp,
+            minSplitWidth = 768.dp,
+            handleWidth = 8.dp,
+        )
+        assertEquals(200.dp, tooNarrow.start)
+        assertEquals(200.dp, tooNarrow.endInclusive)
     }
 
     @Test

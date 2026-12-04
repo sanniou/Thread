@@ -132,6 +132,7 @@ data class WorkbenchScrollAnchor(
 @Immutable
 data class WorkbenchPaneState(
     val listWidths: Map<ThreadWidthClassV2, Dp> = emptyMap(),
+    val sourceColumnWidths: Map<ThreadWidthClassV2, Dp> = emptyMap(),
     val railExpanded: Boolean = true,
     val sourceColumnVisible: Boolean = true,
 ) {
@@ -145,6 +146,29 @@ data class WorkbenchPaneState(
 
     fun resetListWidth(widthClass: ThreadWidthClassV2): WorkbenchPaneState =
         copy(listWidths = listWidths - widthClass)
+
+    /**
+     * Studio source column width for [widthClass]: user override, else the class
+     * default (260dp), clamped 220–300. The pane-level bounds against the window
+     * are applied at layout time because they depend on the live row width.
+     */
+    fun sourceColumnWidthFor(widthClass: ThreadWidthClassV2): Dp {
+        val geometry = threadPaneGeometryV2(widthClass)
+        return (sourceColumnWidths[widthClass] ?: geometry.sourceColumnDefault)
+            .coerceIn(geometry.sourceColumnMin, geometry.sourceColumnMax)
+    }
+
+    fun withSourceColumnWidth(widthClass: ThreadWidthClassV2, width: Dp): WorkbenchPaneState {
+        val geometry = threadPaneGeometryV2(widthClass)
+        return copy(
+            sourceColumnWidths = sourceColumnWidths + (
+                widthClass to width.coerceIn(geometry.sourceColumnMin, geometry.sourceColumnMax)
+                ),
+        )
+    }
+
+    fun resetSourceColumnWidth(widthClass: ThreadWidthClassV2): WorkbenchPaneState =
+        copy(sourceColumnWidths = sourceColumnWidths - widthClass)
 
     /** Split ratio for [contentWidth] (the row width available to the two panes). */
     fun listRatioFor(widthClass: ThreadWidthClassV2, contentWidth: Dp): Float {
@@ -264,6 +288,13 @@ sealed interface WorkbenchAction {
 
     data class ResetListWidth(val widthClass: ThreadWidthClassV2) : WorkbenchAction
 
+    data class SetSourceColumnWidth(
+        val widthClass: ThreadWidthClassV2,
+        val width: Dp,
+    ) : WorkbenchAction
+
+    data class ResetSourceColumnWidth(val widthClass: ThreadWidthClassV2) : WorkbenchAction
+
     data object ToggleRail : WorkbenchAction
 
     data object ToggleSourceColumn : WorkbenchAction
@@ -325,6 +356,14 @@ fun reduceWorkbenchNav(
 
     is WorkbenchAction.ResetListWidth -> state.copy(
         panes = state.panes.resetListWidth(action.widthClass),
+    )
+
+    is WorkbenchAction.SetSourceColumnWidth -> state.copy(
+        panes = state.panes.withSourceColumnWidth(action.widthClass, action.width),
+    )
+
+    is WorkbenchAction.ResetSourceColumnWidth -> state.copy(
+        panes = state.panes.resetSourceColumnWidth(action.widthClass),
     )
 
     WorkbenchAction.ToggleRail -> state.copy(
