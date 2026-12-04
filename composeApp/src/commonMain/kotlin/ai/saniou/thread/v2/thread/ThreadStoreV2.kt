@@ -214,6 +214,8 @@ class ThreadStoreV2(
                         ThreadEventV2.LoadFailed(
                             message = error.message ?: "加载失败",
                             mode = effect.mode,
+                            staleToken = error is ai.saniou.thread.data.paging.StalePageToken ||
+                                error is ai.saniou.thread.data.paging.InvalidPageToken,
                             offline = error.message?.contains("offline", ignoreCase = true) == true,
                         ),
                     )
@@ -227,7 +229,6 @@ class ThreadStoreV2(
         val request = ThreadRequestV2(
             topicId = state.header?.topicId.orEmpty(),
             sourceId = state.header?.sourceId.orEmpty(),
-            page = 1,
             poOnly = state.poOnly,
             reverse = state.reverse,
             privateMessage = state.header?.privateMessage == true,
@@ -245,6 +246,8 @@ class ThreadStoreV2(
                         ThreadEventV2.LoadFailed(
                             message = error.message ?: "加载失败",
                             mode = mode,
+                            staleToken = error is ai.saniou.thread.data.paging.StalePageToken ||
+                                error is ai.saniou.thread.data.paging.InvalidPageToken,
                             offline = error.message?.contains("offline", ignoreCase = true) == true,
                         ),
                     )

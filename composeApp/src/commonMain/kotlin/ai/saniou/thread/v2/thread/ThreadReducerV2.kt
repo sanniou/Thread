@@ -1,5 +1,8 @@
 package ai.saniou.thread.v2.thread
 
+import ai.saniou.thread.domain.paging.JumpAccuracy
+import ai.saniou.thread.domain.paging.JumpRequest
+import ai.saniou.thread.domain.paging.JumpTarget
 /**
  * Pure thread reducer: loading, paging, post windows, floor jumps and read marking.
  *
@@ -9,8 +12,9 @@ package ai.saniou.thread.v2.thread
  *   `TopicStreamConnector`, the full id [ThreadStateV2.stream] is kept, and earlier/later loads
  *   name real post ids (or a target floor). Loaded header and posts are never replaced by a
  *   spinner or an error — a failed edge becomes a [ThreadWindowErrorV2] beside that edge.
- * - **page slices** (the fallback for sources without a stream connector): the previous
- *   in-memory page model, unchanged.
+ * - **page slices** (the fallback for sources without a stream connector): bounded
+ *   `getTopicCommentsPage` token pages; the reducer appends or replaces the rows it
+ *   receives and never slices an unbounded in-memory list.
  *
  * Post actions live in [ThreadReducerPostV2], composer/draft transitions in
  * [ThreadReducerComposerV2].
@@ -100,6 +104,12 @@ object ThreadReducerV2 {
         if (pendingFloor != null) {
             if (jumpTargetId != null) {
                 effects += ThreadEffectV2.ScrollToPost(jumpTargetId)
+            } else if (event.mode == ThreadPageLoadV2.Jump &&
+                state.jumpCapability?.accuracy == JumpAccuracy.NEAREST_PAGE
+            ) {
+                effects += ThreadEffectV2.Notify(
+                    "已定位到第 ${data.pageIndex ?: 1} 页，楼层 #$pendingFloor 不在本页",
+                )
             } else {
                 effects += ThreadEffectV2.Notify("未找到 $pendingFloor 楼")
             }
@@ -109,23 +119,31 @@ object ThreadReducerV2 {
 
         val bounds = if (windowMode) windowBounds(state, data, posts) else null
         val next = state.copy(
-            header = data.header ?: state.header,
+            header = data.header,
             dialect = data.dialect,
             posts = posts,
             phase = ThreadPhaseV2.Ready,
             errorMessage = null,
             bannerMessage = null,
-            page = if (windowMode) 1 else data.page,
-            totalPages = if (windowMode) 1 else data.totalPages,
-            nextCursor = if (windowMode) null else data.nextCursor,
-            previousCursor = if (windowMode) null else data.previousCursor,
+            nextToken = if (windowMode) null else data.nextToken,
+            previousToken = if (windowMode) null else data.previousToken,
+            totalItems = data.totalItems,
+            totalPages = if (windowMode) null else data.totalPages,
+            pageIndex = if (windowMode) null else data.pageIndex,
+            jumpCapability = data.jumpCapability ?: state.jumpCapability,
             hasNext = bounds?.second ?: data.hasNext,
             hasPrevious = bounds?.first ?: data.hasPrevious,
             loadingPage = null,
-            pageErrors = state.pageErrors.filterNot { it.page == data.page },
+            pageErrors = data.pageIndex?.let { index ->
+                state.pageErrors.filterNot { it.page == index }
+            } ?: state.pageErrors,
             windowError = null,
             firstUnreadPostId = state.firstUnreadPostId ?: data.firstUnreadPostId,
-            pendingFocusFloor = if (jumpTargetId != null) null else pendingFloor,
+            pendingFocusFloor = if (jumpTargetId != null || event.mode == ThreadPageLoadV2.Jump) {
+                null
+            } else {
+                pendingFloor
+            },
             offline = data.cached,
             stream = data.stream.ifEmpty { state.stream },
             highestFloor = maxOf(state.highestFloor, data.highestPostNumber),
@@ -194,6 +212,26 @@ object ThreadReducerV2 {
         state: ThreadStateV2,
         event: ThreadEventV2.LoadFailed,
     ): ThreadReductionV2 {
+        if (event.staleToken && !state.serverWindows &&
+            (event.mode == ThreadPageLoadV2.Next || event.mode == ThreadPageLoadV2.Previous)
+        ) {
+            val reset = state.copy(
+                posts = emptyList(),
+                phase = ThreadPhaseV2.Loading,
+                nextToken = null,
+                previousToken = null,
+                totalItems = null,
+                totalPages = null,
+                pageIndex = null,
+                hasNext = true,
+                hasPrevious = false,
+                loadingPage = ThreadPageLoadV2.Refresh,
+                pageErrors = emptyList(),
+                pendingFocusFloor = null,
+                bannerMessage = "分页已过期，正在重新加载",
+            )
+            return reset.reduction(ThreadEffectV2.LoadPage(reset.request(), ThreadPageLoadV2.Refresh))
+        }
         val edgeFailure = state.serverWindows &&
             (event.mode == ThreadPageLoadV2.Next || event.mode == ThreadPageLoadV2.Previous)
         if (edgeFailure) {
@@ -227,14 +265,17 @@ object ThreadReducerV2 {
             ThreadPageLoadV2.Next -> state.copy(
                 phase = ThreadPhaseV2.Ready,
                 loadingPage = null,
-                pageErrors = state.pageErrors + ThreadPageErrorV2(state.page + 1, event.message),
+                pageErrors = state.pageErrors + ThreadPageErrorV2(
+                    (state.pageIndex ?: 1) + 1,
+                    event.message,
+                ),
             )
 
             ThreadPageLoadV2.Previous -> state.copy(
                 phase = ThreadPhaseV2.Ready,
                 loadingPage = null,
                 pageErrors = state.pageErrors + ThreadPageErrorV2(
-                    (state.page - 1).coerceAtLeast(1),
+                    ((state.pageIndex ?: 1) - 1).coerceAtLeast(1),
                     event.message,
                 ),
             )
@@ -258,7 +299,7 @@ object ThreadReducerV2 {
             pageErrors = emptyList(),
             windowError = null,
         )
-        return next.reduction(ThreadEffectV2.LoadPage(next.request(1), mode))
+        return next.reduction(ThreadEffectV2.LoadPage(next.request(), mode))
     }
 
     private fun loadEdge(state: ThreadStateV2, earlier: Boolean): ThreadReductionV2 {
@@ -268,11 +309,10 @@ object ThreadReducerV2 {
         val mode = if (earlier) ThreadPageLoadV2.Previous else ThreadPageLoadV2.Next
         val request = if (state.serverWindows) {
             state.edgeRequest(earlier) ?: return state.reduction()
-        } else if (earlier) {
-            state.request((state.page - 1).coerceAtLeast(1), cursor = state.previousCursor)
         } else {
-            state.request(state.page + 1, cursor = state.nextCursor)
+            state.request(token = if (earlier) state.previousToken else state.nextToken)
         }
+        if (!state.serverWindows && request.token == null) return state.reduction()
         val next = state.copy(loadingPage = mode, windowError = null)
         return next.reduction(ThreadEffectV2.LoadPage(request, mode))
     }
@@ -287,13 +327,14 @@ object ThreadReducerV2 {
 
     private fun retryPage(state: ThreadStateV2, page: Int): ThreadReductionV2 {
         val failure = state.pageErrors.firstOrNull { it.page == page } ?: return state.reduction()
-        val mode = if (page < state.page) ThreadPageLoadV2.Previous else ThreadPageLoadV2.Next
+        val mode = if (page < (state.pageIndex ?: 1)) ThreadPageLoadV2.Previous else ThreadPageLoadV2.Next
+        val token = if (mode == ThreadPageLoadV2.Previous) state.previousToken else state.nextToken
+        if (!state.serverWindows && token == null) return state.reduction()
         val next = state.copy(
             pageErrors = state.pageErrors - failure,
             loadingPage = mode,
         )
-        val cursor = if (mode == ThreadPageLoadV2.Previous) state.previousCursor else state.nextCursor
-        return next.reduction(ThreadEffectV2.LoadPage(next.request(page, cursor), mode))
+        return next.reduction(ThreadEffectV2.LoadPage(next.request(token = token), mode))
     }
 
     // ---------------------------------------------------------------------------------------------
@@ -317,7 +358,10 @@ object ThreadReducerV2 {
     }
 
     private fun onOpenJumpDialog(state: ThreadStateV2): ThreadReductionV2 {
-        if (!state.dialect.supportsJump) return state.reduction()
+        val capability = state.jumpCapability ?: return state.reduction()
+        if (!state.dialect.supportsJump || capability.accuracy == JumpAccuracy.UNSUPPORTED) {
+            return state.reduction()
+        }
         val currentFloor = state.focusPostId?.let { state.post(it)?.floor }
         return state.copy(
             jumpDialogOpen = true,
@@ -327,43 +371,57 @@ object ThreadReducerV2 {
     }
 
     private fun onSubmitJump(state: ThreadStateV2): ThreadReductionV2 {
-        if (!state.dialect.supportsJump) {
+        val capability = state.jumpCapability
+        if (!state.dialect.supportsJump || capability == null ||
+            capability.accuracy == JumpAccuracy.UNSUPPORTED
+        ) {
             return state.copy(jumpError = "该来源不支持跳转").reduction()
         }
         val input = state.jumpInput.trim().removePrefix("#").removePrefix("No.")
         val target = input.toLongOrNull()
             ?: return state.copy(jumpError = "请输入楼层数字").reduction()
         if (target <= 0) return state.copy(jumpError = "楼层必须大于 0").reduction()
-        if (state.totalFloors > 0 && target > state.totalFloors) {
-            return state.copy(jumpError = "楼层超出范围（共 ${state.totalFloors} 楼）").reduction()
+        if (capability.target == JumpTarget.POST_NUMBER) {
+            val maximum = state.totalItems?.plus(1)
+                ?: state.highestFloor.takeIf { it > 0 }
+            if (maximum != null && target > maximum) {
+                return state.copy(jumpError = "楼层超出范围（共 $maximum 楼）").reduction()
+            }
+            val post = state.posts.firstOrNull { it.floor == target }
+            if (post != null) {
+                return state.copy(
+                    jumpDialogOpen = false,
+                    jumpError = null,
+                ).withScroll(post.id).reduction(ThreadEffectV2.ScrollToPost(post.id))
+            }
         }
-        val post = state.posts.firstOrNull { it.floor == target }
-        if (post != null) {
-            return state.copy(
-                jumpDialogOpen = false,
-                jumpError = null,
-            ).withScroll(post.id).reduction(ThreadEffectV2.ScrollToPost(post.id))
-        }
-        return jumpToFloor(state, target)
+        return jumpTo(state, target, capability.target)
     }
 
-    /** Requests the window at [floor]; the reducer focuses the server-resolved post on load. */
-    private fun jumpToFloor(state: ThreadStateV2, floor: Long): ThreadReductionV2 {
+    /** Requests the adapter-resolved page; the reducer focuses what the source actually returned. */
+    private fun jumpTo(
+        state: ThreadStateV2,
+        value: Long,
+        target: JumpTarget,
+    ): ThreadReductionV2 {
         val next = state.copy(
             jumpDialogOpen = false,
             jumpError = null,
-            pendingFocusFloor = floor,
+            pendingFocusFloor = value.takeIf { target == JumpTarget.POST_NUMBER },
             loadingPage = ThreadPageLoadV2.Jump,
             windowError = null,
+            nextToken = null,
+            previousToken = null,
         )
-        val request = if (state.serverWindows) {
-            next.request(page = 1, postNumber = floor.toInt())
-        } else {
-            val pageSize = state.dialect.commentPageSize.coerceAtLeast(1)
-            val page = (((floor - 1) / pageSize) + 1).toInt()
-            next.request(page)
-        }
+        val request = next.request(
+            jump = JumpRequest(target = target, value = value),
+        )
         return next.reduction(ThreadEffectV2.LoadPage(request, ThreadPageLoadV2.Jump))
+    }
+
+    private fun jumpToFloor(state: ThreadStateV2, floor: Long): ThreadReductionV2 {
+        val target = state.jumpCapability?.target ?: JumpTarget.POST_NUMBER
+        return jumpTo(state, floor, target)
     }
 
     // ---------------------------------------------------------------------------------------------
@@ -378,13 +436,18 @@ object ThreadReducerV2 {
             phase = ThreadPhaseV2.Loading,
             hasNext = true,
             hasPrevious = false,
-            page = 1,
+            nextToken = null,
+            previousToken = null,
+            totalItems = null,
+            totalPages = null,
+            pageIndex = null,
+            pendingFocusFloor = null,
             loadingPage = ThreadPageLoadV2.Refresh,
             expandedNested = emptySet(),
             stream = emptyList(),
         )
         return next.reduction(
-            ThreadEffectV2.LoadPage(next.request(1), ThreadPageLoadV2.Refresh),
+            ThreadEffectV2.LoadPage(next.request(), ThreadPageLoadV2.Refresh),
         )
     }
 
@@ -396,12 +459,17 @@ object ThreadReducerV2 {
             phase = ThreadPhaseV2.Loading,
             hasNext = true,
             hasPrevious = false,
-            page = 1,
+            nextToken = null,
+            previousToken = null,
+            totalItems = null,
+            totalPages = null,
+            pageIndex = null,
+            pendingFocusFloor = null,
             loadingPage = ThreadPageLoadV2.Refresh,
             stream = emptyList(),
         )
         return next.reduction(
-            ThreadEffectV2.LoadPage(next.request(1), ThreadPageLoadV2.Refresh),
+            ThreadEffectV2.LoadPage(next.request(), ThreadPageLoadV2.Refresh),
         )
     }
 

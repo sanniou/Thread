@@ -8,9 +8,12 @@ import ai.saniou.thread.data.mapper.toDomain
 import ai.saniou.thread.data.mapper.toMetadata
 import ai.saniou.thread.data.paging.DataPolicy
 import ai.saniou.thread.data.paging.DefaultRemoteKeyStrategy
+import ai.saniou.thread.data.paging.PagingSurfaces
 import ai.saniou.thread.data.paging.GenericRemoteMediator
 import ai.saniou.thread.db.Database
 import ai.saniou.thread.domain.model.forum.*
+import ai.saniou.thread.domain.paging.Page
+import ai.saniou.thread.domain.paging.PageRequest
 import ai.saniou.thread.domain.paging.threadPagingConfig
 import ai.saniou.thread.domain.repository.Source
 import ai.saniou.thread.domain.repository.TopicRepository
@@ -320,6 +323,45 @@ class TopicRepositoryImpl(
             }
     }
 
+    /**
+     * One bounded token page from the source adapter, stored in the cache under the
+     * page index the adapter reported. A `StalePageToken` surfaces unchanged so the
+     * surface can restart instead of reusing another query's page.
+     */
+    override suspend fun getTopicCommentsPage(
+        sourceId: String,
+        topicId: String,
+        isPoOnly: Boolean,
+        isReverse: Boolean,
+        request: PageRequest,
+    ): Result<Page<Comment>> = runCatching {
+        val source = sourceCatalog.source(sourceId)
+            ?: error("Source '$sourceId' is not registered")
+        val page = source.getTopicCommentsPage(
+            threadId = topicId,
+            isPoOnly = isPoOnly,
+            isReverse = isReverse,
+            request = request,
+        ).getOrThrow()
+        val viewMode = commentViewMode(isPoOnly, isReverse)
+        val pageIndex = page.pageIndex?.toLong() ?: 1L
+        val pageSize = (
+            source.pagingProfile(PagingSurfaces.COMMENTS)?.pageSize
+                ?: source.capabilities.commentPageSize
+                ?: 20
+            ).coerceAtLeast(1)
+        cache.saveComments(
+            comments = page.items,
+            sourceId = sourceId,
+            topicId = topicId,
+            viewMode = viewMode,
+            page = pageIndex,
+            receiveDate = Clock.System.now().toEpochMilliseconds(),
+            startOrder = (pageIndex - 1L) * pageSize,
+        )
+        page
+    }
+
     override suspend fun ensureTopicComments(
         sourceId: String,
         topicId: String,
@@ -346,7 +388,11 @@ class TopicRepositoryImpl(
             isPoOnly = isPoOnly,
             isReverse = isReverse,
         ).getOrThrow()
-        val pageSize = (source.capabilities.commentPageSize ?: 20).coerceAtLeast(1)
+        val pageSize = (
+            source.pagingProfile(PagingSurfaces.COMMENTS)?.pageSize
+                ?: source.capabilities.commentPageSize
+                ?: 20
+            ).coerceAtLeast(1)
         cache.saveComments(
             comments = result.data,
             sourceId = sourceId,

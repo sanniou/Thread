@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Instant
@@ -106,7 +107,7 @@ class DomainSearchDependenciesV2Test {
             nowMs = { now },
         )
 
-        val page = dependencies.search(null, " kotlin ", 1).getOrThrow()
+        val page = dependencies.search(null, " kotlin ", emptyMap()).getOrThrow()
 
         assertEquals(2, page.topics.size)
         // Same topic id under a different source stays a different hit.
@@ -124,8 +125,12 @@ class DomainSearchDependenciesV2Test {
         assertEquals(2, page.users.size)
         assertEquals(1, page.channels.size)
         assertEquals(listOf("compose", "kotlin"), page.tags.map { it.tag })
-        assertTrue(page.hasMore)
-        assertTrue(page.issues.isEmpty())
+        assertFalse(page.hasMore)
+        assertTrue(page.tokens.isEmpty())
+        assertEquals(
+            setOf(SearchSourceIssueKindV2.Unsupported),
+            page.issues.map { it.kind }.toSet(),
+        )
         assertEquals(ForumSearchRequest("kotlin", 1), nmbConnector.requests.single())
     }
 
@@ -144,12 +149,12 @@ class DomainSearchDependenciesV2Test {
             nowMs = { now },
         )
 
-        val page = dependencies.search("nmb", "kotlin", 2).getOrThrow()
+        val page = dependencies.search("nmb", "kotlin", emptyMap()).getOrThrow()
 
-        assertEquals(listOf(ForumSearchRequest("kotlin", 2)), nmbConnector.requests)
+        assertEquals(listOf(ForumSearchRequest("kotlin", 1)), nmbConnector.requests)
         assertTrue(discourseConnector.requests.isEmpty())
         assertEquals(1, page.topics.size)
-        assertEquals(2, page.page)
+        assertTrue(page.tokens.isEmpty())
     }
 
     @Test
@@ -170,10 +175,10 @@ class DomainSearchDependenciesV2Test {
             nowMs = { now },
         )
 
-        val page = dependencies.search(null, "kotlin", 1).getOrThrow()
+        val page = dependencies.search(null, "kotlin", emptyMap()).getOrThrow()
 
         assertEquals(1, page.topics.size)
-        val issue = page.issues.single()
+        val issue = page.issues.first { it.kind == SearchSourceIssueKindV2.Failed }
         assertEquals("discourse", issue.sourceId)
         assertEquals("Discourse", issue.sourceName)
         assertEquals(SearchSourceIssueKindV2.Failed, issue.kind)
@@ -195,11 +200,35 @@ class DomainSearchDependenciesV2Test {
             nowMs = { now },
         )
 
-        val page = dependencies.search("tieba", "kotlin", 1).getOrThrow()
+        val page = dependencies.search("tieba", "kotlin", emptyMap()).getOrThrow()
 
         assertTrue(page.topics.isEmpty())
         assertEquals(SearchSourceIssueKindV2.Unsupported, page.issues.single().kind)
         assertEquals("贴吧", page.issues.single().sourceName)
+    }
+
+    @Test
+    fun continuationWithATokenNeverRefetchesTheGroupedFirstPage() = runTest {
+        val nmb = FakeSearchSource("nmb", "A岛")
+        val connector = FakeSearchConnector(
+            "nmb",
+            result = Result.success(ForumSearchResult(topics = listOf(topic(id = "1", sourceId = "nmb")))),
+        )
+        val dependencies = DomainSearchDependenciesV2(
+            sourceRepository = FakeSourceRepository(listOf(nmb)),
+            registry = registry(listOf(nmb), listOf(connector)),
+            nowMs = { now },
+        )
+
+        val page = dependencies.search(
+            "nmb",
+            "kotlin",
+            mapOf("nmb" to ai.saniou.thread.domain.paging.PageToken("stale")),
+        ).getOrThrow()
+
+        assertTrue(connector.requests.isEmpty())
+        assertTrue(page.topics.isEmpty())
+        assertEquals(SearchSourceIssueKindV2.Unsupported, page.issues.single().kind)
     }
 
     @Test
@@ -215,7 +244,7 @@ class DomainSearchDependenciesV2Test {
             nowMs = { now },
         )
 
-        val page = dependencies.search("reader", "kotlin", 1).getOrThrow()
+        val page = dependencies.search("reader", "kotlin", emptyMap()).getOrThrow()
 
         assertTrue(page.topics.isEmpty())
         assertEquals(SearchSourceIssueKindV2.Unsupported, page.issues.single().kind)
@@ -288,7 +317,7 @@ class DomainSearchDependenciesV2Test {
             nowMs = { now },
         )
 
-        val page = dependencies.search(null, "   ", 1).getOrThrow()
+        val page = dependencies.search(null, "   ", emptyMap()).getOrThrow()
 
         assertNull(page.topics.firstOrNull())
         assertTrue(connector.requests.isEmpty())

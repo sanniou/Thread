@@ -127,7 +127,6 @@ internal fun previewSearchState(
         searchTag("search", sourceId = "nmb", sourceName = "A岛"),
     ),
     phase = SearchPhaseV2.Ready,
-    page = 1,
     hasMore = hasMore,
     recentSearches = listOf("compose", "paging", "discourse search"),
 )

@@ -124,7 +124,6 @@ internal val PreviewFeedState = FeedStateV2(
     sources = PreviewSources,
     items = List(8) { previewFeedItem(it) },
     phase = ai.saniou.thread.v2.feed.FeedLoadPhaseV2.Ready,
-    page = 0,
     hasMore = true,
 )
 
@@ -239,7 +238,7 @@ internal fun previewThreadState(
     dialect = threadDialectV2(capabilities),
     posts = previewPosts(),
     phase = ThreadPhaseV2.Ready,
-    page = 1,
+    pageIndex = 1,
     totalPages = 3,
     hasNext = true,
     firstUnreadPostId = "r2",

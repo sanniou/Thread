@@ -105,7 +105,7 @@ class SearchPageV2SmokeTest {
         waitForIdle()
 
         assertEquals(
-            listOf<SearchEffectV2>(SearchEffectV2.Load("compose", null, 1, append = false)),
+            listOf<SearchEffectV2>(SearchEffectV2.Load("compose", null, emptyMap(), append = false)),
             effects,
         )
     }

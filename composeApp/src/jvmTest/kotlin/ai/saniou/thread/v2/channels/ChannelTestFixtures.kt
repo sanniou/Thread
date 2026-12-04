@@ -1,6 +1,7 @@
 package ai.saniou.thread.v2.channels
 
 import ai.saniou.coreui.v2.theme.ThreadSourceV2
+import ai.saniou.thread.domain.paging.PageToken
 import ai.saniou.thread.v2.feed.FeedItemV2
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
@@ -64,18 +65,18 @@ val testTopicPages: Map<String, List<ChannelTopicPageV2>> = mapOf(
                 testChannelTopic("t1", "Compose 布局怎么选", pinned = true),
                 testChannelTopic("t2", "Kotlin 协程调度"),
             ),
-            nextCursor = "2",
+            nextToken = PageToken("2"),
         ),
         ChannelTopicPageV2(
             items = listOf(testChannelTopic("t3", "第三页主题")),
-            nextCursor = null,
+            nextToken = null,
         ),
     ),
     "1" to listOf(
-        ChannelTopicPageV2(items = listOf(testChannelTopic("g1", "综合版主题")), nextCursor = null),
+        ChannelTopicPageV2(items = listOf(testChannelTopic("g1", "综合版主题"))),
     ),
     "tl" to listOf(
-        ChannelTopicPageV2(items = listOf(testChannelTopic("tl1", "时间线主题")), nextCursor = null),
+        ChannelTopicPageV2(items = listOf(testChannelTopic("tl1", "时间线主题"))),
     ),
 )
 
@@ -135,7 +136,7 @@ class FakeChannelDependencies(
     private val forumDetails: Map<String, ChannelDetailV2> = emptyMap(),
     var topicHubsResult: Result<List<ChannelTopicHubV2>> = Result.success(emptyList()),
 ) : ChannelDependenciesV2 {
-    val topicRequests = mutableListOf<Triple<String, String, String?>>()
+    val topicRequests = mutableListOf<Triple<String, String, PageToken?>>()
     val detailRequests = mutableListOf<Pair<String, String>>()
     val openedThreads = mutableListOf<ChannelTopicV2>()
     val openedTopicHubs = mutableListOf<ChannelTopicHubV2>()
@@ -184,11 +185,11 @@ class FakeChannelDependencies(
     override suspend fun loadTopics(
         sourceId: String,
         channelId: String,
-        cursor: String?,
+        token: PageToken?,
     ): Result<ChannelTopicPageV2> {
-        topicRequests += Triple(sourceId, channelId, cursor)
+        topicRequests += Triple(sourceId, channelId, token)
         val pages = topicPages[channelId].orEmpty()
-        val index = cursor?.toIntOrNull()?.minus(1) ?: 0
+        val index = token?.value?.toIntOrNull()?.minus(1) ?: 0
         return Result.success(pages.getOrElse(index) { ChannelTopicPageV2(emptyList()) })
     }
 }

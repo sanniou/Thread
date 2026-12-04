@@ -120,8 +120,10 @@ object ChannelReducerV2 {
             topics = if (lostSelection) emptyList() else base.topics,
             topicsPhase = if (lostSelection) ChannelTopicsPhaseV2.Idle else base.topicsPhase,
             topicsError = if (lostSelection) null else base.topicsError,
-            cursor = if (lostSelection) null else base.cursor,
+            nextToken = if (lostSelection) null else base.nextToken,
             hasMore = if (lostSelection) false else base.hasMore,
+            totalItems = if (lostSelection) null else base.totalItems,
+            totalPages = if (lostSelection) null else base.totalPages,
             mobileShowsTopics = base.mobileShowsTopics && selected != null,
             catalogPhase = ChannelCatalogPhaseV2.Ready,
             catalogError = null,
@@ -231,15 +233,17 @@ object ChannelReducerV2 {
             },
             topicsError = null,
             loadMoreError = null,
-            cursor = if (same) state.cursor else null,
+            nextToken = if (same) state.nextToken else null,
             hasMore = if (same) state.hasMore else false,
+            totalItems = if (same) state.totalItems else null,
+            totalPages = if (same) state.totalPages else null,
         )
         val sourceId = state.selectedSourceId ?: return next.reduction()
         return next.reduction(
             ChannelEffectV2.LoadTopics(
                 sourceId = sourceId,
                 channelId = channel.id,
-                cursor = null,
+                token = null,
                 append = false,
             ),
         )
@@ -262,7 +266,7 @@ object ChannelReducerV2 {
             ChannelEffectV2.LoadTopics(
                 sourceId = sourceId,
                 channelId = channelId,
-                cursor = null,
+                token = null,
                 append = false,
             ),
         )
@@ -271,7 +275,7 @@ object ChannelReducerV2 {
     private fun onLoadMore(state: ChannelStateV2): ChannelReductionV2 {
         val sourceId = state.selectedSourceId ?: return state.reduction()
         val channelId = state.selectedChannelId ?: return state.reduction()
-        val cursor = state.cursor ?: return state.reduction()
+        val token = state.nextToken ?: return state.reduction()
         if (!state.hasMore || state.topics.isEmpty()) return state.reduction()
         if (state.topicsPhase == ChannelTopicsPhaseV2.Loading ||
             state.topicsPhase == ChannelTopicsPhaseV2.Refreshing ||
@@ -287,7 +291,7 @@ object ChannelReducerV2 {
             ChannelEffectV2.LoadTopics(
                 sourceId = sourceId,
                 channelId = channelId,
-                cursor = cursor,
+                token = token,
                 append = true,
             ),
         )
@@ -305,8 +309,10 @@ object ChannelReducerV2 {
             val merged = state.topics + event.page.items.filter { known.add(it.id) }
             return state.copy(
                 topics = merged,
-                cursor = event.page.nextCursor,
-                hasMore = event.page.nextCursor != null,
+                nextToken = event.page.nextToken,
+                hasMore = event.page.hasMore,
+                totalItems = event.page.totalItems,
+                totalPages = event.page.totalPages,
                 topicsPhase = ChannelTopicsPhaseV2.Ready,
                 loadMoreError = null,
             ).reduction()
@@ -314,8 +320,10 @@ object ChannelReducerV2 {
 
         return state.copy(
             topics = event.page.items,
-            cursor = event.page.nextCursor,
-            hasMore = event.page.nextCursor != null,
+            nextToken = event.page.nextToken,
+            hasMore = event.page.hasMore,
+            totalItems = event.page.totalItems,
+            totalPages = event.page.totalPages,
             topicsPhase = ChannelTopicsPhaseV2.Ready,
             topicsError = null,
             loadMoreError = null,
@@ -329,6 +337,28 @@ object ChannelReducerV2 {
     ): ChannelReductionV2 {
         if (event.sourceId != state.selectedSourceId) return state.reduction()
         if (event.channelId != state.selectedChannelId) return state.reduction()
+
+        if (event.append && event.staleToken) {
+            val reset = state.copy(
+                topics = emptyList(),
+                nextToken = null,
+                hasMore = true,
+                totalItems = null,
+                totalPages = null,
+                topicsPhase = ChannelTopicsPhaseV2.Loading,
+                loadMoreError = null,
+                bannerMessage = "分页已过期，正在从第一页重新加载",
+            )
+            val sourceId = state.selectedSourceId
+            return reset.reduction(
+                ChannelEffectV2.LoadTopics(
+                    sourceId = sourceId,
+                    channelId = event.channelId,
+                    token = null,
+                    append = false,
+                ),
+            )
+        }
 
         val next = when {
             event.append -> state.copy(
@@ -373,8 +403,10 @@ object ChannelReducerV2 {
             topicsError = null,
             loadMoreError = null,
             bannerMessage = null,
-            cursor = null,
+            nextToken = null,
             hasMore = false,
+            totalItems = null,
+            totalPages = null,
             mobileShowsTopics = false,
             autoRefreshTried = false,
             followPendingChannelId = null,

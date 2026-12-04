@@ -79,7 +79,7 @@ object FeedReducerV2 {
             selectedSourceId = selected,
         ).withValidFilterAndSort()
         return if (state.phase == FeedLoadPhaseV2.Loading && state.items.isEmpty()) {
-            next.reduction(FeedEffectV2.Load(next.query(0), append = false))
+            next.reduction(FeedEffectV2.Load(next.query(emptyMap()), append = false))
         } else {
             next.reduction()
         }
@@ -103,13 +103,15 @@ object FeedReducerV2 {
             appliedQuery = if (keepQuery) state.appliedQuery else "",
             items = emptyList(),
             phase = FeedLoadPhaseV2.Loading,
-            page = 0,
+            sourceTokens = emptyMap(),
             hasMore = true,
+            totalItems = null,
+            totalPages = null,
             selectionMode = false,
             selectedIds = emptySet(),
             menuItemId = null,
         ).clearingSourceFailures().withValidFilterAndSort()
-        return next.reduction(FeedEffectV2.Load(next.query(0), append = false))
+        return next.reduction(FeedEffectV2.Load(next.query(emptyMap()), append = false))
     }
 
     private fun onSelectFilter(
@@ -124,10 +126,12 @@ object FeedReducerV2 {
             filter = filter,
             items = emptyList(),
             phase = FeedLoadPhaseV2.Loading,
-            page = 0,
+            sourceTokens = emptyMap(),
             hasMore = true,
+            totalItems = null,
+            totalPages = null,
         ).clearingSourceFailures()
-        return next.reduction(FeedEffectV2.Load(next.query(0), append = false))
+        return next.reduction(FeedEffectV2.Load(next.query(emptyMap()), append = false))
     }
 
     private fun onSelectSort(state: FeedStateV2, sort: FeedSortV2): FeedReductionV2 {
@@ -138,10 +142,12 @@ object FeedReducerV2 {
             sortBySource = state.sortBySource + (key to sort),
             items = emptyList(),
             phase = FeedLoadPhaseV2.Loading,
-            page = 0,
+            sourceTokens = emptyMap(),
             hasMore = true,
+            totalItems = null,
+            totalPages = null,
         ).clearingSourceFailures()
-        return next.reduction(FeedEffectV2.Load(next.query(0), append = false))
+        return next.reduction(FeedEffectV2.Load(next.query(emptyMap()), append = false))
     }
 
     private fun onClearFilters(state: FeedStateV2): FeedReductionV2 {
@@ -155,11 +161,13 @@ object FeedReducerV2 {
             appliedQuery = "",
             items = emptyList(),
             phase = FeedLoadPhaseV2.Loading,
-            page = 0,
+            sourceTokens = emptyMap(),
             hasMore = true,
+            totalItems = null,
+            totalPages = null,
             menuItemId = null,
         ).clearingSourceFailures()
-        return next.reduction(FeedEffectV2.Load(next.query(0), append = false))
+        return next.reduction(FeedEffectV2.Load(next.query(emptyMap()), append = false))
     }
 
     private fun onSearchSubmitted(state: FeedStateV2): FeedReductionV2 {
@@ -169,11 +177,13 @@ object FeedReducerV2 {
             searchOpen = query.isNotEmpty() || state.searchOpen,
             items = emptyList(),
             phase = FeedLoadPhaseV2.Loading,
-            page = 0,
+            sourceTokens = emptyMap(),
             hasMore = true,
+            totalItems = null,
+            totalPages = null,
             menuItemId = null,
         ).clearingSourceFailures()
-        return next.reduction(FeedEffectV2.Load(next.query(0), append = false))
+        return next.reduction(FeedEffectV2.Load(next.query(emptyMap()), append = false))
     }
 
     private fun onSearchDismissed(state: FeedStateV2): FeedReductionV2 {
@@ -187,9 +197,11 @@ object FeedReducerV2 {
         val cleared = next.copy(
             items = emptyList(),
             phase = FeedLoadPhaseV2.Loading,
-            page = 0,
+            sourceTokens = emptyMap(),
+            totalItems = null,
+            totalPages = null,
         )
-        return cleared.reduction(FeedEffectV2.Load(cleared.query(0), append = false))
+        return cleared.reduction(FeedEffectV2.Load(cleared.query(emptyMap()), append = false))
     }
 
     private fun reload(state: FeedStateV2, keepRows: Boolean): FeedReductionV2 {
@@ -200,7 +212,7 @@ object FeedReducerV2 {
             loadMoreError = null,
             menuItemId = null,
         ).clearingSourceFailures()
-        return next.reduction(FeedEffectV2.Load(next.query(0), append = false))
+        return next.reduction(FeedEffectV2.Load(next.query(emptyMap()), append = false))
     }
 
     private fun onRetryFailedSources(state: FeedStateV2): FeedReductionV2 {
@@ -216,7 +228,7 @@ object FeedReducerV2 {
         )
         // The failed ids are authoritative; keeping a single-source scope would
         // intersect with them and could retry nothing.
-        val query = state.query(0).copy(sourceId = null)
+        val query = state.query(state.sourceTokens).copy(sourceId = null)
         return next.reduction(FeedEffectV2.RetrySources(query, failedIds))
     }
 
@@ -230,6 +242,9 @@ object FeedReducerV2 {
             event.failures).distinctBy { it.sourceId }
         return state.copy(
             items = merged,
+            // Retried sources replace their old token, including dropping it when the
+            // retry reached the last page; only untouched sources keep their token.
+            sourceTokens = state.sourceTokens - event.sourceIds + event.tokens,
             sourceFailures = remaining,
             hasMore = state.hasMore || event.hasMore,
             retryingSourceIds = state.retryingSourceIds - event.sourceIds,
@@ -248,18 +263,19 @@ object FeedReducerV2 {
             phase = FeedLoadPhaseV2.LoadingMore,
             loadMoreError = null,
         )
-        return next.reduction(FeedEffectV2.Load(next.query(next.page + 1), append = true))
+        return next.reduction(FeedEffectV2.Load(next.query(), append = true))
     }
 
     private fun onLoaded(state: FeedStateV2, event: FeedEventV2.Loaded): FeedReductionV2 {
-        val isAppend = event.page > 0
-        if (isAppend) {
+        if (event.append) {
             val known = state.items.mapTo(HashSet()) { it.id }
             val merged = state.items + event.items.filter { known.add(it.id) }
             return state.copy(
                 items = merged,
-                page = event.page,
+                sourceTokens = event.tokens,
                 hasMore = event.hasMore,
+                totalItems = event.totalItems,
+                totalPages = event.totalPages,
                 hiddenByFilter = event.hiddenByFilter,
                 cached = event.cached,
                 offline = false,
@@ -280,8 +296,10 @@ object FeedReducerV2 {
             items = if (showPill) state.items else event.items,
             pendingItems = if (showPill) event.items else null,
             newItems = if (showPill) added else 0,
-            page = event.page,
+            sourceTokens = event.tokens,
             hasMore = event.hasMore,
+            totalItems = event.totalItems,
+            totalPages = event.totalPages,
             hiddenByFilter = event.hiddenByFilter,
             cached = event.cached,
             offline = false,
@@ -299,9 +317,22 @@ object FeedReducerV2 {
     }
 
     private fun onLoadFailed(state: FeedStateV2, event: FeedEventV2.LoadFailed): FeedReductionV2 {
-        val isAppend = event.page > 0
+        if (event.append && event.staleToken) {
+            val reset = state.copy(
+                items = emptyList(),
+                sourceTokens = emptyMap(),
+                hasMore = true,
+                totalItems = null,
+                totalPages = null,
+                phase = FeedLoadPhaseV2.Loading,
+                errorMessage = null,
+                bannerMessage = "分页已过期，正在从第一页重新加载",
+                loadMoreError = null,
+            )
+            return reset.reduction(FeedEffectV2.Load(reset.query(emptyMap()), append = false))
+        }
         val next = when {
-            isAppend -> state.copy(
+            event.append -> state.copy(
                 phase = FeedLoadPhaseV2.Ready,
                 loadMoreError = event.message,
             )

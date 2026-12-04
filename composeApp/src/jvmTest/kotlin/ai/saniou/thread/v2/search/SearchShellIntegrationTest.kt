@@ -1,6 +1,7 @@
 package ai.saniou.thread.v2.search
 
 import ai.saniou.coreui.v2.theme.ThreadSourceV2
+import ai.saniou.thread.domain.paging.PageToken
 import ai.saniou.thread.v2.EmptyInboxPortV2
 import ai.saniou.thread.v2.EmptyLibraryPortV2
 import ai.saniou.thread.v2.V2TestTheme
@@ -128,7 +129,7 @@ private class FakeShellSearchDependencies : SearchDependenciesV2 {
     override suspend fun search(
         sourceId: String?,
         query: String,
-        page: Int,
+        tokens: Map<String, PageToken>,
     ): Result<SearchPageV2Data> {
         lastQuery = query
         return Result.success(
@@ -136,7 +137,7 @@ private class FakeShellSearchDependencies : SearchDependenciesV2 {
                 topics = listOf(
                     searchTopic("1", title = "搜索结果标题", excerpt = "真实连接器返回的摘要"),
                 ),
-                page = page,
+                tokens = tokens,
             ),
         )
     }

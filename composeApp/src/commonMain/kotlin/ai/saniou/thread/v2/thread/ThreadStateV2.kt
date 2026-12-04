@@ -6,6 +6,9 @@ import ai.saniou.coreui.v2.primitives.ThreadEmptyReasonV2
 import ai.saniou.coreui.v2.theme.ThreadSourceV2
 import ai.saniou.thread.domain.model.SourceCapabilities
 import ai.saniou.thread.domain.model.forum.PostAttachment
+import ai.saniou.thread.domain.paging.JumpCapability
+import ai.saniou.thread.domain.paging.JumpRequest
+import ai.saniou.thread.domain.paging.PageToken
 import ai.saniou.thread.v2.compose.attachmentSizeLabelV2
 import ai.saniou.thread.v2.dialect.PostIdentityV2
 import ai.saniou.thread.v2.dialect.ThreadDialectV2
@@ -236,9 +239,10 @@ data class ThreadScrollV2(
 /**
  * The single immutable state of the v2 thread page.
  *
- * Transitions live in [ThreadReducerV2]. Paging is explicit (`page`, cursors,
- * `hasPrevious`/`hasNext`) so first-unread, reverse and prepend-anchor rules are
- * plain data and can be tested without a Paging 3 harness.
+ * Transitions live in [ThreadReducerV2]. Paging is explicit (`nextToken`/
+ * `previousToken`, `pageIndex`, `hasPrevious`/`hasNext`) so first-unread, reverse
+ * and prepend-anchor rules are plain data and can be tested without a Paging 3
+ * harness.
  */
 @Immutable
 data class ThreadStateV2(
@@ -249,10 +253,12 @@ data class ThreadStateV2(
     val errorMessage: String? = null,
     val bannerMessage: String? = null,
     val offline: Boolean = false,
-    val page: Int = 1,
-    val totalPages: Int = 1,
-    val nextCursor: String? = null,
-    val previousCursor: String? = null,
+    val nextToken: PageToken? = null,
+    val previousToken: PageToken? = null,
+    val totalItems: Long? = null,
+    val totalPages: Int? = null,
+    val pageIndex: Int? = null,
+    val jumpCapability: JumpCapability? = null,
     val hasNext: Boolean = false,
     val hasPrevious: Boolean = false,
     val loadingPage: ThreadPageLoadV2? = null,
@@ -344,12 +350,13 @@ data class ThreadStateV2(
         else -> ThreadEmptyReasonV2.NoContent
     }
 
-    val totalFloors: Long
-        get() {
-            val headerFloors = (header?.replyCount ?: 0L) + 1L
-            val loadedFloor = posts.mapNotNull { it.floor }.maxOrNull() ?: 0L
-            return maxOf(headerFloors, loadedFloor, highestFloor)
-        }
+    /**
+     * Total floors only when a source actually declared one. `replyCount + 1`
+     * is not a floor count (Tieba reports replies, not floors), so an unknown
+     * total stays null and the jump dialog renders an open-ended input.
+     */
+    val totalFloors: Long?
+        get() = totalItems?.plus(1) ?: highestFloor.takeIf { it > 0 }
 
     /** Current pending selection for a post's poll; falls back to the server's own votes. */
     fun pollSelection(post: ThreadPostV2): Set<String> =
@@ -378,12 +385,15 @@ data class ThreadPageDataV2(
     val header: ThreadHeaderV2,
     val capabilities: SourceCapabilities,
     val posts: List<ThreadPostV2>,
-    val page: Int = 1,
-    val totalPages: Int = 1,
-    val nextCursor: String? = null,
-    val previousCursor: String? = null,
+    val nextToken: PageToken? = null,
+    val previousToken: PageToken? = null,
+    val totalItems: Long? = null,
+    val totalPages: Int? = null,
+    val pageIndex: Int? = null,
     val hasNext: Boolean = false,
     val hasPrevious: Boolean = false,
+    /** Declared jump target/accuracy; null when the surface hides jumping. */
+    val jumpCapability: JumpCapability? = null,
     val firstUnreadPostId: String? = null,
     val cached: Boolean = false,
     /** Full server id stream when [serverWindows]; empty for page-sliced sources. */
@@ -419,6 +429,7 @@ sealed interface ThreadEventV2 {
     data class LoadFailed(
         val message: String,
         val mode: ThreadPageLoadV2 = ThreadPageLoadV2.Refresh,
+        val staleToken: Boolean = false,
         val offline: Boolean = false,
     ) : ThreadEventV2
 

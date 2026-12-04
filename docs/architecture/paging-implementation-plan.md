@@ -322,3 +322,38 @@ Found while reviewing the Wave 2 diff, before committing it:
 
 Residual: no v2 surface consumes these fields yet (Wave 3), so the fix is
 contract-level only.
+
+### Wave 3 — done (v2 surfaces pass tokens only)
+
+- **Channel**: `ChannelStateV2.nextToken: PageToken?`, `hasMore/totalItems/totalPages`
+  come from the adapter page; `DomainChannelDependenciesV2` builds one
+  `PageRequest` (fingerprint `channel`, `timeline`) and never derives a page
+  number from the list.
+- **Feed**: `FeedStateV2.sourceTokens: Map<sourceId, PageToken>`; a new
+  `FeedMergeCoordinator` owns per-source buffers, dedupes by `sourceId:itemId`
+  and emits one bounded UI page. Filter/sort/keyword changes clear tokens
+  (`FeedQueryV2(emptyMap())`) so the next read restarts every source. A failed
+  source keeps its token for retry.
+- **Search**: `SearchStateV2.sourceTokens`; the 1-based search base stays in
+  `NumberedPageTokens`. A source without `getSearchPage` keeps only its grouped
+  first page and reports `SearchSourceIssueKindV2.Unsupported`; on continuation
+  it is skipped instead of silently re-fetching page one.
+- **Thread**: page-slice sources send `ThreadRequestV2.token` and read exactly
+  one `Page<Comment>`; `buildTokenPage` no longer slices an in-memory list.
+  `totalFloors` is `totalItems + 1` only when the adapter declared a row count,
+  otherwise the jump dialog is open-ended. Jump goes through
+  `JumpRequest`/`JumpCapability`: EXACT focuses the returned row, NEAREST_PAGE
+  focuses it when present and otherwise reports the floor is not on that page.
+- **Guard**: `PagingArithmeticGuardTest` strips comments/strings and fails on
+  `page±1`, `cursor.toInt*`, `page.toIntOrNull` in `composeApp/.../v2`, with an
+  allow-list of exactly profile follow/activity and chat PM (outside Wave 3).
+
+`FeedDependenciesV2.load(query, append)` carries the append/restart decision
+explicitly. It must not be inferred from an empty token map: an exhausted
+source (`next == null`) can still hold buffered rows, and treating that as a
+restart refetched page one and stalled the "load more" loop.
+
+Residual: legacy UI and `PagedResult` untouched; Library/Inbox/Reader keep
+their offset/keyset paths; profile follow/activity and chat PM still page by
+connector number; Tieba/NMB filtered feeds fall back to their timeline channel
+and reject unsupported axes.

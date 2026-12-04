@@ -3,6 +3,7 @@ package ai.saniou.thread.v2.feed
 import ai.saniou.coreui.v2.primitives.ThreadEmptyReasonV2
 import ai.saniou.coreui.v2.theme.ThreadSourceV2
 import ai.saniou.thread.domain.model.SourceCapabilities
+import ai.saniou.thread.domain.paging.PageToken
 import ai.saniou.thread.v2.dialect.FeedFilterKindV2
 import ai.saniou.thread.v2.dialect.FeedSortV2
 import ai.saniou.thread.v2.dialect.feedDialectV2
@@ -41,6 +42,10 @@ data class FeedItemV2(
     val tags: List<String> = emptyList(),
     val pinned: Boolean = false,
     val link: String = "",
+    /** Epoch millis used only to merge independent source pages; never rendered. */
+    val createdMillis: Long = 0,
+    /** Last activity epoch millis used only to merge independent source pages. */
+    val lastActivityMillis: Long = createdMillis,
 )
 
 /** The request a page maps to one connector read. */
@@ -50,7 +55,8 @@ data class FeedQueryV2(
     val filter: FeedFilterKindV2 = FeedFilterKindV2.Latest,
     val sort: FeedSortV2 = FeedSortV2.LatestActivity,
     val keyword: String? = null,
-    val page: Int = 0,
+    /** Opaque per-source continuation tokens; empty restarts at each source's first page. */
+    val tokens: Map<String, PageToken> = emptyMap(),
     /** Restrict the read to these sources; empty means every source in scope. */
     val sourceIds: Set<String> = emptySet(),
     /** `top` period (`daily`, `weekly`, `monthly`, `quarterly`, `yearly`, `all`). */
@@ -98,8 +104,10 @@ data class FeedStateV2(
     val appliedQuery: String = "",
     val items: List<FeedItemV2> = emptyList(),
     val phase: FeedLoadPhaseV2 = FeedLoadPhaseV2.Loading,
-    val page: Int = 0,
+    val sourceTokens: Map<String, PageToken> = emptyMap(),
     val hasMore: Boolean = true,
+    val totalItems: Long? = null,
+    val totalPages: Long? = null,
     val errorMessage: String? = null,
     val bannerMessage: String? = null,
     val loadMoreError: String? = null,
@@ -201,12 +209,12 @@ data class FeedStateV2(
             ?.let { feedDialectV2(it.capabilities).supportsNotInterested }
             ?: dialect.supportsNotInterested
 
-    fun query(page: Int): FeedQueryV2 = FeedQueryV2(
+    fun query(tokens: Map<String, PageToken> = sourceTokens): FeedQueryV2 = FeedQueryV2(
         sourceId = selectedSourceId,
         filter = filter,
         sort = sort,
         keyword = appliedQuery.ifBlank { null },
-        page = page,
+        tokens = tokens,
     )
 }
 
@@ -248,6 +256,7 @@ sealed interface FeedEventV2 {
     data class SourcesRetried(
         val sourceIds: Set<String>,
         val items: List<FeedItemV2>,
+        val tokens: Map<String, PageToken> = emptyMap(),
         val failures: List<FeedSourceFailureV2> = emptyList(),
         val hasMore: Boolean = false,
     ) : FeedEventV2
@@ -255,10 +264,13 @@ sealed interface FeedEventV2 {
     data class SourceRetryFailed(val message: String) : FeedEventV2
 
     data class Loaded(
-        val page: Int,
+        val append: Boolean = false,
         val items: List<FeedItemV2>,
         val loadedSourceIds: Set<String> = emptySet(),
+        val tokens: Map<String, PageToken> = emptyMap(),
         val hasMore: Boolean = false,
+        val totalItems: Long? = null,
+        val totalPages: Long? = null,
         val hiddenByFilter: Int = 0,
         val cached: Boolean = false,
         val staleLabel: String? = null,
@@ -267,7 +279,8 @@ sealed interface FeedEventV2 {
 
     data class LoadFailed(
         val message: String,
-        val page: Int = 0,
+        val append: Boolean = false,
+        val staleToken: Boolean = false,
         val offline: Boolean = false,
     ) : FeedEventV2
 

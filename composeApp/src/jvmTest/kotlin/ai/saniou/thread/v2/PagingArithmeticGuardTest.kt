@@ -1,0 +1,149 @@
+package ai.saniou.thread.v2
+
+import java.io.File
+import kotlin.test.Test
+import kotlin.test.assertTrue
+
+/**
+ * Guard for the paging contract: v2 surfaces pass opaque tokens and never rebuild a page number
+ * from a cursor or offset. Comments and string literals are stripped before matching so prose and
+ * notices that mention "page + 1" do not trip the guard.
+ */
+class PagingArithmeticGuardTest {
+
+    private val patterns = listOf(
+        Regex("""\b(?:page|pmPage|nextPage|previousPage)\s*\+\s*1\b"""),
+        Regex("""\b(?:page|pmPage|nextPage|previousPage)\s*-\s*1\b"""),
+        Regex("""\bcursor\.toInt\(\)"""),
+        Regex("""\bcursor\.toIntOrNull\(\)"""),
+        Regex("""\bpage\.toIntOrNull\(\)"""),
+        Regex("""\bnextCursor\s*[?]?\s*\.\s*toIntOrNull\(\)"""),
+    )
+
+    /**
+     * Profile follow/activity and the PM mailbox still consume connector page numbers; those
+     * surfaces are intentionally outside Wave 3 and stay on their existing paging path.
+     */
+    private val allowed = setOf(
+        "profile/ProfileReducerV2.kt",
+        "wiring/DomainProfileDependenciesV2.kt",
+        "chat/ChatListReducerV2.kt",
+    )
+
+    @Test
+    fun v2DoesNotRebuildPageNumbersFromTokensOrCursors() {
+        val root = sourceRoot()
+        val violations = root.walkTopDown()
+            .filter { it.isFile && it.extension == "kt" }
+            .map { it to it.relativeTo(root).invariantSeparatorsPath }
+            .filterNot { (_, path) -> path in allowed }
+            .flatMap { (file, path) ->
+                val code = stripCommentsAndStrings(file.readText())
+                patterns.flatMap { pattern ->
+                    pattern.findAll(code).map { match ->
+                        val line = code.take(match.range.first).count { it == '\n' } + 1
+                        "$path:$line: ${match.value}"
+                    }
+                }
+            }
+            .toList()
+
+        assertTrue(
+            violations.isEmpty(),
+            "page arithmetic outside the allow-list:\n${violations.joinToString("\n")}",
+        )
+    }
+
+    private fun sourceRoot(): File {
+        var dir: File? = File(System.getProperty("user.dir")).absoluteFile
+        while (dir != null) {
+            val candidate = File(dir, "composeApp/src/commonMain/kotlin/ai/saniou/thread/v2")
+            if (candidate.isDirectory) return candidate
+            dir = dir.parentFile
+        }
+        error("cannot locate composeApp v2 sources from ${System.getProperty("user.dir")}")
+    }
+
+    private fun stripCommentsAndStrings(text: String): String {
+        val out = StringBuilder(text.length)
+        var i = 0
+        var lineComment = false
+        var blockComment = false
+        var string = false
+        var tripleString = false
+        while (i < text.length) {
+            val c = text[i]
+            val next = text.getOrNull(i + 1)
+            when {
+                lineComment -> {
+                    if (c == '\n') {
+                        lineComment = false
+                        out.append(c)
+                    }
+                    i++
+                }
+
+                blockComment -> {
+                    if (c == '*' && next == '/') {
+                        blockComment = false
+                        i += 2
+                    } else {
+                        if (c == '\n') out.append(c)
+                        i++
+                    }
+                }
+
+                tripleString -> {
+                    if (c == '"' && text.startsWith("\"\"\"", i)) {
+                        tripleString = false
+                        i += 3
+                    } else {
+                        if (c == '\n') out.append(c)
+                        i++
+                    }
+                }
+
+                string -> {
+                    when {
+                        c == '\\' -> i += 2
+                        c == '"' -> {
+                            string = false
+                            i++
+                        }
+
+                        else -> {
+                            if (c == '\n') out.append(c)
+                            i++
+                        }
+                    }
+                }
+
+                c == '/' && next == '/' -> {
+                    lineComment = true
+                    i += 2
+                }
+
+                c == '/' && next == '*' -> {
+                    blockComment = true
+                    i += 2
+                }
+
+                c == '"' && text.startsWith("\"\"\"", i) -> {
+                    tripleString = true
+                    i += 3
+                }
+
+                c == '"' -> {
+                    string = true
+                    i++
+                }
+
+                else -> {
+                    out.append(c)
+                    i++
+                }
+            }
+        }
+        return out.toString()
+    }
+}

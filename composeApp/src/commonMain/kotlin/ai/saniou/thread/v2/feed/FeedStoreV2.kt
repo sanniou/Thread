@@ -87,16 +87,19 @@ class FeedStoreV2(
         }
         val token = generation
         loadJob = scope.launch {
-            val result = dependencies.load(effect.query)
+            val result = dependencies.load(effect.query, effect.append)
             if (!effect.append && token != generation) return@launch
             result.fold(
                 onSuccess = { page ->
                     dispatch(
                         FeedEventV2.Loaded(
-                            page = effect.query.page,
+                            append = effect.append,
                             items = page.items,
                             loadedSourceIds = page.loadedSourceIds,
+                            tokens = page.tokens,
                             hasMore = page.hasMore,
+                            totalItems = page.totalItems,
+                            totalPages = page.totalPages,
                             hiddenByFilter = page.hiddenByFilter,
                             cached = page.cached,
                             staleLabel = page.staleLabel,
@@ -108,7 +111,8 @@ class FeedStoreV2(
                     dispatch(
                         FeedEventV2.LoadFailed(
                             message = error.message ?: "加载失败",
-                            page = effect.query.page,
+                            append = effect.append,
+                            staleToken = error.isStalePageToken(),
                             offline = pageLooksOffline(error),
                         ),
                     )
@@ -126,7 +130,10 @@ class FeedStoreV2(
         retryJob?.cancel()
         val token = generation
         retryJob = scope.launch {
-            val result = dependencies.load(effect.query.copy(sourceIds = effect.sourceIds))
+            val result = dependencies.load(
+                effect.query.copy(sourceIds = effect.sourceIds),
+                append = true,
+            )
             if (token != generation) return@launch
             result.fold(
                 onSuccess = { page ->
@@ -134,6 +141,7 @@ class FeedStoreV2(
                         FeedEventV2.SourcesRetried(
                             sourceIds = effect.sourceIds,
                             items = page.items,
+                            tokens = page.tokens,
                             failures = page.failures,
                             hasMore = page.hasMore,
                         ),
@@ -151,3 +159,8 @@ class FeedStoreV2(
 internal fun pageLooksOffline(error: Throwable): Boolean =
     error.message?.contains("offline", ignoreCase = true) == true ||
         error.message?.contains("连通", ignoreCase = true) == true
+
+/** Token codec failures are stale-token signals, not generic load failures. */
+internal fun Throwable.isStalePageToken(): Boolean =
+    this is ai.saniou.thread.data.paging.StalePageToken ||
+        this is ai.saniou.thread.data.paging.InvalidPageToken

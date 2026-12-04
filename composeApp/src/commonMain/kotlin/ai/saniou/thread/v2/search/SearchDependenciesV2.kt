@@ -1,5 +1,6 @@
 package ai.saniou.thread.v2.search
 
+import ai.saniou.thread.domain.paging.PageToken
 import androidx.compose.runtime.Immutable
 
 /**
@@ -17,7 +18,8 @@ data class SearchPageV2Data(
     val channels: List<SearchChannelV2> = emptyList(),
     val tags: List<SearchTagV2> = emptyList(),
     val issues: List<SearchSourceIssueV2> = emptyList(),
-    val page: Int = 1,
+    /** Opaque continuation token per source; absent means that source is exhausted. */
+    val tokens: Map<String, PageToken> = emptyMap(),
     val hasMore: Boolean = false,
 )
 
@@ -35,7 +37,7 @@ interface SearchDependenciesV2 {
     suspend fun search(
         sourceId: String?,
         query: String,
-        page: Int,
+        tokens: Map<String, PageToken> = emptyMap(),
     ): Result<SearchPageV2Data> = Result.failure(
         UnsupportedOperationException("Search dependencies are not wired"),
     )

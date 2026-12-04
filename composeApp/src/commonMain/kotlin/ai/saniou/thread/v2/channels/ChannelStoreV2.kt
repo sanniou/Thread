@@ -122,7 +122,7 @@ class ChannelStoreV2(
             val result = dependencies.loadTopics(
                 sourceId = effect.sourceId,
                 channelId = effect.channelId,
-                cursor = effect.cursor,
+                token = effect.token,
             )
             if (!effect.append && token != topicsGeneration) return@launch
             result.fold(
@@ -131,7 +131,7 @@ class ChannelStoreV2(
                         ChannelEventV2.TopicsLoaded(
                             sourceId = effect.sourceId,
                             channelId = effect.channelId,
-                            cursor = effect.cursor,
+                            token = effect.token,
                             append = effect.append,
                             page = page,
                         ),
@@ -144,6 +144,8 @@ class ChannelStoreV2(
                             channelId = effect.channelId,
                             append = effect.append,
                             message = error.message ?: "加载主题失败",
+                            staleToken = error is ai.saniou.thread.data.paging.StalePageToken ||
+                                error is ai.saniou.thread.data.paging.InvalidPageToken,
                         ),
                     )
                 },

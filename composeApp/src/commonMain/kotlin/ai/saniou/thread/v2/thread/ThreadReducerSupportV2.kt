@@ -1,22 +1,24 @@
 package ai.saniou.thread.v2.thread
 
+import ai.saniou.thread.domain.paging.JumpRequest
+import ai.saniou.thread.domain.paging.PageToken
 /** Builds a window/page request from the current state. */
 internal fun ThreadStateV2.request(
-    page: Int,
-    cursor: String? = null,
+    token: PageToken? = null,
     postNumber: Int? = null,
     postIds: List<String> = emptyList(),
+    jump: JumpRequest? = null,
 ): ThreadRequestV2 = ThreadRequestV2(
     topicId = header?.topicId.orEmpty(),
     sourceId = header?.sourceId.orEmpty(),
-    page = page,
-    cursor = cursor,
+    token = token,
     poOnly = poOnly,
     reverse = reverse,
     privateMessage = header?.privateMessage == true,
     window = serverWindows,
     postNumber = postNumber,
     postIds = postIds,
+    jump = jump,
 )
 
 internal fun ThreadStateV2.reduction(vararg effects: ThreadEffectV2): ThreadReductionV2 =
@@ -70,7 +72,7 @@ internal fun ThreadStateV2.edgeRequest(earlier: Boolean): ThreadRequestV2? {
         ThreadWindowV2.laterIds(stream, loaded)
     }
     if (ids.isNotEmpty()) {
-        return request(page = 1, postIds = ids)
+        return request(postIds = ids)
     }
     // No usable stream position: fall back to the floor just outside the loaded range.
     val floor = if (earlier) {
@@ -78,5 +80,5 @@ internal fun ThreadStateV2.edgeRequest(earlier: Boolean): ThreadRequestV2? {
     } else {
         latestFloor()?.plus(1)
     }?.toInt() ?: return null
-    return request(page = 1, postNumber = floor)
+    return request(postNumber = floor)
 }

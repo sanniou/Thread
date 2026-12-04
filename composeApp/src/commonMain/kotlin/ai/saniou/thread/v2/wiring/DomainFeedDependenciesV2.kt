@@ -1,21 +1,25 @@
 package ai.saniou.thread.v2.wiring
 
+import ai.saniou.thread.data.paging.PagingSurfaces
+import ai.saniou.thread.data.paging.pagingQueryFingerprint
 import ai.saniou.thread.domain.model.forum.FeedCapabilities
 import ai.saniou.thread.domain.model.forum.FeedFilter
 import ai.saniou.thread.domain.model.forum.FeedRequest
 import ai.saniou.thread.domain.model.forum.Topic
-import ai.saniou.thread.domain.model.search.ForumSearchRequest
-import ai.saniou.thread.domain.model.search.ForumSearchResult
 import ai.saniou.thread.domain.model.search.SearchTypeFilter
+import ai.saniou.thread.domain.paging.Page
+import ai.saniou.thread.domain.paging.PageAnchor
+import ai.saniou.thread.domain.paging.PageRequest
+import ai.saniou.thread.domain.paging.PageToken
+import ai.saniou.thread.domain.repository.Source
 import ai.saniou.thread.domain.repository.SourceRepository
-import ai.saniou.thread.domain.source.ConnectorRegistry
-import ai.saniou.thread.domain.source.ForumSearchConnector
 import ai.saniou.thread.v2.dialect.FeedFilterKindV2
 import ai.saniou.thread.v2.dialect.FeedSortV2
 import ai.saniou.thread.v2.dialect.SourceIdentityTableV2
 import ai.saniou.thread.v2.dialect.toDomainFeedFilter
 import ai.saniou.thread.v2.feed.FeedDependenciesV2
 import ai.saniou.thread.v2.feed.FeedItemV2
+import ai.saniou.thread.v2.feed.FeedMergeCoordinator
 import ai.saniou.thread.v2.feed.FeedPageDataV2
 import ai.saniou.thread.v2.feed.FeedQueryV2
 import ai.saniou.thread.v2.feed.FeedSourceFailureV2
@@ -29,47 +33,33 @@ import kotlin.time.ExperimentalTime
 /**
  * Production adapter from the domain feed/search connectors to the feed port.
  *
- * Routing:
- * - A **keyword** query uses the source's [ForumSearchConnector] (`searchTopics`
- *   is Paging-3 based, so the one-shot `search(ForumSearchRequest)` endpoint is
- *   used instead) and maps the returned topics into feed rows. The feed filter
- *   and sort do not apply in search mode: the search endpoint has no such
- *   parameters. The server's relevance order is preserved for one source; with
- *   several sources the per-source hits are concatenated in catalog order and
- *   deduped by `"<sourceId>:<topicId>"`. A source without a search connector
- *   fails the read instead of silently returning an unfiltered feed.
- * - A **single source** read calls `ConnectorRegistry.feed(sourceId).getFeedPage`
- *   with `filter`/`order`/`ascending`/`page` mapped from [FeedQueryV2]. Only axes
- *   the source declares in [ai.saniou.thread.domain.model.forum.FeedCapabilities]
- *   are forwarded; a request carrying an undeclared filter, sort, period, tag or
- *   category fails instead of being silently narrowed. The fallback
- *   `SourceRepository.getAggregatedFeed` is used only for the plain `Latest` /
- *   `LatestActivity` request, because the aggregate has neither a filter nor an
- *   order parameter.
- * - An **all-sources** read queries every feed connector concurrently, dedupes by
- *   `"<sourceId>:<topicId>"` and merges by the selected sort. One broken source
- *   does not blank the page: successes still render, the failed sources travel in
- *   [FeedPageDataV2.failures], and the read only fails when every source failed.
- *   [FeedQueryV2.sourceIds] narrows the read to a retry subset.
+ * Every source keeps its own opaque [PageToken]; [FeedMergeCoordinator] owns the
+ * per-source buffers and emits one bounded UI page. A filter/sort change clears
+ * the token map, so the next read starts each source at `PageAnchor.Start`
+ * instead of reusing a page belonging to another query.
  *
- * Mapping notes:
- * - `FeedFilterKindV2.Following` has no domain feed equivalent (`FeedFilter` has
- *   no followed-topics member), so the dialect never advertises it; a direct
- *   caller gets a failure instead of rows under a `NEW`/`UNREAD` label.
- * - `FeedSortV2.Replies` maps to Discourse `order=posts`. There is no "views"
- *   sort in the v2 vocabulary, so none is forwarded.
- * - `FeedQueryV2.page` is zero-based (the feed store starts at 0); the connector
- *   receives it unchanged. `getAggregatedFeed` is one-based, so it gets `page + 1`.
+ * Routing:
+ * - A **keyword** query uses the source's token search page
+ *   (`Source.getSearchPage`); a source without it fails honestly instead of
+ *   returning an unfiltered feed or silently staying on page one.
+ * - A **feed** query calls `Source.getFeedPageV2(request, feedRequest)`.
+ *   Discourse maps the zero-based feed page inside its adapter; Tieba/NMB fall
+ *   back to their timeline channel's token page. The page number never appears
+ *   in this layer.
+ * - Per-source failures travel in [FeedPageDataV2.failures]; successful sources
+ *   keep their rows and tokens. The read only fails when every source failed.
  */
 class DomainFeedDependenciesV2(
     private val sourceRepository: SourceRepository,
-    private val registry: ConnectorRegistry? = null,
     private val onOpen: (FeedItemV2) -> Unit = {},
     private val onCopy: (String) -> Unit = {},
     private val onShare: (title: String, link: String) -> Unit = { _, _ -> },
     private val onNotInterested: suspend (FeedItemV2) -> Result<Unit> = { Result.success(Unit) },
     private val nowMs: () -> Long = { currentTimeMs() },
+    private val mergePageSize: Int = FeedMergeCoordinator.DEFAULT_PAGE_SIZE,
 ) : FeedDependenciesV2 {
+
+    private val merge = FeedMergeCoordinator(mergePageSize)
 
     override suspend fun sources(): List<FeedSourceV2> = feedSources().map { source ->
         FeedSourceV2(
@@ -80,17 +70,23 @@ class DomainFeedDependenciesV2(
         )
     }
 
-    override suspend fun load(query: FeedQueryV2): Result<FeedPageDataV2> {
-        val now = nowMs()
+    override suspend fun load(query: FeedQueryV2): Result<FeedPageDataV2> =
+        load(query, append = false)
+
+    override suspend fun load(query: FeedQueryV2, append: Boolean): Result<FeedPageDataV2> {
         val targets = targetSourceIds(query)
         if (targets.isEmpty()) {
             return Result.success(FeedPageDataV2(items = emptyList(), hasMore = false))
         }
         val keyword = query.keyword?.trim()?.takeIf { it.isNotBlank() }
         return if (keyword != null) {
-            loadSearch(keyword, targets, query.page, now)
+            loadTokenPages(query, targets, append = append) { source, token ->
+                loadSearchSource(source, keyword, token)
+            }
         } else {
-            loadFeed(query, targets, now)
+            loadTokenPages(query, targets, append = append) { source, token ->
+                loadFeedSource(source, query, token)
+            }
         }
     }
 
@@ -103,232 +99,172 @@ class DomainFeedDependenciesV2(
 
     override fun openItem(item: FeedItemV2) = onOpen(item)
 
-    private suspend fun loadFeed(
-        query: FeedQueryV2,
-        targets: List<String>,
-        now: Long,
-    ): Result<FeedPageDataV2> {
-        if (targets.size == 1) {
-            val sourceId = targets.single()
-            return loadSourceFeed(sourceId, query).map { slice ->
-                feedPage(slice.topics, setOf(sourceId), slice.hasMore, now)
-            }
-        }
-
-        // The aggregate endpoint has no filter, order, period, tag or category axis,
-        // so only a genuinely plain read may use it.
-        val plainLatest = query.filter == FeedFilterKindV2.Latest &&
-            query.sort == FeedSortV2.LatestActivity &&
-            query.period == null &&
-            query.tags.isEmpty() &&
-            query.categoryId == null
-        if (plainLatest && targets.none { registry?.feed(it) != null }) {
-            return loadAggregated(targets, query, now)
-        }
-
-        val outcomes = supervisorScope {
-            targets.map { sourceId ->
-                async { loadSourceFeed(sourceId, query).toOutcome(sourceId) }
-            }.awaitAll()
-        }
-        return mergeOutcomes(outcomes, query.sort, now)
-    }
-
     /**
-     * One aggregate call when no target exposes a feed connector and the request is
-     * the plain latest read. The repository already fans out and reports failures;
-     * the successes still render when only some sources failed.
+     * Pulls one page from every source that has an empty buffer and can advance,
+     * then drains at most one UI page. The loop repeats only while the drained
+     * page is short and some source still has a token.
      */
-    private suspend fun loadAggregated(
-        targets: List<String>,
+    private suspend fun loadTokenPages(
         query: FeedQueryV2,
-        now: Long,
-    ): Result<FeedPageDataV2> = sourceRepository
-        .getAggregatedFeed(page = query.page + 1, sourceIds = targets.toSet())
-        .map { page ->
-            val failed = page.failures.mapTo(mutableSetOf()) { it.sourceId }
-            feedPage(
-                topics = page.topics,
-                loadedSourceIds = targets.toSet() - failed,
-                hasMore = page.hasMore,
-                now = now,
-                failures = page.failures.map {
-                    FeedSourceFailureV2(it.sourceId, it.sourceName, it.message)
-                },
-            )
-        }
-
-    private suspend fun loadSourceFeed(
-        sourceId: String,
-        query: FeedQueryV2,
-    ): Result<FeedSlice> {
-        val feed = feedCapabilities(sourceId)
-        val connector = registry?.feed(sourceId)
-        if (connector != null) {
-            val filter = query.filter.toDomainFeedFilter()
-                ?: return Result.failure(
-                    UnsupportedOperationException(
-                        "来源 '${sourceName(sourceId)}' 未接入「${query.filter.label}」信息流",
-                    ),
-                )
-            query.rejection(sourceId, feed, filter)?.let {
-                return Result.failure(UnsupportedOperationException(it))
-            }
-            return connector.getFeedPage(
-                FeedRequest(
-                    filter = filter,
-                    page = query.page,
-                    order = if (feed.supportsSort) query.sort.feedOrder else null,
-                    ascending = if (feed.supportsSort) false else null,
-                    period = query.period?.takeIf { feed.supportsPeriod },
-                    tags = query.tags.takeIf { feed.supportsTags }.orEmpty(),
-                    categoryId = query.categoryId?.takeIf { feed.supportsCategories },
-                ),
-            ).map { page -> FeedSlice(topics = page.data, hasMore = page.nextCursor != null) }
-        }
-
-        // No connector: the aggregate endpoint can only honour the plain latest read.
-        if (query.filter != FeedFilterKindV2.Latest ||
-            query.sort != FeedSortV2.LatestActivity ||
-            query.period != null ||
-            query.tags.isNotEmpty() ||
-            query.categoryId != null
-        ) {
-            return Result.failure(
-                UnsupportedOperationException(
-                    "来源 '${sourceName(sourceId)}' 未接入筛选/排序",
-                ),
-            )
-        }
-        return sourceRepository
-            .getAggregatedFeed(page = query.page + 1, sourceIds = setOf(sourceId))
-            .map { page -> FeedSlice(topics = page.topics, hasMore = page.hasMore) }
-    }
-
-    private suspend fun loadSearch(
-        keyword: String,
         targets: List<String>,
-        page: Int,
-        now: Long,
+        append: Boolean,
+        fetch: suspend (Source, PageToken?) -> Result<Page<FeedItemV2>>,
     ): Result<FeedPageDataV2> {
-        if (targets.size == 1) {
-            val sourceId = targets.single()
-            return searchSource(sourceId, keyword, page).map { found ->
-                feedPage(found.topics, setOf(sourceId), found.topics.isNotEmpty(), now)
-            }
-        }
-
-        val outcomes = supervisorScope {
-            targets.map { sourceId ->
-                async { searchSource(sourceId, keyword, page).toSearchOutcome(sourceId) }
-            }.awaitAll()
-        }
-        return mergeOutcomes(outcomes, sort = null, now)
-    }
-
-    private suspend fun searchSource(
-        sourceId: String,
-        keyword: String,
-        page: Int,
-    ): Result<ForumSearchResult> {
-        val connector = registry?.search(sourceId)
-            ?: return Result.failure(
-                UnsupportedOperationException(
-                    "来源 '${sourceName(sourceId)}' 未接入关键词搜索",
-                ),
-            )
-        // Feed pages are zero-based, `ForumSearchRequest` is one-based.
-        return connector.search(
-            ForumSearchRequest(
-                query = keyword,
-                page = page + 1,
-                typeFilter = SearchTypeFilter.TOPIC,
-            ),
-        )
-    }
-
-    /**
-     * Merge per-source outcomes. A null [sort] keeps the server order (search
-     * relevance); a feed read orders the deduped rows by the selected sort. The
-     * read fails only when every source failed, so one broken source cannot
-     * blank the page.
-     */
-    private fun mergeOutcomes(
-        outcomes: List<SourceOutcome>,
-        sort: FeedSortV2?,
-        now: Long,
-    ): Result<FeedPageDataV2> {
-        val topics = LinkedHashMap<String, Topic>()
-        val failures = mutableListOf<SourceOutcome.Failure>()
+        merge.begin(query.fingerprint(), targets, query.tokens, restart = !append)
         val loaded = linkedSetOf<String>()
-        var hasMore = false
-        outcomes.forEach { outcome ->
-            when (outcome) {
-                is SourceOutcome.Success -> {
-                    loaded += outcome.sourceId
-                    hasMore = hasMore || outcome.hasMore
-                    outcome.topics.forEach { topic -> topics.putIfAbsent(topic.key, topic) }
-                }
-
-                is SourceOutcome.Failure -> failures += outcome
+        val failures = linkedMapOf<String, FeedSourceFailureV2>()
+        var lastOutcomes: List<SourceOutcome> = emptyList()
+        var rounds = 0
+        while (rounds < MAX_PULL_ROUNDS) {
+            val pending = merge.targets()
+            if (pending.isEmpty()) break
+            val outcomes = supervisorScope {
+                pending.map { cursor ->
+                    async {
+                        val source = sourceRepository.getSource(cursor.sourceId)
+                        if (source == null) {
+                            SourceOutcome.Failure(
+                                cursor.sourceId,
+                                "未知来源：${cursor.sourceId}",
+                                IllegalStateException("未知来源：${cursor.sourceId}"),
+                            )
+                        } else {
+                            fetch(source, cursor.next).fold(
+                                onSuccess = { SourceOutcome.Success(cursor.sourceId, it) },
+                                onFailure = {
+                                    SourceOutcome.Failure(
+                                        cursor.sourceId,
+                                        it.message ?: "加载失败",
+                                        it,
+                                    )
+                                },
+                            )
+                        }
+                    }
+                }.awaitAll()
             }
+            lastOutcomes = outcomes
+            outcomes.forEach { outcome ->
+                when (outcome) {
+                    is SourceOutcome.Success -> {
+                        merge.accept(outcome.sourceId, outcome.page)
+                        loaded += outcome.sourceId
+                        failures.remove(outcome.sourceId)
+                    }
+
+                    is SourceOutcome.Failure -> {
+                        merge.fail(outcome.sourceId)
+                        failures[outcome.sourceId] = FeedSourceFailureV2(
+                            sourceId = outcome.sourceId,
+                            sourceName = sourceName(outcome.sourceId),
+                            message = outcome.message,
+                        )
+                    }
+                }
+            }
+            if (merge.bufferedCount() >= mergePageSize || !merge.canAdvance()) break
+            rounds += 1
         }
         if (loaded.isEmpty() && failures.isNotEmpty()) {
-            return Result.failure(IllegalStateException(failureSummary(failures)))
+            val single = lastOutcomes.singleOrNull() as? SourceOutcome.Failure
+            return Result.failure(
+                single?.cause ?: IllegalStateException(failureSummary(failures.values)),
+            )
         }
-        val merged = if (sort == null) {
-            topics.values.toList()
-        } else {
-            topics.values.sortedWith(mergeComparator(sort))
-        }
+        val merged = merge.drain(query.sort.takeUnless { query.keyword != null }?.comparator())
         return Result.success(
-            feedPage(
-                topics = merged,
+            FeedPageDataV2(
+                items = merged.items,
                 loadedSourceIds = loaded,
-                hasMore = hasMore,
-                now = now,
-                failures = failures.map {
-                    FeedSourceFailureV2(it.sourceId, sourceName(it.sourceId), it.message)
-                },
+                tokens = merged.tokens,
+                hasMore = merged.hasMore,
+                totalItems = null,
+                totalPages = null,
+                failures = failures.values.toList(),
             ),
         )
     }
 
-    private fun Result<FeedSlice>.toOutcome(sourceId: String): SourceOutcome = fold(
-        onSuccess = { SourceOutcome.Success(sourceId, it.topics, it.hasMore) },
-        onFailure = { SourceOutcome.Failure(sourceId, it.message ?: "加载失败") },
-    )
+    private suspend fun loadFeedSource(
+        source: Source,
+        query: FeedQueryV2,
+        token: PageToken?,
+    ): Result<Page<FeedItemV2>> {
+        val profile = source.pagingProfile(PagingSurfaces.FEED)
+            ?: return Result.failure(
+                UnsupportedOperationException("来源 '${source.name}' 未接入令牌分页"),
+            )
+        val feed = source.capabilities.feed
+        val filter = query.filter.toDomainFeedFilter()
+            ?: return Result.failure(
+                UnsupportedOperationException(
+                    "来源 '${source.name}' 未接入「${query.filter.label}」信息流",
+                ),
+            )
+        query.rejection(source.id, feed, filter)?.let {
+            return Result.failure(UnsupportedOperationException(it))
+        }
+        val feedRequest = FeedRequest(
+            filter = filter,
+            page = 0,
+            order = if (feed.supportsSort) query.sort.feedOrder else null,
+            ascending = if (feed.supportsSort) false else null,
+            period = query.period?.takeIf { feed.supportsPeriod },
+            tags = query.tags.takeIf { feed.supportsTags }.orEmpty(),
+            categoryId = query.categoryId?.takeIf { feed.supportsCategories },
+        )
+        val request = PageRequest(
+            anchor = token?.let(PageAnchor::After) ?: PageAnchor.Start,
+            limit = profile.pageSize,
+            queryFingerprint = query.fingerprint(),
+        )
+        return source.getFeedPageV2(request, feedRequest).map { page ->
+            page.mapItems { it.toFeedItem(nowMs()) }
+        }
+    }
 
-    private fun Result<ForumSearchResult>.toSearchOutcome(sourceId: String): SourceOutcome = fold(
-        // No topic page count exists on the search endpoint, so a non-empty page
-        // is the only honest "maybe more" signal.
-        onSuccess = { SourceOutcome.Success(sourceId, it.topics, it.topics.isNotEmpty()) },
-        onFailure = { SourceOutcome.Failure(sourceId, it.message ?: "搜索失败") },
-    )
+    private suspend fun loadSearchSource(
+        source: Source,
+        keyword: String,
+        token: PageToken?,
+    ): Result<Page<FeedItemV2>> {
+        val profile = source.pagingProfile(PagingSurfaces.SEARCH)
+            ?: return Result.failure(
+                UnsupportedOperationException("来源 '${source.name}' 未接入令牌搜索"),
+            )
+        val request = PageRequest(
+            anchor = token?.let(PageAnchor::After) ?: PageAnchor.Start,
+            limit = profile.pageSize,
+            queryFingerprint = pagingQueryFingerprint(
+                "keyword" to keyword,
+                "type" to SearchTypeFilter.TOPIC.value,
+            ),
+        )
+        return source.getSearchPage(keyword, SearchTypeFilter.TOPIC, request).map { page ->
+            page.mapItems { it.toFeedItem(nowMs()) }
+        }
+    }
 
-    private fun feedPage(
-        topics: List<Topic>,
-        loadedSourceIds: Set<String>,
-        hasMore: Boolean,
-        now: Long,
-        failures: List<FeedSourceFailureV2> = emptyList(),
-    ): FeedPageDataV2 = FeedPageDataV2(
-        items = topics.distinctBy { it.key }.map { it.toFeedItem(now) },
-        loadedSourceIds = loadedSourceIds,
-        hasMore = hasMore,
-        failures = failures,
-    )
-
-    private fun failureSummary(failures: List<SourceOutcome.Failure>): String =
+    private fun failureSummary(failures: Collection<FeedSourceFailureV2>): String =
         failures.joinToString("；") { failure ->
-            "${sourceName(failure.sourceId)}: ${failure.message}"
+            "${failure.sourceName}: ${failure.message}"
         }
 
-    private fun mergeComparator(sort: FeedSortV2): Comparator<Topic> = when (sort) {
-        FeedSortV2.LatestActivity -> recencyComparator()
-        FeedSortV2.Created -> compareByDescending { it.createdMillis() }
-        FeedSortV2.Replies -> compareByDescending<Topic> { it.commentCount }
+    private fun FeedSortV2.comparator(): Comparator<FeedItemV2> = when (this) {
+        FeedSortV2.LatestActivity -> compareByDescending { it.lastActivityMillis }
+        FeedSortV2.Created -> compareByDescending { it.createdMillis }
+        FeedSortV2.Replies -> compareByDescending { it.replyCount }
     }
+
+    private fun FeedQueryV2.fingerprint(): String = pagingQueryFingerprint(
+        "source" to sourceId,
+        "filter" to filter.name,
+        "sort" to sort.name,
+        "keyword" to keyword?.trim()?.takeIf { it.isNotBlank() },
+        "period" to period,
+        "tags" to tags,
+        "category" to categoryId,
+    )
 
     private fun feedSources() = sourceRepository
         .getAvailableSources()
@@ -352,10 +288,6 @@ class DomainFeedDependenciesV2(
             emptyList()
         }
     }
-
-    private fun feedCapabilities(sourceId: String): FeedCapabilities =
-        sourceRepository.getSource(sourceId)?.capabilities?.feed
-            ?: FeedCapabilities.LatestOnly
 
     /**
      * Why [this] query cannot be forwarded to a source with [feed] capabilities.
@@ -381,29 +313,37 @@ class DomainFeedDependenciesV2(
 
     private fun sourceName(sourceId: String): String =
         sourceRepository.getSource(sourceId)?.name ?: sourceId
+
+    private fun <T, R> Page<T>.mapItems(transform: (T) -> R): Page<R> = Page(
+        items = items.map(transform),
+        next = next,
+        previous = previous,
+        hasMore = hasMore,
+        totalItems = totalItems,
+        totalPages = totalPages,
+        pageIndex = pageIndex,
+    )
+
+    private sealed interface SourceOutcome {
+        val sourceId: String
+
+        data class Success(
+            override val sourceId: String,
+            val page: Page<FeedItemV2>,
+        ) : SourceOutcome
+
+        data class Failure(
+            override val sourceId: String,
+            val message: String,
+            val cause: Throwable,
+        ) : SourceOutcome
+    }
+
+    private companion object {
+        /** A short page may need a few small source pages to fill; bounded to stay finite. */
+        const val MAX_PULL_ROUNDS = 8
+    }
 }
-
-private data class FeedSlice(
-    val topics: List<Topic>,
-    val hasMore: Boolean,
-)
-
-private sealed interface SourceOutcome {
-    val sourceId: String
-
-    data class Success(
-        override val sourceId: String,
-        val topics: List<Topic>,
-        val hasMore: Boolean,
-    ) : SourceOutcome
-
-    data class Failure(
-        override val sourceId: String,
-        val message: String,
-    ) : SourceOutcome
-}
-
-private val Topic.key: String get() = "$sourceId:$id"
 
 private val FeedSortV2.feedOrder: String
     get() = when (this) {
@@ -411,14 +351,6 @@ private val FeedSortV2.feedOrder: String
         FeedSortV2.Created -> "created"
         FeedSortV2.Replies -> "posts"
     }
-
-@OptIn(ExperimentalTime::class)
-private fun Topic.createdMillis(): Long = createdAt.toEpochMilliseconds()
-
-@OptIn(ExperimentalTime::class)
-private fun recencyComparator(): Comparator<Topic> = compareByDescending { topic ->
-    topic.lastReplyAt ?: topic.createdAt.toEpochMilliseconds()
-}
 
 @OptIn(ExperimentalTime::class)
 private fun currentTimeMs(): Long = Clock.System.now().toEpochMilliseconds()

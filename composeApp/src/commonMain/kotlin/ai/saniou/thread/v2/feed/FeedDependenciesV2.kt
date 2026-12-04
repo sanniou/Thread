@@ -1,5 +1,6 @@
 package ai.saniou.thread.v2.feed
 
+import ai.saniou.thread.domain.paging.PageToken
 import androidx.compose.runtime.Immutable
 
 /** One failed source in a partial feed read, in presentation form. */
@@ -15,7 +16,11 @@ data class FeedSourceFailureV2(
 data class FeedPageDataV2(
     val items: List<FeedItemV2>,
     val loadedSourceIds: Set<String> = emptySet(),
+    /** Opaque continuation token per source; absent means that source is exhausted. */
+    val tokens: Map<String, PageToken> = emptyMap(),
     val hasMore: Boolean = false,
+    val totalItems: Long? = null,
+    val totalPages: Long? = null,
     val hiddenByFilter: Int = 0,
     val cached: Boolean = false,
     val staleLabel: String? = null,
@@ -32,6 +37,15 @@ interface FeedDependenciesV2 {
     suspend fun sources(): List<FeedSourceV2>
 
     suspend fun load(query: FeedQueryV2): Result<FeedPageDataV2>
+
+    /**
+     * [append] tells the implementation whether this read continues the current
+     * session (keep per-source buffers/tokens) or starts a new one (drop them).
+     * It cannot be inferred from an empty token map: an exhausted source can still
+     * hold buffered rows that the next append must drain.
+     */
+    suspend fun load(query: FeedQueryV2, append: Boolean): Result<FeedPageDataV2> =
+        load(query)
 
     /** Local-first save; failure rolls the optimistic state back. */
     suspend fun setSaved(itemId: String, saved: Boolean): Result<Unit> = Result.success(Unit)

@@ -1,6 +1,10 @@
 package ai.saniou.thread.v2.thread
 
 import ai.saniou.thread.domain.model.SourceCapabilities
+import ai.saniou.thread.domain.paging.JumpAccuracy
+import ai.saniou.thread.domain.paging.JumpCapability
+import ai.saniou.thread.domain.paging.JumpRequest
+import ai.saniou.thread.domain.paging.JumpTarget
 import ai.saniou.thread.v2.dialect.threadDialectV2
 import ai.saniou.thread.v2.preview.PreviewDiscourseCapabilities
 import ai.saniou.thread.v2.preview.previewHeader
@@ -48,6 +52,7 @@ class ThreadReducerWindowTest {
         stream = stream,
         highestFloor = 60,
         serverWindows = true,
+        jumpCapability = JumpCapability(JumpTarget.POST_NUMBER, JumpAccuracy.EXACT),
         hasNext = true,
         hasPrevious = true,
     )
@@ -153,7 +158,7 @@ class ThreadReducerWindowTest {
         assertEquals(45L, reduction.state.pendingFocusFloor)
         val load = reduction.effects.filterIsInstance<ThreadEffectV2.LoadPage>().single()
         assertEquals(ThreadPageLoadV2.Jump, load.mode)
-        assertEquals(45, load.request.postNumber)
+        assertEquals(JumpRequest(JumpTarget.POST_NUMBER, 45L), load.request.jump)
         assertTrue(load.request.postIds.isEmpty())
 
         val jumped = ThreadReducerV2.reduce(
@@ -196,7 +201,7 @@ class ThreadReducerWindowTest {
         val reduction = ThreadReducerV2.reduce(state, ThreadEventV2.JumpToFirstUnread)
         val load = reduction.effects.filterIsInstance<ThreadEffectV2.LoadPage>().single()
         assertEquals(ThreadPageLoadV2.Jump, load.mode)
-        assertEquals(50, load.request.postNumber)
+        assertEquals(JumpRequest(JumpTarget.POST_NUMBER, 50L), load.request.jump)
         assertEquals(50L, reduction.state.pendingFocusFloor)
     }
 

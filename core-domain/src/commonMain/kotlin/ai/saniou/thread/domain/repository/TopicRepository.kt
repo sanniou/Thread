@@ -7,6 +7,8 @@ import ai.saniou.thread.domain.model.forum.TopicMetadata
 import androidx.paging.PagingData
 import kotlinx.coroutines.flow.Flow
 
+import ai.saniou.thread.domain.paging.Page
+import ai.saniou.thread.domain.paging.PageRequest
 /**
  * 帖子相关的仓库接口，定义了帖子数据的契约
  */
@@ -118,6 +120,21 @@ interface TopicRepository {
         isReverse: Boolean = false,
         forceRefresh: Boolean = false,
     ): Result<Unit> = Result.success(Unit)
+
+    /**
+     * Returns exactly one bounded token page for a page-slice source and stores
+     * it in the local cache. The token (not a page number) selects the page;
+     * stale tokens fail with `StalePageToken` instead of being reused.
+     */
+    suspend fun getTopicCommentsPage(
+        sourceId: String,
+        topicId: String,
+        isPoOnly: Boolean,
+        isReverse: Boolean,
+        request: PageRequest,
+    ): Result<Page<Comment>> = Result.failure(
+        UnsupportedOperationException("Topic repository does not expose token comment pages"),
+    )
 
     /**
      * 更新帖子最后已读的回复ID

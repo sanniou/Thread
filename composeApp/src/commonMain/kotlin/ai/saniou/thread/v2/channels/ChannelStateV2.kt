@@ -3,6 +3,7 @@ package ai.saniou.thread.v2.channels
 import ai.saniou.coreui.v2.primitives.ThreadEmptyReasonV2
 import ai.saniou.coreui.v2.theme.ThreadSourceV2
 import ai.saniou.thread.domain.model.SourceCapabilities
+import ai.saniou.thread.domain.paging.PageToken
 import ai.saniou.thread.v2.feed.FeedItemV2
 import androidx.compose.runtime.Immutable
 
@@ -89,11 +90,14 @@ data class ChannelTopicV2(
         get() = feed.id
 }
 
-/** One page of channel topics plus the connector cursor for the next page. */
+/** One bounded page of channel topics plus the opaque token for the next page. */
 @Immutable
 data class ChannelTopicPageV2(
     val items: List<ChannelTopicV2>,
-    val nextCursor: String? = null,
+    val nextToken: PageToken? = null,
+    val hasMore: Boolean = nextToken != null,
+    val totalItems: Long? = null,
+    val totalPages: Long? = null,
 )
 
 /** One real topic aggregation hub offered by the source's topic tab. */
@@ -141,8 +145,10 @@ data class ChannelStateV2(
     val topicsError: String? = null,
     val loadMoreError: String? = null,
     val bannerMessage: String? = null,
-    val cursor: String? = null,
+    val nextToken: PageToken? = null,
     val hasMore: Boolean = false,
+    val totalItems: Long? = null,
+    val totalPages: Long? = null,
     /** Phone-only: [false] shows the channel catalog, [true] the selected channel topics. */
     val mobileShowsTopics: Boolean = false,
     /** Guards the one automatic catalog refresh after an empty first emission. */
@@ -341,7 +347,7 @@ sealed interface ChannelEventV2 {
     data class TopicsLoaded(
         val sourceId: String,
         val channelId: String,
-        val cursor: String?,
+        val token: PageToken?,
         val append: Boolean,
         val page: ChannelTopicPageV2,
     ) : ChannelEventV2
@@ -351,6 +357,7 @@ sealed interface ChannelEventV2 {
         val channelId: String,
         val append: Boolean,
         val message: String,
+        val staleToken: Boolean = false,
     ) : ChannelEventV2
 
     data object DismissBanner : ChannelEventV2
@@ -413,7 +420,7 @@ sealed interface ChannelEffectV2 {
     data class LoadTopics(
         val sourceId: String,
         val channelId: String,
-        val cursor: String?,
+        val token: PageToken?,
         val append: Boolean,
     ) : ChannelEffectV2
 

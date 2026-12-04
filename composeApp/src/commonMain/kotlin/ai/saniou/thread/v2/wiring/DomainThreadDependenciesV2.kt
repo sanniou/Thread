@@ -14,9 +14,14 @@ import ai.saniou.thread.domain.model.forum.PostReport
 import ai.saniou.thread.domain.model.forum.Topic
 import ai.saniou.thread.domain.model.forum.TopicWindowRequest
 import ai.saniou.thread.domain.model.forum.TopicMetadata
+import ai.saniou.thread.domain.paging.JumpTarget
+import ai.saniou.thread.domain.paging.Page
+import ai.saniou.thread.domain.paging.PageAnchor
+import ai.saniou.thread.domain.paging.PageRequest
 import ai.saniou.thread.domain.repository.ContentBlockRepository
 import ai.saniou.thread.domain.repository.PostDraftRepository
 import ai.saniou.thread.domain.repository.PostRepository
+import ai.saniou.thread.domain.repository.Source
 import ai.saniou.thread.domain.repository.SourceRepository
 import ai.saniou.thread.domain.repository.TopicRepository
 import ai.saniou.thread.domain.source.ConnectorRegistry
@@ -34,7 +39,8 @@ import ai.saniou.thread.v2.thread.ThreadReactionUpdateV2
 import ai.saniou.thread.v2.thread.ThreadReactionV2
 import ai.saniou.thread.v2.thread.ThreadRequestV2
 import ai.saniou.thread.v2.thread.ThreadVariantV2
-import kotlin.math.ceil
+import ai.saniou.thread.data.paging.PagingSurfaces
+import ai.saniou.thread.data.paging.pagingQueryFingerprint
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
 import kotlinx.coroutines.CancellationException
@@ -154,6 +160,32 @@ class DomainThreadDependenciesV2(
         if (stream != null) {
             return loadWindow(stream, request, metadata, capabilities)
         }
+        val source = sourceRepository.getSource(request.sourceId)
+            ?: return Result.failure(IllegalStateException("未知来源：${request.sourceId}"))
+        val jump = request.jump
+        if (jump != null) {
+            return loadJump(source, request, metadata, capabilities)
+        }
+        val profile = source.pagingProfile(PagingSurfaces.COMMENTS)
+            ?: return Result.failure(
+                UnsupportedOperationException("来源 ${source.name} 未接入令牌分页"),
+            )
+        val pageRequest = PageRequest(
+            anchor = request.token?.let(PageAnchor::After) ?: PageAnchor.Start,
+            limit = profile.pageSize,
+            queryFingerprint = pagingQueryFingerprint(
+                "thread" to request.topicId,
+                "po" to request.poOnly,
+                "reverse" to request.reverse,
+            ),
+        )
+        val tokenPage = topicRepository.getTopicCommentsPage(
+            sourceId = request.sourceId,
+            topicId = request.topicId,
+            isPoOnly = request.poOnly,
+            isReverse = request.reverse,
+            request = pageRequest,
+        ).getOrThrow()
         val topic = try {
             topicRepository.getTopicDetail(request.sourceId, request.topicId).first()
         } catch (cancelled: CancellationException) {
@@ -161,51 +193,65 @@ class DomainThreadDependenciesV2(
         } catch (_: Throwable) {
             null
         }
-        // Tieba/NMB page by offset and the v2 reader reads the cached flow, so the page
-        // must be fetched explicitly. Without this, the reader only ever sees whatever
-        // happened to be cached and reports an empty thread even though the server has replies.
-        val commentFetch = runCatching {
-            topicRepository.ensureTopicComments(
-                sourceId = request.sourceId,
-                topicId = request.topicId,
-                page = request.page,
-                isPoOnly = request.poOnly,
-                isReverse = request.reverse,
-            )
-        }
-        val comments = try {
-            topicRepository.getTopicComments(
-                sourceId = request.sourceId,
-                topicId = request.topicId,
-                isPoOnly = request.poOnly,
-            ).first()
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Throwable) {
-            topic?.comments.orEmpty()
-        }
-        if (comments.isEmpty() && commentFetch.isFailure) {
-            return Result.failure(
-                commentFetch.exceptionOrNull()
-                    ?: IllegalStateException("回复加载失败"),
-            )
-        }
-        if (metadata == null && topic == null) {
+        if (metadata == null && topic == null && tokenPage.items.isEmpty()) {
             return Result.failure(IllegalStateException("帖子不存在或加载失败"))
         }
         Result.success(
-            buildPage(
+            buildTokenPage(
                 request = request,
                 metadata = metadata,
                 topic = topic,
-                comments = commentsWithoutBlockedAuthors(comments),
+                page = tokenPage,
                 capabilities = capabilities,
+                jumpCapability = profile.jump,
             ),
         )
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (error: Throwable) {
         Result.failure(error)
+    }
+
+    /**
+     * Resolves a jump through the adapter and turns the landing page into a replace,
+     * never an append. `focusPostId` is the row the server actually returned, so a
+     * NEAREST_PAGE landing that does not contain the requested floor stays honest.
+     */
+    private suspend fun loadJump(
+        source: Source,
+        request: ThreadRequestV2,
+        metadata: TopicMetadata?,
+        capabilities: SourceCapabilities,
+    ): Result<ThreadPageDataV2> {
+        val jump = request.jump ?: return Result.failure(IllegalStateException("Missing jump"))
+        val page = source.jump(
+            threadId = request.topicId,
+            request = jump,
+            isPoOnly = request.poOnly,
+        ).getOrThrow()
+        val topic = try {
+            topicRepository.getTopicDetail(source.id, request.topicId).first()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Throwable) {
+            null
+        }
+        val focusId = page.items.firstOrNull { comment ->
+            when (jump.target) {
+                JumpTarget.POST_NUMBER -> comment.floor == jump.value
+                JumpTarget.POST_ID -> comment.id == jump.postId
+                JumpTarget.PAGE -> true
+            }
+        }?.id?.takeIf { jump.target != JumpTarget.PAGE }
+        val data = buildTokenPage(
+            request = request,
+            metadata = metadata,
+            topic = topic,
+            page = page,
+            capabilities = capabilities,
+            jumpCapability = source.pagingProfile(PagingSurfaces.TOPIC)?.jump,
+        )
+        return Result.success(data.copy(focusPostId = focusId))
     }
 
     /**
@@ -226,11 +272,16 @@ class DomainThreadDependenciesV2(
         capabilities: SourceCapabilities,
     ): Result<ThreadPageDataV2> {
         val topicId = request.topicId
-        val window = if (request.postIds.isNotEmpty() || request.postNumber != null) {
+        val targetPostNumber = request.jump
+            ?.takeIf { it.target == JumpTarget.POST_NUMBER }
+            ?.value
+            ?.toInt()
+            ?: request.postNumber
+        val window = if (request.postIds.isNotEmpty() || targetPostNumber != null) {
             stream.getPostWindow(
                 topicId = topicId,
                 postIds = request.postIds,
-                postNumber = request.postNumber,
+                postNumber = targetPostNumber,
                 ascending = true,
                 includeSuggested = false,
             )
@@ -277,8 +328,6 @@ class DomainThreadDependenciesV2(
                 header = resolvedHeader,
                 capabilities = capabilities,
                 posts = posts,
-                page = 1,
-                totalPages = 1,
                 hasNext = false,
                 hasPrevious = false,
                 firstUnreadPostId = metadata?.lastViewedCommentId ?: window.topic?.lastViewedCommentId,
@@ -288,7 +337,12 @@ class DomainThreadDependenciesV2(
                     reactionPalettes[topicId].orEmpty()
                 },
                 serverWindows = true,
-                focusPostId = request.postNumber?.let { floor ->
+                jumpCapability = registry?.let {
+                    sourceRepository.getSource(request.sourceId)
+                        ?.pagingProfile(PagingSurfaces.TOPIC)
+                        ?.jump
+                },
+                focusPostId = targetPostNumber?.let { floor ->
                     posts.firstOrNull { it.floor == floor.toLong() }?.id
                 },
             ),
@@ -578,30 +632,25 @@ class DomainThreadDependenciesV2(
     }
 
     @OptIn(ExperimentalTime::class)
-    private fun buildPage(
+    private suspend fun buildTokenPage(
         request: ThreadRequestV2,
         metadata: TopicMetadata?,
         topic: Topic?,
-        comments: List<Comment>,
+        page: Page<Comment>,
         capabilities: SourceCapabilities,
+        jumpCapability: ai.saniou.thread.domain.paging.JumpCapability?,
     ): ThreadPageDataV2 {
         val now = nowMs()
-        val pageSize = (capabilities.commentPageSize ?: 20).coerceAtLeast(1)
-        // The OP is rendered from the topic header, not from the reply list. Tieba's page 1
-        // includes floor 1 in post_list, so filtering here also prevents a duplicate OP.
-        val replies = comments.filter { it.floor != 1L }
-        val ordered = if (request.reverse) replies.sortedByDescending { it.floor } else replies.sortedBy { it.floor }
-        val totalCount = (metadata?.commentCount ?: topic?.commentCount ?: 0L)
-            .coerceAtLeast(replies.size.toLong())
-        val totalPages = ceil(totalCount.toDouble() / pageSize).toInt().coerceAtLeast(1)
-        val page = request.page.coerceIn(1, totalPages)
-        val slice = ordered.drop((page - 1) * pageSize).take(pageSize)
-        val byId = comments.associateBy { it.id }
-        val header = buildThreadHeaderV2(request, metadata, topic, comments, now, variant)
-
+        // The adapter already returned exactly one bounded page. Never re-slice an
+        // in-memory list here: that is what made memory grow with the whole thread.
+        val replies = commentsWithoutBlockedAuthors(page.items)
+            .filter { it.floor != 1L }
+            .let { if (request.reverse) it.sortedByDescending { it.floor } else it.sortedBy { it.floor } }
+        val byId = page.items.associateBy { it.id }
+        val header = buildThreadHeaderV2(request, metadata, topic, page.items, now, variant)
         val posts = buildList {
             if (topic != null) add(topic.toOriginalPostV2(metadata, capabilities, now, currentUserId))
-            slice.forEach { comment ->
+            replies.forEach { comment ->
                 add(comment.toReplyPostV2(topic, capabilities, now, byId, currentUserId))
             }
         }
@@ -609,11 +658,15 @@ class DomainThreadDependenciesV2(
             header = header,
             capabilities = capabilities,
             posts = posts,
-            page = page,
-            totalPages = totalPages,
-            hasNext = page < totalPages,
-            hasPrevious = page > 1,
+            nextToken = page.next,
+            previousToken = page.previous,
+            totalItems = page.totalItems,
+            totalPages = page.totalPages?.toInt(),
+            pageIndex = page.pageIndex,
+            hasNext = page.next != null,
+            hasPrevious = page.previous != null,
             firstUnreadPostId = metadata?.lastViewedCommentId ?: topic?.lastViewedCommentId,
+            jumpCapability = jumpCapability,
         )
     }
 }

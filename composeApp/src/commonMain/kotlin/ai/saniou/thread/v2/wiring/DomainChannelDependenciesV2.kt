@@ -4,6 +4,9 @@ import ai.saniou.thread.domain.model.TrendParams
 import ai.saniou.thread.domain.model.forum.Channel
 import ai.saniou.thread.domain.model.forum.ForumDetail
 import ai.saniou.thread.domain.model.forum.ForumMember
+import ai.saniou.thread.domain.paging.PageAnchor
+import ai.saniou.thread.domain.paging.PageRequest
+import ai.saniou.thread.domain.paging.PageToken
 import ai.saniou.thread.domain.repository.SourceRepository
 import ai.saniou.thread.domain.source.ConnectorRegistry
 import ai.saniou.thread.v2.channels.ChannelDependenciesV2
@@ -15,6 +18,8 @@ import ai.saniou.thread.v2.channels.ChannelTopicHubV2
 import ai.saniou.thread.v2.channels.ChannelTopicPageV2
 import ai.saniou.thread.v2.channels.ChannelTopicV2
 import ai.saniou.thread.v2.dialect.SourceIdentityTableV2
+import ai.saniou.thread.data.paging.PagingSurfaces
+import ai.saniou.thread.data.paging.pagingQueryFingerprint
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
@@ -26,12 +31,11 @@ import kotlin.time.ExperimentalTime
  * Production adapter from `SourceRepository`/`Source` to the Channels port.
  *
  * The channel catalog is source-scoped by design: [observeChannels] forwards the
- * source's own tree and [loadTopics] asks the same source for a cursor page. Grouping
- * and tree nesting happen in the presentation layer so a flat connector (Tieba/NMB)
- * and a tree connector (Discourse) share one page.
+ * source's own tree and [loadTopics] asks the same source for an opaque token page.
+ * Grouping and tree nesting happen in the presentation layer so a flat connector
+ * (Tieba/NMB) and a tree connector (Discourse) share one page.
  *
- * Known wiring gaps (reported, not hidden):
- * - `PagedResult` exposes only `nextCursor`; prior-page information is not used.
+ * Known wiring gap (reported, not hidden):
  * - `Topic` has no pinned flag, so `ChannelTopicV2.pinned` stays `false`.
  *
  * Forum detail (吧资料) is optional: [ChannelSourceV2.supportsForumDetail] is true
@@ -79,20 +83,35 @@ class DomainChannelDependenciesV2(
     override suspend fun loadTopics(
         sourceId: String,
         channelId: String,
-        cursor: String?,
+        token: PageToken?,
     ): Result<ChannelTopicPageV2> {
         val source = sourceRepository.getSource(sourceId)
             ?: return Result.failure(IllegalArgumentException("未知来源：$sourceId"))
+        val profile = source.pagingProfile(PagingSurfaces.CHANNEL)
+            ?: return Result.failure(
+                UnsupportedOperationException("来源 $sourceId 未接入令牌分页"),
+            )
         val isTimeline = runCatching {
             source.observeChannels().first()
                 .flattenedChannels()
                 .firstOrNull { it.id == channelId }
                 ?.tag == "timeline"
         }.getOrDefault(false)
-        return source.getChannelTopics(channelId, cursor, isTimeline).map { page ->
+        val request = PageRequest(
+            anchor = token?.let(PageAnchor::After) ?: PageAnchor.Start,
+            limit = profile.pageSize,
+            queryFingerprint = pagingQueryFingerprint(
+                "channel" to channelId,
+                "timeline" to isTimeline,
+            ),
+        )
+        return source.getChannelTopicsPage(channelId, request, isTimeline).map { page ->
             ChannelTopicPageV2(
-                items = page.data.map { topic -> topic.toChannelTopicV2(nowMs()) },
-                nextCursor = page.nextCursor,
+                items = page.items.map { topic -> topic.toChannelTopicV2(nowMs()) },
+                nextToken = page.next,
+                hasMore = page.hasMore,
+                totalItems = page.totalItems,
+                totalPages = page.totalPages,
             )
         }
     }

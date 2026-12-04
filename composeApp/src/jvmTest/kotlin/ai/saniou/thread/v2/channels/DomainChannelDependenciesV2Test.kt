@@ -14,12 +14,18 @@ import ai.saniou.thread.domain.model.forum.ForumDetail
 import ai.saniou.thread.domain.model.forum.ForumMember
 import ai.saniou.thread.domain.model.forum.Topic
 import ai.saniou.thread.domain.model.user.LoginStrategy
+import ai.saniou.thread.domain.paging.Page
+import ai.saniou.thread.domain.paging.PageRequest
+import ai.saniou.thread.domain.paging.PageToken
+import ai.saniou.thread.domain.paging.PagingProfile
 import ai.saniou.thread.domain.repository.Source
 import ai.saniou.thread.domain.repository.SourceRepository
 import ai.saniou.thread.domain.source.ChannelFollowConnector
 import ai.saniou.thread.domain.source.DefaultConnectorRegistry
 import ai.saniou.thread.domain.source.ForumDetailConnector
 import ai.saniou.thread.domain.source.TrendSource
+import ai.saniou.thread.data.paging.PagingProfileRegistry
+import ai.saniou.thread.data.paging.PagingSurfaces
 import ai.saniou.thread.v2.wiring.DomainChannelDependenciesV2
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -83,18 +89,19 @@ class DomainChannelDependenciesV2Test {
     @Test
     fun loadTopicsForwardsCursorAndTimelineFlagThenMapsThePage() = runTest {
         val source = FakeForumSource(channels = listOf(root, timeline))
-        source.topicsResult = Result.success(
-            PagedResult(
-                data = listOf(topic("topic-1", title = "第一条"), topic("topic-2", title = "第二条")),
-                nextCursor = "2",
+        source.topicsPageResult = Result.success(
+            Page(
+                items = listOf(topic("topic-1", title = "第一条"), topic("topic-2", title = "第二条")),
+                next = PageToken("3"),
+                hasMore = true,
             ),
         )
         val dependencies = dependencies(source)
 
-        val page = dependencies.loadTopics("nmb", "tl", cursor = "2").getOrThrow()
+        val page = dependencies.loadTopics("nmb", "tl", token = PageToken("2")).getOrThrow()
 
         assertEquals(
-            listOf(Triple<String, String?, Boolean>("tl", "2", true)),
+            listOf(Triple<String, PageToken?, Boolean>("tl", PageToken("2"), true)),
             source.topicCalls,
         )
         assertEquals(listOf("topic-1", "topic-2"), page.items.map { it.topicId })
@@ -104,7 +111,8 @@ class DomainChannelDependenciesV2Test {
         assertEquals(7L, page.items.first().feed.replyCount)
         assertEquals("5 分钟前", page.items.first().feed.timeLabel)
         assertFalse(page.items.first().pinned)
-        assertEquals("2", page.nextCursor)
+        assertEquals("3", page.nextToken?.value)
+        assertTrue(page.hasMore)
     }
 
     @Test
@@ -112,19 +120,19 @@ class DomainChannelDependenciesV2Test {
         val source = FakeForumSource(channels = listOf(root, timeline))
         val dependencies = dependencies(source)
 
-        dependencies.loadTopics("nmb", "1", cursor = null).getOrThrow()
+        dependencies.loadTopics("nmb", "1", token = null).getOrThrow()
 
-        assertEquals(listOf(Triple<String, String?, Boolean>("1", null, false)), source.topicCalls)
+        assertEquals(listOf(Triple<String, PageToken?, Boolean>("1", null, false)), source.topicCalls)
     }
 
     @Test
     fun loadAndRefreshFailuresPropagateWithoutInventingRows() = runTest {
         val source = FakeForumSource(channels = listOf(root))
-        source.topicsResult = Result.failure(IllegalStateException("板块读取失败"))
+        source.topicsPageResult = Result.failure(IllegalStateException("板块读取失败"))
         source.refreshResult = Result.failure(IllegalStateException("目录刷新失败"))
         val dependencies = dependencies(source)
 
-        val topics = dependencies.loadTopics("nmb", "1", cursor = null)
+        val topics = dependencies.loadTopics("nmb", "1", token = null)
         val refresh = dependencies.refreshChannels("nmb")
 
         assertTrue(topics.isFailure)
@@ -139,7 +147,7 @@ class DomainChannelDependenciesV2Test {
         val source = FakeForumSource(channels = listOf(root))
         val dependencies = dependencies(source)
 
-        val topics = dependencies.loadTopics("missing", "1", cursor = null)
+        val topics = dependencies.loadTopics("missing", "1", token = null)
         val refresh = dependencies.refreshChannels("missing")
 
         assertTrue(topics.isFailure)
@@ -332,7 +340,8 @@ private class FakeForumSource(
     var refreshResult: Result<Unit> = Result.success(Unit)
     var refreshCalls: Int = 0
     var topicsResult: Result<PagedResult<Topic>> = Result.success(PagedResult(emptyList()))
-    val topicCalls = mutableListOf<Triple<String, String?, Boolean>>()
+    var topicsPageResult: Result<Page<Topic>> = Result.success(Page(emptyList()))
+    val topicCalls = mutableListOf<Triple<String, PageToken?, Boolean>>()
 
     override fun observeChannels(): Flow<List<Channel>> = catalog
 
@@ -345,9 +354,18 @@ private class FakeForumSource(
         channelId: String,
         cursor: String?,
         isTimeline: Boolean,
-    ): Result<PagedResult<Topic>> {
-        topicCalls += Triple(channelId, cursor, isTimeline)
-        return topicsResult
+    ): Result<PagedResult<Topic>> = topicsResult
+
+    override fun pagingProfile(surface: String): PagingProfile =
+        PagingProfileRegistry.pagingProfile("nmb", surface)
+
+    override suspend fun getChannelTopicsPage(
+        channelId: String,
+        request: PageRequest,
+        isTimeline: Boolean,
+    ): Result<Page<Topic>> {
+        topicCalls += Triple(channelId, (request.anchor as? ai.saniou.thread.domain.paging.PageAnchor.After)?.token, isTimeline)
+        return topicsPageResult
     }
 
     override suspend fun getTopicDetail(threadId: String, page: Int): Result<Topic> =

@@ -25,6 +25,8 @@ internal fun Topic.toFeedItem(nowMs: Long): FeedItemV2 = FeedItemV2(
     saved = isCollected == true,
     tags = tags.map { it.name },
     link = sourceUrl,
+    createdMillis = createdAt.toEpochMilliseconds(),
+    lastActivityMillis = lastReplyAt ?: createdAt.toEpochMilliseconds(),
 )
 
 /**

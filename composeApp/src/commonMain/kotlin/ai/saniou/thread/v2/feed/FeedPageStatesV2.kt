@@ -58,7 +58,7 @@ private fun FeedLoadMoreFooterV2(
     val typography = ThreadThemeV2.typography
     val spacing = ThreadThemeV2.spacing
 
-    LaunchedEffect(state.page, state.hasMore, state.phase, state.loadMoreError) {
+    LaunchedEffect(state.items.size, state.hasMore, state.phase, state.loadMoreError) {
         if (state.hasMore && state.phase == FeedLoadPhaseV2.Ready && state.loadMoreError == null) {
             delay(LOAD_MORE_DWELL_MS)
             onEvent(FeedEventV2.LoadMore)

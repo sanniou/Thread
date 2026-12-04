@@ -5,6 +5,7 @@ import ai.saniou.thread.domain.model.PagedResult
 import ai.saniou.thread.domain.model.SourceCapabilities
 import ai.saniou.thread.domain.model.forum.Channel
 import ai.saniou.thread.domain.model.forum.Comment
+import ai.saniou.thread.domain.model.forum.FeedRequest
 import ai.saniou.thread.domain.model.forum.Image
 import ai.saniou.thread.domain.model.forum.Topic
 import ai.saniou.thread.domain.model.search.SearchTypeFilter
@@ -12,6 +13,7 @@ import ai.saniou.thread.domain.model.user.LoginStrategy
 import ai.saniou.thread.domain.paging.JumpRequest
 import ai.saniou.thread.domain.paging.Page
 import ai.saniou.thread.domain.paging.PageRequest
+import ai.saniou.thread.domain.paging.PagingProfile
 import ai.saniou.thread.domain.source.TrendSource
 import androidx.paging.PagingData
 import kotlinx.coroutines.flow.Flow
@@ -108,6 +110,16 @@ interface Source {
      * map to a channel, while channel-based sources get a useful common implementation.
      */
     suspend fun getFeedPage(cursor: String?): Result<PagedResult<Topic>> {
+        val channel = resolveFeedChannel().getOrElse { return Result.failure(it) }
+        return getChannelTopics(
+            channelId = channel.id,
+            cursor = cursor,
+            isTimeline = channel.tag == "timeline",
+        )
+    }
+
+    /** Resolves the channel a source without a dedicated feed endpoint treats as its feed. */
+    private suspend fun resolveFeedChannel(): Result<Channel> {
         if (!capabilities.supportsFeedAggregation) {
             return Result.failure(UnsupportedOperationException("$name does not expose an aggregate feed"))
         }
@@ -121,15 +133,11 @@ interface Source {
         }
 
         val candidates = channels.flattenChannels()
-        val channel = candidates.firstOrNull { it.tag == "timeline" }
-            ?: candidates.firstOrNull { it.id == "latest" }
-            ?: candidates.firstOrNull()
-            ?: return Result.failure(IllegalStateException("$name has no feed channel"))
-
-        return getChannelTopics(
-            channelId = channel.id,
-            cursor = cursor,
-            isTimeline = channel.tag == "timeline",
+        return Result.success(
+            candidates.firstOrNull { it.tag == "timeline" }
+                ?: candidates.firstOrNull { it.id == "latest" }
+                ?: candidates.firstOrNull()
+                ?: return Result.failure(IllegalStateException("$name has no feed channel")),
         )
     }
 
@@ -192,14 +200,28 @@ interface Source {
     )
 
     /**
-     * 聚合 Feed 的一页（令牌分页）。只有拥有真实 feed 端点的 source 覆盖它。
-     *
-     * Feed 的过滤/排序不在签名里：当前实现只服务默认 feed（Discourse `latest`）。
-     * 带过滤的 feed 需要 Wave 3 把 `FeedRequest` 接进签名，否则不能只靠指纹区分。
+     * 该 source 实例为某个 surface 声明的分页档案；null 表示它没有接入令牌分页。
+     * 页大小/页码基准由适配器拥有，surface 只读取声明的 `pageSize` 来构造请求。
      */
-    suspend fun getFeedPageV2(request: PageRequest): Result<Page<Topic>> = Result.failure(
-        UnsupportedOperationException("$name does not expose token-based feed paging")
-    )
+    fun pagingProfile(surface: String): PagingProfile? = null
+
+    /**
+     * 聚合 Feed 的一页（令牌分页）。拥有真实 feed 端点的 source 覆盖它；
+     * 只有板块流的 source 默认把 feed 落到自己的 timeline/latest 板块。
+     *
+     * [feedRequest] 参与令牌指纹：筛选/排序变化后旧令牌必须过期，不能复用。
+     */
+    suspend fun getFeedPageV2(
+        request: PageRequest,
+        feedRequest: FeedRequest,
+    ): Result<Page<Topic>> {
+        val channel = resolveFeedChannel().getOrElse { return Result.failure(it) }
+        return getChannelTopicsPage(
+            channelId = channel.id,
+            request = request,
+            isTimeline = channel.tag == "timeline",
+        )
+    }
 
     /** 搜索话题的一页（令牌分页）。`query`/`typeFilter` 参与查询指纹。 */
     suspend fun getSearchPage(

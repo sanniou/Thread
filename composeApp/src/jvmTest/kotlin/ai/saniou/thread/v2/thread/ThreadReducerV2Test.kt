@@ -2,6 +2,11 @@ package ai.saniou.thread.v2.thread
 
 import ai.saniou.thread.domain.model.SourceCapabilities
 import ai.saniou.thread.domain.model.forum.PostAttachment
+import ai.saniou.thread.domain.paging.JumpAccuracy
+import ai.saniou.thread.domain.paging.JumpCapability
+import ai.saniou.thread.domain.paging.JumpRequest
+import ai.saniou.thread.domain.paging.JumpTarget
+import ai.saniou.thread.domain.paging.PageToken
 import ai.saniou.thread.v2.dialect.PostIdentityV2
 import ai.saniou.thread.v2.dialect.ReplyNestingV2
 import ai.saniou.thread.v2.dialect.threadDialectV2
@@ -13,6 +18,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class ThreadReducerV2Test {
@@ -25,15 +31,17 @@ class ThreadReducerV2Test {
         dialect = threadDialectV2(capabilities),
         posts = posts,
         phase = ThreadPhaseV2.Ready,
-        page = 1,
+        pageIndex = 1,
         totalPages = 3,
+        totalItems = 200,
+        jumpCapability = JumpCapability(JumpTarget.POST_NUMBER, JumpAccuracy.NEAREST_PAGE),
         hasNext = true,
         firstUnreadPostId = posts.getOrNull(1)?.id,
     )
 
     private fun page(
         posts: List<ThreadPostV2>,
-        page: Int = 1,
+        page: Int? = 1,
         capabilities: SourceCapabilities = PreviewTiebaCapabilities,
         hasNext: Boolean = false,
         hasPrevious: Boolean = false,
@@ -42,11 +50,14 @@ class ThreadReducerV2Test {
         header = previewHeader(capabilities),
         capabilities = capabilities,
         posts = posts,
-        page = page,
+        pageIndex = page,
         totalPages = 3,
+        nextToken = if (hasNext) PageToken("next-$page") else null,
+        previousToken = if (hasPrevious) PageToken("previous-$page") else null,
         hasNext = hasNext,
         hasPrevious = hasPrevious,
         firstUnreadPostId = firstUnread,
+        jumpCapability = JumpCapability(JumpTarget.POST_NUMBER, JumpAccuracy.NEAREST_PAGE),
     )
 
     @Test
@@ -140,8 +151,8 @@ class ThreadReducerV2Test {
         assertEquals(90L, reduction.state.pendingFocusFloor)
         val load = reduction.effects.filterIsInstance<ThreadEffectV2.LoadPage>().single()
         assertEquals(ThreadPageLoadV2.Jump, load.mode)
-        // 30 comments per page from capabilities: floor 90 lives on page 3.
-        assertEquals(3, load.request.page)
+        assertEquals(JumpRequest(JumpTarget.POST_NUMBER, 90L), load.request.jump)
+        assertEquals(null, load.request.token)
 
         val target = ThreadPostV2(
             id = "r90",
@@ -158,6 +169,124 @@ class ThreadReducerV2Test {
         assertEquals("r90", loaded.state.focusPostId)
         assertEquals(null, loaded.state.pendingFocusFloor)
         assertTrue(loaded.effects.any { it == ThreadEffectV2.ScrollToPost("r90") })
+    }
+
+    @Test
+    fun exactJumpFocusesTheRowResolvedByTheSource() {
+        val state = state().copy(
+            jumpCapability = JumpCapability(JumpTarget.POST_NUMBER, JumpAccuracy.EXACT),
+            jumpDialogOpen = true,
+            jumpInput = "45",
+        )
+        val reduction = ThreadReducerV2.reduce(state, ThreadEventV2.SubmitJump)
+        val load = reduction.effects.filterIsInstance<ThreadEffectV2.LoadPage>().single()
+        assertEquals(JumpRequest(JumpTarget.POST_NUMBER, 45L), load.request.jump)
+
+        val target = ThreadPostV2(
+            id = "p45",
+            topicId = "1001",
+            kind = PostKindV2.Reply,
+            floor = 45,
+            authorName = "dave",
+            body = "第 45 楼",
+        )
+        val loaded = ThreadReducerV2.reduce(
+            reduction.state,
+            ThreadEventV2.Loaded(
+                page(listOf(target), page = 3, hasNext = true).copy(focusPostId = target.id),
+                ThreadPageLoadV2.Jump,
+            ),
+        )
+
+        assertEquals(target.id, loaded.state.focusPostId)
+        assertNull(loaded.state.pendingFocusFloor)
+        assertTrue(loaded.effects.contains(ThreadEffectV2.ScrollToPost(target.id)))
+    }
+
+    @Test
+    fun nearestPageJumpSaysHonestlyWhenTheFloorIsNotOnTheLandingPage() {
+        val state = state().copy(
+            jumpCapability = JumpCapability(JumpTarget.POST_NUMBER, JumpAccuracy.NEAREST_PAGE),
+            jumpDialogOpen = true,
+            jumpInput = "45",
+        )
+        val reduction = ThreadReducerV2.reduce(state, ThreadEventV2.SubmitJump)
+        val landed = ThreadReducerV2.reduce(
+            reduction.state,
+            ThreadEventV2.Loaded(page(listOf(state.posts[2]), page = 2), ThreadPageLoadV2.Jump),
+        )
+
+        assertNull(landed.state.focusPostId)
+        assertNull(landed.state.pendingFocusFloor)
+        val notice = landed.effects.filterIsInstance<ThreadEffectV2.Notify>().single()
+        assertTrue(notice.message.contains("第 2 页"))
+        assertTrue(notice.message.contains("#45"))
+    }
+
+    @Test
+    fun noServerTotalLeavesTheJumpRangeOpenEnded() {
+        val withoutTotal = ThreadStateV2(
+            header = previewHeader(PreviewTiebaCapabilities),
+            dialect = threadDialectV2(PreviewTiebaCapabilities),
+            posts = listOf(
+                ThreadPostV2(
+                    id = "p2",
+                    topicId = "1001",
+                    kind = PostKindV2.Reply,
+                    floor = 2,
+                    authorName = "b",
+                    body = "reply",
+                ),
+            ),
+            phase = ThreadPhaseV2.Ready,
+            jumpCapability = JumpCapability(JumpTarget.POST_NUMBER, JumpAccuracy.NEAREST_PAGE),
+        )
+
+        assertNull(withoutTotal.totalFloors)
+    }
+
+    @Test
+    fun lastPageWithoutATokenDoesNotFabricateNext() {
+        val state = state().copy(
+            posts = listOf(previewPosts()[1]),
+            pageIndex = 1,
+            nextToken = PageToken("last"),
+            hasNext = true,
+        )
+        val last = page(listOf(previewPosts()[2]), page = 2, hasNext = false)
+
+        val loaded = ThreadReducerV2.reduce(
+            state,
+            ThreadEventV2.Loaded(last, ThreadPageLoadV2.Next),
+        )
+
+        assertEquals(2, loaded.state.posts.size)
+        assertNull(loaded.state.nextToken)
+        assertFalse(loaded.state.hasNext)
+        assertEquals(2, loaded.state.pageIndex)
+    }
+
+    @Test
+    fun staleAppendTokenRestartsAtTheFirstPage() {
+        val state = state().copy(
+            posts = listOf(previewPosts()[1]),
+            pageIndex = 2,
+            nextToken = PageToken("stale"),
+            hasNext = true,
+            phase = ThreadPhaseV2.Ready,
+        )
+
+        val reduction = ThreadReducerV2.reduce(
+            state,
+            ThreadEventV2.LoadFailed("stale token", ThreadPageLoadV2.Next, staleToken = true),
+        )
+
+        assertTrue(reduction.state.posts.isEmpty())
+        assertNull(reduction.state.nextToken)
+        assertEquals(ThreadPhaseV2.Loading, reduction.state.phase)
+        val load = reduction.effects.filterIsInstance<ThreadEffectV2.LoadPage>().single()
+        assertEquals(ThreadPageLoadV2.Refresh, load.mode)
+        assertNull(load.request.token)
     }
 
     @Test
@@ -278,7 +407,12 @@ class ThreadReducerV2Test {
 
     @Test
     fun previousPagePrependsDedupesAndKeepsTheAnchor() {
-        val state = state().copy(anchorPostId = "r2", page = 2, hasPrevious = true)
+        val state = state().copy(
+            anchorPostId = "r2",
+            pageIndex = 2,
+            previousToken = PageToken("previous"),
+            hasPrevious = true,
+        )
         val older = ThreadPostV2(
             id = "r1",
             topicId = "1001",
@@ -302,7 +436,7 @@ class ThreadReducerV2Test {
 
     @Test
     fun nextPageAppendDedupesAndStopsWhenNoMore() {
-        val state = state().copy(page = 1, hasNext = true)
+        val state = state().copy(pageIndex = 1, nextToken = PageToken("next"), hasNext = true)
         val newer = state.posts.first().copy(id = "r4", floor = 4)
         val reduction = ThreadReducerV2.reduce(
             state,
@@ -311,12 +445,12 @@ class ThreadReducerV2Test {
 
         assertEquals(state.posts.size + 1, reduction.state.posts.size)
         assertFalse(reduction.state.hasNext)
-        assertEquals(2, reduction.state.page)
+        assertEquals(2, reduction.state.pageIndex)
     }
 
     @Test
     fun pageFailureIsInsertedAtItsPageAndCanBeRetried() {
-        val state = state().copy(page = 1, hasNext = true)
+        val state = state().copy(pageIndex = 1, nextToken = PageToken("next"), hasNext = true)
         val failed = ThreadReducerV2.reduce(
             state,
             ThreadEventV2.LoadFailed("第 2 页失败", ThreadPageLoadV2.Next),
@@ -327,7 +461,7 @@ class ThreadReducerV2Test {
         val retried = ThreadReducerV2.reduce(failed.state, ThreadEventV2.RetryPage(2))
         assertTrue(retried.state.pageErrors.isEmpty())
         val load = retried.effects.filterIsInstance<ThreadEffectV2.LoadPage>().single()
-        assertEquals(2, load.request.page)
+        assertEquals(PageToken("next"), load.request.token)
     }
 
     @Test

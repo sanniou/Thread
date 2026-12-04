@@ -1,5 +1,6 @@
 package ai.saniou.thread.v2.search
 
+import ai.saniou.thread.domain.paging.PageToken
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceTimeBy
@@ -130,7 +131,7 @@ class SearchStoreV2Test {
 private class RecordingSearchDependencies(
     var searchResult: Result<SearchPageV2Data> = Result.success(SearchPageV2Data()),
 ) : SearchDependenciesV2 {
-    val searches = mutableListOf<Triple<String?, String, Int>>()
+    val searches = mutableListOf<Triple<String?, String, Map<String, PageToken>>>()
     val suggestQueries = mutableListOf<String>()
     var recentCalls: Int = 0
 
@@ -139,9 +140,9 @@ private class RecordingSearchDependencies(
     override suspend fun search(
         sourceId: String?,
         query: String,
-        page: Int,
+        tokens: Map<String, PageToken>,
     ): Result<SearchPageV2Data> {
-        searches += Triple(sourceId, query, page)
+        searches += Triple(sourceId, query, tokens)
         return searchResult
     }
 
@@ -170,7 +171,7 @@ private class GatedSearchDependencies : SearchDependenciesV2 {
     override suspend fun search(
         sourceId: String?,
         query: String,
-        page: Int,
+        tokens: Map<String, PageToken>,
     ): Result<SearchPageV2Data> = gate(query).await()
 
     override suspend fun recent(sourceId: String?): Result<List<String>> =

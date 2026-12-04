@@ -2,6 +2,7 @@ package ai.saniou.thread.v2.channels
 
 import ai.saniou.coreui.v2.primitives.ThreadEmptyReasonV2
 import ai.saniou.coreui.v2.theme.ThreadSourceV2
+import ai.saniou.thread.domain.paging.PageToken
 import ai.saniou.thread.v2.feed.FeedItemV2
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -36,7 +37,7 @@ class ChannelReducerV2Test {
     private fun loadedState(
         selectedChannelId: String? = null,
         topics: List<ChannelTopicV2> = emptyList(),
-        cursor: String? = null,
+        nextToken: PageToken? = null,
         hasMore: Boolean = false,
         filter: String = "",
         supportsForumDetail: Boolean = false,
@@ -61,7 +62,7 @@ class ChannelReducerV2Test {
             } else {
                 ChannelTopicsPhaseV2.Ready
             },
-            cursor = cursor,
+            nextToken = nextToken,
             hasMore = hasMore,
         )
     }
@@ -97,7 +98,7 @@ class ChannelReducerV2Test {
         val state = loadedState(
             selectedChannelId = "2",
             topics = listOf(topic("t1")),
-            cursor = "2",
+            nextToken = PageToken("2"),
             hasMore = true,
             filter = "技术",
         ).copy(mobileShowsTopics = true, bannerMessage = "旧提示")
@@ -207,7 +208,7 @@ class ChannelReducerV2Test {
         assertTrue(reduction.state.mobileShowsTopics)
         assertEquals(ChannelTopicsPhaseV2.Loading, reduction.state.topicsPhase)
         assertEquals(
-            listOf(ChannelEffectV2.LoadTopics("nmb", "2", cursor = null, append = false)),
+            listOf(ChannelEffectV2.LoadTopics("nmb", "2", token = null, append = false)),
             reduction.effects,
         )
     }
@@ -243,20 +244,20 @@ class ChannelReducerV2Test {
             ChannelEventV2.TopicsLoaded(
                 sourceId = "nmb",
                 channelId = "2",
-                cursor = null,
+                token = null,
                 append = false,
-                page = ChannelTopicPageV2(listOf(topic("t1"), topic("t2")), nextCursor = "2"),
+                page = ChannelTopicPageV2(listOf(topic("t1"), topic("t2")), nextToken = PageToken("2")),
             ),
         )
         assertEquals(listOf("t1", "t2"), first.state.topics.map { it.topicId })
-        assertEquals("2", first.state.cursor)
+        assertEquals("2", first.state.nextToken?.value)
         assertTrue(first.state.hasMore)
         assertEquals(ChannelTopicsPhaseV2.Ready, first.state.topicsPhase)
 
         val loadingMore = ChannelReducerV2.reduce(first.state, ChannelEventV2.LoadMore)
         assertEquals(ChannelTopicsPhaseV2.LoadingMore, loadingMore.state.topicsPhase)
         assertEquals(
-            listOf(ChannelEffectV2.LoadTopics("nmb", "2", cursor = "2", append = true)),
+            listOf(ChannelEffectV2.LoadTopics("nmb", "2", token = PageToken("2"), append = true)),
             loadingMore.effects,
         )
 
@@ -265,13 +266,13 @@ class ChannelReducerV2Test {
             ChannelEventV2.TopicsLoaded(
                 sourceId = "nmb",
                 channelId = "2",
-                cursor = "2",
+                token = PageToken("2"),
                 append = true,
-                page = ChannelTopicPageV2(listOf(topic("t2"), topic("t3")), nextCursor = null),
+                page = ChannelTopicPageV2(listOf(topic("t2"), topic("t3"))),
             ),
         )
         assertEquals(listOf("t1", "t2", "t3"), appended.state.topics.map { it.topicId })
-        assertNull(appended.state.cursor)
+        assertNull(appended.state.nextToken)
         assertFalse(appended.state.hasMore)
         assertEquals(ChannelTopicsPhaseV2.Ready, appended.state.topicsPhase)
     }
@@ -281,13 +282,63 @@ class ChannelReducerV2Test {
         val withoutCursor = loadedState(
             selectedChannelId = "2",
             topics = listOf(topic("t1")),
-            cursor = null,
+            nextToken = null,
             hasMore = false,
         )
         assertTrue(ChannelReducerV2.reduce(withoutCursor, ChannelEventV2.LoadMore).effects.isEmpty())
 
-        val withoutRows = loadedState(selectedChannelId = "2", cursor = "2", hasMore = true)
+        val withoutRows = loadedState(selectedChannelId = "2", nextToken = PageToken("2"), hasMore = true)
         assertTrue(ChannelReducerV2.reduce(withoutRows, ChannelEventV2.LoadMore).effects.isEmpty())
+    }
+
+    @Test
+    fun staleAppendTokenRestartsAtTheFirstPage() {
+        val state = loadedState(
+            selectedChannelId = "2",
+            topics = listOf(topic("t1")),
+            nextToken = PageToken("stale"),
+            hasMore = true,
+        ).copy(topicsPhase = ChannelTopicsPhaseV2.LoadingMore)
+
+        val reduction = ChannelReducerV2.reduce(
+            state,
+            ChannelEventV2.TopicsFailed(
+                sourceId = "nmb",
+                channelId = "2",
+                append = true,
+                message = "stale token",
+                staleToken = true,
+            ),
+        )
+
+        assertTrue(reduction.state.topics.isEmpty())
+        assertNull(reduction.state.nextToken)
+        assertEquals(ChannelTopicsPhaseV2.Loading, reduction.state.topicsPhase)
+        assertEquals(
+            listOf(ChannelEffectV2.LoadTopics("nmb", "2", token = null, append = false)),
+            reduction.effects,
+        )
+    }
+
+    @Test
+    fun exactlyFullLastPageDoesNotFabricateMore() {
+        val state = loadedState(selectedChannelId = "2").copy(
+            topicsPhase = ChannelTopicsPhaseV2.Loading,
+        )
+        val page = ChannelTopicPageV2(
+            items = listOf(topic("t1"), topic("t2")),
+            nextToken = null,
+            hasMore = false,
+        )
+
+        val loaded = ChannelReducerV2.reduce(
+            state,
+            ChannelEventV2.TopicsLoaded("nmb", "2", token = null, append = false, page = page),
+        )
+
+        assertEquals(2, loaded.state.topics.size)
+        assertFalse(loaded.state.hasMore)
+        assertNull(loaded.state.nextToken)
     }
 
     @Test
@@ -328,7 +379,7 @@ class ChannelReducerV2Test {
         val state = loadedState(
             selectedChannelId = "2",
             topics = listOf(topic("t1")),
-            cursor = "2",
+            nextToken = PageToken("2"),
             hasMore = true,
         ).copy(topicsPhase = ChannelTopicsPhaseV2.LoadingMore)
 

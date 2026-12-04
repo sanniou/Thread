@@ -28,7 +28,7 @@ import androidx.compose.ui.unit.dp
 internal fun ThreadJumpDialogV2(state: ThreadStateV2, onEvent: (ThreadEventV2) -> Unit) {
     ThreadSheetScaffold(
         title = "跳转楼层",
-        subtitle = "第 1–${state.totalFloors} 楼",
+        subtitle = state.totalFloors?.let { "第 1–$it 楼" } ?: "输入目标楼层",
         onDismiss = { onEvent(ThreadEventV2.DismissJumpDialog) },
         actions = {
             ThreadButton(

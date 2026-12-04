@@ -1,5 +1,6 @@
 package ai.saniou.thread.v2.channels
 
+import ai.saniou.thread.domain.paging.PageToken
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 
@@ -18,7 +19,7 @@ interface ChannelDependenciesV2 {
     suspend fun loadTopics(
         sourceId: String,
         channelId: String,
-        cursor: String?,
+        token: PageToken?,
     ): Result<ChannelTopicPageV2>
 
     fun openThread(topic: ChannelTopicV2) = Unit
@@ -64,7 +65,7 @@ interface ChannelDependenciesV2 {
         override suspend fun loadTopics(
             sourceId: String,
             channelId: String,
-            cursor: String?,
+            token: PageToken?,
         ): Result<ChannelTopicPageV2> = Result.success(ChannelTopicPageV2(emptyList()))
     }
 }

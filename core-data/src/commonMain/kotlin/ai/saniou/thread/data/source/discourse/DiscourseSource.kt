@@ -42,6 +42,7 @@ import ai.saniou.thread.domain.paging.JumpAccuracy
 import ai.saniou.thread.domain.paging.JumpRequest
 import ai.saniou.thread.domain.paging.Page
 import ai.saniou.thread.domain.paging.PageRequest
+import ai.saniou.thread.domain.paging.PagingProfile
 import ai.saniou.thread.domain.paging.threadPagingConfig
 import ai.saniou.thread.domain.repository.SettingsRepository
 import ai.saniou.thread.domain.repository.Source
@@ -71,6 +72,8 @@ class DiscourseSource(
     override val capabilities: SourceCapabilities = discourseSourceCapabilities
     private val baseUrl: String = connection.baseUrl.trimEnd('/')
     private val pagingFamily: PagingFamily = PagingFamily.of(id, connection.sourceType)
+
+    override fun pagingProfile(surface: String): PagingProfile = pagingFamily.profile(surface)
     override fun topicUrl(topicId: String): String = "$baseUrl/t/$topicId"
     override fun getFeedCursor(page: Int): String? = if (page <= 1) null else (page - 1).toString()
 
@@ -204,10 +207,22 @@ class DiscourseSource(
     override suspend fun getFeedPage(cursor: String?): Result<PagedResult<Topic>> =
         feedConnector.getFeedPage(FeedRequest(page = cursor?.toIntOrNull() ?: 0))
 
-    override suspend fun getFeedPageV2(request: PageRequest): Result<Page<Topic>> = runCatching {
-        val tokens = pageTokens(PagingSurfaces.FEED, request, "filter" to "latest")
+    override suspend fun getFeedPageV2(
+        request: PageRequest,
+        feedRequest: FeedRequest,
+    ): Result<Page<Topic>> = runCatching {
+        val tokens = pageTokens(
+            PagingSurfaces.FEED,
+            request,
+            "filter" to feedRequest.filter.name,
+            "order" to feedRequest.order,
+            "ascending" to feedRequest.ascending,
+            "period" to feedRequest.period,
+            "tags" to feedRequest.tags,
+            "category" to feedRequest.categoryId,
+        )
         val page = tokens.nativePageOf(request)
-        val result = feedConnector.getFeedPage(FeedRequest(page = page)).getOrThrow()
+        val result = feedConnector.getFeedPage(feedRequest.copy(page = page)).getOrThrow()
         // DiscourseFeedConnector 只在 `topic_list.more_topics_url` 存在时给出 nextCursor，
         // 所以 nextCursor 就是 source 的明确“还有更多”信号。
         tokens.page(result.data, page, hasMore = result.nextCursor != null)

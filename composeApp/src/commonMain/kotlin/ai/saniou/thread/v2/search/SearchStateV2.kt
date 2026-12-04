@@ -2,6 +2,7 @@ package ai.saniou.thread.v2.search
 
 import ai.saniou.coreui.v2.primitives.ThreadEmptyReasonV2
 import ai.saniou.coreui.v2.theme.ThreadSourceV2
+import ai.saniou.thread.domain.paging.PageToken
 import androidx.compose.runtime.Immutable
 
 /** Result tabs. `All` is the grouped view, the rest are one result family. */
@@ -168,7 +169,8 @@ data class SearchStateV2(
     val channels: List<SearchChannelV2> = emptyList(),
     val tags: List<SearchTagV2> = emptyList(),
     val phase: SearchPhaseV2 = SearchPhaseV2.Idle,
-    val page: Int = 0,
+    /** Opaque continuation token per source; empty means the next read starts over. */
+    val sourceTokens: Map<String, PageToken> = emptyMap(),
     val hasMore: Boolean = false,
     val issues: List<SearchSourceIssueV2> = emptyList(),
     val errorMessage: String? = null,

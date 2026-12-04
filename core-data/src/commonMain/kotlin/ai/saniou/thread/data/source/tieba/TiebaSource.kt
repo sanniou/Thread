@@ -23,6 +23,7 @@ import ai.saniou.thread.domain.paging.JumpAccuracy
 import ai.saniou.thread.domain.paging.JumpRequest
 import ai.saniou.thread.domain.paging.Page
 import ai.saniou.thread.domain.paging.PageRequest
+import ai.saniou.thread.domain.paging.PagingProfile
 import ai.saniou.thread.domain.repository.Source
 import ai.saniou.thread.domain.source.SubCommentConnector
 import app.cash.sqldelight.coroutines.asFlow
@@ -82,6 +83,8 @@ class TiebaSource(
     override fun topicUrl(topicId: String): String = "https://tieba.baidu.com/p/$topicId"
 
     private val pagingFamily: PagingFamily = PagingFamily.of(id, SourceType.TIEBA)
+
+    override fun pagingProfile(surface: String): PagingProfile = pagingFamily.profile(surface)
 
     override val trendSource by lazy {
         TiebaTrendSource(

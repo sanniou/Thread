@@ -1,5 +1,6 @@
 package ai.saniou.thread.v2.search
 
+import ai.saniou.thread.domain.paging.PageToken
 import androidx.compose.runtime.Immutable
 
 /** Page events. Every mutation flows through [SearchReducerV2]. */
@@ -17,19 +18,21 @@ sealed interface SearchEventV2 {
     data object Retry : SearchEventV2
 
     data class Loaded(
-        val page: Int,
+        val append: Boolean = false,
         val topics: List<SearchTopicV2> = emptyList(),
         val posts: List<SearchPostV2> = emptyList(),
         val users: List<SearchUserV2> = emptyList(),
         val channels: List<SearchChannelV2> = emptyList(),
         val tags: List<SearchTagV2> = emptyList(),
         val issues: List<SearchSourceIssueV2> = emptyList(),
+        val tokens: Map<String, PageToken> = emptyMap(),
         val hasMore: Boolean = false,
     ) : SearchEventV2
 
     data class LoadFailed(
         val message: String,
         val append: Boolean = false,
+        val staleToken: Boolean = false,
     ) : SearchEventV2
 
     data class SuggestionsLoaded(
@@ -62,7 +65,7 @@ sealed interface SearchEffectV2 {
     data class Load(
         val query: String,
         val sourceId: String?,
-        val page: Int,
+        val tokens: Map<String, PageToken>,
         val append: Boolean,
     ) : SearchEffectV2
 
@@ -145,7 +148,7 @@ object SearchReducerV2 {
         if (state.submittedQuery.isBlank()) return next.reduction()
         return next.copy(
             phase = SearchPhaseV2.Loading,
-            page = 0,
+            sourceTokens = emptyMap(),
             topics = emptyList(),
             posts = emptyList(),
             users = emptyList(),
@@ -154,7 +157,7 @@ object SearchReducerV2 {
             issues = emptyList(),
             errorMessage = null,
         ).reduction(
-            SearchEffectV2.Load(state.submittedQuery, selected, 1, append = false),
+            SearchEffectV2.Load(state.submittedQuery, selected, emptyMap(), append = false),
         )
     }
 
@@ -176,7 +179,7 @@ object SearchReducerV2 {
                 channels = emptyList(),
                 tags = emptyList(),
                 issues = emptyList(),
-                page = 0,
+                sourceTokens = emptyMap(),
                 hasMore = false,
                 bannerMessage = null,
             ).reduction()
@@ -203,7 +206,7 @@ object SearchReducerV2 {
             issues = emptyList(),
             selectedIndex = -1,
         ).reduction(
-            SearchEffectV2.Load(query, state.selectedSourceId, 1, append = false),
+            SearchEffectV2.Load(query, state.selectedSourceId, emptyMap(), append = false),
         )
     }
 
@@ -215,7 +218,7 @@ object SearchReducerV2 {
         if (state.submittedQuery.isBlank()) return next.reduction()
         return next.copy(
             phase = SearchPhaseV2.Loading,
-            page = 0,
+            sourceTokens = emptyMap(),
             topics = emptyList(),
             posts = emptyList(),
             users = emptyList(),
@@ -226,7 +229,7 @@ object SearchReducerV2 {
             bannerMessage = null,
             suggestions = emptyList(),
         ).reduction(
-            SearchEffectV2.Load(state.submittedQuery, sourceId, 1, append = false),
+            SearchEffectV2.Load(state.submittedQuery, sourceId, emptyMap(), append = false),
         )
     }
 
@@ -241,7 +244,7 @@ object SearchReducerV2 {
             SearchEffectV2.Load(
                 query = state.submittedQuery,
                 sourceId = state.selectedSourceId,
-                page = state.page + 1,
+                tokens = state.sourceTokens,
                 append = true,
             ),
         )
@@ -251,7 +254,7 @@ object SearchReducerV2 {
         state: SearchStateV2,
         event: SearchEventV2.Loaded,
     ): SearchReductionV2 {
-        val append = event.page > 1 && state.page > 0
+        val append = event.append
         // Paging merges section lists, so an index alone can point at a different row
         // after new topics arrive. Preserve the selected row by key, then re-index.
         val selectedKey = if (append) state.selectedRow?.key else null
@@ -263,7 +266,7 @@ object SearchReducerV2 {
             tags = if (append) state.tags.mergeByKey(event.tags) { it.key } else event.tags,
             issues = event.issues,
             phase = SearchPhaseV2.Ready,
-            page = event.page,
+            sourceTokens = event.tokens,
             hasMore = event.hasMore,
             errorMessage = null,
             bannerMessage = null,
@@ -280,6 +283,25 @@ object SearchReducerV2 {
         state: SearchStateV2,
         event: SearchEventV2.LoadFailed,
     ): SearchReductionV2 {
+        if (event.append && event.staleToken) {
+            val reset = state.copy(
+                topics = emptyList(),
+                posts = emptyList(),
+                users = emptyList(),
+                channels = emptyList(),
+                tags = emptyList(),
+                issues = emptyList(),
+                phase = SearchPhaseV2.Loading,
+                sourceTokens = emptyMap(),
+                hasMore = true,
+                errorMessage = null,
+                bannerMessage = "搜索分页已过期，正在从第一页重新加载",
+                selectedIndex = -1,
+            )
+            return reset.reduction(
+                SearchEffectV2.Load(reset.submittedQuery, reset.selectedSourceId, emptyMap(), append = false),
+            )
+        }
         if (event.append) {
             return state.copy(
                 phase = SearchPhaseV2.Ready,
@@ -350,7 +372,7 @@ object SearchReducerV2 {
             query = query,
             submittedQuery = query,
             phase = SearchPhaseV2.Loading,
-            page = 0,
+            sourceTokens = emptyMap(),
             hasMore = false,
             topics = emptyList(),
             posts = emptyList(),
@@ -364,7 +386,7 @@ object SearchReducerV2 {
             selectedIndex = -1,
         )
         return next.reduction(
-            SearchEffectV2.Load(query, state.selectedSourceId, 1, append = false),
+            SearchEffectV2.Load(query, state.selectedSourceId, emptyMap(), append = false),
         )
     }
 }

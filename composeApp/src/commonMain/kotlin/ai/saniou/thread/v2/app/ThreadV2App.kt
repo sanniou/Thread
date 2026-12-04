@@ -431,7 +431,6 @@ fun ThreadV2App(
     ) {
         DomainFeedDependenciesV2(
             sourceRepository = repositories.sourceRepository,
-            registry = repositories.connectorRegistry,
             onCopy = clipboard::copyText,
             onShare = { title, link -> shareService.shareLink(title, link) },
         )

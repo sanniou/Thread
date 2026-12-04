@@ -1,21 +1,23 @@
 package ai.saniou.thread.v2.thread
 
 import ai.saniou.thread.domain.model.forum.PostAttachment
+import ai.saniou.thread.domain.paging.JumpRequest
+import ai.saniou.thread.domain.paging.PageToken
 import androidx.compose.runtime.Immutable
 
 /**
  * One thread read request.
  *
- * [cursor] is filled when the connector pages by cursor. [window] selects the server post
- * window path (`TopicStreamConnector`): [postNumber] targets a floor and [postIds] names the
- * exact posts at a window edge, so earlier/later loads never re-slice an in-memory list.
+ * [token] is the opaque page-slice continuation token. [window] selects the server post
+ * window path (`TopicStreamConnector`): [jump]/[postNumber] target a floor and [postIds]
+ * names the exact posts at a window edge, so earlier/later loads never re-slice an
+ * in-memory list.
  */
 @Immutable
 data class ThreadRequestV2(
     val topicId: String,
     val sourceId: String,
-    val page: Int = 1,
-    val cursor: String? = null,
+    val token: PageToken? = null,
     val poOnly: Boolean = false,
     val reverse: Boolean = false,
     /** The route was opened from a PM folder; the page keeps the flag on reloads. */
@@ -23,6 +25,7 @@ data class ThreadRequestV2(
     val window: Boolean = false,
     val postNumber: Int? = null,
     val postIds: List<String> = emptyList(),
+    val jump: JumpRequest? = null,
 )
 
 /** What the composer sends; quote/reply targets are ids, never UI models. */

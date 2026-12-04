@@ -2,9 +2,15 @@
 
 package ai.saniou.thread.v2.wiring
 
+import ai.saniou.thread.data.paging.PagingSurfaces
+import ai.saniou.thread.data.paging.pagingQueryFingerprint
 import ai.saniou.thread.domain.model.forum.Topic
 import ai.saniou.thread.domain.model.search.ForumSearchRequest
 import ai.saniou.thread.domain.model.search.ForumSearchResult
+import ai.saniou.thread.domain.model.search.SearchTypeFilter
+import ai.saniou.thread.domain.paging.PageAnchor
+import ai.saniou.thread.domain.paging.PageRequest
+import ai.saniou.thread.domain.paging.PageToken
 import ai.saniou.thread.domain.repository.Source
 import ai.saniou.thread.domain.repository.SourceRepository
 import ai.saniou.thread.domain.source.ConnectorRegistry
@@ -29,15 +35,14 @@ import kotlin.time.Clock
 /**
  * Production adapter from [ConnectorRegistry] to the Search port.
  *
- * One source is queried through `ForumSearchConnector.search(ForumSearchRequest)`
- * (real grouped endpoint). A source without that endpoint is reported as
- * [SearchSourceIssueKindV2.Unsupported] — the adapter never falls back to a
- * different endpoint and never fabricates rows. Per-source failures are collected
- * into [SearchPageV2Data.issues] so one broken source cannot blank the others.
+ * Topic pages are token-backed: `Source.getSearchPage` owns the one-based
+ * search base and returns an opaque next token. A source without that token
+ * endpoint keeps its grouped first page (posts/users/tags from the connector)
+ * but is reported as [SearchSourceIssueKindV2.Unsupported] instead of
+ * pretending it can continue forever on page one.
  *
- * Known limitation: `ForumSearchResult` reports `morePosts` but not a topic page
- * count, so `hasMore` is exactly the server's flag; it is never inferred from a
- * full-looking page.
+ * Per-source failures are collected into [SearchPageV2Data.issues] so one
+ * broken source cannot blank the others.
  */
 class DomainSearchDependenciesV2(
     private val sourceRepository: SourceRepository,
@@ -57,16 +62,23 @@ class DomainSearchDependenciesV2(
     override suspend fun search(
         sourceId: String?,
         query: String,
-        page: Int,
+        tokens: Map<String, PageToken>,
     ): Result<SearchPageV2Data> {
         val normalized = normalizeQuery(query)
-            ?: return Result.success(SearchPageV2Data(page = page))
-        val targets = targets(sourceId)
-        if (targets.isEmpty()) return Result.success(SearchPageV2Data(page = page))
+            ?: return Result.success(SearchPageV2Data())
+        val allTargets = targets(sourceId)
+        // A continuation only asks sources that returned a token; a source with no
+        // token endpoint must not silently repeat its grouped first page forever.
+        val targets = if (tokens.isEmpty()) {
+            allTargets
+        } else {
+            allTargets.filter { it.id in tokens }
+        }
+        if (targets.isEmpty()) return Result.success(SearchPageV2Data())
         val now = nowMs()
         val outcomes = supervisorScope {
             targets.map { source ->
-                async { source to runSearch(source, normalized, page) }
+                async { source to searchSource(source, normalized, tokens[source.id]) }
             }.awaitAll()
         }
 
@@ -76,73 +88,76 @@ class DomainSearchDependenciesV2(
         val channels = LinkedHashMap<String, SearchChannelV2>()
         val tags = LinkedHashMap<String, SearchTagV2>()
         val issues = mutableListOf<SearchSourceIssueV2>()
-        var hasMore = false
+        val nextTokens = linkedMapOf<String, PageToken>()
 
         outcomes.forEach { (source, result) ->
             val accent = SourceIdentityTableV2.accentFor(source.id)
             result.fold(
                 onSuccess = { hit ->
-                    hasMore = hasMore || hit.morePosts
+                    hit.grouped?.let { grouped ->
+                        grouped.topics.forEach { topic ->
+                            val mapped = topic.toSearchTopic(source, accent, now)
+                            topics.getOrPut(mapped.key) { mapped }
+                        }
+                        grouped.posts.forEach { post ->
+                            val sid = post.sourceId?.takeIf { it.isNotBlank() } ?: source.id
+                            val mapped = SearchPostV2(
+                                id = post.id,
+                                topicId = post.topicId,
+                                sourceId = sid,
+                                sourceName = source.name,
+                                topicTitle = topics["$sid:${post.topicId}"]?.title,
+                                excerpt = post.content.plainExcerpt(),
+                                authorName = post.author.name,
+                                timeLabel = relativeTimeLabelV2(
+                                    now,
+                                    post.createdAt.toEpochMilliseconds(),
+                                ),
+                                accent = accent,
+                            )
+                            posts.getOrPut(mapped.key) { mapped }
+                        }
+                        grouped.users.forEach { user ->
+                            val id = user.id.ifBlank { user.name }
+                            if (id.isBlank()) return@forEach
+                            val mapped = SearchUserV2(
+                                id = id,
+                                sourceId = source.id,
+                                sourceName = source.name,
+                                name = user.name.ifBlank { id },
+                                accent = accent,
+                            )
+                            users.getOrPut(mapped.key) { mapped }
+                        }
+                        grouped.categories.forEach { channel ->
+                            val mapped = SearchChannelV2(
+                                id = channel.id,
+                                sourceId = source.id,
+                                sourceName = source.name,
+                                name = (channel.displayName ?: channel.name).ifBlank { channel.id },
+                                description = channel.descriptionText.orEmpty().plainExcerpt(120),
+                                accent = accent,
+                            )
+                            channels.getOrPut(mapped.key) { mapped }
+                        }
+                        grouped.tags.forEach { tag ->
+                            val value = tag.trim()
+                            if (value.isBlank()) return@forEach
+                            val mapped = SearchTagV2(
+                                tag = value,
+                                sourceId = source.id,
+                                sourceName = source.name,
+                                accent = accent,
+                            )
+                            tags.getOrPut(mapped.key) { mapped }
+                        }
+                    }
                     hit.topics.forEach { topic ->
-                        val mapped = topic.toSearchTopic(
-                            fallbackSource = source,
-                            accent = accent,
-                            now = now,
-                        )
+                        val mapped = topic.toSearchTopic(source, accent, now)
                         topics.getOrPut(mapped.key) { mapped }
                     }
-                    hit.posts.forEach { post ->
-                        val sid = post.sourceId?.takeIf { it.isNotBlank() } ?: source.id
-                        val mapped = SearchPostV2(
-                            id = post.id,
-                            topicId = post.topicId,
-                            sourceId = sid,
-                            sourceName = source.name,
-                            topicTitle = topics["$sid:${post.topicId}"]?.title,
-                            excerpt = post.content.plainExcerpt(),
-                            authorName = post.author.name,
-                            timeLabel = relativeTimeLabelV2(
-                                now,
-                                post.createdAt.toEpochMilliseconds(),
-                            ),
-                            accent = accent,
-                        )
-                        posts.getOrPut(mapped.key) { mapped }
-                    }
-                    hit.users.forEach { user ->
-                        val id = user.id.ifBlank { user.name }
-                        if (id.isBlank()) return@forEach
-                        val mapped = SearchUserV2(
-                            id = id,
-                            sourceId = source.id,
-                            sourceName = source.name,
-                            name = user.name.ifBlank { id },
-                            accent = accent,
-                        )
-                        users.getOrPut(mapped.key) { mapped }
-                    }
-                    hit.categories.forEach { channel ->
-                        val mapped = SearchChannelV2(
-                            id = channel.id,
-                            sourceId = source.id,
-                            sourceName = source.name,
-                            name = (channel.displayName ?: channel.name).ifBlank { channel.id },
-                            description = channel.descriptionText.orEmpty().plainExcerpt(120),
-                            accent = accent,
-                        )
-                        channels.getOrPut(mapped.key) { mapped }
-                    }
-                    hit.tags.forEach { tag ->
-                        val value = tag.trim()
-                        if (value.isBlank()) return@forEach
-                        val mapped = SearchTagV2(
-                            tag = value,
-                            sourceId = source.id,
-                            sourceName = source.name,
-                            accent = accent,
-                        )
-                        tags.getOrPut(mapped.key) { mapped }
-                    }
+                    hit.nextToken?.let { nextTokens[source.id] = it }
+                    hit.issue?.let { issues += it }
                 },
                 onFailure = { error ->
                     issues += SearchSourceIssueV2(
@@ -167,8 +182,8 @@ class DomainSearchDependenciesV2(
                 channels = channels.values.toList(),
                 tags = tags.values.toList(),
                 issues = issues,
-                page = page,
-                hasMore = hasMore,
+                tokens = nextTokens,
+                hasMore = nextTokens.isNotEmpty(),
             ),
         )
     }
@@ -250,19 +265,74 @@ class DomainSearchDependenciesV2(
         return Result.success(suggestions)
     }
 
-    private suspend fun runSearch(
+    /**
+     * One source's token page plus, on the first page only, the grouped extras
+     * (posts/users/channels/tags) that `Source.getSearchPage` does not carry.
+     */
+    private suspend fun searchSource(
         source: Source,
         query: String,
-        page: Int,
-    ): Result<ForumSearchResult> {
-        val connector = registry.search(source.id)
-            ?: return Result.failure(
-                UnsupportedOperationException(
-                    "Source '${source.id}' does not expose grouped search",
+        token: PageToken?,
+    ): Result<SearchHit> {
+        val profile = source.pagingProfile(PagingSurfaces.SEARCH)
+        if (profile != null) {
+            val request = PageRequest(
+                anchor = token?.let(PageAnchor::After) ?: PageAnchor.Start,
+                limit = profile.pageSize,
+                queryFingerprint = pagingQueryFingerprint(
+                    "keyword" to query,
+                    "type" to SearchTypeFilter.TOPIC.value,
                 ),
             )
-        return runCatching { connector.search(ForumSearchRequest(query, page)) }
-            .getOrElse { Result.failure(it) }
+            val tokenPage = runCatching {
+                source.getSearchPage(query, SearchTypeFilter.TOPIC, request).getOrThrow()
+            }
+            tokenPage.fold(
+                onSuccess = { page ->
+                    val grouped = if (token == null) firstGroupedPage(source, query).getOrNull() else null
+                    return Result.success(
+                        SearchHit(topics = page.items, grouped = grouped, nextToken = page.next),
+                    )
+                },
+                onFailure = { error ->
+                    if (error !is UnsupportedOperationException) return Result.failure(error)
+                    // A source that declares a profile but has no token endpoint keeps
+                    // its grouped first page and reports the missing token support.
+                },
+            )
+        }
+
+        if (token != null) {
+            return Result.failure(
+                UnsupportedOperationException("来源 '${source.name}' 不支持令牌搜索翻页"),
+            )
+        }
+        val grouped = firstGroupedPage(source, query).getOrElse {
+            return Result.failure(it)
+        }
+        return Result.success(
+            SearchHit(
+                topics = grouped.topics,
+                grouped = grouped,
+                nextToken = null,
+                issue = SearchSourceIssueV2(
+                    sourceId = source.id,
+                    sourceName = source.name,
+                    kind = SearchSourceIssueKindV2.Unsupported,
+                    message = "该来源未接入令牌搜索，仅显示第一页",
+                ),
+            ),
+        )
+    }
+
+    private suspend fun firstGroupedPage(source: Source, query: String): Result<ForumSearchResult> {
+        val connector = registry.search(source.id)
+            ?: return Result.failure(
+                UnsupportedOperationException("Source '${source.id}' does not expose grouped search"),
+            )
+        return runCatching {
+            connector.search(ForumSearchRequest(query, page = 1)).getOrThrow()
+        }
     }
 
     /** Sources that advertise search or actually register a search connector. */
@@ -276,6 +346,13 @@ class DomainSearchDependenciesV2(
             .filter { it.id == sourceId }
             .ifEmpty { listOfNotNull(sourceRepository.getSource(sourceId)) }
     }
+
+    private data class SearchHit(
+        val topics: List<Topic>,
+        val grouped: ForumSearchResult?,
+        val nextToken: PageToken?,
+        val issue: SearchSourceIssueV2? = null,
+    )
 
     private companion object {
         const val RECENT_LIMIT = 12

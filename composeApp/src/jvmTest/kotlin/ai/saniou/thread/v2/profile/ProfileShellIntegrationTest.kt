@@ -155,7 +155,7 @@ private class FakeUserSearchDependencies : SearchDependenciesV2 {
     override suspend fun search(
         sourceId: String?,
         query: String,
-        page: Int,
+        tokens: Map<String, ai.saniou.thread.domain.paging.PageToken>,
     ): Result<SearchPageV2Data> = Result.success(
         SearchPageV2Data(
             users = listOf(
@@ -166,7 +166,7 @@ private class FakeUserSearchDependencies : SearchDependenciesV2 {
                     name = "Alice",
                 ),
             ),
-            page = page,
+            tokens = tokens,
         ),
     )
 

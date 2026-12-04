@@ -193,11 +193,17 @@ internal fun ThreadReadingHeaderV2(
 @Composable
 internal fun ReadingProgressV2(state: ThreadStateV2) {
     val fraction = if (state.usesServerWindows) {
-        val highest = state.totalFloors.coerceAtLeast(1)
+        val highest = state.totalFloors?.coerceAtLeast(1)
         val current = state.focusPostId?.let { state.post(it)?.floor } ?: 1
-        (current.toFloat() / highest).coerceIn(0f, 1f)
+        if (highest == null) 0f else (current.toFloat() / highest).coerceIn(0f, 1f)
     } else {
-        (state.page.toFloat() / state.totalPages.coerceAtLeast(1)).coerceIn(0f, 1f)
+        val pages = state.totalPages
+        val index = state.pageIndex
+        if (pages == null || index == null || pages <= 0) {
+            0f
+        } else {
+            (index.toFloat() / pages).coerceIn(0f, 1f)
+        }
     }
     Box(Modifier.fillMaxWidth().height(2.dp).background(ThreadThemeV2.colors.hairline)) {
         Box(
@@ -259,7 +265,9 @@ internal fun ThreadFilterBarV2(
         Spacer(Modifier.width(spacing.s4))
         if (dialect.supportsJump) {
             ThreadChip(
-                label = "#${focusFloor ?: 1} / ${state.totalFloors}",
+                label = state.totalFloors?.let { total ->
+                    "#${focusFloor ?: 1} / $total"
+                } ?: "#${focusFloor ?: 1}",
                 onClick = { onEvent(ThreadEventV2.OpenJumpDialog) },
             )
         }
@@ -349,7 +357,7 @@ internal fun ThreadFooterV2(state: ThreadStateV2, onEvent: (ThreadEventV2) -> Un
 
     LaunchedEffect(state.hasNext, state.loadingPage, state.pageErrors.size, state.windowError) {
         val blocked = state.windowError?.earlier == false ||
-            state.pageErrors.any { it.page == state.page + 1 }
+            state.pageErrors.any { it.page > (state.pageIndex ?: 0) }
         if (state.hasNext && state.loadingPage == null && !blocked) {
             delay(LOAD_MORE_DWELL_MS)
             onEvent(ThreadEventV2.LoadNextPage)

@@ -11,6 +11,7 @@ import ai.saniou.thread.domain.model.bookmark.BookmarkTarget
 import ai.saniou.thread.domain.model.bookmark.BookmarkableType
 import ai.saniou.thread.domain.model.feed.AggregatedFeedPage
 import ai.saniou.thread.domain.model.forum.Author
+import ai.saniou.thread.domain.model.forum.Channel
 import ai.saniou.thread.domain.model.forum.Comment
 import ai.saniou.thread.domain.model.forum.Image
 import ai.saniou.thread.domain.model.forum.PostAttachment
@@ -21,7 +22,12 @@ import ai.saniou.thread.domain.model.forum.PostFlagReason
 import ai.saniou.thread.domain.model.forum.PostReport
 import ai.saniou.thread.domain.model.forum.SavedPostDraft
 import ai.saniou.thread.domain.model.forum.Topic
+import ai.saniou.thread.domain.model.user.LoginStrategy
 import ai.saniou.thread.domain.model.forum.TopicMetadata
+import ai.saniou.thread.domain.paging.Page
+import ai.saniou.thread.domain.paging.PageRequest
+import ai.saniou.thread.domain.paging.PagingProfile
+import ai.saniou.thread.data.paging.PagingProfileRegistry
 import ai.saniou.thread.domain.repository.ContentBlockRepository
 import ai.saniou.thread.domain.repository.PostRepository
 import ai.saniou.thread.domain.repository.PostResult
@@ -404,23 +410,28 @@ class DomainThreadDependenciesV2Test {
     }
 
     @Test
-    fun pageSliceRequestsTheServerPageAndUsesTheServerReplyTotal() = runTest {
+    fun pageSliceUsesTheTokenPageAndTheServerDeclaredTotal() = runTest {
         val repository = FakeThreadTopicRepository().apply {
-            metadata = threadMetadata().copy(
-                commentCount = 385,
-                capabilities = threadMetadata().capabilities.copy(commentPageSize = 30),
-            )
-            comments = emptyList()
-            onEnsurePage = { page ->
-                if (page == 1) comments = listOf(threadComment("p2", "a2", 2))
+            comments = listOf(threadComment("p2", "a2", 2))
+            tokenPageResult = {
+                Result.success(
+                    Page(
+                        items = comments,
+                        next = ai.saniou.thread.domain.paging.PageToken("next"),
+                        hasMore = true,
+                        totalPages = 13,
+                        pageIndex = 1,
+                    ),
+                )
             }
         }
 
         val data = dependencies(repository).loadThread(request()).getOrThrow()
 
-        assertEquals(listOf(1), repository.ensuredPages)
+        assertEquals(1, repository.tokenPageRequests.size)
         assertEquals(13, data.totalPages)
         assertTrue(data.hasNext)
+        assertEquals(ai.saniou.thread.domain.paging.PageToken("next"), data.nextToken)
         assertEquals(listOf(2L), data.posts.filter { it.kind == ai.saniou.thread.v2.thread.PostKindV2.Reply }.mapNotNull { it.floor })
     }
 
@@ -506,6 +517,26 @@ private class FakeThreadTopicRepository : TopicRepository {
     val lastReadUpdates = mutableListOf<Triple<String, String, String>>()
     val ensuredPages = mutableListOf<Int>()
     var onEnsurePage: (Int) -> Unit = {}
+    val tokenPageRequests = mutableListOf<PageRequest>()
+    var tokenPageResult: ((PageRequest) -> Result<Page<Comment>>)? = null
+
+    override suspend fun getTopicCommentsPage(
+        sourceId: String,
+        topicId: String,
+        isPoOnly: Boolean,
+        isReverse: Boolean,
+        request: PageRequest,
+    ): Result<Page<Comment>> {
+        tokenPageRequests += request
+        tokenPageResult?.let { return it(request) }
+        return Result.success(
+            Page(
+                items = comments,
+                totalItems = comments.size.toLong(),
+                pageIndex = 1,
+            ),
+        )
+    }
 
     override fun getTopicDetail(sourceId: String, id: String, forceRefresh: Boolean): Flow<Topic> =
         flowOf(topic)
@@ -584,7 +615,29 @@ private class FakeThreadSourceRepository : SourceRepository {
 
     override fun observeAvailableSources(): Flow<List<Source>> = flowOf(emptyList())
 
-    override fun getSource(sourceId: String): Source? = null
+    override fun getSource(sourceId: String): Source = FakeThreadSource(sourceId)
+}
+
+private class FakeThreadSource(override val id: String) : Source {
+    override val name: String = "来源 $id"
+    override val isInitialized: Flow<Boolean> = flowOf(true)
+    override val loginStrategy: LoginStrategy = LoginStrategy.Manual(
+        title = "登录",
+        description = "",
+        fields = emptyList(),
+    )
+
+    override fun pagingProfile(surface: String): PagingProfile =
+        PagingProfileRegistry.pagingProfile("discourse", surface)
+
+    override fun observeChannels(): Flow<List<Channel>> = flowOf(emptyList())
+
+    override suspend fun fetchChannels(): Result<Unit> = Result.success(Unit)
+
+    override suspend fun getTopicDetail(threadId: String, page: Int): Result<Topic> =
+        Result.failure(UnsupportedOperationException("not part of this adapter"))
+
+    override fun getChannel(channelId: String): Flow<Channel?> = flowOf(null)
 }
 
 private class FakePostActions(override val sourceId: String) : PostActionConnector {

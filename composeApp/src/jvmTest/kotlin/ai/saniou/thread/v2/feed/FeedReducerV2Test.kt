@@ -1,6 +1,7 @@
 package ai.saniou.thread.v2.feed
 
 import ai.saniou.coreui.v2.theme.ThreadSourceV2
+import ai.saniou.thread.domain.paging.PageToken
 import ai.saniou.thread.v2.dialect.FeedFilterKindV2
 import ai.saniou.thread.v2.dialect.FeedSortV2
 import ai.saniou.thread.v2.preview.PreviewDiscourseCapabilities
@@ -91,7 +92,6 @@ class FeedReducerV2Test {
             selectedSourceId = "discourse",
             items = listOf(first),
             phase = FeedLoadPhaseV2.Ready,
-            page = 2,
         )
         val reduction = FeedReducerV2.reduce(
             state,
@@ -103,7 +103,7 @@ class FeedReducerV2Test {
         assertEquals(FeedLoadPhaseV2.Loading, reduction.state.phase)
         val load = reduction.effects.filterIsInstance<FeedEffectV2.Load>().single()
         assertFalse(load.append)
-        assertEquals(0, load.query.page)
+        assertTrue(load.query.tokens.isEmpty())
         assertEquals(FeedFilterKindV2.Unread, load.query.filter)
     }
 
@@ -112,7 +112,6 @@ class FeedReducerV2Test {
         val state = allSources.copy(
             items = listOf(first),
             phase = FeedLoadPhaseV2.Ready,
-            page = 0,
         )
         val refreshing = FeedReducerV2.reduce(state, FeedEventV2.Refresh).state
         assertEquals(FeedLoadPhaseV2.Refreshing, refreshing.phase)
@@ -121,7 +120,7 @@ class FeedReducerV2Test {
         val loaded = FeedReducerV2.reduce(
             refreshing,
             FeedEventV2.Loaded(
-                page = 0,
+                append = false,
                 items = listOf(second, first),
                 hasMore = true,
             ),
@@ -138,10 +137,10 @@ class FeedReducerV2Test {
 
     @Test
     fun appendDeduplicatesAndReportsHasMore() {
-        val state = allSources.copy(items = listOf(first), phase = FeedLoadPhaseV2.LoadingMore, page = 0)
+        val state = allSources.copy(items = listOf(first), phase = FeedLoadPhaseV2.LoadingMore)
         val reduction = FeedReducerV2.reduce(
             state,
-            FeedEventV2.Loaded(page = 1, items = listOf(first, second), hasMore = false),
+            FeedEventV2.Loaded(append = true, items = listOf(first, second), hasMore = false),
         )
 
         assertEquals(listOf(first, second), reduction.state.items)
@@ -150,15 +149,64 @@ class FeedReducerV2Test {
     }
 
     @Test
+    fun staleAppendTokenRestartsWithoutReusingIt() {
+        val state = allSources.copy(
+            items = listOf(first),
+            phase = FeedLoadPhaseV2.LoadingMore,
+            sourceTokens = mapOf("tieba" to PageToken("stale")),
+            hasMore = true,
+        )
+
+        val reduction = FeedReducerV2.reduce(
+            state,
+            FeedEventV2.LoadFailed(
+                message = "stale token",
+                append = true,
+                staleToken = true,
+            ),
+        )
+
+        assertTrue(reduction.state.items.isEmpty())
+        assertTrue(reduction.state.sourceTokens.isEmpty())
+        assertEquals(FeedLoadPhaseV2.Loading, reduction.state.phase)
+        val load = reduction.effects.filterIsInstance<FeedEffectV2.Load>().single()
+        assertFalse(load.append)
+        assertTrue(load.query.tokens.isEmpty())
+    }
+
+    @Test
+    fun lastPageDoesNotFabricateMoreWhenNoTokenIsReturned() {
+        val state = allSources.copy(
+            items = listOf(first),
+            phase = FeedLoadPhaseV2.LoadingMore,
+            sourceTokens = mapOf("tieba" to PageToken("last")),
+            hasMore = true,
+        )
+
+        val loaded = FeedReducerV2.reduce(
+            state,
+            FeedEventV2.Loaded(
+                append = true,
+                items = listOf(second),
+                tokens = emptyMap(),
+                hasMore = false,
+            ),
+        )
+
+        assertEquals(listOf(first, second), loaded.state.items)
+        assertFalse(loaded.state.hasMore)
+        assertTrue(loaded.state.sourceTokens.isEmpty())
+    }
+
+    @Test
     fun loadFailureKeepsCachedRowsAsInlineBanner() {
         val state = allSources.copy(
             items = listOf(first),
             phase = FeedLoadPhaseV2.Refreshing,
-            page = 0,
         )
         val reduction = FeedReducerV2.reduce(
             state,
-            FeedEventV2.LoadFailed("网络不可用", page = 0, offline = true),
+            FeedEventV2.LoadFailed("网络不可用", append = false, offline = true),
         )
 
         assertEquals(listOf(first), reduction.state.items)
@@ -172,7 +220,7 @@ class FeedReducerV2Test {
         val state = allSources.copy(items = emptyList(), phase = FeedLoadPhaseV2.Loading)
         val reduction = FeedReducerV2.reduce(
             state,
-            FeedEventV2.LoadFailed("加载失败", page = 0),
+            FeedEventV2.LoadFailed("加载失败", append = false),
         )
 
         assertEquals("加载失败", reduction.state.errorMessage)
@@ -307,7 +355,7 @@ class FeedReducerV2Test {
         val state = allSources.copy(phase = FeedLoadPhaseV2.Loading)
         val loaded = FeedReducerV2.reduce(
             state,
-            FeedEventV2.Loaded(page = 0, items = listOf(first), failures = listOf(failure)),
+            FeedEventV2.Loaded(append = false, items = listOf(first), failures = listOf(failure)),
         ).state
 
         assertTrue(loaded.showsSourceFailures)
@@ -330,6 +378,7 @@ class FeedReducerV2Test {
             items = listOf(first),
             phase = FeedLoadPhaseV2.Ready,
             sourceFailures = listOf(failure),
+            sourceTokens = mapOf("discourse" to PageToken("token")),
             failuresDismissed = true,
         )
 
@@ -340,7 +389,7 @@ class FeedReducerV2Test {
         assertNull(effect.query.sourceId)
         assertEquals(FeedFilterKindV2.Hot, effect.query.filter)
         assertEquals(FeedSortV2.Created, effect.query.sort)
-        assertEquals(0, effect.query.page)
+        assertEquals(mapOf("discourse" to PageToken("token")), effect.query.tokens)
         assertEquals(setOf("discourse"), reduction.state.retryingSourceIds)
         assertTrue(reduction.state.showsSourceFailures)
     }
@@ -404,7 +453,7 @@ class FeedReducerV2Test {
 
         val failed = FeedReducerV2.reduce(
             state,
-            FeedEventV2.LoadFailed("网络不可用", page = 0, offline = true),
+            FeedEventV2.LoadFailed("网络不可用", append = false, offline = true),
         ).state
 
         assertTrue(failed.sourceFailures.isEmpty())

@@ -12,6 +12,7 @@ import ai.saniou.thread.data.repository.TestDb
 import ai.saniou.thread.data.source.discourse.remote.DiscourseApi
 import ai.saniou.thread.data.source.discourse.remote.createDiscourseApi
 import ai.saniou.thread.domain.model.source.SourceType
+import ai.saniou.thread.domain.model.forum.FeedRequest
 import ai.saniou.thread.domain.paging.JumpRequest
 import ai.saniou.thread.domain.paging.JumpTarget
 import ai.saniou.thread.domain.paging.PageAnchor
@@ -102,6 +103,7 @@ class DiscoursePagingAdapterTest {
 
             val first = source.getFeedPageV2(
                 PageRequest(limit = 30, queryFingerprint = "all"),
+                FeedRequest(),
             ).getOrThrow()
             val second = source.getFeedPageV2(
                 PageRequest(
@@ -109,6 +111,7 @@ class DiscoursePagingAdapterTest {
                     limit = 30,
                     queryFingerprint = "all",
                 ),
+                FeedRequest(),
             ).getOrThrow()
 
             assertTrue(first.hasMore)

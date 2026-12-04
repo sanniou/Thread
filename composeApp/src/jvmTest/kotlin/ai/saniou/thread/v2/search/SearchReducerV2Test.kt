@@ -1,6 +1,7 @@
 package ai.saniou.thread.v2.search
 
 import ai.saniou.coreui.v2.primitives.ThreadEmptyReasonV2
+import ai.saniou.thread.domain.paging.PageToken
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -16,16 +17,18 @@ class SearchReducerV2Test {
         channels: List<SearchChannelV2> = emptyList(),
         tags: List<SearchTagV2> = emptyList(),
         issues: List<SearchSourceIssueV2> = emptyList(),
-        page: Int = 1,
+        append: Boolean = false,
+        tokens: Map<String, PageToken> = emptyMap(),
         hasMore: Boolean = false,
     ): SearchEventV2.Loaded = SearchEventV2.Loaded(
-        page = page,
+        append = append,
         topics = topics,
         posts = posts,
         users = users,
         channels = channels,
         tags = tags,
         issues = issues,
+        tokens = tokens,
         hasMore = hasMore,
     )
 
@@ -39,10 +42,10 @@ class SearchReducerV2Test {
 
         assertEquals("new", reduction.state.submittedQuery)
         assertEquals(SearchPhaseV2.Loading, reduction.state.phase)
-        assertEquals(0, reduction.state.page)
+        assertTrue(reduction.state.sourceTokens.isEmpty())
         assertTrue(reduction.state.topics.isEmpty())
         assertEquals(
-            listOf(SearchEffectV2.Load("new", null, 1, append = false)),
+            listOf(SearchEffectV2.Load("new", null, emptyMap(), append = false)),
             reduction.effects,
         )
     }
@@ -90,7 +93,7 @@ class SearchReducerV2Test {
         assertTrue(reduction.state.topics.isEmpty())
         assertEquals(SearchPhaseV2.Loading, reduction.state.phase)
         assertEquals(
-            listOf(SearchEffectV2.Load("k", "nmb", 1, append = false)),
+            listOf(SearchEffectV2.Load("k", "nmb", emptyMap(), append = false)),
             reduction.effects,
         )
     }
@@ -170,7 +173,7 @@ class SearchReducerV2Test {
 
         val retry = SearchReducerV2.reduce(failed.state, SearchEventV2.Retry)
         assertEquals(
-            listOf(SearchEffectV2.Load("k", null, 1, append = false)),
+            listOf(SearchEffectV2.Load("k", null, emptyMap(), append = false)),
             retry.effects,
         )
     }
@@ -190,7 +193,7 @@ class SearchReducerV2Test {
         assertEquals("paging", clicked.state.query)
         assertEquals("paging", clicked.state.submittedQuery)
         assertEquals(
-            listOf(SearchEffectV2.Load("paging", null, 1, append = false)),
+            listOf(SearchEffectV2.Load("paging", null, emptyMap(), append = false)),
             clicked.effects,
         )
 
@@ -239,7 +242,7 @@ class SearchReducerV2Test {
         )
         assertEquals("kotlin", applied.state.submittedQuery)
         assertEquals(
-            listOf(SearchEffectV2.Load("kotlin", null, 1, append = false)),
+            listOf(SearchEffectV2.Load("kotlin", null, emptyMap(), append = false)),
             applied.effects,
         )
     }
@@ -263,6 +266,52 @@ class SearchReducerV2Test {
     }
 
     @Test
+    fun staleAppendTokenRestartsAtTheFirstPage() {
+        val state = base.copy(
+            query = "k",
+            submittedQuery = "k",
+            topics = listOf(searchTopic("1")),
+            phase = SearchPhaseV2.LoadingMore,
+            sourceTokens = mapOf("nmb" to PageToken("stale")),
+            hasMore = true,
+        )
+
+        val reduction = SearchReducerV2.reduce(
+            state,
+            SearchEventV2.LoadFailed("stale token", append = true, staleToken = true),
+        )
+
+        assertTrue(reduction.state.topics.isEmpty())
+        assertTrue(reduction.state.sourceTokens.isEmpty())
+        assertEquals(SearchPhaseV2.Loading, reduction.state.phase)
+        assertEquals(
+            listOf(SearchEffectV2.Load("k", null, emptyMap(), append = false)),
+            reduction.effects,
+        )
+    }
+
+    @Test
+    fun lastPageWithoutATokenDoesNotFabricateMore() {
+        val state = base.copy(
+            query = "k",
+            submittedQuery = "k",
+            topics = listOf(searchTopic("1")),
+            phase = SearchPhaseV2.LoadingMore,
+            sourceTokens = mapOf("nmb" to PageToken("last")),
+            hasMore = true,
+        )
+
+        val loaded = SearchReducerV2.reduce(
+            state,
+            loaded(topics = listOf(searchTopic("2")), append = true, hasMore = false),
+        ).state
+
+        assertEquals(listOf("1", "2"), loaded.topics.map { it.id })
+        assertTrue(loaded.sourceTokens.isEmpty())
+        assertFalse(loaded.hasMore)
+    }
+
+    @Test
     fun pagingAppendsAndDedupesOnTheServerKey() {
         val pageOne = SearchReducerV2.reduce(
             base.copy(query = "k", submittedQuery = "k"),
@@ -272,13 +321,16 @@ class SearchReducerV2Test {
                 hasMore = true,
             ),
         ).state
-        assertEquals(1, pageOne.page)
+        assertEquals(emptyMap(), pageOne.sourceTokens)
         assertTrue(pageOne.hasMore)
 
-        val loadingMore = SearchReducerV2.reduce(pageOne, SearchEventV2.LoadMore)
+        val loadingMore = SearchReducerV2.reduce(
+            pageOne.copy(sourceTokens = mapOf("nmb" to PageToken("2"))),
+            SearchEventV2.LoadMore,
+        )
         assertEquals(SearchPhaseV2.LoadingMore, loadingMore.state.phase)
         assertEquals(
-            listOf(SearchEffectV2.Load("k", null, 2, append = true)),
+            listOf(SearchEffectV2.Load("k", null, mapOf("nmb" to PageToken("2")), append = true)),
             loadingMore.effects,
         )
 
@@ -287,14 +339,14 @@ class SearchReducerV2Test {
             loaded(
                 topics = listOf(searchTopic("2"), searchTopic("3")),
                 posts = listOf(searchPost("p1"), searchPost("p2")),
-                page = 2,
+                append = true,
                 hasMore = false,
             ),
         ).state
 
         assertEquals(listOf("1", "2", "3"), pageTwo.topics.map { it.id })
         assertEquals(listOf("p1", "p2"), pageTwo.posts.map { it.id })
-        assertEquals(2, pageTwo.page)
+        assertTrue(pageTwo.sourceTokens.isEmpty())
         assertFalse(pageTwo.hasMore)
     }
 
@@ -311,7 +363,7 @@ class SearchReducerV2Test {
 
         val pageTwo = SearchReducerV2.reduce(
             selected,
-            loaded(topics = listOf(searchTopic("2")), page = 2),
+            loaded(topics = listOf(searchTopic("2")), append = true),
         ).state
 
         // New topic rows shift the flat index; the selected row stays the post.
@@ -356,7 +408,7 @@ class SearchReducerV2Test {
 
         assertEquals("compose", reduction.state.submittedQuery)
         assertEquals(
-            listOf(SearchEffectV2.Load("compose", null, 1, append = false)),
+            listOf(SearchEffectV2.Load("compose", null, emptyMap(), append = false)),
             reduction.effects,
         )
     }

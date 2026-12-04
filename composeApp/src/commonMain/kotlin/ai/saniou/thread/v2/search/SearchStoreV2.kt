@@ -87,19 +87,20 @@ class SearchStoreV2(
         }
         val token = generation
         loadJob = scope.launch {
-            val result = dependencies.search(effect.sourceId, effect.query, effect.page)
+            val result = dependencies.search(effect.sourceId, effect.query, effect.tokens)
             if (token != generation) return@launch
             result.fold(
                 onSuccess = { page ->
                     dispatch(
                         SearchEventV2.Loaded(
-                            page = effect.page,
+                            append = effect.append,
                             topics = page.topics,
                             posts = page.posts,
                             users = page.users,
                             channels = page.channels,
                             tags = page.tags,
                             issues = page.issues,
+                            tokens = page.tokens,
                             hasMore = page.hasMore,
                         ),
                     )
@@ -110,6 +111,8 @@ class SearchStoreV2(
                         SearchEventV2.LoadFailed(
                             message = error.message ?: "搜索失败",
                             append = effect.append,
+                            staleToken = error is ai.saniou.thread.data.paging.StalePageToken ||
+                                error is ai.saniou.thread.data.paging.InvalidPageToken,
                         ),
                     )
                 },

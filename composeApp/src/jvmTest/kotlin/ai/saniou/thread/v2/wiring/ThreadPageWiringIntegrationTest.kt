@@ -18,6 +18,11 @@ import ai.saniou.thread.domain.model.forum.Topic
 import ai.saniou.thread.domain.model.source.SourceDescriptor
 import ai.saniou.thread.domain.model.source.SourceType
 import ai.saniou.thread.domain.model.user.LoginStrategy
+import ai.saniou.thread.data.paging.PagingProfileRegistry
+import ai.saniou.thread.domain.paging.Page
+import ai.saniou.thread.domain.paging.PageRequest
+import ai.saniou.thread.domain.paging.PageToken
+import ai.saniou.thread.domain.paging.PagingProfile
 import ai.saniou.thread.domain.refresh.RefreshCoordinator
 import ai.saniou.thread.domain.refresh.RefreshPolicy
 import ai.saniou.thread.domain.refresh.RefreshTaskState
@@ -63,7 +68,7 @@ class ThreadPageWiringIntegrationTest {
             )
             val dependencies = DomainThreadDependenciesV2(
                 topicRepository = repository,
-                sourceRepository = EmptySourceRepository,
+                sourceRepository = SingleSourceRepository(source),
             )
 
             val page = dependencies.loadThread(
@@ -99,6 +104,31 @@ private class OffsetSource : Source {
     override suspend fun fetchChannels(): Result<Unit> = Result.success(Unit)
     override fun getChannel(channelId: String): Flow<Channel?> = flowOf(null)
     override fun topicUrl(topicId: String): String = "https://tieba.test/p/$topicId"
+
+    override fun pagingProfile(surface: String): PagingProfile =
+        PagingProfileRegistry.pagingProfile("tieba", surface)
+
+    override suspend fun getTopicCommentsPage(
+        threadId: String,
+        isPoOnly: Boolean,
+        isReverse: Boolean,
+        request: PageRequest,
+    ): Result<Page<Comment>> {
+        commentPages += 1
+        return Result.success(
+            Page(
+                items = listOf(
+                    comment("1", 1, "主楼"),
+                    comment("2", 2, "回复一"),
+                    comment("3", 3, "回复二"),
+                ),
+                next = PageToken("2"),
+                hasMore = true,
+                totalPages = 13,
+                pageIndex = 1,
+            ),
+        )
+    }
 
     override suspend fun getTopicDetail(threadId: String, page: Int): Result<Topic> =
         Result.success(
@@ -173,12 +203,12 @@ private class SingleSourceCatalog(private val source: Source) : SourceCatalog {
     override fun topicStream(sourceId: String): TopicStreamConnector? = null
 }
 
-private object EmptySourceRepository : SourceRepository {
+private class SingleSourceRepository(private val source: Source) : SourceRepository {
     override suspend fun getAggregatedFeed(page: Int, sourceIds: Set<String>?): Result<AggregatedFeedPage> =
         Result.success(AggregatedFeedPage(emptyList()))
-    override fun getAvailableSources(): List<Source> = emptyList()
-    override fun observeAvailableSources(): Flow<List<Source>> = flowOf(emptyList())
-    override fun getSource(sourceId: String): Source? = null
+    override fun getAvailableSources(): List<Source> = listOf(source)
+    override fun observeAvailableSources(): Flow<List<Source>> = flowOf(listOf(source))
+    override fun getSource(sourceId: String): Source? = source.takeIf { it.id == sourceId }
 }
 
 private class ImmediateRefreshCoordinator : RefreshCoordinator {

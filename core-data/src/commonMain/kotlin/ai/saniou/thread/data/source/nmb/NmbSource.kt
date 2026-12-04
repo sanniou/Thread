@@ -21,6 +21,7 @@ import ai.saniou.thread.domain.paging.JumpRequest
 import ai.saniou.thread.domain.paging.JumpTarget
 import ai.saniou.thread.domain.paging.Page
 import ai.saniou.thread.domain.paging.PageRequest
+import ai.saniou.thread.domain.paging.PagingProfile
 import ai.saniou.thread.domain.paging.threadPagingConfig
 import ai.saniou.thread.domain.model.forum.*
 import ai.saniou.thread.domain.model.user.LoginField
@@ -82,6 +83,8 @@ class NmbSource(
     override val trendSource by lazy { NmbTrendSource(this) }
 
     private val pagingFamily: PagingFamily = PagingFamily.of(id, SourceType.NMB)
+
+    override fun pagingProfile(surface: String): PagingProfile = pagingFamily.profile(surface)
 
     override val loginStrategy: LoginStrategy = LoginStrategy.Manual(
         title = "A岛匿名版 - 饼干导入",

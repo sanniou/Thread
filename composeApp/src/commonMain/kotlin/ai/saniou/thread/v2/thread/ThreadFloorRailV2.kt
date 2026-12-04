@@ -94,7 +94,7 @@ internal fun ThreadFloorRailV2(
             }
         }
         Text(
-            text = state.totalFloors.toString(),
+            text = state.totalFloors?.toString().orEmpty(),
             style = typography.micro,
             color = colors.inkMuted,
             maxLines = 1,
