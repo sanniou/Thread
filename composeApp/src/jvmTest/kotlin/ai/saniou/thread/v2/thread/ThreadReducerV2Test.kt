@@ -224,25 +224,37 @@ class ThreadReducerV2Test {
     }
 
     @Test
-    fun noServerTotalLeavesTheJumpRangeOpenEnded() {
+    fun pageSliceWithoutRowTotalDoesNotTreatHighestLoadedFloorAsTheEnd() {
         val withoutTotal = ThreadStateV2(
             header = previewHeader(PreviewTiebaCapabilities),
             dialect = threadDialectV2(PreviewTiebaCapabilities),
             posts = listOf(
                 ThreadPostV2(
-                    id = "p2",
+                    id = "p30",
                     topicId = "1001",
                     kind = PostKindV2.Reply,
-                    floor = 2,
+                    floor = 30,
                     authorName = "b",
                     body = "reply",
                 ),
             ),
             phase = ThreadPhaseV2.Ready,
+            pageIndex = 1,
+            totalPages = 13,
+            highestFloor = 30,
             jumpCapability = JumpCapability(JumpTarget.POST_NUMBER, JumpAccuracy.NEAREST_PAGE),
         )
 
         assertNull(withoutTotal.totalFloors)
+
+        val jump = ThreadReducerV2.reduce(
+            withoutTotal.copy(jumpDialogOpen = true, jumpInput = "385"),
+            ThreadEventV2.SubmitJump,
+        )
+        assertNull(jump.state.jumpError)
+        assertEquals(385L, jump.state.pendingFocusFloor)
+        val load = jump.effects.filterIsInstance<ThreadEffectV2.LoadPage>().single()
+        assertEquals(JumpRequest(JumpTarget.POST_NUMBER, 385L), load.request.jump)
     }
 
     @Test

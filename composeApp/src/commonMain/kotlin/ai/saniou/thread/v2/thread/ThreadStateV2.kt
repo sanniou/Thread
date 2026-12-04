@@ -354,9 +354,17 @@ data class ThreadStateV2(
      * Total floors only when a source actually declared one. `replyCount + 1`
      * is not a floor count (Tieba reports replies, not floors), so an unknown
      * total stays null and the jump dialog renders an open-ended input.
+     *
+     * Page-slice loads only receive `totalPages` for Tieba; the highest floor
+     * currently in memory is not the end of the thread, so it must not be
+     * presented as a total or used to reject a jump.
      */
     val totalFloors: Long?
-        get() = totalItems?.plus(1) ?: highestFloor.takeIf { it > 0 }
+        get() = when {
+            serverWindows -> highestFloor.takeIf { it > 0 }
+            totalItems != null -> totalItems + 1
+            else -> null
+        }
 
     /** Current pending selection for a post's poll; falls back to the server's own votes. */
     fun pollSelection(post: ThreadPostV2): Set<String> =

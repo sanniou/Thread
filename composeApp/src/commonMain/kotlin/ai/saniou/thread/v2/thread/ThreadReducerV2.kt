@@ -382,8 +382,11 @@ object ThreadReducerV2 {
             ?: return state.copy(jumpError = "请输入楼层数字").reduction()
         if (target <= 0) return state.copy(jumpError = "楼层必须大于 0").reduction()
         if (capability.target == JumpTarget.POST_NUMBER) {
-            val maximum = state.totalItems?.plus(1)
-                ?: state.highestFloor.takeIf { it > 0 }
+            val maximum = when {
+                state.usesServerWindows -> state.highestFloor.takeIf { it > 0 }
+                state.totalItems != null -> state.totalItems + 1
+                else -> null
+            }
             if (maximum != null && target > maximum) {
                 return state.copy(jumpError = "楼层超出范围（共 $maximum 楼）").reduction()
             }
