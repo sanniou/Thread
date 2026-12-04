@@ -20,6 +20,7 @@ import ai.saniou.thread.v2.social.SocialDetailStateV2
 import ai.saniou.thread.v2.social.SocialDetailStoreV2
 import ai.saniou.thread.v2.social.SocialPageV2
 import ai.saniou.thread.v2.social.SocialPostPageV2
+import ai.saniou.thread.v2.social.SocialSourcesSheetV2
 import ai.saniou.thread.v2.social.SocialStoreV2
 import ai.saniou.thread.v2.thread.ReportReasonV2
 import ai.saniou.thread.v2.thread.PmParticipantsEventV2
@@ -96,7 +97,24 @@ fun SocialScreenV2(
     LaunchedEffect(store) { store.start() }
     DisposableEffect(store) { onDispose { store.stop() } }
     val state by store.state.collectAsState()
-    SocialPageV2(state = state, onEvent = store::dispatch, modifier = modifier, onBack = onBack)
+    var managingSources by remember { mutableStateOf(false) }
+    Box(modifier.fillMaxSize()) {
+        SocialPageV2(
+            state = state,
+            onEvent = store::dispatch,
+            onBack = onBack,
+            onManageSources = { managingSources = true },
+        )
+        if (managingSources) {
+            SocialSourcesSheetV2(
+                dependencies = dependencies,
+                onDismiss = { managingSources = false },
+                // A save/toggle/removal changes the enabled scope: reload the
+                // source list so a removed selected source falls back to 全部.
+                onSourcesChanged = store::reloadSources,
+            )
+        }
+    }
 }
 
 /**

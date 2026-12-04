@@ -160,7 +160,17 @@ data class SocialStateV2(
 
 /** Social timeline events; every mutation flows through [SocialReducerV2]. */
 sealed interface SocialEventV2 {
-    data class SourcesLoaded(val sources: List<SocialSourceV2>) : SocialEventV2
+    data class SourcesLoaded(
+        val sources: List<SocialSourceV2>,
+        /** True when the source list changed under the sheet: re-read the scope page. */
+        val reloadTimeline: Boolean = false,
+    ) : SocialEventV2
+
+    /**
+     * Re-read the enabled source list after the management sheet changed a source;
+     * the resulting [SourcesLoaded] reloads the visible timeline scope.
+     */
+    data object ReloadSources : SocialEventV2
 
     data class SelectSource(val sourceId: String?) : SocialEventV2
 
@@ -219,6 +229,8 @@ sealed interface SocialEventV2 {
 
 /** One-shot side effects executed by [SocialStoreV2]; the reducer stays pure. */
 sealed interface SocialEffectV2 {
+    data class LoadSources(val reloadTimeline: Boolean) : SocialEffectV2
+
     data class Load(val query: SocialQueryV2, val append: Boolean) : SocialEffectV2
 
     /** Connector sync for the scope, then the cache page at [query]'s offset. */

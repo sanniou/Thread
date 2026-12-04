@@ -3,6 +3,7 @@ package ai.saniou.thread.v2.wiring
 import ai.saniou.thread.domain.model.social.CursorDirection
 import ai.saniou.thread.domain.model.social.SocialInteraction
 import ai.saniou.thread.domain.model.social.SocialPost
+import ai.saniou.thread.domain.model.social.SocialSourceDescriptor
 import ai.saniou.thread.domain.repository.SocialRepository
 import ai.saniou.thread.v2.social.SocialDependenciesV2
 import ai.saniou.thread.v2.social.SocialDetailDataV2
@@ -10,6 +11,8 @@ import ai.saniou.thread.v2.social.SocialPageDataV2
 import ai.saniou.thread.v2.social.SocialParentDepthV2
 import ai.saniou.thread.v2.social.SocialPostV2
 import ai.saniou.thread.v2.social.SocialQueryV2
+import ai.saniou.thread.v2.social.SocialSourceAccountV2
+import ai.saniou.thread.v2.social.SocialSourceDraftV2
 import ai.saniou.thread.v2.social.SocialSourceFailureV2
 import ai.saniou.thread.v2.social.SocialSourceV2
 import ai.saniou.thread.v2.social.SocialSyncResultV2
@@ -36,6 +39,12 @@ import kotlin.time.ExperimentalTime
  * LIKE/REPOST/BOOKMARK only, and the returned post (server counts) replaces the
  * optimistic row. Opening, copying and sharing use the post's own canonical URL;
  * navigation is handed back to the host through [onOpenItem].
+ *
+ * Source management is the same repository contract the legacy Settings screen
+ * uses: ids are derived from the normalized host with a collision suffix, the
+ * token is only written when one was typed, and an edit with a blank token passes
+ * `null` so the repository preserves the stored token. A changed base URL still
+ * clears that source's cached posts inside the repository.
  */
 class DomainSocialDependenciesV2(
     private val socialRepository: SocialRepository,
@@ -51,6 +60,82 @@ class DomainSocialDependenciesV2(
         .filter { it.enabled }
         .sortedBy { it.displayName }
         .map { SocialSourceV2(id = it.id, name = it.displayName) }
+
+    override suspend fun sourceAccounts(): List<SocialSourceAccountV2> = socialRepository
+        .getSources()
+        .sortedBy { it.displayName }
+        .map {
+            SocialSourceAccountV2(
+                id = it.id,
+                name = it.displayName,
+                baseUrl = it.baseUrl,
+                enabled = it.enabled,
+            )
+        }
+
+    override suspend fun saveSource(
+        draft: SocialSourceDraftV2,
+    ): Result<SocialSourceAccountV2> = runCatching {
+        val name = draft.displayName.trim()
+        val baseUrl = normalizeBaseUrl(draft.baseUrl)
+        val token = draft.accessToken.trim()
+        val existing = socialRepository.getSources()
+        val editing = when {
+            draft.id != null -> existing.firstOrNull { it.id == draft.id }
+                ?: error("来源不存在：${draft.id}")
+            // Legacy semantics: the same normalized server reuses its registration
+            // instead of creating a second account with a suffixed id.
+            else -> existing.firstOrNull { normalizeBaseUrl(it.baseUrl) == baseUrl }
+        }
+
+        require(name.isNotBlank()) { "请填写来源名称" }
+        require(baseUrl.isSocialBaseUrl()) { "服务器地址必须以 https:// 或 http:// 开头" }
+        if (draft.id == null && editing == null) {
+            require(token.isNotBlank()) { "新来源需要访问令牌" }
+        }
+        val urlChanged = editing == null || normalizeBaseUrl(editing.baseUrl) != baseUrl
+        if (urlChanged) {
+            existing.firstOrNull {
+                it.id != editing?.id && normalizeBaseUrl(it.baseUrl) == baseUrl
+            }?.let { duplicate ->
+                error("该服务器已添加：${duplicate.displayName}")
+            }
+        }
+
+        val descriptor = SocialSourceDescriptor(
+            id = editing?.id ?: newSourceId(baseUrl, existing),
+            displayName = name,
+            baseUrl = baseUrl,
+            enabled = if (draft.id == null) true else editing?.enabled ?: true,
+        )
+        socialRepository.upsertSource(
+            descriptor = descriptor,
+            // null (not "") is the repository's "keep the stored token" signal.
+            accessToken = token.takeIf { it.isNotBlank() },
+        )
+        SocialSourceAccountV2(
+            id = descriptor.id,
+            name = descriptor.displayName,
+            baseUrl = descriptor.baseUrl,
+            enabled = descriptor.enabled,
+        )
+    }
+
+    override suspend fun setSourceEnabled(id: String, enabled: Boolean): Result<Unit> =
+        runCatching {
+            val source = socialRepository.getSources().firstOrNull { it.id == id }
+                ?: error("来源不存在：$id")
+            if (source.enabled != enabled) {
+                socialRepository.upsertSource(
+                    descriptor = source.copy(enabled = enabled),
+                    accessToken = null,
+                )
+            }
+        }
+
+    override suspend fun removeSource(id: String): Result<Unit> = runCatching {
+        socialRepository.removeSource(id)
+    }
 
     override suspend fun load(query: SocialQueryV2): Result<SocialPageDataV2> =
         runCatching { page(query) }
@@ -148,6 +233,49 @@ class DomainSocialDependenciesV2(
     private suspend fun sourceNames(): Map<String, String> = runCatching {
         socialRepository.getSources().associate { it.id to it.displayName }
     }.getOrDefault(emptyMap())
+
+    /**
+     * Legacy-compatible stable id: the normalized host is the slug and an id that
+     * already exists gets a timestamp suffix, then a counter if even that collides.
+     * The descriptor contract needs at least two characters, hence `x-social`.
+     */
+    private fun newSourceId(baseUrl: String, existing: List<SocialSourceDescriptor>): String {
+        val host = baseUrl.substringAfter("://").substringBefore('/').lowercase()
+        val baseId = host
+            .replace(Regex("[^a-z0-9_-]+"), "-")
+            .trim('-')
+            .take(48)
+            .ifBlank { "social" }
+        val taken = existing.mapTo(HashSet()) { it.id }
+        val suffix = nowMs().toString().takeLast(6)
+        var candidate = if (baseId.length == 1) "$baseId-social" else baseId
+        if (candidate in taken) candidate = "$baseId-$suffix"
+        var attempt = 2
+        while (candidate in taken) {
+            candidate = "$baseId-$suffix-$attempt"
+            attempt += 1
+        }
+        return candidate
+    }
+}
+
+private fun normalizeBaseUrl(url: String): String {
+    val trimmed = url.trim().trimEnd('/')
+    return when {
+        trimmed.startsWith("HTTPS://", ignoreCase = true) -> "https://" + trimmed.substring(8)
+        trimmed.startsWith("HTTP://", ignoreCase = true) -> "http://" + trimmed.substring(7)
+        else -> trimmed
+    }
+}
+
+private fun String.isSocialBaseUrl(): Boolean {
+    val lower = lowercase()
+    if (!lower.startsWith("https://") && !lower.startsWith("http://")) return false
+    val authority = substringAfter("://").substringBefore('/')
+    return authority.isNotBlank() &&
+        !contains(' ') &&
+        !authority.contains('?') &&
+        !authority.contains('#')
 }
 
 @OptIn(ExperimentalTime::class)

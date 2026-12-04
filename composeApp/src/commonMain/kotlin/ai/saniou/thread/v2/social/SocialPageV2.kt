@@ -78,6 +78,8 @@ fun SocialPageV2(
     modifier: Modifier = Modifier,
     /** Pops back to the forum feed; null keeps the surface entry-free (previews). */
     onBack: (() -> Unit)? = null,
+    /** Opens the "管理社交来源" sheet; null hides the entry (previews/tests). */
+    onManageSources: (() -> Unit)? = null,
 ) {
     val colors = ThreadThemeV2.colors
 
@@ -90,7 +92,7 @@ fun SocialPageV2(
         SocialHeaderV2(state, onEvent, onBack)
         // The scope bar is the only source picker on phone as well; hiding it
         // would leave a multi-source timeline with no way to narrow the scope.
-        SocialScopeBarV2(state, onEvent)
+        SocialScopeBarV2(state, onEvent, onManageSources)
         val notice = state.notice
         if (notice != null) {
             SocialNoticeV2(
@@ -119,7 +121,7 @@ fun SocialPageV2(
                     modifier = Modifier.align(Alignment.TopCenter),
                 )
 
-                state.items.isEmpty() -> SocialEmptyV2(state, onEvent)
+                state.items.isEmpty() -> SocialEmptyV2(state, onEvent, onManageSources)
                 else -> SocialListV2(state, onEvent)
             }
         }

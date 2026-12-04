@@ -10,6 +10,8 @@ import ai.saniou.thread.domain.model.social.SocialRefreshReport
 import ai.saniou.thread.domain.model.social.SocialSourceDescriptor
 import ai.saniou.thread.domain.repository.SocialRepository
 import ai.saniou.thread.v2.social.SocialQueryV2
+import ai.saniou.thread.v2.social.SocialSourceAccountV2
+import ai.saniou.thread.v2.social.SocialSourceDraftV2
 import androidx.paging.PagingData
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
@@ -237,6 +239,257 @@ class DomainSocialDependenciesV2Test {
         assertEquals(listOf("https://social.example/@jia/a"), copied)
         assertEquals(listOf("岛民甲" to "https://social.example/@jia/a"), shared)
     }
+
+    @Test
+    fun sourceAccountsIncludeDisabledSourcesAndTheirRealBaseUrl() = runTest {
+        val disabled = SocialSourceDescriptor("off", "B 实例", "https://off.example", enabled = false)
+        val repository = FakeSocialRepository(
+            sources = listOf(disabled, SocialSourceDescriptor("mastodon", "A 实例", "https://a.example")),
+        )
+
+        assertEquals(
+            listOf(
+                SocialSourceAccountV2("mastodon", "A 实例", "https://a.example", enabled = true),
+                SocialSourceAccountV2("off", "B 实例", "https://off.example", enabled = false),
+            ),
+            dependencies(repository).sourceAccounts(),
+        )
+    }
+
+    @Test
+    fun aNewSourceGetsTheLegacyHostSlugAndANormalizedUrl() = runTest {
+        val repository = FakeSocialRepository()
+        val custom = DomainSocialDependenciesV2(repository, nowMs = { 1_700_100_000_123L })
+
+        val account = custom.saveSource(
+            SocialSourceDraftV2(
+                displayName = "  实例  ",
+                baseUrl = " HTTPS://Social.Example/ ",
+                accessToken = " token-1 ",
+            ),
+        ).getOrThrow()
+
+        assertEquals("social-example", account.id)
+        assertEquals("实例", account.name)
+        assertEquals("https://Social.Example", account.baseUrl)
+        assertTrue(account.enabled)
+        val expected: List<Pair<SocialSourceDescriptor, String?>> = listOf(
+            SocialSourceDescriptor(
+                "social-example",
+                "实例",
+                "https://Social.Example",
+                enabled = true,
+            ) to "token-1",
+        )
+        assertEquals(expected, repository.upserts)
+    }
+
+    @Test
+    fun aSecondSourceOnTheSameHostGetsACollisionSuffix() = runTest {
+        val repository = FakeSocialRepository(
+            sources = listOf(
+                SocialSourceDescriptor("social-example", "First", "https://social.example"),
+            ),
+        )
+        val custom = DomainSocialDependenciesV2(repository, nowMs = { 1_700_100_000_123L })
+
+        val account = custom.saveSource(
+            SocialSourceDraftV2(
+                displayName = "Second",
+                baseUrl = "https://social.example/other",
+                accessToken = "token-2",
+            ),
+        ).getOrThrow()
+
+        assertEquals("social-example-000123", account.id)
+        assertEquals("social-example-000123", repository.upserts.single().first.id)
+    }
+
+    @Test
+    fun aOneCharacterHostSlugKeepsTheDescriptorMinimumLength() = runTest {
+        val repository = FakeSocialRepository()
+        val custom = DomainSocialDependenciesV2(repository, nowMs = { now })
+
+        val account = custom.saveSource(
+            SocialSourceDraftV2(
+                displayName = "短主机",
+                baseUrl = "http://a",
+                accessToken = "token",
+            ),
+        ).getOrThrow()
+
+        assertEquals("a-social", account.id)
+    }
+
+    @Test
+    fun aShortHostSlugDoesNotOverwriteAnExistingSuffixedId() = runTest {
+        val repository = FakeSocialRepository(
+            sources = listOf(
+                SocialSourceDescriptor("a-social", "已有来源", "https://existing.example"),
+            ),
+        )
+        val custom = DomainSocialDependenciesV2(repository, nowMs = { 1_700_100_000_123L })
+
+        val account = custom.saveSource(
+            SocialSourceDraftV2(
+                displayName = "短主机",
+                baseUrl = "http://a",
+                accessToken = "token",
+            ),
+        ).getOrThrow()
+
+        assertEquals("a-000123", account.id)
+        assertEquals(2, repository.sources.size)
+    }
+
+    @Test
+    fun invalidDraftsAreRejectedBeforeTheRepositoryIsTouched() = runTest {
+        val repository = FakeSocialRepository()
+        val custom = DomainSocialDependenciesV2(repository, nowMs = { now })
+        val cases = listOf(
+            SocialSourceDraftV2(displayName = " ", baseUrl = "https://a.example", accessToken = "t")
+                to "请填写来源名称",
+            SocialSourceDraftV2(displayName = "x", baseUrl = "ftp://a.example", accessToken = "t")
+                to "服务器地址",
+            SocialSourceDraftV2(displayName = "x", baseUrl = "https://", accessToken = "t")
+                to "服务器地址",
+            SocialSourceDraftV2(displayName = "x", baseUrl = "https://a.example", accessToken = " ")
+                to "访问令牌",
+        )
+
+        cases.forEach { (draft, expected) ->
+            val error = custom.saveSource(draft).exceptionOrNull()
+            assertTrue(error?.message?.contains(expected) == true, "expected $expected in ${error?.message}")
+        }
+        assertTrue(repository.upserts.isEmpty())
+    }
+
+    @Test
+    fun addingAnAlreadyConfiguredServerReusesItsStableId() = runTest {
+        val repository = FakeSocialRepository(sources = listOf(mastodon))
+        val custom = DomainSocialDependenciesV2(repository, nowMs = { now })
+
+        val account = custom.saveSource(
+            SocialSourceDraftV2(
+                displayName = "改名后的实例",
+                baseUrl = "https://social.example/",
+                accessToken = "new-token",
+            ),
+        ).getOrThrow()
+
+        assertEquals("mastodon", account.id)
+        assertEquals("改名后的实例", account.name)
+        assertTrue(account.enabled)
+        assertEquals(1, repository.sources.size)
+        assertEquals("mastodon", repository.upserts.single().first.id)
+        assertEquals("new-token", repository.upserts.single().second)
+    }
+
+    @Test
+    fun editingWithABlankTokenKeepsTheStoredTokenAndPreservesEnabledState() = runTest {
+        val disabled = SocialSourceDescriptor("mastodon", "Old", "https://social.example", enabled = false)
+        val repository = FakeSocialRepository(sources = listOf(disabled))
+        val custom = DomainSocialDependenciesV2(repository, nowMs = { now })
+
+        val account = custom.saveSource(
+            SocialSourceDraftV2(
+                id = "mastodon",
+                displayName = " New ",
+                baseUrl = "https://social.example/",
+                accessToken = "",
+            ),
+        ).getOrThrow()
+
+        assertEquals("New", account.name)
+        assertFalse(account.enabled)
+        // null is the repository's "keep the stored token" signal.
+        assertEquals(null, repository.upserts.single().second)
+
+        custom.saveSource(
+            SocialSourceDraftV2(
+                id = "mastodon",
+                displayName = "New",
+                baseUrl = "https://social.example",
+                accessToken = " fresh ",
+            ),
+        ).getOrThrow()
+        assertEquals("fresh", repository.upserts.last().second)
+    }
+
+    @Test
+    fun editingAnUnknownSourceFailsWithoutAWrite() = runTest {
+        val repository = FakeSocialRepository()
+        val custom = DomainSocialDependenciesV2(repository, nowMs = { now })
+
+        val error = custom.saveSource(
+            SocialSourceDraftV2(
+                id = "missing",
+                displayName = "Missing",
+                baseUrl = "https://social.example",
+                accessToken = "",
+            ),
+        ).exceptionOrNull()
+
+        assertTrue(error?.message?.contains("来源不存在") == true)
+        assertTrue(repository.upserts.isEmpty())
+    }
+
+    @Test
+    fun editingOntoAnotherConfiguredServerIsRejected() = runTest {
+        val repository = FakeSocialRepository(
+            sources = listOf(
+                mastodon,
+                SocialSourceDescriptor("another", "另一个实例", "https://another.example"),
+            ),
+        )
+        val custom = DomainSocialDependenciesV2(repository, nowMs = { now })
+
+        val error = custom.saveSource(
+            SocialSourceDraftV2(
+                id = "mastodon",
+                displayName = "Mastodon 实例",
+                baseUrl = "https://another.example",
+                accessToken = "",
+            ),
+        ).exceptionOrNull()
+
+        assertTrue(error?.message?.contains("该服务器已添加：另一个实例") == true)
+        assertTrue(repository.upserts.isEmpty())
+    }
+
+    @Test
+    fun togglingWritesEnabledStateWithoutATokenAndSurfacesFailures() = runTest {
+        val repository = FakeSocialRepository(sources = listOf(mastodon))
+        val custom = DomainSocialDependenciesV2(repository, nowMs = { now })
+
+        custom.setSourceEnabled("mastodon", false).getOrThrow()
+
+        assertEquals(mastodon.copy(enabled = false) to null, repository.upserts.single())
+        assertFalse(repository.sources.single().enabled)
+        assertTrue(custom.setSourceEnabled("missing", true).isFailure)
+
+        repository.upsertFailure = IllegalStateException("database locked")
+        assertEquals(
+            "database locked",
+            custom.setSourceEnabled("mastodon", true).exceptionOrNull()?.message,
+        )
+    }
+
+    @Test
+    fun removingDeletesThroughTheRepositoryAndSurfacesFailures() = runTest {
+        val repository = FakeSocialRepository(sources = listOf(mastodon))
+        val custom = DomainSocialDependenciesV2(repository, nowMs = { now })
+
+        custom.removeSource("mastodon").getOrThrow()
+        assertEquals(listOf("mastodon"), repository.removals)
+        assertTrue(repository.sources.isEmpty())
+
+        repository.removeFailure = IllegalStateException("still referenced")
+        assertEquals(
+            "still referenced",
+            custom.removeSource("mastodon").exceptionOrNull()?.message,
+        )
+    }
 }
 
 private fun dependencies(repository: SocialRepository): DomainSocialDependenciesV2 =
@@ -276,10 +529,14 @@ internal class FakeSocialRepository(
     var byId: Map<Pair<String, String>, SocialPost> = emptyMap(),
     var report: SocialRefreshReport = SocialRefreshReport(),
     var interactionResult: SocialPost? = null,
+    var upsertFailure: Throwable? = null,
+    var removeFailure: Throwable? = null,
 ) : SocialRepository {
     val cachedQueries = mutableListOf<Triple<Set<String>?, Long, Long>>()
     val refreshCalls = mutableListOf<Pair<Set<String>?, CursorDirection>>()
     val interactions = mutableListOf<Triple<String, String, Pair<SocialInteraction, Boolean>>>()
+    val upserts = mutableListOf<Pair<SocialSourceDescriptor, String?>>()
+    val removals = mutableListOf<String>()
 
     override fun observeSources(): Flow<List<SocialSourceDescriptor>> = flowOf(sources)
 
@@ -296,8 +553,11 @@ internal class FakeSocialRepository(
         offset: Long,
     ): List<SocialPost> {
         cachedQueries += Triple(sourceIds, limit, offset)
+        val enabledIds = sources.filter { it.enabled }.mapTo(HashSet()) { it.id }
         return posts
-            .filter { sourceIds == null || it.sourceId in sourceIds }
+            .filter { post ->
+                if (sourceIds == null) post.sourceId in enabledIds else post.sourceId in sourceIds
+            }
             .drop(offset.toInt())
             .take(limit.toInt())
     }
@@ -308,9 +568,17 @@ internal class FakeSocialRepository(
     override suspend fun upsertSource(
         descriptor: SocialSourceDescriptor,
         accessToken: String?,
-    ) = Unit
+    ) {
+        upsertFailure?.let { throw it }
+        upserts += descriptor to accessToken
+        sources = sources.filterNot { it.id == descriptor.id } + descriptor
+    }
 
-    override suspend fun removeSource(sourceId: String) = Unit
+    override suspend fun removeSource(sourceId: String) {
+        removeFailure?.let { throw it }
+        removals += sourceId
+        sources = sources.filterNot { it.id == sourceId }
+    }
 
     override suspend fun refresh(
         sourceIds: Set<String>?,

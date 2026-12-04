@@ -15,7 +15,12 @@ package ai.saniou.thread.v2.social
 object SocialReducerV2 {
 
     fun reduce(state: SocialStateV2, event: SocialEventV2): SocialReductionV2 = when (event) {
-        is SocialEventV2.SourcesLoaded -> onSourcesLoaded(state, event.sources)
+        is SocialEventV2.SourcesLoaded ->
+            onSourcesLoaded(state, event.sources, event.reloadTimeline)
+
+        SocialEventV2.ReloadSources ->
+            state.reduction(SocialEffectV2.LoadSources(reloadTimeline = true))
+
         is SocialEventV2.SelectSource -> onSelectSource(state, event.sourceId)
         SocialEventV2.Refresh -> onSyncStart(state)
         SocialEventV2.Retry -> onSyncStart(state)
@@ -70,8 +75,10 @@ object SocialReducerV2 {
     private fun onSourcesLoaded(
         state: SocialStateV2,
         sources: List<SocialSourceV2>,
+        reloadTimeline: Boolean,
     ): SocialReductionV2 {
         val selected = state.selectedSourceId?.takeIf { id -> sources.any { it.id == id } }
+        val scopeLost = state.selectedSourceId != null && selected == null
         val next = state.copy(sources = sources, selectedSourceId = selected)
         return when {
             sources.isEmpty() -> next.copy(
@@ -79,7 +86,32 @@ object SocialReducerV2 {
                 items = emptyList(),
                 hasMore = false,
                 errorMessage = null,
+                bannerMessage = null,
+                loadMoreError = null,
+                sourceFailures = emptyList(),
+                lastSyncLabel = null,
+                offline = false,
+                pendingInteractions = emptySet(),
+                interactionBackup = emptyMap(),
             ).reduction()
+
+            // A source was added, edited, removed or disabled: the old window may
+            // contain rows from a scope that no longer exists, so read it again.
+            reloadTimeline || scopeLost -> next.copy(
+                items = emptyList(),
+                phase = SocialLoadPhaseV2.Loading,
+                nextOffset = 0,
+                hasMore = true,
+                errorMessage = null,
+                bannerMessage = null,
+                loadMoreError = null,
+                sourceFailures = emptyList(),
+                failuresDismissed = false,
+                lastSyncLabel = null,
+                offline = false,
+                pendingInteractions = emptySet(),
+                interactionBackup = emptyMap(),
+            ).reduction(SocialEffectV2.Load(next.query(0), append = false))
 
             // First frame: read the cache immediately. A cold cache is a real empty
             // state; the reader asks for the network with 刷新.

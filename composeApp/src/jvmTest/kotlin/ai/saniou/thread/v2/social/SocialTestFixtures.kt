@@ -123,6 +123,18 @@ internal class FakeSocialDependencies(
     var onDetail: suspend (String, String) -> Result<SocialDetailDataV2?> = { _, _ ->
         Result.success(null)
     },
+    var onSourceAccounts: suspend () -> List<SocialSourceAccountV2> = {
+        sources.map { SocialSourceAccountV2(it.id, it.name, "https://${it.id}.example", true) }
+    },
+    var onSaveSource: suspend (SocialSourceDraftV2) -> Result<SocialSourceAccountV2> = {
+        Result.failure(UnsupportedOperationException("saveSource 未配置"))
+    },
+    var onSetSourceEnabled: suspend (String, Boolean) -> Result<Unit> = { _, _ ->
+        Result.failure(UnsupportedOperationException("setSourceEnabled 未配置"))
+    },
+    var onRemoveSource: suspend (String) -> Result<Unit> = {
+        Result.failure(UnsupportedOperationException("removeSource 未配置"))
+    },
 ) : SocialDependenciesV2 {
     val loads = mutableListOf<SocialQueryV2>()
     val syncs = mutableListOf<Pair<SocialQueryV2, Boolean>>()
@@ -131,8 +143,30 @@ internal class FakeSocialDependencies(
     val openedExternal = mutableListOf<String>()
     val copied = mutableListOf<String>()
     val shared = mutableListOf<Pair<String, String>>()
+    val savedSources = mutableListOf<SocialSourceDraftV2>()
+    val toggledSources = mutableListOf<Pair<String, Boolean>>()
+    val removedSources = mutableListOf<String>()
 
     override suspend fun sources(): List<SocialSourceV2> = sources
+
+    override suspend fun sourceAccounts(): List<SocialSourceAccountV2> = onSourceAccounts()
+
+    override suspend fun saveSource(
+        draft: SocialSourceDraftV2,
+    ): Result<SocialSourceAccountV2> {
+        savedSources += draft
+        return onSaveSource(draft)
+    }
+
+    override suspend fun setSourceEnabled(id: String, enabled: Boolean): Result<Unit> {
+        toggledSources += id to enabled
+        return onSetSourceEnabled(id, enabled)
+    }
+
+    override suspend fun removeSource(id: String): Result<Unit> {
+        removedSources += id
+        return onRemoveSource(id)
+    }
 
     override suspend fun load(query: SocialQueryV2): Result<SocialPageDataV2> {
         loads += query

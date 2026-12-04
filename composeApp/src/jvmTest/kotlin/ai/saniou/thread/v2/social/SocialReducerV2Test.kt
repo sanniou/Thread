@@ -146,6 +146,54 @@ class SocialReducerV2Test {
     }
 
     @Test
+    fun reloadingSourcesAfterAManagementChangeReReadsTheVisibleScope() {
+        val state = loadedState().copy(selectedSourceId = SOCIAL_SOURCE_ID)
+
+        val reduction = SocialReducerV2.reduce(
+            state,
+            SocialEventV2.SourcesLoaded(listOf(mastodon, another), reloadTimeline = true),
+        )
+
+        assertTrue(reduction.state.items.isEmpty())
+        assertEquals(SocialLoadPhaseV2.Loading, reduction.state.phase)
+        assertEquals(SOCIAL_SOURCE_ID, reduction.state.selectedSourceId)
+        assertEquals(
+            listOf(SocialEffectV2.Load(SocialQueryV2(sourceId = SOCIAL_SOURCE_ID), append = false)),
+            reduction.effects,
+        )
+    }
+
+    @Test
+    fun aRemovedOrDisabledSelectedSourceFallsBackToAllSourcesAndReloads() {
+        val state = loadedState().copy(selectedSourceId = SOCIAL_SOURCE_ID)
+
+        val reduction = SocialReducerV2.reduce(
+            state,
+            SocialEventV2.SourcesLoaded(listOf(another)),
+        )
+
+        assertNull(reduction.state.selectedSourceId)
+        assertTrue(reduction.state.items.isEmpty())
+        assertEquals(
+            listOf(SocialEffectV2.Load(SocialQueryV2(sourceId = null), append = false)),
+            reduction.effects,
+        )
+    }
+
+    @Test
+    fun reloadSourcesKeepsTheWindowUntilTheEnabledListArrives() {
+        val state = loadedState()
+
+        val reduction = SocialReducerV2.reduce(state, SocialEventV2.ReloadSources)
+
+        assertEquals(state.items, reduction.state.items)
+        assertEquals(
+            listOf(SocialEffectV2.LoadSources(reloadTimeline = true)),
+            reduction.effects,
+        )
+    }
+
+    @Test
     fun refreshKeepsRowsOnScreenWhileTheConnectorRuns() {
         val reduction = SocialReducerV2.reduce(loadedState(), SocialEventV2.Refresh)
 

@@ -26,6 +26,7 @@ class SocialStoreV2(
     val state: StateFlow<SocialStateV2> = mutableState.asStateFlow()
 
     private var loadJob: Job? = null
+    private var sourcesJob: Job? = null
     private var syncJob: Job? = null
     private var generation: Int = 0
     private var started: Boolean = false
@@ -43,6 +44,8 @@ class SocialStoreV2(
     fun stop() {
         loadJob?.cancel()
         loadJob = null
+        sourcesJob?.cancel()
+        sourcesJob = null
         syncJob?.cancel()
         syncJob = null
         started = false
@@ -54,8 +57,14 @@ class SocialStoreV2(
         reduction.effects.forEach(::execute)
     }
 
+    /** Re-read the enabled sources after the management sheet mutated one. */
+    fun reloadSources() {
+        dispatch(SocialEventV2.ReloadSources)
+    }
+
     private fun execute(effect: SocialEffectV2) {
         when (effect) {
+            is SocialEffectV2.LoadSources -> loadSources(effect)
             is SocialEffectV2.Load -> load(effect)
             is SocialEffectV2.Sync -> sync(effect)
             is SocialEffectV2.PersistInteraction -> persistInteraction(effect)
@@ -63,6 +72,30 @@ class SocialStoreV2(
             is SocialEffectV2.OpenExternal -> dependencies.openExternal(effect.url)
             is SocialEffectV2.CopyToClipboard -> dependencies.copyText(effect.text)
             is SocialEffectV2.ShareItem -> dependencies.share(effect.title, effect.link)
+        }
+    }
+
+    private fun loadSources(effect: SocialEffectV2.LoadSources) {
+        sourcesJob?.cancel()
+        sourcesJob = scope.launch {
+            runCatching { dependencies.sources() }.fold(
+                onSuccess = { sources ->
+                    dispatch(
+                        SocialEventV2.SourcesLoaded(
+                            sources = sources,
+                            reloadTimeline = effect.reloadTimeline,
+                        ),
+                    )
+                },
+                onFailure = { error ->
+                    dispatch(
+                        SocialEventV2.LoadFailed(
+                            message = error.message ?: "加载社交来源失败",
+                            offline = socialLooksOffline(error),
+                        ),
+                    )
+                },
+            )
         }
     }
 

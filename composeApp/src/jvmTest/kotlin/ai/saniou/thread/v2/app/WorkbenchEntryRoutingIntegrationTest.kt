@@ -386,6 +386,28 @@ private class RecordingSocialDependencies : SocialDependenciesV2 {
 
     override suspend fun sources(): List<SocialSourceV2> = sources
 
+    override suspend fun sourceAccounts(): List<ai.saniou.thread.v2.social.SocialSourceAccountV2> =
+        sources.map {
+            ai.saniou.thread.v2.social.SocialSourceAccountV2(
+                id = it.id,
+                name = it.name,
+                baseUrl = "https://${it.id}.example",
+                enabled = true,
+            )
+        }
+
+    override suspend fun saveSource(
+        draft: ai.saniou.thread.v2.social.SocialSourceDraftV2,
+    ): Result<ai.saniou.thread.v2.social.SocialSourceAccountV2> = Result.failure(
+        UnsupportedOperationException("社交来源管理未接入"),
+    )
+
+    override suspend fun setSourceEnabled(id: String, enabled: Boolean): Result<Unit> =
+        Result.failure(UnsupportedOperationException("社交来源管理未接入"))
+
+    override suspend fun removeSource(id: String): Result<Unit> =
+        Result.failure(UnsupportedOperationException("社交来源管理未接入"))
+
     override suspend fun load(query: ai.saniou.thread.v2.social.SocialQueryV2): Result<ai.saniou.thread.v2.social.SocialPageDataV2> =
         Result.success(ai.saniou.thread.v2.social.SocialPageDataV2(items = posts))
 

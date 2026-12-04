@@ -123,6 +123,7 @@ internal fun SocialHeaderV2(
 internal fun SocialScopeBarV2(
     state: SocialStateV2,
     onEvent: (SocialEventV2) -> Unit,
+    onManageSources: (() -> Unit)?,
 ) {
     val spacing = ThreadThemeV2.spacing
     val typography = ThreadThemeV2.typography
@@ -189,12 +190,23 @@ internal fun SocialScopeBarV2(
             )
         }
         Spacer(Modifier.weight(1f))
-        Text(
-            text = if (state.offline) "离线 · 已缓存" else "本地缓存",
-            style = typography.micro,
-            color = colors.inkMuted,
-            maxLines = 1,
-        )
+        if (onManageSources != null) {
+            ThreadButton(
+                onClick = onManageSources,
+                text = "管理来源",
+                variant = ThreadButtonVariant.Quiet,
+                size = ThreadButtonSize.Compact,
+                contentDescription = "管理社交来源",
+                modifier = Modifier.testTag(SOCIAL_SOURCES_OPEN_TAG),
+            )
+        } else {
+            Text(
+                text = if (state.offline) "离线 · 已缓存" else "本地缓存",
+                style = typography.micro,
+                color = colors.inkMuted,
+                maxLines = 1,
+            )
+        }
     }
 }
 

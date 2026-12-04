@@ -12,11 +12,13 @@ import ai.saniou.thread.v2.wiring.post
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -182,6 +184,111 @@ class SocialPageV2SmokeTest {
         onNodeWithText("详情").performClick()
         waitForIdle()
         onNodeWithText("Mastodon 实例：unauthorized").assertExists()
+    }
+
+    @Test
+    fun theManagementSheetAddsASourceThroughTheRealAdapter() = runComposeUiTest {
+        val repo = FakeSocialRepository(sources = listOf(mastodon))
+        setContent { Host(repo) }
+        waitForIdle()
+
+        onNodeWithTag(SOCIAL_SOURCES_OPEN_TAG).performClick()
+        waitForIdle()
+        onNodeWithTag(SOCIAL_SOURCES_SHEET_TAG).assertExists()
+        onNodeWithText("管理社交来源").assertExists()
+
+        onNodeWithTag(SOCIAL_SOURCES_ADD_TAG).performClick()
+        waitForIdle()
+        onNodeWithTag(SOCIAL_SOURCE_NAME_TAG).performTextInput("新实例")
+        onNodeWithTag(SOCIAL_SOURCE_BASE_URL_TAG).performTextInput("https://new.example")
+        onNodeWithTag(SOCIAL_SOURCE_TOKEN_TAG).performTextInput("token-2")
+        waitForIdle()
+        onNodeWithTag(SOCIAL_SOURCE_SAVE_TAG).performClick()
+        waitForIdle()
+
+        val expected: List<Pair<SocialSourceDescriptor, String?>> = listOf(
+            SocialSourceDescriptor(
+                "new-example",
+                "新实例",
+                "https://new.example",
+                enabled = true,
+            ) to "token-2",
+        )
+        assertEquals(expected, repo.upserts)
+        // The sheet reloaded the real repository list after the save.
+        onNodeWithText("新实例").assertExists()
+        onNodeWithText("https://new.example").assertExists()
+    }
+
+    @Test
+    fun editingASourceThroughTheSheetKeepsTheStoredTokenWhenTheFieldIsBlank() = runComposeUiTest {
+        val repo = repository()
+        setContent { Host(repo) }
+        waitForIdle()
+
+        onNodeWithTag(SOCIAL_SOURCES_OPEN_TAG).performClick()
+        waitForIdle()
+        onNodeWithTag(socialSourceEditTag("mastodon")).performClick()
+        waitForIdle()
+        onNodeWithTag(SOCIAL_SOURCE_SAVE_TAG).performClick()
+        waitForIdle()
+
+        val saved = repo.upserts.single()
+        assertEquals("mastodon", saved.first.id)
+        assertEquals("Mastodon 实例", saved.first.displayName)
+        assertEquals(null, saved.second)
+    }
+
+    @Test
+    fun disablingASourceRemovesItFromTheEnabledScope() = runComposeUiTest {
+        val repo = repository()
+        setContent { Host(repo) }
+        waitForIdle()
+
+        onNodeWithTag(SOCIAL_SOURCES_OPEN_TAG).performClick()
+        waitForIdle()
+        onNodeWithTag(socialSourceToggleTag("mastodon")).performClick()
+        waitForIdle()
+
+        val upsert = repo.upserts.single()
+        assertEquals("mastodon", upsert.first.id)
+        assertEquals(false, upsert.first.enabled)
+        // Toggling must never write a token.
+        assertEquals(null, upsert.second)
+        // The disabled source's cached row is no longer part of the enabled scope.
+        onAllNodesWithText(body).assertCountEquals(0)
+
+        onNodeWithText("关闭").performClick()
+        waitForIdle()
+        onNodeWithText("全部社交来源 ▾").performClick()
+        waitForIdle()
+        onNodeWithText("Mastodon 实例").assertDoesNotExist()
+        onNodeWithText("另一个实例").assertExists()
+    }
+
+    @Test
+    fun removingTheSelectedSourceFallsBackToAllSources() = runComposeUiTest {
+        val repo = repository()
+        setContent { Host(repo) }
+        waitForIdle()
+
+        onNodeWithText("全部社交来源 ▾").performClick()
+        waitForIdle()
+        onNodeWithText("Mastodon 实例").performClick()
+        waitForIdle()
+        assertEquals(setOf("mastodon"), repo.cachedQueries.last().first)
+
+        onNodeWithTag(SOCIAL_SOURCES_OPEN_TAG).performClick()
+        waitForIdle()
+        onNodeWithTag(socialSourceRemoveTag("mastodon")).performClick()
+        waitForIdle()
+        onNodeWithTag(socialSourceConfirmRemoveTag("mastodon")).performClick()
+        waitForIdle()
+
+        assertEquals(listOf("mastodon"), repo.removals)
+        // The selected source disappeared, so the timeline re-read the whole scope.
+        assertEquals(null, repo.cachedQueries.last().first)
+        onNodeWithText("全部社交来源 ▾").assertExists()
     }
 
     @Test

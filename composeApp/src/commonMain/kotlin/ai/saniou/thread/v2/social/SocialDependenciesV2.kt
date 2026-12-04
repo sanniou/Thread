@@ -39,6 +39,34 @@ data class SocialSourceV2(
     val accent: ThreadSourceV2 = ThreadSourceV2.Social,
 )
 
+/**
+ * One configured source as the management sheet sees it: enabled state and the
+ * normalized base URL are part of the account, not of the timeline filter.
+ */
+@Immutable
+data class SocialSourceAccountV2(
+    val id: String,
+    val name: String,
+    val baseUrl: String,
+    val enabled: Boolean,
+)
+
+/**
+ * One add/edit submission. A null [id] adds a source; a real id edits it.
+ *
+ * [accessToken] is required for a new source and optional for an edit, where a
+ * blank value means "keep the token already stored on this device".
+ */
+@Immutable
+data class SocialSourceDraftV2(
+    val id: String? = null,
+    val displayName: String,
+    val baseUrl: String,
+    val accessToken: String = "",
+) {
+    val isNew: Boolean get() = id == null
+}
+
 /** One source that failed during a refresh, in presentation form. */
 @Immutable
 data class SocialSourceFailureV2(
@@ -103,6 +131,24 @@ const val SocialParentDepthV2: Int = 4
 interface SocialDependenciesV2 {
     suspend fun sources(): List<SocialSourceV2>
 
+    /** Every configured source, enabled or not; the management sheet's read. */
+    suspend fun sourceAccounts(): List<SocialSourceAccountV2>
+
+    /**
+     * Validates, normalizes and persists one add/edit.
+     *
+     * A blank token on an edit is passed to the repository as `null`, which keeps
+     * the stored token; a new source requires a token. Failures are real failures,
+     * never an optimistic success.
+     */
+    suspend fun saveSource(draft: SocialSourceDraftV2): Result<SocialSourceAccountV2>
+
+    /** Enable/disable without touching the stored token. */
+    suspend fun setSourceEnabled(id: String, enabled: Boolean): Result<Unit>
+
+    /** Remove the source registration and its stored token. */
+    suspend fun removeSource(id: String): Result<Unit>
+
     /** One cache page; never performs a network request. */
     suspend fun load(query: SocialQueryV2): Result<SocialPageDataV2>
 
@@ -143,6 +189,20 @@ interface SocialDependenciesV2 {
     companion object {
         val Empty: SocialDependenciesV2 = object : SocialDependenciesV2 {
             override suspend fun sources(): List<SocialSourceV2> = emptyList()
+
+            override suspend fun sourceAccounts(): List<SocialSourceAccountV2> = emptyList()
+
+            override suspend fun saveSource(
+                draft: SocialSourceDraftV2,
+            ): Result<SocialSourceAccountV2> = Result.failure(
+                UnsupportedOperationException("社交来源管理未接入"),
+            )
+
+            override suspend fun setSourceEnabled(id: String, enabled: Boolean): Result<Unit> =
+                Result.failure(UnsupportedOperationException("社交来源管理未接入"))
+
+            override suspend fun removeSource(id: String): Result<Unit> =
+                Result.failure(UnsupportedOperationException("社交来源管理未接入"))
 
             override suspend fun load(query: SocialQueryV2): Result<SocialPageDataV2> =
                 Result.success(SocialPageDataV2(items = emptyList()))

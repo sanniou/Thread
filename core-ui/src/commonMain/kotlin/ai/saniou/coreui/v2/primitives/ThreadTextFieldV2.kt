@@ -39,6 +39,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.disabled
@@ -81,6 +82,7 @@ fun ThreadTextField(
     focusRequester: FocusRequester? = null,
     contentDescription: String? = null,
     fieldModifier: Modifier = Modifier,
+    visualTransformation: VisualTransformation = VisualTransformation.None,
 ) {
     val colors = ThreadThemeV2.colors
     val typography = ThreadThemeV2.typography
@@ -189,6 +191,7 @@ fun ThreadTextField(
                                 onValueChange(next)
                             }
                         },
+                        visualTransformation = visualTransformation,
                         modifier = fieldModifier
                             .fillMaxWidth()
                             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)

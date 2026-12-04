@@ -77,6 +77,7 @@ internal fun SocialSkeletonV2() {
 internal fun SocialEmptyV2(
     state: SocialStateV2,
     onEvent: (SocialEventV2) -> Unit,
+    onManageSources: (() -> Unit)? = null,
 ) {
     val reason = state.emptyReason() ?: return
     ThreadEmptyState(
@@ -99,7 +100,13 @@ internal fun SocialEmptyV2(
             else -> "还没有从社交来源同步到动态，刷新后会显示最新的时间线。"
         },
         primaryAction = {
-            if (state.hasSources) {
+            if (!state.hasSources && onManageSources != null) {
+                ThreadButton(
+                    onClick = onManageSources,
+                    text = "添加社交来源",
+                    size = ThreadButtonSize.Compact,
+                )
+            } else if (state.hasSources) {
                 ThreadButton(
                     onClick = { onEvent(SocialEventV2.Refresh) },
                     text = "刷新",
