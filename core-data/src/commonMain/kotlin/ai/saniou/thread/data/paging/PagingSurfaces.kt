@@ -13,6 +13,9 @@ object PagingSurfaces {
     const val TOPIC = "topic"
     const val SEARCH = "search"
 
+    /** 嵌套（树形）话题的子回复页（Discourse `/n/topic/{id}/children/...`）。 */
+    const val NESTED = "nested"
+
     // 社交时间线的本地缓存游标表面（source 家族为 "social"）。
     const val SOCIAL = "timeline"
 

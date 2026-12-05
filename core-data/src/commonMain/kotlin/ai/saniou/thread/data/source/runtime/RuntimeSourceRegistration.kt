@@ -2,6 +2,7 @@ package ai.saniou.thread.data.source.runtime
 
 import ai.saniou.thread.domain.model.source.SourceDescriptor
 import ai.saniou.thread.domain.repository.Source
+import ai.saniou.thread.domain.source.BoostConnector
 import ai.saniou.thread.domain.source.BookmarkConnector
 import ai.saniou.thread.domain.source.ChannelFollowConnector
 import ai.saniou.thread.domain.source.ChatConnector
@@ -11,10 +12,12 @@ import ai.saniou.thread.domain.source.ForumDetailConnector
 import ai.saniou.thread.domain.source.ForumSearchConnector
 import ai.saniou.thread.domain.source.InviteConnector
 import ai.saniou.thread.domain.source.LoginConnector
+import ai.saniou.thread.domain.source.NestedThreadConnector
 import ai.saniou.thread.domain.source.NotificationConnector
 import ai.saniou.thread.domain.source.PostActionConnector
 import ai.saniou.thread.domain.source.PollVotingConnector
 import ai.saniou.thread.domain.source.PostReactionConnector
+import ai.saniou.thread.domain.source.PostVotingConnector
 import ai.saniou.thread.domain.source.PostingConnector
 import ai.saniou.thread.domain.source.PrivateMessageConnector
 import ai.saniou.thread.domain.source.ReactionConnector
@@ -65,6 +68,9 @@ data class RuntimeSourceRegistration(
     val uploads: UploadConnector? = null,
     val chat: ChatConnector? = null,
     val privateMessages: PrivateMessageConnector? = null,
+    val boosts: BoostConnector? = null,
+    val postVoting: PostVotingConnector? = null,
+    val nestedThread: NestedThreadConnector? = null,
     val dispose: () -> Unit = {},
 ) {
     init {
@@ -95,6 +101,9 @@ data class RuntimeSourceRegistration(
             uploads,
             chat,
             privateMessages,
+            boosts,
+            postVoting,
+            nestedThread,
         ).forEach { connector ->
             require(connector.sourceId == source.id) {
                 "Connector '${connector::class.simpleName}' does not match source '${source.id}'"
@@ -129,6 +138,9 @@ data class RuntimeSourceRegistration(
             uploads = uploads,
             chat = chat,
             privateMessages = privateMessages,
+            boosts = boosts,
+            postVoting = postVoting,
+            nestedThread = nestedThread,
         ).requireValid()
     }
 }

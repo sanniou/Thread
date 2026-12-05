@@ -112,6 +112,11 @@ object PagingProfileRegistry {
                         supportsTotalItems = true,
                     ),
                 )
+                // 嵌套视图 `/n/topic/{id}.json` 与 `/children` 的 `page` 都是零基。
+                put(
+                    "nested",
+                    numbered(DISCOURSE_COMMENT_PAGE_SIZE, pageBase = 0, jump = pageJump()),
+                )
             },
         )
         put(

@@ -36,4 +36,20 @@ data class Comment(
     val subCommentsPreview: List<Comment> = emptyList(), // 楼中楼预览 (前N条)
     /** Plugin-derived state (polls, reactions, accepted answer); empty for plain sources. */
     val extras: PostExtras = PostExtras(),
+    /**
+     * `discourse-boosts` 插件的 Boost 列表，来自楼层负载本身。
+     *
+     * 空列表表示"服务端没有带 Boost"，而不是"该楼层不能被 Boost"；后者由
+     * [canBoost] 单独表达，两者不能互相推导。
+     */
+    val boosts: List<PostBoost> = emptyList(),
+    /** 服务端是否允许当前用户为该楼层创建 Boost（`can_boost`）。 */
+    val canBoost: Boolean = false,
+    /**
+     * post-voting（问答）插件给该楼层的投票状态；`null` = 站点没开插件。
+     *
+     * 用可空类型而不是全零对象：全零会让 UI 画出"0 票，可投票"，
+     * 而服务端根本不接受投票。
+     */
+    val voting: PostVoting? = null,
 )

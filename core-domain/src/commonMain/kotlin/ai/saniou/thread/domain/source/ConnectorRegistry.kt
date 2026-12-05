@@ -543,6 +543,12 @@ interface ConnectorRegistry {
     fun uploads(sourceId: String): UploadConnector? = null
     fun chat(sourceId: String): ChatConnector? = null
     fun privateMessages(sourceId: String): PrivateMessageConnector? = null
+
+    // Optional plugin connectors: a site either has the plugin or it does not, so the
+    // lookup stays nullable and the capability is what the reader gates on.
+    fun boosts(sourceId: String): BoostConnector? = null
+    fun postVoting(sourceId: String): PostVotingConnector? = null
+    fun nestedThread(sourceId: String): NestedThreadConnector? = null
 }
 
 class DefaultConnectorRegistry(
@@ -570,6 +576,9 @@ class DefaultConnectorRegistry(
     uploadConnectors: Set<UploadConnector> = emptySet(),
     chatConnectors: Set<ChatConnector> = emptySet(),
     privateMessageConnectors: Set<PrivateMessageConnector> = emptySet(),
+    boostConnectors: Set<BoostConnector> = emptySet(),
+    postVotingConnectors: Set<PostVotingConnector> = emptySet(),
+    nestedThreadConnectors: Set<NestedThreadConnector> = emptySet(),
 ) : ConnectorRegistry {
     private val sources = sources.uniqueBySourceId("source") { it.id }
     private val searches = searchConnectors.uniqueBySourceId("search") { it.sourceId }
@@ -597,6 +606,10 @@ class DefaultConnectorRegistry(
     private val chats = chatConnectors.uniqueBySourceId("chat") { it.sourceId }
     private val privateMessages =
         privateMessageConnectors.uniqueBySourceId("private message") { it.sourceId }
+    private val boosts = boostConnectors.uniqueBySourceId("boost") { it.sourceId }
+    private val postVotings = postVotingConnectors.uniqueBySourceId("post voting") { it.sourceId }
+    private val nestedThreads =
+        nestedThreadConnectors.uniqueBySourceId("nested thread") { it.sourceId }
 
     override fun source(sourceId: String): Source? = sources[sourceId]
     override fun search(sourceId: String): ForumSearchConnector? = searches[sourceId]
@@ -623,6 +636,9 @@ class DefaultConnectorRegistry(
     override fun chat(sourceId: String): ChatConnector? = chats[sourceId]
     override fun privateMessages(sourceId: String): PrivateMessageConnector? =
         privateMessages[sourceId]
+    override fun boosts(sourceId: String): BoostConnector? = boosts[sourceId]
+    override fun postVoting(sourceId: String): PostVotingConnector? = postVotings[sourceId]
+    override fun nestedThread(sourceId: String): NestedThreadConnector? = nestedThreads[sourceId]
 }
 
 private inline fun <T> Set<T>.uniqueBySourceId(

@@ -53,6 +53,9 @@ object SourceConformance {
         uploads: UploadConnector? = null,
         chat: ChatConnector? = null,
         privateMessages: PrivateMessageConnector? = null,
+        boosts: BoostConnector? = null,
+        postVoting: PostVotingConnector? = null,
+        nestedThread: NestedThreadConnector? = null,
     ): SourceConformanceReport {
         val capabilities = source.capabilities
         val violations = buildList {
@@ -126,6 +129,9 @@ object SourceConformance {
                 capabilities.supportsPrivateMessages,
                 privateMessages != null,
             )
+            checkExact("boost", capabilities.supportsBoost, boosts != null)
+            checkExact("post voting", capabilities.supportsPostVoting, postVoting != null)
+            checkExact("nested tree", capabilities.supportsNestedTree, nestedThread != null)
 
             if (capabilities.commentPageSize != null && capabilities.commentPageSize <= 0) {
                 add("commentPageSize must be positive")

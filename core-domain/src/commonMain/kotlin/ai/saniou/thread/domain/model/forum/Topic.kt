@@ -70,4 +70,11 @@ data class Topic(
      * 持久化模型（数据库行没有投票列），所以缓存层必须显式保留它。
      */
     val poll: Poll? = null,
+
+    /**
+     * post-voting（问答）标记；`null` = 站点没开插件或负载没有该字段。
+     *
+     * 只有 [TopicVoting.isQa] 为 true 时才允许出现"答案"排序与投票 UI。
+     */
+    val voting: TopicVoting? = null,
 )

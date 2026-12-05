@@ -146,6 +146,26 @@ data class SourceCapabilities(
      * different server operations, and a source can offer the first without the second.
      */
     val supportsNotInterested: Boolean = false,
+    /**
+     * `discourse-boosts` 插件：读者可以给楼层追加一段推荐。
+     *
+     * 插件可选，站点没装时 `POST /discourse-boosts/...` 会 404，所以入口由本能力
+     * **和**楼层负载的 `can_boost` 共同决定，任何一方为 false 都不显示按钮。
+     */
+    val supportsBoost: Boolean = false,
+    /**
+     * post-voting（问答）插件：楼层有赞成/反对票。
+     *
+     * 读侧（票数/方向）随楼层负载回来，即使本能力为 false 也可以展示票数；
+     * 本能力只控制**写**（投票控件与 `POST /post_voting/vote`）。
+     */
+    val supportsPostVoting: Boolean = false,
+    /**
+     * 嵌套（树形）话题视图（Discourse `/n/topic/...` 插件路由）。
+     *
+     * 插件路由 404 时必须报"该站点未启用嵌套视图"，不能渲染空树。
+     */
+    val supportsNestedTree: Boolean = false,
 ) {
     /** True when the feed offers anything beyond the plain latest read. */
     val supportsFeedFilters: Boolean

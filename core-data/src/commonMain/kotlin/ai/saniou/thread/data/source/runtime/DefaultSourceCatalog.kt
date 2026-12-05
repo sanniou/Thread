@@ -5,6 +5,7 @@ import ai.saniou.thread.db.Database
 import ai.saniou.thread.domain.model.source.SourceDescriptor
 import ai.saniou.thread.domain.model.source.SourceType
 import ai.saniou.thread.domain.repository.Source
+import ai.saniou.thread.domain.source.BoostConnector
 import ai.saniou.thread.domain.source.BookmarkConnector
 import ai.saniou.thread.domain.source.ChannelFollowConnector
 import ai.saniou.thread.domain.source.ChatConnector
@@ -14,10 +15,12 @@ import ai.saniou.thread.domain.source.ForumDetailConnector
 import ai.saniou.thread.domain.source.ForumSearchConnector
 import ai.saniou.thread.domain.source.InviteConnector
 import ai.saniou.thread.domain.source.LoginConnector
+import ai.saniou.thread.domain.source.NestedThreadConnector
 import ai.saniou.thread.domain.source.NotificationConnector
 import ai.saniou.thread.domain.source.PostActionConnector
 import ai.saniou.thread.domain.source.PollVotingConnector
 import ai.saniou.thread.domain.source.PostReactionConnector
+import ai.saniou.thread.domain.source.PostVotingConnector
 import ai.saniou.thread.domain.source.PostingConnector
 import ai.saniou.thread.domain.source.PrivateMessageConnector
 import ai.saniou.thread.domain.source.ReactionConnector
@@ -117,6 +120,11 @@ class DefaultSourceCatalog(
     override fun chat(sourceId: String): ChatConnector? = activeRegistrations[sourceId]?.chat
     override fun privateMessages(sourceId: String): PrivateMessageConnector? =
         activeRegistrations[sourceId]?.privateMessages
+    override fun boosts(sourceId: String): BoostConnector? = activeRegistrations[sourceId]?.boosts
+    override fun postVoting(sourceId: String): PostVotingConnector? =
+        activeRegistrations[sourceId]?.postVoting
+    override fun nestedThread(sourceId: String): NestedThreadConnector? =
+        activeRegistrations[sourceId]?.nestedThread
 
     override suspend fun upsert(descriptor: SourceDescriptor) = updateMutex.withLock {
         val existing = mutableDescriptors.value.firstOrNull { it.id == descriptor.id }
