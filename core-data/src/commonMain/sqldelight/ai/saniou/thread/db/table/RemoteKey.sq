@@ -39,5 +39,8 @@ DELETE FROM RemoteKeys WHERE targetId = ? AND type = ?;
 deleteBySource:
 DELETE FROM RemoteKeys
 WHERE targetId GLOB ('source:' || :sourceId || ':*')
-   OR type GLOB ('thread_' || :sourceId || '_*')
-   OR type GLOB ('channel_' || :sourceId || '_*');
+   -- paging namespaces embed the source as a component (`thread:po=0&source=tieba&thread=42`),
+   -- so a source removal must match a component, not a prefix. The trailing
+   -- alternative covers a namespace whose last component is the source.
+   OR type GLOB ('*source=' || :sourceId || '&*')
+   OR type GLOB ('*source=' || :sourceId);

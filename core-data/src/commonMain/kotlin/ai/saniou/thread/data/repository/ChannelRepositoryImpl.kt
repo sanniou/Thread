@@ -7,6 +7,7 @@ import ai.saniou.thread.data.mapper.toDomain
 import ai.saniou.thread.data.paging.DataPolicy
 import ai.saniou.thread.data.paging.DefaultRemoteKeyStrategy
 import ai.saniou.thread.data.paging.GenericRemoteMediator
+import ai.saniou.thread.data.paging.pagingRemoteKeyType
 import ai.saniou.thread.db.Database
 import ai.saniou.thread.db.table.forum.GetTopicsInChannelKeyset
 import ai.saniou.thread.domain.model.forum.Channel
@@ -78,7 +79,13 @@ class ChannelRepositoryImpl(
                 dataPolicy = DataPolicy.NETWORK_ELSE_CACHE,
                 remoteKeyStrategy = DefaultRemoteKeyStrategy(
                     db = db,
-                    type = "channel_${sourceId}_${channelId}_${isTimeline}",
+                    // The timeline toggle changes the server list, so it changes the namespace.
+                    type = pagingRemoteKeyType(
+                        "channel",
+                        "source" to sourceId,
+                        "channel" to channelId,
+                        "timeline" to isTimeline,
+                    ),
                     itemTargetIdExtractor = { item -> item.id }
                 ),
                 fetcher = { cursor ->

@@ -13,6 +13,10 @@ import ai.saniou.thread.domain.model.forum.PollOption
 import ai.saniou.thread.domain.model.forum.Topic
 import ai.saniou.thread.domain.model.source.SourceDescriptor
 import ai.saniou.thread.domain.model.source.SourceType
+import ai.saniou.thread.domain.paging.Page
+import ai.saniou.thread.domain.paging.PageRequest
+import ai.saniou.thread.domain.paging.PagingKind
+import ai.saniou.thread.domain.paging.PagingProfile
 import ai.saniou.thread.domain.refresh.RefreshCoordinator
 import ai.saniou.thread.domain.refresh.RefreshPolicy
 import ai.saniou.thread.domain.refresh.RefreshTaskState
@@ -25,6 +29,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Instant
@@ -72,53 +77,6 @@ class TopicRepositoryImplTest {
 
             // 0 条回复的串仍然有一页（PO 正文），旧公式会算出 0 页，UI 因此不显示任何页码。
             assertEquals(1, repository.getTopicMetadata("nmb", "t0").first().totalPages)
-        }
-    }
-
-    @Test
-    fun ensureTopicCommentsFetchesTheRequestedPageAndCachesIt() = runBlocking {
-        TestDb().use { db ->
-            val source = TestSource(
-                id = "nmb",
-                capabilitiesValue = SourceCapabilities(commentPageSize = 30),
-                topicCommentsPage = { cursor ->
-                    val page = cursor?.toIntOrNull() ?: 1
-                    Result.success(
-                        PagedResult(
-                            data = listOf(
-                                Comment(
-                                    id = "c$page",
-                                    topicId = "t1",
-                                    author = Author("a1", "Author"),
-                                    createdAt = Instant.fromEpochMilliseconds(1),
-                                    title = null,
-                                    content = "reply $page",
-                                    isAdmin = false,
-                                    floor = page.toLong() + 1,
-                                    sourceId = "nmb",
-                                ),
-                            ),
-                            nextCursor = (page + 1).toString(),
-                        ),
-                    )
-                },
-            )
-            val repository = repository(db, source)
-
-            repository.ensureTopicComments("nmb", "t1", page = 1).getOrThrow()
-            assertEquals(listOf("c1"), repository.getTopicComments("nmb", "t1", isPoOnly = false).first().map { it.id })
-            assertEquals(1, source.topicCommentsCalls)
-
-            // A cached page must not hit the connector again.
-            repository.ensureTopicComments("nmb", "t1", page = 1).getOrThrow()
-            assertEquals(1, source.topicCommentsCalls)
-
-            repository.ensureTopicComments("nmb", "t1", page = 2).getOrThrow()
-            assertEquals(2, source.topicCommentsCalls)
-            assertEquals(
-                listOf("c1", "c2"),
-                repository.getTopicComments("nmb", "t1", isPoOnly = false).first().map { it.id },
-            )
         }
     }
 
@@ -237,6 +195,85 @@ class TopicRepositoryImplTest {
     }
 
     @Test
+    fun tokenCommentPagesAreCachedUnderThePageIndexTheAdapterReported() = runBlocking {
+        TestDb().use { db ->
+            val source = TestSource(
+                id = "nmb",
+                capabilitiesValue = SourceCapabilities(commentPageSize = 19),
+                pagingProfileValue = { surface ->
+                    if (surface == "comments") {
+                        PagingProfile(kind = PagingKind.NUMBERED, pageSize = 19, pageBase = 1)
+                    } else {
+                        null
+                    }
+                },
+                tokenCommentsPage = { request ->
+                    Result.success(
+                        Page(
+                            items = listOf(comment("c31"), comment("c32")),
+                            pageIndex = 2,
+                        ),
+                    )
+                },
+            )
+            val repository = repository(db, source)
+
+            val page = repository.getTopicCommentsPage(
+                sourceId = "nmb",
+                topicId = "t1",
+                isPoOnly = false,
+                isReverse = false,
+                request = PageRequest(limit = 19, queryFingerprint = "all"),
+            ).getOrThrow()
+
+            // The adapter's page index is authoritative for the cache slot; the repository must
+            // not recompute it from the anchor (it cannot know the page base).
+            assertEquals(2, page.pageIndex)
+            assertEquals(listOf("c31", "c32"), page.items.map { it.id })
+            val cached = db.database.commentQueries
+                .getAllCommentsByTopicId("nmb", "t1")
+                .executeAsList()
+            assertEquals(listOf("c31", "c32"), cached.map { it.id })
+            // startOrder = (pageIndex - 1) * pageSize, so page 2 starts after the 19 rows of page 1.
+            val listings = db.database.commentQueries
+                .hasCommentListingForPage("nmb", "t1", "all", 2)
+                .executeAsOne()
+            assertTrue(listings)
+        }
+    }
+
+    @Test
+    fun aTokenCommentPageUsesTheFilterViewModeSoPoAndReversedPagesDoNotOverwriteEachOther() =
+        runBlocking {
+            TestDb().use { db ->
+                val source = TestSource(
+                    id = "nmb",
+                    tokenCommentsPage = { Result.success(Page(items = listOf(comment("po1")), pageIndex = 1)) },
+                )
+                val repository = repository(db, source)
+
+                repository.getTopicCommentsPage(
+                    sourceId = "nmb",
+                    topicId = "t1",
+                    isPoOnly = true,
+                    isReverse = true,
+                    request = PageRequest(limit = 20, queryFingerprint = "po=1&rev=1"),
+                ).getOrThrow()
+
+                assertTrue(
+                    db.database.commentQueries
+                        .hasCommentListingForPage("nmb", "t1", "po_desc", 1)
+                        .executeAsOne(),
+                )
+                assertFalse(
+                    db.database.commentQueries
+                        .hasCommentListingForPage("nmb", "t1", "all", 1)
+                        .executeAsOne(),
+                )
+            }
+        }
+
+    @Test
     fun unsupportedSourceOperationsReturnFailuresInsteadOfThrowing() = runBlocking {
         TestDb().use { db ->
             val repository = repository(db, source = null)
@@ -254,6 +291,18 @@ class TopicRepositoryImplTest {
             )
         }
     }
+
+    private fun comment(id: String) = Comment(
+        id = id,
+        topicId = "t1",
+        author = Author("author", "Author"),
+        createdAt = Instant.fromEpochMilliseconds(1),
+        title = null,
+        content = "reply $id",
+        isAdmin = false,
+        floor = 2,
+        sourceId = "nmb",
+    )
 
     private fun repository(db: TestDb, source: TestSource?): TopicRepositoryImpl {
         val database = db.database

@@ -571,3 +571,71 @@ were only visible against a real request, so they are recorded here too:
   the server's own load-more flag says so.
 
 Verified: full JVM suite 3290 tests green; desktop `--smoke-check` passing.
+
+### Wave 4 — done (legacy Pager namespaces, one cursor conversion, guards)
+
+The legacy `--legacy-ui` Pager (`GenericRemoteMediator` + `DefaultRemoteKeyStrategy`)
+cannot own tokens yet, so Wave 4 narrowed it to the two things it can do safely and
+made the remaining debt impossible to grow silently.
+
+1. **RemoteKey namespaces carry the query, not just the instance.** `RemoteKeys.type`
+   used to be `thread_<source>_<topic>_<viewMode>_p<startPage>` / `channel_<source>_<channel>_<timeline>`
+   / `trend_<source>_<tab>_<date>`. Every one of them omitted at least one input that
+   changes the server page: `thread` omitted nothing but spelled the filter set
+   positionally (so a new filter meant editing the string), `channel` omitted the
+   timeline flag on one path, and `trend` had no guard against a refresh id. The new
+   `pagingRemoteKeyType(surface, vararg scope)` folds `pagingQueryFingerprint` in, so
+   the namespace is derived from the same sorted-key fingerprint the token contract
+   uses. A changed filter is a *different namespace*: no key means REFRESH from the
+   start, and the old key stays isolated instead of being resumed by the new query.
+   - `core-data/src/commonMain/kotlin/ai/saniou/thread/data/paging/RemoteKeyTypes.kt`
+   - `TopicRepositoryImpl` (`thread` + source/thread/po/reverse/start),
+     `ChannelRepositoryImpl` (`channel` + source/channel/timeline),
+     `TrendRepositoryImpl` (`trend` + source/tab/date), `SubscriptionRemoteMediator`
+     (`subscription` + key).
+2. **`RemoteKey.sq` `deleteBySource` matches a component, not a prefix.** Removing a
+   source must drop every namespace that names it. The old statement only knew the
+   `thread_`/`channel_` prefixes; the new namespaces embed `source=<id>` as a
+   `&`-separated component, so the statement now matches `*source=<id>&*` and
+   `*source=<id>` (trailing component). Namespaces with no source component — the
+   subscription key — are deliberately preserved. Regression:
+   `RemoteKeyTypesTest.removingASourceDropsEveryNamespaceThatNamesIt`.
+3. **One cursor→page conversion.** `cursor?.toIntOrNull()` appeared in the topic
+   comment cache checker and the trend feed. Each copy re-decides what a cursor means,
+   which is exactly the assumption the token contract exists to remove. Both now call
+   `legacyPagerCursorPage` / `legacyPagerNextPageCursor` in
+   `core-data/src/commonMain/kotlin/ai/saniou/thread/data/paging/LegacyPagerCursor.kt`,
+   documented as legacy-only so new code cannot adopt it by imitation.
+4. **`ensureTopicComments` deleted.** It was the Wave-3 migration shim (fetch one page
+   then read the cache flow); `getTopicCommentsPage` replaced every caller, so the
+   method survived only as production code with a test of its own. Removed from
+   `TopicRepository`, `TopicRepositoryImpl` and the v2 test fake, and its test replaced
+   by two tests against the method that actually runs:
+   `TopicRepositoryImplTest.tokenCommentPagesAreCachedUnderThePageIndexTheAdapterReported`
+   (the adapter's `pageIndex`, not the anchor, selects the cache slot and `startOrder`)
+   and `aTokenCommentPageUsesTheFilterViewModeSoPoAndReversedPagesDoNotOverwriteEachOther`
+   (po/倒序 pages land in `po_desc`, not `all`).
+5. **Two guards, both able to fail.**
+   - `core-data/src/jvmTest/kotlin/ai/saniou/thread/data/paging/PageArithmeticGuardTest.kt`
+     fails on `page|pn|pageIndex|nativePage ± 1`, `(page - 1) *`, and
+     `cursor/page.toIntOrNull()` anywhere under `core-data/src/commonMain` except
+     `data/source/` (adapters own their base) and `data/paging/` (token primitives).
+     The legacy Pager's remaining arithmetic lives in an explicit
+     `legacyPagerDebt = setOf("data/repository/FeedRepositoryImpl.kt")`, and a second
+     test pins the list size so it can only shrink.
+   - The pre-existing `composeApp/.../v2/PagingArithmeticGuardTest.kt` keeps the v2
+     surfaces, keyset surfaces (offset ban) and connector surfaces honest.
+6. **`TiebaConcernPagingSource` deleted.** Dead code (zero references) that still sent
+   `pageTag = page.toString()`, i.e. it would have reintroduced the opaque-cursor bug
+   the Tieba audit fixed.
+
+Verification: full JVM suite **3296 tests, 0 failures** (composeApp 1603, core-data 556,
+core-domain 240, core-network 55, core-ui 203, feature-forum 513, feature-reader 91,
+feature-feed 35); desktop `:composeApp:run --args="--smoke-check"` printed
+`Thread Desktop offline startup probe passed: discourse, nmb, tieba`.
+
+Residual: `FeedRepositoryImpl.TimelinePagingSource` still mixes three surfaces under one
+page number (`getAggregatedFeed(page)`, reader `offset = (page-1)*30`, social
+`offset = (page-1)*30`), so it is the single entry in `legacyPagerDebt`; it is reachable
+only through `--legacy-ui`, and deleting the legacy shell removes it. The Pager still
+consumes `PagedResult`, not `Page`, by design.

@@ -5,6 +5,8 @@ import ai.saniou.corecommon.utils.UuidUtils
 import ai.saniou.thread.data.paging.DataPolicy
 import ai.saniou.thread.data.paging.DefaultRemoteKeyStrategy
 import ai.saniou.thread.data.paging.GenericRemoteMediator
+import ai.saniou.thread.data.paging.legacyPagerNextPageCursor
+import ai.saniou.thread.data.paging.pagingRemoteKeyType
 import ai.saniou.thread.db.Database
 import ai.saniou.thread.db.table.Trend
 import ai.saniou.thread.db.table.TrendDetailView
@@ -59,14 +61,18 @@ class TrendRepositoryImpl(
         // Otherwise, assume Realtime.
         val isRankMode = tab.supportsHistory || params.dayOffset > 0
 
-        val remoteKeyId = "${source.id}_${tab.id}_$targetDate"
-
         val mediator = GenericRemoteMediator<TrendDetailView, TrendItem>(
             db = db,
             dataPolicy = if (params.refreshId > 0) DataPolicy.NETWORK_ONLY else DataPolicy.CACHE_ELSE_NETWORK,
             remoteKeyStrategy = DefaultRemoteKeyStrategy(
                 db = db,
-                type = "trend_$remoteKeyId",
+                // Tab + date select the list; a forced refresh (refreshId) does not.
+                type = pagingRemoteKeyType(
+                    "trend",
+                    "source" to source.id,
+                    "tab" to tab.id,
+                    "date" to targetDate,
+                ),
                 itemTargetIdExtractor = { item -> item.topicId }
             ),
             fetcher = { cursor ->
@@ -80,7 +86,7 @@ class TrendRepositoryImpl(
                         items.isEmpty() -> null
                         page.nextCursor != null -> page.nextCursor
                         source.trendDataEnded(tab, params, items) -> null
-                        isRankMode -> ((cursor?.toIntOrNull() ?: 1) + 1).toString()
+                        isRankMode -> legacyPagerNextPageCursor(cursor, defaultPage = 1)
                         else -> items.lastOrNull()?.receiveDate?.toString()
                     }
 

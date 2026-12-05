@@ -24,6 +24,9 @@ import ai.saniou.thread.domain.model.forum.Comment
 import ai.saniou.thread.domain.model.forum.Topic
 import ai.saniou.thread.domain.model.source.SourceDescriptor
 import ai.saniou.thread.domain.model.user.LoginStrategy
+import ai.saniou.thread.domain.paging.Page
+import ai.saniou.thread.domain.paging.PageRequest
+import ai.saniou.thread.domain.paging.PagingProfile
 import ai.saniou.thread.domain.refresh.RefreshCoordinator
 import ai.saniou.thread.domain.refresh.RefreshPolicy
 import ai.saniou.thread.domain.refresh.RefreshTaskState
@@ -125,6 +128,10 @@ internal class TestSource(
     private val topicCommentsPage: (String?) -> Result<PagedResult<Comment>> = {
         Result.failure(UnsupportedOperationException("no comment fixture"))
     },
+    private val pagingProfileValue: (String) -> PagingProfile? = { null },
+    private val tokenCommentsPage: (PageRequest) -> Result<Page<Comment>> = {
+        Result.failure(UnsupportedOperationException("no token comment fixture"))
+    },
 ) : Source {
     override val isInitialized: Flow<Boolean> = flowOf(true)
     override val capabilities: SourceCapabilities = capabilitiesValue
@@ -133,6 +140,7 @@ internal class TestSource(
     var fetchChannelsCalls = 0
     var feedFlowCalls = 0
     var topicCommentsCalls = 0
+    val tokenCommentRequests = mutableListOf<PageRequest>()
 
     override fun observeChannels(): Flow<List<Channel>> = flowOf(channels)
     override suspend fun fetchChannels(): Result<Unit> {
@@ -156,6 +164,18 @@ internal class TestSource(
         topicCommentsCalls += 1
         return topicCommentsPage(cursor)
     }
+    override fun pagingProfile(surface: String): PagingProfile? = pagingProfileValue(surface)
+
+    override suspend fun getTopicCommentsPage(
+        threadId: String,
+        isPoOnly: Boolean,
+        isReverse: Boolean,
+        request: PageRequest,
+    ): Result<Page<Comment>> {
+        tokenCommentRequests += request
+        return tokenCommentsPage(request)
+    }
+
     override fun getChannel(channelId: String): Flow<Channel?> = flowOf(channelById(channelId))
     override fun topicUrl(topicId: String): String = "https://forum.test/t/$topicId"
 

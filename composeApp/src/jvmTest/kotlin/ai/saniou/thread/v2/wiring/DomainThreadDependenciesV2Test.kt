@@ -561,8 +561,6 @@ private class FakeThreadTopicRepository : TopicRepository {
         threadComment("p3", "a3", 3),
     )
     val lastReadUpdates = mutableListOf<Triple<String, String, String>>()
-    val ensuredPages = mutableListOf<Int>()
-    var onEnsurePage: (Int) -> Unit = {}
     val tokenPageRequests = mutableListOf<PageRequest>()
     var tokenPageResult: ((PageRequest) -> Result<Page<Comment>>)? = null
 
@@ -622,19 +620,6 @@ private class FakeThreadTopicRepository : TopicRepository {
         forward: Boolean,
         batchSize: Int,
     ): Result<List<Image>> = Result.success(emptyList())
-
-    override suspend fun ensureTopicComments(
-        sourceId: String,
-        topicId: String,
-        page: Int,
-        isPoOnly: Boolean,
-        isReverse: Boolean,
-        forceRefresh: Boolean,
-    ): Result<Unit> {
-        ensuredPages += page
-        onEnsurePage(page)
-        return Result.success(Unit)
-    }
 
     override fun getTopicComments(
         sourceId: String,

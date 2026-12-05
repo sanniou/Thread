@@ -10,6 +10,8 @@ import ai.saniou.thread.data.paging.DataPolicy
 import ai.saniou.thread.data.paging.DefaultRemoteKeyStrategy
 import ai.saniou.thread.data.paging.PagingSurfaces
 import ai.saniou.thread.data.paging.GenericRemoteMediator
+import ai.saniou.thread.data.paging.legacyPagerCursorPage
+import ai.saniou.thread.data.paging.pagingRemoteKeyType
 import ai.saniou.thread.db.Database
 import ai.saniou.thread.domain.model.forum.*
 import ai.saniou.thread.domain.paging.Page
@@ -141,7 +143,16 @@ class TopicRepositoryImpl(
                 dataPolicy = DataPolicy.CACHE_ELSE_NETWORK,
                 remoteKeyStrategy = DefaultRemoteKeyStrategy(
                     db = db,
-                    type = "thread_${sourceId}_${topicId}_${viewMode}_p${startPage.coerceAtLeast(1)}",
+                    // The filter set is part of the namespace: switching po/倒序 (or jumping)
+                    // must not continue from the previous filter's cursor.
+                    type = pagingRemoteKeyType(
+                        "thread",
+                        "source" to sourceId,
+                        "thread" to topicId,
+                        "po" to isPoOnly,
+                        "reverse" to isReverse,
+                        "start" to startPage.coerceAtLeast(1),
+                    ),
                     itemTargetIdExtractor = { comment -> comment.id }
                 ),
                 fetcher = { cursor ->
@@ -169,7 +180,7 @@ class TopicRepositoryImpl(
                 },
                 itemTargetIdExtractor = { comment -> comment.id },
                 cacheChecker = { cursor ->
-                    val page = cursor?.toIntOrNull() ?: startPage.coerceAtLeast(1)
+                    val page = legacyPagerCursorPage(cursor, startPage.coerceAtLeast(1))
                     db.commentQueries.hasCommentListingForPage(
                         sourceId = sourceId,
                         topicId = topicId,
@@ -360,48 +371,6 @@ class TopicRepositoryImpl(
             startOrder = (pageIndex - 1L) * pageSize,
         )
         page
-    }
-
-    override suspend fun ensureTopicComments(
-        sourceId: String,
-        topicId: String,
-        page: Int,
-        isPoOnly: Boolean,
-        isReverse: Boolean,
-        forceRefresh: Boolean,
-    ): Result<Unit> = runCatching {
-        require(page >= 1) { "page must be positive" }
-        val source = sourceCatalog.source(sourceId)
-            ?: error("Source '$sourceId' is not registered")
-        val viewMode = commentViewMode(isPoOnly, isReverse)
-        val cached = db.commentQueries.hasCommentListingForPage(
-            sourceId = sourceId,
-            topicId = topicId,
-            viewMode = viewMode,
-            page = page.toLong(),
-        ).executeAsOne()
-        if (cached && !forceRefresh) return@runCatching
-        if (forceRefresh) cache.clearTopicCommentsCache(sourceId, topicId)
-        val result = source.getTopicComments(
-            threadId = topicId,
-            cursor = page.toString(),
-            isPoOnly = isPoOnly,
-            isReverse = isReverse,
-        ).getOrThrow()
-        val pageSize = (
-            source.pagingProfile(PagingSurfaces.COMMENTS)?.pageSize
-                ?: source.capabilities.commentPageSize
-                ?: 20
-            ).coerceAtLeast(1)
-        cache.saveComments(
-            comments = result.data,
-            sourceId = sourceId,
-            topicId = topicId,
-            viewMode = viewMode,
-            page = page.toLong(),
-            receiveDate = Clock.System.now().toEpochMilliseconds(),
-            startOrder = (page - 1L) * pageSize,
-        )
     }
 
     override fun getTopicComments(

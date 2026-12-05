@@ -3,6 +3,7 @@ package ai.saniou.thread.data.source.nmb
 import ai.saniou.thread.data.paging.DataPolicy
 import ai.saniou.thread.data.paging.DefaultRemoteKeyStrategy
 import ai.saniou.thread.data.paging.GenericRemoteMediator
+import ai.saniou.thread.data.paging.pagingRemoteKeyType
 import ai.saniou.thread.data.source.nmb.remote.NmbXdApi
 import ai.saniou.thread.data.source.nmb.remote.dto.Feed
 import ai.saniou.thread.data.source.nmb.remote.dto.nowToEpochMilliseconds
@@ -29,7 +30,7 @@ class SubscriptionRemoteMediator(
         dataPolicy = dataPolicy,
         remoteKeyStrategy = DefaultRemoteKeyStrategy(
             db = db,
-            type = "subscribe_$subscriptionKey",
+            type = pagingRemoteKeyType("subscription", "key" to subscriptionKey),
             itemTargetIdExtractor = { feed -> feed.id }
         ),
         fetcher = { cursor ->
