@@ -99,15 +99,30 @@ internal object ThreadReducerComposerV2 {
 
     private fun quote(state: ThreadStateV2, postId: String): ThreadReductionV2 {
         if (!state.dialect.supportsQuote) return state.reduction()
-        val post = state.post(postId) ?: return state.reduction()
         if (!state.canCompose) return state.reduction()
+        // A 楼中楼 id is not a top-level post; quoting it is how Tieba/NMB address a reply to
+        // another reply (`quote_id`/`repostid`), so the lookup must not stop at `state.posts`.
+        val post = state.post(postId)
+        val nested = if (post == null) {
+            state.posts.firstNotNullOfOrNull { parent ->
+                parent.nestedReplies.firstOrNull { it.id == postId }
+            }
+        } else {
+            null
+        }
+        val author = post?.authorName ?: nested?.authorName ?: return state.reduction()
+        val label = if (post != null) {
+            "$author · ${state.identityLabel(post) ?: "楼主"}"
+        } else {
+            "回复 $author · 楼中楼"
+        }
         return state.copy(
             composer = state.composer.copy(
                 expanded = true,
                 replyToPostId = null,
-                replyToName = post.authorName,
-                quotePostId = post.id,
-                quoteLabel = "${post.authorName} · ${state.identityLabel(post) ?: "楼主"}",
+                replyToName = author,
+                quotePostId = postId,
+                quoteLabel = label,
                 error = null,
                 editingPostId = null,
             ),

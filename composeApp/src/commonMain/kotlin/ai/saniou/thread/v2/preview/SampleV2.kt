@@ -81,6 +81,10 @@ internal val PreviewDiscourseCapabilities = SourceCapabilities(
     supportsPollVoting = true,
     supportsPostReactions = true,
     supportsAcceptedAnswer = true,
+    // Discourse 真实来源声明了两个可选插件路由；预览必须同承诺，否则 平铺/树形 与
+    // 本主题内搜索在截图里消失，而生产页面其实有它们。
+    supportsNestedTree = true,
+    supportsTopicSearch = true,
     commentPageSize = 20,
 )
 
@@ -220,6 +224,7 @@ internal fun previewPosts(): List<ThreadPostV2> = listOf(
             ),
         ),
         nestedTotal = 5,
+        nestedTotalKnown = true,
         link = "https://example.test/t/1001#floor-2",
     ),
     ThreadPostV2(

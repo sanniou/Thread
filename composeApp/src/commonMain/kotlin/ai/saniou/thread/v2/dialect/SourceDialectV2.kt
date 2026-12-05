@@ -151,6 +151,20 @@ data class ThreadDialectV2(
      * switch: a control that changes nothing would be worse than no control.
      */
     val supportsVoteOrder: Boolean,
+    /**
+     * 平铺/树形 阅读模式：站点装的是嵌套话题插件（`/n/topic/...`）。
+     *
+     * 只由 [SourceCapabilities.supportsNestedTree] 决定，不按 source id 猜测：插件缺失的站点
+     * 连切换控件都不显示，而不是让读者点进一个每次都会 404 的空树。
+     */
+    val supportsNestedTree: Boolean = false,
+    /**
+     * 话题内搜索：在本主题的楼层里按关键词查找。
+     *
+     * 只由 [SourceCapabilities.supportsTopicSearch] 决定；没有该连接器的来源不渲染搜索框，
+     * 因为站内搜索（另一条连接器）返回的是跨主题结果，不能拿来冒充本主题的命中。
+     */
+    val supportsTopicSearch: Boolean = false,
     val maxAttachments: Int,
     val commentPageSize: Int,
     val maxPostLength: Int?,
@@ -211,6 +225,8 @@ fun threadDialectV2(capabilities: SourceCapabilities): ThreadDialectV2 {
         supportsBoost = capabilities.supportsBoost,
         supportsPostVoting = capabilities.supportsPostVoting,
         supportsVoteOrder = capabilities.supportsPostVoting && capabilities.supportsTopicWindow,
+        supportsNestedTree = capabilities.supportsNestedTree,
+        supportsTopicSearch = capabilities.supportsTopicSearch,
         maxAttachments = if (capabilities.supportsAttachments) 9 else 0,
         commentPageSize = capabilities.commentPageSize ?: 20,
         maxPostLength = if (capabilities.supportsReplies) 2_000 else null,

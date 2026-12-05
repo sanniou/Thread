@@ -287,4 +287,47 @@ class ThreadComposerEmojiEditReducerTest {
 
         assertNull(replying.composer.editingPostId)
     }
+
+    // ---- 楼中楼回复 ---------------------------------------------------------------
+
+    private fun stateWithNestedReply(): ThreadStateV2 {
+        val parent = previewPosts().first().copy(
+            id = "floor-7",
+            nestedReplies = listOf(
+                ThreadNestedReplyV2(
+                    id = "sub-201",
+                    authorName = "楼中楼用户",
+                    body = "楼中楼内容",
+                    depth = 0,
+                ),
+            ),
+            nestedTotal = 1,
+            nestedTotalKnown = true,
+        )
+        return state(posts = listOf(parent))
+    }
+
+    @Test
+    fun quotingANestedReplyTargetsTheSubPostRatherThanTheFloor() {
+        // Tieba addresses a reply to another reply by its sub-post id (`quote_id`/`repostid`);
+        // a lookup that only searched `state.posts` would silently do nothing here.
+        val quoted = ThreadReducerV2.reduce(
+            stateWithNestedReply(),
+            ThreadEventV2.Quote("sub-201"),
+        ).state
+
+        assertEquals("sub-201", quoted.composer.quotePostId)
+        assertNull(quoted.composer.replyToPostId)
+        assertTrue(quoted.composer.expanded)
+        assertTrue(quoted.composer.quoteLabel?.contains("楼中楼用户") == true)
+    }
+
+    @Test
+    fun quotingAnUnknownIdIsANoOp() {
+        val before = stateWithNestedReply()
+
+        val after = ThreadReducerV2.reduce(before, ThreadEventV2.Quote("missing")).state
+
+        assertEquals(before.composer, after.composer)
+    }
 }

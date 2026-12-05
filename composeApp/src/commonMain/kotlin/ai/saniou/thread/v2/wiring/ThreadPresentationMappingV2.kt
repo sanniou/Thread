@@ -158,15 +158,23 @@ internal fun Comment.toReplyPostV2(
             floor = target.floor,
         )
     }
-    val nested = subCommentsPreview.mapIndexed { index, reply ->
+    // The preview payload is a flat list: Tieba's `sub_post_list` carries no parent link, so
+    // deriving a depth from row order would draw a hierarchy the server never claimed. Every
+    // preview row is a direct reply to this post (depth 0 inside this post's own block).
+    val nested = subCommentsPreview.map { reply ->
         ThreadNestedReplyV2(
             id = reply.id,
             authorName = reply.author.name,
             body = reply.content,
             floor = reply.floor,
             timeLabel = relativeTimeLabelV2(now, reply.createdAt.toEpochMilliseconds()),
-            depth = index.coerceAtMost(1),
-            refLabel = reply.replyToId?.let { byId[it]?.floor }?.let { ">>#$it" },
+            depth = 0,
+            // `replyToId` here is the parent post itself; printing ">>#<its floor>" on every
+            // row would be noise, so only a target outside this block earns a reference.
+            refLabel = reply.replyToId
+                ?.takeIf { it != id }
+                ?.let { byId[it]?.floor }
+                ?.let { ">>#$it" },
         )
     }
     val mediaSplit = postMediaSplitV2(images = images, body = content, idPrefix = id)
@@ -194,7 +202,9 @@ internal fun Comment.toReplyPostV2(
         boosts = boosts.toThreadBoostsV2(),
         canBoost = capabilities.supportsBoost && canBoost,
         nestedReplies = nested,
-        nestedTotal = maxOf(subCommentCount, nested.size),
+        // `subCommentCount == 0` is "the server did not say"; the preview length is not a total.
+        nestedTotal = subCommentCount,
+        nestedTotalKnown = subCommentCount > 0,
         isOwn = currentUserId != null && currentUserId == author.id,
         canReport = capabilities.supportsReport,
         canEdit = currentUserId != null && currentUserId == author.id &&

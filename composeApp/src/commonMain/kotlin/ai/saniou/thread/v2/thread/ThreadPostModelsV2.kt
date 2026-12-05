@@ -162,14 +162,20 @@ data class ThreadPostV2(
     val liked: Boolean = false,
     val saved: Boolean = false,
     val nestedReplies: List<ThreadNestedReplyV2> = emptyList(),
+    /**
+     * Server-reported sub-comment total; `0` means the server did not say, not "no replies".
+     * A truncated preview (4 rows, Tieba's `floor_rn` cap) must not be mistaken for the total.
+     */
     val nestedTotal: Int = 0,
+    /** Whether [nestedTotal] is a server fact the UI may print. */
+    val nestedTotalKnown: Boolean = false,
     val isOwn: Boolean = false,
     val canEdit: Boolean = false,
     val canDelete: Boolean = false,
     val canReport: Boolean = false,
     val link: String = "",
 ) {
-    val showsNested: Boolean get() = nestedReplies.isNotEmpty() && nestedTotal > 0
+    val showsNested: Boolean get() = nestedReplies.isNotEmpty() || nestedTotal > 0
     val authorInitial: String get() = authorName.trim().take(1).uppercase()
 }
 

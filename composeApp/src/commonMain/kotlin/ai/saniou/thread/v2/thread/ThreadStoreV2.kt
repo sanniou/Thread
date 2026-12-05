@@ -30,6 +30,10 @@ class ThreadStoreV2(
     private var draftJob: Job? = null
     private var draftLoadJob: Job? = null
     private var pickJob: Job? = null
+    private var nestedRootsJob: Job? = null
+    private var nestedContextJob: Job? = null
+    private var topicSearchJob: Job? = null
+    private val nestedChildrenJobs = mutableMapOf<String, Job>()
     private var generation: Int = 0
     private var started: Boolean = false
 
@@ -45,6 +49,11 @@ class ThreadStoreV2(
         draftJob?.cancel()
         draftLoadJob?.cancel()
         pickJob?.cancel()
+        nestedRootsJob?.cancel()
+        nestedContextJob?.cancel()
+        topicSearchJob?.cancel()
+        nestedChildrenJobs.values.forEach(Job::cancel)
+        nestedChildrenJobs.clear()
         val snapshot = mutableState.value
         val topicId = snapshot.header?.topicId ?: return
         val text = snapshot.composer.text
@@ -238,6 +247,11 @@ class ThreadStoreV2(
 
             is ThreadEffectV2.Notify -> notify(effect.message)
             is ThreadEffectV2.LoadNestedReplies -> loadNested(effect)
+            is ThreadEffectV2.LoadNestedRoots -> loadNestedRoots(effect)
+            is ThreadEffectV2.LoadNestedChildren -> loadNestedChildren(effect)
+            is ThreadEffectV2.LoadNestedContext -> loadNestedContext(effect)
+            is ThreadEffectV2.SearchInTopic -> searchInTopic(effect)
+            ThreadEffectV2.CancelNestedLoads -> cancelNestedLoads()
             is ThreadEffectV2.CreateBoost -> scope.launch {
                 dependencies.createBoost(
                     topicId = mutableState.value.header?.topicId.orEmpty(),
@@ -431,6 +445,109 @@ class ThreadStoreV2(
                 },
             )
         }
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    // 树形视图与话题内搜索
+    // ---------------------------------------------------------------------------------------------
+
+    /**
+     * Tree roots: one job at a time.
+     *
+     * A refresh/retry cancels the previous request instead of letting two pages race into the
+     * same roots list; a result that arrives after a switch back to 平铺 is dropped by the
+     * reducer because the view mode is no longer Tree.
+     */
+    private fun loadNestedRoots(effect: ThreadEffectV2.LoadNestedRoots) {
+        nestedRootsJob?.cancel()
+        nestedRootsJob = scope.launch {
+            dependencies.loadNestedRoots(effect.topicId, effect.sort, effect.token).fold(
+                onSuccess = { page ->
+                    emit(ThreadEventV2.NestedRootsLoaded(page, append = effect.append))
+                },
+                onFailure = { error ->
+                    emit(ThreadEventV2.NestedRootsFailed(error.message ?: "根节点加载失败"))
+                },
+            )
+        }
+    }
+
+    /** One job per node, so one node's slow/failed page never blocks a sibling. */
+    private fun loadNestedChildren(effect: ThreadEffectV2.LoadNestedChildren) {
+        nestedChildrenJobs[effect.postId]?.cancel()
+        nestedChildrenJobs[effect.postId] = scope.launch {
+            dependencies.loadNestedChildren(
+                topicId = effect.topicId,
+                postNumber = effect.postNumber,
+                depth = effect.depth,
+                sort = effect.sort,
+                token = effect.token,
+            ).fold(
+                onSuccess = { page ->
+                    emit(
+                        ThreadEventV2.NestedChildrenLoaded(
+                            postId = effect.postId,
+                            page = page,
+                            append = effect.append,
+                        ),
+                    )
+                },
+                onFailure = { error ->
+                    emit(ThreadEventV2.NestedChildrenFailed(effect.postId, error.message))
+                },
+            )
+        }
+    }
+
+    private fun loadNestedContext(effect: ThreadEffectV2.LoadNestedContext) {
+        nestedContextJob?.cancel()
+        nestedContextJob = scope.launch {
+            dependencies.nested.loadNestedContext(
+                topicId = effect.topicId,
+                postNumber = effect.postNumber,
+                sort = effect.sort,
+            ).fold(
+                onSuccess = { page -> emit(ThreadEventV2.NestedContextLoaded(page)) },
+                onFailure = { error ->
+                    emit(ThreadEventV2.NestedContextFailed(error.message))
+                },
+            )
+        }
+    }
+
+    /**
+     * In-topic search: one job at a time.
+     *
+     * A stale result is dropped by the reducer (its term no longer matches the shown term), so
+     * clearing the field cannot bring a result page back.
+     */
+    private fun searchInTopic(effect: ThreadEffectV2.SearchInTopic) {
+        topicSearchJob?.cancel()
+        topicSearchJob = scope.launch {
+            dependencies.searchInTopic(effect.topicId, effect.term, effect.token).fold(
+                onSuccess = { page ->
+                    emit(
+                        ThreadEventV2.TopicSearchLoaded(
+                            term = effect.term,
+                            page = page,
+                            append = effect.append,
+                        ),
+                    )
+                },
+                onFailure = { error ->
+                    emit(ThreadEventV2.TopicSearchFailed(effect.term, error.message))
+                },
+            )
+        }
+    }
+
+    private fun cancelNestedLoads() {
+        nestedRootsJob?.cancel()
+        nestedRootsJob = null
+        nestedContextJob?.cancel()
+        nestedContextJob = null
+        nestedChildrenJobs.values.forEach(Job::cancel)
+        nestedChildrenJobs.clear()
     }
 
     private companion object {

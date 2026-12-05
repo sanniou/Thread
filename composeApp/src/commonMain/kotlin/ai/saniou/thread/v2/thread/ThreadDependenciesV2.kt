@@ -98,6 +98,48 @@ interface ThreadDependenciesV2 {
         UnsupportedOperationException("该来源未接入楼中楼"),
     )
 
+    /**
+     * 树形视图与话题内搜索的插件端口。
+     *
+     * 接线层只替换这个属性（`DomainThreadNestedDependenciesV2`）；未接入的来源保留
+     * [ThreadNestedDependenciesV2.Unsupported]，下面三个方法随之诚实失败。
+     */
+    val nested: ThreadNestedDependenciesV2 get() = ThreadNestedDependenciesV2.Unsupported
+
+    /** 树形视图的根节点页；[token] 是不透明的下一页令牌，null 从第一页开始。 */
+    suspend fun loadNestedRoots(
+        topicId: String,
+        sort: String,
+        token: PageToken? = null,
+    ): Result<NestedRootsPageV2> = nested.loadNestedRoots(topicId, sort, token)
+
+    /**
+     * 一个节点的直接子回复页。
+     *
+     * [depth] 是插件自己的相对深度（`1` = 直接子回复），不是客户端的缩进层级；
+     * [postNumber] 是父楼层的楼层号，[token] 仍是适配器私有的不透明令牌。
+     */
+    suspend fun loadNestedChildren(
+        topicId: String,
+        postNumber: Long,
+        depth: Int,
+        sort: String,
+        token: PageToken? = null,
+    ): Result<NestedChildrenPageV2> = nested.loadNestedChildren(
+        topicId = topicId,
+        postNumber = postNumber,
+        depth = depth,
+        sort = sort,
+        token = token,
+    )
+
+    /** 本主题内的关键词搜索；结果只包含该话题的楼层。 */
+    suspend fun searchInTopic(
+        topicId: String,
+        term: String,
+        token: PageToken? = null,
+    ): Result<TopicSearchPageV2> = nested.searchInTopic(topicId, term, token)
+
     /** Vote in a server poll; the result is the server's fresh aggregate. */
     suspend fun votePoll(
         topicId: String,

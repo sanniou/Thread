@@ -56,6 +56,31 @@ object ThreadReducerV2 {
         is ThreadEventV2.NestedRepliesFailed,
         is ThreadEventV2.ToggleBodyExpanded,
         is ThreadEventV2.MarkRead -> ThreadReducerNestedV2.reduce(state, event)
+
+        // 平铺/树形（嵌套话题插件）与话题内搜索。
+        is ThreadEventV2.SetViewMode,
+        ThreadEventV2.LoadMoreNestedRoots,
+        ThreadEventV2.RetryNestedRoots,
+        is ThreadEventV2.NestedRootsLoaded,
+        is ThreadEventV2.NestedRootsFailed,
+        is ThreadEventV2.ExpandNestedNode,
+        is ThreadEventV2.CollapseNestedNode,
+        is ThreadEventV2.LoadMoreNestedChildren,
+        is ThreadEventV2.RetryNestedChildren,
+        is ThreadEventV2.NestedChildrenLoaded,
+        is ThreadEventV2.NestedChildrenFailed,
+        is ThreadEventV2.OpenNestedContext,
+        is ThreadEventV2.NestedContextLoaded,
+        is ThreadEventV2.NestedContextFailed,
+        ThreadEventV2.DismissNestedContext -> ThreadReducerTreeV2.reduce(state, event)
+
+        is ThreadEventV2.TopicSearchChanged,
+        ThreadEventV2.SubmitTopicSearch,
+        ThreadEventV2.ClearTopicSearch,
+        ThreadEventV2.LoadMoreTopicSearchHits,
+        is ThreadEventV2.TopicSearchLoaded,
+        is ThreadEventV2.TopicSearchFailed,
+        is ThreadEventV2.OpenTopicSearchHit -> ThreadReducerTopicSearchV2.reduce(state, event)
         // Composer and draft transitions.
         ThreadEventV2.StartReply,
         is ThreadEventV2.ReplyTo,

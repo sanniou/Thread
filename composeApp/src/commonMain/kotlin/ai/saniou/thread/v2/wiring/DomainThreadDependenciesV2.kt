@@ -38,6 +38,7 @@ import ai.saniou.thread.v2.thread.SetLikeV2
 import ai.saniou.thread.v2.thread.ThreadBoostV2
 import ai.saniou.thread.v2.thread.ThreadDependenciesV2
 import ai.saniou.thread.v2.thread.ThreadHeaderV2
+import ai.saniou.thread.v2.thread.ThreadNestedDependenciesV2
 import ai.saniou.thread.v2.thread.ThreadPageDataV2
 import ai.saniou.thread.v2.thread.ThreadPollV2
 import ai.saniou.thread.v2.thread.ThreadPostV2
@@ -126,7 +127,19 @@ class DomainThreadDependenciesV2(
      */
     bookmarkWriter: PostBookmarkWriterV2? = null,
     private val contentBlockRepository: ContentBlockRepository? = null,
+    /** 树形视图与话题内搜索的插件端口；接线在 [DomainThreadNestedDependenciesV2]。 */
+    private val nestedDependencies: ThreadNestedDependenciesV2? = null,
 ) : ThreadDependenciesV2 {
+
+    override val nested: ThreadNestedDependenciesV2 = nestedDependencies
+        ?: DomainThreadNestedDependenciesV2(
+            registry = registry,
+            sourceIdFor = ::sourceIdFor,
+            profileFor = { sourceId, surface ->
+                sourceRepository.getSource(sourceId)?.pagingProfile(surface)
+            },
+            nowMs = nowMs,
+        )
 
     /** Source of the most recently loaded thread; actions carry no source id. */
     private var activeSourceId: String? = null

@@ -392,6 +392,61 @@ class TiebaPagingAdapterTest {
     }
 
     @Test
+    fun aTruncatedPreviewWithoutAServerTotalDoesNotInventACount() {
+        val comments = TiebaMapper.mapPbPageResponseToComments(
+            responseWithPreview(subPostNumber = 0, previewSize = 4),
+            topicId = "777",
+        )
+
+        // Four rows is the `floor_rn` cap, so the preview may be missing replies. The server
+        // withheld the total; claiming "4 条回复" would be a fabricated count.
+        assertEquals(0, comments.single().subCommentCount)
+        assertEquals(4, comments.single().subCommentsPreview.size)
+    }
+
+    @Test
+    fun aShortPreviewWithoutAServerTotalIsItsOwnCount() {
+        val comments = TiebaMapper.mapPbPageResponseToComments(
+            responseWithPreview(subPostNumber = 0, previewSize = 2),
+            topicId = "777",
+        )
+
+        // Fewer rows than the cap means the preview is complete, so its length is the total.
+        assertEquals(2, comments.single().subCommentCount)
+    }
+
+    private fun responseWithPreview(subPostNumber: Int, previewSize: Int): PbPageResponse =
+        PbPageResponse(
+            error = Error(error_code = 0),
+            data_ = PbPageResponseData(
+                page = Page(page_size = 30, current_page = 0, total_page = 1),
+                post_list = listOf(
+                    Post(
+                        id = 101,
+                        floor = 2,
+                        time = 1_700_000_000,
+                        author_id = 8,
+                        content = listOf(PbContent(type = 0, text = "parent")),
+                        sub_post_number = subPostNumber,
+                        sub_post_list = SubPost(
+                            pid = 101,
+                            sub_post_list = List(previewSize) { index ->
+                                SubPostList(
+                                    id = 200L + index,
+                                    floor = 100 + index,
+                                    time = 1_700_000_000 + index,
+                                    author_id = 8,
+                                    content = listOf(PbContent(type = 0, text = "reply $index")),
+                                )
+                            },
+                        ),
+                    ),
+                ),
+                user_list = listOf(User(id = 8, name = "u8", nameShow = "Parent")),
+            ),
+        )
+
+    @Test
     fun jumpRejectsAPageTargetTheSourceCannotResolve() = runBlocking {
         TestDb().use { db ->
             ktorfitContract().use { contract ->

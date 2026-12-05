@@ -33,6 +33,7 @@ class NestedRepliesSmokeTest {
         nestedTotal: Int,
         previewCount: Int = 2,
         nestedPages: Map<String, NestedRepliesStateV2> = emptyMap(),
+        nestedTotalKnown: Boolean = true,
     ): ThreadStateV2 {
         val base = previewThreadState(PreviewTiebaCapabilities)
         // A short body keeps the 楼中楼 block inside the 768px test surface: the assertions are
@@ -47,6 +48,7 @@ class NestedRepliesSmokeTest {
             poll = null,
             media = emptyList(),
             nestedTotal = nestedTotal,
+            nestedTotalKnown = nestedTotalKnown,
             nestedReplies = List(previewCount) { index ->
                 ThreadNestedReplyV2("p$index", "预览用户", "预览楼中楼 $index")
             },
@@ -149,6 +151,23 @@ class NestedRepliesSmokeTest {
         waitForIdle()
 
         assertTrue(events.any { it == ThreadEventV2.LoadNestedReplies("r-nested") })
+    }
+
+    @Test
+    fun anUnknownServerTotalNeverPrintsThePreviewLengthAsATotal() = runComposeUiTest {
+        // Tieba caps the preview at 4 rows. When it withholds `sub_post_number`, those four
+        // rows are not "four replies"; the action must drop the number instead of inventing it.
+        val state = stateWithParent(
+            nestedTotal = 0,
+            previewCount = 4,
+            nestedTotalKnown = false,
+        )
+        setContent { Host(state, mutableListOf()) }
+        waitForIdle()
+
+        onNodeWithText("查看楼中楼").assertIsDisplayed()
+        onNodeWithText("查看全部 4 条回复").assertDoesNotExist()
+        onNodeWithText("展开 0 条回复").assertDoesNotExist()
     }
 
     @Test

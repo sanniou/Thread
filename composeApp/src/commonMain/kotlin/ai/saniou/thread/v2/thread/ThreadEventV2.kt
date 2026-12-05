@@ -2,6 +2,7 @@ package ai.saniou.thread.v2.thread
 
 import ai.saniou.thread.domain.model.forum.PostAttachment
 import ai.saniou.thread.domain.model.forum.PostVoting
+import ai.saniou.thread.domain.paging.PageToken
 
 sealed interface ThreadEventV2 {
     data class Loaded(
@@ -38,6 +39,74 @@ sealed interface ThreadEventV2 {
     data object ToggleReverse : ThreadEventV2
     data object ToggleNestedVisible : ThreadEventV2
     data class ToggleNested(val postId: String) : ThreadEventV2
+
+    // --- 平铺 / 树形（嵌套话题插件） -----------------------------------------------------------
+    /** Switch the reading stream; a source without the plugin ignores it. */
+    data class SetViewMode(val mode: ThreadViewModeV2) : ThreadEventV2
+
+    /** Ask for the next page of tree roots using the opaque token the previous page returned. */
+    data object LoadMoreNestedRoots : ThreadEventV2
+
+    data object RetryNestedRoots : ThreadEventV2
+
+    data class NestedRootsLoaded(
+        val page: NestedRootsPageV2,
+        val append: Boolean = false,
+    ) : ThreadEventV2
+
+    data class NestedRootsFailed(val message: String) : ThreadEventV2
+
+    /** 展开一个节点：请求它的第一页直接子回复（插件 `depth = 1`）。 */
+    data class ExpandNestedNode(val postId: String) : ThreadEventV2
+
+    /** 折叠一个节点：丢弃它的整棵已加载子树，不保留旧行。 */
+    data class CollapseNestedNode(val postId: String) : ThreadEventV2
+
+    data class LoadMoreNestedChildren(val postId: String) : ThreadEventV2
+
+    data class RetryNestedChildren(val postId: String) : ThreadEventV2
+
+    data class NestedChildrenLoaded(
+        val postId: String,
+        val page: NestedChildrenPageV2,
+        val append: Boolean = false,
+    ) : ThreadEventV2
+
+    data class NestedChildrenFailed(
+        val postId: String,
+        val message: String? = null,
+    ) : ThreadEventV2
+
+    /** 从 [postNumber] 进入时取祖先链（`getNestedContext`）。 */
+    data class OpenNestedContext(val postNumber: Long) : ThreadEventV2
+
+    data class NestedContextLoaded(val context: NestedContextPageV2) : ThreadEventV2
+
+    data class NestedContextFailed(val message: String? = null) : ThreadEventV2
+
+    data object DismissNestedContext : ThreadEventV2
+
+    // --- 话题内搜索（`TopicSearchConnector`） ---------------------------------------------------
+    data class TopicSearchChanged(val text: String) : ThreadEventV2
+
+    data object SubmitTopicSearch : ThreadEventV2
+
+    /** 清空搜索，回到普通楼层流。 */
+    data object ClearTopicSearch : ThreadEventV2
+
+    data object LoadMoreTopicSearchHits : ThreadEventV2
+
+    data class TopicSearchLoaded(
+        /** The term this page belongs to; a result for an older term is dropped. */
+        val term: String,
+        val page: TopicSearchPageV2,
+        val append: Boolean = false,
+    ) : ThreadEventV2
+
+    data class TopicSearchFailed(val term: String, val message: String? = null) : ThreadEventV2
+
+    /** 点击一条命中：走既有跳楼路径，并回到平铺流。 */
+    data class OpenTopicSearchHit(val hit: TopicSearchHitV2) : ThreadEventV2
 
     /** The reader asked for the full 楼中楼 of [postId] from the server. */
     data class LoadNestedReplies(val postId: String) : ThreadEventV2
@@ -258,6 +327,42 @@ sealed interface ThreadEffectV2 {
         val topicId: String,
         val postId: String,
         val cursor: String? = null,
+        val append: Boolean = false,
+    ) : ThreadEffectV2
+
+    /** 树形根节点页；[token] null 从第一页开始，[append] 表示继续已加载的根。 */
+    data class LoadNestedRoots(
+        val topicId: String,
+        val sort: String,
+        val token: PageToken? = null,
+        val append: Boolean = false,
+    ) : ThreadEffectV2
+
+    /** 一个节点的子回复页；[depth] 是插件相对深度（1 = 直接子回复）。 */
+    data class LoadNestedChildren(
+        val topicId: String,
+        val postId: String,
+        val postNumber: Long,
+        val depth: Int,
+        val sort: String,
+        val token: PageToken? = null,
+        val append: Boolean = false,
+    ) : ThreadEffectV2
+
+    data class LoadNestedContext(
+        val topicId: String,
+        val postNumber: Long,
+        val sort: String,
+    ) : ThreadEffectV2
+
+    /** 丢弃进行中的树形请求（切回平铺时），结果不会再写回状态。 */
+    data object CancelNestedLoads : ThreadEffectV2
+
+    /** 本主题内搜索；[term] 是提交时的关键词，用于丢弃过期的结果。 */
+    data class SearchInTopic(
+        val topicId: String,
+        val term: String,
+        val token: PageToken? = null,
         val append: Boolean = false,
     ) : ThreadEffectV2
     data class SaveDraft(val topicId: String, val text: String) : ThreadEffectV2

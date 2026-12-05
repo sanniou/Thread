@@ -61,129 +61,134 @@ internal fun ThreadReadingHeaderV2(
     val header = state.header
     var menuOpen by remember { mutableStateOf(false) }
 
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = ThreadThemeV2.window.panes.headerHeight)
-            .padding(horizontal = spacing.s5),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(spacing.s2),
-    ) {
-        if (onBack != null) {
-            ThreadIconButton(
-                contentDescription = "返回",
-                onClick = onBack,
-                size = ThreadIconButtonSizeV2.Compact,
-            ) { Text("‹", style = typography.sectionTitle, color = colors.ink) }
-        }
+    Column(modifier = Modifier.fillMaxWidth()) {
         Row(
-            modifier = Modifier.weight(1f),
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = ThreadThemeV2.window.panes.headerHeight)
+                .padding(horizontal = spacing.s5),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(spacing.s2),
         ) {
-            if (header != null) {
-                ThreadBadgeDot(tone = ThreadBadgeTone.Source, source = header.accent)
-                Text(
-                    text = header.sourceName,
-                    style = typography.meta,
-                    color = colors.inkSecondary,
-                    maxLines = 1,
-                )
-                if (header.channelName.isNotBlank()) {
-                    Text("›", style = typography.meta, color = colors.inkMuted)
+            if (onBack != null) {
+                ThreadIconButton(
+                    contentDescription = "返回",
+                    onClick = onBack,
+                    size = ThreadIconButtonSizeV2.Compact,
+                ) { Text("‹", style = typography.sectionTitle, color = colors.ink) }
+            }
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(spacing.s2),
+            ) {
+                if (header != null) {
+                    ThreadBadgeDot(tone = ThreadBadgeTone.Source, source = header.accent)
                     Text(
-                        text = header.channelName,
+                        text = header.sourceName,
                         style = typography.meta,
                         color = colors.inkSecondary,
+                        maxLines = 1,
+                    )
+                    if (header.channelName.isNotBlank()) {
+                        Text("›", style = typography.meta, color = colors.inkMuted)
+                        Text(
+                            text = header.channelName,
+                            style = typography.meta,
+                            color = colors.inkSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Text("›", style = typography.meta, color = colors.inkMuted)
+                    Text(
+                        text = header.title,
+                        style = typography.label,
+                        color = colors.ink,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                Text("›", style = typography.meta, color = colors.inkMuted)
-                Text(
-                    text = header.title,
-                    style = typography.label,
-                    color = colors.ink,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
             }
-        }
-        // The bookmark always targets the OP, which a floor window may not have re-delivered.
-        val op = state.posts.firstOrNull { it.kind == PostKindV2.Original }
-        if (op != null) {
-            ThreadIconButton(
-                contentDescription = if (op.saved) "取消收藏" else "收藏",
-                onClick = { onEvent(ThreadEventV2.ToggleSaved(op.id)) },
-                selected = op.saved,
-                size = ThreadIconButtonSizeV2.Compact,
-            ) { Text(if (op.saved) "★" else "☆", style = typography.sectionTitle) }
-        }
-        if (onOpenParticipants != null) {
-            ThreadIconButton(
-                contentDescription = "会话参与者",
-                onClick = onOpenParticipants,
-                size = ThreadIconButtonSizeV2.Compact,
-                modifier = Modifier.testTag("pm-participants-button"),
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.People,
-                    contentDescription = null,
-                    tint = colors.inkSecondary,
-                    modifier = Modifier.size(20.dp),
-                )
-            }
-        }
-        ThreadIconButton(
-            contentDescription = "分享",
-            onClick = { onEvent(ThreadEventV2.ShareThread) },
-            size = ThreadIconButtonSizeV2.Compact,
-        ) { Text("⤴", style = typography.sectionTitle) }
-        ThreadIconButton(
-            contentDescription = "刷新",
-            onClick = { onEvent(ThreadEventV2.Refresh) },
-            loading = state.loadingPage == ThreadPageLoadV2.Refresh,
-            size = ThreadIconButtonSizeV2.Compact,
-        ) { Text("↻", style = typography.sectionTitle) }
-        ThreadPopoverMenu(
-            expanded = menuOpen,
-            onDismissRequest = { menuOpen = false },
-            items = buildList {
-                if (state.firstUnreadPostId != null) {
-                    add(
-                        ThreadPopoverEntryV2.Item(
-                            label = "跳到首条未读",
-                            onClick = { onEvent(ThreadEventV2.JumpToFirstUnread) },
-                            shortcut = "Shift+L",
-                        ),
-                    )
-                }
-                if (state.dialect.supportsJump) {
-                    add(
-                        ThreadPopoverEntryV2.Item(
-                            label = "跳转楼层",
-                            onClick = { onEvent(ThreadEventV2.OpenJumpDialog) },
-                            shortcut = "G",
-                        ),
-                    )
-                }
-                if (state.dialect.showsNestedReplies) {
-                    add(
-                        ThreadPopoverEntryV2.Item(
-                            label = if (state.nestedVisible) "隐藏楼中楼" else "显示楼中楼",
-                            onClick = { onEvent(ThreadEventV2.ToggleNestedVisible) },
-                        ),
-                    )
-                }
-            },
-            anchor = {
+            // The bookmark always targets the OP, which a floor window may not have re-delivered.
+            val op = state.posts.firstOrNull { it.kind == PostKindV2.Original }
+            if (op != null) {
                 ThreadIconButton(
-                    contentDescription = "更多操作",
-                    onClick = { menuOpen = true },
+                    contentDescription = if (op.saved) "取消收藏" else "收藏",
+                    onClick = { onEvent(ThreadEventV2.ToggleSaved(op.id)) },
+                    selected = op.saved,
                     size = ThreadIconButtonSizeV2.Compact,
-                ) { Text("⋯", style = typography.sectionTitle) }
-            },
-        )
+                ) { Text(if (op.saved) "★" else "☆", style = typography.sectionTitle) }
+            }
+            if (onOpenParticipants != null) {
+                ThreadIconButton(
+                    contentDescription = "会话参与者",
+                    onClick = onOpenParticipants,
+                    size = ThreadIconButtonSizeV2.Compact,
+                    modifier = Modifier.testTag("pm-participants-button"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.People,
+                        contentDescription = null,
+                        tint = colors.inkSecondary,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+            ThreadIconButton(
+                contentDescription = "分享",
+                onClick = { onEvent(ThreadEventV2.ShareThread) },
+                size = ThreadIconButtonSizeV2.Compact,
+            ) { Text("⤴", style = typography.sectionTitle) }
+            ThreadIconButton(
+                contentDescription = "刷新",
+                onClick = { onEvent(ThreadEventV2.Refresh) },
+                loading = state.loadingPage == ThreadPageLoadV2.Refresh,
+                size = ThreadIconButtonSizeV2.Compact,
+            ) { Text("↻", style = typography.sectionTitle) }
+            ThreadPopoverMenu(
+                expanded = menuOpen,
+                onDismissRequest = { menuOpen = false },
+                items = buildList {
+                    if (state.firstUnreadPostId != null) {
+                        add(
+                            ThreadPopoverEntryV2.Item(
+                                label = "跳到首条未读",
+                                onClick = { onEvent(ThreadEventV2.JumpToFirstUnread) },
+                                shortcut = "Shift+L",
+                            ),
+                        )
+                    }
+                    if (state.dialect.supportsJump) {
+                        add(
+                            ThreadPopoverEntryV2.Item(
+                                label = "跳转楼层",
+                                onClick = { onEvent(ThreadEventV2.OpenJumpDialog) },
+                                shortcut = "G",
+                            ),
+                        )
+                    }
+                    if (state.dialect.showsNestedReplies) {
+                        add(
+                            ThreadPopoverEntryV2.Item(
+                                label = if (state.nestedVisible) "隐藏楼中楼" else "显示楼中楼",
+                                onClick = { onEvent(ThreadEventV2.ToggleNestedVisible) },
+                            ),
+                        )
+                    }
+                },
+                anchor = {
+                    ThreadIconButton(
+                        contentDescription = "更多操作",
+                        onClick = { menuOpen = true },
+                        size = ThreadIconButtonSizeV2.Compact,
+                    ) { Text("⋯", style = typography.sectionTitle) }
+                },
+            )
+        }
+        if (state.dialect.supportsTopicSearch) {
+            ThreadTopicSearchHeaderV2(state = state, onEvent = onEvent)
+        }
     }
 }
 

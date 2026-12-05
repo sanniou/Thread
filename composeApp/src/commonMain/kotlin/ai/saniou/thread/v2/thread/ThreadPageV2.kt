@@ -71,7 +71,12 @@ fun ThreadPageV2(
         val index = state.posts.indexOfFirst { it.id == request.postId }
         if (index >= 0) listState.animateScrollToItem(index + headerItems)
     }
-    LaunchedEffect(listState, state.posts.size) {
+    LaunchedEffect(listState, state.posts.size, state.viewMode, state.topicSearch.active) {
+        // The flat stream is not mounted in 树形 or result mode; indexing its rows from this
+        // list would mark posts the reader cannot see.
+        if (state.viewMode != ThreadViewModeV2.Flat || state.topicSearch.active) {
+            return@LaunchedEffect
+        }
         snapshotFlow { listState.firstVisibleItemIndex }
             .distinctUntilChanged()
             .collect { index ->
@@ -182,6 +187,14 @@ private fun ThreadStreamV2(
 ) {
     val spacing = ThreadThemeV2.spacing
     when {
+        // 搜索 / 树形是流级别的替代视图：它们自己加载与报错，不借用平铺流的分页骨架。
+        state.topicSearch.active -> ThreadTopicSearchResultsV2(state = state, onEvent = onEvent)
+        state.viewMode == ThreadViewModeV2.Tree -> ThreadTreeV2(
+            state = state,
+            listState = listState,
+            onEvent = onEvent,
+        )
+
         state.isInitialLoading -> Column(
             modifier = Modifier.fillMaxSize().padding(vertical = spacing.s4),
         ) {

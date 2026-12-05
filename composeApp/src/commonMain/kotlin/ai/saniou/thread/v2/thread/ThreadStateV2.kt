@@ -93,6 +93,12 @@ data class ThreadStateV2(
     val poOnly: Boolean = false,
     val reverse: Boolean = false,
     val nestedVisible: Boolean = true,
+    /** 平铺 / 树形；树形只在 [ThreadDialectV2.supportsNestedTree] 的来源上可选。 */
+    val viewMode: ThreadViewModeV2 = ThreadViewModeV2.Flat,
+    /** 树形流的根、子回复页与祖先链；平铺时保持为空。 */
+    val nestedTree: NestedTreeStateV2 = NestedTreeStateV2(),
+    /** 本主题内搜索的草稿与结果页。 */
+    val topicSearch: TopicSearchStateV2 = TopicSearchStateV2(),
     val expandedNested: Set<String> = emptySet(),
     /**
      * 楼中楼分页状态，按父帖 id 索引。
@@ -222,7 +228,9 @@ data class ThreadStateV2(
         if (!nestedVisible || !dialect.showsNestedReplies) return false
         val page = nestedPages[post.id]
         if (page != null) return page.nextCursor != null && !page.loading && page.error == null
-        return post.nestedTotal > post.nestedReplies.size
+        if (post.nestedTotal > post.nestedReplies.size) return true
+        // Unknown server total, but a preview exists: the reader may still ask for the page.
+        return !post.nestedTotalKnown && post.nestedReplies.isNotEmpty()
     }
 
     /** Server sub-comment total, falling back to the preview length when unknown. */

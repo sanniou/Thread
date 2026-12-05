@@ -258,14 +258,34 @@ object TiebaMapper {
     fun mapThreadContentToComments(response: ThreadContentBean, topicId: String): List<Comment> {
         return response.postList.orEmpty().map { post ->
             val parentId = post.id.orEmpty()
+            val previews = post.subPostList?.subPostList.orEmpty().map { subPost ->
+                subPost.toComment(topicId, replyToId = parentId)
+            }
             post.toComment(topicId, replyToId = null).copy(
-                subCommentCount = post.subPostNumber?.toIntOrNull() ?: 0,
-                subCommentsPreview = post.subPostList?.subPostList.orEmpty().map { subPost ->
-                    subPost.toComment(topicId, replyToId = parentId)
-                },
+                subCommentCount = tiebaSubCommentCount(
+                    serverTotal = post.subPostNumber?.toIntOrNull(),
+                    previewSize = previews.size,
+                ),
+                subCommentsPreview = previews,
             )
         }
     }
+
+    /**
+     * Tieba caps the inline 楼中楼 preview at `floor_rn` (4).
+     *
+     * A short preview is complete, so its length *is* the total. A full preview may have been
+     * truncated, so a missing `sub_post_number` means "unknown" (0) rather than the 4 rows on
+     * screen — the reader must not be told the floor has exactly four replies when it may have
+     * hundreds. The UI renders a count only when this is positive.
+     */
+    private fun tiebaSubCommentCount(serverTotal: Int?, previewSize: Int): Int = when {
+        serverTotal != null && serverTotal > 0 -> serverTotal
+        previewSize < TIEBA_SUB_COMMENT_PREVIEW_LIMIT -> previewSize
+        else -> 0
+    }
+
+    private const val TIEBA_SUB_COMMENT_PREVIEW_LIMIT = 4
 
     private fun ThreadContentBean.PostListItemBean.toComment(
         topicId: String,
@@ -811,7 +831,10 @@ object TiebaMapper {
                 replyToId = null,
                 agreeCount = post.agree?.agreeNum,
                 disagreeCount = post.agree?.disagreeNum,
-                subCommentCount = post.sub_post_number.takeIf { it > 0 } ?: subPreview.size,
+                subCommentCount = tiebaSubCommentCount(
+                    serverTotal = post.sub_post_number,
+                    previewSize = subPreview.size,
+                ),
                 authorLevel = authorUser?.level_id,
                 isPo = post.author_id == threadAuthorId,
                 subCommentsPreview = subPreview,

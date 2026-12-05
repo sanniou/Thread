@@ -1,6 +1,7 @@
 package ai.saniou.thread.v2.thread
 
 import ai.saniou.coreui.v2.primitives.ThreadChip
+import ai.saniou.coreui.v2.primitives.ThreadSegmentedTabs
 import ai.saniou.coreui.v2.theme.ThreadThemeV2
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -15,6 +16,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 
 /**
  * Filter bar above the stream: reply count, the dialect's own filters, the Q&A 排序 switch and
@@ -33,6 +35,9 @@ internal fun ThreadFilterBarV2(
     val typography = ThreadThemeV2.typography
     val dialect = state.dialect
     val focusFloor = state.focusPostId?.let { state.post(it)?.floor }
+    // 树形流不渲染楼层顺序，也不走平铺分页：这些筛选/跳转在树形里点了什么都不会发生，
+    // 所以树形下只保留模式开关，不渲染会撒谎的控件。没有插件的来源永远是平铺流。
+    val flatStream = !dialect.supportsNestedTree || state.viewMode == ThreadViewModeV2.Flat
 
     Row(
         modifier = Modifier
@@ -49,33 +54,51 @@ internal fun ThreadFilterBarV2(
             color = colors.inkSecondary,
             maxLines = 1,
         )
-        if (dialect.supportsPoOnly) {
-            ThreadChip(
-                label = "只看楼主",
-                selected = state.poOnly,
-                onClick = { onEvent(ThreadEventV2.TogglePoOnly) },
+        // 平铺/树形 只对装了嵌套话题插件的来源出现：没有插件的站点连这个开关都不显示，
+        // 而不是让读者切到一个每次都会 404 的视图。
+        if (dialect.supportsNestedTree) {
+            ThreadSegmentedTabs(
+                options = ThreadViewModeV2.entries,
+                selected = state.viewMode,
+                onSelect = { mode -> onEvent(ThreadEventV2.SetViewMode(mode)) },
+                label = { mode ->
+                    when (mode) {
+                        ThreadViewModeV2.Flat -> "平铺"
+                        ThreadViewModeV2.Tree -> "树形"
+                    }
+                },
+                modifier = Modifier.width(148.dp),
             )
         }
-        if (dialect.supportsReverse) {
-            ThreadChip(
-                label = "倒序",
-                selected = state.reverse,
-                onClick = { onEvent(ThreadEventV2.ToggleReverse) },
-            )
-        }
-        if (dialect.showsNestedReplies) {
-            ThreadChip(
-                label = "含楼中楼",
-                selected = state.nestedVisible,
-                onClick = { onEvent(ThreadEventV2.ToggleNestedVisible) },
-            )
-        }
-        VoteOrderChipsV2(state = state, onEvent = onEvent)
-        Spacer(Modifier.width(spacing.s4))
-        if (dialect.supportsJump) {
-            val floor = focusFloor ?: 1
-            val label = state.totalFloors?.let { total -> "#$floor / $total" } ?: "#$floor"
-            ThreadChip(label = label, onClick = { onEvent(ThreadEventV2.OpenJumpDialog) })
+        if (flatStream) {
+            if (dialect.supportsPoOnly) {
+                ThreadChip(
+                    label = "只看楼主",
+                    selected = state.poOnly,
+                    onClick = { onEvent(ThreadEventV2.TogglePoOnly) },
+                )
+            }
+            if (dialect.supportsReverse) {
+                ThreadChip(
+                    label = "倒序",
+                    selected = state.reverse,
+                    onClick = { onEvent(ThreadEventV2.ToggleReverse) },
+                )
+            }
+            if (dialect.showsNestedReplies) {
+                ThreadChip(
+                    label = "含楼中楼",
+                    selected = state.nestedVisible,
+                    onClick = { onEvent(ThreadEventV2.ToggleNestedVisible) },
+                )
+            }
+            VoteOrderChipsV2(state = state, onEvent = onEvent)
+            Spacer(Modifier.width(spacing.s4))
+            if (dialect.supportsJump) {
+                val floor = focusFloor ?: 1
+                val label = state.totalFloors?.let { total -> "#$floor / $total" } ?: "#$floor"
+                ThreadChip(label = label, onClick = { onEvent(ThreadEventV2.OpenJumpDialog) })
+            }
         }
     }
 }
