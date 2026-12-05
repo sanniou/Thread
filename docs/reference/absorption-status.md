@@ -6,7 +6,7 @@ Inventory lives in `tiebalite-inventory.md`, `lightdao-inventory.md`,
 It is intentionally blunt: a row is only "done" when the real connector,
 repository or platform API is wired, not when a preview exists.
 
-Last verified: 2026-12-05, full JVM suite 3313 tests green (schema v8). Paging: every v2 surface passes opaque `PageToken`s (see `docs/architecture/paging-contract.md`); the legacy `--legacy-ui` paths keep `PagedResult`, now with query-fingerprint RemoteKey namespaces and two guards that fail on native page arithmetic outside the source adapters. Thread 2.0 is the default desktop UI; `--legacy-ui` runs the old shell.
+Last verified: 2026-12-05, full JVM suite 3318 tests green (schema v8). Paging: every v2 surface passes opaque `PageToken`s (see `docs/architecture/paging-contract.md`); the legacy `--legacy-ui` paths keep `PagedResult`, now with query-fingerprint RemoteKey namespaces and two guards that fail on native page arithmetic outside the source adapters. Thread 2.0 is the default desktop UI; `--legacy-ui` runs the old shell.
 
 ## Done (real data or real platform capability)
 

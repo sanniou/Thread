@@ -91,14 +91,18 @@ internal fun NestedRepliesV2(
 
             canLoadMore -> ThreadButton(
                 onClick = { onEvent(ThreadEventV2.LoadNestedReplies(post.id)) },
-                text = nestedActionLabelV2(state.nestedTotal(post), visible.size),
+                text = nestedActionLabelV2(
+                    total = state.nestedTotal(post),
+                    shown = visible.size,
+                    continuing = state.nestedPage(post.id) != null,
+                ),
                 variant = ThreadButtonVariant.Quiet,
                 size = ThreadButtonSize.Compact,
             )
 
-            // The preview itself was truncated: expand it in place. This is not a server page,
-            // so it must not claim to load anything.
-            state.hasMoreNested(post) -> ThreadButton(
+            // The preview itself was truncated and no server page exists yet: expand it in
+            // place. Once a page loaded, the preview is gone, so this must not reappear.
+            state.nestedPage(post.id) == null && state.hasMoreNested(post) -> ThreadButton(
                 onClick = { onEvent(ThreadEventV2.ToggleNested(post.id)) },
                 text = "展开 ${post.nestedTotal} 条回复",
                 variant = ThreadButtonVariant.Quiet,
@@ -113,7 +117,9 @@ internal fun NestedRepliesV2(
                     size = ThreadButtonSize.Compact,
                 )
         }
-        if (state.hasContinuation(post)) {
+        // The continuation hint describes the preview's depth cap. Once a server page loaded,
+        // the shown rows are the server's own flat list, so the hint would be a lie.
+        if (state.nestedPage(post.id) == null && state.hasContinuation(post)) {
             Text(
                 text = "更深的回复请在楼中楼中查看",
                 style = typography.micro,
@@ -123,8 +129,14 @@ internal fun NestedRepliesV2(
     }
 }
 
-/** "查看全部 N 条回复" / "加载更多回复" without inventing a count the server never sent. */
-private fun nestedActionLabelV2(total: Int, shown: Int): String = when {
+/**
+ * "查看全部 N 条回复" on the first request, "加载更多回复" once a page is loaded.
+ *
+ * The count is the server's own sub-comment total; when it never sent one the label drops the
+ * number instead of counting the rows already on screen.
+ */
+private fun nestedActionLabelV2(total: Int, shown: Int, continuing: Boolean): String = when {
+    continuing -> "加载更多回复"
     total <= 0 -> "加载楼中楼"
     shown <= 0 -> "查看 $total 条楼中楼"
     total > shown -> "查看全部 $total 条回复"

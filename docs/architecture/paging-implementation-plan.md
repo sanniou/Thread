@@ -664,13 +664,16 @@ same rule as the rest of the contract: the page stores a token, never a page num
 - `NestedRepliesV2` renders loading, error+retry, "查看全部 N 条回复" (server page),
   "展开 N 条回复" (preview only) and "收起回复" as distinct states.
 
-Verification: full JVM suite **3313 tests, 0 failures** (composeApp 1613, core-data 556,
+Verification: full JVM suite **3318 tests, 0 failures** (composeApp 1618, core-data 556,
 core-domain 247, core-network 55, core-ui 203, feature-forum 513, feature-reader 91,
 feature-feed 35); desktop `--smoke-check` passed. New tests:
 `core-domain/.../paging/SubCommentCursorTest` (7), the eight `ThreadReducerV2Test`
-nested-reply cases, and `DomainThreadDependenciesV2Test.nestedRepliesComeFromTheConnectorAndCarryAnOpaqueCursor`
-plus `aSourceWithoutSubCommentsReportsHonestlyInsteadOfEmpty`, which cross the adapter →
-connector seam the earlier preview-only code never touched.
+nested-reply cases, `DomainThreadDependenciesV2Test.nestedRepliesComeFromTheConnectorAndCarryAnOpaqueCursor`
+plus `aSourceWithoutSubCommentsReportsHonestlyInsteadOfEmpty` (the adapter → connector seam
+the earlier preview-only code never touched), and `NestedRepliesSmokeTest` (5 Compose tests
+asserting the button emits `LoadNestedReplies`, the server page replaces the preview, no
+next cursor hides "加载更多", a failure keeps the preview with retry, and a source without
+楼中楼 renders neither).
 
 Residual: only Tieba registers a `SubCommentConnector`; Discourse reads nested replies as
 a flat post stream (its own tree lives in the window), and NMB replies are flat by
