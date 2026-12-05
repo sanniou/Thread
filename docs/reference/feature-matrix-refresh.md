@@ -1,8 +1,8 @@
 # Feature matrix refresh — 2026-12-05 (HEAD `9c16cc19`)
 
 > **Follow-up (same day, after this snapshot):** the three silent-failure defects in §2 and gaps 6–7 in §3 are
-> closed — see "§5 Closed after this snapshot" at the end. The verdicts in §1 and the ranking in §3 are left as
-> measured at `9c16cc19` on purpose, so the audit stays a dated record instead of drifting.
+> closed, and a second wave closed gaps 3, 4, 8, 10 and 12 — see §5 and §6 at the end. The verdicts in §1 and the
+> ranking in §3 are left as measured at `9c16cc19` on purpose, so the audit stays a dated record instead of drifting.
 
 Re-verification of `docs/reference/feature-matrix.md` (written at `a6a787ca`) against the
 current tree. The matrix is organised as 304 rows in 19 capability families (§1) plus a
@@ -152,4 +152,16 @@ Ledger: `absorption-status.md` "Post actions" row and the 3336 baseline.
 
 Also fixed while testing: `ThreadReportDialogV2` dead-ended every source without a reason list (`missingReason = requiresReason && reasons.isNotEmpty() && selectedId == null`), and Tieba report now returns `ReportOutcomeV2.OpenExternal(url)` from `checkjubao` instead of pretending an in-app submit.
 
-Still open from §2/§3 (unchanged): boost, post-voting/Q&A, chat AI summaries, social authoring + descendant paging, Discourse nested tree, composer emoji/mention insertion (`onEmoji`/`onOpenEditor` still unwired in `ThreadV2App`), mobile media save, v2 History/read-later, in-thread search/TOC/spoiler, backup/WebDAV.
+## 6. Second wave closed the same day (full suite 3515 tests green)
+
+| Gap (§3) | What shipped | Honest limit |
+|---|---|---|
+| 3 Chat AI summaries | `ChatConnector.supportsAiSummary` + `summarizeChannel`; `DiscourseChatAiApi` calls `POST discourse-ai/summarization/channels/{id}?since=` through `SaniouResult` so `{"errors":[…]}` cannot decode as an empty success; 403/404 → 该站点未启用 discourse-ai 总结; 120 s bound; v2 sheet with idle/running/ready/error and a window that cannot switch mid-run | No live plugin site; shape pinned by `DiscourseChatAiContractTest` (MockEngine) |
+| 4 Social authoring | `SocialConnector.reply` (form-encoded `POST /api/v1/statuses`, visibility from `accounts/verify_credentials`), `SocialRepository.reply` persisting post + `REPLY_TO` edge in one transaction, reply composer on posts and reply rows, `REPLY` advertised only where implemented | Descendant paging still does not exist in ActivityPub: the pane renders the one `/context` read and now says 这里只列出 N 条，原站还有 M 条回复未显示 with 打开原帖 |
+| 8 Composer emoji/mention + edit | emoji panel is reducer state (`emojiOpen`), 颜文字 for every source and `#(name)` only where `supportsEmoticonTokens` (flag fixed, was `supportsAttachments`), shared dataset in `core-ui/v2/content/ThreadEmoticonDataV2.kt`; real 编辑 via `PostActionConnector.editPost` → `PUT posts/{id}.json` `post[raw]`, gated on `supportsPostEditing` | Mention insertion still relies on typing `@`; edit prefill is plain text, so rich formatting is lost on save (deliberate) |
+| 10 v2 History + read-later | History keyset list (`keysetAll`/`keysetByType`, `LocalKeysetTokens(surface = HISTORY)`), remove-one + clear, day buckets, type chips as SQL predicates; new `ReadLater` table (migration `8.sqm` → schema 9) with `ReadLaterWriterV2`; Library owns `[收藏][历史][稍后读]`; routes + deep links inside the Library stack | No scroll-position resume, no multi-select delete, 稍后读 entry only on History rows |
+| 12 Backup/WebDAV + storage + shortcut help | real export/import, WebDAV `PUT`/`GET` with Basic auth surfacing the server's text, desktop file save + clipboard fallback, measured database/cache sizes with real freed bytes, history/draft clears, and `WorkbenchShortcutsV2` as the single registry the shell dispatches through and the help sheet renders | No live WebDAV server; Android/iOS storage port is null (shows 无法读取) |
+
+Also fixed: `discourseCall` rethrows `CancellationException` (a disposed store kept its request alive and `withTimeoutOrNull` could never report a timeout), and `WorkbenchShortcutsV2.shiftAgnosticMatch` no longer required a modifier, so Esc/F5/`/` fire while one is held.
+
+Still open from §3: boost, post-voting/Q&A, Discourse nested tree reader, mobile media save, in-thread search/TOC/spoiler, mention autocomplete.
