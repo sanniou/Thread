@@ -120,6 +120,28 @@ Out of scope by user decision (m08042): desktop-first, no Android/iOS verificati
 JCEF player and the image save path stay as they are; `MediaFileService` gains no `saveVideo` until a
 device round can actually verify the file lands in the gallery.
 
+## Status — contracts landed, three slices running
+
+`847e28a4` landed the shared contracts so three parallel slices cannot invent three shapes for
+the same feature. What exists now (no source declares any of it yet, so behaviour is unchanged):
+
+| Contract | File | Landed shape |
+|---|---|---|
+| Boost | `core-domain/.../model/forum/PostBoost.kt`, `source/PluginConnectors.kt` | `PostBoost(id, cooked, authorId, authorName, authorAvatarUrl, canDelete, canFlag, userFlagStatus)`; `BoostMutation.Confirmed/Accepted` so `{success:"OK"}` never becomes a fabricated row; `BoostConnector` with `getUserBoosts(username, PageRequest)` (the `before_boost_id` cursor stays inside the adapter) |
+| Boost carrier | `core-domain/.../model/forum/Comment.kt` | `Comment.boosts`, `Comment.canBoost` — "the server sent no boosts" and "this post cannot be boosted" are separate facts |
+| Post voting | `core-domain/.../model/forum/PostVoting.kt` | `PostVoting(voteCount, voteDirection, canVote)` **nullable** on `Comment.voting`: null = plugin off, not "0 votes and votable"; `TopicVoting(isQa, voteCount, userVotedDirection)` on `Topic.voting` |
+| Post voting write | `source/PluginConnectors.kt` | `PostVotingConnector.vote(postId, "up"|"down")` / `removeVote(postId)`; the plugin answers `{success:"OK"}` with no counts, so the adapter must re-read or leave the numbers alone — never compute them |
+| Nested tree | `source/PluginConnectors.kt` | `NestedThreadConnector.getNestedRoots/getNestedContext/getNestedChildren` + `NestedNode(..., depth, childCount)`; `depth` is the server-reported depth and `childCount` stays null when unreported |
+| Capabilities | `model/SourceCapabilities.kt` | `supportsBoost`, `supportsPostVoting`, `supportsNestedTree`, each with a `SourceConformance` rule so a promise without a connector fails the build |
+| Registry plumbing | `ConnectorRegistry`, `DefaultConnectorRegistry`, `RuntimeSourceRegistration`, `DefaultSourceCatalog` | `boosts()`, `postVoting()`, `nestedThread()` lookups (nullable by design: a site either has the plugin or it does not) |
+| Paging | `core-data/.../paging/PagingSurfaces.kt`, `PagingProfileRegistry.kt` | `NESTED` surface with a zero-based discourse profile |
+
+Three slices are implementing the adapters and UI against these contracts: boost (Discourse
+`discourse-boosts` + reader block + compose sheet), post voting (Discourse `post_voting` + vote
+control), and the nested-tree/topic-search data layer plus the `details`/`summary` spoiler renderer.
+Read-side fields arrive on the post payload, so a reader can show counts even where the write
+capability stays false.
+
 ## Definition of done for every row
 
 1. Capability declared by the connector that can really serve it, and `SourceConformance` fails when
