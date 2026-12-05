@@ -32,12 +32,18 @@ class SettingsStoreV2(
     val state: StateFlow<SettingsStateV2> = mutableState.asStateFlow()
 
     private var observation: Job? = null
+    private var webDavObservation: Job? = null
     private var engineHealth: Job? = null
     private var networkLoad: Job? = null
     private var dohTest: Job? = null
     private var stopped = false
     private val saveMutex = Mutex()
     private val networkSaveMutex = Mutex()
+    // Backup and storage run their own I/O (WebDAV, file dialogs, deletes) through
+    // dedicated runners with their own mutexes; see SettingsBackupRunnerV2 and
+    // SettingsStorageRunnerV2.
+    private val backupRunner = SettingsBackupRunnerV2(dependencies, scope) { dispatch(it) }
+    private val storageRunner = SettingsStorageRunnerV2(dependencies, scope) { dispatch(it) }
 
     fun start() {
         if (observation != null) return
@@ -56,6 +62,29 @@ class SettingsStoreV2(
         }
         dispatch(SettingsEventV2.SourcesRequested)
         dispatch(SettingsEventV2.NetworkRequested)
+        dispatch(SettingsStorageEventV2.StorageRequested)
+        dispatch(
+            SettingsBackupEventV2.CapabilitiesObserved(
+                canSaveFile = dependencies.canSaveExportFile,
+                canCopyText = dependencies.canCopyText,
+                canReadFile = dependencies.canReadImportFile,
+            ),
+        )
+        // The stored WebDAV config is observed like appearance: the repository is the
+        // truth, so a config saved elsewhere shows up here without a manual reload.
+        webDavObservation = scope.launch {
+            dependencies.observeWebDavConfig()
+                .catch { error ->
+                    dispatch(
+                        SettingsBackupEventV2.ConfigObserveFailed(
+                            error.message ?: "读取 WebDAV 配置失败",
+                        ),
+                    )
+                }
+                .collect { config ->
+                    dispatch(SettingsBackupEventV2.ConfigObserved(config))
+                }
+        }
         // Real resolver attempts from the shared engine policy; the page renders the
         // last provider/latency instead of inventing a "connected" state.
         engineHealth = scope.launch {
@@ -71,6 +100,10 @@ class SettingsStoreV2(
         stopped = true
         observation?.cancel()
         observation = null
+        webDavObservation?.cancel()
+        webDavObservation = null
+        backupRunner.stop()
+        storageRunner.stop()
         engineHealth?.cancel()
         engineHealth = null
         networkLoad?.cancel()
@@ -95,6 +128,8 @@ class SettingsStoreV2(
             SettingsEffectV2.LoadNetwork -> loadNetwork()
             is SettingsEffectV2.SaveNetwork -> persistNetwork(effect)
             is SettingsEffectV2.TestDoh -> runDohTest(effect)
+            is SettingsBackupEffectV2 -> backupRunner.execute(effect)
+            is SettingsStorageEffectV2 -> storageRunner.execute(effect)
         }
     }
 

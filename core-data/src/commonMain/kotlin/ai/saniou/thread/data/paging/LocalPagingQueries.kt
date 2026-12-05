@@ -39,6 +39,23 @@ object LocalPagingQueries {
         "query" to filter.query.trim(),
     )
 
+    /**
+     * History：类型 chip（`post` / `article` / null=全部）。
+     *
+     * 类型是唯一的仓库过滤条件（History 没有关键字与标签），所以指纹只有它；
+     * 换 chip 的旧令牌必然过期，而不是被当成新过滤的第一页。
+     */
+    fun history(typeFilter: String?): String = pagingQueryFingerprint(
+        "type" to typeFilter?.takeIf { it.isNotBlank() },
+    )
+
+    /**
+     * 「稍后读」：目前没有任何过滤条件，指纹只绑定 surface 自身。
+     *
+     * 保留成函数而不是内联字面量，是为了将来加来源 chip 时令牌会自动失效。
+     */
+    fun readLater(): String = pagingQueryFingerprint()
+
     /** Reader：订阅源 + 搜索词 + 已读/收藏筛选。 */
     fun reader(
         feedSourceId: String?,

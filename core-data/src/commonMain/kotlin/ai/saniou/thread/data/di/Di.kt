@@ -10,6 +10,7 @@ import ai.saniou.thread.data.repository.SourceRepositoryImpl
 import ai.saniou.thread.data.repository.ChannelRepositoryImpl
 import ai.saniou.thread.data.repository.ContentBlockRepositoryImpl
 import ai.saniou.thread.data.repository.HistoryRepositoryImpl
+import ai.saniou.thread.data.repository.ReadLaterRepositoryImpl
 import ai.saniou.thread.data.repository.NoticeRepositoryImpl
 import ai.saniou.thread.data.repository.PostRepositoryImpl
 import ai.saniou.thread.data.repository.ReactionRepositoryImpl
@@ -103,6 +104,7 @@ import ai.saniou.thread.domain.repository.SourceRepository
 import ai.saniou.thread.domain.repository.ChannelRepository
 import ai.saniou.thread.domain.repository.ContentBlockRepository
 import ai.saniou.thread.domain.repository.HistoryRepository
+import ai.saniou.thread.domain.repository.ReadLaterRepository
 import ai.saniou.thread.domain.repository.NoticeRepository
 import ai.saniou.thread.domain.repository.LoginRepository
 import ai.saniou.thread.domain.repository.PostRepository
@@ -392,6 +394,7 @@ val dataModule = DI.Module("dataModule") {
     bind<HistoryRepository>() with singleton {
         HistoryRepositoryImpl(instance(), instance())
     }
+    bind<ReadLaterRepository>() with singleton { ReadLaterRepositoryImpl(instance()) }
     bind<ContentBlockRepository>() with singleton {
         ContentBlockRepositoryImpl(instance())
     }

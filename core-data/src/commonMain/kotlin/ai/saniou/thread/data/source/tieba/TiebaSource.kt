@@ -86,6 +86,9 @@ class TiebaSource(
         // Like/unlike is a post action (opAgree with obj_type 3 for the thread, 1 for a
         // floor). Tieba exposes no author-side delete or edit endpoint.
         supportsPostActions = true,
+        // Tieba's own composer grammar renders `#(name)` as an inline emoticon image; no
+        // other source parses that token, so only this one advertises it.
+        supportsEmoticonTokens = true,
         supportsNotInterested = true,
     )
 

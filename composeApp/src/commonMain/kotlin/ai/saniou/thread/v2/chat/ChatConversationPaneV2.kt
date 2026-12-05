@@ -132,6 +132,11 @@ fun ChatConversationPaneV2(
                         true
                     }
 
+                    state.summaryOpen -> {
+                        onEvent(ChatConversationEventV2.ToggleSummary)
+                        true
+                    }
+
                     state.searchOpen -> {
                         onEvent(ChatConversationEventV2.CloseSearch)
                         true
@@ -210,6 +215,9 @@ fun ChatConversationPaneV2(
     }
     if (state.searchOpen) {
         ChatSearchSheetV2(state = state, onEvent = onEvent)
+    }
+    if (state.summaryOpen && state.aiSummarySupported) {
+        ChatAiSummarySheetV2(state = state, onEvent = onEvent)
     }
     state.pendingDelete?.let { message ->
         ThreadSheetScaffold(
@@ -325,6 +333,37 @@ internal fun ChatConversationHeaderV2(
         ) {
             ThreadSearchGlyphV2()
         }
+        if (state.aiSummarySupported) {
+            // A labelled action on desktop, a compact glyph where the header is tight.
+            if (isPhone) {
+                ThreadIconButton(
+                    contentDescription = AI_SUMMARY_LABEL,
+                    onClick = { onEvent(ChatConversationEventV2.ToggleSummary) },
+                    selected = state.summaryOpen,
+                    enabled = !state.summaryRunning,
+                    loading = state.summaryRunning,
+                    size = ThreadIconButtonSizeV2.Compact,
+                    modifier = Modifier.testTag(AI_SUMMARY_BUTTON_TAG),
+                ) {
+                    Text(text = "AI", style = typography.micro, color = colors.inkSecondary)
+                }
+            } else {
+                ThreadButton(
+                    onClick = { onEvent(ChatConversationEventV2.ToggleSummary) },
+                    text = AI_SUMMARY_LABEL,
+                    variant = if (state.summaryOpen) {
+                        ThreadButtonVariant.Secondary
+                    } else {
+                        ThreadButtonVariant.Quiet
+                    },
+                    size = ThreadButtonSize.Compact,
+                    enabled = !state.summaryRunning,
+                    loading = state.summaryRunning,
+                    contentDescription = AI_SUMMARY_LABEL,
+                    modifier = Modifier.testTag(AI_SUMMARY_BUTTON_TAG),
+                )
+            }
+        }
         if (!isPhone) {
             ThreadIconButton(
                 contentDescription = "消息线程",
@@ -409,6 +448,17 @@ internal fun ChatConversationHeaderV2(
                         },
                     ),
                 )
+                if (state.aiSummarySupported) {
+                    add(
+                        ThreadPopoverEntryV2.Item(
+                            label = "AI 总结",
+                            onClick = {
+                                menuOpen = false
+                                onEvent(ChatConversationEventV2.ToggleSummary)
+                            },
+                        ),
+                    )
+                }
                 add(ThreadPopoverEntryV2.Divider)
                 ChatNotificationLevelV2.entries.forEach { level ->
                     add(

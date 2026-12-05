@@ -1,6 +1,8 @@
 package ai.saniou.thread.domain.repository
 
 import ai.saniou.thread.domain.model.history.HistoryItem
+import ai.saniou.thread.domain.paging.Page
+import ai.saniou.thread.domain.paging.PageRequest
 import androidx.paging.PagingData
 import kotlinx.coroutines.flow.Flow
 
@@ -14,4 +16,32 @@ interface HistoryRepository {
     fun observeRecent(limit: Int = 12): Flow<List<HistoryItem>>
     suspend fun addToHistory(item: HistoryItem)
     suspend fun clearHistory()
+
+    /**
+     * One keyset page of the persisted history, ordered `accessTime DESC, id ASC`.
+     *
+     * [request] carries an opaque token: `PageAnchor.Start` for the first page, and
+     * the previous response's `next` token to append. The token is bound to
+     * [typeFilter] (the query fingerprint), so a token minted for one filter is
+     * rejected as stale instead of being reused for another.
+     *
+     * The default implementation fails honestly: a repository that only supports the
+     * legacy `PagingData` read must not pretend to serve a token page. Surfaces then
+     * show the failure instead of an empty list that looks like "no history".
+     */
+    suspend fun getHistoryPage(
+        typeFilter: String? = null,
+        request: PageRequest,
+    ): Result<Page<HistoryItem>> = Result.failure(
+        UnsupportedOperationException("该 HistoryRepository 实现未提供 keyset 分页读取"),
+    )
+
+    /**
+     * Deletes exactly one persisted history row by its row id
+     * ([HistoryItem.historyId]). Returns failure for an implementation that does not
+     * support removal, and for a row id that is not a real stored row.
+     */
+    suspend fun removeFromHistory(historyId: Long): Result<Unit> = Result.failure(
+        UnsupportedOperationException("该 HistoryRepository 实现未提供历史删除"),
+    )
 }

@@ -147,7 +147,14 @@ class PagingProfileRegistryTest {
 
     @Test
     fun localSurfacesAreKeysetWithTotalAndNoJump() {
-        val pageSizes = mapOf("library" to 30, "inbox" to 50, "reader" to 40)
+        val pageSizes = mapOf(
+            "library" to 30,
+            "inbox" to 50,
+            "reader" to 40,
+            // History and read-later are the two Wave 4 local surfaces.
+            "history" to 30,
+            "read-later" to 30,
+        )
         for ((surface, pageSize) in pageSizes) {
             val profile = PagingProfileRegistry.pagingProfile("local", surface)
 

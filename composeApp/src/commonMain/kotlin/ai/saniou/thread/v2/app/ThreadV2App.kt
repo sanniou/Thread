@@ -41,6 +41,8 @@ import ai.saniou.thread.domain.repository.BookmarkRepository
 import ai.saniou.thread.domain.repository.ContentBlockRepository
 import ai.saniou.thread.domain.repository.ContentLinkRepository
 import ai.saniou.thread.domain.repository.HistoryRepository
+import ai.saniou.thread.domain.repository.ReadLaterRepository
+import ai.saniou.thread.domain.repository.SyncRepository
 import ai.saniou.thread.domain.repository.InboxPagingRepository
 import ai.saniou.thread.domain.repository.InboxRepository
 import ai.saniou.thread.domain.repository.LoginRepository
@@ -103,9 +105,20 @@ import ai.saniou.thread.v2.inbox.InboxItemV2
 import ai.saniou.thread.v2.inbox.InboxPageV2
 import ai.saniou.thread.v2.inbox.InboxStoreV2
 import ai.saniou.thread.v2.library.LibraryDependenciesV2
+import ai.saniou.thread.v2.library.LibraryDestinationV2
 import ai.saniou.thread.v2.library.LibraryItemV2
 import ai.saniou.thread.v2.library.LibraryPageV2
+import ai.saniou.thread.v2.library.LibrarySectionReadingHintV2
+import ai.saniou.thread.v2.library.LibrarySectionV2
 import ai.saniou.thread.v2.library.LibraryStoreV2
+import ai.saniou.thread.v2.history.HistoryDependenciesV2
+import ai.saniou.thread.v2.history.HistoryPaneV2
+import ai.saniou.thread.v2.history.HistoryRowV2
+import ai.saniou.thread.v2.history.historyRoute
+import ai.saniou.thread.v2.readlater.ReadLaterDependenciesV2
+import ai.saniou.thread.v2.readlater.ReadLaterPaneV2
+import ai.saniou.thread.v2.readlater.ReadLaterRowV2
+import ai.saniou.thread.v2.readlater.readLaterRoute
 import ai.saniou.thread.v2.profile.ProfileDependenciesV2
 import ai.saniou.thread.v2.media.rememberPlatformMediaFileServiceV2
 import ai.saniou.thread.v2.media.rememberPlatformMediaPlaybackV2
@@ -154,6 +167,9 @@ import ai.saniou.thread.v2.wiring.DomainComposeDependenciesV2
 import ai.saniou.thread.v2.wiring.DomainFeedDependenciesV2
 import ai.saniou.thread.v2.wiring.DomainSocialDependenciesV2
 import ai.saniou.thread.v2.wiring.DomainInboxDependenciesV2
+import ai.saniou.thread.v2.wiring.DomainHistoryDependenciesV2
+import ai.saniou.thread.v2.wiring.DomainReadLaterDependenciesV2
+import ai.saniou.thread.v2.wiring.ReadLaterWriterV2
 import ai.saniou.thread.v2.wiring.DomainLibraryDependenciesV2
 import ai.saniou.thread.v2.wiring.ReaderArticleStateV2
 import ai.saniou.thread.v2.wiring.DomainProfileDependenciesV2
@@ -227,6 +243,7 @@ private class ThreadV2Repositories(
     val appearanceRepository: AppearanceRepository,
     val inboxRepository: InboxRepository,
     val historyRepository: HistoryRepository,
+    val readLaterRepository: ReadLaterRepository,
     val bookmarkRepository: BookmarkRepository,
     val contentBlockRepository: ContentBlockRepository,
     val topicRepository: TopicRepository,
@@ -244,6 +261,8 @@ private class ThreadV2Repositories(
     val notificationSync: NotificationInboxSync?,
     /** Tieba reply/at/agree writer; optional for graphs that do not bind it. */
     val tiebaInboxSync: TiebaInboxSync?,
+    /** Settings -> 备份与恢复; optional so a graph without sync still opens Settings. */
+    val syncRepository: SyncRepository?,
 )
 
 private fun resolveThreadV2Repositories(di: DI): ThreadV2Repositories = ThreadV2Repositories(
@@ -253,6 +272,7 @@ private fun resolveThreadV2Repositories(di: DI): ThreadV2Repositories = ThreadV2
     appearanceRepository = di.direct.instance(),
     inboxRepository = di.direct.instance(),
     historyRepository = di.direct.instance(),
+    readLaterRepository = di.direct.instance(),
     bookmarkRepository = di.direct.instance(),
     contentBlockRepository = di.direct.instance(),
     topicRepository = di.direct.instance(),
@@ -270,6 +290,7 @@ private fun resolveThreadV2Repositories(di: DI): ThreadV2Repositories = ThreadV2
     networkPolicy = runCatching { di.direct.instance<SettingsNetworkPolicyStore>() }.getOrNull(),
     notificationSync = runCatching { di.direct.instance<NotificationInboxSync>() }.getOrNull(),
     tiebaInboxSync = runCatching { di.direct.instance<TiebaInboxSync>() }.getOrNull(),
+    syncRepository = runCatching { di.direct.instance<SyncRepository>() }.getOrNull(),
 )
 
 /** Runnable Thread 2.0 entry. Builds the DI graph lazily and delegates to [ThreadV2App]. */
@@ -401,6 +422,32 @@ fun ThreadV2App(
             articleState = ReaderArticleStateV2(repositories.readerRepository),
             onCopyLink = clipboard::copyText,
             onOpenLink = { link -> runCatching { uriHandler.openUri(link) } },
+        )
+    }
+
+    // 稍后读: one writer shared by every surface that offers the action, so a target
+    // saved from History and one saved from the feed are the same row.
+    val readLaterWriter = remember(repositories.readLaterRepository) {
+        ReadLaterWriterV2(repositories.readLaterRepository)
+    }
+    val readLaterDependencies = remember(
+        repositories.readLaterRepository,
+        repositories.sourceRepository,
+        uriHandler,
+    ) {
+        DomainReadLaterDependenciesV2(
+            repository = repositories.readLaterRepository,
+            sourceNameFor = { sourceId -> repositories.sourceRepository.getSource(sourceId)?.name },
+            onOpenLink = { link -> runCatching { uriHandler.openUri(link) } },
+        )
+    }
+    val historyDependencies = remember(
+        repositories.historyRepository,
+        readLaterWriter,
+    ) {
+        DomainHistoryDependenciesV2(
+            historyRepository = repositories.historyRepository,
+            readLaterWriter = readLaterWriter,
         )
     }
     val inboxPagingRepository = remember(repositories.inboxRepository) {
@@ -645,6 +692,10 @@ fun ThreadV2App(
         repositories.appearanceRepository,
         repositories.sourceRepository,
         repositories.settingsRepository,
+        repositories.syncRepository,
+        repositories.historyRepository,
+        drafts,
+        clipboard,
     ) {
         DomainSettingsDependenciesV2(
             appearanceRepository = repositories.appearanceRepository,
@@ -653,6 +704,12 @@ fun ThreadV2App(
                 settingsRepository = repositories.settingsRepository,
                 engineHealth = repositories.networkPolicy?.dohHealth(),
             ),
+            // Settings -> 备份与恢复 / 存储: the same repositories the rest of the app
+            // writes through, so an import/restore is immediately visible everywhere.
+            syncRepository = repositories.syncRepository,
+            historyRepository = repositories.historyRepository,
+            draftRepository = drafts,
+            onCopyText = clipboard::copyText,
         )
     }
     // One store at the app root: the shell reads its appearance, the Settings
@@ -696,6 +753,8 @@ fun ThreadV2App(
             topicHubDependencies = topicHubDependencies,
             composeDependencies = composeDependencies,
             libraryDependencies = libraryDependencies,
+            historyDependencies = historyDependencies,
+            readLaterDependencies = readLaterDependencies,
             inboxDependencies = inboxDependencies,
             articleDependencies = articleDependencies,
             readerDependencies = readerDependencies,
@@ -739,6 +798,10 @@ fun ThreadV2ShellHost(
     composeDependencies: ComposeDependenciesV2 = ComposeDependenciesV2.Empty,
     libraryDependencies: LibraryDependenciesV2,
     inboxDependencies: InboxDependenciesV2,
+    /** Library 历史 tab; null keeps the tab honest-empty on hosts without it. */
+    historyDependencies: HistoryDependenciesV2? = null,
+    /** Library 稍后读 tab; null keeps the tab honest-empty on hosts without it. */
+    readLaterDependencies: ReadLaterDependenciesV2? = null,
     articleDependencies: ArticleDependenciesV2 = ArticleDependenciesV2.Empty,
     readerDependencies: ReaderDependenciesV2 = ReaderDependenciesV2.Empty,
     searchDependencies: SearchDependenciesV2 = SearchDependenciesV2.Empty,
@@ -780,6 +843,10 @@ fun ThreadV2ShellHost(
     val socialScope = nav.currentStack.any {
         it.name == WorkbenchRoutes.Social || it.name == WorkbenchRoutes.SocialPost
     }
+
+    // Library tabs are routes inside the Library destination (spec §6.8), so the
+    // top route names the tab and there is no sixth primary destination.
+    val librarySection = LibrarySectionV2.fromRouteName(nav.topRoute.name)
 
     // The account store lives above the sheet so the shell chrome can show the
     // current account while the overlay is closed. One instance per host.
@@ -990,6 +1057,33 @@ fun ThreadV2ShellHost(
             object : LibraryDependenciesV2 by libraryDependencies {
                 override fun openItem(item: LibraryItemV2) {
                     openLibraryItem.value(item)
+                }
+            }
+        }
+
+        // Library tab rows store an identity, not a route; the host owns the route
+        // grammar so a history row and a 稍后读 row open the same thread/article.
+        val openHistoryRow = rememberUpdatedState<(HistoryRowV2) -> Unit> { row ->
+            historyRoute(row)?.let { route -> dispatch(WorkbenchAction.OpenRoute(route)) }
+        }
+        val wiredHistory = remember(historyDependencies, openHistoryRow) {
+            historyDependencies?.let { base ->
+                object : HistoryDependenciesV2 by base {
+                    override fun openRow(row: HistoryRowV2) {
+                        openHistoryRow.value(row)
+                    }
+                }
+            }
+        }
+        val openReadLaterRow = rememberUpdatedState<(ReadLaterRowV2) -> Unit> { row ->
+            readLaterRoute(row)?.let { route -> dispatch(WorkbenchAction.OpenRoute(route)) }
+        }
+        val wiredReadLater = remember(readLaterDependencies, openReadLaterRow) {
+            readLaterDependencies?.let { base ->
+                object : ReadLaterDependenciesV2 by base {
+                    override fun openRow(row: ReadLaterRowV2) {
+                        openReadLaterRow.value(row)
+                    }
                 }
             }
         }
@@ -1212,6 +1306,8 @@ fun ThreadV2ShellHost(
                 nav.topRoute.name != WorkbenchRoutes.Chat &&
                 nav.topRoute.name != WorkbenchRoutes.Social &&
                 nav.topRoute.name != WorkbenchRoutes.SocialPost &&
+                nav.topRoute.name != WorkbenchRoutes.History &&
+                nav.topRoute.name != WorkbenchRoutes.ReadLater &&
                 nav.topRoute.name != WorkbenchRoutes.TopicHub,
             list = {
                 when (nav.destination) {
@@ -1266,11 +1362,49 @@ fun ThreadV2ShellHost(
                         )
                     }
 
-                    WorkbenchDestination.Library -> LibraryPaneV2(
-                        dependencies = wiredLibrary,
-                        refreshToken = nav.topRoute,
-                        onOpenReader = {
-                            dispatch(WorkbenchAction.OpenRoute(WorkbenchRoutes.reader))
+                    // The Library destination renders its own tab strip; the shell
+                    // top route names the tab (`library` = 收藏, `history`, `read-later`).
+                    WorkbenchDestination.Library -> LibraryDestinationV2(
+                        section = librarySection,
+                        onSelectSection = { section ->
+                            dispatch(
+                                WorkbenchAction.OpenRoute(
+                                    route = when (section) {
+                                        LibrarySectionV2.Saved -> WorkbenchRoutes.root(
+                                            WorkbenchDestination.Library,
+                                        )
+
+                                        LibrarySectionV2.History -> WorkbenchRoutes.history
+                                        LibrarySectionV2.ReadLater -> WorkbenchRoutes.readLater
+                                    },
+                                    destination = WorkbenchDestination.Library,
+                                ),
+                            )
+                        },
+                        saved = {
+                            LibraryPaneV2(
+                                dependencies = wiredLibrary,
+                                refreshToken = nav.topRoute,
+                                onOpenReader = {
+                                    dispatch(WorkbenchAction.OpenRoute(WorkbenchRoutes.reader))
+                                },
+                            )
+                        },
+                        history = wiredHistory?.let { dependencies ->
+                            {
+                                HistoryPaneV2(
+                                    dependencies = dependencies,
+                                    refreshToken = nav.topRoute,
+                                )
+                            }
+                        },
+                        readLater = wiredReadLater?.let { dependencies ->
+                            {
+                                ReadLaterPaneV2(
+                                    dependencies = dependencies,
+                                    refreshToken = nav.topRoute,
+                                )
+                            }
                         },
                     )
                     WorkbenchDestination.Inbox -> InboxPaneV2(
@@ -1387,6 +1521,11 @@ fun ThreadV2ShellHost(
                         modifier = Modifier.fillMaxSize(),
                         onBack = { dispatch(WorkbenchAction.Back) },
                     )
+
+                    // Library tabs live in the list pane; the reading pane has no
+                    // target of its own and says so instead of a pending page.
+                    WorkbenchRoutes.History, WorkbenchRoutes.ReadLater ->
+                        LibrarySectionReadingHintV2(librarySection)
 
                     else -> V2PendingPage(strings.readingEmptyTitle)
                 }

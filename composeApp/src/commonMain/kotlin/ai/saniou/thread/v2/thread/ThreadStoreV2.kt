@@ -49,6 +49,9 @@ class ThreadStoreV2(
         val topicId = snapshot.header?.topicId ?: return
         val text = snapshot.composer.text
         if (snapshot.composer.sending || text.isBlank()) return
+        // An edited post body is not a reply draft; writing it under the topic key would
+        // resurrect it as a reply draft on the next open.
+        if (snapshot.composer.isEditing) return
         scope.launch { runCatching { dependencies.saveDraft(topicId, text) } }
     }
 
@@ -130,8 +133,16 @@ class ThreadStoreV2(
                 )
             }
 
-            is ThreadEffectV2.OpenEditor -> dependencies.openEditor(effect.postId)
-            ThreadEffectV2.OpenEmoji -> dependencies.openEmojiPicker()
+            is ThreadEffectV2.EditPost -> scope.launch {
+                dependencies.editPost(effect.topicId, effect.postId, effect.text).fold(
+                    onSuccess = {
+                        emit(ThreadEventV2.EditSucceeded(effect.postId, effect.text))
+                    },
+                    onFailure = { error ->
+                        emit(ThreadEventV2.EditFailed(error.message ?: "保存失败"))
+                    },
+                )
+            }
             is ThreadEffectV2.MarkRead -> scope.launch {
                 dependencies.markRead(effect.sourceId, effect.topicId, effect.postIds)
             }

@@ -42,6 +42,14 @@ interface ChatConnector : SourceConnector {
      */
     val supportsTypingPresence: Boolean get() = false
 
+    /**
+     * `true` only for a source whose AI-summary endpoint really exists (Discourse with the
+     * `discourse-ai` plugin). The endpoint is not advertised by any site capability flag, so
+     * this stays a per-connector claim: a site that lacks the plugin answers 403/404 and
+     * [summarizeChannel] fails honestly — it never returns an empty summary as success.
+     */
+    val supportsAiSummary: Boolean get() = false
+
     /** Channels the current user follows, plus DM conversations. */
     suspend fun getChannels(): Result<List<ChatChannel>> =
         unsupported("chat channels")
@@ -170,6 +178,19 @@ interface ChatConnector : SourceConnector {
         channelId: String,
         threadId: String? = null,
     ): Result<List<String>> = unsupported("chat typing presence")
+
+    /**
+     * Ask the server to summarise the last [sinceHours] hours of [channelId].
+     *
+     * [sinceHours] is part of the wire contract, not a UI preference: the plugin accepts only
+     * 1/3/6/12/24/72/168 and rejects anything else, so a connector must validate before sending.
+     * The call is slow (an LLM runs server-side) and rate-limited; callers show progress instead
+     * of a dead button. An empty result is a failure, never a blank summary.
+     */
+    suspend fun summarizeChannel(
+        channelId: String,
+        sinceHours: Int,
+    ): Result<String> = unsupported("chat AI summaries")
 
     private fun <T> unsupported(action: String): Result<T> = Result.failure(
         UnsupportedOperationException("Source '$sourceId' does not support $action"),

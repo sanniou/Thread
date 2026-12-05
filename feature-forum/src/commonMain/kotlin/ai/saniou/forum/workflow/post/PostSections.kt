@@ -10,6 +10,7 @@ import ai.saniou.coreui.foundation.spacing
 import ai.saniou.coreui.foundation.threadColors
 import ai.saniou.coreui.theme.Dimens
 import ai.saniou.coreui.theme.threadTweenSpec
+import ai.saniou.coreui.v2.content.ThreadEmoticonDataV2
 import ai.saniou.thread.domain.model.forum.PostAttachment
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -302,7 +303,7 @@ internal fun PostDiceInputPanel(onInsert: (String, String) -> Unit) {
 @Composable
 internal fun PostEmoticonPicker(onEmoticonSelected: (String) -> Unit) {
     var selectedTabIndex by remember { mutableStateOf(0) }
-    val groupKeys = EmoticonData.groups.keys.toList()
+    val groupKeys = ThreadEmoticonDataV2.kaomojiGroups.keys.toList()
     val titles = groupKeys.map { key ->
         when (key) {
             "common" -> stringResource(Res.string.s_50783db68a)
@@ -330,7 +331,7 @@ internal fun PostEmoticonPicker(onEmoticonSelected: (String) -> Unit) {
                 columns = GridCells.Adaptive(minSize = 60.dp),
                 contentPadding = PaddingValues(Dimens.padding_small)
             ) {
-                items(EmoticonData.groups.values.toList()[selectedTabIndex]) { emoticon ->
+                items(ThreadEmoticonDataV2.kaomojiGroups.values.toList()[selectedTabIndex]) { emoticon ->
                     // LazyVerticalGrid uses LazyGridItemScope — no LazyItemScope.animateItem.
                     Box(
                         contentAlignment = Alignment.Center,

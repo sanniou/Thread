@@ -11,12 +11,14 @@ import ai.saniou.thread.domain.model.content.ContentReferenceKind
 import ai.saniou.thread.domain.model.content.ContentRelationKind
 import ai.saniou.thread.domain.model.inbox.InboxKind
 import ai.saniou.thread.domain.model.social.CursorDirection
+import ai.saniou.thread.domain.model.social.SocialCapabilities
 import ai.saniou.thread.domain.model.social.SocialConversation
 import ai.saniou.thread.domain.model.social.SocialCursor
 import ai.saniou.thread.domain.model.social.SocialIdentity
 import ai.saniou.thread.domain.model.social.SocialInteraction
 import ai.saniou.thread.domain.model.social.SocialMedia
 import ai.saniou.thread.domain.model.social.SocialPost
+import ai.saniou.thread.domain.model.social.SocialReplyDraft
 import ai.saniou.thread.domain.model.social.SocialRefreshReport
 import ai.saniou.thread.domain.model.social.SocialSourceDescriptor
 import ai.saniou.thread.domain.paging.Page
@@ -37,6 +39,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.supervisorScope
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.encodeToString
@@ -183,6 +187,9 @@ class SocialRepositoryImpl(
                 if (accessToken.isBlank()) db.keyValueQueries.deleteKeyValue(tokenKey(descriptor.id))
                 else db.keyValueQueries.insertKeyValue(tokenKey(descriptor.id), accessToken)
             }
+            // A new credential or base URL must not keep a cached adapter (and its
+            // memoized account preferences) alive.
+            connectors.remove(descriptor.id)
             if (existing != null && existing.baseUrl.trimEnd('/') != descriptor.baseUrl.trimEnd('/')) {
                 db.socialQueries.deleteSocialPostsBySource(descriptor.id)
             }
@@ -190,6 +197,7 @@ class SocialRepositoryImpl(
     }
 
     override suspend fun removeSource(sourceId: String) = withContext(ioDispatcher) {
+        connectors.remove(sourceId)
         db.transaction {
             db.socialQueries.deleteSocialSource(sourceId)
             db.keyValueQueries.deleteKeyValue(tokenKey(sourceId))
@@ -285,12 +293,106 @@ class SocialRepositoryImpl(
         }
     }
 
+    /**
+     * One real reply: the connector publishes first, then the returned status and its
+     * `REPLY_TO` edge are written in one transaction.
+     *
+     * The write happens after the network call on purpose: a 422 leaves the cache
+     * untouched instead of storing a reply the server never accepted. No inbox event
+     * is emitted for the author's own reply, and no cursor or `lastSyncAt` is touched
+     * — this is authoring, not a timeline sync.
+     */
+    override suspend fun reply(
+        sourceId: String,
+        postId: String,
+        body: String,
+        contentWarning: String?,
+    ): Result<SocialPost> = runCatching {
+        val draft = SocialReplyDraft(postId = postId, body = body, contentWarning = contentWarning)
+        require(draft.isSendable) { "A reply needs a post id and a non-empty body" }
+        val source = withContext(ioDispatcher) {
+            db.socialQueries.getSocialSource(sourceId).executeAsOneOrNull()
+                ?: error("Social source not found: $sourceId")
+        }
+        val published = connector(source.id, source.baseUrl)
+            .reply(
+                postId = draft.postId,
+                body = draft.body,
+                contentWarning = draft.contentWarning,
+            )
+            .getOrThrow()
+            .copy(
+                sourceId = sourceId,
+                // The reply we asked for is the parent even if the server's answer
+                // omits `in_reply_to_id`; the edge must exist, not be inferred later.
+                replyToId = postId,
+            )
+        withContext(ioDispatcher) { persistReply(published) }
+        published
+    }
+
+    private suspend fun persistReply(post: SocialPost) =
+        withContext(ioDispatcher) {
+            val now = Clock.System.now().toEpochMilliseconds()
+            db.transaction {
+                db.socialQueries.upsert(post)
+                post.replyToId?.takeIf { it != post.id }?.let { targetId ->
+                    db.contentGraphQueries.upsertSocialEdge(
+                        post,
+                        targetId,
+                        ContentRelationKind.REPLY_TO,
+                        now,
+                    )
+                }
+            }
+        }
+
+    /**
+     * The adapter's declared capabilities. Building the connector reads the stored
+     * token and nothing else, so this is a local answer; a source without a token is
+     * a real failure instead of a silent "no capabilities".
+     */
+    override suspend fun capabilities(sourceId: String): Result<SocialCapabilities> = runCatching {
+        val source = withContext(ioDispatcher) {
+            db.socialQueries.getSocialSource(sourceId).executeAsOneOrNull()
+                ?: error("Social source not found: $sourceId")
+        }
+        connector(source.id, source.baseUrl).capabilities
+    }
+
+    /**
+     * One adapter instance per (source, base URL, token).
+     *
+     * The adapter memoizes what must not be re-read per call — today the account's
+     * default visibility (`verify_credentials`), which a reply needs and which must
+     * cost one request per account, not one per reply. A token or base-URL change
+     * drops the instance so a re-registered source never reuses a stale credential.
+     */
     private suspend fun connector(sourceId: String, baseUrl: String): ActivityPubSocialConnector {
         val token = withContext(ioDispatcher) {
             db.keyValueQueries.getKeyValue(tokenKey(sourceId)).executeAsOneOrNull()?.content
         } ?: error("Social source '$sourceId' requires an access token")
-        return ActivityPubSocialConnector(sourceId, baseUrl, token, client)
+        val normalized = baseUrl.trimEnd('/')
+        return connectorMutex.withLock {
+            val cached = connectors[sourceId]
+            if (cached != null && cached.baseUrl == normalized && cached.token == token) {
+                cached.connector
+            } else {
+                ActivityPubSocialConnector(sourceId, normalized, token, client).also { created ->
+                    connectors[sourceId] = CachedConnector(normalized, token, created)
+                }
+            }
+        }
     }
+
+    private data class CachedConnector(
+        val baseUrl: String,
+        val token: String,
+        val connector: ActivityPubSocialConnector,
+    )
+
+    private val connectors = mutableMapOf<String, CachedConnector>()
+    private val connectorMutex = Mutex()
 
     private suspend fun persistPage(
         sourceId: String,

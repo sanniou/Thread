@@ -1,6 +1,7 @@
 package ai.saniou.thread.v2.thread
 
 import ai.saniou.thread.domain.model.forum.PostAttachment
+import ai.saniou.thread.v2.preview.PreviewDiscourseCapabilities
 import ai.saniou.thread.v2.preview.PreviewTiebaCapabilities
 import ai.saniou.thread.v2.preview.previewHeader
 import ai.saniou.thread.v2.preview.previewPosts
@@ -32,11 +33,13 @@ class ThreadStoreV2Test {
         var pickerResult: PostAttachment? = null,
         var pickerFailure: Throwable? = null,
         var saveFailure: Throwable? = null,
+        var editResult: Result<Unit> = Result.success(Unit),
     ) : ThreadDependenciesV2 {
         val savedDrafts = mutableListOf<Pair<String, String>>()
         val discarded = mutableListOf<String>()
         val sent = mutableListOf<ReplyDraftV2>()
         val draftLoads = mutableListOf<String>()
+        val edits = mutableListOf<Triple<String, String, String>>()
         var pickCalls: Int = 0
         var loadCalls: Int = 0
 
@@ -69,6 +72,15 @@ class ThreadStoreV2Test {
         override suspend fun sendReply(draft: ReplyDraftV2): Result<ThreadPostV2?> {
             sent += draft
             return sendResult
+        }
+
+        override suspend fun editPost(
+            topicId: String,
+            postId: String,
+            text: String,
+        ): Result<Unit> {
+            edits += Triple(topicId, postId, text)
+            return editResult
         }
 
         override suspend fun pickAttachment(): PostAttachment? {
@@ -246,6 +258,62 @@ class ThreadStoreV2Test {
 
         assertNull(store.state.value.composer.attachment)
         assertFalse(store.state.value.composer.sending)
+        store.stop()
+    }
+
+    @Test
+    fun aSavedEditGoesThroughThePortAndReplacesTheRow() = runTest {
+        val post = previewPosts()[1].copy(canEdit = true)
+        val dependencies = FakeThreadDependencies()
+        val store = createStore(
+            dependencies = dependencies,
+            scope = this,
+            initialState = previewThreadState(PreviewDiscourseCapabilities).copy(
+                phase = ThreadPhaseV2.Ready,
+                posts = listOf(previewPosts()[0], post),
+            ),
+        )
+
+        store.dispatch(ThreadEventV2.EditPost(post.id))
+        store.dispatch(ThreadEventV2.DraftChanged("改过的正文"))
+        store.dispatch(ThreadEventV2.SendReply)
+        advanceUntilIdle()
+
+        assertEquals(
+            Triple(previewThreadState().header!!.topicId, post.id, "改过的正文"),
+            dependencies.edits.single(),
+        )
+        assertEquals("改过的正文", store.state.value.post(post.id)!!.body)
+        assertTrue(store.state.value.post(post.id)!!.edited)
+        assertNull(store.state.value.composer.editingPostId)
+        assertTrue(dependencies.savedDrafts.isEmpty(), "an edit is not a reply draft")
+        store.stop()
+    }
+
+    @Test
+    fun aRejectedEditKeepsTheDraftAndShowsTheServerMessage() = runTest {
+        val post = previewPosts()[1].copy(canEdit = true)
+        val dependencies = FakeThreadDependencies(
+            editResult = Result.failure(IllegalStateException("您不能编辑该帖子的作者")),
+        )
+        val store = createStore(
+            dependencies = dependencies,
+            scope = this,
+            initialState = previewThreadState(PreviewDiscourseCapabilities).copy(
+                phase = ThreadPhaseV2.Ready,
+                posts = listOf(previewPosts()[0], post),
+            ),
+        )
+
+        store.dispatch(ThreadEventV2.EditPost(post.id))
+        store.dispatch(ThreadEventV2.DraftChanged("改过的正文"))
+        store.dispatch(ThreadEventV2.SendReply)
+        advanceUntilIdle()
+
+        assertEquals("您不能编辑该帖子的作者", store.state.value.composer.error)
+        assertEquals("改过的正文", store.state.value.composer.text)
+        assertEquals(post.id, store.state.value.composer.editingPostId)
+        assertEquals(post.body, store.state.value.post(post.id)!!.body)
         store.stop()
     }
 }

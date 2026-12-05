@@ -64,9 +64,24 @@ data class ChatConversationStateV2(
     val typingPresenceSupported: Boolean = false,
     /** Real usernames the server reports as typing right now. */
     val typingUsers: List<String> = emptyList(),
+    /** Mirrors `ChatConnector.supportsAiSummary`; false hides the whole AI-summary entry point. */
+    val aiSummarySupported: Boolean = false,
+    /** The summary sheet is an overlay like the thread/pin/member panels. */
+    val summaryOpen: Boolean = false,
+    /** One of the plugin's accepted windows; changing it invalidates [summaryText]. */
+    val summarySinceHours: Int = DEFAULT_SUMMARY_SINCE_HOURS,
+    /** A summarisation request is in flight; the generate button is disabled meanwhile. */
+    val summaryRunning: Boolean = false,
+    /** The server's summary text; `null` until one arrives for the current window. */
+    val summaryText: String? = null,
+    /** Server or transport message for the last failed attempt; `null` when the last run succeeded. */
+    val summaryError: String? = null,
 ) {
     init {
         require(pendingSendSeq >= 0) { "Pending send sequence must not be negative" }
+        require(summarySinceHours in CHAT_SUMMARY_SINCE_HOURS) {
+            "Summary window must be one of ${CHAT_SUMMARY_SINCE_HOURS.sorted()}, was $summarySinceHours"
+        }
     }
 
     val isInitialLoading: Boolean
@@ -104,6 +119,13 @@ data class ChatConversationStateV2(
         }
 
     val isMuted: Boolean get() = notificationLevel.isMuted
+
+    /** The generate button is usable only with a real plugin and no run in flight. */
+    val canGenerateSummary: Boolean
+        get() = aiSummarySupported && !summaryRunning
+
+    /** A summary body exists for the currently selected window. */
+    val hasSummary: Boolean get() = !summaryText.isNullOrBlank()
 
     fun message(messageId: String): ChatMessageV2? =
         messages.firstOrNull { it.id == messageId }
@@ -251,6 +273,21 @@ sealed interface ChatConversationEventV2 {
 
     data class CopyMessage(val messageId: String) : ChatConversationEventV2
     data object Copied : ChatConversationEventV2
+
+    /** Open/close the AI-summary sheet; closing keeps the last summary for this window. */
+    data object ToggleSummary : ChatConversationEventV2
+
+    /** Pick another window. The previous summary belongs to the old window and is dropped. */
+    data class SummarySinceChanged(val sinceHours: Int) : ChatConversationEventV2
+
+    /** Ask the server to summarise; ignored while a run is in flight. */
+    data object GenerateSummary : ChatConversationEventV2
+    data class SummaryLoaded(val summary: String) : ChatConversationEventV2
+    data class SummaryFailed(val message: String) : ChatConversationEventV2
+
+    /** Copy the current summary to the clipboard (no-op when there is none). */
+    data object CopySummary : ChatConversationEventV2
+    data object SummaryCopied : ChatConversationEventV2
     data object DismissBanner : ChatConversationEventV2
 }
 
@@ -311,7 +348,14 @@ sealed interface ChatConversationEffectV2 {
 
     data class Search(val query: String) : ChatConversationEffectV2
     data class LoadMembers(val query: String?) : ChatConversationEffectV2
-    data class CopyText(val text: String) : ChatConversationEffectV2
+    data class CopyText(
+        val text: String,
+        /** A summary copy reports its own banner instead of "已复制消息". */
+        val fromSummary: Boolean = false,
+    ) : ChatConversationEffectV2
+
+    /** One summarisation request for the window the user selected. */
+    data class SummarizeChannel(val sinceHours: Int) : ChatConversationEffectV2
 }
 
 /** Reducer result; effects run only after the state is committed. */

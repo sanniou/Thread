@@ -51,7 +51,7 @@ class PagingArithmeticGuardTest {
      * rows. Profile/chat are separate connector-token surfaces and have their own
      * guard below.
      */
-    private val keysetSurfaces = listOf("library", "inbox", "reader", "social")
+    private val keysetSurfaces = listOf("library", "inbox", "reader", "social", "history", "readlater")
 
     private val offsetPatterns = listOf(
         Regex("""\b\w*[Oo]ffset\w*\b"""),

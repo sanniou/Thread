@@ -1,5 +1,7 @@
 package ai.saniou.thread.data.source.discourse
 
+import ai.saniou.thread.data.source.discourse.remote.DiscourseChatSummarySinceHours
+import ai.saniou.thread.data.source.discourse.remote.DiscourseChatSummaryTimeoutMillis
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseChatDraftRequest
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseChatEditMessageRequest
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseChatFlagRequest
@@ -24,10 +26,12 @@ import ai.saniou.thread.domain.model.chat.ChatUpload
 import ai.saniou.thread.domain.model.forum.PostAttachment
 import ai.saniou.thread.domain.model.forum.UploadProgress
 import ai.saniou.thread.domain.source.ChatConnector
+import ai.saniou.thread.network.HttpStatusException
 import io.ktor.client.request.forms.formData
 import io.ktor.http.Headers
 import io.ktor.http.HttpHeaders
 import kotlin.random.Random
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Discourse chat plugin connector.
@@ -46,6 +50,14 @@ class DiscourseChatConnector internal constructor(
 
     /** Chat typing rides the core presence plugin, which the chat plugin registers channels for. */
     override val supportsTypingPresence: Boolean get() = true
+
+    /**
+     * Discourse ships AI summaries through the optional `discourse-ai` plugin. No site flag
+     * advertises it, so the entry point exists whenever the factory wired the route; a site
+     * without the plugin fails [summarizeChannel] with the plugin-unavailable message instead
+     * of pretending the feature works.
+     */
+    override val supportsAiSummary: Boolean get() = context.chatAi != null
 
     /** Stable per-connector client id; presence is keyed by `(user, client_id)`. */
     private val presenceClientId: String =
@@ -331,6 +343,66 @@ class DiscourseChatConnector internal constructor(
         } else {
             "/chat-reply/$channelId/thread/$threadId"
         }
+
+    /**
+     * `POST /discourse-ai/summarization/channels/{id}?since=`.
+     *
+     * Three honest refusals before the wire, one honest failure after it:
+     * - a non-numeric channel id or a `since` outside the plugin's allow-list never leaves the
+     *   client (the plugin would reject them, and the allow-list is part of the contract);
+     * - 403/404 mean the site has no `discourse-ai` plugin (or it is disabled for this user), so
+     *   the message says that instead of echoing a raw status;
+     * - a blank `summary` is a failure: a summariser that answered nothing did not summarise.
+     *
+     * The request itself is bounded by a 120 s client-side timeout, matching the reference client,
+     * because the plugin runs an LLM call and the app's default client sets no timeout at all.
+     */
+    override suspend fun summarizeChannel(
+        channelId: String,
+        sinceHours: Int,
+    ): Result<String> {
+        val api = context.chatAi ?: return Result.failure(
+            UnsupportedOperationException("该站点未启用 discourse-ai 总结"),
+        )
+        val numericChannelId = channelId.toLongOrNull()
+            ?: return Result.failure(IllegalArgumentException("频道 id 必须是数字：$channelId"))
+        if (sinceHours !in DiscourseChatSummarySinceHours) {
+            return Result.failure(
+                IllegalArgumentException(
+                    "总结时间范围只能是 ${DiscourseChatSummarySinceHours.sorted().joinToString("/")} 小时，收到 $sinceHours",
+                ),
+            )
+        }
+        val result = try {
+            withTimeoutOrNull(DiscourseChatSummaryTimeoutMillis) {
+                discourseCall { api.summarizeChannel(numericChannelId, sinceHours) }
+            } ?: Result.failure(
+                IllegalStateException("总结请求超时（${DiscourseChatSummaryTimeoutMillis / 1000} 秒）"),
+            )
+        } catch (error: Exception) {
+            Result.failure(error)
+        }
+        return result.fold(
+            onSuccess = { dto ->
+                val summary = dto.summary?.trim().orEmpty()
+                if (summary.isEmpty()) {
+                    Result.failure(IllegalStateException("总结接口没有返回内容"))
+                } else {
+                    Result.success(summary)
+                }
+            },
+            onFailure = { error ->
+                Result.failure(
+                    if (error.isPluginUnavailable()) {
+                        val status = (error as HttpStatusException).statusCode
+                        IllegalStateException("该站点未启用 discourse-ai 总结（HTTP $status）")
+                    } else {
+                        error
+                    },
+                )
+            },
+        )
+    }
 
     private fun DiscourseUploadResponse.toChatUpload(): ChatUpload = ChatUpload(
         id = id.toString(),

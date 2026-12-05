@@ -41,6 +41,9 @@ internal val PreviewTiebaCapabilities = SourceCapabilities(
     // Tieba really submits a dislike (`submitDislike`); the feed fixture must keep the
     // same promise as `TiebaSource.capabilities`, or previews hide a working action.
     supportsNotInterested = true,
+    // Tieba renders its own `#(name)` emoticon tokens; the preview must match the real
+    // source or the composer's 表情 tab disappears from every screenshot.
+    supportsEmoticonTokens = true,
 )
 
 /** Discourse-like fixtures: post numbers, tree nesting, filters, polls, drafts. */
@@ -69,6 +72,7 @@ internal val PreviewDiscourseCapabilities = SourceCapabilities(
     supportsServerBookmarks = true,
     supportsServerDrafts = true,
     supportsPostActions = true,
+    supportsPostEditing = true,
     supportsNotifications = true,
     supportsReport = true,
     hasSubComments = true,

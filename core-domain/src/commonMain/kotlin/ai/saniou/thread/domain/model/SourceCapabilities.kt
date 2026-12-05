@@ -98,6 +98,15 @@ data class SourceCapabilities(
      * though it has a post-action connector for likes and reports.
      */
     val supportsPostEditing: Boolean = false,
+    /**
+     * The composer can insert a source-specific emoticon token (Tieba `#(name)`) into a post.
+     *
+     * Tieba renders `#(name)` as an inline image and only Tieba parses it; a source that
+     * posts Markdown/HTML must not offer that tab, because the token would reach the
+     * server as literal text the reader never sees as an emoticon. Independent of
+     * [supportsAttachments]: the two are different insertions with different grammars.
+     */
+    val supportsEmoticonTokens: Boolean = false,
     /** Resolve upload short URLs back to real asset URLs. */
     val supportsUploadLookup: Boolean = false,
     /** Profile, card, summary, activity stream and created topics of a user. */

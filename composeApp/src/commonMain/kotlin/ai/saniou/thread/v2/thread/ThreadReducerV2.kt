@@ -61,7 +61,8 @@ object ThreadReducerV2 {
         ThreadEventV2.ExpandComposer,
         ThreadEventV2.CollapseComposer,
         ThreadEventV2.OpenAttachments,
-        ThreadEventV2.OpenEmoji,
+        ThreadEventV2.ToggleEmojiPicker,
+        ThreadEventV2.CancelEdit,
         ThreadEventV2.ClearComposerTarget,
         is ThreadEventV2.DraftChanged,
         is ThreadEventV2.DraftLoaded,
@@ -72,6 +73,8 @@ object ThreadReducerV2 {
         ThreadEventV2.SendReply,
         is ThreadEventV2.SendSucceeded,
         is ThreadEventV2.SendFailed,
+        is ThreadEventV2.EditSucceeded,
+        is ThreadEventV2.EditFailed,
         ThreadEventV2.DismissComposerError -> ThreadReducerComposerV2.reduce(state, event)
         else -> ThreadReducerPostV2.reduce(state, event)
     }

@@ -133,7 +133,7 @@ class HistoryRepositoryImplTest {
 
             // Queries were added, schema was not: the version stayed at 8 (the
             // inbox actor column is the only v8 change).
-            assertEquals(8L, Database.Schema.version)
+            assertEquals(9L, Database.Schema.version)
         }
     }
 

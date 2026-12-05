@@ -97,8 +97,6 @@ class DomainThreadDependenciesV2(
     private val attachmentPicker: AttachmentPicker? = null,
     private val onCopy: (String) -> Unit = {},
     private val onShare: (title: String, link: String) -> Unit = { _, _ -> },
-    private val onOpenEditor: (postId: String) -> Unit = {},
-    private val onEmoji: () -> Unit = {},
     private val onOpenExternal: (String) -> Unit = {},
     private val nowMs: () -> Long = { currentTimeMs() },
     private val registry: ConnectorRegistry? = null,
@@ -563,6 +561,25 @@ class DomainThreadDependenciesV2(
         return result
     }
 
+    /**
+     * In-place edit through the source's own post-action connector.
+     *
+     * The connector takes the server post id, so an `op-<topicId>` row is resolved first.
+     * A source that advertises no edit endpoint fails with its own message instead of the
+     * default `Unit` success: the reader shows that message and keeps the draft.
+     */
+    override suspend fun editPost(
+        topicId: String,
+        postId: String,
+        text: String,
+    ): Result<Unit> {
+        val sourceId = sourceIdFor(topicId)
+            ?: return Result.failure(IllegalStateException("尚未加载帖子来源"))
+        val actions = registry?.postActions(sourceId)
+            ?: return Result.failure(UnsupportedOperationException("该来源未接入编辑"))
+        return actions.editPost(serverPostId(topicId, postId), text)
+    }
+
     override suspend fun blockAuthor(sourceId: String, authorId: String): Result<Unit> {
         block?.let { callback -> return callback(sourceId, authorId) }
         val blocks = contentBlockRepository
@@ -623,11 +640,7 @@ class DomainThreadDependenciesV2(
 
     override fun share(title: String, link: String) = onShare(title, link)
 
-    override fun openEditor(postId: String) = onOpenEditor(postId)
-
     override fun openExternal(url: String) = onOpenExternal(url)
-
-    override fun openEmojiPicker() = onEmoji()
 
     /**
      * Floor of a quoted post in the thread loaded for [topicId], or null when it is not loaded.

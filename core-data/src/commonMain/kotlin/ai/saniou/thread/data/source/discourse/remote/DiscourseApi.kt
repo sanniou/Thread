@@ -45,6 +45,7 @@ import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseTagSearchRespo
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseTopicDetailResponse
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseTopicPostsResponse
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseUpdateBookmarkRequest
+import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseUpdatePostResponse
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseUploadLookup
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseUploadLookupRequest
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseUploadResponse
@@ -396,6 +397,22 @@ interface DiscourseApi {
 
     @PUT("posts/{id}/recover.json")
     suspend fun recoverPost(@Path("id") id: String): SaniouResult<Unit>
+
+    /**
+     * Replace a post body.
+     *
+     * Verified route (`posts_controller#update`): `PUT /posts/{id}.json` with a form body
+     * `post[raw]` (and optional `post[edit_reason]`), answering `{"post": <PostSerializer>}`.
+     * A plain `raw` field is not read by the controller — the nested `post[...]` key is what
+     * Rails `params.require(:post)` expects.
+     */
+    @PUT("posts/{id}.json")
+    @FormUrlEncoded
+    suspend fun updatePost(
+        @Path("id") id: String,
+        @Field("post[raw]") raw: String,
+        @Field("post[edit_reason]") editReason: String? = null,
+    ): SaniouResult<DiscourseUpdatePostResponse>
 
     // ---------------------------------------------------------------------------------------------
     // Search

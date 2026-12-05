@@ -59,6 +59,12 @@ class ChatConversationStoreV2(
         state = { mutableState.value },
         dispatch = ::dispatch,
     )
+    private val summary = ChatSummaryControllerV2(
+        dependencies = dependencies,
+        scope = scope,
+        state = { mutableState.value },
+        dispatch = ::dispatch,
+    )
     private var started = false
 
     fun start() {
@@ -87,6 +93,7 @@ class ChatConversationStoreV2(
         attachments.stop()
         typing.stop()
         drafts.stop()
+        summary.stop()
         channelJob = null
         windowJob = null
         sendJob = null
@@ -138,8 +145,15 @@ class ChatConversationStoreV2(
             is ChatConversationEffectV2.LoadMembers -> loadMembers(effect.query)
             is ChatConversationEffectV2.CopyText -> {
                 dependencies.copyText(effect.text)
-                dispatch(ChatConversationEventV2.Copied)
+                dispatch(
+                    if (effect.fromSummary) {
+                        ChatConversationEventV2.SummaryCopied
+                    } else {
+                        ChatConversationEventV2.Copied
+                    },
+                )
             }
+            is ChatConversationEffectV2.SummarizeChannel -> summary.start(effect)
         }
     }
 

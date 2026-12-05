@@ -72,12 +72,21 @@ internal object WorkbenchDeepLinkV2 {
         val segments = path.split('/').filter { it.isNotBlank() }
         val host = segments.first().lowercase()
         val arguments = segments.drop(1)
+        // `thread://library?tab=history` is the spec §4.7 spelling; the path form
+        // `thread://library/history` stays supported so both notification payloads
+        // and hand-written links resolve to the same tab.
+        val tabParameter = url.queryParameter("tab")
         return when (host) {
             "home" -> destination(WorkbenchDestination.Home)
             "channels" -> destination(WorkbenchDestination.Channels)
             "feed" -> destination(WorkbenchDestination.Feed)
-            "library" -> destination(WorkbenchDestination.Library)
+            "library" -> libraryIntent(arguments.firstOrNull() ?: tabParameter)
             "inbox" -> destination(WorkbenchDestination.Inbox)
+            // Library tab aliases: History and 稍后读 are surfaces inside the
+            // Library destination (spec §6.8), so the deep link names the tab
+            // without inventing a sixth primary destination.
+            "history" -> librarySection(WorkbenchRoutes.history)
+            "read-later", "readlater" -> librarySection(WorkbenchRoutes.readLater)
             "settings" -> WorkbenchEntryIntentV2.Navigate(
                 route = WorkbenchRoutes.settings,
                 destination = null,
@@ -145,11 +154,39 @@ internal object WorkbenchDeepLinkV2 {
         else -> WorkbenchEntryIntentV2.Unsupported("社交链接缺少来源或动态 ID")
     }
 
+    /** `thread://library` opens 收藏; `thread://library/{tab}` or `?tab=` opens that tab. */
+    private fun libraryIntent(tabArgument: String?): WorkbenchEntryIntentV2 =
+        when (val tab = tabArgument?.lowercase()) {
+            null, "saved" -> destination(WorkbenchDestination.Library)
+            "history" -> librarySection(WorkbenchRoutes.history)
+            "read-later", "readlater" -> librarySection(WorkbenchRoutes.readLater)
+            else -> WorkbenchEntryIntentV2.Unsupported("未知的资料库分页：$tab")
+        }
+
+    private fun librarySection(route: WorkbenchRoute): WorkbenchEntryIntentV2 =
+        WorkbenchEntryIntentV2.Navigate(
+            route = route,
+            destination = WorkbenchDestination.Library,
+        )
+
     private fun destination(destination: WorkbenchDestination): WorkbenchEntryIntentV2 =
         WorkbenchEntryIntentV2.Navigate(
             route = WorkbenchRoutes.root(destination),
             destination = destination,
         )
+
+    /**
+     * Reads one query parameter without pulling in a URL parser: entry links are
+     * a fixed, short grammar and the value is only ever compared to a literal.
+     */
+    private fun String.queryParameter(name: String): String? {
+        val query = substringAfter('?', missingDelimiterValue = "").substringBefore('#')
+        if (query.isEmpty()) return null
+        return query.split('&')
+            .firstOrNull { it.substringBefore('=').equals(name, ignoreCase = true) }
+            ?.substringAfter('=', missingDelimiterValue = "")
+            ?.takeIf { it.isNotBlank() }
+    }
 }
 
 /**

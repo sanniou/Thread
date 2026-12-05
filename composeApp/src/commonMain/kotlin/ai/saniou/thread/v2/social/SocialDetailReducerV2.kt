@@ -37,10 +37,33 @@ data class SocialDetailStateV2(
     val pendingInteractions: Set<String> = emptySet(),
     val interactionBackup: SocialPostV2? = null,
     val notice: String? = null,
+    /** True when this source can really publish a reply (connector capability). */
+    val replySupported: Boolean = false,
+    /** True when this source's platform has content warnings (spoiler text). */
+    val contentWarningsSupported: Boolean = false,
+    val composer: SocialReplyComposerV2 = SocialReplyComposerV2(),
+    val replyToast: SocialReplyToastV2? = null,
+    /** Sequence behind [replyToast.id]; kept so two successes never share an id. */
+    val replyToastSequence: Long = 0L,
 ) {
     val isPending: Boolean get() = pendingInteractions.isNotEmpty()
 
     val isLoadingReplies: Boolean get() = repliesPhase == SocialRepliesPhaseV2.Loading
+
+    /**
+     * True when the settled reply list is shorter than the server's own count.
+     *
+     * Only meaningful once the read finished: while loading, "not all of them yet"
+     * is not the same claim as "the pane cannot show the rest".
+     */
+    val repliesAreTruncated: Boolean
+        get() = repliesPhase == SocialRepliesPhaseV2.Ready &&
+            post != null &&
+            replies.size.toLong() < post.replyCount
+
+    /** How many server replies are not in this pane; 0 when the list is complete. */
+    val missingReplyCount: Long
+        get() = post?.let { (it.replyCount - replies.size).coerceAtLeast(0) } ?: 0L
 
     /** True when the section has no rows and no error to show. */
     val repliesAreEmpty: Boolean
@@ -92,6 +115,34 @@ sealed interface SocialDetailEventV2 {
     data object CopyLink : SocialDetailEventV2
     data object Share : SocialDetailEventV2
     data object DismissNotice : SocialDetailEventV2
+
+    /**
+     * What this source can really do, resolved by the store from the repository's
+     * connector capabilities. Without it the pane never offers a reply action.
+     */
+    data class ReplySupportResolved(
+        val replySupported: Boolean,
+        val contentWarningsSupported: Boolean,
+    ) : SocialDetailEventV2
+
+    /** Opens the composer for [targetId] (the post itself or one of its replies). */
+    data class ComposeReply(
+        val targetId: String,
+        val targetAuthor: String? = null,
+    ) : SocialDetailEventV2
+
+    data object CloseReply : SocialDetailEventV2
+    data class ReplyBodyChanged(val body: String) : SocialDetailEventV2
+    data class ReplyContentWarningChanged(val text: String) : SocialDetailEventV2
+
+    /** Submit the current draft; ignored while empty, over-limit or in flight. */
+    data object SubmitReply : SocialDetailEventV2
+
+    /** The server returned the published status; it is appended, never faked. */
+    data class ReplySucceeded(val item: SocialPostV2) : SocialDetailEventV2
+
+    /** Publish failed; the draft and the server's message stay on screen. */
+    data class ReplyFailed(val message: String) : SocialDetailEventV2
 }
 
 /** Effects executed by [SocialDetailStoreV2]. */
@@ -111,6 +162,13 @@ sealed interface SocialDetailEffectV2 {
     data class OpenExternal(val url: String) : SocialDetailEffectV2
     data class CopyToClipboard(val text: String) : SocialDetailEffectV2
     data class ShareItem(val title: String, val link: String) : SocialDetailEffectV2
+
+    /** One real publish: the repository posts it and persists the returned status. */
+    data class SendReply(
+        val target: SocialPostV2,
+        val body: String,
+        val contentWarning: String?,
+    ) : SocialDetailEffectV2
 }
 
 /** Reducer result; effects run after the state is committed. */
@@ -234,6 +292,36 @@ object SocialDetailReducerV2 {
             }
 
             SocialDetailEventV2.DismissNotice -> state.copy(notice = null).reduction()
+
+            is SocialDetailEventV2.ReplySupportResolved -> state.copy(
+                replySupported = event.replySupported,
+                contentWarningsSupported = event.contentWarningsSupported,
+            ).reduction()
+
+            is SocialDetailEventV2.ComposeReply -> SocialReplyTransitionsV2.compose(state, event)
+
+            SocialDetailEventV2.CloseReply -> state.copy(
+                composer = SocialReplyComposerV2(),
+            ).reduction()
+
+            is SocialDetailEventV2.ReplyBodyChanged -> state.copy(
+                composer = state.composer.copy(body = event.body, error = null),
+            ).reduction()
+
+            is SocialDetailEventV2.ReplyContentWarningChanged -> state.copy(
+                composer = state.composer.copy(contentWarning = event.text, error = null),
+            ).reduction()
+
+            SocialDetailEventV2.SubmitReply -> SocialReplyTransitionsV2.submit(state)
+
+            is SocialDetailEventV2.ReplySucceeded -> SocialReplyTransitionsV2.succeeded(state, event.item)
+
+            is SocialDetailEventV2.ReplyFailed -> state.copy(
+                composer = state.composer.copy(
+                    sending = false,
+                    error = event.message.ifBlank { "回复发送失败" },
+                ),
+            ).reduction()
         }
 
     /**

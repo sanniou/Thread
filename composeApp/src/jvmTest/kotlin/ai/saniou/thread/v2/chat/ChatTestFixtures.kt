@@ -294,6 +294,8 @@ class FakeChatConversationDependencies(
         Result.success(listOf(ChatMemberV2(username = "alice", following = true))),
     override var supportsAttachments: Boolean = false,
     override var supportsTypingPresence: Boolean = false,
+    override var supportsAiSummary: Boolean = false,
+    var summaryResult: Result<String> = Result.success("最近 24 小时主要在讨论发布节奏。"),
     var pickResult: PostAttachment? = PostAttachment(
         fileName = "diagram.png",
         bytes = ByteArray(8) { 1 },
@@ -324,6 +326,7 @@ class FakeChatConversationDependencies(
     val uploads = mutableListOf<String>()
     val typingSends = mutableListOf<Triple<String, String?, Boolean>>()
     val typingPolls = mutableListOf<Pair<String, String?>>()
+    val summaryCalls = mutableListOf<Pair<String, Int>>()
 
     override suspend fun channel(channelId: String): Result<ChatChannelHeaderV2?> {
         channelCalls += channelId
@@ -390,6 +393,14 @@ class FakeChatConversationDependencies(
     ): Result<List<String>> {
         typingPolls += channelId to threadId
         return typingResult
+    }
+
+    override suspend fun summarizeChannel(
+        channelId: String,
+        sinceHours: Int,
+    ): Result<String> {
+        summaryCalls += channelId to sinceHours
+        return summaryResult
     }
 
     override suspend fun deleteMessage(

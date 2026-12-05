@@ -66,9 +66,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.DynamicFeed
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Settings
@@ -90,7 +92,6 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isCtrlPressed
@@ -1422,6 +1423,36 @@ private fun CommandPaletteOverlay(
                 )
             }
         },
+        // History and 稍后读 are Library tabs (spec §6.8), so the palette opens the
+        // tab inside the Library destination instead of a destination of its own.
+        ThreadCommandItemV2(
+            id = "route:history",
+            label = "阅读历史",
+            icon = Icons.Outlined.History,
+        ).also {
+            actions[it.id] = {
+                onAction(
+                    WorkbenchAction.OpenRoute(
+                        route = WorkbenchRoutes.history,
+                        destination = WorkbenchDestination.Library,
+                    ),
+                )
+            }
+        },
+        ThreadCommandItemV2(
+            id = "route:read-later",
+            label = "稍后读",
+            icon = Icons.Outlined.BookmarkBorder,
+        ).also {
+            actions[it.id] = {
+                onAction(
+                    WorkbenchAction.OpenRoute(
+                        route = WorkbenchRoutes.readLater,
+                        destination = WorkbenchDestination.Library,
+                    ),
+                )
+            }
+        },
     )
     val actionItems = listOf(
         ThreadCommandItemV2(id = "action:compose", label = strings.composeHint, icon = Icons.Outlined.Add),
@@ -1510,51 +1541,49 @@ private fun handleWorkbenchKey(
     onRefresh: () -> Unit,
 ): Boolean {
     if (event.type != KeyEventType.KeyDown) return false
-    val command = event.isCtrlPressed || event.isMetaPressed
-    if (command) {
-        val primary = WorkbenchDestination.primaryDestinations
-        val ordinal = when (event.key) {
-            Key.One -> 0
-            Key.Two -> 1
-            Key.Three -> 2
-            Key.Four -> 3
-            Key.Five -> 4
-            else -> null
+    // [WorkbenchShortcutsV2] is the single declaration of every global chord: a key it
+    // does not list is not consumed here, and Settings -> 关于 renders that same table,
+    // so the help sheet can never advertise a binding this handler does not implement.
+    val match = WorkbenchShortcutsV2.resolve(
+        key = event.key,
+        command = event.isCtrlPressed || event.isMetaPressed,
+        shift = event.isShiftPressed,
+    ) ?: return false
+    return when (match.id) {
+        WorkbenchShortcutIdV2.Destination -> {
+            val destination = match.destinationOrdinal
+                ?.let(WorkbenchDestination.primaryDestinations::getOrNull)
+                ?: return false
+            onAction(WorkbenchAction.SelectDestination(destination))
+            true
         }
-        if (ordinal != null && ordinal < primary.size) {
-            onAction(WorkbenchAction.SelectDestination(primary[ordinal]))
-            return true
+
+        WorkbenchShortcutIdV2.Palette -> {
+            if (state.palette == null) onAction(WorkbenchAction.OpenPalette)
+            true
         }
-        when (event.key) {
-            Key.K -> {
-                if (state.palette == null) onAction(WorkbenchAction.OpenPalette)
-                return true
-            }
 
-            Key.Comma -> {
-                onAction(WorkbenchAction.OpenRoute(WorkbenchRoutes.settings))
-                return true
-            }
-
-            Key.Backslash -> {
-                if (event.isShiftPressed) {
-                    onAction(WorkbenchAction.ToggleSourceColumn)
-                } else {
-                    onAction(WorkbenchAction.ToggleRail)
-                }
-                return true
-            }
-
-            Key.R -> {
-                onRefresh()
-                return true
-            }
-
-            else -> return false
+        WorkbenchShortcutIdV2.Settings -> {
+            onAction(WorkbenchAction.OpenRoute(WorkbenchRoutes.settings))
+            true
         }
-    }
-    return when (event.key) {
-        Key.Escape -> {
+
+        WorkbenchShortcutIdV2.ToggleRail -> {
+            onAction(WorkbenchAction.ToggleRail)
+            true
+        }
+
+        WorkbenchShortcutIdV2.ToggleSourceColumn -> {
+            onAction(WorkbenchAction.ToggleSourceColumn)
+            true
+        }
+
+        WorkbenchShortcutIdV2.Refresh -> {
+            onRefresh()
+            true
+        }
+
+        WorkbenchShortcutIdV2.Back -> {
             // The Search page owns Esc for its query/selection and calls Back itself.
             if (state.search == null && state.topRoute.name == WorkbenchRoutes.Search) {
                 return false
@@ -1563,12 +1592,7 @@ private fun handleWorkbenchKey(
             true
         }
 
-        Key.F5 -> {
-            onRefresh()
-            true
-        }
-
-        Key.Slash -> {
+        WorkbenchShortcutIdV2.Search -> {
             if (state.search == null &&
                 state.palette == null &&
                 state.topRoute.name != WorkbenchRoutes.Search
@@ -1579,13 +1603,6 @@ private fun handleWorkbenchKey(
                 false
             }
         }
-
-        Key.Back -> {
-            onAction(WorkbenchAction.Back)
-            true
-        }
-
-        else -> false
     }
 }
 

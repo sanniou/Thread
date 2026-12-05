@@ -200,6 +200,18 @@ internal fun SocialDetailInteractionsV2(
                 maxLines = 1,
             )
         }
+        // Reply is not a toggle: it opens the dock bound to this post's id. It only
+        // renders when the source's connector can really publish.
+        if (state.replySupported) {
+            ThreadButton(
+                onClick = { onEvent(SocialDetailEventV2.ComposeReply(post.id, post.authorName)) },
+                text = "↩ 回复",
+                modifier = Modifier.testTag(socialReplyActionTag(post.id)),
+                variant = ThreadButtonVariant.Secondary,
+                size = ThreadButtonSize.Compact,
+                contentDescription = "回复这条动态",
+            )
+        }
     }
 }
 

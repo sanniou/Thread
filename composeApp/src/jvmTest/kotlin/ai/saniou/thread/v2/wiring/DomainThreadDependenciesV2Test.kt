@@ -225,6 +225,36 @@ class DomainThreadDependenciesV2Test {
     }
 
     @Test
+    fun editPostTranslatesTheOriginalIdAndForwardsTheBody() = runTest {
+        val actions = FakePostActions("discourse")
+        val dependencies = dependencies(actions = actions)
+        dependencies.loadThread(request()).getOrThrow()
+
+        dependencies.editPost("t1", "p2", "改过的正文").getOrThrow()
+        // `op-<topicId>` is the presented id of the original post; the connector wants the
+        // real one, exactly as delete does.
+        dependencies.editPost("t1", "op-t1", "楼主改过的正文").getOrThrow()
+
+        assertEquals(
+            listOf("p2" to "改过的正文", "t1" to "楼主改过的正文"),
+            actions.edits,
+        )
+    }
+
+    @Test
+    fun aRejectedEditSurfacesTheServerMessage() = runTest {
+        val actions = FakePostActions("discourse")
+        actions.editResult = Result.failure(IllegalStateException("您不能编辑该帖子的作者"))
+        val dependencies = dependencies(actions = actions)
+        dependencies.loadThread(request()).getOrThrow()
+
+        val result = dependencies.editPost("t1", "p2", "nope")
+
+        assertTrue(result.isFailure)
+        assertEquals("您不能编辑该帖子的作者", result.exceptionOrNull()?.message)
+    }
+
+    @Test
     fun missingConnectorsFailInsteadOfFakingSuccess() = runTest {
         val dependencies = dependencies()
         dependencies.loadThread(request()).getOrThrow()
@@ -233,6 +263,7 @@ class DomainThreadDependenciesV2Test {
         assertTrue(dependencies.setPostSaved("t1", "p2", saved = true).isFailure)
         assertTrue(dependencies.reportPost("t1", "p2").isFailure)
         assertTrue(dependencies.deletePost("t1", "p2").isFailure)
+        assertTrue(dependencies.editPost("t1", "p2", "x").isFailure)
         assertTrue(dependencies.blockAuthor("discourse", "a2").isFailure)
     }
 
@@ -731,6 +762,8 @@ private class FakePostActions(override val sourceId: String) : PostActionConnect
     val likes = mutableListOf<String>()
     val unlikes = mutableListOf<String>()
     val deleted = mutableListOf<String>()
+    val edits = mutableListOf<Pair<String, String>>()
+    var editResult: Result<Unit> = Result.success(Unit)
     val reports = mutableListOf<PostReport>()
     var reasons: List<PostFlagReason> = listOf(PostFlagReason(7, "垃圾内容"))
     var reasonsResult: Result<List<PostFlagReason>> = Result.success(reasons)
@@ -759,6 +792,11 @@ private class FakePostActions(override val sourceId: String) : PostActionConnect
     }
 
     override suspend fun recoverPost(postId: String): Result<Unit> = Result.success(Unit)
+
+    override suspend fun editPost(postId: String, raw: String): Result<Unit> {
+        edits += postId to raw
+        return editResult
+    }
 }
 
 private class FakeBookmarks(override val sourceId: String) : BookmarkConnector {

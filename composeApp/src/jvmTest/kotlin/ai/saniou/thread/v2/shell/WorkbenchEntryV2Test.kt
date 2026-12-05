@@ -343,6 +343,31 @@ class WorkbenchEntryV2Test {
         )
     }
 
+    @Test
+    fun historyAndReadLaterDeepLinksLandOnTheLibraryTabs() {
+        listOf(
+            "thread://history" to WorkbenchRoutes.History,
+            "thread://read-later" to WorkbenchRoutes.ReadLater,
+            "thread://readlater" to WorkbenchRoutes.ReadLater,
+            "thread://library?tab=history" to WorkbenchRoutes.History,
+            "thread://library?tab=read-later" to WorkbenchRoutes.ReadLater,
+            "thread://library?tab=saved" to WorkbenchDestination.Library.id,
+        ).forEach { (url, route) ->
+            val navigate = navigate(url)
+            assertEquals(WorkbenchDestination.Library, navigate.destination, url)
+            assertEquals(route, navigate.route.name, url)
+            assertNull(navigate.sourceId, url)
+        }
+    }
+
+    @Test
+    fun anUnknownLibraryTabIsRejectedInsteadOfSilentlyOpeningSaved() {
+        val rejected = assertIs<WorkbenchEntryIntentV2.Unsupported>(
+            WorkbenchDeepLinkV2.parse("thread://library?tab=nope"),
+        )
+        assertTrue(rejected.reason.contains("nope"))
+    }
+
     private fun navigate(url: String): WorkbenchEntryIntentV2.Navigate =
         assertIs<WorkbenchEntryIntentV2.Navigate>(WorkbenchDeepLinkV2.parse(url))
 }

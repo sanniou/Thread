@@ -64,6 +64,27 @@ data class SocialPost(
 )
 
 /**
+ * One reply a surface asks to publish, before any platform mapping.
+ *
+ * It is the shared request shape behind
+ * [ai.saniou.thread.domain.source.SocialConnector.reply] and
+ * [ai.saniou.thread.domain.repository.SocialRepository.reply]: the fields are the
+ * universal ones (target, text, optional spoiler), and no platform name appears here,
+ * so a connector maps them onto its own write call. [isSendable] is the one rule every
+ * layer agrees on, which is why the UI's disabled state, the reducer's guard and the
+ * repository's precondition cannot drift apart.
+ */
+data class SocialReplyDraft(
+    val postId: String,
+    val body: String,
+    val contentWarning: String? = null,
+) {
+    /** A reply answers one post and carries text; anything else is refused. */
+    val isSendable: Boolean
+        get() = postId.isNotBlank() && body.isNotBlank()
+}
+
+/**
  * One post's server-side conversation, as a connector read it.
  *
  * Post ids are opaque and source-scoped; neither list is derived locally, so an

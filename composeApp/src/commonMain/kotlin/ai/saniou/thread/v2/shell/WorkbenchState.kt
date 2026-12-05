@@ -62,6 +62,16 @@ object WorkbenchRoutes {
     /** One social post: the T4 social variant in the reading pane (spec route 7). */
     const val SocialPost = "social-post"
 
+    /**
+     * Library tab routes (spec §6.8 `[ Saved ] [ History ] [ Drafts ]`, §4.7
+     * `library?tab=history`). They live inside the Library destination stack, so
+     * History is a real surface without becoming a sixth primary destination.
+     */
+    const val History = "history"
+
+    /** 稍后读 tab inside the Library destination. */
+    const val ReadLater = "read-later"
+
     val settings: WorkbenchRoute = WorkbenchRoute(Settings)
 
     /** Reader (subscriptions + recent articles) is a reading-pane route. */
@@ -130,6 +140,12 @@ object WorkbenchRoutes {
                 if (!link.isNullOrBlank()) put("link", link)
             },
         )
+
+    /** Library 历史 tab; replacing the Library stack keeps `Back` on 收藏. */
+    val history: WorkbenchRoute = WorkbenchRoute(History)
+
+    /** Library 稍后读 tab. */
+    val readLater: WorkbenchRoute = WorkbenchRoute(ReadLater)
 
     fun root(destination: WorkbenchDestination): WorkbenchRoute = WorkbenchRoute(destination.id)
 }

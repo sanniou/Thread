@@ -130,6 +130,15 @@ internal class FakeSocialDependencies(
     var onLoadConversation: suspend (String, String) -> Result<List<SocialPostV2>> = { _, _ ->
         Result.success(emptyList())
     },
+    /** Whether this fake source can publish replies (the pane's action gate). */
+    var replySupported: Boolean = false,
+    /** Whether this fake source's platform has content warnings. */
+    var contentWarningsSupported: Boolean = true,
+    var onReply: suspend (SocialPostV2, String, String?) -> Result<SocialPostV2> = { item, body, _ ->
+        Result.success(
+            item.copy(post = item.post.copy(id = "reply-${item.id}", body = "<p>$body</p>")),
+        )
+    },
     var onSourceAccounts: suspend () -> List<SocialSourceAccountV2> = {
         sources.map { SocialSourceAccountV2(it.id, it.name, "https://${it.id}.example", true) }
     },
@@ -147,6 +156,7 @@ internal class FakeSocialDependencies(
     val syncs = mutableListOf<Pair<SocialQueryV2, Boolean>>()
     val interactions = mutableListOf<Triple<String, SocialInteraction, Boolean>>()
     val conversationRequests = mutableListOf<Pair<String, String>>()
+    val replyRequests = mutableListOf<Triple<String, String, String?>>()
     val opened = mutableListOf<SocialPostV2>()
     val openedExternal = mutableListOf<String>()
     val copied = mutableListOf<String>()
@@ -209,6 +219,19 @@ internal class FakeSocialDependencies(
     ): Result<List<SocialPostV2>> {
         conversationRequests += sourceId to postId
         return onLoadConversation(sourceId, postId)
+    }
+
+    override fun supportsReply(sourceId: String): Boolean = replySupported
+
+    override fun supportsContentWarnings(sourceId: String): Boolean = contentWarningsSupported
+
+    override suspend fun reply(
+        item: SocialPostV2,
+        body: String,
+        contentWarning: String?,
+    ): Result<SocialPostV2> {
+        replyRequests += Triple(item.id, body, contentWarning)
+        return onReply(item, body, contentWarning)
     }
 
     override fun openItem(item: SocialPostV2) {

@@ -86,6 +86,9 @@ object WorkbenchNavCodecV2 {
         WorkbenchRoutes.Channels,
         WorkbenchRoutes.Feed,
         WorkbenchRoutes.Library,
+        // Library tab routes: no arguments, so restoring them is always safe.
+        WorkbenchRoutes.History,
+        WorkbenchRoutes.ReadLater,
         WorkbenchRoutes.Inbox,
         WorkbenchRoutes.Reader,
         WorkbenchRoutes.Settings,

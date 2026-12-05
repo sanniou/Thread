@@ -16,9 +16,9 @@ const val SocialPageSizeV2: Int = 30
  * The container's adapter (`SocialConnector.interact`) toggles exactly these
  * three; `REPLY` and `SHARE` are rejected there ("requires a separate
  * system/composer action"), so the UI never offers them as toggles. A post may
- * still *permit* them (`permittedInteractions`); the surface then shows the reply
- * count as a metric and shares/opens the canonical post instead of faking a
- * repository write.
+ * still *permit* them (`permittedInteractions`): reply becomes a composer action
+ * through [supportsReply]/[reply] (a real `POST statuses`), and share opens the
+ * canonical post through the host instead of faking a repository write.
  */
 val SocialExecutableInteractionsV2: Set<SocialInteraction> = setOf(
     SocialInteraction.LIKE,
@@ -214,9 +214,37 @@ interface SocialDependenciesV2 {
      */
     suspend fun loadConversation(sourceId: String, postId: String): Result<List<SocialPostV2>>
 
+    /**
+     * Whether this source's connector can really publish a reply.
+     *
+     * Only `REPLY`-capable adapters answer true; a read-only source never renders a
+     * composer. Resolution is cheap and cached by the wiring (it inspects the
+     * connector's declared capabilities, never the network), and a source that is not
+     * resolved yet answers false — the pane then simply does not offer the action.
+     */
+    fun supportsReply(sourceId: String): Boolean = false
+
+    /** Whether this source's platform has content warnings (spoiler text). */
+    fun supportsContentWarnings(sourceId: String): Boolean = false
+
+    /**
+     * Publishes a real reply to [item] and returns the server's own status.
+     *
+     * The repository posts through the connector first and persists afterwards, so a
+     * failure returns nothing persisted and the caller keeps the draft. The returned
+     * post is the server's answer (its id, counts and `replyToId`), never a locally
+     * synthesized row.
+     */
+    suspend fun reply(
+        item: SocialPostV2,
+        body: String,
+        contentWarning: String? = null,
+    ): Result<SocialPostV2> = Result.failure(
+        UnsupportedOperationException("社交回复未接入"),
+    )
+
     /** Navigation is a host concern; the page only reports the row. */
     fun openItem(item: SocialPostV2) = Unit
-
     fun openExternal(url: String) = Unit
 
     fun copyText(text: String) = Unit
@@ -274,6 +302,14 @@ interface SocialDependenciesV2 {
                 sourceId: String,
                 postId: String,
             ): Result<List<SocialPostV2>> = Result.failure(
+                UnsupportedOperationException("社交回复未接入"),
+            )
+
+            override suspend fun reply(
+                item: SocialPostV2,
+                body: String,
+                contentWarning: String?,
+            ): Result<SocialPostV2> = Result.failure(
                 UnsupportedOperationException("社交回复未接入"),
             )
 

@@ -442,6 +442,12 @@ private class RecordingSocialDependencies : SocialDependenciesV2 {
         sourceId: String,
         postId: String,
     ): Result<List<SocialPostV2>> = Result.failure(UnsupportedOperationException("会话读取未接入"))
+
+    override suspend fun reply(
+        item: SocialPostV2,
+        body: String,
+        contentWarning: String?,
+    ): Result<SocialPostV2> = Result.failure(UnsupportedOperationException("回复未接入"))
 }
 
 private fun entrySocialPost(id: String, body: String): SocialPostV2 {

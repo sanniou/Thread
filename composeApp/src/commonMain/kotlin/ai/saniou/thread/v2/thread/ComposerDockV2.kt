@@ -55,6 +55,11 @@ internal fun ComposerDockV2(
     val window = ThreadThemeV2.window
     val composer = state.composer
     val dialect = state.dialect
+    val sendLabel = when {
+        composer.sending -> "正在保存"
+        composer.isEditing -> "保存修改"
+        else -> "发送回复"
+    }
     val height by animateDpAsState(
         targetValue = if (composer.expanded) {
             window.panes.composerExpanded
@@ -90,6 +95,23 @@ internal fun ComposerDockV2(
                 .padding(horizontal = spacing.s5, vertical = spacing.s2),
             verticalArrangement = Arrangement.spacedBy(spacing.s2),
         ) {
+            if (composer.isEditing) {
+                Row(
+                    modifier = Modifier.heightIn(min = 28.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(spacing.s2),
+                ) {
+                    val target = composer.editingPostId.orEmpty()
+                    val label = state.post(target)?.let { state.identityLabel(it) } ?: "帖子"
+                    ThreadTag(text = "正在编辑 $label")
+                    ThreadIconButton(
+                        contentDescription = "取消编辑",
+                        onClick = { onEvent(ThreadEventV2.CancelEdit) },
+                        enabled = !composer.sending,
+                        size = ThreadIconButtonSizeV2.Compact,
+                    ) { Text("×", style = typography.label, color = colors.inkMuted) }
+                }
+            }
             if (composer.quotePostId != null || composer.replyToPostId != null) {
                 Row(
                     modifier = Modifier.heightIn(min = 28.dp),
@@ -139,33 +161,41 @@ internal fun ComposerDockV2(
                         onEvent(ThreadEventV2.DraftChanged(text))
                     },
                     modifier = Modifier.weight(1f),
-                    placeholder = composer.replyToName?.let { "回复 @$it…" } ?: "回复主题…",
+                    placeholder = when {
+                        composer.isEditing -> "编辑帖子内容…"
+                        composer.replyToName != null -> "回复 @${composer.replyToName}…"
+                        else -> "回复主题…"
+                    },
                     appearance = ThreadTextFieldAppearanceV2.Composer,
                     singleLine = !composer.expanded,
                     error = composer.error,
                     contentDescription = "回复内容",
                     fieldModifier = Modifier.heightIn(min = 44.dp, max = 120.dp),
                 )
+                val submitEnabled = composer.canSubmit(dialect, state.isLocked)
                 ThreadIconButton(
-                    contentDescription = if (composer.sending) "正在发送" else "发送回复",
+                    contentDescription = sendLabel,
                     onClick = { onEvent(ThreadEventV2.SendReply) },
-                    enabled = composer.canSend(dialect, state.isLocked),
+                    enabled = submitEnabled,
                     loading = composer.sending,
                     emphasis = ThreadIconButtonEmphasisV2.Solid,
                     size = ThreadIconButtonSizeV2.Large,
                 ) {
                     Text(
-                        text = "➤",
-                        style = typography.sectionTitle,
-                        color = if (composer.canSend(dialect, state.isLocked)) {
-                            colors.onAccent
+                        text = if (composer.isEditing) "保存" else "➤",
+                        style = if (composer.isEditing) {
+                            typography.label
                         } else {
-                            colors.inkDisabled
+                            typography.sectionTitle
                         },
+                        color = if (submitEnabled) colors.onAccent else colors.inkDisabled,
                     )
                 }
             }
             if (composer.expanded) {
+                if (composer.emojiOpen) {
+                    ComposerEmojiPanelV2(state = state, onEvent = onEvent)
+                }
                 ComposerToolbarV2(state = state, onEvent = onEvent)
             }
         }
@@ -197,13 +227,14 @@ private fun ComposerToolbarV2(
                 size = ThreadIconButtonSizeV2.Compact,
             ) { Text("🖼", style = typography.label) }
         }
-        if (dialect.supportsEmoticonTokens) {
-            ThreadIconButton(
-                contentDescription = "表情",
-                onClick = { onEvent(ThreadEventV2.OpenEmoji) },
-                size = ThreadIconButtonSizeV2.Compact,
-            ) { Text("😀", style = typography.label) }
-        }
+        // The picker is not gated on `supportsEmoticonTokens`: the 颜文字 tab is plain text
+        // and works on every source. Only the Tieba `#(name)` tab inside is gated.
+        ThreadIconButton(
+            contentDescription = if (composer.emojiOpen) "收起表情" else "表情",
+            onClick = { onEvent(ThreadEventV2.ToggleEmojiPicker) },
+            selected = composer.emojiOpen,
+            size = ThreadIconButtonSizeV2.Compact,
+        ) { Text("😀", style = typography.label) }
         Spacer(Modifier.weight(1f))
         Text(
             text = draftStatusLabel(composer.draftStatus),

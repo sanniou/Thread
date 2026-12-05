@@ -2,6 +2,7 @@ package ai.saniou.thread.v2.wiring
 
 import ai.saniou.thread.data.paging.LocalPagingQueries
 import ai.saniou.thread.domain.model.social.CursorDirection
+import ai.saniou.thread.domain.model.social.SocialCapabilities
 import ai.saniou.thread.domain.model.social.SocialInteraction
 import ai.saniou.thread.domain.model.social.SocialPost
 import ai.saniou.thread.domain.model.social.SocialSourceDescriptor
@@ -21,6 +22,9 @@ import ai.saniou.thread.v2.social.SocialSourceFailureV2
 import ai.saniou.thread.v2.social.SocialSourceV2
 import ai.saniou.thread.v2.social.SocialSyncResultV2
 import ai.saniou.thread.v2.social.socialPostV2
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
 
@@ -195,6 +199,7 @@ class DomainSocialDependenciesV2(
         sourceId: String,
         postId: String,
     ): Result<SocialDetailDataV2?> = runCatching {
+        ensureCapabilities(sourceId)
         var post = socialRepository.getPost(sourceId, postId)
         if (post == null) {
             // One real attempt before declaring a deep-linked post missing; a
@@ -231,6 +236,7 @@ class DomainSocialDependenciesV2(
         sourceId: String,
         postId: String,
     ): Result<List<SocialPostV2>> = runCatching {
+        ensureCapabilities(sourceId)
         val conversation = socialRepository.conversation(sourceId, postId).getOrThrow()
         val name = sourceNames()[sourceId] ?: sourceId
         val now = nowMs()
@@ -243,6 +249,57 @@ class DomainSocialDependenciesV2(
             .map { socialPostV2(it, name, now) }
             .toList()
     }
+
+    /**
+     * Reply support is the connector's own declaration. It is resolved once per
+     * source by [ensureCapabilities] during a detail/conversation read, so this
+     * getter stays non-suspending for the render pass. A source that could not be
+     * resolved (no token, unknown source) answers false and simply gets no composer.
+     */
+    override fun supportsReply(sourceId: String): Boolean =
+        cachedCapabilities(sourceId)?.let { SocialInteraction.REPLY in it.interactions } == true
+
+    override fun supportsContentWarnings(sourceId: String): Boolean =
+        cachedCapabilities(sourceId)?.supportsContentWarnings == true
+
+    override suspend fun reply(
+        item: SocialPostV2,
+        body: String,
+        contentWarning: String?,
+    ): Result<SocialPostV2> = socialRepository
+        .reply(
+            sourceId = item.sourceId,
+            postId = item.id,
+            body = body,
+            contentWarning = contentWarning,
+        )
+        .map { published -> mapPost(published, item.sourceName) }
+
+    /** Already-resolved capabilities, or null while the source has not been read. */
+    private fun cachedCapabilities(sourceId: String): SocialCapabilities? =
+        capabilityCache.value[sourceId]
+
+    /**
+     * Resolves one source's capabilities once. Every read path that can lead to a
+     * composer ([detail], [loadConversation]) calls this first, so [supportsReply]
+     * answers from the cache on the render pass without suspending. A source that
+     * cannot be resolved is simply not cached: the pane then shows no reply action.
+     */
+    private suspend fun ensureCapabilities(sourceId: String) {
+        if (sourceId.isBlank() || sourceId in capabilityCache.value) return
+        capabilityMutex.withLock {
+            if (sourceId in capabilityCache.value) return@withLock
+            socialRepository.capabilities(sourceId).getOrNull()?.let { capabilities ->
+                // A StateFlow, not a plain map: the store reads it on the render path
+                // while a load coroutine writes it, so visibility must be guaranteed.
+                capabilityCache.value = capabilityCache.value + (sourceId to capabilities)
+            }
+        }
+    }
+
+    /** Source id → declared capabilities; written once per source, then read-only. */
+    private val capabilityCache = MutableStateFlow<Map<String, SocialCapabilities>>(emptyMap())
+    private val capabilityMutex = Mutex()
 
     /**
      * Real cached replies under [postId], breadth-first at most

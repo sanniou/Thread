@@ -16,10 +16,16 @@ object PagingSurfaces {
     // 社交时间线的本地缓存游标表面（source 家族为 "social"）。
     const val SOCIAL = "timeline"
 
-    // 本地 keyset 表面（Library / Inbox / Reader 各自独立，令牌互不通用）。
+    // 本地 keyset 表面（Library / Inbox / Reader / History / 稍后读 各自独立，令牌互不通用）。
     const val LIBRARY = "library"
     const val INBOX = "inbox"
     const val READER = "reader"
+
+    /** v2 History：`accessTime DESC, id ASC` 的本地 keyset 表面。 */
+    const val HISTORY = "history"
+
+    /** 「稍后读」列表：`createdAt DESC, id ASC` 的本地 keyset 表面。 */
+    const val READ_LATER = "read-later"
 
     // 连接器表面（source 家族为 "profile" / "chat"）：`UserProfileConnector` 与
     // `PrivateMessageConnector` 仍以 native 页码（actions 为 offset）取页，页码基准

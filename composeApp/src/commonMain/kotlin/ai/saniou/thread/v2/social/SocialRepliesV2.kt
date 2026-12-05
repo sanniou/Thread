@@ -62,6 +62,12 @@ const val SOCIAL_REPLIES_RETRY_TAG = "v2-social-replies-retry"
 /** Test tag of one reply row. */
 fun socialReplyRowTag(id: String): String = "v2-social-reply-$id"
 
+/** Test tag of the "this list is shorter than the server count" row. */
+const val SOCIAL_REPLIES_TRUNCATED_TAG = "v2-social-replies-truncated"
+
+/** Test tag of the 打开原帖 action inside that row. */
+const val SOCIAL_REPLIES_OPEN_ORIGINAL_TAG = "v2-social-replies-open-original"
+
 @Composable
 internal fun SocialDetailRepliesV2(
     state: SocialDetailStateV2,
@@ -117,7 +123,11 @@ internal fun SocialDetailRepliesV2(
         }
         when {
             state.replies.isNotEmpty() -> state.replies.forEach { reply ->
-                SocialReplyRowV2(reply = reply, onEvent = onEvent)
+                SocialReplyRowV2(
+                    reply = reply,
+                    onEvent = onEvent,
+                    replySupported = state.replySupported,
+                )
             }
 
             state.isLoadingReplies && error == null -> Text(
@@ -132,7 +142,42 @@ internal fun SocialDetailRepliesV2(
                 color = colors.inkMuted,
             )
         }
-        if (state.canOpenOriginal) {
+        // The server's count can exceed what this pane lists: ActivityPub has no
+        // descendant paging endpoint, so the only honest answer is to say so and
+        // offer the original post. The section never looks complete when it is not.
+        if (state.repliesAreTruncated) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag(SOCIAL_REPLIES_TRUNCATED_TAG)
+                    .clip(RoundedCornerShape(ThreadThemeV2.radii.sm))
+                    .background(colors.surfaceSunken)
+                    .padding(spacing.s3),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(spacing.s3),
+            ) {
+                Text(
+                    text = "这里只列出 ${state.replies.size} 条，原站还有 " +
+                        "${compactCountLabelV2(state.missingReplyCount)} 条回复未显示",
+                    style = typography.meta,
+                    color = colors.inkSecondary,
+                    modifier = Modifier.weight(1f),
+                )
+                if (state.canOpenOriginal) {
+                    ThreadButton(
+                        onClick = { onEvent(SocialDetailEventV2.OpenOriginal) },
+                        text = "打开原帖",
+                        modifier = Modifier.testTag(SOCIAL_REPLIES_OPEN_ORIGINAL_TAG),
+                        variant = ThreadButtonVariant.Quiet,
+                        size = ThreadButtonSize.Compact,
+                        contentDescription = "打开原帖查看全部回复",
+                    )
+                }
+            }
+        }
+        // When the list is truncated the row above already offers 打开原帖; a second
+        // identical action would only be noise.
+        if (state.canOpenOriginal && !state.repliesAreTruncated) {
             ThreadButton(
                 onClick = { onEvent(SocialDetailEventV2.OpenOriginal) },
                 text = "在原站查看回复",
@@ -152,6 +197,7 @@ internal fun SocialDetailRepliesV2(
 internal fun SocialReplyRowV2(
     reply: SocialPostV2,
     onEvent: (SocialDetailEventV2) -> Unit,
+    replySupported: Boolean = false,
 ) {
     val colors = ThreadThemeV2.colors
     val spacing = ThreadThemeV2.spacing
@@ -260,6 +306,18 @@ internal fun SocialReplyRowV2(
                         color = colors.inkMuted,
                     )
                 }
+            }
+            // Answering a reply answers that reply: the dock binds to this row's id,
+            // not to the post the pane was opened with.
+            if (replySupported) {
+                ThreadButton(
+                    onClick = { onEvent(SocialDetailEventV2.ComposeReply(reply.id, reply.authorName)) },
+                    text = "↩ 回复",
+                    modifier = Modifier.testTag(socialReplyActionTag(reply.id)),
+                    variant = ThreadButtonVariant.Quiet,
+                    size = ThreadButtonSize.Compact,
+                    contentDescription = "回复 ${reply.authorName}",
+                )
             }
         }
         Text(

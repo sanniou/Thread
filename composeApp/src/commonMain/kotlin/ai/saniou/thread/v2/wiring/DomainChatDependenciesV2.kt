@@ -103,6 +103,14 @@ class DomainChatDependenciesV2(
     override val supportsTypingPresence: Boolean
         get() = registry.chat(sourceId)?.supportsTypingPresence == true
 
+    /**
+     * The endpoint is not advertised by any site capability flag, so the connector's own claim
+     * is the only gate: Discourse wires the route and the failure path proves a site without the
+     * plugin. Every other source leaves [ChatConnector.supportsAiSummary] false.
+     */
+    override val supportsAiSummary: Boolean
+        get() = registry.chat(sourceId)?.supportsAiSummary == true
+
     /** Initial state for the Chat destination list, so the store starts scoped. */
     fun initialState(): ChatListStateV2 = ChatListStateV2(
         sourceId = sourceId,
@@ -291,6 +299,18 @@ class DomainChatDependenciesV2(
 
     override suspend fun deleteMessage(channelId: String, messageId: String): Result<Unit> =
         chat().flatMap { it.deleteMessage(channelId, messageId) }
+
+    override suspend fun summarizeChannel(
+        channelId: String,
+        sinceHours: Int,
+    ): Result<String> = chat().flatMap { connector ->
+        if (!connector.supportsAiSummary) {
+            return@flatMap Result.failure(
+                UnsupportedOperationException("来源「$sourceName」未启用 AI 总结"),
+            )
+        }
+        connector.summarizeChannel(channelId, sinceHours)
+    }
 
     override suspend fun restoreMessage(channelId: String, messageId: String): Result<Unit> =
         chat().flatMap { it.restoreMessage(channelId, messageId) }

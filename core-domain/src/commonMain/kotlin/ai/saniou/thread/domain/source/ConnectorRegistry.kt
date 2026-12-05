@@ -311,7 +311,7 @@ interface DraftConnector : SourceConnector {
     suspend fun deleteDraft(key: String, sequence: Int = 0): Result<Unit>
 }
 
-/** Post moderation/actions: like, unlike, report, flag reasons, delete and recover. */
+/** Post moderation/actions: like, unlike, report, flag reasons, delete, recover and edit. */
 interface PostActionConnector : SourceConnector {
     /**
      * Like one post inside [topicId].
@@ -331,6 +331,17 @@ interface PostActionConnector : SourceConnector {
     suspend fun deletePost(postId: String): Result<Unit>
 
     suspend fun recoverPost(postId: String): Result<Unit>
+
+    /**
+     * Replace one's own post body with [raw] (the source's own composer syntax).
+     *
+     * A source with no edit endpoint must keep this failure: the reader only renders
+     * 编辑 for a source that advertises `supportsPostEditing`, and a success here would
+     * claim the server stored something it never received.
+     */
+    suspend fun editPost(postId: String, raw: String): Result<Unit> = Result.failure(
+        UnsupportedOperationException("Source '$sourceId' does not support editing a post"),
+    )
 }
 
 /** Upload follow-up actions (resolve `upload://` short URLs to real URLs). */

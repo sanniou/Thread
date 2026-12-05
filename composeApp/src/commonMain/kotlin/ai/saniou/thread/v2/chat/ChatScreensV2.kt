@@ -64,6 +64,7 @@ fun ChatConversationScreenV2(
                 sourceName = sourceName,
                 attachmentsSupported = dependencies.supportsAttachments,
                 typingPresenceSupported = dependencies.supportsTypingPresence,
+                aiSummarySupported = dependencies.supportsAiSummary,
             ),
         )
     }

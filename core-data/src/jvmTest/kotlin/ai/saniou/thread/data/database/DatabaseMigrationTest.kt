@@ -90,7 +90,7 @@ class DatabaseMigrationTest {
             "idx_topic_source_author_reply",
         )
         assertTrue(driver.indexNames().containsAll(expected))
-        assertEquals(8L, Database.Schema.version)
+        assertEquals(9L, Database.Schema.version)
         driver.close()
     }
 
@@ -179,7 +179,7 @@ class DatabaseMigrationTest {
         ).value
         assertEquals(1L, socialCount)
         assertEquals(1L, edgeCount)
-        assertEquals(8L, Database.Schema.version)
+        assertEquals(9L, Database.Schema.version)
         driver.close()
     }
 
@@ -204,7 +204,7 @@ class DatabaseMigrationTest {
             parameters = 0,
         ).value
         assertEquals(1L, count)
-        assertEquals(8L, Database.Schema.version)
+        assertEquals(9L, Database.Schema.version)
         driver.close()
     }
 
@@ -267,7 +267,51 @@ class DatabaseMigrationTest {
             parameters = 0,
         ).value
         assertEquals("岛民甲", actor)
-        assertEquals(8L, Database.Schema.version)
+        assertEquals(9L, Database.Schema.version)
+        driver.close()
+    }
+
+    @Test
+    fun addsVersionNineReadLaterWithoutTouchingExistingTables() = runBlocking {
+        val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+        Database.Schema.synchronous().migrate(driver, oldVersion = 8L, newVersion = 9L)
+
+        // The new table exists and is empty: there is no legacy read-later data.
+        val emptyCount = driver.executeQuery(
+            identifier = null,
+            sql = "SELECT count(*) FROM ReadLater",
+            mapper = { cursor ->
+                cursor.next()
+                QueryResult.Value(cursor.getLong(0) ?: 0L)
+            },
+            parameters = 0,
+        ).value
+        assertEquals(0L, emptyCount)
+
+        // One row round-trips, so the columns and the keyset index are the ones the
+        // repository reads.
+        driver.executeStatement(
+            """
+            INSERT INTO ReadLater(id, sourceId, sourceType, targetId, title, excerpt, url, createdAt)
+            VALUES ('nmb.Topic.t1', 'nmb', 'Topic', 't1', 'Title', NULL, NULL, 10)
+            """.trimIndent(),
+        )
+        val stored = driver.executeQuery(
+            identifier = null,
+            sql = "SELECT title FROM ReadLater WHERE id = 'nmb.Topic.t1'",
+            mapper = { cursor ->
+                cursor.next()
+                QueryResult.Value(cursor.getString(0))
+            },
+            parameters = 0,
+        ).value
+        assertEquals("Title", stored)
+        assertTrue(
+            driver.indexNames().containsAll(
+                setOf("idx_read_later_created_at", "idx_read_later_target"),
+            ),
+        )
+        assertEquals(9L, Database.Schema.version)
         driver.close()
     }
 

@@ -9,7 +9,6 @@ import ai.saniou.thread.domain.model.forum.PostAttachment
 import ai.saniou.thread.domain.paging.JumpCapability
 import ai.saniou.thread.domain.paging.JumpRequest
 import ai.saniou.thread.domain.paging.PageToken
-import ai.saniou.thread.v2.compose.attachmentSizeLabelV2
 import ai.saniou.thread.v2.dialect.PostIdentityV2
 import ai.saniou.thread.v2.dialect.ThreadDialectV2
 import ai.saniou.thread.v2.dialect.threadDialectV2
@@ -197,38 +196,6 @@ data class ThreadHeaderV2(
 
 /** Which paging action is in flight. */
 enum class ThreadPageLoadV2 { Refresh, Next, Previous, Jump }
-
-/** Composer lifecycle. [text] survives collapse so a drag-down never loses a draft. */
-enum class DraftStatusV2 { Idle, Saving, Saved, Failed }
-
-@Immutable
-data class ComposerStateV2(
-    val expanded: Boolean = false,
-    val text: String = "",
-    val replyToPostId: String? = null,
-    val replyToName: String? = null,
-    val quotePostId: String? = null,
-    val quoteLabel: String? = null,
-    val sending: Boolean = false,
-    val draftStatus: DraftStatusV2 = DraftStatusV2.Idle,
-    val error: String? = null,
-    /** Picked file carried into the next reply; attachment drafts are not persisted. */
-    val attachment: PostAttachment? = null,
-) {
-    fun canSend(dialect: ThreadDialectV2, locked: Boolean): Boolean {
-        if (locked || !dialect.supportsComposer || sending) return false
-        // Connectors accept an image-only reply; never send an entirely empty one.
-        if (text.isBlank() && attachment == null) return false
-        val limit = dialect.maxPostLength ?: return true
-        return text.length <= limit
-    }
-
-    fun isOverLimit(dialect: ThreadDialectV2): Boolean =
-        dialect.maxPostLength?.let { text.length > it } == true
-
-    val attachmentLabel: String?
-        get() = attachment?.let { "${it.fileName} · ${attachmentSizeLabelV2(it.bytes.size)}" }
-}
 
 /** A failed page inserted in the stream at its position (spec T4 states). */
 @Immutable
@@ -560,7 +527,13 @@ sealed interface ThreadEventV2 {
     data object ExpandComposer : ThreadEventV2
     data object CollapseComposer : ThreadEventV2
     data object OpenAttachments : ThreadEventV2
-    data object OpenEmoji : ThreadEventV2
+
+    /** Open/close the in-dock emoji panel (page state, not a platform callback). */
+    data object ToggleEmojiPicker : ThreadEventV2
+
+    /** Leave edit mode without saving; the draft text is kept. */
+    data object CancelEdit : ThreadEventV2
+
     data object ClearComposerTarget : ThreadEventV2
     data class DraftChanged(val text: String) : ThreadEventV2
 
@@ -577,6 +550,13 @@ sealed interface ThreadEventV2 {
     data object SendReply : ThreadEventV2
     data class SendSucceeded(val post: ThreadPostV2? = null) : ThreadEventV2
     data class SendFailed(val message: String) : ThreadEventV2
+
+    /** Server accepted an edit; the row body is replaced locally with [text]. */
+    data class EditSucceeded(val postId: String, val text: String) : ThreadEventV2
+
+    /** Server rejected the edit; the draft text stays in the composer. */
+    data class EditFailed(val message: String) : ThreadEventV2
+
     data object DismissComposerError : ThreadEventV2
 
     data class MarkRead(val postIds: Set<String>) : ThreadEventV2
@@ -641,9 +621,12 @@ sealed interface ThreadEffectV2 {
     data class ReportPost(val postId: String) : ThreadEffectV2
     data class DeletePost(val postId: String) : ThreadEffectV2
     data class BlockAuthor(val authorId: String, val authorName: String) : ThreadEffectV2
-    data class OpenEditor(val postId: String) : ThreadEffectV2
+    data class EditPost(
+        val topicId: String,
+        val postId: String,
+        val text: String,
+    ) : ThreadEffectV2
     data object PickAttachment : ThreadEffectV2
-    data object OpenEmoji : ThreadEffectV2
     data class MarkRead(
         val sourceId: String,
         val topicId: String,

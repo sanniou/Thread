@@ -180,7 +180,9 @@ fun threadDialectV2(capabilities: SourceCapabilities): ThreadDialectV2 {
         supportsEdit = capabilities.supportsPostEditing,
         supportsDelete = capabilities.supportsPostDeletion,
         supportsComposer = capabilities.supportsReplies,
-        supportsEmoticonTokens = capabilities.supportsAttachments,
+        // Tieba's own inline-emoticon grammar (`#(name)`); every other source posts
+        // Markdown/HTML and would store the token as literal text.
+        supportsEmoticonTokens = capabilities.supportsEmoticonTokens,
         maxAttachments = if (capabilities.supportsAttachments) 9 else 0,
         commentPageSize = capabilities.commentPageSize ?: 20,
         maxPostLength = if (capabilities.supportsReplies) 2_000 else null,

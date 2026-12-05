@@ -17,6 +17,8 @@ import ai.saniou.coreui.v2.primitives.ThreadIconButton
 import ai.saniou.coreui.v2.primitives.ThreadIconButtonSizeV2
 import ai.saniou.coreui.v2.primitives.ThreadImageV2
 import ai.saniou.coreui.v2.primitives.ThreadSpinner
+import ai.saniou.coreui.v2.primitives.ThreadToastHost
+import ai.saniou.coreui.v2.primitives.rememberThreadToastHostState
 import ai.saniou.coreui.v2.theme.ThreadSourceV2
 import ai.saniou.coreui.v2.theme.ThreadThemeV2
 import ai.saniou.thread.domain.model.social.SocialInteraction
@@ -38,6 +40,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -72,63 +75,77 @@ fun SocialPostPageV2(
     val spacing = ThreadThemeV2.spacing
     val typography = ThreadThemeV2.typography
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(colors.canvas)
-            .testTag(SOCIAL_DETAIL_TAG),
-    ) {
-        SocialDetailHeaderV2(state, onEvent, onBack)
-        val notice = state.notice
-        if (notice != null) {
-            SocialInlineBannerV2(
-                message = notice,
-                onRetry = { onEvent(SocialDetailEventV2.OpenOriginal) },
-                onDismiss = { onEvent(SocialDetailEventV2.DismissNotice) },
-            )
-        }
-        Box(Modifier.weight(1f).fillMaxWidth()) {
-            val post = state.post
-            when {
-                state.phase == SocialDetailPhaseV2.Loading -> Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(spacing.s5),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(spacing.s3),
-                ) {
-                    ThreadSpinner(size = 16.dp)
-                    Text("正在读取动态…", style = typography.meta, color = colors.inkMuted)
-                }
+    // C19: a published reply confirms itself once. The host is presentational; the
+    // toast itself is state (with its own sequence), so a re-render never replays it.
+    val toastHost = rememberThreadToastHostState()
+    val replyToast = state.replyToast
+    LaunchedEffect(replyToast?.id) {
+        if (replyToast != null) toastHost.show(replyToast.message)
+    }
 
-                state.errorMessage != null && post == null -> ThreadErrorState(
-                    title = "加载动态失败",
-                    message = state.errorMessage,
-                    onRetry = { onEvent(SocialDetailEventV2.Retry) },
-                    modifier = Modifier.align(Alignment.TopCenter),
+    Box(modifier = modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(colors.canvas)
+                .testTag(SOCIAL_DETAIL_TAG),
+        ) {
+            SocialDetailHeaderV2(state, onEvent, onBack)
+            val notice = state.notice
+            if (notice != null) {
+                SocialInlineBannerV2(
+                    message = notice,
+                    onRetry = { onEvent(SocialDetailEventV2.OpenOriginal) },
+                    onDismiss = { onEvent(SocialDetailEventV2.DismissNotice) },
                 )
+            }
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                val post = state.post
+                when {
+                    state.phase == SocialDetailPhaseV2.Loading -> Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(spacing.s5),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(spacing.s3),
+                    ) {
+                        ThreadSpinner(size = 16.dp)
+                        Text("正在读取动态…", style = typography.meta, color = colors.inkMuted)
+                    }
 
-                post == null -> SocialDetailMissingV2(state, onEvent)
+                    state.errorMessage != null && post == null -> ThreadErrorState(
+                        title = "加载动态失败",
+                        message = state.errorMessage,
+                        onRetry = { onEvent(SocialDetailEventV2.Retry) },
+                        modifier = Modifier.align(Alignment.TopCenter),
+                    )
 
-                else -> Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = spacing.s6, vertical = spacing.s5),
-                    verticalArrangement = Arrangement.spacedBy(spacing.s4),
-                ) {
-                    SocialDetailAuthorV2(post)
-                    SocialDetailBodyV2(post, onEvent)
-                    SocialDetailInteractionsV2(post, state, onEvent)
-                    ThreadDivider()
-                    SocialDetailRepliesV2(state, onEvent)
-                    if (state.parents.isNotEmpty()) {
+                    post == null -> SocialDetailMissingV2(state, onEvent)
+
+                    else -> Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = spacing.s6, vertical = spacing.s5),
+                        verticalArrangement = Arrangement.spacedBy(spacing.s4),
+                    ) {
+                        SocialDetailAuthorV2(post)
+                        SocialDetailBodyV2(post, onEvent)
+                        SocialDetailInteractionsV2(post, state, onEvent)
                         ThreadDivider()
-                        SocialDetailParentsV2(state, onEvent)
+                        SocialDetailRepliesV2(state, onEvent)
+                        if (state.parents.isNotEmpty()) {
+                            ThreadDivider()
+                            SocialDetailParentsV2(state, onEvent)
+                        }
                     }
                 }
             }
+            // The dock is pinned below the scroll area so the send button stays above the
+            // IME; it renders only when the reducer holds an open, supported draft.
+            SocialReplyComposerDockV2(state = state, onEvent = onEvent)
         }
+        ThreadToastHost(state = toastHost)
     }
 }
 

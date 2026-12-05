@@ -1,11 +1,12 @@
 package ai.saniou.thread.domain.repository
 
+import ai.saniou.thread.domain.model.social.CursorDirection
+import ai.saniou.thread.domain.model.social.SocialCapabilities
 import ai.saniou.thread.domain.model.social.SocialConversation
 import ai.saniou.thread.domain.model.social.SocialInteraction
 import ai.saniou.thread.domain.model.social.SocialPost
 import ai.saniou.thread.domain.model.social.SocialRefreshReport
 import ai.saniou.thread.domain.model.social.SocialSourceDescriptor
-import ai.saniou.thread.domain.model.social.CursorDirection
 import ai.saniou.thread.domain.paging.Page
 import ai.saniou.thread.domain.paging.PageRequest
 import androidx.paging.PagingData
@@ -73,6 +74,36 @@ interface SocialRepository {
      */
     suspend fun conversation(sourceId: String, postId: String): Result<SocialConversation> =
         Result.failure(UnsupportedOperationException("社交来源 $sourceId 不支持会话读取"))
+
+    /**
+     * Publishes a reply through the source's connector and persists the status the
+     * server returned, plus its `REPLY_TO` edge to [postId].
+     *
+     * Nothing is written on failure: the connector call happens before the write
+     * transaction, so a rejected reply leaves the cache exactly as it was. Like
+     * [conversation], a reply is not a timeline sync and never advances a cursor or
+     * `lastSyncAt`.
+     */
+    suspend fun reply(
+        sourceId: String,
+        postId: String,
+        body: String,
+        contentWarning: String? = null,
+    ): Result<SocialPost> = Result.failure(
+        UnsupportedOperationException("社交来源 $sourceId 不支持发布回复"),
+    )
+
+    /**
+     * The connector's declared capabilities for [sourceId] (`interactions`,
+     * content warnings, media limits).
+     *
+     * Local by construction: the implementation builds the adapter from the stored
+     * token and reads its declaration. It performs no network call, so a surface may
+     * ask before it decides to render a composer.
+     */
+    suspend fun capabilities(sourceId: String): Result<SocialCapabilities> = Result.failure(
+        UnsupportedOperationException("社交来源 $sourceId 不支持能力查询"),
+    )
 
     /**
      * Cached direct replies to a post, oldest first.

@@ -134,6 +134,16 @@ interface ThreadDependenciesV2 {
 
     suspend fun deletePost(topicId: String, postId: String): Result<Unit> = Result.success(Unit)
 
+    /**
+     * Replace one post's body with [text] (composer syntax).
+     *
+     * The page keeps the old body until the server accepts: a failure returns the server's
+     * message, keeps the draft in the composer and leaves the row untouched. A source without
+     * an edit endpoint fails honestly instead of reporting a save that never happened.
+     */
+    suspend fun editPost(topicId: String, postId: String, text: String): Result<Unit> =
+        Result.failure(UnsupportedOperationException("该来源未接入编辑"))
+
     suspend fun blockAuthor(sourceId: String, authorId: String): Result<Unit> = Result.success(Unit)
 
     suspend fun markRead(sourceId: String, topicId: String, postIds: Set<String>): Result<Unit> =
@@ -152,11 +162,6 @@ interface ThreadDependenciesV2 {
     fun copyText(text: String) = Unit
 
     fun share(title: String, link: String) = Unit
-
-    fun openEditor(postId: String) = Unit
-
-    /** Emoji picker is a platform service; a no-op hides it. */
-    fun openEmojiPicker() = Unit
 
     /** Opens a source-owned page (Tieba's official report form) in the platform browser. */
     fun openExternal(url: String) = Unit

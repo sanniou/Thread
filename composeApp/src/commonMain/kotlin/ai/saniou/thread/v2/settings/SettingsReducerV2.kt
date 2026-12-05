@@ -42,6 +42,11 @@ object SettingsReducerV2 {
             is SettingsEventV2.NetworkSaveSucceeded,
             is SettingsEventV2.NetworkSaveFailed,
             SettingsEventV2.DismissNetworkFeedback -> SettingsNetworkReducerV2.reduce(state, event)
+            // The backup and storage slices are sealed sub-families of SettingsEventV2;
+            // each owns its own reducer, revision and banner (SettingsBackupV2.kt,
+            // SettingsStorageV2.kt), so this `when` stays exhaustive with one branch each.
+            is SettingsBackupEventV2 -> SettingsBackupReducerV2.reduce(state, event)
+            is SettingsStorageEventV2 -> SettingsStorageReducerV2.reduce(state, event)
             is SettingsEventV2.ThemeSelected -> save(
                 state,
                 SettingsAppearanceMapperV2.withTheme(state.preferences, event.theme),

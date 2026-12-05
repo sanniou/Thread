@@ -299,6 +299,7 @@ class SocialDetailStoreV2(
             is SocialDetailEffectV2.OpenExternal -> dependencies.openExternal(effect.url)
             is SocialDetailEffectV2.CopyToClipboard -> dependencies.copyText(effect.text)
             is SocialDetailEffectV2.ShareItem -> dependencies.share(effect.title, effect.link)
+            is SocialDetailEffectV2.SendReply -> sendReply(effect)
         }
     }
 
@@ -309,6 +310,7 @@ class SocialDetailStoreV2(
         job = scope.launch {
             dependencies.detail(effect.sourceId, effect.postId).fold(
                 onSuccess = { detail ->
+                    dispatchReplySupport(effect.sourceId)
                     if (detail == null) {
                         dispatch(SocialDetailEventV2.Missing)
                     } else {
@@ -316,6 +318,7 @@ class SocialDetailStoreV2(
                     }
                 },
                 onFailure = { error ->
+                    dispatchReplySupport(effect.sourceId)
                     dispatch(
                         SocialDetailEventV2.LoadFailed(error.message ?: "加载动态失败"),
                     )
@@ -330,6 +333,7 @@ class SocialDetailStoreV2(
         repliesJob = scope.launch {
             dependencies.loadConversation(effect.sourceId, effect.postId).fold(
                 onSuccess = { replies ->
+                    dispatchReplySupport(effect.sourceId)
                     dispatch(SocialDetailEventV2.RepliesLoaded(replies))
                 },
                 onFailure = { error ->
@@ -339,6 +343,41 @@ class SocialDetailStoreV2(
                 },
             )
         }
+    }
+
+    /**
+     * One real publish. The reducer already validated the draft and carried the exact
+     * target; here the only job is the call and the outcome. Success appends the
+     * server's status (the reply is never shown before the server returns it), and a
+     * failure keeps the draft and shows the server's own message.
+     */
+    private fun sendReply(effect: SocialDetailEffectV2.SendReply) {
+        scope.launch {
+            dependencies.reply(effect.target, effect.body, effect.contentWarning).fold(
+                onSuccess = { published ->
+                    dispatch(SocialDetailEventV2.ReplySucceeded(published))
+                },
+                onFailure = { error ->
+                    dispatch(
+                        SocialDetailEventV2.ReplyFailed(error.message ?: "回复发送失败"),
+                    )
+                },
+            )
+        }
+    }
+
+    /**
+     * Capabilities are resolved by the adapter during `detail`/`loadConversation`;
+     * this reads the answer once per load so the pane knows whether to offer a reply
+     * action at all. A source that cannot resolve simply reports false.
+     */
+    private fun dispatchReplySupport(sourceId: String) {
+        dispatch(
+            SocialDetailEventV2.ReplySupportResolved(
+                replySupported = dependencies.supportsReply(sourceId),
+                contentWarningsSupported = dependencies.supportsContentWarnings(sourceId),
+            ),
+        )
     }
 
     private fun persistInteraction(effect: SocialDetailEffectV2.PersistInteraction) {

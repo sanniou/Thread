@@ -82,6 +82,10 @@ sealed interface SettingsFeedbackV2 {
  * [network] is the independent network slice (DoH provider, CDN flags). It keeps its
  * own revision, dirty/saving flags and rollback floor: a failed network save must not
  * revert an appearance edit and vice versa.
+ *
+ * [backup] and [storage] are independent slices for the same reason: a failed WebDAV
+ * write or a failed cache clear must not repaint (or roll back) anything else on the
+ * page. Their state and events live in SettingsBackupV2.kt / SettingsStorageV2.kt.
  */
 @Immutable
 data class SettingsStateV2(
@@ -98,6 +102,10 @@ data class SettingsStateV2(
     val showResetConfirm: Boolean = false,
     val feedback: SettingsFeedbackV2? = null,
     val network: NetworkStateV2 = NetworkStateV2(),
+    /** 备份与恢复 slice: its own revision, rollback floor and banner. */
+    val backup: SettingsBackupV2 = SettingsBackupV2(),
+    /** 存储 slice: measured sizes plus the in-flight clear. */
+    val storage: SettingsStorageV2 = SettingsStorageV2(),
 ) {
     val appearance: SettingsAppearanceV2
         get() = SettingsAppearanceV2(

@@ -73,6 +73,36 @@ data class DiscourseCreatedPost(
     @SerialName("post_number") val postNumber: Int? = null,
 )
 
+/**
+ * `PUT /posts/{id}.json` answer.
+ *
+ * Discourse wraps the updated post under `post`; the envelope is tolerant because an older
+ * site (or a plugin) may return the post fields at the top level instead. Only the fields the
+ * editor needs are modelled — a missing `post` object still decodes to a successful update,
+ * since the HTTP status already proved the write.
+ */
+@Serializable
+data class DiscourseUpdatePostResponse(
+    val post: DiscourseUpdatedPost? = null,
+    /** Fallback when a site answers with the post fields unwrapped. */
+    val id: Long? = null,
+    val raw: String? = null,
+    val cooked: String? = null,
+) {
+    val updatedPost: DiscourseUpdatedPost?
+        get() = post ?: id?.let { DiscourseUpdatedPost(id = it, raw = raw, cooked = cooked) }
+}
+
+/** The subset of `PostSerializer` an in-place edit needs to confirm. */
+@Serializable
+data class DiscourseUpdatedPost(
+    val id: Long? = null,
+    val raw: String? = null,
+    val cooked: String? = null,
+    @SerialName("updated_at") val updatedAt: String? = null,
+    val version: Int? = null,
+)
+
 @Serializable
 data class DiscourseUploadResponse(
     val id: Long,

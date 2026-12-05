@@ -2,6 +2,7 @@ package ai.saniou.thread.data.source.discourse
 
 import ai.saniou.thread.data.cache.SourceCache
 import ai.saniou.thread.data.source.discourse.remote.createDiscourseApi
+import ai.saniou.thread.data.source.discourse.remote.createDiscourseChatAiApi
 import ai.saniou.thread.data.source.runtime.RuntimeSourceFactory
 import ai.saniou.thread.data.source.runtime.RuntimeSourceRegistration
 import ai.saniou.thread.db.Database
@@ -56,14 +57,17 @@ class DiscourseSourceFactory(
             }
         }
         val api = ktorfit.createDiscourseApi()
+        val chatAi = ktorfit.createDiscourseChatAiApi()
         val connectorContext = DiscourseConnectorContext(
             api = api,
             sourceId = connection.sourceId,
             sourceName = connection.displayName,
             baseUrl = connection.baseUrl.trimEnd('/'),
-        ) {
-            cache.getChannels(connection.sourceId).associate { it.id to it.name }
-        }
+            chatAi = chatAi,
+            categoryNames = {
+                cache.getChannels(connection.sourceId).associate { it.id to it.name }
+            },
+        )
         val streamingUploader = DiscourseStreamingUploader(
             client = ktorfit.httpClient,
             baseUrl = connection.baseUrl,

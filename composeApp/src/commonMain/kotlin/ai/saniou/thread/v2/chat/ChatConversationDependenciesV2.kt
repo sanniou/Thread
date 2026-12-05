@@ -19,6 +19,12 @@ interface ChatConversationDependenciesV2 {
     /** Real presence capability of the selected source; false hides the typing line. */
     val supportsTypingPresence: Boolean get() = false
 
+    /**
+     * Real AI-summary capability of the selected source; false hides the whole entry point so a
+     * source without the plugin never renders a dead "AI 总结" button.
+     */
+    val supportsAiSummary: Boolean get() = false
+
     suspend fun channel(channelId: String): Result<ChatChannelHeaderV2?>
 
     suspend fun messages(
@@ -67,6 +73,13 @@ interface ChatConversationDependenciesV2 {
         channelId: String,
         threadId: String?,
     ): Result<List<String>> = Result.failure(UnsupportedOperationException("聊天输入状态尚未接入"))
+
+    /**
+     * Summarise the last [sinceHours] hours of [channelId]. Only the plugin's windows are valid;
+     * a connector rejects anything else instead of sending it.
+     */
+    suspend fun summarizeChannel(channelId: String, sinceHours: Int): Result<String> =
+        Result.failure(UnsupportedOperationException("聊天 AI 总结尚未接入"))
 
     suspend fun deleteMessage(channelId: String, messageId: String): Result<Unit>
 

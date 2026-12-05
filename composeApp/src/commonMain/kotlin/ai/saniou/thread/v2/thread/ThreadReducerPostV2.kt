@@ -1,5 +1,7 @@
 package ai.saniou.thread.v2.thread
 
+import ai.saniou.coreui.v2.content.BodyMarkupV2
+
 /**
  * Post-level transitions: actions (like/save/report/delete/block/edit), poll votes, emoji
  * reactions and accepted answers.
@@ -148,10 +150,35 @@ internal object ThreadReducerPostV2 {
         )
     }
 
+    /**
+     * 编辑 enters edit mode for one post: the dock prefills that post's text and its send
+     * button becomes 保存. The menu closes in the same transition, and an already-open reply
+     * draft is replaced because the composer has one buffer.
+     *
+     * The prefill is the post's *plain* text (`BodyMarkupV2.toPlainText`): the reader row
+     * holds the rendered body (Discourse `cooked` HTML, Tieba markup), and the connector
+     * wants composer syntax. Plain text is the honest common denominator — a rich body
+     * loses its inline formatting rather than being re-sent as escaped HTML.
+     */
     private fun onEditPost(state: ThreadStateV2, postId: String): ThreadReductionV2 {
         val post = state.post(postId) ?: return state.reduction()
         if (!post.canEdit) return state.reduction()
-        return state.copy(menuPostId = null).reduction(ThreadEffectV2.OpenEditor(post.id))
+        return state.copy(
+            menuPostId = null,
+            composer = state.composer.copy(
+                expanded = true,
+                text = BodyMarkupV2.toPlainText(post.body),
+                replyToPostId = null,
+                replyToName = null,
+                quotePostId = null,
+                quoteLabel = null,
+                attachment = null,
+                emojiOpen = false,
+                error = null,
+                draftStatus = DraftStatusV2.Idle,
+                editingPostId = post.id,
+            ),
+        ).reduction()
     }
 
     private fun onRequestDelete(state: ThreadStateV2, postId: String): ThreadReductionV2 {

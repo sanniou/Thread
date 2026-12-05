@@ -154,6 +154,14 @@ object ChatConversationReducerV2 {
             bannerIsError = false,
         ).reduction()
 
+        ChatConversationEventV2.ToggleSummary -> onToggleSummary(state)
+        is ChatConversationEventV2.SummarySinceChanged -> onSummarySinceChanged(state, event)
+        ChatConversationEventV2.GenerateSummary -> onGenerateSummary(state)
+        is ChatConversationEventV2.SummaryLoaded -> onSummaryLoaded(state, event)
+        is ChatConversationEventV2.SummaryFailed -> onSummaryFailed(state, event)
+        ChatConversationEventV2.SummaryCopied -> onSummaryCopied(state)
+        ChatConversationEventV2.CopySummary -> onCopySummary(state)
+
         ChatConversationEventV2.DismissBanner -> state.copy(
             bannerMessage = null,
             bannerIsError = false,

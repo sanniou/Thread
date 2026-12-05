@@ -39,6 +39,17 @@ class DiscoursePostActionConnector internal constructor(
     override suspend fun recoverPost(postId: String): Result<Unit> =
         discourseCall { context.api.recoverPost(postId) }.map { }
 
+    /**
+     * `PUT /posts/{id}.json` with `post[raw]`.
+     *
+     * The response envelope is tolerated but not required: Discourse answers
+     * `{"post": {...}}`, and an HTTP 2xx already proves the write. A 403/422 surfaces as a
+     * failure carrying the server's message, which the page shows while keeping the draft.
+     */
+    override suspend fun editPost(postId: String, raw: String): Result<Unit> = discourseCall {
+        context.api.updatePost(id = postId, raw = raw)
+    }.map { }
+
     private companion object {
         /** Discourse `PostActionType` id for a plain like. */
         const val LIKE_ACTION_ID = 2

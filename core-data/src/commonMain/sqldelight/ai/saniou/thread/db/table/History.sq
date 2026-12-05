@@ -79,3 +79,42 @@ LIMIT :limit OFFSET :offset;
 
 countHistoryByType:
 SELECT count(*) FROM History WHERE type = :type;
+
+-- One keyset page for the v2 History surface. The stable order is
+-- `accessTime DESC, id ASC`: accessTime alone is not unique (one batch visit
+-- writes the same millisecond for several rows), so the row id is the tie-break
+-- and the predicate below is the strict "after" position in that same order.
+-- The adapter fetches :limit + 1 rows, so an exactly-full last page never
+-- fabricates a next token.
+keysetAll:
+SELECT * FROM History
+WHERE (:type IS NULL OR type = :type)
+  AND (
+      :cursorAccessTime IS NULL
+      OR :cursorId IS NULL
+      OR accessTime < :cursorAccessTime
+      OR (accessTime = :cursorAccessTime AND id > :cursorId)
+  )
+ORDER BY accessTime DESC, id ASC
+LIMIT :limit;
+
+keysetByType:
+SELECT * FROM History
+WHERE type = :type
+  AND (
+      :cursorAccessTime IS NULL
+      OR :cursorId IS NULL
+      OR accessTime < :cursorAccessTime
+      OR (accessTime = :cursorAccessTime AND id > :cursorId)
+  )
+ORDER BY accessTime DESC, id ASC
+LIMIT :limit;
+
+-- Per-type totals for the filter chips, under the same scope as the page.
+typeCounts:
+SELECT type, count(*) AS totalCount FROM History
+GROUP BY type;
+
+-- Single-row delete by row id: the one write the History surface can do to a row.
+deleteHistoryById:
+DELETE FROM History WHERE id = :id;

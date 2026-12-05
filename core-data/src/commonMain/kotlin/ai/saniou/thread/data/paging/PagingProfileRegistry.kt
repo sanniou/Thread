@@ -15,8 +15,8 @@ import ai.saniou.thread.domain.paging.PagingProfile
  * - Tieba feed/channel/topic 一基 30；comments 的 pbPage `pn` 零基 30；topic/comments 暴露 `total_page`（页数）；
  * - NMB 全表面一基 19，无可靠 total；
  * - ActivityPub 社交时间线 40 游标；
- * - 本地 Library / Inbox / Reader 为 keyset（不再用 offset），带条数 total，仅向前；
- *   页大小分别为 30 / 50 / 40，与 v2 表面的页大小常量一致。
+ * - 本地 Library / Inbox / Reader / History / 稍后读 为 keyset（不再用 offset），带条数 total，仅向前；
+ *   页大小分别为 30 / 50 / 40 / 30 / 30，与 v2 表面的页大小常量一致。
  *
  * 跳页能力按真实可达性声明：
  * - Discourse topic：POST_NUMBER 精确（服务端直接解析楼层）；
@@ -46,10 +46,13 @@ object PagingProfileRegistry {
     // 站内信 `/topics/private-messages*.json` 的服务端页大小都是 30。
     private const val CONNECTOR_PAGE_SIZE = 30
 
-    // 与 v2 表面的页大小常量保持一致（Library PageSize / InboxPageSizeV2 / ReaderPageSizeV2）。
+    // 与 v2 表面的页大小常量保持一致（Library PageSize / InboxPageSizeV2 / ReaderPageSizeV2 /
+    // HistoryPageSizeV2 / ReadLaterPageSizeV2）。
     private const val LOCAL_LIBRARY_PAGE_SIZE = 30
     private const val LOCAL_INBOX_PAGE_SIZE = 50
     private const val LOCAL_READER_PAGE_SIZE = 40
+    private const val LOCAL_HISTORY_PAGE_SIZE = 30
+    private const val LOCAL_READ_LATER_PAGE_SIZE = 30
 
     /** 未知 source 的保守回退页大小。 */
     private const val FALLBACK_PAGE_SIZE = 30
@@ -180,6 +183,8 @@ object PagingProfileRegistry {
                 put("library", localProfile(LOCAL_LIBRARY_PAGE_SIZE))
                 put("inbox", localProfile(LOCAL_INBOX_PAGE_SIZE))
                 put("reader", localProfile(LOCAL_READER_PAGE_SIZE))
+                put(PagingSurfaces.HISTORY, localProfile(LOCAL_HISTORY_PAGE_SIZE))
+                put(PagingSurfaces.READ_LATER, localProfile(LOCAL_READ_LATER_PAGE_SIZE))
             },
         )
         // 连接器表面。页码基准为 0（连接器直接接受 native 页码），仅向前、无跳页、

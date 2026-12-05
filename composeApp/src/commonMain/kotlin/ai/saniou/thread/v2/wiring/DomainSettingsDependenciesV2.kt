@@ -1,11 +1,22 @@
 package ai.saniou.thread.v2.wiring
 
+import ai.saniou.coreui.platform.UserDataFileService
+import ai.saniou.coreui.v2.platform.ThreadStoragePortV2
+import ai.saniou.coreui.v2.platform.ThreadStorageSnapshotV2
 import ai.saniou.thread.domain.model.SourceCapabilities
 import ai.saniou.thread.domain.model.settings.AppearancePreferences
+import ai.saniou.thread.domain.model.sync.UserDataExport
+import ai.saniou.thread.domain.model.sync.UserDataImportReport
+import ai.saniou.thread.domain.model.sync.WebDavConfig
 import ai.saniou.thread.domain.repository.AppearanceRepository
+import ai.saniou.thread.domain.repository.HistoryRepository
+import ai.saniou.thread.domain.repository.PostDraftRepository
 import ai.saniou.thread.domain.repository.Source
 import ai.saniou.thread.domain.repository.SourceRepository
+import ai.saniou.thread.domain.repository.SyncRepository
 import ai.saniou.thread.network.doh.DohHealthSnapshot
+import ai.saniou.thread.v2.settings.platformSettingsFileServiceV2
+import ai.saniou.thread.v2.settings.platformThreadStoragePortV2
 import ai.saniou.thread.v2.settings.DohTestResult
 import ai.saniou.thread.v2.settings.NetworkDohProviderV2
 import ai.saniou.thread.v2.settings.NetworkSettingsV2
@@ -13,6 +24,7 @@ import ai.saniou.thread.v2.settings.SettingsDependenciesV2
 import ai.saniou.thread.v2.settings.SourceSettingV2
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.first
 
 /**
  * Production Settings port: appearance goes to `AppearanceRepository`, source
@@ -28,11 +40,23 @@ import kotlinx.coroutines.flow.emptyFlow
  * sources port alone; the app root always supplies it. Without it the network
  * section honestly reports that saving/testing is not wired instead of faking a
  * success.
+ *
+ * The backup/storage members follow the same rule: every one delegates to a real
+ * repository or platform port, and a `null` dependency turns into an explicit
+ * "…未接线" failure rather than a success the app cannot back up. [storage] and
+ * [fileService] default to the platform factories, so the desktop build gets the real
+ * paths and AWT dialog without the app root having to pass anything.
  */
 class DomainSettingsDependenciesV2(
     private val appearanceRepository: AppearanceRepository,
     private val sourceRepository: SourceRepository,
     private val networkSettings: DomainNetworkSettingsV2? = null,
+    private val syncRepository: SyncRepository? = null,
+    private val historyRepository: HistoryRepository? = null,
+    private val draftRepository: PostDraftRepository? = null,
+    private val storage: ThreadStoragePortV2? = platformThreadStoragePortV2(),
+    private val fileService: UserDataFileService? = platformSettingsFileServiceV2(),
+    private val onCopyText: ((String) -> Unit)? = null,
 ) : SettingsDependenciesV2 {
 
     override fun observe(): Flow<AppearancePreferences> = appearanceRepository.observe()
@@ -64,8 +88,86 @@ class DomainSettingsDependenciesV2(
     ): Result<DohTestResult> = networkSettings?.testDoh(provider, customUrl)
         ?: Result.failure(IllegalStateException("DoH 诊断尚未接线"))
 
+    override suspend fun exportUserData(): Result<UserDataExport> = syncPort { it.exportUserData() }
+
+    override suspend fun importUserData(payload: String): Result<UserDataImportReport> =
+        syncPort { it.importUserData(payload) }
+
+    override fun observeWebDavConfig(): Flow<WebDavConfig?> =
+        syncRepository?.observeWebDavConfig() ?: emptyFlow()
+
+    override suspend fun saveWebDavConfig(config: WebDavConfig?): Result<Unit> =
+        // SyncRepository returns Unit; the Result wrapper is this port's contract.
+        syncPort { runCatching { it.saveWebDavConfig(config) } }
+
+    override suspend fun backupToWebDav(): Result<UserDataExport> =
+        syncPort { it.backupToWebDav() }
+
+    override suspend fun restoreFromWebDav(): Result<UserDataImportReport> =
+        syncPort { it.restoreFromWebDav() }
+
+    override val canSaveExportFile: Boolean get() = fileService != null
+
+    override suspend fun saveExportFile(fileName: String, payload: String): Result<String> =
+        fileService?.exportText(fileName, payload)
+            ?: Result.failure(IllegalStateException("当前宿主没有保存文件的入口"))
+
+    override val canReadImportFile: Boolean get() = fileService != null
+
+    override suspend fun readImportFile(): Result<String> =
+        fileService?.importText()
+            ?: Result.failure(IllegalStateException("当前宿主没有读取文件的入口"))
+
+    override fun copyText(text: String) {
+        onCopyText?.invoke(text)
+    }
+
+    override val canCopyText: Boolean get() = onCopyText != null
+
+    override suspend fun storageSnapshot(): Result<ThreadStorageSnapshotV2> {
+        val port = storage ?: return Result.failure(IllegalStateException("存储读取未接线"))
+        return runCatching { port.snapshot() }
+    }
+
+    override suspend fun clearImageCache(): Result<Long> {
+        val port = storage ?: return Result.failure(IllegalStateException("存储清理未接线"))
+        return runCatching { port.clearImageCache() }
+    }
+
+    override suspend fun clearHistory(): Result<Unit> {
+        val history = historyRepository
+            ?: return Result.failure(IllegalStateException("历史未接线"))
+        return runCatching { history.clearHistory() }
+    }
+
+    override suspend fun clearDrafts(): Result<Int> {
+        val drafts = draftRepository
+            ?: return Result.failure(IllegalStateException("草稿未接线"))
+        // The draft store has no bulk delete; discarding every observed key is a real
+        // delete and reports how many rows actually went away.
+        return runCatching {
+            val keys = drafts.observeAll().first().map { it.key }
+            keys.forEach { key -> drafts.discard(key) }
+            keys.size
+        }
+    }
+
     override fun close() {
         networkSettings?.close()
+    }
+
+    private suspend fun <T> syncPort(
+        block: suspend (SyncRepository) -> Result<T>,
+    ): Result<T> {
+        val sync = syncRepository
+            ?: return Result.failure(IllegalStateException("备份未接线"))
+        return try {
+            block(sync)
+        } catch (cancellation: kotlinx.coroutines.CancellationException) {
+            throw cancellation
+        } catch (error: Throwable) {
+            Result.failure(error)
+        }
     }
 }
 

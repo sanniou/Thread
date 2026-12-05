@@ -1,6 +1,10 @@
 package ai.saniou.thread.v2.settings
 
+import ai.saniou.coreui.v2.platform.ThreadStorageSnapshotV2
 import ai.saniou.thread.domain.model.settings.AppearancePreferences
+import ai.saniou.thread.domain.model.sync.UserDataExport
+import ai.saniou.thread.domain.model.sync.UserDataImportReport
+import ai.saniou.thread.domain.model.sync.WebDavConfig
 import ai.saniou.thread.network.doh.DohHealthSnapshot
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
@@ -59,4 +63,69 @@ interface SettingsDependenciesV2 {
      * stateless fakes and previews need no lifecycle bookkeeping; safe to call twice.
      */
     fun close() {}
+
+    /* --------------------------------------------------------------------- */
+    /* 备份与恢复                                                            */
+    /* --------------------------------------------------------------------- */
+
+    /**
+     * The app's own JSON bundle. [ai.saniou.thread.domain.repository.SyncRepository]
+     * is the real source; the defaults below fail with an explicit message so a fake
+     * or a preview without a sync graph renders "备份未接线" instead of a fake success.
+     */
+    suspend fun exportUserData(): Result<UserDataExport> = Result.failure(backupNotWired())
+
+    suspend fun importUserData(payload: String): Result<UserDataImportReport> =
+        Result.failure(backupNotWired())
+
+    /** Stored WebDAV config, or `null` when none is configured. */
+    fun observeWebDavConfig(): Flow<WebDavConfig?> = emptyFlow()
+
+    /** `null` clears the stored config; a blank password is written as blank. */
+    suspend fun saveWebDavConfig(config: WebDavConfig?): Result<Unit> =
+        Result.failure(backupNotWired())
+
+    suspend fun backupToWebDav(): Result<UserDataExport> = Result.failure(backupNotWired())
+
+    suspend fun restoreFromWebDav(): Result<UserDataImportReport> =
+        Result.failure(backupNotWired())
+
+    /** True when this host has a real "save as…" dialog (desktop). */
+    val canSaveExportFile: Boolean get() = false
+
+    /** Writes the export to a user-chosen file and returns the path. */
+    suspend fun saveExportFile(fileName: String, payload: String): Result<String> =
+        Result.failure(IllegalStateException("当前宿主没有保存文件的入口"))
+
+    /** True when this host can pick an existing export file to import. */
+    val canReadImportFile: Boolean get() = false
+
+    suspend fun readImportFile(): Result<String> =
+        Result.failure(IllegalStateException("当前宿主没有读取文件的入口"))
+
+    /** Clipboard write for the "复制 JSON" fallback; no-op unless [canCopyText]. */
+    fun copyText(text: String) {}
+
+    val canCopyText: Boolean get() = false
+
+    /* --------------------------------------------------------------------- */
+    /* 存储                                                                  */
+    /* --------------------------------------------------------------------- */
+
+    /** Real sizes of the database files and the image cache directory. */
+    suspend fun storageSnapshot(): Result<ThreadStorageSnapshotV2> =
+        Result.failure(IllegalStateException("存储读取未接线"))
+
+    /** Deletes the image cache contents; returns the bytes the filesystem freed. */
+    suspend fun clearImageCache(): Result<Long> =
+        Result.failure(IllegalStateException("存储清理未接线"))
+
+    suspend fun clearHistory(): Result<Unit> =
+        Result.failure(IllegalStateException("历史未接线"))
+
+    /** Discards every saved post draft; returns how many were removed. */
+    suspend fun clearDrafts(): Result<Int> =
+        Result.failure(IllegalStateException("草稿未接线"))
 }
+
+private fun backupNotWired(): Throwable = IllegalStateException("备份未接线")

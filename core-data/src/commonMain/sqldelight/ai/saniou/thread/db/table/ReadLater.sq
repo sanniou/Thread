@@ -1,0 +1,51 @@
+-- 「稍后读」: a pointer to a topic / comment / article the user saved for later.
+-- The row never stores the content itself — only the identity plus the title and
+-- excerpt the list shows, so a deleted source still renders an honest row.
+--
+-- The id is `<sourceId>.<sourceType>.<targetId>`, so saving the same target twice
+-- is one row (the writer updates title/excerpt/createdAt instead of duplicating).
+CREATE TABLE ReadLater (
+    id TEXT NOT NULL PRIMARY KEY,
+    sourceId TEXT NOT NULL,
+    sourceType TEXT NOT NULL, -- 'Topic' | 'Comment' | 'Article'
+    targetId TEXT NOT NULL,
+    title TEXT NOT NULL,
+    excerpt TEXT,
+    url TEXT,
+    createdAt INTEGER NOT NULL
+);
+
+-- Stable order for the keyset read: `createdAt DESC, id ASC`.
+CREATE INDEX idx_read_later_created_at ON ReadLater(createdAt DESC, id ASC);
+CREATE INDEX idx_read_later_target ON ReadLater(sourceId, sourceType, targetId);
+
+insert:
+INSERT OR REPLACE INTO ReadLater(id, sourceId, sourceType, targetId, title, excerpt, url, createdAt)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?);
+
+deleteById:
+DELETE FROM ReadLater WHERE id = :id;
+
+clearAll:
+DELETE FROM ReadLater;
+
+-- Saved-state lookup for one target (the row identity, not a prefix scan).
+getById:
+SELECT * FROM ReadLater WHERE id = :id;
+
+count:
+SELECT count(*) FROM ReadLater;
+
+-- One keyset page. The predicate is the strict "after" position in
+-- `createdAt DESC, id ASC`; the adapter fetches :limit + 1 rows so an
+-- exactly-full last page never fabricates a next token.
+keysetAll:
+SELECT * FROM ReadLater
+WHERE (
+    :cursorCreatedAt IS NULL
+    OR :cursorId IS NULL
+    OR createdAt < :cursorCreatedAt
+    OR (createdAt = :cursorCreatedAt AND id > :cursorId)
+)
+ORDER BY createdAt DESC, id ASC
+LIMIT :limit;
