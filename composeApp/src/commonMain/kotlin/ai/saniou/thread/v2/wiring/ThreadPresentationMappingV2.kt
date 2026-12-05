@@ -182,6 +182,28 @@ internal fun Comment.toReplyPostV2(
 }
 
 /**
+ * One 楼中楼 row from a server page.
+ *
+ * [replyToName] is resolved through [authorById] when the page happens to contain the target;
+ * the page itself only carries an id, so an unresolved target leaves the name null instead of
+ * printing a raw id to the reader.
+ */
+internal fun Comment.toNestedReplyV2(
+    now: Long,
+    authorById: Map<String, String> = emptyMap(),
+): ThreadNestedReplyV2 = ThreadNestedReplyV2(
+    id = id,
+    authorName = author.name,
+    body = content,
+    floor = floor,
+    timeLabel = relativeTimeLabelV2(now, createdAt.toEpochMilliseconds()),
+    // Server pages are flat: the page payload carries no tree shape, and deriving an indent
+    // from row order would draw a hierarchy the server never claimed.
+    depth = 0,
+    replyToName = replyToId?.let { authorById[it] },
+)
+
+/**
  * Domain [Poll] -> presentation poll.
  *
  * The server owns the percentages (the poll connector recomputes them from real vote counts);

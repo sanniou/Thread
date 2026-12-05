@@ -11,6 +11,8 @@ import ai.saniou.thread.domain.model.forum.PostAttachment
 import ai.saniou.thread.domain.model.forum.PostExtras
 import ai.saniou.thread.domain.model.forum.PostDraft
 import ai.saniou.thread.domain.model.forum.PostReport
+import ai.saniou.thread.domain.paging.SubCommentCursor
+import ai.saniou.thread.v2.thread.NestedRepliesPageV2
 import ai.saniou.thread.domain.model.forum.Topic
 import ai.saniou.thread.domain.model.forum.TopicWindowRequest
 import ai.saniou.thread.domain.model.forum.TopicMetadata
@@ -637,6 +639,45 @@ class DomainThreadDependenciesV2(
 
     private fun sourceIdFor(topicId: String): String? =
         topicSources[topicId] ?: activeSourceId
+
+    /**
+     * One server page of 楼中楼 for [postId].
+     *
+     * The connector takes a native page number (`pbFloor.pn`, first page = 1) and the cursor is
+     * the only thing the page stores, so the conversion lives in [SubCommentCursor] and the UI
+     * never adds or subtracts a page. `hasMore` comes from the connector's own signal
+     * (`current_page < total_page`), never from "this page was full".
+     *
+     * Depth is flat (0) for server pages: a page does not carry the tree shape of the preview,
+     * and inventing an indent from row order would be a lie the reader can see.
+     */
+    override suspend fun loadNestedReplies(
+        topicId: String,
+        postId: String,
+        cursor: String?,
+    ): Result<NestedRepliesPageV2> {
+        val sourceId = sourceIdFor(topicId)
+            ?: return Result.failure(IllegalStateException("尚未加载帖子来源"))
+        val connector = registry?.subComments(sourceId)
+            ?: return Result.failure(UnsupportedOperationException("该来源未接入楼中楼"))
+        val requestedPage = SubCommentCursor.decode(cursor)
+        val result = connector.getSubComments(
+            topicId = topicId,
+            commentId = serverPostId(topicId, postId),
+            page = requestedPage,
+        )
+        return result.map { page ->
+            val now = nowMs()
+            val authors = page.comments.associate { it.id to it.author.name }
+            NestedRepliesPageV2(
+                replies = page.comments.map { it.toNestedReplyV2(now, authors) },
+                nextCursor = SubCommentCursor.next(requestedPage, page),
+                // No row total is invented here: the page's own server sub-comment count
+                // (`Comment.subCommentCount`) is already on the parent post and stays the label.
+                total = null,
+            )
+        }
+    }
 
     private fun bookmarkKey(sourceId: String, topicId: String, postId: String): String =
         if (isOriginalPost(topicId, postId)) {

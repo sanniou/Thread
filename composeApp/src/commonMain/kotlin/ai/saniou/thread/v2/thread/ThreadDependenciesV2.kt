@@ -59,6 +59,22 @@ data class ReportReasonV2(
 interface ThreadDependenciesV2 {
     suspend fun loadThread(request: ThreadRequestV2): Result<ThreadPageDataV2>
 
+    /**
+     * One page of 楼中楼 (nested replies) for [postId].
+     *
+     * [cursor] is opaque and adapter-owned: the page never stores a native page number, so a
+     * source whose sub-comment pages are one-based (Tieba `pn`) cannot be off by one. `null`
+     * starts at the first page. A page that reports no next cursor ends the list; nothing is
+     * fabricated from a full page.
+     */
+    suspend fun loadNestedReplies(
+        topicId: String,
+        postId: String,
+        cursor: String? = null,
+    ): Result<NestedRepliesPageV2> = Result.failure(
+        UnsupportedOperationException("该来源未接入楼中楼"),
+    )
+
     /** Vote in a server poll; the result is the server's fresh aggregate. */
     suspend fun votePoll(
         topicId: String,
@@ -147,6 +163,20 @@ interface ThreadDependenciesV2 {
 data class ThreadReactionUpdateV2(
     val reactions: List<ThreadReactionV2> = emptyList(),
     val mine: String? = null,
+)
+
+/**
+ * One loaded page of 楼中楼.
+ *
+ * [nextCursor] is opaque and adapter-owned; `null` means the server declared the end.
+ * [total] is the server's own sub-comment count when it reported one, so the page can say
+ * "还有 N 条" without dividing anything by a page size.
+ */
+@Immutable
+data class NestedRepliesPageV2(
+    val replies: List<ThreadNestedReplyV2> = emptyList(),
+    val nextCursor: String? = null,
+    val total: Int? = null,
 )
 
 @Immutable

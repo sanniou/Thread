@@ -188,6 +188,7 @@ class ThreadStoreV2(
             }
 
             is ThreadEffectV2.Notify -> notify(effect.message)
+            is ThreadEffectV2.LoadNestedReplies -> loadNested(effect)
         }
     }
 
@@ -308,6 +309,29 @@ class ThreadStoreV2(
                     if (attachment != null) emit(ThreadEventV2.AttachmentPicked(attachment))
                 },
                 onFailure = { notify(it.message ?: "附件读取失败") },
+            )
+        }
+    }
+
+    private fun loadNested(effect: ThreadEffectV2.LoadNestedReplies) {
+        scope.launch {
+            dependencies.loadNestedReplies(
+                topicId = effect.topicId,
+                postId = effect.postId,
+                cursor = effect.cursor,
+            ).fold(
+                onSuccess = { page ->
+                    emit(
+                        ThreadEventV2.NestedRepliesLoaded(
+                            postId = effect.postId,
+                            page = page,
+                            append = effect.append,
+                        ),
+                    )
+                },
+                onFailure = {
+                    emit(ThreadEventV2.NestedRepliesFailed(effect.postId, it.message))
+                },
             )
         }
     }

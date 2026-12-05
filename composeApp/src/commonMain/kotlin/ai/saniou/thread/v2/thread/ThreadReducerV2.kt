@@ -49,6 +49,9 @@ object ThreadReducerV2 {
         ThreadEventV2.ToggleNestedVisible ->
             state.copy(nestedVisible = !state.nestedVisible).reduction()
         is ThreadEventV2.ToggleNested -> toggleNested(state, event.postId)
+        is ThreadEventV2.LoadNestedReplies -> onLoadNestedReplies(state, event.postId)
+        is ThreadEventV2.NestedRepliesLoaded -> onNestedRepliesLoaded(state, event)
+        is ThreadEventV2.NestedRepliesFailed -> onNestedRepliesFailed(state, event)
         is ThreadEventV2.ToggleBodyExpanded -> toggleBody(state, event.postId)
         is ThreadEventV2.MarkRead -> onMarkRead(state, event.postIds)
         // Composer and draft transitions.
@@ -513,6 +516,76 @@ object ThreadReducerV2 {
             state.expandedNested + postId
         }
         return state.copy(expandedNested = expanded).reduction()
+    }
+
+    /**
+     * The reader asked for more 楼中楼.
+     *
+     * A first request is a real server page (the preview is not a page), so the cursor is null
+     * and the reducer shows a loading row instead of the preview. A follow-up request appends
+     * using the cursor the server reported. While a request is in flight the event is ignored, so
+     * a double click cannot issue two overlapping requests for the same parent.
+     */
+    private fun onLoadNestedReplies(state: ThreadStateV2, postId: String): ThreadReductionV2 {
+        val post = state.post(postId) ?: return state.reduction()
+        if (!state.dialect.showsNestedReplies) return state.reduction()
+        val current = state.nestedPages[postId]
+        if (current?.loading == true) return state.reduction()
+        val loaded = current != null && current.replies.isNotEmpty()
+        if (loaded && current.nextCursor == null) return state.reduction()
+        val topicId = state.header?.topicId ?: post.topicId
+        val next = (current ?: NestedRepliesStateV2()).copy(loading = true, error = null)
+        return state.copy(nestedPages = state.nestedPages + (postId to next)).reduction(
+            ThreadEffectV2.LoadNestedReplies(
+                topicId = topicId,
+                postId = postId,
+                cursor = if (loaded) current.nextCursor else null,
+                append = loaded,
+            ),
+        )
+    }
+
+    private fun onNestedRepliesLoaded(
+        state: ThreadStateV2,
+        event: ThreadEventV2.NestedRepliesLoaded,
+    ): ThreadReductionV2 {
+        if (state.post(event.postId) == null) return state.reduction()
+        val previous = state.nestedPages[event.postId]
+        val incoming = event.page.replies
+        // Appending must not duplicate a row the server returned twice (a page boundary can
+        // repeat the last row when new replies arrive between two requests).
+        val merged = if (event.append && previous != null) {
+            val seen = previous.replies.mapTo(HashSet()) { it.id }
+            previous.replies + incoming.filter { it.id !in seen }
+        } else {
+            incoming
+        }
+        val page = NestedRepliesStateV2(
+            replies = merged,
+            nextCursor = event.page.nextCursor,
+            total = event.page.total ?: previous?.total ?: state.post(event.postId)?.nestedTotal,
+            loading = false,
+            error = null,
+        )
+        return state.copy(
+            nestedPages = state.nestedPages + (event.postId to page),
+            // A server page is the whole list for this parent, so the preview expansion flag
+            // is meaningless from now on.
+            expandedNested = state.expandedNested - event.postId,
+        ).reduction()
+    }
+
+    private fun onNestedRepliesFailed(
+        state: ThreadStateV2,
+        event: ThreadEventV2.NestedRepliesFailed,
+    ): ThreadReductionV2 {
+        if (state.post(event.postId) == null) return state.reduction()
+        val previous = state.nestedPages[event.postId]
+        val page = (previous ?: NestedRepliesStateV2()).copy(
+            loading = false,
+            error = event.message ?: "楼中楼加载失败",
+        )
+        return state.copy(nestedPages = state.nestedPages + (event.postId to page)).reduction()
     }
 
     private fun toggleBody(state: ThreadStateV2, postId: String): ThreadReductionV2 {

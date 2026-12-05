@@ -417,6 +417,177 @@ class ThreadReducerV2Test {
         assertEquals(listOf("n1", "n2", "n3", "n4"), treeState.visibleNested(deep).map { it.id })
     }
 
+    private fun nestedParent(total: Int, preview: Int = 2) = ThreadPostV2(
+        id = "r-nested",
+        topicId = "1001",
+        kind = PostKindV2.Reply,
+        floor = 7,
+        authorName = "bob",
+        nestedTotal = total,
+        nestedReplies = List(preview) { ThreadNestedReplyV2("p$it", "a", "preview $it") },
+    )
+
+    private fun nested(id: String) = ThreadNestedReplyV2(id, "a", "server $id")
+
+    @Test
+    fun loadingNestedRepliesAsksTheServerForTheFirstPageWithoutACursor() {
+        val post = nestedParent(total = 40)
+        val state = state(posts = listOf(post))
+
+        val reduction = ThreadReducerV2.reduce(state, ThreadEventV2.LoadNestedReplies(post.id))
+
+        val effect = reduction.effects.filterIsInstance<ThreadEffectV2.LoadNestedReplies>().single()
+        assertEquals("1001", effect.topicId)
+        assertEquals(post.id, effect.postId)
+        assertNull(effect.cursor, "the preview is not a page, so the first request starts at the beginning")
+        assertFalse(effect.append)
+        assertTrue(reduction.state.nestedLoading(post.id))
+    }
+
+    @Test
+    fun aSecondRequestWhileTheFirstIsInFlightIsIgnored() {
+        val post = nestedParent(total = 40)
+        val loading = ThreadReducerV2.reduce(
+            state(posts = listOf(post)),
+            ThreadEventV2.LoadNestedReplies(post.id),
+        ).state
+
+        val again = ThreadReducerV2.reduce(loading, ThreadEventV2.LoadNestedReplies(post.id))
+
+        assertTrue(again.effects.isEmpty(), "a double click must not issue two requests for one parent")
+    }
+
+    @Test
+    fun theServerPageReplacesThePreviewInsteadOfStackingOnIt() {
+        val post = nestedParent(total = 40)
+        val reduction = ThreadReducerV2.reduce(
+            state(posts = listOf(post)),
+            ThreadEventV2.NestedRepliesLoaded(
+                postId = post.id,
+                page = NestedRepliesPageV2(
+                    replies = listOf(nested("s1"), nested("s2"), nested("s3")),
+                    nextCursor = "subcomment:page:2",
+                ),
+            ),
+        )
+
+        // Preview rows are the head of page 1; keeping both would duplicate rows.
+        assertEquals(listOf("s1", "s2", "s3"), reduction.state.visibleNested(post).map { it.id })
+        assertFalse(reduction.state.nestedLoading(post.id))
+        assertEquals("subcomment:page:2", reduction.state.nestedPage(post.id)?.nextCursor)
+        assertTrue(reduction.state.canLoadMoreNested(post))
+    }
+
+    @Test
+    fun appendingAServerPageKeepsTheEarlierRowsAndDropsRepeats() {
+        val post = nestedParent(total = 40)
+        val first = ThreadReducerV2.reduce(
+            state(posts = listOf(post)),
+            ThreadEventV2.NestedRepliesLoaded(
+                postId = post.id,
+                page = NestedRepliesPageV2(
+                    replies = listOf(nested("s1"), nested("s2")),
+                    nextCursor = "subcomment:page:2",
+                ),
+            ),
+        ).state
+
+        val second = ThreadReducerV2.reduce(
+            first,
+            ThreadEventV2.NestedRepliesLoaded(
+                postId = post.id,
+                // The server repeats s2 across the page boundary when a reply arrived meanwhile.
+                page = NestedRepliesPageV2(
+                    replies = listOf(nested("s2"), nested("s3")),
+                    nextCursor = null,
+                ),
+                append = true,
+            ),
+        )
+
+        assertEquals(listOf("s1", "s2", "s3"), second.state.visibleNested(post).map { it.id })
+        assertNull(second.state.nestedPage(post.id)?.nextCursor)
+        assertFalse(second.state.canLoadMoreNested(post), "no server cursor means the list ended")
+    }
+
+    @Test
+    fun appendingAsksTheServerWithTheCursorItReported() {
+        val post = nestedParent(total = 40)
+        val loaded = ThreadReducerV2.reduce(
+            state(posts = listOf(post)),
+            ThreadEventV2.NestedRepliesLoaded(
+                postId = post.id,
+                page = NestedRepliesPageV2(
+                    replies = listOf(nested("s1")),
+                    nextCursor = "subcomment:page:2",
+                ),
+            ),
+        ).state
+
+        val reduction = ThreadReducerV2.reduce(loaded, ThreadEventV2.LoadNestedReplies(post.id))
+
+        val effect = reduction.effects.filterIsInstance<ThreadEffectV2.LoadNestedReplies>().single()
+        assertEquals("subcomment:page:2", effect.cursor)
+        assertTrue(effect.append)
+    }
+
+    @Test
+    fun aFailedNestedPageKeepsWhatWasAlreadyReadAndOffersRetry() {
+        val post = nestedParent(total = 40)
+        val loaded = ThreadReducerV2.reduce(
+            state(posts = listOf(post)),
+            ThreadEventV2.NestedRepliesLoaded(
+                postId = post.id,
+                page = NestedRepliesPageV2(
+                    replies = listOf(nested("s1")),
+                    nextCursor = "subcomment:page:2",
+                ),
+            ),
+        ).state
+
+        val failed = ThreadReducerV2.reduce(
+            loaded,
+            ThreadEventV2.NestedRepliesFailed(post.id, "网络错误"),
+        ).state
+
+        assertEquals(listOf("s1"), failed.visibleNested(post).map { it.id })
+        assertEquals("网络错误", failed.nestedError(post.id))
+        assertFalse(failed.nestedLoading(post.id))
+        assertFalse(failed.canLoadMoreNested(post), "a failed page must be retried, not silently re-requested")
+
+        val retry = ThreadReducerV2.reduce(failed, ThreadEventV2.LoadNestedReplies(post.id))
+        assertTrue(retry.effects.filterIsInstance<ThreadEffectV2.LoadNestedReplies>().isNotEmpty())
+    }
+
+    @Test
+    fun aFailedFirstPageKeepsThePreviewReachable() {
+        val post = nestedParent(total = 40)
+        val failed = ThreadReducerV2.reduce(
+            state(posts = listOf(post)),
+            ThreadEventV2.NestedRepliesFailed(post.id, "该来源未接入楼中楼"),
+        ).state
+
+        // The inline preview is still there, so the reader keeps a way to read it.
+        assertEquals(listOf("p0", "p1"), failed.visibleNested(post).map { it.id })
+        assertTrue(failed.hasMoreNested(post))
+    }
+
+    @Test
+    fun serverNestedRowsStillHonorTheDialectDepthCap() {
+        val post = nestedParent(total = 40)
+        val deep = listOf(
+            ThreadNestedReplyV2("s1", "a", "one", depth = 0),
+            ThreadNestedReplyV2("s2", "a", "two", depth = 2),
+        )
+        val state = ThreadReducerV2.reduce(
+            state(posts = listOf(post)),
+            ThreadEventV2.NestedRepliesLoaded(post.id, NestedRepliesPageV2(replies = deep)),
+        ).state
+
+        // Tieba (OneLevel) caps at depth 1.
+        assertEquals(listOf("s1"), state.visibleNested(post).map { it.id })
+    }
+
     @Test
     fun previousPagePrependsDedupesAndKeepsTheAnchor() {
         val state = state().copy(

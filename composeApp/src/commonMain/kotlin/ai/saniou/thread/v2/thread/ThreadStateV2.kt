@@ -108,6 +108,23 @@ data class ThreadNestedReplyV2(
 )
 
 /**
+ * One server page of 楼中楼 for a single parent post.
+ *
+ * [replies] holds every page already read, in server order, so the renderer never merges two
+ * sources of truth. [nextCursor] is opaque (owned by the source adapter); `null` means the
+ * server declared the end. [loading] is true while the next page is in flight and blocks a
+ * second request for the same parent.
+ */
+@Immutable
+data class NestedRepliesStateV2(
+    val replies: List<ThreadNestedReplyV2> = emptyList(),
+    val nextCursor: String? = null,
+    val total: Int? = null,
+    val loading: Boolean = false,
+    val error: String? = null,
+)
+
+/**
  * One post in the reading stream.
  *
  * Identity badges, quote caption and poll are already resolved for the dialect;
@@ -272,6 +289,13 @@ data class ThreadStateV2(
     val reverse: Boolean = false,
     val nestedVisible: Boolean = true,
     val expandedNested: Set<String> = emptySet(),
+    /**
+     * 楼中楼分页状态，按父帖 id 索引。
+     *
+     * 值为 `null` 表示只显示预览（还没向服务端要过更多）；有值说明这个父帖的楼中楼是
+     * 真的从服务端分页读回来的。游标是适配器私有的不透明字符串，reducer 只原样保存。
+     */
+    val nestedPages: Map<String, NestedRepliesStateV2> = emptyMap(),
     val expandedBodies: Set<String> = emptySet(),
     val composer: ComposerStateV2 = ComposerStateV2(),
     val menuPostId: String? = null,
@@ -323,14 +347,46 @@ data class ThreadStateV2(
     /** Nested replies after applying preview count and dialect depth cap. */
     fun visibleNested(post: ThreadPostV2): List<ThreadNestedReplyV2> {
         if (!nestedVisible || !dialect.showsNestedReplies) return emptyList()
-        val expanded = post.id in expandedNested
-        val limit = if (expanded) Int.MAX_VALUE else NESTED_PREVIEW_COUNT
+        val loaded = nestedPages[post.id]
+        // A server page replaces the preview: the preview is only the first page's head, so
+        // concatenating them would duplicate rows and break floor order.
+        if (loaded != null && loaded.replies.isNotEmpty()) {
+            return loaded.replies.filter { it.depth <= dialect.maxNestingDepth }
+        }
+        val limit = if (post.id in expandedNested) Int.MAX_VALUE else NESTED_PREVIEW_COUNT
         return post.nestedReplies
             .asSequence()
             .filter { it.depth <= dialect.maxNestingDepth }
             .take(limit)
             .toList()
     }
+
+    /** Server-loaded 楼中楼 page state for [postId], or null when only the preview exists. */
+    fun nestedPage(postId: String): NestedRepliesStateV2? = nestedPages[postId]
+
+    /** True while the first 楼中楼 page for [postId] is in flight. */
+    fun nestedLoading(postId: String): Boolean = nestedPages[postId]?.loading == true
+
+    /** The failure message of the last 楼中楼 request for [postId], if it failed. */
+    fun nestedError(postId: String): String? = nestedPages[postId]?.error
+
+    /**
+     * True when the reader can pull more 楼中楼 from the server.
+     *
+     * Two honest reasons: the source reported a next cursor, or nothing has been loaded yet
+     * and the preview is shorter than the server's own sub-comment count. Neither invents
+     * rows from a full page.
+     */
+    fun canLoadMoreNested(post: ThreadPostV2): Boolean {
+        if (!nestedVisible || !dialect.showsNestedReplies) return false
+        val page = nestedPages[post.id]
+        if (page != null) return page.nextCursor != null && !page.loading && page.error == null
+        return post.nestedTotal > post.nestedReplies.size
+    }
+
+    /** Server sub-comment total, falling back to the preview length when unknown. */
+    fun nestedTotal(post: ThreadPostV2): Int =
+        nestedPages[post.id]?.total ?: post.nestedTotal
 
     fun hasMoreNested(post: ThreadPostV2): Boolean =
         nestedVisible && post.id !in expandedNested &&
@@ -463,6 +519,18 @@ sealed interface ThreadEventV2 {
     data object ToggleReverse : ThreadEventV2
     data object ToggleNestedVisible : ThreadEventV2
     data class ToggleNested(val postId: String) : ThreadEventV2
+
+    /** The reader asked for the full 楼中楼 of [postId] from the server. */
+    data class LoadNestedReplies(val postId: String) : ThreadEventV2
+
+    data class NestedRepliesLoaded(
+        val postId: String,
+        val page: NestedRepliesPageV2,
+        /** True when this page was appended to the already loaded ones. */
+        val append: Boolean = false,
+    ) : ThreadEventV2
+
+    data class NestedRepliesFailed(val postId: String, val message: String? = null) : ThreadEventV2
     data class ToggleBodyExpanded(val postId: String) : ThreadEventV2
 
     data class ToggleLike(val postId: String) : ThreadEventV2
@@ -555,6 +623,14 @@ sealed interface ThreadEffectV2 {
     ) : ThreadEffectV2
 
     data class ScrollToPost(val postId: String, val highlight: Boolean = true) : ThreadEffectV2
+
+    /** Fetch one page of 楼中楼; [cursor] null starts at the source's first page. */
+    data class LoadNestedReplies(
+        val topicId: String,
+        val postId: String,
+        val cursor: String? = null,
+        val append: Boolean = false,
+    ) : ThreadEffectV2
     data class SaveDraft(val topicId: String, val text: String) : ThreadEffectV2
     data class DiscardDraft(val topicId: String) : ThreadEffectV2
     data class SendReply(val draft: ReplyDraftV2) : ThreadEffectV2

@@ -639,3 +639,41 @@ page number (`getAggregatedFeed(page)`, reader `offset = (page-1)*30`, social
 `offset = (page-1)*30`), so it is the single entry in `legacyPagerDebt`; it is reachable
 only through `--legacy-ui`, and deleting the legacy shell removes it. The Pager still
 consumes `PagedResult`, not `Page`, by design.
+
+### 楼中楼 (sub-comment) pages — done
+
+The thread page's "查看全部 N 条回复" used to expand the ≤4 `floor_rn` preview and never
+asked the server, so every 楼中楼 beyond the preview was unreachable. The fix follows the
+same rule as the rest of the contract: the page stores a token, never a page number.
+
+- `core-domain/.../domain/paging/SubCommentCursor.kt` owns the only native page number on
+  the presentation side: `FIRST_PAGE = 1` (Tieba `pbFloor.pn`), `encode`/`decode`
+  (`subcomment:page:N`, unreadable input restarts at page 1 rather than failing), and
+  `next(requestedPage, SubCommentPage)` which returns `null` when the connector reports
+  `hasMore = false` and otherwise continues from the server's `current_page` when present.
+  A full page is never evidence of a next page.
+- `ThreadDependenciesV2.loadNestedReplies(topicId, postId, cursor)` defaults to an honest
+  failure; `DomainThreadDependenciesV2` resolves the connector through
+  `ConnectorRegistry.subComments(sourceId)` and maps `Comment` → `ThreadNestedReplyV2`
+  with `depth = 0` (a server page carries no tree shape; inventing an indent from row
+  order would draw a hierarchy the server never claimed).
+- `ThreadReducerV2` handles `LoadNestedReplies` / `NestedRepliesLoaded` /
+  `NestedRepliesFailed`: the first request has no cursor, a second request while one is in
+  flight is ignored, a loaded page replaces the preview, appends dedupe by sub-comment id,
+  and a failure keeps the rows already read (and the preview) with an explicit retry.
+- `NestedRepliesV2` renders loading, error+retry, "查看全部 N 条回复" (server page),
+  "展开 N 条回复" (preview only) and "收起回复" as distinct states.
+
+Verification: full JVM suite **3313 tests, 0 failures** (composeApp 1613, core-data 556,
+core-domain 247, core-network 55, core-ui 203, feature-forum 513, feature-reader 91,
+feature-feed 35); desktop `--smoke-check` passed. New tests:
+`core-domain/.../paging/SubCommentCursorTest` (7), the eight `ThreadReducerV2Test`
+nested-reply cases, and `DomainThreadDependenciesV2Test.nestedRepliesComeFromTheConnectorAndCarryAnOpaqueCursor`
+plus `aSourceWithoutSubCommentsReportsHonestlyInsteadOfEmpty`, which cross the adapter →
+connector seam the earlier preview-only code never touched.
+
+Residual: only Tieba registers a `SubCommentConnector`; Discourse reads nested replies as
+a flat post stream (its own tree lives in the window), and NMB replies are flat by
+construction, so both fall back to the inline preview with no server page. No live Tieba
+server was exercised — the request shape (`pn`, `spid = 0`, `needSToken = false`) is pinned
+by `TiebaRequestShapeContractTest` instead.

@@ -36,8 +36,15 @@ internal fun NestedRepliesV2(
     val spacing = ThreadThemeV2.spacing
     val colors = ThreadThemeV2.colors
     val typography = ThreadThemeV2.typography
+    if (!state.nestedVisible || !state.dialect.showsNestedReplies) return
     val visible = state.visibleNested(post)
-    if (visible.isEmpty()) return
+    val loading = state.nestedLoading(post.id)
+    val error = state.nestedError(post.id)
+    val canLoadMore = state.canLoadMoreNested(post)
+    // A parent with a server-side sub-comment count but no preview row must still be reachable:
+    // the button is the only way to ask for the first page.
+    val reachable = visible.isNotEmpty() || loading || error != null || canLoadMore
+    if (!reachable) return
 
     Column(
         modifier = Modifier
@@ -48,20 +55,63 @@ internal fun NestedRepliesV2(
         visible.forEach { reply ->
             NestedReplyRowV2(reply = reply, maxDepth = state.dialect.maxNestingDepth)
         }
-        if (state.hasMoreNested(post)) {
-            ThreadButton(
-                onClick = { onEvent(ThreadEventV2.ToggleNested(post.id)) },
-                text = "查看全部 ${post.nestedTotal} 条回复",
+        when {
+            loading -> Text(
+                text = "正在加载楼中楼…",
+                style = typography.micro,
+                color = colors.inkMuted,
+            )
+
+            error != null -> Row(
+                horizontalArrangement = Arrangement.spacedBy(spacing.s2),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = error,
+                    style = typography.micro,
+                    color = colors.inkMuted,
+                )
+                ThreadButton(
+                    onClick = { onEvent(ThreadEventV2.LoadNestedReplies(post.id)) },
+                    text = "重试",
+                    variant = ThreadButtonVariant.Quiet,
+                    size = ThreadButtonSize.Compact,
+                )
+                // A source without a 楼中楼 connector still has the inline preview; the reader
+                // must not lose it just because the server page is unavailable.
+                if (state.hasMoreNested(post)) {
+                    ThreadButton(
+                        onClick = { onEvent(ThreadEventV2.ToggleNested(post.id)) },
+                        text = "展开预览",
+                        variant = ThreadButtonVariant.Quiet,
+                        size = ThreadButtonSize.Compact,
+                    )
+                }
+            }
+
+            canLoadMore -> ThreadButton(
+                onClick = { onEvent(ThreadEventV2.LoadNestedReplies(post.id)) },
+                text = nestedActionLabelV2(state.nestedTotal(post), visible.size),
                 variant = ThreadButtonVariant.Quiet,
                 size = ThreadButtonSize.Compact,
             )
-        } else if (post.id in state.expandedNested && post.nestedTotal > 0) {
-            ThreadButton(
+
+            // The preview itself was truncated: expand it in place. This is not a server page,
+            // so it must not claim to load anything.
+            state.hasMoreNested(post) -> ThreadButton(
                 onClick = { onEvent(ThreadEventV2.ToggleNested(post.id)) },
-                text = "收起回复",
+                text = "展开 ${post.nestedTotal} 条回复",
                 variant = ThreadButtonVariant.Quiet,
                 size = ThreadButtonSize.Compact,
             )
+
+            visible.size > ThreadStateV2.NESTED_PREVIEW_COUNT && post.id in state.expandedNested ->
+                ThreadButton(
+                    onClick = { onEvent(ThreadEventV2.ToggleNested(post.id)) },
+                    text = "收起回复",
+                    variant = ThreadButtonVariant.Quiet,
+                    size = ThreadButtonSize.Compact,
+                )
         }
         if (state.hasContinuation(post)) {
             Text(
@@ -71,6 +121,14 @@ internal fun NestedRepliesV2(
             )
         }
     }
+}
+
+/** "查看全部 N 条回复" / "加载更多回复" without inventing a count the server never sent. */
+private fun nestedActionLabelV2(total: Int, shown: Int): String = when {
+    total <= 0 -> "加载楼中楼"
+    shown <= 0 -> "查看 $total 条楼中楼"
+    total > shown -> "查看全部 $total 条回复"
+    else -> "加载更多回复"
 }
 
 /**

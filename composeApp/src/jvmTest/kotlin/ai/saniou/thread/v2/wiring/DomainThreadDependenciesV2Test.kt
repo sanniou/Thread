@@ -28,6 +28,7 @@ import ai.saniou.thread.domain.model.forum.TopicMetadata
 import ai.saniou.thread.domain.paging.Page
 import ai.saniou.thread.domain.paging.PageRequest
 import ai.saniou.thread.domain.paging.PagingProfile
+import ai.saniou.thread.domain.paging.SubCommentCursor
 import ai.saniou.thread.data.paging.PagingProfileRegistry
 import ai.saniou.thread.domain.repository.ContentBlockRepository
 import ai.saniou.thread.domain.repository.PostRepository
@@ -41,6 +42,7 @@ import ai.saniou.thread.domain.model.chat.PmParticipant
 import ai.saniou.thread.domain.source.DefaultConnectorRegistry
 import ai.saniou.thread.domain.source.PrivateMessageConnector
 import ai.saniou.thread.domain.source.PostActionConnector
+import ai.saniou.thread.domain.source.SubCommentConnector
 import ai.saniou.thread.domain.source.TopicTrackingConnector
 import ai.saniou.thread.v2.thread.ReplyDraftV2
 import ai.saniou.thread.v2.thread.SetLikeV2
@@ -394,6 +396,58 @@ class DomainThreadDependenciesV2Test {
         assertNull(draft.quotePostFloor)
     }
 
+    /**
+     * 楼中楼 must be read from the connector, not from the inline preview.
+     *
+     * This is the seam that hid the earlier defect: the page only ever showed the ≤4 preview
+     * rows and never asked `pbFloor` for the rest, so a 660-reply thread looked empty.
+     */
+    @Test
+    fun nestedRepliesComeFromTheConnectorAndCarryAnOpaqueCursor() = runTest {
+        val connector = FakeSubComments(
+            pages = mapOf(
+                1 to SubCommentPage(
+                    comments = listOf(threadComment("s1", "a1", 1), threadComment("s2", "a2", 2)),
+                    hasMore = true,
+                    currentPage = 1,
+                    totalPages = 2,
+                ),
+                SubCommentCursor.decode(SubCommentCursor.next(1, SubCommentPage(emptyList(), true, 1))!!) to
+                    SubCommentPage(
+                        comments = listOf(threadComment("s3", "a3", 3)),
+                        hasMore = false,
+                        currentPage = 2,
+                        totalPages = 2,
+                    ),
+            ),
+        )
+        val deps = dependencies(subComments = connector)
+        deps.loadThread(request()).getOrThrow()
+
+        val first = deps.loadNestedReplies("t1", "p2").getOrThrow()
+
+        assertEquals(listOf("s1", "s2"), first.replies.map { it.id })
+        assertEquals("subcomment:page:2", first.nextCursor)
+        assertEquals(listOf(1), connector.requestedPages)
+
+        val second = deps.loadNestedReplies("t1", "p2", first.nextCursor).getOrThrow()
+
+        assertEquals(listOf("s3"), second.replies.map { it.id })
+        assertNull(second.nextCursor, "the server said this was the last page")
+        assertEquals(listOf(1, 2), connector.requestedPages)
+    }
+
+    @Test
+    fun aSourceWithoutSubCommentsReportsHonestlyInsteadOfEmpty() = runTest {
+        val deps = dependencies()
+        deps.loadThread(request()).getOrThrow()
+
+        val result = deps.loadNestedReplies("t1", "p2")
+
+        assertTrue(result.isFailure)
+        assertTrue(result.exceptionOrNull() is UnsupportedOperationException)
+    }
+
     private fun dependencies(
         repository: FakeThreadTopicRepository = FakeThreadTopicRepository(),
         actions: FakePostActions? = null,
@@ -404,6 +458,7 @@ class DomainThreadDependenciesV2Test {
         draftRepository: FakePostDraftStoreV2? = null,
         picker: AttachmentPicker? = null,
         pm: PrivateMessageConnector? = null,
+        subComments: SubCommentConnector? = null,
     ): DomainThreadDependenciesV2 = DomainThreadDependenciesV2(
         topicRepository = repository,
         sourceRepository = FakeThreadSourceRepository(),
@@ -414,6 +469,7 @@ class DomainThreadDependenciesV2Test {
             bookmarkConnectors = setOfNotNull<BookmarkConnector>(bookmarks),
             topicTrackingConnectors = setOfNotNull<TopicTrackingConnector>(tracking),
             privateMessageConnectors = setOfNotNull(pm),
+            subCommentConnectors = setOfNotNull(subComments),
         ),
         postDraftRepository = draftRepository,
         attachmentPicker = picker,
@@ -815,5 +871,24 @@ private class FakeReplyPostRepository : PostRepository {
     ): PostResult {
         drafts += draft
         return PostResult(sourceId = sourceId)
+    }
+}
+
+/** Records the native pages the adapter asked for, so cursor math is observable. */
+private class FakeSubComments(
+    override val sourceId: String = "discourse",
+    private val pages: Map<Int, SubCommentPage> = emptyMap(),
+) : SubCommentConnector {
+    val requestedPages = mutableListOf<Int>()
+
+    override suspend fun getSubComments(
+        topicId: String,
+        commentId: String,
+        page: Int,
+    ): Result<SubCommentPage> {
+        requestedPages += page
+        val value = pages[page]
+            ?: return Result.failure(IllegalStateException("unexpected page $page"))
+        return Result.success(value)
     }
 }
