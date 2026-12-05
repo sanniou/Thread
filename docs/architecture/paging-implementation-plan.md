@@ -545,3 +545,29 @@ Residual for this item: forward-only (no previous token, no jump). Live Discours
 servers are not exercised — contract tests use fakes. The activity stream is one page
 because the connector exposes no more signal; the follow list is one page because
 Discourse returns the whole list. Neither fabricates a token to hide that.
+
+### Wave 3 item 9 — done (API-shape corrections that change paging behaviour)
+
+The API audit (`docs/reference/api-audit-summary.md`) found paging defects that
+were only visible against a real request, so they are recorded here too:
+
+- **NMB comments**: `hasMore` is `nativePage * 19 < replyCount` from the same
+  response. Every page carries the Tips sentinel (`id = 9999999`) and a
+  past-the-end page is sentinel-only, so the old "list is non-empty" signal never
+  terminated. The sentinel is filtered before display and never counts.
+- **NMB channels**: `timeline` is clamped by the stored `TimeLine.maxPage`; `showf`
+  has no upper bound and repeats its last page, so the adapter compares the first
+  row id with the previous page's and ends the walk (live probe: pages 20/21/22
+  of `timeline` and 100/101/102 of `showf` are byte-identical).
+- **NMB page count**: one `nmbThreadPageCount = max(1, ceil(replyCount / 19))`
+  replaces four copies that reported 0 pages for a reply-less thread.
+- **Tieba sub-comments**: `hasMore` comes from `data.page` (`current_page <
+  total_page`), not `size >= 10`; `SubCommentPage` carries it, so the UI cannot
+  invent it again.
+- **Tieba concern feed**: the cursor is the server's opaque `(pageTag,
+  requestUnix)` pair, replayed verbatim; a malformed cursor restarts the feed
+  instead of being read as a page number.
+- **Discourse notifications**: page by `offset`; the next page exists only when
+  the server's own load-more flag says so.
+
+Verified: full JVM suite 3290 tests green; desktop `--smoke-check` passing.
