@@ -1,6 +1,7 @@
 package ai.saniou.thread.v2.thread
 
 import ai.saniou.thread.domain.model.forum.PostAttachment
+import ai.saniou.thread.domain.model.forum.PostVoting
 import ai.saniou.thread.domain.paging.JumpRequest
 import ai.saniou.thread.domain.paging.PageToken
 import androidx.compose.runtime.Immutable
@@ -26,6 +27,14 @@ data class ThreadRequestV2(
     val postNumber: Int? = null,
     val postIds: List<String> = emptyList(),
     val jump: JumpRequest? = null,
+    /**
+     * Server-side post filter for a Q&A topic's order switch.
+     *
+     * `"activity"` is the chronological order of `discourse-post-voting` (the plugin's own
+     * 排序 nav sends exactly this); `null` keeps the server's default, which for a Q&A topic is
+     * by vote count. Sources that cannot honour a filter ignore it.
+     */
+    val filter: String? = null,
 )
 
 /** What the composer sends; quote/reply targets are ids, never UI models. */
@@ -112,6 +121,19 @@ interface ThreadDependenciesV2 {
     /** Returns the authoritative like count when the source reports one. */
     suspend fun setPostLiked(request: SetLikeV2): Result<Long?> = Result.success(null)
 
+    /**
+     * Cast ([direction] `1`/`-1`) or withdraw (`null`) one Q&A post vote.
+     *
+     * The result is the server's own aggregate after the mutation, never a locally computed
+     * count: `discourse-post-voting` acknowledges with `{success:"OK"}` and the connector
+     * re-reads the post for the real `qa_vote_count`.
+     */
+    suspend fun setPostVoted(
+        topicId: String,
+        postId: String,
+        direction: Int?,
+    ): Result<PostVoting> = Result.failure(UnsupportedOperationException("该来源未接入帖子投票"))
+
     suspend fun setPostSaved(topicId: String, postId: String, saved: Boolean): Result<Unit> =
         Result.success(Unit)
 
@@ -180,6 +202,32 @@ interface ThreadDependenciesV2 {
 
     suspend fun removePmParticipant(topicId: String, username: String): Result<Unit> =
         Result.failure(UnsupportedOperationException("移除私信参与者尚未接入"))
+
+    /**
+     * Create a Boost on [postId] with the composer's raw text.
+     *
+     * The result is the server's own row when it returned one, or `null` for the bare
+     * `{success:"OK"}` acknowledgement. `null` is a real answer: the page then says "已发布，
+     * 刷新后可见" instead of printing a boost the server never sent.
+     */
+    suspend fun createBoost(topicId: String, postId: String, raw: String): Result<ThreadBoostV2?> =
+        Result.failure(UnsupportedOperationException("该来源未接入 Boost"))
+
+    suspend fun deleteBoost(topicId: String, postId: String, boostId: String): Result<Unit> =
+        Result.failure(UnsupportedOperationException("该来源未接入 Boost"))
+
+    /**
+     * Flag one boost. Returns the re-read row when the source can re-read it, `null` otherwise;
+     * the caller then marks the row flagged using [flagTypeId], which is the only fact the
+     * server confirmed.
+     */
+    suspend fun flagBoost(
+        topicId: String,
+        postId: String,
+        boostId: String,
+        flagTypeId: Int,
+        message: String?,
+    ): Result<ThreadBoostV2?> = Result.failure(UnsupportedOperationException("该来源未接入 Boost"))
 }
 
 @Immutable

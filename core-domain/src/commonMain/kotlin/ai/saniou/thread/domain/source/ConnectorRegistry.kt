@@ -549,6 +549,9 @@ interface ConnectorRegistry {
     fun boosts(sourceId: String): BoostConnector? = null
     fun postVoting(sourceId: String): PostVotingConnector? = null
     fun nestedThread(sourceId: String): NestedThreadConnector? = null
+
+    /** 话题内搜索（在一个话题里按关键词找楼层）。 */
+    fun topicSearch(sourceId: String): TopicSearchConnector? = null
 }
 
 class DefaultConnectorRegistry(
@@ -579,6 +582,7 @@ class DefaultConnectorRegistry(
     boostConnectors: Set<BoostConnector> = emptySet(),
     postVotingConnectors: Set<PostVotingConnector> = emptySet(),
     nestedThreadConnectors: Set<NestedThreadConnector> = emptySet(),
+    topicSearchConnectors: Set<TopicSearchConnector> = emptySet(),
 ) : ConnectorRegistry {
     private val sources = sources.uniqueBySourceId("source") { it.id }
     private val searches = searchConnectors.uniqueBySourceId("search") { it.sourceId }
@@ -610,6 +614,8 @@ class DefaultConnectorRegistry(
     private val postVotings = postVotingConnectors.uniqueBySourceId("post voting") { it.sourceId }
     private val nestedThreads =
         nestedThreadConnectors.uniqueBySourceId("nested thread") { it.sourceId }
+    private val topicSearches =
+        topicSearchConnectors.uniqueBySourceId("topic search") { it.sourceId }
 
     override fun source(sourceId: String): Source? = sources[sourceId]
     override fun search(sourceId: String): ForumSearchConnector? = searches[sourceId]
@@ -639,6 +645,7 @@ class DefaultConnectorRegistry(
     override fun boosts(sourceId: String): BoostConnector? = boosts[sourceId]
     override fun postVoting(sourceId: String): PostVotingConnector? = postVotings[sourceId]
     override fun nestedThread(sourceId: String): NestedThreadConnector? = nestedThreads[sourceId]
+    override fun topicSearch(sourceId: String): TopicSearchConnector? = topicSearches[sourceId]
 }
 
 private inline fun <T> Set<T>.uniqueBySourceId(

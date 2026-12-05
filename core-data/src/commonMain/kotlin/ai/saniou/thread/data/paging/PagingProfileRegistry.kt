@@ -37,6 +37,9 @@ object PagingProfileRegistry {
 
     private const val DISCOURSE_FEED_PAGE_SIZE = 30
     private const val DISCOURSE_COMMENT_PAGE_SIZE = 20
+
+    /** `discourse-boosts` 的 boosts-given 服务端固定每页 20 条（`before_boost_id` 游标）。 */
+    private const val DISCOURSE_BOOST_PAGE_SIZE = 20
     private const val TIEBA_PAGE_SIZE = 30
     private const val NMB_PAGE_SIZE = 19
     private const val SOCIAL_PAGE_SIZE = 40
@@ -116,6 +119,16 @@ object PagingProfileRegistry {
                 put(
                     "nested",
                     numbered(DISCOURSE_COMMENT_PAGE_SIZE, pageBase = 0, jump = pageJump()),
+                )
+                // `discourse-boosts` 的 boosts-given 是 `before_boost_id` 游标，服务端
+                // 每页 20，只有向前（更旧）一个方向，没有跳页也没有总数。
+                put(
+                    PagingSurfaces.BOOSTS,
+                    PagingProfile(
+                        kind = PagingKind.CURSOR,
+                        pageSize = DISCOURSE_BOOST_PAGE_SIZE,
+                        supportsBackward = false,
+                    ),
                 )
             },
         )

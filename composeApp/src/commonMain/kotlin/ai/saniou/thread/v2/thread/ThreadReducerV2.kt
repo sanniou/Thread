@@ -36,24 +36,26 @@ object ThreadReducerV2 {
             // somewhere else it must not reappear when that row is composed again.
             highlightPostId = state.highlightPostId?.takeIf { it == event.postId },
         ).reduction()
-        ThreadEventV2.JumpToFirstUnread -> onJumpToFirstUnread(state)
-        ThreadEventV2.OpenJumpDialog -> onOpenJumpDialog(state)
-        is ThreadEventV2.JumpInputChanged ->
-            state.copy(jumpInput = event.input, jumpError = null).reduction()
-        ThreadEventV2.SubmitJump -> onSubmitJump(state)
-        is ThreadEventV2.JumpToFloor -> onSubmitJump(state.copy(jumpInput = event.input))
-        ThreadEventV2.DismissJumpDialog ->
-            state.copy(jumpDialogOpen = false, jumpError = null).reduction()
-        ThreadEventV2.TogglePoOnly -> togglePoOnly(state)
-        ThreadEventV2.ToggleReverse -> toggleReverse(state)
-        ThreadEventV2.ToggleNestedVisible ->
-            state.copy(nestedVisible = !state.nestedVisible).reduction()
-        is ThreadEventV2.ToggleNested -> toggleNested(state, event.postId)
-        is ThreadEventV2.LoadNestedReplies -> onLoadNestedReplies(state, event.postId)
-        is ThreadEventV2.NestedRepliesLoaded -> onNestedRepliesLoaded(state, event)
-        is ThreadEventV2.NestedRepliesFailed -> onNestedRepliesFailed(state, event)
-        is ThreadEventV2.ToggleBodyExpanded -> toggleBody(state, event.postId)
-        is ThreadEventV2.MarkRead -> onMarkRead(state, event.postIds)
+        // Floor jumps, filter switches and 楼中楼 live in their own reducers; this one only
+        // routes. Each of them is pure and tested without the loading machinery.
+        ThreadEventV2.JumpToFirstUnread,
+        ThreadEventV2.OpenJumpDialog,
+        is ThreadEventV2.JumpInputChanged,
+        ThreadEventV2.SubmitJump,
+        is ThreadEventV2.JumpToFloor,
+        ThreadEventV2.DismissJumpDialog -> ThreadReducerJumpV2.reduce(state, event)
+
+        ThreadEventV2.TogglePoOnly,
+        ThreadEventV2.ToggleReverse,
+        ThreadEventV2.ToggleNestedVisible,
+        is ThreadEventV2.SetVoteOrder -> ThreadReducerFilterV2.reduce(state, event)
+
+        is ThreadEventV2.ToggleNested,
+        is ThreadEventV2.LoadNestedReplies,
+        is ThreadEventV2.NestedRepliesLoaded,
+        is ThreadEventV2.NestedRepliesFailed,
+        is ThreadEventV2.ToggleBodyExpanded,
+        is ThreadEventV2.MarkRead -> ThreadReducerNestedV2.reduce(state, event)
         // Composer and draft transitions.
         ThreadEventV2.StartReply,
         is ThreadEventV2.ReplyTo,
@@ -155,6 +157,9 @@ object ThreadReducerV2 {
             highestFloor = maxOf(state.highestFloor, data.highestPostNumber),
             availableReactions = data.availableReactions.ifEmpty { state.availableReactions },
             serverWindows = windowMode,
+            // A posts-only window cannot report `is_post_voting`; keep what the topic-level
+            // window already told us instead of turning the 排序 control off on every jump.
+            isQa = data.isQa || state.isQa,
         )
         return when {
             keepAnchor -> {
@@ -374,238 +379,4 @@ object ThreadReducerV2 {
 
     // ---------------------------------------------------------------------------------------------
     // Jumping
-    // ---------------------------------------------------------------------------------------------
-
-    private fun onJumpToFirstUnread(state: ThreadStateV2): ThreadReductionV2 {
-        val targetId = state.firstUnreadPostId
-            ?: return state.reduction(ThreadEffectV2.Notify("没有未读回复"))
-        val post = state.post(targetId)
-        if (post != null) {
-            return state.withScroll(post.id).reduction(ThreadEffectV2.ScrollToPost(post.id))
-        }
-        // A window source knows the unread post id but may not have loaded it yet: the id's
-        // position in the stream is its post number, so the jump is a real window request.
-        val floor = state.stream.indexOf(targetId)
-        if (state.serverWindows && floor >= 0) {
-            return jumpToFloor(state, (floor + 1).toLong())
-        }
-        return state.reduction(ThreadEffectV2.Notify("未读楼层还未加载"))
-    }
-
-    private fun onOpenJumpDialog(state: ThreadStateV2): ThreadReductionV2 {
-        val capability = state.jumpCapability ?: return state.reduction()
-        if (!state.dialect.supportsJump || capability.accuracy == JumpAccuracy.UNSUPPORTED) {
-            return state.reduction()
-        }
-        val currentFloor = state.focusPostId?.let { state.post(it)?.floor }
-        return state.copy(
-            jumpDialogOpen = true,
-            jumpInput = currentFloor?.toString().orEmpty(),
-            jumpError = null,
-        ).reduction()
-    }
-
-    private fun onSubmitJump(state: ThreadStateV2): ThreadReductionV2 {
-        val capability = state.jumpCapability
-        if (!state.dialect.supportsJump || capability == null ||
-            capability.accuracy == JumpAccuracy.UNSUPPORTED
-        ) {
-            return state.copy(jumpError = "该来源不支持跳转").reduction()
-        }
-        val input = state.jumpInput.trim().removePrefix("#").removePrefix("No.")
-        val target = input.toLongOrNull()
-            ?: return state.copy(jumpError = "请输入楼层数字").reduction()
-        if (target <= 0) return state.copy(jumpError = "楼层必须大于 0").reduction()
-        if (capability.target == JumpTarget.POST_NUMBER) {
-            val maximum = when {
-                state.usesServerWindows -> state.highestFloor.takeIf { it > 0 }
-                state.totalItems != null -> state.totalItems + 1
-                else -> null
-            }
-            if (maximum != null && target > maximum) {
-                return state.copy(jumpError = "楼层超出范围（共 $maximum 楼）").reduction()
-            }
-            val post = state.posts.firstOrNull { it.floor == target }
-            if (post != null) {
-                return state.copy(
-                    jumpDialogOpen = false,
-                    jumpError = null,
-                ).withScroll(post.id).reduction(ThreadEffectV2.ScrollToPost(post.id))
-            }
-        }
-        return jumpTo(state, target, capability.target)
-    }
-
-    /** Requests the adapter-resolved page; the reducer focuses what the source actually returned. */
-    private fun jumpTo(
-        state: ThreadStateV2,
-        value: Long,
-        target: JumpTarget,
-    ): ThreadReductionV2 {
-        val next = state.copy(
-            jumpDialogOpen = false,
-            jumpError = null,
-            pendingFocusFloor = value.takeIf { target == JumpTarget.POST_NUMBER },
-            loadingPage = ThreadPageLoadV2.Jump,
-            windowError = null,
-            nextToken = null,
-            previousToken = null,
-        )
-        val request = next.request(
-            jump = JumpRequest(target = target, value = value),
-        )
-        return next.reduction(ThreadEffectV2.LoadPage(request, ThreadPageLoadV2.Jump))
-    }
-
-    private fun jumpToFloor(state: ThreadStateV2, floor: Long): ThreadReductionV2 {
-        val target = state.jumpCapability?.target ?: JumpTarget.POST_NUMBER
-        return jumpTo(state, floor, target)
-    }
-
-    // ---------------------------------------------------------------------------------------------
-    // Filters and per-post toggles
-    // ---------------------------------------------------------------------------------------------
-
-    private fun togglePoOnly(state: ThreadStateV2): ThreadReductionV2 {
-        if (!state.dialect.supportsPoOnly) return state.reduction()
-        val next = state.copy(
-            poOnly = !state.poOnly,
-            posts = emptyList(),
-            phase = ThreadPhaseV2.Loading,
-            hasNext = true,
-            hasPrevious = false,
-            nextToken = null,
-            previousToken = null,
-            totalItems = null,
-            totalPages = null,
-            pageIndex = null,
-            pendingFocusFloor = null,
-            loadingPage = ThreadPageLoadV2.Refresh,
-            expandedNested = emptySet(),
-            stream = emptyList(),
-        )
-        return next.reduction(
-            ThreadEffectV2.LoadPage(next.request(), ThreadPageLoadV2.Refresh),
-        )
-    }
-
-    private fun toggleReverse(state: ThreadStateV2): ThreadReductionV2 {
-        if (!state.dialect.supportsReverse) return state.reduction()
-        val next = state.copy(
-            reverse = !state.reverse,
-            posts = emptyList(),
-            phase = ThreadPhaseV2.Loading,
-            hasNext = true,
-            hasPrevious = false,
-            nextToken = null,
-            previousToken = null,
-            totalItems = null,
-            totalPages = null,
-            pageIndex = null,
-            pendingFocusFloor = null,
-            loadingPage = ThreadPageLoadV2.Refresh,
-            stream = emptyList(),
-        )
-        return next.reduction(
-            ThreadEffectV2.LoadPage(next.request(), ThreadPageLoadV2.Refresh),
-        )
-    }
-
-    private fun toggleNested(state: ThreadStateV2, postId: String): ThreadReductionV2 {
-        if (state.post(postId) == null) return state.reduction()
-        val expanded = if (postId in state.expandedNested) {
-            state.expandedNested - postId
-        } else {
-            state.expandedNested + postId
-        }
-        return state.copy(expandedNested = expanded).reduction()
-    }
-
-    /**
-     * The reader asked for more 楼中楼.
-     *
-     * A first request is a real server page (the preview is not a page), so the cursor is null
-     * and the reducer shows a loading row instead of the preview. A follow-up request appends
-     * using the cursor the server reported. While a request is in flight the event is ignored, so
-     * a double click cannot issue two overlapping requests for the same parent.
-     */
-    private fun onLoadNestedReplies(state: ThreadStateV2, postId: String): ThreadReductionV2 {
-        val post = state.post(postId) ?: return state.reduction()
-        if (!state.dialect.showsNestedReplies) return state.reduction()
-        val current = state.nestedPages[postId]
-        if (current?.loading == true) return state.reduction()
-        val loaded = current != null && current.replies.isNotEmpty()
-        if (loaded && current.nextCursor == null) return state.reduction()
-        val topicId = state.header?.topicId ?: post.topicId
-        val next = (current ?: NestedRepliesStateV2()).copy(loading = true, error = null)
-        return state.copy(nestedPages = state.nestedPages + (postId to next)).reduction(
-            ThreadEffectV2.LoadNestedReplies(
-                topicId = topicId,
-                postId = postId,
-                cursor = if (loaded) current.nextCursor else null,
-                append = loaded,
-            ),
-        )
-    }
-
-    private fun onNestedRepliesLoaded(
-        state: ThreadStateV2,
-        event: ThreadEventV2.NestedRepliesLoaded,
-    ): ThreadReductionV2 {
-        if (state.post(event.postId) == null) return state.reduction()
-        val previous = state.nestedPages[event.postId]
-        val incoming = event.page.replies
-        // Appending must not duplicate a row the server returned twice (a page boundary can
-        // repeat the last row when new replies arrive between two requests).
-        val merged = if (event.append && previous != null) {
-            val seen = previous.replies.mapTo(HashSet()) { it.id }
-            previous.replies + incoming.filter { it.id !in seen }
-        } else {
-            incoming
-        }
-        val page = NestedRepliesStateV2(
-            replies = merged,
-            nextCursor = event.page.nextCursor,
-            total = event.page.total ?: previous?.total ?: state.post(event.postId)?.nestedTotal,
-            loading = false,
-            error = null,
-        )
-        return state.copy(
-            nestedPages = state.nestedPages + (event.postId to page),
-            // A server page is the whole list for this parent, so the preview expansion flag
-            // is meaningless from now on.
-            expandedNested = state.expandedNested - event.postId,
-        ).reduction()
-    }
-
-    private fun onNestedRepliesFailed(
-        state: ThreadStateV2,
-        event: ThreadEventV2.NestedRepliesFailed,
-    ): ThreadReductionV2 {
-        if (state.post(event.postId) == null) return state.reduction()
-        val previous = state.nestedPages[event.postId]
-        val page = (previous ?: NestedRepliesStateV2()).copy(
-            loading = false,
-            error = event.message ?: "楼中楼加载失败",
-        )
-        return state.copy(nestedPages = state.nestedPages + (event.postId to page)).reduction()
-    }
-
-    private fun toggleBody(state: ThreadStateV2, postId: String): ThreadReductionV2 {
-        if (state.post(postId) == null) return state.reduction()
-        val expanded = if (postId in state.expandedBodies) {
-            state.expandedBodies - postId
-        } else {
-            state.expandedBodies + postId
-        }
-        return state.copy(expandedBodies = expanded).reduction()
-    }
-
-    private fun onMarkRead(state: ThreadStateV2, postIds: Set<String>): ThreadReductionV2 {
-        if (postIds.isEmpty()) return state.reduction()
-        val header = state.header ?: return state.reduction()
-        return state.copy(readPostIds = state.readPostIds + postIds).reduction(
-            ThreadEffectV2.MarkRead(header.sourceId, header.topicId, postIds),
-        )
-    }
 }

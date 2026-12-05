@@ -56,6 +56,7 @@ object SourceConformance {
         boosts: BoostConnector? = null,
         postVoting: PostVotingConnector? = null,
         nestedThread: NestedThreadConnector? = null,
+        topicSearch: TopicSearchConnector? = null,
     ): SourceConformanceReport {
         val capabilities = source.capabilities
         val violations = buildList {
@@ -132,6 +133,7 @@ object SourceConformance {
             checkExact("boost", capabilities.supportsBoost, boosts != null)
             checkExact("post voting", capabilities.supportsPostVoting, postVoting != null)
             checkExact("nested tree", capabilities.supportsNestedTree, nestedThread != null)
+            checkExact("topic search", capabilities.supportsTopicSearch, topicSearch != null)
 
             if (capabilities.commentPageSize != null && capabilities.commentPageSize <= 0) {
                 add("commentPageSize must be positive")

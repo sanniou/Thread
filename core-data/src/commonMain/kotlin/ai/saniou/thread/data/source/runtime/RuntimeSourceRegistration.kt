@@ -26,6 +26,7 @@ import ai.saniou.thread.domain.source.SourceConformance
 import ai.saniou.thread.domain.source.SolvedConnector
 import ai.saniou.thread.domain.source.SubCommentConnector
 import ai.saniou.thread.domain.source.TopicHubConnector
+import ai.saniou.thread.domain.source.TopicSearchConnector
 import ai.saniou.thread.domain.source.TopicStreamConnector
 import ai.saniou.thread.domain.source.TopicTrackingConnector
 import ai.saniou.thread.domain.source.UploadConnector
@@ -71,6 +72,7 @@ data class RuntimeSourceRegistration(
     val boosts: BoostConnector? = null,
     val postVoting: PostVotingConnector? = null,
     val nestedThread: NestedThreadConnector? = null,
+    val topicSearch: TopicSearchConnector? = null,
     val dispose: () -> Unit = {},
 ) {
     init {
@@ -104,6 +106,7 @@ data class RuntimeSourceRegistration(
             boosts,
             postVoting,
             nestedThread,
+            topicSearch,
         ).forEach { connector ->
             require(connector.sourceId == source.id) {
                 "Connector '${connector::class.simpleName}' does not match source '${source.id}'"
@@ -141,6 +144,7 @@ data class RuntimeSourceRegistration(
             boosts = boosts,
             postVoting = postVoting,
             nestedThread = nestedThread,
+            topicSearch = topicSearch,
         ).requireValid()
     }
 }

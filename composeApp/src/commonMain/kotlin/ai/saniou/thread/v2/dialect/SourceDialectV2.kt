@@ -126,6 +126,31 @@ data class ThreadDialectV2(
     val supportsDelete: Boolean,
     val supportsComposer: Boolean,
     val supportsEmoticonTokens: Boolean,
+    /**
+     * The source can create/delete/flag Boosts (`discourse-boosts`).
+     *
+     * This is only the source-level gate. The per-floor gate is the server's own `can_boost`
+     * on the post, so a plugin-enabled site still hides the entry point where the server says
+     * the reader may not boost (already boosted, own post, permissions).
+     */
+    val supportsBoost: Boolean,
+    /**
+     * Q&A post voting (`discourse-post-voting`): 赞成/反对 on an answer.
+     *
+     * Only the source-level gate. The per-post gate is `Comment.voting.canVote`, derived from
+     * the payload, so a source that advertises voting still shows no control where the server
+     * would refuse one.
+     */
+    val supportsPostVoting: Boolean,
+    /**
+     * The reader may switch a Q&A topic between 票数 and 最新 order.
+     *
+     * True only when the source both does Q&A voting and reads through a topic-window
+     * connector, because the switch is expressed as the connector's own `filter=activity`
+     * argument (`TopicWindowRequest.filter`). A source that cannot carry that argument gets no
+     * switch: a control that changes nothing would be worse than no control.
+     */
+    val supportsVoteOrder: Boolean,
     val maxAttachments: Int,
     val commentPageSize: Int,
     val maxPostLength: Int?,
@@ -183,6 +208,9 @@ fun threadDialectV2(capabilities: SourceCapabilities): ThreadDialectV2 {
         // Tieba's own inline-emoticon grammar (`#(name)`); every other source posts
         // Markdown/HTML and would store the token as literal text.
         supportsEmoticonTokens = capabilities.supportsEmoticonTokens,
+        supportsBoost = capabilities.supportsBoost,
+        supportsPostVoting = capabilities.supportsPostVoting,
+        supportsVoteOrder = capabilities.supportsPostVoting && capabilities.supportsTopicWindow,
         maxAttachments = if (capabilities.supportsAttachments) 9 else 0,
         commentPageSize = capabilities.commentPageSize ?: 20,
         maxPostLength = if (capabilities.supportsReplies) 2_000 else null,

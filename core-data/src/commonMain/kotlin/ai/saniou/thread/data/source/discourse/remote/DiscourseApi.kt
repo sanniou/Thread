@@ -3,6 +3,7 @@ package ai.saniou.thread.data.source.discourse.remote
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseAcceptedAnswerDto
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseBadgesResponse
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseBasicResponse
+import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseBoostDto
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseBookmark
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseBulkBookmarksRequest
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseCategoriesResponse
@@ -34,6 +35,9 @@ import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseGroupedSearchR
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseInvite
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseLatestPostsResponse
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseMentionCheckResponse
+import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseNestedChildrenResponse
+import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseNestedContextResponse
+import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseNestedRootsResponse
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseNotificationsResponse
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscoursePendingInvitesResponse
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscoursePollVoteResponse
@@ -47,6 +51,7 @@ import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseTopicPostsResp
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseUpdateBookmarkRequest
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseUpdatePostResponse
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseUploadLookup
+import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseUserBoostsResponse
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseUploadLookupRequest
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseUploadResponse
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseUserBadgesResponse
@@ -346,6 +351,35 @@ interface DiscourseApi {
     ): SaniouResult<List<DiscourseAcceptedAnswerDto>?>
 
     // ---------------------------------------------------------------------------------------------
+    // post-voting (问答) — plugin `discourse-post-voting`, engine route namespace `post_voting`
+    // ---------------------------------------------------------------------------------------------
+
+    /**
+     * Vote on a post of a Q&A topic.
+     *
+     * Verified route (`plugins/discourse-post-voting/config/routes.rb` → `votes#create`):
+     * `POST /post_voting/vote` with a form body `post_id`, `direction` (`up` | `down`). The
+     * server flips an existing vote in the other direction itself (it deletes the old row and
+     * creates the new one), so "change my vote" is the same call as "vote". The response is
+     * only `{"success":"OK"}` — it carries no counts, which is why the connector re-reads the
+     * post afterwards.
+     */
+    @POST("post_voting/vote")
+    @FormUrlEncoded
+    suspend fun castPostVote(
+        @Field("post_id") postId: String,
+        @Field("direction") direction: String,
+    ): SaniouResult<DiscourseBasicResponse>
+
+    // Withdrawing a vote is `DELETE /post_voting/vote` **with a form body** `post_id`
+    // (Discourse's own client sends `{post_id}` as a form body and `votes#destroy` reads
+    // `params[:post_id]`). Ktorfit cannot express that: `@DELETE` emits no body, and
+    // `@FormUrlEncoded` is rejected at KSP time ("FormUrlEncoded can only be specified on HTTP
+    // methods with request body"). The call therefore lives in
+    // `DiscoursePostVotingConnector.removeVote`, on the shared Ktor client — the same
+    // workaround `DiscourseStreamingUploader` uses for byte progress.
+
+    // ---------------------------------------------------------------------------------------------
     // Topic tracking and post actions
     // ---------------------------------------------------------------------------------------------
 
@@ -454,6 +488,119 @@ interface DiscourseApi {
     suspend fun checkMentions(
         @Query("names[]") names: List<String>,
     ): SaniouResult<DiscourseMentionCheckResponse>
+
+    // ---------------------------------------------------------------------------------------------
+    // Nested (tree) topic view — `/n/topic/...` plugin routes
+    // ---------------------------------------------------------------------------------------------
+
+    /**
+     * Root posts of the nested view.
+     *
+     * Verified shape (CFluxDo `lib/services/discourse/_nested.dart:8-25`):
+     * `GET /n/topic/{topic_id}.json?sort=old&page=0&track_visit=true`. `page` is
+     * **zero-based** here (the adapter converts through `NumberedPageTokens` with the
+     * `nested` profile); `track_visit` is only sent when the caller asks for it, because
+     * Discourse treats an absent flag differently from `false`.
+     */
+    @GET("n/topic/{topic_id}.json")
+    suspend fun getNestedRoots(
+        @Path("topic_id") topicId: String,
+        @Query("sort") sort: String,
+        @Query("page") page: Int,
+        @Query("track_visit") trackVisit: Boolean? = null,
+    ): SaniouResult<DiscourseNestedRootsResponse>
+
+    /**
+     * Ancestor chain + target subtree, used when entering the reader at one floor.
+     * `GET /n/topic/{topic_id}/context/{post_number}.json?sort=old&track_visit=true`
+     * (CFluxDo `_nested.dart:30-46`); this route has no `page`.
+     */
+    @GET("n/topic/{topic_id}/context/{post_number}.json")
+    suspend fun getNestedContext(
+        @Path("topic_id") topicId: String,
+        @Path("post_number") postNumber: Long,
+        @Query("sort") sort: String,
+        @Query("track_visit") trackVisit: Boolean? = null,
+    ): SaniouResult<DiscourseNestedContextResponse>
+
+    /**
+     * Direct children of one post.
+     * `GET /n/topic/{topic_id}/children/{post_number}.json?sort=old&page=0&depth=1`
+     * (CFluxDo `_nested.dart:51-66`); `page` is zero-based and `depth` is always sent.
+     */
+    @GET("n/topic/{topic_id}/children/{post_number}.json")
+    suspend fun getNestedChildren(
+        @Path("topic_id") topicId: String,
+        @Path("post_number") postNumber: Long,
+        @Query("sort") sort: String,
+        @Query("page") page: Int,
+        @Query("depth") depth: Int,
+    ): SaniouResult<DiscourseNestedChildrenResponse>
+
+    // ---------------------------------------------------------------------------------------------
+    // Boosts — `discourse-boosts` plugin
+    // ---------------------------------------------------------------------------------------------
+
+    /**
+     * Create a boost on one post.
+     *
+     * Verified shape (CFluxDo `lib/services/discourse/_posts.dart:465-475`):
+     * `POST /discourse-boosts/posts/{post_id}/boosts` with the form field `raw` (composer
+     * syntax, server cap 600 chars). The route is a plugin route, so a site without the
+     * plugin answers 404 and a rejected body answers 403/422 with `{"errors":[...]}`.
+     *
+     * The response is `Boost` **or** `{success:"OK"}`; [DiscourseBoostDto] tolerates both and
+     * the connector decides which one it got instead of inventing a row.
+     */
+    @POST("discourse-boosts/posts/{post_id}/boosts")
+    @FormUrlEncoded
+    suspend fun createBoost(
+        @Path("post_id") postId: String,
+        @Field("raw") raw: String,
+    ): SaniouResult<DiscourseBoostDto>
+
+    /** Delete one boost (`CFluxDo/lib/services/discourse/_posts.dart:477-480`). */
+    @DELETE("discourse-boosts/boosts/{id}")
+    suspend fun deleteBoost(@Path("id") boostId: String): SaniouResult<Unit>
+
+    /**
+     * One boost with the reader's own permission flags
+     * (`CFluxDo/lib/services/discourse/_posts.dart:482-486`).
+     *
+     * The reference client re-reads this after a flag because the write endpoint returns no
+     * body; the reader uses the same route to learn `can_delete`/`can_flag` before offering
+     * the actions.
+     */
+    @GET("discourse-boosts/boosts/{id}")
+    suspend fun getBoost(@Path("id") boostId: String): SaniouResult<DiscourseBoostDto>
+
+    /**
+     * Flag one boost.
+     *
+     * Verified shape (CFluxDo `lib/services/discourse/_posts.dart:488-505`): form fields
+     * `flag_type_id` and the optional `message`. The reference client only sends `message`
+     * when it is non-empty, so a blank message is omitted rather than sent as `""`.
+     */
+    @POST("discourse-boosts/boosts/{id}/flags")
+    @FormUrlEncoded
+    suspend fun flagBoost(
+        @Path("id") boostId: String,
+        @Field("flag_type_id") flagTypeId: Int,
+        @Field("message") message: String? = null,
+    ): SaniouResult<Unit>
+
+    /**
+     * Boosts one user gave, cursor-paged by `before_boost_id`
+     * (CFluxDo `lib/services/discourse/_users.dart:206-219`).
+     *
+     * The cursor is a boost id, not a page number: the adapter passes the last row of a full
+     * page and never exposes the parameter to the UI. Omitting it asks for the newest page.
+     */
+    @GET("discourse-boosts/users/{username}/boosts-given.json")
+    suspend fun getUserBoosts(
+        @Path("username") username: String,
+        @Query("before_boost_id") beforeBoostId: String? = null,
+    ): SaniouResult<DiscourseUserBoostsResponse>
 
     // ---------------------------------------------------------------------------------------------
     // Notifications

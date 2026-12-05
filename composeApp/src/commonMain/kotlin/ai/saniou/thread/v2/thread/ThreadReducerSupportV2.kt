@@ -19,7 +19,24 @@ internal fun ThreadStateV2.request(
     postNumber = postNumber,
     postIds = postIds,
     jump = jump,
+    filter = voteFilter(),
 )
+
+/**
+ * The server-side post filter implied by the 排序 control, or null when there is none.
+ *
+ * Only a Q&A topic whose source advertises the switch produces a filter: `activity` is the
+ * plugin's chronological order, and the vote order is the server default (no filter).
+ */
+private fun ThreadStateV2.voteFilter(): String? =
+    if (dialect.supportsVoteOrder && isQa && voteOrder == ThreadOrderV2.Latest) {
+        VOTE_ORDER_ACTIVITY_FILTER
+    } else {
+        null
+    }
+
+/** `TopicView::ACTIVITY_FILTER`, the value `discourse-post-voting` sends for 最新 order. */
+internal const val VOTE_ORDER_ACTIVITY_FILTER = "activity"
 
 internal fun ThreadStateV2.reduction(vararg effects: ThreadEffectV2): ThreadReductionV2 =
     ThreadReductionV2(this, effects.toList())

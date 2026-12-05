@@ -1,176 +1,14 @@
 package ai.saniou.thread.v2.thread
 
-import ai.saniou.coreui.v2.media.MediaKindV2
-import ai.saniou.coreui.v2.media.MediaRefV2
 import ai.saniou.coreui.v2.primitives.ThreadEmptyReasonV2
 import ai.saniou.coreui.v2.theme.ThreadSourceV2
 import ai.saniou.thread.domain.model.SourceCapabilities
-import ai.saniou.thread.domain.model.forum.PostAttachment
 import ai.saniou.thread.domain.paging.JumpCapability
-import ai.saniou.thread.domain.paging.JumpRequest
 import ai.saniou.thread.domain.paging.PageToken
 import ai.saniou.thread.v2.dialect.PostIdentityV2
 import ai.saniou.thread.v2.dialect.ThreadDialectV2
 import ai.saniou.thread.v2.dialect.threadDialectV2
 import androidx.compose.runtime.Immutable
-
-/** Which reading template a thread route renders (spec §6.4). */
-enum class ThreadVariantV2 { Discussion, Article, Social }
-
-/** Badge tone for post identity; mapped to a v2 badge tone by the page. */
-enum class PostBadgeToneV2 { Neutral, Accent, Warn, Ok, Danger, Source }
-
-/** One dialect-composed identity badge (`楼主`, `PO`, `LV7`, `已解决`). */
-@Immutable
-data class PostIdentityBadgeV2(
-    val label: String,
-    val tone: PostBadgeToneV2 = PostBadgeToneV2.Neutral,
-)
-
-/**
- * One media entry delivered with a post; dimensions are optional metadata.
- *
- * [kind] is resolved by `MediaTypeDetectorV2` from the MIME type, the domain
- * extension hint and finally the URL. Only [MediaKindV2.Image] entries reach the
- * media grid; video/audio become clip slots.
- */
-@Immutable
-data class PostMediaV2(
-    val id: String,
-    val url: String,
-    val thumbnailUrl: String? = null,
-    val width: Int? = null,
-    val height: Int? = null,
-    val description: String? = null,
-    val kind: MediaKindV2 = MediaKindV2.Image,
-)
-
-/** Quote block or NMB `>>No.x` reference rendered above a post body. */
-@Immutable
-data class PostQuoteV2(
-    val postId: String,
-    val authorName: String,
-    val excerpt: String,
-    val refLabel: String? = null,
-    val floor: Long? = null,
-)
-
-/** Poll payload, gated by [ThreadDialectV2.supportsPoll]. */
-@Immutable
-data class ThreadPollOptionV2(
-    val id: String,
-    val label: String,
-    val percent: Float,
-    val votes: Long,
-)
-
-/**
- * One server poll in presentation form.
- *
- * [name] is the poll name the vote endpoint needs (`post_id` + `poll_name` + `options[]`).
- * [votedOptionIds] are the reader's own current votes; [resultsVisible] is false when the
- * server withheld vote counts (a poll that only shows results after voting), in which case
- * the page shows no bars instead of inventing percentages.
- */
-@Immutable
-data class ThreadPollV2(
-    val name: String = "",
-    val question: String,
-    val options: List<ThreadPollOptionV2>,
-    val totalVotes: Long,
-    val closed: Boolean = false,
-    val multiSelect: Boolean = false,
-    val voted: Boolean = false,
-    val votedOptionIds: Set<String> = emptySet(),
-    val resultsVisible: Boolean = true,
-)
-
-/** One emoji reaction with its server count (`discourse-reactions`). */
-@Immutable
-data class ThreadReactionV2(
-    val id: String,
-    val count: Long,
-)
-
-/** One 楼中楼 / nested reply. [depth] is clamped by the dialect at render time. */
-@Immutable
-data class ThreadNestedReplyV2(
-    val id: String,
-    val authorName: String,
-    val body: String,
-    val floor: Long? = null,
-    val timeLabel: String = "",
-    val depth: Int = 0,
-    val replyToName: String? = null,
-    val refLabel: String? = null,
-    val likeCount: Long = 0,
-)
-
-/**
- * One server page of 楼中楼 for a single parent post.
- *
- * [replies] holds every page already read, in server order, so the renderer never merges two
- * sources of truth. [nextCursor] is opaque (owned by the source adapter); `null` means the
- * server declared the end. [loading] is true while the next page is in flight and blocks a
- * second request for the same parent.
- */
-@Immutable
-data class NestedRepliesStateV2(
-    val replies: List<ThreadNestedReplyV2> = emptyList(),
-    val nextCursor: String? = null,
-    val total: Int? = null,
-    val loading: Boolean = false,
-    val error: String? = null,
-)
-
-/**
- * One post in the reading stream.
- *
- * Identity badges, quote caption and poll are already resolved for the dialect;
- * the page only decides layout. [liked], [saved] and [likeCount] are the
- * optimistic values and are always rolled back on failure.
- */
-@Immutable
-data class ThreadPostV2(
-    val id: String,
-    val topicId: String,
-    val kind: PostKindV2,
-    val floor: Long? = null,
-    val authorId: String = "",
-    val authorName: String = "",
-    val identityBadges: List<PostIdentityBadgeV2> = emptyList(),
-    val timeLabel: String = "",
-    val edited: Boolean = false,
-    val body: String = "",
-    val images: List<PostMediaV2> = emptyList(),
-    /** Video/audio clips detected in the body or delivered as attachments. */
-    val media: List<MediaRefV2> = emptyList(),
-    val quote: PostQuoteV2? = null,
-    val poll: ThreadPollV2? = null,
-    /** Emoji reactions with server counts; empty when the site has no reaction plugin. */
-    val reactions: List<ThreadReactionV2> = emptyList(),
-    /** The reader's own reaction id, when the server reported one. */
-    val myReaction: String? = null,
-    /** Post is the accepted answer on a solved topic (`discourse-solved`). */
-    val acceptedAnswer: Boolean = false,
-    /** The server says this reader may accept/unaccept an answer here. */
-    val canAcceptAnswer: Boolean = false,
-    val likeCount: Long = 0,
-    val liked: Boolean = false,
-    val saved: Boolean = false,
-    val nestedReplies: List<ThreadNestedReplyV2> = emptyList(),
-    val nestedTotal: Int = 0,
-    val isOwn: Boolean = false,
-    val canEdit: Boolean = false,
-    val canDelete: Boolean = false,
-    val canReport: Boolean = false,
-    val link: String = "",
-) {
-    val showsNested: Boolean get() = nestedReplies.isNotEmpty() && nestedTotal > 0
-    val authorInitial: String get() = authorName.trim().take(1).uppercase()
-}
-
-enum class PostKindV2 { Original, Reply, Article }
 
 /** Thread header block above the stream (T4). */
 @Immutable
@@ -281,8 +119,44 @@ data class ThreadStateV2(
     val pollSelections: Map<String, Set<String>> = emptyMap(),
     /** Posts whose poll vote is in flight. */
     val pollSubmitting: Set<String> = emptySet(),
+    /** Answer order of a Q&A topic; ignored unless [isQa] and the dialect allows it. */
+    val voteOrder: ThreadOrderV2 = ThreadOrderV2.Votes,
+    /** The topic payload reported `is_post_voting` (a topic window is the only carrier). */
+    val isQa: Boolean = false,
     /** A failed earlier/later window, shown as a retry row at that edge. */
     val windowError: ThreadWindowErrorV2? = null,
+    /**
+     * Boost composer state. `open == false` when the sheet is closed; the draft lives here so
+     * closing and reopening the sheet for the same post keeps what the reader typed.
+     */
+    val boostComposer: BoostComposerV2 = BoostComposerV2(),
+    /** Boost whose action menu is open (`null` = none). */
+    val boostMenuId: String? = null,
+    /** Boost awaiting a delete confirmation. */
+    val boostDeleteTarget: BoostRefV2? = null,
+    /** Boost whose flag sheet is open. */
+    val boostFlagTarget: BoostRefV2? = null,
+    /** True while a boost flag is in flight; the sheet keeps the reader's choice visible. */
+    val boostFlagSending: Boolean = false,
+    /**
+     * The site's own flag reasons for the open boost flag sheet.
+     *
+     * Loaded on demand by the store when [boostFlagTarget] opens, because `flag_type_id`
+     * refers to these ids and the sheet must never invent one. Empty while loading.
+     */
+    val boostFlagReasons: List<ReportReasonV2> = emptyList(),
+    /** True while the flag reasons for [boostFlagTarget] are being fetched. */
+    val boostFlagReasonsLoading: Boolean = false,
+    /**
+     * The server's own message for a failed boost flag.
+     *
+     * Kept on the state (not only in a toast) because the flag sheet stays open on failure:
+     * the reader picked a reason and typed an explanation, and losing both to a transient
+     * network error would be worse than the error itself.
+     */
+    val boostFlagError: String? = null,
+    /** Boost ids whose delete is in flight (the row shows a disabled action, not a phantom). */
+    val boostDeleting: Set<String> = emptySet(),
     /** Last scroll request; drives the page's `LaunchedEffect` scroll. */
     val scrollRequest: ThreadScrollV2? = null,
     /** True when the loaded page came from a real server post window. */
@@ -393,6 +267,28 @@ data class ThreadStateV2(
     fun pollSelection(post: ThreadPostV2): Set<String> =
         pollSelections[post.id] ?: post.poll?.votedOptionIds.orEmpty()
 
+    /**
+     * Boosts of [postId], or an empty list when the post is gone.
+     *
+     * The page never caches the list itself: a boost deleted by the server must disappear
+     * from the same state that the delete event wrote.
+     */
+    fun boostsOf(postId: String): List<ThreadBoostV2> = post(postId)?.boosts.orEmpty()
+
+    /** Resolves a `(postId, boostId)` reference against the current state. */
+    fun boost(ref: BoostRefV2): ThreadBoostV2? =
+        post(ref.postId)?.boosts?.firstOrNull { it.id == ref.boostId }
+
+    /**
+     * Whether the boost entry point may be shown for [post].
+     *
+     * Two independent gates, both owned by the server or the capability table: the source
+     * advertises the connector, and this post says the reader may boost it (the plugin's own
+     * `can_boost`, which already accounts for "one boost per post" and permissions).
+     */
+    fun canAddBoost(post: ThreadPostV2): Boolean =
+        dialect.supportsBoost && post.canBoost && !isLocked
+
     /** `true` when this source reads through server post windows. */
     val usesServerWindows: Boolean get() = serverWindows
 
@@ -437,6 +333,8 @@ data class ThreadPageDataV2(
     val serverWindows: Boolean = false,
     /** Post id the server resolved for a requested floor (floor jumps). */
     val focusPostId: String? = null,
+    /** `is_post_voting` from a topic-level window; posts windows cannot report it. */
+    val isQa: Boolean = false,
 ) {
     /**
      * Reading grammar for this page.
@@ -449,209 +347,6 @@ data class ThreadPageDataV2(
         get() = threadDialectV2(capabilities).let { dialect ->
             if (serverWindows) dialect.copy(supportsReverse = false) else dialect
         }
-}
-
-sealed interface ThreadEventV2 {
-    data class Loaded(
-        val data: ThreadPageDataV2,
-        val mode: ThreadPageLoadV2 = ThreadPageLoadV2.Refresh,
-    ) : ThreadEventV2
-
-    data class LoadFailed(
-        val message: String,
-        val mode: ThreadPageLoadV2 = ThreadPageLoadV2.Refresh,
-        val staleToken: Boolean = false,
-        val offline: Boolean = false,
-    ) : ThreadEventV2
-
-    data object Refresh : ThreadEventV2
-    data object Retry : ThreadEventV2
-    data object LoadNextPage : ThreadEventV2
-    data object LoadPreviousPage : ThreadEventV2
-    data class RetryPage(val page: Int) : ThreadEventV2
-
-    /** Retry the failed earlier/later window edge. */
-    data class RetryWindow(val earlier: Boolean) : ThreadEventV2
-
-    data class AnchorChanged(val postId: String?) : ThreadEventV2
-
-    data object JumpToFirstUnread : ThreadEventV2
-    data object OpenJumpDialog : ThreadEventV2
-    data class JumpInputChanged(val input: String) : ThreadEventV2
-    data object SubmitJump : ThreadEventV2
-    data class JumpToFloor(val input: String) : ThreadEventV2
-    data object DismissJumpDialog : ThreadEventV2
-
-    data object TogglePoOnly : ThreadEventV2
-    data object ToggleReverse : ThreadEventV2
-    data object ToggleNestedVisible : ThreadEventV2
-    data class ToggleNested(val postId: String) : ThreadEventV2
-
-    /** The reader asked for the full 楼中楼 of [postId] from the server. */
-    data class LoadNestedReplies(val postId: String) : ThreadEventV2
-
-    data class NestedRepliesLoaded(
-        val postId: String,
-        val page: NestedRepliesPageV2,
-        /** True when this page was appended to the already loaded ones. */
-        val append: Boolean = false,
-    ) : ThreadEventV2
-
-    data class NestedRepliesFailed(val postId: String, val message: String? = null) : ThreadEventV2
-    data class ToggleBodyExpanded(val postId: String) : ThreadEventV2
-
-    data class ToggleLike(val postId: String) : ThreadEventV2
-    data class LikeSettled(val postId: String, val count: Long, val liked: Boolean) : ThreadEventV2
-    data class LikeFailed(val postId: String, val message: String? = null) : ThreadEventV2
-
-    data class ToggleSaved(val postId: String) : ThreadEventV2
-    data class SaveFailed(val postId: String, val message: String? = null) : ThreadEventV2
-
-    data class OpenMenu(val postId: String) : ThreadEventV2
-    data object DismissMenu : ThreadEventV2
-
-    data object ShareThread : ThreadEventV2
-    data class CopyPostLink(val postId: String) : ThreadEventV2
-    data class SharePost(val postId: String) : ThreadEventV2
-    data class ReportPost(val postId: String) : ThreadEventV2
-    data class BlockAuthor(val postId: String) : ThreadEventV2
-    data class EditPost(val postId: String) : ThreadEventV2
-    data class RequestDeletePost(val postId: String) : ThreadEventV2
-    data class ConfirmDeletePost(val postId: String) : ThreadEventV2
-    data object DismissDelete : ThreadEventV2
-    data class DeleteSettled(val postId: String, val message: String? = null) : ThreadEventV2
-
-    data object StartReply : ThreadEventV2
-    data class ReplyTo(val postId: String) : ThreadEventV2
-    data class Quote(val postId: String) : ThreadEventV2
-    data object ExpandComposer : ThreadEventV2
-    data object CollapseComposer : ThreadEventV2
-    data object OpenAttachments : ThreadEventV2
-
-    /** Open/close the in-dock emoji panel (page state, not a platform callback). */
-    data object ToggleEmojiPicker : ThreadEventV2
-
-    /** Leave edit mode without saving; the draft text is kept. */
-    data object CancelEdit : ThreadEventV2
-
-    data object ClearComposerTarget : ThreadEventV2
-    data class DraftChanged(val text: String) : ThreadEventV2
-
-    /** Stored reply text for this topic; the reducer applies it only to a blank composer. */
-    data class DraftLoaded(val topicId: String, val text: String) : ThreadEventV2
-
-    data object DraftPersisted : ThreadEventV2
-
-    data object DraftSaveFailed : ThreadEventV2
-
-    data class AttachmentPicked(val attachment: PostAttachment) : ThreadEventV2
-
-    data object AttachmentRemoved : ThreadEventV2
-    data object SendReply : ThreadEventV2
-    data class SendSucceeded(val post: ThreadPostV2? = null) : ThreadEventV2
-    data class SendFailed(val message: String) : ThreadEventV2
-
-    /** Server accepted an edit; the row body is replaced locally with [text]. */
-    data class EditSucceeded(val postId: String, val text: String) : ThreadEventV2
-
-    /** Server rejected the edit; the draft text stays in the composer. */
-    data class EditFailed(val message: String) : ThreadEventV2
-
-    data object DismissComposerError : ThreadEventV2
-
-    data class MarkRead(val postIds: Set<String>) : ThreadEventV2
-
-    // --- polls -------------------------------------------------------------------------------
-    /** Toggle one option in the local selection (optimistic; nothing is sent yet). */
-    data class TogglePollOption(val postId: String, val optionId: String) : ThreadEventV2
-
-    data class SubmitPollVote(val postId: String) : ThreadEventV2
-
-    /** Server aggregate after a vote; replaces the optimistic selection. */
-    data class PollVoteSettled(val postId: String, val poll: ThreadPollV2) : ThreadEventV2
-
-    data class PollVoteFailed(val postId: String, val message: String? = null) : ThreadEventV2
-
-    // --- reactions / solved answers -----------------------------------------------------------
-    data class ToggleReaction(val postId: String, val reaction: String) : ThreadEventV2
-
-    data class ReactionSettled(
-        val postId: String,
-        val reactions: List<ThreadReactionV2>,
-        val mine: String?,
-    ) : ThreadEventV2
-
-    /** [previous] is the reaction the post had before the tap, so the rollback is exact. */
-    data class ReactionFailed(
-        val postId: String,
-        val previous: String? = null,
-        val message: String? = null,
-    ) : ThreadEventV2
-
-    /** Accept (or unaccept) this post as the topic's answer. */
-    data class ToggleAcceptedAnswer(val postId: String) : ThreadEventV2
-
-    data class AcceptedAnswerSettled(val postId: String, val accepted: Boolean) : ThreadEventV2
-
-    data class AcceptedAnswerFailed(val postId: String, val message: String? = null) : ThreadEventV2
-}
-
-sealed interface ThreadEffectV2 {
-    data class LoadPage(
-        val request: ThreadRequestV2,
-        val mode: ThreadPageLoadV2,
-    ) : ThreadEffectV2
-
-    data class ScrollToPost(val postId: String, val highlight: Boolean = true) : ThreadEffectV2
-
-    /** Fetch one page of 楼中楼; [cursor] null starts at the source's first page. */
-    data class LoadNestedReplies(
-        val topicId: String,
-        val postId: String,
-        val cursor: String? = null,
-        val append: Boolean = false,
-    ) : ThreadEffectV2
-    data class SaveDraft(val topicId: String, val text: String) : ThreadEffectV2
-    data class DiscardDraft(val topicId: String) : ThreadEffectV2
-    data class SendReply(val draft: ReplyDraftV2) : ThreadEffectV2
-    data class SetLike(val topicId: String, val postId: String, val liked: Boolean) : ThreadEffectV2
-    data class SetSaved(val postId: String, val saved: Boolean) : ThreadEffectV2
-    data class CopyText(val text: String) : ThreadEffectV2
-    data class ShareThread(val title: String, val link: String) : ThreadEffectV2
-    data class ReportPost(val postId: String) : ThreadEffectV2
-    data class DeletePost(val postId: String) : ThreadEffectV2
-    data class BlockAuthor(val authorId: String, val authorName: String) : ThreadEffectV2
-    data class EditPost(
-        val topicId: String,
-        val postId: String,
-        val text: String,
-    ) : ThreadEffectV2
-    data object PickAttachment : ThreadEffectV2
-    data class MarkRead(
-        val sourceId: String,
-        val topicId: String,
-        val postIds: Set<String>,
-    ) : ThreadEffectV2
-    data class Notify(val message: String) : ThreadEffectV2
-    data class VotePoll(
-        val topicId: String,
-        val postId: String,
-        val pollName: String,
-        val optionIds: List<String>,
-    ) : ThreadEffectV2
-
-    data class SetReaction(
-        val topicId: String,
-        val postId: String,
-        val reaction: String,
-        val previous: String? = null,
-    ) : ThreadEffectV2
-
-    data class SetAcceptedAnswer(
-        val topicId: String,
-        val postId: String,
-        val accepted: Boolean,
-    ) : ThreadEffectV2
 }
 
 @Immutable

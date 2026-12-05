@@ -34,6 +34,14 @@ object BodyMarkupV2 {
     fun parse(source: String): AnnotatedString {
         val text = source.trim()
         if (text.isEmpty()) return AnnotatedString("")
+        // A spoiler body is never part of the single-text-run render; only its summary is,
+        // and [ThreadRichBodyV2] renders the body behind its own expand control.
+        return parseMarkup(summaryOnlySourceV2(text))
+    }
+
+    private fun parseMarkup(source: String): AnnotatedString {
+        val text = source.trim()
+        if (text.isEmpty()) return AnnotatedString("")
         val builder = BodyBuilderV2()
         if (HTML_TAG.containsMatchIn(text)) {
             builder.appendHtml(text)
@@ -43,8 +51,14 @@ object BodyMarkupV2 {
         return builder.build()
     }
 
-    /** Reading-time / list previews only need the text, without markup characters. */
-    fun toPlainText(source: String): String = parse(source).text
+    /**
+     * Reading-time / list previews only need the text, without markup characters.
+     *
+     * A spoiler body is **not** part of the projection: previews and quotes have no way to
+     * expand it, so the spoiler contributes only `[剧透] <summary>`. This is why the
+     * projection goes through [splitBodySegmentsV2] instead of [parse].
+     */
+    fun toPlainText(source: String): String = splitBodySegmentsV2(source).toPlainTextV2()
 }
 
 internal fun boldStyleV2() = SpanStyle(fontWeight = FontWeight.SemiBold)

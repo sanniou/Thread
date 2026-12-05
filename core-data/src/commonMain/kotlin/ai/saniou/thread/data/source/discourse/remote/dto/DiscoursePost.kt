@@ -69,6 +69,48 @@ data class DiscoursePost(
     val canUnacceptAnswer: Boolean? = null,
     @SerialName("accepted_answer")
     val acceptedAnswer: Boolean? = null,
+    // --- discourse-boosts -----------------------------------------------------------
+    /**
+     * Boosts attached to this post, newest last, exactly as the plugin serializes them.
+     *
+     * Absent (`null`) means the site has no `discourse-boosts` plugin; an empty array means the
+     * plugin is installed and nobody boosted this post yet. The distinction matters to the
+     * reader: only the second case may render an empty boost area.
+     */
+    val boosts: List<DiscourseBoostDto>? = null,
+    /**
+     * Whether the signed-in user may add a boost here. The plugin computes it per post and per
+     * user (one boost per post), so the reader never derives it from `boosts.size`.
+     */
+    @SerialName("can_boost")
+    val canBoost: Boolean? = null,
+    // --- discourse-post-voting (问答) ------------------------------------------------
+    /**
+     * `PostSerializerExtension#post_voting_vote_count` (= `post.qa_vote_count`).
+     *
+     * Serialized only on Q&A topics (`is_post_voting_topic?`), so `null` means "the plugin did
+     * not report a count for this post", never "zero votes".
+     */
+    @SerialName("post_voting_vote_count")
+    val postVotingVoteCount: Long? = null,
+    /**
+     * `post_voting_user_voted_direction` (`up` / `down`).
+     *
+     * The server omits the key when the current user has not voted (and for every anonymous
+     * read), so `null` here means "no vote from this reader".
+     */
+    @SerialName("post_voting_user_voted_direction")
+    val postVotingUserVotedDirection: String? = null,
+    /**
+     * `post_voting_has_votes` — whether **anyone** voted on this post.
+     *
+     * Deliberately not treated as a permission: it says nothing about the current reader's right
+     * to vote. The plugin serializes no `can_vote` flag on a post (only the separate
+     * `discourse-topic-voting` plugin does, and only for post #1), so the reader derives the
+     * affordance from facts the payload really carries — see `toDomainVoting`.
+     */
+    @SerialName("post_voting_has_votes")
+    val postVotingHasVotes: Boolean? = null,
 )
 
 /** One reaction slot of a post (`likes`, `flag`, ...). */

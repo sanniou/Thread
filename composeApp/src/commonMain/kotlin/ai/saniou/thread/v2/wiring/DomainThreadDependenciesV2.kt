@@ -5,9 +5,12 @@ import ai.saniou.thread.domain.model.SourceCapabilities
 import ai.saniou.thread.domain.model.block.ContentBlockMatcher
 import ai.saniou.thread.domain.model.forum.Comment
 import ai.saniou.thread.domain.model.forum.PostAttachment
+import ai.saniou.thread.domain.model.forum.PostBoost
+import ai.saniou.thread.domain.model.forum.BoostMutation
 import ai.saniou.thread.domain.model.forum.PostExtras
 import ai.saniou.thread.domain.model.forum.PostDraft
 import ai.saniou.thread.domain.model.forum.PostReport
+import ai.saniou.thread.domain.model.forum.PostVoting
 import ai.saniou.thread.domain.paging.SubCommentCursor
 import ai.saniou.thread.v2.thread.NestedRepliesPageV2
 import ai.saniou.thread.domain.model.forum.Topic
@@ -32,6 +35,7 @@ import ai.saniou.thread.v2.thread.ReplyDraftV2
 import ai.saniou.thread.v2.thread.ReportOutcomeV2
 import ai.saniou.thread.v2.thread.ReportReasonV2
 import ai.saniou.thread.v2.thread.SetLikeV2
+import ai.saniou.thread.v2.thread.ThreadBoostV2
 import ai.saniou.thread.v2.thread.ThreadDependenciesV2
 import ai.saniou.thread.v2.thread.ThreadHeaderV2
 import ai.saniou.thread.v2.thread.ThreadPageDataV2
@@ -86,7 +90,21 @@ class DomainThreadDependenciesV2(
     private val sourceRepository: SourceRepository,
     private val postRepository: PostRepository? = null,
     private val variant: ThreadVariantV2 = ThreadVariantV2.Discussion,
+    /**
+     * Fallback reader id used when [currentUserIdFor] is absent (tests, previews).
+     *
+     * Production passes [currentUserIdFor] instead: one account can be signed in on several
+     * sources with different ids, so a single constructor value cannot describe the reader.
+     */
     private val currentUserId: String? = null,
+    /**
+     * Resolves the signed-in reader's id **for the source being read**.
+     *
+     * `isOwn`/`canEdit`/`canDelete`/`canDelete` all hang off this, and a wrong id silently
+     * disables every own-post action instead of failing loudly, so the value is resolved per
+     * load rather than captured once at construction.
+     */
+    private val currentUserIdFor: (suspend (sourceId: String) -> String?)? = null,
     private val setLike: (suspend (SetLikeV2) -> Result<Long?>)? = null,
     private val setSaved: (suspend (topicId: String, postId: String, saved: Boolean) -> Result<Unit>)? = null,
     private val report: (suspend (topicId: String, postId: String) -> Result<Unit>)? = null,
@@ -160,6 +178,7 @@ class DomainThreadDependenciesV2(
     override suspend fun loadThread(request: ThreadRequestV2): Result<ThreadPageDataV2> = try {
         activeSourceId = request.sourceId
         topicSources[request.topicId] = request.sourceId
+        val readerId = readerIdFor(request.sourceId)
         // Metadata and detail are independent: a detail failure must not hide replies.
         val metadata = try {
             topicRepository.getTopicMetadata(request.sourceId, request.topicId).first()
@@ -178,13 +197,13 @@ class DomainThreadDependenciesV2(
         val stream = registry?.topicStream(request.sourceId)
             ?.takeIf { capabilities.supportsTopicWindow }
         if (stream != null) {
-            return loadWindow(stream, request, metadata, capabilities)
+            return loadWindow(stream, request, metadata, capabilities, readerId)
         }
         val source = sourceRepository.getSource(request.sourceId)
             ?: return Result.failure(IllegalStateException("未知来源：${request.sourceId}"))
         val jump = request.jump
         if (jump != null) {
-            return loadJump(source, request, metadata, capabilities)
+            return loadJump(source, request, metadata, capabilities, readerId)
         }
         val profile = source.pagingProfile(PagingSurfaces.COMMENTS)
             ?: return Result.failure(
@@ -224,6 +243,7 @@ class DomainThreadDependenciesV2(
                 page = tokenPage,
                 capabilities = capabilities,
                 jumpCapability = profile.jump,
+                readerId = readerId,
             ),
         )
     } catch (cancelled: CancellationException) {
@@ -242,6 +262,7 @@ class DomainThreadDependenciesV2(
         request: ThreadRequestV2,
         metadata: TopicMetadata?,
         capabilities: SourceCapabilities,
+        readerId: String?,
     ): Result<ThreadPageDataV2> {
         val jump = request.jump ?: return Result.failure(IllegalStateException("Missing jump"))
         val page = source.jump(
@@ -270,6 +291,7 @@ class DomainThreadDependenciesV2(
             page = page,
             capabilities = capabilities,
             jumpCapability = source.pagingProfile(PagingSurfaces.TOPIC)?.jump,
+            readerId = readerId,
         )
         return Result.success(data.copy(focusPostId = focusId))
     }
@@ -290,6 +312,7 @@ class DomainThreadDependenciesV2(
         request: ThreadRequestV2,
         metadata: TopicMetadata?,
         capabilities: SourceCapabilities,
+        readerId: String?,
     ): Result<ThreadPageDataV2> {
         val topicId = request.topicId
         val targetPostNumber = request.jump
@@ -307,7 +330,9 @@ class DomainThreadDependenciesV2(
             )
         } else {
             stream.getTopicWindow(
-                TopicWindowRequest(topicId = topicId, trackVisit = true),
+                // `filter` carries the Q&A 排序 switch (`activity` = 最新); every other source
+                // leaves it null and reads the server's default order.
+                TopicWindowRequest(topicId = topicId, trackVisit = true, filter = request.filter),
             )
         }.getOrThrow()
 
@@ -324,16 +349,21 @@ class DomainThreadDependenciesV2(
         val blocked = commentsWithoutBlockedAuthors(window.posts).filter { it.floor != 1L }
         val byId = blocked.associateBy { it.id }
         val posts = buildList {
-            val original = window.topic?.toOriginalPostV2(
+            val original = window.posts.firstOrNull { it.floor == 1L }
+            val originalPost = window.topic?.toOriginalPostV2(
                 metadata = metadata,
                 capabilities = capabilities,
                 now = now,
-                currentUserId = currentUserId,
-                extras = window.posts.firstOrNull { it.floor == 1L }?.extras ?: PostExtras(),
+                currentUserId = readerId,
+                extras = original?.extras ?: PostExtras(),
+                boosts = original?.boosts.orEmpty(),
+                canBoost = original?.canBoost == true,
+                // The question is not an answer (`PostVoting::TopicExtension#answers` excludes
+                // post #1), so the OP keeps no vote row of its own.
             )
-            if (original != null) add(original)
+            if (originalPost != null) add(originalPost)
             blocked.forEach { comment ->
-                add(comment.toReplyPostV2(window.topic, capabilities, now, byId, currentUserId))
+                add(comment.toReplyPostV2(window.topic, capabilities, now, byId, readerId))
             }
         }
         val resolvedHeader = header ?: buildThreadHeaderV2(
@@ -368,6 +398,9 @@ class DomainThreadDependenciesV2(
                 focusPostId = targetPostNumber?.let { floor ->
                     posts.firstOrNull { it.floor == floor.toLong() }?.id
                 },
+                // Only a topic-level window carries `is_post_voting`; a posts window cannot,
+                // and the reducer then keeps whatever the previous window reported.
+                isQa = window.topic?.voting?.isQa == true,
             ),
         )
     }
@@ -535,8 +568,91 @@ class DomainThreadDependenciesV2(
         ).map { ReportOutcomeV2.Submitted }
     }
 
-    override fun supportsPmParticipants(sourceId: String): Boolean = pm.supports(sourceId)
+    /**
+     * Q&A post voting (`discourse-post-voting`).
+     *
+     * The connector answers with the post's real aggregate (it re-reads `GET /posts/{id}.json`
+     * after the mutation, because the plugin only acknowledges `{success:"OK"}`). A failure —
+     * including the 403 the plugin sends outside its undo window — carries the server's own text,
+     * which the reader shows verbatim.
+     */
+    override suspend fun setPostVoted(
+        topicId: String,
+        postId: String,
+        direction: Int?,
+    ): Result<PostVoting> {
+        val sourceId = sourceIdFor(topicId)
+            ?: return Result.failure(IllegalStateException("尚未加载帖子来源"))
+        val connector = registry?.postVoting(sourceId)
+            ?: return Result.failure(UnsupportedOperationException("该来源未接入帖子投票"))
+        val serverId = serverPostId(topicId, postId)
+        return when (direction) {
+            null -> connector.removeVote(serverId)
+            1 -> connector.vote(serverId, "up")
+            -1 -> connector.vote(serverId, "down")
+            else -> Result.failure(IllegalArgumentException("投票方向只能是 1 或 -1，收到 $direction"))
+        }
+    }
 
+    /**
+     * The boost connector for this topic, or the honest "not wired" failure.
+     *
+     * `createBoost` returns `null` for the bare `{success:"OK"}` acknowledgement, which is a
+     * real server answer and not a missing row: the page then says the boost will appear after
+     * a refresh instead of printing a boost the server never sent.
+     */
+    override suspend fun createBoost(
+        topicId: String,
+        postId: String,
+        raw: String,
+    ): Result<ThreadBoostV2?> {
+        val sourceId = sourceIdFor(topicId)
+            ?: return Result.failure(IllegalStateException("尚未加载帖子来源"))
+        val connector = registry?.boosts(sourceId)
+            ?: return Result.failure(UnsupportedOperationException("该来源未接入 Boost"))
+        return connector.createBoost(serverPostId(topicId, postId), raw).map { mutation ->
+            when (mutation) {
+                is BoostMutation.Confirmed -> mutation.boost.toThreadBoostV2()
+                BoostMutation.Accepted -> null
+            }
+        }
+    }
+
+    override suspend fun deleteBoost(
+        topicId: String,
+        postId: String,
+        boostId: String,
+    ): Result<Unit> {
+        val sourceId = sourceIdFor(topicId)
+            ?: return Result.failure(IllegalStateException("尚未加载帖子来源"))
+        val connector = registry?.boosts(sourceId)
+            ?: return Result.failure(UnsupportedOperationException("该来源未接入 Boost"))
+        return connector.deleteBoost(boostId)
+    }
+
+    /**
+     * Flag one boost, then re-read it so the row shows the server's own `user_flag_status`.
+     *
+     * The re-read is best-effort: when it fails the caller marks the row with [flagTypeId],
+     * which is the only fact the flag call itself confirmed.
+     */
+    override suspend fun flagBoost(
+        topicId: String,
+        postId: String,
+        boostId: String,
+        flagTypeId: Int,
+        message: String?,
+    ): Result<ThreadBoostV2?> {
+        val sourceId = sourceIdFor(topicId)
+            ?: return Result.failure(IllegalStateException("尚未加载帖子来源"))
+        val connector = registry?.boosts(sourceId)
+            ?: return Result.failure(UnsupportedOperationException("该来源未接入 Boost"))
+        return connector.flagBoost(boostId, flagTypeId, message).map {
+            connector.getBoost(boostId).getOrNull()?.toThreadBoostV2()
+        }
+    }
+
+    override fun supportsPmParticipants(sourceId: String): Boolean = pm.supports(sourceId)
     override suspend fun pmParticipants(topicId: String): Result<List<PmParticipantV2>> =
         pm.participants(topicId)
 
@@ -664,6 +780,23 @@ class DomainThreadDependenciesV2(
         topicSources[topicId] ?: activeSourceId
 
     /**
+     * The signed-in reader's id on [sourceId], or the constructor fallback.
+     *
+     * A resolver failure must not fail the read: the thread still renders, only the own-post
+     * affordances stay off, which is what a signed-out reader sees anyway.
+     */
+    private suspend fun readerIdFor(sourceId: String): String? {
+        val resolver = currentUserIdFor ?: return currentUserId
+        return try {
+            resolver(sourceId)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Throwable) {
+            currentUserId
+        }
+    }
+
+    /**
      * One server page of 楼中楼 for [postId].
      *
      * The connector takes a native page number (`pbFloor.pn`, first page = 1) and the cursor is
@@ -720,6 +853,7 @@ class DomainThreadDependenciesV2(
         page: Page<Comment>,
         capabilities: SourceCapabilities,
         jumpCapability: ai.saniou.thread.domain.paging.JumpCapability?,
+        readerId: String?,
     ): ThreadPageDataV2 {
         val now = nowMs()
         // The adapter already returned exactly one bounded page. Never re-slice an
@@ -733,9 +867,24 @@ class DomainThreadDependenciesV2(
         val byId = page.items.associateBy { it.id }
         val header = buildThreadHeaderV2(request, metadata, topic, page.items, now, variant)
         val posts = buildList {
-            if (topic != null) add(topic.toOriginalPostV2(metadata, capabilities, now, currentUserId))
+            // Post #1 of the page carries the same plugin payload as a window read, so the
+            // OP's boosts are mapped here too instead of being dropped on this path.
+            val original = page.items.firstOrNull { it.floor == 1L }
+            if (topic != null) {
+                add(
+                    topic.toOriginalPostV2(
+                        metadata = metadata,
+                        capabilities = capabilities,
+                        now = now,
+                        currentUserId = readerId,
+                        boosts = original?.boosts.orEmpty(),
+                        canBoost = original?.canBoost == true,
+                        // Same reason as the window path: post #1 is not an answer.
+                    ),
+                )
+            }
             replies.forEach { comment ->
-                add(comment.toReplyPostV2(topic, capabilities, now, byId, currentUserId))
+                add(comment.toReplyPostV2(topic, capabilities, now, byId, readerId))
             }
         }
         return ThreadPageDataV2(

@@ -206,6 +206,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import org.jetbrains.compose.resources.getString
 import org.kodein.di.DI
 import org.kodein.di.direct
@@ -531,6 +532,7 @@ fun ThreadV2App(
         repositories.postRepository,
         repositories.connectorRegistry,
         repositories.contentBlockRepository,
+        repositories.accountRepository,
         bookmarkWriter,
         drafts,
         attachmentPicker,
@@ -549,6 +551,15 @@ fun ThreadV2App(
             attachmentPicker = attachmentPicker,
             onCopy = clipboard::copyText,
             onShare = { title, link -> shareService.shareLink(title, link) },
+            // The reader's own id decides 编辑/删除/楼中楼「自己」标记. Resolving it per
+            // source (not once at construction) is what makes a multi-source session
+            // correct: the same person has a different id on every site.
+            currentUserIdFor = { sourceId ->
+                repositories.accountRepository
+                    .getCurrentAccount(sourceId)
+                    .first()
+                    ?.let { account -> account.uid ?: account.id }
+            },
         )
     }
     val channelDependencies = remember(

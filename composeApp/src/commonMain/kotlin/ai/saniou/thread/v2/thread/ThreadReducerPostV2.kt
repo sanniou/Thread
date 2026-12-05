@@ -46,6 +46,30 @@ internal object ThreadReducerPostV2 {
         is ThreadEventV2.ToggleAcceptedAnswer -> toggleAcceptedAnswer(state, event.postId)
         is ThreadEventV2.AcceptedAnswerSettled -> onAcceptedAnswerSettled(state, event)
         is ThreadEventV2.AcceptedAnswerFailed -> onAcceptedAnswerFailed(state, event)
+        // Q&A post voting (`discourse-post-voting`).
+        is ThreadEventV2.VotePost,
+        is ThreadEventV2.PostVoteSettled,
+        is ThreadEventV2.PostVoteFailed -> ThreadVoteReducerV2.reduce(state, event)
+        // Boost transitions (`discourse-boosts`).
+        is ThreadEventV2.OpenBoostComposer,
+        ThreadEventV2.DismissBoostComposer,
+        is ThreadEventV2.BoostTextChanged,
+        ThreadEventV2.SubmitBoost,
+        is ThreadEventV2.BoostSettled,
+        is ThreadEventV2.BoostFailed,
+        is ThreadEventV2.OpenBoostMenu,
+        ThreadEventV2.DismissBoostMenu,
+        is ThreadEventV2.RequestDeleteBoost,
+        ThreadEventV2.DismissDeleteBoost,
+        is ThreadEventV2.ConfirmDeleteBoost,
+        is ThreadEventV2.BoostDeleted,
+        is ThreadEventV2.BoostDeleteFailed,
+        is ThreadEventV2.OpenBoostFlag,
+        ThreadEventV2.DismissBoostFlag,
+        is ThreadEventV2.BoostFlagReasonsLoaded,
+        is ThreadEventV2.SubmitBoostFlag,
+        is ThreadEventV2.BoostFlagSettled,
+        is ThreadEventV2.BoostFlagFailed -> ThreadReducerBoostV2.reduce(state, event)
         else -> state.reduction()
     }
 

@@ -186,6 +186,27 @@ class ThreadStoreV2(
                 )
             }
 
+            is ThreadEffectV2.SetPostVote -> scope.launch {
+                dependencies.setPostVoted(
+                    topicId = effect.topicId,
+                    postId = effect.postId,
+                    direction = effect.direction,
+                ).fold(
+                    onSuccess = {
+                        emit(ThreadEventV2.PostVoteSettled(effect.postId, it))
+                    },
+                    onFailure = {
+                        emit(
+                            ThreadEventV2.PostVoteFailed(
+                                postId = effect.postId,
+                                previous = effect.previous,
+                                message = it.message,
+                            ),
+                        )
+                    },
+                )
+            }
+
             is ThreadEffectV2.SetAcceptedAnswer -> scope.launch {
                 dependencies.setAcceptedAnswer(
                     topicId = effect.topicId,
@@ -206,8 +227,65 @@ class ThreadStoreV2(
                 )
             }
 
+            ThreadEffectV2.LoadBoostFlagReasons -> scope.launch {
+                // A failure is reported as an empty list: the sheet then keeps submit disabled
+                // with its own explanation, which is more honest than a toast that vanishes.
+                val reasons = dependencies
+                    .reportReasons(mutableState.value.header?.topicId.orEmpty())
+                    .getOrDefault(emptyList())
+                emit(ThreadEventV2.BoostFlagReasonsLoaded(reasons))
+            }
+
             is ThreadEffectV2.Notify -> notify(effect.message)
             is ThreadEffectV2.LoadNestedReplies -> loadNested(effect)
+            is ThreadEffectV2.CreateBoost -> scope.launch {
+                dependencies.createBoost(
+                    topicId = mutableState.value.header?.topicId.orEmpty(),
+                    postId = effect.postId,
+                    raw = effect.raw,
+                ).fold(
+                    onSuccess = { boost ->
+                        emit(ThreadEventV2.BoostSettled(postId = effect.postId, boost = boost))
+                    },
+                    onFailure = { error ->
+                        emit(ThreadEventV2.BoostFailed(error.message ?: "Boost 发送失败"))
+                    },
+                )
+            }
+
+            is ThreadEffectV2.DeleteBoost -> scope.launch {
+                val ref = BoostRefV2(postId = effect.postId, boostId = effect.boostId)
+                dependencies.deleteBoost(
+                    topicId = mutableState.value.header?.topicId.orEmpty(),
+                    postId = effect.postId,
+                    boostId = effect.boostId,
+                ).fold(
+                    onSuccess = { emit(ThreadEventV2.BoostDeleted(ref)) },
+                    onFailure = { emit(ThreadEventV2.BoostDeleteFailed(ref, it.message)) },
+                )
+            }
+
+            is ThreadEffectV2.FlagBoost -> scope.launch {
+                val ref = BoostRefV2(postId = effect.postId, boostId = effect.boostId)
+                dependencies.flagBoost(
+                    topicId = mutableState.value.header?.topicId.orEmpty(),
+                    postId = effect.postId,
+                    boostId = effect.boostId,
+                    flagTypeId = effect.flagTypeId,
+                    message = effect.message,
+                ).fold(
+                    onSuccess = { boost ->
+                        emit(
+                            ThreadEventV2.BoostFlagSettled(
+                                ref = ref,
+                                boost = boost,
+                                flagTypeId = effect.flagTypeId,
+                            ),
+                        )
+                    },
+                    onFailure = { emit(ThreadEventV2.BoostFlagFailed(ref, it.message)) },
+                )
+            }
         }
     }
 

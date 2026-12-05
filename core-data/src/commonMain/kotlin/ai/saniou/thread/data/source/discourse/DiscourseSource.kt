@@ -161,8 +161,17 @@ class DiscourseSource(
     ): Result<PagedResult<Topic>> {
         val page = cursor?.toIntOrNull() ?: 0
         return try {
-            val topics = mapChannelTopics(fetchChannelTopics(channelId, page))
-            val nextCursor = if (topics.isNotEmpty()) (page + 1).toString() else null
+            val response = fetchChannelTopics(channelId, page)
+            val topics = mapChannelTopics(response)
+            // 满页不是"还有更多"的证据：只有服务端给出 `more_topics_url` 才续页。
+            // 这条规则在 v2 的 getChannelTopicsPage 里已经成立，旧 Pager 路径必须一致，
+            // 否则同一份数据在两条路径上会给出不同的续页结论。
+            val nextCursor =
+                if (topics.isNotEmpty() && response.topicList.moreTopicsUrl != null) {
+                    (page + 1).toString()
+                } else {
+                    null
+                }
             val prevCursor = if (page > 0) (page - 1).toString() else null
             Result.success(PagedResult(topics, prevCursor, nextCursor))
         } catch (e: Exception) {
@@ -243,7 +252,15 @@ class DiscourseSource(
                 .drop(1)
                 .filter { !isPoOnly || it.author.id == authorId }
                 .let { if (isReverse) it.reversed() else it }
-            val nextCursor = if (comments.isNotEmpty()) (page + 1).toString() else null
+            // 与 getTopicCommentsPage 同一口径：`posts_count` 是服务端声明的总条数
+            // （含主帖），页数由它算出；`poOnly` 是客户端过滤，过滤后总数不成立，
+            // 此时退回"满页才续页"的保守回退，绝不因为页面非空就伪造 next。
+            // 页大小只由适配器自己的 profile 决定，绝不从"这一页拿到几条"反推：
+            // 被过滤后的短页会被误读成最后一页。
+            val pageSize = pagingFamily.profile(PagingSurfaces.COMMENTS).pageSize
+            val pageCount = if (isPoOnly) null else totalPages(topic.postsCount, pageSize)
+            val hasMore = pageCount?.let { page < it } ?: (comments.size >= pageSize)
+            val nextCursor = if (hasMore) (page + 1).toString() else null
             val prevCursor = if (page > 1) (page - 1).toString() else null
             Result.success(PagedResult(comments, prevCursor, nextCursor))
         } catch (e: Exception) {
@@ -689,4 +706,13 @@ internal val discourseSourceCapabilities = SourceCapabilities(
     supportsPostReactions = true,
     supportsAcceptedAnswer = true,
     hasPoll = true,
+    supportsNestedTree = true,
+    supportsTopicSearch = true,
+    // `discourse-boosts` is optional: the site may not have the plugin, but this connector
+    // drives it when installed. The reader additionally requires the post payload's
+    // `can_boost`, so a plugin-enabled site with a disallowed post shows no entry point.
+    supportsBoost = true,
+    // `discourse-post-voting` drives the 问答 layout. Read counts come from the post payload;
+    // the write side needs a signed-in user, which the connector's 403 surfaces verbatim.
+    supportsPostVoting = true,
 )

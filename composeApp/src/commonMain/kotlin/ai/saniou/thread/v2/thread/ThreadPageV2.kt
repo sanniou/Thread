@@ -138,6 +138,38 @@ fun ThreadPageV2(
                 onConfirm = { onEvent(ThreadEventV2.ConfirmDeletePost(postId)) },
             )
         }
+
+        // Boost overlays. They read their target from state by id, so a refresh that dropped
+        // the row closes them instead of showing a ghost.
+        val composer = state.boostComposer
+        if (composer.open) {
+            BoostComposerSheetV2(
+                composer = composer,
+                post = state.post(composer.postId),
+                onTextChanged = { onEvent(ThreadEventV2.BoostTextChanged(it)) },
+                onDismiss = { onEvent(ThreadEventV2.DismissBoostComposer) },
+                onSubmit = { onEvent(ThreadEventV2.SubmitBoost) },
+            )
+        }
+        state.boostDeleteTarget?.let { ref ->
+            BoostDeleteDialogV2(
+                boost = state.boost(ref),
+                onDismiss = { onEvent(ThreadEventV2.DismissDeleteBoost) },
+                onConfirm = { onEvent(ThreadEventV2.ConfirmDeleteBoost(ref)) },
+            )
+        }
+        state.boostFlagTarget?.let { ref ->
+            BoostFlagSheetV2(
+                boost = state.boost(ref),
+                reasons = state.boostFlagReasons,
+                loading = state.boostFlagSending || state.boostFlagReasonsLoading,
+                error = state.boostFlagError,
+                onDismiss = { onEvent(ThreadEventV2.DismissBoostFlag) },
+                onSubmit = { flagTypeId, message ->
+                    onEvent(ThreadEventV2.SubmitBoostFlag(ref, flagTypeId, message))
+                },
+            )
+        }
     }
 }
 

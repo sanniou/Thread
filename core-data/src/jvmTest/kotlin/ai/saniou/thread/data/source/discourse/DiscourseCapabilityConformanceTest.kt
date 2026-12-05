@@ -1,5 +1,6 @@
 package ai.saniou.thread.data.source.discourse
 
+import ai.saniou.thread.data.paging.PagingFamily
 import ai.saniou.thread.data.repository.unimplementedProxy
 import ai.saniou.thread.domain.model.PagedResult
 import ai.saniou.thread.domain.model.SourceCapabilities
@@ -8,6 +9,7 @@ import ai.saniou.thread.domain.model.forum.Channel
 import ai.saniou.thread.domain.model.forum.FeedCapabilities
 import ai.saniou.thread.domain.model.forum.PostDraft
 import ai.saniou.thread.domain.model.forum.Topic
+import ai.saniou.thread.domain.model.source.SourceType
 import ai.saniou.thread.domain.model.user.LoginStrategy
 import ai.saniou.thread.domain.repository.PostResult
 import ai.saniou.thread.domain.repository.Source
@@ -53,9 +55,18 @@ class DiscourseCapabilityConformanceTest {
             invites = DiscourseInviteConnector(context),
             drafts = DiscourseDraftConnector(context),
             postActions = DiscoursePostActionConnector(context),
+            postVoting = DiscoursePostVotingConnector(context),
             uploads = DiscourseUploadConnector(context),
             chat = DiscourseChatConnector(context),
             privateMessages = DiscoursePrivateMessageConnector(context),
+            nestedThread = DiscourseNestedThreadConnector(context),
+            topicSearch = DiscourseTopicSearchConnector(context),
+            // Another agent owns the boost connector; wiring it here only keeps the
+            // conformance gate honest for the capability it advertises.
+            boosts = DiscourseBoostConnector(
+                context,
+                PagingFamily.of(context.sourceId, SourceType.DISCOURSE),
+            ),
         )
 
         assertTrue(report.isValid, report.violations.joinToString("; "))
@@ -73,6 +84,10 @@ class DiscourseCapabilityConformanceTest {
         assertTrue(source.capabilities.supportsPostReactions)
         assertTrue(source.capabilities.supportsAcceptedAnswer)
         assertTrue(source.capabilities.supportsUserActionFilters)
+        assertTrue(source.capabilities.supportsNestedTree)
+        assertTrue(source.capabilities.supportsTopicSearch)
+        assertTrue(source.capabilities.supportsBoost)
+        assertTrue(source.capabilities.supportsPostVoting)
     }
 
     @Test

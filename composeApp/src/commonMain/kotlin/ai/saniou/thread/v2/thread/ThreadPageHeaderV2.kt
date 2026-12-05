@@ -7,14 +7,12 @@ import ai.saniou.coreui.v2.primitives.ThreadBadgeTone
 import ai.saniou.coreui.v2.primitives.ThreadButton
 import ai.saniou.coreui.v2.primitives.ThreadButtonSize
 import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.primitives.ThreadChip
 import ai.saniou.coreui.v2.primitives.ThreadIconButton
 import ai.saniou.coreui.v2.primitives.ThreadIconButtonSizeV2
 import ai.saniou.coreui.v2.primitives.ThreadSpinner
 import ai.saniou.coreui.v2.primitives.ThreadTag
 import ai.saniou.coreui.v2.theme.ThreadThemeV2
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,7 +25,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.People
 import androidx.compose.material3.Icon
@@ -216,65 +213,6 @@ internal fun ReadingProgressV2(state: ThreadStateV2) {
 }
 
 @Composable
-internal fun ThreadFilterBarV2(
-    state: ThreadStateV2,
-    onEvent: (ThreadEventV2) -> Unit,
-) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
-    val dialect = state.dialect
-    val focusFloor = state.focusPostId?.let { state.post(it)?.floor }
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = ThreadThemeV2.window.panes.filterBarHeight)
-            .horizontalScroll(rememberScrollState())
-            .padding(horizontal = spacing.s5),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(spacing.s3),
-    ) {
-        Text(
-            text = "全部回复 ${state.header?.replyCount ?: 0}",
-            style = typography.label,
-            color = colors.inkSecondary,
-            maxLines = 1,
-        )
-        if (dialect.supportsPoOnly) {
-            ThreadChip(
-                label = "只看楼主",
-                selected = state.poOnly,
-                onClick = { onEvent(ThreadEventV2.TogglePoOnly) },
-            )
-        }
-        if (dialect.supportsReverse) {
-            ThreadChip(
-                label = "倒序",
-                selected = state.reverse,
-                onClick = { onEvent(ThreadEventV2.ToggleReverse) },
-            )
-        }
-        if (dialect.showsNestedReplies) {
-            ThreadChip(
-                label = "含楼中楼",
-                selected = state.nestedVisible,
-                onClick = { onEvent(ThreadEventV2.ToggleNestedVisible) },
-            )
-        }
-        Spacer(Modifier.width(spacing.s4))
-        if (dialect.supportsJump) {
-            ThreadChip(
-                label = state.totalFloors?.let { total ->
-                    "#${focusFloor ?: 1} / $total"
-                } ?: "#${focusFloor ?: 1}",
-                onClick = { onEvent(ThreadEventV2.OpenJumpDialog) },
-            )
-        }
-    }
-}
-
-@Composable
 internal fun ThreadTitleBlockV2(state: ThreadStateV2) {
     val colors = ThreadThemeV2.colors
     val spacing = ThreadThemeV2.spacing
@@ -436,13 +374,12 @@ internal fun ThreadBannerV2(
 @Composable
 internal fun ThreadLockedBannerV2() {
     val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 56.dp)
             .background(colors.surfaceSunken)
-            .padding(horizontal = spacing.s5),
+            .padding(horizontal = ThreadThemeV2.spacing.s5),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(

@@ -68,8 +68,14 @@ interface PostVotingConnector : SourceConnector {
 interface NestedThreadConnector : SourceConnector {
     suspend fun getNestedRoots(topicId: String, sort: String, request: PageRequest): Result<Page<NestedNode>>
 
-    /** 从某一楼层进入时的祖先链 + 目标子树。 */
-    suspend fun getNestedContext(topicId: String, postNumber: Long, sort: String): Result<NestedNode>
+    /**
+     * 从某一楼层进入时的祖先链 + 目标节点。
+     *
+     * 返回 [NestedContext] 而不是单个节点：进入深楼层时阅读端要画出祖先链（服务端
+     * 可能截断，用 [NestedContext.ancestorsTruncated] 如实告知），只返回目标节点
+     * 会让"我为什么在这条回复下面"这个上下文丢失。
+     */
+    suspend fun getNestedContext(topicId: String, postNumber: Long, sort: String): Result<NestedContext>
 
     suspend fun getNestedChildren(
         topicId: String,
@@ -96,4 +102,42 @@ data class NestedNode(
     val createdAtMillis: Long? = null,
     val cooked: String,
     val childCount: Int? = null,
+)
+
+/**
+ * 一次嵌套视图"从某楼层进入"的结果。
+ *
+ * [ancestors] 按从根到父的顺序排列，只包含服务端真实返回的节点；
+ * [ancestorsTruncated] 为 true 表示服务端主动截断了祖先链（深楼层常见），
+ * 此时 UI 必须说明"上方祖先未全部显示"，而不是假装链条完整。
+ */
+data class NestedContext(
+    val ancestors: List<NestedNode> = emptyList(),
+    val target: NestedNode,
+    val ancestorsTruncated: Boolean = false,
+)
+
+/**
+ * 话题内搜索：在**一个话题**里按关键词找楼层（Discourse `GET /search.json?q=term+topic:N`）。
+ *
+ * 这是独立的窄端口，不复用 [ForumSearchConnector]：站内搜索的语义是"跨站点分组结果"，
+ * 而这里只要一个话题内的楼层命中，且必须绑定该话题（服务端用 `topic:` 过滤器收窄）。
+ * 参考客户端把查询拼成 `term topic:<id>` 并传 `type_filter=topic`
+ * （CFluxDo `lib/providers/topic_search_provider.dart:114-119`），页码从 1 开始。
+ */
+interface TopicSearchConnector : SourceConnector {
+    suspend fun searchInTopic(topicId: String, term: String, request: PageRequest): Result<Page<TopicSearchHit>>
+}
+
+/**
+ * 话题内搜索的一条命中。
+ *
+ * [blurb] 是服务端高亮过的摘要片段（可能含 `<b>` 等内联标签）；[username] 为 null
+ * 表示服务端没有给出作者，此时 UI 不得凭空填一个名字。
+ */
+data class TopicSearchHit(
+    val postNumber: Long,
+    val postId: String,
+    val blurb: String,
+    val username: String? = null,
 )

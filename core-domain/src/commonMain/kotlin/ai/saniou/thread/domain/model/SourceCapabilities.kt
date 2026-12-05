@@ -166,6 +166,13 @@ data class SourceCapabilities(
      * 插件路由 404 时必须报"该站点未启用嵌套视图"，不能渲染空树。
      */
     val supportsNestedTree: Boolean = false,
+    /**
+     * 话题内搜索：在一个话题里按关键词找楼层（Discourse `/search.json?q=term+topic:N`）。
+     *
+     * Tieba / NMB 的参考客户端都没有话题内搜索，所以两者保持 false；为 true 时必须
+     * 注册 [ai.saniou.thread.domain.source.TopicSearchConnector]。
+     */
+    val supportsTopicSearch: Boolean = false,
 ) {
     /** True when the feed offers anything beyond the plain latest read. */
     val supportsFeedFilters: Boolean

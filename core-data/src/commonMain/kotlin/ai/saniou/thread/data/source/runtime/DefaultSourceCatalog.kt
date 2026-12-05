@@ -29,6 +29,7 @@ import ai.saniou.thread.domain.source.SolvedConnector
 import ai.saniou.thread.domain.source.SourceCatalog
 import ai.saniou.thread.domain.source.SubCommentConnector
 import ai.saniou.thread.domain.source.TopicHubConnector
+import ai.saniou.thread.domain.source.TopicSearchConnector
 import ai.saniou.thread.domain.source.TopicStreamConnector
 import ai.saniou.thread.domain.source.TopicTrackingConnector
 import ai.saniou.thread.domain.source.UploadConnector
@@ -125,6 +126,8 @@ class DefaultSourceCatalog(
         activeRegistrations[sourceId]?.postVoting
     override fun nestedThread(sourceId: String): NestedThreadConnector? =
         activeRegistrations[sourceId]?.nestedThread
+    override fun topicSearch(sourceId: String): TopicSearchConnector? =
+        activeRegistrations[sourceId]?.topicSearch
 
     override suspend fun upsert(descriptor: SourceDescriptor) = updateMutex.withLock {
         val existing = mutableDescriptors.value.firstOrNull { it.id == descriptor.id }

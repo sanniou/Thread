@@ -4,6 +4,7 @@ import ai.saniou.thread.data.source.discourse.remote.DiscourseApi
 import ai.saniou.thread.data.source.discourse.remote.DiscourseChatAiApi
 import ai.saniou.thread.network.HttpStatusException
 import ai.saniou.thread.network.SaniouResult
+import io.ktor.client.HttpClient
 import kotlinx.coroutines.CancellationException
 
 /**
@@ -20,6 +21,14 @@ internal class DiscourseConnectorContext(
     val sourceName: String,
     val baseUrl: String,
     val chatAi: DiscourseChatAiApi? = null,
+    /**
+     * The shared Ktor client, for the few routes Ktorfit cannot declare.
+     *
+     * Currently that is `DELETE /post_voting/vote`, which carries a form body and is therefore
+     * rejected by `@FormUrlEncoded` at KSP time. `null` (fixtures that only exercise Ktorfit)
+     * makes such a call fail honestly instead of silently sending the wrong shape.
+     */
+    val httpClient: HttpClient? = null,
     private val categoryNames: suspend () -> Map<String, String> = { emptyMap() },
 ) {
     suspend fun resolveCategoryNames(): Map<String, String> = categoryNames()

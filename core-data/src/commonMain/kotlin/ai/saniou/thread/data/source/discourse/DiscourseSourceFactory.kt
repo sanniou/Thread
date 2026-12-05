@@ -1,6 +1,7 @@
 package ai.saniou.thread.data.source.discourse
 
 import ai.saniou.thread.data.cache.SourceCache
+import ai.saniou.thread.data.paging.PagingFamily
 import ai.saniou.thread.data.source.discourse.remote.createDiscourseApi
 import ai.saniou.thread.data.source.discourse.remote.createDiscourseChatAiApi
 import ai.saniou.thread.data.source.runtime.RuntimeSourceFactory
@@ -64,6 +65,7 @@ class DiscourseSourceFactory(
             sourceName = connection.displayName,
             baseUrl = connection.baseUrl.trimEnd('/'),
             chatAi = chatAi,
+            httpClient = ktorfit.httpClient,
             categoryNames = {
                 cache.getChannels(connection.sourceId).associate { it.id to it.name }
             },
@@ -103,9 +105,16 @@ class DiscourseSourceFactory(
             invites = DiscourseInviteConnector(connectorContext),
             drafts = DiscourseDraftConnector(connectorContext),
             postActions = DiscoursePostActionConnector(connectorContext),
+            postVoting = DiscoursePostVotingConnector(connectorContext),
             uploads = DiscourseUploadConnector(connectorContext),
             chat = DiscourseChatConnector(connectorContext, streamingUploader),
             privateMessages = DiscoursePrivateMessageConnector(connectorContext),
+            boosts = DiscourseBoostConnector(
+                context = connectorContext,
+                family = PagingFamily.of(connection.sourceId, connection.sourceType),
+            ),
+            nestedThread = DiscourseNestedThreadConnector(connectorContext, descriptor.type),
+            topicSearch = DiscourseTopicSearchConnector(connectorContext, descriptor.type),
             dispose = {
                 credentials.close()
                 ktorfit.httpClient.close()

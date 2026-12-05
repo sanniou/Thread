@@ -27,6 +27,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -133,6 +134,17 @@ internal fun ThreadPostItemV2(
                 submitting = post.id in state.pollSubmitting,
                 onToggle = { optionId -> onEvent(ThreadEventV2.TogglePollOption(post.id, optionId)) },
                 onSubmit = { onEvent(ThreadEventV2.SubmitPollVote(post.id)) },
+            )
+        }
+        if (post.boosts.isNotEmpty()) {
+            Spacer(Modifier.height(spacing.s3))
+            BoostBlockV2(post = post, state = state, onEvent = onEvent)
+        }
+        // Q&A votes sit above the action bar: the count belongs to the answer's own content.
+        if (dialect.supportsPostVoting && post.voting != null) {
+            PostVoteControlV2(
+                voting = post.voting,
+                onVote = { direction -> onEvent(ThreadEventV2.VotePost(post.id, direction)) },
             )
         }
         NestedRepliesV2(post = post, state = state, onEvent = onEvent)
@@ -351,6 +363,20 @@ private fun PostActionBarV2(
                 text = if (post.saved) "★ 已收藏" else "☆ 收藏",
                 variant = ThreadButtonVariant.Quiet,
                 size = ThreadButtonSize.Compact,
+            )
+        }
+        // Boost is the site's own amplification gesture, not a reaction: it opens a sheet that
+        // publishes a standalone body. It is offered only when the site advertises the plugin
+        // *and* this post still accepts one — a post whose boost the reader already gave says
+        // `can_boost: false` and gets no entry.
+        if (state.canAddBoost(post)) {
+            ThreadButton(
+                onClick = { onEvent(ThreadEventV2.OpenBoostComposer(post.id)) },
+                text = "Boost",
+                variant = ThreadButtonVariant.Quiet,
+                size = ThreadButtonSize.Compact,
+                contentDescription = "为 ${post.authorName} 的这条回复发送 Boost",
+                modifier = Modifier.testTag(BOOST_ADD_TAG),
             )
         }
         ThreadButton(

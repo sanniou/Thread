@@ -48,6 +48,15 @@ data class DiscourseTopicDetailResponse(
      */
     @SerialName("valid_reactions")
     val validReactions: List<String> = emptyList(),
+    /**
+     * `is_post_voting` from `TopicViewSerializerExtension` (plugin `discourse-post-voting`).
+     *
+     * Serialized only when the topic really is a Q&A topic (`subtype == question_answer` and
+     * `SiteSetting.post_voting_enabled`), so `null` means "not a Q&A topic here" rather than
+     * "false".
+     */
+    @SerialName("is_post_voting")
+    val isPostVoting: Boolean? = null,
 )
 
 @Serializable

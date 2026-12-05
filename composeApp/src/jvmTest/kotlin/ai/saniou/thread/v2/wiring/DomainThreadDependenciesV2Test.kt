@@ -479,6 +479,38 @@ class DomainThreadDependenciesV2Test {
         assertTrue(result.exceptionOrNull() is UnsupportedOperationException)
     }
 
+    @Test
+    fun theReadersOwnPostIsRecognisedThroughThePerSourceResolver() = runTest {
+        // 生产里一个账号在每个站点有不同的 id，构造时抓一个值会永远匹配不上，
+        // 于是"编辑/删除"对作者本人也一直不出现。这里验证按 source 解析的那条路径。
+        val requestedSources = mutableListOf<String>()
+        val deps = dependencies(
+            currentUserIdFor = { sourceId ->
+                requestedSources += sourceId
+                "a2"
+            },
+        )
+
+        val page = deps.loadThread(request()).getOrThrow()
+
+        assertEquals(listOf("discourse"), requestedSources)
+        val mine = page.posts.single { it.id == "p2" }
+        val other = page.posts.single { it.id == "p3" }
+        assertTrue(mine.isOwn, "the reply authored by the resolved reader is the reader's own")
+        assertFalse(other.isOwn)
+    }
+
+    @Test
+    fun aFailingReaderResolverKeepsTheThreadReadable() = runTest {
+        // 账号查询失败不能把整条帖子读挂掉：读仍然成功，只是自己帖子的操作不出现。
+        val deps = dependencies(currentUserIdFor = { error("account store unavailable") })
+
+        val page = deps.loadThread(request()).getOrThrow()
+
+        assertTrue(page.posts.isNotEmpty())
+        assertTrue(page.posts.none { it.isOwn })
+    }
+
     private fun dependencies(
         repository: FakeThreadTopicRepository = FakeThreadTopicRepository(),
         actions: FakePostActions? = null,
@@ -490,6 +522,7 @@ class DomainThreadDependenciesV2Test {
         picker: AttachmentPicker? = null,
         pm: PrivateMessageConnector? = null,
         subComments: SubCommentConnector? = null,
+        currentUserIdFor: (suspend (String) -> String?)? = null,
     ): DomainThreadDependenciesV2 = DomainThreadDependenciesV2(
         topicRepository = repository,
         sourceRepository = FakeThreadSourceRepository(),
@@ -505,6 +538,7 @@ class DomainThreadDependenciesV2Test {
         postDraftRepository = draftRepository,
         attachmentPicker = picker,
         contentBlockRepository = blocks,
+        currentUserIdFor = currentUserIdFor,
     )
 
     @Test

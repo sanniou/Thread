@@ -3,7 +3,9 @@ package ai.saniou.thread.v2.wiring
 import ai.saniou.thread.domain.model.SourceCapabilities
 import ai.saniou.thread.domain.model.forum.Comment
 import ai.saniou.thread.domain.model.forum.Poll
+import ai.saniou.thread.domain.model.forum.PostBoost
 import ai.saniou.thread.domain.model.forum.PostExtras
+import ai.saniou.thread.domain.model.forum.PostVoting
 import ai.saniou.thread.domain.model.forum.Topic
 import ai.saniou.thread.domain.model.forum.TopicMetadata
 import ai.saniou.thread.domain.repository.SourceRepository
@@ -13,6 +15,7 @@ import ai.saniou.thread.v2.thread.PostBadgeToneV2
 import ai.saniou.thread.v2.thread.PostIdentityBadgeV2
 import ai.saniou.thread.v2.thread.PostKindV2
 import ai.saniou.thread.v2.thread.PostQuoteV2
+import ai.saniou.thread.v2.thread.ThreadBoostV2
 import ai.saniou.thread.v2.thread.ThreadPollOptionV2
 import ai.saniou.thread.v2.thread.ThreadPollV2
 import ai.saniou.thread.v2.thread.ThreadReactionV2
@@ -76,6 +79,14 @@ internal fun Topic.toOriginalPostV2(
     currentUserId: String?,
     /** Plugin payload carried by post #1 (window reads); empty on the page-slice path. */
     extras: PostExtras = PostExtras(),
+    /**
+     * Boost rows and the per-floor `can_boost` gate, both carried by the post payload.
+     *
+     * They are separate parameters because [Topic] itself has no boost payload: the window
+     * path reads them from post #1, and the page-slice path leaves them empty.
+     */
+    boosts: List<PostBoost> = emptyList(),
+    canBoost: Boolean = false,
 ): ThreadPostV2 {
     val badges = buildList {
         add(PostIdentityBadgeV2("楼主", PostBadgeToneV2.Accent))
@@ -104,12 +115,18 @@ internal fun Topic.toOriginalPostV2(
         } else {
             null
         },
+        // The question is not an answer: `discourse-post-voting` only votes on posts where
+        // `reply_to_post_number` is null and `post_number != 1`.
         reactions = extras.reactions.map { ThreadReactionV2(it.id, it.count) },
         myReaction = extras.currentReaction,
         acceptedAnswer = extras.acceptedAnswer,
         canAcceptAnswer = capabilities.supportsAcceptedAnswer && extras.canAcceptAnswer,
         likeCount = agreeCount ?: 0,
         saved = isCollected == true,
+        boosts = boosts.toThreadBoostsV2(),
+        // The per-floor gate is the server's own `can_boost`; `supportsBoost` is only the
+        // source-level promise, so both are required before an entry point appears.
+        canBoost = capabilities.supportsBoost && canBoost,
         isOwn = currentUserId != null && currentUserId == author.id,
         canReport = capabilities.supportsReport,
         canEdit = currentUserId != null && currentUserId == author.id &&
@@ -167,12 +184,15 @@ internal fun Comment.toReplyPostV2(
         media = mediaSplit.clips,
         quote = quote,
         poll = if (capabilities.hasPoll) extras.polls.firstOrNull().toThreadPollV2OrNull() else null,
+        voting = voting.takeIf { capabilities.supportsPostVoting },
         reactions = extras.reactions.map { ThreadReactionV2(it.id, it.count) },
         myReaction = extras.currentReaction,
         acceptedAnswer = extras.acceptedAnswer,
         canAcceptAnswer = capabilities.supportsAcceptedAnswer &&
             (extras.canAcceptAnswer || extras.canUnacceptAnswer),
         likeCount = agreeCount ?: 0,
+        boosts = boosts.toThreadBoostsV2(),
+        canBoost = capabilities.supportsBoost && canBoost,
         nestedReplies = nested,
         nestedTotal = maxOf(subCommentCount, nested.size),
         isOwn = currentUserId != null && currentUserId == author.id,
@@ -234,3 +254,25 @@ internal fun Poll.toThreadPollV2(): ThreadPollV2 = ThreadPollV2(
 )
 
 internal fun Poll?.toThreadPollV2OrNull(): ThreadPollV2? = this?.toThreadPollV2()
+
+/**
+ * Domain boosts -> presentation boosts, one for one.
+ *
+ * Nothing is synthesised: an id-less row cannot be addressed and never reaches this list
+ * (the mapper already dropped it), and the permission flags stay exactly as the server sent
+ * them. `cooked` is the server's own HTML, which the page renders through the shared
+ * `BodyMarkupV2` grammar rather than a second parser.
+ */
+internal fun List<PostBoost>.toThreadBoostsV2(): List<ThreadBoostV2> = map { it.toThreadBoostV2() }
+
+/** One boost row; shared by the list mapping and the single-row answers of create/re-read. */
+internal fun PostBoost.toThreadBoostV2(): ThreadBoostV2 = ThreadBoostV2(
+    id = id,
+    authorId = authorId,
+    authorName = authorName,
+    avatarUrl = authorAvatarUrl,
+    body = cooked,
+    canDelete = canDelete,
+    canFlag = canFlag,
+    userFlagStatus = userFlagStatus,
+)

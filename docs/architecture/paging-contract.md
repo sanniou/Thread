@@ -33,6 +33,14 @@ The UI layer currently mixes page numbers and cursors:
   an extra request: `showf` and `timeline` past the end return the **same** last
   page again (verified live, see `docs/reference/api-probe-nmb-live.md`), so the
   walk never terminates and duplicates accumulate.
+  *Fixed for Discourse in the legacy path*: `DiscourseSource.getChannelTopics`
+  now requires `more_topics_url`, and `getTopicComments` derives the page count
+  from the server's `posts_count` with the adapter's own page size instead of
+  "this page is non-empty". Both are pinned by
+  `DiscoursePagingAdapterTest.theLegacyChannelCursorDoesNotTreatAFullPageAsMore`
+  and `theLegacyCommentCursorUsesTheServerReplyTotalNotThePageLength`. Tieba and
+  NMB still carry the old heuristic on the legacy path; their v2 adapters already
+  use the server's own more-signal.
 - The multi-source feed asks every source for the same page number and ORs
   `hasMore`; this cannot preserve a global order across different page sizes.
 - Thread page-slice reads currently keep every loaded comment in memory and

@@ -9,6 +9,7 @@ import ai.saniou.thread.domain.model.forum.PostFlagReason
 import ai.saniou.thread.domain.model.forum.RemoteDraft
 import ai.saniou.thread.domain.model.forum.Topic
 import ai.saniou.thread.domain.model.forum.TopicNotificationLevel
+import ai.saniou.thread.domain.model.forum.TopicVoting
 import ai.saniou.thread.domain.model.forum.TopicWindow
 import ai.saniou.thread.domain.model.forum.UploadAsset
 import ai.saniou.thread.domain.model.inbox.NotificationItem
@@ -71,6 +72,19 @@ internal fun DiscourseTopicDetailResponse.toDomainWindow(
     categoryNames: Map<String, String> = emptyMap(),
 ): TopicWindow {
     val postIdsByNumber = postStream.posts.associate { it.postNumber to it.id.toString() }
+    // `is_post_voting` is serialized only for a real Q&A topic, so `null` means "not Q&A here".
+    // This payload carries every gate `can_vote_on_post?` checks, so the per-post vote
+    // affordance is derived here and nowhere else.
+    val votingContext = PostVotingContext(
+        isQa = isPostVoting,
+        // Two of the three gates `can_vote_on_post?` checks; without them the post keeps its
+        // count but advertises no vote affordance.
+        topicOpenForVoting = !closed && !archived,
+        // `Guardian#can_vote_on_post?` refuses an anonymous reader, and the plugin serializes no
+        // login flag: `details.can_create_post` is the payload's own proof that this reader is
+        // signed in (`Guardian#can_create?` is false unless authenticated).
+        readerSignedIn = details?.canCreatePost == true,
+    )
     val comments = postStream.posts.map { post ->
         post.toDomainComment(
             sourceId = sourceId,
@@ -78,6 +92,7 @@ internal fun DiscourseTopicDetailResponse.toDomainWindow(
             threadId = id.toString(),
             sourceBaseUrl = sourceBaseUrl,
             replyTargetId = post.replyToPostNumber?.let(postIdsByNumber::get),
+            voting = votingContext,
         )
     }
     val firstPost = postStream.posts.firstOrNull()
@@ -106,6 +121,7 @@ internal fun DiscourseTopicDetailResponse.toDomainWindow(
         summary = null,
         tags = tags.map { tag -> discourseTag(sourceId, sourceBaseUrl, tag) },
         lastReplyAt = lastPostedAt.parseInstant().toEpochMilliseconds(),
+        voting = TopicVoting(isQa = true).takeIf { isPostVoting == true },
     )
     return TopicWindow(
         topic = topic,
@@ -138,6 +154,9 @@ internal fun DiscourseTopicPostsResponse.toDomainWindow(
             threadId = (id ?: post.topicId ?: 0).toString(),
             sourceBaseUrl = sourceBaseUrl,
             replyTargetId = post.replyToPostNumber?.let(postIdsByNumber::get),
+            // `/t/{id}/posts.json` carries neither `is_post_voting` nor the topic gates: the
+            // post's own count is the only Q&A proof, and no affordance is claimed from it.
+            voting = PostVotingContext(),
         )
     }
     return TopicWindow(

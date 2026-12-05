@@ -2,6 +2,7 @@ package ai.saniou.thread.domain.source
 
 import ai.saniou.thread.domain.model.PagedResult
 import ai.saniou.thread.domain.model.SourceCapabilities
+import ai.saniou.thread.domain.model.forum.BoostMutation
 import ai.saniou.thread.domain.model.forum.Channel
 import ai.saniou.thread.domain.model.forum.FeedCapabilities
 import ai.saniou.thread.domain.model.forum.FeedFilter
@@ -9,15 +10,19 @@ import ai.saniou.thread.domain.model.forum.FeedRequest
 import ai.saniou.thread.domain.model.bookmark.BookmarkEntry
 import ai.saniou.thread.domain.model.bookmark.BookmarkMutation
 import ai.saniou.thread.domain.model.bookmark.BookmarkTarget
+import ai.saniou.thread.domain.model.forum.PostBoost
 import ai.saniou.thread.domain.model.forum.PostDraft
 import ai.saniou.thread.domain.model.forum.PostFlagReason
 import ai.saniou.thread.domain.model.forum.PostReport
+import ai.saniou.thread.domain.model.forum.PostVoting
 import ai.saniou.thread.domain.model.forum.Topic
 import ai.saniou.thread.domain.model.user.InviteLink
 import ai.saniou.thread.domain.model.user.LoginStrategy
 import ai.saniou.thread.domain.model.user.UserActionItem
 import ai.saniou.thread.domain.model.user.UserProfile
 import ai.saniou.thread.domain.model.user.UserSummary
+import ai.saniou.thread.domain.paging.Page
+import ai.saniou.thread.domain.paging.PageRequest
 import ai.saniou.thread.domain.repository.PostResult
 import ai.saniou.thread.domain.repository.Source
 import kotlinx.coroutines.flow.Flow
@@ -240,6 +245,118 @@ class SourceConformanceTest {
     }
 
     @Test
+    fun rejectsAdvertisedNestedTreeWithoutConnector() {
+        val source = ContractSource(capabilities = SourceCapabilities(supportsNestedTree = true))
+
+        val report = SourceConformance.inspect(source)
+
+        assertTrue(report.violations.any { "nested tree" in it }, report.violations.joinToString("; "))
+        assertFailsWith<IllegalArgumentException> { report.requireValid() }
+    }
+
+    @Test
+    fun acceptsNestedTreeBackedByConnector() {
+        val source = ContractSource(capabilities = SourceCapabilities(supportsNestedTree = true))
+
+        SourceConformance.inspect(source, nestedThread = ContractNestedThread(source.id))
+            .requireValid()
+    }
+
+    @Test
+    fun rejectsRegisteredNestedTreeConnectorThatIsNotAdvertised() {
+        val source = ContractSource()
+
+        val report = SourceConformance.inspect(source, nestedThread = ContractNestedThread(source.id))
+
+        assertTrue(report.violations.any { "nested tree" in it }, report.violations.joinToString("; "))
+    }
+
+    @Test
+    fun rejectsAdvertisedTopicSearchWithoutConnector() {
+        val source = ContractSource(capabilities = SourceCapabilities(supportsTopicSearch = true))
+
+        val report = SourceConformance.inspect(source)
+
+        assertTrue(report.violations.any { "topic search" in it }, report.violations.joinToString("; "))
+        assertFailsWith<IllegalArgumentException> { report.requireValid() }
+    }
+
+    @Test
+    fun acceptsTopicSearchBackedByConnector() {
+        val source = ContractSource(capabilities = SourceCapabilities(supportsTopicSearch = true))
+
+        SourceConformance.inspect(source, topicSearch = ContractTopicSearch(source.id))
+            .requireValid()
+    }
+
+    @Test
+    fun rejectsRegisteredTopicSearchConnectorThatIsNotAdvertised() {
+        val source = ContractSource()
+
+        val report = SourceConformance.inspect(source, topicSearch = ContractTopicSearch(source.id))
+
+        assertTrue(report.violations.any { "topic search" in it }, report.violations.joinToString("; "))
+    }
+
+    @Test
+    fun rejectsAdvertisedBoostWithoutConnector() {
+        // `supportsBoost` is a product promise: the entry point must not appear on a source that
+        // cannot actually post one. This is the gate that used to be missing for votes.
+        val source = ContractSource(capabilities = SourceCapabilities(supportsBoost = true))
+
+        val report = SourceConformance.inspect(source)
+
+        assertTrue(report.violations.any { "boost" in it }, report.violations.joinToString("; "))
+        assertFailsWith<IllegalArgumentException> { report.requireValid() }
+    }
+
+    @Test
+    fun acceptsBoostBackedByConnector() {
+        val source = ContractSource(capabilities = SourceCapabilities(supportsBoost = true))
+
+        SourceConformance.inspect(source, boosts = ContractBoosts(source.id)).requireValid()
+    }
+
+    @Test
+    fun rejectsRegisteredBoostConnectorThatIsNotAdvertised() {
+        val source = ContractSource()
+
+        val report = SourceConformance.inspect(source, boosts = ContractBoosts(source.id))
+
+        assertTrue(report.violations.any { "boost" in it }, report.violations.joinToString("; "))
+        assertFailsWith<IllegalArgumentException> { report.requireValid() }
+    }
+
+    @Test
+    fun rejectsAdvertisedPostVotingWithoutConnector() {
+        // `supportsPostVoting` promises 赞成/反对 controls; without a connector they could only
+        // fail, so the promise must not be made in the first place.
+        val source = ContractSource(capabilities = SourceCapabilities(supportsPostVoting = true))
+
+        val report = SourceConformance.inspect(source)
+
+        assertTrue(report.violations.any { "post voting" in it }, report.violations.joinToString("; "))
+        assertFailsWith<IllegalArgumentException> { report.requireValid() }
+    }
+
+    @Test
+    fun acceptsPostVotingBackedByConnector() {
+        val source = ContractSource(capabilities = SourceCapabilities(supportsPostVoting = true))
+
+        SourceConformance.inspect(source, postVoting = ContractPostVoting(source.id)).requireValid()
+    }
+
+    @Test
+    fun rejectsRegisteredPostVotingConnectorThatIsNotAdvertised() {
+        val source = ContractSource()
+
+        val report = SourceConformance.inspect(source, postVoting = ContractPostVoting(source.id))
+
+        assertTrue(report.violations.any { "post voting" in it }, report.violations.joinToString("; "))
+        assertFailsWith<IllegalArgumentException> { report.requireValid() }
+    }
+
+    @Test
     fun rejectsAdvertisedInvitesWithoutConnector() {
         val source = ContractSource(capabilities = SourceCapabilities(supportsInvites = true))
 
@@ -385,6 +502,66 @@ private class ContractUserProfile(
         username: String,
         page: Int,
     ): Result<PagedResult<Topic>> = Result.failure(UnsupportedOperationException())
+}
+
+private class ContractNestedThread(override val sourceId: String) : NestedThreadConnector {
+    override suspend fun getNestedRoots(
+        topicId: String,
+        sort: String,
+        request: PageRequest,
+    ): Result<Page<NestedNode>> = Result.success(Page(emptyList()))
+
+    override suspend fun getNestedContext(
+        topicId: String,
+        postNumber: Long,
+        sort: String,
+    ): Result<NestedContext> = Result.failure(UnsupportedOperationException())
+
+    override suspend fun getNestedChildren(
+        topicId: String,
+        postNumber: Long,
+        sort: String,
+        depth: Int,
+        request: PageRequest,
+    ): Result<Page<NestedNode>> = Result.success(Page(emptyList()))
+}
+
+private class ContractTopicSearch(override val sourceId: String) : TopicSearchConnector {
+    override suspend fun searchInTopic(
+        topicId: String,
+        term: String,
+        request: PageRequest,
+    ): Result<Page<TopicSearchHit>> = Result.success(Page(emptyList()))
+}
+
+private class ContractPostVoting(override val sourceId: String) : PostVotingConnector {
+    override suspend fun vote(postId: String, direction: String): Result<PostVoting> =
+        Result.success(PostVoting(voteCount = 1, voteDirection = 1, canVote = true))
+
+    override suspend fun removeVote(postId: String): Result<PostVoting> =
+        Result.success(PostVoting(voteCount = 0, voteDirection = null, canVote = true))
+}
+
+private class ContractBoosts(override val sourceId: String) : BoostConnector {
+    override suspend fun createBoost(postId: String, raw: String): Result<BoostMutation> =
+        Result.failure(UnsupportedOperationException())
+
+    override suspend fun deleteBoost(boostId: String): Result<Unit> =
+        Result.failure(UnsupportedOperationException())
+
+    override suspend fun getBoost(boostId: String): Result<PostBoost> =
+        Result.failure(UnsupportedOperationException())
+
+    override suspend fun flagBoost(
+        boostId: String,
+        flagTypeId: Int,
+        message: String?,
+    ): Result<Unit> = Result.failure(UnsupportedOperationException())
+
+    override suspend fun getUserBoosts(
+        username: String,
+        request: PageRequest,
+    ): Result<Page<PostBoost>> = Result.success(Page(emptyList()))
 }
 
 private class ContractSource(
