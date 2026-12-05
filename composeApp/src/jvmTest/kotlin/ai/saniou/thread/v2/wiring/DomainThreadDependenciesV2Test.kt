@@ -21,6 +21,7 @@ import ai.saniou.thread.domain.model.forum.PostDraftTargetKind
 import ai.saniou.thread.domain.model.forum.PostFlagReason
 import ai.saniou.thread.domain.model.forum.PostReport
 import ai.saniou.thread.domain.model.forum.SavedPostDraft
+import ai.saniou.thread.domain.model.forum.SubCommentPage
 import ai.saniou.thread.domain.model.forum.Topic
 import ai.saniou.thread.domain.model.user.LoginStrategy
 import ai.saniou.thread.domain.model.forum.TopicMetadata
@@ -348,6 +349,51 @@ class DomainThreadDependenciesV2Test {
         assertEquals(attachment, dependencies.pickAttachment())
     }
 
+    /**
+     * Discourse threads a reply by floor, but the composer only knows the quoted post id, so the
+     * adapter resolves it from the loaded window instead of sending a guessed number.
+     */
+    @Test
+    fun sendReplyResolvesTheQuotedPostIdToItsFloor() = runTest {
+        val postRepository = FakeReplyPostRepository()
+        val dependencies = dependencies(postRepository = postRepository)
+        dependencies.loadThread(request()).getOrThrow()
+
+        dependencies.sendReply(
+            ReplyDraftV2(
+                topicId = "t1",
+                sourceId = "discourse",
+                text = "引用二楼",
+                quotePostId = "p3",
+            ),
+        ).getOrThrow()
+
+        val draft = postRepository.drafts.single()
+        assertEquals("p3", draft.quotePostId)
+        assertEquals(3L, draft.quotePostFloor)
+    }
+
+    /** A quote target outside the loaded window posts unthreaded instead of claiming a floor. */
+    @Test
+    fun aQuoteTargetOutsideTheLoadedWindowSendsNoFloor() = runTest {
+        val postRepository = FakeReplyPostRepository()
+        val dependencies = dependencies(postRepository = postRepository)
+        dependencies.loadThread(request()).getOrThrow()
+
+        dependencies.sendReply(
+            ReplyDraftV2(
+                topicId = "t1",
+                sourceId = "discourse",
+                text = "引用别处",
+                quotePostId = "p999",
+            ),
+        ).getOrThrow()
+
+        val draft = postRepository.drafts.single()
+        assertEquals("p999", draft.quotePostId)
+        assertNull(draft.quotePostFloor)
+    }
+
     private fun dependencies(
         repository: FakeThreadTopicRepository = FakeThreadTopicRepository(),
         actions: FakePostActions? = null,
@@ -560,7 +606,7 @@ private class FakeThreadTopicRepository : TopicRepository {
         topicId: String,
         commentId: String,
         page: Int,
-    ): Result<List<Comment>> = Result.success(emptyList())
+    ): Result<SubCommentPage> = Result.success(SubCommentPage(emptyList(), hasMore = false))
 
     override fun getTopicImages(sourceId: String, threadId: String): Flow<List<Image>> =
         flowOf(emptyList())
@@ -679,9 +725,6 @@ private class FakeBookmarks(override val sourceId: String) : BookmarkConnector {
     val updated = mutableListOf<String>()
     val deleted = mutableListOf<String>()
     var nextId: String = "b1"
-
-    override suspend fun getBookmarkedTopics(page: Int): Result<PagedResult<Topic>> =
-        Result.success(PagedResult(emptyList()))
 
     override suspend fun getUserBookmarks(
         username: String,

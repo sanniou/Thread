@@ -13,9 +13,9 @@ The app currently has five real paging styles:
 | Discourse channel topics | zero-based `page` query | `DiscourseSource.kt:130-152` |
 | Discourse feed/search | zero-based feed page; one-based search page | `DiscourseSource.kt:162-163`, `:210+` |
 | Discourse topic | post-id stream windows | `TopicStreamConnector` / `loadWindow` |
-| Tieba channel | one-based `pn`, fixed `rn`; `page.has_more` only | `TiebaSource.kt:128-140` |
-| Tieba comments | zero-based `pn`, fixed `rn`; `total_page` | `TiebaSource.kt:186-240` |
-| NMB channel/comments | one-based page; no reliable total | `NmbSource.kt:177-205`, `:369-412` |
+| Tieba channel | one-based `pn`, fixed `rn=30`; `page.has_more` only | `TiebaSource.kt:fetchForumTopicsPage` |
+| Tieba comments | zero-based `pn`, fixed `rn=30`; `total_page` | `TiebaSource.kt:fetchTopicCommentsPage` |
+| NMB channel/comments | one-based page; `ReplyCount` for comments, nothing for `showf`/`timeline` | `NmbSource.kt:177-205`, `:369-412` |
 | Social / ActivityPub | `max_id` / `min_id` cursor over a local cache | `SocialRepositoryImpl` + `SocialStoreV2` |
 | Library / Inbox / Reader | local `LIMIT/OFFSET` + total count | `LibraryStateV2`, `InboxReducerV2`, `ReaderStateV2` |
 
@@ -29,7 +29,10 @@ The UI layer currently mixes page numbers and cursors:
   Tieba comments are zero-based (`pn=0` is the first request) and Discourse comments are one-based.
 - `PagedResult` only has `prevCursor` / `nextCursor`; it has no `hasMore` or
   `total`. NMB and Tieba topic lists infer "more" from a non-empty page, so an
-  exactly-full last page produces one extra request.
+  exactly-full last page produces one extra request. For NMB this is worse than
+  an extra request: `showf` and `timeline` past the end return the **same** last
+  page again (verified live, see `docs/reference/api-probe-nmb-live.md`), so the
+  walk never terminates and duplicates accumulate.
 - The multi-source feed asks every source for the same page number and ORs
   `hasMore`; this cannot preserve a global order across different page sizes.
 - Thread page-slice reads currently keep every loaded comment in memory and
@@ -175,6 +178,25 @@ it with `PageToken` and keep the source adapter as the only place that knows
 Discourse's zero base or Tieba/NMB's one base. `hasMore` comes from the
 adapter, not from `items.isNotEmpty()`.
 
+### Tieba page sizes are a deliberate divergence
+
+The reference client (`TiebaLite-4.0-dev`) requests `rn = 15` for `frs/page` and
+`pb/page`. Thread sends `rn = 30` and keeps it: the floor→page jump
+(`(floor - 1) / pageSize` in `TiebaSource.jump`) and every persisted page token
+are computed against 30, so changing the page size would silently shift every
+stored jump target and invalidate tokens. `TIEBA_PAGE_SIZE = 30` in
+`core-data/src/commonMain/kotlin/ai/saniou/thread/data/source/tieba/TiebaSource.kt`
+is the single source of truth, and `PagingProfileRegistry` declares the same 30.
+
+Two related divergences are also accepted (recorded in
+`docs/reference/api-audit-tieba.md` §6):
+
+- `frsPage.kw` is sent as raw UTF-8; the reference percent-encodes it. Raw works
+  in the field and is asserted by the contract test.
+- `frsPage.load_type` is now sent (`1` for the first page, `2` for continuation)
+  instead of a constant `0`; it is derived from the request anchor, never from a
+  new caller parameter.
+
 ### Thread comments
 
 Two strategies, selected by capability, not by source id:
@@ -302,7 +324,7 @@ arithmetic in `ThreadReducerV2.kt:351-362`.
 | Discourse channel/feed | page index | `page` query | Exact page, not a row id |
 | Tieba topic | floor → page | `pn` only (`c/f/pb/page`) | **Nearest page**; the floor is then located inside that page. `poOnly=1` makes floors non-contiguous, so the floor cannot be derived from the page |
 | Tieba channel | page index | `pn` | Exact page |
-| NMB topic/channel | page index | page query | Exact page; no total, so a too-large page returns empty (must be reported, not silently clamped) |
+| NMB topic/channel | page index | page query | Exact page; no total. A too-large page must be reported, not silently clamped — but the live behaviour is that `showf`/`timeline` repeat their last page instead of returning empty, so the adapter detects the repeat and ends the walk |
 | Social / Library / Inbox / Reader | none | keyset/offset | **No jump**; only "load more" (a jump to an unknown token is not supported) |
 
 `hasJumpPage` on `SourceCapabilities` is a boolean that conflates "can jump to a

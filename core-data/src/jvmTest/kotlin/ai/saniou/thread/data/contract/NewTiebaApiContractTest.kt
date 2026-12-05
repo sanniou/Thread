@@ -140,24 +140,26 @@ class NewTiebaApiContractTest {
         ).use { contract ->
             val api = contract.ktorfit.createNewTiebaApi()
 
-            val replies = api.replyMe(page = 2)
+            // `pn` 是零基的：刷新发 0，加载更多发 current + 1（audit §3.11）。
+            val replies = api.replyMe(page = 0)
             assertEquals("回复标题", replies.replyList?.single()?.title)
             assertEquals("回复者", replies.replyList?.single()?.replyer?.nameShow)
             assertEquals("2", replies.page?.currentPage)
             assertEquals("1", replies.page?.hasMore)
             assertEquals(1_700_000_000L, replies.time)
 
-            val mentions = api.atMe(page = 0)
+            val mentions = api.atMe(page = 1)
             assertEquals("@标题", mentions.atList?.single()?.title)
             assertEquals("200", mentions.atList?.single()?.threadId)
 
-            val agrees = api.agreeMe(page = 1)
+            val agrees = api.agreeMe(page = 2)
             assertEquals("0", agrees.message?.replyMe)
 
             val (replyRequest, atRequest, agreeRequest) = contract.harness.requests
-            assertEquals("2", replyRequest.formFields()["pn"])
-            assertEquals("0", atRequest.formFields()["pn"])
-            assertEquals("1", agreeRequest.formFields()["pn"])
+            // 第一页是 0，后续页是 current + 1；三个 feed 用同一套基准。
+            assertEquals("0", replyRequest.formFields()["pn"])
+            assertEquals("1", atRequest.formFields()["pn"])
+            assertEquals("2", agreeRequest.formFields()["pn"])
             assertEquals("/c/u/feed/replyme", replyRequest.path)
             assertEquals("/c/u/feed/atme", atRequest.path)
             assertEquals("/c/u/feed/agreeme", agreeRequest.path)

@@ -27,6 +27,13 @@ data class PostDraft(
     val attachments: List<PostAttachment> = emptyList(),
     /** Floor post id when composing a 楼中楼 / quoted reply (Tieba quote_id / repostid). */
     val quotePostId: String? = null,
+    /**
+     * Server floor number of the quoted post, when the caller knows it.
+     *
+     * Discourse threads a reply with `reply_to_post_number` (a floor), not with a post id, so the
+     * adapter that owns the loaded thread resolves [quotePostId] to this value before posting.
+     */
+    val quotePostFloor: Long? = null,
     /** Target user id for the quoted floor (Tieba reply_uid). */
     val replyUserId: String? = null,
     /** Optional nested sub-post id when replying inside 楼中楼 (Tieba spid family). */

@@ -65,6 +65,12 @@ data class FeedQueryV2(
     val tags: List<String> = emptyList(),
     /** Category scope is forwarded only when the source declares category support. */
     val categoryId: String? = null,
+    /**
+     * Category slug for path-based category feeds (`/c/{slug}/{id}/l/{filter}.json`).
+     * Resolved from the cached `Channel.slug`; a numeric-only read falls back to the
+     * category default view and loses the read filter.
+     */
+    val categorySlug: String? = null,
 )
 
 /** Load phases; [Loading] with cached rows is rendered as a top progress line, not a pane swap. */
@@ -123,6 +129,14 @@ data class FeedStateV2(
     val hiddenItems: List<HiddenFeedItemV2> = emptyList(),
     val newItems: Int = 0,
     val pendingItems: List<FeedItemV2>? = null,
+    /** `top` period (`daily`/`weekly`/`monthly`/`quarterly`/`yearly`/`all`); null keeps the site default. */
+    val period: String? = null,
+    /** Tag filter; forwarded only when the source declares tag support. */
+    val tags: List<String> = emptyList(),
+    /** Category scope (numeric id); forwarded only when the source declares category support. */
+    val categoryId: String? = null,
+    /** Category slug used by path-based category feeds. */
+    val categorySlug: String? = null,
     val selectionMode: Boolean = false,
     val selectedIds: Set<String> = emptySet(),
     val selectionAnchorId: String? = null,
@@ -176,13 +190,19 @@ data class FeedStateV2(
     val activeFilterCount: Int
         get() = (if (selectedSourceId != null) 1 else 0) +
             (if (filter != FeedFilterKindV2.Latest) 1 else 0) +
-            (if (appliedQuery.isNotBlank()) 1 else 0)
+            (if (appliedQuery.isNotBlank()) 1 else 0) +
+            (if (period != null) 1 else 0) +
+            (if (tags.isNotEmpty()) 1 else 0) +
+            (if (categoryId != null) 1 else 0)
 
     val hasActiveFilters: Boolean
         get() = selectedSourceId != null ||
             filter != FeedFilterKindV2.Latest ||
             appliedQuery.isNotBlank() ||
-            sort != FeedSortV2.LatestActivity
+            sort != FeedSortV2.LatestActivity ||
+            period != null ||
+            tags.isNotEmpty() ||
+            categoryId != null
 
     val isInitialLoading: Boolean
         get() = phase == FeedLoadPhaseV2.Loading && items.isEmpty()
@@ -209,12 +229,21 @@ data class FeedStateV2(
             ?.let { feedDialectV2(it.capabilities).supportsNotInterested }
             ?: dialect.supportsNotInterested
 
+    /**
+     * The request the current state describes. Every axis the state holds is carried through:
+     * `period`/`tags`/`categoryId` were previously dropped here, so the connector never saw
+     * them even though `FeedRequest` supports all three.
+     */
     fun query(tokens: Map<String, PageToken> = sourceTokens): FeedQueryV2 = FeedQueryV2(
         sourceId = selectedSourceId,
         filter = filter,
         sort = sort,
         keyword = appliedQuery.ifBlank { null },
         tokens = tokens,
+        period = period,
+        tags = tags,
+        categoryId = categoryId,
+        categorySlug = categorySlug,
     )
 }
 
@@ -240,6 +269,15 @@ sealed interface FeedEventV2 {
     data class SelectSource(val sourceId: String?) : FeedEventV2
     data class SelectFilter(val filter: FeedFilterKindV2) : FeedEventV2
     data class SelectSort(val sort: FeedSortV2) : FeedEventV2
+
+    /** `top` period (`daily`/`weekly`/`monthly`/`quarterly`/`yearly`/`all`); null = site default. */
+    data class SelectPeriod(val period: String?) : FeedEventV2
+
+    /** Tag filter; the reducer restarts paging when the list actually changes. */
+    data class SetTags(val tags: List<String>) : FeedEventV2
+
+    /** Category scope with its slug, so the connector can build `/c/{slug}/{id}/l/{filter}.json`. */
+    data class SelectCategory(val categoryId: String?, val categorySlug: String? = null) : FeedEventV2
 
     data object ToggleSearch : FeedEventV2
     data class SearchQueryChanged(val query: String) : FeedEventV2

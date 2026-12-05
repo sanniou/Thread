@@ -18,6 +18,7 @@ import ai.saniou.thread.v2.feed.FeedStoreV2
 import ai.saniou.thread.v2.social.SocialDependenciesV2
 import ai.saniou.thread.v2.social.SocialDetailStateV2
 import ai.saniou.thread.v2.social.SocialDetailStoreV2
+import ai.saniou.thread.v2.social.SocialInteractionBusV2
 import ai.saniou.thread.v2.social.SocialPageV2
 import ai.saniou.thread.v2.social.SocialPostPageV2
 import ai.saniou.thread.v2.social.SocialSourcesSheetV2
@@ -89,10 +90,20 @@ fun SocialScreenV2(
     modifier: Modifier = Modifier,
     /** Pops back to the forum feed; null keeps the surface entry-free (previews). */
     onBack: (() -> Unit)? = null,
+    /**
+     * Shared with the reading pane so an interaction made in either surface is
+     * reflected in the other without a refresh. The host owns the instance; a
+     * standalone screen gets a detached bus and stays self-contained.
+     */
+    interactionBus: SocialInteractionBusV2 = remember { SocialInteractionBusV2() },
 ) {
     val scope = rememberCoroutineScope()
-    val store = remember(dependencies) {
-        SocialStoreV2(dependencies = dependencies, scope = scope)
+    val store = remember(dependencies, interactionBus) {
+        SocialStoreV2(
+            dependencies = dependencies,
+            scope = scope,
+            interactionBus = interactionBus,
+        )
     }
     LaunchedEffect(store) { store.start() }
     DisposableEffect(store) { onDispose { store.stop() } }
@@ -131,12 +142,15 @@ fun SocialPostScreenV2(
     /** Canonical URL the entry carried, so an uncached post can still open原帖. */
     link: String? = null,
     onBack: (() -> Unit)? = null,
+    /** Same bus as the timeline, so a toggle here updates the list row. */
+    interactionBus: SocialInteractionBusV2 = remember { SocialInteractionBusV2() },
 ) {
     val scope = rememberCoroutineScope()
-    val store = remember(dependencies, sourceId, postId, link) {
+    val store = remember(dependencies, sourceId, postId, link, interactionBus) {
         SocialDetailStoreV2(
             dependencies = dependencies,
             scope = scope,
+            interactionBus = interactionBus,
             initialState = SocialDetailStateV2(
                 sourceId = sourceId,
                 postId = postId,

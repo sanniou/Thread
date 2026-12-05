@@ -9,9 +9,13 @@ import ai.saniou.thread.domain.model.user.LoginStrategy
 import ai.saniou.thread.domain.repository.PostResult
 import ai.saniou.thread.domain.source.LoginConnector
 import ai.saniou.thread.domain.source.PostingConnector
-import io.ktor.client.request.forms.formData
+import ai.saniou.thread.network.SaniouResult
+import io.ktor.client.request.forms.MultiPartFormDataContent
 import io.ktor.http.Headers
 import io.ktor.http.HttpHeaders
+import io.ktor.http.content.PartData
+import kotlinx.io.Buffer
+import kotlinx.io.write
 import kotlin.time.Clock
 
 class NmbPostingConnector(
@@ -23,36 +27,51 @@ class NmbPostingConnector(
         val forumId = channelId.toIntOrNull()
             ?: throw IllegalArgumentException("Invalid NMB channel id: $channelId")
         val file = draft.requireAttachmentsWithinLimit(DRAFT_LABEL, limit = 1).singleOrNull()
-        return api.postThread(forumId, draft.content, draft.toOptionalParts(file)).toResult()
+        val html = api.postThread(
+            nmbPostBody(
+                fields = listOf("fid" to forumId.toString(), "content" to draft.content),
+                draft = draft,
+                file = file,
+            )
+        )
+        return verifyNmbPost(html)?.let { message ->
+            PostResult(sourceId = sourceId, message = message)
+        } ?: PostResult(sourceId = sourceId).withLastPost()
     }
 
     override suspend fun createReply(topicId: String, draft: PostDraft): PostResult {
         val replyTopicId = topicId.toIntOrNull()
             ?: throw IllegalArgumentException("Invalid NMB topic id: $topicId")
         val file = draft.requireAttachmentsWithinLimit(DRAFT_LABEL, limit = 1).singleOrNull()
-        return api.postReply(replyTopicId, draft.content, draft.toOptionalParts(file))
-            .toResult(topicId)
+        val html = api.postReply(
+            nmbPostBody(
+                fields = listOf("resto" to replyTopicId.toString(), "content" to draft.content),
+                draft = draft,
+                file = file,
+            )
+        )
+        return verifyNmbPost(html)?.let { message ->
+            PostResult(sourceId = sourceId, topicId = topicId, message = message)
+        } ?: PostResult(sourceId = sourceId, topicId = topicId).withLastPost()
     }
 
-    private fun String.toResult(topicId: String? = null): PostResult = PostResult(
-        sourceId = sourceId,
-        topicId = topicId,
-        message = extractNmbError(this),
-    )
-
-    private fun PostDraft.toOptionalParts(file: PostAttachment?) = formData {
-        name?.let { append("name", it) }
-        title?.let { append("title", it) }
-        if (water) append("water", "true")
-        file?.let {
-            append(
-                key = "image",
-                value = it.bytes,
-                headers = Headers.build {
-                    append(HttpHeaders.ContentType, it.contentType)
-                    append(HttpHeaders.ContentDisposition, "filename=\"${it.fileName}\"")
-                },
-            )
+    /**
+     * 发串成功后向 `getLastPost` 补一次查询（服务端只在大约 3 秒内提供），
+     * 用来把新串/新回复的 id 交给上层。查询失败绝不能让已经成功的发串变成失败。
+     *
+     * `resto == 0` 表示新串：`topicId` 与 `postId` 都是 `id`；否则是回复：
+     * `topicId` 是所属串 `resto`，`postId` 是新回复 `id`。
+     */
+    private suspend fun PostResult.withLastPost(): PostResult {
+        // 这个查询只在大约 3 秒内有效，超时、空数组、网络错误都是常态；
+        // 它失败时串已经发出去了，不能因此把发串判成失败。
+        val lastPost = runCatching { api.getLastPost() }.getOrNull()
+        if (lastPost !is SaniouResult.Success) return this
+        val post = lastPost.data
+        return if (post.resto == 0L) {
+            copy(topicId = post.id.toString(), postId = post.id.toString())
+        } else {
+            copy(topicId = post.resto.toString(), postId = post.id.toString())
         }
     }
 
@@ -61,6 +80,85 @@ class NmbPostingConnector(
         const val DRAFT_LABEL = "NMB"
     }
 }
+
+/**
+ * 组装发串/回复串的 multipart 请求体。
+ *
+ * 部件名必须与网页表单一致（`fid`/`resto`、`content`、`name`、`title`、`water`、
+ * `image`）：Ktorfit 的 `@Part("")` 会把每个 `PartData` 写成一个空名字的文本字段，
+ * 服务端因此看不到这些字段。这里直接构造 [PartData]，每个部件只有一条
+ * `Content-Disposition`，避免 `formData {}` 先写 `name=` 再追加 `filename=` 时
+ * 产生两个同名头。
+ *
+ * `water` 按参考实现始终以 `"1"`/`"0"` 发送（服务端按 PHP 的 bool 规则解释），
+ * 不在关闭水印时省略字段。
+ */
+internal fun nmbPostBody(
+    fields: List<Pair<String, String>>,
+    draft: PostDraft,
+    file: PostAttachment?,
+): MultiPartFormDataContent = MultiPartFormDataContent(
+    buildList {
+        fields.forEach { (name, value) -> add(formItem(name, value)) }
+        add(formItem("name", draft.name.orEmpty()))
+        add(formItem("title", draft.title.orEmpty()))
+        add(formItem("water", if (draft.water) "1" else "0"))
+        file?.let { add(fileItem("image", it)) }
+    }
+)
+
+private fun formItem(name: String, value: String): PartData = PartData.FormItem(
+    value = value,
+    dispose = {},
+    partHeaders = Headers.build {
+        append(HttpHeaders.ContentDisposition, "form-data; name=\"$name\"")
+    },
+)
+
+private fun fileItem(name: String, file: PostAttachment): PartData = PartData.BinaryItem(
+    provider = { Buffer().apply { write(file.bytes) } },
+    dispose = {},
+    partHeaders = Headers.build {
+        append(HttpHeaders.ContentDisposition, "form-data; name=\"$name\"; filename=\"${file.fileName}\"")
+        append(HttpHeaders.ContentType, file.contentType)
+    },
+)
+
+/**
+ * 判定发串页面的结果：成功返回 `null`，失败返回可以直接展示给用户的文案。
+ *
+ * 网页版只通过标记元素表达结果：`querySelector('.success')` 命中才是成功（参考实现
+ * lightdao `lib/utils/xdao_api.dart:853`）。没有成功标记时必须报错，否则代理页、登录页、
+ * 502 页都会被当成"发串成功"。`.error` 存在时用它的文案，两者都没有则回退到 `未知错误`。
+ */
+internal fun verifyNmbPost(html: String): String? {
+    if (hasSuccessMarker(html)) return null
+    extractNmbError(html)?.let { return it }
+    return UNKNOWN_ERROR
+}
+
+/**
+ * 是否存在带 `success` 类名的元素。
+ *
+ * 按 CSS 类选择器的语义比较：`class` 属性按空白切分后有一个 token 恰好等于 `success`。
+ * 因此 `class="success"` 与 `class="alert success"` 都算命中，而 `alert-success`
+ * （一个类名，不是 `success` 类）不算。
+ */
+private fun hasSuccessMarker(html: String): Boolean =
+    CLASS_ATTRIBUTE.findAll(html).any { match ->
+        match.groupValues[1].split(WHITESPACE).any { it == "success" }
+    }
+
+private fun extractNmbError(html: String): String? {
+    val match = ERROR_PARAGRAPH.find(html) ?: return null
+    return match.groupValues[1].trim().takeIf { it.isNotEmpty() }
+}
+
+private val CLASS_ATTRIBUTE = Regex("""class\s*=\s*["']([^"']*)["']""")
+private val ERROR_PARAGRAPH = Regex("""<p\s+class\s*=\s*["']error["'][^>]*>(.*?)</p>""", RegexOption.DOT_MATCHES_ALL)
+private val WHITESPACE = Regex("""\s+""")
+
+private const val UNKNOWN_ERROR = "未知错误"
 
 class NmbLoginConnector(
     private val source: NmbSource,
@@ -85,13 +183,6 @@ class NmbLoginConnector(
             createdAt = now,
         )
     }
-}
-
-private fun extractNmbError(html: String): String? {
-    val marker = "<p class=\"error\">"
-    val start = html.indexOf(marker).takeIf { it >= 0 }?.plus(marker.length) ?: return null
-    val end = html.indexOf("</p>", start).takeIf { it >= 0 } ?: return null
-    return html.substring(start, end)
 }
 
 internal fun Map<String, String>.required(key: String): String =

@@ -237,7 +237,8 @@ val dataModule = DI.Module("dataModule") {
     }
     bindSingleton {
         TiebaForumRuleService(
-            protobufApi = instance(tag = "V11"),
+            // cmd=309690 只在 V12 客户端上被参考客户端调用（audit §3.7）。
+            protobufApi = instance(tag = "V12"),
             parameterProvider = instance(),
         )
     }

@@ -1,6 +1,7 @@
 package ai.saniou.thread.domain.usecase.thread
 
 import ai.saniou.thread.domain.model.forum.Image
+import ai.saniou.thread.domain.model.forum.SubCommentPage
 import ai.saniou.thread.domain.model.history.HistoryPost
 import ai.saniou.thread.domain.usecase.support.FakeHistoryRepository
 import ai.saniou.thread.domain.usecase.support.FakeTopicRepository
@@ -142,12 +143,14 @@ class TopicQueryUseCasesTest {
 
     @Test
     fun subCommentsReturnsSuccessPayloadAndForwardsPage() = runTest {
-        val expected = listOf(comment(id = "r2"))
+        val expected = SubCommentPage(comments = listOf(comment(id = "r2")), hasMore = true)
         val repository = FakeTopicRepository().apply { subCommentsResult = Result.success(expected) }
 
         val result = GetSubCommentsUseCase(repository)("nmb", "t1", "r1", 2)
 
+        // The use case must forward the source's own `hasMore`, not recompute it.
         assertEquals(expected, result.getOrThrow())
+        assertTrue(result.getOrThrow().hasMore)
         assertEquals(listOf(SubCommentsCall("nmb", "t1", "r1", 2)), repository.subCommentsCalls)
     }
 

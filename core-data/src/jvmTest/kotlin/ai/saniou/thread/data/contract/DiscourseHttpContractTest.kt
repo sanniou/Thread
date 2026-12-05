@@ -31,7 +31,9 @@ class DiscourseHttpContractTest {
             )
             assertEquals(1, response.data.topicList.topics.size)
             assertEquals("Offline-first topic", response.data.topicList.topics.single().title)
-            assertEquals("page=0", contract.harness.requests.single().query)
+            // Discourse is zero-based, so the first page omits `page` instead of sending
+            // `page=0`; the two are the same page and the parameter only defeats URL caching.
+            assertEquals("", contract.harness.requests.single().query)
             assertTrue(HttpHeaders.Authorization !in contract.harness.requests.single().headerNames)
             contract.harness.assertExhausted()
         }

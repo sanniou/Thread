@@ -254,6 +254,55 @@ class DiscoursePostingConnectorTest {
         assertTrue(transport.calls.isEmpty())
     }
 
+    /**
+     * A reply carries the quoted floor and the stable composer draft key; Discourse threads by
+     * `reply_to_post_number` and only advances `DraftSequence` when `draft_key` is present.
+     */
+    @Test
+    fun aReplySendsTheQuotedFloorAndTheStableDraftKey() = runBlocking {
+        val transport = RecordingDiscoursePostTransport()
+        val connector = DiscoursePostingConnector("forum", transport)
+
+        connector.createReply(
+            topicId = "42",
+            draft = PostDraft(content = "回复", quotePostId = "102", quotePostFloor = 7L),
+        )
+
+        assertEquals(7, transport.lastReplyToPostNumber)
+        assertEquals("thread:forum:42", transport.lastDraftKey)
+        assertEquals("42", transport.lastTopicId)
+    }
+
+    /** A new topic has no floor to answer and uses its own channel-scoped draft key. */
+    @Test
+    fun aNewTopicSendsNoReplyFloorAndTheChannelDraftKey() = runBlocking {
+        val transport = RecordingDiscoursePostTransport()
+        val connector = DiscoursePostingConnector("forum", transport)
+
+        connector.createThread(
+            channelId = "5",
+            draft = PostDraft(title = "标题", content = "正文", quotePostId = "102", quotePostFloor = 7L),
+        )
+
+        assertEquals(null, transport.lastReplyToPostNumber)
+        assertEquals("thread:new:5", transport.lastDraftKey)
+        assertEquals(null, transport.lastTopicId)
+    }
+
+    /** A moderated site answers `{action:"enqueued"}`: no ids exist, so the result says so. */
+    @Test
+    fun anEnqueuedPostReportsPendingModerationInsteadOfFailing() = runBlocking {
+        val transport = RecordingDiscoursePostTransport(enqueued = true)
+        val connector = DiscoursePostingConnector("forum", transport)
+
+        val result = connector.createReply("42", PostDraft(content = "回复"))
+
+        assertEquals("等待审核", result.message)
+        assertEquals(null, result.postId)
+        assertEquals(null, result.topicId)
+        assertEquals("forum", result.sourceId)
+    }
+
     @Test
     fun aFailedFileNamesItselfAndStopsThePost() = runBlocking {
         val transport = RecordingDiscoursePostTransport(failOnFileName = "b.png")
@@ -305,6 +354,8 @@ private class ProgressDiscoursePostTransport : DiscoursePostTransport {
         title: String?,
         category: String?,
         topicId: String?,
+        replyToPostNumber: Int?,
+        draftKey: String?,
     ): DiscourseCreatePostResponse {
         lastRaw = raw
         return DiscourseCreatePostResponse(id = 9, topicId = 8, postNumber = 2)
@@ -314,12 +365,16 @@ private class ProgressDiscoursePostTransport : DiscoursePostTransport {
 private class RecordingDiscoursePostTransport(
     private val failUpload: Boolean = false,
     private val failOnFileName: String? = null,
+    private val enqueued: Boolean = false,
 ) : DiscoursePostTransport {
     val calls = mutableListOf<String>()
     val uploadedNames = mutableListOf<String>()
     var lastRaw = ""
     var lastTitle: String? = null
     var lastCategory: String? = null
+    var lastTopicId: String? = null
+    var lastReplyToPostNumber: Int? = null
+    var lastDraftKey: String? = null
 
     override suspend fun upload(attachment: PostAttachment): DiscourseUploadResponse {
         calls += "upload"
@@ -339,11 +394,22 @@ private class RecordingDiscoursePostTransport(
         title: String?,
         category: String?,
         topicId: String?,
+        replyToPostNumber: Int?,
+        draftKey: String?,
     ): DiscourseCreatePostResponse {
         calls += "post"
         lastRaw = raw
         lastTitle = title
         lastCategory = category
-        return DiscourseCreatePostResponse(id = 9, topicId = topicId?.toLong() ?: 8, postNumber = 2)
+        lastTopicId = topicId
+        lastReplyToPostNumber = replyToPostNumber
+        lastDraftKey = draftKey
+        return DiscourseCreatePostResponse(
+            id = 9,
+            topicId = topicId?.toLong() ?: 8,
+            postNumber = 2,
+            action = "enqueued".takeIf { enqueued },
+            pendingCount = if (enqueued) 2 else null,
+        )
     }
 }

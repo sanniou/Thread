@@ -22,6 +22,8 @@ class SocialStoreV2(
     private val scope: CoroutineScope,
     initialState: SocialStateV2 = SocialStateV2(),
     private val pageSize: Int = SocialPageSizeV2,
+    /** Shared with the reading pane so an interaction made there updates this row. */
+    private val interactionBus: SocialInteractionBusV2 = SocialInteractionBusV2.detached(),
 ) {
     private val mutableState = MutableStateFlow(initialState)
     val state: StateFlow<SocialStateV2> = mutableState.asStateFlow()
@@ -29,6 +31,7 @@ class SocialStoreV2(
     private var loadJob: Job? = null
     private var sourcesJob: Job? = null
     private var syncJob: Job? = null
+    private var busJob: Job? = null
     private var generation: Int = 0
     private var started: Boolean = false
     private var autoSynced: Boolean = false
@@ -40,6 +43,16 @@ class SocialStoreV2(
             val sources = dependencies.sources()
             dispatch(SocialEventV2.SourcesLoaded(sources))
         }
+        // Another surface (the reading pane) already wrote the server's answer to
+        // the repository; adopt it so the row does not show a stale count.
+        busJob?.cancel()
+        busJob = scope.launch {
+            interactionBus.updates.collect { updated ->
+                val current = mutableState.value.item(updated.id) ?: return@collect
+                if (current.post == updated.post) return@collect
+                dispatch(SocialEventV2.InteractionSucceeded(updated))
+            }
+        }
     }
 
     fun stop() {
@@ -49,6 +62,8 @@ class SocialStoreV2(
         sourcesJob = null
         syncJob?.cancel()
         syncJob = null
+        busJob?.cancel()
+        busJob = null
         started = false
     }
 
@@ -194,6 +209,7 @@ class SocialStoreV2(
             dependencies.interact(effect.item, effect.interaction, effect.enabled).fold(
                 onSuccess = { updated ->
                     dispatch(SocialEventV2.InteractionSucceeded(updated))
+                    interactionBus.publish(updated)
                 },
                 onFailure = { error ->
                     dispatch(
@@ -230,18 +246,32 @@ class SocialDetailStoreV2(
     private val dependencies: SocialDependenciesV2,
     private val scope: CoroutineScope,
     initialState: SocialDetailStateV2,
+    /** Shared with the timeline so a toggle made here updates the list row. */
+    private val interactionBus: SocialInteractionBusV2 = SocialInteractionBusV2.detached(),
 ) {
     private val mutableState = MutableStateFlow(initialState)
     val state: StateFlow<SocialDetailStateV2> = mutableState.asStateFlow()
 
     private var job: Job? = null
     private var repliesJob: Job? = null
+    private var busJob: Job? = null
     private var started: Boolean = false
 
     fun start() {
         if (started) return
         started = true
         dispatch(SocialDetailEventV2.Retry)
+        // The timeline is a separate store on a separate route; adopting its
+        // confirmed interaction keeps the open pane in step with the list row.
+        busJob?.cancel()
+        busJob = scope.launch {
+            interactionBus.updates.collect { updated ->
+                val current = mutableState.value
+                if (updated.id != current.postId) return@collect
+                if (current.post == updated) return@collect
+                dispatch(SocialDetailEventV2.InteractionSucceeded(updated))
+            }
+        }
     }
 
     fun stop() {
@@ -249,6 +279,8 @@ class SocialDetailStoreV2(
         job = null
         repliesJob?.cancel()
         repliesJob = null
+        busJob?.cancel()
+        busJob = null
         started = false
     }
 
@@ -312,7 +344,10 @@ class SocialDetailStoreV2(
     private fun persistInteraction(effect: SocialDetailEffectV2.PersistInteraction) {
         scope.launch {
             dependencies.interact(effect.item, effect.interaction, effect.enabled).fold(
-                onSuccess = { updated -> dispatch(SocialDetailEventV2.InteractionSucceeded(updated)) },
+                onSuccess = { updated ->
+                    dispatch(SocialDetailEventV2.InteractionSucceeded(updated))
+                    interactionBus.publish(updated)
+                },
                 onFailure = { error ->
                     dispatch(
                         SocialDetailEventV2.InteractionFailed(

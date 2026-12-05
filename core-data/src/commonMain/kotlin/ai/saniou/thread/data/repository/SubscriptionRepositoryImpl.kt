@@ -19,6 +19,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonPrimitive
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
 import kotlin.uuid.ExperimentalUuidApi
@@ -82,6 +85,7 @@ class SubscriptionRepositoryImpl(
             val message: String
             if (!isSubscribed) {
                 message = nmbXdApi.addFeed(subscriptionKey, subscriptionId.toLong())
+                requireFeedAccepted(message, ADD_FEED_SUCCESS)
                 db.subscriptionQueries.insertSubscription(
                     subscriptionKey = subscriptionKey,
                     sourceId = "nmb",
@@ -92,6 +96,7 @@ class SubscriptionRepositoryImpl(
                 )
             } else {
                 message = nmbXdApi.delFeed(subscriptionKey, subscriptionId.toLong())
+                requireFeedAccepted(message, DEL_FEED_SUCCESS)
                 db.subscriptionQueries.deleteSubscription(subscriptionKey, "nmb", subscriptionId)
             }
             Result.success(message)
@@ -111,8 +116,12 @@ class SubscriptionRepositoryImpl(
             val localSubscriptions =
                 db.subscriptionQueries.getLocalSubscriptions(subscriptionKey).executeAsList()
             localSubscriptions.forEach {
-                nmbXdApi.addFeed(subscriptionKey, it.topicId.toLong())
-                db.subscriptionQueries.updateLocalFlag(subscriptionKey, "nmb", it.topicId)
+                val body = nmbXdApi.addFeed(subscriptionKey, it.topicId.toLong())
+                // 服务端拒绝时（例如 200 + "该串不存在"）不能把本地行标成已同步：
+                // 那会让下一次同步跳过它，订阅永远不会被上传。
+                if (responseSaysSuccess(body, ADD_FEED_SUCCESS)) {
+                    db.subscriptionQueries.updateLocalFlag(subscriptionKey, "nmb", it.topicId)
+                }
             }
         }
     }
@@ -147,4 +156,31 @@ class SubscriptionRepositoryImpl(
     override fun generateRandomSubscriptionId(): String {
         return Uuid.random().toString()
     }
+
+    private fun requireFeedAccepted(body: String, expected: String) {
+        if (!responseSaysSuccess(body, expected)) {
+            throw IllegalStateException(body.trim())
+        }
+    }
+
+    private companion object {
+        const val ADD_FEED_SUCCESS = "订阅大成功→_→"
+        const val DEL_FEED_SUCCESS = "取消订阅成功!"
+    }
+}
+
+/**
+ * 订阅接口的返回值可能是 JSON 字符串字面量（带引号），也可能是不带引号的裸文本，
+ * 还可能是代理/网关返回的 HTML。只有真正等于预期文案才算成功。
+ *
+ * 引号只在 body 确实是一个 JSON 字符串字面量时才剥掉：`String` 转换器对
+ * 非 JSON 的正文（HTML、裸文本）原样返回，这里也不应该改写它。
+ */
+internal fun responseSaysSuccess(body: String, expected: String): Boolean {
+    val trimmed = body.trim()
+    if (trimmed == expected) return true
+    if (!trimmed.startsWith('"') || !trimmed.endsWith('"') || trimmed.length < 2) return false
+    return runCatching {
+        Json.parseToJsonElement(trimmed).jsonPrimitive.contentOrNull
+    }.getOrNull() == expected
 }

@@ -2,6 +2,7 @@ package ai.saniou.thread.v2.wiring
 
 import ai.saniou.thread.data.paging.PagingSurfaces
 import ai.saniou.thread.data.paging.pagingQueryFingerprint
+import ai.saniou.thread.domain.model.forum.Channel
 import ai.saniou.thread.domain.model.forum.FeedCapabilities
 import ai.saniou.thread.domain.model.forum.FeedFilter
 import ai.saniou.thread.domain.model.forum.FeedRequest
@@ -26,6 +27,7 @@ import ai.saniou.thread.v2.feed.FeedSourceFailureV2
 import ai.saniou.thread.v2.feed.FeedSourceV2
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.supervisorScope
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
@@ -204,6 +206,7 @@ class DomainFeedDependenciesV2(
         query.rejection(source.id, feed, filter)?.let {
             return Result.failure(UnsupportedOperationException(it))
         }
+        val categoryId = query.categoryId?.takeIf { feed.supportsCategories }
         val feedRequest = FeedRequest(
             filter = filter,
             page = 0,
@@ -211,7 +214,13 @@ class DomainFeedDependenciesV2(
             ascending = if (feed.supportsSort) false else null,
             period = query.period?.takeIf { feed.supportsPeriod },
             tags = query.tags.takeIf { feed.supportsTags }.orEmpty(),
-            categoryId = query.categoryId?.takeIf { feed.supportsCategories },
+            categoryId = categoryId,
+            // A path-based category feed (`/c/{slug}/{id}/l/{filter}.json`) needs the slug; with the
+            // numeric id alone the connector falls back to the category default view, losing the
+            // read filter, period and tags.
+            categorySlug = categoryId?.let { id ->
+                query.categorySlug?.takeIf { it.isNotBlank() } ?: categorySlugFor(source, id)
+            },
         )
         val request = PageRequest(
             anchor = token?.let(PageAnchor::After) ?: PageAnchor.Start,
@@ -264,6 +273,7 @@ class DomainFeedDependenciesV2(
         "period" to period,
         "tags" to tags,
         "category" to categoryId,
+        "category_slug" to categorySlug,
     )
 
     private fun feedSources() = sourceRepository
@@ -313,6 +323,24 @@ class DomainFeedDependenciesV2(
 
     private fun sourceName(sourceId: String): String =
         sourceRepository.getSource(sourceId)?.name ?: sourceId
+
+    /**
+     * Slug of a cached channel (`ChannelMapper.kt:103` fills it from the category payload).
+     *
+     * A category the cache does not know yet yields null, and the connector then reads the
+     * category default view: an honest degradation instead of a fabricated slug.
+     */
+    private suspend fun categorySlugFor(source: Source, categoryId: String): String? =
+        runCatching {
+            source.observeChannels().first()
+                .flattenChannels()
+                .firstOrNull { it.id == categoryId }
+                ?.slug
+                ?.takeIf { it.isNotBlank() }
+        }.getOrNull()
+
+    private fun List<Channel>.flattenChannels(): List<Channel> =
+        flatMap { channel -> listOf(channel) + channel.children.flattenChannels() }
 
     private fun <T, R> Page<T>.mapItems(transform: (T) -> R): Page<R> = Page(
         items = items.map(transform),

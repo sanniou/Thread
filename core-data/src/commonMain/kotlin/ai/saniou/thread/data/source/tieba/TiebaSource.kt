@@ -16,12 +16,14 @@ import ai.saniou.thread.domain.model.SourceCapabilities
 import ai.saniou.thread.domain.model.forum.Channel
 import ai.saniou.thread.domain.model.forum.Comment
 import ai.saniou.thread.domain.model.forum.Image
+import ai.saniou.thread.domain.model.forum.SubCommentPage
 import ai.saniou.thread.domain.model.forum.Topic
 import ai.saniou.thread.domain.model.source.SourceType
 import ai.saniou.thread.domain.model.user.LoginStrategy
 import ai.saniou.thread.domain.paging.JumpAccuracy
 import ai.saniou.thread.domain.paging.JumpRequest
 import ai.saniou.thread.domain.paging.Page
+import ai.saniou.thread.domain.paging.PageAnchor
 import ai.saniou.thread.domain.paging.PageRequest
 import ai.saniou.thread.domain.paging.PagingProfile
 import ai.saniou.thread.domain.repository.Source
@@ -109,13 +111,21 @@ class TiebaSource(
     }
 
     override suspend fun fetchChannels(): Result<Unit> = runCatching {
+        // 参考 TiebaLite `forumRecommendNewFlow(sortType = 1)`：只发 `common` 会让
+        // proto3 的四个字段全部为 0，服务端把 `like_forum = 0` 当成“不返回关注列表”，
+        // 频道抽屉因此是空的。四个值必须显式给全。
         val body = TiebaProtoBuilder.buildProtobufFormBody(
             data = com.huanchengfly.tieba.post.api.models.protos.forumRecommend.ForumRecommendRequest(
                 com.huanchengfly.tieba.post.api.models.protos.forumRecommend.ForumRecommendRequestData(
                     common = TiebaProtoBuilder.buildCommonRequest(
                         tiebaParameterProvider,
                         ClientVersion.TIEBA_V11
-                    )
+                    ),
+                    like_forum = 1,
+                    recommend = 1,
+                    // 1 = 按等级排序（参考客户端 `HomeViewModel` 的默认 sortType）。
+                    sort_type = 1,
+                    topic = 0,
                 )
             ),
             clientVersion = ClientVersion.TIEBA_V11,
@@ -147,7 +157,7 @@ class TiebaSource(
         val page = cursor?.toIntOrNull() ?: 1
         return runCatching {
             // legacy 行为保持不变：只要这一页非空就继续（旧 UI 依赖这个游标语义）。
-            val result = fetchForumTopicsPage(channelId, page)
+            val result = fetchForumTopicsPage(channelId, page, loadTypeFor(page))
             PagedResult(
                 data = result.topics,
                 prevCursor = if (page > 1) (page - 1).toString() else null,
@@ -155,6 +165,20 @@ class TiebaSource(
             )
         }
     }
+
+    /**
+     * `frsPage.load_type`：1 = 首屏/刷新，2 = 加载更多。参考客户端（`ForumThreadListViewModel`）
+     * 从“这是第几页/是否刷新”推导，从不发 0。
+     */
+    private fun loadTypeFor(page: Int): Int = if (page <= 1) FRS_LOAD_TYPE_FIRST else FRS_LOAD_TYPE_MORE
+
+    /** 从请求锚点推导 `load_type`，不新增调用方参数。 */
+    private fun loadTypeForAnchor(request: PageRequest): Int =
+        when (val anchor = request.anchor) {
+            PageAnchor.Start -> FRS_LOAD_TYPE_FIRST
+            is PageAnchor.Index -> if (anchor.page <= 1) FRS_LOAD_TYPE_FIRST else FRS_LOAD_TYPE_MORE
+            is PageAnchor.After, is PageAnchor.Before -> FRS_LOAD_TYPE_MORE
+        }
 
     /**
      * 一页令牌。指纹必须限定到 surface 实例（channel / thread / po / reverse），
@@ -175,7 +199,7 @@ class TiebaSource(
         // Tieba 的 `pn` 是一基；页码基准只在适配器里换算。
         val tokens = pageTokens(PagingSurfaces.CHANNEL, request, "channel" to channelId)
         val page = tokens.nativePageOf(request)
-        val result = fetchForumTopicsPage(channelId, page)
+        val result = fetchForumTopicsPage(channelId, page, loadTypeForAnchor(request))
         // 参考客户端（TiebaLite ForumThreadListViewModel）读 `data.page.has_more`，并且把
         // 缺失的 `data.page` 当作错误：`frsPage` 不给 total_page，满页不是证据
         // （最后一页也可能是满的），所以 `total` 保持 null。
@@ -193,12 +217,17 @@ class TiebaSource(
     private suspend fun fetchForumTopicsPage(
         channelId: String,
         page: Int,
+        loadType: Int,
     ): ForumTopicsPage {
         val channel = database.channelQueries.getChannel(TiebaMapper.SOURCE_ID, channelId)
             .executeAsOneOrNull()
 
         val forumName = channel?.name ?: channelId
 
+        // 与参考 `frsPage`（audit §3.2）对齐的字段：`rn_need`、`st_type`、`with_group`、
+        // `load_type`。`rn` 保持 30、`kw` 保持未编码——两者是已知可用、未经线上验证的
+        // 有意分歧，记录在 `docs/reference/api-audit-tieba.md` §6 与
+        // `docs/architecture/paging-contract.md`。
         val request = FrsPageRequest(
             FrsPageRequestData(
                 common = TiebaProtoBuilder.buildCommonRequest(
@@ -208,11 +237,14 @@ class TiebaSource(
                 kw = forumName,
                 pn = page,
                 rn = TIEBA_PAGE_SIZE,
+                rn_need = TIEBA_PAGE_SIZE,
+                st_type = FRS_ST_TYPE,
+                with_group = 1,
                 sort_type = 0,
                 scr_dip = 3.0,
                 scr_h = 1920,
                 scr_w = 1080,
-                load_type = 0,
+                load_type = loadType,
                 q_type = 2,
                 app_pos = TiebaProtoBuilder.buildAppPosInfo(),
                 ad_param = TiebaProtoBuilder.buildAdParam()
@@ -314,6 +346,10 @@ class TiebaSource(
                 // simply absent, which looked like "no 楼中楼" in the reader.
                 with_floor = 1,
                 floor_rn = 4,
+                forum_id = resolveForumId(threadId),
+                // 参考客户端 pbPage 的固定形状（audit §3.3）。
+                source_type = PB_PAGE_SOURCE_TYPE,
+                floor_sort_type = PB_PAGE_FLOOR_SORT_TYPE,
                 scr_dip = 3.0,
                 scr_h = 1920,
                 scr_w = 1080,
@@ -394,9 +430,15 @@ class TiebaSource(
                 // `getTopicDetail` is called with one-based display pages; the
                 // official pbPage request starts at pn=0.
                 pn = (page - 1).coerceAtLeast(0),
-                rn = 30,
+                rn = TIEBA_PAGE_SIZE,
                 lz = 0,
                 r = 0,
+                forum_id = resolveForumId(threadId),
+                source_type = PB_PAGE_SOURCE_TYPE,
+                floor_sort_type = PB_PAGE_FLOOR_SORT_TYPE,
+                // 首楼请求的楼中楼预览（参考客户端 OP 请求固定发这两个字段）。
+                with_floor = 1,
+                floor_rn = 4,
                 scr_dip = 3.0,
                 scr_h = 1920,
                 scr_w = 1080,
@@ -428,11 +470,24 @@ class TiebaSource(
             .map { it?.toDomain(database.channelQueries) }
     }
 
+    /**
+     * `pbPage` / `pbFloor` 的 `forum_id`：调用点只拿到帖子 id，频道 id 只能从已缓存的
+     * 帖子行反查（列表/详情写入 Topic 时已带上 channelId）。查不到就保持 0——
+     * 服务端把 0 当作“未指定”，而不是发一个错的值。
+     */
+    private fun resolveForumId(threadId: String): Long {
+        val channelId = database.topicQueries
+            .getTopic(TiebaMapper.SOURCE_ID, threadId)
+            .executeAsOneOrNull()
+            ?.channelId
+        return channelId?.toLongOrNull() ?: 0L
+    }
+
     override suspend fun getSubComments(
         topicId: String,
         commentId: String,
         page: Int,
-    ): Result<List<Comment>> = runCatching {
+    ): Result<SubCommentPage> = runCatching {
         val kz =
             topicId.toLongOrNull() ?: throw IllegalArgumentException("Invalid topicId: $topicId")
         val pid = commentId.toLongOrNull()
@@ -447,6 +502,10 @@ class TiebaSource(
                 kz = kz,
                 pid = pid,
                 pn = page,
+                forum_id = resolveForumId(topicId),
+                // 子帖 id：列表调用没有子帖上下文，传 0（参考客户端 LoadMore 同样不传
+                // `subPostId`，只有从某个楼中楼进入时才带）。
+                spid = 0L,
                 scr_dip = 3.0,
                 scr_h = 1920,
                 scr_w = 1080
@@ -455,13 +514,33 @@ class TiebaSource(
         val body = TiebaProtoBuilder.buildProtobufFormBody(
             data = request,
             clientVersion = ClientVersion.TIEBA_V12,
-            parameterProvider = tiebaParameterProvider
+            parameterProvider = tiebaParameterProvider,
+            // 参考客户端 `pbFloorFlow` 固定 `needSToken = false`。
+            needSToken = false,
         )
         val response = officialProtobufTiebaApiV12.pbFloorFlow(body)
         if (response.error?.error_code != 0) {
             throw Exception("Failed to fetch sub-comments: ${response.error?.error_msg} (Code: ${response.error?.error_code})")
         }
-        TiebaMapper.mapPbFloorResponseToComments(response, topicId)
+        val comments = TiebaMapper.mapPbFloorResponseToComments(response, topicId)
+        val serverPage = response.data_?.page
+        SubCommentPage(
+            comments = comments,
+            // 参考客户端（SubPostsViewModel）读的是 `current_page < total_page`；
+            // 只有服务端没给 `data.page` 时才回退到“满页即可能还有”，
+            // 回退写在报告里，不假装是服务端声明。
+            hasMore = when {
+                serverPage != null && serverPage.total_page > 0 ->
+                    serverPage.current_page < serverPage.total_page
+
+                serverPage != null && serverPage.total_count > 0 ->
+                    comments.size < serverPage.total_count
+
+                else -> comments.size >= SUB_COMMENT_PAGE_SIZE
+            },
+            currentPage = serverPage?.current_page,
+            totalPages = serverPage?.total_page?.takeIf { it > 0 },
+        )
     }
 
     override suspend fun fetchTopicImagePage(
@@ -510,5 +589,29 @@ class TiebaSource(
 /**
  * Tieba 的 `pn` 页固定 30 条（`rn=30`），与 `PagingProfileRegistry` 的 tieba 档案一致。
  * 楼层跳页必须用适配器自己的页大小换算，不能借 UI 的 `commentPageSize`。
+ *
+ * 这是与参考客户端（`rn=15`）的**有意分歧**：楼层→页的跳转按 30 楼/页换算，
+ * 换页大小会让所有已存的跳页/令牌失效。记录在 `docs/architecture/paging-contract.md`。
  */
 private const val TIEBA_PAGE_SIZE = 30
+
+/** `pbPage` 固定声明来源类型：2 = 普通帖子页（参考 `MixedTiebaApiImpl.kt:1266`）。 */
+private const val PB_PAGE_SOURCE_TYPE = 2
+
+/** `pbPage` 楼层排序：1 = 正序（参考 `MixedTiebaApiImpl.kt:1244`）。 */
+private const val PB_PAGE_FLOOR_SORT_TYPE = 1
+
+/**
+ * `pbFloor` 没有 `rn` 字段，页大小只能按服务端默认值判断。仅在响应缺少
+ * `data.page` 时作为回退信号使用。
+ */
+private const val SUB_COMMENT_PAGE_SIZE = 10
+
+/** `frsPage.load_type`：首屏/刷新。 */
+private const val FRS_LOAD_TYPE_FIRST = 1
+
+/** `frsPage.load_type`：加载更多。 */
+private const val FRS_LOAD_TYPE_MORE = 2
+
+/** `frsPage.st_type`：参考客户端的推荐流列表类型。 */
+private const val FRS_ST_TYPE = "recom_flist"

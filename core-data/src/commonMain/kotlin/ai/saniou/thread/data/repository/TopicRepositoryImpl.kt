@@ -304,7 +304,7 @@ class TopicRepositoryImpl(
         topicId: String,
         commentId: String,
         page: Int,
-    ): Result<List<Comment>> {
+    ): Result<SubCommentPage> {
         val connector = sourceCatalog.subComments(sourceId)
             ?: return Result.failure(UnsupportedOperationException("Source '$sourceId' has no sub-comments"))
         return connector.getSubComments(topicId, commentId, page)

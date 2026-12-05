@@ -41,28 +41,43 @@ class TiebaSearchConnector(
 ) : ForumSearchConnector {
     override val sourceId: String = source.id
 
-    override fun searchTopics(query: String): Flow<PagingData<Topic>> = pager { page ->
+    override fun searchTopics(query: String): Flow<PagingData<Topic>> =
+        pager { page -> searchTopicsPage(query, page) }
+
+    override fun searchComments(query: String): Flow<PagingData<Comment>> =
+        pager { page -> searchCommentsPage(query, page) }
+
+    /** 帖子搜索的单页请求（`tt=1`：只看主题）。 */
+    internal suspend fun searchTopicsPage(query: String, page: Int): List<Topic> {
         val response = api.searchThread(
             keyword = query,
             page = page,
             sort = SORT_RELEVANCE,
+            filter = FILTER_ONLY_THREAD,
             pageSize = PAGE_SIZE,
             referer = hybridSearchReferer(query),
         )
         response.ensureOk()
-        response.data.postList.map { it.toTopic() }
+        return response.data.postList.map { it.toTopic() }
     }
 
-    override fun searchComments(query: String): Flow<PagingData<Comment>> = pager { page ->
+    /**
+     * 评论搜索的单页请求（`tt=2`：主题 + 回复）。
+     *
+     * 以前复用 `tt=1`，服务端只回主题首楼，所以“评论”结果和“帖子”结果几乎一样。
+     * 参考 `SearchThreadFilter.ALL = 2`。
+     */
+    internal suspend fun searchCommentsPage(query: String, page: Int): List<Comment> {
         val response = api.searchThread(
             keyword = query,
             page = page,
             sort = SORT_RELEVANCE,
+            filter = FILTER_ALL,
             pageSize = PAGE_SIZE,
             referer = hybridSearchReferer(query),
         )
         response.ensureOk()
-        response.data.postList.map { it.toComment() }
+        return response.data.postList.map { it.toComment() }
     }
 
     override fun searchChannels(query: String): Flow<PagingData<Channel>> = pager { page ->
@@ -149,10 +164,22 @@ class TiebaSearchConnector(
         pagingSourceFactory = { TiebaSearchPagingSource(loadPage) },
     ).flow
 
-    private companion object {
+    internal companion object {
         const val PAGE_SIZE = 20
-        /** Tieba hybrid sort: 1 = relevance (matches TiebaLite default). */
-        const val SORT_RELEVANCE = 1
+
+        /**
+         * Tieba hybrid sort `st`：2 = 相关度。
+         *
+         * 参考 `SearchThreadOrder`（`api/Enums.kt:35-38`）：NEW=1、OLD=0、RELEVANT=2。
+         * Thread 以前发 1，那是“最新”，不是相关度。
+         */
+        const val SORT_RELEVANCE = 2
+
+        /** `tt` 过滤器：1 = 只看主题（参考 `SearchThreadFilter.ONLY_THREAD`）。 */
+        const val FILTER_ONLY_THREAD = 1
+
+        /** `tt` 过滤器：2 = 主题 + 回复（参考 `SearchThreadFilter.ALL`）。 */
+        const val FILTER_ALL = 2
     }
 }
 

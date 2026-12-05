@@ -12,6 +12,7 @@ import ai.saniou.thread.domain.model.forum.Notice
 import ai.saniou.thread.domain.model.forum.PostDraft
 import ai.saniou.thread.domain.model.forum.PostDraftKey
 import ai.saniou.thread.domain.model.forum.SavedPostDraft
+import ai.saniou.thread.domain.model.forum.SubCommentPage
 import ai.saniou.thread.domain.model.forum.Topic
 import ai.saniou.thread.domain.model.forum.TopicMetadata
 import ai.saniou.thread.domain.model.search.GlobalSearchResponse
@@ -59,7 +60,7 @@ class FakeTopicRepository : TopicRepository {
     var imagesFlow: Flow<List<Image>> = flowOf(emptyList())
     var commentsPagerFlow: Flow<PagingData<Comment>> = flowOf(PagingData.empty())
     var commentsFlow: Flow<List<Comment>> = flowOf(emptyList())
-    var subCommentsResult: Result<List<Comment>> = Result.success(emptyList())
+    var subCommentsResult: Result<SubCommentPage> = Result.success(SubCommentPage(emptyList(), hasMore = false))
     var imagePageResult: Result<List<Image>> = Result.success(emptyList())
 
     val detailCalls = mutableListOf<TopicDetailCall>()
@@ -97,7 +98,7 @@ class FakeTopicRepository : TopicRepository {
         topicId: String,
         commentId: String,
         page: Int,
-    ): Result<List<Comment>> {
+    ): Result<SubCommentPage> {
         subCommentsCalls += SubCommentsCall(sourceId, topicId, commentId, page)
         return subCommentsResult
     }

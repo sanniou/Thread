@@ -84,7 +84,7 @@ private class FailingTrendPagingSource(
         LoadResult.Error(failure)
 }
 
-/** Rendered smoke coverage for [TrendPage] and its item navigation effect. */
+/** Rendered smoke coverage for the trend page and its item navigation effect. */
 @OptIn(ExperimentalTestApi::class)
 class TrendPageSmokeTest {
 

@@ -204,17 +204,23 @@ class TiebaProtobufContractTest {
     @Test
     fun frsPageFlowSendsCmdAndForumHeaderAndMapsThreads() = runTest {
         val provider = fixtureTiebaParameterProvider()
+        // 与 `TiebaSource.fetchForumTopicsPage` 对齐的请求形状（audit §3.2）：
+        // `rn_need`、`st_type`、`with_group`、`load_type = 2`（续页）。
+        // `rn = 30` 与未编码的 `kw` 是**有意保留**的分歧，见 `docs/reference/api-audit-tieba.md` §6。
         val request = FrsPageRequest(
             FrsPageRequestData(
                 common = TiebaProtoBuilder.buildCommonRequest(provider, ClientVersion.TIEBA_V12),
                 kw = "测试吧",
                 pn = 2,
                 rn = 30,
+                rn_need = 30,
+                st_type = "recom_flist",
+                with_group = 1,
                 sort_type = 0,
                 scr_dip = 3.0,
                 scr_h = 1920,
                 scr_w = 1080,
-                load_type = 0,
+                load_type = 2,
                 q_type = 2,
                 app_pos = TiebaProtoBuilder.buildAppPosInfo(),
                 ad_param = TiebaProtoBuilder.buildAdParam(),
@@ -258,9 +264,15 @@ class TiebaProtobufContractTest {
             assertEquals("%E6%B5%8B%E8%AF%95%E5%90%A7", recorded.header("forum_name"))
 
             val proto = recorded.multipartProto(FrsPageRequest.ADAPTER)
+            // 有意分歧（§6）：`kw` 保持原始 UTF-8，`rn` 保持 30（参考客户端发 15）。
             assertEquals("测试吧", proto.data_?.kw)
             assertEquals(2, proto.data_?.pn)
             assertEquals(30, proto.data_?.rn)
+            assertEquals(30, proto.data_?.rn_need)
+            assertEquals("recom_flist", proto.data_?.st_type)
+            assertEquals(1, proto.data_?.with_group)
+            // load_type 不再固定 0：1 = 首屏/刷新，2 = 续页。
+            assertEquals(2, proto.data_?.load_type)
             assertEquals(0, proto.data_?.sort_type)
             assertEquals("12.60.1.0", proto.data_?.common?._client_version)
 
@@ -276,6 +288,38 @@ class TiebaProtobufContractTest {
 
             contract.harness.assertExhausted()
         }
+    }
+
+    @Test
+    fun frsPageMapperDropsAdAndLiveCardsInsteadOfFabricatingTopics() = runTest {
+        val response = FrsPageResponse(
+            data_ = FrsPageResponseData(
+                forum = com.huanchengfly.tieba.post.api.models.protos.frsPage.ForumInfo(
+                    id = 42,
+                    name = "测试吧",
+                ),
+                thread_list = listOf(
+                    ThreadInfo(id = 900, title = "真主题", replyNum = 1, authorId = 7),
+                    // 广告卡片：protobuf 里没有主题 id。
+                    ThreadInfo(id = 0, title = "广告位", authorId = 0),
+                    // 直播推荐卡：带 `ala_info`，参考客户端同样过滤。
+                    ThreadInfo(
+                        id = 901,
+                        title = "直播推荐",
+                        authorId = 7,
+                        ala_info = com.huanchengfly.tieba.post.api.models.protos.AlaLiveInfo(
+                            live_id = 5,
+                            room_name = "直播间",
+                        ),
+                    ),
+                ),
+            ),
+        )
+
+        val topics = TiebaMapper.mapFrsPageResponseToTopics(response, "测试吧", "42")
+
+        assertEquals(listOf("900"), topics.map { it.id })
+        assertEquals("真主题", topics.single().title)
     }
 
     private fun protobufExchange(

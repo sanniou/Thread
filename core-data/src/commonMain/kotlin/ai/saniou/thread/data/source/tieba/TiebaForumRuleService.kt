@@ -20,11 +20,20 @@ class TiebaForumRuleService(
     suspend fun load(channelId: String): ForumRuleDetail {
         val forumId = channelId.toLongOrNull()
             ?: throw IllegalArgumentException("无效的贴吧 ID: $channelId")
+        // 参考客户端只在 V12 客户端上调用 cmd=309690，并且请求带 `common`
+        // （`MixedTiebaApiImpl.forumRuleDetailFlow`）。缺 `common` 会丢掉
+        // BDUSS/stoken，吧规页因此报登录失败。
         val body = TiebaProtoBuilder.buildProtobufFormBody(
             data = ForumRuleDetailRequest(
-                data_ = ForumRuleDetailRequestData(forum_id = forumId),
+                data_ = ForumRuleDetailRequestData(
+                    forum_id = forumId,
+                    common = TiebaProtoBuilder.buildCommonRequest(
+                        parameterProvider,
+                        ClientVersion.TIEBA_V12,
+                    ),
+                ),
             ),
-            clientVersion = ClientVersion.TIEBA_V11,
+            clientVersion = ClientVersion.TIEBA_V12,
             parameterProvider = parameterProvider,
         )
         val response = protobufApi.forumRuleDetailFlow(body)

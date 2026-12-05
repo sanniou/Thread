@@ -17,6 +17,9 @@ object FeedReducerV2 {
         is FeedEventV2.SelectSource -> onSelectSource(state, event.sourceId)
         is FeedEventV2.SelectFilter -> onSelectFilter(state, event.filter)
         is FeedEventV2.SelectSort -> onSelectSort(state, event.sort)
+        is FeedEventV2.SelectPeriod -> onSelectPeriod(state, event.period)
+        is FeedEventV2.SetTags -> onSetTags(state, event.tags)
+        is FeedEventV2.SelectCategory -> onSelectCategory(state, event.categoryId, event.categorySlug)
         FeedEventV2.ToggleSearch -> state.copy(searchOpen = !state.searchOpen).reduction()
         is FeedEventV2.SearchQueryChanged -> state.copy(searchQuery = event.query).reduction()
         FeedEventV2.SearchSubmitted -> onSearchSubmitted(state)
@@ -150,6 +153,66 @@ object FeedReducerV2 {
         return next.reduction(FeedEffectV2.Load(next.query(emptyMap()), append = false))
     }
 
+    /**
+     * `top` period. Only the period chip group that the source's capabilities advertise can
+     * reach this, and `null` restores the site default; a repeat selection is a no-op.
+     */
+    private fun onSelectPeriod(state: FeedStateV2, period: String?): FeedReductionV2 {
+        if (period == state.period) return state.reduction()
+        val next = state.copy(
+            period = period,
+            items = emptyList(),
+            phase = FeedLoadPhaseV2.Loading,
+            sourceTokens = emptyMap(),
+            hasMore = true,
+            totalItems = null,
+            totalPages = null,
+        ).clearingSourceFailures()
+        return next.reduction(FeedEffectV2.Load(next.query(emptyMap()), append = false))
+    }
+
+    /** Tag filter; an unchanged list is a no-op so a re-emitted chip does not restart paging. */
+    private fun onSetTags(state: FeedStateV2, tags: List<String>): FeedReductionV2 {
+        if (tags == state.tags) return state.reduction()
+        val next = state.copy(
+            tags = tags,
+            items = emptyList(),
+            phase = FeedLoadPhaseV2.Loading,
+            sourceTokens = emptyMap(),
+            hasMore = true,
+            totalItems = null,
+            totalPages = null,
+        ).clearingSourceFailures()
+        return next.reduction(FeedEffectV2.Load(next.query(emptyMap()), append = false))
+    }
+
+    /**
+     * Category scope. A path-based category feed needs the slug as well as the id: with the id
+     * alone the connector falls back to `/c/{id}.json`, which is the category default view and
+     * drops the read filter. Selecting a category therefore clears both, and a null id clears
+     * the slug with it.
+     */
+    private fun onSelectCategory(
+        state: FeedStateV2,
+        categoryId: String?,
+        categorySlug: String?,
+    ): FeedReductionV2 {
+        if (categoryId == state.categoryId && categorySlug == state.categorySlug) {
+            return state.reduction()
+        }
+        val next = state.copy(
+            categoryId = categoryId,
+            categorySlug = categorySlug?.takeIf { categoryId != null },
+            items = emptyList(),
+            phase = FeedLoadPhaseV2.Loading,
+            sourceTokens = emptyMap(),
+            hasMore = true,
+            totalItems = null,
+            totalPages = null,
+        ).clearingSourceFailures()
+        return next.reduction(FeedEffectV2.Load(next.query(emptyMap()), append = false))
+    }
+
     private fun onClearFilters(state: FeedStateV2): FeedReductionV2 {
         if (!state.hasActiveFilters) return state.reduction()
         val next = state.copy(
@@ -159,6 +222,10 @@ object FeedReducerV2 {
             searchOpen = false,
             searchQuery = "",
             appliedQuery = "",
+            period = null,
+            tags = emptyList(),
+            categoryId = null,
+            categorySlug = null,
             items = emptyList(),
             phase = FeedLoadPhaseV2.Loading,
             sourceTokens = emptyMap(),

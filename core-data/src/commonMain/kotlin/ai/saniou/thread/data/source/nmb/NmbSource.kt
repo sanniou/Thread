@@ -2,6 +2,8 @@ package ai.saniou.thread.data.source.nmb
 
 import ai.saniou.thread.data.cache.CacheStrategy
 import ai.saniou.thread.data.manager.CdnManager
+import ai.saniou.thread.data.mapper.NMB_REPLIES_PER_PAGE
+import ai.saniou.thread.data.mapper.nmbThreadPageCount
 import ai.saniou.thread.data.mapper.toDomain
 import ai.saniou.thread.data.mapper.toMetadata
 import ai.saniou.thread.data.model.CommentKey
@@ -56,6 +58,12 @@ import kotlin.time.ExperimentalTime
 const val NMBSourceId = "nmb"
 const val NMBSourceName = "A岛"
 
+/**
+ * 服务端在每一页 `Replies` 的首位固定插入一条 Tips 哨兵（`id = 9999999`），
+ * 越过末尾的页是“只有哨兵”。它不是真实回复，必须在展示与分页判定前无条件过滤。
+ */
+internal const val NMB_TIPS_SENTINEL_ID = 9999999L
+
 class NmbSource(
     private val nmbXdApi: NmbXdApi,
     private val db: Database,
@@ -83,6 +91,14 @@ class NmbSource(
     override val trendSource by lazy { NmbTrendSource(this) }
 
     private val pagingFamily: PagingFamily = PagingFamily.of(id, SourceType.NMB)
+
+    /**
+     * 每个频道最近服务过的页：`fid -> (页码, 该页首页 id)`。
+     *
+     * `showf` 越过末尾会重复最后一页且没有页码元数据，下一页请求拿到同一页时只能靠
+     * 与上一页比对首页 id 才能发现“已经到尽头”。这里只记住最近一次，内存量恒定。
+     */
+    private val lastChannelPage = mutableMapOf<Long, Pair<Int, String>>()
 
     override fun pagingProfile(surface: String): PagingProfile = pagingFamily.profile(surface)
 
@@ -199,12 +215,12 @@ class NmbSource(
             ?: return Result.failure(IllegalArgumentException("Invalid NMB channel ID"))
 
         return try {
-            val topics = fetchChannelTopics(fid, page, isTimeline)
+            val walk = fetchChannelTopicsWalk(fid, page, isTimeline)
             Result.success(
                 PagedResult(
-                    data = topics,
+                    data = walk.topics,
                     prevCursor = if (page > 1) (page - 1).toString() else null,
-                    nextCursor = if (topics.isNotEmpty()) (page + 1).toString() else null,
+                    nextCursor = if (walk.hasMore) (page + 1).toString() else null,
                 )
             )
         } catch (e: Exception) {
@@ -234,11 +250,64 @@ class NmbSource(
             // NMB 的 page 是一基；页码基准只在适配器里换算。
             val tokens = pageTokens(PagingSurfaces.CHANNEL, request, "channel" to channelId)
             val page = tokens.nativePageOf(request)
-            val topics = fetchChannelTopics(fid, page, isTimeline)
-            // NMB 不给 total：非空页只是“可能还有”的回退信号（恰好满页的最后一页会多一次
-            // 请求并拿到空页）；空页不会伪造 next，所以不会重复或跳过数据。
-            tokens.page(topics, page, hasMore = topics.isNotEmpty())
+            val walk = fetchChannelTopicsWalk(fid, page, isTimeline)
+            // NMB 不给 total：`hasMore` 只由适配器能确认的信号决定（时间线的
+            // `max_page` 上限、`showf` 重复页 = 列表尽头）。空页与重复页都不伪造 next。
+            tokens.page(walk.topics, page, hasMore = walk.hasMore)
         }
+    }
+
+    /**
+     * 一次频道列表请求的结果，以及适配器对“后面还有没有”的判断。
+     *
+     * [hasMore] 为 false 时 [topics] 也可能非空：`showf` 越过末尾会重复最后一页，
+     * 那些行属于已经看过的内容，不能当作下一页数据。
+     */
+    private class ChannelPageWalk(val topics: List<Topic>, val hasMore: Boolean)
+
+    /**
+     * 取一页频道列表，并判定是否还有下一页。
+     *
+     * 实测（`docs/reference/api-probe-nmb-live.md` §2、§3）：
+     * - `timeline` 超过服务端声明的 `max_page` 会原样重复最后一页，且响应不带页码元数据，
+     *   只能用手头存着的 `TimeLine.maxPage` 钳制；
+     * - `showf` 没有上限字段，越过末尾同样重复最后一页，唯一的结尾信号是“这一页不是新数据”。
+     *   这里与同一次翻阅的上一页比首页 id：相同就说明服务端在重复最后一页，本页不当作新数据。
+     */
+    private suspend fun fetchChannelTopicsWalk(
+        fid: Long,
+        page: Int,
+        isTimeline: Boolean,
+    ): ChannelPageWalk {
+        if (isTimeline && page > timelineMaxPage(fid)) {
+            return ChannelPageWalk(emptyList(), hasMore = false)
+        }
+        val topics = fetchChannelTopics(fid, page, isTimeline)
+        if (topics.isEmpty()) return ChannelPageWalk(emptyList(), hasMore = false)
+        val repeated = isRepeatOfPreviousPage(fid, page, topics)
+        lastChannelPage[fid] = page to topics.first().id
+        return if (repeated) ChannelPageWalk(emptyList(), hasMore = false) else ChannelPageWalk(topics, true)
+    }
+
+    /**
+     * 时间线服务端声明的页数上限；本地还没有这个时间线的行时退化为无上限
+     * （宁可多一次请求，也不要凭空截断列表）。
+     */
+    private fun timelineMaxPage(fid: Long): Long =
+        db.timeLineQueries.getTimeLineById(fid).executeAsOneOrNull()?.maxPage ?: Long.MAX_VALUE
+
+    /**
+     * 本页是否只是服务端重发了上一页：只比较与上一页首页 id。
+     *
+     * 只在本地记住“刚刚服务过的页”的首页 id，不为此多发一次请求。
+     */
+    private fun isRepeatOfPreviousPage(
+        fid: Long,
+        page: Int,
+        topics: List<Topic>,
+    ): Boolean {
+        val previous = lastChannelPage[fid] ?: return false
+        return previous.first == page - 1 && previous.second == topics.first().id
     }
 
     private suspend fun fetchChannelTopics(
@@ -280,7 +349,7 @@ class NmbSource(
     suspend fun getTopicMetadata(threadId: String, page: Int): Result<TopicMetadata> {
         return getTopicDetail(threadId, page).map { topic ->
             topic.toMetadata().copy(
-                totalPages = (topic.commentCount / 19).toInt() + if (topic.commentCount % 19 > 0) 1 else 0
+                totalPages = nmbThreadPageCount(topic.commentCount)
             )
         }
     }
@@ -426,7 +495,11 @@ class NmbSource(
                 PagedResult(
                     data = comments,
                     prevCursor = if (page > 1) (page - 1).toString() else null,
-                    nextCursor = if (comments.isNotEmpty()) (page + 1).toString() else null,
+                    nextCursor = if (hasNextCommentPage(thread, page, isPoOnly)) {
+                        (page + 1).toString()
+                    } else {
+                        null
+                    },
                 )
             )
         } catch (e: Exception) {
@@ -460,7 +533,7 @@ class NmbSource(
             tokens.page(
                 items = comments,
                 nativePage = page,
-                hasMore = thread.replies.isNotEmpty(),
+                hasMore = hasNextCommentPage(thread, page, isPoOnly),
                 totalItems = thread.replyCount.takeIf { !isPoOnly && it > 0 },
             )
         }
@@ -494,6 +567,24 @@ class NmbSource(
         }
     }
 
+    /**
+     * 串是否还有下一页：用**同一响应**里的 `ReplyCount` 判断，而不是“这一页的列表非空”。
+     *
+     * 服务端每一页都带一条 Tips 哨兵（`id = 9999999`），越过末尾的页是“只有哨兵”，
+     * 所以原始列表永远不会为空；而短尾页（2 条回复）也非空。只有条数能回答这个问题：
+     * `nativePage * 19 < replyCount`。
+     *
+     * `po` 端点由服务端过滤后返回，`ReplyCount` 仍是整串的条数，与过滤后的列表不是同一份
+     * 事实；调用方（`isPoOnly`）因此退回“本页是否还有真实回复”的保守判断——宁可多请求
+     * 一次空页，也不丢数据。
+     */
+    private fun hasNextCommentPage(thread: Thread, page: Int, isPoOnly: Boolean): Boolean =
+        if (isPoOnly) {
+            thread.replies.any { it.id != NMB_TIPS_SENTINEL_ID }
+        } else {
+            page * NMB_REPLIES_PER_PAGE < thread.replyCount
+        }
+
     private suspend fun fetchThread(tid: Long, page: Int, isPoOnly: Boolean): Thread {
         val response = if (isPoOnly) {
             nmbXdApi.po(tid, page.toLong())
@@ -514,7 +605,7 @@ class NmbSource(
         }
         addAll(
             thread.replies
-                .filter { it.id != 9999999L }
+                .filter { it.id != NMB_TIPS_SENTINEL_ID }
                 .map { it.toDomain(threadId, cdnManager.currentCdnUrl.value) },
         )
     }
@@ -633,8 +724,8 @@ class NmbSource(
         if (predictedPage <= 0) {
             val firstPageThread = getTrendThread(page = 1).getOrElse { return Result.failure(it) }
             val replyCount = firstPageThread.replyCount
-            val lastPage = ((replyCount - 1) / 19) + 1
-            predictedPage = lastPage.toInt()
+            val lastPage = nmbThreadPageCount(replyCount)
+            predictedPage = lastPage
         }
 
         // 3. 搜索循环 (最多尝试 3 次跳页，解决预测偏差)

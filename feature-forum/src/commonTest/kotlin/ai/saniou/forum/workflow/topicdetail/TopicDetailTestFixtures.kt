@@ -10,6 +10,7 @@ import ai.saniou.thread.domain.model.forum.Author
 import ai.saniou.thread.domain.model.forum.Channel
 import ai.saniou.thread.domain.model.forum.Comment
 import ai.saniou.thread.domain.model.forum.Image
+import ai.saniou.thread.domain.model.forum.SubCommentPage
 import ai.saniou.thread.domain.model.forum.Topic
 import ai.saniou.thread.domain.model.forum.TopicMetadata
 import ai.saniou.thread.domain.model.history.HistoryItem
@@ -139,8 +140,8 @@ internal class FakeTopicRepository : TopicRepository {
         { flowOf(testTopicMetadata()) }
     var pagerHandler: (PagerCall) -> Flow<PagingData<Comment>> =
         { flowOf(PagingData.empty()) }
-    var subCommentsHandler: suspend (SubCommentsCall) -> Result<List<Comment>> =
-        { Result.success(emptyList()) }
+    var subCommentsHandler: suspend (SubCommentsCall) -> Result<SubCommentPage> =
+        { Result.success(SubCommentPage(emptyList(), hasMore = false)) }
     var topicDetailFlow: Flow<Topic> = flowOf(testTopic())
 
     override fun getTopicDetail(
@@ -179,7 +180,7 @@ internal class FakeTopicRepository : TopicRepository {
         topicId: String,
         commentId: String,
         page: Int,
-    ): Result<List<Comment>> {
+    ): Result<SubCommentPage> {
         val call = SubCommentsCall(sourceId, topicId, commentId, page)
         subCommentsCalls += call
         return subCommentsHandler(call)

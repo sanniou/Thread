@@ -95,6 +95,21 @@ fun RecordedConnectorRequest.multipartParts(): Map<String, ByteArray> {
 fun RecordedConnectorRequest.multipartField(name: String): String? =
     multipartParts()[name]?.toString(Charsets.UTF_8)
 
+/**
+ * Form names that appear in the multipart body *without* a `name=` parameter — e.g. the empty-name
+ * parts Ktorfit's `@Part("")` used to emit. Empty when every part is properly named.
+ */
+fun RecordedConnectorRequest.multipartUnnamedPartCount(): Int {
+    val boundary = contentTypeBoundary() ?: return 0
+    val raw = body.toString(Charsets.ISO_8859_1)
+    return raw.split("--$boundary").count { segment ->
+        val part = segment.trimStart('\r', '\n')
+        part.isNotEmpty() && !part.startsWith("--") &&
+            part.indexOf("\r\n\r\n").let { it >= 0 } &&
+            NAME_PATTERN.find(part.substring(0, part.indexOf("\r\n\r\n"))) == null
+    }
+}
+
 /** Decodes the Wire protobuf `data` part that Tieba protobuf endpoints upload. */
 fun <T> RecordedConnectorRequest.multipartProto(
     adapter: ProtoAdapter<T>,

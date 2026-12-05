@@ -3,6 +3,7 @@ package ai.saniou.thread.domain.repository
 import ai.saniou.thread.domain.model.forum.Image
 import ai.saniou.thread.domain.model.forum.Topic
 import ai.saniou.thread.domain.model.forum.Comment
+import ai.saniou.thread.domain.model.forum.SubCommentPage
 import ai.saniou.thread.domain.model.forum.TopicMetadata
 import androidx.paging.PagingData
 import kotlinx.coroutines.flow.Flow
@@ -59,9 +60,9 @@ interface TopicRepository {
      * @param topicId 帖子ID
      * @param commentId 评论ID
      * @param page 页码
-     * @return 包含子评论列表的 Result
+     * @return 包含子评论页的 Result；`hasMore` 由 source 自己的分页信号给出
      */
-    suspend fun getSubComments(sourceId: String, topicId: String, commentId: String, page: Int): Result<List<Comment>>
+    suspend fun getSubComments(sourceId: String, topicId: String, commentId: String, page: Int): Result<SubCommentPage>
 
     /**
      * 获取帖子中的所有图片

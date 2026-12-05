@@ -124,6 +124,14 @@ class DomainThreadDependenciesV2(
     /** Reaction palette advertised by the last topic window (`valid_reactions`). */
     private val reactionPalettes = mutableMapOf<String, List<String>>()
 
+    /**
+     * Post id -> floor of the last loaded thread window.
+     *
+     * Discourse threads a reply by floor (`reply_to_post_number`), but the composer only knows the
+     * post id it was opened on, so the floor is resolved here instead of being guessed.
+     */
+    private val postFloors = mutableMapOf<String, Map<String, Long>>()
+
     /** PM participant management; unsupported for sources without the capability. */
     private val pm = ThreadPmPortV2(
         registry = registry,
@@ -298,6 +306,9 @@ class DomainThreadDependenciesV2(
         reactionPalettes[topicId] = window.validReactions
         header?.let { threadHeaders[topicId] = it }
 
+        postFloors[topicId] = window.posts.mapNotNull { post ->
+            post.floor?.let { floor -> post.id to floor }
+        }.toMap()
         val blocked = commentsWithoutBlockedAuthors(window.posts).filter { it.floor != 1L }
         val byId = blocked.associateBy { it.id }
         val posts = buildList {
@@ -452,6 +463,7 @@ class DomainThreadDependenciesV2(
             draft = PostDraft(
                 content = draft.text,
                 quotePostId = draft.quotePostId,
+                quotePostFloor = floorOf(draft.topicId, draft.quotePostId),
                 subPostId = draft.replyToPostId,
                 attachment = draft.attachment,
             ),
@@ -605,6 +617,17 @@ class DomainThreadDependenciesV2(
 
     override fun openEmojiPicker() = onEmoji()
 
+    /**
+     * Floor of a quoted post in the thread loaded for [topicId], or null when it is not loaded.
+     *
+     * A quote target the window did not contain (a post on another page) resolves to null: the
+     * reply is then posted unthreaded instead of claiming a wrong floor.
+     */
+    private fun floorOf(topicId: String, postId: String?): Long? {
+        val id = postId ?: return null
+        return postFloors[topicId]?.get(id)
+    }
+
     /** Original-post rows use `"op-<topicId>"`; every connector wants the real post id. */
     private fun serverPostId(topicId: String, postId: String): String =
         if (isOriginalPost(topicId, postId)) topicId else postId
@@ -643,6 +666,9 @@ class DomainThreadDependenciesV2(
         val now = nowMs()
         // The adapter already returned exactly one bounded page. Never re-slice an
         // in-memory list here: that is what made memory grow with the whole thread.
+        postFloors[request.topicId] = page.items.mapNotNull { post ->
+            post.floor?.let { floor -> post.id to floor }
+        }.toMap()
         val replies = commentsWithoutBlockedAuthors(page.items)
             .filter { it.floor != 1L }
             .let { if (request.reverse) it.sortedByDescending { it.floor } else it.sortedBy { it.floor } }

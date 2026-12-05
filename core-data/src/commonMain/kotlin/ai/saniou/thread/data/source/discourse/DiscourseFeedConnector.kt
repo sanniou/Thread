@@ -56,10 +56,12 @@ class DiscourseFeedConnector internal constructor(
     override suspend fun dismissNewTopics(categoryId: String?): Result<Unit> =
         discourseCall { context.api.dismissNewTopics(categoryId) }.map { }
 
-    override suspend fun dismissUnreadTopics(topicIds: List<String>, operation: String): Result<Unit> {
-        if (topicIds.isEmpty()) return Result.success(Unit)
-        return discourseCall { context.api.dismissUnreadTopics(topicIds, operation) }.map { }
-    }
+    /**
+     * Bulk dismiss. An empty [topicIds] is not a no-op here: the server selects the set with
+     * `filter=unread`, which is exactly the "clear everything unread" request.
+     */
+    override suspend fun dismissUnreadTopics(topicIds: List<String>, operation: String): Result<Unit> =
+        discourseCall { context.api.dismissUnreadTopics(topicIds, operation) }.map { }
 
     private suspend fun fetch(request: FeedRequest): DiscourseLatestPostsResponse {
         val tags = request.tags
@@ -68,9 +70,12 @@ class DiscourseFeedConnector internal constructor(
         val parentCategorySlug = request.parentCategorySlug
         val filterPath = request.filterPath
         val api = context.api
+        // Discourse pages are zero-based, so the first page omits the parameter entirely instead
+        // of sending `page=0` (which defeats URL-level caching).
+        val page = request.page.takeIf { it > 0 }
         val result = when {
             request.topicIds.isNotEmpty() -> api.getLatestTopics(
-                page = request.page,
+                page = page,
                 order = request.order,
                 ascending = request.ascending,
                 topicIds = request.topicIds.joinToString(","),
@@ -83,7 +88,7 @@ class DiscourseFeedConnector internal constructor(
                         slug = categorySlug,
                         id = categoryId,
                         filter = request.filter.path,
-                        page = request.page,
+                        page = page,
                         period = request.period,
                         order = request.order,
                         ascending = request.ascending,
@@ -95,7 +100,7 @@ class DiscourseFeedConnector internal constructor(
                         slug = categorySlug,
                         id = categoryId,
                         filter = request.filter.path,
-                        page = request.page,
+                        page = page,
                         period = request.period,
                         order = request.order,
                         ascending = request.ascending,
@@ -107,13 +112,13 @@ class DiscourseFeedConnector internal constructor(
 
             categoryId != null -> api.getCategoryTopics(
                 id = categoryId,
-                page = request.page,
+                page = page,
             )
 
             tags.isNotEmpty() -> api.getTagFeed(
                 tag = tags.first(),
                 filter = request.filter.path,
-                page = request.page,
+                page = page,
                 period = request.period,
                 order = request.order,
                 ascending = request.ascending,
@@ -123,45 +128,45 @@ class DiscourseFeedConnector internal constructor(
 
             filterPath != null -> api.getFilteredTopics(
                 filter = filterPath,
-                page = request.page,
+                page = page,
                 order = request.order,
                 ascending = request.ascending,
                 subset = request.subset,
             )
 
             request.filter == FeedFilter.LATEST -> api.getLatestTopics(
-                page = request.page,
+                page = page,
                 order = request.order,
                 ascending = request.ascending,
             )
 
             request.filter == FeedFilter.NEW -> api.getNewTopics(
-                page = request.page,
+                page = page,
                 order = request.order,
                 ascending = request.ascending,
                 subset = request.subset,
             )
 
             request.filter == FeedFilter.UNREAD -> api.getUnreadTopics(
-                page = request.page,
+                page = page,
                 order = request.order,
                 ascending = request.ascending,
             )
 
             request.filter == FeedFilter.UNSEEN -> api.getUnseenTopics(
-                page = request.page,
+                page = page,
                 order = request.order,
                 ascending = request.ascending,
             )
 
             request.filter == FeedFilter.HOT -> api.getHotTopics(
-                page = request.page,
+                page = page,
                 order = request.order,
                 ascending = request.ascending,
             )
 
             else -> api.getTopTopics(
-                page = request.page,
+                page = page,
                 period = request.period,
                 order = request.order,
                 ascending = request.ascending,

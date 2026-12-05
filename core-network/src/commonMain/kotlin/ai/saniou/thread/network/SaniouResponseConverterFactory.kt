@@ -9,6 +9,8 @@ import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsChannel
 import io.ktor.http.isSuccess
 import io.ktor.utils.io.toByteArray
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonPrimitive
 
 class SaniouResponseConverterFactory : Converter.Factory {
 
@@ -25,23 +27,30 @@ class SaniouResponseConverterFactory : Converter.Factory {
                             if (!result.response.status.isSuccess()) {
                                 return SaniouResult.error(result.response.toHttpStatusException())
                             }
-                            return try {
-                                SaniouResult.success(
-                                    result.response.body<Any>(
-                                        typeData.typeArgs.first().typeInfo
-                                    )
+                            val targetType = typeData.typeArgs.first().typeInfo
+                            try {
+                                return SaniouResult.success(
+                                    result.response.body<Any>(targetType)
                                 )
                             } catch (ex: Throwable) {
                                 // nmb eg: {"success":false,"error":"必须登入领取饼干后才可以访问"}
                                 // discrouse : {"errors":["您执行此操作的次数过多。请等待 15 秒后再试。"],"error_type":"rate_limit","extras":{"wait_seconds":15,"time_left":"15 秒"}}
-                                try {
-                                    val message = result.response.bodyAsChannel().toByteArray()
+                                val rawBody = runCatching {
+                                    result.response.bodyAsChannel().toByteArray()
                                         .decodeUnicodeEscapes()
+                                }.getOrNull()
+                                // 空正文 + List 目标：服务端用空体表达“没有内容”（例如 `feed` 的
+                                // 空订阅列表），不是解析失败。序列化器会抛 "Expected start of the
+                                // array"，这里按空列表成功返回。
+                                if (rawBody != null && rawBody.isBlank() &&
+                                    targetType.type == List::class
+                                ) {
+                                    return SaniouResult.success(emptyList<Any>())
+                                }
+                                if (rawBody != null) {
                                     return SaniouResult.error(
-                                        RuntimeException(message.split(":").last().trim())
+                                        RuntimeException(rawBody.split(":").last().trim())
                                     )
-                                } catch (ex: Throwable) {
-                                    // do nothing
                                 }
                                 SaniouResult.error(ex)
                             }
@@ -59,8 +68,9 @@ class SaniouResponseConverterFactory : Converter.Factory {
                 override suspend fun convert(result: KtorfitResult): String {
                     return when (result) {
                         is KtorfitResult.Success -> {
-                            result.response.bodyAsChannel().toByteArray().decodeUnicodeEscapes()
-                                .drop(1).dropLast(1)
+                            result.response.bodyAsChannel().toByteArray()
+                                .decodeUnicodeEscapes()
+                                .unquoteJsonStringOrSelf()
                         }
 
                         is KtorfitResult.Failure -> {
@@ -74,6 +84,21 @@ class SaniouResponseConverterFactory : Converter.Factory {
             else -> super.suspendResponseConverter(typeData, ktorfit)
         }
     }
+}
+
+/**
+ * 只有当正文确实是一个 JSON 字符串字面量时才去掉引号，其余情况原样返回。
+ *
+ * NMB 的部分接口把结果包成 JSON 字符串（`"订阅大成功→_→"`），旧实现无条件
+ * `drop(1).dropLast(1)`，会把 HTML（`<div …>` → `div …`）和裸文本的第一个/最后一个字符
+ * 切掉。这里改为先按 JSON 解析：解析不出字符串就返回原文。
+ */
+internal fun String.unquoteJsonStringOrSelf(): String {
+    val trimmed = trim()
+    if (trimmed.length < 2 || !trimmed.startsWith('"') || !trimmed.endsWith('"')) return this
+    val parsed = runCatching { Json.parseToJsonElement(trimmed) }.getOrNull() as? JsonPrimitive
+    if (parsed == null || !parsed.isString) return this
+    return parsed.content
 }
 
 fun ByteArray.decodeUnicodeEscapes(): String {

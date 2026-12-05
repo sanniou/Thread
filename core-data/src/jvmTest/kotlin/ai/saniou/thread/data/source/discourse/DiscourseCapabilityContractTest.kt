@@ -1,20 +1,28 @@
 package ai.saniou.thread.data.source.discourse
 
+import ai.saniou.thread.data.cache.SqlDelightSourceCache
 import ai.saniou.thread.data.contract.FixtureExchange
 import ai.saniou.thread.data.contract.KtorfitContract
 import ai.saniou.thread.data.contract.discourseKtorfitContract
 import ai.saniou.thread.data.contract.formFields
 import ai.saniou.thread.data.contract.queryParameters
 import ai.saniou.thread.data.source.discourse.remote.DiscourseApi
+import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseCreatePostResponse
+import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseUploadResponse
 import ai.saniou.thread.data.source.discourse.remote.createDiscourseApi
 import ai.saniou.thread.domain.model.bookmark.BookmarkMutation
 import ai.saniou.thread.domain.model.bookmark.BookmarkTarget
 import ai.saniou.thread.domain.model.bookmark.BookmarkableType
 import ai.saniou.thread.domain.model.forum.FeedFilter
 import ai.saniou.thread.domain.model.forum.FeedRequest
+import ai.saniou.thread.domain.model.forum.PostAttachment
+import ai.saniou.thread.domain.model.forum.PostDraft
+import ai.saniou.thread.data.repository.SettingsRepositoryImpl
+import ai.saniou.thread.data.repository.TestDb
 import ai.saniou.thread.domain.model.forum.PostReport
 import ai.saniou.thread.domain.model.forum.TopicNotificationLevel
 import ai.saniou.thread.domain.model.forum.TopicWindowRequest
+import ai.saniou.thread.domain.model.source.SourceType
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
@@ -61,9 +69,13 @@ class DiscourseCapabilityContractTest {
                 "discourse/latest-success.json",
             ),
             FixtureExchange(HttpMethod.Get, "/filtered.json", 200, "discourse/latest-success.json"),
+            // A first page must not carry `page=0`: Discourse is zero-based, so an absent
+            // parameter and `page=0` mean the same page and the parameter only breaks caching.
+            FixtureExchange(HttpMethod.Get, "/latest.json", 200, "discourse/latest-success.json"),
         ).use { contract ->
             val connector = contract.feedConnector()
 
+            connector.getFeedPage(FeedRequest(filter = FeedFilter.LATEST)).getOrThrow()
             connector.getFeedPage(
                 FeedRequest(
                     filter = FeedFilter.NEW,
@@ -108,6 +120,7 @@ class DiscourseCapabilityContractTest {
             connector.getFeedPage(FeedRequest(filterPath = "filtered", page = 1)).getOrThrow()
 
             val requests = contract.harness.requests
+            assertEquals(emptyMap(), requests[0].queryParameters(), "a first page omits `page`")
             assertEquals(
                 mapOf(
                     "page" to listOf("2"),
@@ -115,17 +128,18 @@ class DiscourseCapabilityContractTest {
                     "ascending" to listOf("true"),
                     "subset" to listOf("topics"),
                 ),
-                requests[0].queryParameters(),
+                requests[1].queryParameters(),
             )
-            assertEquals(mapOf("page" to listOf("1")), requests[1].queryParameters())
-            assertEquals(mapOf("page" to listOf("1"), "period" to listOf("weekly")), requests[4].queryParameters())
+            assertEquals(mapOf("page" to listOf("1")), requests[2].queryParameters())
+            assertEquals(mapOf("page" to listOf("1"), "period" to listOf("weekly")), requests[5].queryParameters())
             assertEquals(
                 mapOf("page" to listOf("1"), "period" to listOf("monthly")),
-                requests[5].queryParameters(),
+                requests[6].queryParameters(),
             )
             assertEquals(
-                mapOf("page" to listOf("0"), "tags[]" to listOf("kotlin")),
-                requests[6].queryParameters(),
+                mapOf("tags[]" to listOf("kotlin")),
+                requests[7].queryParameters(),
+                "a first category page sends the tag filter and no `page`",
             )
             assertEquals(
                 mapOf(
@@ -133,9 +147,9 @@ class DiscourseCapabilityContractTest {
                     "tags[]" to listOf("ktor"),
                     "match_all_tags" to listOf("true"),
                 ),
-                requests[7].queryParameters(),
+                requests[8].queryParameters(),
             )
-            assertEquals(mapOf("page" to listOf("1")), requests[8].queryParameters())
+            assertEquals(mapOf("page" to listOf("1")), requests[9].queryParameters())
             assertExhausted(contract)
         }
     }
@@ -286,10 +300,16 @@ class DiscourseCapabilityContractTest {
         }
     }
 
+    /**
+     * The paged list must page by `offset = page * limit`; the server's
+     * `notifications_controller.rb` reads `offset` and `limit` only, so a `page` parameter made
+     * page 2+ re-serve page 1 forever.
+     */
     @Test
-    fun notificationsCoverListRecentReadAndUnreadCount() = runBlocking {
+    fun notificationsPageByOffsetAndReadTheServerLoadMoreFlag() = runBlocking {
         contract(
             FixtureExchange(HttpMethod.Get, "/notifications", 200, "discourse/notifications.json"),
+            FixtureExchange(HttpMethod.Get, "/notifications", 200, "discourse/notifications-last-page.json"),
             FixtureExchange(HttpMethod.Get, "/notifications", 200, "discourse/notifications.json"),
             FixtureExchange(HttpMethod.Get, "/notifications", 200, "discourse/notifications.json"),
             FixtureExchange(HttpMethod.Put, "/notifications/mark-read", 200, "discourse/success.json"),
@@ -297,7 +317,8 @@ class DiscourseCapabilityContractTest {
         ).use { contract ->
             val connector = contract.notificationConnector()
 
-            val page = connector.getNotifications(page = 1, limit = 30).getOrThrow()
+            val page = connector.getNotifications(page = 2, limit = 30).getOrThrow()
+            val last = connector.getNotifications(page = 3, limit = 30).getOrThrow()
             val recent = connector.getRecentNotifications(limit = 10, silent = true).getOrThrow()
             val unread = connector.unreadCount().getOrThrow()
             connector.markRead("9001").getOrThrow()
@@ -311,37 +332,72 @@ class DiscourseCapabilityContractTest {
             assertEquals("Offline-first topic", page.items.first().title)
             assertEquals(12, page.total)
             assertEquals("8999", page.seenNotificationId)
-            assertEquals(null, page.nextPage)
+            // `load_more_notifications` says there are rows after this page; page 4 is next.
+            assertEquals(3, page.nextPage)
+            // The last-page fixture carries no `load_more_notifications`, and
+            // `total_rows_notifications` bounds the count, so paging stops.
+            assertEquals(null, last.nextPage)
             assertEquals(1, recent.unreadCount)
             assertEquals(1, unread)
 
             val requests = contract.harness.requests
             assertEquals(
-                mapOf("page" to listOf("1"), "limit" to listOf("30")),
+                mapOf("offset" to listOf("60"), "limit" to listOf("30")),
                 requests[0].queryParameters(),
             )
             assertEquals(
-                mapOf("limit" to listOf("10"), "recent" to listOf("true"), "silent" to listOf("true")),
+                mapOf("offset" to listOf("90"), "limit" to listOf("30")),
                 requests[1].queryParameters(),
             )
             assertEquals(
-                mapOf("limit" to listOf("60"), "recent" to listOf("true"), "silent" to listOf("true")),
+                mapOf("limit" to listOf("10"), "recent" to listOf("true"), "silent" to listOf("true")),
                 requests[2].queryParameters(),
             )
-            assertEquals(mapOf("id" to "9001"), requests[3].formFields())
-            assertEquals(emptyMap(), requests[4].formFields())
+            assertEquals(
+                mapOf("limit" to listOf("60"), "recent" to listOf("true"), "silent" to listOf("true")),
+                requests[3].queryParameters(),
+            )
+            assertEquals(mapOf("id" to "9001"), requests[4].formFields())
+            assertEquals(emptyMap(), requests[5].formFields())
             assertExhausted(contract)
         }
     }
 
+    /** A first page omits `offset` entirely, and a full page without server flags still pages. */
     @Test
-    fun bookmarksCoverListCreateUpdateBulkAndDelete() = runBlocking {
+    fun firstNotificationPageOmitsOffsetAndFallsBackToAFullPage() = runBlocking {
+        contract(
+            FixtureExchange(HttpMethod.Get, "/notifications", 200, "discourse/notifications-unflagged.json"),
+        ).use { contract ->
+            val connector = contract.notificationConnector()
+
+            val page = connector.getNotifications(page = 0, limit = 2).getOrThrow()
+
+            assertEquals(2, page.items.size)
+            // Neither `load_more_notifications` nor `total_rows_notifications` is present, so the
+            // only remaining evidence is the full page itself.
+            assertEquals(1, page.nextPage)
+            assertEquals(
+                mapOf("limit" to listOf("2")),
+                contract.harness.requests.single().queryParameters(),
+            )
+            assertExhausted(contract)
+        }
+    }
+
+    /**
+     * `GET /bookmarks.json` has no server route (`config/routes.rb` declares only create/destroy/
+     * update plus `bookmarks/bulk`), so the connector surface is the user-scoped list and the cap
+     * the server enforces is applied before the request.
+     */
+    @Test
+    fun bookmarksListTheUserScopeAndClampTheServerLimit() = runBlocking {
         contract(
             FixtureExchange(
                 HttpMethod.Get,
-                "/bookmarks.json",
+                "/u/alice/bookmarks.json",
                 200,
-                "discourse/bookmarks-topic-list.json",
+                "discourse/user-bookmarks.json",
             ),
             FixtureExchange(
                 HttpMethod.Get,
@@ -356,8 +412,8 @@ class DiscourseCapabilityContractTest {
         ).use { contract ->
             val connector = contract.bookmarkConnector()
 
-            val topics = connector.getBookmarkedTopics(page = 1).getOrThrow()
             val entries = connector.getUserBookmarks("alice", page = 1, limit = 20).getOrThrow()
+            connector.getUserBookmarks("alice", page = 0, limit = 100).getOrThrow()
             val created = connector.createBookmark(
                 BookmarkTarget(BookmarkableType.POST, "102"),
                 BookmarkMutation(name = "Follow up"),
@@ -369,8 +425,6 @@ class DiscourseCapabilityContractTest {
             connector.clearReminders(listOf("500")).getOrThrow()
             connector.deleteBookmark("500").getOrThrow()
 
-            assertEquals("42", topics.data.single().id)
-            assertEquals("2", topics.nextCursor)
             assertEquals(BookmarkableType.POST, entries.data.single().type)
             assertEquals("Offline-first topic", entries.data.single().title)
             assertNotNull(entries.data.single().reminderAt)
@@ -378,6 +432,15 @@ class DiscourseCapabilityContractTest {
             assertEquals(2, updated.postNumber)
 
             val requests = contract.harness.requests
+            assertEquals(
+                mapOf("page" to listOf("1"), "limit" to listOf("20")),
+                requests[0].queryParameters(),
+            )
+            assertEquals(
+                mapOf("limit" to listOf("20")),
+                requests[1].queryParameters(),
+                "`limit` is clamped to the server cap of 20, and page 0 is omitted",
+            )
             val createBody = Json.parseToJsonElement(requests[2].bodyText).jsonObject
             assertEquals("102", createBody["bookmarkable_id"]?.jsonPrimitive?.content)
             assertEquals("Post", createBody["bookmarkable_type"]?.jsonPrimitive?.content)
@@ -604,6 +667,146 @@ class DiscourseCapabilityContractTest {
         }
     }
 
+    /**
+     * `POST /posts.json` must thread a reply (`reply_to_post_number`, the quoted **floor**) and
+     * carry the composer `draft_key`; a new topic sends the channel-scoped key and no floor.
+     */
+    @Test
+    fun createPostSendsTheReplyFloorAndTheDraftKey() = runBlocking {
+        contract(
+            FixtureExchange(HttpMethod.Post, "/posts.json", 200, "discourse/post-created.json"),
+            FixtureExchange(HttpMethod.Post, "/posts.json", 200, "discourse/post-created.json"),
+        ).use { contract ->
+            val connector = contract.postingConnector()
+
+            connector.createReply(
+                topicId = "42",
+                draft = PostDraft(content = "回复", quotePostId = "102", quotePostFloor = 7L),
+            )
+            connector.createThread(channelId = "5", draft = PostDraft(title = "标题", content = "正文"))
+
+            val requests = contract.harness.requests
+            assertEquals(
+                mapOf(
+                    "raw" to "回复",
+                    "topic_id" to "42",
+                    "reply_to_post_number" to "7",
+                    "draft_key" to "thread:$SOURCE_ID:42",
+                ),
+                requests[0].formFields(),
+            )
+            assertEquals(
+                mapOf(
+                    "raw" to "正文",
+                    "title" to "标题",
+                    "category" to "5",
+                    "draft_key" to "thread:new:5",
+                ),
+                requests[1].formFields(),
+            )
+            assertExhausted(contract)
+        }
+    }
+
+    /** A moderated site queues the post: the connector reports the pending state, not a failure. */
+    @Test
+    fun anEnqueuedPostDecodesAsPendingModeration() = runBlocking {
+        contract(
+            FixtureExchange(HttpMethod.Post, "/posts.json", 200, "discourse/post-enqueued.json"),
+        ).use { contract ->
+            val result = contract.postingConnector()
+                .createReply("42", PostDraft(content = "回复"))
+
+            assertEquals("等待审核", result.message)
+            assertEquals(null, result.postId)
+            assertEquals(null, result.topicId)
+            assertExhausted(contract)
+        }
+    }
+
+    /**
+     * The dismiss endpoints need the server's own vocabulary: `topics/bulk.json` takes an
+     * `operation` **hash** (`operation[type]`) and selects rows with `filter=unread`, while
+     * `topics/reset-new.json` needs `dismiss_topics`/`dismiss_posts` to have anything to dismiss.
+     */
+    @Test
+    fun dismissEndpointsSendTheServerOperationShape() = runBlocking {
+        contract(
+            FixtureExchange(HttpMethod.Put, "/topics/reset-new.json", 200, "discourse/success.json"),
+            FixtureExchange(HttpMethod.Put, "/topics/reset-new.json", 200, "discourse/success.json"),
+            FixtureExchange(HttpMethod.Put, "/topics/bulk.json", 200, "discourse/success.json"),
+        ).use { contract ->
+            val connector = contract.feedConnector()
+
+            connector.dismissNewTopics().getOrThrow()
+            connector.dismissNewTopics(categoryId = "7").getOrThrow()
+            connector.dismissUnreadTopics(emptyList()).getOrThrow()
+
+            val requests = contract.harness.requests
+            assertEquals(
+                mapOf("dismiss_topics" to "true", "dismiss_posts" to "false"),
+                requests[0].formFields(),
+            )
+            assertEquals(
+                mapOf(
+                    "category_id" to "7",
+                    "dismiss_topics" to "true",
+                    "dismiss_posts" to "false",
+                ),
+                requests[1].formFields(),
+            )
+            assertEquals(
+                mapOf("operation[type]" to "dismiss_posts", "filter" to "unread"),
+                requests[2].formFields(),
+            )
+            assertExhausted(contract)
+        }
+    }
+
+    /** The invite response is rooted under `user`; the flat DTO decoded to an empty participant. */
+    @Test
+    fun inviteParticipantUnwrapsTheUserRoot() = runBlocking {
+        contract(
+            FixtureExchange(HttpMethod.Post, "/t/42/invite.json", 200, "discourse/invite-participant.json"),
+        ).use { contract ->
+            val response = contract.api
+                .invitePrivateMessageParticipant("42", "bob")
+                .value()
+
+            assertEquals("9", response.user?.id)
+            assertEquals("bob", response.user?.username)
+            assertEquals("Bob", response.user?.name)
+            assertExhausted(contract)
+        }
+    }
+
+    /**
+     * `TopicView#filter_posts` checks `post_number` before `page`, so asking for a floor must not
+     * also send a page: the server would answer the window around that floor either way, but the
+     * two parameters together make the request ambiguous and the page silently ignored.
+     */
+    @Test
+    fun topicDetailSendsOnlyTheFloorItWasAskedFor() = runBlocking {
+        contract(
+            FixtureExchange(HttpMethod.Get, "/t/42.json", 200, "discourse/topic-detail.json"),
+            FixtureExchange(HttpMethod.Get, "/t/42.json", 200, "discourse/topic-detail.json"),
+        ).use { contract ->
+            val source = contract.source()
+
+            source.getTopicDetail("42", page = 1).getOrThrow()
+            source.getTopicDetail("42", page = 3).getOrThrow()
+
+            val requests = contract.harness.requests
+            assertEquals(emptyMap(), requests[0].queryParameters(), "page 1 asks for no floor")
+            assertEquals(
+                mapOf("post_number" to listOf("3")),
+                requests[1].queryParameters(),
+                "a specific floor travels as `post_number`, never as `page`",
+            )
+            assertExhausted(contract)
+        }
+    }
+
     @Test
     fun authenticatedRequestsCarryRedactedApiKeyHeader() = runBlocking {
         contract(
@@ -632,6 +835,28 @@ class DiscourseCapabilityContractTest {
         baseUrl = "https://fixture.thread.test",
     ) { mapOf("7" to "Engineering") }
 
+    /**
+     * A real `DiscourseSource` over the contract API, for adapter-level assertions
+     * (`getTopicDetail` lives on `Source`, not on a connector).
+     */
+    private fun KtorfitContract.source(): DiscourseSource {
+        val database = TestDb().database
+        val context = context()
+        return DiscourseSource(
+            api = api,
+            cache = SqlDelightSourceCache(database),
+            db = database,
+            settingsRepository = SettingsRepositoryImpl(database),
+            feedConnector = DiscourseFeedConnector(context),
+            connection = DiscourseConnectionConfig(
+                sourceId = SOURCE_ID,
+                displayName = SOURCE_NAME,
+                baseUrl = "https://fixture.thread.test/",
+                sourceType = SourceType.DISCOURSE,
+            ),
+        )
+    }
+
     private fun KtorfitContract.feedConnector() = DiscourseFeedConnector(context())
     private fun KtorfitContract.topicStreamConnector() = DiscourseTopicStreamConnector(context())
     private fun KtorfitContract.topicTrackingConnector() = DiscourseTopicTrackingConnector(context())
@@ -641,6 +866,8 @@ class DiscourseCapabilityContractTest {
     private fun KtorfitContract.draftConnector() = DiscourseDraftConnector(context())
     private fun KtorfitContract.postActionConnector() = DiscoursePostActionConnector(context())
     private fun KtorfitContract.uploadConnector() = DiscourseUploadConnector(context())
+    private fun KtorfitContract.postingConnector() =
+        DiscoursePostingConnector(SOURCE_ID, ContractDiscoursePostTransport(api))
 
     private fun <T> SaniouResult<T>.value(): T = when (this) {
         is SaniouResult.Success -> data
@@ -650,5 +877,38 @@ class DiscourseCapabilityContractTest {
     private companion object {
         const val SOURCE_ID = "forum"
         const val SOURCE_NAME = "Forum"
+    }
+}
+
+/**
+ * Post transport over the real contract API, so the assertions cover the DTO decode and the
+ * exact form fields the connector builds instead of a hand-written fake response.
+ */
+private class ContractDiscoursePostTransport(
+    private val api: DiscourseApi,
+) : DiscoursePostTransport {
+    override suspend fun upload(
+        attachment: PostAttachment,
+    ): DiscourseUploadResponse = error("this contract test posts text only")
+
+    override suspend fun createPost(
+        raw: String,
+        title: String?,
+        category: String?,
+        topicId: String?,
+        replyToPostNumber: Int?,
+        draftKey: String?,
+    ): DiscourseCreatePostResponse = when (
+        val result = api.createPost(
+            raw = raw,
+            title = title,
+            category = category,
+            topicId = topicId,
+            replyToPostNumber = replyToPostNumber,
+            draftKey = draftKey,
+        )
+    ) {
+        is SaniouResult.Success -> result.data
+        is SaniouResult.Error -> throw result.ex
     }
 }

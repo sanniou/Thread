@@ -1,6 +1,7 @@
 package ai.saniou.thread.data.contract
 
 import ai.saniou.thread.data.source.nmb.remote.createNmbXdApi
+import ai.saniou.thread.data.source.nmb.remote.dto.toDomain
 import ai.saniou.thread.data.source.nmb.remote.dto.Feed
 import ai.saniou.thread.data.source.nmb.remote.dto.ForumCategory
 import ai.saniou.thread.data.source.nmb.remote.dto.ForumThread
@@ -82,6 +83,89 @@ class NmbXdContractTest {
             assertEquals("/api/feed", feedRequest.path)
             assertEquals("uuid=sub-1&page=3", feedRequest.query)
 
+            contract.harness.assertExhausted()
+        }
+    }
+
+    @Test
+    fun anEmptyFeedBodyIsAnEmptySuccessInsteadOfADeserializationError() = runTest {
+        ktorfitContract(
+            FixtureExchange(method = HttpMethod.Get, path = "/api/feed", status = 200, body = ""),
+            baseUrl = "https://api.nmb.best/api/",
+        ).use { contract ->
+            val api = contract.ktorfit.createNmbXdApi()
+
+            val feed = assertIs<SaniouResult.Success<List<Feed>>>(
+                api.feed(uuid = "sub-1", page = 1),
+            ).data
+
+            assertTrue(feed.isEmpty())
+            contract.harness.assertExhausted()
+        }
+    }
+
+    @Test
+    fun aReplyWithoutTitleOrSageOrHideDeserializesWithServerDefaults() = runTest {
+        // 实测：部分回复不带 title / sage / Hide。缺一个字段就让整页反序列化失败（丢整页数据）。
+        val body = """{"id":1001,"fid":4,"ReplyCount":1,"img":"","ext":"",""" +
+            """"now":"2026-01-02(五)03:04:05","user_hash":"po-hash","name":"无名氏",""" +
+            """"title":"串标题","content":"PO 内容","sage":0,"admin":0,""" +
+            """"Replies":[{"id":1002,"user_hash":"reply-hash","admin":0,""" +
+            """"now":"2026-01-02(五)03:05:00","content":"回复内容","img":"","ext":"","name":"无名氏"}]}"""
+        ktorfitContract(
+            FixtureExchange(method = HttpMethod.Get, path = "/api/thread", status = 200, body = body),
+            baseUrl = "https://api.nmb.best/api/",
+        ).use { contract ->
+            val api = contract.ktorfit.createNmbXdApi()
+
+            val thread = assertIs<SaniouResult.Success<Thread>>(api.thread(id = 1001, page = 1)).data
+            val reply = thread.replies.single()
+            assertEquals("无标题", reply.title)
+            assertEquals(0L, reply.sage)
+            assertEquals(0L, reply.hide)
+            assertEquals(0L, thread.hide)
+            contract.harness.assertExhausted()
+        }
+    }
+
+    @Test
+    fun aFeedWithoutAdminDeserializesWithZero() = runTest {
+        val body = """[{"id":2001,"user_id":"u1","fid":4,"reply_count":2,"recent_replies":"[1002]",""" +
+            """"img":"","ext":"","now":"2026-01-02(五)03:04:05","user_hash":"po-hash",""" +
+            """"name":"无名氏","email":"","title":"订阅串","content":"订阅内容","sage":0,"po":"1"}]"""
+        ktorfitContract(
+            FixtureExchange(method = HttpMethod.Get, path = "/api/feed", status = 200, body = body),
+            baseUrl = "https://api.nmb.best/api/",
+        ).use { contract ->
+            val api = contract.ktorfit.createNmbXdApi()
+
+            val feed = assertIs<SaniouResult.Success<List<Feed>>>(api.feed(uuid = "sub-1", page = 1)).data
+            assertEquals(0L, feed.single().admin)
+            contract.harness.assertExhausted()
+        }
+    }
+
+    @Test
+    fun aReplySageRaisesTheThreadLevelSageTag() = runTest {
+        val body = """{"id":1001,"fid":4,"ReplyCount":1,"img":"","ext":"",""" +
+            """"now":"2026-01-02(五)03:04:05","user_hash":"po-hash","name":"无名氏",""" +
+            """"title":"串标题","content":"PO 内容","sage":0,"admin":0,"Hide":0,""" +
+            """"Replies":[{"id":1002,"user_hash":"reply-hash","admin":0,"title":"无标题",""" +
+            """"now":"2026-01-02(五)03:05:00","content":"回复内容","img":"","ext":"","name":"无名氏","sage":1}]}"""
+        ktorfitContract(
+            FixtureExchange(method = HttpMethod.Get, path = "/api/thread", status = 200, body = body),
+            baseUrl = "https://api.nmb.best/api/",
+        ).use { contract ->
+            val api = contract.ktorfit.createNmbXdApi()
+
+            val thread = assertIs<SaniouResult.Success<Thread>>(api.thread(id = 1001, page = 1)).data
+            assertEquals(1L, thread.replies.single().sage)
+
+            val topic = thread.toDomain("https://image.nmb.best")
+            assertTrue(
+                topic.tags.any { it.id == "sage" },
+                "reply sage must not be silently dropped: ${topic.tags}",
+            )
             contract.harness.assertExhausted()
         }
     }

@@ -142,7 +142,7 @@ fun EntityTopic.toMetadata(
         tags = tags,
         lastViewedCommentId = lastViewedCommentId,
         totalPages = capabilities.commentPageSize?.let { size ->
-            (commentCount / size).toInt() + if (commentCount % size > 0) 1 else 0
+            nmbThreadPageCount(commentCount, size)
         },
         agreeCount = agreeCount,
         disagreeCount = disagreeCount,
@@ -168,7 +168,7 @@ fun Topic.toMetadata(
         sourceUrl = sourceUrl,
         lastViewedCommentId = lastViewedCommentId,
         totalPages = capabilities.commentPageSize?.let { size ->
-            (commentCount / size).toInt() + if (commentCount % size > 0) 1 else 0
+            nmbThreadPageCount(commentCount, size)
         },
         agreeCount = agreeCount,
         disagreeCount = disagreeCount,

@@ -23,10 +23,11 @@ class TiebaInboxSync(
     suspend fun refresh(maxPages: Int = 1): Int {
         if (parameterProvider.getBduss().isBlank()) return 0
         var upserted = 0
-        for (page in 1..maxPages.coerceAtLeast(1)) {
-            upserted += ingestReplyPage(page)
-            upserted += ingestAtPage(page)
-            upserted += ingestAgreePage(page)
+        // `pn` 是零基的：参考客户端的刷新就是默认值 `pn = 0`，加载更多才是 `pn + 1`。
+        for (offset in 0 until maxPages.coerceAtLeast(1)) {
+            upserted += ingestReplyPage(offset)
+            upserted += ingestAtPage(offset)
+            upserted += ingestAgreePage(offset)
         }
         return upserted
     }

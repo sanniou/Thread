@@ -144,13 +144,15 @@ class TopicRepliesStateHolder(
                 commentId,
                 page = 1,
             )
-                .onSuccess { comments ->
+                .onSuccess { page ->
                     if (!isCurrentSubCommentsRequest(requestId, commentId)) return@onSuccess
                     store.dispatch(
                         TopicDetailAction.SubCommentsLoaded(
-                            comments = filterBlockedComments(comments),
-                            // The source returns a full page when another one may exist.
-                            hasMore = comments.size >= SUB_COMMENT_PAGE_SIZE,
+                            comments = filterBlockedComments(page.comments),
+                            // `hasMore` 由 source 用自己的分页信号回答
+                            // （Tieba: `current_page < total_page`）；满页不是证据，
+                            // 最后一页也可能正好满。
+                            hasMore = page.hasMore,
                         ),
                     )
                 }
@@ -183,9 +185,9 @@ class TopicRepliesStateHolder(
                     if (!isCurrentSubCommentsRequest(requestId, commentId)) return@onSuccess
                     store.dispatch(
                         TopicDetailAction.SubCommentsAppended(
-                            comments = current + filterBlockedComments(more),
+                            comments = current + filterBlockedComments(more.comments),
                             page = nextPage,
-                            hasMore = more.size >= SUB_COMMENT_PAGE_SIZE,
+                            hasMore = more.hasMore,
                         ),
                     )
                 }
@@ -227,10 +229,5 @@ class TopicRepliesStateHolder(
                 rules = blocks,
             )
         }
-    }
-
-    companion object {
-        /** A full sub-comment page means another page may exist. */
-        const val SUB_COMMENT_PAGE_SIZE = 10
     }
 }

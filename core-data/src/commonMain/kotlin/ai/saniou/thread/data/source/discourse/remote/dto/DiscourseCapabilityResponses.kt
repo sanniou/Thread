@@ -36,11 +36,41 @@ data class DiscourseUserAction(
     val name: String? = null,
 )
 
+/**
+ * `POST /posts.json` response.
+ *
+ * Discourse returns the created post at the top level
+ * (`posts_controller.rb` assigns `json_obj = json_obj[:post]`), but a moderated site answers
+ * `{action: "enqueued", pending_count, pending_post}` instead of a post. Both shapes are decoded
+ * here and [isEnqueued] tells the connector which one it got, mirroring CFluxDo's
+ * `PostEnqueuedException` (`_posts.dart:38-44`).
+ */
 @Serializable
 data class DiscourseCreatePostResponse(
-    val id: Long,
-    @SerialName("topic_id") val topicId: Long,
-    @SerialName("post_number") val postNumber: Int,
+    val id: Long? = null,
+    @SerialName("topic_id") val topicId: Long? = null,
+    @SerialName("post_number") val postNumber: Int? = null,
+    /** `"enqueued"` when the post was queued for moderation; null on a published post. */
+    val action: String? = null,
+    @SerialName("pending_count") val pendingCount: Int? = null,
+    /** Some sites wrap the created post under `post`. */
+    val post: DiscourseCreatedPost? = null,
+) {
+    val isEnqueued: Boolean get() = action == "enqueued"
+
+    val createdPostId: Long? get() = post?.id ?: id
+
+    val createdTopicId: Long? get() = post?.topicId ?: topicId
+
+    val createdPostNumber: Int? get() = post?.postNumber ?: postNumber
+}
+
+/** The post object a create call may nest under `post`. */
+@Serializable
+data class DiscourseCreatedPost(
+    val id: Long? = null,
+    @SerialName("topic_id") val topicId: Long? = null,
+    @SerialName("post_number") val postNumber: Int? = null,
 )
 
 @Serializable

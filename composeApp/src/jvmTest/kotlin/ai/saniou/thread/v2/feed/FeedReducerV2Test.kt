@@ -58,6 +58,96 @@ class FeedReducerV2Test {
         assertFalse(FeedFilterKindV2.Following in discourseState.availableFilters)
     }
 
+    /**
+     * The request the state describes must carry every axis it holds. `period`, `tags` and the
+     * category scope were previously dropped in `query()`, so the connector never saw them.
+     */
+    @Test
+    fun queryCarriesPeriodTagsAndTheCategorySlug() {
+        val state = allSources.copy(
+            selectedSourceId = "discourse",
+            filter = FeedFilterKindV2.Hot,
+            period = "weekly",
+            tags = listOf("kotlin", "compose"),
+            categoryId = "7",
+            categorySlug = "engineering",
+        )
+
+        val query = state.query()
+
+        assertEquals("weekly", query.period)
+        assertEquals(listOf("kotlin", "compose"), query.tags)
+        assertEquals("7", query.categoryId)
+        assertEquals("engineering", query.categorySlug)
+    }
+
+    @Test
+    fun selectingPeriodTagsOrCategoryRestartsPagingWithTheNewRequest() {
+        val ready = allSources.copy(
+            selectedSourceId = "discourse",
+            phase = FeedLoadPhaseV2.Ready,
+            items = listOf(first),
+            sourceTokens = mapOf("discourse" to PageToken("next")),
+        )
+
+        val period = FeedReducerV2.reduce(ready, FeedEventV2.SelectPeriod("monthly"))
+        assertEquals("monthly", period.state.period)
+        assertTrue(period.state.sourceTokens.isEmpty(), "a new axis must not reuse a token")
+        assertEquals("monthly", period.loads().single().query.period)
+
+        val tags = FeedReducerV2.reduce(ready, FeedEventV2.SetTags(listOf("kotlin")))
+        assertEquals(listOf("kotlin"), tags.state.tags)
+        assertEquals(listOf("kotlin"), tags.loads().single().query.tags)
+
+        val category = FeedReducerV2.reduce(
+            ready,
+            FeedEventV2.SelectCategory(categoryId = "7", categorySlug = "engineering"),
+        )
+        assertEquals("7", category.state.categoryId)
+        assertEquals("engineering", category.state.categorySlug)
+        assertEquals("engineering", category.loads().single().query.categorySlug)
+    }
+
+    @Test
+    fun clearingTheCategoryClearsItsSlugAndARepeatSelectionIsANoOp() {
+        val state = allSources.copy(
+            selectedSourceId = "discourse",
+            phase = FeedLoadPhaseV2.Ready,
+            categoryId = "7",
+            categorySlug = "engineering",
+        )
+
+        val cleared = FeedReducerV2.reduce(state, FeedEventV2.SelectCategory(null, "engineering"))
+        assertNull(cleared.state.categoryId)
+        assertNull(cleared.state.categorySlug, "a slug without an id cannot build a path feed")
+
+        val repeat = FeedReducerV2.reduce(state, FeedEventV2.SelectCategory("7", "engineering"))
+        assertTrue(repeat.effects.isEmpty(), "the same selection must not restart the read")
+    }
+
+    @Test
+    fun clearFiltersAlsoDropsPeriodTagsAndTheCategory() {
+        val state = allSources.copy(
+            selectedSourceId = "discourse",
+            phase = FeedLoadPhaseV2.Ready,
+            period = "weekly",
+            tags = listOf("kotlin"),
+            categoryId = "7",
+            categorySlug = "engineering",
+        )
+        assertTrue(state.hasActiveFilters)
+
+        val cleared = FeedReducerV2.reduce(state, FeedEventV2.ClearFilters).state
+
+        assertNull(cleared.period)
+        assertTrue(cleared.tags.isEmpty())
+        assertNull(cleared.categoryId)
+        assertNull(cleared.categorySlug)
+    }
+
+    private fun FeedReductionV2.loads(): List<FeedEffectV2.Load> =
+        effects.filterIsInstance<FeedEffectV2.Load>()
+
     @Test
     fun unadvertisedFilterIsIgnoredWithoutEffects() {
         val state = allSources.copy(selectedSourceId = "tieba", phase = FeedLoadPhaseV2.Ready)

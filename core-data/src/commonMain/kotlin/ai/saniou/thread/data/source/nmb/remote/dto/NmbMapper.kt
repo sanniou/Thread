@@ -22,7 +22,7 @@ fun TimeLine.toDomain(): Channel = Channel(
     descriptionText = null,
     groupId = "-1",
     groupName = "TimeLine",
-    topicCount = maxPage * 20, // Approximate thread count
+    topicCount = null, // 服务端只给 maxPage（页数），由页数推条数只会编造数据
     postCount = null,
     autoDelete = null,
     interval = null,
@@ -114,7 +114,13 @@ fun Thread.toDomain(cdnUrl: String): Topic = Topic(
     comments = replies.filter { it.id != 9999999L }.map { it.toDomain(id.toString(), cdnUrl) },
     summary = null,
     tags = mutableListOf<Tag>().apply {
-        if (sage > 0) add(Tag(id = "sage", name = "SAGE", type = TagType.SYSTEM))
+        // 回复的 `sage` 在参考实现里驱动每条回复的「已SAGE」标记（lightdao
+        // `lib/ui/widget/reply_item.dart`），但 Thread 的 `Comment` 领域模型没有承载
+        // 单条回复标签的通道；唯一现成的载体是串级别的 SAGE 标签，所以只要串本身
+        // 或被展示的回复里有一条 SAGE，就把标签挂到串上（宁可多显示一个标记，也不静默丢弃）。
+        if (sage > 0 || replies.any { it.sage > 0 }) {
+            add(Tag(id = "sage", name = "SAGE", type = TagType.SYSTEM))
+        }
         if (admin > 0) add(Tag(id = "admin", name = "Admin", type = TagType.SYSTEM))
         if (hide > 0) add(Tag(id = "hide", name = "Hide", type = TagType.SYSTEM))
     },

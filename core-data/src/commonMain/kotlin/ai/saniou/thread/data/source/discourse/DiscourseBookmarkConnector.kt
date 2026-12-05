@@ -4,12 +4,10 @@ import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseCreateBookmark
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseUpdateBookmarkRequest
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseBulkBookmarksRequest
 import ai.saniou.thread.data.source.discourse.remote.dto.toDomain
-import ai.saniou.thread.data.source.discourse.remote.dto.toDomainTopic
 import ai.saniou.thread.domain.model.PagedResult
 import ai.saniou.thread.domain.model.bookmark.BookmarkEntry
 import ai.saniou.thread.domain.model.bookmark.BookmarkMutation
 import ai.saniou.thread.domain.model.bookmark.BookmarkTarget
-import ai.saniou.thread.domain.model.forum.Topic
 import ai.saniou.thread.domain.source.BookmarkConnector
 
 /** Topic/post bookmarks with names, reminders and bulk reminder clearing. */
@@ -18,36 +16,26 @@ class DiscourseBookmarkConnector internal constructor(
 ) : BookmarkConnector {
     override val sourceId: String get() = context.sourceId
 
-    override suspend fun getBookmarkedTopics(page: Int): Result<PagedResult<Topic>> =
-        discourseCall { context.api.getBookmarks(page) }.map { response ->
-            val users = response.users.associateBy { it.id }
-            val categoryNames = context.resolveCategoryNames()
-            val topics = response.topicList.topics.map { topic ->
-                topic.toDomainTopic(
-                    users,
-                    context.sourceId,
-                    context.sourceName,
-                    context.baseUrl,
-                    categoryNames,
-                )
-            }
-            PagedResult(
-                data = topics,
-                prevCursor = if (page > 0) (page - 1).toString() else null,
-                nextCursor = if (response.topicList.moreTopicsUrl != null) {
-                    (page + 1).toString()
-                } else {
-                    null
-                },
-            )
-        }
-
+    /**
+     * One page of a user's bookmarks.
+     *
+     * `limit` is clamped to [SERVER_BOOKMARK_LIMIT]: `users_controller.rb` caps the parameter at 20
+     * and silently serves 20 for anything larger, so asking for more would make the paging
+     * arithmetic disagree with the rows actually returned.
+     */
     override suspend fun getUserBookmarks(
         username: String,
         page: Int,
         limit: Int,
     ): Result<PagedResult<BookmarkEntry>> =
-        discourseCall { context.api.getUserBookmarks(username, page, limit) }.map { response ->
+        discourseCall {
+            context.api.getUserBookmarks(
+                username = username,
+                // Discourse pages are zero-based, so the first page omits `page`.
+                page = page.takeIf { it > 0 },
+                limit = limit.coerceIn(1, SERVER_BOOKMARK_LIMIT),
+            )
+        }.map { response ->
             val bookmarks = response.userBookmarkList.bookmarks.map { it.toDomain() }
             PagedResult(
                 data = bookmarks,
@@ -107,5 +95,10 @@ class DiscourseBookmarkConnector internal constructor(
                 ),
             )
         }.map { }
+    }
+
+    private companion object {
+        /** `users_controller.rb` clamps `/u/{username}/bookmarks.json` to this many rows. */
+        const val SERVER_BOOKMARK_LIMIT = 20
     }
 }

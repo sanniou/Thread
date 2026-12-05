@@ -5,6 +5,7 @@ import ai.saniou.thread.data.contract.KtorfitContract
 import ai.saniou.thread.data.contract.ktorfitContract
 import ai.saniou.thread.data.contract.queryParameters
 import ai.saniou.thread.data.manager.CdnManager
+import ai.saniou.thread.data.mapper.nmbThreadPageCount
 import ai.saniou.thread.data.paging.PageTokenCodec
 import ai.saniou.thread.data.paging.PagingFamily
 import ai.saniou.thread.data.paging.PagingSurfaces
@@ -123,8 +124,8 @@ class NmbPagingAdapterTest {
     fun commentPagesAreOneBasedAndTokenCarriesTheNextPage() = runBlocking {
         TestDb().use { db ->
             ktorfitContract(
-                json("/thread", thread(replies = 1..5)),
-                json("/thread", thread(replies = 6..10)),
+                json("/thread", thread(replyCount = 25, replies = 1..19)),
+                json("/thread", thread(replyCount = 25, replies = 20..25)),
             ).use { contract ->
                 val source = contract.source(db)
 
@@ -135,11 +136,12 @@ class NmbPagingAdapterTest {
                     request = PageRequest(limit = 19, queryFingerprint = "po:0;rev:0"),
                 ).getOrThrow()
                 assertEquals(1, first.pageIndex)
-                // 第一页包含主楼（1 条）+ 5 条回复。
-                assertEquals(6, first.items.size)
+                // 第一页包含主楼（1 条）+ 19 条回复。
+                assertEquals(20, first.items.size)
                 // `ReplyCount` 是服务端声明的回复条数（不含主楼）。
-                assertEquals(5L, first.totalItems)
+                assertEquals(25L, first.totalItems)
                 assertNull(first.totalPages, "NMB has no server page count")
+                assertTrue(first.hasMore, "25 条回复 / 每页 19 条 = 2 页")
 
                 val second = source.getTopicCommentsPage(
                     threadId = "1001",
@@ -152,8 +154,10 @@ class NmbPagingAdapterTest {
                     ),
                 ).getOrThrow()
                 assertEquals(2, second.pageIndex)
-                // 第二页没有主楼，只有 5 条回复。
-                assertEquals(5, second.items.size)
+                // 第二页没有主楼，只有剩余的 6 条回复，且是最后一页。
+                assertEquals(6, second.items.size)
+                assertFalse(second.hasMore, "第 2 页已经覆盖全部 25 条回复")
+                assertNull(second.next)
                 assertTrue(first.items.none { it.id in second.items.map { other -> other.id } })
 
                 assertEquals(
@@ -178,10 +182,148 @@ class NmbPagingAdapterTest {
     }
 
     @Test
+    fun aTipsOnlyTerminalPageEndsTheWalkInsteadOfLoopingForever() = runBlocking {
+        TestDb().use { db ->
+            // 实测：串的最后一页之后，服务端返回 `Replies:[{id:9999999}]`（只有 Tips 哨兵），
+            // `ReplyCount` 仍是真实回复条数。用“列表非空”判断会永远有下一页。
+            ktorfitContract(
+                json("/thread", thread(replyCount = 1, replies = 1..1)),
+                json("/thread", tipsOnlyPage(replyCount = 1)),
+            ).use { contract ->
+                val source = contract.source(db)
+
+                val first = source.getTopicCommentsPage(
+                    threadId = "1001",
+                    isPoOnly = false,
+                    isReverse = false,
+                    request = PageRequest(limit = 19, queryFingerprint = "all"),
+                ).getOrThrow()
+                assertEquals(2, first.items.size, "主楼 + 1 条回复")
+                assertFalse(first.hasMore, "1 条回复只有 1 页")
+                assertNull(first.next)
+            }
+        }
+    }
+
+    @Test
+    fun aThreadWithNoRepliesReportsOnePage() = runBlocking {
+        TestDb().use { db ->
+            ktorfitContract(
+                json("/thread", thread(replyCount = 0, replies = 1..0)),
+                json("/thread", thread(replyCount = 0, replies = 1..0)),
+            ).use { contract ->
+                val source = contract.source(db)
+
+                val page = source.getTopicCommentsPage(
+                    threadId = "1001",
+                    isPoOnly = false,
+                    isReverse = false,
+                    request = PageRequest(limit = 19, queryFingerprint = "all"),
+                ).getOrThrow()
+                assertEquals(1, page.items.size, "只有主楼")
+                assertFalse(page.hasMore)
+
+                val metadata = source.getTopicMetadata("1001", page = 1).getOrThrow()
+                assertEquals(1, metadata.totalPages, "0 条回复也是 1 页，绝不是 0 页")
+            }
+        }
+    }
+
+    @Test
+    fun threadPageCountRoundsUpAndNeverReportsZeroPages() {
+        assertEquals(1, nmbThreadPageCount(0))
+        assertEquals(1, nmbThreadPageCount(1))
+        assertEquals(1, nmbThreadPageCount(19))
+        assertEquals(2, nmbThreadPageCount(20))
+        assertEquals(22, nmbThreadPageCount(418), "整除时不多算一页")
+    }
+
+    @Test
+    fun aRepeatedShowfPageEndsTheWalkAndIsNotAppended() = runBlocking {
+        TestDb().use { db ->
+            // 实测：showf 越过末尾后 page=100/101/102 返回 byte-identical 的同一页。
+            ktorfitContract(
+                json("/showf", forumThreads(1..19)),
+                json("/showf", forumThreads(1..19)),
+            ).use { contract ->
+                val source = contract.source(db)
+
+                val first = source.getChannelTopicsPage(
+                    channelId = "4",
+                    request = PageRequest(limit = 19, queryFingerprint = "all"),
+                ).getOrThrow()
+                assertTrue(first.hasMore)
+
+                val second = source.getChannelTopicsPage(
+                    channelId = "4",
+                    request = PageRequest(
+                        anchor = PageAnchor.After(requireNotNull(first.next)),
+                        limit = 19,
+                        queryFingerprint = "all",
+                    ),
+                ).getOrThrow()
+                assertTrue(second.items.isEmpty(), "重复页不是新数据，不能追加")
+                assertFalse(second.hasMore)
+                assertNull(second.next)
+            }
+        }
+    }
+
+    @Test
+    fun aTimelinePastItsMaxPageReturnsAnEmptyPageWithoutRequesting() = runBlocking {
+        TestDb().use { db ->
+            db.database.timeLineQueries.insertTimeLine(
+                ai.saniou.thread.db.table.forum.TimeLine(
+                    id = 77L,
+                    name = "timeline-77",
+                    displayName = "时间线 77",
+                    notice = "",
+                    maxPage = 2L,
+                ),
+            )
+            ktorfitContract(
+                json("/timeline", forumThreads(1..19)),
+                json("/timeline", forumThreads(20..38)),
+            ).use { contract ->
+                val source = contract.source(db)
+
+                val second = source.getChannelTopicsPage(
+                    channelId = "77",
+                    request = PageRequest(
+                        anchor = PageAnchor.Index(2),
+                        limit = 19,
+                        queryFingerprint = "all",
+                    ),
+                    isTimeline = true,
+                ).getOrThrow()
+                assertEquals(19, second.items.size)
+
+                val third = source.getChannelTopicsPage(
+                    channelId = "77",
+                    request = PageRequest(
+                        anchor = PageAnchor.After(requireNotNull(second.next)),
+                        limit = 19,
+                        queryFingerprint = "all",
+                    ),
+                    isTimeline = true,
+                ).getOrThrow()
+                assertTrue(third.items.isEmpty(), "max_page=2 之外没有数据")
+                assertFalse(third.hasMore)
+                assertNull(third.next)
+                assertEquals(
+                    listOf("2"),
+                    contract.harness.requests.map { it.queryParameters()["page"]?.single() },
+                    "max_page=2 之外的页不能真的发请求",
+                )
+            }
+        }
+    }
+
+    @Test
     fun aTokenFromAnotherThreadIsRejectedAsStale() = runBlocking {
         TestDb().use { db ->
             ktorfitContract(
-                json("/thread", thread(replies = 1..5)),
+                json("/thread", thread(replyCount = 25, replies = 1..19)),
             ).use { contract ->
                 val source = contract.source(db)
                 val first = source.getTopicCommentsPage(
@@ -286,15 +428,24 @@ class NmbPagingAdapterTest {
             """"title":"串 $id","content":"内容","sage":0,"admin":0,"Hide":0,"Replies":[]}"""
     }
 
-    private fun thread(replies: IntRange): String {
+    private fun thread(replyCount: Int, replies: IntRange): String {
         val body = replies.joinToString(",") { id ->
             """{"id":$id,"user_hash":"reply-$id","admin":0,"title":"无标题",""" +
                 """"now":"2026-01-02(五)03:05:00","content":"回复 $id","img":"","ext":"",""" +
                 """"name":"无名氏"}"""
         }
-        return """{"id":1001,"fid":4,"ReplyCount":${replies.last()},"img":"","ext":"",""" +
+        return """{"id":1001,"fid":4,"ReplyCount":$replyCount,"img":"","ext":"",""" +
             """"now":"2026-01-02(五)03:04:05","user_hash":"po-hash","name":"无名氏",""" +
             """"title":"串标题","content":"PO 内容","sage":0,"admin":0,"Hide":0,""" +
             """"Replies":[$body]}"""
     }
+
+    /** 越过末尾的页：`Replies` 只有 Tips 哨兵（id 9999999）。 */
+    private fun tipsOnlyPage(replyCount: Int): String =
+        """{"id":1001,"fid":4,"ReplyCount":$replyCount,"img":"","ext":"",""" +
+            """"now":"2026-01-02(五)03:04:05","user_hash":"po-hash","name":"无名氏",""" +
+            """"title":"串标题","content":"PO 内容","sage":0,"admin":0,"Hide":0,""" +
+            """"Replies":[{"id":9999999,"user_hash":"Tips","admin":0,"title":"无标题",""" +
+            """"now":"2026-01-02(五)03:05:00","content":"<font color=\"#789922\">回应有 1 篇被省略</font>",""" +
+            """"img":"","ext":"","name":"Tips"}]}"""
 }

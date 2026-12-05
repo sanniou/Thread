@@ -44,6 +44,8 @@ import ai.saniou.thread.network.SaniouResult
 import androidx.paging.PagingData
 import app.cash.sqldelight.async.coroutines.synchronous
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
+import io.ktor.client.request.forms.MultiPartFormDataContent
+import io.ktor.http.content.PartData
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -178,21 +180,28 @@ internal class NoopAccountRepository : AccountRepository {
  * Unimplemented endpoints fail loudly so a test never silently reaches the network.
  */
 internal class FakeNmbXdApi(
-    var onAddFeed: (String, Long) -> String = { uuid, tid -> "订阅大成功 $uuid/$tid" },
-    var onDelFeed: (String, Long) -> String = { uuid, tid -> "取消订阅成功 $uuid/$tid" },
+    var onAddFeed: (String, Long) -> String = { uuid, tid -> "订阅大成功→_→" },
+    var onDelFeed: (String, Long) -> String = { _, _ -> "取消订阅成功!" },
     var onNotice: () -> SaniouResult<NmbNotice> = {
         SaniouResult.Success(NmbNotice(content = "公告内容", date = 1L, enable = true))
     },
     var onRefHtml: (Long) -> String = { error("FakeNmbXdApi.refHtml is not configured") },
-    var onPostThread: (Int, String, List<io.ktor.http.content.PartData>) -> String = { _, _, _ ->
+    var onPostThread: (List<PartData>) -> String = { _ ->
         error("FakeNmbXdApi.postThread is not configured")
+    },
+    var onPostReply: (List<PartData>) -> String = { _ ->
+        error("FakeNmbXdApi.postReply is not configured")
+    },
+    var onLastPost: () -> SaniouResult<LastPost> = {
+        throw IllegalStateException("FakeNmbXdApi.getLastPost is not configured")
     },
 ) : NmbXdApi {
     val addFeedCalls = mutableListOf<Pair<String, Long>>()
     val delFeedCalls = mutableListOf<Pair<String, Long>>()
     val refHtmlCalls = mutableListOf<Long>()
-    val postThreadCalls = mutableListOf<Pair<Int, String>>()
-    var lastPostParts: List<io.ktor.http.content.PartData> = emptyList()
+    val postThreadCalls = mutableListOf<List<PartData>>()
+    val postReplyCalls = mutableListOf<List<PartData>>()
+    var lastPostCalls = 0
     var noticeCalls = 0
 
     override suspend fun addFeed(uuid: String, tid: Long): String {
@@ -224,22 +233,20 @@ internal class FakeNmbXdApi(
         refHtmlCalls += id
         return onRefHtml(id)
     }
-    override suspend fun postThread(
-        fid: Int,
-        content: String,
-        parts: List<io.ktor.http.content.PartData>,
-    ): String {
-        postThreadCalls += fid to content
-        lastPostParts = parts
-        return onPostThread(fid, content, parts)
+    override suspend fun postThread(body: MultiPartFormDataContent): String {
+        postThreadCalls += body.recordedParts()
+        return onPostThread(body.recordedParts())
     }
-    override suspend fun postReply(
-        resto: Int,
-        content: String,
-        parts: List<io.ktor.http.content.PartData>,
-    ): String = unsupported()
+
+    override suspend fun postReply(body: MultiPartFormDataContent): String {
+        postReplyCalls += body.recordedParts()
+        return onPostReply(body.recordedParts())
+    }
     override suspend fun feed(uuid: String, page: Long): SaniouResult<List<Feed>> = unsupported()
-    override suspend fun getLastPost(): SaniouResult<LastPost> = unsupported()
+    override suspend fun getLastPost(): SaniouResult<LastPost> {
+        lastPostCalls += 1
+        return onLastPost()
+    }
     override suspend fun greetImage(): String = unsupported()
     override suspend fun getVerifyImage(): String = unsupported()
     override suspend fun login(request: LoginRequest): LoginResponse = unsupported()
@@ -255,6 +262,16 @@ internal class FakeNmbXdApi(
 
     private fun <T> unsupported(): T = error("FakeNmbXdApi does not implement this endpoint")
 }
+
+/**
+ * The parts of a built multipart body.
+ *
+ * `MultiPartFormDataContent.parts` carries Ktor's `@InternalAPI` marker because it is not meant for
+ * production code; a test double only needs to record what the connector built, so the opt-in is
+ * confined to this one helper instead of leaking into every override.
+ */
+@OptIn(io.ktor.utils.io.InternalAPI::class)
+internal fun MultiPartFormDataContent.recordedParts(): List<PartData> = parts
 
 internal inline fun <reified T> unimplementedProxy(): T {
     val type = T::class.java

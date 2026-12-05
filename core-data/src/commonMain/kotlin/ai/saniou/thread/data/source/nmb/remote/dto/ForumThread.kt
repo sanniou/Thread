@@ -30,7 +30,7 @@ data class ForumThread(
     override val sage: Long,// 是否被 SAGE，可以当成 Boolean 使用（非 0 则为 true）
     override val admin: Long,// 是否为红名小会员，可以当成 Boolean 使用
     @JsonNames("Hide")
-    override val hide: Long,// ？
+    override val hide: Long = 0,// ？
     @JsonNames("Replies")
     override val replies: List<ThreadReplyEntity>,
     @JsonNames("RemainReplies")

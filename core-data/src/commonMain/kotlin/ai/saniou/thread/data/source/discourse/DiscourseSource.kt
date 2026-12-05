@@ -191,9 +191,9 @@ class DiscourseSource(
         page: Int,
     ): DiscourseLatestPostsResponse =
         if (channelId == "0" || channelId == "latest") {
-            api.getLatestTopics(page).dataOrThrow()
+            api.getLatestTopics(page.takeIf { it > 0 }).dataOrThrow()
         } else {
-            api.getCategoryTopics(channelId, page).dataOrThrow()
+            api.getCategoryTopics(channelId, page.takeIf { it > 0 }).dataOrThrow()
         }
 
     private suspend fun mapChannelTopics(response: DiscourseLatestPostsResponse): List<Topic> {
@@ -360,9 +360,15 @@ class DiscourseSource(
     private fun totalPages(postsCount: Int, pageSize: Int): Long? =
         postsCount.takeIf { it > 0 }?.let { ((it + pageSize - 1) / pageSize).toLong() }
 
+    /**
+     * Topic detail. Discourse's `TopicView#filter_posts` checks `post_number` first, so sending
+     * both `page` and `post_number` returns the window around that floor instead of the requested
+     * page. The caller's page is 1-based and means "this display page", which the topic endpoint
+     * cannot address without a floor, so only `post_number` is ever sent (and only when asked).
+     */
     override suspend fun getTopicDetail(threadId: String, page: Int): Result<Topic> {
         return try {
-            val topic = api.getTopic(threadId, page = page, postNumber = page.takeIf { it > 1 })
+            val topic = api.getTopic(threadId, postNumber = page.takeIf { it > 1 })
                 .dataOrThrow()
             Result.success(topic.toDomainWindow(id, name, baseUrl).topic ?: error("Missing topic"))
         } catch (e: Exception) {

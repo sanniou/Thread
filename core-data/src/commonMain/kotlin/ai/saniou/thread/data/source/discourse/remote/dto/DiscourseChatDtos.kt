@@ -438,8 +438,20 @@ data class DiscoursePresenceState(
     val users: List<DiscourseUser> = emptyList(),
 )
 
+/**
+ * `POST /t/{id}/invite.json` response.
+ *
+ * The server roots the invited user under `user` (`topics_controller.rb` `invite`); decoding a
+ * flat object silently produced a participant with no id or username. The connector discards the
+ * body, so this only makes the DTO truthful for any future reader.
+ */
 @Serializable
 data class DiscourseInviteParticipantResponse(
+    val user: DiscourseInvitedUser? = null,
+)
+
+@Serializable
+data class DiscourseInvitedUser(
     @Serializable(with = DiscourseNullableIdSerializer::class)
     val id: String? = null,
     val username: String? = null,

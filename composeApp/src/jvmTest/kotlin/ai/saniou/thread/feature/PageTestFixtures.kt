@@ -5,6 +5,7 @@ import ai.saniou.thread.domain.model.feed.AggregatedFeedPage
 import ai.saniou.thread.domain.model.forum.Author
 import ai.saniou.thread.domain.model.forum.Channel
 import ai.saniou.thread.domain.model.forum.Comment
+import ai.saniou.thread.domain.model.forum.SubCommentPage
 import ai.saniou.thread.domain.model.forum.Image
 import ai.saniou.thread.domain.model.forum.Topic
 import ai.saniou.thread.domain.model.forum.TopicMetadata
@@ -246,7 +247,7 @@ internal class PageTestTopicRepository : TopicRepository {
         topicId: String,
         commentId: String,
         page: Int,
-    ): Result<List<Comment>> = Result.success(emptyList())
+    ): Result<SubCommentPage> = Result.success(SubCommentPage(emptyList(), hasMore = false))
 
     override fun getTopicImages(sourceId: String, threadId: String): Flow<List<Image>> =
         flowOf(emptyList())

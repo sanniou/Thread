@@ -49,7 +49,7 @@ class DiscoursePagingAdapterTest {
             val source = contract.source()
             val seen = mutableListOf<String>()
 
-            // native page 是零基：第一页请求 page=0。
+            // native page 是零基：第一页不带 `page` 参数（等同于 page=0，但可被 URL 缓存）。
             val first = source.getChannelTopicsPage(
                 channelId = CHANNEL_ID,
                 request = PageRequest(limit = 30, queryFingerprint = query),
@@ -87,8 +87,9 @@ class DiscoursePagingAdapterTest {
             assertEquals((1..90).map(Int::toString), seen)
             assertEquals(90, seen.toSet().size)
 
+            // 第一页省略 `page`（零基首页），后续页才带页码。
             val pages = contract.harness.requests.map { it.queryParameters()["page"]?.single() }
-            assertEquals(listOf("0", "1", "2"), pages)
+            assertEquals(listOf(null, "1", "2"), pages)
             contract.harness.assertExhausted()
         }
     }
@@ -119,7 +120,7 @@ class DiscoursePagingAdapterTest {
             assertNull(second.next)
 
             val pages = contract.harness.requests.map { it.queryParameters()["page"]?.single() }
-            assertEquals(listOf("0", "1"), pages)
+            assertEquals(listOf(null, "1"), pages)
         }
     }
 

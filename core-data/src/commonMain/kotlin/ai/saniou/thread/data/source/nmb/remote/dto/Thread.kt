@@ -27,11 +27,19 @@ data class Thread(
     override val sage: Long,
     override val admin: Long,
     @JsonNames("Hide")
-    override val hide: Long,
+    override val hide: Long = 0,
     @JsonNames("Replies")
     val replies: List<ThreadReply>,
 ) : IBaseThread, IThreadBody
 
+/**
+ * 回复 DTO。
+ *
+ * 字段默认值对齐服务端：实测部分串的回复不带 `title`/`Hide`/`sage`，而参考实现
+ * （lightdao `lib/data/xdao/reply.dart:54-58`）对这三项都给了兜底值（`'无标题'`、`0`、`0`）。
+ * 缺少默认值会让**整页**反序列化失败（kotlinx 抛异常 → `SaniouResult.Error`），
+ * 一条不合规的回复就能弄丢整页数据。
+ */
 @Serializable
 @OptIn(ExperimentalSerializationApi::class)
 data class ThreadReply(
@@ -39,12 +47,15 @@ data class ThreadReply(
     @JsonNames("user_hash")
     override val userHash: String,
     val admin: Long,
-    val title: String,
+    val title: String = "无标题",
     override val now: String,
     override val content: String,
     override val img: String,
     override val ext: String,
     override val name: String,
+    @JsonNames("Hide")
+    val hide: Long = 0,
+    val sage: Long = 0,
 ) : IBaseAuthor, IThreadBody
 
 fun ThreadReply.toTableReply(

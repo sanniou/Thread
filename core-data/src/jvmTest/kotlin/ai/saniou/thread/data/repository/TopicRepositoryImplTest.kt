@@ -61,6 +61,21 @@ class TopicRepositoryImplTest {
     }
 
     @Test
+    fun aTopicWithoutRepliesStillReportsOnePage() = runBlocking {
+        TestDb().use { db ->
+            val source = TestSource(
+                id = "nmb",
+                capabilitiesValue = SourceCapabilities(commentPageSize = 20),
+                topicDetail = { Result.success(topic("t0", commentCount = 0)) },
+            )
+            val repository = repository(db, source)
+
+            // 0 条回复的串仍然有一页（PO 正文），旧公式会算出 0 页，UI 因此不显示任何页码。
+            assertEquals(1, repository.getTopicMetadata("nmb", "t0").first().totalPages)
+        }
+    }
+
+    @Test
     fun ensureTopicCommentsFetchesTheRequestedPageAndCachesIt() = runBlocking {
         TestDb().use { db ->
             val source = TestSource(

@@ -52,7 +52,12 @@ class DiscoursePostingConnector internal constructor(
             ?: throw IllegalArgumentException("Discourse topics require a title")
         val raw = prepareRaw(draft, onUploadProgress)
         require(raw.isNotBlank()) { "主题内容和附件不能同时为空" }
-        return transport.createPost(raw = raw, title = title, category = channelId).toPostResult()
+        return transport.createPost(
+            raw = raw,
+            title = title,
+            category = channelId,
+            draftKey = newTopicDraftKey(channelId),
+        ).toPostResult()
     }
 
     override suspend fun createReply(topicId: String, draft: PostDraft): PostResult =
@@ -66,7 +71,14 @@ class DiscoursePostingConnector internal constructor(
         require(draft.poll == null) { "回复不支持投票" }
         val raw = prepareRaw(draft, onUploadProgress)
         require(raw.isNotBlank()) { "回复内容和附件不能同时为空" }
-        return transport.createPost(raw = raw, topicId = topicId).toPostResult()
+        return transport.createPost(
+            raw = raw,
+            topicId = topicId,
+            // Discourse threads a reply by the *floor* it answers, not by post id; the
+            // dependency adapter resolves the quoted floor from the loaded thread.
+            replyToPostNumber = draft.quotePostFloor?.toInt(),
+            draftKey = replyDraftKey(topicId),
+        ).toPostResult()
     }
 
     private suspend fun prepareRaw(
@@ -133,11 +145,29 @@ class DiscoursePostingConnector internal constructor(
         return DiscoursePollMarkup.render(poll, now())
     }
 
-    private fun DiscourseCreatePostResponse.toPostResult() = PostResult(
-        sourceId = sourceId,
-        postId = id.toString(),
-        topicId = topicId.toString(),
-    )
+    private fun DiscourseCreatePostResponse.toPostResult(): PostResult {
+        // A moderated site queues the post instead of publishing it: there is no id yet, so the
+        // result must say so instead of pretending a post exists (CFluxDo PostEnqueuedException).
+        if (isEnqueued) {
+            return PostResult(sourceId = sourceId, message = "等待审核")
+        }
+        val postId = createdPostId
+        val topicId = createdTopicId
+        require(postId != null && topicId != null) {
+            "Discourse did not return the created post"
+        }
+        return PostResult(
+            sourceId = sourceId,
+            postId = postId.toString(),
+            topicId = topicId.toString(),
+        )
+    }
+
+    /** Stable composer draft key for a reply; the server advances this draft's sequence. */
+    private fun replyDraftKey(topicId: String): String = "thread:$sourceId:$topicId"
+
+    /** Stable composer draft key for a new topic. */
+    private fun newTopicDraftKey(channelId: String): String = "thread:new:$channelId"
 
     private companion object {
         /**
@@ -167,6 +197,8 @@ internal interface DiscoursePostTransport {
         title: String? = null,
         category: String? = null,
         topicId: String? = null,
+        replyToPostNumber: Int? = null,
+        draftKey: String? = null,
     ): DiscourseCreatePostResponse
 }
 
@@ -202,11 +234,15 @@ private class ApiDiscoursePostTransport(
         title: String?,
         category: String?,
         topicId: String?,
+        replyToPostNumber: Int?,
+        draftKey: String?,
     ): DiscourseCreatePostResponse = api.createPost(
         raw = raw,
         title = title,
         category = category,
         topicId = topicId,
+        replyToPostNumber = replyToPostNumber,
+        draftKey = draftKey,
     ).dataOrThrow()
 
     private fun <T> SaniouResult<T>.dataOrThrow(): T = when (this) {

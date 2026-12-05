@@ -131,6 +131,7 @@ import ai.saniou.thread.v2.settings.SettingsDependenciesV2
 import ai.saniou.thread.v2.settings.SettingsScreenV2
 import ai.saniou.thread.v2.search.SearchDependenciesV2
 import ai.saniou.thread.v2.social.SocialDependenciesV2
+import ai.saniou.thread.v2.social.SocialInteractionBusV2
 import ai.saniou.thread.v2.social.SocialPostV2
 import ai.saniou.thread.v2.search.SearchScreenV2
 import ai.saniou.thread.v2.settings.SettingsStoreV2
@@ -906,6 +907,10 @@ fun ThreadV2ShellHost(
                 }
             }
         }
+        // One bus for the timeline and the reading pane: a like/bookmark made in
+        // either surface reaches the other, and the host owns the instance so both
+        // stores live exactly as long as this workbench does.
+        val socialInteractionBus = remember { SocialInteractionBusV2() }
 
         // Channel topics open in the current destination stack as a thread route;
         // the channel browser itself never fabricates a thread id.
@@ -1215,6 +1220,7 @@ fun ThreadV2ShellHost(
                     WorkbenchDestination.Feed -> if (socialScope) {
                         SocialScreenV2(
                             dependencies = wiredSocial,
+                            interactionBus = socialInteractionBus,
                             onBack = { dispatch(WorkbenchAction.Back) },
                         )
                     } else {
@@ -1251,6 +1257,7 @@ fun ThreadV2ShellHost(
                     WorkbenchRoutes.SocialPost -> SocialPostRoutePane(
                         route = route,
                         dependencies = wiredSocial,
+                        interactionBus = socialInteractionBus,
                         onBack = { dispatch(WorkbenchAction.Back) },
                     )
 
@@ -1259,6 +1266,7 @@ fun ThreadV2ShellHost(
                     WorkbenchRoutes.Social -> if (widthClass == ThreadWidthClassV2.Phone) {
                         SocialScreenV2(
                             dependencies = wiredSocial,
+                            interactionBus = socialInteractionBus,
                             onBack = { dispatch(WorkbenchAction.Back) },
                         )
                     } else {
@@ -1392,6 +1400,7 @@ fun ThreadV2ShellHost(
 private fun SocialPostRoutePane(
     route: WorkbenchRoute,
     dependencies: SocialDependenciesV2,
+    interactionBus: SocialInteractionBusV2,
     onBack: () -> Unit,
 ) {
     val sourceId = route.arguments["source"].orEmpty()
@@ -1401,6 +1410,7 @@ private fun SocialPostRoutePane(
         postId = postId,
         dependencies = dependencies,
         link = route.arguments["link"],
+        interactionBus = interactionBus,
         onBack = onBack,
     )
 }

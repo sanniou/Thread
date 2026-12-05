@@ -5,6 +5,7 @@ import ai.saniou.forum.workflow.topicdetail.TopicDetailContract.Event
 import ai.saniou.thread.domain.model.block.ContentBlock
 import ai.saniou.thread.domain.model.block.ContentBlockType
 import ai.saniou.thread.domain.model.forum.Comment
+import ai.saniou.thread.domain.model.forum.SubCommentPage
 import ai.saniou.thread.domain.usecase.block.ObserveContentBlocksUseCase
 import ai.saniou.thread.domain.usecase.thread.GetSubCommentsUseCase
 import ai.saniou.thread.domain.usecase.thread.GetTopicCommentsPagerUseCase
@@ -131,9 +132,9 @@ class TopicRepliesStateHolderTest {
     }
 
     @Test
-    fun subCommentsSuccessPublishesCommentsAndAllowsMoreForFullPage() = runTest {
+    fun subCommentsSuccessPublishesCommentsAndAllowsMoreWhenTheSourceSaysSo() = runTest {
         val repository = FakeTopicRepository().apply {
-            subCommentsHandler = { Result.success(testComments(10)) }
+            subCommentsHandler = { Result.success(subPage(testComments(10), hasMore = true)) }
         }
         val holder = createHolder(repository)
 
@@ -150,15 +151,34 @@ class TopicRepliesStateHolderTest {
     }
 
     @Test
-    fun shortSubCommentsPageDisablesLoadMore() = runTest {
+    fun sourceDeclaredLastPageDisablesLoadMore() = runTest {
         val repository = FakeTopicRepository().apply {
-            subCommentsHandler = { Result.success(testComments(3)) }
+            subCommentsHandler = { Result.success(subPage(testComments(3), hasMore = false)) }
         }
         val holder = createHolder(repository)
 
         holder.onEvent(Event.ShowSubComments("c1"))
         runCurrent()
 
+        assertFalse(holder.state.value.subCommentsHasMore)
+    }
+
+    /**
+     * The regression this replaced the `size >= 10` heuristic for: a page that is exactly
+     * full but is the last one must not enable load-more (Tieba reports
+     * `current_page == total_page`, so the source says `hasMore = false`).
+     */
+    @Test
+    fun fullLastPageDoesNotEnableLoadMore() = runTest {
+        val repository = FakeTopicRepository().apply {
+            subCommentsHandler = { Result.success(subPage(testComments(10), hasMore = false)) }
+        }
+        val holder = createHolder(repository)
+
+        holder.onEvent(Event.ShowSubComments("c1"))
+        runCurrent()
+
+        assertEquals(10, (holder.state.value.subCommentsWrapper as UiStateWrapper.Success).value.size)
         assertFalse(holder.state.value.subCommentsHasMore)
     }
 
@@ -175,7 +195,7 @@ class TopicRepliesStateHolderTest {
         val error = (holder.state.value.subCommentsWrapper as UiStateWrapper.Error).error
         assertNotNull(error.onRetry)
 
-        repository.subCommentsHandler = { Result.success(testComments(2)) }
+        repository.subCommentsHandler = { Result.success(subPage(testComments(2))) }
         error.onRetry!!.invoke()
         runCurrent()
 
@@ -191,8 +211,8 @@ class TopicRepliesStateHolderTest {
 
     @Test
     fun staleSubCommentsResponseDoesNotOverwriteNewerComment() = runTest {
-        val first = CompletableDeferred<Result<List<Comment>>>()
-        val second = CompletableDeferred<Result<List<Comment>>>()
+        val first = CompletableDeferred<Result<SubCommentPage>>()
+        val second = CompletableDeferred<Result<SubCommentPage>>()
         val repository = FakeTopicRepository().apply {
             subCommentsHandler = { call ->
                 if (call.commentId == "c1") first.await() else second.await()
@@ -205,7 +225,7 @@ class TopicRepliesStateHolderTest {
         holder.onEvent(Event.ShowSubComments("c2"))
         runCurrent()
 
-        second.complete(Result.success(listOf(testComment("c2-reply"))))
+        second.complete(Result.success(subPage(listOf(testComment("c2-reply")))))
         runCurrent()
         assertEquals("c2", holder.state.value.activeCommentId)
         assertEquals(
@@ -213,7 +233,7 @@ class TopicRepliesStateHolderTest {
             (holder.state.value.subCommentsWrapper as UiStateWrapper.Success).value.map { it.id },
         )
 
-        first.complete(Result.success(listOf(testComment("c1-reply"))))
+        first.complete(Result.success(subPage(listOf(testComment("c1-reply")))))
         runCurrent()
 
         assertEquals("c2", holder.state.value.activeCommentId)
@@ -228,9 +248,9 @@ class TopicRepliesStateHolderTest {
         val repository = FakeTopicRepository().apply {
             subCommentsHandler = { call ->
                 if (call.page == 1) {
-                    Result.success(testComments(10))
+                    Result.success(subPage(testComments(10), hasMore = true))
                 } else {
-                    Result.success(listOf(testComment("extra-1"), testComment("extra-2")))
+                    Result.success(subPage(listOf(testComment("extra-1"), testComment("extra-2"))))
                 }
             }
         }
@@ -250,10 +270,14 @@ class TopicRepliesStateHolderTest {
 
     @Test
     fun loadMoreIsIgnoredWhileAlreadyLoadingOrWithoutMore() = runTest {
-        val pageTwo = CompletableDeferred<Result<List<Comment>>>()
+        val pageTwo = CompletableDeferred<Result<SubCommentPage>>()
         val repository = FakeTopicRepository().apply {
             subCommentsHandler = { call ->
-                if (call.page == 1) Result.success(testComments(10)) else pageTwo.await()
+                if (call.page == 1) {
+                    Result.success(subPage(testComments(10), hasMore = true))
+                } else {
+                    pageTwo.await()
+                }
             }
         }
         val holder = createHolder(repository)
@@ -268,12 +292,12 @@ class TopicRepliesStateHolderTest {
         assertEquals(2, repository.subCommentsCalls.size)
         assertTrue(holder.state.value.isLoadingMoreSubComments)
 
-        pageTwo.complete(Result.success(listOf(testComment("extra"))))
+        pageTwo.complete(Result.success(subPage(listOf(testComment("extra")), hasMore = false)))
         runCurrent()
 
         holder.onEvent(Event.LoadMoreSubComments)
         runCurrent()
-        // A short page (1 < 10) means there is no further page to request.
+        // The source declared the last page; a short page is not the signal any more.
         assertEquals(2, repository.subCommentsCalls.size)
         assertFalse(holder.state.value.subCommentsHasMore)
     }
@@ -283,7 +307,7 @@ class TopicRepliesStateHolderTest {
         val repository = FakeTopicRepository().apply {
             subCommentsHandler = { call ->
                 if (call.page == 1) {
-                    Result.success(testComments(10))
+                    Result.success(subPage(testComments(10), hasMore = true))
                 } else {
                     Result.failure(IllegalStateException("boom"))
                 }
@@ -319,9 +343,11 @@ class TopicRepliesStateHolderTest {
         val repository = FakeTopicRepository().apply {
             subCommentsHandler = {
                 Result.success(
-                    listOf(
-                        testComment("clean", content = "hello"),
-                        testComment("blocked", content = "buy spam now"),
+                    subPage(
+                        listOf(
+                            testComment("clean", content = "hello"),
+                            testComment("blocked", content = "buy spam now"),
+                        ),
                     ),
                 )
             }
@@ -341,7 +367,7 @@ class TopicRepliesStateHolderTest {
     @Test
     fun hideSubCommentsOnlyHidesTheDialog() = runTest {
         val repository = FakeTopicRepository().apply {
-            subCommentsHandler = { Result.success(testComments(1)) }
+            subCommentsHandler = { Result.success(subPage(testComments(1))) }
         }
         val holder = createHolder(repository)
         holder.onEvent(Event.ShowSubComments("c1"))
@@ -390,6 +416,11 @@ class TopicRepliesStateHolderTest {
 
         assertTrue(repository.lastReadCalls.isEmpty())
     }
+
+    private fun subPage(
+        comments: List<Comment>,
+        hasMore: Boolean = false,
+    ): SubCommentPage = SubCommentPage(comments = comments, hasMore = hasMore)
 
     private fun TestScope.createHolder(
         repository: FakeTopicRepository,

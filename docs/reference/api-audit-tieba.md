@@ -280,11 +280,25 @@ If `newmoindex` omits `tbs` (it is a web endpoint), `ensureTbs` fails and every 
 11. §3.5 posting via protobuf `addPostFlow` (parity; also enables true 楼中楼 replies).
 12. §3.13 cosmetic param/version alignment.
 
-## 6. UNVERIFIED (needs a live cookie; not guessed)
+## 6. Accepted divergences and UNVERIFIED items
+
+### 6.1 Accepted divergences (kept on purpose after the fix pass)
+
+| Divergence | Where | Why it is kept |
+|---|---|---|
+| `frs/page.kw` is raw UTF-8, not percent-encoded | `TiebaSource.fetchForumTopicsPage` | Reference percent-encodes the same field. Thread's raw value demonstrably works in the field and is pinned by `TiebaProtobufContractTest.frsPageFlowSendsCmdAndForumHeaderAndMapsThreads`; re-encoding would be an unverified change to a working call. |
+| `frs/page.rn = 30` and `pb/page.rn = 30` (reference sends 15) | `TIEBA_PAGE_SIZE` in `TiebaSource.kt` | The floor→page jump (`(floor - 1) / pageSize`) and every persisted page token are computed against 30. Changing the page size would silently shift all stored jump targets and invalidate tokens. Documented in `docs/architecture/paging-contract.md` §"Tieba page sizes are a deliberate divergence". |
+| `pbFloor.spid = 0` on list calls | `TiebaSource.getSubComments` | The sub-comment list call has no sub-post context; the reference's `LoadMore` path also omits `subPostId`. Only "reply to a sub-post" carries a non-zero `spid`, and Thread has no such call yet. |
+| `pbPage.mark = 0` (bookmark marker not sent) | `TiebaSource.fetchTopicCommentsPage` | `mark = 1` tells the server the reader was opened from a bookmark and switches it to the `last_pid`/`back` reverse-cursor pair. Thread has no bookmark entry point that could pass that fact down to the source, and inventing one would mean a new back-paging implementation. `forum_id`/`source_type`/`floor_sort_type` are sent; `mark` stays 0 ("not a bookmark read"). |
+| `pbPage.forum_id = 0` when the topic is not cached | `TiebaSource.resolveForumId` | The call site only receives a thread id; the channel id is recovered from the cached `Topic` row. When nothing is cached, `0` ("unspecified") is sent rather than a guess. Covered by `TiebaRequestShapeContractTest.unresolvableForumIdIsSentAsZeroInsteadOfAGuess`. |
+
+### 6.2 UNVERIFIED (needs a live cookie; not guessed)
+
+Items resolved by this fix pass are removed; what remains is genuinely untestable without a
+logged-in cookie or a reference caller.
 
 * Whether `frsPage.kw` must be percent-encoded in the protobuf field, or the server decodes raw
   UTF-8. Reference encodes it; Thread's test asserts raw and apparently works in the field.
-* Whether `load_type=0` on `frs/page` behaves like `1` (first page) or something else.
 * Whether an extra `sign`/`_client_version` part on V12 multipart requests is rejected, ignored, or
   validated (reference sends neither).
 * Whether `imgPortrait`/`uploadPicture` succeed without common parts+sign (Thread's multipart path).
@@ -292,7 +306,5 @@ If `newmoindex` omits `tbs` (it is a web endpoint), `ensureTbs` fails and every 
   `mo/q/search/thread`.
 * Semantics of `op_type=0` with `agree_type=5` (downvote) — no reference caller.
 * Whether `mo/q/newmoindex?need_user=1` reliably returns `tbs` (Thread's only tbs source).
-* Whether `replyme/atme/agreeme` `pn` is 0- or 1-based (reference refresh=0, load-more jumps to 2).
-* Whether `personalized.page_thread_count=0` means "server default" or "empty".
 * `topicDetail` (`mo/q/newtopic/topicDetail`) and `picpage` request shape: no 4.0-dev caller to
   compare against; only the interface declaration exists.

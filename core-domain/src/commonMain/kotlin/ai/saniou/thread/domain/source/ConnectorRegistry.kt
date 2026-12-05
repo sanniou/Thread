@@ -22,6 +22,7 @@ import ai.saniou.thread.domain.model.forum.TopicWindow
 import ai.saniou.thread.domain.model.forum.TopicWindowRequest
 import ai.saniou.thread.domain.model.forum.UploadAsset
 import ai.saniou.thread.domain.model.forum.UploadProgress
+import ai.saniou.thread.domain.model.forum.SubCommentPage
 import ai.saniou.thread.domain.model.forum.ForumDetail
 import ai.saniou.thread.domain.model.forum.TopicHub
 import ai.saniou.thread.domain.model.inbox.NotificationPage
@@ -169,8 +170,16 @@ interface FeedConnector : SourceConnector {
     suspend fun dismissNewTopics(categoryId: String? = null): Result<Unit> =
         Result.failure(UnsupportedOperationException("Source '$sourceId' does not support dismiss-new"))
 
-    /** Dismiss unread state for [topicIds] (`operation` is source-owned, usually `dismiss`). */
-    suspend fun dismissUnreadTopics(topicIds: List<String>, operation: String = "dismiss"): Result<Unit> =
+    /**
+     * Dismiss unread state for [topicIds]; empty means every unread topic.
+     *
+     * [operation] is the server's own bulk operation name (`dismiss_posts` on Discourse); the
+     * default is the one both references send, never a made-up `"dismiss"`.
+     */
+    suspend fun dismissUnreadTopics(
+        topicIds: List<String> = emptyList(),
+        operation: String = "dismiss_posts",
+    ): Result<Unit> =
         Result.failure(UnsupportedOperationException("Source '$sourceId' does not support dismiss-unread"))
 }
 
@@ -218,9 +227,6 @@ interface NotificationConnector : SourceConnector {
 
 /** Server-side bookmarks for topic/post targets, including reminders. */
 interface BookmarkConnector : SourceConnector {
-    /** Topics bookmarked by the current user (`/bookmarks.json`). */
-    suspend fun getBookmarkedTopics(page: Int = 0): Result<PagedResult<Topic>>
-
     /** Bookmark entries of one user (`/u/{username}/bookmarks.json`). */
     suspend fun getUserBookmarks(username: String, page: Int = 0, limit: Int = 20): Result<PagedResult<BookmarkEntry>>
 
@@ -368,11 +374,17 @@ interface SolvedConnector : SourceConnector {
 }
 
 interface SubCommentConnector : SourceConnector {
+    /**
+     * 一页楼中楼。
+     *
+     * 返回的 [SubCommentPage.hasMore] 必须来自 source 自己的分页信号（Tieba:
+     * `data.page.current_page < total_page`），而不是“条数是否等于页大小”。
+     */
     suspend fun getSubComments(
         topicId: String,
         commentId: String,
         page: Int,
-    ): Result<List<Comment>>
+    ): Result<SubCommentPage>
 }
 
 interface ReactionConnector : SourceConnector {

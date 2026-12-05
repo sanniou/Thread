@@ -17,15 +17,9 @@ import de.jensklingenberg.ktorfit.http.Body
 import de.jensklingenberg.ktorfit.http.Field
 import de.jensklingenberg.ktorfit.http.FormUrlEncoded
 import de.jensklingenberg.ktorfit.http.GET
-import de.jensklingenberg.ktorfit.http.Multipart
 import de.jensklingenberg.ktorfit.http.POST
-import de.jensklingenberg.ktorfit.http.Part
 import de.jensklingenberg.ktorfit.http.Query
-import io.ktor.http.Headers
-import io.ktor.http.HttpHeaders
-import io.ktor.http.content.PartData
-import io.ktor.utils.io.ByteReadChannel
-import io.ktor.utils.io.InternalAPI
+import io.ktor.client.request.forms.MultiPartFormDataContent
 
 interface NmbXdApi {
     /**
@@ -185,24 +179,22 @@ interface NmbXdApi {
      * water 的值遵从 PHP 的类型转换到 bool 的规则。例如：不写 water 字段或留空或设为 0 均不会添加水印，设为 true 或 foobar 等值则会添加水印。
      *
      * 返回值为 HTML 格式的页面，可以直接复制到浏览器中打开。
+     *
+     * 请求体由调用方用 [MultiPartFormDataContent] 组装：Ktorfit 的 `@Part("")` 会把每个
+     * `PartData` 序列化成一个**空名字**的文本字段（`append("", "${it}")`），图片、name、
+     * title、water 全部丢失；`@Body` 才会原样发出真正的 multipart 部件。
      */
     @POST("https://www.nmbxd1.com/home/forum/doPostThread.html")
-    @Multipart
     suspend fun postThread(
-        @Part("fid") fid: Int,
-        @Part("content") content: String,
-        @Part("") parts: List<PartData> = emptyList()
+        @Body body: MultiPartFormDataContent,
     ): String
 
     /**
      * 回复串
      */
     @POST("https://www.nmbxd1.com/home/forum/doReplyThread.html")
-    @Multipart
     suspend fun postReply(
-        @Part("resto") resto: Int,
-        @Part("content") content: String,
-        @Part("") parts: List<PartData> = emptyList()
+        @Body body: MultiPartFormDataContent,
     ): String
 
     /**
@@ -314,58 +306,3 @@ interface NmbXdApi {
     ): String
 }
 
-
-@OptIn(InternalAPI::class)
-fun buildPartList(map: Map<String, Any?>): List<PartData> {
-    val list = mutableListOf<PartData>()
-
-    map.forEach { (key, value) ->
-        when (value) {
-            null -> Unit
-            is String -> {
-                list += PartData.FormItem(
-                    value = value,
-                    dispose = {},
-                    partHeaders = Headers.build {
-                        append(
-                            HttpHeaders.ContentDisposition,
-                            "form-data; name=\"$key\""
-                        )
-                    }
-                )
-            }
-
-//            is File -> {
-//                list += PartData.FileItem(
-//                    { value.inputStream() },
-//                    dispose = {},
-//                    partHeaders = Headers.build {
-//                        append(
-//                            HttpHeaders.ContentDisposition,
-//                            "form-data; name=\"$key\"; filename=\"${value.name}\""
-//                        )
-//                        append(HttpHeaders.ContentType, "application/octet-stream")
-//                    }
-//                )
-//            }
-
-            is ByteArray -> {
-                list += PartData.BinaryItem(
-                    { ByteReadChannel(value).readBuffer },
-                    dispose = {},
-                    partHeaders = Headers.build {
-                        append(
-                            HttpHeaders.ContentDisposition,
-                            "form-data; name=\"$key\"; filename=\"$key.bin\""
-                        )
-                        append(HttpHeaders.ContentType, "application/octet-stream")
-                    }
-                )
-            }
-
-            else -> error("不支持的类型：${value::class}")
-        }
-    }
-
-    return list
-}

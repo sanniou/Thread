@@ -270,6 +270,65 @@ class DomainFeedDependenciesV2Test {
         assertEquals(listOf("kotlin", "compose"), request.tags)
         assertEquals("weekly", request.period)
         assertEquals("12", request.categoryId)
+        // The connector needs the slug to build `/c/{slug}/{id}/l/{filter}.json`; without it the
+        // read falls back to the category default view and loses the filter, period and tags.
+        assertEquals(null, request.categorySlug, "an uncached category has no slug to send")
+    }
+
+    @Test
+    fun theCategorySlugIsResolvedFromTheCachedChannelCatalog() = runTest {
+        val discourse = source(
+            "discourse",
+            feed = FullFeedCapabilities,
+            // `observeChannels` yields the tree `buildChannelTree` produces: a subcategory hangs
+            // off its parent, so the lookup must descend instead of scanning the top level only.
+            channels = listOf(
+                channel(
+                    id = "7",
+                    slug = "engineering",
+                    children = listOf(channel(id = "8", slug = "sub", parentId = "7")),
+                ),
+            ),
+        )
+        val dependencies = dependencies(listOf(discourse))
+
+        dependencies.load(
+            FeedQueryV2(
+                sourceId = "discourse",
+                filter = FeedFilterKindV2.Hot,
+                categoryId = "8",
+                period = "monthly",
+                tags = listOf("kotlin"),
+            ),
+        ).getOrThrow()
+
+        val request = discourse.feedRequests.single().second
+        assertEquals("8", request.categoryId)
+        // Nested channels live under their parent in the catalog; the slug is still found.
+        assertEquals("sub", request.categorySlug)
+        assertEquals("monthly", request.period)
+        assertEquals(listOf("kotlin"), request.tags)
+    }
+
+    @Test
+    fun anExplicitSlugWinsOverTheCachedCatalog() = runTest {
+        val discourse = source(
+            "discourse",
+            feed = FullFeedCapabilities,
+            channels = listOf(channel(id = "7", slug = "engineering")),
+        )
+        val dependencies = dependencies(listOf(discourse))
+
+        dependencies.load(
+            FeedQueryV2(
+                sourceId = "discourse",
+                filter = FeedFilterKindV2.Latest,
+                categoryId = "7",
+                categorySlug = "explicit-slug",
+            ),
+        ).getOrThrow()
+
+        assertEquals("explicit-slug", discourse.feedRequests.single().second.categorySlug)
     }
 
     @Test
@@ -299,6 +358,7 @@ class DomainFeedDependenciesV2Test {
         id: String,
         search: Boolean = false,
         feed: FeedCapabilities = FeedCapabilities.LatestOnly,
+        channels: List<Channel> = emptyList(),
     ): FakeFeedSource = FakeFeedSource(
         id = id,
         name = "来源 $id",
@@ -307,6 +367,32 @@ class DomainFeedDependenciesV2Test {
             feed = feed,
             commentPageSize = 30,
         ),
+        channels = channels,
+    )
+
+    /** A cached channel catalog entry, as `ChannelMapper` builds it (id + slug). */
+    private fun channel(
+        id: String,
+        slug: String?,
+        parentId: String? = null,
+        children: List<Channel> = emptyList(),
+    ): Channel = Channel(
+        id = id,
+        name = slug ?: id,
+        displayName = slug,
+        description = "",
+        descriptionText = null,
+        groupId = "discourse_group",
+        groupName = "分类",
+        sourceName = "来源 discourse",
+        sort = 0,
+        topicCount = 0,
+        postCount = 0,
+        autoDelete = null,
+        sourceId = "discourse",
+        parentId = parentId,
+        slug = slug,
+        children = children,
     )
 
     private fun topic(
@@ -344,6 +430,7 @@ private class FakeFeedSource(
     override val id: String,
     override val name: String,
     override val capabilities: SourceCapabilities = SourceCapabilities(),
+    private val channels: List<Channel> = emptyList(),
 ) : Source {
     override val isInitialized: Flow<Boolean> = flowOf(true)
     override val loginStrategy: LoginStrategy = LoginStrategy.Manual(
@@ -363,7 +450,7 @@ private class FakeFeedSource(
     override fun pagingProfile(surface: String): PagingProfile =
         PagingProfileRegistry.pagingProfile(id, surface)
 
-    override fun observeChannels(): Flow<List<Channel>> = flowOf(emptyList())
+    override fun observeChannels(): Flow<List<Channel>> = flowOf(channels)
 
     override suspend fun fetchChannels(): Result<Unit> = Result.success(Unit)
 

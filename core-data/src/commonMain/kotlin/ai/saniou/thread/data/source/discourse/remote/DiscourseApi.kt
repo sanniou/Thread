@@ -86,7 +86,7 @@ interface DiscourseApi {
      */
     @GET("latest.json")
     suspend fun getLatestTopics(
-        @Query("page") page: Int = 0,
+        @Query("page") page: Int? = null,
         @Query("order") order: String? = null,
         @Query("ascending") ascending: Boolean? = null,
         @Query("topic_ids") topicIds: String? = null,
@@ -94,7 +94,7 @@ interface DiscourseApi {
 
     @GET("new.json")
     suspend fun getNewTopics(
-        @Query("page") page: Int = 0,
+        @Query("page") page: Int? = null,
         @Query("order") order: String? = null,
         @Query("ascending") ascending: Boolean? = null,
         @Query("subset") subset: String? = null,
@@ -102,28 +102,28 @@ interface DiscourseApi {
 
     @GET("unread.json")
     suspend fun getUnreadTopics(
-        @Query("page") page: Int = 0,
+        @Query("page") page: Int? = null,
         @Query("order") order: String? = null,
         @Query("ascending") ascending: Boolean? = null,
     ): SaniouResult<DiscourseLatestPostsResponse>
 
     @GET("unseen.json")
     suspend fun getUnseenTopics(
-        @Query("page") page: Int = 0,
+        @Query("page") page: Int? = null,
         @Query("order") order: String? = null,
         @Query("ascending") ascending: Boolean? = null,
     ): SaniouResult<DiscourseLatestPostsResponse>
 
     @GET("hot.json")
     suspend fun getHotTopics(
-        @Query("page") page: Int = 0,
+        @Query("page") page: Int? = null,
         @Query("order") order: String? = null,
         @Query("ascending") ascending: Boolean? = null,
     ): SaniouResult<DiscourseLatestPostsResponse>
 
     @GET("top.json")
     suspend fun getTopTopics(
-        @Query("page") page: Int = 0,
+        @Query("page") page: Int? = null,
         @Query("period") period: String? = null,
         @Query("order") order: String? = null,
         @Query("ascending") ascending: Boolean? = null,
@@ -133,7 +133,7 @@ interface DiscourseApi {
     @GET("{filter}.json")
     suspend fun getFilteredTopics(
         @Path("filter") filter: String,
-        @Query("page") page: Int = 0,
+        @Query("page") page: Int? = null,
         @Query("order") order: String? = null,
         @Query("ascending") ascending: Boolean? = null,
         @Query("subset") subset: String? = null,
@@ -148,7 +148,7 @@ interface DiscourseApi {
         @Path("slug") slug: String,
         @Path("id") id: String,
         @Path("filter") filter: String,
-        @Query("page") page: Int = 0,
+        @Query("page") page: Int? = null,
         @Query("period") period: String? = null,
         @Query("order") order: String? = null,
         @Query("ascending") ascending: Boolean? = null,
@@ -163,7 +163,7 @@ interface DiscourseApi {
         @Path("slug") slug: String,
         @Path("id") id: String,
         @Path("filter") filter: String,
-        @Query("page") page: Int = 0,
+        @Query("page") page: Int? = null,
         @Query("period") period: String? = null,
         @Query("order") order: String? = null,
         @Query("ascending") ascending: Boolean? = null,
@@ -178,7 +178,7 @@ interface DiscourseApi {
     suspend fun getTagFeed(
         @Path("tag") tag: String,
         @Path("filter") filter: String,
-        @Query("page") page: Int = 0,
+        @Query("page") page: Int? = null,
         @Query("period") period: String? = null,
         @Query("order") order: String? = null,
         @Query("ascending") ascending: Boolean? = null,
@@ -190,22 +190,37 @@ interface DiscourseApi {
     @GET("c/{id}.json")
     suspend fun getCategoryTopics(
         @Path("id") id: String,
-        @Query("page") page: Int = 0,
+        @Query("page") page: Int? = null,
     ): SaniouResult<DiscourseLatestPostsResponse>
 
-    /** Dismiss new topics, optionally scoped to one category. */
+    /**
+     * Dismiss new topics, optionally scoped to one category.
+     *
+     * The server only acts when told *what* to dismiss, so both flags are always sent:
+     * `dismiss_topics=true&dismiss_posts=false` (CFluxDo `_topics.dart:367-380`). Sending only
+     * `category_id` was a no-op.
+     */
     @PUT("topics/reset-new.json")
     @FormUrlEncoded
     suspend fun dismissNewTopics(
         @Field("category_id") categoryId: String? = null,
+        @Field("dismiss_topics") dismissTopics: Boolean = true,
+        @Field("dismiss_posts") dismissPosts: Boolean = false,
     ): SaniouResult<DiscourseBasicResponse>
 
-    /** Bulk dismiss unread topics (`operation=dismiss`). */
+    /**
+     * Bulk dismiss unread topics.
+     *
+     * `operation` is a **hash** on the server (`params.require(:operation).permit(:type)`), so the
+     * wire field is `operation[type]`; a plain string raised. `filter=unread` selects the set when
+     * no explicit `topic_ids` are given (CFluxDo `_topics.dart:387-395`).
+     */
     @PUT("topics/bulk.json")
     @FormUrlEncoded
     suspend fun dismissUnreadTopics(
-        @Field("topic_ids[]") topicIds: List<String>,
-        @Field("operation") operation: String = "dismiss",
+        @Field("topic_ids[]") topicIds: List<String> = emptyList(),
+        @Field("operation[type]") operationType: String = "dismiss_posts",
+        @Field("filter") filter: String? = "unread",
     ): SaniouResult<DiscourseBasicResponse>
 
     // ---------------------------------------------------------------------------------------------
@@ -427,9 +442,12 @@ interface DiscourseApi {
     // Notifications
     // ---------------------------------------------------------------------------------------------
 
+    /**
+     * Notification list. The paged branch of `notifications_controller.rb` reads `offset` and
+     * `limit` only — `page` is not a parameter, so paging by page re-served page one forever.
+     */
     @GET("notifications")
     suspend fun getNotifications(
-        @Query("page") page: Int? = null,
         @Query("offset") offset: Int? = null,
         @Query("limit") limit: Int = 60,
         @Query("recent") recent: Boolean? = null,
@@ -448,12 +466,10 @@ interface DiscourseApi {
     // Bookmarks
     // ---------------------------------------------------------------------------------------------
 
-    /** Bookmarked topics of the current user (topic-list shaped). */
-    @GET("bookmarks.json")
-    suspend fun getBookmarks(
-        @Query("page") page: Int = 0,
-    ): SaniouResult<DiscourseLatestPostsResponse>
-
+    /**
+     * Bookmarks of one user. `limit` is clamped by the connector to the server cap
+     * (`users_controller.rb` `BOOKMARKS_LIMIT = 20`).
+     */
     @GET("u/{username}/bookmarks.json")
     suspend fun getUserBookmarks(
         @Path("username") username: String,
@@ -601,6 +617,14 @@ interface DiscourseApi {
         @Query("include_subcategories") includeSubcategories: Boolean = true,
     ): SaniouResult<DiscourseCategoriesResponse>
 
+    /**
+     * Create a topic or a reply.
+     *
+     * - `reply_to_post_number` threads a reply under the quoted **floor**; without it every reply
+     *   is stored flat and the notification chain is lost.
+     * - `draft_key` lets the server advance `DraftSequence` for the composer draft; without it the
+     *   saved draft resurrects after publishing and later saves hit 409.
+     */
     @POST("posts.json")
     @FormUrlEncoded
     suspend fun createPost(
@@ -610,6 +634,8 @@ interface DiscourseApi {
         @Field("topic_id") topicId: String? = null,
         @Field("archetype") archetype: String? = null,
         @Field("target_recipients") targetRecipients: String? = null,
+        @Field("reply_to_post_number") replyToPostNumber: Int? = null,
+        @Field("draft_key") draftKey: String? = null,
     ): SaniouResult<DiscourseCreatePostResponse>
 
     /** Upload a temporary composer asset and return its Markdown-compatible URL. */

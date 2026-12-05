@@ -37,7 +37,7 @@ data class Feed(
     override val title: String,
     override val content: String,
     val status: String? = null,// ？
-    override val admin: Long,
+    override val admin: Long = 0,
     override val hide: Long = 0,
     val po: String? = null,// ？
     override val sage: Long = 0,

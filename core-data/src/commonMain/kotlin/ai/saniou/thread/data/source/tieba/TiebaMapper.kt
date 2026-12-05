@@ -357,6 +357,12 @@ object TiebaMapper {
         val forumId = data.forum?.id?.toString() ?: defaultForumId
 
         return data.thread_list.mapNotNull { thread ->
+            // 非主题条目（广告 / 直播卡）不是可打开的帖子：参考客户端同样过滤掉
+            // `ala_info != null` 的直播项，并把没有 tid 的卡片当无效项。
+            // 判据只看 protobuf 自己的字段，不靠标题猜测：
+            // - `id == 0`：广告卡片不携带主题 id
+            // - `ala_info != null`：直播推荐卡（TiebaLite 明确过滤）
+            if (thread.id <= 0L || thread.ala_info != null) return@mapNotNull null
             val tid = thread.id.toString()
 
             val authorUser = data.user_list.find { it.id == thread.authorId }

@@ -70,29 +70,18 @@ class TrendRepositoryImpl(
                 itemTargetIdExtractor = { item -> item.topicId }
             ),
             fetcher = { cursor ->
-                // Convert String cursor to Source fetch
-                // Note: TrendSource.fetchTrendData returns Result<List<TrendItem>> currently.
-                // We need to wrap it in PagedResult.
-                // And we need to manually calculate next cursor if source doesn't provide it.
-                source.fetchTrendData(tab, params, cursor).map { items ->
-                    // Calculate next cursor
-                    // If items is empty, next is null.
-                    // If items is not empty, we need to know how to get next key.
-                    // For Rank mode: next page = current page + 1? Or offset?
-                    // For Realtime mode: next key = last item receiveDate.
-
-                    val nextCursor = if (source.trendDataEnded(tab, params, items)) {
-                        null
-                    } else {
-                        if (isRankMode) {
-                            // Rank mode usually uses page or offset.
-                            // Assuming cursor is page number string.
-                            val page = cursor?.toIntOrNull() ?: 1
-                            (page + 1).toString()
-                        } else {
-                            // Realtime mode uses timestamp
-                            items.lastOrNull()?.receiveDate?.toString()
-                        }
+                source.fetchTrendPage(tab, params, cursor).map { page ->
+                    val items = page.items
+                    // 游标优先级：
+                    // 1. source 在本次响应里给出的新游标（Tieba 关注流的 `pageTag`/`requestUnix`）；
+                    // 2. 没有新游标时按旧规则推导（rank 页码 / realtime 时间戳）。
+                    // 空页一律结束，即使 source 给了游标。
+                    val nextCursor = when {
+                        items.isEmpty() -> null
+                        page.nextCursor != null -> page.nextCursor
+                        source.trendDataEnded(tab, params, items) -> null
+                        isRankMode -> ((cursor?.toIntOrNull() ?: 1) + 1).toString()
+                        else -> items.lastOrNull()?.receiveDate?.toString()
                     }
 
                     PagedResult(items, null, nextCursor)

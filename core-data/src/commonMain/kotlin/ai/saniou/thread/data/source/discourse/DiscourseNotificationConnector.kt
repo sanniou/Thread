@@ -15,12 +15,14 @@ class DiscourseNotificationConnector internal constructor(
     override suspend fun getNotifications(page: Int, limit: Int): Result<NotificationPage> =
         discourseCall {
             context.api.getNotifications(
-                page = page,
+                // The server pages by `offset`, never by `page`; page 2+ used to re-serve page 1.
+                // The first page omits it, exactly like the reference client's first call.
+                offset = (page * limit).takeIf { it > 0 },
                 limit = limit,
                 recent = null,
                 silent = null,
             )
-        }.map { it.toDomainPage(nextPage = if (it.notifications.size >= limit) page + 1 else null) }
+        }.map { it.toDomainPage(nextPage = it.nextPageOf(page, limit)) }
 
     override suspend fun getRecentNotifications(limit: Int, silent: Boolean): Result<NotificationPage> =
         discourseCall {
@@ -42,6 +44,23 @@ class DiscourseNotificationConnector internal constructor(
             silent = true,
         )
     }.map { page -> page.notifications.count { !it.read } }
+
+    /**
+     * Next page index, or null on the last page.
+     *
+     * The server states its own position: `load_more_notifications` is present exactly while more
+     * rows exist, and `total_rows_notifications` bounds the page count. Only when the payload
+     * carries neither (an older or sliced response) does "a full page means more" apply.
+     */
+    private fun DiscourseNotificationsResponse.nextPageOf(page: Int, limit: Int): Int? {
+        // The server states its own position; trust it before any local heuristic.
+        val moreFlag = loadMoreNotifications
+        if (moreFlag != null) return if (moreFlag.isBlank()) null else page + 1
+        val total = totalRowsNotifications.takeIf { it > 0 }
+        if (total != null) return if ((page + 1) * limit >= total) null else page + 1
+        // Neither field present (an older or sliced payload): a short page is the only signal left.
+        return if (notifications.size >= limit) page + 1 else null
+    }
 
     private fun DiscourseNotificationsResponse.toDomainPage(
         nextPage: Int?,
