@@ -96,7 +96,7 @@ fun feedDialectV2(capabilities: SourceCapabilities): FeedDialectV2 {
     return FeedDialectV2(
         filters = filters,
         sorts = sorts,
-        supportsNotInterested = capabilities.supportsFeedFilters || capabilities.supportsReport,
+        supportsNotInterested = capabilities.supportsNotInterested,
     )
 }
 
@@ -120,6 +120,8 @@ data class ThreadDialectV2(
     val supportsPoll: Boolean,
     val supportsPollVoting: Boolean,
     val supportsReport: Boolean,
+    /** Save/unsave a post; the button is hidden when the source keeps no bookmarks. */
+    val supportsSave: Boolean,
     val supportsEdit: Boolean,
     val supportsDelete: Boolean,
     val supportsComposer: Boolean,
@@ -174,8 +176,9 @@ fun threadDialectV2(capabilities: SourceCapabilities): ThreadDialectV2 {
         supportsPoll = capabilities.hasPoll,
         supportsPollVoting = capabilities.hasPoll && capabilities.supportsPollVoting,
         supportsReport = capabilities.supportsReport,
-        supportsEdit = capabilities.supportsPostActions,
-        supportsDelete = capabilities.supportsPostActions,
+        supportsSave = capabilities.supportsBookmarks,
+        supportsEdit = capabilities.supportsPostEditing,
+        supportsDelete = capabilities.supportsPostDeletion,
         supportsComposer = capabilities.supportsReplies,
         supportsEmoticonTokens = capabilities.supportsAttachments,
         maxAttachments = if (capabilities.supportsAttachments) 9 else 0,

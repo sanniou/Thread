@@ -100,7 +100,15 @@ class ThreadStoreV2(
                     mutableState.value.header?.topicId.orEmpty(),
                     effect.postId,
                 ).fold(
-                    onSuccess = { notify("已提交举报") },
+                    onSuccess = { outcome ->
+                        when (outcome) {
+                            ReportOutcomeV2.Submitted -> notify("已提交举报")
+                            is ReportOutcomeV2.OpenExternal -> {
+                                dependencies.openExternal(outcome.url)
+                                notify("已打开官方举报页")
+                            }
+                        }
+                    },
                     onFailure = { notify(it.message ?: "举报失败") },
                 )
             }

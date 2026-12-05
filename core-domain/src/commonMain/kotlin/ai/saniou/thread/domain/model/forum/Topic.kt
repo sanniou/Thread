@@ -56,6 +56,14 @@ data class Topic(
     val lastReplyAt: Long? = null,
 
     /**
+     * 本地访问时间（epoch millis）。`null` 表示从未读过。
+     *
+     * 列表的“已读/未读”只看这一个字段；它不是来源字段，所以刷新详情/列表时
+     * 由 upsert 保留（`upsertTopic` 不覆盖 `lastVisitedAt`）。
+     */
+    val lastVisitedAt: Long? = null,
+
+    /**
      * 主题级投票（Tieba `thread.poll_info` / `origin_thread_info.poll_info`）。
      *
      * 只在读取该主题时由来源的真实负载填充：它不是话题列表字段，也不参与本地

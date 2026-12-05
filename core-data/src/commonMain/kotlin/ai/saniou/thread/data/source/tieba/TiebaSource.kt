@@ -80,6 +80,13 @@ class TiebaSource(
         supportsTopicHub = true,
         supportsChannelFollow = true,
         supportsReport = true,
+        // The reader saves through the local bookmark store, which mirrors a Tieba topic
+        // save to the official addstore/rmstore endpoints (TiebaThreadStoreSync).
+        supportsBookmarks = true,
+        // Like/unlike is a post action (opAgree with obj_type 3 for the thread, 1 for a
+        // floor). Tieba exposes no author-side delete or edit endpoint.
+        supportsPostActions = true,
+        supportsNotInterested = true,
     )
 
     override fun topicUrl(topicId: String): String = "https://tieba.baidu.com/p/$topicId"

@@ -84,6 +84,9 @@ class NmbSource(
         commentPageSize = 19,
         supportsPagination = true,
         hasPoOnly = true,
+        // NMB has no bookmark or vote endpoint at all; saves are local-only, so the
+        // reader shows 收藏 only because the composition root wires the local store.
+        supportsBookmarks = true,
     )
 
     override fun topicUrl(topicId: String): String = "https://nmb.ai/thread/$topicId"

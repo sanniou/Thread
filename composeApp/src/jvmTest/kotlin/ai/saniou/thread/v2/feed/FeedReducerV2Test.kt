@@ -223,6 +223,35 @@ class FeedReducerV2Test {
         assertEquals(listOf(second, first), merged.state.items)
         assertEquals(0, merged.state.newItems)
         assertTrue(merged.effects.contains(FeedEffectV2.ScrollToTop))
+        // The list owns its LazyListState, so the request must survive in the state: a
+        // fire-and-forget effect with no payload could never reach it.
+        assertEquals(1L, merged.state.scrollToTopSignal)
+
+        val again = FeedReducerV2.reduce(
+            FeedReducerV2.reduce(
+                merged.state.copy(pendingItems = listOf(second)),
+                FeedEventV2.MergeNewItems,
+            ).state,
+            FeedEventV2.MergeNewItems,
+        ).state
+        assertEquals(2L, again.scrollToTopSignal)
+    }
+
+    @Test
+    fun aFailedReadWriteRollsTheDotBackInsteadOfKeepingIt() {
+        val state = allSources.copy(items = listOf(first.copy(unread = true)), phase = FeedLoadPhaseV2.Ready)
+
+        val toggled = FeedReducerV2.reduce(state, FeedEventV2.ToggleRead(first.id))
+        assertEquals(false, toggled.state.items.single().unread)
+        assertEquals(true, toggled.state.items.single().visited)
+
+        val failed = FeedReducerV2.reduce(
+            toggled.state,
+            FeedEventV2.ReadFailed(first.id, "数据库锁定"),
+        )
+        assertEquals(true, failed.state.items.single().unread)
+        assertEquals(false, failed.state.items.single().visited)
+        assertTrue(failed.effects.contains(FeedEffectV2.Notify("数据库锁定")))
     }
 
     @Test

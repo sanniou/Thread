@@ -129,4 +129,19 @@ interface TopicRepository {
      * @param replyId 回复ID
      */
     suspend fun updateTopicLastReadCommentId(sourceId: String, threadId: String, replyId: String)
+
+    /**
+     * 记录（或清除）帖子的本地访问时间。
+     *
+     * 这是列表“已读/未读”的唯一真实标记：`Topic.lastVisitedAt` 为 null 表示未读，
+     * 有值表示读过（SmartCollectionIndex 也按这个语义统计）。传 null 即标记未读。
+     * 默认实现直接失败，避免某个实现忘了写却让 UI 以为已标记。
+     */
+    suspend fun updateTopicLastAccessTime(
+        sourceId: String,
+        topicId: String,
+        visitedAt: Long?,
+    ): Result<Unit> = Result.failure(
+        UnsupportedOperationException("Topic repository does not track visit times"),
+    )
 }

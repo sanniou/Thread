@@ -50,8 +50,17 @@ interface FeedDependenciesV2 {
     /** Local-first save; failure rolls the optimistic state back. */
     suspend fun setSaved(itemId: String, saved: Boolean): Result<Unit> = Result.success(Unit)
 
+    /**
+     * Item-carrying save. The default keeps fakes written against the id-only
+     * overload compiling; production needs the whole row because a local bookmark
+     * stores its title as the preview text.
+     */
+    suspend fun setSaved(item: FeedItemV2, saved: Boolean): Result<Unit> = setSaved(item.id, saved)
+
     /** Visited/unread bookkeeping; failure is silent because it is not destructive. */
     suspend fun setRead(itemId: String, read: Boolean): Result<Unit> = Result.success(Unit)
+
+    suspend fun setRead(item: FeedItemV2, read: Boolean): Result<Unit> = setRead(item.id, read)
 
     suspend fun hideNotInterested(item: FeedItemV2): Result<Unit> = Result.success(Unit)
 

@@ -44,6 +44,8 @@ object SourceConformance {
         topicTracking: TopicTrackingConnector? = null,
         notifications: NotificationConnector? = null,
         bookmarks: BookmarkConnector? = null,
+        /** The composition root wired the local bookmark store for this source. */
+        localBookmarks: Boolean = false,
         userProfile: UserProfileConnector? = null,
         invites: InviteConnector? = null,
         drafts: DraftConnector? = null,
@@ -65,6 +67,12 @@ object SourceConformance {
 
             val promisesReactions = capabilities.hasUpvote || capabilities.hasDownvote
             checkExact("reactions", promisesReactions, reactions != null)
+            // The reader likes a *post*, which is the post-action connector. A reactions
+            // connector alone satisfies topic-level voting but leaves every floor's like
+            // button failing on tap, so the vote promise is only kept by post actions.
+            if (promisesReactions && postActions == null) {
+                add("upvote/downvote is advertised without post actions")
+            }
             val promisesUserRelation =
                 capabilities.supportsUserFollow || capabilities.supportsProfileEdit
             checkExact("user relation", promisesUserRelation, userRelation != null)
@@ -89,6 +97,12 @@ object SourceConformance {
             checkExact("topic tracking", capabilities.supportsTopicTracking, topicTracking != null)
             checkExact("notifications", capabilities.supportsNotifications, notifications != null)
             checkExact("server bookmarks", capabilities.supportsServerBookmarks, bookmarks != null)
+            if (capabilities.supportsBookmarks && bookmarks == null && !localBookmarks) {
+                add("bookmarks are advertised without a bookmark store")
+            }
+            if (!capabilities.supportsBookmarks && bookmarks != null) {
+                add("bookmark connector is registered but not advertised")
+            }
             checkExact("user profile", capabilities.supportsUserProfile, userProfile != null)
             if (capabilities.supportsUserBadges && userProfile == null) {
                 add("user badges are advertised without a user profile connector")

@@ -23,6 +23,7 @@ import ai.saniou.thread.v2.social.SocialPageV2
 import ai.saniou.thread.v2.social.SocialPostPageV2
 import ai.saniou.thread.v2.social.SocialSourcesSheetV2
 import ai.saniou.thread.v2.social.SocialStoreV2
+import ai.saniou.thread.v2.thread.ReportOutcomeV2
 import ai.saniou.thread.v2.thread.ReportReasonV2
 import ai.saniou.thread.v2.thread.PmParticipantsEventV2
 import ai.saniou.thread.v2.thread.PmParticipantsSheetV2
@@ -201,6 +202,9 @@ fun ThreadScreenV2(
     }
     var reportLoading by remember(dependencies) { mutableStateOf(false) }
     var reportError by remember(dependencies) { mutableStateOf<String?>(null) }
+    // A source without a server reason list still reports through its own path (Tieba
+    // hands back the official page), so an empty list must not block the submit button.
+    var reportNeedsReason by remember(dependencies) { mutableStateOf(false) }
 
     // PM participants are a page-local sheet: the thread reducer stays about posts,
     // and this holder only exists for a PM topic whose source advertises the
@@ -230,6 +234,7 @@ fun ThreadScreenV2(
         reportError = null
         val result = dependencies.reportReasons(target.topicId)
         reportReasons = result.getOrDefault(emptyList())
+        reportNeedsReason = reportReasons.isNotEmpty()
         reportError = result.exceptionOrNull()?.message
         reportLoading = false
     }
@@ -278,8 +283,14 @@ fun ThreadScreenV2(
                         reportLoading = true
                         reportError = null
                         dependencies.reportPost(target.topicId, target.id, reasonId, message).fold(
-                            onSuccess = {
-                                toastHost.show("已提交举报")
+                            onSuccess = { outcome ->
+                                when (outcome) {
+                                    ReportOutcomeV2.Submitted -> toastHost.show("已提交举报")
+                                    is ReportOutcomeV2.OpenExternal -> {
+                                        dependencies.openExternal(outcome.url)
+                                        toastHost.show("已打开官方举报页")
+                                    }
+                                }
                                 reportTarget = null
                                 reportReasons = emptyList()
                             },
@@ -290,6 +301,7 @@ fun ThreadScreenV2(
                         reportLoading = false
                     }
                 },
+                requiresReason = reportNeedsReason,
             )
         }
             if (pmState.open) {

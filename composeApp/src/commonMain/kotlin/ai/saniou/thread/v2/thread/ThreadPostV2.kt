@@ -345,12 +345,14 @@ private fun PostActionBarV2(
                 },
             )
         }
-        ThreadButton(
-            onClick = { onEvent(ThreadEventV2.ToggleSaved(post.id)) },
-            text = if (post.saved) "★ 已收藏" else "☆ 收藏",
-            variant = ThreadButtonVariant.Quiet,
-            size = ThreadButtonSize.Compact,
-        )
+        if (dialect.supportsSave) {
+            ThreadButton(
+                onClick = { onEvent(ThreadEventV2.ToggleSaved(post.id)) },
+                text = if (post.saved) "★ 已收藏" else "☆ 收藏",
+                variant = ThreadButtonVariant.Quiet,
+                size = ThreadButtonSize.Compact,
+            )
+        }
         ThreadButton(
             onClick = { onEvent(ThreadEventV2.SharePost(post.id)) },
             text = "⤴ 分享",

@@ -70,10 +70,34 @@ data class SourceCapabilities(
     val supportsNotifications: Boolean = false,
     /** Server-side bookmarks (topic/post targets, names and reminders). */
     val supportsServerBookmarks: Boolean = false,
+    /**
+     * The reader can save a post and see that saved state again.
+     *
+     * This is the product promise the 收藏 button is gated on. It is satisfied either by a
+     * [supportsServerBookmarks] connector or by the local bookmark store (which for Tieba also
+     * mirrors the save to the official `addstore`/`rmstore` endpoints). A source that declares
+     * neither keeps the button hidden instead of failing on tap.
+     */
+    val supportsBookmarks: Boolean = false,
     /** Server-side composer drafts with optimistic-lock sequences. */
     val supportsServerDrafts: Boolean = false,
     /** Post actions: like/unlike, flag/report reasons, delete and recover. */
     val supportsPostActions: Boolean = false,
+    /**
+     * Deleting/restoring one's own post (Discourse `DELETE /posts/{id}` and recover).
+     *
+     * Split from [supportsPostActions] because a source can expose like and report while
+     * leaving deletion to moderators (Tieba). The reader hides 删除 instead of calling a
+     * connector method that can only fail.
+     */
+    val supportsPostDeletion: Boolean = false,
+    /**
+     * Editing one's own post in place (Discourse `PUT /posts/{id}`).
+     *
+     * Tieba has no edit endpoint at all, so the reader must not offer 编辑 there even
+     * though it has a post-action connector for likes and reports.
+     */
+    val supportsPostEditing: Boolean = false,
     /** Resolve upload short URLs back to real asset URLs. */
     val supportsUploadLookup: Boolean = false,
     /** Profile, card, summary, activity stream and created topics of a user. */
@@ -106,6 +130,13 @@ data class SourceCapabilities(
     val supportsPostReactions: Boolean = false,
     /** Accepted-answer marking on Q&A topics (`discourse-solved`). */
     val supportsAcceptedAnswer: Boolean = false,
+    /**
+     * Per-topic "not interested" feedback on a feed row (Tieba `submitDislike`).
+     *
+     * Separate from [supportsFeedFilters]: filtering the feed and hiding one row are
+     * different server operations, and a source can offer the first without the second.
+     */
+    val supportsNotInterested: Boolean = false,
 ) {
     /** True when the feed offers anything beyond the plain latest read. */
     val supportsFeedFilters: Boolean

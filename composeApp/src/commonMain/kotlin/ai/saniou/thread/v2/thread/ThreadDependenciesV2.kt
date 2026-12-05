@@ -53,6 +53,20 @@ data class ReportReasonV2(
 )
 
 /**
+ * What happened to a report.
+ *
+ * Discourse flags the post server-side, so the reader is done ([Submitted]).
+ * Tieba's `checkjubao` only validates the target and returns the official report
+ * page, where the reason is chosen and submitted; the reader must open that page
+ * instead of claiming the report went through.
+ */
+sealed interface ReportOutcomeV2 {
+    data object Submitted : ReportOutcomeV2
+
+    data class OpenExternal(val url: String) : ReportOutcomeV2
+}
+
+/**
  * The narrow port the thread page needs. Wiring adapts `TopicRepository` /
  * `PostRepository` to this; previews and tests use fakes.
  */
@@ -103,7 +117,8 @@ interface ThreadDependenciesV2 {
 
     suspend fun sendReply(draft: ReplyDraftV2): Result<ThreadPostV2?> = Result.success(null)
 
-    suspend fun reportPost(topicId: String, postId: String): Result<Unit> = Result.success(Unit)
+    suspend fun reportPost(topicId: String, postId: String): Result<ReportOutcomeV2> =
+        Result.failure(UnsupportedOperationException("该来源未接入举报"))
 
     /** Server flag/report reasons for the picker; empty when the source exposes none. */
     suspend fun reportReasons(topicId: String): Result<List<ReportReasonV2>> =
@@ -115,7 +130,7 @@ interface ThreadDependenciesV2 {
         postId: String,
         reasonId: Int?,
         message: String?,
-    ): Result<Unit> = reportPost(topicId, postId)
+    ): Result<ReportOutcomeV2> = reportPost(topicId, postId)
 
     suspend fun deletePost(topicId: String, postId: String): Result<Unit> = Result.success(Unit)
 
@@ -142,6 +157,9 @@ interface ThreadDependenciesV2 {
 
     /** Emoji picker is a platform service; a no-op hides it. */
     fun openEmojiPicker() = Unit
+
+    /** Opens a source-owned page (Tieba's official report form) in the platform browser. */
+    fun openExternal(url: String) = Unit
 
     /**
      * `true` only when this source can read and change a PM topic's recipient set.

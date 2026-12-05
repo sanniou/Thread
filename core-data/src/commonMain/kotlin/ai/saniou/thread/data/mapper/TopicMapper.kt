@@ -60,6 +60,7 @@ fun EntityTopic.toDomain(
         } ?: emptyList(),
         tags = tags,
         lastReplyAt = lastReplyAt,
+        lastVisitedAt = lastVisitedAt,
     )
 }
 
@@ -109,6 +110,7 @@ fun GetTopicsInChannelKeyset.toDomain(
         } ?: emptyList(),
         tags = tags,
         lastReplyAt = lastReplyAt,
+        lastVisitedAt = lastVisitedAt,
     )
 }
 
@@ -195,7 +197,7 @@ fun Topic.toEntityNoLastKey(
         disagreeCount = disagreeCount,
         isCollected = isCollected,
         lastReplyAt = lastReplyAt ?: 0L,
-        lastVisitedAt = 0L, // Default value, will be preserved by upsert logic
+        lastVisitedAt = lastVisitedAt, // Preserved by upsert; null clears the read marker
         lastViewedCommentId = null, // Default value, will be preserved by upsert logic
     )
 }

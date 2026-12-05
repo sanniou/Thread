@@ -69,6 +69,7 @@ import ai.saniou.thread.data.cache.CacheFreshnessStore
 import ai.saniou.thread.data.cache.TopicPollStore
 import ai.saniou.thread.data.source.discourse.DiscourseSourceFactory
 import ai.saniou.thread.data.source.tieba.TiebaLoginConnector
+import ai.saniou.thread.data.source.tieba.TiebaPostActionConnector
 import ai.saniou.thread.data.source.tieba.TiebaReactionConnector
 import ai.saniou.thread.data.source.tieba.TiebaUserRelationConnector
 import ai.saniou.thread.data.source.tieba.TiebaSearchConnector
@@ -221,6 +222,7 @@ val dataModule = DI.Module("dataModule") {
     bindSingleton { TiebaPostingConnector(instance(), instance(), instance(), instance(), instance()) }
     bindSingleton { TiebaLoginConnector(instance(), instance(), instance()) }
     bindSingleton { TiebaReactionConnector(instance(), instance(), instance(), instance(), instance()) }
+    bindSingleton { TiebaPostActionConnector(instance(), instance(), instance(), instance()) }
     bindSingleton { TiebaUserRelationConnector(instance(), instance(), instance(), instance(), instance()) }
     bindSingleton { TiebaChannelMembership(instance(), instance(), instance()) }
     bindSingleton { TiebaThreadStoreSync(instance(), instance(), instance()) }
@@ -297,6 +299,8 @@ val dataModule = DI.Module("dataModule") {
                     userContent = instance<NmbSource>(),
                     posting = instance<NmbPostingConnector>(),
                     login = instance<NmbLoginConnector>(),
+                    // NMB has no bookmark API; saves live in the local store only.
+                    localBookmarks = true,
                 ),
                 tiebaDescriptor to RuntimeSourceRegistration(
                     source = instance<TiebaSource>(),
@@ -311,6 +315,10 @@ val dataModule = DI.Module("dataModule") {
                     topicHub = instance<TiebaTopicHubService>(),
                     report = instance<TiebaReportService>(),
                     channelFollow = instance<TiebaChannelMembership>(),
+                    postActions = instance<TiebaPostActionConnector>(),
+                    // Tieba saves through the local store, which mirrors topic saves to the
+                    // official addstore/rmstore endpoints.
+                    localBookmarks = true,
                 ),
             ),
             factories = setOf(instance<DiscourseSourceFactory>()),

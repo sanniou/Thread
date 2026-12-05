@@ -54,6 +54,19 @@ internal fun onToggleRead(state: FeedStateV2, id: String): FeedReductionV2 {
     return next.reduction(FeedEffectV2.PersistRead(updated, read))
 }
 
+/**
+ * Read state is a local marker, but the write can still fail (a locked database,
+ * a cancelled visit). Rolling the dot back is the only honest outcome: the row
+ * must not keep claiming a read that never landed.
+ */
+internal fun onReadFailed(state: FeedStateV2, event: FeedEventV2.ReadFailed): FeedReductionV2 {
+    val item = state.item(event.id) ?: return state.reduction()
+    val reverted = item.copy(unread = !item.unread, visited = !item.visited)
+    return state.copy(items = state.items.replaced(reverted)).reduction(
+        FeedEffectV2.Notify(event.message ?: "标记已读失败，已还原"),
+    )
+}
+
 internal fun onNotInterested(state: FeedStateV2, id: String): FeedReductionV2 {
     val index = state.items.indexOfFirst { it.id == id }
     if (index < 0) return state.reduction()
@@ -145,6 +158,7 @@ internal fun onMergeNewItems(state: FeedStateV2): FeedReductionV2 {
         items = pending,
         pendingItems = null,
         newItems = 0,
+        scrollToTopSignal = state.scrollToTopSignal + 1,
     ).reduction(FeedEffectV2.ScrollToTop)
 }
 

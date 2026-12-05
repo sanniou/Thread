@@ -47,6 +47,7 @@ import ai.saniou.thread.domain.repository.LoginRepository
 import ai.saniou.thread.domain.repository.PostDraftRepository
 import ai.saniou.thread.domain.reader.ReaderRefreshScheduler
 import ai.saniou.thread.domain.repository.PostRepository
+import ai.saniou.thread.domain.repository.ReactionRepository
 import ai.saniou.thread.domain.repository.ReaderRepository
 import ai.saniou.thread.data.network.SettingsNetworkPolicyStore
 import ai.saniou.thread.domain.repository.SettingsRepository
@@ -144,6 +145,7 @@ import ai.saniou.thread.v2.thread.ThreadVariantV2
 import ai.saniou.thread.v2.topichub.TopicHubDependenciesV2
 import ai.saniou.thread.v2.threadInitialStateV2
 import ai.saniou.thread.v2.wiring.DomainAccountDependenciesV2
+import ai.saniou.thread.v2.wiring.PostBookmarkWriterV2
 import ai.saniou.thread.v2.wiring.DomainChannelDependenciesV2
 import ai.saniou.thread.v2.wiring.DomainTopicHubDependenciesV2
 import ai.saniou.thread.v2.wiring.DomainArticleDependenciesV2
@@ -228,6 +230,7 @@ private class ThreadV2Repositories(
     val bookmarkRepository: BookmarkRepository,
     val contentBlockRepository: ContentBlockRepository,
     val topicRepository: TopicRepository,
+    val reactionRepository: ReactionRepository,
     val topicHubRepository: TopicHubRepository,
     val socialRepository: SocialRepository,
     val postRepository: PostRepository,
@@ -253,6 +256,7 @@ private fun resolveThreadV2Repositories(di: DI): ThreadV2Repositories = ThreadV2
     bookmarkRepository = di.direct.instance(),
     contentBlockRepository = di.direct.instance(),
     topicRepository = di.direct.instance(),
+    reactionRepository = di.direct.instance(),
     topicHubRepository = di.direct.instance(),
     socialRepository = di.direct.instance(),
     postRepository = di.direct.instance(),
@@ -424,9 +428,21 @@ fun ThreadV2App(
     }
     val homeState by homeHolder.state.collectAsState()
 
+    // One writer for the feed and the reader, so a topic saved in either surface can be
+    // unsaved in the other (server bookmark ids are remembered per writer).
+    val bookmarkWriter = remember(repositories.bookmarkRepository, repositories.connectorRegistry) {
+        PostBookmarkWriterV2(
+            bookmarkRepository = repositories.bookmarkRepository,
+            registry = repositories.connectorRegistry,
+        )
+    }
     val feedDependencies = remember(
         repositories.sourceRepository,
         repositories.connectorRegistry,
+        repositories.bookmarkRepository,
+        repositories.topicRepository,
+        repositories.reactionRepository,
+        bookmarkWriter,
         clipboard,
         shareService,
     ) {
@@ -434,6 +450,19 @@ fun ThreadV2App(
             sourceRepository = repositories.sourceRepository,
             onCopy = clipboard::copyText,
             onShare = { title, link -> shareService.shareLink(title, link) },
+            // 「不感兴趣」is a server-side dislike: it only succeeds when the source
+            // really has a reaction connector, otherwise the row stays visible and
+            // the page shows the failure instead of hiding it locally.
+            onNotInterested = { item ->
+                repositories.reactionRepository.submitNotInterested(
+                    sourceId = item.sourceId,
+                    topicId = item.id.substringAfter(':'),
+                    channelId = null,
+                ).map { }
+            },
+            bookmarkWriter = bookmarkWriter,
+            topicRepository = repositories.topicRepository,
+            registry = repositories.connectorRegistry,
         )
     }
     val socialDependencies = remember(
@@ -455,6 +484,7 @@ fun ThreadV2App(
         repositories.postRepository,
         repositories.connectorRegistry,
         repositories.contentBlockRepository,
+        bookmarkWriter,
         drafts,
         attachmentPicker,
         clipboard,
@@ -465,6 +495,8 @@ fun ThreadV2App(
             sourceRepository = repositories.sourceRepository,
             postRepository = repositories.postRepository,
             registry = repositories.connectorRegistry,
+            bookmarkRepository = repositories.bookmarkRepository,
+            bookmarkWriter = bookmarkWriter,
             contentBlockRepository = repositories.contentBlockRepository,
             postDraftRepository = drafts,
             attachmentPicker = attachmentPicker,

@@ -38,6 +38,9 @@ internal val PreviewTiebaCapabilities = SourceCapabilities(
     hasPoOnly = true,
     hasJumpPage = true,
     supportsReport = true,
+    // Tieba really submits a dislike (`submitDislike`); the feed fixture must keep the
+    // same promise as `TiebaSource.capabilities`, or previews hide a working action.
+    supportsNotInterested = true,
 )
 
 /** Discourse-like fixtures: post numbers, tree nesting, filters, polls, drafts. */

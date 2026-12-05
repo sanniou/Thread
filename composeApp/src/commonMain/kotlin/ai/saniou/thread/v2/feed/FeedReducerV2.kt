@@ -41,6 +41,7 @@ object FeedReducerV2 {
         is FeedEventV2.ToggleSaved -> onToggleSaved(state, event.id)
         is FeedEventV2.SaveFailed -> onSaveFailed(state, event)
         is FeedEventV2.ToggleRead -> onToggleRead(state, event.id)
+        is FeedEventV2.ReadFailed -> onReadFailed(state, event)
         FeedEventV2.MarkAllRead -> state.copy(
             items = state.items.map { it.copy(unread = false, visited = true) },
         ).reduction()

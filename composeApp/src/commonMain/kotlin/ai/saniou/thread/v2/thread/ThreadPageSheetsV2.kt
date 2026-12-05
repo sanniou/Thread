@@ -99,8 +99,9 @@ internal fun ThreadDeleteDialogV2(
  *
  * The thread reducer is untouched: `ThreadScreenV2` intercepts the post-menu
  * report event and opens this sheet instead of firing the report effect, so the
- * reader can choose a reason. A source that exposes no reasons still submits
- * with the server default (the adapter falls back to its first flag reason).
+ * reader can choose a reason. A source that exposes no reasons still reports
+ * through its own path (Tieba validates the target and opens the official form),
+ * so [requiresReason] is false there and the submit button stays enabled.
  */
 @Composable
 internal fun ThreadReportDialogV2(
@@ -110,6 +111,8 @@ internal fun ThreadReportDialogV2(
     error: String?,
     onDismiss: () -> Unit,
     onSubmit: (reasonId: Int?, message: String) -> Unit,
+    /** False when the source picks the reason itself (official report page). */
+    requiresReason: Boolean = true,
 ) {
     val colors = ThreadThemeV2.colors
     val spacing = ThreadThemeV2.spacing
@@ -118,6 +121,9 @@ internal fun ThreadReportDialogV2(
     var message by remember { mutableStateOf("") }
     val selectedReason = reasons.firstOrNull { it.id == selectedId }
     val messageRequired = selectedReason?.requiresMessage == true && message.isBlank()
+    // A source with no reason list has nothing to select, so blocking submit there would
+    // be a dead end: the server (or the official page) picks the reason instead.
+    val missingReason = requiresReason && reasons.isNotEmpty() && selectedId == null
 
     ThreadSheetScaffold(
         title = "举报",
@@ -138,7 +144,7 @@ internal fun ThreadReportDialogV2(
                 text = "提交举报",
                 size = ThreadButtonSize.Compact,
                 loading = loading,
-                enabled = !messageRequired,
+                enabled = !messageRequired && !missingReason,
             )
         },
     ) {
@@ -163,7 +169,11 @@ internal fun ThreadReportDialogV2(
             }
         } else if (reasons.isEmpty()) {
             Text(
-                text = "该来源未提供举报理由，提交后将由服务器选择默认理由。",
+                text = if (requiresReason) {
+                    "该来源未提供举报理由，提交后将由服务器选择默认理由。"
+                } else {
+                    "该来源会在官方页面选择举报理由，提交后将打开该页面。"
+                },
                 style = typography.meta,
                 color = colors.inkMuted,
                 modifier = Modifier.padding(vertical = spacing.s2),

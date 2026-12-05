@@ -46,12 +46,13 @@ class FeedStoreV2(
             is FeedEffectV2.RetrySources -> retrySources(effect)
             is FeedEffectV2.OpenItem -> dependencies.openItem(effect.item)
             is FeedEffectV2.PersistSaved -> scope.launch {
-                dependencies.setSaved(effect.item.id, effect.saved)
+                dependencies.setSaved(effect.item, effect.saved)
                     .onFailure { dispatch(FeedEventV2.SaveFailed(effect.item.id, it.message)) }
             }
 
             is FeedEffectV2.PersistRead -> scope.launch {
-                dependencies.setRead(effect.item.id, effect.read)
+                dependencies.setRead(effect.item, effect.read)
+                    .onFailure { dispatch(FeedEventV2.ReadFailed(effect.item.id, it.message)) }
             }
 
             is FeedEffectV2.PersistNotInterested -> scope.launch {
@@ -62,6 +63,8 @@ class FeedStoreV2(
             is FeedEffectV2.CopyToClipboard -> dependencies.copyToClipboard(effect.text)
             is FeedEffectV2.ShareItem -> dependencies.share(effect.title, effect.link)
             is FeedEffectV2.Notify -> notify(effect)
+            // The reducer records the request in `state.scrollToTopSignal`; the list
+            // owns its own LazyListState, so the store has nothing to do here.
             FeedEffectV2.ScrollToTop -> Unit
         }
     }

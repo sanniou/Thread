@@ -141,6 +141,12 @@ data class FeedStateV2(
     val selectedIds: Set<String> = emptySet(),
     val selectionAnchorId: String? = null,
     val menuItemId: String? = null,
+    /**
+     * Monotonic counter bumped when merged rows replace the list and the reader
+     * should return to the top. A counter (not a Boolean) lets the list observe
+     * two consecutive merges without a reset round-trip.
+     */
+    val scrollToTopSignal: Long = 0,
 ) {
     val selectedSource: FeedSourceV2?
         get() = sources.firstOrNull { it.id == selectedSourceId }
@@ -335,6 +341,7 @@ sealed interface FeedEventV2 {
     data class SaveFailed(val id: String, val message: String? = null) : FeedEventV2
 
     data class ToggleRead(val id: String) : FeedEventV2
+    data class ReadFailed(val id: String, val message: String? = null) : FeedEventV2
     data object MarkAllRead : FeedEventV2
 
     data class NotInterested(val id: String) : FeedEventV2

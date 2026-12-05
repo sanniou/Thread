@@ -594,8 +594,8 @@ class DiscourseCapabilityContractTest {
             val actions = contract.postActionConnector()
             val tracking = contract.topicTrackingConnector()
 
-            actions.like("102").getOrThrow()
-            actions.unlike("102").getOrThrow()
+            actions.like("42", "102").getOrThrow()
+            actions.unlike("42", "102").getOrThrow()
             val reasons = actions.flagReasons().getOrThrow()
             actions.report(
                 PostReport(postId = "102", reasonId = 4, message = "spam", flagTopic = true),

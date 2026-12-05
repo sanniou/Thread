@@ -14,6 +14,8 @@ import ai.saniou.thread.domain.paging.PageRequest
 import ai.saniou.thread.domain.paging.PageToken
 import ai.saniou.thread.domain.repository.Source
 import ai.saniou.thread.domain.repository.SourceRepository
+import ai.saniou.thread.domain.repository.TopicRepository
+import ai.saniou.thread.domain.source.ConnectorRegistry
 import ai.saniou.thread.v2.dialect.FeedFilterKindV2
 import ai.saniou.thread.v2.dialect.FeedSortV2
 import ai.saniou.thread.v2.dialect.SourceIdentityTableV2
@@ -57,11 +59,18 @@ class DomainFeedDependenciesV2(
     private val onCopy: (String) -> Unit = {},
     private val onShare: (title: String, link: String) -> Unit = { _, _ -> },
     private val onNotInterested: suspend (FeedItemV2) -> Result<Unit> = { Result.success(Unit) },
+    /** Save/read need a real store; null means the row reports failure instead of lying. */
+    private val bookmarkWriter: PostBookmarkWriterV2? = null,
+    private val topicRepository: TopicRepository? = null,
+    private val registry: ConnectorRegistry? = null,
     private val nowMs: () -> Long = { currentTimeMs() },
     private val mergePageSize: Int = FeedMergeCoordinator.DEFAULT_PAGE_SIZE,
 ) : FeedDependenciesV2 {
 
     private val merge = FeedMergeCoordinator(mergePageSize)
+
+    /** Server visits are idempotent per topic; one call per feed session is enough. */
+    private val trackedVisits = mutableSetOf<String>()
 
     override suspend fun sources(): List<FeedSourceV2> = feedSources().map { source ->
         FeedSourceV2(
@@ -94,6 +103,60 @@ class DomainFeedDependenciesV2(
 
     override suspend fun hideNotInterested(item: FeedItemV2): Result<Unit> =
         onNotInterested(item)
+
+    /**
+     * Saves the whole topic row through the same writer the reader uses, so a save
+     * made here shows up in the Library and in the thread's 收藏 button.
+     *
+     * The feed row id is `"<sourceId>:<topicId>"`; the topic id is everything after
+     * the first colon because a topic id may itself contain colons.
+     */
+    override suspend fun setSaved(item: FeedItemV2, saved: Boolean): Result<Unit> {
+        val writer = bookmarkWriter
+            ?: return Result.failure(UnsupportedOperationException("该来源未接入收藏"))
+        val (sourceId, topicId) = item.targetIdentity()
+            ?: return Result.failure(IllegalArgumentException("无法识别信息流条目标识：${item.id}"))
+        return writer.setSaved(
+            sourceId = sourceId,
+            topicId = topicId,
+            postId = topicId,
+            saved = saved,
+            title = item.title,
+            // A bookmark row shows its content, and the title is what identifies the
+            // topic in the Library; the excerpt is only a fallback for untitled rows.
+            content = item.title.ifBlank { item.excerpt },
+        )
+    }
+
+    /**
+     * Read state is the local `lastVisitedAt` marker (the same column the smart
+     * collections count), plus a best-effort server visit so the source's own unread
+     * badge agrees. Clearing the marker is what "标记为未读" means here.
+     */
+    override suspend fun setRead(item: FeedItemV2, read: Boolean): Result<Unit> {
+        val repository = topicRepository
+            ?: return Result.failure(UnsupportedOperationException("未接入阅读状态存储"))
+        val (sourceId, topicId) = item.targetIdentity()
+            ?: return Result.failure(IllegalArgumentException("无法识别信息流条目标识：${item.id}"))
+        val tracking = registry?.topicTracking(sourceId)
+        if (read) {
+            val visitKey = "$sourceId:$topicId"
+            if (tracking != null && visitKey !in trackedVisits) {
+                // Best-effort: a failed visit is retried on the next toggle and never
+                // blocks the local marker, which stays authoritative for the list.
+                runCatching { tracking.trackVisit(topicId) }
+                    .onSuccess { if (it.isSuccess) trackedVisits += visitKey }
+            }
+        } else {
+            trackedVisits -= "$sourceId:$topicId"
+            if (tracking != null) runCatching { tracking.markUnread(topicId) }
+        }
+        return repository.updateTopicLastAccessTime(
+            sourceId = sourceId,
+            topicId = topicId,
+            visitedAt = if (read) nowMs() else null,
+        )
+    }
 
     override fun copyToClipboard(text: String) = onCopy(text)
 
@@ -258,6 +321,19 @@ class DomainFeedDependenciesV2(
         failures.joinToString("；") { failure ->
             "${failure.sourceName}: ${failure.message}"
         }
+
+    /**
+     * Splits the feed row id `"<sourceId>:<topicId>"`.
+     *
+     * Returns null when the id has no separator, so a malformed row fails loudly instead
+     * of writing a bookmark under a made-up topic id. The topic id keeps any further
+     * colons because only the first one separates source from topic.
+     */
+    private fun FeedItemV2.targetIdentity(): Pair<String, String>? {
+        val separator = id.indexOf(':')
+        if (separator <= 0 || separator == id.lastIndex) return null
+        return id.substring(0, separator) to id.substring(separator + 1)
+    }
 
     private fun FeedSortV2.comparator(): Comparator<FeedItemV2> = when (this) {
         FeedSortV2.LatestActivity -> compareByDescending { it.lastActivityMillis }

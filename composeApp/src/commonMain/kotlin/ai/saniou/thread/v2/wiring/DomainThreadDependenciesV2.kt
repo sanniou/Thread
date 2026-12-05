@@ -3,9 +3,6 @@ package ai.saniou.thread.v2.wiring
 import ai.saniou.forum.workflow.post.AttachmentPicker
 import ai.saniou.thread.domain.model.SourceCapabilities
 import ai.saniou.thread.domain.model.block.ContentBlockMatcher
-import ai.saniou.thread.domain.model.bookmark.BookmarkMutation
-import ai.saniou.thread.domain.model.bookmark.BookmarkTarget
-import ai.saniou.thread.domain.model.bookmark.BookmarkableType
 import ai.saniou.thread.domain.model.forum.Comment
 import ai.saniou.thread.domain.model.forum.PostAttachment
 import ai.saniou.thread.domain.model.forum.PostExtras
@@ -20,6 +17,7 @@ import ai.saniou.thread.domain.paging.JumpTarget
 import ai.saniou.thread.domain.paging.Page
 import ai.saniou.thread.domain.paging.PageAnchor
 import ai.saniou.thread.domain.paging.PageRequest
+import ai.saniou.thread.domain.repository.BookmarkRepository
 import ai.saniou.thread.domain.repository.ContentBlockRepository
 import ai.saniou.thread.domain.repository.PostDraftRepository
 import ai.saniou.thread.domain.repository.PostRepository
@@ -27,9 +25,11 @@ import ai.saniou.thread.domain.repository.Source
 import ai.saniou.thread.domain.repository.SourceRepository
 import ai.saniou.thread.domain.repository.TopicRepository
 import ai.saniou.thread.domain.source.ConnectorRegistry
+import ai.saniou.thread.domain.source.ReportTarget
 import ai.saniou.thread.domain.source.TopicStreamConnector
 import ai.saniou.thread.v2.thread.PmParticipantV2
 import ai.saniou.thread.v2.thread.ReplyDraftV2
+import ai.saniou.thread.v2.thread.ReportOutcomeV2
 import ai.saniou.thread.v2.thread.ReportReasonV2
 import ai.saniou.thread.v2.thread.SetLikeV2
 import ai.saniou.thread.v2.thread.ThreadDependenciesV2
@@ -99,8 +99,16 @@ class DomainThreadDependenciesV2(
     private val onShare: (title: String, link: String) -> Unit = { _, _ -> },
     private val onOpenEditor: (postId: String) -> Unit = {},
     private val onEmoji: () -> Unit = {},
+    private val onOpenExternal: (String) -> Unit = {},
     private val nowMs: () -> Long = { currentTimeMs() },
     private val registry: ConnectorRegistry? = null,
+    private val bookmarkRepository: BookmarkRepository? = null,
+    /**
+     * Shared 收藏 writer. The feed and the reader must use the same instance: a server
+     * bookmark id is remembered per writer, so unsaving in the reader a topic saved from
+     * the feed would otherwise fail with "no bookmark id".
+     */
+    bookmarkWriter: PostBookmarkWriterV2? = null,
     private val contentBlockRepository: ContentBlockRepository? = null,
 ) : ThreadDependenciesV2 {
 
@@ -108,8 +116,12 @@ class DomainThreadDependenciesV2(
     private var activeSourceId: String? = null
     private val topicSources = mutableMapOf<String, String>()
 
-    /** Bookmark entry ids created by this adapter, keyed by target identity. */
-    private val bookmarkIds = mutableMapOf<String, String>()
+    private val bookmarkWriter = bookmarkWriter
+        ?: PostBookmarkWriterV2(
+            bookmarkRepository = bookmarkRepository,
+            registry = registry,
+            nowMs = nowMs,
+        )
 
     /** Topics whose server visit was already tracked, so paging does not re-POST it. */
     private val trackedVisits = mutableSetOf<String>()
@@ -369,7 +381,11 @@ class DomainThreadDependenciesV2(
         val actions = registry?.postActions(sourceId)
             ?: return Result.failure(UnsupportedOperationException("该来源未接入点赞"))
         val postId = serverPostId(request.topicId, request.postId)
-        val result = if (request.liked) actions.like(postId) else actions.unlike(postId)
+        val result = if (request.liked) {
+            actions.like(request.topicId, postId)
+        } else {
+            actions.unlike(request.topicId, postId)
+        }
         // The page keeps its optimistic count; no connector returns an authoritative one.
         return result.map { null }
     }
@@ -382,33 +398,7 @@ class DomainThreadDependenciesV2(
         setSaved?.let { callback -> return callback(topicId, postId, saved) }
         val sourceId = sourceIdFor(topicId)
             ?: return Result.failure(IllegalStateException("尚未加载帖子来源"))
-        val bookmarks = registry?.bookmarks(sourceId)
-            ?: return Result.failure(UnsupportedOperationException("该来源未接入收藏"))
-        val key = bookmarkKey(sourceId, topicId, postId)
-        val known = bookmarkIds[key]
-
-        if (saved) {
-            // Re-saving a post we already bookmarked updates the existing entry; a
-            // stale id falls back to creating a new bookmark instead of failing.
-            if (known != null) {
-                val updated = bookmarks.updateBookmark(known, BookmarkMutation())
-                if (updated.isSuccess) return Result.success(Unit)
-                bookmarkIds.remove(key)
-            }
-            val target = if (isOriginalPost(topicId, postId)) {
-                BookmarkTarget(BookmarkableType.TOPIC, topicId)
-            } else {
-                BookmarkTarget(BookmarkableType.POST, postId)
-            }
-            return bookmarks.createBookmark(target).map { entry ->
-                bookmarkIds[key] = entry.id
-            }
-        }
-
-        val id = known ?: return Result.failure(
-            UnsupportedOperationException("未取得收藏记录 ID，无法取消收藏"),
-        )
-        return bookmarks.deleteBookmark(id).map { bookmarkIds.remove(key) }
+        return bookmarkWriter.setSaved(sourceId, topicId, postId, saved)
     }
 
     override suspend fun votePoll(
@@ -474,14 +464,15 @@ class DomainThreadDependenciesV2(
         return Result.success(null)
     }
 
-    override suspend fun reportPost(topicId: String, postId: String): Result<Unit> =
+    override suspend fun reportPost(topicId: String, postId: String): Result<ReportOutcomeV2> =
         submitReport(topicId, postId, reasonId = null, message = null, useCallback = true)
 
     override suspend fun reportReasons(topicId: String): Result<List<ReportReasonV2>> {
         val sourceId = sourceIdFor(topicId)
             ?: return Result.failure(IllegalStateException("尚未加载帖子来源"))
-        val actions = registry?.postActions(sourceId)
-            ?: return Result.failure(UnsupportedOperationException("举报通道未接入"))
+        // A source that reports through an official page has no server reason list; an
+        // empty list (not a failure) keeps the picker usable for that path.
+        val actions = registry?.postActions(sourceId) ?: return Result.success(emptyList())
         return actions.flagReasons().map { reasons ->
             reasons.filter { it.isFlag }.map { reason ->
                 ReportReasonV2(
@@ -498,7 +489,7 @@ class DomainThreadDependenciesV2(
         postId: String,
         reasonId: Int?,
         message: String?,
-    ): Result<Unit> = submitReport(topicId, postId, reasonId, message, useCallback = false)
+    ): Result<ReportOutcomeV2> = submitReport(topicId, postId, reasonId, message, useCallback = false)
 
     private suspend fun submitReport(
         topicId: String,
@@ -506,12 +497,29 @@ class DomainThreadDependenciesV2(
         reasonId: Int?,
         message: String?,
         useCallback: Boolean,
-    ): Result<Unit> {
+    ): Result<ReportOutcomeV2> {
         if (useCallback) {
-            report?.let { callback -> return callback(topicId, postId) }
+            report?.let { callback ->
+                return callback(topicId, postId).map { ReportOutcomeV2.Submitted }
+            }
         }
         val sourceId = sourceIdFor(topicId)
             ?: return Result.failure(IllegalStateException("尚未加载帖子来源"))
+        val serverId = serverPostId(topicId, postId)
+        // Sources that delegate to an official page (Tieba `checkjubao`) only validate the
+        // target and return the URL: claiming success there would be a lie.
+        registry?.report(sourceId)?.let { reporter ->
+            return reporter.prepareReport(
+                ReportTarget(
+                    topicId = topicId,
+                    postId = serverId,
+                    reasonId = reasonId?.toString().orEmpty(),
+                ),
+            ).map { handle ->
+                val url = handle.url?.takeIf(String::isNotBlank)
+                if (url != null) ReportOutcomeV2.OpenExternal(url) else ReportOutcomeV2.Submitted
+            }
+        }
         val actions = registry?.postActions(sourceId)
             ?: return Result.failure(UnsupportedOperationException("举报通道未接入"))
         // Without a picker (2-arg entry point) use the server's first flag reason.
@@ -521,12 +529,12 @@ class DomainThreadDependenciesV2(
         }
         return actions.report(
             PostReport(
-                postId = serverPostId(topicId, postId),
+                postId = serverId,
                 reasonId = resolvedReason,
                 message = message?.trim()?.takeIf { it.isNotBlank() },
                 flagTopic = isOriginalPost(topicId, postId),
             ),
-        )
+        ).map { ReportOutcomeV2.Submitted }
     }
 
     override fun supportsPmParticipants(sourceId: String): Boolean = pm.supports(sourceId)
@@ -551,7 +559,7 @@ class DomainThreadDependenciesV2(
         val actions = registry?.postActions(sourceId)
             ?: return Result.failure(UnsupportedOperationException("删除通道未接入"))
         val result = actions.deletePost(serverPostId(topicId, postId))
-        if (result.isSuccess) bookmarkIds.remove(bookmarkKey(sourceId, topicId, postId))
+        if (result.isSuccess) bookmarkWriter.forget(sourceId, topicId, postId)
         return result
     }
 
@@ -617,6 +625,8 @@ class DomainThreadDependenciesV2(
 
     override fun openEditor(postId: String) = onOpenEditor(postId)
 
+    override fun openExternal(url: String) = onOpenExternal(url)
+
     override fun openEmojiPicker() = onEmoji()
 
     /**
@@ -679,12 +689,6 @@ class DomainThreadDependenciesV2(
         }
     }
 
-    private fun bookmarkKey(sourceId: String, topicId: String, postId: String): String =
-        if (isOriginalPost(topicId, postId)) {
-            "$sourceId:topic:$topicId"
-        } else {
-            "$sourceId:post:$postId"
-        }
 
     private suspend fun commentsWithoutBlockedAuthors(comments: List<Comment>): List<Comment> {
         val repository = contentBlockRepository ?: return comments

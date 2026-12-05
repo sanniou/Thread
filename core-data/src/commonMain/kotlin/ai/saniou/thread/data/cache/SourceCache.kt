@@ -80,9 +80,9 @@ interface SourceCache {
     suspend fun clearTopicCommentsCache(sourceId: String, topicId: String)
 
     /**
-     * 更新帖子最后访问时间
+     * 更新帖子最后访问时间；`null` 表示清除访问记录（标记为未读）。
      */
-    suspend fun updateTopicLastAccessTime(sourceId: String, topicId: String, time: Long)
+    suspend fun updateTopicLastAccessTime(sourceId: String, topicId: String, time: Long?)
 
     /**
      * 更新帖子最后阅读的回复ID

@@ -6,7 +6,12 @@ import ai.saniou.thread.domain.model.forum.Channel
 import ai.saniou.thread.domain.model.forum.FeedCapabilities
 import ai.saniou.thread.domain.model.forum.FeedFilter
 import ai.saniou.thread.domain.model.forum.FeedRequest
+import ai.saniou.thread.domain.model.bookmark.BookmarkEntry
+import ai.saniou.thread.domain.model.bookmark.BookmarkMutation
+import ai.saniou.thread.domain.model.bookmark.BookmarkTarget
 import ai.saniou.thread.domain.model.forum.PostDraft
+import ai.saniou.thread.domain.model.forum.PostFlagReason
+import ai.saniou.thread.domain.model.forum.PostReport
 import ai.saniou.thread.domain.model.forum.Topic
 import ai.saniou.thread.domain.model.user.InviteLink
 import ai.saniou.thread.domain.model.user.LoginStrategy
@@ -108,6 +113,68 @@ class SourceConformanceTest {
         assertFailsWith<IllegalArgumentException> {
             SourceConformance.inspect(source).requireValid()
         }
+    }
+
+    @Test
+    fun rejectsAdvertisedVoteWithoutPostActions() {
+        // Tieba shipped `hasUpvote = true` with only a reactions connector, so every floor's
+        // like button failed on tap while conformance stayed green. The vote promise is only
+        // kept by the post-action connector the reader actually calls.
+        val source = ContractSource(capabilities = SourceCapabilities(hasUpvote = true))
+
+        val report = SourceConformance.inspect(
+            source,
+            reactions = ContractReactions(source.id),
+        )
+
+        assertTrue(
+            report.violations.any { it.contains("without post actions") },
+            report.violations.joinToString("; "),
+        )
+    }
+
+    @Test
+    fun acceptsAVoteBackedByPostActions() {
+        val source = ContractSource(
+            capabilities = SourceCapabilities(hasUpvote = true, supportsPostActions = true),
+        )
+
+        SourceConformance.inspect(
+            source,
+            reactions = ContractReactions(source.id),
+            postActions = ContractPostActions(source.id),
+        ).requireValid()
+    }
+
+    @Test
+    fun rejectsAdvertisedBookmarksWithoutAnyStore() {
+        val source = ContractSource(capabilities = SourceCapabilities(supportsBookmarks = true))
+
+        val report = SourceConformance.inspect(source)
+
+        assertTrue(
+            report.violations.any { it.contains("bookmarks are advertised without a bookmark store") },
+            report.violations.joinToString("; "),
+        )
+    }
+
+    @Test
+    fun acceptsAdvertisedBookmarksWithTheLocalStore() {
+        val source = ContractSource(capabilities = SourceCapabilities(supportsBookmarks = true))
+
+        SourceConformance.inspect(source, localBookmarks = true).requireValid()
+    }
+
+    @Test
+    fun rejectsRegisteredBookmarksThatAreNotAdvertised() {
+        val source = ContractSource()
+
+        val report = SourceConformance.inspect(source, bookmarks = ContractBookmarks(source.id))
+
+        assertTrue(
+            report.violations.any { it.contains("bookmark connector is registered but not advertised") },
+            report.violations.joinToString("; "),
+        )
     }
 
     @Test
@@ -241,7 +308,6 @@ private class ContractPosting(override val sourceId: String) : PostingConnector 
 }
 
 private class ContractChat(override val sourceId: String) : ChatConnector
-
 private class ContractPrivateMessages(override val sourceId: String) : PrivateMessageConnector
 
 private class ContractInvites(override val sourceId: String) : InviteConnector {
@@ -254,6 +320,47 @@ private class ContractInvites(override val sourceId: String) : InviteConnector {
     ): Result<InviteLink> = Result.failure(UnsupportedOperationException())
 
     override suspend fun revoke(id: String): Result<Unit> = Result.success(Unit)
+}
+
+private class ContractReactions(override val sourceId: String) : ReactionConnector {
+    override suspend fun upvote(topicId: String, targetPostId: String): Result<Unit> =
+        Result.success(Unit)
+}
+
+private class ContractPostActions(override val sourceId: String) : PostActionConnector {
+    override suspend fun like(topicId: String, postId: String): Result<Unit> = Result.success(Unit)
+
+    override suspend fun unlike(topicId: String, postId: String): Result<Unit> = Result.success(Unit)
+
+    override suspend fun flagReasons(): Result<List<PostFlagReason>> = Result.success(emptyList())
+
+    override suspend fun report(request: PostReport): Result<Unit> = Result.success(Unit)
+
+    override suspend fun deletePost(postId: String): Result<Unit> = Result.success(Unit)
+
+    override suspend fun recoverPost(postId: String): Result<Unit> = Result.success(Unit)
+}
+
+private class ContractBookmarks(override val sourceId: String) : BookmarkConnector {
+    override suspend fun getUserBookmarks(
+        username: String,
+        page: Int,
+        limit: Int,
+    ): Result<PagedResult<BookmarkEntry>> = Result.success(PagedResult(emptyList()))
+
+    override suspend fun createBookmark(
+        target: BookmarkTarget,
+        mutation: BookmarkMutation,
+    ): Result<BookmarkEntry> = Result.failure(UnsupportedOperationException())
+
+    override suspend fun updateBookmark(
+        id: String,
+        mutation: BookmarkMutation,
+    ): Result<BookmarkEntry> = Result.failure(UnsupportedOperationException())
+
+    override suspend fun deleteBookmark(id: String): Result<Unit> = Result.success(Unit)
+
+    override suspend fun clearReminders(ids: List<String>): Result<Unit> = Result.success(Unit)
 }
 
 private class ContractUserProfile(

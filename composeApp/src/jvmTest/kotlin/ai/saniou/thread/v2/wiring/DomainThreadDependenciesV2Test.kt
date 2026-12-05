@@ -735,12 +735,12 @@ private class FakePostActions(override val sourceId: String) : PostActionConnect
     var reasons: List<PostFlagReason> = listOf(PostFlagReason(7, "垃圾内容"))
     var reasonsResult: Result<List<PostFlagReason>> = Result.success(reasons)
 
-    override suspend fun like(postId: String): Result<Unit> {
+    override suspend fun like(topicId: String, postId: String): Result<Unit> {
         likes += postId
         return Result.success(Unit)
     }
 
-    override suspend fun unlike(postId: String): Result<Unit> {
+    override suspend fun unlike(topicId: String, postId: String): Result<Unit> {
         unlikes += postId
         return Result.success(Unit)
     }

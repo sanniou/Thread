@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -36,7 +37,15 @@ internal fun FeedListV2(
     onEvent: (FeedEventV2) -> Unit,
 ) {
     val spacing = ThreadThemeV2.spacing
+    val listState = rememberLazyListState()
+    // A merged page that replaced the visible rows asks for the top. The counter is
+    // monotonic so two consecutive merges both scroll, and `0` is the initial state
+    // that must not scroll on first composition.
+    LaunchedEffect(state.scrollToTopSignal) {
+        if (state.scrollToTopSignal > 0) listState.animateScrollToItem(0)
+    }
     LazyColumn(
+        state = listState,
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = spacing.s5),
     ) {

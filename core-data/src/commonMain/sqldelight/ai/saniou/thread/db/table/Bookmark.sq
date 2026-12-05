@@ -266,3 +266,9 @@ SELECT * FROM Bookmark WHERE id = ?;
 
 deleteAll:
 DELETE FROM Bookmark;
+
+-- Saved-state lookup for one source's targets. The id shape is
+-- `<sourceId>.<Topic|Comment>.<targetId>`, so a prefix match returns exactly the
+-- rows a reader badge needs without loading every bookmark.
+selectIdsWithPrefix:
+SELECT id FROM Bookmark WHERE id LIKE :prefix || '%';

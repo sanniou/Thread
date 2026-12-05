@@ -402,6 +402,14 @@ class TopicRepositoryImpl(
             cache.updateTopicLastReadCommentId(sourceId, threadId, replyId)
         }
     }
+
+    override suspend fun updateTopicLastAccessTime(
+        sourceId: String,
+        topicId: String,
+        visitedAt: Long?,
+    ): Result<Unit> = withContext(ioDispatcher) {
+        runCatching { cache.updateTopicLastAccessTime(sourceId, topicId, visitedAt) }
+    }
 }
 
 // Helper extension to map DB Image to Domain Image

@@ -11,11 +11,11 @@ class DiscoursePostActionConnector internal constructor(
 ) : PostActionConnector {
     override val sourceId: String get() = context.sourceId
 
-    override suspend fun like(postId: String): Result<Unit> = discourseCall {
+    override suspend fun like(topicId: String, postId: String): Result<Unit> = discourseCall {
         context.api.createPostAction(id = postId, postActionTypeId = LIKE_ACTION_ID)
     }.map { }
 
-    override suspend fun unlike(postId: String): Result<Unit> = discourseCall {
+    override suspend fun unlike(topicId: String, postId: String): Result<Unit> = discourseCall {
         context.api.deletePostAction(id = postId, postActionTypeId = LIKE_ACTION_ID)
     }.map { }
 

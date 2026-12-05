@@ -202,7 +202,7 @@ class SqlDelightSourceCache(
     override suspend fun updateTopicLastAccessTime(
         sourceId: String,
         topicId: String,
-        time: Long,
+        time: Long?,
     ) {
         topicQueries.updateTopicLastAccessTime(time, sourceId, topicId)
     }

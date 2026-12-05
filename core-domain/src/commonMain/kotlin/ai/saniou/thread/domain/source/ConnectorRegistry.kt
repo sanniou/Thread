@@ -313,9 +313,16 @@ interface DraftConnector : SourceConnector {
 
 /** Post moderation/actions: like, unlike, report, flag reasons, delete and recover. */
 interface PostActionConnector : SourceConnector {
-    suspend fun like(postId: String): Result<Unit>
+    /**
+     * Like one post inside [topicId].
+     *
+     * The topic id is required because some protocols address a like by the pair
+     * (thread, post) and cannot derive one from the other: Tieba's `opAgree` sends both
+     * `thread_id` and `post_id` and switches `obj_type` between topic (3) and floor (1).
+     */
+    suspend fun like(topicId: String, postId: String): Result<Unit>
 
-    suspend fun unlike(postId: String): Result<Unit>
+    suspend fun unlike(topicId: String, postId: String): Result<Unit>
 
     suspend fun flagReasons(): Result<List<PostFlagReason>>
 

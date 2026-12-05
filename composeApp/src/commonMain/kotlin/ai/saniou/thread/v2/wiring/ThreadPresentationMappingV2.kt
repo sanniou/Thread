@@ -112,8 +112,10 @@ internal fun Topic.toOriginalPostV2(
         saved = isCollected == true,
         isOwn = currentUserId != null && currentUserId == author.id,
         canReport = capabilities.supportsReport,
-        canEdit = currentUserId != null && currentUserId == author.id && capabilities.supportsPostActions,
-        canDelete = currentUserId != null && currentUserId == author.id && capabilities.supportsPostActions,
+        canEdit = currentUserId != null && currentUserId == author.id &&
+            capabilities.supportsPostEditing,
+        canDelete = currentUserId != null && currentUserId == author.id &&
+            capabilities.supportsPostDeletion,
         link = sourceUrl,
     )
 }
@@ -175,8 +177,10 @@ internal fun Comment.toReplyPostV2(
         nestedTotal = maxOf(subCommentCount, nested.size),
         isOwn = currentUserId != null && currentUserId == author.id,
         canReport = capabilities.supportsReport,
-        canEdit = currentUserId != null && currentUserId == author.id && capabilities.supportsPostActions,
-        canDelete = currentUserId != null && currentUserId == author.id && capabilities.supportsPostActions,
+        canEdit = currentUserId != null && currentUserId == author.id &&
+            capabilities.supportsPostEditing,
+        canDelete = currentUserId != null && currentUserId == author.id &&
+            capabilities.supportsPostDeletion,
         link = topic?.sourceUrl?.let { "$it#floor-$floor" }.orEmpty(),
     )
 }

@@ -51,6 +51,13 @@ data class RuntimeSourceRegistration(
     val topicTracking: TopicTrackingConnector? = null,
     val notifications: NotificationConnector? = null,
     val bookmarks: BookmarkConnector? = null,
+    /**
+     * The composition root wired the local bookmark store for this source.
+     *
+     * Sources without a server bookmark API (NMB) still keep saves locally, so the
+     * reader's 收藏 button is honest without pretending a server call happened.
+     */
+    val localBookmarks: Boolean = false,
     val userProfile: UserProfileConnector? = null,
     val invites: InviteConnector? = null,
     val drafts: DraftConnector? = null,
@@ -114,6 +121,7 @@ data class RuntimeSourceRegistration(
             topicTracking = topicTracking,
             notifications = notifications,
             bookmarks = bookmarks,
+            localBookmarks = localBookmarks,
             userProfile = userProfile,
             invites = invites,
             drafts = drafts,
