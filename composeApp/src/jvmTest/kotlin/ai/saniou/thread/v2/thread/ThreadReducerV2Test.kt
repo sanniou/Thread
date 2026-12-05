@@ -438,7 +438,8 @@ class ThreadReducerV2Test {
             ThreadEventV2.Loaded(page(listOf(older, state.posts[1]), page = 1, hasPrevious = true), ThreadPageLoadV2.Previous),
         )
 
-        assertEquals("r1", reduction.state.posts.first().id)
+        assertEquals(PostKindV2.Original, reduction.state.posts.first().kind)
+        assertEquals("r1", reduction.state.posts[1].id)
         assertEquals(1, reduction.state.posts.count { it.id == state.posts[1].id })
         assertEquals(
             ThreadEffectV2.ScrollToPost("r2", highlight = false),
@@ -449,7 +450,7 @@ class ThreadReducerV2Test {
     @Test
     fun nextPageAppendDedupesAndStopsWhenNoMore() {
         val state = state().copy(pageIndex = 1, nextToken = PageToken("next"), hasNext = true)
-        val newer = state.posts.first().copy(id = "r4", floor = 4)
+        val newer = state.posts.first().copy(id = "r4", floor = 4, kind = PostKindV2.Reply)
         val reduction = ThreadReducerV2.reduce(
             state,
             ThreadEventV2.Loaded(page(listOf(state.posts.first(), newer), page = 2, hasNext = false), ThreadPageLoadV2.Next),
@@ -458,6 +459,41 @@ class ThreadReducerV2Test {
         assertEquals(state.posts.size + 1, reduction.state.posts.size)
         assertFalse(reduction.state.hasNext)
         assertEquals(2, reduction.state.pageIndex)
+    }
+
+    @Test
+    fun pageAppendOrdersRepliesByFloorForTheChosenDirection() {
+        fun post(id: String, floor: Long) = ThreadPostV2(
+            id = id,
+            topicId = "1001",
+            kind = PostKindV2.Reply,
+            floor = floor,
+            authorName = id,
+            body = id,
+        )
+        val original = previewPosts().first()
+        val outOfOrder = listOf(
+            post("floor-96", 96),
+            post("floor-97", 97),
+        )
+
+        val descending = ThreadReducerV2.reduce(
+            state().copy(posts = listOf(original, post("floor-37", 37), post("floor-36", 36)), reverse = true),
+            ThreadEventV2.Loaded(page(outOfOrder, page = 2, hasNext = false), ThreadPageLoadV2.Next),
+        )
+        assertEquals(
+            listOf(1L, 97L, 96L, 37L, 36L),
+            descending.state.posts.map { it.floor },
+        )
+
+        val ascending = ThreadReducerV2.reduce(
+            state().copy(posts = listOf(original, post("floor-37", 37), post("floor-36", 36))),
+            ThreadEventV2.Loaded(page(outOfOrder, page = 2, hasNext = false), ThreadPageLoadV2.Next),
+        )
+        assertEquals(
+            listOf(1L, 36L, 37L, 96L, 97L),
+            ascending.state.posts.map { it.floor },
+        )
     }
 
     @Test

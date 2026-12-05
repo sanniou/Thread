@@ -51,20 +51,22 @@ private const val HUB_GROUP_ID = "tieba_topic"
 
 internal fun mapTopicDetailBean(bean: TopicDetailBean, fallbackTopicId: String): TopicHub {
     val data = bean.data
-    val info = data.topicInfo
-    val id = info.topicId.takeIf(String::isNotBlank) ?: fallbackTopicId
-    val name = info.topicName.takeIf(String::isNotBlank) ?: fallbackTopicId
+    val info = data?.topicInfo
+    val id = info?.topicId?.takeIf(String::isNotBlank) ?: fallbackTopicId
+    val name = info?.topicName?.takeIf(String::isNotBlank) ?: fallbackTopicId
     return TopicHub(
         id = id,
         name = name,
-        description = info.topicDesc.takeIf(String::isNotBlank) ?: "",
-        discussCount = info.discussNum.toLongOrNull(),
-        imageUrl = info.topicImage.takeIf(String::isNotBlank),
-        relatedThreads = data.relateThread.threadList.map { it.toTopic(channelFallback = name) }
+        description = info?.topicDesc?.takeIf(String::isNotBlank) ?: "",
+        discussCount = info?.discussNum?.toLongOrNull(),
+        imageUrl = info?.topicImage?.takeIf(String::isNotBlank),
+        relatedThreads = data?.relateThread?.threadList.orEmpty()
+            .map { it.toTopic(channelFallback = name) }
             .distinctBy { it.id },
-        relatedForums = data.relateForum.map { it.toChannel() }
+        relatedForums = data?.relateForum.orEmpty()
+            .map { it.toChannel() }
             .distinctBy { it.id },
-        hasMore = data.hasMore,
+        hasMore = data?.hasMore == true,
     )
 }
 
@@ -85,8 +87,9 @@ private fun TopicDetailBean.ThreadBean.toTopic(channelFallback: String): Topic {
             height = media.height.toIntOrNull(),
         )
     }
+    val threadId = info.threadId.takeIf { it > 0 } ?: info.id
     return Topic(
-        id = info.threadId.toString(),
+        id = threadId.toString(),
         channelId = info.forumId.takeIf { it > 0 }?.toString().orEmpty(),
         channelName = info.forumName.takeIf(String::isNotBlank) ?: channelFallback,
         title = info.title.takeIf(String::isNotBlank),
@@ -104,7 +107,7 @@ private fun TopicDetailBean.ThreadBean.toTopic(channelFallback: String): Topic {
         images = images,
         sourceId = TiebaMapper.SOURCE_ID,
         sourceName = TiebaMapper.SOURCE_NAME,
-        sourceUrl = "https://tieba.baidu.com/p/${info.threadId}",
+        sourceUrl = "https://tieba.baidu.com/p/$threadId",
     )
 }
 

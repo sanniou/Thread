@@ -80,13 +80,14 @@ class PagingProfileRegistryTest {
     }
 
     @Test
-    fun tiebaTopicAndCommentsDeclareNearestPageFloorJumpWithPageTotal() {
+    fun tiebaTopicAndCommentsAreZeroBasedWithNearestPageFloorJump() {
         for (surface in listOf("topic", "comments")) {
             val profile = PagingProfileRegistry.pagingProfile("tieba", surface)
 
             assertEquals(PagingKind.NUMBERED, profile.kind)
             assertEquals(30, profile.pageSize)
-            assertEquals(1, profile.pageBase)
+            // Official pbPage `pn` starts at 0 (TiebaLite `LoadFirstPage`).
+            assertEquals(0, profile.pageBase)
             // `total_page` 是页数，不是条数：只声明 supportsTotalPages。
             assertTrue(profile.supportsTotalPages)
             assertFalse(profile.supportsTotalItems)

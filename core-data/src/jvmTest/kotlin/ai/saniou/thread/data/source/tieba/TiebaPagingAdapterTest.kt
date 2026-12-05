@@ -21,6 +21,8 @@ import com.huanchengfly.tieba.post.api.models.protos.Error
 import com.huanchengfly.tieba.post.api.models.protos.Page
 import com.huanchengfly.tieba.post.api.models.protos.PbContent
 import com.huanchengfly.tieba.post.api.models.protos.Post
+import com.huanchengfly.tieba.post.api.models.protos.SubPost
+import com.huanchengfly.tieba.post.api.models.protos.SubPostList
 import com.huanchengfly.tieba.post.api.models.protos.ThreadInfo
 import com.huanchengfly.tieba.post.api.models.protos.User
 import com.huanchengfly.tieba.post.api.models.protos.frsPage.FrsPageRequest
@@ -40,7 +42,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
- * Wave 2 适配器契约：Tieba 的 `pn` 一基、`rn=30`，页码基准只在适配器内换算；
+ * Wave 2 适配器契约：Tieba 官方 pbPage 的 `pn` 零基、`rn=30`，页码基准只在适配器内换算；
  * 楼层跳页按适配器页大小 30 计算并声明 NEAREST_PAGE。
  */
 class TiebaPagingAdapterTest {
@@ -194,7 +196,7 @@ class TiebaPagingAdapterTest {
     }
 
     @Test
-    fun commentTokensCarryTheNextOneBasedPage() = runBlocking {
+    fun commentTokensCarryTheNextZeroBasedNativePage() = runBlocking {
         TestDb().use { db ->
             ktorfitContract(
                 protobuf("/c/f/pb/page", pbPage(floors = (1..30).toList(), totalPage = 3)),
@@ -219,9 +221,21 @@ class TiebaPagingAdapterTest {
                 ).getOrThrow()
 
                 assertEquals(
-                    listOf(1, 2),
+                    listOf(0, 1),
                     contract.harness.requests.map {
                         it.multipartProto(PbPageRequest.ADAPTER).data_?.pn
+                    },
+                )
+                assertEquals(
+                    listOf(1, 1),
+                    contract.harness.requests.map {
+                        it.multipartProto(PbPageRequest.ADAPTER).data_?.with_floor
+                    },
+                )
+                assertEquals(
+                    listOf(4, 4),
+                    contract.harness.requests.map {
+                        it.multipartProto(PbPageRequest.ADAPTER).data_?.floor_rn
                     },
                 )
             }
@@ -241,10 +255,10 @@ class TiebaPagingAdapterTest {
                     request = JumpRequest(JumpTarget.POST_NUMBER, 75),
                 ).getOrThrow()
 
-                // floor 75 => ceil(75/30) = 3
+                // floor 75 => zero-based pn 2, display page 3
                 assertEquals(3, page.pageIndex)
                 assertEquals(
-                    3,
+                    2,
                     contract.harness.requests.single()
                         .multipartProto(PbPageRequest.ADAPTER).data_?.pn,
                 )
@@ -279,12 +293,12 @@ class TiebaPagingAdapterTest {
                     isPoOnly = true,
                 ).getOrThrow()
 
-                // 按页大小 30 算出的“应包含该楼”的页是 3，但 poOnly 页内没有 floor 75；
-                // 适配器不假装精确，只声明 NEAREST_PAGE。
+                // 按页大小 30 算出的“应包含该楼”的 native 页是 2（显示第 3 页），
+                // 但 poOnly 页内没有 floor 75；适配器不假装精确，只声明 NEAREST_PAGE。
                 assertEquals(3, page.pageIndex)
                 assertTrue(page.items.none { it.floor == 75L })
                 assertEquals(
-                    3,
+                    2,
                     contract.harness.requests.single()
                         .multipartProto(PbPageRequest.ADAPTER).data_?.pn,
                 )
@@ -300,6 +314,81 @@ class TiebaPagingAdapterTest {
                 )
             }
         }
+    }
+
+    @Test
+    fun topicDetailMapsTheFirstDisplayPageToOneBasedRequestZero() = runBlocking {
+        TestDb().use { db ->
+            ktorfitContract(
+                protobuf("/c/f/pb/page", pbPage(floors = listOf(1), totalPage = 1)),
+            ).use { contract ->
+                val source = contract.source(db)
+
+                // The repository asks for display page 1; the official pbPage
+                // request must still be pn=0.
+                source.getTopicDetail("777", page = 1)
+
+                assertEquals(
+                    0,
+                    contract.harness.requests.single()
+                        .multipartProto(PbPageRequest.ADAPTER).data_?.pn,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun mapperKeepsNestedRepliesUnderTheirParentFloor() {
+        val response = PbPageResponse(
+            error = Error(error_code = 0),
+            data_ = PbPageResponseData(
+                page = Page(page_size = 30, current_page = 0, total_page = 1),
+                post_list = listOf(
+                    Post(
+                        id = 101,
+                        floor = 2,
+                        time = 1_700_000_000,
+                        author_id = 8,
+                        content = listOf(PbContent(type = 0, text = "parent")),
+                        sub_post_number = 2,
+                        sub_post_list = SubPost(
+                            pid = 101,
+                            sub_post_list = listOf(
+                                SubPostList(
+                                    id = 201,
+                                    floor = 101,
+                                    time = 1_700_000_001,
+                                    author_id = 9,
+                                    content = listOf(PbContent(type = 0, text = "child a")),
+                                ),
+                                SubPostList(
+                                    id = 202,
+                                    floor = 102,
+                                    time = 1_700_000_002,
+                                    author_id = 10,
+                                    content = listOf(PbContent(type = 0, text = "child b")),
+                                ),
+                            ),
+                        ),
+                    ),
+                ),
+                user_list = listOf(
+                    User(id = 8, name = "u8", nameShow = "Parent", portrait = "p8"),
+                    User(id = 9, name = "u9", nameShow = "Child A", portrait = "p9"),
+                    User(id = 10, name = "u10", nameShow = "Child B", portrait = "p10"),
+                ),
+            ),
+        )
+
+        val comments = TiebaMapper.mapPbPageResponseToComments(response, topicId = "777")
+
+        assertEquals(1, comments.size)
+        val parent = comments.single()
+        assertEquals(2L, parent.floor)
+        assertEquals(2, parent.subCommentCount)
+        assertEquals(listOf("201", "202"), parent.subCommentsPreview.map { it.id })
+        assertTrue(parent.subCommentsPreview.all { it.replyToId == "101" })
+        assertEquals(listOf("child a", "child b"), parent.subCommentsPreview.map { it.content })
     }
 
     @Test

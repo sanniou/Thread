@@ -13,7 +13,8 @@ The app currently has five real paging styles:
 | Discourse channel topics | zero-based `page` query | `DiscourseSource.kt:130-152` |
 | Discourse feed/search | zero-based feed page; one-based search page | `DiscourseSource.kt:162-163`, `:210+` |
 | Discourse topic | post-id stream windows | `TopicStreamConnector` / `loadWindow` |
-| Tieba channel/comments | one-based `pn`, fixed `rn`; comments expose `total_page` | `TiebaSource.kt:128-140`, `:186-240` |
+| Tieba channel | one-based `pn`, fixed `rn`; `page.has_more` only | `TiebaSource.kt:128-140` |
+| Tieba comments | zero-based `pn`, fixed `rn`; `total_page` | `TiebaSource.kt:186-240` |
 | NMB channel/comments | one-based page; no reliable total | `NmbSource.kt:177-205`, `:369-412` |
 | Social / ActivityPub | `max_id` / `min_id` cursor over a local cache | `SocialRepositoryImpl` + `SocialStoreV2` |
 | Library / Inbox / Reader | local `LIMIT/OFFSET` + total count | `LibraryStateV2`, `InboxReducerV2`, `ReaderStateV2` |
@@ -25,7 +26,7 @@ The UI layer currently mixes page numbers and cursors:
   while `:177-187` passes the zero-based value to a connector, and `:229-236`
   adds one for search.
 - `ThreadReducerV2.kt:268-296` computes `page + 1` / `page - 1` even though
-  Tieba comments are one-based and Discourse comments are one-based.
+  Tieba comments are zero-based (`pn=0` is the first request) and Discourse comments are one-based.
 - `PagedResult` only has `prevCursor` / `nextCursor`; it has no `hasMore` or
   `total`. NMB and Tieba topic lists infer "more" from a non-empty page, so an
   exactly-full last page produces one extra request.
@@ -134,7 +135,8 @@ Source mappings:
 
 - Discourse: token page is zero-based internally; adapter adds/removes the
   zero base. `FeedRequest.page` remains zero-based for that connector.
-- Tieba/NMB: token page is one-based internally; adapter maps to `pn`.
+- Tieba channel/NMB: token page is one-based internally; adapter maps to `pn`.
+- Tieba comments: token page is zero-based internally; adapter maps to the official `pn` (0, 1, 2 …).
 - Social: the token is the local cache keyset position `(createdAt, sourceId,
   id)` with `PagingKind.CURSOR`, not the connector `max_id`. The connector cursor
   is internal to `SocialRepository.refresh`; the UI never sees it.

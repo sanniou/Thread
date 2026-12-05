@@ -12,7 +12,7 @@ import ai.saniou.thread.domain.paging.PagingProfile
  * 各档案的页大小与页码基准与现有 source 常量一致：
  * - Discourse feed/channel 零基 30；Discourse 搜索一基 30；
  * - Discourse comments 一基 20；Discourse topic 为窗口策略；
- * - Tieba feed/channel/topic/comments 一基 30，topic/comments 暴露 `total_page`（页数）；
+ * - Tieba feed/channel/topic 一基 30；comments 的 pbPage `pn` 零基 30；topic/comments 暴露 `total_page`（页数）；
  * - NMB 全表面一基 19，无可靠 total；
  * - ActivityPub 社交时间线 40 游标；
  * - 本地 Library / Inbox / Reader 为 keyset（不再用 offset），带条数 total，仅向前；
@@ -120,7 +120,8 @@ object PagingProfileRegistry {
                     "topic",
                     numbered(
                         TIEBA_PAGE_SIZE,
-                        pageBase = 1,
+                        // Same official pbPage `pn` as comments: zero-based.
+                        pageBase = 0,
                         // `pbPage.page.total_page` 是页数，不是条数。
                         supportsTotalPages = true,
                         jump = postNumberJump(JumpAccuracy.NEAREST_PAGE),
@@ -130,7 +131,10 @@ object PagingProfileRegistry {
                     "comments",
                     numbered(
                         TIEBA_PAGE_SIZE,
-                        pageBase = 1,
+                        // Official pbPage `pn` is zero-based: the first request is
+                        // `pn=0` (TiebaLite `LoadFirstPage`), the next is `pn=1`.
+                        // A one-based token here silently skipped page 1.
+                        pageBase = 0,
                         supportsTotalPages = true,
                         jump = postNumberJump(JumpAccuracy.NEAREST_PAGE),
                     ),

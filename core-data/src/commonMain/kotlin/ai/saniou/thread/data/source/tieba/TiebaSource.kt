@@ -247,7 +247,9 @@ class TiebaSource(
         isReverse: Boolean,
     ): Result<PagedResult<Comment>> = runCatching {
         val page = cursor?.toIntOrNull() ?: 1
-        val result = fetchTopicCommentsPage(threadId, page, isPoOnly, isReverse)
+        // Legacy cursors are one-based (PagedResult contract), while the official
+        // pbPage `pn` is zero-based. Keep the conversion at this adapter boundary.
+        val result = fetchTopicCommentsPage(threadId, page - 1, isPoOnly, isReverse)
         PagedResult(
             data = result.comments,
             prevCursor = if (page > 1) (page - 1).toString() else null,
@@ -307,6 +309,11 @@ class TiebaSource(
                 rn = TIEBA_PAGE_SIZE,
                 lz = if (isPoOnly) 1 else 0,
                 r = if (isReverse) 1 else 0,
+                // `with_floor` + `floor_rn` are what make pbPage include each
+                // floor's 楼中楼 preview. Without them the nested replies are
+                // simply absent, which looked like "no 楼中楼" in the reader.
+                with_floor = 1,
+                floor_rn = 4,
                 scr_dip = 3.0,
                 scr_h = 1920,
                 scr_w = 1080,
@@ -332,7 +339,9 @@ class TiebaSource(
         // `pbPage.page.total_page` 是服务端总数，优先；否则满页则继续下一页。
         val totalPage = response.data_?.page?.total_page?.takeIf { it > 0 }
         val hasMore = when {
-            totalPage != null -> page < totalPage
+            // Pages are zero-based: total_page=2 means pn 0 and 1, so the last
+            // page is totalPage - 1, not totalPage.
+            totalPage != null -> page < totalPage - 1
             comments.size >= TIEBA_PAGE_SIZE -> true
             else -> false
         }
@@ -357,7 +366,8 @@ class TiebaSource(
         // 楼层 -> 页：Tieba 只能请求 `pn`，所以按适配器页大小估算“应包含该楼”的页。
         // `poOnly` 时楼层不连续，同一个 `pn` 里的楼层号与本映射无关——落地页可能不含
         // 目标楼，精度声明为 NEAREST_PAGE，适配器不把它说成精确。
-        val page = (((floor - 1) / pageSize) + 1).toInt()
+        // Zero-based native page: floor 1 belongs to pn=0, floors 31..60 to pn=1.
+        val page = (((floor - 1) / pageSize)).toInt()
         val result = fetchTopicCommentsPage(threadId, page, isPoOnly, isReverse = false)
         // 跳页是替换：没有可续接的前后令牌，落地页就是这一页。
         Page(
@@ -366,7 +376,7 @@ class TiebaSource(
             previous = null,
             hasMore = false,
             totalPages = result.totalPage?.toLong(),
-            pageIndex = page,
+            pageIndex = page + 1,
         )
     }
 
@@ -381,7 +391,9 @@ class TiebaSource(
                     ClientVersion.TIEBA_V12
                 ),
                 kz = kz,
-                pn = page,
+                // `getTopicDetail` is called with one-based display pages; the
+                // official pbPage request starts at pn=0.
+                pn = (page - 1).coerceAtLeast(0),
                 rn = 30,
                 lz = 0,
                 r = 0,

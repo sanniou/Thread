@@ -155,8 +155,8 @@ class NumberedPageTokensTest {
 
     @Test
     fun oneBasedSurfaceMapsStartToTheFirstNativePage() {
-        val tokens = NumberedPageTokens(tieba, PagingSurfaces.COMMENTS, "po:0;rev:0")
-        val request = PageRequest(limit = 30, queryFingerprint = "po:0;rev:0")
+        val tokens = NumberedPageTokens(tieba, PagingSurfaces.FEED, "all")
+        val request = PageRequest(limit = 30, queryFingerprint = "all")
 
         assertEquals(1, tokens.nativePageOf(request))
     }
@@ -195,7 +195,8 @@ class NumberedPageTokensTest {
         val tokens = NumberedPageTokens(tieba, PagingSurfaces.COMMENTS, "all")
         val page = tokens.page(items = listOf("a"), nativePage = 2, hasMore = true)
 
-        assertEquals(2, page.pageIndex)
+        // Tieba comments are zero-based: native page 2 is display page 3.
+        assertEquals(3, page.pageIndex)
         assertEquals(3, tokens.decode(requireNotNull(page.next)))
         assertEquals(1, tokens.decode(requireNotNull(page.previous)))
     }
@@ -203,7 +204,7 @@ class NumberedPageTokensTest {
     @Test
     fun firstPageHasNoPreviousToken() {
         val tokens = NumberedPageTokens(tieba, PagingSurfaces.COMMENTS, "all")
-        val page = tokens.page(items = listOf("a"), nativePage = 1, hasMore = false)
+        val page = tokens.page(items = listOf("a"), nativePage = 0, hasMore = false)
 
         assertNull(page.previous)
         assertNull(page.next)

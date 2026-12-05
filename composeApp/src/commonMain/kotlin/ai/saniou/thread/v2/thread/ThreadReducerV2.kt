@@ -169,10 +169,39 @@ object ThreadReducerV2 {
         state: ThreadStateV2,
         data: ThreadPageDataV2,
         mode: ThreadPageLoadV2,
-    ): List<ThreadPostV2> = when (mode) {
-        ThreadPageLoadV2.Previous -> (data.posts + state.posts).distinctBy { it.id }
-        ThreadPageLoadV2.Next -> (state.posts + data.posts).distinctBy { it.id }
-        ThreadPageLoadV2.Refresh, ThreadPageLoadV2.Jump -> data.posts
+    ): List<ThreadPostV2> {
+        val merged = when (mode) {
+            ThreadPageLoadV2.Previous -> (data.posts + state.posts).distinctBy { it.id }
+            ThreadPageLoadV2.Next -> (state.posts + data.posts).distinctBy { it.id }
+            ThreadPageLoadV2.Refresh, ThreadPageLoadV2.Jump -> data.posts
+        }
+        // Page order is not a display contract: Tieba reverse pages arrive in the
+        // server's own order, and appending a newer page below an older one makes
+        // the floor numbers jump (#37, #36, #97, #96). Sort the merged reply set
+        // by floor for the current direction, keeping the original post pinned.
+        return orderPagePosts(merged, reverse = state.reverse)
+    }
+
+    private fun orderPagePosts(
+        posts: List<ThreadPostV2>,
+        reverse: Boolean,
+    ): List<ThreadPostV2> {
+        if (posts.size <= 1) return posts
+        val originals = posts.filter { it.kind == PostKindV2.Original }
+        val replies = posts.filterNot { it.kind == PostKindV2.Original }
+        if (replies.size <= 1) return originals + replies
+        val ordered = if (reverse) {
+            replies.sortedWith(
+                compareByDescending<ThreadPostV2> { it.floor ?: Long.MIN_VALUE }
+                    .thenByDescending { it.id },
+            )
+        } else {
+            replies.sortedWith(
+                compareBy<ThreadPostV2> { it.floor ?: Long.MAX_VALUE }
+                    .thenBy { it.id },
+            )
+        }
+        return originals + ordered
     }
 
     private fun windowPosts(

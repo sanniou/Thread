@@ -57,7 +57,7 @@ class PagingFamilyTest {
 
         val tiebaComments = PagingFamily.of("tieba", SourceType.TIEBA)
             .profile(PagingSurfaces.COMMENTS)
-        assertEquals(1, tiebaComments.pageBase)
+        assertEquals(0, tiebaComments.pageBase)
         assertTrue(tiebaComments.supportsTotalPages)
         assertFalse(tiebaComments.supportsTotalItems)
         assertEquals(JumpAccuracy.NEAREST_PAGE, tiebaComments.jump?.accuracy)

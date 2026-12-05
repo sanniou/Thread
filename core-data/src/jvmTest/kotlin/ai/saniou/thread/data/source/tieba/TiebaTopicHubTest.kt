@@ -1,6 +1,7 @@
 package ai.saniou.thread.data.source.tieba
 
 import ai.saniou.thread.data.source.tieba.model.TopicDetailBean
+import kotlinx.serialization.json.Json
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -123,6 +124,51 @@ class TiebaTopicHubTest {
         assertEquals("777", hub.id)
         assertEquals("777", hub.name)
         assertEquals(1, hub.relatedThreads.size)
+    }
+
+    @Test
+    fun threadFallsBackToTheFeedIdWhenTidIsMissing() {
+        val thread = thread(1001, "A").copy(threadId = 0)
+        val hub = mapTopicDetailBean(
+            bean(threads = listOf(TopicDetailBean.ThreadBean(1, 1, thread, 0))),
+            fallbackTopicId = "500",
+        )
+
+        assertEquals("1001", hub.relatedThreads.single().id)
+        assertEquals("https://tieba.baidu.com/p/1001", hub.relatedThreads.single().sourceUrl)
+    }
+
+    @Test
+    fun parsesPayloadsThatOmitSpecialTopicAndOptionalSections() {
+        // Real server variants omit `special_topic`, `relate_forum`, `user` and
+        // `relate_thread`; decoration must not fail the whole hub.
+        val json = """
+            {"no":0,"error":"","data":{
+              "topic_info":{"topic_id":"9","topic_name":"最小话题"},
+              "relate_thread":{"thread_list":[]},
+              "has_more":false
+            }}
+        """.trimIndent()
+
+        val bean = Json { ignoreUnknownKeys = true }.decodeFromString<TopicDetailBean>(json)
+        val hub = mapTopicDetailBean(bean, fallbackTopicId = "fallback")
+
+        assertEquals("9", hub.id)
+        assertEquals("最小话题", hub.name)
+        assertEquals(emptyList(), hub.relatedThreads)
+        assertEquals(emptyList(), hub.relatedForums)
+        assertEquals(false, hub.hasMore)
+    }
+
+    @Test
+    fun missingDataDoesNotCrashTheMapper() {
+        val bean = Json { ignoreUnknownKeys = true }
+            .decodeFromString<TopicDetailBean>("""{"no":0,"error":""}""")
+        val hub = mapTopicDetailBean(bean, fallbackTopicId = "777")
+
+        assertEquals("777", hub.id)
+        assertEquals("777", hub.name)
+        assertEquals(emptyList(), hub.relatedThreads)
     }
 
     @Test

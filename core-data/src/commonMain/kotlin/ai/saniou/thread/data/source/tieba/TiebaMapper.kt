@@ -616,7 +616,11 @@ object TiebaMapper {
         val forumId = forum?.id?.toString() ?: ""
         val forumName = forum?.name ?: ""
 
-        val mainPost = data.post_list.firstOrNull { it.floor == 1 } ?: data.post_list.firstOrNull()
+        // The official client receives the OP separately in `first_floor_post`
+        // on some page responses; `post_list` may contain only replies.
+        val mainPost = data.post_list.firstOrNull { it.floor == 1 }
+            ?: data.first_floor_post
+            ?: data.post_list.firstOrNull()
 
         val authorUser = data.user_list.find { it.id == mainPost?.author_id }
         val author = Author(

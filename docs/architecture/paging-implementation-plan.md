@@ -11,7 +11,7 @@ never derives a page from a floor.
 
 - Discourse channel/feed pages are zero-based (`DiscourseSource.kt:130-152`);
   Discourse search is one-based; Discourse topics use post-number windows.
-- Tieba uses one-based `pn`, `rn=30`, and comment `total_page`
+- Tieba channel uses one-based `pn`; Tieba comments use zero-based `pn`, `rn=30`, and `total_page`
   (`TiebaSource.kt:128-140`, `:186-240`).
 - NMB uses one-based pages, `commentPageSize=19`, and no reliable total
   (`NmbSource.kt:177-205`, `:369-412`).
@@ -70,7 +70,7 @@ Deliverables:
    - Discourse maps zero/one-based pages inside the adapter, sets
      `previous`, `totalItems`/`totalPages`, `pageIndex`, and exact
      `POST_NUMBER` jump.
-   - Tieba uses one-based `pn`, reports `total_page` as `totalPages`, and marks
+   - Tieba channel uses one-based `pn`; comments use zero-based `pn`; both report `total_page` as `totalPages`, and mark
      `NEAREST_PAGE` for floor jumps.
    - NMB uses one-based page, reports `hasMore` only when the source says so
      (full page is a fallback), and fails a page past the end rather than
@@ -232,10 +232,10 @@ next to them.
   exactly-full last page has no next.
   `jump` sends only `postNumber` (no `page`) and is exact. `poOnly` filters by
   `details.created_by` with a floor-1 fallback.
-- Tieba: one-based `pn`, `rn = 30`; channel `hasMore` comes from
+- Tieba channel: one-based `pn`; comments: zero-based `pn`; `rn = 30`; channel `hasMore` comes from
   `data.page.has_more == 1` only (per the reference client), both totals stay
   null; comments use `page.total_page` for `totalPages`/`hasMore`. Floor jump maps
-  `floor` to `pn = ((floor - 1) / 30) + 1` and is declared `NEAREST_PAGE`; the
+  `floor` to zero-based `pn = (floor - 1) / 30` and is declared `NEAREST_PAGE`; the
   `poOnly` case computes the same page and honestly reports that the landing
   page may not contain the requested floor.
 - NMB: one-based page, no total; `hasMore` is the fallback signal (a page
