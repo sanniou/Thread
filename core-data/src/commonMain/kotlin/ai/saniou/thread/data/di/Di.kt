@@ -203,6 +203,8 @@ val dataModule = DI.Module("dataModule") {
             baseUrl = instance<String>("nmbBaseUrl"),
             networkPolicy = instance(),
             sourceId = "nmb",
+            // Third-party consent is enforced at the transport, not by the page.
+            transport = ai.saniou.thread.network.SaniouTransportOptions(consentGate = instance()),
         ) {
             installCookieAuth { nmbAccountProvider.getAccountValue() }
         }
@@ -371,6 +373,34 @@ val dataModule = DI.Module("dataModule") {
     }
     bind<AccountRepository>() with singleton { AccountRepositoryImpl(instance()) }
     bind<SettingsRepository>() with singleton { SettingsRepositoryImpl(instance()) }
+    // Third-party consent: the transport gate and the Settings page read one store, so a
+    // decision made in the page applies to the next request without a restart.
+    bindSingleton { ai.saniou.thread.data.consent.SettingsConsentRepository(instance()) }
+    bind<ai.saniou.thread.domain.repository.ConsentRepository>() with singleton {
+        instance<ai.saniou.thread.data.consent.SettingsConsentRepository>()
+    }
+    bindSingleton {
+        ai.saniou.thread.data.consent.ConsentTransportGate(instance())
+    }
+    // Release checks: one client with the consent gate, so a declined update service cannot
+    // be reached even by the startup policy check.
+    bindSingleton<ai.saniou.thread.domain.repository.UpdateRepository> {
+        ai.saniou.thread.data.update.GithubUpdateRepository(
+            settingsRepository = instance(),
+            client = SaniouBareHttpClient(
+                networkPolicy = instance(),
+                sourceId = "update",
+                transport = ai.saniou.thread.network.SaniouTransportOptions(
+                    consentGate = instance(),
+                ),
+            ),
+            currentVersion = instance<String>("appVersion"),
+            sink = ai.saniou.thread.data.update.defaultUpdatePackageSink(),
+        )
+    }
+    bind<ai.saniou.thread.network.ThirdPartyConsentGate>() with singleton {
+        instance<ai.saniou.thread.data.consent.ConsentTransportGate>()
+    }
     // The concrete implementation is also the offset-paged read used by the v2
     // Inbox surface. Both bindings resolve the same singleton instance.
     bind<InboxRepository>() with singleton { InboxRepositoryImpl(instance()) }
@@ -484,7 +514,13 @@ val dataModule = DI.Module("dataModule") {
     bindSingleton { ReaderSubscriptionCodec() }
     // Bare client (no JSON/logging plugins) but the same transport guards, so feed
     // refreshes honour DoH/proxy/timeouts/rate limits exactly like the API clients.
-    bindSingleton { SaniouBareHttpClient(instance(), sourceId = "reader") }
+    bindSingleton {
+        SaniouBareHttpClient(
+            instance(),
+            sourceId = "reader",
+            transport = ai.saniou.thread.network.SaniouTransportOptions(consentGate = instance()),
+        )
+    }
     bindSingleton<RefreshHistoryRepository> { PersistentRefreshHistoryRepository(instance()) }
     bindSingleton<RefreshCoordinator> { DefaultRefreshCoordinator(instance(), instance()) }
     bind<ReaderRepository>() with singleton {
@@ -521,6 +557,8 @@ val dataModule = DI.Module("dataModule") {
             baseUrl = "http://c.tieba.baidu.com/",
             networkPolicy = instance(),
             sourceId = "tieba",
+            // Third-party consent is enforced at the transport, not by the page.
+            transport = ai.saniou.thread.network.SaniouTransportOptions(consentGate = instance()),
         ) {
             install(ai.saniou.thread.network.tieba.TiebaCommonHeaderPlugin) {
                 headers = mapOf(
@@ -570,6 +608,8 @@ val dataModule = DI.Module("dataModule") {
             baseUrl = "https://tieba.baidu.com/",
             networkPolicy = instance(),
             sourceId = "tieba",
+            // Third-party consent is enforced at the transport, not by the page.
+            transport = ai.saniou.thread.network.SaniouTransportOptions(consentGate = instance()),
         ) {
             install(ai.saniou.thread.network.tieba.TiebaCommonHeaderPlugin) {
                 headers = mapOf(
@@ -609,6 +649,8 @@ val dataModule = DI.Module("dataModule") {
             baseUrl = "http://c.tieba.baidu.com/",
             networkPolicy = instance(),
             sourceId = "tieba",
+            // Third-party consent is enforced at the transport, not by the page.
+            transport = ai.saniou.thread.network.SaniouTransportOptions(consentGate = instance()),
         ) {
             install(ai.saniou.thread.network.tieba.TiebaCommonHeaderPlugin) {
                 headers = mapOf(
@@ -738,6 +780,8 @@ val dataModule = DI.Module("dataModule") {
             baseUrl = "https://huancheng65.github.io/",
             networkPolicy = instance(),
             sourceId = "tieba",
+            // Third-party consent is enforced at the transport, not by the page.
+            transport = ai.saniou.thread.network.SaniouTransportOptions(consentGate = instance()),
         ) {}
         ktorfit.createLiteApiInterface()
     }
@@ -748,6 +792,8 @@ val dataModule = DI.Module("dataModule") {
             baseUrl = "http://tieba.baidu.com/",
             networkPolicy = instance(),
             sourceId = "tieba",
+            // Third-party consent is enforced at the transport, not by the page.
+            transport = ai.saniou.thread.network.SaniouTransportOptions(consentGate = instance()),
         ) {}
         ktorfit.createSofireApi()
     }
@@ -761,6 +807,8 @@ val dataModule = DI.Module("dataModule") {
             baseUrl = "https://tiebac.baidu.com/",
             networkPolicy = instance(),
             sourceId = "tieba",
+            // Third-party consent is enforced at the transport, not by the page.
+            transport = ai.saniou.thread.network.SaniouTransportOptions(consentGate = instance()),
         ) {
             install(ai.saniou.thread.network.tieba.TiebaCommonHeaderPlugin) {
                 headers = mapOf(
@@ -789,6 +837,8 @@ val dataModule = DI.Module("dataModule") {
             baseUrl = "https://tiebac.baidu.com/",
             networkPolicy = instance(),
             sourceId = "tieba",
+            // Third-party consent is enforced at the transport, not by the page.
+            transport = ai.saniou.thread.network.SaniouTransportOptions(consentGate = instance()),
         ) {
             install(ai.saniou.thread.network.tieba.TiebaCommonHeaderPlugin) {
                 headers = mapOf(

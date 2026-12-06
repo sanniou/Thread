@@ -53,6 +53,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import org.jetbrains.compose.resources.getString
 import org.kodein.di.DI
+import org.kodein.di.bindConstant
 import org.kodein.di.bindSingleton
 import org.kodein.di.compose.withDI
 import org.kodein.di.direct
@@ -70,6 +71,11 @@ fun createAppDi(databaseOverride: Database? = null) = DI {
     import(imagePreviewModule)
     import(forumFeatureModule)
     import(appModule)
+    // The update checker needs the installed version, which is the same constant the About
+    // page shows (guarded against gradle.properties drift by SettingsBuildInfoV2Test).
+    bindConstant<String>(tag = "appVersion") {
+        ai.saniou.thread.v2.settings.ThreadBuildInfoV2.VERSION
+    }
     if (databaseOverride != null) {
         bindSingleton<Database>(overrides = true) { databaseOverride }
     }
