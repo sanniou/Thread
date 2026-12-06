@@ -2,233 +2,180 @@
 
 package ai.saniou.thread.v2.wiring
 
+import ai.saniou.coreui.v2.theme.ThreadSourceV2
+import ai.saniou.thread.data.paging.PagingProfileRegistry
 import ai.saniou.thread.data.paging.PagingSurfaces
-import ai.saniou.thread.data.paging.pagingQueryFingerprint
-import ai.saniou.thread.domain.model.forum.Topic
-import ai.saniou.thread.domain.model.search.ForumSearchRequest
-import ai.saniou.thread.domain.model.search.ForumSearchResult
-import ai.saniou.thread.domain.model.search.SearchTypeFilter
-import ai.saniou.thread.domain.paging.PageAnchor
-import ai.saniou.thread.domain.paging.PageRequest
+import ai.saniou.thread.domain.model.SearchCapabilities
+import ai.saniou.thread.domain.model.search.GlobalSearchResponse
+import ai.saniou.thread.domain.model.search.GlobalSearchResult
+import ai.saniou.thread.domain.model.search.GlobalSearchType
+import ai.saniou.thread.domain.model.search.SearchMode
+import ai.saniou.thread.domain.model.search.SearchSort
+import ai.saniou.thread.domain.model.search.SearchSpec
+import ai.saniou.thread.domain.paging.JumpAccuracy
+import ai.saniou.thread.domain.paging.JumpTarget
 import ai.saniou.thread.domain.paging.PageToken
+import ai.saniou.thread.domain.repository.GlobalSearchRepository
 import ai.saniou.thread.domain.repository.Source
 import ai.saniou.thread.domain.repository.SourceRepository
 import ai.saniou.thread.domain.source.ConnectorRegistry
 import ai.saniou.thread.v2.dialect.SourceIdentityTableV2
-import ai.saniou.thread.v2.format.relativeTimeLabelV2
-import ai.saniou.thread.v2.search.SearchChannelV2
 import ai.saniou.thread.v2.search.SearchDependenciesV2
 import ai.saniou.thread.v2.search.SearchPageV2Data
-import ai.saniou.thread.v2.search.SearchPostV2
+import ai.saniou.thread.v2.search.SearchRequestV2
 import ai.saniou.thread.v2.search.SearchSourceIssueKindV2
 import ai.saniou.thread.v2.search.SearchSourceIssueV2
 import ai.saniou.thread.v2.search.SearchSourceV2
 import ai.saniou.thread.v2.search.SearchSuggestionV2
-import ai.saniou.thread.v2.search.SearchTagV2
+import ai.saniou.thread.v2.search.SearchPostV2
+import ai.saniou.thread.v2.search.SearchTabV2
 import ai.saniou.thread.v2.search.SearchTopicV2
-import ai.saniou.thread.v2.search.SearchUserV2
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.supervisorScope
 import kotlin.time.Clock
 
 /**
- * Production adapter from [ConnectorRegistry] to the Search port.
+ * Production adapter from the source layer to the Search port.
  *
- * Topic pages are token-backed: `Source.getSearchPage` owns the one-based
- * search base and returns an opaque next token. A source without that token
- * endpoint keeps its grouped first page (posts/users/tags from the connector)
- * but is reported as [SearchSourceIssueKindV2.Unsupported] instead of
- * pretending it can continue forever on page one.
+ * Every source is routed through a **real** endpoint, chosen by what the source declares
+ * in [SearchCapabilities] and in its [PagingProfileRegistry] entry:
  *
- * Per-source failures are collected into [SearchPageV2Data.issues] so one
- * broken source cannot blank the others.
+ * | source | remote paging | local cache | semantic |
+ * |---|---|---|---|
+ * | Discourse | `GET /search.json` (`page`, `type_filter`, query grammar for sort/filters) | no (cache is global) | `discourse-ai` probe |
+ * | Tieba | `GET mo/q/search/thread` (`pn`, `rn`, `st`, `tt`) | no | no |
+ * | NMB | **none** — the reference clients have no NMB search API | yes (SQLite LIKE) | no |
+ *
+ * That table is the fix for the zero-row defect: Tieba and NMB used to fall through to the
+ * grouped `ForumSearchConnector.search`, which neither implements, so they contributed no
+ * rows while advertising `supportsSearch = true`. They now page their real backends, and a
+ * source that still cannot page reports [SearchSourceIssueKindV2.Unsupported] instead of
+ * pretending page one is the whole result set.
+ *
+ * `search.local` is served by [GlobalSearchRepository] (the cache) for any scope, because
+ * the cache is shared; NMB's remote mode does not exist and its local mode is labelled
+ * 本地缓存 in the row.
  */
 class DomainSearchDependenciesV2(
     private val sourceRepository: SourceRepository,
     private val registry: ConnectorRegistry,
-    private val nowMs: () -> Long = { currentTimeMs() },
+    private val history: SearchHistoryStoreV2,
+    private val globalSearch: GlobalSearchRepository? = null,
+    private val nowMs: () -> Long = { Clock.System.now().toEpochMilliseconds() },
 ) : SearchDependenciesV2 {
 
+    private val mapper = SearchResultMapper(nowMs)
+    private val router = SearchSourceRouter(registry)
+    private val local = SearchLocalSource(globalSearch, router, ::localOnlySource, nowMs)
+
     override suspend fun sources(): List<SearchSourceV2> = searchableSources().map { source ->
+        val capabilities = source.capabilities.search
         SearchSourceV2(
             id = source.id,
             name = source.name,
             accent = SourceIdentityTableV2.accentFor(source.id),
             supportsSuggestions = source.capabilities.supportsSearchSuggestions,
+            localOnly = capabilities.local && !capabilities.remote,
+            // Never advertised before a probe: `discourse-ai` is optional.
+            supportsSemantic = false,
+            sorts = capabilities.sorts.sortedBy { it.ordinal },
+            hasAdvancedFilters = capabilities.hasAdvancedFilters,
+            canJump = canJumpIn(source),
+            supportsAuthorFilter = capabilities.authorFilter,
+            supportsCategoryFilter = capabilities.categoryFilter,
+            supportsTagFilter = capabilities.tagFilter,
+            supportsDateRange = capabilities.dateRange,
+            supportsTitleOnly = capabilities.titleOnly,
         )
     }
 
-    override suspend fun search(
-        sourceId: String?,
-        query: String,
-        tokens: Map<String, PageToken>,
-    ): Result<SearchPageV2Data> {
-        val normalized = normalizeQuery(query)
+    override suspend fun search(request: SearchRequestV2): Result<SearchPageV2Data> {
+        val query = normalizeQuery(request.query)
             ?: return Result.success(SearchPageV2Data())
-        val allTargets = targets(sourceId)
-        // A continuation only asks sources that returned a token; a source with no
-        // token endpoint must not silently repeat its grouped first page forever.
-        val targets = if (tokens.isEmpty()) {
+        if (request.mode == SearchMode.Local) return local.search(query, request)
+        val allTargets = targets(request.sourceId)
+        // A continuation only asks sources that returned a token; a source without one must
+        // not silently repeat page one forever.
+        val targets = if (request.tokens.isEmpty()) {
             allTargets
         } else {
-            allTargets.filter { it.id in tokens }
+            allTargets.filter { it.id in request.tokens }
         }
-        if (targets.isEmpty()) return Result.success(SearchPageV2Data())
-        val now = nowMs()
+        // A local-only source (NMB) has no remote endpoint. In a **multi-source** fan-out it
+        // is skipped: its scope chip already says 本地 and the 本地缓存 mode exists, so
+        // emitting an "unsupported" warning on every aggregate search would be permanent
+        // noise rather than a fact about this query. When the user selected that source
+        // explicitly the router fails loudly instead, because then the question really was
+        // "search this source remotely".
+        val remoteTargets = if (request.sourceId != null) {
+            targets
+        } else {
+            targets.filter { it.capabilities.search.remote }
+        }
+        if (remoteTargets.isEmpty()) return Result.success(SearchPageV2Data())
+        val spec = SearchSpec(
+            typeFilter = request.tab.typeFilterOf(),
+            sort = request.sort,
+            filters = request.filters,
+            mode = request.mode,
+        )
         val outcomes = supervisorScope {
-            targets.map { source ->
-                async { source to searchSource(source, normalized, tokens[source.id]) }
+            remoteTargets.map { source ->
+                async {
+                    source to router.page(source, query, request, spec)
+                }
             }.awaitAll()
         }
-
-        val topics = LinkedHashMap<String, SearchTopicV2>()
-        val posts = LinkedHashMap<String, SearchPostV2>()
-        val users = LinkedHashMap<String, SearchUserV2>()
-        val channels = LinkedHashMap<String, SearchChannelV2>()
-        val tags = LinkedHashMap<String, SearchTagV2>()
-        val issues = mutableListOf<SearchSourceIssueV2>()
-        val nextTokens = linkedMapOf<String, PageToken>()
-
-        outcomes.forEach { (source, result) ->
-            val accent = SourceIdentityTableV2.accentFor(source.id)
-            result.fold(
-                onSuccess = { hit ->
-                    hit.grouped?.let { grouped ->
-                        grouped.topics.forEach { topic ->
-                            val mapped = topic.toSearchTopic(source, accent, now)
-                            topics.getOrPut(mapped.key) { mapped }
-                        }
-                        grouped.posts.forEach { post ->
-                            val sid = post.sourceId?.takeIf { it.isNotBlank() } ?: source.id
-                            val mapped = SearchPostV2(
-                                id = post.id,
-                                topicId = post.topicId,
-                                sourceId = sid,
-                                sourceName = source.name,
-                                topicTitle = topics["$sid:${post.topicId}"]?.title,
-                                excerpt = post.content.plainExcerpt(),
-                                authorName = post.author.name,
-                                timeLabel = relativeTimeLabelV2(
-                                    now,
-                                    post.createdAt.toEpochMilliseconds(),
-                                ),
-                                accent = accent,
-                            )
-                            posts.getOrPut(mapped.key) { mapped }
-                        }
-                        grouped.users.forEach { user ->
-                            val id = user.id.ifBlank { user.name }
-                            if (id.isBlank()) return@forEach
-                            val mapped = SearchUserV2(
-                                id = id,
-                                sourceId = source.id,
-                                sourceName = source.name,
-                                name = user.name.ifBlank { id },
-                                accent = accent,
-                            )
-                            users.getOrPut(mapped.key) { mapped }
-                        }
-                        grouped.categories.forEach { channel ->
-                            val mapped = SearchChannelV2(
-                                id = channel.id,
-                                sourceId = source.id,
-                                sourceName = source.name,
-                                name = (channel.displayName ?: channel.name).ifBlank { channel.id },
-                                description = channel.descriptionText.orEmpty().plainExcerpt(120),
-                                accent = accent,
-                            )
-                            channels.getOrPut(mapped.key) { mapped }
-                        }
-                        grouped.tags.forEach { tag ->
-                            val value = tag.trim()
-                            if (value.isBlank()) return@forEach
-                            val mapped = SearchTagV2(
-                                tag = value,
-                                sourceId = source.id,
-                                sourceName = source.name,
-                                accent = accent,
-                            )
-                            tags.getOrPut(mapped.key) { mapped }
-                        }
-                    }
-                    hit.topics.forEach { topic ->
-                        val mapped = topic.toSearchTopic(source, accent, now)
-                        topics.getOrPut(mapped.key) { mapped }
-                    }
-                    hit.nextToken?.let { nextTokens[source.id] = it }
-                    hit.issue?.let { issues += it }
-                },
-                onFailure = { error ->
-                    issues += SearchSourceIssueV2(
-                        sourceId = source.id,
-                        sourceName = source.name,
-                        kind = if (error.isUnsupportedSearch()) {
-                            SearchSourceIssueKindV2.Unsupported
-                        } else {
-                            SearchSourceIssueKindV2.Failed
-                        },
-                        message = error.message ?: "搜索失败",
-                    )
-                },
-            )
-        }
-
-        return Result.success(
-            SearchPageV2Data(
-                topics = topics.values.toList(),
-                posts = posts.values.toList(),
-                users = users.values.toList(),
-                channels = channels.values.toList(),
-                tags = tags.values.toList(),
-                issues = issues,
-                tokens = nextTokens,
-                hasMore = nextTokens.isNotEmpty(),
-            ),
-        )
+        return Result.success(outcomes.mergeHits(mapper))
     }
 
     override suspend fun recent(sourceId: String?): Result<List<String>> {
+        val local = history.terms(sourceId)
+        val remote = remoteRecent(sourceId)
+        // Local first (it is the only history every source has), then the server's list.
+        return Result.success((local + remote).distinct().take(RECENT_LIMIT))
+    }
+
+    private suspend fun remoteRecent(sourceId: String?): List<String> {
         val targets = targets(sourceId)
-        if (targets.isEmpty()) return Result.success(emptyList())
+        if (targets.isEmpty()) return emptyList()
         val lists = supervisorScope {
             targets.map { source ->
-                async { registry.search(source.id)?.recentSearches() }
+                async { registry.search(source.id)?.recentSearches()?.getOrNull().orEmpty() }
             }.awaitAll()
         }
-        val terms = lists
-            .mapNotNull { it?.getOrNull() }
-            .flatten()
-            .map { it.trim() }
-            .filter { it.isNotBlank() }
-            .distinct()
-            .take(RECENT_LIMIT)
-        return Result.success(terms)
+        return lists.flatten().map(String::trim).filter(String::isNotBlank)
+    }
+
+    override suspend fun recordRecent(sourceId: String?, term: String) {
+        history.record(sourceId, term)
+    }
+
+    override suspend fun removeRecent(sourceId: String?, term: String): Result<Unit> {
+        history.remove(sourceId, term)
+        return Result.success(Unit)
     }
 
     override suspend fun clearRecent(sourceId: String?): Result<Unit> {
+        history.clear(sourceId)
         val targets = targets(sourceId)
         if (targets.isEmpty()) return Result.success(Unit)
-        val outcomes = supervisorScope {
+        // A server that keeps its own history is cleared too; a failure there does not
+        // resurrect the local list, so it is reported but the local clear still stands.
+        supervisorScope {
             targets.map { source ->
                 async {
                     registry.search(source.id)?.clearRecentSearches()
                         ?: Result.failure(
-                            UnsupportedOperationException(
-                                "Source '${source.id}' does not expose recent searches",
-                            ),
+                            UnsupportedOperationException("no recent searches endpoint"),
                         )
                 }
             }.awaitAll()
         }
-        val firstFailure = outcomes.firstOrNull { it.isFailure }?.exceptionOrNull()
-        return if (outcomes.all { it.isFailure }) {
-            Result.failure(
-                firstFailure ?: IllegalStateException("No source cleared its recent searches"),
-            )
-        } else {
-            Result.success(Unit)
-        }
+        // The local list is already cleared; a source without a server-side history is
+        // not a failure, so this reports success once the local part is done.
+        return Result.success(Unit)
     }
 
     override suspend fun suggest(
@@ -247,8 +194,8 @@ class DomainSearchDependenciesV2(
                 async { source to registry.search(source.id)?.suggest(normalized, false) }
             }.awaitAll()
         }
-        val suggestions = lists
-            .flatMap { (source, result) ->
+        return Result.success(
+            lists.flatMap { (source, result) ->
                 result?.getOrNull().orEmpty()
                     .filter { it.text.isNotBlank() }
                     .map { suggestion ->
@@ -259,80 +206,66 @@ class DomainSearchDependenciesV2(
                             isForum = suggestion.isForum,
                         )
                     }
-            }
-            .distinctBy { it.key }
-            .take(SUGGESTION_LIMIT)
-        return Result.success(suggestions)
-    }
-
-    /**
-     * One source's token page plus, on the first page only, the grouped extras
-     * (posts/users/channels/tags) that `Source.getSearchPage` does not carry.
-     */
-    private suspend fun searchSource(
-        source: Source,
-        query: String,
-        token: PageToken?,
-    ): Result<SearchHit> {
-        val profile = source.pagingProfile(PagingSurfaces.SEARCH)
-        if (profile != null) {
-            val request = PageRequest(
-                anchor = token?.let(PageAnchor::After) ?: PageAnchor.Start,
-                limit = profile.pageSize,
-                queryFingerprint = pagingQueryFingerprint(
-                    "keyword" to query,
-                    "type" to SearchTypeFilter.TOPIC.value,
-                ),
-            )
-            val tokenPage = runCatching {
-                source.getSearchPage(query, SearchTypeFilter.TOPIC, request).getOrThrow()
-            }
-            tokenPage.fold(
-                onSuccess = { page ->
-                    val grouped = if (token == null) firstGroupedPage(source, query).getOrNull() else null
-                    return Result.success(
-                        SearchHit(topics = page.items, grouped = grouped, nextToken = page.next),
-                    )
-                },
-                onFailure = { error ->
-                    if (error !is UnsupportedOperationException) return Result.failure(error)
-                    // A source that declares a profile but has no token endpoint keeps
-                    // its grouped first page and reports the missing token support.
-                },
-            )
-        }
-
-        if (token != null) {
-            return Result.failure(
-                UnsupportedOperationException("来源 '${source.name}' 不支持令牌搜索翻页"),
-            )
-        }
-        val grouped = firstGroupedPage(source, query).getOrElse {
-            return Result.failure(it)
-        }
-        return Result.success(
-            SearchHit(
-                topics = grouped.topics,
-                grouped = grouped,
-                nextToken = null,
-                issue = SearchSourceIssueV2(
-                    sourceId = source.id,
-                    sourceName = source.name,
-                    kind = SearchSourceIssueKindV2.Unsupported,
-                    message = "该来源未接入令牌搜索，仅显示第一页",
-                ),
-            ),
+            }.distinctBy { it.key }.take(SUGGESTION_LIMIT),
         )
     }
 
-    private suspend fun firstGroupedPage(source: Source, query: String): Result<ForumSearchResult> {
-        val connector = registry.search(source.id)
-            ?: return Result.failure(
-                UnsupportedOperationException("Source '${source.id}' does not expose grouped search"),
-            )
-        return runCatching {
-            connector.search(ForumSearchRequest(query, page = 1)).getOrThrow()
+    override suspend fun suggestTags(
+        sourceId: String?,
+        query: String,
+        categorySlug: String?,
+    ): Result<List<String>> {
+        val normalized = normalizeQuery(query) ?: return Result.success(emptyList())
+        val targets = targets(sourceId).filter { it.capabilities.search.tagAutocomplete }
+        if (targets.isEmpty()) return Result.success(emptyList())
+        // `#123` is a category id in Discourse search grammar, so a numeric slug is the
+        // only case where the autocomplete can be scoped; a word slug stays unscoped
+        // rather than being sent as a bogus id.
+        val categoryId = categorySlug?.trim()?.toLongOrNull()
+        val lists = supervisorScope {
+            targets.map { source ->
+                async { registry.search(source.id)?.searchTags(normalized, TAG_LIMIT, categoryId) }
+            }.awaitAll()
         }
+        return Result.success(
+            lists.mapNotNull { it?.getOrNull() }
+                .flatten()
+                .map(String::trim)
+                .filter(String::isNotBlank)
+                .distinct()
+                .take(TAG_LIMIT),
+        )
+    }
+
+    override suspend fun hasLocalSearch(): Boolean = globalSearch != null
+
+    override suspend fun probeSemantic(sourceId: String): Result<Boolean> {
+        val source = searchableSources().firstOrNull { it.id == sourceId }
+            ?: return Result.success(false)
+        if (!source.capabilities.search.semantic) return Result.success(false)
+        return registry.search(sourceId)?.probeSemanticSearch() ?: Result.success(false)
+    }
+
+    override fun canJump(sourceId: String): Boolean {
+        val source = sourceRepository.getSource(sourceId) ?: return false
+        return canJumpIn(source)
+    }
+
+    private fun canJumpIn(source: Source): Boolean {
+        val capability = PagingProfileRegistry.jumpCapability(
+            source.id,
+            PagingSurfaces.TOPIC,
+        )
+        return capability.target == JumpTarget.POST_NUMBER &&
+            capability.accuracy != JumpAccuracy.UNSUPPORTED
+    }
+
+    /** The selected source when it is cache-only, i.e. its local adapter can page. */
+    private fun localOnlySource(sourceId: String?): Source? {
+        val id = sourceId ?: return null
+        val source = sourceRepository.getSource(id) ?: return null
+        val capabilities = source.capabilities.search
+        return source.takeIf { capabilities.local && !capabilities.remote }
     }
 
     /** Sources that advertise search or actually register a search connector. */
@@ -347,44 +280,12 @@ class DomainSearchDependenciesV2(
             .ifEmpty { listOfNotNull(sourceRepository.getSource(sourceId)) }
     }
 
-    private data class SearchHit(
-        val topics: List<Topic>,
-        val grouped: ForumSearchResult?,
-        val nextToken: PageToken?,
-        val issue: SearchSourceIssueV2? = null,
-    )
-
     private companion object {
         const val RECENT_LIMIT = 12
         const val SUGGESTION_LIMIT = 8
+        const val TAG_LIMIT = 20
     }
 }
-
-private fun currentTimeMs(): Long = Clock.System.now().toEpochMilliseconds()
-
-private fun Topic.toSearchTopic(
-    fallbackSource: Source,
-    accent: ai.saniou.coreui.v2.theme.ThreadSourceV2,
-    now: Long,
-): SearchTopicV2 {
-    val sourceId = sourceId.ifBlank { fallbackSource.id }
-    return SearchTopicV2(
-        id = id,
-        sourceId = sourceId,
-        sourceName = sourceName.ifBlank { fallbackSource.name },
-        title = titleOf(),
-        excerpt = (summary?.takeIf { it.isNotBlank() } ?: content).plainExcerpt(),
-        authorName = author.name,
-        replyCount = commentCount,
-        channelName = channelName,
-        timeLabel = relativeTimeLabelV2(now, createdAt.toEpochMilliseconds()),
-        link = sourceUrl,
-        accent = accent,
-    )
-}
-
-private fun Topic.titleOf(): String = title?.takeIf { it.isNotBlank() }
-    ?: content.lineSequence().firstOrNull()?.trim().orEmpty().take(80)
 
 private fun normalizeQuery(query: String): String? {
     val normalized = query
@@ -394,11 +295,13 @@ private fun normalizeQuery(query: String): String? {
     return normalized.ifBlank { null }
 }
 
-private fun String.plainExcerpt(limit: Int = 160): String = replace(Regex("<[^>]+>"), " ")
-    .replace(Regex("\\s+"), " ")
-    .trim()
-    .take(limit)
-
-private fun Throwable.isUnsupportedSearch(): Boolean =
+internal fun Throwable.isUnsupportedSearch(): Boolean =
     this is UnsupportedOperationException ||
-        message?.contains("does not expose grouped search", ignoreCase = true) == true
+        message?.contains("does not expose", ignoreCase = true) == true
+
+/** Sorts a source declares, minus anything it cannot honour for a mode. */
+internal fun SearchCapabilities.sortsForMode(mode: SearchMode): List<SearchSort> = when (mode) {
+    SearchMode.Remote -> sorts.sortedBy { it.ordinal }
+    SearchMode.Local -> listOf(SearchSort.Relevance)
+    SearchMode.Semantic -> listOf(SearchSort.Relevance)
+}

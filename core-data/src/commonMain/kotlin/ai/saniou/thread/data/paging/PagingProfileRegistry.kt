@@ -42,6 +42,24 @@ object PagingProfileRegistry {
     private const val DISCOURSE_BOOST_PAGE_SIZE = 20
     private const val TIEBA_PAGE_SIZE = 30
     private const val NMB_PAGE_SIZE = 19
+
+    /**
+     * Tieba search page size (`rn`).
+     *
+     * The hybrid endpoint accepts an explicit `rn`; 20 is the size the connector has always
+     * sent (`TiebaSearchConnector.PAGE_SIZE`) and what the adapter now declares, so a token
+     * minted here asks the server for exactly the rows the profile promises.
+     */
+    private const val TIEBA_SEARCH_PAGE_SIZE = 20
+
+    /**
+     * NMB search page size.
+     *
+     * NMB has no remote search endpoint: its hits come from the on-device cache, paged with
+     * `LIMIT/OFFSET`. 20 matches the `threadPagingConfig()` default the cached
+     * `searchTopics`/`searchComments` queries already use.
+     */
+    private const val NMB_SEARCH_PAGE_SIZE = 20
     private const val SOCIAL_PAGE_SIZE = 40
     private const val LOCAL_PAGE_SIZE = 30
 
@@ -160,6 +178,16 @@ object PagingProfileRegistry {
                         jump = postNumberJump(JumpAccuracy.NEAREST_PAGE),
                     ),
                 )
+                // 混合搜索 `mo/q/search/thread` 的 `pn` 是一基，`rn` 显式给出页大小；
+                // `data.has_more` 是唯一可靠的"还有"信号（满页不是证据）。
+                put(
+                    PagingSurfaces.SEARCH,
+                    numbered(
+                        TIEBA_SEARCH_PAGE_SIZE,
+                        pageBase = 1,
+                        jump = pageJump(),
+                    ),
+                )
             },
         )
         put(
@@ -176,6 +204,16 @@ object PagingProfileRegistry {
                         // 串载荷里的 `ReplyCount` 是服务端声明的条数；没有页数。
                         supportsTotalItems = true,
                         jump = pageJump(requiresTotal = false),
+                    ),
+                )
+                // NMB 没有远端搜索：命中来自本机缓存（SQLite `LIKE`），按
+                // `LIMIT/OFFSET` 翻页。页大小与 `threadPagingConfig()` 默认值一致。
+                put(
+                    PagingSurfaces.SEARCH,
+                    numbered(
+                        NMB_SEARCH_PAGE_SIZE,
+                        pageBase = 1,
+                        jump = pageJump(),
                     ),
                 )
             },
@@ -203,6 +241,7 @@ object PagingProfileRegistry {
                 put("reader", localProfile(LOCAL_READER_PAGE_SIZE))
                 put(PagingSurfaces.HISTORY, localProfile(LOCAL_HISTORY_PAGE_SIZE))
                 put(PagingSurfaces.READ_LATER, localProfile(LOCAL_READ_LATER_PAGE_SIZE))
+                put(PagingSurfaces.MY_REPLIES, localProfile(LOCAL_HISTORY_PAGE_SIZE))
             },
         )
         // 连接器表面。页码基准为 0（连接器直接接受 native 页码），仅向前、无跳页、

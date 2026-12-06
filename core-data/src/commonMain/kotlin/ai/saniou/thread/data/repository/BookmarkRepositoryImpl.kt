@@ -14,6 +14,7 @@ import ai.saniou.thread.data.source.tieba.parseTiebaTopicBookmarkId
 import ai.saniou.thread.domain.model.bookmark.Bookmark
 import ai.saniou.thread.domain.paging.Page
 import ai.saniou.thread.domain.paging.PageRequest
+import ai.saniou.thread.domain.repository.BookmarkCommentTarget
 import ai.saniou.thread.domain.repository.BookmarkPage
 import ai.saniou.thread.domain.repository.BookmarkQueryRepository
 import ai.saniou.thread.domain.repository.BookmarkRepository
@@ -307,6 +308,11 @@ class BookmarkRepositoryImpl(
         height: Long?,
         mimeType: String?,
         duration: Long?,
+        topicId: String?,
+        postId: String?,
+        floor: Long?,
+        name: String?,
+        reminderAt: Long?,
     ): Bookmark {
         val bookmarkTags = db.tagQueries.getTagsForBookmark(id).executeAsList().map { it.toDomain() }
         return ai.saniou.thread.db.table.Bookmark(
@@ -324,6 +330,11 @@ class BookmarkRepositoryImpl(
             height,
             mimeType,
             duration,
+            topicId,
+            postId,
+            floor,
+            name,
+            reminderAt,
         ).toDomain(bookmarkTags)
     }
 
@@ -349,6 +360,82 @@ class BookmarkRepositoryImpl(
             db.bookmarkQueries.deleteById(id)
         }
     }
+
+    override suspend fun getBookmark(id: String): Bookmark? = withContext(Dispatchers.Default) {
+        db.bookmarkQueries.getById(id).executeAsOneOrNull()?.toDomain(
+            db.tagQueries.getTagsForBookmark(id).executeAsList().map { it.toDomain() },
+        )
+    }
+
+    /**
+     * Parent topic of a comment, read from the local comment cache.
+     *
+     * A floor bookmark saved before `Bookmark.topicId` existed names only its post.
+     * The cached `Comment` row still knows the topic (and its floor), so the row can
+     * open at the right place; an uncached comment stays unresolvable instead of
+     * being guessed.
+     */
+    override suspend fun resolveCommentTarget(
+        sourceId: String,
+        postId: String,
+    ): BookmarkCommentTarget? = withContext(Dispatchers.Default) {
+        db.commentQueries.getCommentById(sourceId, postId).executeAsOneOrNull()?.let { comment ->
+            BookmarkCommentTarget(topicId = comment.topicId, floor = comment.floor)
+        }
+    }
+
+    override suspend fun getBookmarkNames(): List<String> = withContext(Dispatchers.Default) {
+        db.bookmarkQueries.getDistinctNames().executeAsList()
+            .mapNotNull { it }
+            .filter { it.isNotBlank() }
+    }
+
+    override suspend fun countDueReminders(nowMs: Long): Int = withContext(Dispatchers.Default) {
+        db.bookmarkQueries.countDueReminders(nowMs).executeAsOne().toInt()
+    }
+
+    override suspend fun updateBookmarkMeta(
+        id: String,
+        name: String?,
+        reminderAt: Long?,
+    ): Result<Unit> = withContext(Dispatchers.Default) {
+        runCatching {
+            require(id.isNotBlank()) { "Bookmark id must not be blank" }
+            val exists = db.bookmarkQueries.getById(id).executeAsOneOrNull() != null
+            check(exists) { "收藏不存在，可能已被移除" }
+            db.bookmarkQueries.updateMeta(
+                name = name?.trim()?.takeIf { it.isNotEmpty() },
+                reminderAt = reminderAt,
+                id = id,
+            )
+        }
+    }.map { }
+
+    override suspend fun updateBookmarkTarget(
+        id: String,
+        topicId: String,
+        postId: String,
+        floor: Long?,
+    ): Result<Unit> = withContext(Dispatchers.Default) {
+        runCatching {
+            require(id.isNotBlank()) { "Bookmark id must not be blank" }
+            require(topicId.isNotBlank()) { "收藏目标缺少主题 ID" }
+            require(postId.isNotBlank()) { "收藏目标缺少楼层 ID" }
+            val exists = db.bookmarkQueries.getById(id).executeAsOneOrNull() != null
+            check(exists) { "收藏不存在，可能已被移除" }
+            db.bookmarkQueries.updateTarget(
+                topicId = topicId,
+                postId = postId,
+                floor = floor,
+                id = id,
+            )
+        }
+    }.map { }
+
+    override suspend fun clearDueReminders(nowMs: Long): Result<Unit> =
+        withContext(Dispatchers.Default) {
+            runCatching { db.bookmarkQueries.clearDueReminders(nowMs) }
+        }.map { }
 
     override fun isBookmarked(id: String): Flow<Boolean> {
         return db.bookmarkQueries.getById(id)

@@ -66,6 +66,14 @@ data class ThreadScrollV2(
  * and prepend-anchor rules are plain data and can be tested without a Paging 3
  * harness.
  */
+/** The stored bookmark floor plus the newest loaded floor, for the 更新收藏 strip. */
+@Immutable
+data class BookmarkUpdateOfferV2(
+    val bookmarkId: String,
+    val storedFloor: Long,
+    val newestFloor: Long,
+)
+
 @Immutable
 data class ThreadStateV2(
     val header: ThreadHeaderV2? = null,
@@ -90,6 +98,35 @@ data class ThreadStateV2(
     val focusPostId: String? = null,
     val highlightPostId: String? = null,
     val pendingFocusFloor: Long? = null,
+    /**
+     * Replies the current window carried but the reader's own block rules hid.
+     *
+     * Non-zero means the floor numbering has a gap the reader created, so the page
+     * says how many were hidden instead of leaving a silent jump.
+     */
+    val blockedCount: Int = 0,
+    /**
+     * Floor the route asked for (a floor bookmark, a resumed history row).
+     *
+     * The store consumes it on start: the first read is a jump, not a page-1
+     * refresh, so the reader lands where the route pointed. It is never cleared by
+     * a page load — [pendingFocusFloor] is the transient focus request, this is the
+     * route's own identity.
+     */
+    val initialFloor: Long? = null,
+    /** Post the route asked for, when the saved row knew the post but not the floor. */
+    val initialPostId: String? = null,
+    /** Bookmark this open came from; null when the thread was not opened from one. */
+    val bookmarkId: String? = null,
+    /** Floor that bookmark stores, so the reader can offer 更新收藏. */
+    val bookmarkFloor: Long? = null,
+    /**
+     * 更新收藏 offer: the stored floor is behind the newest one.
+     *
+     * Set by the reducer from real loaded posts; null when there is nothing to
+     * update (no bookmark, no floor, or the stored floor is already the newest).
+     */
+    val bookmarkUpdate: BookmarkUpdateOfferV2? = null,
     val poOnly: Boolean = false,
     val reverse: Boolean = false,
     val nestedVisible: Boolean = true,
@@ -343,6 +380,13 @@ data class ThreadPageDataV2(
     val focusPostId: String? = null,
     /** `is_post_voting` from a topic-level window; posts windows cannot report it. */
     val isQa: Boolean = false,
+    /**
+     * Replies this page carried that the reader's own block rules hid.
+     *
+     * A floor gap the reader created must be explainable: the page renders the count and
+     * offers to reveal them, instead of showing a numbering jump with no reason.
+     */
+    val blockedCount: Int = 0,
 ) {
     /**
      * Reading grammar for this page.

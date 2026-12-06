@@ -25,6 +25,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -44,6 +45,10 @@ import androidx.compose.material.icons.filled.ExpandMore
  * block: the summary is always visible, the body only after the reader expands it. The
  * expansion is local composable state, so the reading surface does not need a reducer entry
  * for it, and a recomposition of the post list keeps the block where it was.
+ *
+ * Search hits pass [highlightStyle] (and, for plain-text payloads, [highlightTerms]) so the
+ * match is painted by the *same* parser that renders the body. A second highlighter would
+ * have to re-derive the plain text from the markup and would drift from the reading surface.
  */
 @Composable
 fun ThreadRichBodyV2(
@@ -53,10 +58,14 @@ fun ThreadRichBodyV2(
     color: Color = ThreadThemeV2.colors.ink,
     maxLines: Int = Int.MAX_VALUE,
     overflow: TextOverflow = TextOverflow.Clip,
+    highlightStyle: SpanStyle? = null,
+    highlightTerms: List<String> = emptyList(),
 ) {
     val segments = remember(source) { splitBodySegmentsV2(source) }
     if (segments.size == 1 && segments.single() is BodySegmentV2.Text) {
-        val text = remember(source) { BodyMarkupV2.parse(source) }
+        val text = remember(source, highlightStyle, highlightTerms) {
+            BodyMarkupV2.parse(source, highlightStyle, highlightTerms)
+        }
         Text(
             text = text,
             modifier = modifier,
@@ -71,7 +80,9 @@ fun ThreadRichBodyV2(
         segments.forEach { segment ->
             when (segment) {
                 is BodySegmentV2.Text -> {
-                    val text = remember(segment.text) { BodyMarkupV2.parse(segment.text) }
+                    val text = remember(segment.text, highlightStyle, highlightTerms) {
+                        BodyMarkupV2.parse(segment.text, highlightStyle, highlightTerms)
+                    }
                     Text(
                         text = text,
                         style = style,

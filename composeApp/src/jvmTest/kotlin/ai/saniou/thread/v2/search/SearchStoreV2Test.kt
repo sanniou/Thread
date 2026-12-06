@@ -1,5 +1,6 @@
 package ai.saniou.thread.v2.search
 
+import ai.saniou.thread.domain.model.search.SearchMode
 import ai.saniou.thread.domain.paging.PageToken
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -30,7 +31,7 @@ class SearchStoreV2Test {
         store.start()
         advanceUntilIdle()
 
-        assertEquals(listOf("kotlin"), dependencies.searches.map { it.second })
+        assertEquals(listOf("kotlin"), dependencies.searches.map { it.query })
         assertEquals(1, store.state.value.topics.size)
         assertEquals(SearchPhaseV2.Ready, store.state.value.phase)
         assertEquals(listOf("compose"), store.state.value.recentSearches)
@@ -126,25 +127,55 @@ class SearchStoreV2Test {
 
         assertTrue(dependencies.suggestQueries.isEmpty())
     }
+    @Test
+    fun localCacheCapabilityComesFromTheWiringNotFromASource() = runTest {
+        val dependencies = RecordingSearchDependencies(localSearch = true)
+        val store = SearchStoreV2(
+            dependencies = dependencies,
+            scope = this,
+            initialState = SearchStateV2(query = "kotlin", submittedQuery = "kotlin"),
+        )
+
+        store.start()
+        advanceUntilIdle()
+
+        assertTrue(store.state.value.hasLocalCapability)
+        assertTrue(SearchMode.Local in store.state.value.availableModes)
+    }
+
+    @Test
+    fun aWiringWithoutACacheNeverOffersLocalMode() = runTest {
+        val dependencies = RecordingSearchDependencies(localSearch = false)
+        val store = SearchStoreV2(
+            dependencies = dependencies,
+            scope = this,
+            initialState = SearchStateV2(query = "kotlin", submittedQuery = "kotlin"),
+        )
+
+        store.start()
+        advanceUntilIdle()
+
+        assertTrue(!store.state.value.hasLocalCapability)
+        assertTrue(SearchMode.Local !in store.state.value.availableModes)
+    }
 }
 
 private class RecordingSearchDependencies(
     var searchResult: Result<SearchPageV2Data> = Result.success(SearchPageV2Data()),
+    private val localSearch: Boolean = false,
 ) : SearchDependenciesV2 {
-    val searches = mutableListOf<Triple<String?, String, Map<String, PageToken>>>()
+    val searches = mutableListOf<SearchRequestV2>()
     val suggestQueries = mutableListOf<String>()
     var recentCalls: Int = 0
 
     override suspend fun sources(): List<SearchSourceV2> = searchFixtureSources
 
-    override suspend fun search(
-        sourceId: String?,
-        query: String,
-        tokens: Map<String, PageToken>,
-    ): Result<SearchPageV2Data> {
-        searches += Triple(sourceId, query, tokens)
+    override suspend fun search(request: SearchRequestV2): Result<SearchPageV2Data> {
+        searches += request
         return searchResult
     }
+
+    override suspend fun hasLocalSearch(): Boolean = localSearch
 
     override suspend fun recent(sourceId: String?): Result<List<String>> {
         recentCalls += 1
@@ -168,11 +199,8 @@ private class GatedSearchDependencies : SearchDependenciesV2 {
 
     override suspend fun sources(): List<SearchSourceV2> = searchFixtureSources
 
-    override suspend fun search(
-        sourceId: String?,
-        query: String,
-        tokens: Map<String, PageToken>,
-    ): Result<SearchPageV2Data> = gate(query).await()
+    override suspend fun search(request: SearchRequestV2): Result<SearchPageV2Data> =
+        gate(request.query).await()
 
     override suspend fun recent(sourceId: String?): Result<List<String>> =
         Result.success(emptyList())

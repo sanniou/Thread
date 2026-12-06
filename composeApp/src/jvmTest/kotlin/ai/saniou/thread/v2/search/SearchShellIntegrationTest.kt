@@ -126,18 +126,14 @@ private class FakeShellSearchDependencies : SearchDependenciesV2 {
 
     override suspend fun sources(): List<SearchSourceV2> = searchFixtureSources
 
-    override suspend fun search(
-        sourceId: String?,
-        query: String,
-        tokens: Map<String, PageToken>,
-    ): Result<SearchPageV2Data> {
-        lastQuery = query
+    override suspend fun search(request: SearchRequestV2): Result<SearchPageV2Data> {
+        lastQuery = request.query
         return Result.success(
             SearchPageV2Data(
                 topics = listOf(
                     searchTopic("1", title = "搜索结果标题", excerpt = "真实连接器返回的摘要"),
                 ),
-                tokens = tokens,
+                tokens = request.tokens,
             ),
         )
     }

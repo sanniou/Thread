@@ -81,6 +81,9 @@ SELECT EXISTS (
     WHERE subscriptionKey = :subscriptionKey AND sourceId = :sourceId AND topicId = :topicId
 );
 
+countAllSubscriptions:
+SELECT count(*) FROM Subscription WHERE subscriptionKey = :subscriptionKey;
+
 countLocalSubscriptions:
 SELECT count(*) FROM Subscription WHERE subscriptionKey = :subscriptionKey AND isLocal = 1;
 

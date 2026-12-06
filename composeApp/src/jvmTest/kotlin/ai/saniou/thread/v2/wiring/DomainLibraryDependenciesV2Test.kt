@@ -3,6 +3,7 @@ package ai.saniou.thread.v2.wiring
 import ai.saniou.thread.domain.model.Tag
 import ai.saniou.thread.domain.model.TagType
 import ai.saniou.thread.domain.model.bookmark.Bookmark
+import ai.saniou.thread.domain.repository.BookmarkCommentTarget
 import ai.saniou.thread.domain.repository.BookmarkPage
 import ai.saniou.thread.domain.repository.BookmarkQueryRepository
 import ai.saniou.thread.domain.repository.BookmarkRepository
@@ -232,6 +233,124 @@ class DomainLibraryDependenciesV2Test {
 
     private fun articleItem(articleId: String, title: String = "文章收藏"): LibraryItemV2 =
         articleBookmark(articleId, title).toLibraryItem(now)
+
+    // ---- Floor bookmarks: a Comment row must be openable ----
+
+    @Test
+    fun aCommentBookmarkWithAStoredTopicOpensTheThreadAtItsFloor() {
+        val bookmark = Bookmark.Quote(
+            id = "tieba.Comment.9001",
+            createdAt = Instant.fromEpochMilliseconds(now - 60_000),
+            tags = emptyList(),
+            content = "回复摘录",
+            sourceId = "9001",
+            sourceType = "tieba.Comment",
+            topicId = "42",
+            postId = "9001",
+            floor = 7,
+        )
+
+        val item = bookmark.toLibraryItem(now)
+
+        // Regression: the row used to carry topicId = null and had no open action.
+        assertEquals("42", item.topicId)
+        assertEquals("tieba", item.topicSourceId)
+        assertEquals("9001", item.postId)
+        assertEquals(7L, item.floor)
+        assertTrue(item.opensThread)
+    }
+
+    @Test
+    fun aLegacyCommentBookmarkResolvesItsParentTopicFromTheCommentCache() = runTest {
+        val bookmark = Bookmark.Quote(
+            id = "tieba.Comment.9001",
+            createdAt = Instant.fromEpochMilliseconds(now - 60_000),
+            tags = emptyList(),
+            content = "旧收藏",
+            sourceId = "9001",
+            sourceType = "tieba.Comment",
+        )
+        val repository = FakeBookmarkRepository(
+            page = BookmarkPage(items = listOf(bookmark), total = 1),
+            commentTargets = mapOf("tieba" to "42"),
+        )
+        val dependencies = DomainLibraryDependenciesV2(
+            bookmarkRepository = repository,
+            bookmarkQuery = repository,
+            nowMs = { now },
+        )
+
+        val item = dependencies.load(LibraryQueryV2()).getOrThrow().items.single()
+
+        assertEquals("42", item.topicId)
+        assertEquals("9001", item.postId)
+        assertTrue(item.opensThread)
+        assertEquals(listOf("tieba" to "9001"), repository.commentTargetCalls)
+    }
+
+    @Test
+    fun anUnresolvableCommentBookmarkStaysUnopenableInsteadOfGuessing() = runTest {
+        val bookmark = Bookmark.Quote(
+            id = "tieba.Comment.9001",
+            createdAt = Instant.fromEpochMilliseconds(now - 60_000),
+            tags = emptyList(),
+            content = "旧收藏",
+            sourceId = "9001",
+            sourceType = "tieba.Comment",
+        )
+        val repository = FakeBookmarkRepository(
+            page = BookmarkPage(items = listOf(bookmark), total = 1),
+        )
+        val dependencies = DomainLibraryDependenciesV2(
+            bookmarkRepository = repository,
+            bookmarkQuery = repository,
+            nowMs = { now },
+        )
+
+        val item = dependencies.load(LibraryQueryV2()).getOrThrow().items.single()
+
+        assertNull(item.topicId)
+        assertTrue(!item.opensThread)
+    }
+
+    // ---- Name / reminder writes ----
+
+    @Test
+    fun savingMetaWritesTheRowAndCountsDueReminders() = runTest {
+        val repository = FakeBookmarkRepository(
+            page = BookmarkPage(items = listOf(text("t1", "笔记")), total = 1),
+            dueReminders = 2,
+        )
+        val dependencies = DomainLibraryDependenciesV2(
+            bookmarkRepository = repository,
+            bookmarkQuery = repository,
+            nowMs = { now },
+        )
+
+        val item = dependencies.load(LibraryQueryV2()).getOrThrow().items.single()
+        assertTrue(dependencies.saveMeta(item, "名字", 5_000L).isSuccess)
+        assertEquals(Triple("t1", "名字", 5_000L), repository.metaWrites.single())
+        assertEquals(2, dependencies.dueReminderCount())
+        assertTrue(dependencies.clearDueReminders().isSuccess)
+        assertEquals(now, repository.clearedDueAt)
+    }
+
+    @Test
+    fun aReminderInThePastIsReportedAsDue() {
+        val bookmark = Bookmark.Quote(
+            id = "tieba.Topic.42",
+            createdAt = Instant.fromEpochMilliseconds(now - 60_000),
+            tags = emptyList(),
+            content = "帖子",
+            sourceId = "42",
+            sourceType = "tieba.Topic",
+            reminderAt = Instant.fromEpochMilliseconds(now - 1_000),
+        )
+
+        assertTrue(bookmark.toLibraryItem(now).reminderDue)
+        assertTrue(!bookmark.toLibraryItem(now - 5_000).reminderDue)
+    }
+
 }
 
 private class FakeArticleState(
@@ -261,10 +380,37 @@ private class FakeBookmarkRepository(
     private val page: BookmarkPage,
     private val typeCounts: Map<String, Int> = emptyMap(),
     private val nextToken: PageToken? = null,
+    private val commentTargets: Map<String, String> = emptyMap(),
+    private val dueReminders: Int = 0,
 ) : BookmarkRepository, BookmarkQueryRepository {
     val pageCalls = mutableListOf<PageCall>()
     val added = mutableListOf<Bookmark>()
     val removedIds = mutableListOf<String>()
+    val commentTargetCalls = mutableListOf<Pair<String, String>>()
+    val metaWrites = mutableListOf<Triple<String, String?, Long?>>()
+    var clearedDueAt: Long? = null
+
+    override suspend fun resolveCommentTarget(sourceId: String, postId: String): BookmarkCommentTarget? {
+        commentTargetCalls += sourceId to postId
+        val topicId = commentTargets[sourceId] ?: return null
+        return BookmarkCommentTarget(topicId = topicId, floor = 3)
+    }
+
+    override suspend fun countDueReminders(nowMs: Long): Int = dueReminders
+
+    override suspend fun updateBookmarkMeta(
+        id: String,
+        name: String?,
+        reminderAtMs: Long?,
+    ): Result<Unit> {
+        metaWrites += Triple(id, name, reminderAtMs)
+        return Result.success(Unit)
+    }
+
+    override suspend fun clearDueReminders(nowMs: Long): Result<Unit> {
+        clearedDueAt = nowMs
+        return Result.success(Unit)
+    }
 
     override suspend fun getBookmarksPage(
         query: String?,

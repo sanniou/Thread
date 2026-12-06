@@ -2,6 +2,7 @@ package ai.saniou.thread.data.mapper
 
 import ai.saniou.thread.domain.model.Tag
 import ai.saniou.thread.domain.model.bookmark.Bookmark
+import kotlin.time.Instant
 
 fun Bookmark.toEntity(): ai.saniou.thread.db.table.Bookmark {
     return when (this) {
@@ -19,7 +20,12 @@ fun Bookmark.toEntity(): ai.saniou.thread.db.table.Bookmark {
             width = null,
             height = null,
             mimeType = null,
-            duration = null
+            duration = null,
+            topicId = null,
+            postId = null,
+            floor = null,
+            name = null,
+            reminderAt = null
         )
         is Bookmark.Quote -> ai.saniou.thread.db.table.Bookmark(
             id = id,
@@ -35,7 +41,12 @@ fun Bookmark.toEntity(): ai.saniou.thread.db.table.Bookmark {
             width = null,
             height = null,
             mimeType = null,
-            duration = null
+            duration = null,
+            topicId = topicId,
+            postId = postId,
+            floor = floor,
+            name = name,
+            reminderAt = reminderAt?.toEpochMilliseconds()
         )
         is Bookmark.Link -> ai.saniou.thread.db.table.Bookmark(
             id = id,
@@ -51,7 +62,12 @@ fun Bookmark.toEntity(): ai.saniou.thread.db.table.Bookmark {
             width = null,
             height = null,
             mimeType = null,
-            duration = null
+            duration = null,
+            topicId = null,
+            postId = null,
+            floor = null,
+            name = null,
+            reminderAt = null
         )
         is Bookmark.Image -> ai.saniou.thread.db.table.Bookmark(
             id = id,
@@ -67,7 +83,12 @@ fun Bookmark.toEntity(): ai.saniou.thread.db.table.Bookmark {
             width = width?.toLong(),
             height = height?.toLong(),
             mimeType = null,
-            duration = null
+            duration = null,
+            topicId = null,
+            postId = null,
+            floor = null,
+            name = null,
+            reminderAt = null
         )
         is Bookmark.Media -> ai.saniou.thread.db.table.Bookmark(
             id = id,
@@ -83,7 +104,12 @@ fun Bookmark.toEntity(): ai.saniou.thread.db.table.Bookmark {
             width = null,
             height = null,
             mimeType = mimeType,
-            duration = duration
+            duration = duration,
+            topicId = null,
+            postId = null,
+            floor = null,
+            name = null,
+            reminderAt = null
         )
     }
 }
@@ -105,7 +131,12 @@ fun ai.saniou.thread.db.table.Bookmark.toDomain(tags: List<Tag>): Bookmark {
             tags = tags,
             content = content.required("content"),
             sourceId = sourceId.required("sourceId"),
-            sourceType = sourceType.required("sourceType")
+            sourceType = sourceType.required("sourceType"),
+            topicId = topicId?.takeIf { it.isNotBlank() },
+            postId = postId?.takeIf { it.isNotBlank() },
+            floor = floor,
+            name = name?.takeIf { it.isNotBlank() },
+            reminderAt = reminderAt?.let(Instant::fromEpochMilliseconds)
         )
         "LINK" -> Bookmark.Link(
             id = id,

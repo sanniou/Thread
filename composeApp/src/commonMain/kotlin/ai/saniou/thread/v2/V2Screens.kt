@@ -392,6 +392,12 @@ fun threadInitialStateV2(
     channelName: String = "",
     variant: ThreadVariantV2 = ThreadVariantV2.Discussion,
     privateMessage: Boolean = false,
+    floor: Long? = null,
+    postId: String? = null,
+    poOnly: Boolean = false,
+    reverse: Boolean = false,
+    bookmarkId: String? = null,
+    bookmarkFloor: Long? = null,
 ): ThreadStateV2 = ThreadStateV2(
     header = ThreadHeaderV2(
         topicId = topicId,
@@ -403,4 +409,11 @@ fun threadInitialStateV2(
         privateMessage = privateMessage,
     ),
     dialect = threadDialectV2(capabilities),
+    initialFloor = floor,
+    initialPostId = postId,
+    pendingFocusFloor = floor,
+    poOnly = poOnly,
+    reverse = reverse,
+    bookmarkId = bookmarkId,
+    bookmarkFloor = bookmarkFloor,
 )

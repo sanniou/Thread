@@ -1,6 +1,7 @@
 package ai.saniou.thread.v2.app
 
 import ai.saniou.coreui.interaction.rememberThreadClipboard
+import ai.saniou.coreui.platform.LocalUserDataFileService
 import ai.saniou.coreui.platform.AppEntryController
 import ai.saniou.coreui.platform.BackgroundRefreshBridge
 import ai.saniou.coreui.platform.SystemNotificationService
@@ -25,16 +26,20 @@ import ai.saniou.coreui.v2.theme.ThreadThemeV2
 import ai.saniou.coreui.v2.theme.ThreadWidthClassV2
 import ai.saniou.coreui.v2.theme.classifyThreadWindowV2
 import ai.saniou.thread.createAppDi
+import ai.saniou.thread.app.ChallengeDependencies
+import ai.saniou.thread.app.ChallengeStateHolder
 import ai.saniou.thread.app.ShellBootstrapCoordinator
 import ai.saniou.thread.app.ShellBootstrapDependencies
 import ai.saniou.thread.app.ShellNotificationText
 import ai.saniou.thread.app.ShellNotificationTextResolver
 import ai.saniou.thread.data.source.tieba.TiebaInboxSync
+import ai.saniou.thread.feature.challenge.UiChallengeHandler
 import ai.saniou.thread.domain.inbox.NotificationInboxSync
 import ai.saniou.thread.domain.model.SourceCapabilities
 import ai.saniou.thread.domain.model.content.ContentReferenceKind
 import ai.saniou.thread.domain.model.forum.PostDraftTargetKind
 import ai.saniou.thread.domain.model.workspace.WorkspaceDestination
+import ai.saniou.thread.domain.repository.GlobalSearchRepository
 import ai.saniou.thread.domain.repository.AccountRepository
 import ai.saniou.thread.domain.repository.ActivityCenterRepository
 import ai.saniou.thread.domain.repository.AppearanceRepository
@@ -42,7 +47,10 @@ import ai.saniou.thread.domain.repository.BookmarkQueryRepository
 import ai.saniou.thread.domain.repository.BookmarkRepository
 import ai.saniou.thread.domain.repository.ContentBlockRepository
 import ai.saniou.thread.domain.repository.ContentLinkRepository
+import ai.saniou.thread.domain.model.bookmark.Bookmark
+import ai.saniou.thread.domain.repository.ChannelRepository
 import ai.saniou.thread.domain.repository.HistoryRepository
+import ai.saniou.thread.domain.repository.SubscriptionRepository
 import ai.saniou.thread.domain.repository.ReadLaterRepository
 import ai.saniou.thread.domain.repository.SyncRepository
 import ai.saniou.thread.domain.repository.InboxPagingRepository
@@ -114,17 +122,20 @@ import ai.saniou.thread.v2.inbox.InboxQuickPanelSizeV2
 import ai.saniou.thread.v2.inbox.InboxQuickPanelV2
 import ai.saniou.thread.v2.inbox.InboxStoreV2
 import ai.saniou.thread.v2.library.LibraryDependenciesV2
+import ai.saniou.thread.v2.library.LibraryStateV2
 import ai.saniou.thread.v2.library.LibraryDestinationV2
 import ai.saniou.thread.v2.library.LibraryItemV2
 import ai.saniou.thread.v2.library.LibraryPageV2
 import ai.saniou.thread.v2.library.LibrarySectionReadingHintV2
 import ai.saniou.thread.v2.library.LibrarySectionV2
 import ai.saniou.thread.v2.library.LibraryStoreV2
+import ai.saniou.thread.v2.history.HistoryChannelV2
 import ai.saniou.thread.v2.history.HistoryDependenciesV2
 import ai.saniou.thread.v2.history.HistoryPaneV2
 import ai.saniou.thread.v2.history.HistoryRowV2
 import ai.saniou.thread.v2.history.historyRoute
 import ai.saniou.thread.v2.readlater.ReadLaterDependenciesV2
+import ai.saniou.thread.v2.readlater.ReadLaterBubbleV2
 import ai.saniou.thread.v2.readlater.ReadLaterPaneV2
 import ai.saniou.thread.v2.readlater.ReadLaterRowV2
 import ai.saniou.thread.v2.readlater.readLaterRoute
@@ -135,6 +146,7 @@ import ai.saniou.thread.v2.invites.InvitesDependenciesV2
 import ai.saniou.thread.v2.profile.ProfileScreenV2
 import ai.saniou.thread.v2.reader.ReaderDependenciesV2
 import ai.saniou.thread.v2.reader.ReaderScreenV2
+import ai.saniou.thread.v2.shell.ThreadChallengeOverlayV2
 import ai.saniou.thread.v2.shell.WorkbenchAccount
 import ai.saniou.thread.v2.shell.WorkbenchAccountCommand
 import ai.saniou.thread.v2.shell.WorkbenchAction
@@ -186,6 +198,7 @@ import ai.saniou.thread.v2.wiring.DomainProfileDependenciesV2
 import ai.saniou.thread.v2.wiring.DomainInvitesDependenciesV2
 import ai.saniou.thread.v2.wiring.DomainReaderDependenciesV2
 import ai.saniou.thread.v2.wiring.DomainSearchDependenciesV2
+import ai.saniou.thread.v2.wiring.SearchHistoryStoreV2
 import ai.saniou.thread.v2.wiring.DomainSettingsDependenciesV2
 import ai.saniou.thread.v2.wiring.imageUrlTransformer
 import ai.saniou.thread.v2.wiring.DomainThreadDependenciesV2
@@ -255,6 +268,9 @@ private class ThreadV2Repositories(
     val appearanceRepository: AppearanceRepository,
     val inboxRepository: InboxRepository,
     val historyRepository: HistoryRepository,
+    val channelRepository: ChannelRepository,
+    /** NMB's cloud subscription set; null when the graph does not bind it. */
+    val subscriptionRepository: SubscriptionRepository?,
     val readLaterRepository: ReadLaterRepository,
     val bookmarkRepository: BookmarkRepository,
     val contentBlockRepository: ContentBlockRepository,
@@ -280,6 +296,8 @@ private class ThreadV2Repositories(
     val tiebaInboxSync: TiebaInboxSync?,
     /** Settings -> 备份与恢复; optional so a graph without sync still opens Settings. */
     val syncRepository: SyncRepository?,
+    /** Cache-backed search (`search.local`); optional so a graph without it still opens Search. */
+    val globalSearchRepository: GlobalSearchRepository?,
 )
 
 private fun resolveThreadV2Repositories(di: DI): ThreadV2Repositories = ThreadV2Repositories(
@@ -289,6 +307,8 @@ private fun resolveThreadV2Repositories(di: DI): ThreadV2Repositories = ThreadV2
     appearanceRepository = di.direct.instance(),
     inboxRepository = di.direct.instance(),
     historyRepository = di.direct.instance(),
+    channelRepository = di.direct.instance(),
+    subscriptionRepository = runCatching { di.direct.instance<SubscriptionRepository>() }.getOrNull(),
     readLaterRepository = di.direct.instance(),
     bookmarkRepository = di.direct.instance(),
     contentBlockRepository = di.direct.instance(),
@@ -311,6 +331,9 @@ private fun resolveThreadV2Repositories(di: DI): ThreadV2Repositories = ThreadV2
     notificationSync = runCatching { di.direct.instance<NotificationInboxSync>() }.getOrNull(),
     tiebaInboxSync = runCatching { di.direct.instance<TiebaInboxSync>() }.getOrNull(),
     syncRepository = runCatching { di.direct.instance<SyncRepository>() }.getOrNull(),
+    globalSearchRepository = runCatching {
+        di.direct.instance<GlobalSearchRepository>()
+    }.getOrNull(),
 )
 
 /** Runnable Thread 2.0 entry. Builds the DI graph lazily and delegates to [ThreadV2App]. */
@@ -350,6 +373,12 @@ fun ThreadV2App(
         postDraftRepository ?: runCatching { di.direct.instance<PostDraftRepository>() }.getOrNull()
     }
     val clipboard = rememberThreadClipboard()
+    val userDataFileService = LocalUserDataFileService.current
+    // The 稍后读 bubble reads the repository's own count, so it cannot drift from
+    // the queue page; a failed read keeps the last value instead of flashing 0.
+    val readLaterCount by remember(repositories.readLaterRepository) {
+        repositories.readLaterRepository.observeCount()
+    }.collectAsState(initial = 0L)
     val shareService = LocalShareService.current
     val uriHandler = LocalUriHandler.current
     // Optional: a graph without the link binding still routes thread:// destinations;
@@ -359,6 +388,32 @@ fun ThreadV2App(
     }
     val sources = rememberThreadV2Sources(repositories.sourceRepository, repositories.inboxRepository)
     val scope = rememberCoroutineScope()
+
+    // Cloudflare verification. The network plugin suspends the failing request until a
+    // surface answers, so this shell — not only the legacy one — must collect the
+    // requests; otherwise a 403 blocks every later read on that source forever.
+    val challengeHandler = remember(di) {
+        runCatching { di.direct.instance<UiChallengeHandler>() }.getOrNull()
+    }
+    val challengeHolder = remember(challengeHandler, scope) {
+        challengeHandler?.let { handler ->
+            ChallengeStateHolder(
+                dependencies = ChallengeDependencies(
+                    challengeEvents = handler.challengeEvents,
+                    forwardResult = { sourceId, success, cookies ->
+                        handler.onChallengeResult(sourceId, success, cookies)
+                    },
+                ),
+                scope = scope,
+            )
+        }
+    }
+    LaunchedEffect(challengeHolder) { challengeHolder?.start() }
+    DisposableEffect(challengeHolder) { onDispose { challengeHolder?.stop() } }
+    val challengeState = challengeHolder?.let { holder ->
+        val current by holder.state.collectAsState()
+        current
+    }
 
     // Restored navigation is the shell's first frame: no flash of Home before the
     // persisted destination appears. A host without a store keeps the defaults, so
@@ -433,6 +488,7 @@ fun ThreadV2App(
         repositories.bookmarkRepository,
         bookmarkQueryRepository,
         repositories.readerRepository,
+        repositories.subscriptionRepository,
         clipboard,
         uriHandler,
     ) {
@@ -442,6 +498,7 @@ fun ThreadV2App(
             articleState = ReaderArticleStateV2(repositories.readerRepository),
             onCopyLink = clipboard::copyText,
             onOpenLink = { link -> runCatching { uriHandler.openUri(link) } },
+            subscriptionRepository = repositories.subscriptionRepository,
         )
     }
 
@@ -461,13 +518,21 @@ fun ThreadV2App(
             onOpenLink = { link -> runCatching { uriHandler.openUri(link) } },
         )
     }
+    // The History surface reads the real forum-visit rows and exports through the
+    // host's own file service; a host without one falls back to the clipboard.
     val historyDependencies = remember(
         repositories.historyRepository,
+        repositories.channelRepository,
         readLaterWriter,
+        userDataFileService,
+        clipboard,
     ) {
         DomainHistoryDependenciesV2(
             historyRepository = repositories.historyRepository,
             readLaterWriter = readLaterWriter,
+            channelRepository = repositories.channelRepository,
+            fileService = userDataFileService,
+            onCopyText = clipboard::copyText,
         )
     }
     val inboxPagingRepository = remember(repositories.inboxRepository) {
@@ -578,6 +643,7 @@ fun ThreadV2App(
             topicRepository = repositories.topicRepository,
             sourceRepository = repositories.sourceRepository,
             postRepository = repositories.postRepository,
+            historyRepository = repositories.historyRepository,
             registry = repositories.connectorRegistry,
             bookmarkRepository = repositories.bookmarkRepository,
             bookmarkWriter = bookmarkWriter,
@@ -628,6 +694,7 @@ fun ThreadV2App(
             postRepository = repositories.postRepository,
             draftRepository = drafts,
             attachmentPicker = attachmentPicker,
+            searchConnectorRegistry = repositories.connectorRegistry,
         )
     }
     val articleDependencies = remember(
@@ -666,10 +733,14 @@ fun ThreadV2App(
     val searchDependencies = remember(
         repositories.sourceRepository,
         repositories.connectorRegistry,
+        repositories.settingsRepository,
+        repositories.globalSearchRepository,
     ) {
         DomainSearchDependenciesV2(
             sourceRepository = repositories.sourceRepository,
             registry = repositories.connectorRegistry,
+            history = SearchHistoryStoreV2(repositories.settingsRepository),
+            globalSearch = repositories.globalSearchRepository,
         )
     }
     val profileDependencies = remember(
@@ -801,6 +872,7 @@ fun ThreadV2App(
             libraryDependencies = libraryDependencies,
             historyDependencies = historyDependencies,
             readLaterDependencies = readLaterDependencies,
+            readLaterCount = readLaterCount,
             inboxDependencies = inboxDependencies,
             productActionExecutor = repositories.productActionExecutor,
             clearCompletedActivities = repositories.activityCenterRepository?.let { center ->
@@ -822,6 +894,9 @@ fun ThreadV2App(
             appEntryController = appEntryController,
             contentLinks = contentLinks,
             onOpenExternal = { url -> runCatching { uriHandler.openUri(url) } },
+            challenge = challengeState,
+            onDismissChallenge = { challengeHolder?.dismiss() },
+            onChallengeSuccess = { cookies -> challengeHolder?.complete(cookies) },
         )
     }
 }
@@ -856,6 +931,8 @@ fun ThreadV2ShellHost(
     historyDependencies: HistoryDependenciesV2? = null,
     /** Library 稍后读 tab; null keeps the tab honest-empty on hosts without it. */
     readLaterDependencies: ReadLaterDependenciesV2? = null,
+    /** Real 稍后读 row count for the floating entry; 0 hides it. */
+    readLaterCount: Long = 0L,
     articleDependencies: ArticleDependenciesV2 = ArticleDependenciesV2.Empty,
     readerDependencies: ReaderDependenciesV2 = ReaderDependenciesV2.Empty,
     searchDependencies: SearchDependenciesV2 = SearchDependenciesV2.Empty,
@@ -879,6 +956,14 @@ fun ThreadV2ShellHost(
     contentLinks: ContentLinkRepository? = null,
     /** External-open path for links that do not address local content. */
     onOpenExternal: ((String) -> Unit)? = null,
+    /**
+     * Pending Cloudflare verification. The network layer suspends the failing request
+     * until a surface answers, so a host that never renders this deadlocks the source;
+     * null keeps the host challenge-free (tests/previews).
+     */
+    challenge: UiChallengeHandler.ChallengeRequest? = null,
+    onDismissChallenge: () -> Unit = {},
+    onChallengeSuccess: (String) -> Unit = {},
 ) {
     var nav by remember(initialNavState) { mutableStateOf(initialNavState) }
 
@@ -1137,11 +1222,22 @@ fun ThreadV2ShellHost(
         val openHistoryRow = rememberUpdatedState<(HistoryRowV2) -> Unit> { row ->
             historyRoute(row)?.let { route -> dispatch(WorkbenchAction.OpenRoute(route)) }
         }
-        val wiredHistory = remember(historyDependencies, openHistoryRow) {
+        val openHistoryChannel = rememberUpdatedState<(HistoryChannelV2) -> Unit> { channel ->
+            dispatch(
+                WorkbenchAction.OpenRoute(
+                    WorkbenchRoutes.channel(channel.sourceId, channel.channelId),
+                ),
+            )
+        }
+        val wiredHistory = remember(historyDependencies, openHistoryRow, openHistoryChannel) {
             historyDependencies?.let { base ->
                 object : HistoryDependenciesV2 by base {
                     override fun openRow(row: HistoryRowV2) {
                         openHistoryRow.value(row)
+                    }
+
+                    override fun openChannel(channel: HistoryChannelV2) {
+                        openHistoryChannel.value(channel)
                     }
                 }
             }
@@ -1265,6 +1361,19 @@ fun ThreadV2ShellHost(
                         WorkbenchAction.OpenRoute(WorkbenchRoutes.channel(sourceId, channelId)),
                     )
                 }
+
+                /**
+                 * 「跳转到 No.x」 uses the same thread route and `floor` argument the
+                 * thread page already honours, so the landing precision is whatever the
+                 * source declared in its `JumpCapability` — never a client-side guess.
+                 */
+                override fun openFloor(sourceId: String, topicId: String, floor: Long) {
+                    dispatch(
+                        WorkbenchAction.OpenRoute(
+                            WorkbenchRoutes.thread(sourceId, topicId, floor = floor),
+                        ),
+                    )
+                }
             }
         }
 
@@ -1312,7 +1421,8 @@ fun ThreadV2ShellHost(
             )
         }
 
-        WorkbenchShell(
+        Box(Modifier.fillMaxSize()) {
+            WorkbenchShell(
             state = nav,
             chrome = chrome,
             strings = strings,
@@ -1638,6 +1748,25 @@ fun ThreadV2ShellHost(
                 }
             },
         )
+        // Above the shell and below the sheets: a challenge can arrive while any page
+        // is open, and answering it is what resumes the suspended request.
+        ThreadChallengeOverlayV2(
+            challenge = challenge,
+            onDismiss = onDismissChallenge,
+            onSuccess = onChallengeSuccess,
+        )
+        ReadLaterBubbleV2(
+            count = readLaterCount,
+            // The Library destination owns the queue page; the bubble is for the
+            // rest of the app, and never for the page it points at.
+            visible = nav.destination != WorkbenchDestination.Library,
+            onClick = {
+                dispatch(WorkbenchAction.SelectDestination(WorkbenchDestination.Library))
+                dispatch(WorkbenchAction.OpenRoute(WorkbenchRoutes.readLater))
+            },
+            modifier = Modifier.align(Alignment.BottomEnd),
+        )
+        }
 
         // The sheet/login are app-level overlays, not routes: they stack above the
         // shell and disappear from composition when closed (disposing the WebView).
@@ -1773,8 +1902,17 @@ private fun ThreadRoutePane(
     val sourceId = route.arguments["source"].orEmpty()
     val threadId = route.arguments["thread"].orEmpty()
     val privateMessage = route.arguments[WorkbenchRoutes.PM_ARG] == "1"
+    val floor = route.arguments[WorkbenchRoutes.FLOOR_ARG]?.toLongOrNull()
+    val postId = route.arguments[WorkbenchRoutes.POST_ARG]
+    val poOnly = route.arguments[WorkbenchRoutes.PO_ARG] == "1"
+    val reverse = route.arguments[WorkbenchRoutes.REVERSE_ARG] == "1"
+    val bookmarkId = route.arguments[WorkbenchRoutes.BOOKMARK_ARG]
+    val bookmarkFloor = route.arguments[WorkbenchRoutes.BOOKMARK_FLOOR_ARG]?.toLongOrNull()
     val source = sources.firstOrNull { it.id == sourceId }
-    val initialState = remember(sourceId, threadId, source, privateMessage) {
+    val initialState = remember(
+        sourceId, threadId, source, privateMessage, floor, postId, poOnly, reverse,
+        bookmarkId, bookmarkFloor,
+    ) {
         threadInitialStateV2(
             topicId = threadId,
             sourceId = sourceId,
@@ -1783,6 +1921,12 @@ private fun ThreadRoutePane(
             capabilities = source?.capabilities ?: SourceCapabilities.Default,
             variant = ThreadVariantV2.Discussion,
             privateMessage = privateMessage,
+            floor = floor,
+            postId = postId,
+            poOnly = poOnly,
+            reverse = reverse,
+            bookmarkId = bookmarkId,
+            bookmarkFloor = bookmarkFloor,
         )
     }
     // ThreadScreenV2 keys its store on the topic id only; key the whole pane so the
@@ -1873,7 +2017,15 @@ private fun LibraryPaneV2(
     onOpenReader: (() -> Unit)? = null,
 ) {
     val scope = rememberCoroutineScope()
-    val store = remember(dependencies, scope) { LibraryStoreV2(dependencies, scope) }
+    val store = remember(dependencies, scope) {
+        LibraryStoreV2(
+            dependencies = dependencies,
+            scope = scope,
+            // The header only offers cloud sync when the host bound a real
+            // subscription set; the initial state carries that fact.
+            initialState = LibraryStateV2(syncAvailable = dependencies.syncAvailable),
+        )
+    }
     LaunchedEffect(store) { store.start() }
     // Returning from an article keeps this pane composed; the route token is the
     // cue to re-read the database so an article unbookmarked in the reader no
@@ -1922,8 +2074,16 @@ private fun InboxPaneV2(
  * detail sheet is the destination instead of a fabricated article id.
  */
 private fun libraryRoute(item: LibraryItemV2): WorkbenchRoute? = when {
-    item.topicId != null && item.topicSourceId != null ->
-        WorkbenchRoutes.thread(item.topicSourceId, item.topicId)
+    // A floor bookmark names a post inside a topic: the route carries the floor
+    // (and the post as a fallback) so the reader lands on it instead of the OP.
+    item.topicId != null && item.topicSourceId != null -> WorkbenchRoutes.thread(
+        sourceId = item.topicSourceId,
+        threadId = item.topicId,
+        postId = item.postId,
+        floor = item.floor,
+        bookmarkId = item.id,
+        bookmarkFloor = (item.bookmark as? Bookmark.Quote)?.floor,
+    )
 
     item.articleId != null -> WorkbenchRoutes.article("feed", item.articleId)
     else -> null

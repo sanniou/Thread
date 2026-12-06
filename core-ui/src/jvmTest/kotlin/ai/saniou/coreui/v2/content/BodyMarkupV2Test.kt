@@ -1,6 +1,8 @@
 package ai.saniou.coreui.v2.content
 
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import kotlin.test.Test
@@ -104,5 +106,61 @@ class BodyMarkupV2Test {
     @Test
     fun toPlainTextMatchesTheRenderedText() {
         assertEquals("标题\n\n正文", BodyMarkupV2.toPlainText("# 标题\n\n正文"))
+    }
+
+    // --- `search.highlight`: match ranges come from the payload, paint from the caller ---
+
+    @Test
+    fun serverSearchHighlightSpansBecomeRangesOnlyWhenPaintIsRequested() {
+        val source = "<p>a <span class=\"search-highlight\">match</span> b</p>"
+        val paint = SpanStyle(background = Color(0xFFE8ECFB))
+
+        val plain = BodyMarkupV2.parse(source)
+        assertEquals("a match b", plain.text)
+        assertTrue(plain.spanStyles.isEmpty(), "the reading surface must not paint hits")
+
+        val highlighted = BodyMarkupV2.parse(source, highlightStyle = paint)
+        assertEquals("a match b", highlighted.text)
+        val range = highlighted.spanStyles.single()
+        assertEquals(paint, range.item)
+        assertEquals("match", highlighted.text.substring(range.start, range.end))
+    }
+
+    @Test
+    fun plainTextPayloadsMarkTheQueryTermsInstead() {
+        // Tieba sends plain text, so the caller's terms are the only highlight source.
+        val paint = SpanStyle(background = Color(0xFFE8ECFB))
+        val text = BodyMarkupV2.parse(
+            source = "Kotlin 协程和 kotlin flow",
+            highlightStyle = paint,
+            highlightTerms = listOf("kotlin"),
+        )
+
+        val matched = text.spanStyles.map { text.text.substring(it.start, it.end) }
+        assertEquals(listOf("Kotlin", "kotlin"), matched, "matching is case-insensitive")
+    }
+
+    @Test
+    fun oneCharacterTermsAreNotHighlighted() {
+        val text = BodyMarkupV2.parse(
+            source = "a b c",
+            highlightStyle = SpanStyle(background = Color(0xFFE8ECFB)),
+            highlightTerms = listOf("a"),
+        )
+
+        assertTrue(text.spanStyles.isEmpty(), "a one-letter needle would light up the row")
+    }
+
+    @Test
+    fun markupFromTheServerStillWinsOverTermMatching() {
+        val paint = SpanStyle(background = Color(0xFFE8ECFB))
+        val text = BodyMarkupV2.parse(
+            source = "<p>before <span class=\"search-highlight\">hit</span> after</p>",
+            highlightStyle = paint,
+            highlightTerms = listOf("after"),
+        )
+
+        val matched = text.spanStyles.map { text.text.substring(it.start, it.end) }
+        assertEquals(listOf("hit", "after"), matched)
     }
 }

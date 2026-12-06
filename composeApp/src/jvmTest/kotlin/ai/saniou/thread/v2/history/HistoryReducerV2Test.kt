@@ -251,6 +251,84 @@ class HistoryReducerV2Test {
         assertEquals(HistoryPhaseV2.Ready, loadMore.state.phase)
     }
 
+    // ---- 导出 / 发言 / 浏览记录 ----
+
+    @Test
+    fun exportAsksForExactlyTheLoadedRowsAndSaysItIsRunning() {
+        val state = loaded(rows("a", "b"))
+        val started = HistoryReducerV2.reduce(state, HistoryEventV2.Export)
+
+        assertTrue(started.state.exporting)
+        val effect = assertIs<HistoryEffectV2.Export>(started.effects.single())
+        assertEquals(state.items.map { it.id }, effect.rows.map { it.id })
+
+        // A second press while the first write is in flight is ignored.
+        assertTrue(HistoryReducerV2.reduce(started.state, HistoryEventV2.Export).effects.isEmpty())
+
+        val done = HistoryReducerV2.reduce(
+            started.state,
+            HistoryEventV2.Exported("已导出 2 条历史到 /tmp/h.md"),
+        )
+        assertTrue(!done.state.exporting)
+        assertEquals("已导出 2 条历史到 /tmp/h.md", done.state.bannerMessage)
+    }
+
+    @Test
+    fun exportingAnEmptyListDoesNotClaimAFile() {
+        val empty = HistoryReducerV2.reduce(HistoryStateV2(), HistoryEventV2.Loaded(items = emptyList())).state
+        val reduction = HistoryReducerV2.reduce(empty, HistoryEventV2.Export)
+
+        assertTrue(reduction.effects.isEmpty())
+        assertTrue(!reduction.state.exporting)
+        assertEquals("没有可导出的历史", reduction.state.bannerMessage)
+    }
+
+    @Test
+    fun recentlyVisitedForumsOnlyOpenWhenTheRowIsReal() {
+        val channel = HistoryChannelV2(
+            sourceId = "tieba",
+            channelId = "4",
+            name = "吧",
+            visitedAtMs = 10L,
+        )
+        val state = HistoryReducerV2.reduce(
+            loaded(rows("a")),
+            HistoryEventV2.ChannelsLoaded(listOf(channel)),
+        ).state
+        assertEquals(listOf(channel), state.recentChannels)
+
+        val opened = HistoryReducerV2.reduce(state, HistoryEventV2.ChannelClicked("tieba", "4"))
+        assertEquals(channel, assertIs<HistoryEffectV2.OpenChannel>(opened.effects.single()).channel)
+
+        // A click for a channel that is not in the loaded list is a no-op, not a guess.
+        val unknown = HistoryReducerV2.reduce(state, HistoryEventV2.ChannelClicked("nmb", "999"))
+        assertTrue(unknown.effects.isEmpty())
+    }
+
+    @Test
+    fun aReplyRowIsRecognisedAs发言AndCarriesItsFloor() {
+        val reply = HistoryRowV2(
+            item = ai.saniou.thread.domain.model.history.HistoryReply(
+                replyId = "tieba:42:9001",
+                sourceId = "tieba",
+                topicId = "42",
+                topicTitle = "主题",
+                postId = "9001",
+                floor = 7,
+                excerpt = "回复内容",
+                accessTime = Instant.fromEpochMilliseconds(1_000L),
+            ),
+            title = "主题",
+            sourceName = "tieba",
+            relativeLabel = "1 小时前",
+            absoluteLabel = "2026-12-05 10:00",
+        )
+
+        assertTrue(reply.isReply)
+        assertTrue(reply.opensThread)
+        assertEquals("7", reply.positionLabel)
+    }
+
     private fun loaded(
         rows: List<HistoryRowV2>,
         nextToken: PageToken? = null,
@@ -287,6 +365,8 @@ class HistoryReducerV2Test {
         item = when (val current = item) {
             is HistoryPost -> current.copy(historyId = historyId)
             is HistoryArticle -> current.copy(historyId = historyId)
+            // A 发言 row is not a History row; it keeps its own id.
+            is ai.saniou.thread.domain.model.history.HistoryReply -> current
         },
     )
 

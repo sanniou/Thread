@@ -78,14 +78,20 @@ internal fun LibraryRemoveSheetV2(
 }
 
 /**
- * Undo bar for the last removal. [LibraryEventV2.UndoRemove] re-creates the
- * stored row through the repository; it never only re-inserts a UI row.
+ * Undo bar for the last removal (single row or bulk).
+ *
+ * Both undo paths re-create the stored rows through the repository; neither only
+ * re-inserts a UI row.
  */
 @Composable
 internal fun LibraryUndoBarV2(
     state: LibraryStateV2,
     onEvent: (LibraryEventV2) -> Unit,
 ) {
+    if (state.lastRemoved == null && state.lastBulkRemoved.isNotEmpty()) {
+        LibraryBulkUndoBarV2(state, onEvent)
+        return
+    }
     val removed = state.lastRemoved ?: return
     val colors = ThreadThemeV2.colors
     val spacing = ThreadThemeV2.spacing
@@ -124,6 +130,42 @@ internal fun LibraryUndoBarV2(
     }
 }
 
+/** Undo bar for the last bulk delete, naming the real row count. */
+@Composable
+private fun LibraryBulkUndoBarV2(
+    state: LibraryStateV2,
+    onEvent: (LibraryEventV2) -> Unit,
+) {
+    val colors = ThreadThemeV2.colors
+    val spacing = ThreadThemeV2.spacing
+    val typography = ThreadThemeV2.typography
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 44.dp)
+            .background(colors.surfaceSunken)
+            .testTag(LIBRARY_UNDO_TAG)
+            .padding(start = spacing.s5, end = spacing.s2),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(spacing.s3),
+    ) {
+        Text(
+            text = "已移除 ${state.lastBulkRemoved.size} 条收藏",
+            style = typography.uiBody,
+            color = colors.inkSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        ThreadButton(
+            onClick = { onEvent(LibraryEventV2.UndoBulkRemove) },
+            text = "撤销",
+            variant = ThreadButtonVariant.Quiet,
+            size = ThreadButtonSize.Compact,
+        )
+    }
+}
+
 /**
  * Real bookmark detail. Every field is the stored repository row: note text,
  * link + description, image dimensions, media mime/duration, quote source and
@@ -147,6 +189,14 @@ internal fun LibraryDetailSheetV2(
         dismissContentDescription = "关闭收藏详情",
         modifier = Modifier.testTag(LIBRARY_DETAIL_SHEET_TAG),
         actions = {
+            if (bookmark is Bookmark.Quote) {
+                ThreadButton(
+                    onClick = { onEvent(LibraryEventV2.OpenMeta(item.id)) },
+                    text = "名称/提醒",
+                    variant = ThreadButtonVariant.Quiet,
+                    size = ThreadButtonSize.Compact,
+                )
+            }
             if (item.opensLink) {
                 ThreadButton(
                     onClick = { onEvent(LibraryEventV2.CopyLink) },
@@ -180,9 +230,18 @@ internal fun LibraryDetailSheetV2(
                 }
 
                 is Bookmark.Quote -> {
+                    bookmark.name?.takeIf { it.isNotBlank() }?.let {
+                        DetailFieldV2(label = "名称", value = it)
+                    }
                     DetailFieldV2(label = "摘录", value = bookmark.content)
                     DetailFieldV2(label = "来源类型", value = bookmark.sourceType)
                     DetailFieldV2(label = "来源 id", value = bookmark.sourceId)
+                    if (bookmark.floor != null) {
+                        DetailFieldV2(label = "收藏楼层", value = "#${bookmark.floor} 楼")
+                    }
+                    if (item.reminderDue) {
+                        DetailFieldV2(label = "提醒", value = "已到期")
+                    }
                     if (item.opensArticle) {
                         DetailFieldV2(label = "阅读状态", value = if (item.read) "已读" else "未读")
                     }

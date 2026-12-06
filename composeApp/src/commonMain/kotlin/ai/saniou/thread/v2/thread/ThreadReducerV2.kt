@@ -23,6 +23,19 @@ object ThreadReducerV2 {
 
     fun reduce(state: ThreadStateV2, event: ThreadEventV2): ThreadReductionV2 = when (event) {
         is ThreadEventV2.Loaded -> onLoaded(state, event)
+        is ThreadEventV2.ShowBanner -> state.copy(bannerMessage = event.message).reduction()
+        ThreadEventV2.DismissBookmarkUpdate -> state.copy(bookmarkUpdate = null).reduction()
+        ThreadEventV2.UpdateBookmarkFloor -> onUpdateBookmarkFloor(state)
+        ThreadEventV2.BookmarkFloorUpdated -> state.copy(
+            bookmarkUpdate = null,
+            bookmarkFloor = state.bookmarkUpdate?.newestFloor ?: state.bookmarkFloor,
+            bannerMessage = "已更新收藏到最新楼层",
+        ).reduction(ThreadEffectV2.Notify("已更新收藏到最新楼层"))
+
+        is ThreadEventV2.BookmarkFloorUpdateFailed -> {
+            val message = event.message ?: "更新收藏失败"
+            state.copy(bannerMessage = message).reduction(ThreadEffectV2.Notify(message))
+        }
         is ThreadEventV2.LoadFailed -> onLoadFailed(state, event)
         ThreadEventV2.Refresh -> reload(state, ThreadPageLoadV2.Refresh)
         ThreadEventV2.Retry -> reload(state.clearErrors(), ThreadPageLoadV2.Refresh)
@@ -110,6 +123,42 @@ object ThreadReducerV2 {
     // Loading and window merging
     // ---------------------------------------------------------------------------------------------
 
+    /**
+     * Builds the 更新收藏 offer, or keeps null.
+     *
+     * The offer is only made when the bookmark stores a floor and the reader has
+     * actually loaded a higher one; an unknown newest floor (0) never offers.
+     */
+    /**
+     * 更新收藏: writes the newest loaded floor into the bookmark.
+     *
+     * The post id is the last loaded post's id so the bookmark still opens at a
+     * concrete post even when the floor number alone is not addressable.
+     */
+    private fun onUpdateBookmarkFloor(state: ThreadStateV2): ThreadReductionV2 {
+        val offer = state.bookmarkUpdate ?: return state.reduction()
+        val newest = state.posts.maxByOrNull { it.floor ?: 0L }
+        return state.reduction(
+            ThreadEffectV2.UpdateBookmarkFloor(
+                bookmarkId = offer.bookmarkId,
+                topicId = state.header?.topicId.orEmpty(),
+                sourceId = state.header?.sourceId.orEmpty(),
+                floor = offer.newestFloor,
+                postId = newest?.id,
+            ),
+        )
+    }
+
+    private fun bookmarkUpdateOffer(
+        state: ThreadStateV2,
+        newestFloor: Long,
+    ): BookmarkUpdateOfferV2? {
+        val id = state.bookmarkId ?: return null
+        val stored = state.bookmarkFloor ?: return null
+        if (newestFloor <= stored) return null
+        return BookmarkUpdateOfferV2(bookmarkId = id, storedFloor = stored, newestFloor = newestFloor)
+    }
+
     private fun onLoaded(
         state: ThreadStateV2,
         event: ThreadEventV2.Loaded,
@@ -180,11 +229,26 @@ object ThreadReducerV2 {
             offline = data.cached,
             stream = data.stream.ifEmpty { state.stream },
             highestFloor = maxOf(state.highestFloor, data.highestPostNumber),
+            // 更新收藏: offer only when the stored floor is provably behind the newest
+            // loaded floor of the same thread; the newest floor comes from real posts.
+            bookmarkUpdate = bookmarkUpdateOffer(
+                state = state,
+                newestFloor = maxOf(state.highestFloor, data.highestPostNumber),
+            ),
             availableReactions = data.availableReactions.ifEmpty { state.availableReactions },
             serverWindows = windowMode,
             // A posts-only window cannot report `is_post_voting`; keep what the topic-level
             // window already told us instead of turning the 排序 control off on every jump.
             isQa = data.isQa || state.isQa,
+            // Hidden replies accumulate across appended pages: a floor gap the reader
+            // created stays explained while they keep reading.
+            blockedCount = if (event.mode == ThreadPageLoadV2.Refresh ||
+                event.mode == ThreadPageLoadV2.Jump
+            ) {
+                data.blockedCount
+            } else {
+                state.blockedCount + data.blockedCount
+            },
         )
         return when {
             keepAnchor -> {

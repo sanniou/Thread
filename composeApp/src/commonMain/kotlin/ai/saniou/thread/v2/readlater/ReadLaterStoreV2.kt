@@ -61,6 +61,23 @@ class ReadLaterStoreV2(
                     .onFailure { dispatch(ReadLaterEventV2.RemoveFailed(effect.row.id, it.message)) }
             }
 
+            is ReadLaterEffectV2.RemoveRows -> scope.launch {
+                val failed = mutableListOf<String>()
+                effect.rows.forEach { row ->
+                    dependencies.remove(row.id).onFailure { failed += row.id }
+                }
+                if (failed.isEmpty()) {
+                    dispatch(ReadLaterEventV2.BulkRemoved(effect.rows.map { it.id }))
+                } else {
+                    dispatch(
+                        ReadLaterEventV2.BulkRemoveFailed(
+                            ids = failed,
+                            message = "有 ${failed.size} 条稍后读未能移除",
+                        ),
+                    )
+                }
+            }
+
             is ReadLaterEffectV2.Notify -> Unit
         }
     }

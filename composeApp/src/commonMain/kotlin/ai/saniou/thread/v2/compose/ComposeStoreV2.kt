@@ -170,6 +170,33 @@ class ComposeStoreV2(
         submitJob?.cancel()
         val attemptId = mutableState.value.submitAttempt
         submitJob = scope.launch {
+            // Real pre-send mention validation. A source without the endpoint answers
+            // `supported = false`, which is not a rejection: the gate only exists where it
+            // was actually run, and a transport failure is reported instead of posting a
+            // draft whose mentions were never checked.
+            val mentions = dependencies.validateMentions(effect.sourceId, effect.body)
+            mentions.fold(
+                onSuccess = { validation ->
+                    if (validation.hasInvalid) {
+                        dispatch(
+                            ComposeEventV2.MentionsRejected(
+                                attemptId = attemptId,
+                                names = validation.invalid,
+                            ),
+                        )
+                        return@launch
+                    }
+                },
+                onFailure = { error ->
+                    dispatch(
+                        ComposeEventV2.SubmitFailed(
+                            message = "@提及校验失败：${error.message ?: "未知错误"}",
+                            attemptId = attemptId,
+                        ),
+                    )
+                    return@launch
+                },
+            )
             dependencies.submitWithProgress(
                 sourceId = effect.sourceId,
                 channelId = effect.channelId,

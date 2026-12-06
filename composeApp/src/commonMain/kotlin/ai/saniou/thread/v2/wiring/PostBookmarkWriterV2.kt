@@ -41,10 +41,11 @@ class PostBookmarkWriterV2(
         saved: Boolean,
         title: String? = null,
         content: String? = null,
+        floor: Long? = null,
     ): Result<Unit> {
         val server = registry?.bookmarks(sourceId)
         if (server != null) return saveOnServer(server, sourceId, topicId, postId, saved)
-        return saveLocally(sourceId, topicId, postId, saved, title, content)
+        return saveLocally(sourceId, topicId, postId, saved, title, content, floor)
     }
 
     private suspend fun saveOnServer(
@@ -85,6 +86,7 @@ class PostBookmarkWriterV2(
         saved: Boolean,
         title: String?,
         content: String?,
+        floor: Long? = null,
     ): Result<Unit> {
         val repository = bookmarkRepository
             ?: return Result.failure(UnsupportedOperationException("该来源未接入收藏"))
@@ -110,6 +112,12 @@ class PostBookmarkWriterV2(
                         } else {
                             "$sourceId.$BOOKMARK_COMMENT"
                         },
+                        // A floor bookmark names a post, not a thread. The Library
+                        // needs the parent topic to open it, so the row keeps it here
+                        // instead of relying on the comment cache being warm later.
+                        topicId = if (original) null else topicId,
+                        postId = if (original) null else postId,
+                        floor = if (original) null else floor,
                     ),
                 )
             } else {

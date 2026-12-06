@@ -23,6 +23,7 @@ import ai.saniou.thread.data.source.discourse.remote.dto.toDomainTopic
 import ai.saniou.thread.data.source.discourse.remote.dto.toDomainWindow
 import ai.saniou.thread.db.Database
 import ai.saniou.thread.domain.model.PagedResult
+import ai.saniou.thread.domain.model.SearchCapabilities
 import ai.saniou.thread.domain.model.SourceCapabilities
 import ai.saniou.thread.domain.model.forum.Author
 import ai.saniou.thread.domain.model.forum.Channel
@@ -35,7 +36,12 @@ import ai.saniou.thread.domain.model.forum.TopicWindow
 import ai.saniou.thread.domain.model.search.ForumSearchRequest
 import ai.saniou.thread.domain.model.search.ForumSearchResult
 import ai.saniou.thread.domain.model.search.MentionCheck
+import ai.saniou.thread.domain.model.search.SearchHitPage
+import ai.saniou.thread.domain.model.search.SearchMode
+import ai.saniou.thread.domain.model.search.SearchSort
+import ai.saniou.thread.domain.model.search.SearchSpec
 import ai.saniou.thread.domain.model.search.SearchTypeFilter
+import ai.saniou.thread.network.HttpStatusException
 import ai.saniou.thread.domain.model.user.LoginField
 import ai.saniou.thread.domain.model.user.LoginStrategy
 import ai.saniou.thread.domain.paging.JumpAccuracy
@@ -311,25 +317,79 @@ class DiscourseSource(
         query: String,
         typeFilter: SearchTypeFilter?,
         request: PageRequest,
-    ): Result<Page<Topic>> = runCatching {
+    ): Result<Page<Topic>> = searchPageV2(
+        query,
+        SearchSpec(typeFilter = typeFilter),
+        request,
+    ).map { it.topics }
+
+    /**
+     * 带排序/过滤/模式的一页搜索（v2 搜索面板走这里）。
+     *
+     * Discourse 的排序与过滤都是**查询语法**而不是独立参数：
+     * `order:latest|likes|views` 与 `@user`/`#category`/`tags:x`/`status:y`/`after:`/`before:`/
+     * `in:title` 全部拼进 `q`（参考 `CFluxDo/lib/models/search_filter.dart:145-190`）。
+     * `SearchMode.Semantic` 改发 `/discourse-ai/embeddings/semantic-search`，响应形状与
+     * `/search.json` 相同，所以只有 URL 分支不同。
+     *
+     * `spec` 参与令牌指纹：换排序/过滤/模式后旧令牌过期，不能把“相关度第 2 页”当成
+     * “最新第 2 页”的续页。
+     */
+    suspend fun searchPageV2(
+        query: String,
+        spec: SearchSpec,
+        request: PageRequest,
+    ): Result<SearchHitPage> = runCatching {
         require(query.isNotBlank()) { "Search query must not be blank" }
-        // Discourse 搜索是 1-based，与 feed/channel 的零基相反，换算只在这里发生。
         val tokens = pageTokens(
             PagingSurfaces.SEARCH,
             request,
             "keyword" to query,
-            "type" to typeFilter?.value,
+            "type" to spec.typeFilter?.value,
+            "sort" to spec.sort.name,
+            "mode" to spec.mode.name,
+            "filters" to spec.filters.fingerprint(),
         )
         val page = tokens.nativePageOf(request)
-        val response = api.search(query, page, typeFilter?.value).dataOrThrow()
+        val q = discourseSearchQuery(query, spec)
+        val response = when (spec.mode) {
+            SearchMode.Semantic -> {
+                // 语义搜索只返回一页（无 `page` 参数）；只有第一页合法，续页明确失败。
+                if (page > tokens.firstNativePage) {
+                    throw UnsupportedOperationException("$name 的语义搜索不支持翻页")
+                }
+                api.semanticSearch(q).dataOrThrow()
+            }
+            SearchMode.Remote -> api.search(q, page, spec.typeFilter?.value).dataOrThrow()
+            SearchMode.Local -> throw UnsupportedOperationException(
+                "$name 没有本地搜索；本地模式由 GlobalSearchRepository 提供",
+            )
+        }
         val topics = response.topics.map { it.toDomainTopic(emptyMap(), id, name, baseUrl) }
         // 搜索没有 total；`more_full_page_results` / `more_posts` 是服务端明确信号，
-        // 两者都缺失时才退回“满页”这个保守回退。
-        val hasMore = response.moreFullPageResults
-            ?: response.morePosts
-            ?: (topics.size >= tokens.pageSize)
-        tokens.page(topics, page, hasMore)
+        // 两者都缺失时才退回“满页”这个保守回退。语义搜索没有这些信号，只有一页。
+        val hasMore = if (spec.mode == SearchMode.Semantic) {
+            false
+        } else {
+            response.moreFullPageResults
+                ?: response.morePosts
+                ?: (topics.size >= tokens.pageSize)
+        }
+        SearchHitPage(
+            topics = tokens.page(topics, page, hasMore),
+            posts = response.posts.map { it.toDomainComment(id, name, baseUrl) },
+            users = response.users.map { it.toAuthor(baseUrl) },
+            channels = response.categories.map { it.toChannel(name) },
+            tags = response.tags.map { it.name }.filter(String::isNotBlank),
+        )
     }
+
+    /** 令牌分页的富搜索页（v2 搜索面板）：与 [getSearchPage] 同一条实现，但保留 posts/users/tags。 */
+    override suspend fun searchPage(
+        query: String,
+        spec: SearchSpec,
+        request: PageRequest,
+    ): Result<SearchHitPage> = searchPageV2(query, spec, request)
 
     override suspend fun jump(
         threadId: String,
@@ -467,8 +527,12 @@ class DiscourseSource(
     override suspend fun clearRecentSearches(): Result<Unit> =
         discourseCall { api.clearRecentSearches() }.map { }
 
-    override suspend fun searchTags(query: String, limit: Int?): Result<List<String>> =
-        discourseCall { api.searchTags(query = query, limit = limit) }
+    override suspend fun searchTags(
+        query: String,
+        limit: Int?,
+        categoryId: Long?,
+    ): Result<List<String>> =
+        discourseCall { api.searchTags(query = query, limit = limit, categoryId = categoryId) }
             .map { response ->
                 response.results
                     .map { result -> result.name.ifBlank { result.text.orEmpty() } }
@@ -483,6 +547,36 @@ class DiscourseSource(
                 invalid = response.invalid,
                 groups = response.groups,
             )
+        }
+    }
+
+    /**
+     * `discourse-ai` 语义搜索的真实探测。
+     *
+     * 插件可选：站点没装时 `/discourse-ai/embeddings/semantic-search` 404。只有一次真实
+     * 请求成功才把 `semantic` 能力提升为 true，404/403 一律当作“不支持”，搜索页因此不会
+     * 渲染一个按下去就报错的开关。探测结果缓存一次，避免每次打开搜索都发请求。
+     */
+    private var semanticProbe: Boolean? = null
+
+    override suspend fun probeSemanticSearch(): Result<Boolean> {
+        semanticProbe?.let { return Result.success(it) }
+        return try {
+            // `dataOrThrow` is what turns the transport result into the status exception the
+            // probe classifies; without it a 404 would look like a successful call.
+            api.semanticSearch(query = SEMANTIC_PROBE_QUERY).dataOrThrow()
+            semanticProbe = true
+            Result.success(true)
+        } catch (e: HttpStatusException) {
+            // 404/403/422 都意味着插件不可用；这是可预期的“没有这个能力”，不是故障。
+            if (e.statusCode in SEMANTIC_PROBE_ABSENT_CODES) {
+                semanticProbe = false
+                Result.success(false)
+            } else {
+                Result.failure(e)
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
         }
     }
 
@@ -573,7 +667,11 @@ private fun DiscourseSearchPost.toDomainComment(
         sourceName = sourceName,
     ),
     createdAt = createdAt.parseInstant(),
-    content = cooked.ifBlank { blurb },
+    // `blurb` is the server's highlighted snippet (it carries
+    // `<span class="search-highlight">` ranges); `cooked` is the whole post. A result row
+    // wants the snippet, so blurb wins and cooked is only the fallback for a server that
+    // sent no blurb at all.
+    content = blurb.ifBlank { cooked },
     floor = postNumber.toLong(),
     replyToId = null,
     agreeCount = 0,
@@ -715,4 +813,79 @@ internal val discourseSourceCapabilities = SourceCapabilities(
     // `discourse-post-voting` drives the 问答 layout. Read counts come from the post payload;
     // the write side needs a signed-in user, which the connector's 403 surfaces verbatim.
     supportsPostVoting = true,
+    // Discourse 的搜索能力：`/search.json` 分页（`page`、`type_filter`）、完整的查询语法
+    // （`@user`、`#category`、`tags:`、`status:`、`after:`/`before:`、`in:title`）、
+    // `order:` 排序、标签自动补全与 `composer/mentions` 校验。
+    // `semantic = false`：`discourse-ai` 是可选插件，只能由真实探测提升（`probeSemanticSearch`）。
+    // `local = false`：本地模式由 `search.local` 单独提供，不归某个 source 声明。
+    search = SearchCapabilities(
+        remote = true,
+        local = false,
+        semantic = false,
+        sorts = setOf(SearchSort.Relevance, SearchSort.Latest, SearchSort.Likes, SearchSort.Views),
+        defaultSort = SearchSort.Relevance,
+        authorFilter = true,
+        categoryFilter = true,
+        tagFilter = true,
+        statusFilter = true,
+        dateRange = true,
+        titleOnly = true,
+        channelScope = true,
+        userResults = true,
+        channelResults = true,
+        tagResults = true,
+        tagAutocomplete = true,
+        mentionValidation = true,
+        inChannelSearch = false,
+        pagedResults = true,
+    ),
 )
+
+/**
+ * The probe query for `discourse-ai` semantic search.
+ *
+ * A fixed, non-empty term: the endpoint validates `q`, so an empty probe would 400 for a
+ * reason unrelated to the plugin and could never distinguish "plugin absent" from "bad
+ * request". The probe only reads success/failure, never the rows.
+ */
+private const val SEMANTIC_PROBE_QUERY = "search"
+
+/**
+ * Statuses that mean "the semantic-search plugin is not installed/enabled here".
+ *
+ * 404 is the plugin's absence; 403 is a site that installed it but gates it; 422 is a site
+ * that answers the route but rejects the request shape. None of them is a transient failure,
+ * so all three resolve the capability to false instead of surfacing an error.
+ */
+private val SEMANTIC_PROBE_ABSENT_CODES = setOf(403, 404, 422)
+
+/**
+ * The Discourse `q` value for one search spec.
+ *
+ * Discourse reads ordering and scoping as query tokens, not parameters: `order:` for the
+ * sort and `@user`/`#category`/`tags:`/`status:`/`after:`/`before:`/`in:title` for the
+ * filters (reference `CFluxDo/lib/models/search_filter.dart:145-190`). The tokens are
+ * appended to the raw term so a reader can still type their own grammar by hand; a token
+ * the source cannot honour is never produced because the panel only offers declared axes.
+ */
+internal fun discourseSearchQuery(query: String, spec: SearchSpec): String {
+    val parts = mutableListOf(query.trim())
+    spec.filters.discourseTokens()
+        .takeIf(String::isNotBlank)
+        ?.let { parts += it }
+    // `Relevance` is Discourse's default ranking, so it stays implicit; every other sort is
+    // an explicit `order:` token.
+    spec.sort.discourseOrderToken()
+        ?.let { parts += it }
+    return parts.filter(String::isNotBlank).joinToString(" ")
+}
+
+/** `SearchSort` → Discourse `order:` token; `null` keeps the server's relevance ranking. */
+internal fun SearchSort.discourseOrderToken(): String? = when (this) {
+    SearchSort.Relevance -> null
+    SearchSort.Latest -> "order:latest"
+    SearchSort.Likes -> "order:likes"
+    SearchSort.Views -> "order:views"
+    // Discourse has no ascending-by-date order token, so "oldest first" is not offered.
+    SearchSort.Oldest -> throw UnsupportedOperationException("Discourse 搜索不支持按最早排序")
+}

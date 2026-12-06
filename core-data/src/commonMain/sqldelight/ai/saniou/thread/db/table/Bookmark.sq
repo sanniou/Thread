@@ -26,7 +26,19 @@ CREATE TABLE Bookmark (
 
     -- Fields for Media
     mimeType TEXT,
-    duration INTEGER
+    duration INTEGER,
+
+    -- Fields for a forum bookmark: the parent topic, the exact post and the floor.
+    -- `sourceId` keeps the legacy meaning (thread id for a Topic bookmark, post id
+    -- for a Comment bookmark); `topicId`/`postId` are what let a Comment bookmark
+    -- open its own thread at the saved floor.
+    topicId TEXT,
+    postId TEXT,
+    floor INTEGER,
+
+    -- User metadata edited from the Library: a name and a reminder time.
+    name TEXT,
+    reminderAt INTEGER
 );
 
 
@@ -255,11 +267,46 @@ INSERT OR REPLACE INTO Bookmark(
     width,
     height,
     mimeType,
-    duration
+    duration,
+    topicId,
+    postId,
+    floor,
+    name,
+    reminderAt
 ) VALUES ?;
 
 deleteById:
 DELETE FROM Bookmark WHERE id = ?;
+
+-- Bookmark name + reminder edit (Library detail sheet).
+updateMeta:
+UPDATE Bookmark SET name = :name, reminderAt = :reminderAt WHERE id = :id;
+
+-- Re-point a forum bookmark at another floor (更新收藏). The identity columns are
+-- what the Library row opens, so they are rewritten together.
+updateTarget:
+UPDATE Bookmark
+SET topicId = :topicId, postId = :postId, floor = :floor
+WHERE id = :id;
+
+-- Reminders that are due: the Library surfaces them and offers to clear them.
+countDueReminders:
+SELECT count(*) FROM Bookmark WHERE reminderAt IS NOT NULL AND reminderAt <= :now;
+
+getDueReminders:
+SELECT * FROM Bookmark
+WHERE reminderAt IS NOT NULL AND reminderAt <= :now
+ORDER BY reminderAt ASC, id ASC
+LIMIT :limit;
+
+clearDueReminders:
+UPDATE Bookmark SET reminderAt = NULL WHERE reminderAt IS NOT NULL AND reminderAt <= :now;
+
+-- Distinct names the user gave bookmarks (the Library name/folder chips).
+getDistinctNames:
+SELECT DISTINCT name FROM Bookmark
+WHERE name IS NOT NULL AND trim(name) != ''
+ORDER BY name ASC;
 
 getById:
 SELECT * FROM Bookmark WHERE id = ?;

@@ -5,6 +5,10 @@ CREATE TABLE IF NOT EXISTS History (
     itemId TEXT NOT NULL, -- Post ID or Article ID
     sourceId TEXT NOT NULL, -- runtime Source id or feedSourceId
     accessTime INTEGER NOT NULL,
+    -- Resume position: the floor the reader stopped at, plus the PO/sort it was in.
+    position INTEGER,
+    poOnly INTEGER NOT NULL DEFAULT 0,
+    reverse INTEGER NOT NULL DEFAULT 0,
     UNIQUE(type, itemId, sourceId)
 );
 
@@ -15,6 +19,13 @@ CREATE INDEX IF NOT EXISTS idx_history_access_time ON History(accessTime);
 insertHistory:
 INSERT OR REPLACE INTO History (type, itemId, sourceId, accessTime)
 VALUES (?, ?, ?, ?);
+
+-- The reader writes its position as the user scrolls; this only moves the stored
+-- floor/filters, never the access time (that belongs to the visit itself).
+updateHistoryPosition:
+UPDATE History
+SET position = :position, poOnly = :poOnly, reverse = :reverse
+WHERE type = :type AND itemId = :itemId AND sourceId = :sourceId;
 
 -- 删除 History 数据
 deleteHistory:
@@ -62,8 +73,7 @@ LIMIT :limit;
 -- 查询所有历史记录 (混合) - 需要在代码层合并或分别查询
 -- 这里提供一个按时间倒序获取所有历史记录 ID 的查询，以便在 Repository 层进行处理
 getAllHistoryIds:
-SELECT id, type, itemId, sourceId, accessTime
-FROM History
+SELECT * FROM History
 ORDER BY accessTime DESC
 LIMIT :limit OFFSET :offset;
 
@@ -71,8 +81,7 @@ countAllHistory:
 SELECT count(*) FROM History;
 
 getHistoryIdsByType:
-SELECT id, type, itemId, sourceId, accessTime
-FROM History
+SELECT * FROM History
 WHERE type = :type
 ORDER BY accessTime DESC
 LIMIT :limit OFFSET :offset;

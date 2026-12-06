@@ -38,6 +38,40 @@ object HistoryReducerV2 {
 
         is HistoryEventV2.SaveForLaterFailed -> onSaveForLaterFailed(state, event)
         HistoryEventV2.DismissBanner -> state.copy(bannerMessage = null).reduction()
+        HistoryEventV2.Export -> onExport(state)
+        is HistoryEventV2.Exported -> state.copy(exporting = false, bannerMessage = event.message)
+            .reduction()
+
+        is HistoryEventV2.ExportFailed -> {
+            val message = event.message ?: "导出失败"
+            state.copy(exporting = false, bannerMessage = message)
+                .reduction(HistoryEffectV2.Notify(message))
+        }
+
+        is HistoryEventV2.ChannelsLoaded ->
+            state.copy(recentChannels = event.channels).reduction()
+
+        is HistoryEventV2.ChannelClicked -> {
+            val channel = state.recentChannels.firstOrNull {
+                it.sourceId == event.sourceId && it.channelId == event.channelId
+            }
+            if (channel == null) state.reduction()
+            else state.reduction(HistoryEffectV2.OpenChannel(channel))
+        }
+    }
+
+    /**
+     * Exports exactly the rows on screen, and says so.
+     *
+     * Paging is forward-only, so the surface cannot promise "all history"; the
+     * message the exporter returns names the real row count.
+     */
+    private fun onExport(state: HistoryStateV2): HistoryReductionV2 {
+        if (state.exporting) return state.reduction()
+        if (state.items.isEmpty()) {
+            return state.copy(bannerMessage = "没有可导出的历史").reduction()
+        }
+        return state.copy(exporting = true).reduction(HistoryEffectV2.Export(state.items))
     }
 
     private fun reload(state: HistoryStateV2, keepRows: Boolean): HistoryReductionV2 {

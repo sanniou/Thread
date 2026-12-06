@@ -31,6 +31,10 @@ internal object ThreadReducerPostV2 {
         is ThreadEventV2.SharePost -> onSharePost(state, event.postId)
         is ThreadEventV2.ReportPost -> onReportPost(state, event.postId)
         is ThreadEventV2.BlockAuthor -> onBlockAuthor(state, event.postId)
+        is ThreadEventV2.BlockAuthorSucceeded -> onBlockAuthorSucceeded(state, event)
+        is ThreadEventV2.BlockAuthorFailed -> state.copy(menuPostId = null).reduction(
+            ThreadEffectV2.Notify(event.message ?: "屏蔽失败"),
+        )
         is ThreadEventV2.EditPost -> onEditPost(state, event.postId)
         is ThreadEventV2.RequestDeletePost -> onRequestDelete(state, event.postId)
         is ThreadEventV2.ConfirmDeletePost -> onConfirmDelete(state, event.postId)
@@ -171,6 +175,21 @@ internal object ThreadReducerPostV2 {
         val post = state.post(postId) ?: return state.reduction()
         return state.copy(menuPostId = null).reduction(
             ThreadEffectV2.BlockAuthor(post.authorId, post.authorName),
+        )
+    }
+
+    /**
+     * The local rule is written. The rows it hides stay on screen until the next load
+     * because the window is already in memory; the banner says so instead of letting the
+     * reader wonder why nothing changed.
+     */
+    private fun onBlockAuthorSucceeded(
+        state: ThreadStateV2,
+        event: ThreadEventV2.BlockAuthorSucceeded,
+    ): ThreadReductionV2 {
+        val name = event.authorName.ifBlank { event.authorId }
+        return state.reduction(
+            ThreadEffectV2.Notify("已屏蔽 $name，重新加载后生效"),
         )
     }
 

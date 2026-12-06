@@ -106,6 +106,17 @@ sealed interface ComposeEventV2 {
         val attemptId: Long = 0,
     ) : ComposeEventV2
 
+    /**
+     * Pre-send mention validation rejected the draft.
+     *
+     * Kept separate from [SubmitFailed] because nothing was sent: the text stays, no
+     * attachment is blamed, and the message names the unknown handles.
+     */
+    data class MentionsRejected(
+        val attemptId: Long,
+        val names: List<String>,
+    ) : ComposeEventV2
+
     /** Back/cancel intent: asks for confirmation when there is unsaved input. */
     data object CancelRequested : ComposeEventV2
 

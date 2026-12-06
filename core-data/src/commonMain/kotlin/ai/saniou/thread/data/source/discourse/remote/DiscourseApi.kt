@@ -462,6 +462,18 @@ interface DiscourseApi {
         @Query("type_filter") typeFilter: String? = null,
     ): SaniouResult<DiscourseGroupedSearchResponse>
 
+    /**
+     * `discourse-ai` embedding search.
+     *
+     * The plugin is optional; a site without it answers 404, which the connector treats as
+     * "capability absent" rather than a failure. The response is the same grouped shape as
+     * `/search.json` (reference `CFluxDo/lib/services/discourse/_search.dart:27-36`).
+     */
+    @GET("discourse-ai/embeddings/semantic-search")
+    suspend fun semanticSearch(
+        @Query("q") query: String,
+    ): SaniouResult<DiscourseGroupedSearchResponse>
+
     @GET("u/recent-searches.json")
     suspend fun getRecentSearches(): SaniouResult<DiscourseRecentSearchesResponse>
 

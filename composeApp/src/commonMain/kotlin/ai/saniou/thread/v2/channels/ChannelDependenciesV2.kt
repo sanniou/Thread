@@ -22,6 +22,23 @@ interface ChannelDependenciesV2 {
         token: PageToken?,
     ): Result<ChannelTopicPageV2>
 
+    /**
+     * One token-paged **in-forum** search page.
+     *
+     * Default fails so a source without a real in-forum search endpoint hides the entry
+     * ([ChannelSourceV2.supportsInChannelSearch]) instead of opening an empty result pane.
+     * The query is scoped to [channelId] by the connector, never faked client-side.
+     */
+    suspend fun searchChannel(
+        sourceId: String,
+        channelId: String,
+        channelName: String,
+        query: String,
+        token: PageToken?,
+    ): Result<ChannelTopicPageV2> = Result.failure(
+        UnsupportedOperationException("来源 $sourceId 不支持吧内搜索"),
+    )
+
     fun openThread(topic: ChannelTopicV2) = Unit
 
     /**

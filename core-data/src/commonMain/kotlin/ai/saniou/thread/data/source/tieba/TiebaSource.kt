@@ -7,17 +7,23 @@ import ai.saniou.thread.data.paging.PagingFamily
 import ai.saniou.thread.data.paging.PagingSurfaces
 import ai.saniou.thread.data.paging.pagingQueryFingerprint
 import ai.saniou.thread.data.source.tieba.remote.ClientVersion
+import ai.saniou.thread.data.source.tieba.remote.AppHybridTiebaApi
 import ai.saniou.thread.data.source.tieba.remote.MiniTiebaApi
 import ai.saniou.thread.data.source.tieba.remote.OfficialProtobufTiebaApi
 import ai.saniou.thread.data.source.tieba.remote.TiebaProtoBuilder
 import ai.saniou.thread.db.Database
 import ai.saniou.thread.domain.model.PagedResult
+import ai.saniou.thread.domain.model.SearchCapabilities
 import ai.saniou.thread.domain.model.SourceCapabilities
 import ai.saniou.thread.domain.model.forum.Channel
 import ai.saniou.thread.domain.model.forum.Comment
 import ai.saniou.thread.domain.model.forum.Image
 import ai.saniou.thread.domain.model.forum.SubCommentPage
 import ai.saniou.thread.domain.model.forum.Topic
+import ai.saniou.thread.domain.model.search.SearchHitPage
+import ai.saniou.thread.domain.model.search.SearchSort
+import ai.saniou.thread.domain.model.search.SearchSpec
+import ai.saniou.thread.domain.model.search.SearchTypeFilter
 import ai.saniou.thread.domain.model.source.SourceType
 import ai.saniou.thread.domain.model.user.LoginStrategy
 import ai.saniou.thread.domain.paging.JumpAccuracy
@@ -48,6 +54,16 @@ class TiebaSource(
     private val database: Database,
     private val tiebaParameterProvider: TiebaParameterProvider,
     private val miniTiebaApi: MiniTiebaApi,
+    /**
+     * Hybrid search endpoints (`mo/q/search/thread|user|forum`).
+     *
+     * A lambda, not an instance: the hybrid Ktorfit client is a separate singleton with its
+     * own cookie/param plugins, and constructing it eagerly in every test that only needs
+     * paging would be wasted work. It is only resolved when a search actually runs.
+     */
+    private val hybridSearchApi: () -> AppHybridTiebaApi = {
+        error("TiebaSource.hybridSearchApi is not wired in this graph")
+    },
 ) : Source, SubCommentConnector {
     override val id: String = TiebaMapper.SOURCE_ID
     override val sourceId: String get() = id
@@ -90,13 +106,73 @@ class TiebaSource(
         // other source parses that token, so only this one advertises it.
         supportsEmoticonTokens = true,
         supportsNotInterested = true,
+        // 贴吧搜索的真实形状：混合端点 `mo/q/search/thread` 可翻页（`pn`/`rn`/`data.has_more`），
+        // 排序只有 `st` 三档，过滤只有 `tt` 两档；用户/吧命中是单页端点，只在首页附带。
+        // 语义搜索、标签、日期、`in:title` 在贴吧没有对应参数，一律为 false。
+        search = SearchCapabilities(
+            remote = true,
+            // 命中只来自服务端；缓存命中不是"搜索结果"，不提供本地模式。
+            local = false,
+            semantic = false,
+            sorts = setOf(SearchSort.Relevance, SearchSort.Latest, SearchSort.Oldest),
+            defaultSort = SearchSort.Relevance,
+            // `fname` 是全站搜索里唯一的过滤参数（吧内搜索）；其余轴由吧内端点承担。
+            channelScope = true,
+            userResults = true,
+            channelResults = true,
+            userEnrichment = true,
+            mentionValidation = false,
+            inChannelSearch = true,
+            pagedResults = true,
+        ),
     )
 
     override fun topicUrl(topicId: String): String = "https://tieba.baidu.com/p/$topicId"
 
     private val pagingFamily: PagingFamily = PagingFamily.of(id, SourceType.TIEBA)
 
+    /** 只在真正搜索时构造混合 API；分页/详情路径不付这份开销。 */
+    private val searchAdapter: TiebaSearchAdapter by lazy {
+        TiebaSearchAdapter(hybridSearchApi(), miniTiebaApi, pagingFamily)
+    }
+
     override fun pagingProfile(surface: String): PagingProfile = pagingFamily.profile(surface)
+
+    override suspend fun getSearchPage(
+        query: String,
+        typeFilter: SearchTypeFilter?,
+        request: PageRequest,
+    ): Result<Page<Topic>> = runCatching {
+        searchAdapter.searchPage(
+            query = query,
+            spec = SearchSpec(typeFilter = typeFilter),
+            request = request,
+        ).topics
+    }
+
+    /**
+     * 带排序/过滤的一页搜索（v2 搜索面板走这里）。
+     *
+     * [SearchSpec] 参与令牌指纹，所以换排序或加过滤后旧令牌会被拒绝（过期），
+     * 而不是悄悄把“相关度第 2 页”当成“最新第 2 页”。
+     */
+    suspend fun searchTopicsPage(
+        query: String,
+        spec: SearchSpec,
+        request: PageRequest,
+    ): Result<SearchHitPage> = runCatching {
+        searchAdapter.searchPage(query, spec, request)
+    }
+
+    /** 吧内搜索的一页（`c/s/searchpost`，带 `total_count`/`total_page`）。 */
+    suspend fun searchChannelPage(
+        channelId: String,
+        channelName: String,
+        query: String,
+        request: PageRequest,
+    ): Result<Page<Topic>> = runCatching {
+        searchAdapter.searchChannelPage(channelId, channelName, query, request)
+    }
 
     override val trendSource by lazy {
         TiebaTrendSource(

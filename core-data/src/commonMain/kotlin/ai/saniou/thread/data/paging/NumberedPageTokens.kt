@@ -44,6 +44,15 @@ internal class NumberedPageTokens(
     private val pageBase: Int get() = checkNotNull(profile.pageBase)
 
     /**
+     * The first native page of this surface.
+     *
+     * Callers that must attach a single-page side payload (Tieba's `searchUser` /
+     * `searchForum` hits) compare against this instead of hardcoding a base, so the
+     * "first page only" rule keeps working when a surface's base changes.
+     */
+    val firstNativePage: Int get() = pageBase
+
+    /**
      * 把 [request] 解析成 native 页码，并校验页大小。
      *
      * @throws IllegalArgumentException 页大小不匹配或页码早于首页

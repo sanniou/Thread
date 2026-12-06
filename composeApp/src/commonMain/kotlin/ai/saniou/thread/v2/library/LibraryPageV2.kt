@@ -87,6 +87,16 @@ fun LibraryPageV2(
                 when (event.key) {
                     Key.Escape -> {
                         when {
+                            state.bulkConfirmOpen -> {
+                                onEvent(LibraryEventV2.CancelBulkRemove)
+                                true
+                            }
+
+                            state.selectionMode -> {
+                                onEvent(LibraryEventV2.ToggleSelectionMode)
+                                true
+                            }
+
                             state.pendingRemovalId != null -> {
                                 onEvent(LibraryEventV2.CancelRemove)
                                 true
@@ -116,7 +126,12 @@ fun LibraryPageV2(
             },
     ) {
         Column(Modifier.fillMaxSize()) {
-            LibraryHeaderV2(state, onEvent, onOpenReader)
+            if (state.selectionMode) {
+                LibrarySelectionBarV2(state, onEvent)
+            } else {
+                LibraryHeaderV2(state, onEvent, onOpenReader)
+                LibraryDueReminderBannerV2(state, onEvent)
+            }
             LibraryFilterRowV2(state, onEvent)
             val banner = state.bannerMessage
             if (banner != null) {
@@ -144,6 +159,9 @@ fun LibraryPageV2(
 
         LibraryRemoveSheetV2(state, onEvent)
         LibraryDetailSheetV2(state, onEvent)
+        LibraryMetaSheetV2(state, onEvent)
+        LibraryBulkRemoveSheetV2(state, onEvent)
+        LibrarySyncSheetV2(state, onEvent)
     }
 }
 
@@ -187,32 +205,43 @@ private fun LibraryRowV2(
         item.snippet.takeIf { it.isNotBlank() }?.replace('\n', ' ')?.take(60),
     ).joinToString(" · ")
 
+    val selected = if (state.selectionMode) item.id in state.selectedIds else state.selectedId == item.id
     ThreadListRow(
-        title = item.title,
+        title = item.displayTitle,
         meta = meta,
         onClick = { onEvent(LibraryEventV2.ItemClicked(item.id)) },
-        selected = state.selectedId == item.id,
+        selected = selected,
         unread = item.opensArticle && !item.read,
         avatarName = item.title,
         avatarSource = item.source,
         badges = {
             ThreadBadge(text = item.type.label, tone = ThreadBadgeTone.Neutral)
+            if (item.floor != null) {
+                ThreadBadge(text = "#${item.floor} 楼", tone = ThreadBadgeTone.Neutral)
+            }
+            if (item.reminderDue) {
+                ThreadBadge(text = "提醒", tone = ThreadBadgeTone.Accent)
+            }
             if (item.opensArticle && item.read) {
                 ThreadBadge(text = "已读", tone = ThreadBadgeTone.Neutral)
             }
             item.tags.take(2).forEach { tag -> ThreadTag(text = tag) }
         },
-        trailing = {
-            ThreadIconButton(
-                contentDescription = "移除收藏",
-                onClick = { onEvent(LibraryEventV2.RequestRemove(item.id)) },
-                size = ThreadIconButtonSizeV2.Compact,
-            ) {
-                Icon(Icons.Outlined.DeleteOutline, contentDescription = null)
+        trailing = if (state.selectionMode) {
+            null
+        } else {
+            {
+                ThreadIconButton(
+                    contentDescription = "移除收藏",
+                    onClick = { onEvent(LibraryEventV2.RequestRemove(item.id)) },
+                    size = ThreadIconButtonSizeV2.Compact,
+                ) {
+                    Icon(Icons.Outlined.DeleteOutline, contentDescription = null)
+                }
             }
         },
         minHeight = 56.dp,
-        contentDescription = "${item.type.label}: ${item.title}",
+        contentDescription = "${item.type.label}: ${item.displayTitle}",
     )
 }
 

@@ -64,6 +64,8 @@ class DomainChannelDependenciesV2(
                 supportsForumDetail = registry?.forumDetail(source.id) != null,
                 supportsChannelFollow = registry?.channelFollow(source.id) != null,
                 supportsTopicHub = registry?.topicHub(source.id) != null,
+                supportsInChannelSearch = registry?.search(source.id) != null &&
+                    source.capabilities.search.inChannelSearch,
             )
         }
 
@@ -114,6 +116,51 @@ class DomainChannelDependenciesV2(
                 totalPages = page.totalPages,
             )
         }
+    }
+
+    /**
+     * In-forum search through the source's own paged endpoint (`c/s/searchpost`).
+     *
+     * The profile is the source's declared `search` profile, so the page size the
+     * connector expects and the token it emits come from one declaration; a source
+     * without the endpoint fails here and the page never offered the entry.
+     */
+    override suspend fun searchChannel(
+        sourceId: String,
+        channelId: String,
+        channelName: String,
+        query: String,
+        token: PageToken?,
+    ): Result<ChannelTopicPageV2> {
+        val source = sourceRepository.getSource(sourceId)
+            ?: return Result.failure(IllegalArgumentException("未知来源：$sourceId"))
+        val connector = registry?.search(sourceId)
+            ?: return Result.failure(
+                UnsupportedOperationException("来源 $sourceId 不支持吧内搜索"),
+            )
+        val profile = source.pagingProfile(PagingSurfaces.SEARCH)
+            ?: return Result.failure(
+                UnsupportedOperationException("来源 $sourceId 未接入搜索分页"),
+            )
+        val request = PageRequest(
+            anchor = token?.let(PageAnchor::After) ?: PageAnchor.Start,
+            limit = profile.pageSize,
+            queryFingerprint = pagingQueryFingerprint(
+                "channel" to channelId,
+                "keyword" to query,
+                "scope" to "in-channel",
+            ),
+        )
+        return connector.searchChannelPage(channelId, channelName, query, request)
+            .map { page ->
+                ChannelTopicPageV2(
+                    items = page.items.map { topic -> topic.toChannelTopicV2(nowMs()) },
+                    nextToken = page.next,
+                    hasMore = page.hasMore,
+                    totalItems = page.totalItems,
+                    totalPages = page.totalPages,
+                )
+            }
     }
 
     override fun openThread(topic: ChannelTopicV2) = onOpenThread(topic)

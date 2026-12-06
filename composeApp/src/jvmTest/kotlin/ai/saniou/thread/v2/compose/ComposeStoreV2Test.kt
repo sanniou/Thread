@@ -350,4 +350,72 @@ class ComposeStoreV2Test {
         assertEquals(7, call.poll?.durationDays)
         store.stop()
     }
+
+    @Test
+    fun anUnknownMentionBlocksTheSubmitBeforeAnythingIsSent() = runTest {
+        val dependencies = FakeComposeDependencies().apply {
+            mentionValidation = Result.success(
+                MentionValidationV2(supported = true, invalid = listOf("nobody")),
+            )
+        }
+        val store = createStore(dependencies, this)
+        store.start()
+        advanceUntilIdle()
+
+        store.dispatch(ComposeEventV2.BodyChanged("你好 @sam 和 @nobody"))
+        advanceTimeBy(800)
+        runCurrent()
+        store.dispatch(ComposeEventV2.Submit)
+        advanceUntilIdle()
+
+        // Nothing reached the transport: the draft is still here and no post was created.
+        assertEquals(1, dependencies.mentionCalls.size)
+        assertEquals("你好 @sam 和 @nobody", dependencies.mentionCalls.single().second)
+        assertTrue(dependencies.submitCalls.isEmpty(), "a rejected mention must not post")
+        assertEquals("以下 @用户 不存在：nobody", store.state.value.error)
+        assertFalse(store.state.value.submitting)
+        assertEquals("你好 @sam 和 @nobody", store.state.value.body)
+        assertEquals("你好 @sam 和 @nobody", dependencies.drafts["tieba:1"]?.body)
+        store.stop()
+    }
+
+    @Test
+    fun aSourceWithoutMentionValidationPostsWithoutAGate() = runTest {
+        // The default fake answers `supported = false`, i.e. the source has no endpoint.
+        val dependencies = FakeComposeDependencies()
+        val store = createStore(dependencies, this)
+        store.start()
+        advanceUntilIdle()
+
+        store.dispatch(ComposeEventV2.BodyChanged("正文 @someone"))
+        advanceTimeBy(800)
+        runCurrent()
+        store.dispatch(ComposeEventV2.Submit)
+        advanceUntilIdle()
+
+        assertEquals(1, dependencies.submitCalls.size)
+        assertNotNull(store.state.value.success)
+        store.stop()
+    }
+
+    @Test
+    fun aFailedMentionCheckReportsTheFailureInsteadOfPostingUnvalidated() = runTest {
+        val dependencies = FakeComposeDependencies().apply {
+            mentionValidation = Result.failure(IllegalStateException("网络超时"))
+        }
+        val store = createStore(dependencies, this)
+        store.start()
+        advanceUntilIdle()
+
+        store.dispatch(ComposeEventV2.BodyChanged("正文 @sam"))
+        advanceTimeBy(800)
+        runCurrent()
+        store.dispatch(ComposeEventV2.Submit)
+        advanceUntilIdle()
+
+        assertTrue(dependencies.submitCalls.isEmpty(), "an unchecked draft must not post")
+        assertEquals("@提及校验失败：网络超时", store.state.value.error)
+        assertFalse(store.state.value.submitting)
+        store.stop()
+    }
 }

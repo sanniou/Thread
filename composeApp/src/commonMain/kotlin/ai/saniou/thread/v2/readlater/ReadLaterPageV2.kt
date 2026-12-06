@@ -1,6 +1,7 @@
 package ai.saniou.thread.v2.readlater
 
 import ai.saniou.coreui.v2.patterns.ThreadListRow
+import ai.saniou.coreui.v2.patterns.ThreadSheetScaffold
 import ai.saniou.coreui.v2.primitives.ThreadBadge
 import ai.saniou.coreui.v2.primitives.ThreadBadgeTone
 import ai.saniou.coreui.v2.primitives.ThreadButton
@@ -28,6 +29,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Checklist
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -76,6 +79,7 @@ fun ReadLaterPageV2(
             else -> ReadLaterListV2(state, onEvent)
         }
         ReadLaterRemoveSheetV2(state, onEvent)
+        ReadLaterBulkRemoveSheetV2(state, onEvent)
     }
 }
 
@@ -89,6 +93,7 @@ private fun ReadLaterListV2(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = spacing.s5),
     ) {
+        item(key = "read-later-toolbar") { ReadLaterToolbarV2(state, onEvent) }
         state.items.forEach { row ->
             item(key = row.id) { ReadLaterRowItemV2(row, state, onEvent) }
         }
@@ -111,24 +116,134 @@ private fun ReadLaterRowItemV2(
             excerpt.takeIf { it.isNotBlank() },
         ).joinToString(" · "),
         onClick = { onEvent(ReadLaterEventV2.RowClicked(row.id)) },
-        selected = state.selectedId == row.id,
+        selected = if (state.selectionMode) row.id in state.selectedIds else state.selectedId == row.id,
         avatarName = row.item.title,
         avatarSource = row.source,
         badges = {
             ThreadBadge(text = row.item.sourceType, tone = ThreadBadgeTone.Neutral)
         },
-        trailing = {
-            ThreadIconButton(
-                contentDescription = "移除稍后读",
-                onClick = { onEvent(ReadLaterEventV2.RequestRemove(row.id)) },
-                size = ThreadIconButtonSizeV2.Compact,
-            ) {
-                Icon(Icons.Outlined.DeleteOutline, contentDescription = null)
+        trailing = if (state.selectionMode) {
+            null
+        } else {
+            {
+                ThreadIconButton(
+                    contentDescription = "移除稍后读",
+                    onClick = { onEvent(ReadLaterEventV2.RequestRemove(row.id)) },
+                    size = ThreadIconButtonSizeV2.Compact,
+                ) {
+                    Icon(Icons.Outlined.DeleteOutline, contentDescription = null)
+                }
             }
         },
         minHeight = 64.dp,
         contentDescription = "${row.item.title}，${row.sourceName}",
     )
+}
+
+/**
+ * Toolbar: the real row count plus the multi-select entry.
+ *
+ * While selecting, the bar shows the selected count, 全选 (loaded rows only) and
+ * 移除, which asks for the confirmation sheet before writing.
+ */
+@Composable
+private fun ReadLaterToolbarV2(
+    state: ReadLaterStateV2,
+    onEvent: (ReadLaterEventV2) -> Unit,
+) {
+    val colors = ThreadThemeV2.colors
+    val typography = ThreadThemeV2.typography
+    val spacing = ThreadThemeV2.spacing
+    val selected = state.selectedRows.size
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 44.dp)
+            .testTag("v2-read-later-toolbar")
+            .padding(horizontal = spacing.s5),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(spacing.s2),
+    ) {
+        if (state.selectionMode) {
+            ThreadIconButton(
+                contentDescription = "退出多选",
+                onClick = { onEvent(ReadLaterEventV2.ToggleSelectionMode) },
+                size = ThreadIconButtonSizeV2.Compact,
+            ) {
+                Icon(Icons.Outlined.Close, contentDescription = null)
+            }
+            Text(text = "已选 $selected 条", style = typography.sectionTitle, color = colors.ink)
+            Spacer(Modifier.weight(1f))
+            ThreadButton(
+                onClick = { onEvent(ReadLaterEventV2.SelectAllLoaded) },
+                text = if (selected == state.items.size) "取消全选" else "全选",
+                variant = ThreadButtonVariant.Quiet,
+                size = ThreadButtonSize.Compact,
+            )
+            ThreadButton(
+                onClick = { onEvent(ReadLaterEventV2.RequestBulkRemove) },
+                text = "移除",
+                variant = ThreadButtonVariant.Destructive,
+                size = ThreadButtonSize.Compact,
+                enabled = selected > 0,
+            )
+        } else {
+            Text(
+                text = "稍后读",
+                style = typography.sectionTitle,
+                color = colors.ink,
+            )
+            Text(text = "(${state.totalItems})", style = typography.meta, color = colors.inkMuted)
+            Spacer(Modifier.weight(1f))
+            ThreadIconButton(
+                contentDescription = "多选稍后读",
+                onClick = { onEvent(ReadLaterEventV2.ToggleSelectionMode) },
+                size = ThreadIconButtonSizeV2.Compact,
+            ) {
+                Icon(Icons.Outlined.Checklist, contentDescription = null)
+            }
+        }
+    }
+}
+
+/** Bulk delete confirmation, naming the real count and what is deleted. */
+@Composable
+private fun ReadLaterBulkRemoveSheetV2(
+    state: ReadLaterStateV2,
+    onEvent: (ReadLaterEventV2) -> Unit,
+) {
+    if (!state.bulkConfirmOpen) return
+    val count = state.selectedRows.size
+    val colors = ThreadThemeV2.colors
+    val typography = ThreadThemeV2.typography
+    val spacing = ThreadThemeV2.spacing
+    ThreadSheetScaffold(
+        title = "移除选中的 $count 条稍后读？",
+        onDismiss = { onEvent(ReadLaterEventV2.CancelBulkRemove) },
+        dismissContentDescription = "取消批量移除",
+        modifier = Modifier.testTag("v2-read-later-bulk-sheet"),
+        actions = {
+            ThreadButton(
+                onClick = { onEvent(ReadLaterEventV2.CancelBulkRemove) },
+                text = "取消",
+                variant = ThreadButtonVariant.Quiet,
+                size = ThreadButtonSize.Compact,
+            )
+            ThreadButton(
+                onClick = { onEvent(ReadLaterEventV2.ConfirmBulkRemove) },
+                text = "移除",
+                variant = ThreadButtonVariant.Destructive,
+                size = ThreadButtonSize.Compact,
+            )
+        },
+    ) {
+        Text(
+            text = "这 $count 条稍后读会从本机删除，帖子与文章本身不会被删除。",
+            style = typography.uiBody,
+            color = colors.inkSecondary,
+            modifier = Modifier.padding(horizontal = spacing.s6, vertical = spacing.s4),
+        )
+    }
 }
 
 @Composable

@@ -8,6 +8,7 @@ import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class DatabaseMigrationTest {
@@ -90,7 +91,7 @@ class DatabaseMigrationTest {
             "idx_topic_source_author_reply",
         )
         assertTrue(driver.indexNames().containsAll(expected))
-        assertEquals(9L, Database.Schema.version)
+        assertEquals(10L, Database.Schema.version)
         driver.close()
     }
 
@@ -179,10 +180,117 @@ class DatabaseMigrationTest {
         ).value
         assertEquals(1L, socialCount)
         assertEquals(1L, edgeCount)
-        assertEquals(9L, Database.Schema.version)
+        assertEquals(10L, Database.Schema.version)
         driver.close()
     }
 
+
+    @Test
+    fun addsVersionTenLibraryColumnsAndMyRepliesWithoutLosingRows() = runBlocking {
+        val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+        // The version-9 shapes (no floor/name/reminder, no resume position).
+        driver.executeStatement(
+            """
+            CREATE TABLE Bookmark (
+                id TEXT NOT NULL PRIMARY KEY,
+                type TEXT NOT NULL,
+                createdAt INTEGER NOT NULL,
+                content TEXT,
+                url TEXT,
+                sourceId TEXT,
+                sourceType TEXT,
+                title TEXT,
+                description TEXT,
+                favicon TEXT,
+                width INTEGER,
+                height INTEGER,
+                mimeType TEXT,
+                duration INTEGER
+            )
+            """.trimIndent(),
+        )
+        driver.executeStatement(
+            """
+            CREATE TABLE History (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                type TEXT NOT NULL,
+                itemId TEXT NOT NULL,
+                sourceId TEXT NOT NULL,
+                accessTime INTEGER NOT NULL,
+                UNIQUE(type, itemId, sourceId)
+            )
+            """.trimIndent(),
+        )
+        driver.executeStatement(
+            "INSERT INTO Bookmark(id, type, createdAt, content, sourceId, sourceType) " +
+                "VALUES ('tieba.Comment.9001', 'QUOTE', 10, '摘录', '9001', 'tieba.Comment')",
+        )
+        driver.executeStatement(
+            "INSERT INTO History(type, itemId, sourceId, accessTime) " +
+                "VALUES ('post', '42', 'tieba', 10)",
+        )
+
+        Database.Schema.synchronous().migrate(driver, oldVersion = 9L, newVersion = 10L)
+
+        // The legacy rows survive; the new columns read as NULL/0.
+        driver.executeStatement(
+            "UPDATE Bookmark SET topicId = '42', floor = 7, name = '名字' " +
+                "WHERE id = 'tieba.Comment.9001'",
+        )
+        val bookmark = driver.executeQuery(
+            identifier = null,
+            sql = "SELECT topicId, postId, floor, name, reminderAt FROM Bookmark",
+            mapper = { cursor ->
+                cursor.next()
+                QueryResult.Value(
+                    listOf(
+                        cursor.getString(0),
+                        cursor.getString(1),
+                        cursor.getLong(2),
+                        cursor.getString(3),
+                        cursor.getLong(4),
+                    ),
+                )
+            },
+            parameters = 0,
+        ).value
+        assertEquals("42", bookmark[0])
+        assertEquals(7L, bookmark[2])
+        assertEquals("名字", bookmark[3])
+        assertNull(bookmark[4])
+
+        val history = driver.executeQuery(
+            identifier = null,
+            sql = "SELECT position, poOnly, reverse FROM History",
+            mapper = { cursor ->
+                cursor.next()
+                QueryResult.Value(
+                    listOf(cursor.getLong(0), cursor.getLong(1), cursor.getLong(2)),
+                )
+            },
+            parameters = 0,
+        ).value
+        assertNull(history[0])
+        assertEquals(0L, history[1])
+        assertEquals(0L, history[2])
+
+        driver.executeStatement(
+            "INSERT INTO MyReply(id, sourceId, topicId, topicTitle, excerpt, createdAt) " +
+                "VALUES ('r1', 'tieba', '42', '标题', '回复', 10)",
+        )
+        val replies = driver.executeQuery(
+            identifier = null,
+            sql = "SELECT count(*) FROM MyReply",
+            mapper = { cursor ->
+                cursor.next()
+                QueryResult.Value(cursor.getLong(0))
+            },
+            parameters = 0,
+        ).value
+        assertEquals(1L, replies)
+        assertEquals(10L, Database.Schema.version)
+        driver.close()
+    }
 
     @Test
     fun addsVersionSevenContentBlocksWithoutRecreatingDatabase() = runBlocking {
@@ -204,7 +312,7 @@ class DatabaseMigrationTest {
             parameters = 0,
         ).value
         assertEquals(1L, count)
-        assertEquals(9L, Database.Schema.version)
+        assertEquals(10L, Database.Schema.version)
         driver.close()
     }
 
@@ -267,7 +375,7 @@ class DatabaseMigrationTest {
             parameters = 0,
         ).value
         assertEquals("岛民甲", actor)
-        assertEquals(9L, Database.Schema.version)
+        assertEquals(10L, Database.Schema.version)
         driver.close()
     }
 
@@ -311,7 +419,7 @@ class DatabaseMigrationTest {
                 setOf("idx_read_later_created_at", "idx_read_later_target"),
             ),
         )
-        assertEquals(9L, Database.Schema.version)
+        assertEquals(10L, Database.Schema.version)
         driver.close()
     }
 

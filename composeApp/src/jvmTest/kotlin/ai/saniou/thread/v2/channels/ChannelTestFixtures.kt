@@ -141,6 +141,7 @@ class FakeChannelDependencies(
     val openedThreads = mutableListOf<ChannelTopicV2>()
     val openedTopicHubs = mutableListOf<ChannelTopicHubV2>()
     val followRequests = mutableListOf<Triple<String, String, Boolean>>()
+    val searchRequests = mutableListOf<Pair<String, PageToken?>>()
 
     /** When set, [forumDetail] returns this instead of [forumDetails]. */
     var forumDetailResult: Result<ChannelDetailV2?>? = null
@@ -159,6 +160,23 @@ class FakeChannelDependencies(
         detailRequests += sourceId to channelId
         forumDetailResult?.let { return it }
         return Result.success(forumDetails[channelId])
+    }
+
+    /** In-forum search pages keyed by query; unset queries answer an honest failure. */
+    var searchPages: Map<String, List<ChannelTopicPageV2>> = emptyMap()
+
+    override suspend fun searchChannel(
+        sourceId: String,
+        channelId: String,
+        channelName: String,
+        query: String,
+        token: PageToken?,
+    ): Result<ChannelTopicPageV2> {
+        searchRequests += query to token
+        val pages = searchPages[query]
+            ?: return Result.failure(UnsupportedOperationException("来源 $sourceId 不支持吧内搜索"))
+        val index = if (token == null) 0 else 1
+        return Result.success(pages.getOrElse(index) { ChannelTopicPageV2(emptyList()) })
     }
 
     override fun openThread(topic: ChannelTopicV2) {

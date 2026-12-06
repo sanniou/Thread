@@ -1,6 +1,7 @@
 package ai.saniou.thread.v2.wiring
 
 import ai.saniou.forum.workflow.post.AttachmentPicker
+import ai.saniou.thread.domain.model.SearchCapabilities
 import ai.saniou.thread.domain.model.SourceCapabilities
 import ai.saniou.thread.domain.model.feed.AggregatedFeedPage
 import ai.saniou.thread.domain.model.forum.Channel
@@ -15,6 +16,8 @@ import ai.saniou.thread.domain.model.user.LoginStrategy
 import ai.saniou.thread.domain.repository.PostRepository
 import ai.saniou.thread.domain.repository.PostResult
 import ai.saniou.thread.domain.repository.Source
+import ai.saniou.thread.domain.model.forum.Comment
+import ai.saniou.thread.domain.model.search.MentionCheck
 import ai.saniou.thread.domain.repository.SourceRepository
 import ai.saniou.thread.v2.compose.ComposeDraftV2
 import kotlinx.coroutines.flow.Flow
@@ -24,6 +27,7 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -430,6 +434,56 @@ class DomainComposeDependenciesV2Test {
             ).pickAttachment(),
         )
     }
+
+    @Test
+    fun mentionValidationIsOnlyAskedOfASourceThatDeclaresIt() = runTest {
+        val tieba = fakeComposeSource("tieba", capabilities = posting(requiresTitle = false))
+        val discourse = fakeComposeSource(
+            "discourse",
+            capabilities = posting(requiresTitle = true).copy(
+                search = SearchCapabilities(remote = true, mentionValidation = true),
+            ),
+        )
+        val connector = FakeMentionConnector(
+            sourceId = "discourse",
+            result = Result.success(MentionCheck(valid = listOf("sam"), invalid = listOf("nobody"))),
+        )
+        val dependencies = DomainComposeDependenciesV2(
+            sourceRepository = FakeComposeSourceRepository(listOf(tieba, discourse)),
+            postRepository = FakePostRepository(),
+            searchConnectorRegistry = FakeSearchRegistry(listOf(connector)),
+        )
+
+        val unsupported = dependencies.validateMentions("tieba", "你好 @sam")
+        val checked = dependencies.validateMentions("discourse", "你好 @sam 再说一遍 @sam 还有 @nobody")
+
+        assertFalse(unsupported.getOrThrow().supported)
+        assertTrue(checked.getOrThrow().supported)
+        assertEquals(listOf("nobody"), checked.getOrThrow().invalid)
+        // Duplicates collapse before the request: one handle is validated once.
+        assertEquals(listOf("sam", "nobody"), connector.checkedNames)
+        assertTrue(connector.calls == 1)
+    }
+
+    @Test
+    fun aDeclaredMentionCapabilityWithoutAConnectorFailsInsteadOfPretending() = runTest {
+        val discourse = fakeComposeSource(
+            "discourse",
+            capabilities = posting(requiresTitle = true).copy(
+                search = SearchCapabilities(remote = true, mentionValidation = true),
+            ),
+        )
+        val dependencies = DomainComposeDependenciesV2(
+            sourceRepository = FakeComposeSourceRepository(listOf(discourse)),
+            postRepository = FakePostRepository(),
+            searchConnectorRegistry = FakeSearchRegistry(emptyList()),
+        )
+
+        val error = dependencies.validateMentions("discourse", "@sam").exceptionOrNull()
+
+        assertNotNull(error)
+        assertTrue(error.message.orEmpty().contains("没有搜索连接器"))
+    }
 }
 
 private fun posting(
@@ -560,3 +614,39 @@ private class FakePostRepository(
         draft: PostDraft,
     ): PostResult = PostResult(sourceId = sourceId)
 }
+
+
+/** Only `checkMentions` matters here; every other search method stays at its default. */
+private class FakeMentionConnector(
+    override val sourceId: String,
+    private val result: Result<MentionCheck>,
+) : ai.saniou.thread.domain.source.ForumSearchConnector {
+    var calls: Int = 0
+        private set
+    var checkedNames: List<String> = emptyList()
+        private set
+
+    override fun searchTopics(
+        query: String,
+    ): kotlinx.coroutines.flow.Flow<androidx.paging.PagingData<Topic>> =
+        flowOf(androidx.paging.PagingData.empty())
+
+    override fun searchComments(
+        query: String,
+    ): kotlinx.coroutines.flow.Flow<androidx.paging.PagingData<Comment>> =
+        flowOf(androidx.paging.PagingData.empty())
+
+    override suspend fun checkMentions(names: List<String>): Result<MentionCheck> {
+        calls += 1
+        checkedNames = names
+        return result
+    }
+}
+
+private class FakeSearchRegistry(
+    searchConnectors: List<ai.saniou.thread.domain.source.ForumSearchConnector>,
+) : ai.saniou.thread.domain.source.ConnectorRegistry by
+    ai.saniou.thread.domain.source.DefaultConnectorRegistry(
+        sources = emptySet(),
+        searchConnectors = searchConnectors.toSet(),
+    )

@@ -30,7 +30,24 @@ class LibraryStoreV2(
 
     fun start() {
         if (mutableState.value.phase != LibraryLoadPhaseV2.Loading) return
+        refreshDueReminders()
+        scope.launch {
+            dispatch(LibraryEventV2.SyncKeyLoaded(runCatching { dependencies.syncKey() }.getOrNull()))
+        }
         dispatch(LibraryEventV2.Refresh)
+    }
+
+    /**
+     * Re-reads the due-reminder count.
+     *
+     * A reminder is local metadata, so the count is one SQL read; a failure keeps
+     * the last count instead of claiming there are none.
+     */
+    private fun refreshDueReminders() {
+        scope.launch {
+            val count = runCatching { dependencies.dueReminderCount() }.getOrDefault(0)
+            dispatch(LibraryEventV2.DueRemindersLoaded(count))
+        }
     }
 
     /** Reloads the first page, keeping the current rows on screen meanwhile. */
@@ -66,6 +83,75 @@ class LibraryStoreV2(
                     }
             }
 
+            is LibraryEffectV2.RemoveBookmarks -> scope.launch {
+                dependencies.removeMany(effect.items)
+                    .fold(
+                        onSuccess = { result ->
+                            if (result.allRemoved) {
+                                dispatch(LibraryEventV2.BulkRemoved(effect.items.map { it.id }))
+                            } else {
+                                dispatch(
+                                    LibraryEventV2.BulkRemoveFailed(
+                                        ids = result.failedIds,
+                                        message = "有 ${result.failedIds.size} 条收藏未能移除，已恢复",
+                                    ),
+                                )
+                            }
+                        },
+                        onFailure = { error ->
+                            dispatch(
+                                LibraryEventV2.BulkRemoveFailed(
+                                    ids = effect.items.map { it.id },
+                                    message = error.message ?: "批量移除失败，已恢复",
+                                ),
+                            )
+                        },
+                    )
+            }
+
+            is LibraryEffectV2.RestoreBookmarks -> scope.launch {
+                dependencies.restoreMany(effect.bookmarks)
+                    .onFailure { error ->
+                        dispatch(
+                            LibraryEventV2.RestoreFailed(
+                                id = effect.bookmarks.firstOrNull()?.id.orEmpty(),
+                                message = error.message ?: "撤销失败",
+                            ),
+                        )
+                    }
+            }
+
+            is LibraryEffectV2.SaveMeta -> scope.launch {
+                dependencies.saveMeta(effect.item, effect.name, effect.reminderAtMs)
+                    .onSuccess {
+                        dispatch(LibraryEventV2.MetaSaved)
+                        refreshDueReminders()
+                    }
+                    .onFailure {
+                        dispatch(LibraryEventV2.MetaSaveFailed(it.message))
+                    }
+            }
+
+            LibraryEffectV2.ClearDueReminders -> scope.launch {
+                dependencies.clearDueReminders()
+                    .onSuccess { dispatch(LibraryEventV2.DueRemindersCleared) }
+                    .onFailure {
+                        dispatch(LibraryEventV2.DueRemindersClearFailed(it.message))
+                    }
+            }
+
+            LibraryEffectV2.SyncPush -> scope.launch {
+                dependencies.syncPush()
+                    .onSuccess { dispatch(LibraryEventV2.SyncSucceeded(it)) }
+                    .onFailure { dispatch(LibraryEventV2.SyncFailed(it.message)) }
+            }
+
+            LibraryEffectV2.SyncPull -> scope.launch {
+                dependencies.syncPull()
+                    .onSuccess { dispatch(LibraryEventV2.SyncSucceeded(it)) }
+                    .onFailure { dispatch(LibraryEventV2.SyncFailed(it.message)) }
+            }
+
             is LibraryEffectV2.Notify -> Unit
         }
     }
@@ -83,6 +169,7 @@ class LibraryStoreV2(
             if (token != generation) return@launch
             result.fold(
                 onSuccess = { page ->
+                    refreshDueReminders()
                     dispatch(
                         LibraryEventV2.Loaded(
                             items = page.items,

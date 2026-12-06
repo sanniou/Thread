@@ -61,7 +61,14 @@ data class ReadLaterStateV2(
     val appendError: String? = null,
     val pendingRemovalId: String? = null,
     val selectedId: String? = null,
+    /** Multi-select mode: rows toggle instead of opening. */
+    val selectionMode: Boolean = false,
+    val selectedIds: Set<String> = emptySet(),
+    val bulkConfirmOpen: Boolean = false,
 ) {
+    /** Rows the bulk bar acts on; only rows still loaded can be removed. */
+    val selectedRows: List<ReadLaterRowV2>
+        get() = items.filter { it.id in selectedIds }
     val isInitialLoading: Boolean
         get() = phase == ReadLaterPhaseV2.Loading && items.isEmpty()
 
@@ -107,12 +114,22 @@ sealed interface ReadLaterEventV2 {
     data class RemoveFailed(val id: String, val message: String? = null) : ReadLaterEventV2
 
     data object DismissBanner : ReadLaterEventV2
+
+    data object ToggleSelectionMode : ReadLaterEventV2
+    data class ToggleSelection(val id: String) : ReadLaterEventV2
+    data object SelectAllLoaded : ReadLaterEventV2
+    data object RequestBulkRemove : ReadLaterEventV2
+    data object CancelBulkRemove : ReadLaterEventV2
+    data object ConfirmBulkRemove : ReadLaterEventV2
+    data class BulkRemoved(val ids: List<String>) : ReadLaterEventV2
+    data class BulkRemoveFailed(val ids: List<String>, val message: String? = null) : ReadLaterEventV2
 }
 
 sealed interface ReadLaterEffectV2 {
     data class Load(val query: ReadLaterQueryV2, val append: Boolean) : ReadLaterEffectV2
     data class OpenRow(val row: ReadLaterRowV2) : ReadLaterEffectV2
     data class RemoveRow(val row: ReadLaterRowV2) : ReadLaterEffectV2
+    data class RemoveRows(val rows: List<ReadLaterRowV2>) : ReadLaterEffectV2
     data class Notify(val message: String) : ReadLaterEffectV2
 }
 

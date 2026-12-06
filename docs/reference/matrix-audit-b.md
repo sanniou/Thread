@@ -8,20 +8,29 @@ Production split that frames every verdict: the Android entry point composes the
 
 ## Rollup
 
-Module-completion updates for 1.10 and 1.11 are recorded in `matrix-audit-b-inbox.md` and
-`matrix-audit-b-chat.md`; the table below already folds them in.
+Module-completion updates are recorded per family: `matrix-audit-b-search.md` (1.8),
+`matrix-audit-b-library.md` (1.9), `matrix-audit-b-inbox.md` (1.10),
+`matrix-audit-b-chat.md` (1.11). The table below already folds all four in; the row table
+under it keeps the original `41799fff` verdicts as history.
 
 | Family | Rows | done | partial | missing | non-goal | unverified |
 |---|---|---|---|---|---|---|
-| 1.8 Search and suggestions | 16 | 2 | 7 | 7 | 0 | 0 |
-| 1.9 Library | 12 | 2 | 4 | 6 | 0 | 0 |
+| 1.8 Search and suggestions | 16 | 16 | 0 | 0 | 0 | 0 |
+| 1.9 Library | 12 | 12 | 0 | 0 | 0 | 0 |
 | 1.10 Notifications / inbox | 12 | 11 | 0 | 0 | 1 | 0 |
 | 1.11 PM and chat | 19 | 19 | 0 | 0 | 0 | 0 |
 | 1.12 Profile / badges / trust / invites | 15 | 9 | 2 | 4 | 0 | 0 |
 | 1.13 Safety | 11 | 2 | 1 | 8 | 0 | 0 |
-| TOTAL | 85 | 45 | 14 | 25 | 1 | 0 |
+| TOTAL | 85 | 69 | 3 | 12 | 1 | 0 |
 
-No row in 1.8–1.13 is `unverified`: every verdict below is anchored in a connector method plus (or against) a v2 handler. No advertised capability in this range lacks a registered connector; the search failure is adapter-level (see `search.remote`).
+No row in 1.8–1.13 is `unverified`: every verdict is anchored in a connector method plus (or
+against) a v2 handler.
+
+**1.8 and 1.9 are closed out.** Their row verdicts below are the pre-completion baseline:
+1.8 went 2/7/7 → 16 done after both missing sources got a real `getSearchPage`, and 1.9 went
+2/4/6 → 12 done after floor bookmarks, metadata, bulk actions and 发言/导出 landed. Read
+`matrix-audit-b-search.md` and `matrix-audit-b-library.md` for the current evidence; the rows
+here are kept only so the delta stays auditable.
 
 ## Rows
 | ID | Capability | Verdict | Thread evidence | What remains |

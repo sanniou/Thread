@@ -33,4 +33,29 @@ interface HistoryDependenciesV2 {
     suspend fun saveForLater(row: HistoryRowV2): Result<Unit> = Result.failure(
         UnsupportedOperationException("该 HistoryDependenciesV2 实现未接入稍后读"),
     )
+
+    /**
+     * Deletes one local 发言 record.
+     *
+     * A reply row is not a `History` row, so it has its own delete; the default
+     * reports that this host has no reply store instead of deleting a wrong id.
+     */
+    suspend fun removeReply(replyId: String): Result<Unit> = Result.failure(
+        UnsupportedOperationException("该 HistoryDependenciesV2 实现未接入发言记录"),
+    )
+
+    /** Recently visited forums; the default is "none recorded", never a fake row. */
+    suspend fun recentChannels(): List<HistoryChannelV2> = emptyList()
+
+    /** Opens a visited forum; the host owns the route grammar. */
+    fun openChannel(channel: HistoryChannelV2) = Unit
+
+    /**
+     * Exports the given rows to Markdown and returns a human message describing
+     * where it went. A host without a file service falls back to the clipboard,
+     * and a host with neither fails instead of claiming a file was written.
+     */
+    suspend fun exportMarkdown(rows: List<HistoryRowV2>): Result<String> = Result.failure(
+        UnsupportedOperationException("当前宿主没有导出入口"),
+    )
 }

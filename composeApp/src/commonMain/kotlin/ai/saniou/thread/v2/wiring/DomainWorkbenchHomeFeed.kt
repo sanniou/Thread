@@ -136,6 +136,8 @@ private fun HistoryItem.toContinueItem(nowMs: Long): WorkbenchContinueItem? {
             meta = "最近阅读 · " + relativeTimeLabelV2(nowMs, accessMs),
         )
 
+        is ai.saniou.thread.domain.model.history.HistoryReply -> null
+
         is HistoryArticle -> WorkbenchContinueItem(
             id = article.id,
             title = article.title.ifBlank { "无标题文章" },

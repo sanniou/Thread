@@ -307,4 +307,191 @@ class LibraryReducerV2Test {
         assertTrue(articleRow.canOpenContent)
         assertEquals("article_a1", articleRow.bookmark.id)
     }
+
+    // ---- Multi-select + bulk delete ----
+
+    @Test
+    fun enteringSelectionClearsOpenSheetsAndSelection() {
+        val state = loaded.copy(detailId = "q1", metaId = "q1", pendingRemovalId = "q2")
+        val next = LibraryReducerV2.reduce(state, LibraryEventV2.ToggleSelectionMode).state
+
+        assertTrue(next.selectionMode)
+        assertNull(next.detailId)
+        assertNull(next.metaId)
+        assertNull(next.pendingRemovalId)
+        assertTrue(next.selectedIds.isEmpty())
+    }
+
+    @Test
+    fun aClickInSelectionModeTogglesInsteadOfOpening() {
+        val selecting = LibraryReducerV2.reduce(loaded, LibraryEventV2.ToggleSelectionMode).state
+        val toggled = LibraryReducerV2.reduce(selecting, LibraryEventV2.ItemClicked("q1"))
+
+        assertNull(toggled.state.detailId)
+        assertEquals(setOf("q1"), toggled.state.selectedIds)
+        assertTrue(toggled.effects.isEmpty())
+    }
+
+    @Test
+    fun selectAllSelectsExactlyTheLoadedRows() {
+        val selecting = LibraryReducerV2.reduce(loaded, LibraryEventV2.ToggleSelectionMode).state
+        val all = LibraryReducerV2.reduce(selecting, LibraryEventV2.SelectAllLoaded).state
+
+        assertEquals(loaded.items.map { it.id }.toSet(), all.selectedIds)
+        // The unloaded tail is unknown, so 全选 never claims it.
+        assertEquals(loaded.items.size, all.selectedItems.size)
+
+        val none = LibraryReducerV2.reduce(all, LibraryEventV2.SelectAllLoaded).state
+        assertTrue(none.selectedIds.isEmpty())
+    }
+
+    @Test
+    fun bulkRemoveIsOptimisticAndKeepsTheRowsForUndo() {
+        val selecting = LibraryReducerV2.reduce(loaded, LibraryEventV2.ToggleSelectionMode).state
+        val selected = LibraryReducerV2.reduce(
+            LibraryReducerV2.reduce(selecting, LibraryEventV2.ToggleSelection("q1")).state,
+            LibraryEventV2.ToggleSelection("t1"),
+        ).state
+        val requested = LibraryReducerV2.reduce(selected, LibraryEventV2.RequestBulkRemove).state
+        assertTrue(requested.bulkConfirmOpen)
+
+        val reduction = LibraryReducerV2.reduce(requested, LibraryEventV2.ConfirmBulkRemove)
+
+        assertEquals(listOf("q2", "l1"), reduction.state.items.map { it.id })
+        assertEquals(2, reduction.state.lastBulkRemoved.size)
+        assertEquals(2, reduction.state.totalCount)
+        assertFalse(reduction.state.selectionMode)
+        assertTrue(reduction.state.selectedIds.isEmpty())
+        val effect = reduction.effects.single() as LibraryEffectV2.RemoveBookmarks
+        assertEquals(listOf("q1", "t1"), effect.items.map { it.id })
+    }
+
+    @Test
+    fun aPartialBulkFailureRestoresOnlyTheRowsThatSurvived() {
+        val selecting = LibraryReducerV2.reduce(loaded, LibraryEventV2.ToggleSelectionMode).state
+        val selected = LibraryReducerV2.reduce(selecting, LibraryEventV2.SelectAllLoaded).state
+        val removed = LibraryReducerV2.reduce(
+            LibraryReducerV2.reduce(selected, LibraryEventV2.RequestBulkRemove).state,
+            LibraryEventV2.ConfirmBulkRemove,
+        ).state
+
+        val failed = LibraryReducerV2.reduce(
+            removed,
+            LibraryEventV2.BulkRemoveFailed(ids = listOf("t1")),
+        )
+
+        assertEquals(1, failed.state.items.size)
+        assertEquals("t1", failed.state.items.single().id)
+        // All four were removed optimistically; only the failed one comes back.
+        assertEquals(1, failed.state.totalCount)
+        assertEquals("有 1 条收藏未能移除，已恢复", failed.state.bannerMessage)
+    }
+
+    @Test
+    fun undoBulkReinsertsEveryRowAndAsksTheRepositoryToRestore() {
+        val selecting = LibraryReducerV2.reduce(loaded, LibraryEventV2.ToggleSelectionMode).state
+        val selected = LibraryReducerV2.reduce(selecting, LibraryEventV2.SelectAllLoaded).state
+        val removed = LibraryReducerV2.reduce(
+            LibraryReducerV2.reduce(selected, LibraryEventV2.RequestBulkRemove).state,
+            LibraryEventV2.ConfirmBulkRemove,
+        ).state
+
+        val undone = LibraryReducerV2.reduce(removed, LibraryEventV2.UndoBulkRemove)
+
+        assertEquals(loaded.items.map { it.id }, undone.state.items.map { it.id })
+        assertTrue(undone.state.lastBulkRemoved.isEmpty())
+        val effect = undone.effects.filterIsInstance<LibraryEffectV2.RestoreBookmarks>().single()
+        assertEquals(4, effect.bookmarks.size)
+    }
+
+    // ---- Name + reminder ----
+
+    @Test
+    fun openingMetaPrefillsTheStoredNameAndNeverReArmsAnExpiredReminder() {
+        val state = loaded.copy(
+            items = loaded.items.map { row ->
+                if (row.id != "q1") {
+                    row
+                } else {
+                    val quote = row.bookmark as ai.saniou.thread.domain.model.bookmark.Bookmark.Quote
+                    row.copy(bookmark = quote.copy(name = "我的收藏"), name = "我的收藏", reminderDue = true)
+                }
+            },
+        )
+        val opened = LibraryReducerV2.reduce(state, LibraryEventV2.OpenMeta("q1")).state
+
+        assertEquals("q1", opened.metaId)
+        assertEquals("我的收藏", opened.metaNameDraft)
+        assertEquals(LibraryReminderChoiceV2.None, opened.metaReminderDraft)
+    }
+
+    @Test
+    fun submittingMetaEmitsARealWriteAndSavingUpdatesTheRow() {
+        val opened = LibraryReducerV2.reduce(loaded, LibraryEventV2.OpenMeta("q1")).state
+        val typed = LibraryReducerV2.reduce(
+            LibraryReducerV2.reduce(opened, LibraryEventV2.MetaNameChanged("新名字")).state,
+            LibraryEventV2.MetaReminderChanged(LibraryReminderChoiceV2.Tomorrow),
+        ).state
+
+        val submitting = LibraryReducerV2.reduce(typed, LibraryEventV2.SubmitMeta)
+        assertTrue(submitting.state.metaSaving)
+        val effect = submitting.effects.single() as LibraryEffectV2.SaveMeta
+        assertEquals("新名字", effect.name)
+        assertEquals(86_400_000L, effect.reminderAtMs)
+
+        val saved = LibraryReducerV2.reduce(submitting.state, LibraryEventV2.MetaSaved)
+        assertNull(saved.state.metaId)
+        assertFalse(saved.state.metaSaving)
+        assertEquals("新名字", saved.state.item("q1")?.displayTitle)
+    }
+
+    @Test
+    fun aBlankNameClearsItInsteadOfStoringWhitespace() {
+        val opened = LibraryReducerV2.reduce(loaded, LibraryEventV2.OpenMeta("q1")).state
+        val typed = LibraryReducerV2.reduce(opened, LibraryEventV2.MetaNameChanged("   ")).state
+
+        val effect = LibraryReducerV2.reduce(typed, LibraryEventV2.SubmitMeta)
+            .effects.single() as LibraryEffectV2.SaveMeta
+
+        assertNull(effect.name)
+        assertNull(effect.reminderAtMs)
+    }
+
+    // ---- Cloud sync (NMB only) ----
+
+    @Test
+    fun theSyncSheetOpensOnlyWhenTheHostBoundACloudSet() {
+        val closed = LibraryReducerV2.reduce(loaded, LibraryEventV2.OpenSync)
+        assertFalse(closed.state.syncSheetOpen)
+        assertTrue(closed.effects.isEmpty())
+
+        val available = loaded.copy(syncAvailable = true)
+        val opened = LibraryReducerV2.reduce(available, LibraryEventV2.OpenSync)
+        assertTrue(opened.state.syncSheetOpen)
+    }
+
+    @Test
+    fun pushAndPullRunOneEffectAtATime() {
+        val available = loaded.copy(syncAvailable = true, syncSheetOpen = true)
+        val pushing = LibraryReducerV2.reduce(available, LibraryEventV2.SyncPush)
+        assertTrue(pushing.state.syncBusy)
+        assertEquals(LibraryEffectV2.SyncPush, pushing.effects.single())
+
+        val second = LibraryReducerV2.reduce(pushing.state, LibraryEventV2.SyncPull)
+        assertTrue(second.effects.isEmpty())
+
+        val done = LibraryReducerV2.reduce(pushing.state, LibraryEventV2.SyncSucceeded("已推送 2 条"))
+        assertFalse(done.state.syncBusy)
+        assertEquals("已推送 2 条", done.state.syncMessage)
+    }
+
+    @Test
+    fun dueRemindersAreClearedThroughTheAdapter() {
+        val due = loaded.copy(dueReminderCount = 3)
+        val reduction = LibraryReducerV2.reduce(due, LibraryEventV2.ClearDueReminders)
+
+        assertEquals(LibraryEffectV2.ClearDueReminders, reduction.effects.single())
+        assertEquals(0, LibraryReducerV2.reduce(due, LibraryEventV2.DueRemindersCleared).state.dueReminderCount)
+    }
+
 }

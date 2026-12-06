@@ -39,6 +39,9 @@ object PagingSurfaces {
     /** 「稍后读」列表：`createdAt DESC, id ASC` 的本地 keyset 表面。 */
     const val READ_LATER = "read-later"
 
+    /** 我的回复（本机记录）：`createdAt DESC, id ASC` 的本地 keyset 表面。 */
+    const val MY_REPLIES = "my-replies"
+
     // 连接器表面（source 家族为 "profile" / "chat"）：`UserProfileConnector` 与
     // `PrivateMessageConnector` 仍以 native 页码（actions 为 offset）取页，页码基准
     // 只在适配器里换算。

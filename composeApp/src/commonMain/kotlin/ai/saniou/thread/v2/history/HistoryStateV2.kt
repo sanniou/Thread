@@ -5,6 +5,7 @@ import ai.saniou.coreui.v2.theme.ThreadSourceV2
 import ai.saniou.thread.domain.model.history.HistoryArticle
 import ai.saniou.thread.domain.model.history.HistoryItem
 import ai.saniou.thread.domain.model.history.HistoryPost
+import ai.saniou.thread.domain.model.history.HistoryReply
 import ai.saniou.thread.domain.paging.PageAnchor
 import ai.saniou.thread.domain.paging.PageToken
 import androidx.compose.runtime.Immutable
@@ -20,6 +21,13 @@ enum class HistoryFilterV2(val label: String, val wireName: String? = null) {
     All("全部"),
     Posts("帖子", "post"),
     Articles("文章", "article"),
+
+    /**
+     * The user's own replies. Tieba and NMB expose no server "my replies" tab, so
+     * this filter reads the local `MyReply` table the v2 composer writes; the row
+     * is a real local record, not a fabricated history entry.
+     */
+    Replies("发言", "reply"),
     ;
 
     companion object {
@@ -53,8 +61,19 @@ data class HistoryRowV2(
     /** The `History` row id this row can delete; 0 when it is not a stored row. */
     val historyId: Long get() = item.historyId
 
-    val opensThread: Boolean get() = item is HistoryPost
+    val opensThread: Boolean get() = item is HistoryPost || item is HistoryReply
     val opensArticle: Boolean get() = item is HistoryArticle
+
+    /** True when this row is a local 发言 record rather than a read history row. */
+    val isReply: Boolean get() = item is HistoryReply
+
+    /** Floor the row carries, when it has one; never a guessed number. */
+    val positionLabel: String?
+        get() = when (val value = item) {
+            is HistoryPost -> value.position?.toString()
+            is HistoryReply -> value.floor?.toString()
+            is HistoryArticle -> null
+        }
 
     /** True when this row names a target that can be opened at all. */
     val canOpen: Boolean get() = opensThread || opensArticle
@@ -126,6 +145,10 @@ data class HistoryStateV2(
     val savedForLaterIds: Set<String> = emptySet(),
     /** True when the host bound a real 稍后读 writer; the row action is hidden otherwise. */
     val readLaterAvailable: Boolean = false,
+    /** Recently visited forums, most recent first; empty when nothing was visited. */
+    val recentChannels: List<HistoryChannelV2> = emptyList(),
+    /** True while the Markdown export is being written. */
+    val exporting: Boolean = false,
 ) {
     val isInitialLoading: Boolean
         get() = phase == HistoryPhaseV2.Loading && items.isEmpty()
@@ -145,6 +168,21 @@ data class HistoryStateV2(
         else -> ThreadEmptyReasonV2.NoContent
     }
 }
+
+/**
+ * A recently visited forum.
+ *
+ * It is the real `ChannelVisit` row (source + channel id + last visit time); the
+ * name is whatever the local channel cache holds, falling back to the id.
+ */
+@Immutable
+data class HistoryChannelV2(
+    val sourceId: String,
+    val channelId: String,
+    val name: String,
+    val visitedAtMs: Long,
+    val source: ThreadSourceV2 = ThreadSourceV2.Discourse,
+)
 
 /** History page events; every mutation flows through [HistoryReducerV2]. */
 sealed interface HistoryEventV2 {
@@ -195,6 +233,16 @@ sealed interface HistoryEventV2 {
     data class SaveForLaterFailed(val id: String, val message: String? = null) : HistoryEventV2
 
     data object DismissBanner : HistoryEventV2
+
+    /** Exports the loaded rows to Markdown through the host's file service. */
+    data object Export : HistoryEventV2
+    data class Exported(val message: String) : HistoryEventV2
+    data class ExportFailed(val message: String? = null) : HistoryEventV2
+
+    data class ChannelsLoaded(val channels: List<HistoryChannelV2>) : HistoryEventV2
+
+    /** Opens a visited forum (the host owns the route). */
+    data class ChannelClicked(val sourceId: String, val channelId: String) : HistoryEventV2
 }
 
 /** One-shot side effects executed by [HistoryStoreV2]. */
@@ -204,6 +252,8 @@ sealed interface HistoryEffectV2 {
     data class RemoveRow(val row: HistoryRowV2) : HistoryEffectV2
     data object ClearHistory : HistoryEffectV2
     data class SaveForLater(val row: HistoryRowV2) : HistoryEffectV2
+    data class Export(val rows: List<HistoryRowV2>) : HistoryEffectV2
+    data class OpenChannel(val channel: HistoryChannelV2) : HistoryEffectV2
     data class Notify(val message: String) : HistoryEffectV2
 }
 

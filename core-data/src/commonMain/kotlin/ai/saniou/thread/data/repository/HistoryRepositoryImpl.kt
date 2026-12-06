@@ -10,6 +10,7 @@ import ai.saniou.thread.db.Database
 import ai.saniou.thread.domain.model.history.HistoryArticle
 import ai.saniou.thread.domain.model.history.HistoryItem
 import ai.saniou.thread.domain.model.history.HistoryPost
+import ai.saniou.thread.domain.model.history.HistoryReply
 import ai.saniou.thread.domain.paging.Page
 import ai.saniou.thread.domain.paging.PageRequest
 import ai.saniou.thread.domain.paging.threadPagingConfig
@@ -182,7 +183,20 @@ class HistoryRepositoryImpl(
                                     .orEmpty(),
                             )
                     }
-                post?.let { HistoryPost(it, accessTime, historyId = history.id) }
+                post?.let {
+                    HistoryPost(
+                        post = it,
+                        accessTime = accessTime,
+                        historyId = history.id,
+                        // The reader records the last viewed floor on the Topic, not on
+                        // the History row; fall back to it so "resume" has a real floor
+                        // even for rows opened before the column existed.
+                        position = history.position
+                            ?: it.lastViewedCommentId?.toLongOrNull(),
+                        poOnly = history.poOnly != 0L,
+                        reverse = history.reverse != 0L,
+                    )
+                }
             }
 
             "article" -> {
@@ -208,8 +222,20 @@ class HistoryRepositoryImpl(
                         type = "post",
                         itemId = item.post.id,
                         sourceId = item.post.sourceId,
-                        accessTime = now
+                        accessTime = now,
                     )
+                    // Position/filters ride in a second write so the insert stays the
+                    // same 4-argument statement every existing caller uses.
+                    if (item.position != null || item.poOnly || item.reverse) {
+                        db.historyQueries.updateHistoryPosition(
+                            position = item.position,
+                            poOnly = if (item.poOnly) 1L else 0L,
+                            reverse = if (item.reverse) 1L else 0L,
+                            type = "post",
+                            itemId = item.post.id,
+                            sourceId = item.post.sourceId,
+                        )
+                    }
                 }
 
                 is HistoryArticle -> {
@@ -217,9 +243,11 @@ class HistoryRepositoryImpl(
                         type = "article",
                         itemId = item.article.id,
                         sourceId = item.article.feedSourceId, // Use feedSourceId as sourceId for articles
-                        accessTime = now
+                        accessTime = now,
                     )
                 }
+
+                is HistoryReply -> Unit
             }
         }
     }
@@ -227,6 +255,104 @@ class HistoryRepositoryImpl(
     override suspend fun clearHistory() {
         withContext(Dispatchers.Default) {
             db.historyQueries.clearHistory()
+            db.myReplyQueries.clearMyReplies()
         }
     }
+
+    /**
+     * Moves the resume position of one history row.
+     *
+     * A row that was never visited is left alone: the position belongs to a visit,
+     * and inventing the row would put an unread topic into history.
+     */
+    override suspend fun updateHistoryPosition(
+        sourceId: String,
+        topicId: String,
+        position: Long?,
+        poOnly: Boolean,
+        reverse: Boolean,
+    ): Result<Unit> = withContext(Dispatchers.Default) {
+        runCatching {
+            db.historyQueries.updateHistoryPosition(
+                position = position,
+                poOnly = if (poOnly) 1L else 0L,
+                reverse = if (reverse) 1L else 0L,
+                type = "post",
+                itemId = topicId,
+                sourceId = sourceId,
+            )
+        }.map { }
+    }
+
+    override suspend fun recordMyReply(reply: HistoryReply): Result<Unit> =
+        withContext(Dispatchers.Default) {
+            runCatching {
+                db.myReplyQueries.insertMyReply(
+                    id = reply.replyId,
+                    sourceId = reply.sourceId,
+                    topicId = reply.topicId,
+                    topicTitle = reply.topicTitle,
+                    postId = reply.postId,
+                    floor = reply.floor,
+                    excerpt = reply.excerpt,
+                    createdAt = reply.accessTime.toEpochMilliseconds(),
+                )
+            }
+        }.map { }
+
+    /**
+     * One keyset page of 我的回复. The order is `createdAt DESC, id ASC`, the same
+     * forward-only shape the History surface uses, so the cursor is a position and
+     * never an offset.
+     */
+    override suspend fun getMyRepliesPage(request: PageRequest): Result<Page<HistoryItem>> =
+        withContext(Dispatchers.Default) {
+            runCatching {
+                val tokens = LocalKeysetTokens(
+                    surface = PagingSurfaces.MY_REPLIES,
+                    query = LocalPagingQueries.myReplies(),
+                )
+                val cursor = tokens.cursorOf(request)
+                val rows = db.myReplyQueries.keysetMyReplies(
+                    cursorCreatedAt = cursor?.sortKeys?.firstOrNull(),
+                    cursorId = cursor?.id,
+                    limit = request.limit.toLong() + 1,
+                ).executeAsList()
+                val pageRows = rows.take(request.limit)
+                val next = if (rows.size > request.limit && pageRows.isNotEmpty()) {
+                    tokens.encode(
+                        LocalKeysetCursor(
+                            sortKeys = listOf(pageRows.last().createdAt),
+                            id = pageRows.last().id,
+                        ),
+                    )
+                } else {
+                    null
+                }
+                tokens.page(
+                    items = pageRows.map { it.toDomain() },
+                    nextToken = next,
+                    totalItems = db.myReplyQueries.countMyReplies().executeAsOne(),
+                )
+            }
+        }
+
+    override suspend fun removeMyReply(replyId: String): Result<Unit> =
+        withContext(Dispatchers.Default) {
+            runCatching {
+                require(replyId.isNotBlank()) { "Reply id must not be blank" }
+                db.myReplyQueries.deleteMyReply(replyId)
+            }
+        }.map { }
+
+    private fun ai.saniou.thread.db.table.MyReply.toDomain(): HistoryReply = HistoryReply(
+        replyId = id,
+        sourceId = sourceId,
+        topicId = topicId,
+        topicTitle = topicTitle,
+        postId = postId?.takeIf { it.isNotBlank() },
+        floor = floor,
+        excerpt = excerpt,
+        accessTime = Instant.fromEpochMilliseconds(createdAt),
+    )
 }

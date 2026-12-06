@@ -31,15 +31,28 @@ object BodyMarkupV2 {
 
     private val HTML_TAG = Regex("<\\s*/?\\s*[a-zA-Z][a-zA-Z0-9]*[^>]*>")
 
-    fun parse(source: String): AnnotatedString {
+    /**
+     * @param highlightStyle paint for match ranges; null leaves the text plain.
+     * @param highlightTerms literal query terms marked when the payload has no
+     *   `search-highlight` markup of its own (Tieba sends plain text).
+     */
+    fun parse(
+        source: String,
+        highlightStyle: SpanStyle? = null,
+        highlightTerms: List<String> = emptyList(),
+    ): AnnotatedString {
         val text = source.trim()
         if (text.isEmpty()) return AnnotatedString("")
         // A spoiler body is never part of the single-text-run render; only its summary is,
         // and [ThreadRichBodyV2] renders the body behind its own expand control.
-        return parseMarkup(summaryOnlySourceV2(text))
+        return parseMarkup(summaryOnlySourceV2(text), highlightStyle, highlightTerms)
     }
 
-    private fun parseMarkup(source: String): AnnotatedString {
+    private fun parseMarkup(
+        source: String,
+        highlightStyle: SpanStyle?,
+        highlightTerms: List<String>,
+    ): AnnotatedString {
         val text = source.trim()
         if (text.isEmpty()) return AnnotatedString("")
         val builder = BodyBuilderV2()
@@ -48,7 +61,7 @@ object BodyMarkupV2 {
         } else {
             builder.appendMarkdown(text)
         }
-        return builder.build()
+        return builder.build(highlightStyle, highlightTerms)
     }
 
     /**

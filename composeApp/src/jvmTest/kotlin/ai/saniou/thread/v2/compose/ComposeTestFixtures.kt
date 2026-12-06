@@ -92,6 +92,8 @@ class FakeComposeDependencies(
     var uploadProgress: List<UploadProgress> = emptyList(),
     /** When set, submit suspends until the test completes it (asserts the uploading state). */
     var submitGate: CompletableDeferred<Unit>? = null,
+    /** What the mention endpoint answers; `supported = false` means "source has no endpoint". */
+    var mentionValidation: Result<MentionValidationV2> = Result.success(MentionValidationV2()),
 ) : ComposeDependenciesV2 {
 
     val submitCalls: MutableList<ComposeSubmitCall> = mutableListOf()
@@ -104,6 +106,7 @@ class FakeComposeDependencies(
     val draftSaves: MutableList<ComposeDraftSaveCall> = mutableListOf()
     val draftDiscards: MutableList<Pair<String, String>> = mutableListOf()
     var pickCalls: Int = 0
+    val mentionCalls: MutableList<Pair<String, String>> = mutableListOf()
 
     private fun key(sourceId: String, channelId: String) = "$sourceId:$channelId"
 
@@ -121,6 +124,14 @@ class FakeComposeDependencies(
     override suspend fun refreshChannels(sourceId: String): Result<Unit> {
         refreshRequests += sourceId
         return refreshResult
+    }
+
+    override suspend fun validateMentions(
+        sourceId: String,
+        body: String,
+    ): Result<MentionValidationV2> {
+        mentionCalls += sourceId to body
+        return mentionValidation
     }
 
     override suspend fun submit(

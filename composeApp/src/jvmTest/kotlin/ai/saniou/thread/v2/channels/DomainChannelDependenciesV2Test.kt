@@ -7,6 +7,7 @@ import ai.saniou.thread.domain.model.TrendItem
 import ai.saniou.thread.domain.model.TrendParams
 import ai.saniou.thread.domain.model.TrendPayload
 import ai.saniou.thread.domain.model.TrendTab
+import ai.saniou.thread.domain.model.SearchCapabilities
 import ai.saniou.thread.domain.model.feed.AggregatedFeedPage
 import ai.saniou.thread.domain.model.forum.Author
 import ai.saniou.thread.domain.model.forum.Channel
@@ -21,6 +22,8 @@ import ai.saniou.thread.domain.paging.PagingProfile
 import ai.saniou.thread.domain.repository.Source
 import ai.saniou.thread.domain.repository.SourceRepository
 import ai.saniou.thread.domain.source.ChannelFollowConnector
+import ai.saniou.thread.domain.model.forum.Comment
+import ai.saniou.thread.domain.source.ConnectorRegistry
 import ai.saniou.thread.domain.source.DefaultConnectorRegistry
 import ai.saniou.thread.domain.source.ForumDetailConnector
 import ai.saniou.thread.domain.source.TrendSource
@@ -35,6 +38,7 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import kotlin.time.Instant
 
@@ -303,6 +307,83 @@ class DomainChannelDependenciesV2Test {
         assertTrue(result.exceptionOrNull()?.message.orEmpty().contains("nmb"))
     }
 
+    // --- 吧内搜索 (`search.inChannel`) ------------------------------------------------
+
+    @Test
+    fun onlyASourceWithARealInChannelConnectorOffersTheEntry() = runTest {
+        val source = FakeForumSource(
+            capabilities = SourceCapabilities(
+                supportsChannelCatalog = true,
+                search = SearchCapabilities(remote = true, inChannelSearch = true),
+            ),
+        )
+        val connector = FakeInChannelSearchConnector("nmb", emptyList())
+
+        val withConnector = dependencies(
+            source,
+            registry = DefaultConnectorRegistry(
+                sources = setOf(source),
+                searchConnectors = setOf(connector),
+            ),
+        )
+        val withoutConnector = dependencies(source)
+
+        assertTrue(withConnector.sources().single().supportsInChannelSearch)
+        // Declared but unwired: the entry must stay hidden rather than fail on submit.
+        assertFalse(withoutConnector.sources().single().supportsInChannelSearch)
+    }
+
+    @Test
+    fun inChannelSearchUsesTheSearchProfileAndTheChannelScope() = runTest {
+        val source = FakeForumSource(
+            capabilities = SourceCapabilities(
+                supportsChannelCatalog = true,
+                search = SearchCapabilities(remote = true, inChannelSearch = true),
+            ),
+        )
+        val connector = FakeInChannelSearchConnector(
+            sourceId = "nmb",
+            pages = listOf(
+                Page(items = listOf(topic(id = "1", title = "命中一")), next = PageToken("2")),
+            ),
+        )
+        val dependencies = dependencies(
+            source,
+            registry = DefaultConnectorRegistry(
+                sources = setOf(source),
+                searchConnectors = setOf(connector),
+            ),
+        )
+
+        val page = dependencies.searchChannel("nmb", "1", "综合版", "kotlin", token = null)
+            .getOrThrow()
+
+        assertEquals(listOf("1"), page.items.map { it.topicId })
+        assertEquals(PageToken("2"), page.nextToken)
+        val (query, request) = connector.requests.single()
+        assertEquals("kotlin", query)
+        // The page size comes from the source's declared search profile, not a constant.
+        assertEquals(PagingProfileRegistry.pagingProfile("nmb", "search").pageSize, request.limit)
+        assertTrue(request.queryFingerprint.contains("in-channel"))
+    }
+
+    @Test
+    fun inChannelSearchWithoutTheEndpointFailsInsteadOfReturningAnEmptyPage() = runTest {
+        val source = FakeForumSource(
+            capabilities = SourceCapabilities(
+                supportsChannelCatalog = true,
+                search = SearchCapabilities(remote = true, inChannelSearch = true),
+            ),
+        )
+        val dependencies = dependencies(source)
+
+        val error = dependencies.searchChannel("nmb", "1", "综合版", "kotlin", null)
+            .exceptionOrNull()
+
+        assertNotNull(error)
+        assertTrue(error.message.orEmpty().contains("吧内搜索"))
+    }
+
     private fun withRegistry(
         source: Source,
         connector: ForumDetailConnector,
@@ -315,8 +396,12 @@ class DomainChannelDependenciesV2Test {
         nowMs = { nowMs },
     )
 
-    private fun dependencies(vararg sources: Source) = DomainChannelDependenciesV2(
+    private fun dependencies(
+        vararg sources: Source,
+        registry: ConnectorRegistry? = null,
+    ) = DomainChannelDependenciesV2(
         sourceRepository = FakeSourceRepository(sources.toList()),
+        registry = registry,
         nowMs = { nowMs },
     )
 }
@@ -373,6 +458,32 @@ private class FakeForumSource(
 
     override fun getChannel(channelId: String): Flow<Channel?> =
         flowOf(catalog.value.firstOrNull { it.id == channelId })
+}
+
+/** Only `searchChannelPage` is exercised; every other search method stays default. */
+private class FakeInChannelSearchConnector(
+    override val sourceId: String,
+    private val pages: List<Page<Topic>>,
+) : ai.saniou.thread.domain.source.ForumSearchConnector {
+    val requests = mutableListOf<Pair<String, PageRequest>>()
+
+    override fun searchTopics(query: String): Flow<androidx.paging.PagingData<Topic>> =
+        flowOf(androidx.paging.PagingData.empty())
+
+    override fun searchComments(
+        query: String,
+    ): Flow<androidx.paging.PagingData<Comment>> = flowOf(androidx.paging.PagingData.empty())
+
+    override suspend fun searchChannelPage(
+        channelId: String,
+        channelName: String,
+        query: String,
+        request: PageRequest,
+    ): Result<Page<Topic>> {
+        requests += query to request
+        val index = if (request.anchor is ai.saniou.thread.domain.paging.PageAnchor.After) 1 else 0
+        return Result.success(pages.getOrElse(index) { Page(emptyList()) })
+    }
 }
 
 private class FakeSourceRepository(

@@ -15,17 +15,20 @@ real effect; **partial** = real core path but no/narrower v2 affordance, or lega
 | Range | Rows | done | partial | missing | non-goal | unverified |
 |---|---|---|---|---|---|---|
 | 1.1–1.7 | 135 | 48 | 48 | 39 | 0 | 0 |
-| 1.8–1.13 | 85 | 45 | 14 | 25 | 1 | 0 |
+| 1.8–1.13 | 85 | 69 | 3 | 12 | 1 | 0 |
 | 1.14–1.19 | 84 | 11 | 25 | 48 | 0 | 0 |
-| **Total** | **304** | **104 (34.2 %)** | **87 (28.6 %)** | **112 (36.8 %)** | **1** | **0** |
+| **Total** | **304** | **128 (42.1 %)** | **76 (25 %)** | **99 (32.6 %)** | **1** | **0** |
 
-(1.10 and 1.11 were closed out after this audit — see the note below.)
+The 1.8–1.13 row is **post module-completion**; the other two ranges are still the
+`41799fff` baseline. Deltas: 1.8 search 2/7/7 → 16 done, 1.9 library 2/4/6 → 12 done,
+1.10 inbox 11/0/0 (+1 non-goal), 1.11 PM/chat 19 done. Evidence per family in
+`matrix-audit-b-search.md`, `matrix-audit-b-library.md`, `matrix-audit-b-inbox.md`,
+`matrix-audit-b-chat.md`; `matrix-audit-b.md` folds them into its rollup.
 
-Two families are now complete: **1.10 Notifications/inbox 11/12 done + 1 non-goal** and
-**1.11 PM/chat 19/19 done** (module-completion updates in `matrix-audit-b-inbox.md` and
-`matrix-audit-b-chat.md`; rollup and rows in `matrix-audit-b.md` updated to match). Next best:
+Four families are complete: **1.8 Search 16/16**, **1.9 Library 12/12**,
+**1.10 Notifications/inbox 11/12 done + 1 non-goal**, **1.11 PM/chat 19/19**. Next best:
 thread 14/30, profile 9/15. Worst: consent/update 0/6, commerce 0/8, safety 2/11,
-search 2/16, network 2/17.
+network 2/17.
 
 ## Buttons (audited 160 of 182 table rows)
 
@@ -54,28 +57,38 @@ search 2/16, network 2/17.
    cookie (`core-data/.../nmb/NmbCapabilityConnectors.kt:169-186`); Discourse stores any
    API key (`DiscourseCapabilityConnectors.kt:265-286`). Neither performs the one
    authenticated read, so the sheet says 登录成功 and every later action fails far away.
-2. **Block author ignores its Result.** `ThreadStoreV2.kt:138-143` launches
-   `blockAuthor` and never inspects it — a failed block looks successful, unlike
-   delete/edit which surface errors.
-3. **`/` steals text input.** `WorkbenchShortcutsV2` shift-agnostic match ignores
-   modifiers and the shell opens Search, so typing `/` or `?` in composer/chat/settings
-   never reaches the field (`WorkbenchShortcutsV2.kt:170-180`, `WorkbenchShell.kt:1595-1606`).
+2. ~~**Block author ignores its Result.**~~ — fixed: `ThreadStoreV2` folds the result into
+   `BlockAuthorSucceeded`/`BlockAuthorFailed` and the reducer toasts the outcome. While
+   fixing it: block rules only matched authors, never keywords, and hidden replies left an
+   unexplained floor gap. `DomainThreadDependenciesV2.blockedComments` now applies
+   `ContentBlockMatcher.shouldBlockContent` (keyword + user), and `ThreadStateV2.blockedCount`
+   renders 已按你的屏蔽规则隐藏 N 条回复 with a 重新加载 action.
+3. ~~**`/` steals text input.**~~ — fixed: `WorkbenchShell` dispatches on the bubbling
+   `onKeyEvent` and stands down for unmodified keys while
+   `ThreadTextInputFocusTrackerV2` reports a focused field, so `/` and `?` are typed and
+   ⌘K/⌘1/Esc still reach the shell.
 4. **`F5`/`Ctrl+R` always refreshes Home** (`WorkbenchShell.kt:1010-1026,1581-1585`),
    while the help says 刷新当前界面; Inbox/Channels/Thread do not refresh.
-5. **Esc is consumed by the shell** before page handlers, so feed selection, inbox sheets,
-   history confirm and the image viewer's Esc-to-close never run.
+5. ~~**Esc is consumed by the shell**~~ — fixed by the same switch to bubbling key
+   dispatch: a focused descendant claims Esc first, and the shell's Back handler runs only
+   when nothing below took it.
 6. **Menus advertise unbound chords**: `Shift+L`, `G` on the thread menu
    (`ThreadPageHeaderV2.kt:158,167`), `S`/`M`/`Shift+S` on feed rows
    (`FeedRowV2.kt:185,192,221`) are not in `WorkbenchShortcutsV2`.
-7. **Cloudflare challenge can suspend forever** when emitted on a replay-0 flow with no
-   v2 collector (`UiChallengeHandler.kt:26-36`; only the legacy `App.kt` collects).
-8. **v2 search returns zero rows for Tieba and NMB**: the adapter only calls grouped
-   `search(ForumSearchRequest)`, which neither connector implements.
+7. ~~**Cloudflare challenge can suspend forever**~~ — fixed: `ThreadV2App` now owns a
+   `ChallengeStateHolder` and renders `ThreadChallengeOverlayV2` above the shell. The network
+   plugin blocks the request on `handleChallenge`'s `await()`, so with no collector a 403
+   froze every later read on that source; the overlay names the source, shows the real
+   verification page and answers dismiss/complete.
+8. ~~**v2 search returns zero rows for Tieba and NMB**~~ — fixed in 1.8: both sources now
+   implement `Source.getSearchPage` (Tieba `mo/q/search/thread` with `pn`/`st`/`tt`; NMB
+   local-cache `LIKE` with real totals, badged 本地缓存 because no NMB search API exists).
 9. ~~**Inbox mark-read never reaches the server**~~ — fixed in 1.10: per-source
    `NotificationConnector.markRead` after the local write, with a retryable banner when only
    the server half fails.
-10. **Floor bookmarks are unreachable**: a `.Comment` bookmark maps `topicId = null`, so
-    the Library row has no open action.
+10. ~~**Floor bookmarks are unreachable**~~ — fixed in 1.9: `.Comment` bookmarks now persist
+    `topicId`/`postId`/`floor` (migration `9.sqm`), legacy rows resolve their parent through
+    `Comment.sq getCommentById`, and the Library row opens the real floor.
 
 ## Boundaries of this audit
 

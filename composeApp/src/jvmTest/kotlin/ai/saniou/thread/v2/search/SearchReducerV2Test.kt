@@ -1,6 +1,9 @@
 package ai.saniou.thread.v2.search
 
 import ai.saniou.coreui.v2.primitives.ThreadEmptyReasonV2
+import ai.saniou.coreui.v2.theme.ThreadSourceV2
+import ai.saniou.thread.domain.model.search.SearchFilters
+import ai.saniou.thread.domain.model.search.SearchSort
 import ai.saniou.thread.domain.paging.PageToken
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -32,6 +35,16 @@ class SearchReducerV2Test {
         hasMore = hasMore,
     )
 
+    private fun loadEffect(
+        query: String,
+        sourceId: String? = null,
+        tokens: Map<String, PageToken> = emptyMap(),
+        append: Boolean = false,
+    ): SearchEffectV2.Load = SearchEffectV2.Load(
+        request = SearchRequestV2(sourceId = sourceId, query = query, tokens = tokens),
+        append = append,
+    )
+
     private val base = SearchStateV2(sources = searchFixtureSources)
 
     @Test
@@ -45,7 +58,7 @@ class SearchReducerV2Test {
         assertTrue(reduction.state.sourceTokens.isEmpty())
         assertTrue(reduction.state.topics.isEmpty())
         assertEquals(
-            listOf(SearchEffectV2.Load("new", null, emptyMap(), append = false)),
+            listOf(loadEffect(query = "new")),
             reduction.effects,
         )
     }
@@ -93,7 +106,7 @@ class SearchReducerV2Test {
         assertTrue(reduction.state.topics.isEmpty())
         assertEquals(SearchPhaseV2.Loading, reduction.state.phase)
         assertEquals(
-            listOf(SearchEffectV2.Load("k", "nmb", emptyMap(), append = false)),
+            listOf(loadEffect(query = "k", sourceId = "nmb")),
             reduction.effects,
         )
     }
@@ -173,7 +186,7 @@ class SearchReducerV2Test {
 
         val retry = SearchReducerV2.reduce(failed.state, SearchEventV2.Retry)
         assertEquals(
-            listOf(SearchEffectV2.Load("k", null, emptyMap(), append = false)),
+            listOf(loadEffect(query = "k")),
             retry.effects,
         )
     }
@@ -193,7 +206,7 @@ class SearchReducerV2Test {
         assertEquals("paging", clicked.state.query)
         assertEquals("paging", clicked.state.submittedQuery)
         assertEquals(
-            listOf(SearchEffectV2.Load("paging", null, emptyMap(), append = false)),
+            listOf(loadEffect(query = "paging")),
             clicked.effects,
         )
 
@@ -242,7 +255,7 @@ class SearchReducerV2Test {
         )
         assertEquals("kotlin", applied.state.submittedQuery)
         assertEquals(
-            listOf(SearchEffectV2.Load("kotlin", null, emptyMap(), append = false)),
+            listOf(loadEffect(query = "kotlin")),
             applied.effects,
         )
     }
@@ -285,7 +298,7 @@ class SearchReducerV2Test {
         assertTrue(reduction.state.sourceTokens.isEmpty())
         assertEquals(SearchPhaseV2.Loading, reduction.state.phase)
         assertEquals(
-            listOf(SearchEffectV2.Load("k", null, emptyMap(), append = false)),
+            listOf(loadEffect(query = "k")),
             reduction.effects,
         )
     }
@@ -330,7 +343,13 @@ class SearchReducerV2Test {
         )
         assertEquals(SearchPhaseV2.LoadingMore, loadingMore.state.phase)
         assertEquals(
-            listOf(SearchEffectV2.Load("k", null, mapOf("nmb" to PageToken("2")), append = true)),
+            listOf(
+                loadEffect(
+                    query = "k",
+                    tokens = mapOf("nmb" to PageToken("2")),
+                    append = true,
+                ),
+            ),
             loadingMore.effects,
         )
 
@@ -408,8 +427,241 @@ class SearchReducerV2Test {
 
         assertEquals("compose", reduction.state.submittedQuery)
         assertEquals(
-            listOf(SearchEffectV2.Load("compose", null, emptyMap(), append = false)),
+            listOf(loadEffect(query = "compose")),
             reduction.effects,
         )
+    }
+
+    // --- 跳转到 No.x (`search.jumpToFloor`) -------------------------------------------
+
+    @Test
+    fun aNumericQueryOffersAJumpOnlyForASourceThatDeclaresIt() {
+        val withJump = SearchStateV2(
+            sources = listOf(
+                SearchSourceV2("tieba", "贴吧", ThreadSourceV2.Tieba, canJump = true),
+            ),
+        )
+        val offered = SearchReducerV2.reduce(
+            withJump,
+            SearchEventV2.QueryChanged("12345"),
+        ).state
+        assertEquals(SearchJumpOfferV2(floor = 12345, sourceId = "tieba", sourceName = "贴吧"), offered.jumpOffer)
+
+        // The fixture sources declare no jump capability, so the chip must not appear.
+        val noJump = SearchReducerV2.reduce(
+            base,
+            SearchEventV2.QueryChanged("12345"),
+        ).state
+        assertNull(noJump.jumpOffer)
+    }
+
+    @Test
+    fun aNonNumericOrZeroQueryNeverOffersAJump() {
+        val withJump = SearchStateV2(
+            sources = listOf(SearchSourceV2("tieba", "贴吧", ThreadSourceV2.Tieba, canJump = true)),
+        )
+        listOf("abc", "12a", "0", "-3", "007", "").forEach { text ->
+            val state = SearchReducerV2.reduce(withJump, SearchEventV2.QueryChanged(text)).state
+            assertNull(state.jumpOffer, "'$text' must not become a jump offer")
+        }
+    }
+
+    @Test
+    fun activatingAPageScopedJumpOpensThatThreadId() {
+        val state = SearchReducerV2.reduce(
+            SearchStateV2(
+                sources = listOf(SearchSourceV2("tieba", "贴吧", ThreadSourceV2.Tieba, canJump = true)),
+            ),
+            SearchEventV2.QueryChanged("987"),
+        ).state
+
+        val reduction = SearchReducerV2.reduce(state, SearchEventV2.ActivateJump)
+
+        // No topic is open, so the number is the 串号 the reference clients open directly.
+        assertEquals(
+            listOf(SearchEffectV2.OpenThread("tieba", "987")),
+            reduction.effects,
+        )
+    }
+
+    @Test
+    fun activatingAThreadScopedJumpAsksForThatFloor() {
+        val state = SearchReducerV2.reduce(
+            SearchStateV2(
+                sources = listOf(SearchSourceV2("tieba", "贴吧", ThreadSourceV2.Tieba, canJump = true)),
+                jumpTopicId = "t1",
+            ),
+            SearchEventV2.QueryChanged("42"),
+        ).state
+
+        val reduction = SearchReducerV2.reduce(state, SearchEventV2.ActivateJump)
+
+        assertEquals(listOf(SearchEffectV2.OpenFloor("tieba", "t1", 42)), reduction.effects)
+    }
+
+    // --- per-tab cursors (`search.tabs`) --------------------------------------------
+
+    @Test
+    fun eachTabKeepsItsOwnCursorAndReloadingATabResumesIt() {
+        val topicsPage = SearchReducerV2.reduce(
+            base.copy(query = "k", submittedQuery = "k", tab = SearchTabV2.Topics),
+            loaded(topics = listOf(searchTopic("1")), tokens = mapOf("nmb" to PageToken("2")), hasMore = true),
+        ).state
+        val postsPage = SearchReducerV2.reduce(
+            SearchReducerV2.reduce(topicsPage, SearchEventV2.SelectTab(SearchTabV2.Posts)).state,
+            loaded(posts = listOf(searchPost("p1")), tokens = mapOf("nmb" to PageToken("9")), hasMore = true),
+        ).state
+
+        assertEquals(mapOf("nmb" to PageToken("2")), postsPage.tabTokens[SearchTabV2.Topics])
+        assertEquals(mapOf("nmb" to PageToken("9")), postsPage.tabTokens[SearchTabV2.Posts])
+
+        // Back on Topics: load-more must use the Topics cursor, not the Posts one.
+        val back = SearchReducerV2.reduce(postsPage, SearchEventV2.SelectTab(SearchTabV2.Topics)).state
+        val more = SearchReducerV2.reduce(back, SearchEventV2.LoadMore)
+
+        val effect = more.effects.filterIsInstance<SearchEffectV2.Load>().single()
+        assertEquals(mapOf("nmb" to PageToken("2")), effect.request.tokens)
+        assertEquals(SearchTabV2.Topics, effect.request.tab)
+        assertTrue(effect.append)
+    }
+
+    @Test
+    fun aTabWithoutRowsOrCursorLoadsOnSelectionAndOneWithRowsDoesNot() {
+        val empty = base.copy(query = "k", submittedQuery = "k")
+        val firstOpen = SearchReducerV2.reduce(empty, SearchEventV2.SelectTab(SearchTabV2.Users))
+        assertEquals(1, firstOpen.effects.filterIsInstance<SearchEffectV2.Load>().size)
+
+        val withRows = SearchReducerV2.reduce(
+            firstOpen.state,
+            loaded(users = listOf(searchUser("u1"))),
+        ).state
+        val back = SearchReducerV2.reduce(withRows, SearchEventV2.SelectTab(SearchTabV2.All)).state
+        val reopened = SearchReducerV2.reduce(
+            SearchReducerV2.reduce(back, SearchEventV2.SelectTab(SearchTabV2.Users)).state,
+            SearchEventV2.SelectTab(SearchTabV2.Users),
+        )
+        assertTrue(reopened.effects.isEmpty())
+    }
+
+    // --- sort / mode / filters (`search.sort`, `search.advanced`) -------------------
+
+    @Test
+    fun choosingASortTheSourceDeclaresRestartsTheSearchWithIt() {
+        val state = SearchStateV2(
+            sources = listOf(
+                SearchSourceV2(
+                    "discourse",
+                    "Discourse",
+                    ThreadSourceV2.Discourse,
+                    sorts = listOf(SearchSort.Relevance, SearchSort.Latest),
+                ),
+            ),
+            query = "k",
+            submittedQuery = "k",
+        )
+
+        val reduction = SearchReducerV2.reduce(state, SearchEventV2.SelectSort(SearchSort.Latest))
+
+        assertEquals(SearchSort.Latest, reduction.state.sort)
+        assertEquals(
+            SearchSort.Latest,
+            reduction.effects.filterIsInstance<SearchEffectV2.Load>().single().request.sort,
+        )
+    }
+
+    @Test
+    fun choosingASortNoSourceDeclaresIsRefusedWithABanner() {
+        val reduction = SearchReducerV2.reduce(base, SearchEventV2.SelectSort(SearchSort.Likes))
+
+        assertEquals(SearchSort.Relevance, reduction.state.sort)
+        assertTrue(reduction.effects.isEmpty())
+        assertTrue(reduction.state.bannerMessage.orEmpty().contains("赞数"))
+    }
+
+    @Test
+    fun advancedFiltersAreSentWithTheRequestAndClearingResetsThem() {
+        val state = SearchStateV2(
+            sources = listOf(
+                SearchSourceV2(
+                    "discourse",
+                    "Discourse",
+                    ThreadSourceV2.Discourse,
+                    hasAdvancedFilters = true,
+                    supportsAuthorFilter = true,
+                    supportsDateRange = true,
+                ),
+            ),
+            query = "k",
+            submittedQuery = "k",
+            filtersOpen = true,
+        )
+
+        val applied = SearchReducerV2.reduce(
+            state,
+            SearchEventV2.FiltersChanged(
+                SearchFilters(author = "sam", afterDate = "2026-01-02"),
+            ),
+        )
+
+        assertEquals(2, applied.state.activeFilterCount)
+        assertFalse(applied.state.filtersOpen)
+        assertEquals(
+            SearchFilters(author = "sam", afterDate = "2026-01-02"),
+            applied.effects.filterIsInstance<SearchEffectV2.Load>().single().request.filters,
+        )
+
+        val cleared = SearchReducerV2.reduce(applied.state, SearchEventV2.ClearFilters)
+        assertTrue(cleared.state.filters.isEmpty)
+        assertTrue(
+            cleared.effects.filterIsInstance<SearchEffectV2.Load>().single().request.filters.isEmpty,
+        )
+    }
+
+    @Test
+    fun typingATagAsksTheScopedAutocompleteAndClearingItStops() {
+        val state = SearchStateV2(
+            sources = listOf(
+                SearchSourceV2(
+                    "discourse",
+                    "Discourse",
+                    ThreadSourceV2.Discourse,
+                    hasAdvancedFilters = true,
+                    supportsTagFilter = true,
+                ),
+            ),
+            selectedSourceId = "discourse",
+            filters = SearchFilters(categorySlug = "12"),
+        )
+
+        val typing = SearchReducerV2.reduce(state, SearchEventV2.TagQueryChanged("com"))
+
+        val effect = typing.effects.single() as SearchEffectV2.LoadTagSuggestions
+        assertEquals("com", effect.query)
+        assertEquals("discourse", effect.sourceId)
+        // The panel's category scope travels with the request so the list matches it.
+        assertEquals("12", effect.categorySlug)
+
+        val cleared = SearchReducerV2.reduce(
+            typing.state,
+            SearchEventV2.TagQueryChanged("  "),
+        )
+        assertTrue(cleared.effects.isEmpty())
+        assertTrue(cleared.state.tagSuggestions.isEmpty())
+    }
+
+    @Test
+    fun tagSuggestionsAreDedupedAndCapped() {
+        val state = SearchStateV2(tagSuggestions = emptyList())
+
+        val loaded = SearchReducerV2.reduce(
+            state,
+            SearchEventV2.TagSuggestionsLoaded(
+                query = "co",
+                tags = List(20) { "tag$it" } + listOf("tag0", "tag1"),
+            ),
+        )
+
+        assertEquals(12, loaded.state.tagSuggestions.size)
+        assertEquals(loaded.state.tagSuggestions.distinct(), loaded.state.tagSuggestions)
     }
 }

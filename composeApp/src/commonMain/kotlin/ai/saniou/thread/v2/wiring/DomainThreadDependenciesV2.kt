@@ -90,6 +90,11 @@ class DomainThreadDependenciesV2(
     private val topicRepository: TopicRepository,
     private val sourceRepository: SourceRepository,
     private val postRepository: PostRepository? = null,
+    /**
+     * Local 发言 store. Tieba/NMB have no server "my replies" tab, so the reader
+     * records the reply it just sent; the History 发言 filter reads it back.
+     */
+    private val historyRepository: ai.saniou.thread.domain.repository.HistoryRepository? = null,
     private val variant: ThreadVariantV2 = ThreadVariantV2.Discussion,
     /**
      * Fallback reader id used when [currentUserIdFor] is absent (tests, previews).
@@ -359,7 +364,9 @@ class DomainThreadDependenciesV2(
         postFloors[topicId] = window.posts.mapNotNull { post ->
             post.floor?.let { floor -> post.id to floor }
         }.toMap()
-        val blocked = commentsWithoutBlockedAuthors(window.posts).filter { it.floor != 1L }
+        val blockedIds = blockedComments(window.posts)
+        val blocked = window.posts
+            .filter { it.floor != 1L && it.id !in blockedIds }
         val byId = blocked.associateBy { it.id }
         val posts = buildList {
             val original = window.posts.firstOrNull { it.floor == 1L }
@@ -414,6 +421,7 @@ class DomainThreadDependenciesV2(
                 // Only a topic-level window carries `is_post_voting`; a posts window cannot,
                 // and the reducer then keeps whatever the previous window reported.
                 isQa = window.topic?.voting?.isQa == true,
+                blockedCount = blockedIds.size,
             ),
         )
     }
@@ -442,7 +450,13 @@ class DomainThreadDependenciesV2(
         setSaved?.let { callback -> return callback(topicId, postId, saved) }
         val sourceId = sourceIdFor(topicId)
             ?: return Result.failure(IllegalStateException("尚未加载帖子来源"))
-        return bookmarkWriter.setSaved(sourceId, topicId, postId, saved)
+        return bookmarkWriter.setSaved(
+            sourceId = sourceId,
+            topicId = topicId,
+            postId = postId,
+            saved = saved,
+            floor = floorOf(topicId, postId),
+        )
     }
 
     override suspend fun votePoll(
@@ -489,11 +503,28 @@ class DomainThreadDependenciesV2(
         return if (accepted) solved.acceptAnswer(topicId, serverId) else solved.unacceptAnswer(topicId, serverId)
     }
 
+    override suspend fun updateBookmarkFloor(
+        bookmarkId: String,
+        topicId: String,
+        sourceId: String,
+        floor: Long,
+        postId: String?,
+    ): Result<Unit> {
+        val repository = bookmarkRepository
+            ?: return Result.failure(UnsupportedOperationException("该来源未接入收藏"))
+        return repository.updateBookmarkTarget(
+            id = bookmarkId,
+            topicId = topicId,
+            postId = postId.orEmpty(),
+            floor = floor,
+        )
+    }
+
     override suspend fun sendReply(draft: ReplyDraftV2): Result<ThreadPostV2?> {
         val repository = postRepository ?: return Result.failure(
             UnsupportedOperationException("该来源未接入回复发送"),
         )
-        repository.createReply(
+        val result = repository.createReply(
             sourceId = draft.sourceId,
             topicId = draft.topicId,
             draft = PostDraft(
@@ -504,6 +535,28 @@ class DomainThreadDependenciesV2(
                 attachment = draft.attachment,
             ),
         )
+        // Record the reply locally for the History 发言 filter. The id is stable per
+        // (source, topic, post) so a retry replaces the row instead of duplicating it;
+        // a connector that returns no post id falls back to the send time.
+        val sentAt = kotlin.time.Clock.System.now()
+        runCatching {
+            historyRepository?.recordMyReply(
+                ai.saniou.thread.domain.model.history.HistoryReply(
+                    replyId = listOf(
+                        draft.sourceId,
+                        draft.topicId,
+                        result.postId ?: sentAt.toEpochMilliseconds().toString(),
+                    ).joinToString(":"),
+                    sourceId = draft.sourceId,
+                    topicId = draft.topicId,
+                    topicTitle = "",
+                    postId = result.postId,
+                    floor = null,
+                    excerpt = draft.text.take(160),
+                    accessTime = sentAt,
+                ),
+            )
+        }
         // The connector returns no presentation post; the store refreshes the tail.
         return Result.success(null)
     }
@@ -849,13 +902,25 @@ class DomainThreadDependenciesV2(
     }
 
 
-    private suspend fun commentsWithoutBlockedAuthors(comments: List<Comment>): List<Comment> {
-        val repository = contentBlockRepository ?: return comments
+    /**
+     * Replies the reader's own local block rules hide.
+     *
+     * Both rule kinds apply: a `USER` rule hides one author, a `KEYWORD` rule hides any body
+     * containing all of its keywords. The count is reported so the reader sees a floor gap as
+     * a decision they made, not as missing data.
+     */
+    private suspend fun blockedComments(comments: List<Comment>): Set<String> {
+        val repository = contentBlockRepository ?: return emptySet()
         val blocks = runCatching { repository.getBlocks() }.getOrDefault(emptyList())
-        if (blocks.isEmpty()) return comments
-        return comments.filterNot { comment ->
-            ContentBlockMatcher.shouldBlockUser(comment.author.id, comment.author.name, blocks)
-        }
+        if (blocks.isEmpty()) return emptySet()
+        return comments.filter { comment ->
+            ContentBlockMatcher.shouldBlockContent(
+                text = comment.content,
+                userId = comment.author.id,
+                userName = comment.author.name,
+                rules = blocks,
+            )
+        }.mapTo(HashSet()) { it.id }
     }
 
     @OptIn(ExperimentalTime::class)
@@ -874,8 +939,9 @@ class DomainThreadDependenciesV2(
         postFloors[request.topicId] = page.items.mapNotNull { post ->
             post.floor?.let { floor -> post.id to floor }
         }.toMap()
-        val replies = commentsWithoutBlockedAuthors(page.items)
-            .filter { it.floor != 1L }
+        val blockedIds = blockedComments(page.items)
+        val replies = page.items
+            .filter { it.floor != 1L && it.id !in blockedIds }
             .let { if (request.reverse) it.sortedByDescending { it.floor } else it.sortedBy { it.floor } }
         val byId = page.items.associateBy { it.id }
         val header = buildThreadHeaderV2(request, metadata, topic, page.items, now, variant)
@@ -913,6 +979,7 @@ class DomainThreadDependenciesV2(
             hasPrevious = page.previous != null,
             firstUnreadPostId = metadata?.lastViewedCommentId ?: topic?.lastViewedCommentId,
             jumpCapability = jumpCapability,
+            blockedCount = blockedIds.size,
         )
     }
 }

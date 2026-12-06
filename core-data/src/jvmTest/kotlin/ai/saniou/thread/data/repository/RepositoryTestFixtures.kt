@@ -215,7 +215,9 @@ internal class FakeNmbXdApi(
     var onLastPost: () -> SaniouResult<LastPost> = {
         throw IllegalStateException("FakeNmbXdApi.getLastPost is not configured")
     },
+    var onFeed: (String, Long) -> SaniouResult<List<Feed>> = { _, _ -> SaniouResult.Success(emptyList()) },
 ) : NmbXdApi {
+    val feedCalls = mutableListOf<Pair<String, Long>>()
     val addFeedCalls = mutableListOf<Pair<String, Long>>()
     val delFeedCalls = mutableListOf<Pair<String, Long>>()
     val refHtmlCalls = mutableListOf<Long>()
@@ -262,7 +264,10 @@ internal class FakeNmbXdApi(
         postReplyCalls += body.recordedParts()
         return onPostReply(body.recordedParts())
     }
-    override suspend fun feed(uuid: String, page: Long): SaniouResult<List<Feed>> = unsupported()
+    override suspend fun feed(uuid: String, page: Long): SaniouResult<List<Feed>> {
+        feedCalls += uuid to page
+        return onFeed(uuid, page)
+    }
     override suspend fun getLastPost(): SaniouResult<LastPost> {
         lastPostCalls += 1
         return onLastPost()

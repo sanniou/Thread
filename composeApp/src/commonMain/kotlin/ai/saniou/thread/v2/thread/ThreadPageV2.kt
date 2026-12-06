@@ -31,6 +31,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import ai.saniou.coreui.v2.primitives.ThreadDivider
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -105,11 +106,20 @@ fun ThreadPageV2(
                 ReadingProgressV2(state)
             }
             ThreadFilterBarV2(state = state, onEvent = onEvent)
+            state.bookmarkUpdate?.let { offer ->
+                ThreadBookmarkUpdateStripV2(offer = offer, onEvent = onEvent)
+            }
             state.bannerMessage?.let { message ->
                 ThreadBannerV2(
                     message = message,
                     actionLabel = "重试",
                     onAction = { onEvent(ThreadEventV2.Refresh) },
+                )
+            }
+            if (state.blockedCount > 0) {
+                ThreadBlockedNoticeV2(
+                    count = state.blockedCount,
+                    onReload = { onEvent(ThreadEventV2.Refresh) },
                 )
             }
             Row(Modifier.weight(1f).fillMaxWidth()) {
@@ -346,4 +356,50 @@ private fun streamHeaderItemCount(state: ThreadStateV2): Int {
     if (state.reverseMarker != null) count += 1
     if (state.hasPrevious) count += 1
     return count
+}
+
+/**
+ * 更新收藏 strip.
+ *
+ * Shown only when the stored bookmark floor is behind a floor the reader really
+ * loaded. 更新收藏 writes the new floor (and the newest loaded post id) into the
+ * bookmark row; 不用了 dismisses the offer for this visit without writing.
+ */
+@Composable
+private fun ThreadBookmarkUpdateStripV2(
+    offer: BookmarkUpdateOfferV2,
+    onEvent: (ThreadEventV2) -> Unit,
+) {
+    val colors = ThreadThemeV2.colors
+    val spacing = ThreadThemeV2.spacing
+    val typography = ThreadThemeV2.typography
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(colors.surfaceSunken)
+            .padding(horizontal = spacing.s5, vertical = spacing.s2)
+            .testTag("v2-thread-bookmark-update"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(spacing.s3),
+    ) {
+        Text(
+            text = "收藏停在 #${offer.storedFloor} 楼，最新 #${offer.newestFloor} 楼",
+            style = typography.uiBody,
+            color = colors.inkSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        ThreadButton(
+            onClick = { onEvent(ThreadEventV2.DismissBookmarkUpdate) },
+            text = "不用了",
+            variant = ThreadButtonVariant.Quiet,
+            size = ThreadButtonSize.Compact,
+        )
+        ThreadButton(
+            onClick = { onEvent(ThreadEventV2.UpdateBookmarkFloor) },
+            text = "更新收藏",
+            size = ThreadButtonSize.Compact,
+        )
+    }
 }

@@ -1,0 +1,36 @@
+-- Library family (matrix §1.9).
+--
+-- A floor bookmark must be openable: the writer already knows the parent topic,
+-- so the bookmark row keeps it (`topicId`), the exact post (`postId`) and the
+-- floor number when the reader knew it. Rows written before this migration keep
+-- NULL here and fall back to the cached `Comment` row at read time.
+ALTER TABLE Bookmark ADD COLUMN topicId TEXT;
+ALTER TABLE Bookmark ADD COLUMN postId TEXT;
+ALTER TABLE Bookmark ADD COLUMN floor INTEGER;
+
+-- Bookmark name + reminder: the Library detail sheet edits them and the row
+-- shows the name instead of the excerpt. Both are local user metadata; a source
+-- without a server bookmark API keeps them in this table only.
+ALTER TABLE Bookmark ADD COLUMN name TEXT;
+ALTER TABLE Bookmark ADD COLUMN reminderAt INTEGER;
+
+-- Resume position for a reading-history row: the floor (and the PO/sort the
+-- reader was in) is what makes "继续阅读" land where the reader left.
+ALTER TABLE History ADD COLUMN position INTEGER;
+ALTER TABLE History ADD COLUMN poOnly INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE History ADD COLUMN reverse INTEGER NOT NULL DEFAULT 0;
+
+-- 我的回复: replies this app posted, recorded locally because Tieba/NMB expose no
+-- server "my replies" tab. One row per posted reply, newest first.
+CREATE TABLE IF NOT EXISTS MyReply (
+    id TEXT NOT NULL PRIMARY KEY,
+    sourceId TEXT NOT NULL,
+    topicId TEXT NOT NULL,
+    topicTitle TEXT NOT NULL,
+    postId TEXT,
+    floor INTEGER,
+    excerpt TEXT NOT NULL,
+    createdAt INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_my_reply_created ON MyReply(createdAt DESC, id ASC);

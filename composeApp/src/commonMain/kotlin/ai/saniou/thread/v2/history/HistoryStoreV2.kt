@@ -37,6 +37,7 @@ class HistoryStoreV2(
         mutableState.value = mutableState.value.copy(
             readLaterAvailable = dependencies.supportsReadLater,
         )
+        loadChannels()
         dispatch(HistoryEventV2.Refresh)
     }
 
@@ -57,7 +58,12 @@ class HistoryStoreV2(
             is HistoryEffectV2.Load -> load(effect)
             is HistoryEffectV2.OpenRow -> dependencies.openRow(effect.row)
             is HistoryEffectV2.RemoveRow -> scope.launch {
-                dependencies.remove(effect.row.historyId)
+                // A 发言 row is a MyReply record, not a History row: deleting it by
+                // its history id would address the wrong table.
+                val removal = (effect.row.item as? ai.saniou.thread.domain.model.history.HistoryReply)
+                    ?.let { dependencies.removeReply(it.replyId) }
+                    ?: dependencies.remove(effect.row.historyId)
+                removal
                     .onFailure { error ->
                         dispatch(
                             HistoryEventV2.RemoveFailed(
@@ -84,7 +90,22 @@ class HistoryStoreV2(
                     }
             }
 
+            is HistoryEffectV2.Export -> scope.launch {
+                dependencies.exportMarkdown(effect.rows)
+                    .onSuccess { dispatch(HistoryEventV2.Exported(it)) }
+                    .onFailure { dispatch(HistoryEventV2.ExportFailed(it.message)) }
+            }
+
+            is HistoryEffectV2.OpenChannel -> dependencies.openChannel(effect.channel)
             is HistoryEffectV2.Notify -> Unit
+        }
+    }
+
+    /** Loads the recently visited forums (a local read; failure means none shown). */
+    fun loadChannels() {
+        scope.launch {
+            val channels = runCatching { dependencies.recentChannels() }.getOrDefault(emptyList())
+            dispatch(HistoryEventV2.ChannelsLoaded(channels))
         }
     }
 

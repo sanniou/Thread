@@ -136,6 +136,14 @@ SELECT * FROM Channel;
 getChannelsBySource:
 SELECT * FROM Channel WHERE sourceId = :sourceId;
 
+getRecentChannelsAll:
+SELECT Channel.sourceId, Channel.id, Channel.name, ChannelVisit.visitedAt
+FROM Channel
+INNER JOIN ChannelVisit
+    ON Channel.sourceId = ChannelVisit.sourceId AND Channel.id = ChannelVisit.channelId
+ORDER BY ChannelVisit.visitedAt DESC
+LIMIT :limit;
+
 getRecentChannels:
 SELECT Channel.*
 FROM Channel

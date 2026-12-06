@@ -98,6 +98,21 @@ class PagingProfileRegistryTest {
         }
     }
 
+    @Test
+    fun tiebaSearchIsOneBasedNumberedWithPageJump() {
+        val profile = PagingProfileRegistry.pagingProfile("tieba", "search")
+
+        assertEquals(PagingKind.NUMBERED, profile.kind)
+        // `mo/q/search/thread` sends `pn` starting at 1 with `rn` = page size.
+        assertEquals(20, profile.pageSize)
+        assertEquals(1, profile.pageBase)
+        assertTrue(profile.supportsBackward)
+        // `has_more` is the only continuation signal: no totals are declared.
+        assertFalse(profile.supportsTotalItems)
+        assertFalse(profile.supportsTotalPages)
+        assertEquals(JumpCapability(JumpTarget.PAGE, JumpAccuracy.EXACT), profile.jump)
+    }
+
     // ---- NMB ----
 
     @Test
@@ -128,6 +143,17 @@ class PagingProfileRegistryTest {
             JumpCapability(JumpTarget.PAGE, JumpAccuracy.EXACT, requiresTotal = false),
             profile.jump,
         )
+    }
+
+    @Test
+    fun nmbSearchIsTheLocalCacheAndStillPages() {
+        val profile = PagingProfileRegistry.pagingProfile("nmb", "search")
+
+        assertEquals(PagingKind.NUMBERED, profile.kind)
+        // The cache adapter pages with LIMIT/OFFSET and a real count.
+        assertEquals(20, profile.pageSize)
+        assertEquals(1, profile.pageBase)
+        assertEquals(JumpCapability(JumpTarget.PAGE, JumpAccuracy.EXACT), profile.jump)
     }
 
     // ---- Social ----

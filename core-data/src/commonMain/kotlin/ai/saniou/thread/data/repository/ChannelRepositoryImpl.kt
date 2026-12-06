@@ -14,6 +14,7 @@ import ai.saniou.thread.domain.model.forum.Channel
 import ai.saniou.thread.domain.model.forum.Topic
 import ai.saniou.thread.domain.paging.threadPagingConfig
 import ai.saniou.thread.domain.repository.ChannelRepository
+import ai.saniou.thread.domain.repository.ChannelVisitEntry
 import ai.saniou.thread.domain.repository.Source
 import ai.saniou.thread.domain.refresh.RefreshCoordinator
 import ai.saniou.thread.domain.source.SourceCatalog
@@ -39,6 +40,23 @@ class ChannelRepositoryImpl(
 
     override fun getChannels(sourceId: String): Flow<List<Channel>> =
         sourceCatalog.source(sourceId)?.observeChannels() ?: flowOf(emptyList())
+
+    override fun getRecentChannelVisits(limit: Long): Flow<List<ChannelVisitEntry>> =
+        db.channelQueries.getRecentChannelsAll(limit)
+            .asFlow()
+            .mapToList(ioDispatcher)
+            .map { rows ->
+                rows.mapNotNull { row ->
+                    val sourceId = row.sourceId ?: return@mapNotNull null
+                    val channelId = row.id ?: return@mapNotNull null
+                    ChannelVisitEntry(
+                        sourceId = sourceId,
+                        channelId = channelId,
+                        name = row.name?.takeIf { it.isNotBlank() } ?: channelId,
+                        visitedAt = row.visitedAt,
+                    )
+                }
+            }
 
     override fun getRecentChannels(sourceId: String, limit: Long): Flow<List<Channel>> =
         db.channelQueries.getRecentChannels(sourceId, limit)
@@ -148,6 +166,17 @@ class ChannelRepositoryImpl(
                 db.keyValueQueries.deleteKeyValue("last_opened_forum_id")
                 db.keyValueQueries.deleteKeyValue("last_opened_forum_source")
             }
+        }
+    }
+
+    override suspend fun recordChannelVisit(sourceId: String, channelId: String, visitedAt: Long) {
+        if (sourceId.isBlank() || channelId.isBlank()) return
+        withContext(ioDispatcher) {
+            db.channelQueries.upsertChannelVisit(
+                sourceId = sourceId,
+                channelId = channelId,
+                visitedAt = visitedAt,
+            )
         }
     }
 

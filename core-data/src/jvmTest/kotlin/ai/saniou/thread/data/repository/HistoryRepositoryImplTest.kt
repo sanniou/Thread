@@ -122,6 +122,7 @@ class HistoryRepositoryImplTest {
                 when (history) {
                     is HistoryPost -> history.post.id
                     is HistoryArticle -> history.article.id
+                    is ai.saniou.thread.domain.model.history.HistoryReply -> history.replyId
                 }
             })
             assertEquals("Newest topic", (recent.first() as HistoryPost).post.title)
@@ -133,7 +134,7 @@ class HistoryRepositoryImplTest {
 
             // Queries were added, schema was not: the version stayed at 8 (the
             // inbox actor column is the only v8 change).
-            assertEquals(9L, Database.Schema.version)
+            assertEquals(10L, Database.Schema.version)
         }
     }
 

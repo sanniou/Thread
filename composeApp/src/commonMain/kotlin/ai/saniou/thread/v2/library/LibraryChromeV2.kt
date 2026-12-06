@@ -23,6 +23,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Checklist
+import androidx.compose.material.icons.outlined.CloudSync
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DynamicFeed
 import androidx.compose.material.icons.outlined.Refresh
@@ -36,8 +38,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+
+internal const val LIBRARY_SELECTION_BAR_TAG = "v2-library-selection-bar"
+internal const val LIBRARY_DUE_BANNER_TAG = "v2-library-due-banner"
 
 /** Library header, filter chips and inline banner: chrome only, no data decisions. */
 @Composable
@@ -104,6 +110,25 @@ internal fun LibraryHeaderV2(
             ) {
                 Icon(Icons.Outlined.Search, contentDescription = null)
             }
+            if (state.syncAvailable) {
+                ThreadIconButton(
+                    contentDescription = "云端订阅同步",
+                    onClick = { onEvent(LibraryEventV2.OpenSync) },
+                    size = ThreadIconButtonSizeV2.Compact,
+                ) {
+                    Icon(Icons.Outlined.CloudSync, contentDescription = null)
+                }
+            }
+            if (state.items.isNotEmpty()) {
+                ThreadIconButton(
+                    contentDescription = if (state.selectionMode) "退出多选" else "多选收藏",
+                    onClick = { onEvent(LibraryEventV2.ToggleSelectionMode) },
+                    selected = state.selectionMode,
+                    size = ThreadIconButtonSizeV2.Compact,
+                ) {
+                    Icon(Icons.Outlined.Checklist, contentDescription = null)
+                }
+            }
             ThreadIconButton(
                 contentDescription = "刷新收藏",
                 onClick = { onEvent(LibraryEventV2.Refresh) },
@@ -113,6 +138,104 @@ internal fun LibraryHeaderV2(
                 Icon(Icons.Outlined.Refresh, contentDescription = null)
             }
         }
+    }
+}
+
+/**
+ * Multi-select bar, replacing the header while selection mode is on.
+ *
+ * 全选 selects exactly the loaded rows (never the unloaded tail: those ids are
+ * unknown), and 移除 asks for the confirmation sheet instead of writing directly.
+ */
+@Composable
+internal fun LibrarySelectionBarV2(
+    state: LibraryStateV2,
+    onEvent: (LibraryEventV2) -> Unit,
+) {
+    val colors = ThreadThemeV2.colors
+    val spacing = ThreadThemeV2.spacing
+    val typography = ThreadThemeV2.typography
+    val count = state.selectedItems.size
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = ThreadThemeV2.window.panes.headerHeight)
+            .background(colors.surfaceSunken)
+            .testTag(LIBRARY_SELECTION_BAR_TAG)
+            .padding(horizontal = spacing.s5),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(spacing.s2),
+    ) {
+        ThreadIconButton(
+            contentDescription = "退出多选",
+            onClick = { onEvent(LibraryEventV2.ToggleSelectionMode) },
+            size = ThreadIconButtonSizeV2.Compact,
+        ) {
+            Icon(Icons.Outlined.Close, contentDescription = null)
+        }
+        Text(
+            text = "已选 $count 条",
+            style = typography.sectionTitle,
+            color = colors.ink,
+            maxLines = 1,
+        )
+        Spacer(Modifier.weight(1f))
+        ThreadButton(
+            onClick = { onEvent(LibraryEventV2.SelectAllLoaded) },
+            text = if (count == state.items.size) "取消全选" else "全选",
+            variant = ThreadButtonVariant.Quiet,
+            size = ThreadButtonSize.Compact,
+        )
+        ThreadButton(
+            onClick = { onEvent(LibraryEventV2.RequestBulkRemove) },
+            text = "移除",
+            variant = ThreadButtonVariant.Destructive,
+            size = ThreadButtonSize.Compact,
+            enabled = count > 0,
+        )
+    }
+}
+
+/**
+ * Due-reminder banner.
+ *
+ * The count is a real SQL read of rows whose `reminderAt` has passed. 清除提醒
+ * clears exactly those rows; dismissing the banner would leave the reminders due
+ * and the banner would return on the next read, so there is no dismiss.
+ */
+@Composable
+internal fun LibraryDueReminderBannerV2(
+    state: LibraryStateV2,
+    onEvent: (LibraryEventV2) -> Unit,
+) {
+    if (state.dueReminderCount <= 0) return
+    val colors = ThreadThemeV2.colors
+    val spacing = ThreadThemeV2.spacing
+    val typography = ThreadThemeV2.typography
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 44.dp)
+            .background(colors.warnSoft)
+            .testTag(LIBRARY_DUE_BANNER_TAG)
+            .padding(horizontal = spacing.s5),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(spacing.s3),
+    ) {
+        Text(
+            text = "${state.dueReminderCount} 条收藏提醒已到期",
+            style = typography.uiBody,
+            color = colors.warn,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        ThreadButton(
+            onClick = { onEvent(LibraryEventV2.ClearDueReminders) },
+            text = "清除提醒",
+            variant = ThreadButtonVariant.Quiet,
+            size = ThreadButtonSize.Compact,
+        )
     }
 }
 

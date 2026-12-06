@@ -506,6 +506,9 @@ private fun ChannelTopicsHeaderV2(
             Text("↻", style = typography.sectionTitle)
         }
     }
+    if (state.supportsSearch) {
+        ChannelSearchBarV2(state = state, onEvent = onEvent)
+    }
 }
 
 @Composable
@@ -523,6 +526,11 @@ private fun ChannelTopicsBodyV2(
                 modifier = Modifier.fillMaxWidth(),
             )
         }
+        return
+    }
+
+    if (state.isSearching) {
+        ChannelSearchPaneV2(state = state, onEvent = onEvent, modifier = modifier)
         return
     }
 
@@ -546,16 +554,17 @@ private fun ChannelTopicsBodyV2(
 }
 
 @Composable
-private fun ChannelTopicListV2(
+internal fun ChannelTopicListV2(
     state: ChannelStateV2,
     onEvent: (ChannelEventV2) -> Unit,
+    rows: List<ChannelTopicV2> = state.topics,
 ) {
     val spacing = ThreadThemeV2.spacing
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = spacing.s5),
     ) {
-        items(state.topics, key = { it.id }, contentType = { "channel-topic" }) { topic ->
+        items(rows, key = { it.id }, contentType = { "channel-topic" }) { topic ->
             ChannelTopicRowV2(
                 topic = topic,
                 state = state,
@@ -636,6 +645,10 @@ private fun ChannelTopicsFooterV2(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
     ) {
+        if (state.isSearching) {
+            ChannelSearchFooterV2(state = state, onEvent = onEvent)
+            return@Row
+        }
         when {
             state.loadMoreError != null -> {
                 Text(

@@ -29,6 +29,7 @@ import ai.saniou.thread.domain.model.inbox.NotificationPage
 import ai.saniou.thread.domain.model.search.ForumSearchRequest
 import ai.saniou.thread.domain.model.search.ForumSearchResult
 import ai.saniou.thread.domain.model.search.MentionCheck
+import ai.saniou.thread.domain.model.search.SearchTypeFilter
 import ai.saniou.thread.domain.model.user.FollowListPage
 import ai.saniou.thread.domain.model.user.InviteLink
 import ai.saniou.thread.domain.model.user.LoginStrategy
@@ -66,12 +67,62 @@ interface ForumSearchConnector : SourceConnector {
     suspend fun clearRecentSearches(): Result<Unit> =
         Result.failure(UnsupportedOperationException("Source '$sourceId' does not expose recent searches"))
 
-    /** Tag autocomplete (`/tags/filter/search`). */
-    suspend fun searchTags(query: String, limit: Int? = null): Result<List<String>> =
-        Result.success(emptyList())
+    /**
+     * Tag autocomplete (`/tags/filter/search`).
+     *
+     * [categoryId] scopes the suggestion list to one category; it is only sent when the
+     * caller knows a real id, because Discourse rejects a slug there.
+     */
+    suspend fun searchTags(
+        query: String,
+        limit: Int? = null,
+        categoryId: Long? = null,
+    ): Result<List<String>> = Result.success(emptyList())
 
     /** Validate `@mention` names before publishing. */
     suspend fun checkMentions(names: List<String>): Result<MentionCheck> = Result.success(MentionCheck())
+
+    /**
+     * Probes whether semantic (embedding) search is actually available.
+     *
+     * A plugin capability cannot be declared from a source id: `discourse-ai` is optional and
+     * a site without it answers 404, so the search surface asks once and only offers the
+     * semantic mode when this returns true. Default: unavailable, without a request.
+     */
+    suspend fun probeSemanticSearch(): Result<Boolean> = Result.success(false)
+
+    /**
+     * Local-cache search over the on-device database, paged by [request].
+     *
+     * This is the honest route for a source whose reference clients have no search API (NMB):
+     * its hits come from cached rows and the UI labels them 本地缓存. Default: unsupported.
+     */
+    suspend fun searchLocal(
+        query: String,
+        typeFilter: SearchTypeFilter?,
+        request: ai.saniou.thread.domain.paging.PageRequest,
+    ): Result<ai.saniou.thread.domain.paging.Page<Topic>> = Result.failure(
+        UnsupportedOperationException("Source '$sourceId' does not expose local search"),
+    )
+
+    /**
+     * Rich, spec-aware search page: the topic page **plus** the single-page side payloads
+     * (posts/users/channels/tags) that the same request already returned.
+     *
+     * This is the interface the v2 Search page drives. It exists separately from
+     * [Source.getSearchPage] because that one returns only `Page<Topic>`, which made every
+     * source with a grouped payload refetch it through a second, unrelated endpoint (or
+     * silently drop posts/users). Implemented by the sources whose reference client really
+     * has a search endpoint; a source without one simply does not implement it and the page
+     * reports it as unsupported instead of fabricating a first page.
+     */
+    suspend fun searchPage(
+        query: String,
+        spec: ai.saniou.thread.domain.model.search.SearchSpec,
+        request: ai.saniou.thread.domain.paging.PageRequest,
+    ): Result<ai.saniou.thread.domain.model.search.SearchHitPage> = Result.failure(
+        UnsupportedOperationException("Source '$sourceId' does not expose a rich search page"),
+    )
 
     /**
      * Search topics **within a channel/forum** (e.g. Tieba Mini searchPost).
@@ -83,6 +134,23 @@ interface ForumSearchConnector : SourceConnector {
         channelName: String,
         query: String,
     ): Flow<PagingData<Topic>> = flowOf(PagingData.empty())
+
+    /**
+     * One **token-paged** in-forum search page (`search.inChannel`).
+     *
+     * The `Flow<PagingData>` overload above cannot be driven by the v2 channel page, which
+     * pages with opaque tokens like every other v2 surface. Sources whose in-forum search is
+     * a real paged endpoint (Tieba's `c/s/searchpost`) implement this; anything else keeps
+     * the failure default so the UI hides the entry instead of showing a dead search box.
+     */
+    suspend fun searchChannelPage(
+        channelId: String,
+        channelName: String,
+        query: String,
+        request: ai.saniou.thread.domain.paging.PageRequest,
+    ): Result<ai.saniou.thread.domain.paging.Page<Topic>> = Result.failure(
+        UnsupportedOperationException("Source '$sourceId' does not expose in-channel search paging"),
+    )
 
     /**
      * Remote keyword suggestions (e.g. Tieba searchSug).

@@ -4,6 +4,7 @@ import ai.saniou.corecommon.coroutines.ioDispatcher
 import ai.saniou.thread.data.paging.DataPolicy
 import ai.saniou.thread.data.source.nmb.SubscriptionRemoteMediator
 import ai.saniou.thread.data.source.nmb.remote.NmbXdApi
+import ai.saniou.thread.data.source.nmb.remote.dto.nowToEpochMilliseconds
 import ai.saniou.thread.data.source.nmb.remote.dto.toDomain
 import ai.saniou.thread.db.Database
 import ai.saniou.thread.domain.model.forum.Topic
@@ -125,6 +126,67 @@ class SubscriptionRepositoryImpl(
             }
         }
     }
+
+    /**
+     * Pulls the server's subscription list into the local table.
+     *
+     * NMB's `feed` endpoint is the cloud set; `addFeed`/`delFeed` write it. Pulling
+     * only adds rows that are not local yet and never deletes a local-only row: the
+     * user's conflict direction here is "union", and a silent delete would be a
+     * destructive sync nobody asked for.
+     *
+     * The loop stops on an empty page, on [maxPages] (a bounded read, not an
+     * unbounded crawl) and on a repeated page, because a misbehaving gateway can
+     * answer page N+1 with page N forever.
+     */
+    override suspend fun pullRemoteSubscriptions(
+        subscriptionKey: String,
+        maxPages: Int,
+    ): Result<Int> = withContext(ioDispatcher) {
+        runCatching {
+            require(subscriptionKey.isNotBlank()) { "订阅 ID 不能为空" }
+            var added = 0
+            var page = 1L
+            var seen = 0
+            while (page <= maxPages) {
+                val feeds = when (val response = nmbXdApi.feed(subscriptionKey, page)) {
+                    is ai.saniou.thread.network.SaniouResult.Success -> response.data
+                    is ai.saniou.thread.network.SaniouResult.Error -> throw response.ex
+                }
+                if (feeds.isEmpty()) break
+                var newInPage = 0
+                feeds.forEach { feed ->
+                    val topicId = feed.id.toString()
+                    val existing = db.subscriptionQueries
+                        .getSubscription(subscriptionKey, "nmb", topicId)
+                        .executeAsOneOrNull()
+                    if (existing == null) {
+                        db.subscriptionQueries.insertSubscription(
+                            subscriptionKey = subscriptionKey,
+                            sourceId = "nmb",
+                            topicId = topicId,
+                            page = 1,
+                            subscriptionTime = feed.now.nowToEpochMilliseconds(),
+                            isLocal = 0L,
+                        )
+                        newInPage += 1
+                    }
+                }
+                added += newInPage
+                seen += feeds.size
+                // A page that is entirely known is the end of the useful range for a
+                // newest-first list; keep walking only while it still adds rows.
+                if (newInPage == 0 && page > 1) break
+                page += 1
+            }
+            added
+        }
+    }
+
+    override suspend fun localSubscriptionCount(subscriptionKey: String): Int =
+        withContext(ioDispatcher) {
+            db.subscriptionQueries.countLocalSubscriptions(subscriptionKey).executeAsOne().toInt()
+        }
 
     override suspend fun hasLocalSubscriptions(subscriptionKey: String): Boolean {
         return withContext(ioDispatcher) {

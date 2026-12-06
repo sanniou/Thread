@@ -17,6 +17,7 @@ import ai.saniou.thread.v2.library.LibraryPageDataV2
 import ai.saniou.thread.v2.library.LibraryQueryV2
 import ai.saniou.thread.v2.search.SearchDependenciesV2
 import ai.saniou.thread.v2.search.SearchPageV2Data
+import ai.saniou.thread.v2.search.SearchRequestV2
 import ai.saniou.thread.v2.search.SearchSuggestionV2
 import ai.saniou.thread.v2.search.searchFixtureSources
 import ai.saniou.thread.v2.search.searchUser
@@ -152,11 +153,7 @@ class ProfileShellIntegrationTest {
 private class FakeUserSearchDependencies : SearchDependenciesV2 {
     override suspend fun sources() = searchFixtureSources
 
-    override suspend fun search(
-        sourceId: String?,
-        query: String,
-        tokens: Map<String, ai.saniou.thread.domain.paging.PageToken>,
-    ): Result<SearchPageV2Data> = Result.success(
+    override suspend fun search(request: SearchRequestV2): Result<SearchPageV2Data> = Result.success(
         SearchPageV2Data(
             users = listOf(
                 searchUser(
@@ -166,7 +163,7 @@ private class FakeUserSearchDependencies : SearchDependenciesV2 {
                     name = "Alice",
                 ),
             ),
-            tokens = tokens,
+            tokens = request.tokens,
         ),
     )
 
@@ -178,7 +175,7 @@ private class FakeUserSearchDependencies : SearchDependenciesV2 {
     ): Result<List<SearchSuggestionV2>> = Result.success(emptyList())
 }
 
-private object EmptySearchDependencies : SearchDependenciesV2
+private object EmptySearchDependencies : SearchDependenciesV2 by SearchDependenciesV2.Empty
 
 private object EmptyFeedDependencies : FeedDependenciesV2 {
     override suspend fun sources(): List<ai.saniou.thread.v2.feed.FeedSourceV2> = emptyList()

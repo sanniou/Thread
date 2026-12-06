@@ -17,6 +17,7 @@ import ai.saniou.thread.data.source.nmb.remote.dto.*
 import ai.saniou.thread.db.Database
 import ai.saniou.thread.db.table.forum.Image
 import ai.saniou.thread.domain.model.PagedResult
+import ai.saniou.thread.domain.model.SearchCapabilities
 import ai.saniou.thread.domain.model.SourceCapabilities
 import ai.saniou.thread.domain.model.source.SourceType
 import ai.saniou.thread.domain.paging.JumpRequest
@@ -26,6 +27,10 @@ import ai.saniou.thread.domain.paging.PageRequest
 import ai.saniou.thread.domain.paging.PagingProfile
 import ai.saniou.thread.domain.paging.threadPagingConfig
 import ai.saniou.thread.domain.model.forum.*
+import ai.saniou.thread.domain.model.search.SearchHitPage
+import ai.saniou.thread.domain.model.search.SearchSort
+import ai.saniou.thread.domain.model.search.SearchSpec
+import ai.saniou.thread.domain.model.search.SearchTypeFilter
 import ai.saniou.thread.domain.model.user.LoginField
 import ai.saniou.thread.domain.model.user.LoginStrategy
 import ai.saniou.thread.domain.repository.SettingsRepository
@@ -87,6 +92,18 @@ class NmbSource(
         // NMB has no bookmark or vote endpoint at all; saves are local-only, so the
         // reader shows 收藏 only because the composition root wires the local store.
         supportsBookmarks = true,
+        // A岛没有搜索接口：参考客户端（lightdao / 官方 App）只有 `showf/timeline/thread/feed`，
+        // 唯一像搜索的是 Google CSE 网页搜索，不是 A岛 能力。所以 `remote = false`，
+        // `local = true`：命中来自本机缓存（SQLite LIKE），UI 必须标 本地缓存。
+        // 排序/过滤/用户/吧/标签都不存在，全部保持 false。
+        search = SearchCapabilities(
+            remote = false,
+            local = true,
+            semantic = false,
+            sorts = setOf(SearchSort.Relevance),
+            defaultSort = SearchSort.Relevance,
+            pagedResults = true,
+        ),
     )
 
     override fun topicUrl(topicId: String): String = "https://nmb.ai/thread/$topicId"
@@ -94,6 +111,38 @@ class NmbSource(
     override val trendSource by lazy { NmbTrendSource(this) }
 
     private val pagingFamily: PagingFamily = PagingFamily.of(id, SourceType.NMB)
+
+    private val searchAdapter: NmbSearchAdapter by lazy { NmbSearchAdapter(db, pagingFamily) }
+
+    override suspend fun getSearchPage(
+        query: String,
+        typeFilter: SearchTypeFilter?,
+        request: PageRequest,
+    ): Result<Page<Topic>> = runCatching {
+        searchAdapter.searchTopicsPage(query, SearchSpec(typeFilter = typeFilter), request).topics
+    }
+
+    /**
+     * 本地缓存检索的一页（v2 搜索面板的 本地 模式走这里）。
+     *
+     * 这是**本机 SQLite LIKE**，不是服务端搜索；返回的 totalItems 是本地命中条数。
+     */
+    fun searchTopicsLocal(
+        query: String,
+        spec: SearchSpec,
+        request: PageRequest,
+    ): Result<SearchHitPage> = runCatching {
+        searchAdapter.searchTopicsPage(query, spec, request)
+    }
+
+    /** 本地缓存回复命中。 */
+    fun searchCommentsLocal(
+        query: String,
+        spec: SearchSpec,
+        request: PageRequest,
+    ): Result<Page<Comment>> = runCatching {
+        searchAdapter.searchCommentsPage(query, spec, request)
+    }
 
     /**
      * 每个频道最近服务过的页：`fid -> (页码, 该页首页 id)`。
@@ -851,6 +900,29 @@ class NmbSource(
         ).flow.map { pagingData ->
             pagingData.map { it.toDomain(db.imageQueries, db.commentQueries) }
         }
+    }
+
+    /**
+     * 本地缓存搜索的接口实现（`ForumSearchConnector.searchLocal`）。
+     *
+     * 与 [searchTopics] 的 `PagingSource` 不同，这条路径返回带令牌的一页，供 v2 搜索的
+     * 本地模式使用；两者读同一组 SQL，所以结果一致，只是翻页契约不同。
+     */
+    /** 令牌分页的本地搜索页（v2 搜索面板）：命中来自缓存行，UI 会标注「本地缓存」。 */
+    override suspend fun searchPage(
+        query: String,
+        spec: SearchSpec,
+        request: PageRequest,
+    ): Result<SearchHitPage> = runCatching {
+        searchAdapter.searchPage(query, spec, request)
+    }
+
+    override suspend fun searchLocal(
+        query: String,
+        typeFilter: SearchTypeFilter?,
+        request: PageRequest,
+    ): Result<Page<Topic>> = runCatching {
+        searchAdapter.searchTopicsPage(query, SearchSpec(typeFilter = typeFilter), request).topics
     }
 
     override fun getUserTopics(userId: String): Flow<PagingData<Topic>> {

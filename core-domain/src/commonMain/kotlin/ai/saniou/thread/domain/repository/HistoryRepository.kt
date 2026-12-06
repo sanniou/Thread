@@ -1,6 +1,7 @@
 package ai.saniou.thread.domain.repository
 
 import ai.saniou.thread.domain.model.history.HistoryItem
+import ai.saniou.thread.domain.model.history.HistoryReply
 import ai.saniou.thread.domain.paging.Page
 import ai.saniou.thread.domain.paging.PageRequest
 import androidx.paging.PagingData
@@ -43,5 +44,41 @@ interface HistoryRepository {
      */
     suspend fun removeFromHistory(historyId: Long): Result<Unit> = Result.failure(
         UnsupportedOperationException("该 HistoryRepository 实现未提供历史删除"),
+    )
+
+    /**
+     * Moves the stored resume position of one history row.
+     *
+     * The reader writes this as the user scrolls; [position] is a floor number,
+     * and the two flags are the reader's own PO/倒序 state at that moment. A row
+     * that does not exist is ignored: history is written by a visit, and a
+     * position without a visit must not create one.
+     */
+    suspend fun updateHistoryPosition(
+        sourceId: String,
+        topicId: String,
+        position: Long?,
+        poOnly: Boolean,
+        reverse: Boolean,
+    ): Result<Unit> = Result.failure(
+        UnsupportedOperationException("该 HistoryRepository 实现未提供阅读位置写入"),
+    )
+
+    /**
+     * Records one reply this app posted (我的回复). Local only: Tieba/NMB expose
+     * no server "my replies" tab, and a reply posted elsewhere never appears.
+     */
+    suspend fun recordMyReply(reply: HistoryReply): Result<Unit> = Result.failure(
+        UnsupportedOperationException("该 HistoryRepository 实现未提供我的回复写入"),
+    )
+
+    /** One keyset page of 我的回复, newest first (`createdAt DESC, id ASC`). */
+    suspend fun getMyRepliesPage(request: PageRequest): Result<Page<HistoryItem>> = Result.failure(
+        UnsupportedOperationException("该 HistoryRepository 实现未提供我的回复分页"),
+    )
+
+    /** Deletes one 我的回复 record by its id. */
+    suspend fun removeMyReply(replyId: String): Result<Unit> = Result.failure(
+        UnsupportedOperationException("该 HistoryRepository 实现未提供我的回复删除"),
     )
 }

@@ -84,8 +84,57 @@ object WorkbenchRoutes {
     fun chat(channelId: String): WorkbenchRoute =
         WorkbenchRoute(Chat, mapOf("channel" to channelId))
 
-    fun thread(sourceId: String, threadId: String): WorkbenchRoute =
-        WorkbenchRoute(Thread, mapOf("source" to sourceId, "thread" to threadId))
+    /**
+     * One thread. [postId]/[floor] name the post the reader must land on (a floor
+     * bookmark, a resumed history row); [poOnly]/[reverse] restore the reader's
+     * filter state so a resume is the same view, not just the same topic.
+     *
+     * Absent arguments mean "no jump": the reader opens at the top.
+     */
+    fun thread(
+        sourceId: String,
+        threadId: String,
+        postId: String? = null,
+        floor: Long? = null,
+        poOnly: Boolean = false,
+        reverse: Boolean = false,
+        bookmarkId: String? = null,
+        bookmarkFloor: Long? = null,
+    ): WorkbenchRoute = WorkbenchRoute(
+        Thread,
+        buildMap {
+            put("source", sourceId)
+            put("thread", threadId)
+            postId?.takeIf { it.isNotBlank() }?.let { put(POST_ARG, it) }
+            floor?.takeIf { it >= 1 }?.let { put(FLOOR_ARG, it.toString()) }
+            if (poOnly) put(PO_ARG, "1")
+            if (reverse) put(REVERSE_ARG, "1")
+            bookmarkId?.takeIf { it.isNotBlank() }?.let {
+                put(BOOKMARK_ARG, it)
+                bookmarkFloor?.takeIf { floor -> floor >= 1 }?.let { floor ->
+                    put(BOOKMARK_FLOOR_ARG, floor.toString())
+                }
+            }
+        },
+    )
+
+    /** Route argument: the post the reader must focus on open. */
+    const val POST_ARG = "post"
+
+    /** Route argument: the floor the reader must jump to on open. */
+    const val FLOOR_ARG = "floor"
+
+    /** Route argument: PO-only reading mode to restore. */
+    const val PO_ARG = "po"
+
+    /** Route argument: 倒序 reading mode to restore. */
+    const val REVERSE_ARG = "reverse"
+
+    /** Route argument: the bookmark this open came from (更新收藏 offer). */
+    const val BOOKMARK_ARG = "bookmark"
+
+    /** Route argument: the floor that bookmark currently stores. */
+    const val BOOKMARK_FLOOR_ARG = "bookmarkFloor"
 
     /** A private-message topic opens the same reader but keeps its PM identity. */
     fun privateMessageThread(sourceId: String, threadId: String): WorkbenchRoute =

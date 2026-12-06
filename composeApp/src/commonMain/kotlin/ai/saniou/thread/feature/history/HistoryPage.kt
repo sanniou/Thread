@@ -140,6 +140,8 @@ class HistoryPage : Screen {
                                         }
 
                                         is HistoryUiItem.Item -> when (val history = item.history) {
+                                            is ai.saniou.thread.domain.model.history.HistoryReply -> Unit
+
                                             is HistoryPost -> {
                                                 TopicCard(
                                                     topic = history.post,

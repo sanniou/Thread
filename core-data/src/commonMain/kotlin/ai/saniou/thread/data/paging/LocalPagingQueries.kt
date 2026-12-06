@@ -56,6 +56,13 @@ object LocalPagingQueries {
      */
     fun readLater(): String = pagingQueryFingerprint()
 
+    /**
+     * 我的回复：本机记录，没有任何过滤条件，指纹只绑定 surface 自身。
+     *
+     * 保留成函数而不是内联字面量，是为了将来加来源 chip 时令牌会自动失效。
+     */
+    fun myReplies(): String = pagingQueryFingerprint()
+
     /** Reader：订阅源 + 搜索词 + 已读/收藏筛选。 */
     fun reader(
         feedSourceId: String?,

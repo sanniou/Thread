@@ -65,6 +65,20 @@ data class ComposeValidationV2(
 }
 
 /**
+ * Pre-send `@mention` validation.
+ *
+ * [supported] is false when the selected source has no mention endpoint; the composer then
+ * says nothing about mentions rather than claiming a validation it never ran.
+ */
+@Immutable
+data class MentionValidationV2(
+    val supported: Boolean = false,
+    val invalid: List<String> = emptyList(),
+) {
+    val hasInvalid: Boolean get() = supported && invalid.isNotEmpty()
+}
+
+/**
  * What a successful submit actually returned. [topicId] is null when the connector
  * created a topic without a known topic id; the host then goes back instead of
  * opening a thread route it cannot address.

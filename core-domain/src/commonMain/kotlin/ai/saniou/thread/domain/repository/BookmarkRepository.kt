@@ -33,4 +33,36 @@ interface BookmarkRepository {
      * @return 一个布尔值的 Flow，true 表示已收藏。
      */
     fun isBookmarked(id: String): Flow<Boolean>
+
+    /**
+     * Writes the user metadata of one stored bookmark (name + reminder).
+     *
+     * `null` clears the field; a bookmark row that does not exist is a failure,
+     * not a silent no-op, so the sheet can say the row is gone.
+     */
+    suspend fun updateBookmarkMeta(
+        id: String,
+        name: String?,
+        reminderAt: Long?,
+    ): Result<Unit> = Result.failure(
+        UnsupportedOperationException("该收藏仓库不支持编辑收藏名称/提醒"),
+    )
+
+    /**
+     * Re-points a forum bookmark at another floor (更新收藏). Only the identity
+     * columns move; the stored content and tags stay.
+     */
+    suspend fun updateBookmarkTarget(
+        id: String,
+        topicId: String,
+        postId: String,
+        floor: Long?,
+    ): Result<Unit> = Result.failure(
+        UnsupportedOperationException("该收藏仓库不支持更新收藏楼层"),
+    )
+
+    /** Clears every due reminder in one write (Library 「清除提醒」). */
+    suspend fun clearDueReminders(nowMs: Long): Result<Unit> = Result.failure(
+        UnsupportedOperationException("该收藏仓库不支持清除提醒"),
+    )
 }

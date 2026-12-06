@@ -112,6 +112,7 @@ fun HistoryPageV2(
     ) {
         Column(Modifier.fillMaxSize()) {
             HistoryHeaderV2(state, onEvent)
+            HistoryChannelRowV2(state, onEvent)
             HistoryFilterRowV2(state, onEvent)
             val banner = state.bannerMessage
             if (banner != null) {
@@ -188,9 +189,16 @@ private fun HistoryRowItemV2(
         avatarSource = row.source,
         badges = {
             ThreadBadge(
-                text = if (row.opensArticle) "文章" else "帖子",
+                text = when {
+                    row.opensArticle -> "文章"
+                    row.isReply -> "发言"
+                    else -> "帖子"
+                },
                 tone = ThreadBadgeTone.Neutral,
             )
+            row.positionLabel?.let { floor ->
+                ThreadBadge(text = "#$floor 楼", tone = ThreadBadgeTone.Neutral)
+            }
             if (row.unread) {
                 ThreadBadge(text = "未读", tone = ThreadBadgeTone.Accent)
             }
@@ -218,8 +226,9 @@ private fun HistoryRowItemV2(
                 }
             }
             // Removal is only offered for a stored row: a row without a history id
-            // cannot be deleted, and a button that cannot work is a lie.
-            if (row.historyId > 0L) {
+            // cannot be deleted, and a button that cannot work is a lie. A 发言 row
+            // is stored in MyReply, so it has its own delete path.
+            if (row.historyId > 0L || row.isReply) {
                 ThreadIconButton(
                     contentDescription = "移除这条历史",
                     onClick = { onEvent(HistoryEventV2.RequestRemove(row.id)) },

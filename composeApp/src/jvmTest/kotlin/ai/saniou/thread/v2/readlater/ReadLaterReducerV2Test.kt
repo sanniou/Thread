@@ -130,6 +130,79 @@ class ReadLaterReducerV2Test {
         assertEquals(ReadLaterPhaseV2.Ready, loadMore.state.phase)
     }
 
+    // ---- Multi-select + bulk delete ----
+
+    @Test
+    fun aClickInSelectionModeTogglesInsteadOfOpening() {
+        val state = ReadLaterReducerV2.reduce(
+            loaded(rows("a", "b")),
+            ReadLaterEventV2.ToggleSelectionMode,
+        ).state
+
+        val toggled = ReadLaterReducerV2.reduce(state, ReadLaterEventV2.RowClicked("a"))
+
+        assertNull(toggled.state.selectedId)
+        assertEquals(setOf("a"), toggled.state.selectedIds)
+        assertTrue(toggled.effects.isEmpty())
+    }
+
+    @Test
+    fun bulkRemoveDropsExactlyTheSelectedRowsAndAsksForOneWritePerRow() {
+        val selecting = ReadLaterReducerV2.reduce(
+            loaded(rows("a", "b", "c")),
+            ReadLaterEventV2.ToggleSelectionMode,
+        ).state
+        val selected = ReadLaterReducerV2.reduce(
+            ReadLaterReducerV2.reduce(selecting, ReadLaterEventV2.ToggleSelection("a")).state,
+            ReadLaterEventV2.ToggleSelection("c"),
+        ).state
+
+        val reduction = ReadLaterReducerV2.reduce(
+            ReadLaterReducerV2.reduce(selected, ReadLaterEventV2.RequestBulkRemove).state,
+            ReadLaterEventV2.ConfirmBulkRemove,
+        )
+
+        assertEquals(listOf("b"), reduction.state.items.map { it.id })
+        assertEquals(1, reduction.state.totalItems)
+        assertEquals(false, reduction.state.selectionMode)
+        assertTrue(reduction.state.selectedIds.isEmpty())
+        val effect = assertIs<ReadLaterEffectV2.RemoveRows>(reduction.effects.single())
+        assertEquals(listOf("a", "c"), effect.rows.map { it.id })
+    }
+
+    @Test
+    fun aFailedBulkRowIsReportedAndNeverSilentlyKept() {
+        val selecting = ReadLaterReducerV2.reduce(
+            loaded(rows("a", "b")),
+            ReadLaterEventV2.ToggleSelectionMode,
+        ).state
+        val selected = ReadLaterReducerV2.reduce(selecting, ReadLaterEventV2.SelectAllLoaded).state
+        val removed = ReadLaterReducerV2.reduce(
+            ReadLaterReducerV2.reduce(selected, ReadLaterEventV2.RequestBulkRemove).state,
+            ReadLaterEventV2.ConfirmBulkRemove,
+        ).state
+
+        val failed = ReadLaterReducerV2.reduce(
+            removed,
+            ReadLaterEventV2.BulkRemoveFailed(ids = listOf("b")),
+        )
+
+        assertEquals("有 1 条稍后读未能移除", failed.state.bannerMessage)
+    }
+
+    @Test
+    fun selectAllTogglesAgainstTheLoadedRowsOnly() {
+        val selecting = ReadLaterReducerV2.reduce(
+            loaded(rows("a", "b")),
+            ReadLaterEventV2.ToggleSelectionMode,
+        ).state
+        val all = ReadLaterReducerV2.reduce(selecting, ReadLaterEventV2.SelectAllLoaded).state
+        assertEquals(setOf("a", "b"), all.selectedIds)
+
+        val none = ReadLaterReducerV2.reduce(all, ReadLaterEventV2.SelectAllLoaded).state
+        assertTrue(none.selectedIds.isEmpty())
+    }
+
     private fun loaded(
         rows: List<ReadLaterRowV2>,
         nextToken: PageToken? = null,

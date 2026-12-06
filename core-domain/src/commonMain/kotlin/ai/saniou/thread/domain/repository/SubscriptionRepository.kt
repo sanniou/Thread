@@ -65,6 +65,9 @@ interface SubscriptionRepository {
      */
     suspend fun hasLocalSubscriptions(subscriptionKey: String): Boolean
 
+    /** How many rows of this subscription are still local-only (not yet on the server). */
+    suspend fun localSubscriptionCount(subscriptionKey: String): Int = 0
+
     /**
      * 获取所有订阅Key。
      * @return 一个包含所有订阅Key的Flow。
@@ -88,4 +91,21 @@ interface SubscriptionRepository {
      * @return 随机生成的UUID字符串。
      */
     fun generateRandomSubscriptionId(): String
+
+    /**
+     * Pulls the server's subscription list into the local table.
+     *
+     * The NMB `feed` endpoint is the only cloud bookmark set this client can read
+     * (`addFeed`/`delFeed` write it). Pulling never deletes a local row: a sync
+     * that silently dropped local-only subscriptions would be a destructive
+     * conflict resolution the user never asked for.
+     *
+     * @return the number of rows that were not local before.
+     */
+    suspend fun pullRemoteSubscriptions(
+        subscriptionKey: String,
+        maxPages: Int = 20,
+    ): Result<Int> = Result.failure(
+        UnsupportedOperationException("该订阅仓库不支持拉取云端订阅"),
+    )
 }

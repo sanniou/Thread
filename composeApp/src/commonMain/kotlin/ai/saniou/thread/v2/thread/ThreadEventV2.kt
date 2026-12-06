@@ -5,6 +5,14 @@ import ai.saniou.thread.domain.model.forum.PostVoting
 import ai.saniou.thread.domain.paging.PageToken
 
 sealed interface ThreadEventV2 {
+    data object DismissBookmarkUpdate : ThreadEventV2
+    data object UpdateBookmarkFloor : ThreadEventV2
+    data object BookmarkFloorUpdated : ThreadEventV2
+    data class BookmarkFloorUpdateFailed(val message: String? = null) : ThreadEventV2
+
+    /** Sets the informational banner without touching the loaded posts. */
+    data class ShowBanner(val message: String) : ThreadEventV2
+
     data class Loaded(
         val data: ThreadPageDataV2,
         val mode: ThreadPageLoadV2 = ThreadPageLoadV2.Refresh,
@@ -136,6 +144,15 @@ sealed interface ThreadEventV2 {
     data class SharePost(val postId: String) : ThreadEventV2
     data class ReportPost(val postId: String) : ThreadEventV2
     data class BlockAuthor(val postId: String) : ThreadEventV2
+
+    /**
+     * The local block rule could not be written. Unlike a silent menu close, the
+     * reader is told the rule did not take effect.
+     */
+    data class BlockAuthorFailed(val message: String? = null) : ThreadEventV2
+
+    /** The rule was persisted; the replies it hides disappear on the next load. */
+    data class BlockAuthorSucceeded(val authorId: String, val authorName: String) : ThreadEventV2
     data class EditPost(val postId: String) : ThreadEventV2
     data class RequestDeletePost(val postId: String) : ThreadEventV2
     data class ConfirmDeletePost(val postId: String) : ThreadEventV2
@@ -321,6 +338,15 @@ sealed interface ThreadEffectV2 {
     ) : ThreadEffectV2
 
     data class ScrollToPost(val postId: String, val highlight: Boolean = true) : ThreadEffectV2
+
+    /** 更新收藏: move the stored bookmark to the newest loaded floor. */
+    data class UpdateBookmarkFloor(
+        val bookmarkId: String,
+        val topicId: String,
+        val sourceId: String,
+        val floor: Long,
+        val postId: String?,
+    ) : ThreadEffectV2
 
     /** Fetch one page of 楼中楼; [cursor] null starts at the source's first page. */
     data class LoadNestedReplies(

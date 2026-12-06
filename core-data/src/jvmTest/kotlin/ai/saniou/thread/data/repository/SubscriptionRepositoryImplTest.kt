@@ -2,6 +2,7 @@ package ai.saniou.thread.data.repository
 
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import ai.saniou.thread.network.SaniouResult
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -10,6 +11,19 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class SubscriptionRepositoryImplTest {
+
+    private fun feed(id: Long, fid: Long) = ai.saniou.thread.data.source.nmb.remote.dto.Feed(
+        id = id,
+        fid = fid,
+        img = "",
+        ext = "",
+        now = "2026-01-01(四)00:00:00",
+        userHash = "hash",
+        name = "无名氏",
+        email = "",
+        title = "串 $id",
+        content = "内容",
+    )
     @Test
     fun subscriptionKeysArePersistedAndActiveKeyIsObservable() = runBlocking {
         TestDb().use { db ->
@@ -158,6 +172,76 @@ class SubscriptionRepositoryImplTest {
             assertTrue(first.isNotBlank())
             assertTrue(second.isNotBlank())
             assertTrue(first != second)
+        }
+    }
+
+    @Test
+    fun pullAddsOnlyMissingRowsAndStopsOnAnEmptyPage() = runBlocking {
+        TestDb().use { db ->
+            val api = FakeNmbXdApi(
+                onFeed = { _, page ->
+                    if (page == 1L) {
+                        SaniouResult.Success(
+                            listOf(feed(id = 3001L, fid = 1L), feed(id = 3002L, fid = 1L)),
+                        )
+                    } else {
+                        SaniouResult.Success(emptyList())
+                    }
+                },
+            )
+            val repository = SubscriptionRepositoryImpl(api, db.database)
+
+            val added = repository.pullRemoteSubscriptions("key").getOrThrow()
+
+            assertEquals(2, added)
+            assertEquals(2L, db.database.subscriptionQueries.countAllSubscriptions("key").executeAsOne())
+            // Pulled rows are the server's, not local-only ones to push back.
+            assertEquals(0, repository.localSubscriptionCount("key"))
+            // A second pull finds nothing new and must not duplicate rows.
+            assertEquals(0, repository.pullRemoteSubscriptions("key").getOrThrow())
+            assertEquals(2L, db.database.subscriptionQueries.countAllSubscriptions("key").executeAsOne())
+        }
+    }
+
+    @Test
+    fun pullNeverDeletesALocalOnlySubscription() = runBlocking {
+        TestDb().use { db ->
+            val api = FakeNmbXdApi(onFeed = { _, _ -> SaniouResult.Success(emptyList()) })
+            val repository = SubscriptionRepositoryImpl(api, db.database)
+            repository.toggleSubscription("key", "4001", isSubscribed = false).getOrThrow()
+            assertEquals(1, repository.localSubscriptionCount("key"))
+
+            val added = repository.pullRemoteSubscriptions("key").getOrThrow()
+
+            assertEquals(0, added)
+            assertEquals(1, repository.localSubscriptionCount("key"))
+            assertTrue(repository.isSubscribed("key", "4001").first())
+        }
+    }
+
+    @Test
+    fun aFailingPullIsReportedAndWritesNothing() = runBlocking {
+        TestDb().use { db ->
+            val api = FakeNmbXdApi(
+                onFeed = { _, _ -> throw IllegalStateException("network down") },
+            )
+            val repository = SubscriptionRepositoryImpl(api, db.database)
+
+            val result = repository.pullRemoteSubscriptions("key")
+
+            assertEquals("network down", result.exceptionOrNull()?.message)
+            assertEquals(0L, db.database.subscriptionQueries.countAllSubscriptions("key").executeAsOne())
+        }
+    }
+
+    @Test
+    fun pullRequiresASubscriptionKey() = runBlocking {
+        TestDb().use { db ->
+            val repository = SubscriptionRepositoryImpl(FakeNmbXdApi(), db.database)
+
+            val result = repository.pullRemoteSubscriptions(" ")
+
+            assertTrue(result.isFailure)
         }
     }
 }

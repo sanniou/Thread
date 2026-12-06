@@ -24,6 +24,12 @@ data class ChannelSourceV2(
     val supportsChannelFollow: Boolean = false,
     /** True when the wired registry has a real `TopicHubConnector` for this source. */
     val supportsTopicHub: Boolean = false,
+    /**
+     * True when the wired registry holds a real in-forum search connector
+     * (`searchChannelPage`). The topics pane then offers 「吧内搜索」; without it the
+     * entry is absent rather than broken.
+     */
+    val supportsInChannelSearch: Boolean = false,
 )
 
 /**
@@ -123,6 +129,9 @@ enum class ChannelCatalogPhaseV2 { Loading, Refreshing, Ready, Error }
 
 enum class ChannelTopicsPhaseV2 { Idle, Loading, Refreshing, LoadingMore, Ready }
 
+/** In-forum search lifecycle; independent of the channel topic pager. */
+enum class ChannelSearchPhaseV2 { Idle, Loading, LoadingMore, Ready }
+
 /**
  * The single immutable state of the v2 Channels page.
  *
@@ -165,6 +174,14 @@ data class ChannelStateV2(
     val followError: String? = null,
     /** Open topic-hub picker; null keeps the sheet closed. */
     val topicHubPicker: ChannelTopicHubPickerV2? = null,
+    /** In-forum search term; blank means the pane shows the normal channel topics. */
+    val searchQuery: String = "",
+    val searchSubmitted: String = "",
+    val searchResults: List<ChannelTopicV2> = emptyList(),
+    val searchPhase: ChannelSearchPhaseV2 = ChannelSearchPhaseV2.Idle,
+    val searchError: String? = null,
+    val searchToken: PageToken? = null,
+    val searchHasMore: Boolean = false,
 ) {
     val selectedSource: ChannelSourceV2?
         get() = sources.firstOrNull { it.id == selectedSourceId }
@@ -245,6 +262,17 @@ data class ChannelStateV2(
 
     val isTopicHubPickerOpen: Boolean
         get() = topicHubPicker != null
+
+    /** True while the pane shows search results instead of the channel's own topics. */
+    val isSearching: Boolean
+        get() = searchSubmitted.isNotBlank()
+
+    /** Rows the topics pane should render: search hits while searching, else topics. */
+    val paneTopics: List<ChannelTopicV2>
+        get() = if (isSearching) searchResults else topics
+
+    val supportsSearch: Boolean
+        get() = selectedSource?.supportsInChannelSearch == true
 }
 
 private const val UNGROUPED = "未分组"
@@ -409,6 +437,31 @@ sealed interface ChannelEventV2 {
     data class TopicHubsFailed(val sourceId: String, val message: String) : ChannelEventV2
 
     data class OpenTopicHub(val hub: ChannelTopicHubV2) : ChannelEventV2
+
+    /** Types into the in-forum search field; [ChannelEventV2.SubmitSearch] starts the read. */
+    data class SearchQueryChanged(val query: String) : ChannelEventV2
+
+    data object SubmitSearch : ChannelEventV2
+
+    data object ClearSearch : ChannelEventV2
+
+    data object LoadMoreSearch : ChannelEventV2
+
+    data class SearchLoaded(
+        val sourceId: String,
+        val channelId: String,
+        val token: PageToken?,
+        val append: Boolean,
+        val page: ChannelTopicPageV2,
+    ) : ChannelEventV2
+
+    data class SearchFailed(
+        val sourceId: String,
+        val channelId: String,
+        val append: Boolean,
+        val message: String,
+        val staleToken: Boolean = false,
+    ) : ChannelEventV2
 }
 
 /** One-shot side effects executed by [ChannelStoreV2]; the reducer itself stays pure. */
@@ -438,6 +491,15 @@ sealed interface ChannelEffectV2 {
     data class LoadTopicHubs(val sourceId: String) : ChannelEffectV2
 
     data class OpenTopicHub(val hub: ChannelTopicHubV2) : ChannelEffectV2
+
+    data class SearchChannel(
+        val sourceId: String,
+        val channelId: String,
+        val channelName: String,
+        val query: String,
+        val token: PageToken?,
+        val append: Boolean,
+    ) : ChannelEffectV2
 }
 
 /** Reducer result; effects are ordered and executed after the state is committed. */

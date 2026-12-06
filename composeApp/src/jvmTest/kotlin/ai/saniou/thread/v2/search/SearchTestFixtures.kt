@@ -38,6 +38,7 @@ internal fun searchPost(
     sourceName: String = "A岛",
     excerpt: String = "回复内容 $id",
     authorName: String = "回复者$id",
+    excerptMarkup: String? = null,
 ): SearchPostV2 = SearchPostV2(
     id = id,
     topicId = topicId,
@@ -48,6 +49,7 @@ internal fun searchPost(
     authorName = authorName,
     timeLabel = "2 小时前",
     accent = if (sourceId == "nmb") ThreadSourceV2.Nmbxd else ThreadSourceV2.Discourse,
+    excerptMarkup = excerptMarkup,
 )
 
 internal fun searchUser(

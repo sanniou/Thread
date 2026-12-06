@@ -35,6 +35,44 @@ object LibraryReducerV2 {
         is LibraryEventV2.RestoreFailed -> onRestoreFailed(state, event)
         LibraryEventV2.DismissUndo -> state.copy(lastRemoved = null).reduction()
         LibraryEventV2.DismissBanner -> state.copy(bannerMessage = null).reduction()
+        LibraryEventV2.ToggleSelectionMode -> onToggleSelectionMode(state)
+        is LibraryEventV2.ToggleSelection -> onToggleSelection(state, event.id)
+        LibraryEventV2.SelectAllLoaded -> onSelectAllLoaded(state)
+        LibraryEventV2.RequestBulkRemove -> onRequestBulkRemove(state)
+        LibraryEventV2.CancelBulkRemove -> state.copy(bulkConfirmOpen = false).reduction()
+        LibraryEventV2.ConfirmBulkRemove -> onConfirmBulkRemove(state)
+        is LibraryEventV2.BulkRemoved -> onBulkRemoved(state, event.ids)
+        is LibraryEventV2.BulkRemoveFailed -> onBulkRemoveFailed(state, event)
+        LibraryEventV2.UndoBulkRemove -> onUndoBulkRemove(state)
+        is LibraryEventV2.OpenMeta -> onOpenMeta(state, event.id)
+        LibraryEventV2.CloseMeta -> state.copy(metaId = null, metaSaving = false).reduction()
+        is LibraryEventV2.MetaNameChanged -> state.copy(metaNameDraft = event.value).reduction()
+        is LibraryEventV2.MetaReminderChanged ->
+            state.copy(metaReminderDraft = event.choice).reduction()
+
+        LibraryEventV2.SubmitMeta -> onSubmitMeta(state)
+        LibraryEventV2.MetaSaved -> onMetaSaved(state)
+        is LibraryEventV2.MetaSaveFailed -> onMetaSaveFailed(state, event)
+        LibraryEventV2.ClearDueReminders -> onClearDueReminders(state)
+        LibraryEventV2.DueRemindersCleared -> state.copy(dueReminderCount = 0).reduction()
+        is LibraryEventV2.DueRemindersClearFailed -> onDueRemindersClearFailed(state, event)
+        is LibraryEventV2.DueRemindersLoaded -> state.copy(dueReminderCount = event.count).reduction()
+        LibraryEventV2.OpenSync -> onOpenSync(state)
+        LibraryEventV2.CloseSync -> state.copy(syncSheetOpen = false, syncBusy = false).reduction()
+        LibraryEventV2.SyncPush -> onSync(state, LibraryEffectV2.SyncPush)
+        LibraryEventV2.SyncPull -> onSync(state, LibraryEffectV2.SyncPull)
+        is LibraryEventV2.SyncKeyLoaded -> state.copy(syncKey = event.key).reduction()
+        is LibraryEventV2.SyncSucceeded -> state.copy(
+            syncBusy = false,
+            syncMessage = event.message,
+            bannerMessage = event.message,
+        ).reduction()
+
+        is LibraryEventV2.SyncFailed -> {
+            val message = event.message ?: "同步失败"
+            state.copy(syncBusy = false, syncMessage = message)
+                .reduction(LibraryEffectV2.Notify(message))
+        }
     }
 
     private fun reload(state: LibraryStateV2, keepRows: Boolean): LibraryReductionV2 {
@@ -219,6 +257,9 @@ object LibraryReducerV2 {
 
     private fun onItemClicked(state: LibraryStateV2, id: String): LibraryReductionV2 {
         if (state.item(id) == null) return state.reduction()
+        // In selection mode a click selects; opening is a separate gesture so a
+        // bulk action never navigates away mid-selection.
+        if (state.selectionMode) return onToggleSelection(state, id)
         return state.copy(selectedId = id, detailId = id, pendingRemovalId = null).reduction()
     }
 
@@ -324,5 +365,5 @@ object LibraryReducerV2 {
     }
 }
 
-private fun LibraryStateV2.reduction(vararg effects: LibraryEffectV2): LibraryReductionV2 =
+internal fun LibraryStateV2.reduction(vararg effects: LibraryEffectV2): LibraryReductionV2 =
     LibraryReductionV2(this, effects.toList())

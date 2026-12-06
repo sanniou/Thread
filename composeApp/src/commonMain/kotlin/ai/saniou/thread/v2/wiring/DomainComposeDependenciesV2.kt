@@ -13,12 +13,14 @@ import ai.saniou.thread.domain.repository.PostDraftRepository
 import ai.saniou.thread.domain.repository.PostRepository
 import ai.saniou.thread.domain.repository.Source
 import ai.saniou.thread.domain.repository.SourceRepository
+import ai.saniou.thread.domain.source.ConnectorRegistry
 import ai.saniou.thread.v2.compose.ComposeChannelGroupV2
 import ai.saniou.thread.v2.compose.ComposeChannelV2
 import ai.saniou.thread.v2.compose.ComposeDependenciesV2
 import ai.saniou.thread.v2.compose.ComposeDraftV2
 import ai.saniou.thread.v2.compose.ComposeResultV2
 import ai.saniou.thread.v2.compose.ComposeSourceV2
+import ai.saniou.thread.v2.compose.MentionValidationV2
 import ai.saniou.thread.v2.dialect.SourceIdentityTableV2
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
@@ -51,6 +53,8 @@ class DomainComposeDependenciesV2(
     private val draftRepository: PostDraftRepository? = null,
     private val attachmentPicker: AttachmentPicker? = null,
     private val nowMs: () -> Long = { currentTimeMillisV2() },
+    /** Mention validation goes through the search connectors' `checkMentions`. */
+    private val searchConnectorRegistry: ConnectorRegistry? = null,
 ) : ComposeDependenciesV2 {
 
     override suspend fun sources(): List<ComposeSourceV2> = sourceRepository
@@ -221,8 +225,51 @@ class DomainComposeDependenciesV2(
 
     override suspend fun pickAttachment(): PostAttachment? = attachmentPicker?.pickImage()
 
+    /**
+     * Real `@mention` validation through the source's own endpoint.
+     *
+     * Only a source that declares `mentionValidation` is asked; anything else answers
+     * `supported = false`, so the composer never shows a checked state it did not earn.
+     * A source that declares the capability but has no connector is a wiring bug and is
+     * reported as a failure instead of being silently treated as validated.
+     */
+    override suspend fun validateMentions(
+        sourceId: String,
+        body: String,
+    ): Result<MentionValidationV2> {
+        val source = sourceRepository.getSource(sourceId)
+            ?: return Result.success(MentionValidationV2())
+        if (!source.capabilities.search.mentionValidation) {
+            return Result.success(MentionValidationV2())
+        }
+        val connector = searchConnectorRegistry?.search(sourceId)
+            ?: return Result.failure(
+                IllegalStateException("来源 '${source.name}' 声明了 @提及校验但没有搜索连接器"),
+            )
+        val names = MENTION_PATTERN.findAll(body)
+            .map { it.groupValues[1] }
+            .distinct()
+            .take(MENTION_LIMIT)
+            .toList()
+        if (names.isEmpty()) return Result.success(MentionValidationV2(supported = true))
+        return connector.checkMentions(names).map { check ->
+            MentionValidationV2(supported = true, invalid = check.invalid)
+        }
+    }
+
     private fun draftKey(sourceId: String, channelId: String): PostDraftKey =
         PostDraftKey(sourceId, PostDraftTargetKind.CHANNEL, channelId)
+
+    private companion object {
+        /**
+         * Discourse's handle grammar. Anything else is not a mention the endpoint would
+         * accept, so extracting it would produce a false "unknown user" error.
+         */
+        val MENTION_PATTERN = Regex("@([A-Za-z0-9_.\\-]{1,40})")
+
+        /** Bounded so a pasted wall of handles cannot become a giant request. */
+        const val MENTION_LIMIT = 20
+    }
 }
 
 @OptIn(ExperimentalTime::class)

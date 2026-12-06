@@ -59,6 +59,20 @@ data class LibraryItemV2(
     val source: ThreadSourceV2 = ThreadSourceV2.Feed,
     /** Reader article read flag; only meaningful when [articleId] is set. */
     val read: Boolean = false,
+    /**
+     * Post id of a floor bookmark.
+     *
+     * A `Comment` bookmark names a post, not a thread; the row opens the parent
+     * topic and jumps to this post. Null for a topic bookmark and for a legacy
+     * floor bookmark whose comment is no longer cached.
+     */
+    val postId: String? = null,
+    /** Floor number when the writer knew it; the row can jump by number then. */
+    val floor: Long? = null,
+    /** User-given bookmark name; shown instead of the excerpt when present. */
+    val name: String? = null,
+    /** True when the local reminder time has passed. */
+    val reminderDue: Boolean = false,
 ) {
     init {
         require(type != LibraryTypeV2.All) { "Library item must have a concrete type" }
@@ -72,6 +86,22 @@ data class LibraryItemV2(
 
     /** True when the detail sheet can offer a destination beyond the payload. */
     val canOpenContent: Boolean get() = opensThread || opensArticle || opensLink
+
+    /** Title the list shows: the user's name wins over the excerpt headline. */
+    val displayTitle: String get() = name?.takeIf { it.isNotBlank() } ?: title
+}
+
+/**
+ * The reminder presets the edit sheet offers.
+ *
+ * A reminder is a local time stamp: the Library surfaces it when it is due. No
+ * notification is scheduled, so the copy never promises one.
+ */
+enum class LibraryReminderChoiceV2(val label: String, val afterMillis: Long?) {
+    None("不提醒", null),
+    InOneHour("1 小时后", 60L * 60 * 1000),
+    Tomorrow("明天", 24L * 60 * 60 * 1000),
+    InOneWeek("一周后", 7L * 24 * 60 * 60 * 1000),
 }
 
 /**
@@ -148,6 +178,27 @@ data class LibraryStateV2(
     val selectedId: String? = null,
     /** Row whose detail sheet is open. */
     val detailId: String? = null,
+    /** Multi-select mode: rows toggle instead of opening. */
+    val selectionMode: Boolean = false,
+    val selectedIds: Set<String> = emptySet(),
+    /** Bulk delete confirmation, separate from the per-row one. */
+    val bulkConfirmOpen: Boolean = false,
+    /** Rows removed by the last bulk delete, for undo. */
+    val lastBulkRemoved: List<RemovedLibraryItemV2> = emptyList(),
+    /** Bookmark whose name/reminder sheet is open. */
+    val metaId: String? = null,
+    val metaNameDraft: String = "",
+    val metaReminderDraft: LibraryReminderChoiceV2 = LibraryReminderChoiceV2.None,
+    val metaSaving: Boolean = false,
+    /** Local reminders that are due; the header banner offers to clear them. */
+    val dueReminderCount: Int = 0,
+    /** True when the host bound a real cloud subscription set (NMB only). */
+    val syncAvailable: Boolean = false,
+    /** The subscription id the cloud set belongs to, shown verbatim. */
+    val syncKey: String? = null,
+    val syncSheetOpen: Boolean = false,
+    val syncBusy: Boolean = false,
+    val syncMessage: String? = null,
 ) {
     val isInitialLoading: Boolean
         get() = phase == LibraryLoadPhaseV2.Loading && items.isEmpty()
@@ -159,6 +210,12 @@ data class LibraryStateV2(
     val visibleItems: List<LibraryItemV2> get() = items
 
     val detailItem: LibraryItemV2? get() = detailId?.let(::item)
+
+    val metaItem: LibraryItemV2? get() = metaId?.let(::item)
+
+    /** Rows the bulk bar acts on; only rows still loaded can be removed. */
+    val selectedItems: List<LibraryItemV2>
+        get() = items.filter { it.id in selectedIds }
 
     /** Rows grouped in enum order so the page's section headers are deterministic. */
     val groupedItems: List<Pair<LibraryTypeV2, List<LibraryItemV2>>>
@@ -249,6 +306,43 @@ sealed interface LibraryEventV2 {
     data object DismissUndo : LibraryEventV2
 
     data object DismissBanner : LibraryEventV2
+
+    // ---- Multi-select + bulk delete ----
+    data object ToggleSelectionMode : LibraryEventV2
+    data class ToggleSelection(val id: String) : LibraryEventV2
+    data object SelectAllLoaded : LibraryEventV2
+    data object RequestBulkRemove : LibraryEventV2
+    data object CancelBulkRemove : LibraryEventV2
+    data object ConfirmBulkRemove : LibraryEventV2
+    data class BulkRemoved(val ids: List<String>) : LibraryEventV2
+    data class BulkRemoveFailed(val ids: List<String>, val message: String? = null) : LibraryEventV2
+    data object UndoBulkRemove : LibraryEventV2
+
+    // ---- Bookmark name + reminder ----
+    data class OpenMeta(val id: String) : LibraryEventV2
+    data object CloseMeta : LibraryEventV2
+    data class MetaNameChanged(val value: String) : LibraryEventV2
+    data class MetaReminderChanged(val choice: LibraryReminderChoiceV2) : LibraryEventV2
+    data object SubmitMeta : LibraryEventV2
+    data object MetaSaved : LibraryEventV2
+    data class MetaSaveFailed(val message: String? = null) : LibraryEventV2
+
+    /** The adapter's count of reminders whose time has passed. */
+    data class DueRemindersLoaded(val count: Int) : LibraryEventV2
+
+    /** Cloud subscription sync (NMB only). */
+    data object OpenSync : LibraryEventV2
+    data object CloseSync : LibraryEventV2
+    data object SyncPush : LibraryEventV2
+    data object SyncPull : LibraryEventV2
+    data class SyncKeyLoaded(val key: String?) : LibraryEventV2
+    data class SyncSucceeded(val message: String) : LibraryEventV2
+    data class SyncFailed(val message: String? = null) : LibraryEventV2
+
+    /** Clears every due reminder in one write. */
+    data object ClearDueReminders : LibraryEventV2
+    data object DueRemindersCleared : LibraryEventV2
+    data class DueRemindersClearFailed(val message: String? = null) : LibraryEventV2
 }
 
 /** One-shot side effects executed by [LibraryStoreV2]. */
@@ -260,6 +354,19 @@ sealed interface LibraryEffectV2 {
     data class RemoveBookmark(val item: LibraryItemV2) : LibraryEffectV2
     data class RestoreBookmark(val bookmark: Bookmark) : LibraryEffectV2
     data class Notify(val message: String) : LibraryEffectV2
+    /** One bulk delete: the store removes each row and reports per-row failures. */
+    data class RemoveBookmarks(val items: List<LibraryItemV2>) : LibraryEffectV2
+    /** Undo of a bulk delete: re-inserts every removed stored bookmark. */
+    data class RestoreBookmarks(val bookmarks: List<Bookmark>) : LibraryEffectV2
+    /** Persists the edited name/reminder. `null` clears the field. */
+    data class SaveMeta(
+        val item: LibraryItemV2,
+        val name: String?,
+        val reminderAtMs: Long?,
+    ) : LibraryEffectV2
+    data object ClearDueReminders : LibraryEffectV2
+    data object SyncPush : LibraryEffectV2
+    data object SyncPull : LibraryEffectV2
 }
 
 /** Reducer result; effects run after the state is committed. */

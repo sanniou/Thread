@@ -396,3 +396,40 @@ internal fun ThreadLockedBannerV2() {
 }
 
 private const val LOAD_MORE_DWELL_MS = 500L
+/**
+ * Explains a floor gap the reader created.
+ *
+ * Blocked replies are dropped before the page is built, so the floor numbers jump. Without
+ * this strip that gap looks like missing data; with it, the reader sees the count they hid
+ * and can re-read the thread to apply a rule they just added.
+ */
+@Composable
+internal fun ThreadBlockedNoticeV2(
+    count: Int,
+    onReload: () -> Unit,
+) {
+    val colors = ThreadThemeV2.colors
+    val spacing = ThreadThemeV2.spacing
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 44.dp)
+            .background(colors.surfaceSunken)
+            .padding(horizontal = spacing.s5),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(spacing.s3),
+    ) {
+        Text(
+            text = "已按你的屏蔽规则隐藏 $count 条回复",
+            style = ThreadThemeV2.typography.uiBody,
+            color = colors.inkSecondary,
+            modifier = Modifier.weight(1f),
+        )
+        ThreadButton(
+            onClick = onReload,
+            text = "重新加载",
+            variant = ThreadButtonVariant.Quiet,
+            size = ThreadButtonSize.Compact,
+        )
+    }
+}

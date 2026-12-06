@@ -41,12 +41,13 @@ class ChannelReducerV2Test {
         hasMore: Boolean = false,
         filter: String = "",
         supportsForumDetail: Boolean = false,
+        source: ChannelSourceV2 = nmb,
     ): ChannelStateV2 {
         val groups = catalog.toChannelGroupsV2()
         val selectedSource = if (supportsForumDetail) {
-            nmb.copy(supportsForumDetail = true)
+            source.copy(supportsForumDetail = true)
         } else {
-            nmb
+            source
         }
         return ChannelStateV2(
             sources = listOf(selectedSource, tieba),
@@ -741,6 +742,164 @@ class ChannelReducerV2Test {
             timeLabel = "1 小时前",
         ),
     )
+
+    // --- 吧内搜索 (`search.inChannel`) ------------------------------------------------
+
+    @Test
+    fun submittingAnInForumQueryLoadsOnlyWithinTheOpenChannel() {
+        val state = loadedState(
+            source = testChannelSource.copy(supportsInChannelSearch = true),
+            selectedChannelId = "1",
+        )
+
+        val typed = ChannelReducerV2.reduce(state, ChannelEventV2.SearchQueryChanged(" kotlin ")).state
+        val reduction = ChannelReducerV2.reduce(typed, ChannelEventV2.SubmitSearch)
+
+        assertEquals("kotlin", reduction.state.searchSubmitted)
+        assertEquals(ChannelSearchPhaseV2.Loading, reduction.state.searchPhase)
+        assertTrue(reduction.state.isSearching)
+        val effect = reduction.effects.filterIsInstance<ChannelEffectV2.SearchChannel>().single()
+        assertEquals("1", effect.channelId)
+        assertEquals("综合版", effect.channelName)
+        assertEquals("kotlin", effect.query)
+        assertNull(effect.token)
+        assertFalse(effect.append)
+    }
+
+    @Test
+    fun aSourceWithoutInForumSearchIgnoresTheSubmit() {
+        val state = loadedState(selectedChannelId = "1")
+
+        val reduction = ChannelReducerV2.reduce(
+            state.copy(searchQuery = "kotlin"),
+            ChannelEventV2.SubmitSearch,
+        )
+
+        assertTrue(reduction.effects.isEmpty())
+        assertFalse(reduction.state.isSearching)
+    }
+
+    @Test
+    fun blankQueryNeverStartsAnInForumRead() {
+        val state = loadedState(
+            source = testChannelSource.copy(supportsInChannelSearch = true),
+            selectedChannelId = "1",
+        )
+
+        val reduction = ChannelReducerV2.reduce(
+            state.copy(searchQuery = "   "),
+            ChannelEventV2.SubmitSearch,
+        )
+
+        assertTrue(reduction.effects.isEmpty())
+        assertFalse(reduction.state.isSearching)
+    }
+
+    @Test
+    fun searchResultsReplaceTheChannelRowsAndClearingRestoresThem() {
+        val state = loadedState(
+            source = testChannelSource.copy(supportsInChannelSearch = true),
+            selectedChannelId = "1",
+        )
+        val searching = ChannelReducerV2.reduce(
+            ChannelReducerV2.reduce(state, ChannelEventV2.SearchQueryChanged("kotlin")).state,
+            ChannelEventV2.SubmitSearch,
+        ).state
+
+        val withHits = ChannelReducerV2.reduce(
+            searching,
+            ChannelEventV2.SearchLoaded(
+                sourceId = "nmb",
+                channelId = "1",
+                token = null,
+                append = false,
+                page = ChannelTopicPageV2(
+                    items = listOf(topic("s1"), topic("s2")),
+                    nextToken = PageToken("2"),
+                ),
+            ),
+        ).state
+
+        assertEquals(ChannelSearchPhaseV2.Ready, withHits.searchPhase)
+        assertEquals(listOf("nmb:s1", "nmb:s2"), withHits.searchResults.map { it.id })
+        // The channel's own pager is untouched: clearing search must restore it intact.
+        assertEquals(state.topics, withHits.topics)
+        assertEquals(listOf("nmb:s1", "nmb:s2"), withHits.paneTopics.map { it.id })
+
+        val cleared = ChannelReducerV2.reduce(withHits, ChannelEventV2.ClearSearch).state
+        assertFalse(cleared.isSearching)
+        assertTrue(cleared.searchResults.isEmpty())
+        assertEquals(state.topics, cleared.paneTopics)
+    }
+
+    @Test
+    fun inForumSearchPagesWithItsOwnCursorAndKeepsEarlierHits() {
+        val searching = ChannelReducerV2.reduce(
+            ChannelReducerV2.reduce(
+                loadedState(
+                    source = testChannelSource.copy(supportsInChannelSearch = true),
+                    selectedChannelId = "1",
+                ),
+                ChannelEventV2.SearchQueryChanged("kotlin"),
+            ).state,
+            ChannelEventV2.SubmitSearch,
+        ).state
+        val first = ChannelReducerV2.reduce(
+            searching,
+            ChannelEventV2.SearchLoaded(
+                sourceId = "nmb",
+                channelId = "1",
+                token = null,
+                append = false,
+                page = ChannelTopicPageV2(items = listOf(topic("s1")), nextToken = PageToken("2")),
+            ),
+        ).state
+
+        val more = ChannelReducerV2.reduce(first, ChannelEventV2.LoadMoreSearch)
+        assertEquals(
+            listOf("kotlin" to PageToken("2")),
+            more.effects.filterIsInstance<ChannelEffectV2.SearchChannel>().map { it.query to it.token },
+        )
+
+        val appended = ChannelReducerV2.reduce(
+            more.state,
+            ChannelEventV2.SearchLoaded(
+                sourceId = "nmb",
+                channelId = "1",
+                token = PageToken("2"),
+                append = true,
+                page = ChannelTopicPageV2(items = listOf(topic("s1"), topic("s2"))),
+            ),
+        ).state
+        assertEquals(listOf("nmb:s1", "nmb:s2"), appended.searchResults.map { it.id })
+        assertFalse(appended.searchHasMore)
+    }
+
+    @Test
+    fun anInForumSearchFailureNeverBlanksTheChannelTopics() {
+        val state = loadedState(
+            source = testChannelSource.copy(supportsInChannelSearch = true),
+            selectedChannelId = "1",
+        )
+        val searching = ChannelReducerV2.reduce(
+            ChannelReducerV2.reduce(state, ChannelEventV2.SearchQueryChanged("kotlin")).state,
+            ChannelEventV2.SubmitSearch,
+        ).state
+
+        val failed = ChannelReducerV2.reduce(
+            searching,
+            ChannelEventV2.SearchFailed(
+                sourceId = "nmb",
+                channelId = "1",
+                append = false,
+                message = "网络超时",
+            ),
+        ).state
+
+        assertEquals("网络超时", failed.searchError)
+        assertEquals(state.topics, failed.topics)
+        assertTrue(failed.searchResults.isEmpty())
+    }
 }
 
 /** Follow/unfollow transitions live in [ChannelFollowReducerV2]; these lock the page contract. */

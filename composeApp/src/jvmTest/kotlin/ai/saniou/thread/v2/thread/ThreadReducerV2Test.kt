@@ -302,6 +302,60 @@ class ThreadReducerV2Test {
     }
 
     @Test
+    fun blockAuthorReportsWhetherTheLocalRuleWasWritten() {
+        val state = state()
+        val post = state.posts[1]
+
+        val requested = ThreadReducerV2.reduce(state, ThreadEventV2.BlockAuthor(post.id))
+        val effect = requested.effects.filterIsInstance<ThreadEffectV2.BlockAuthor>().single()
+        assertEquals(post.authorId, effect.authorId)
+        assertEquals(post.authorName, effect.authorName)
+        assertNull(requested.state.menuPostId)
+
+        val done = ThreadReducerV2.reduce(
+            requested.state,
+            ThreadEventV2.BlockAuthorSucceeded(authorId = post.authorId, authorName = post.authorName),
+        )
+        val notice = done.effects.filterIsInstance<ThreadEffectV2.Notify>().single()
+        assertTrue(notice.message.contains(post.authorName))
+
+        val failed = ThreadReducerV2.reduce(
+            requested.state,
+            ThreadEventV2.BlockAuthorFailed("磁盘已满"),
+        )
+        assertEquals("磁盘已满", failed.effects.filterIsInstance<ThreadEffectV2.Notify>().single().message)
+    }
+
+    @Test
+    fun blockedRepliesAccumulateAcrossPagesButResetOnRefresh() {
+        val state = state()
+        val first = ThreadReducerV2.reduce(
+            state,
+            ThreadEventV2.Loaded(page(blocked = 2), ThreadPageLoadV2.Next),
+        )
+        assertEquals(2, first.state.blockedCount)
+
+        val second = ThreadReducerV2.reduce(
+            first.state,
+            ThreadEventV2.Loaded(page(blocked = 3), ThreadPageLoadV2.Next),
+        )
+        assertEquals(5, second.state.blockedCount)
+
+        val refreshed = ThreadReducerV2.reduce(
+            second.state,
+            ThreadEventV2.Loaded(page(blocked = 1), ThreadPageLoadV2.Refresh),
+        )
+        assertEquals(1, refreshed.state.blockedCount)
+    }
+
+    private fun page(blocked: Int): ThreadPageDataV2 = ThreadPageDataV2(
+        header = previewHeader(PreviewTiebaCapabilities),
+        capabilities = PreviewTiebaCapabilities,
+        posts = emptyList(),
+        blockedCount = blocked,
+    )
+
+    @Test
     fun likeIsOptimisticAndRollsBackOnFailure() {
         val state = state()
         val post = state.posts[1]

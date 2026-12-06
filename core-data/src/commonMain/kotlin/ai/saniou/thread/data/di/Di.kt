@@ -214,6 +214,8 @@ val dataModule = DI.Module("dataModule") {
             instance(), // Database
             instance(), // TiebaParameterProvider
             instance(), // MiniTiebaApi
+            // Resolved lazily: the hybrid client is only needed when a search runs.
+            { instance<ai.saniou.thread.data.source.tieba.remote.AppHybridTiebaApi>() },
         )
     }
 

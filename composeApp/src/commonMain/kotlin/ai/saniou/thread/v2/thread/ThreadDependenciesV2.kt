@@ -181,6 +181,22 @@ interface ThreadDependenciesV2 {
 
     suspend fun sendReply(draft: ReplyDraftV2): Result<ThreadPostV2?> = Result.success(null)
 
+    /**
+     * 更新收藏: moves a stored bookmark to the floor the reader just reached.
+     *
+     * Only a bookmark that belongs to this thread can be updated; the default
+     * fails rather than writing to a row this host does not own.
+     */
+    suspend fun updateBookmarkFloor(
+        bookmarkId: String,
+        topicId: String,
+        sourceId: String,
+        floor: Long,
+        postId: String?,
+    ): Result<Unit> = Result.failure(
+        UnsupportedOperationException("该来源不支持更新收藏"),
+    )
+
     suspend fun reportPost(topicId: String, postId: String): Result<ReportOutcomeV2> =
         Result.failure(UnsupportedOperationException("该来源未接入举报"))
 

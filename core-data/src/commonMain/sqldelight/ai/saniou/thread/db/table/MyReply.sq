@@ -1,0 +1,46 @@
+-- 我的回复: replies this app posted.
+--
+-- Tieba and NMB expose no server-side "my replies" tab, so the list is the local
+-- record of what the reader actually posted through this app. It is not a mirror
+-- of the source: a reply posted elsewhere never appears here, and the History
+-- surface says so instead of pretending to be a server tab.
+CREATE TABLE IF NOT EXISTS MyReply (
+    id TEXT NOT NULL PRIMARY KEY, -- `<sourceId>.Reply.<postId>` or `<sourceId>.Reply.<topicId>.<nonce>`
+    sourceId TEXT NOT NULL,
+    topicId TEXT NOT NULL,
+    topicTitle TEXT NOT NULL,
+    postId TEXT,                  -- the created reply, when the source returned one
+    floor INTEGER,                -- the created floor, when the source returned one
+    excerpt TEXT NOT NULL,
+    createdAt INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_my_reply_created ON MyReply(createdAt DESC, id ASC);
+
+insertMyReply:
+INSERT OR REPLACE INTO MyReply (id, sourceId, topicId, topicTitle, postId, floor, excerpt, createdAt)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?);
+
+-- Same stable order as History: createdAt DESC, id ASC, forward-only keyset.
+keysetMyReplies:
+SELECT * FROM MyReply
+WHERE (
+    :cursorCreatedAt IS NULL
+    OR :cursorId IS NULL
+    OR createdAt < :cursorCreatedAt
+    OR (createdAt = :cursorCreatedAt AND id > :cursorId)
+)
+ORDER BY createdAt DESC, id ASC
+LIMIT :limit;
+
+countMyReplies:
+SELECT count(*) FROM MyReply;
+
+deleteMyReply:
+DELETE FROM MyReply WHERE id = :id;
+
+clearMyReplies:
+DELETE FROM MyReply;
+
+getMyReplyById:
+SELECT * FROM MyReply WHERE id = :id;

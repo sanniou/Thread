@@ -76,6 +76,7 @@ object ComposeReducerV2 {
         is ComposeEventV2.AttachmentUploadProgress -> onAttachmentUploadProgress(state, event)
         is ComposeEventV2.SubmitSucceeded -> onSubmitSucceeded(state, event)
         is ComposeEventV2.SubmitFailed -> onSubmitFailed(state, event)
+        is ComposeEventV2.MentionsRejected -> onMentionsRejected(state, event)
 
         ComposeEventV2.CancelRequested -> onCancelRequested(state)
         ComposeEventV2.DiscardConfirmed -> state.copy(
@@ -352,6 +353,29 @@ object ComposeReducerV2 {
             draftError = null,
             confirmDiscard = false,
         ).reduction(ComposeEffectV2.Finished(event.result))
+    }
+
+    /**
+     * Stops a submit that mention validation rejected.
+     *
+     * Nothing was uploaded or posted, so the chips stay untouched; only the attempt is
+     * rolled back and the unknown handles are named.
+     */
+    private fun onMentionsRejected(
+        state: ComposeStateV2,
+        event: ComposeEventV2.MentionsRejected,
+    ): ComposeReductionV2 {
+        if (event.attemptId != 0L && event.attemptId != state.submitAttempt) {
+            return state.reduction()
+        }
+        return state.copy(
+            submitting = false,
+            uploading = false,
+            uploadedBytes = null,
+            uploadTotalBytes = null,
+            error = "以下 @用户 不存在：" + event.names.joinToString("、"),
+            draftStatus = ComposeDraftStatusV2.Unsaved,
+        ).reduction()
     }
 
     private fun onSubmitFailed(

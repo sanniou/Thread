@@ -75,6 +75,15 @@ fun ThreadListRow(
     meta: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    /**
+     * Optional rich replacement for [title].
+     *
+     * Search hits are the only caller today: a matched post's snippet arrives as markup with
+     * `search-highlight` ranges, and it has to be the row's title (not a duplicate line under
+     * a plain one) so the list keeps one text run per row. When null the plain [title] is
+     * rendered exactly as before, which is why every existing call site is unaffected.
+     */
+    titleContent: (@Composable () -> Unit)? = null,
     onLongClick: (() -> Unit)? = null,
     avatar: (@Composable () -> Unit)? = null,
     avatarName: String? = null,
@@ -201,14 +210,18 @@ fun ThreadListRow(
                 if (badges != null) {
                     badges()
                 }
-                Text(
-                    text = title,
-                    style = typography.rowTitle,
-                    color = titleColor,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
+                if (titleContent != null) {
+                    Box(modifier = Modifier.weight(1f, fill = false)) { titleContent() }
+                } else {
+                    Text(
+                        text = title,
+                        style = typography.rowTitle,
+                        color = titleColor,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                }
                 if (unread) {
                     ThreadBadgeDot(tone = ThreadBadgeTone.Accent, size = 6.dp)
                 }

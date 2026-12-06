@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -61,6 +62,16 @@ internal fun HistoryHeaderV2(
             maxLines = 1,
         )
         Spacer(Modifier.weight(1f))
+        if (state.items.isNotEmpty()) {
+            ThreadIconButton(
+                contentDescription = "导出已加载的历史",
+                onClick = { onEvent(HistoryEventV2.Export) },
+                loading = state.exporting,
+                size = ThreadIconButtonSizeV2.Compact,
+            ) {
+                Icon(Icons.Outlined.Download, contentDescription = null)
+            }
+        }
         ThreadIconButton(
             contentDescription = "刷新历史",
             onClick = { onEvent(HistoryEventV2.Refresh) },
@@ -121,6 +132,44 @@ internal fun HistoryFilterRowV2(
             size = ThreadButtonSize.Compact,
             enabled = state.totalItems > 0 || state.items.isNotEmpty(),
         )
+    }
+}
+
+/**
+ * Recently visited forums (论坛浏览记录).
+ *
+ * The chips are real `ChannelVisit` rows, newest first; nothing is shown when no
+ * visit was recorded. Clicking one opens that forum — the same destination the
+ * forum tree would open.
+ */
+@Composable
+internal fun HistoryChannelRowV2(
+    state: HistoryStateV2,
+    onEvent: (HistoryEventV2) -> Unit,
+) {
+    if (state.recentChannels.isEmpty()) return
+    val spacing = ThreadThemeV2.spacing
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 40.dp)
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = spacing.s5),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(spacing.s2),
+    ) {
+        state.recentChannels.forEach { channel ->
+            ThreadFilterChip(
+                label = channel.name,
+                selected = false,
+                onClick = {
+                    onEvent(HistoryEventV2.ChannelClicked(channel.sourceId, channel.channelId))
+                },
+                leadingIcon = {
+                    ThreadBadgeDot(tone = ThreadBadgeTone.Accent, source = channel.source)
+                },
+            )
+        }
     }
 }
 

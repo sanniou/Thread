@@ -3,13 +3,16 @@ package ai.saniou.thread.v2.wiring
 import ai.saniou.coreui.v2.theme.ThreadSourceV2
 import ai.saniou.thread.data.paging.LocalPagingQueries
 import ai.saniou.thread.domain.model.bookmark.Bookmark
+import ai.saniou.thread.domain.repository.BookmarkCommentTarget
 import ai.saniou.thread.domain.repository.BookmarkQueryRepository
+import ai.saniou.thread.domain.repository.SubscriptionRepository
 import ai.saniou.thread.domain.repository.BookmarkRepository
 import ai.saniou.thread.domain.paging.PageRequest
 import ai.saniou.thread.domain.repository.ReaderRepository
 import ai.saniou.thread.v2.dialect.SourceIdentityTableV2
 import ai.saniou.thread.v2.format.absoluteDateTimeLabelV2
 import ai.saniou.thread.v2.format.relativeTimeLabelV2
+import ai.saniou.thread.v2.library.BulkRemoveResultV2
 import ai.saniou.thread.v2.library.LibraryDependenciesV2
 import ai.saniou.thread.v2.library.LibraryItemV2
 import ai.saniou.thread.v2.library.LibraryPageDataV2
@@ -72,6 +75,11 @@ class DomainLibraryDependenciesV2(
     private val articleState: LibraryArticleStateV2 = LibraryArticleStateV2.None,
     private val nowMs: () -> Long = { currentTimeMs() },
     private val onOpenItem: (LibraryItemV2) -> Unit = {},
+    /**
+     * NMB's cloud subscription set. Optional: a graph without it simply has no
+     * sync affordance, and the Library says nothing about a cloud it cannot reach.
+     */
+    private val subscriptionRepository: SubscriptionRepository? = null,
     private val onCopyLink: (String) -> Unit = {},
     private val onOpenLink: (String) -> Unit = {},
 ) : LibraryDependenciesV2 {
@@ -146,6 +154,86 @@ class DomainLibraryDependenciesV2(
         }
     }
 
+    /**
+     * Bulk delete: one write per row, and the ids that survived are reported.
+     *
+     * A partial failure is not rolled back as a whole: the rows that really were
+     * removed stay removed, and the reducer restores only the failed ones.
+     */
+    override suspend fun removeMany(items: List<LibraryItemV2>): Result<BulkRemoveResultV2> {
+        val failed = mutableListOf<String>()
+        items.forEach { item ->
+            remove(item).onFailure { failed += item.id }
+        }
+        return Result.success(BulkRemoveResultV2(failedIds = failed))
+    }
+
+    override suspend fun restoreMany(bookmarks: List<Bookmark>): Result<Unit> = runCatching {
+        bookmarks.forEach { restore(it).getOrThrow() }
+    }
+
+    override suspend fun saveMeta(
+        item: LibraryItemV2,
+        name: String?,
+        reminderAtMs: Long?,
+    ): Result<Unit> = bookmarkRepository.updateBookmarkMeta(
+        id = item.id,
+        name = name,
+        reminderAt = reminderAtMs,
+    )
+
+    override suspend fun dueReminderCount(): Int =
+        runCatching { bookmarkQuery.countDueReminders(nowMs()) }.getOrDefault(0)
+
+    override suspend fun clearDueReminders(): Result<Unit> =
+        bookmarkRepository.clearDueReminders(nowMs())
+
+    override val syncAvailable: Boolean get() = subscriptionRepository != null
+
+    override suspend fun syncKey(): String? =
+        subscriptionRepository?.getActiveSubscriptionKey()?.takeIf { it.isNotBlank() }
+
+    /**
+     * Pushes local-only subscriptions and reports what really happened.
+     *
+     * `syncLocalSubscriptions` marks a row synced only when the server accepted it,
+     * so the honest report is "how many are still local-only afterwards", not
+     * "how many we tried".
+     */
+    override suspend fun syncPush(): Result<String> {
+        val repository = subscriptionRepository
+            ?: return Result.failure(UnsupportedOperationException("当前来源没有云端订阅"))
+        val key = repository.getActiveSubscriptionKey()?.takeIf { it.isNotBlank() }
+            ?: return Result.failure(IllegalStateException("尚未设置订阅 ID"))
+        val before = repository.localSubscriptionCount(key)
+        if (before == 0) return Result.success("没有需要推送的本地订阅")
+        repository.syncLocalSubscriptions(key)
+        val remaining = repository.localSubscriptionCount(key)
+        val pushed = before - remaining
+        return Result.success(
+            if (remaining == 0) {
+                "已推送 $pushed 条本地订阅到云端（订阅 ID $key）"
+            } else {
+                "已推送 $pushed 条，服务器仍拒绝 $remaining 条本地订阅（订阅 ID $key）"
+            },
+        )
+    }
+
+    /**
+     * Pulls the cloud set. The pull is a union: it only inserts rows that are not
+     * local yet, and never deletes a local-only subscription — a destructive sync
+     * nobody asked for is worse than a stale one.
+     */
+    override suspend fun syncPull(): Result<String> {
+        val repository = subscriptionRepository
+            ?: return Result.failure(UnsupportedOperationException("当前来源没有云端订阅"))
+        val key = repository.getActiveSubscriptionKey()?.takeIf { it.isNotBlank() }
+            ?: return Result.failure(IllegalStateException("尚未设置订阅 ID"))
+        return repository.pullRemoteSubscriptions(key).map { added ->
+            "已从云端补充 $added 条订阅（订阅 ID $key，不会删除本机订阅）"
+        }
+    }
+
     override fun openItem(item: LibraryItemV2) = onOpenItem(item)
 
     override fun copyLink(link: String) {
@@ -164,9 +252,30 @@ class DomainLibraryDependenciesV2(
                         runCatching { articleState.isRead(articleId) }.getOrDefault(false)
                     }
                     ?: false
-                bookmark.toLibraryItem(now, read)
+                bookmark.toLibraryItem(now, read, resolveCommentTarget(bookmark))
             }
         }.awaitAll()
+    }
+
+    /**
+     * Parent topic of a floor bookmark.
+     *
+     * The stored row knows it for anything saved after the column existed. A row
+     * saved before that names only its post, so the cached `Comment` row is asked
+     * for the topic; when the comment is not cached either, the row keeps its
+     * "cannot open" state instead of opening a guessed thread id.
+     */
+    private suspend fun resolveCommentTarget(bookmark: Bookmark): BookmarkCommentTarget? {
+        val quote = bookmark as? Bookmark.Quote ?: return null
+        if (!quote.sourceType.endsWith(".Comment")) return null
+        val storedTopic = quote.topicId?.takeIf { it.isNotBlank() }
+        if (storedTopic != null) {
+            return BookmarkCommentTarget(topicId = storedTopic, floor = quote.floor)
+        }
+        val sourceId = quote.sourceType.substringBeforeLast('.')
+        return runCatching {
+            bookmarkQuery.resolveCommentTarget(sourceId, quote.sourceId)
+        }.getOrNull()
     }
 
     private companion object {
@@ -183,16 +292,28 @@ internal fun Bookmark.articleIdOrNull(): String? {
 }
 
 @OptIn(ExperimentalTime::class)
-internal fun Bookmark.toLibraryItem(nowMs: Long, read: Boolean = false): LibraryItemV2 {
+internal fun Bookmark.toLibraryItem(
+    nowMs: Long,
+    read: Boolean = false,
+    commentTarget: BookmarkCommentTarget? = null,
+): LibraryItemV2 {
     val createdAtLabel = relativeTimeLabelV2(nowMs, createdAt.toEpochMilliseconds())
     val absoluteLabel = absoluteDateTimeLabelV2(createdAt.toEpochMilliseconds())
     val tagNames = tags.map { it.name }
     return when (this) {
         is Bookmark.Quote -> {
+            // A topic bookmark names its thread directly; a floor bookmark names a
+            // post and needs the parent topic (stored, or resolved from the cache).
+            val isFloor = sourceType.endsWith(".Comment")
             val threadSourceId = sourceType
-                .takeIf { it.endsWith(".Topic") }
-                ?.substringBeforeLast('.')
-                ?.takeIf { it.isNotBlank() }
+                .substringBeforeLast('.')
+                .takeIf { it.isNotBlank() && (sourceType.endsWith(".Topic") || isFloor) }
+            val topicId = when {
+                !isFloor -> sourceId.takeIf { threadSourceId != null }
+                // The row's own column wins; the cache lookup is only a fallback for
+                // bookmarks written before the writer stored the parent topic.
+                else -> this.topicId?.takeIf { it.isNotBlank() } ?: commentTarget?.topicId
+            }
             val articleId = articleIdOrNull()
             LibraryItemV2(
                 bookmark = this,
@@ -205,10 +326,14 @@ internal fun Bookmark.toLibraryItem(nowMs: Long, read: Boolean = false): Library
                 absoluteTimeLabel = absoluteLabel,
                 tags = tagNames,
                 topicSourceId = threadSourceId,
-                topicId = sourceId.takeIf { threadSourceId != null },
+                topicId = topicId,
                 articleId = articleId,
                 source = SourceIdentityTableV2.accentFor(threadSourceId ?: "feed"),
                 read = read,
+                postId = postId ?: sourceId.takeIf { isFloor },
+                floor = floor ?: commentTarget?.floor,
+                name = name,
+                reminderDue = reminderAt?.toEpochMilliseconds()?.let { it <= nowMs } == true,
             )
         }
 

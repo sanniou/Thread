@@ -4,6 +4,15 @@ import ai.saniou.thread.domain.model.forum.Channel
 import ai.saniou.thread.domain.model.forum.Topic
 import androidx.paging.PagingData
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
+
+/** One visited forum: the real visit row plus the cached channel name. */
+data class ChannelVisitEntry(
+    val sourceId: String,
+    val channelId: String,
+    val name: String,
+    val visitedAt: Long,
+)
 
 /**
  * 板块相关的仓库接口，定义了板块数据的契约
@@ -18,6 +27,23 @@ interface ChannelRepository {
 
     /** Most recently opened channels for fast, source-local navigation. */
     fun getRecentChannels(sourceId: String, limit: Long = 5): Flow<List<Channel>>
+
+    /**
+     * Most recently opened channels across every source (论坛浏览记录).
+     *
+     * The History surface is cross-source, so its chip row needs the visit rows
+     * themselves, not one source's channel list. A host that has no visit table
+     * returns an empty list — never a fabricated forum.
+     */
+    fun getRecentChannelVisits(limit: Long = 8): Flow<List<ChannelVisitEntry>> = flowOf(emptyList())
+
+    /**
+     * Records one channel visit (论坛浏览记录).
+     *
+     * The default is a no-op so a repository that cannot persist visits says so by
+     * not showing the chip row, instead of the surface inventing a recent list.
+     */
+    suspend fun recordChannelVisit(sourceId: String, channelId: String, visitedAt: Long) = Unit
 
     /**
      * 刷新板块列表

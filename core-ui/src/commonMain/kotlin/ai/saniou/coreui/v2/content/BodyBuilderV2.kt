@@ -16,6 +16,15 @@ internal class BodyBuilderV2 {
     internal val output = StringBuilder()
     internal val spans = mutableListOf<SpanRunV2>()
     internal val links = mutableListOf<LinkRunV2>()
+
+    /**
+     * Ranges the payload itself marked as a match (`<span class="search-highlight">`).
+     *
+     * Kept separate from [spans] because the paint style is a caller token: the reading
+     * surface has no highlight, only a search result does, and the parser must not decide
+     * which colour a hit gets.
+     */
+    internal val highlights = mutableListOf<IntRange>()
     internal var linePrefix: String = ""
     internal var atLineStart: Boolean = true
     internal var preformatted: Int = 0
@@ -72,7 +81,16 @@ internal class BodyBuilderV2 {
 
     fun endsWithNewline(): Boolean = output.isNotEmpty() && output.last() == '\n'
 
-    fun build(): AnnotatedString {
+    /**
+     * @param highlightStyle paint for server-marked and term matches; null keeps the text
+     *   plain (the reading surface, the composer preview) so highlighting is opt-in.
+     * @param highlightTerms literal query terms to mark when the payload carries no markup.
+     *   Tieba returns plain text, so without this a search hit could not show what matched.
+     */
+    fun build(
+        highlightStyle: SpanStyle? = null,
+        highlightTerms: List<String> = emptyList(),
+    ): AnnotatedString {
         var text = output.toString()
         while (text.startsWith('\n')) text = text.drop(1)
         while (text.endsWith('\n')) text = text.dropLast(1)
@@ -86,6 +104,15 @@ internal class BodyBuilderV2 {
             links.forEach { run ->
                 val end = run.end.coerceAtMost(text.length)
                 if (run.start < end) addLink(LinkAnnotation.Url(run.url), run.start, end)
+            }
+            if (highlightStyle != null) {
+                highlights.forEach { range ->
+                    val end = range.last.coerceAtMost(text.length - 1)
+                    if (range.first < end) addStyle(highlightStyle, range.first, end + 1)
+                }
+                termRanges(text, highlightTerms).forEach { range ->
+                    addStyle(highlightStyle, range.first, range.last + 1)
+                }
             }
         }
     }
@@ -135,6 +162,35 @@ internal class BodyBuilderV2 {
         val ENTITY = Regex("&([#a-zA-Z0-9]+);")
     }
 }
+
+/**
+ * Literal occurrences of the query terms, used when the payload is plain text.
+ *
+ * Only terms of at least [MIN_HIGHLIGHT_TERM] characters are marked (a one-letter needle
+ * would light up half the row), matching is case-insensitive, and the total is capped so a
+ * pathological query cannot produce thousands of ranges.
+ */
+private fun termRanges(text: String, terms: List<String>): List<IntRange> {
+    val needles = terms
+        .map { it.trim() }
+        .filter { it.length >= MIN_HIGHLIGHT_TERM }
+        .distinctBy { it.lowercase() }
+    if (needles.isEmpty()) return emptyList()
+    val ranges = mutableListOf<IntRange>()
+    for (needle in needles) {
+        var from = 0
+        while (ranges.size < MAX_HIGHLIGHT_RANGES) {
+            val at = text.indexOf(needle, startIndex = from, ignoreCase = true)
+            if (at < 0) break
+            ranges += at until (at + needle.length)
+            from = at + needle.length
+        }
+    }
+    return ranges.sortedBy { it.first }
+}
+
+private const val MIN_HIGHLIGHT_TERM = 2
+private const val MAX_HIGHLIGHT_RANGES = 200
 
 internal data class SpanRunV2(val start: Int, val end: Int, val style: SpanStyle)
 

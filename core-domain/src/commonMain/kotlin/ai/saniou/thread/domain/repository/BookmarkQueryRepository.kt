@@ -56,7 +56,37 @@ interface BookmarkQueryRepository {
 
     /** Stored tag names, for the tag filter menu. */
     suspend fun getKnownTags(): List<String>
+
+    /**
+     * One stored bookmark by its id, or null when the row is gone.
+     *
+     * The Library needs the whole row (not the mapped item) to rewrite it: undo
+     * restores the original timestamp/tags, and 更新收藏 moves the saved floor.
+     */
+    suspend fun getBookmark(id: String): Bookmark? = null
+
+    /**
+     * Parent topic of a comment, read from the local `Comment` cache.
+     *
+     * Floor bookmarks saved before the row kept `topicId` still name their post;
+     * this is the only honest way to open them. A comment that is not cached
+     * returns null and the row keeps its "cannot open" state instead of guessing
+     * a thread id.
+     */
+    suspend fun resolveCommentTarget(sourceId: String, postId: String): BookmarkCommentTarget? = null
+
+    /** Distinct names the user gave bookmarks, for the Library name chips. */
+    suspend fun getBookmarkNames(): List<String> = emptyList()
+
+    /** Bookmarks whose local reminder is due at [nowMs]. */
+    suspend fun countDueReminders(nowMs: Long): Int = 0
 }
+
+/** Parent topic (and floor when known) of a comment bookmark. */
+data class BookmarkCommentTarget(
+    val topicId: String,
+    val floor: Long? = null,
+)
 
 /** One bookmark page plus the matching total. */
 data class BookmarkPage(

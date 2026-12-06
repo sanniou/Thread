@@ -54,6 +54,15 @@ interface ComposeDependenciesV2 {
         onUploadProgress: (UploadProgress) -> Unit,
     ): Result<ComposeResultV2> = submit(sourceId, channelId, title, body, attachments, poll)
 
+    /**
+     * Validates the `@mentions` in [body] against the source's own endpoint.
+     *
+     * Default is `supported = false`: a source without `composer/mentions` must not look
+     * validated, and the composer's submit path treats "unsupported" as "no gate".
+     */
+    suspend fun validateMentions(sourceId: String, body: String): Result<MentionValidationV2> =
+        Result.success(MentionValidationV2())
+
     /** The stored draft for this source/channel, or null when none exists. */
     suspend fun loadDraft(sourceId: String, channelId: String): ComposeDraftV2? = null
 

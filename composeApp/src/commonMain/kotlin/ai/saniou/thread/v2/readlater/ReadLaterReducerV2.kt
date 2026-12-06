@@ -27,6 +27,72 @@ object ReadLaterReducerV2 {
         is ReadLaterEventV2.Removed -> onRemoved(state, event.id)
         is ReadLaterEventV2.RemoveFailed -> onRemoveFailed(state, event)
         ReadLaterEventV2.DismissBanner -> state.copy(bannerMessage = null).reduction()
+        ReadLaterEventV2.ToggleSelectionMode -> onToggleSelectionMode(state)
+        is ReadLaterEventV2.ToggleSelection -> onToggleSelection(state, event.id)
+        ReadLaterEventV2.SelectAllLoaded -> onSelectAllLoaded(state)
+        ReadLaterEventV2.RequestBulkRemove -> onRequestBulkRemove(state)
+        ReadLaterEventV2.CancelBulkRemove -> state.copy(bulkConfirmOpen = false).reduction()
+        ReadLaterEventV2.ConfirmBulkRemove -> onConfirmBulkRemove(state)
+        is ReadLaterEventV2.BulkRemoved -> onBulkRemoved(state, event.ids)
+        is ReadLaterEventV2.BulkRemoveFailed -> onBulkRemoveFailed(state, event)
+    }
+
+    // ---- Multi-select + bulk delete ----
+
+    private fun onToggleSelectionMode(state: ReadLaterStateV2): ReadLaterReductionV2 =
+        if (state.selectionMode) {
+            state.copy(selectionMode = false, selectedIds = emptySet(), bulkConfirmOpen = false)
+                .reduction()
+        } else {
+            state.copy(selectionMode = true, selectedIds = emptySet(), bulkConfirmOpen = false)
+                .reduction()
+        }
+
+    private fun onToggleSelection(state: ReadLaterStateV2, id: String): ReadLaterReductionV2 {
+        if (state.row(id) == null) return state.reduction()
+        val selected = if (id in state.selectedIds) state.selectedIds - id else state.selectedIds + id
+        return state.copy(selectedIds = selected, bulkConfirmOpen = false).reduction()
+    }
+
+    private fun onSelectAllLoaded(state: ReadLaterStateV2): ReadLaterReductionV2 {
+        val allLoaded = state.items.mapTo(LinkedHashSet()) { it.id }
+        val everything = state.selectedIds.containsAll(allLoaded)
+        return state.copy(selectedIds = if (everything) emptySet() else allLoaded).reduction()
+    }
+
+    private fun onRequestBulkRemove(state: ReadLaterStateV2): ReadLaterReductionV2 =
+        if (state.selectedRows.isEmpty()) state.reduction()
+        else state.copy(bulkConfirmOpen = true).reduction()
+
+    /**
+     * Bulk delete is optimistic; the store removes each row and reports the ids
+     * that survived. Rows that really were removed stay removed.
+     */
+    private fun onConfirmBulkRemove(state: ReadLaterStateV2): ReadLaterReductionV2 {
+        val victims = state.selectedRows
+        if (victims.isEmpty()) return state.copy(bulkConfirmOpen = false).reduction()
+        val ids = victims.mapTo(HashSet()) { it.id }
+        return state.copy(
+            items = state.items.filterNot { it.id in ids },
+            totalItems = (state.totalItems - victims.size).coerceAtLeast(0),
+            bulkConfirmOpen = false,
+            selectionMode = false,
+            selectedIds = emptySet(),
+            selectedId = state.selectedId?.takeUnless { it in ids },
+        ).reduction(ReadLaterEffectV2.RemoveRows(victims))
+    }
+
+    private fun onBulkRemoved(state: ReadLaterStateV2, ids: List<String>): ReadLaterReductionV2 {
+        val gone = ids.toSet()
+        return state.copy(items = state.items.filterNot { it.id in gone }).reduction()
+    }
+
+    private fun onBulkRemoveFailed(
+        state: ReadLaterStateV2,
+        event: ReadLaterEventV2.BulkRemoveFailed,
+    ): ReadLaterReductionV2 {
+        val message = event.message ?: "有 ${event.ids.size} 条稍后读未能移除"
+        return state.copy(bannerMessage = message).reduction(ReadLaterEffectV2.Notify(message))
     }
 
     private fun reload(state: ReadLaterStateV2, keepRows: Boolean): ReadLaterReductionV2 {
@@ -118,6 +184,8 @@ object ReadLaterReducerV2 {
     }
 
     private fun onRowClicked(state: ReadLaterStateV2, id: String): ReadLaterReductionV2 {
+        // In selection mode a click selects; opening stays a separate gesture.
+        if (state.selectionMode) return onToggleSelection(state, id)
         val row = state.row(id) ?: return state.reduction()
         return state.copy(selectedId = id, pendingRemovalId = null)
             .reduction(ReadLaterEffectV2.OpenRow(row))

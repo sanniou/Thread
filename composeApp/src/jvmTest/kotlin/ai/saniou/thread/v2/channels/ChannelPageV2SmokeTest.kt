@@ -16,6 +16,7 @@ import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlin.test.Test
+import ai.saniou.thread.domain.paging.PageToken
 import kotlin.test.assertEquals
 
 @OptIn(ExperimentalTestApi::class)
@@ -27,6 +28,81 @@ class ChannelPageV2SmokeTest {
         V2TestTheme(width = width, height = height) {
             ChannelScreenV2(dependencies = dependencies, sourceId = "nmb")
         }
+    }
+
+    @Composable
+    private fun SearchHost(
+        width: Dp,
+        height: Dp,
+        dependencies: FakeChannelDependencies,
+    ) {
+        V2TestTheme(width = width, height = height) {
+            ChannelScreenV2(dependencies = dependencies, sourceId = "nmb")
+        }
+    }
+
+    private fun searchableDependencies() = FakeChannelDependencies(
+        source = testChannelSource.copy(supportsInChannelSearch = true),
+    ).apply {
+        searchPages = mapOf(
+            "协程" to listOf(
+                ChannelTopicPageV2(
+                    items = listOf(testChannelTopic("s1", "协程调度器笔记")),
+                    nextToken = PageToken("2"),
+                ),
+                ChannelTopicPageV2(items = listOf(testChannelTopic("s2", "协程取消"))),
+            ),
+        )
+    }
+
+    @Test
+    fun anInForumSearchBoxOnlyAppearsWhenTheSourceDeclaresIt() = runComposeUiTest {
+        setContent { Host(1280.dp, 800.dp) }
+        waitForIdle()
+
+        // The default fixture source has no in-forum endpoint, so no box is offered.
+        onNodeWithText("在「综合版」内搜索").assertDoesNotExist()
+    }
+
+    @Test
+    fun typingInTheForumBoxReplacesTheTopicListWithTheSearchPane() = runComposeUiTest {
+        val dependencies = searchableDependencies()
+        setContent { SearchHost(1280.dp, 800.dp, dependencies) }
+        waitForIdle()
+
+        onNodeWithText("技术版").performClick()
+        waitForIdle()
+
+        onAllNodes(hasSetTextAction())[1].performTextInput("协程")
+        onNodeWithText("搜索").performClick()
+        waitForIdle()
+
+        assertEquals(
+            listOf<Pair<String, PageToken?>>("协程" to null),
+            dependencies.searchRequests,
+        )
+        onNodeWithTag("v2-channel-search").assertExists()
+        onNodeWithText("协程调度器笔记").assertExists()
+        onNodeWithText("Compose 布局怎么选").assertDoesNotExist()
+        onNodeWithText("退出搜索").assertExists()
+    }
+
+    @Test
+    fun leavingTheInForumSearchRestoresTheChannelTopics() = runComposeUiTest {
+        val dependencies = searchableDependencies()
+        setContent { SearchHost(1280.dp, 800.dp, dependencies) }
+        waitForIdle()
+
+        onNodeWithText("技术版").performClick()
+        waitForIdle()
+        onAllNodes(hasSetTextAction())[1].performTextInput("协程")
+        onNodeWithText("搜索").performClick()
+        waitForIdle()
+        onNodeWithText("退出搜索").performClick()
+        waitForIdle()
+
+        onNodeWithTag("v2-channel-search").assertDoesNotExist()
+        onNodeWithText("Compose 布局怎么选").assertExists()
     }
 
     @Test

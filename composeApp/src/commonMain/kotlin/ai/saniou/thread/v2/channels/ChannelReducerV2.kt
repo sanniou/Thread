@@ -57,6 +57,13 @@ object ChannelReducerV2 {
         is ChannelEventV2.TopicHubsLoaded -> ChannelTopicHubReducerV2.loaded(state, event)
         is ChannelEventV2.TopicHubsFailed -> ChannelTopicHubReducerV2.failed(state, event)
         is ChannelEventV2.OpenTopicHub -> ChannelTopicHubReducerV2.openHub(state, event)
+
+        is ChannelEventV2.SearchQueryChanged -> ChannelSearchReducerV2.onQueryChanged(state, event)
+        ChannelEventV2.SubmitSearch -> ChannelSearchReducerV2.onSubmit(state)
+        ChannelEventV2.ClearSearch -> ChannelSearchReducerV2.onClear(state)
+        ChannelEventV2.LoadMoreSearch -> ChannelSearchReducerV2.onLoadMore(state)
+        is ChannelEventV2.SearchLoaded -> ChannelSearchReducerV2.onLoaded(state, event)
+        is ChannelEventV2.SearchFailed -> ChannelSearchReducerV2.onFailed(state, event)
     }
 
     private fun onSourcesLoaded(
@@ -416,7 +423,7 @@ object ChannelReducerV2 {
         )
 }
 
-private fun ChannelStateV2.reduction(vararg effects: ChannelEffectV2): ChannelReductionV2 =
+internal fun ChannelStateV2.reduction(vararg effects: ChannelEffectV2): ChannelReductionV2 =
     ChannelReductionV2(this, effects.toList())
 
 private fun Set<String>.toggle(id: String): Set<String> =
@@ -435,5 +442,5 @@ private fun ChannelStateV2.withoutDetail(): ChannelStateV2 = copy(
 private fun Boolean.thenObserve(sourceId: String): List<ChannelEffectV2> =
     if (this) listOf(ChannelEffectV2.ObserveChannels(sourceId)) else emptyList()
 
-private fun ChannelStateV2.reduction(effects: List<ChannelEffectV2>): ChannelReductionV2 =
+internal fun ChannelStateV2.reduction(effects: List<ChannelEffectV2>): ChannelReductionV2 =
     ChannelReductionV2(this, effects)

@@ -173,6 +173,15 @@ data class SourceCapabilities(
      * 注册 [ai.saniou.thread.domain.source.TopicSearchConnector]。
      */
     val supportsTopicSearch: Boolean = false,
+    /**
+     * What the source's search really serves: modes, sortings, filter axes and result kinds.
+     *
+     * The search surface derives its sort control, mode switch and advanced panel from this
+     * declaration, so a control never appears for an axis no request could honour. Its
+     * defaults describe "no search at all"; a searchable source must declare at least
+     * [SearchCapabilities.remote] or [SearchCapabilities.local].
+     */
+    val search: SearchCapabilities = SearchCapabilities.None,
 ) {
     /** True when the feed offers anything beyond the plain latest read. */
     val supportsFeedFilters: Boolean

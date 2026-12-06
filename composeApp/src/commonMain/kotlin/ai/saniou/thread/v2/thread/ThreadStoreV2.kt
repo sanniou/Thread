@@ -1,6 +1,8 @@
 package ai.saniou.thread.v2.thread
 
 import ai.saniou.coreui.v2.primitives.ThreadToastHostState
+import ai.saniou.thread.domain.paging.JumpRequest
+import ai.saniou.thread.domain.paging.JumpTarget
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -37,11 +39,40 @@ class ThreadStoreV2(
     private var generation: Int = 0
     private var started: Boolean = false
 
+    /** Notice to show after the next successful load (a failed floor jump). */
+    private var pendingBanner: String? = null
+
     fun start() {
         if (started) return
         started = true
         loadDraft()
-        load(ThreadPageLoadV2.Refresh)
+        val initial = mutableState.value
+        val floor = initial.initialFloor
+        val postId = initial.initialPostId
+        if (floor != null || postId != null) {
+            loadInitialPosition(floor, postId)
+        } else {
+            load(ThreadPageLoadV2.Refresh)
+        }
+    }
+
+    /**
+     * First read for a route that names a floor/post.
+     *
+     * A floor becomes a real `POST_NUMBER` jump; a post id rides along as a window
+     * hint (`postIds`), which window sources honour. A source that cannot jump
+     * fails that read with [UnsupportedOperationException]; the store then falls
+     * back to a plain refresh and says so, instead of showing an error page for a
+     * thread that exists.
+     */
+    private fun loadInitialPosition(floor: Long?, postId: String?) {
+        val state = mutableState.value
+        val request = state.request(
+            postNumber = floor?.toInt(),
+            postIds = listOfNotNull(postId?.takeIf { it.isNotBlank() }),
+            jump = floor?.let { JumpRequest(JumpTarget.POST_NUMBER, it) },
+        )
+        load(ThreadEffectV2.LoadPage(request = request, mode = ThreadPageLoadV2.Jump))
     }
 
     /** Best-effort flush when the route leaves; the debounced save is the normal path. */
@@ -71,6 +102,19 @@ class ThreadStoreV2(
     }
 
     private fun execute(effect: ThreadEffectV2) {
+        if (effect is ThreadEffectV2.UpdateBookmarkFloor) {
+            scope.launch {
+                dependencies.updateBookmarkFloor(
+                    bookmarkId = effect.bookmarkId,
+                    topicId = effect.topicId,
+                    sourceId = effect.sourceId,
+                    floor = effect.floor,
+                    postId = effect.postId,
+                ).onSuccess { dispatch(ThreadEventV2.BookmarkFloorUpdated) }
+                    .onFailure { dispatch(ThreadEventV2.BookmarkFloorUpdateFailed(it.message)) }
+            }
+            return
+        }
         when (effect) {
             is ThreadEffectV2.LoadPage -> load(effect)
             is ThreadEffectV2.ScrollToPost -> Unit
@@ -139,6 +183,20 @@ class ThreadStoreV2(
                 dependencies.blockAuthor(
                     mutableState.value.header?.sourceId.orEmpty(),
                     effect.authorId,
+                ).fold(
+                    onSuccess = {
+                        emit(
+                            ThreadEventV2.BlockAuthorSucceeded(
+                                authorId = effect.authorId,
+                                authorName = effect.authorName,
+                            ),
+                        )
+                    },
+                    // A menu that closes with nothing else happening reads as success;
+                    // the rule is local, so a failure is only visible if it is reported.
+                    onFailure = { error ->
+                        emit(ThreadEventV2.BlockAuthorFailed(error.message))
+                    },
                 )
             }
 
@@ -320,8 +378,25 @@ class ThreadStoreV2(
             val result = dependencies.loadThread(effect.request)
             if (token != generation) return@launch
             result.fold(
-                onSuccess = { data -> emit(ThreadEventV2.Loaded(data, effect.mode)) },
+                onSuccess = { data ->
+                    emit(ThreadEventV2.Loaded(data, effect.mode))
+                    pendingBanner?.let { message ->
+                        pendingBanner = null
+                        emit(ThreadEventV2.ShowBanner(message))
+                    }
+                },
                 onFailure = { error ->
+                    // A route-requested floor the source cannot reach must not turn
+                    // into an error page: open the topic and say the floor was not
+                    // honoured.
+                    if (effect.mode == ThreadPageLoadV2.Jump &&
+                        mutableState.value.posts.isEmpty() &&
+                        error is UnsupportedOperationException
+                    ) {
+                        pendingBanner = "该来源不支持跳转到指定楼层，已打开主题"
+                        load(ThreadPageLoadV2.Refresh)
+                        return@launch
+                    }
                     emit(
                         ThreadEventV2.LoadFailed(
                             message = error.message ?: "加载失败",

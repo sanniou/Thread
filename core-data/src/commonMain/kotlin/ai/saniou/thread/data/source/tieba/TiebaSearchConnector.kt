@@ -12,7 +12,12 @@ import ai.saniou.thread.data.source.tieba.remote.TiebaProtoBuilder
 import ai.saniou.thread.domain.model.forum.Author
 import ai.saniou.thread.domain.model.forum.Channel
 import ai.saniou.thread.domain.model.forum.Comment
+import ai.saniou.thread.domain.model.forum.Image
 import ai.saniou.thread.domain.model.forum.Topic
+import ai.saniou.thread.domain.model.search.SearchHitPage
+import ai.saniou.thread.domain.model.search.SearchSpec
+import ai.saniou.thread.domain.paging.Page
+import ai.saniou.thread.domain.paging.PageRequest
 import ai.saniou.thread.domain.paging.threadPagingConfig
 import ai.saniou.thread.domain.source.ForumSearchConnector
 import ai.saniou.thread.domain.source.SearchSuggestion
@@ -46,6 +51,19 @@ class TiebaSearchConnector(
 
     override fun searchComments(query: String): Flow<PagingData<Comment>> =
         pager { page -> searchCommentsPage(query, page) }
+
+    /**
+     * 令牌分页的富搜索页（v2 搜索面板）。
+     *
+     * 走 `TiebaSource.searchTopicsPage`：`mo/q/search/thread` 的 `pn`/`rn` 是真实分页，
+     * 用户/吧命中是单页端点，只随首页返回；排序/过滤通过 [SearchSpec] 影响指纹，
+     * 换排序后旧令牌会被判过期而不是被当成同一页。
+     */
+    override suspend fun searchPage(
+        query: String,
+        spec: SearchSpec,
+        request: PageRequest,
+    ): Result<SearchHitPage> = source.searchTopicsPage(query, spec, request)
 
     /** 帖子搜索的单页请求（`tt=1`：只看主题）。 */
     internal suspend fun searchTopicsPage(query: String, page: Int): List<Topic> {
@@ -114,6 +132,19 @@ class TiebaSearchConnector(
      * In-forum search via Mini `c/s/searchpost`.
      * [channelName] is the forum kw (吧名); [channelId] is used to fill Topic.channelId.
      */
+    /**
+     * 令牌分页的吧内搜索（v2 板块页的「吧内搜索」入口）。
+     *
+     * 走 `c/s/searchpost`：它有真实的 `total_count`/`total_page`，所以「还有更多」由服务端
+     * 决定，而不是靠「这一页是否满」猜。
+     */
+    override suspend fun searchChannelPage(
+        channelId: String,
+        channelName: String,
+        query: String,
+        request: PageRequest,
+    ): Result<Page<Topic>> = source.searchChannelPage(channelId, channelName, query, request)
+
     override fun searchChannelTopics(
         channelId: String,
         channelName: String,
@@ -265,6 +296,9 @@ internal fun SearchUserBean.UserBean.toAuthor(): Author? {
         name = display,
         avatar = portrait?.takeIf(String::isNotBlank)?.let { portraitUrl(it) },
         sourceName = TiebaMapper.SOURCE_NAME,
+        // `intro` is what the search-user endpoint reports; the level is not in this
+        // payload at all, so it stays null instead of being derived from fans/posts.
+        intro = intro?.takeIf(String::isNotBlank),
     )
 }
 
@@ -289,9 +323,46 @@ internal fun SearchThreadBean.ThreadInfoBean.toTopic(): Topic {
         createdAt = parseSearchTime(time, modifiedTime),
         commentCount = postNum.toLongOrNull() ?: 0,
         agreeCount = likeNum.toLongOrNull(),
+        // The search payload already carries `media`; dropping it here is what made the
+        // result row look text-only while the same thread in the feed had thumbnails.
+        images = media.mapNotNull { it.toSearchImage() },
         sourceId = TiebaMapper.SOURCE_ID,
         sourceName = TiebaMapper.SOURCE_NAME,
         sourceUrl = "https://tieba.baidu.com/p/$tid",
+    )
+}
+
+/**
+ * 搜索结果里的媒体（`media[]`）。
+ *
+ * 图片（type 3）取 `small_pic`/`water_pic` 作缩略图；视频取 `vpic` 作封面并把
+ * `vsrc` 作为原始地址，扩展名标成 mp4，让行内能画「视频」角标而不是一张坏图。
+ * 两类都不存在时返回 null，调用方不会因此多出一行空缩略图。
+ */
+internal fun SearchThreadBean.MediaInfo.toSearchImage(): Image? {
+    if (type == "3") {
+        val original = bigPic?.takeIf(String::isNotBlank)
+            ?: src?.takeIf(String::isNotBlank)
+            ?: return null
+        return Image(
+            originalUrl = original,
+            thumbnailUrl = smallPic?.takeIf(String::isNotBlank)
+                ?: waterPic?.takeIf(String::isNotBlank)
+                ?: original,
+            name = null,
+            extension = null,
+            width = width.toIntOrNull(),
+            height = height.toIntOrNull(),
+        )
+    }
+    val video = vsrc?.takeIf(String::isNotBlank) ?: vhsrc?.takeIf(String::isNotBlank) ?: return null
+    return Image(
+        originalUrl = video,
+        thumbnailUrl = vpic?.takeIf(String::isNotBlank) ?: video,
+        name = null,
+        extension = "mp4",
+        width = width.toIntOrNull(),
+        height = height.toIntOrNull(),
     )
 }
 
