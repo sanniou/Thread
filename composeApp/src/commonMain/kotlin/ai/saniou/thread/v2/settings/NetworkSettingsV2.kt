@@ -18,6 +18,10 @@ enum class NetworkDohProviderV2(val storageKey: String, val label: String) {
     Cloudflare("cloudflare", "Cloudflare"),
     Google("google", "Google"),
     DnsPod("dnspod", "DNSPod"),
+    DnsPub("dnspub", "腾讯 DNS"),
+    AliDns("alidns", "阿里 DNS"),
+    Quad9("quad9", "Quad9"),
+    CanadianShield("canadianshield", "Canadian Shield"),
     AdGuard("adguard", "AdGuard"),
     Custom("custom", "自定义"),
     ;
@@ -74,7 +78,39 @@ object NetworkSettingsKeysV2 {
     const val PROXY_TYPE: String = NetworkSettingsKeys.PROXY_TYPE
     const val PROXY_HOST: String = NetworkSettingsKeys.PROXY_HOST
     const val PROXY_PORT: String = NetworkSettingsKeys.PROXY_PORT
+    const val PROXY_USERNAME: String = NetworkSettingsKeys.PROXY_USERNAME
+    const val PROXY_PASSWORD: String = NetworkSettingsKeys.PROXY_PASSWORD
+    const val TIMEOUT_CONNECT: String = NetworkSettingsKeys.TIMEOUT_CONNECT
+    const val TIMEOUT_REQUEST: String = NetworkSettingsKeys.TIMEOUT_REQUEST
+    const val SOURCE_TIMEOUT_PREFIX: String = NetworkSettingsKeys.SOURCE_TIMEOUT_PREFIX
+    const val RATE_CONCURRENCY: String = NetworkSettingsKeys.RATE_CONCURRENCY
+    const val RATE_WINDOW_REQUESTS: String = NetworkSettingsKeys.RATE_WINDOW_REQUESTS
 }
+
+/**
+ * Sources whose request timeout can be overridden independently in Settings.
+ *
+ * These are the three built-in clients that own a `sourceId` (see `Di`); the reader and the
+ * media downloader share the global budget, so offering them a row would be a lie.
+ */
+val SOURCE_TIMEOUT_IDS_V2: List<Pair<String, String>> = listOf(
+    "nmb" to "NMB",
+    "tieba" to "贴吧",
+    "discourse" to "Discourse",
+)
+
+/** Timeout presets offered by the two steppers. Values are milliseconds. */
+val CONNECT_TIMEOUT_OPTIONS_MS_V2: List<Long> = listOf(10_000, 15_000, 30_000)
+val REQUEST_TIMEOUT_OPTIONS_MS_V2: List<Long> = listOf(30_000, 60_000, 120_000, 300_000)
+
+/** 0 means "follow the global request budget". */
+val SOURCE_TIMEOUT_OPTIONS_MS_V2: List<Long> = listOf(0L, 60_000, 120_000, 300_000)
+
+/** Requests per 10s window; 0 disables the window (the default). */
+val RATE_WINDOW_OPTIONS_V2: List<Int> = listOf(0, 30, 60, 120)
+
+/** In-flight requests per host. */
+val RATE_CONCURRENCY_OPTIONS_V2: List<Int> = listOf(1, 2, 4, 8)
 
 /**
  * Host the built-in "测试解析" action resolves.
@@ -101,6 +137,23 @@ object NetworkValidationV2 {
         val value = raw.trim()
         if (value.isEmpty()) return "请输入自定义 DoH 地址"
         return absoluteHttpsError(value, "地址必须以 https:// 开头")
+    }
+
+    /**
+     * A per-source image host: absolute https origin only, no path, no query.
+     *
+     * The NMB loader appends `/thumb/...` or `/image/...`, so a path in the base would be
+     * silently replaced; rejecting it here is the difference between a saved value and a
+     * working one. Blank is valid and means "automatic".
+     */
+    fun validateCdnHostBase(raw: String): String? {
+        val value = raw.trim()
+        if (value.isEmpty()) return null
+        val error = absoluteHttpsError(value, "地址必须以 https:// 开头")
+        if (error != null) return error
+        val rest = value.substring("https://".length)
+        if (rest.contains('/')) return "只填主机名，不要带路径"
+        return null
     }
 
     /** Blank is valid: an empty CDN base means "do not rewrite image URLs". */
@@ -164,6 +217,14 @@ data class NetworkSettingsV2(
     val proxyType: NetworkProxyTypeV2 = NetworkProxyTypeV2.Off,
     val proxyHost: String = "",
     val proxyPort: Int = 0,
+    val proxyUsername: String = "",
+    val proxyPassword: String = "",
+    val timeoutConnectMillis: Long = 15_000,
+    val timeoutRequestMillis: Long = 60_000,
+    /** Source id -> request budget in ms; `0` (or absent) means "follow the global value". */
+    val sourceTimeoutMillis: Map<String, Long> = emptyMap(),
+    val rateConcurrency: Int = 4,
+    val rateWindowRequests: Int = 0,
 ) {
     val customUrlError: String?
         get() = if (provider == NetworkDohProviderV2.Custom) {
@@ -190,6 +251,10 @@ data class NetworkSettingsV2(
             NetworkDohProviderV2.Cloudflare -> DohProvider.CLOUDFLARE_ENDPOINT
             NetworkDohProviderV2.Google -> DohProvider.GOOGLE_ENDPOINT
             NetworkDohProviderV2.DnsPod -> DohProvider.DNSPOD_ENDPOINT
+            NetworkDohProviderV2.DnsPub -> DohProvider.DNS_PUB_ENDPOINT
+            NetworkDohProviderV2.AliDns -> DohProvider.ALIDNS_ENDPOINT
+            NetworkDohProviderV2.Quad9 -> DohProvider.QUAD9_ENDPOINT
+            NetworkDohProviderV2.CanadianShield -> DohProvider.CANADIAN_SHIELD_ENDPOINT
             NetworkDohProviderV2.AdGuard -> DohProvider.ADGUARD_ENDPOINT
             NetworkDohProviderV2.Custom ->
                 customUrl.trim().takeIf { NetworkValidationV2.validateDohEndpoint(it) == null }
@@ -210,6 +275,22 @@ data class DohTestResult(
     val addresses: List<String>,
     val latencyMillis: Long,
 )
+
+/** Outcome of the real "测试代理" request; produced by the port, never invented by the UI. */
+@Immutable
+data class ProxyTestResultV2(
+    val success: Boolean,
+    val statusCode: Int?,
+    val latencyMillis: Long,
+    val detail: String,
+)
+
+sealed interface ProxyTestPhaseV2 {
+    data object Idle : ProxyTestPhaseV2
+    data object Running : ProxyTestPhaseV2
+    data class Success(val result: ProxyTestResultV2) : ProxyTestPhaseV2
+    data class Failure(val message: String) : ProxyTestPhaseV2
+}
 
 /** Diagnostic lifecycle for "测试解析"; one phase per section, not one per provider. */
 sealed interface DohTestPhaseV2 {
@@ -236,6 +317,8 @@ data class NetworkStateV2(
     val cdnBaseDraft: String = "",
     val proxyHostDraft: String = "",
     val proxyPortDraft: String = "",
+    val proxyUsernameDraft: String = "",
+    val proxyPasswordDraft: String = "",
     val revision: Long = 0L,
     val loaded: Boolean = false,
     val loading: Boolean = false,
@@ -243,6 +326,8 @@ data class NetworkStateV2(
     val loadError: String? = null,
     val testPhase: DohTestPhaseV2 = DohTestPhaseV2.Idle,
     val testToken: Long = 0L,
+    val proxyTestPhase: ProxyTestPhaseV2 = ProxyTestPhaseV2.Idle,
+    val proxyTestToken: Long = 0L,
     val feedback: SettingsFeedbackV2? = null,
     /** Real engine lookups recorded by the shared resolver; `null` until one happens. */
     val engineHealth: DohHealthSnapshot? = null,
@@ -288,8 +373,13 @@ data class NetworkStateV2(
         get() = proxyPortDraft.trim().toIntOrNull() != settings.proxyPort ||
             (proxyPortDraft.trim().toIntOrNull() == null && proxyPortDraft.isNotBlank())
 
+    val proxyCredentialsDirty: Boolean
+        get() = proxyUsernameDraft.trim() != settings.proxyUsername ||
+            proxyPasswordDraft != settings.proxyPassword
+
     val proxyDirty: Boolean
-        get() = settings.proxyType.isEnabled && (proxyHostDirty || proxyPortDirty)
+        get() = settings.proxyType.isEnabled &&
+            (proxyHostDirty || proxyPortDirty || proxyCredentialsDirty)
 
     val dirty: Boolean
         get() = customUrlDirty || cdnBaseDirty || proxyDirty
@@ -318,4 +408,28 @@ data class NetworkStateV2(
 
     val controlsEnabled: Boolean
         get() = loaded && !saving
+
+    /**
+     * The proxy as it would be saved right now, or `null` while the fields are not a usable
+     * proxy. The test action uses this so it exercises the typed values, not the stored ones.
+     */
+    val proxyCandidate: ai.saniou.thread.network.HttpProxyConfig?
+        get() {
+            if (!settings.proxyType.isEnabled) return null
+            if (proxyHostError != null || proxyPortError != null) return null
+            return ai.saniou.thread.network.HttpProxyConfig.of(
+                type = if (settings.proxyType == NetworkProxyTypeV2.Socks) {
+                    ai.saniou.thread.network.HttpProxyType.Socks
+                } else {
+                    ai.saniou.thread.network.HttpProxyType.Http
+                },
+                host = proxyHostDraft,
+                port = proxyPortDraft.trim().toIntOrNull() ?: 0,
+                username = proxyUsernameDraft,
+                password = proxyPasswordDraft,
+            )
+        }
+
+    val canTestProxy: Boolean
+        get() = loaded && proxyCandidate != null && proxyTestPhase != ProxyTestPhaseV2.Running
 }

@@ -69,7 +69,7 @@ class DomainNetworkSettingsV2Test {
 
     @Test
     fun loadDefaultsAnUnknownProviderToOff() = runTest {
-        val repository = FakeSettingsRepository(mapOf(NetworkSettingsKeysV2.PROVIDER to "quad9"))
+        val repository = FakeSettingsRepository(mapOf(NetworkSettingsKeysV2.PROVIDER to "quad8"))
         val loaded = DomainNetworkSettingsV2(repository).load().getOrThrow()
         assertEquals(NetworkDohProviderV2.Off, loaded.provider)
         assertNull(loaded.dohEndpoint)
@@ -110,6 +110,15 @@ class DomainNetworkSettingsV2Test {
             NetworkSettingsKeysV2.PROXY_TYPE to "off",
             NetworkSettingsKeysV2.PROXY_HOST to "",
             NetworkSettingsKeysV2.PROXY_PORT to 0,
+            NetworkSettingsKeysV2.PROXY_USERNAME to "",
+            NetworkSettingsKeysV2.PROXY_PASSWORD to "",
+            NetworkSettingsKeysV2.TIMEOUT_CONNECT to 15_000,
+            NetworkSettingsKeysV2.TIMEOUT_REQUEST to 60_000,
+            NetworkSettingsKeysV2.SOURCE_TIMEOUT_PREFIX + "nmb" to 0,
+            NetworkSettingsKeysV2.SOURCE_TIMEOUT_PREFIX + "tieba" to 0,
+            NetworkSettingsKeysV2.SOURCE_TIMEOUT_PREFIX + "discourse" to 0,
+            NetworkSettingsKeysV2.RATE_CONCURRENCY to 4,
+            NetworkSettingsKeysV2.RATE_WINDOW_REQUESTS to 0,
         )
         assertNull(written.exceptionOrNull(), "save must succeed")
         assertEquals(expected, repository.writes)

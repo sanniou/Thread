@@ -30,7 +30,36 @@ internal object SettingsNetworkReducerV2 {
             is SettingsEventV2.ProxyTypeSelected -> onProxyTypeSelected(state, event.type)
             is SettingsEventV2.ProxyHostChanged -> onProxyHostChanged(state, event.value)
             is SettingsEventV2.ProxyPortChanged -> onProxyPortChanged(state, event.value)
+            is SettingsEventV2.ProxyUsernameChanged -> onProxyUsernameChanged(state, event.value)
+            is SettingsEventV2.ProxyPasswordChanged -> onProxyPasswordChanged(state, event.value)
             SettingsEventV2.ProxyCommitted -> onProxyCommitted(state)
+            SettingsEventV2.ProxyTestRequested -> onProxyTestRequested(state)
+            is SettingsEventV2.ProxyTestSucceeded ->
+                onProxyTestSucceeded(state, event.token, event.result)
+            is SettingsEventV2.ProxyTestFailed -> onProxyTestFailed(state, event.token, event.message)
+            is SettingsEventV2.ConnectTimeoutSelected -> onTimeoutsChanged(
+                state,
+                state.network.settings.copy(timeoutConnectMillis = event.millis),
+            )
+            is SettingsEventV2.RequestTimeoutSelected -> onTimeoutsChanged(
+                state,
+                state.network.settings.copy(timeoutRequestMillis = event.millis),
+            )
+            is SettingsEventV2.SourceTimeoutSelected -> onTimeoutsChanged(
+                state,
+                state.network.settings.copy(
+                    sourceTimeoutMillis = state.network.settings.sourceTimeoutMillis +
+                        (event.sourceId to event.millis),
+                ),
+            )
+            is SettingsEventV2.RateConcurrencySelected -> onRateLimitChanged(
+                state,
+                state.network.settings.copy(rateConcurrency = event.value),
+            )
+            is SettingsEventV2.RateWindowSelected -> onRateLimitChanged(
+                state,
+                state.network.settings.copy(rateWindowRequests = event.value),
+            )
             is SettingsEventV2.EngineHealthChanged ->
                 withNetwork(state) { it.copy(engineHealth = event.snapshot) }
             SettingsEventV2.TestDohRequested -> onTestRequested(state)
@@ -75,6 +104,16 @@ internal object SettingsNetworkReducerV2 {
                     saved.proxyPort.takeIf { port -> port > 0 }?.toString().orEmpty()
                 } else {
                     it.proxyPortDraft
+                },
+                proxyUsernameDraft = if (firstLoad || !it.proxyCredentialsDirty) {
+                    saved.proxyUsername
+                } else {
+                    it.proxyUsernameDraft
+                },
+                proxyPasswordDraft = if (firstLoad || !it.proxyCredentialsDirty) {
+                    saved.proxyPassword
+                } else {
+                    it.proxyPasswordDraft
                 },
                 loading = false,
                 loaded = true,
@@ -149,12 +188,36 @@ internal object SettingsNetworkReducerV2 {
     }
 
     private fun onProxyHostChanged(state: SettingsStateV2, value: String): SettingsReductionV2 =
-        withNetwork(state) { it.copy(proxyHostDraft = value, feedback = null) }
+        withNetwork(state) {
+            it.copy(proxyHostDraft = value, proxyTestPhase = ProxyTestPhaseV2.Idle, feedback = null)
+        }
+
+    private fun onProxyUsernameChanged(state: SettingsStateV2, value: String): SettingsReductionV2 =
+        withNetwork(state) {
+            it.copy(
+                proxyUsernameDraft = value.filterNot(Char::isWhitespace),
+                proxyTestPhase = ProxyTestPhaseV2.Idle,
+                feedback = null,
+            )
+        }
+
+    private fun onProxyPasswordChanged(state: SettingsStateV2, value: String): SettingsReductionV2 =
+        withNetwork(state) {
+            it.copy(
+                proxyPasswordDraft = value,
+                proxyTestPhase = ProxyTestPhaseV2.Idle,
+                feedback = null,
+            )
+        }
 
     private fun onProxyPortChanged(state: SettingsStateV2, value: String): SettingsReductionV2 =
         withNetwork(state) {
             // Digits only: the field cannot produce a value that fails as "not a number".
-            it.copy(proxyPortDraft = value.filter(Char::isDigit).take(5), feedback = null)
+            it.copy(
+                proxyPortDraft = value.filter(Char::isDigit).take(5),
+                proxyTestPhase = ProxyTestPhaseV2.Idle,
+                feedback = null,
+            )
         }
 
     private fun onProxyCommitted(state: SettingsStateV2): SettingsReductionV2 {
@@ -171,9 +234,70 @@ internal object SettingsNetworkReducerV2 {
             network.settings.copy(
                 proxyHost = network.proxyHostDraft.trim(),
                 proxyPort = port,
+                proxyUsername = network.proxyUsernameDraft.trim(),
+                proxyPassword = network.proxyPasswordDraft,
             ),
         )
     }
+
+    /**
+     * The test uses the values currently typed, not the persisted ones, so a user can verify
+     * a proxy before saving it. A half-filled proxy fails immediately with the same message
+     * the field already shows.
+     */
+    private fun onProxyTestRequested(state: SettingsStateV2): SettingsReductionV2 {
+        val network = state.network
+        if (!network.loaded) return state.reduction()
+        if (network.proxyTestPhase == ProxyTestPhaseV2.Running) return state.reduction()
+        val proxy = network.proxyCandidate
+            ?: return withNetwork(state) {
+                it.copy(
+                    proxyTestPhase = ProxyTestPhaseV2.Failure(
+                        network.proxyHostError ?: network.proxyPortError ?: "先填写可用的代理地址",
+                    ),
+                )
+            }
+        val token = network.proxyTestToken + 1
+        return SettingsReductionV2(
+            state.copy(
+                network = network.copy(
+                    proxyTestToken = token,
+                    proxyTestPhase = ProxyTestPhaseV2.Running,
+                    feedback = null,
+                ),
+            ),
+            listOf(SettingsEffectV2.TestProxy(proxy, token)),
+        )
+    }
+
+    private fun onProxyTestSucceeded(
+        state: SettingsStateV2,
+        token: Long,
+        result: ProxyTestResultV2,
+    ): SettingsReductionV2 {
+        if (token != state.network.proxyTestToken) return state.reduction()
+        return withNetwork(state) { it.copy(proxyTestPhase = ProxyTestPhaseV2.Success(result)) }
+    }
+
+    private fun onProxyTestFailed(
+        state: SettingsStateV2,
+        token: Long,
+        message: String,
+    ): SettingsReductionV2 {
+        if (token != state.network.proxyTestToken) return state.reduction()
+        return withNetwork(state) { it.copy(proxyTestPhase = ProxyTestPhaseV2.Failure(message)) }
+    }
+
+    /** Timeouts and rate limits are plain persisted values: optimistic save with rollback. */
+    private fun onTimeoutsChanged(
+        state: SettingsStateV2,
+        next: NetworkSettingsV2,
+    ): SettingsReductionV2 = save(state, next)
+
+    private fun onRateLimitChanged(
+        state: SettingsStateV2,
+        next: NetworkSettingsV2,
+    ): SettingsReductionV2 = save(state, next)
 
     private fun onTestRequested(state: SettingsStateV2): SettingsReductionV2 {
         val network = state.network

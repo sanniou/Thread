@@ -49,6 +49,7 @@ class DiscourseSourceFactory(
         val ktorfit = SaniouKtorfit(
             baseUrl = connection.baseUrl,
             networkPolicy = networkPolicy,
+            sourceId = connection.sourceId,
         ) {
             installCookieAuth { cookieStore.getCookie(connection.sourceId) }
             installDynamicHeader("User-Api-Key") { credentials.apiKey }

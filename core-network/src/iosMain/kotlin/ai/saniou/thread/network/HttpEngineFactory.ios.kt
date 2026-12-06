@@ -14,6 +14,9 @@ actual val HttpEngineFactory: HttpClientEngineFactory<*> = Darwin
 actual fun createSaniouHttpEngine(policy: NetworkPolicyProvider): HttpClientEngine =
     Darwin.create()
 
+/** Same engine as [createSaniouHttpEngine]; this target has no policy hook to apply. */
+actual fun createSaniouHttpEngineWithoutPolicy(): HttpClientEngine = Darwin.create()
+
 actual val networkEngineCapabilities: NetworkEngineCapabilities = NetworkEngineCapabilities(
     engineName = "Darwin (NSURLSession)",
     dohDns = false,

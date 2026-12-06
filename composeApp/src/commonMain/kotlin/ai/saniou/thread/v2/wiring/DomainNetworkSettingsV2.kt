@@ -13,6 +13,7 @@ import ai.saniou.thread.network.doh.JsonDohResolver
 import ai.saniou.thread.network.doh.addressData
 import ai.saniou.thread.v2.settings.DOH_TEST_HOSTNAME
 import ai.saniou.thread.v2.settings.DohTestResult
+import ai.saniou.thread.v2.settings.SOURCE_TIMEOUT_IDS_V2
 import ai.saniou.thread.v2.settings.NetworkDohProviderV2
 import ai.saniou.thread.v2.settings.NetworkProxyTypeV2
 import ai.saniou.thread.v2.settings.NetworkSettingsKeysV2
@@ -55,6 +56,9 @@ class DomainNetworkSettingsV2(
     private val clock: () -> Long = { Clock.System.now().toEpochMilliseconds() },
     private val testHostname: String = DOH_TEST_HOSTNAME,
     private val engineHealth: DohHealthStore? = null,
+    /** Overridable for tests: the real one dials the candidate proxy from a fresh engine. */
+    private val proxyProbe: ai.saniou.thread.network.ProxyProbe? =
+        ai.saniou.thread.network.platformProxyProbe(),
 ) {
     private val lazyClient = lazy(clientFactory)
 
@@ -75,6 +79,19 @@ class DomainNetworkSettingsV2(
             proxyType = NetworkProxyTypeV2.fromStorageKey(readString(NetworkSettingsKeysV2.PROXY_TYPE)),
             proxyHost = readString(NetworkSettingsKeysV2.PROXY_HOST)?.trim().orEmpty(),
             proxyPort = readInt(NetworkSettingsKeysV2.PROXY_PORT) ?: 0,
+            proxyUsername = readString(NetworkSettingsKeysV2.PROXY_USERNAME)?.trim().orEmpty(),
+            proxyPassword = readString(NetworkSettingsKeysV2.PROXY_PASSWORD).orEmpty(),
+            timeoutConnectMillis = readInt(NetworkSettingsKeysV2.TIMEOUT_CONNECT)?.toLong()
+                ?: NetworkSettingsV2().timeoutConnectMillis,
+            timeoutRequestMillis = readInt(NetworkSettingsKeysV2.TIMEOUT_REQUEST)?.toLong()
+                ?: NetworkSettingsV2().timeoutRequestMillis,
+            sourceTimeoutMillis = SOURCE_TIMEOUT_IDS_V2.mapNotNull { (id, _) ->
+                readInt(NetworkSettingsKeysV2.SOURCE_TIMEOUT_PREFIX + id)?.let { id to it.toLong() }
+            }.toMap(),
+            rateConcurrency = readInt(NetworkSettingsKeysV2.RATE_CONCURRENCY)
+                ?: NetworkSettingsV2().rateConcurrency,
+            rateWindowRequests = readInt(NetworkSettingsKeysV2.RATE_WINDOW_REQUESTS)
+                ?: NetworkSettingsV2().rateWindowRequests,
         )
     }
 
@@ -94,6 +111,44 @@ class DomainNetworkSettingsV2(
         settingsRepository.saveValue(NetworkSettingsKeysV2.PROXY_TYPE, settings.proxyType.storageKey)
         settingsRepository.saveValue(NetworkSettingsKeysV2.PROXY_HOST, settings.proxyHost.trim())
         settingsRepository.saveValue(NetworkSettingsKeysV2.PROXY_PORT, settings.proxyPort)
+        settingsRepository.saveValue(NetworkSettingsKeysV2.PROXY_USERNAME, settings.proxyUsername.trim())
+        settingsRepository.saveValue(NetworkSettingsKeysV2.PROXY_PASSWORD, settings.proxyPassword)
+        settingsRepository.saveValue(
+            NetworkSettingsKeysV2.TIMEOUT_CONNECT,
+            settings.timeoutConnectMillis.toInt(),
+        )
+        settingsRepository.saveValue(
+            NetworkSettingsKeysV2.TIMEOUT_REQUEST,
+            settings.timeoutRequestMillis.toInt(),
+        )
+        // Every known source gets a key, including 0 = "follow the global value", so
+        // clearing an override is a write, not a delete that the observer might miss.
+        SOURCE_TIMEOUT_IDS_V2.forEach { (id, _) ->
+            settingsRepository.saveValue(
+                NetworkSettingsKeysV2.SOURCE_TIMEOUT_PREFIX + id,
+                (settings.sourceTimeoutMillis[id] ?: 0L).toInt(),
+            )
+        }
+        settingsRepository.saveValue(NetworkSettingsKeysV2.RATE_CONCURRENCY, settings.rateConcurrency)
+        settingsRepository.saveValue(
+            NetworkSettingsKeysV2.RATE_WINDOW_REQUESTS,
+            settings.rateWindowRequests,
+        )
+    }
+
+    /**
+     * Real request through a candidate proxy.
+     *
+     * The platform probe is a dedicated OkHttp engine built from [proxy] (never the saved
+     * policy), so pressing 测试代理 verifies exactly what is on screen. A target without a
+     * probe (iOS/browser) reports that instead of a fake success.
+     */
+    suspend fun testProxy(
+        proxy: ai.saniou.thread.network.HttpProxyConfig,
+    ): Result<ai.saniou.thread.network.ProxyProbeResult> = runCatching {
+        val probe = proxyProbe
+            ?: throw IllegalStateException("当前平台无法通过候选代理发请求")
+        probe.probe(ai.saniou.thread.network.ProxyProbeRequest(proxy))
     }
 
     suspend fun testDoh(
@@ -157,6 +212,10 @@ internal fun NetworkDohProviderV2.toDohProvider(customUrl: String): DohProvider?
     NetworkDohProviderV2.Cloudflare -> DohProvider.Cloudflare
     NetworkDohProviderV2.Google -> DohProvider.Google
     NetworkDohProviderV2.DnsPod -> DohProvider.DnsPod
+    NetworkDohProviderV2.DnsPub -> DohProvider.DnsPub
+    NetworkDohProviderV2.AliDns -> DohProvider.AliDns
+    NetworkDohProviderV2.Quad9 -> DohProvider.Quad9
+    NetworkDohProviderV2.CanadianShield -> DohProvider.CanadianShield
     NetworkDohProviderV2.AdGuard -> DohProvider.AdGuard
     NetworkDohProviderV2.Custom -> {
         val endpoint = customUrl.trim()

@@ -31,6 +31,25 @@ data class DohHealthSnapshot(
         get() = providers.values.filter { it.success }.map { it.providerName }
 }
 
+/**
+ * Read/clear seam for the DoH cache the engine actually resolves through.
+ *
+ * Settings only needs these two operations, so the store does not have to expose the
+ * resolver (or let a caller swap it).
+ */
+interface DohCacheAdmin {
+    suspend fun entries(): List<DohCacheEntry>
+    suspend fun clear()
+
+    companion object {
+        /** For graphs/tests without a resolver: no entries, clearing is a no-op. */
+        val Empty: DohCacheAdmin = object : DohCacheAdmin {
+            override suspend fun entries(): List<DohCacheEntry> = emptyList()
+            override suspend fun clear() = Unit
+        }
+    }
+}
+
 /** Thread-safe sink shared by the engine resolver and the Settings diagnostics. */
 class DohHealthStore {
 

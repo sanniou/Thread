@@ -4,6 +4,9 @@ import ai.saniou.coreui.v2.theme.ThreadSourceV2
 import ai.saniou.thread.domain.model.SourceCapabilities
 import ai.saniou.thread.domain.model.forum.FeedCapabilities
 import ai.saniou.thread.domain.model.forum.FeedFilter
+import ai.saniou.thread.domain.paging.JumpAccuracy
+import ai.saniou.thread.domain.paging.JumpCapability
+import ai.saniou.thread.domain.paging.JumpTarget
 import ai.saniou.thread.v2.dialect.threadDialectV2
 import ai.saniou.thread.v2.feed.FeedItemV2
 import ai.saniou.thread.v2.feed.FeedSourceV2
@@ -255,4 +258,12 @@ internal fun previewThreadState(
     hasNext = true,
     firstUnreadPostId = "r2",
     composer = ComposerStateV2(expanded = false, text = ""),
+    // Production fills this from the source's paging profile; a preview without it
+    // renders the ⋯ menu's 跳转 entry but the reducer refuses to open the dialog,
+    // which is exactly the kind of dead control previews exist to catch.
+    jumpCapability = if (capabilities.hasJumpPage) {
+        JumpCapability(JumpTarget.POST_NUMBER, JumpAccuracy.NEAREST_PAGE)
+    } else {
+        null
+    },
 )

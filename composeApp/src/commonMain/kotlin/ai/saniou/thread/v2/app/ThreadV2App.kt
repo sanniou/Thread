@@ -157,6 +157,7 @@ import ai.saniou.thread.v2.shell.WorkbenchDestination
 import ai.saniou.thread.v2.shell.WorkbenchEntryTargetV2
 import ai.saniou.thread.v2.shell.WorkbenchNavState
 import ai.saniou.thread.v2.shell.WorkbenchNavTextStoreV2
+import ai.saniou.thread.v2.shell.WorkbenchRefreshEffectV2
 import ai.saniou.thread.v2.shell.WorkbenchRoute
 import ai.saniou.thread.v2.shell.WorkbenchRoutes
 import ai.saniou.thread.v2.shell.WorkbenchShell
@@ -207,6 +208,8 @@ import ai.saniou.thread.v2.wiring.DomainSettingsDependenciesV2
 import ai.saniou.thread.v2.wiring.imageUrlTransformer
 import ai.saniou.thread.v2.wiring.DomainThreadDependenciesV2
 import ai.saniou.thread.v2.wiring.DomainWorkbenchHomeFeed
+import ai.saniou.thread.v2.wiring.DomainCdnSettingsV2
+import ai.saniou.thread.v2.wiring.DomainNetworkDiagnosticsV2
 import ai.saniou.thread.v2.wiring.DomainNetworkSettingsV2
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -295,6 +298,12 @@ private class ThreadV2Repositories(
     val markNoticeAsReadUseCase: MarkNoticeAsReadUseCase?,
     val settingsRepository: SettingsRepository,
     val networkPolicy: SettingsNetworkPolicyStore?,
+    /** Image-CDN manager; optional so a graph without it simply has no CDN section data. */
+    val cdnManager: ai.saniou.thread.data.manager.CdnManager?,
+    /** Image-mirror consent/pin keys, read by the CDN port. */
+    val cdnPolicy: ai.saniou.thread.data.network.SettingsCdnPolicyStore?,
+    /** Per-source health for Settings → 网络 → 诊断. */
+    val operationsRepository: ai.saniou.thread.domain.repository.OperationsRepository?,
     /** Optional: a graph without the sync binding simply has no notification loop. */
     val notificationSync: NotificationInboxSync?,
     /** Tieba reply/at/agree writer; optional for graphs that do not bind it. */
@@ -334,6 +343,13 @@ private fun resolveThreadV2Repositories(di: DI): ThreadV2Repositories = ThreadV2
     markNoticeAsReadUseCase = runCatching { di.direct.instance<MarkNoticeAsReadUseCase>() }.getOrNull(),
     settingsRepository = di.direct.instance(),
     networkPolicy = runCatching { di.direct.instance<SettingsNetworkPolicyStore>() }.getOrNull(),
+    cdnManager = runCatching { di.direct.instance<ai.saniou.thread.data.manager.CdnManager>() }.getOrNull(),
+    cdnPolicy = runCatching {
+        di.direct.instance<ai.saniou.thread.data.network.SettingsCdnPolicyStore>()
+    }.getOrNull(),
+    operationsRepository = runCatching {
+        di.direct.instance<ai.saniou.thread.domain.repository.OperationsRepository>()
+    }.getOrNull(),
     notificationSync = runCatching { di.direct.instance<NotificationInboxSync>() }.getOrNull(),
     tiebaInboxSync = runCatching { di.direct.instance<TiebaInboxSync>() }.getOrNull(),
     syncRepository = runCatching { di.direct.instance<SyncRepository>() }.getOrNull(),
@@ -848,6 +864,21 @@ fun ThreadV2App(
             networkSettings = DomainNetworkSettingsV2(
                 settingsRepository = repositories.settingsRepository,
                 engineHealth = repositories.networkPolicy?.dohHealth(),
+            ),
+            // 图片来源: the real CdnManager (API mirror list + consent gate) and the
+            // persistent consent keys; the port applies a save to the live image loader.
+            cdnSettings = repositories.cdnManager?.let { manager ->
+                DomainCdnSettingsV2(
+                    settingsRepository = repositories.settingsRepository,
+                    cdnManager = manager,
+                    policyProvider = repositories.cdnPolicy,
+                )
+            },
+            // 网络诊断: the same request log, DoH cache and source health the app uses.
+            networkDiagnostics = DomainNetworkDiagnosticsV2(
+                policyStore = repositories.networkPolicy,
+                operationsRepository = repositories.operationsRepository,
+                productActionExecutor = repositories.productActionExecutor,
             ),
             // Settings -> 备份与恢复 / 存储: the same repositories the rest of the app
             // writes through, so an import/restore is immediately visible everywhere.
@@ -2063,6 +2094,7 @@ private fun LibraryPaneV2(
     // cue to re-read the database so an article unbookmarked in the reader no
     // longer shows a Library row.
     LaunchedEffect(refreshToken) { store.refresh() }
+    WorkbenchRefreshEffectV2(store) { store.refresh() }
     val state by store.state.collectAsState()
     LibraryPageV2(
         state = state,
@@ -2086,6 +2118,7 @@ private fun InboxPaneV2(
     // Reading a notification's content can change its read state elsewhere; the
     // route token re-reads the first page when the pane becomes active again.
     LaunchedEffect(refreshToken) { store.refresh() }
+    WorkbenchRefreshEffectV2(store) { store.refresh() }
     val state by store.state.collectAsState()
     // Detail handoff from the quick panel: open the real sheet once the row is in
     // the loaded window, then clear the shell selection so a later visit does not

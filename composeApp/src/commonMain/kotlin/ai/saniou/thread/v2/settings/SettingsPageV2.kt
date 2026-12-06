@@ -289,6 +289,10 @@ fun SettingsPageV2(
                         network = state.network,
                         onEvent = onEvent,
                         modifier = Modifier.testTag("settings-network"),
+                        cdn = state.cdn,
+                        diagnostics = state.diagnostics,
+                        sources = state.sources,
+                        canCopyText = state.backup.canCopyText,
                     )
 
                     if (inviteSource != null && invites != null) {

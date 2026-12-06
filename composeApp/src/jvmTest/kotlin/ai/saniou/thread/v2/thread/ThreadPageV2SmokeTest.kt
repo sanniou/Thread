@@ -56,6 +56,34 @@ class ThreadPageV2SmokeTest {
     }
 
     @Test
+    fun theOverflowMenuChordsActuallyDoSomething() = runComposeUiTest {
+        val harness = Harness()
+        setContent { Host(harness, 1280.dp, 800.dp) }
+        waitForIdle()
+
+        // `G` opens the jump dialog the ⋯ menu advertises.
+        onNodeWithTag("v2-thread-page").performKeyInput { pressKey(Key.G) }
+        waitForIdle()
+        assertTrue(harness.state.jumpDialogOpen)
+
+        // Esc closes it again, and `Shift+L` jumps to the first unread row.
+        onNodeWithTag("v2-thread-page").performKeyInput { pressKey(Key.Escape) }
+        waitForIdle()
+        assertTrue(!harness.state.jumpDialogOpen)
+
+        val firstUnread = harness.state.firstUnreadPostId
+        if (firstUnread != null) {
+            onNodeWithTag("v2-thread-page").performKeyInput {
+                keyDown(Key.ShiftLeft)
+                pressKey(Key.L)
+                keyUp(Key.ShiftLeft)
+            }
+            waitForIdle()
+            assertEquals(firstUnread, harness.state.focusPostId)
+        }
+    }
+
+    @Test
     fun rendersReadingColumnOnTablet() = runComposeUiTest {
         val harness = Harness()
         setContent { Host(harness, 1024.dp, 768.dp) }

@@ -13,6 +13,7 @@ import ai.saniou.thread.v2.channels.ChannelStoreV2
 import ai.saniou.thread.v2.dialect.SourceIdentityTableV2
 import ai.saniou.thread.v2.dialect.threadDialectV2
 import ai.saniou.thread.v2.feed.FeedDependenciesV2
+import ai.saniou.thread.v2.feed.FeedEventV2
 import ai.saniou.thread.v2.feed.FeedPageV2
 import ai.saniou.thread.v2.feed.FeedStoreV2
 import ai.saniou.thread.v2.social.SocialDependenciesV2
@@ -23,6 +24,7 @@ import ai.saniou.thread.v2.social.SocialPageV2
 import ai.saniou.thread.v2.social.SocialPostPageV2
 import ai.saniou.thread.v2.social.SocialSourcesSheetV2
 import ai.saniou.thread.v2.social.SocialStoreV2
+import ai.saniou.thread.v2.shell.WorkbenchRefreshEffectV2
 import ai.saniou.thread.v2.thread.ReportOutcomeV2
 import ai.saniou.thread.v2.thread.ReportReasonV2
 import ai.saniou.thread.v2.thread.PmParticipantsEventV2
@@ -72,6 +74,7 @@ fun FeedScreenV2(
         FeedStoreV2(dependencies = dependencies, scope = scope, toastHost = toastHost)
     }
     LaunchedEffect(store) { store.start() }
+    WorkbenchRefreshEffectV2(store) { store.dispatch(FeedEventV2.Refresh) }
     val state by store.state.collectAsState()
 
     Box(modifier.fillMaxSize()) {
@@ -108,6 +111,7 @@ fun SocialScreenV2(
     }
     LaunchedEffect(store) { store.start() }
     DisposableEffect(store) { onDispose { store.stop() } }
+    WorkbenchRefreshEffectV2(store) { store.dispatch(ai.saniou.thread.v2.social.SocialEventV2.Refresh) }
     val state by store.state.collectAsState()
     var managingSources by remember { mutableStateOf(false) }
     Box(modifier.fillMaxSize()) {
@@ -189,6 +193,7 @@ fun ThreadScreenV2(
     }
     LaunchedEffect(store) { store.start() }
     DisposableEffect(store) { onDispose { store.stop() } }
+    WorkbenchRefreshEffectV2(store) { store.dispatch(ThreadEventV2.Refresh) }
     val state by store.state.collectAsState()
 
     // The report sheet lives here so the reducer keeps its pure "fire report"
@@ -339,6 +344,7 @@ fun ChannelScreenV2(
         if (sourceId != null) store.dispatch(ChannelEventV2.SelectSource(sourceId))
     }
     DisposableEffect(store) { onDispose { store.stop() } }
+    WorkbenchRefreshEffectV2(store) { store.dispatch(ChannelEventV2.Refresh) }
     val state by store.state.collectAsState()
 
     ChannelPageV2(state = state, onEvent = store::dispatch, modifier = modifier)

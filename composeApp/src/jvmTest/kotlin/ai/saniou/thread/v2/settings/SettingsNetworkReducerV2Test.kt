@@ -477,9 +477,17 @@ class SettingsNetworkReducerV2Test {
             assertEquals(provider, NetworkDohProviderV2.fromStorageKey(provider.storageKey))
         }
         assertEquals(NetworkDohProviderV2.Cloudflare, NetworkDohProviderV2.fromStorageKey(" CLOUDFLARE "))
-        assertEquals(NetworkDohProviderV2.Off, NetworkDohProviderV2.fromStorageKey("quad9"))
+        assertEquals(NetworkDohProviderV2.Off, NetworkDohProviderV2.fromStorageKey("unknown"))
         assertEquals(NetworkDohProviderV2.Off, NetworkDohProviderV2.fromStorageKey(null))
-        assertEquals(6, NetworkDohProviderV2.options.size)
+        // Reference presets (CFluxDo ships seven) plus Thread's AdGuard and the Off/Custom rows.
+        assertEquals(10, NetworkDohProviderV2.options.size)
+        assertEquals(NetworkDohProviderV2.Quad9, NetworkDohProviderV2.fromStorageKey("quad9"))
+        assertEquals(NetworkDohProviderV2.AliDns, NetworkDohProviderV2.fromStorageKey("alidns"))
+        assertEquals(NetworkDohProviderV2.DnsPub, NetworkDohProviderV2.fromStorageKey("dnspub"))
+        assertEquals(
+            NetworkDohProviderV2.CanadianShield,
+            NetworkDohProviderV2.fromStorageKey("canadianshield"),
+        )
     }
 
     @Test

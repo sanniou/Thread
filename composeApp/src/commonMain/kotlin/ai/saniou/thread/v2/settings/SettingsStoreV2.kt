@@ -36,6 +36,13 @@ class SettingsStoreV2(
     private var engineHealth: Job? = null
     private var networkLoad: Job? = null
     private var dohTest: Job? = null
+    private var proxyTest: Job? = null
+    private var cdnLoad: Job? = null
+    private var cdnSave: Job? = null
+    private var cdnProbe: Job? = null
+    private var requestLogObservation: Job? = null
+    private var operationsObservation: Job? = null
+    private var diagnosticsWork: Job? = null
     private var stopped = false
     private val saveMutex = Mutex()
     private val networkSaveMutex = Mutex()
@@ -96,6 +103,18 @@ class SettingsStoreV2(
                 dispatch(SettingsEventV2.EngineHealthChanged(snapshot))
             }
         }
+        // The request log is a process-wide ring buffer: collect it here so the diagnostics
+        // list is the same log the transport writes, not a copy that can drift.
+        requestLogObservation = scope.launch {
+            dependencies.observeNetworkLog()
+                .catch { emit(emptyList()) }
+                .collect { entries -> dispatch(DiagnosticsEventV2.NetworkLogChanged(entries)) }
+        }
+        operationsObservation = scope.launch {
+            dependencies.observeOperations()
+                .catch { emit(ai.saniou.thread.domain.model.operations.OperationsSnapshot()) }
+                .collect { snapshot -> dispatch(DiagnosticsEventV2.OperationsChanged(snapshot)) }
+        }
     }
 
     /** Idempotent: repeated calls after disposal do nothing. */
@@ -114,6 +133,20 @@ class SettingsStoreV2(
         networkLoad = null
         dohTest?.cancel()
         dohTest = null
+        proxyTest?.cancel()
+        proxyTest = null
+        cdnLoad?.cancel()
+        cdnLoad = null
+        cdnSave?.cancel()
+        cdnSave = null
+        cdnProbe?.cancel()
+        cdnProbe = null
+        requestLogObservation?.cancel()
+        requestLogObservation = null
+        operationsObservation?.cancel()
+        operationsObservation = null
+        diagnosticsWork?.cancel()
+        diagnosticsWork = null
         runCatching { dependencies.close() }
     }
 
@@ -132,6 +165,16 @@ class SettingsStoreV2(
             SettingsEffectV2.LoadNetwork -> loadNetwork()
             is SettingsEffectV2.SaveNetwork -> persistNetwork(effect)
             is SettingsEffectV2.TestDoh -> runDohTest(effect)
+            is SettingsEffectV2.TestProxy -> runProxyTest(effect)
+            SettingsEffectV2.LoadCdn -> loadCdn()
+            is SettingsEffectV2.SaveCdn -> persistCdn(effect)
+            is SettingsEffectV2.ProbeCdn -> runCdnProbe(effect)
+            SettingsEffectV2.LoadDohCache -> loadDohCache()
+            SettingsEffectV2.ClearDohCache -> clearDohCache()
+            SettingsEffectV2.ClearRequestLog -> clearRequestLog()
+            is SettingsEffectV2.CopyText -> copyText(effect.text)
+            is SettingsEffectV2.RefreshSource -> refreshSource(effect)
+            is SettingsEffectV2.ClearSourceDiagnostic -> clearSourceDiagnostic(effect)
             is SettingsBackupEffectV2 -> backupRunner.execute(effect)
             is SettingsStorageEffectV2 -> storageRunner.execute(effect)
             SettingsEffectV2.LoadBlocks -> blockRunner.execute(effect)
@@ -265,6 +308,219 @@ class SettingsStoreV2(
                     },
                 )
             }
+        }
+    }
+
+    private fun runProxyTest(effect: SettingsEffectV2.TestProxy) {
+        proxyTest?.cancel()
+        proxyTest = scope.launch {
+            val result = try {
+                dependencies.testProxy(effect.proxy)
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (error: Throwable) {
+                Result.failure(error)
+            }
+            result.fold(
+                onSuccess = { result ->
+                    dispatch(
+                        SettingsEventV2.ProxyTestSucceeded(
+                            effect.token,
+                            ProxyTestResultV2(
+                                success = result.success,
+                                statusCode = result.statusCode,
+                                latencyMillis = result.latencyMillis,
+                                detail = result.detail,
+                            ),
+                        ),
+                    )
+                },
+                onFailure = { error ->
+                    dispatch(
+                        SettingsEventV2.ProxyTestFailed(
+                            token = effect.token,
+                            message = error.message ?: "代理测试失败",
+                        ),
+                    )
+                },
+            )
+            proxyTest = null
+        }
+    }
+
+    private fun loadCdn() {
+        if (cdnLoad != null) return
+        cdnLoad = scope.launch {
+            val result = try {
+                dependencies.loadCdnSettings()
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (error: Throwable) {
+                Result.failure(error)
+            }
+            result.fold(
+                onSuccess = { dispatch(CdnEventV2.CdnLoaded(it)) },
+                onFailure = { error ->
+                    dispatch(CdnEventV2.CdnFailed(error.message ?: "读取图片来源失败"))
+                },
+            )
+            cdnLoad = null
+        }
+    }
+
+    private fun persistCdn(effect: SettingsEffectV2.SaveCdn) {
+        scope.launch {
+            networkSaveMutex.withLock {
+                val result = try {
+                    dependencies.saveCdnSettings(effect.settings)
+                } catch (cancellation: CancellationException) {
+                    throw cancellation
+                } catch (error: Throwable) {
+                    Result.failure(error)
+                }
+                result.fold(
+                    onSuccess = {
+                        dispatch(CdnEventV2.CdnSaveSucceeded(effect.revision, it))
+                    },
+                    onFailure = { error ->
+                        dispatch(CdnEventV2.CdnSaveFailed(effect.revision, error.message))
+                    },
+                )
+            }
+        }
+    }
+
+    private fun runCdnProbe(effect: SettingsEffectV2.ProbeCdn) {
+        cdnProbe?.cancel()
+        cdnProbe = scope.launch {
+            val result = try {
+                dependencies.probeCdnHost(effect.url)
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (error: Throwable) {
+                Result.failure(error)
+            }
+            result.fold(
+                onSuccess = { outcome ->
+                    val status = outcome.statusCode
+                    if (status == null) {
+                        dispatch(
+                            CdnEventV2.CdnProbeFailed(effect.token, effect.url, outcome.message),
+                        )
+                    } else {
+                        dispatch(
+                            CdnEventV2.CdnProbeSucceeded(
+                                token = effect.token,
+                                url = effect.url,
+                                statusCode = status,
+                                latencyMillis = outcome.latencyMillis,
+                            ),
+                        )
+                    }
+                },
+                onFailure = { error ->
+                    dispatch(
+                        CdnEventV2.CdnProbeFailed(
+                            effect.token,
+                            effect.url,
+                            error.message ?: "测试失败",
+                        ),
+                    )
+                },
+            )
+            cdnProbe = null
+        }
+    }
+
+    private fun loadDohCache() {
+        diagnosticsWork?.cancel()
+        diagnosticsWork = scope.launch {
+            val result = runCatching { dependencies.dohCache() }
+            result.fold(
+                onSuccess = { entries ->
+                    dispatch(
+                        DiagnosticsEventV2.DohCacheLoaded(entries.getOrElse { emptyList() }),
+                    )
+                },
+                onFailure = { error ->
+                    dispatch(DiagnosticsEventV2.DiagnosticsNotice(error.message))
+                    dispatch(DiagnosticsEventV2.DohCacheLoaded(emptyList()))
+                },
+            )
+        }
+    }
+
+    private fun clearDohCache() {
+        diagnosticsWork?.cancel()
+        diagnosticsWork = scope.launch {
+            val result = runCatching { dependencies.clearDohCache() }
+            result.fold(
+                onSuccess = {
+                    dispatch(
+                        DiagnosticsEventV2.DiagnosticsNotice("DNS 缓存已清空"),
+                    )
+                    dispatch(DiagnosticsEventV2.DohCacheRequested)
+                },
+                onFailure = { error ->
+                    dispatch(DiagnosticsEventV2.DiagnosticsNotice(error.message ?: "清空失败"))
+                },
+            )
+        }
+    }
+
+    private fun clearRequestLog() {
+        dependencies.clearNetworkLog()
+        dispatch(DiagnosticsEventV2.DiagnosticsNotice("请求记录已清空"))
+    }
+
+    private fun copyText(text: String) {
+        if (!dependencies.canCopyText) {
+            dispatch(DiagnosticsEventV2.DiagnosticsNotice("当前宿主没有剪贴板"))
+            return
+        }
+        dependencies.copyText(text)
+        dispatch(DiagnosticsEventV2.DiagnosticsNotice("已复制到剪贴板"))
+    }
+
+    private fun refreshSource(effect: SettingsEffectV2.RefreshSource) {
+        diagnosticsWork?.cancel()
+        diagnosticsWork = scope.launch {
+            val result = runCatching { dependencies.refreshSource(effect.sourceId, effect.kind) }
+            result.fold(
+                onSuccess = { okay ->
+                    dispatch(
+                        DiagnosticsEventV2.DiagnosticsNotice(
+                            if (okay.isSuccess) "已请求刷新 ${effect.sourceId}" else {
+                                okay.exceptionOrNull()?.message ?: "刷新失败"
+                            },
+                        ),
+                    )
+                },
+                onFailure = { error ->
+                    dispatch(DiagnosticsEventV2.DiagnosticsNotice(error.message ?: "刷新失败"))
+                },
+            )
+        }
+    }
+
+    private fun clearSourceDiagnostic(effect: SettingsEffectV2.ClearSourceDiagnostic) {
+        diagnosticsWork?.cancel()
+        diagnosticsWork = scope.launch {
+            val result = runCatching { dependencies.clearSourceDiagnostic(effect.sourceId) }
+            result.fold(
+                onSuccess = { okay ->
+                    dispatch(
+                        DiagnosticsEventV2.DiagnosticsNotice(
+                            if (okay.isSuccess) "已清除 ${effect.sourceId} 的诊断" else {
+                                okay.exceptionOrNull()?.message ?: "清除失败"
+                            },
+                        ),
+                    )
+                },
+                onFailure = { error ->
+                    dispatch(DiagnosticsEventV2.DiagnosticsNotice(error.message ?: "清除失败"))
+                },
+            )
         }
     }
 

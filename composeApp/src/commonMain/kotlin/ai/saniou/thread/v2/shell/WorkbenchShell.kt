@@ -207,12 +207,17 @@ private fun WorkbenchShellFrame(
     val window = ThreadThemeV2.window
     val rootFocus = remember { FocusRequester() }
     val textInputFocus = remember { ThreadTextInputFocusTrackerV2() }
+    // F5 / Ctrl+R target whatever page is mounted (see [WorkbenchRefreshV2]).
+    val refreshBus = remember { WorkbenchRefreshV2() }
 
     LaunchedEffect(Unit) {
         rootFocus.requestFocus()
     }
 
-    CompositionLocalProvider(LocalThreadTextInputFocusTrackerV2 provides textInputFocus) {
+    CompositionLocalProvider(
+        LocalThreadTextInputFocusTrackerV2 provides textInputFocus,
+        LocalWorkbenchRefreshV2 provides refreshBus,
+    ) {
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -227,7 +232,19 @@ private fun WorkbenchShellFrame(
             // A modifier-less chord additionally stands down while a text field has
             // focus, so `/` is typed instead of opening search.
             .onKeyEvent { event ->
-                handleWorkbenchKey(event, state, onAction, onRefresh, textInputFocus)
+                handleWorkbenchKey(
+                    event = event,
+                    state = state,
+                    onAction = onAction,
+                    onRefresh = {
+                        // Both targets: the bus reloads the mounted page, and the
+                        // host callback refreshes what only the host owns (Home's
+                        // holder has no reducer event of its own).
+                        refreshBus.request()
+                        onRefresh()
+                    },
+                    textInputFocus = textInputFocus,
+                )
             },
     ) {
         Row(modifier = Modifier.fillMaxSize()) {

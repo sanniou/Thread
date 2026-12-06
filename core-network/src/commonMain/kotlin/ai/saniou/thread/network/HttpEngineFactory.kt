@@ -14,3 +14,10 @@ expect val HttpEngineFactory: HttpClientEngineFactory<*>
  * [networkEngineCapabilities] reports that honestly.
  */
 expect fun createSaniouHttpEngine(policy: NetworkPolicyProvider): HttpClientEngine
+
+/**
+ * Policy-free engine for probe clients (DoH resolution, proxy tests) that must not consult
+ * the settings they are testing. Transport guards are installed by the client, and redirect
+ * following stays disabled so a probe reports the first real status.
+ */
+expect fun createSaniouHttpEngineWithoutPolicy(): HttpClientEngine

@@ -18,6 +18,10 @@ object DohProviderCatalog {
         "cloudflare" to DohProvider.Cloudflare,
         "google" to DohProvider.Google,
         "dnspod" to DohProvider.DnsPod,
+        "dnspub" to DohProvider.DnsPub,
+        "alidns" to DohProvider.AliDns,
+        "quad9" to DohProvider.Quad9,
+        "canadianshield" to DohProvider.CanadianShield,
         "adguard" to DohProvider.AdGuard,
     )
 

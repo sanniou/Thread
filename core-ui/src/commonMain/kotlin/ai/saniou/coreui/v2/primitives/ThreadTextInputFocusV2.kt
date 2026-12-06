@@ -1,7 +1,9 @@
 package ai.saniou.coreui.v2.primitives
 
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 
@@ -31,9 +33,22 @@ class ThreadTextInputFocusTrackerV2 {
 }
 
 /**
- * Default instance is shared, which is fine for previews: a preview never types.
- * The real shell provides its own instance per composition.
+ * Null when nobody above provides a tracker.
+ *
+ * The default must not be a shared instance: a static default would be one object for
+ * every composition in the process, so a field left focused in one screen (or one test)
+ * would make every other screen's single-key chords stand down forever. Callers resolve
+ * [rememberThreadTextInputFocusTrackerV2] instead, which falls back to an instance owned
+ * by the current composition.
  */
-val LocalThreadTextInputFocusTrackerV2 = staticCompositionLocalOf {
-    ThreadTextInputFocusTrackerV2()
+val LocalThreadTextInputFocusTrackerV2 = staticCompositionLocalOf<ThreadTextInputFocusTrackerV2?> {
+    null
 }
+
+/**
+ * The tracker for this composition: the provided one (the shell owns it, so a chord the
+ * shell dispatches sees the same counter a page sees), or a composition-local fallback.
+ */
+@Composable
+fun rememberThreadTextInputFocusTrackerV2(): ThreadTextInputFocusTrackerV2 =
+    LocalThreadTextInputFocusTrackerV2.current ?: remember { ThreadTextInputFocusTrackerV2() }

@@ -94,7 +94,7 @@ fun ThreadTextField(
     val interactionSource = remember { MutableInteractionSource() }
     var focused by remember { mutableStateOf(false) }
     // Global single-key shortcuts must stand down while this field is focused.
-    val textInputFocus = LocalThreadTextInputFocusTrackerV2.current
+    val textInputFocus = rememberThreadTextInputFocusTrackerV2()
     DisposableEffect(focused) {
         if (focused) textInputFocus.acquire()
         onDispose { if (focused) textInputFocus.release() }

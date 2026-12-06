@@ -44,6 +44,14 @@ import kotlin.time.Clock
  * which is what the Network settings diagnostics shows as the engine's last-used provider and
  * latency.
  */
+/** One live DoH cache record, already reduced to what the diagnostics line shows. */
+data class DohCacheEntry(
+    val hostname: String,
+    val recordType: String,
+    val remainingTtlMillis: Long,
+    val addresses: List<String>,
+)
+
 class JsonDohResolver(
     private val httpClient: HttpClient,
     providers: List<DohProvider>,
@@ -131,6 +139,27 @@ class JsonDohResolver(
     /** Drops every cached answer; the next [resolve] goes back to the network. */
     suspend fun clearCache() {
         cacheLock.withLock { cache.clear() }
+    }
+
+    /**
+     * Live cache contents for the Settings diagnostics: every entry that has not expired yet.
+     *
+     * This is the same map [resolve] reads, so the count a user sees is the count that is
+     * actually answering lookups — no parallel bookkeeping that could drift.
+     */
+    suspend fun cacheEntries(): List<DohCacheEntry> = cacheLock.withLock {
+        val nowMillis = now()
+        cache.mapNotNull { (key, entry) ->
+            val remaining = entry.expiresAtMillis - nowMillis
+            if (remaining <= 0) return@mapNotNull null
+            val separator = key.lastIndexOf('|')
+            DohCacheEntry(
+                hostname = if (separator > 0) key.substring(0, separator) else key,
+                recordType = if (separator > 0) key.substring(separator + 1) else "",
+                remainingTtlMillis = remaining,
+                addresses = entry.answers.addressData(),
+            )
+        }.sortedBy { it.hostname }
     }
 
     private suspend fun query(

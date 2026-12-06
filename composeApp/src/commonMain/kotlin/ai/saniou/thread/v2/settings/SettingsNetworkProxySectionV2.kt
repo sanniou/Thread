@@ -22,6 +22,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 
 private const val PROXY_SEGMENT_MAX_WIDTH_DP = 280
@@ -90,6 +91,29 @@ private fun ProxyControlV2(
             fieldModifier = Modifier.testTag("settings-proxy-host-input"),
         )
         ThreadTextField(
+            value = network.proxyUsernameDraft,
+            onValueChange = { onEvent(SettingsEventV2.ProxyUsernameChanged(it)) },
+            placeholder = "可选",
+            label = "用户名",
+            helper = "HTTP/SOCKS5 basic 认证；留空表示不认证",
+            enabled = enabled,
+            imeAction = ImeAction.Next,
+            modifier = Modifier.testTag("settings-proxy-username"),
+            fieldModifier = Modifier.testTag("settings-proxy-username-input"),
+        )
+        ThreadTextField(
+            value = network.proxyPasswordDraft,
+            onValueChange = { onEvent(SettingsEventV2.ProxyPasswordChanged(it)) },
+            placeholder = "可选",
+            label = "密码",
+            helper = "只保存在本机设置仓库",
+            enabled = enabled,
+            imeAction = ImeAction.Next,
+            visualTransformation = PasswordVisualTransformation(),
+            modifier = Modifier.testTag("settings-proxy-password"),
+            fieldModifier = Modifier.testTag("settings-proxy-password-input"),
+        )
+        ThreadTextField(
             value = network.proxyPortDraft,
             onValueChange = { onEvent(SettingsEventV2.ProxyPortChanged(it)) },
             placeholder = "7890",
@@ -124,8 +148,51 @@ private fun ProxyControlV2(
                 enabled = enabled && network.canSaveProxy,
                 modifier = Modifier.testTag("settings-proxy-save"),
             )
+            ThreadButton(
+                onClick = { onEvent(SettingsEventV2.ProxyTestRequested) },
+                text = "测试代理",
+                variant = ThreadButtonVariant.Quiet,
+                size = ThreadButtonSize.Compact,
+                enabled = enabled && network.canTestProxy,
+                loading = network.proxyTestPhase == ProxyTestPhaseV2.Running,
+                modifier = Modifier.testTag("settings-proxy-test"),
+            )
+        }
+        ProxyTestLineV2(phase = network.proxyTestPhase)
+    }
+}
+
+@Composable
+private fun ProxyTestLineV2(phase: ProxyTestPhaseV2) {
+    val text: String
+    val isError: Boolean
+    when (phase) {
+        ProxyTestPhaseV2.Idle -> return
+        ProxyTestPhaseV2.Running -> {
+            text = "正在通过代理请求 ${ai.saniou.thread.network.ProxyProbeRequest.DEFAULT_PROBE_URL}…"
+            isError = false
+        }
+        is ProxyTestPhaseV2.Success -> {
+            val result = phase.result
+            text = if (result.success) {
+                "代理可用 · ${result.statusCode ?: "—"} · ${result.latencyMillis} ms"
+            } else {
+                "代理请求失败：${result.detail}"
+            }
+            isError = !result.success
+        }
+        is ProxyTestPhaseV2.Failure -> {
+            text = phase.message
+            isError = true
         }
     }
+    Text(
+        text = text,
+        style = ThreadThemeV2.typography.meta,
+        color = if (isError) ThreadThemeV2.colors.danger else ThreadThemeV2.colors.inkMuted,
+        maxLines = 3,
+        modifier = Modifier.testTag("settings-proxy-test-result"),
+    )
 }
 
 @Composable

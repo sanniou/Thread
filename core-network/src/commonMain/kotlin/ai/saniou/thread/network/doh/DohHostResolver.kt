@@ -48,6 +48,26 @@ class DohHostResolver(
         return answers.addressData().takeIf { it.isNotEmpty() }
     }
 
+    /**
+     * Cache contents of the resolver the engine is currently using, or an empty list when
+     * no lookup has happened yet (or the chain is DoH-off).
+     */
+    suspend fun cacheEntries(): List<DohCacheEntry> =
+        (cachedResolver as? JsonDohResolver)?.cacheEntries().orEmpty()
+
+    /** Drops every cached answer; the next connection resolves again. */
+    suspend fun clearCache() {
+        (cachedResolver as? JsonDohResolver)?.clearCache()
+    }
+
+    /** Releases the probe client if a lookup ever created one. Idempotent. */
+    fun close() {
+        probeClient?.let { runCatching { it.close() } }
+        probeClient = null
+        cachedResolver = null
+        cachedChain = null
+    }
+
     private suspend fun resolverFor(chain: List<DohProvider>): DohResolver = lock.withLock {
         cachedResolver?.let { existing ->
             if (cachedChain == chain) return existing

@@ -33,8 +33,9 @@ val TiebaHttpStatusValidationPlugin = createClientPlugin("TiebaHttpStatusValidat
 fun SaniouTiebaKtorfit(
     baseUrl: String,
     networkPolicy: NetworkPolicyProvider? = null,
+    sourceId: String? = null,
     clientConfig: HttpClientConfig<*>.() -> Unit = {},
-): Ktorfit = SaniouKtorfit(baseUrl, networkPolicy) {
+): Ktorfit = SaniouKtorfit(baseUrl, networkPolicy, sourceId) {
     install(TiebaHttpStatusValidationPlugin)
     clientConfig()
 }

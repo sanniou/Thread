@@ -13,6 +13,9 @@ actual val HttpEngineFactory: HttpClientEngineFactory<*> = Js
 actual fun createSaniouHttpEngine(policy: NetworkPolicyProvider): HttpClientEngine =
     Js.create()
 
+/** Same engine as [createSaniouHttpEngine]; this target has no policy hook to apply. */
+actual fun createSaniouHttpEngineWithoutPolicy(): HttpClientEngine = Js.create()
+
 actual val networkEngineCapabilities: NetworkEngineCapabilities = NetworkEngineCapabilities(
     engineName = "Browser fetch",
     dohDns = false,

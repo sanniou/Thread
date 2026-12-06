@@ -13,6 +13,7 @@ import ai.saniou.thread.v2.block.BlockedRowsBannerV2
 import ai.saniou.thread.v2.block.ProvideBlockRevealV2
 import ai.saniou.thread.v2.block.rememberBlockRevealV2
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,12 +31,25 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import ai.saniou.coreui.v2.primitives.rememberThreadTextInputFocusTrackerV2
 import ai.saniou.coreui.v2.primitives.ThreadDivider
 import kotlinx.coroutines.flow.distinctUntilChanged
 
@@ -68,6 +82,23 @@ fun ThreadPageV2(
     val colors = ThreadThemeV2.colors
     val window = ThreadThemeV2.window
     val listState = rememberLazyListState()
+    // The reading pane owns G / Shift+L, the two chords its own menu advertises.
+    // Focus is requested on entry, and an unconsumed key still bubbles to the shell,
+    // so ⌘K / Esc / F5 keep working while the pane sits under the pointer.
+    val pageFocus = remember { FocusRequester() }
+    val textInputFocus = rememberThreadTextInputFocusTrackerV2()
+    LaunchedEffect(Unit) { runCatching { pageFocus.requestFocus() } }
+    // A sheet takes focus when it opens, so closing it leaves focus nowhere: without
+    // this the reader's `G` / `Shift+L` / arrow keys stop working after the first
+    // dialog. Re-arm the page as soon as the last overlay is gone.
+    val overlayOpen = state.jumpDialogOpen ||
+        state.deleteTargetPostId != null ||
+        state.boostComposer.open ||
+        state.boostDeleteTarget != null ||
+        state.boostFlagTarget != null
+    LaunchedEffect(overlayOpen) {
+        if (!overlayOpen) runCatching { pageFocus.requestFocus() }
+    }
     val headerItems = streamHeaderItemCount(state)
     // One reveal state for the whole page: the banner's reveal-all and a single floor's
     // 显示 button drive the same holder, so the count and the rows can never disagree.
@@ -99,6 +130,9 @@ fun ThreadPageV2(
         modifier = modifier
             .fillMaxSize()
             .background(colors.canvas)
+            .focusRequester(pageFocus)
+            .focusable()
+            .onKeyEvent { event -> threadShortcutsV2(state, event, onEvent, textInputFocus.isFocused) }
             .testTag(THREAD_PAGE_TAG),
     ) {
         Column(Modifier.fillMaxSize()) {
@@ -408,5 +442,40 @@ private fun ThreadBookmarkUpdateStripV2(
             text = "更新收藏",
             size = ThreadButtonSize.Compact,
         )
+    }
+}
+
+/**
+ * Reading-pane chords.
+ *
+ * [ThreadPageHeaderV2] advertises `G` (跳转楼层) and `Shift+L` (跳到首条未读) in its
+ * overflow menu; before this handler existed the labels named keys nothing
+ * listened for. Only unmodified (or shift-only) chords are taken, and never while
+ * a text field is focused, so typing in the composer or the in-topic search field
+ * is untouched. Everything else returns false and bubbles to the shell.
+ */
+private fun threadShortcutsV2(
+    state: ThreadStateV2,
+    event: KeyEvent,
+    onEvent: (ThreadEventV2) -> Unit,
+    textInputFocused: Boolean,
+): Boolean {
+    if (event.type != KeyEventType.KeyDown) return false
+    if (event.isCtrlPressed || event.isMetaPressed) return false
+    if (textInputFocused) return false
+    return when {
+        event.key == Key.G && !event.isShiftPressed -> {
+            if (!state.dialect.supportsJump) return false
+            onEvent(ThreadEventV2.OpenJumpDialog)
+            true
+        }
+
+        event.key == Key.L && event.isShiftPressed -> {
+            if (state.firstUnreadPostId == null) return false
+            onEvent(ThreadEventV2.JumpToFirstUnread)
+            true
+        }
+
+        else -> false
     }
 }

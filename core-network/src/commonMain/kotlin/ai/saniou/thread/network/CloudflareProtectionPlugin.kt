@@ -10,6 +10,7 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.util.AttributeKey
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * A Ktor plugin that intercepts 403 Forbidden responses from Cloudflare
@@ -17,7 +18,8 @@ import kotlinx.coroutines.sync.withLock
  */
 class CloudflareProtectionPlugin(
     private val challengeHandler: ChallengeHandler,
-    private val sourceId: String
+    private val sourceId: String,
+    private val timeoutMillis: Long = DEFAULT_TIMEOUT_MILLIS,
 ) {
     // Used to prevent multiple concurrent challenge requests.
     // If multiple requests fail with 403 simultaneously, only one should trigger the UI.
@@ -29,10 +31,23 @@ class CloudflareProtectionPlugin(
     class Config {
         var challengeHandler: ChallengeHandler? = null
         var sourceId: String = ""
+
+        /**
+         * How long a 403 may wait for the verification surface before the request gives up.
+         *
+         * Without a bound, a handler whose UI never answers (no collector mounted, WebView
+         * failed to load, user walked away) suspends the request forever — and every later
+         * read on that source queues behind the plugin mutex. On timeout the original 403 is
+         * returned, so the caller sees a real HTTP error instead of a hang.
+         */
+        var timeoutMillis: Long = DEFAULT_TIMEOUT_MILLIS
     }
 
     companion object : HttpClientPlugin<Config, CloudflareProtectionPlugin> {
         override val key: AttributeKey<CloudflareProtectionPlugin> = AttributeKey("CloudflareProtectionPlugin")
+
+        /** Two minutes is long enough to solve a Turnstile and short enough to fail visibly. */
+        const val DEFAULT_TIMEOUT_MILLIS: Long = 120_000
 
         override fun prepare(block: Config.() -> Unit): CloudflareProtectionPlugin {
             val config = Config().apply(block)
@@ -41,7 +56,8 @@ class CloudflareProtectionPlugin(
             if (config.sourceId.isEmpty()) {
                 throw IllegalArgumentException("sourceId must be provided")
             }
-            return CloudflareProtectionPlugin(handler, config.sourceId)
+            require(config.timeoutMillis > 0) { "timeoutMillis must be positive" }
+            return CloudflareProtectionPlugin(handler, config.sourceId, config.timeoutMillis)
         }
 
         override fun install(plugin: CloudflareProtectionPlugin, scope: HttpClient) {
@@ -60,12 +76,16 @@ class CloudflareProtectionPlugin(
                     // We use a mutex to ensure we don't spam the UI with multiple challenge requests.
                     // If a challenge is already in progress, other requests will wait here.
                     val success = plugin.mutex.withLock {
-                         // Double check inside lock?
-                         // In a more complex scenario, we might check if cookies were updated recently.
-                         // For now, we always ask the handler. The handler (UI) can decide to skip
-                         // if it thinks it's already valid, but usually 403 means invalid.
-                         
-                         plugin.challengeHandler.handleChallenge(plugin.sourceId, request.url.toString())
+                        // Ask the UI, but never wait forever: a handler with no collector
+                        // (or one whose user dismissed the dialog) must end with a real 403.
+                        withTimeoutOrNull(plugin.timeoutMillis) {
+                            runCatching {
+                                plugin.challengeHandler.handleChallenge(
+                                    plugin.sourceId,
+                                    request.url.toString(),
+                                )
+                            }.getOrDefault(false)
+                        } ?: false
                     }
 
                     if (success) {

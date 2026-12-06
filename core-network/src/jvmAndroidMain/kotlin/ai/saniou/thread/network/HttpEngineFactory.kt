@@ -34,10 +34,17 @@ actual val HttpEngineFactory: HttpClientEngineFactory<*> = OkHttp
 
 actual fun createSaniouHttpEngine(policy: NetworkPolicyProvider): HttpClientEngine =
     OkHttp.create {
-        dns = PolicyDohDns(DohHostResolver(policy))
+        dns = PolicyDohDns(policy.dohLookup() ?: DohHostResolver(policy))
         config {
             proxySelector(PolicyProxySelector(policy))
+            proxyAuthenticator(PolicyProxyAuthenticator(policy))
+            disableRedirectFollowing()
         }
+    }
+
+actual fun createSaniouHttpEngineWithoutPolicy(): HttpClientEngine =
+    OkHttp.create {
+        config { disableRedirectFollowing() }
     }
 
 actual val networkEngineCapabilities: NetworkEngineCapabilities = NetworkEngineCapabilities(
@@ -66,6 +73,40 @@ internal class PolicyDohDns(
             runCatching { InetAddress.getByName(literal) }.getOrNull()
         }
         return parsed.ifEmpty { system.lookup(hostname) }
+    }
+}
+
+/**
+ * OkHttp follows redirects itself by default; the client-level `SaniouNetworkGuard` is the
+ * only follower because it owns the hop limit and the cross-host credential policy.
+ */
+private fun okhttp3.OkHttpClient.Builder.disableRedirectFollowing() {
+    followRedirects(false)
+    followSslRedirects(false)
+}
+
+/**
+ * Answers a proxy 407 with the credentials from the live policy.
+ *
+ * OkHttp invokes this synchronously on the connection thread and it must not block, so it
+ * reads the already-mirrored policy snapshot. Returning `null` means "give up" and lets the
+ * 407 surface as a real error instead of retrying forever.
+ */
+internal class PolicyProxyAuthenticator(
+    private val policy: NetworkPolicyProvider,
+) : okhttp3.Authenticator {
+
+    override fun authenticate(route: okhttp3.Route?, response: okhttp3.Response): okhttp3.Request? {
+        if (response.request.header("Proxy-Authorization") != null) return null
+        val config = policy.current().proxy ?: return null
+        if (!config.hasCredentials) return null
+        val credential = okhttp3.Credentials.basic(
+            config.username.orEmpty(),
+            config.password.orEmpty(),
+        )
+        return response.request.newBuilder()
+            .header("Proxy-Authorization", credential)
+            .build()
     }
 }
 

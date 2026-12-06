@@ -1,5 +1,6 @@
 package ai.saniou.thread.v2.reader
 
+import ai.saniou.thread.v2.shell.WorkbenchRefreshEffectV2
 import ai.saniou.coreui.v2.patterns.ThreadListRow
 import ai.saniou.coreui.v2.patterns.ThreadPopoverEntryV2
 import ai.saniou.coreui.v2.patterns.ThreadPopoverMenu
@@ -68,6 +69,7 @@ fun ReaderScreenV2(
     }
     LaunchedEffect(store) { store.start() }
     DisposableEffect(store) { onDispose { store.stop() } }
+    WorkbenchRefreshEffectV2(store) { store.dispatch(ReaderEventV2.RefreshAll) }
     val state by store.state.collectAsState()
 
     ReaderPageV2(

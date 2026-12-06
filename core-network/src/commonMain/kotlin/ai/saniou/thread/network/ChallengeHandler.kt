@@ -4,7 +4,7 @@ package ai.saniou.thread.network
  * Interface for handling Cloudflare challenges (e.g., Turnstile, JS Challenge).
  * This usually involves invoking UI components (WebView) to let the user solve the challenge.
  */
-interface ChallengeHandler {
+fun interface ChallengeHandler {
     /**
      * Request to handle a Cloudflare challenge.
      *

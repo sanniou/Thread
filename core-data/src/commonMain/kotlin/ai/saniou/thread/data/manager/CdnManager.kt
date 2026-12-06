@@ -1,5 +1,7 @@
 package ai.saniou.thread.data.manager
 
+import ai.saniou.thread.data.network.CdnPolicy
+import ai.saniou.thread.data.network.CdnPolicyProvider
 import ai.saniou.thread.data.source.nmb.remote.NmbXdApi
 import ai.saniou.thread.network.SaniouResult
 import ai.saniou.thread.data.source.nmb.remote.dto.CdnPath
@@ -10,12 +12,24 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /**
- * CDN管理器，负责获取和管理图片CDN地址
+ * NMB 图片 CDN 管理器。
+ *
+ * 参考客户端（TiebaLite / NMB 官方）把接口返回的镜像主机作为图片域名；这会把每张图片
+ * 的请求交给第三方，因此是否使用镜像是用户的隐私选择：
+ * - 未同意时永远使用官方主机 [OFFICIAL_BASE]；
+ * - 同意后按接口返回的 `rate` 选择权重最高的镜像；
+ * - 用户显式指定的主机（[CdnPolicy.nmbOverrideBase]）优先于自动选择。
+ *
+ * [reloadPolicy] 是唯一的决策入口：设置页保存后调用它，下一次 `buildImageUrl` 就使用新
+ * 主机，无需重启。管理器不自己读写设置仓库，避免出现第二份真相。
  */
-class CdnManager(private val nmbXdApi: NmbXdApi) : ImageUrlResolver {
+class CdnManager(
+    private val nmbXdApi: NmbXdApi,
+    private val policyProvider: CdnPolicyProvider = CdnPolicyProvider.OfficialOnly,
+) : ImageUrlResolver {
 
-    // 默认CDN地址
-    private val defaultCdnUrl = "https://image.nmb.best"
+    /** 官方图片主机：未同意镜像时的唯一选择。 */
+    private val defaultCdnUrl = OFFICIAL_BASE
 
     // 当前使用的CDN地址
     private val _currentCdnUrl = MutableStateFlow(defaultCdnUrl)
@@ -45,17 +59,12 @@ class CdnManager(private val nmbXdApi: NmbXdApi) : ImageUrlResolver {
                     val cdnPaths = response.data
                     if (cdnPaths.isNotEmpty()) {
                         _availableCdnPaths.value = cdnPaths
-
-                        // 选择权重最高的CDN地址
-                        val bestCdnPath = cdnPaths.maxByOrNull { it.rate }
-                        if (bestCdnPath != null) {
-                            _currentCdnUrl.value = bestCdnPath.url
-                        }
-
+                        reloadPolicy()
                         _initialized.value = true
                         true
                     } else {
                         // 如果没有获取到CDN地址，使用默认地址
+                        reloadPolicy()
                         _initialized.value = true
                         false
                     }
@@ -63,16 +72,56 @@ class CdnManager(private val nmbXdApi: NmbXdApi) : ImageUrlResolver {
 
                 else -> {
                     // 如果请求失败，使用默认地址
+                    reloadPolicy()
                     _initialized.value = true
                     false
                 }
             }
         } catch (e: Exception) {
             // 发生异常时，使用默认地址
+            reloadPolicy()
             _initialized.value = true
             false
         }
     }
+
+    /**
+     * 重新读取策略并应用。保存同意状态 / 选择 / 自定义地址之后调用。
+     *
+     * 返回值就是本次生效的策略，让调用方能把「已保存」和「已生效」区分开。
+     */
+    suspend fun reloadPolicy(): CdnPolicy {
+        val policy = runCatching { policyProvider.current() }.getOrElse { CdnPolicy.OfficialOnly }
+        val base = policy.nmbOverrideBase?.takeIf(::isUsableBase)
+            ?: if (policy.mirrorsConsented) {
+                _availableCdnPaths.value.maxByOrNull { it.rate }?.url?.takeIf(::isUsableBase)
+                    ?: OFFICIAL_BASE
+            } else {
+                OFFICIAL_BASE
+            }
+        _currentCdnUrl.value = base
+        return policy
+    }
+
+    /**
+     * 直接应用一个主机（来自设置页的显式选择）。只接受 https 绝对地址；返回是否生效。
+     * 持久化由调用方负责，管理器只负责立刻生效。
+     */
+    fun selectBase(url: String): Boolean {
+        val trimmed = url.trim().removeSuffix("/")
+        if (!isUsableBase(trimmed)) return false
+        _currentCdnUrl.value = trimmed
+        return true
+    }
+
+    /** 当前可用镜像（接口返回的真实列表），未初始化时为空。 */
+    fun availableMirrors(): List<CdnPath> = _availableCdnPaths.value
+
+    private fun isUsableBase(url: String): Boolean =
+        url.startsWith("https://", ignoreCase = true) &&
+            url.length > "https://".length &&
+            url.none(Char::isWhitespace) &&
+            !url.substringAfter("https://").contains('/')
 
     /**
      * 获取当前CDN地址
@@ -112,6 +161,11 @@ class CdnManager(private val nmbXdApi: NmbXdApi) : ImageUrlResolver {
         val cdnUrl = _currentCdnUrl.value.removeSuffix("/")
         val path = if (isThumb) "thumb" else "image"
         return "$cdnUrl/$path/$imgPath$ext"
+    }
+
+    companion object {
+        /** NMB 官方图片主机；镜像未获同意时使用。 */
+        const val OFFICIAL_BASE: String = "https://image.nmb.best"
     }
 
     override fun resolveOriginal(image: Image): String {

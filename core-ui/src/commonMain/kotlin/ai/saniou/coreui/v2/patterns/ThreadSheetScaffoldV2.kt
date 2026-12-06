@@ -20,9 +20,19 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.foundation.focusable
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -41,8 +51,12 @@ import ai.saniou.coreui.v2.theme.ThreadThemeV2
  * - tablet: centered dialog 560 wide
  * - desktop/studio: centered dialog 640 wide
  *
- * The scrim dismisses; taps inside the sheet are consumed. The overlay host owns
- * Esc and stacking, so this component only renders the surface.
+ * The scrim dismisses; taps inside the sheet are consumed. Esc is handled here, in a
+ * preview pass over the sheet's own subtree: without it, Escape reached the shell and
+ * popped the page *behind* the dialog while the dialog stayed open — the reader lost
+ * their place and the sheet they were looking at. A preview handler on the sheet still
+ * sees the key while one of its text fields holds focus, so "type, then Esc" closes the
+ * dialog rather than doing nothing.
  */
 @Composable
 fun ThreadSheetScaffold(
@@ -64,6 +78,10 @@ fun ThreadSheetScaffold(
     } else {
         RoundedCornerShape(ThreadThemeV2.radii.lg)
     }
+    // The sheet owns Escape for as long as it is on screen. Focus lands here on entry so
+    // the chord reaches the handler even before the reader clicks anything.
+    val sheetFocus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { sheetFocus.requestFocus() } }
     val sheetWidth = if (window.isPhone) null else window.panes.dialogWidth
     val maxHeight = if (window.isPhone) {
         window.height * window.panes.sheetMaxHeightFraction
@@ -74,6 +92,16 @@ fun ThreadSheetScaffold(
     Box(
         modifier = modifier
             .fillMaxSize()
+            .focusRequester(sheetFocus)
+            .focusable()
+            .onPreviewKeyEvent { event ->
+                if (event.type == KeyEventType.KeyDown && event.key == Key.Escape) {
+                    onDismiss()
+                    true
+                } else {
+                    false
+                }
+            }
             .background(colors.scrim)
             .pointerInput(Unit) {
                 detectTapGestures { onDismiss() }

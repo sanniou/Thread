@@ -44,6 +44,10 @@ data class DohProvider(
         const val GOOGLE_ENDPOINT = "https://dns.google/resolve"
         const val DNSPOD_ENDPOINT = "https://doh.pub/dns-query"
         const val ADGUARD_ENDPOINT = "https://dns.adguard-dns.com/dns-query"
+        const val DNS_PUB_ENDPOINT = "https://dns.pub/dns-query"
+        const val ALIDNS_ENDPOINT = "https://dns.alidns.com/dns-query"
+        const val QUAD9_ENDPOINT = "https://dns.quad9.net/dns-query"
+        const val CANADIAN_SHIELD_ENDPOINT = "https://private.canadianshield.cira.ca/dns-query"
 
         val Cloudflare = DohProvider(
             name = "Cloudflare",
@@ -68,7 +72,56 @@ data class DohProvider(
             endpoint = ADGUARD_ENDPOINT,
         )
 
-        /** Ordered default fallback chain used by [JsonDohResolver]. */
-        val defaults: List<DohProvider> = listOf(Cloudflare, Google, DnsPod, AdGuard)
+        /**
+         * Tencent's public resolver on its own host (DNSPod above is the same operator's
+         * `doh.pub`). Bootstrap IPs are the operator's documented anycast addresses.
+         */
+        val DnsPub = DohProvider(
+            name = "腾讯 DNS",
+            endpoint = DNS_PUB_ENDPOINT,
+            bootstrapIps = listOf("119.29.29.29", "119.28.28.28"),
+        )
+
+        val AliDns = DohProvider(
+            name = "阿里 DNS",
+            endpoint = ALIDNS_ENDPOINT,
+            bootstrapIps = listOf(
+                "223.5.5.5",
+                "223.6.6.6",
+                "2400:3200::1",
+                "2400:3200:baba::1",
+            ),
+        )
+
+        val Quad9 = DohProvider(
+            name = "Quad9",
+            endpoint = QUAD9_ENDPOINT,
+            bootstrapIps = listOf("9.9.9.9", "149.112.112.112", "2620:fe::fe", "2620:fe::9"),
+        )
+
+        /** CIRA's Canadian Shield; its documentation publishes no bootstrap IP list. */
+        val CanadianShield = DohProvider(
+            name = "Canadian Shield",
+            endpoint = CANADIAN_SHIELD_ENDPOINT,
+        )
+
+        /**
+         * Ordered default fallback chain used by [JsonDohResolver].
+         *
+         * The reference client (CFluxDo `network_settings_service.dart`) ships seven presets:
+         * DNSPod, 腾讯 DNS, Cloudflare, Canadian Shield, 阿里 DNS, Quad9 and Google. This list
+         * is that set plus AdGuard, which Thread already offered; the order is the reference
+         * order so a failover walks the same providers a CFluxDo user would.
+         */
+        val defaults: List<DohProvider> = listOf(
+            Cloudflare,
+            Google,
+            DnsPod,
+            DnsPub,
+            AliDns,
+            Quad9,
+            CanadianShield,
+            AdGuard,
+        )
     }
 }

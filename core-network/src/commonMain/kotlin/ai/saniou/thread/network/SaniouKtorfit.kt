@@ -7,6 +7,7 @@ import io.ktor.client.HttpClient
 import io.ktor.client.HttpClientConfig
 import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.plugins.DefaultRequest
+import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.compression.ContentEncoding
 import io.ktor.client.plugins.compression.ContentEncodingConfig
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
@@ -23,10 +24,12 @@ import kotlinx.serialization.json.Json
 fun SaniouKtorfit(
     baseUrl: String,
     networkPolicy: NetworkPolicyProvider? = null,
+    sourceId: String? = null,
+    transport: SaniouTransportOptions = SaniouTransportOptions(),
     clientConfig: HttpClientConfig<*>.() -> Unit = {}
 ): Ktorfit = SaniouKtorfit(
     baseUrl = baseUrl,
-    httpClient = SaniouHttpClient(networkPolicy, clientConfig),
+    httpClient = SaniouHttpClient(networkPolicy, sourceId, transport, clientConfig),
 )
 
 /** Injectable client boundary used by runtime connectors and recorded contract fixtures. */
@@ -49,32 +52,52 @@ fun SaniouKtorfit(baseUrl: String, httpClient: HttpClient): Ktorfit = ktorfit {
  */
 fun SaniouHttpClient(
     networkPolicy: NetworkPolicyProvider? = null,
+    sourceId: String? = null,
+    transport: SaniouTransportOptions = SaniouTransportOptions(),
     clientConfig: HttpClientConfig<*>.() -> Unit = {},
 ): HttpClient {
-    val engine = networkPolicy?.let(::createSaniouHttpEngine)
-    return if (engine == null) {
-        HttpClient(HttpEngineFactory) {
-            installSaniouDefaults()
-            clientConfig()
-        }
-    } else {
-        HttpClient(engine) {
-            installSaniouDefaults()
-            clientConfig()
-        }
+    val engine = networkPolicy?.let(::createSaniouHttpEngine) ?: createSaniouHttpEngineWithoutPolicy()
+    return HttpClient(engine) {
+        installSaniouDefaults(networkPolicy, sourceId, transport)
+        clientConfig()
     }
 }
 
 /** Allows JVM contract tests to run the exact production client against Ktor MockEngine. */
 fun SaniouHttpClient(
     engine: HttpClientEngine,
+    networkPolicy: NetworkPolicyProvider? = null,
+    sourceId: String? = null,
+    transport: SaniouTransportOptions = SaniouTransportOptions(),
     clientConfig: HttpClientConfig<*>.() -> Unit = {},
 ): HttpClient = HttpClient(engine) {
-    installSaniouDefaults()
+    installSaniouDefaults(networkPolicy, sourceId, transport)
     clientConfig()
 }
 
-private fun HttpClientConfig<*>.installSaniouDefaults() {
+/**
+ * Transport-only client for callers that must not install the JSON/logging stack (the reader's
+ * feed fetch). It still gets timeouts, rate limiting, the redirect guard and the request log,
+ * because those are transport concerns and a feed refresh must not be the one path that can
+ * ignore the user's network settings.
+ */
+fun SaniouBareHttpClient(
+    networkPolicy: NetworkPolicyProvider? = null,
+    sourceId: String? = null,
+    transport: SaniouTransportOptions = SaniouTransportOptions(),
+): HttpClient = HttpClient(
+    networkPolicy?.let(::createSaniouHttpEngine) ?: createSaniouHttpEngineWithoutPolicy()
+) {
+    installSaniouTransportGuards(networkPolicy, sourceId, transport)
+}
+
+private fun HttpClientConfig<*>.installSaniouDefaults(
+    networkPolicy: NetworkPolicyProvider?,
+    sourceId: String?,
+    transport: SaniouTransportOptions,
+) {
+    installSaniouTransportGuards(networkPolicy, sourceId, transport)
+
     install(ContentEncoding) {
         mode = ContentEncodingConfig.Mode.All
         gzip()
@@ -109,4 +132,31 @@ private fun HttpClientConfig<*>.installSaniouDefaults() {
                 header.equals("User-Api-Key", ignoreCase = true)
         }
     }
+}
+
+/**
+ * Installs the transport guard chain. Kept separate so the bare client (feed fetch) gets the
+ * same protection without the JSON/logging stack.
+ */
+private fun HttpClientConfig<*>.installSaniouTransportGuards(
+    networkPolicy: NetworkPolicyProvider?,
+    sourceId: String?,
+    transport: SaniouTransportOptions,
+) {
+    // Ktor's HttpRedirect plugin would follow a chain on its own (and the OkHttp engine would
+    // do it before Ktor ever sees the 3xx), which would bypass the hop limit and the
+    // cross-host credential stripping. Both are disabled; SaniouNetworkGuard is the only
+    // follower.
+    followRedirects = false
+    install(SaniouNetworkGuard) {
+        policy = networkPolicy
+        this.sourceId = sourceId
+        redirectPolicy = transport.redirectPolicy
+        requestLog = transport.requestLog
+        scheduler = transport.scheduler
+        clock = transport.clock
+    }
+    // Empty config on purpose: the guard writes the capability per request from the live
+    // policy, so a value edited in Settings applies to the next request.
+    install(HttpTimeout)
 }

@@ -7,6 +7,11 @@ import ai.saniou.thread.domain.model.settings.AppearancePreferences
 import ai.saniou.thread.domain.model.sync.UserDataExport
 import ai.saniou.thread.domain.model.sync.UserDataImportReport
 import ai.saniou.thread.domain.model.sync.WebDavConfig
+import ai.saniou.thread.domain.model.operations.ContentSourceKind
+import ai.saniou.thread.domain.model.operations.OperationsSnapshot
+import ai.saniou.thread.network.NetworkRequestLogEntry
+import ai.saniou.thread.network.ProxyProbeResult
+import ai.saniou.thread.network.doh.DohCacheEntry
 import ai.saniou.thread.network.doh.DohHealthSnapshot
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
@@ -59,6 +64,59 @@ interface SettingsDependenciesV2 {
         provider: NetworkDohProviderV2,
         customUrl: String,
     ): Result<DohTestResult>
+
+    /**
+     * Sends one real request through [proxy] and reports what happened. The candidate comes
+     * from the fields on screen, not from the stored setting, so a proxy can be verified
+     * before it is saved. `null` platform probe (iOS/browser) is a failure with a reason.
+     */
+    suspend fun testProxy(proxy: ai.saniou.thread.network.HttpProxyConfig): Result<ProxyProbeResult> =
+        Result.failure(IllegalStateException("当前平台无法通过候选代理发请求"))
+
+    /* --------------------------------------------------------------------- */
+    /* 图片来源 (CDN)                                                        */
+    /* --------------------------------------------------------------------- */
+
+    /**
+     * Real per-source CDN view: the NMB mirror list the API published, the host actually in
+     * use and the consent triple. Fails when the source list cannot be read, so the section
+     * can say 未接线 instead of showing an empty (and misleading) list.
+     */
+    suspend fun loadCdnSettings(): Result<CdnPayloadV2> =
+        Result.failure(IllegalStateException("图片来源未接线"))
+
+    /** Persists consent/pin and re-applies it to the image loader; answers the new view. */
+    suspend fun saveCdnSettings(settings: CdnSettingsV2): Result<CdnPayloadV2> =
+        Result.failure(IllegalStateException("图片来源未接线"))
+
+    /** Fetches the selected host once and reports the real status/latency. */
+    suspend fun probeCdnHost(url: String): Result<CdnProbeOutcomeV2> =
+        Result.failure(IllegalStateException("图片来源未接线"))
+
+    /* --------------------------------------------------------------------- */
+    /* 网络诊断                                                              */
+    /* --------------------------------------------------------------------- */
+
+    /** Bounded, redacted request log written by the transport plugin. */
+    fun observeNetworkLog(): Flow<List<NetworkRequestLogEntry>> = emptyFlow()
+
+    fun clearNetworkLog() {}
+
+    /** Live DoH cache of the resolver the engine actually uses. */
+    suspend fun dohCache(): Result<List<DohCacheEntry>> =
+        Result.failure(IllegalStateException("DNS 缓存未接线"))
+
+    suspend fun clearDohCache(): Result<Unit> =
+        Result.failure(IllegalStateException("DNS 缓存未接线"))
+
+    /** Per-source health, computed by `OperationsRepository`. */
+    fun observeOperations(): Flow<OperationsSnapshot> = emptyFlow()
+
+    suspend fun refreshSource(sourceId: String, kind: ContentSourceKind): Result<Unit> =
+        Result.failure(IllegalStateException("来源刷新未接线"))
+
+    suspend fun clearSourceDiagnostic(sourceId: String): Result<Unit> =
+        Result.failure(IllegalStateException("来源诊断未接线"))
 
     /**
      * Releases adapter-owned resources (the DoH HTTP client). Default is a no-op so

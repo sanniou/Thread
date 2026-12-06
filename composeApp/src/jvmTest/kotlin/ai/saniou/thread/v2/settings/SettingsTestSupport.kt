@@ -45,11 +45,46 @@ class FakeSettingsDependenciesV2(
     var dohTestResult: Result<DohTestResult> = Result.success(testDohResult),
     initialBlocks: BlockRulesV2 = BlockRulesV2(),
     var blockWriteResult: Result<BlockRulesV2>? = null,
+    initialCdn: CdnPayloadV2 = CdnPayloadV2(),
+    var cdnSaveResult: Result<CdnPayloadV2>? = null,
+    var cdnProbeResult: Result<CdnProbeOutcomeV2> = Result.success(
+        CdnProbeOutcomeV2(statusCode = 200, latencyMillis = 35, message = "200"),
+    ),
+    var proxyProbeResult: Result<ai.saniou.thread.network.ProxyProbeResult> = Result.success(
+        ai.saniou.thread.network.ProxyProbeResult(
+            success = true,
+            statusCode = 200,
+            latencyMillis = 21,
+            detail = "代理可用：200",
+        ),
+    ),
+    initialLog: List<ai.saniou.thread.network.NetworkRequestLogEntry> = emptyList(),
+    initialCache: List<ai.saniou.thread.network.doh.DohCacheEntry> = emptyList(),
+    initialOperations: ai.saniou.thread.domain.model.operations.OperationsSnapshot =
+        ai.saniou.thread.domain.model.operations.OperationsSnapshot(),
 ) : SettingsDependenciesV2 {
 
     private val preferences = MutableStateFlow(initial)
     private val network = MutableStateFlow(initialNetwork)
     private val blocks = MutableStateFlow(initialBlocks)
+    private val cdn = MutableStateFlow(initialCdn)
+    private val requestLog = MutableStateFlow(initialLog)
+    private val dohCache = MutableStateFlow(initialCache)
+    private val operations = MutableStateFlow(initialOperations)
+
+    /** Every CDN write the port accepted, and every probe it ran. */
+    val savedCdn: MutableList<CdnSettingsV2> = mutableListOf()
+    val probedCdn: MutableList<String> = mutableListOf()
+    val probedProxies: MutableList<ai.saniou.thread.network.HttpProxyConfig> = mutableListOf()
+    val retriedSources: MutableList<String> = mutableListOf()
+    val clearedDiagnostics: MutableList<String> = mutableListOf()
+    var clearedLogCount: Int = 0
+        private set
+    var clearedDohCacheCount: Int = 0
+        private set
+    /** Clipboard stand-in: the diagnostics copy action must land here. */
+    var copyEnabled: Boolean = false
+    val copiedTexts: MutableList<String> = mutableListOf()
 
     /** Every block write the port accepted, so a smoke test can prove the affordance is wired. */
     val addedKeywords: MutableList<Pair<List<String>, ContentBlockScope>> = mutableListOf()
@@ -112,6 +147,83 @@ class FakeSettingsDependenciesV2(
         return dohTestResult
     }
 
+    override suspend fun testProxy(
+        proxy: ai.saniou.thread.network.HttpProxyConfig,
+    ): Result<ai.saniou.thread.network.ProxyProbeResult> {
+        probedProxies += proxy
+        return proxyProbeResult
+    }
+
+    override suspend fun loadCdnSettings(): Result<CdnPayloadV2> = Result.success(cdn.value)
+
+    override suspend fun saveCdnSettings(settings: CdnSettingsV2): Result<CdnPayloadV2> {
+        savedCdn += settings
+        val next = CdnPayloadV2(
+            directory = cdn.value.directory.copy(
+                currentBase = settings.overrideBase.ifBlank {
+                    if (settings.mirrorsConsented) {
+                        cdn.value.directory.hosts.maxByOrNull { it.weight }?.url
+                            ?: cdn.value.directory.officialBase
+                    } else {
+                        cdn.value.directory.officialBase
+                    }
+                },
+            ),
+            settings = settings,
+        )
+        return (cdnSaveResult ?: Result.success(next)).onSuccess { cdn.value = it }
+    }
+
+    override suspend fun probeCdnHost(url: String): Result<CdnProbeOutcomeV2> {
+        probedCdn += url
+        return cdnProbeResult
+    }
+
+    override fun observeNetworkLog(): Flow<List<ai.saniou.thread.network.NetworkRequestLogEntry>> =
+        requestLog
+
+    override fun clearNetworkLog() {
+        clearedLogCount += 1
+        requestLog.value = emptyList()
+    }
+
+    override suspend fun dohCache(): Result<List<ai.saniou.thread.network.doh.DohCacheEntry>> =
+        Result.success(dohCache.value)
+
+    override suspend fun clearDohCache(): Result<Unit> {
+        clearedDohCacheCount += 1
+        dohCache.value = emptyList()
+        return Result.success(Unit)
+    }
+
+    override fun observeOperations(): Flow<ai.saniou.thread.domain.model.operations.OperationsSnapshot> =
+        operations
+
+    override suspend fun refreshSource(
+        sourceId: String,
+        kind: ai.saniou.thread.domain.model.operations.ContentSourceKind,
+    ): Result<Unit> {
+        retriedSources += sourceId
+        return Result.success(Unit)
+    }
+
+    override suspend fun clearSourceDiagnostic(sourceId: String): Result<Unit> {
+        clearedDiagnostics += sourceId
+        return Result.success(Unit)
+    }
+
+    fun emitLog(entries: List<ai.saniou.thread.network.NetworkRequestLogEntry>) {
+        requestLog.value = entries
+    }
+
+    fun emitOperations(snapshot: ai.saniou.thread.domain.model.operations.OperationsSnapshot) {
+        operations.value = snapshot
+    }
+
+    fun emitCdn(payload: CdnPayloadV2) {
+        cdn.value = payload
+    }
+
     override suspend fun blockRules(): Result<BlockRulesV2> = Result.success(blocks.value)
 
     override suspend fun addKeywordRule(
@@ -142,6 +254,12 @@ class FakeSettingsDependenciesV2(
 
     private fun blockWrite(next: BlockRulesV2): Result<BlockRulesV2> =
         (blockWriteResult ?: Result.success(next)).onSuccess { blocks.value = it }
+
+    override val canCopyText: Boolean get() = copyEnabled
+
+    override fun copyText(text: String) {
+        copiedTexts += text
+    }
 
     override fun close() {
         closed = true

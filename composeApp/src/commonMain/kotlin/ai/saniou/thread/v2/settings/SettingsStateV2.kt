@@ -102,6 +102,10 @@ data class SettingsStateV2(
     val showResetConfirm: Boolean = false,
     val feedback: SettingsFeedbackV2? = null,
     val network: NetworkStateV2 = NetworkStateV2(),
+    /** 图片来源 (CDN) slice: consent, per-source hosts and their probe results. */
+    val cdn: CdnStateV2 = CdnStateV2(),
+    /** 网络诊断 slice: bounded request log, DoH cache, per-source health. */
+    val diagnostics: NetworkDiagnosticsV2 = NetworkDiagnosticsV2(),
     /** 备份与恢复 slice: its own revision, rollback floor and banner. */
     val backup: SettingsBackupV2 = SettingsBackupV2(),
     /** 存储 slice: measured sizes plus the in-flight clear. */
@@ -166,7 +170,19 @@ sealed interface SettingsEventV2 {
     data class ProxyTypeSelected(val type: NetworkProxyTypeV2) : SettingsEventV2
     data class ProxyHostChanged(val value: String) : SettingsEventV2
     data class ProxyPortChanged(val value: String) : SettingsEventV2
+    data class ProxyUsernameChanged(val value: String) : SettingsEventV2
+    data class ProxyPasswordChanged(val value: String) : SettingsEventV2
     data object ProxyCommitted : SettingsEventV2
+
+    data object ProxyTestRequested : SettingsEventV2
+    data class ProxyTestSucceeded(val token: Long, val result: ProxyTestResultV2) : SettingsEventV2
+    data class ProxyTestFailed(val token: Long, val message: String) : SettingsEventV2
+
+    data class ConnectTimeoutSelected(val millis: Long) : SettingsEventV2
+    data class RequestTimeoutSelected(val millis: Long) : SettingsEventV2
+    data class SourceTimeoutSelected(val sourceId: String, val millis: Long) : SettingsEventV2
+    data class RateConcurrencySelected(val value: Int) : SettingsEventV2
+    data class RateWindowSelected(val value: Int) : SettingsEventV2
 
     /** Emitted by the store from the shared resolver's health flow, not by the page. */
     data class EngineHealthChanged(val snapshot: DohHealthSnapshot) : SettingsEventV2
@@ -233,6 +249,29 @@ sealed interface SettingsEffectV2 {
         val customUrl: String,
         val token: Long,
     ) : SettingsEffectV2
+
+    data class TestProxy(val proxy: ai.saniou.thread.network.HttpProxyConfig, val token: Long) : SettingsEffectV2
+
+    data object LoadCdn : SettingsEffectV2
+
+    data class SaveCdn(val settings: CdnSettingsV2, val revision: Long) : SettingsEffectV2
+
+    data class ProbeCdn(val url: String, val token: Long) : SettingsEffectV2
+
+    data object LoadDohCache : SettingsEffectV2
+
+    data object ClearDohCache : SettingsEffectV2
+
+    data object ClearRequestLog : SettingsEffectV2
+
+    data class CopyText(val text: String) : SettingsEffectV2
+
+    data class RefreshSource(
+        val sourceId: String,
+        val kind: ai.saniou.thread.domain.model.operations.ContentSourceKind,
+    ) : SettingsEffectV2
+
+    data class ClearSourceDiagnostic(val sourceId: String) : SettingsEffectV2
 
     data object LoadBlocks : SettingsEffectV2
 

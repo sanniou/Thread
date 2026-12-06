@@ -20,9 +20,16 @@ import ai.saniou.thread.domain.repository.PostDraftRepository
 import ai.saniou.thread.domain.repository.Source
 import ai.saniou.thread.domain.repository.SourceRepository
 import ai.saniou.thread.domain.repository.SyncRepository
+import ai.saniou.thread.domain.model.operations.ContentSourceKind
+import ai.saniou.thread.domain.model.operations.OperationsSnapshot
+import ai.saniou.thread.network.NetworkRequestLogEntry
+import ai.saniou.thread.network.doh.DohCacheEntry
 import ai.saniou.thread.network.doh.DohHealthSnapshot
 import ai.saniou.thread.v2.settings.platformSettingsFileServiceV2
 import ai.saniou.thread.v2.settings.platformThreadStoragePortV2
+import ai.saniou.thread.v2.settings.CdnPayloadV2
+import ai.saniou.thread.v2.settings.CdnProbeOutcomeV2
+import ai.saniou.thread.v2.settings.CdnSettingsV2
 import ai.saniou.thread.v2.settings.DohTestResult
 import ai.saniou.thread.v2.settings.NetworkDohProviderV2
 import ai.saniou.thread.v2.settings.NetworkSettingsV2
@@ -57,6 +64,8 @@ class DomainSettingsDependenciesV2(
     private val appearanceRepository: AppearanceRepository,
     private val sourceRepository: SourceRepository,
     private val networkSettings: DomainNetworkSettingsV2? = null,
+    private val cdnSettings: DomainCdnSettingsV2? = null,
+    private val networkDiagnostics: DomainNetworkDiagnosticsV2? = null,
     private val syncRepository: SyncRepository? = null,
     private val historyRepository: HistoryRepository? = null,
     private val draftRepository: PostDraftRepository? = null,
@@ -138,6 +147,46 @@ class DomainSettingsDependenciesV2(
     ): Result<DohTestResult> = networkSettings?.testDoh(provider, customUrl)
         ?: Result.failure(IllegalStateException("DoH 诊断尚未接线"))
 
+    override suspend fun testProxy(
+        proxy: ai.saniou.thread.network.HttpProxyConfig,
+    ): Result<ai.saniou.thread.network.ProxyProbeResult> = networkSettings?.testProxy(proxy)
+        ?: Result.failure(IllegalStateException("代理测试尚未接线"))
+
+    override suspend fun loadCdnSettings(): Result<CdnPayloadV2> =
+        cdnSettings?.load() ?: Result.failure(IllegalStateException("图片来源尚未接线"))
+
+    override suspend fun saveCdnSettings(settings: CdnSettingsV2): Result<CdnPayloadV2> =
+        cdnSettings?.save(settings) ?: Result.failure(IllegalStateException("图片来源尚未接线"))
+
+    override suspend fun probeCdnHost(url: String): Result<CdnProbeOutcomeV2> =
+        cdnSettings?.probe(url) ?: Result.failure(IllegalStateException("图片来源尚未接线"))
+
+    override fun observeNetworkLog(): Flow<List<NetworkRequestLogEntry>> =
+        networkDiagnostics?.observeLog() ?: emptyFlow()
+
+    override fun clearNetworkLog() {
+        networkDiagnostics?.clearLog()
+    }
+
+    override suspend fun dohCache(): Result<List<DohCacheEntry>> =
+        networkDiagnostics?.dohCache() ?: Result.failure(IllegalStateException("DNS 缓存尚未接线"))
+
+    override suspend fun clearDohCache(): Result<Unit> =
+        networkDiagnostics?.clearDohCache() ?: Result.failure(IllegalStateException("DNS 缓存尚未接线"))
+
+    override fun observeOperations(): Flow<OperationsSnapshot> =
+        networkDiagnostics?.observeOperations() ?: emptyFlow()
+
+    override suspend fun refreshSource(
+        sourceId: String,
+        kind: ContentSourceKind,
+    ): Result<Unit> = networkDiagnostics?.refreshSource(sourceId, kind)
+        ?: Result.failure(IllegalStateException("来源刷新尚未接线"))
+
+    override suspend fun clearSourceDiagnostic(sourceId: String): Result<Unit> =
+        networkDiagnostics?.clearSourceDiagnostic(sourceId)
+            ?: Result.failure(IllegalStateException("来源诊断尚未接线"))
+
     override suspend fun exportUserData(): Result<UserDataExport> = syncPort { it.exportUserData() }
 
     override suspend fun importUserData(payload: String): Result<UserDataImportReport> =
@@ -204,6 +253,7 @@ class DomainSettingsDependenciesV2(
 
     override fun close() {
         networkSettings?.close()
+        cdnSettings?.close()
     }
 
     private suspend fun <T> syncPort(

@@ -8,7 +8,6 @@ import ai.saniou.coreui.v2.primitives.ThreadButtonSize
 import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
 import ai.saniou.coreui.v2.primitives.ThreadDivider
 import ai.saniou.coreui.v2.primitives.ThreadDividerInset
-import ai.saniou.coreui.v2.primitives.ThreadSegmentedTabs
 import ai.saniou.coreui.v2.primitives.ThreadTextField
 import ai.saniou.coreui.v2.theme.ThreadThemeV2
 import androidx.compose.foundation.layout.Arrangement
@@ -17,20 +16,15 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-
-private const val CDN_SEGMENT_MAX_WIDTH_DP = 240
-
-/** Off/on order matches the appearance rows: the default first. */
-private val CdnOptionsV2: List<Boolean> = listOf(false, true)
 
 /**
  * Settings -> 网络.
@@ -51,8 +45,16 @@ internal fun SettingsNetworkSectionV2(
     network: NetworkStateV2,
     onEvent: (SettingsEventV2) -> Unit,
     modifier: Modifier = Modifier,
+    cdn: CdnStateV2 = CdnStateV2(),
+    diagnostics: NetworkDiagnosticsV2 = NetworkDiagnosticsV2(),
+    sources: List<SourceSettingV2> = emptyList(),
+    canCopyText: Boolean = false,
 ) {
     val enabled = network.controlsEnabled
+    // The mirror list is fetched when Settings is opened, not at app start: the consent
+    // decision is only meaningful here, and an app launch must not call the source API
+    // for a section nobody opened.
+    LaunchedEffect(Unit) { onEvent(CdnEventV2.CdnRequested) }
     Column(modifier = modifier.fillMaxWidth()) {
         NetworkNoteV2(
             "DoH 已接入 HTTP 引擎（JVM/Android）：开启后由所选服务解析主机名，失败自动回退系统解析；" +
@@ -128,29 +130,36 @@ internal fun SettingsNetworkSectionV2(
         )
 
         ThreadDivider(inset = ThreadDividerInset.Start16)
-        CdnToggleRowV2(
+        SettingsNetworkImageCdnSectionV2(
             network = network,
             enabled = enabled,
-            onToggle = { onEvent(SettingsEventV2.ImageCdnToggled(it)) },
+            onEvent = onEvent,
         )
 
-        if (network.settings.imageCdnEnabled) {
-            ThreadDivider(inset = ThreadDividerInset.Start16)
-            NetworkCommitFieldV2(
-                title = "CDN 基础地址",
-                summary = "可选。留空表示不重写图片地址；非空时必须是 https 的绝对地址。保存后立即用于图片加载。",
-                value = network.cdnBaseDraft,
-                placeholder = "https://cdn.example.com",
-                error = network.cdnBaseError,
-                dirty = network.cdnBaseDirty,
-                canSave = network.canSaveCdnBase,
-                saveLabel = "保存地址",
-                onValueChange = { onEvent(SettingsEventV2.ImageCdnBaseChanged(it)) },
-                onCommit = { onEvent(SettingsEventV2.ImageCdnBaseCommitted) },
-                enabled = enabled,
-                testTag = "settings-image-cdn-base",
-            )
-        }
+        ThreadDivider(inset = ThreadDividerInset.Start16)
+        SettingsNetworkCdnSectionV2(
+            cdn = cdn,
+            enabled = enabled,
+            onEvent = onEvent,
+            modifier = Modifier.testTag("settings-cdn"),
+        )
+
+        ThreadDivider(inset = ThreadDividerInset.Start16)
+        SettingsNetworkTuningSectionV2(
+            network = network,
+            enabled = enabled,
+            onEvent = onEvent,
+            modifier = Modifier.testTag("settings-network-tuning"),
+        )
+
+        ThreadDivider(inset = ThreadDividerInset.Start16)
+        SettingsNetworkDiagnosticsSectionV2(
+            diagnostics = diagnostics,
+            sources = sources,
+            canCopy = canCopyText,
+            onEvent = onEvent,
+            modifier = Modifier.testTag("settings-network-diagnostics"),
+        )
     }
 }
 
@@ -298,30 +307,6 @@ private fun DohTestResultLineV2(phase: DohTestPhaseV2) {
 /* Image CDN                                                                 */
 /* ------------------------------------------------------------------------- */
 
-@Composable
-private fun CdnToggleRowV2(
-    network: NetworkStateV2,
-    enabled: Boolean,
-    onToggle: (Boolean) -> Unit,
-) {
-    SettingsControlShellV2(
-        title = "图片 CDN 加速",
-        summary = "开启后图片地址经所选 CDN 重写（Cloudflare Image Resizing 格式）；关闭时保持原地址。",
-    ) {
-        ThreadSegmentedTabs(
-            options = CdnOptionsV2,
-            selected = network.settings.imageCdnEnabled,
-            onSelect = onToggle,
-            label = { on -> if (on) "开启" else "关闭" },
-            enabled = enabled,
-            modifier = Modifier
-                .widthIn(max = CDN_SEGMENT_MAX_WIDTH_DP.dp)
-                .fillMaxWidth()
-                .testTag("settings-image-cdn"),
-        )
-    }
-}
-
 /* ------------------------------------------------------------------------- */
 /* Shared pieces                                                             */
 /* ------------------------------------------------------------------------- */
@@ -331,7 +316,7 @@ private fun CdnToggleRowV2(
  * URL lives; nothing is written until [onCommit] (button or IME action) fires.
  */
 @Composable
-private fun NetworkCommitFieldV2(
+internal fun NetworkCommitFieldV2(
     title: String,
     summary: String,
     value: String,

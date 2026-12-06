@@ -15,4 +15,30 @@ object NetworkSettingsKeys {
     const val PROXY_TYPE: String = "network_proxy_type"
     const val PROXY_HOST: String = "network_proxy_host"
     const val PROXY_PORT: String = "network_proxy_port"
+    const val PROXY_USERNAME: String = "network_proxy_username"
+    const val PROXY_PASSWORD: String = "network_proxy_password"
+
+    /** Whole-call and handshake budgets, milliseconds. See `NetworkTimeouts`. */
+    const val TIMEOUT_CONNECT: String = "network_timeout_connect_ms"
+    const val TIMEOUT_REQUEST: String = "network_timeout_request_ms"
+
+    /**
+     * Per-source request-timeout override, milliseconds. One key per built-in source so a
+     * single source can be made patient without slowing every other page down.
+     */
+    const val SOURCE_TIMEOUT_PREFIX: String = "network_timeout_source_"
+
+    /** Per-host admission control, read by `RequestScheduler`. */
+    const val RATE_CONCURRENCY: String = "network_rate_limit_concurrency"
+    const val RATE_WINDOW_REQUESTS: String = "network_rate_limit_window_requests"
+
+    /**
+     * Image-mirror consent, per source family. `CONSENT` absent means "never asked", which
+     * the Settings section must distinguish from an explicit decline.
+     */
+    const val CDN_MIRROR_CONSENT: String = "network_cdn_mirror_consent"
+    const val CDN_MIRROR_ASKED: String = "network_cdn_mirror_asked"
+
+    /** User-chosen NMB image host (empty = automatic). Must be an absolute https origin. */
+    const val CDN_NMB_BASE: String = "network_cdn_nmb_base"
 }

@@ -34,7 +34,17 @@ object SettingsReducerV2 {
             is SettingsEventV2.ProxyTypeSelected,
             is SettingsEventV2.ProxyHostChanged,
             is SettingsEventV2.ProxyPortChanged,
+            is SettingsEventV2.ProxyUsernameChanged,
+            is SettingsEventV2.ProxyPasswordChanged,
             SettingsEventV2.ProxyCommitted,
+            SettingsEventV2.ProxyTestRequested,
+            is SettingsEventV2.ProxyTestSucceeded,
+            is SettingsEventV2.ProxyTestFailed,
+            is SettingsEventV2.ConnectTimeoutSelected,
+            is SettingsEventV2.RequestTimeoutSelected,
+            is SettingsEventV2.SourceTimeoutSelected,
+            is SettingsEventV2.RateConcurrencySelected,
+            is SettingsEventV2.RateWindowSelected,
             is SettingsEventV2.EngineHealthChanged,
             SettingsEventV2.TestDohRequested,
             is SettingsEventV2.TestDohSucceeded,
@@ -42,6 +52,9 @@ object SettingsReducerV2 {
             is SettingsEventV2.NetworkSaveSucceeded,
             is SettingsEventV2.NetworkSaveFailed,
             SettingsEventV2.DismissNetworkFeedback -> SettingsNetworkReducerV2.reduce(state, event)
+            // 图片来源 (CDN) and 网络诊断 are sealed sub-families with their own reducers.
+            is CdnEventV2 -> SettingsNetworkCdnReducerV2.reduce(state, event)
+            is DiagnosticsEventV2 -> SettingsNetworkDiagnosticsReducerV2.reduce(state, event)
             // The backup and storage slices are sealed sub-families of SettingsEventV2;
             // each owns its own reducer, revision and banner (SettingsBackupV2.kt,
             // SettingsStorageV2.kt), so this `when` stays exhaustive with one branch each.

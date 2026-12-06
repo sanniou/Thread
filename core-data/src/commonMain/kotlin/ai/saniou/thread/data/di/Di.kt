@@ -162,10 +162,12 @@ import ai.saniou.thread.domain.usecase.channel.FetchChannelsUseCase
 import ai.saniou.thread.domain.usecase.channel.GetLastOpenedChannelUseCase
 import ai.saniou.thread.domain.usecase.channel.GetRecentChannelsUseCase
 import ai.saniou.thread.domain.usecase.channel.SaveLastOpenedChannelUseCase
+import ai.saniou.thread.data.network.SettingsCdnPolicyStore
 import ai.saniou.thread.data.network.SettingsNetworkPolicyStore
 import ai.saniou.thread.network.ChallengeHandler
 import ai.saniou.thread.network.CloudflareProtectionPlugin
 import ai.saniou.thread.network.NetworkPolicyProvider
+import ai.saniou.thread.network.SaniouBareHttpClient
 import ai.saniou.thread.network.SaniouKtorfit
 import ai.saniou.thread.network.createSaniouHttpEngine
 import ai.saniou.thread.network.cookie.CookieStore
@@ -190,11 +192,17 @@ val dataModule = DI.Module("dataModule") {
     // setting saved in the page applies to the next connection without rebuilding clients.
     bindSingleton { SettingsNetworkPolicyStore(instance()) }
     bind<NetworkPolicyProvider>() with singleton { instance<SettingsNetworkPolicyStore>() }
+    // Image-mirror consent/pin, read by CdnManager on every reload.
+    bindSingleton { SettingsCdnPolicyStore(instance()) }
+    bind<ai.saniou.thread.data.network.CdnPolicyProvider>() with singleton {
+        instance<SettingsCdnPolicyStore>()
+    }
     bindSingleton<NmbXdApi> {
         val nmbAccountProvider = instance<NmbAccountProvider>()
         val ktorfit = SaniouKtorfit(
             baseUrl = instance<String>("nmbBaseUrl"),
             networkPolicy = instance(),
+            sourceId = "nmb",
         ) {
             installCookieAuth { nmbAccountProvider.getAccountValue() }
         }
@@ -461,7 +469,9 @@ val dataModule = DI.Module("dataModule") {
     // Cookie Store (for Discourse/CF)
     bindSingleton<CookieStore> { SettingsCookieStore(instance()) }
     // CDN管理器
-    bindSingleton<CdnManager> { CdnManager(instance()) }
+    // Second argument is the consent/pin policy: without it the manager would only ever
+    // use the official host, and the Settings toggle would save a value nothing reads.
+    bindSingleton<CdnManager> { CdnManager(instance(), instance()) }
     bind<ImageUrlResolver>() with singleton { instance<CdnManager>() }
     // 数据库
     bindSingleton { createDatabase(DriverFactory()) }
@@ -472,9 +482,9 @@ val dataModule = DI.Module("dataModule") {
     bindSingleton { HtmlParser() }
     bindSingleton { FeedParserFactory(instance(), instance(), instance()) }
     bindSingleton { ReaderSubscriptionCodec() }
-    // Bare client (no JSON/logging plugins) but the same policy-aware engine, so feed
-    // refreshes honour DoH/proxy exactly like the API clients.
-    bindSingleton { HttpClient(createSaniouHttpEngine(instance())) }
+    // Bare client (no JSON/logging plugins) but the same transport guards, so feed
+    // refreshes honour DoH/proxy/timeouts/rate limits exactly like the API clients.
+    bindSingleton { SaniouBareHttpClient(instance(), sourceId = "reader") }
     bindSingleton<RefreshHistoryRepository> { PersistentRefreshHistoryRepository(instance()) }
     bindSingleton<RefreshCoordinator> { DefaultRefreshCoordinator(instance(), instance()) }
     bind<ReaderRepository>() with singleton {
@@ -510,6 +520,7 @@ val dataModule = DI.Module("dataModule") {
         val ktorfit = SaniouKtorfit(
             baseUrl = "http://c.tieba.baidu.com/",
             networkPolicy = instance(),
+            sourceId = "tieba",
         ) {
             install(ai.saniou.thread.network.tieba.TiebaCommonHeaderPlugin) {
                 headers = mapOf(
@@ -558,6 +569,7 @@ val dataModule = DI.Module("dataModule") {
         val ktorfit = SaniouKtorfit(
             baseUrl = "https://tieba.baidu.com/",
             networkPolicy = instance(),
+            sourceId = "tieba",
         ) {
             install(ai.saniou.thread.network.tieba.TiebaCommonHeaderPlugin) {
                 headers = mapOf(
@@ -596,6 +608,7 @@ val dataModule = DI.Module("dataModule") {
         val ktorfit = SaniouKtorfit(
             baseUrl = "http://c.tieba.baidu.com/",
             networkPolicy = instance(),
+            sourceId = "tieba",
         ) {
             install(ai.saniou.thread.network.tieba.TiebaCommonHeaderPlugin) {
                 headers = mapOf(
@@ -634,6 +647,7 @@ val dataModule = DI.Module("dataModule") {
         val ktorfit = ai.saniou.thread.network.tieba.SaniouTiebaKtorfit(
             baseUrl = "https://tieba.baidu.com/",
             networkPolicy = instance(),
+            sourceId = "tieba",
         ) {
             install(ai.saniou.thread.network.tieba.TiebaCommonHeaderPlugin) {
                 headers = mapOf(
@@ -661,6 +675,7 @@ val dataModule = DI.Module("dataModule") {
         val ktorfit = ai.saniou.thread.network.tieba.SaniouTiebaKtorfit(
             baseUrl = "http://c.tieba.baidu.com/",
             networkPolicy = instance(),
+            sourceId = "tieba",
         ) {
             install(ai.saniou.thread.network.tieba.TiebaCommonHeaderPlugin) {
                 headers = mapOf(
@@ -722,6 +737,7 @@ val dataModule = DI.Module("dataModule") {
         val ktorfit = SaniouKtorfit(
             baseUrl = "https://huancheng65.github.io/",
             networkPolicy = instance(),
+            sourceId = "tieba",
         ) {}
         ktorfit.createLiteApiInterface()
     }
@@ -731,6 +747,7 @@ val dataModule = DI.Module("dataModule") {
         val ktorfit = SaniouKtorfit(
             baseUrl = "http://tieba.baidu.com/",
             networkPolicy = instance(),
+            sourceId = "tieba",
         ) {}
         ktorfit.createSofireApi()
     }
@@ -743,6 +760,7 @@ val dataModule = DI.Module("dataModule") {
         val ktorfit = SaniouKtorfit(
             baseUrl = "https://tiebac.baidu.com/",
             networkPolicy = instance(),
+            sourceId = "tieba",
         ) {
             install(ai.saniou.thread.network.tieba.TiebaCommonHeaderPlugin) {
                 headers = mapOf(
@@ -770,6 +788,7 @@ val dataModule = DI.Module("dataModule") {
         val ktorfit = SaniouKtorfit(
             baseUrl = "https://tiebac.baidu.com/",
             networkPolicy = instance(),
+            sourceId = "tieba",
         ) {
             install(ai.saniou.thread.network.tieba.TiebaCommonHeaderPlugin) {
                 headers = mapOf(

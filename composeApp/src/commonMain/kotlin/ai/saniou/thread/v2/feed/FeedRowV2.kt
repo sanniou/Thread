@@ -171,10 +171,12 @@ private fun feedMenuItems(
     onEvent: (FeedEventV2) -> Unit,
 ): List<ThreadPopoverEntryV2> = buildList {
     add(
+        // No key label here: `Enter`/`S`/`M` are selection-mode chords owned by the page
+        // handler, and this menu can be opened on a row that is not selected. A label the
+        // chord cannot honour is a lie, so the menu prints the action only.
         ThreadPopoverEntryV2.Item(
             label = "打开",
             onClick = { onEvent(FeedEventV2.ItemClicked(item.id)) },
-            shortcut = "Enter",
         ),
     )
     add(ThreadPopoverEntryV2.Divider)
@@ -182,14 +184,12 @@ private fun feedMenuItems(
         ThreadPopoverEntryV2.Item(
             label = if (item.saved) "取消收藏" else "收藏",
             onClick = { onEvent(FeedEventV2.ToggleSaved(item.id)) },
-            shortcut = "S",
         ),
     )
     add(
         ThreadPopoverEntryV2.Item(
             label = if (item.unread) "标为已读" else "标为未读",
             onClick = { onEvent(FeedEventV2.ToggleRead(item.id)) },
-            shortcut = "M",
         ),
     )
     add(
@@ -218,7 +218,6 @@ private fun feedMenuItems(
             ThreadPopoverEntryV2.Item(
                 label = "分享",
                 onClick = { onEvent(FeedEventV2.Share(item.id)) },
-                shortcut = "Shift+S",
             ),
         )
     }
