@@ -21,6 +21,7 @@ object ChannelReducerV2 {
         is ChannelEventV2.ToggleGroup -> onToggleGroup(state, event.groupId)
         is ChannelEventV2.ToggleChannelChildren -> onToggleChannelChildren(state, event.channelId)
         is ChannelEventV2.SelectChannel -> onSelectChannel(state, event.channelId)
+        is ChannelEventV2.SelectChannelById -> onSelectChannelById(state, event.channelId)
         ChannelEventV2.ShowChannelList -> state.copy(mobileShowsTopics = false).reduction()
         is ChannelEventV2.FilterChanged -> state.copy(filter = event.query).reduction()
         ChannelEventV2.RefreshTopics -> refreshTopics(state)
@@ -135,29 +136,52 @@ object ChannelReducerV2 {
         val autoRefresh = event.channels.isEmpty() && !state.autoRefreshTried
 
         val base = if (lostSelection) state.withoutDetail() else state
+        // A route named a channel before the catalog existed; now that the catalog is
+        // here, honour it. `pendingChannelId` is consumed once so a later catalog
+        // refresh does not drag the reader back to the linked board.
+        val pending = state.pendingChannelId?.takeIf { withGroups.channel(it) != null }
         val next = base.copy(
+            pendingChannelId = if (pending == null) state.pendingChannelId else null,
             groups = groups,
             expandedGroupIds = expandedGroups,
             expandedChannelIds = state.expandedChannelIds
                 .filterTo(HashSet()) { id -> withGroups.channel(id) != null },
-            selectedChannelId = selected?.id,
-            topics = if (lostSelection) emptyList() else base.topics,
-            topicsPhase = if (lostSelection) ChannelTopicsPhaseV2.Idle else base.topicsPhase,
+            selectedChannelId = pending ?: selected?.id,
+            topics = if (lostSelection || pending != null) emptyList() else base.topics,
+            topicsPhase = if (lostSelection || pending != null) {
+                ChannelTopicsPhaseV2.Idle
+            } else {
+                base.topicsPhase
+            },
             topicsError = if (lostSelection) null else base.topicsError,
             nextToken = if (lostSelection) null else base.nextToken,
             hasMore = if (lostSelection) false else base.hasMore,
             totalItems = if (lostSelection) null else base.totalItems,
             totalPages = if (lostSelection) null else base.totalPages,
-            mobileShowsTopics = base.mobileShowsTopics && selected != null,
+            mobileShowsTopics = (base.mobileShowsTopics && selected != null) ||
+                (pending != null && base.mobileShowsTopics),
             catalogPhase = ChannelCatalogPhaseV2.Ready,
             catalogError = null,
             autoRefreshTried = state.autoRefreshTried || event.channels.isEmpty(),
         )
         val sourceId = event.sourceId
-        return if (autoRefresh) {
-            next.reduction(ChannelEffectV2.RefreshChannels(sourceId))
-        } else {
-            next.reduction()
+        // The linked board is now known: load its topics here, because the selection
+        // arrived without a `SelectChannel` event to trigger the read.
+        val linked = pending?.let { channelId ->
+            next.copy(topicsPhase = ChannelTopicsPhaseV2.Loading)
+                .reduction(
+                    ChannelEffectV2.LoadTopics(
+                        sourceId = sourceId,
+                        channelId = channelId,
+                        token = null,
+                        append = false,
+                    ),
+                )
+        }
+        return when {
+            linked != null -> linked
+            autoRefresh -> next.reduction(ChannelEffectV2.RefreshChannels(sourceId))
+            else -> next.reduction()
         }
     }
 
@@ -230,6 +254,25 @@ object ChannelReducerV2 {
         return state.copy(
             expandedChannelIds = state.expandedChannelIds.toggle(channelId),
         ).reduction()
+    }
+
+    /**
+     * Route-driven selection.
+     *
+     * The id may arrive before the catalog does, so an unknown id is *remembered*, not
+     * dropped: dropping it would open a deep link on a board-less page and the reader
+     * would have to find the board by hand. When the catalog later proves the id exists,
+     * [onChannelsObserved] selects it.
+     */
+    private fun onSelectChannelById(state: ChannelStateV2, channelId: String): ChannelReductionV2 {
+        if (channelId.isBlank()) return state.reduction()
+        if (state.channel(channelId) == null) {
+            return state.copy(pendingChannelId = channelId).reduction()
+        }
+        return onSelectChannel(state, channelId).let { reduction ->
+            // Clear the pending id either way: the route's request is now satisfied.
+            reduction.copy(state = reduction.state.copy(pendingChannelId = null))
+        }
     }
 
     private fun onSelectChannel(state: ChannelStateV2, channelId: String): ChannelReductionV2 {

@@ -154,6 +154,97 @@ class ChannelReducerV2Test {
     }
 
     @Test
+    fun aRouteChannelSelectedBeforeTheCatalogLoadsItOnceTheCatalogArrives() {
+        val cold = ChannelStateV2(
+            sources = listOf(nmb, tieba),
+            selectedSourceId = "nmb",
+            catalogPhase = ChannelCatalogPhaseV2.Loading,
+        )
+
+        val pending = ChannelReducerV2.reduce(
+            cold,
+            ChannelEventV2.SelectChannelById("2"),
+        )
+
+        assertEquals("2", pending.state.pendingChannelId)
+        assertNull(pending.state.selectedChannelId)
+        assertTrue(pending.effects.isEmpty())
+
+        val arrived = ChannelReducerV2.reduce(
+            pending.state,
+            ChannelEventV2.ChannelsObserved("nmb", catalog),
+        )
+
+        assertEquals("2", arrived.state.selectedChannelId)
+        assertNull(arrived.state.pendingChannelId)
+        assertEquals(ChannelTopicsPhaseV2.Loading, arrived.state.topicsPhase)
+        assertEquals(
+            listOf(ChannelEffectV2.LoadTopics("nmb", "2", token = null, append = false)),
+            arrived.effects,
+        )
+    }
+
+    @Test
+    fun aConsumedRouteChannelDoesNotHijackTheNextCatalogRefresh() {
+        val arrived = ChannelReducerV2.reduce(
+            ChannelReducerV2.reduce(
+                ChannelStateV2(
+                    sources = listOf(nmb, tieba),
+                    selectedSourceId = "nmb",
+                    catalogPhase = ChannelCatalogPhaseV2.Loading,
+                ),
+                ChannelEventV2.SelectChannelById("2"),
+            ).state,
+            ChannelEventV2.ChannelsObserved("nmb", catalog),
+        )
+        val browsed = ChannelReducerV2.reduce(arrived.state, ChannelEventV2.SelectChannel("1")).state
+
+        val refreshed = ChannelReducerV2.reduce(
+            browsed,
+            ChannelEventV2.ChannelsObserved("nmb", catalog),
+        )
+
+        assertEquals("1", refreshed.state.selectedChannelId)
+        assertTrue(refreshed.effects.isEmpty())
+    }
+
+    @Test
+    fun aRouteChannelThatNeverAppearsStaysPendingWithoutASelection() {
+        val pending = ChannelReducerV2.reduce(
+            ChannelStateV2(
+                sources = listOf(nmb, tieba),
+                selectedSourceId = "nmb",
+                catalogPhase = ChannelCatalogPhaseV2.Loading,
+            ),
+            ChannelEventV2.SelectChannelById("missing"),
+        )
+
+        val arrived = ChannelReducerV2.reduce(
+            pending.state,
+            ChannelEventV2.ChannelsObserved("nmb", catalog),
+        )
+
+        assertEquals("missing", arrived.state.pendingChannelId)
+        assertNull(arrived.state.selectedChannelId)
+        assertTrue(arrived.effects.isEmpty())
+    }
+
+    @Test
+    fun aRouteChannelAlreadyInTheCatalogIsSelectedImmediately() {
+        val reduction = ChannelReducerV2.reduce(
+            loadedState(),
+            ChannelEventV2.SelectChannelById("1"),
+        )
+
+        assertEquals("1", reduction.state.selectedChannelId)
+        assertNull(reduction.state.pendingChannelId)
+        assertEquals(
+            listOf(ChannelEffectV2.LoadTopics("nmb", "1", token = null, append = false)),
+            reduction.effects,
+        )
+    }
+
+    @Test
     fun newerSnapshotKeepsCollapsedGroupsCollapsed() {
         val loaded = loadedState().copy(expandedGroupIds = setOf("综合"))
         val observed = listOf(

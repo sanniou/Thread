@@ -330,6 +330,14 @@ fun ChannelScreenV2(
     dependencies: ChannelDependenciesV2,
     sourceId: String? = null,
     modifier: Modifier = Modifier,
+    /**
+     * Channel named by the route. Selected as soon as the catalog proves it exists, so a
+     * `thread://channel?channel=5` link lands on the board's topics instead of on an
+     * empty page the reader has to navigate out of.
+     */
+    initialChannelId: String? = null,
+    onBack: (() -> Unit)? = null,
+    topicsOnly: Boolean = false,
 ) {
     val scope = rememberCoroutineScope()
     val store = remember(dependencies) {
@@ -343,11 +351,22 @@ fun ChannelScreenV2(
     LaunchedEffect(store, sourceId) {
         if (sourceId != null) store.dispatch(ChannelEventV2.SelectSource(sourceId))
     }
+    LaunchedEffect(store, initialChannelId) {
+        if (!initialChannelId.isNullOrBlank()) {
+            store.dispatch(ChannelEventV2.SelectChannelById(initialChannelId))
+        }
+    }
     DisposableEffect(store) { onDispose { store.stop() } }
     WorkbenchRefreshEffectV2(store) { store.dispatch(ChannelEventV2.Refresh) }
     val state by store.state.collectAsState()
 
-    ChannelPageV2(state = state, onEvent = store::dispatch, modifier = modifier)
+    ChannelPageV2(
+        state = state,
+        onEvent = store::dispatch,
+        modifier = modifier,
+        onBack = onBack,
+        topicsOnly = topicsOnly,
+    )
 }
 
 /**

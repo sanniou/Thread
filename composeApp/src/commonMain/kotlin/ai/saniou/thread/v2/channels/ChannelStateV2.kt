@@ -146,6 +146,16 @@ data class ChannelStateV2(
     val expandedGroupIds: Set<String> = emptySet(),
     val expandedChannelIds: Set<String> = emptySet(),
     val selectedChannelId: String? = null,
+    /**
+     * A channel id that arrived from a route before the catalog existed.
+     *
+     * A deep link names a channel by id, but the catalog (and therefore the
+     * channel's existence) only arrives after the observation starts. Remembering
+     * the id lets the reducer select it the moment the catalog proves it exists,
+     * instead of opening the route on an empty list and leaving the reader to find
+     * the board themselves.
+     */
+    val pendingChannelId: String? = null,
     val filter: String = "",
     val catalogPhase: ChannelCatalogPhaseV2 = ChannelCatalogPhaseV2.Loading,
     val catalogError: String? = null,
@@ -363,6 +373,13 @@ sealed interface ChannelEventV2 {
     data class ToggleChannelChildren(val channelId: String) : ChannelEventV2
 
     data class SelectChannel(val channelId: String) : ChannelEventV2
+
+    /**
+     * Selects a channel named by a route. Applied immediately when the catalog
+     * already knows the id; otherwise remembered in
+     * [ChannelStateV2.pendingChannelId] and applied by the next catalog arrival.
+     */
+    data class SelectChannelById(val channelId: String) : ChannelEventV2
 
     data object ShowChannelList : ChannelEventV2
 

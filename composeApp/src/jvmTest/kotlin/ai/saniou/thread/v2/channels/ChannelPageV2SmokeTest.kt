@@ -56,6 +56,30 @@ class ChannelPageV2SmokeTest {
     }
 
     @Test
+    fun aChannelRouteOpensOnItsBoardWithoutRenderingASecondCatalog() = runComposeUiTest {
+        val dependencies = FakeChannelDependencies()
+        setContent {
+            V2TestTheme(width = 1280.dp, height = 800.dp) {
+                ChannelScreenV2(
+                    dependencies = dependencies,
+                    sourceId = "nmb",
+                    initialChannelId = "2",
+                    topicsOnly = true,
+                )
+            }
+        }
+        waitForIdle()
+
+        // The linked board's topics are on screen, and its catalog row is not repeated.
+        onNodeWithText("Compose 布局怎么选").assertExists()
+        onNodeWithText("综合版").assertDoesNotExist()
+        assertEquals(
+            listOf(Triple<String, String, PageToken?>("nmb", "2", null)),
+            dependencies.topicRequests,
+        )
+    }
+
+    @Test
     fun anInForumSearchBoxOnlyAppearsWhenTheSourceDeclaresIt() = runComposeUiTest {
         setContent { Host(1280.dp, 800.dp) }
         waitForIdle()

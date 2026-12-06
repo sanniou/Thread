@@ -92,10 +92,21 @@ fun ChannelPageV2(
     state: ChannelStateV2,
     onEvent: (ChannelEventV2) -> Unit,
     modifier: Modifier = Modifier,
+    /** Shell back, used when this page is a reading-pane route rather than a destination. */
+    onBack: (() -> Unit)? = null,
+    /**
+     * Show only the selected board's topics, without the catalog.
+     *
+     * True when the page is a reading-pane route: the list pane beside it already shows
+     * the channel catalog, and rendering it twice would be two identical columns with
+     * two independent selections.
+     */
+    topicsOnly: Boolean = false,
 ) {
     val colors = ThreadThemeV2.colors
     val window = ThreadThemeV2.window
-    val showTopicsOnly = window.isPhone && state.mobileShowsTopics && state.selectedChannel != null
+    val showTopicsOnly = topicsOnly ||
+        (window.isPhone && state.mobileShowsTopics && state.selectedChannel != null)
     val pageFocus = remember { FocusRequester() }
     val textInputFocus = rememberThreadTextInputFocusTrackerV2()
     LaunchedEffect(Unit) { runCatching { pageFocus.requestFocus() } }
@@ -149,7 +160,12 @@ fun ChannelPageV2(
     ) {
         if (showTopicsOnly) {
             Column(Modifier.fillMaxSize()) {
-                ChannelTopicsHeaderV2(state = state, onEvent = onEvent, showBack = true)
+                ChannelTopicsHeaderV2(
+                    state = state,
+                    onEvent = onEvent,
+                    showBack = !topicsOnly && onBack == null,
+                    onBack = onBack,
+                )
                 ChannelBannerV2(state = state, onEvent = onEvent)
                 ChannelTopicsBodyV2(
                     state = state,
@@ -535,6 +551,8 @@ private fun ChannelTopicsHeaderV2(
     state: ChannelStateV2,
     onEvent: (ChannelEventV2) -> Unit,
     showBack: Boolean,
+    /** Shell back for a route-hosted page; takes precedence over the local stack back. */
+    onBack: (() -> Unit)? = null,
 ) {
     val channel = state.selectedChannel ?: return
     val spacing = ThreadThemeV2.spacing
@@ -551,8 +569,10 @@ private fun ChannelTopicsHeaderV2(
     ) {
         if (showBack) {
             ThreadIconButton(
-                contentDescription = "返回板块列表",
-                onClick = { onEvent(ChannelEventV2.ShowChannelList) },
+                contentDescription = if (onBack != null) "返回" else "返回板块列表",
+                onClick = {
+                    if (onBack != null) onBack() else onEvent(ChannelEventV2.ShowChannelList)
+                },
                 size = ThreadIconButtonSizeV2.Compact,
             ) {
                 Text("‹", style = typography.sectionTitle, color = colors.ink)
