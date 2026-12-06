@@ -1,0 +1,377 @@
+# Matrix audit C — families 1.14–1.19 + gestures
+
+HEAD: `41799fff`   Date: 2026-12-06
+
+Scope: capability rows 1.14–1.19 (84 rows), the whole §4 gesture/shortcut matrix (83 rows),
+plus the §3 button rows owned by settings/network/consent/update/desktop/app (37 rows).
+
+Verdict rule (from the brief, applied literally): `done` = real production path **and** a v2
+affordance reaching it with a real effect handler; `partial` = real core path but the v2
+affordance is missing/narrower, or only legacy `--legacy-ui` reaches it; `missing` = no
+production implementation; `unverified` = cannot establish.
+
+For §4 the same scale is used at gesture granularity: `done` = the gesture/chord is wired to a
+real effect; `partial` = the gesture/chord is absent but the action is reachable another way
+(button/menu) or is narrower than the row; `missing` = neither the gesture nor the action.
+
+**Global fact that gates every "v2 affordance" claim below:** v2 is the default **desktop**
+UI (`composeApp/src/jvmMain/kotlin/ai/saniou/thread/main.kt:47`), legacy is behind
+`--legacy-ui` (`main.kt:43-50`). The Android entry point still composes the legacy `App()`
+(`androidApp/src/main/kotlin/ai/saniou/thread/MainActivity.kt:10`), as do iOS
+(`composeApp/src/iosMain/kotlin/ai/saniou/thread/MainViewController.kt:5`) and wasm
+(`composeApp/src/wasmJsMain/kotlin/ai/saniou/thread/main.kt:10`); there is no v2 shell on any
+non-desktop target. So every `done` in this file is a *JVM desktop* claim; touch-only rows are only
+exercised in a narrow (<840 dp) desktop window, not on a touch device in production.
+
+## Rollup
+
+| Family | Rows | done | partial | missing | unverified |
+|---|---|---|---|---|---|
+| 1.14 Settings / theme / reading / nav | 25 | 5 | 8 | 12 | 0 |
+| 1.15 Network | 17 | 2 | 6 | 9 | 0 |
+| 1.16 Consent / update | 6 | 0 | 0 | 6 | 0 |
+| 1.17 Commerce / rewards / mini-apps | 8 | 0 | 0 | 8 | 0 |
+| 1.18 Desktop | 12 | 4 | 5 | 3 | 0 |
+| 1.19 App-level / platform | 16 | 0 | 6 | 10 | 0 |
+| **TOTAL (capability rows)** | **84** | **11** | **25** | **48** | **0** |
+| §4 Gesture/shortcut rows | 83 | 18 | 26 | 39 | 0 |
+| §3 button rows audited | 37 | 8 | 7 | 22 | 0 |
+
+## Rows
+
+### 1.14 Settings, theme, reading, navigation (25)
+
+| ID | Capability | Verdict | Thread evidence | What remains |
+|---|---|---|---|---|
+| `settings.hub` | Settings hub (search + section nav) | partial | One scrolling column with 8 sections: `composeApp/src/commonMain/kotlin/ai/saniou/thread/v2/settings/SettingsPageV2.kt:163-314`; rail/account entry `WorkbenchShell.kt:592-630` (rail footer), `:852-857` (account menu) | No search field, no section index, no master–detail; one long scroll |
+| `settings.theme` | Theme selection (light/dark/system, presets, seed) | partial | 3 options Paper/Graphite/Amoled `SettingsPageV2.kt:46-51,166-174`; palettes `core-ui/src/commonMain/kotlin/ai/saniou/coreui/v2/theme/ThreadColorsV2.kt:14`; applied live `ThreadV2App.kt:1248-1259` | No system-follow (SYSTEM renders Paper: `SettingsAppearanceMapperV2.kt:15-21,39-44`), no preset grid/seed/custom |
+| `settings.amoled` | Pure black | done | `ThreadThemeModeV2.Amoled` option `SettingsPageV2.kt:48`; `canvas #000000` and shadows/shimmer off `ThreadColorsV2.kt:211-215,104-110` | — |
+| `settings.dynamicColor` | Wallpaper/dynamic accent | missing | No wallpaper API, no seed input (only the 3 fixed palettes above) | Entire capability |
+| `settings.icon` | Launcher icon variants | missing | No `activity-alias` in `androidApp/src/main/AndroidManifest.xml`; no icon picker anywhere | Entire capability |
+| `settings.font` | Font family / import | missing | No font-family preference or import path; grep `fontFamily` under `v2/settings` = 0, and the theme installs no bundled face | Entire capability |
+| `settings.fontScale` | UI font scale, live preview | partial | Stepper 85–140 % `SettingsPageV2.kt:186-200`; applied `ThreadV2App.kt:1255`; but rendering clamps to 0.90–1.15 `core-ui/.../theme/ThreadThemeV2.kt:42` | 85–89 % and 116–140 % persist but paint identically to 90/115 %; no sample preview |
+| `settings.content` | Dividers / exact time / collapse length / ref depth / emoji width | missing | No such group; settings sections end at 关于 (`SettingsPageV2.kt:163-314`) | Entire capability |
+| `settings.density` | Compact/comfortable/spacious | done | 3 options `SettingsPageV2.kt:53-57,175-185`; drives spacing + `topicRowHeight` (`ThreadRowsV2.kt:102`) and thumbnail/gap tokens | — |
+| `settings.readerWidth` | Reading measure | done | Stepper 520–1080 dp `SettingsPageV2.kt:230-244`; `ReadingMeasureV2` applied at `ThreadV2App.kt:1258`; consumed by article body `ArticleBodyV2.kt:112,232` | No inline measure preview (value only) |
+| `settings.readerLineHeight` | Line height | done | Stepper 1.20–2.20 `SettingsPageV2.kt:246-261`; applied `ThreadV2App.kt:1259`, `ArticleBodyV2.kt:232` | — |
+| `settings.pangu` | CJK/Latin spacing | missing | No pangu/spacing insertion in the text pipeline | Entire capability |
+| `settings.navLayout` | Bottom bar / rail / drawer / activity bar | partial | Width-derived only: phone <840 → bottom bar, tablet → icon rail, desktop → labelled rail (`ThreadWindowGeometry.kt:86-91,124-129`; `WorkbenchShell.kt:258-266`); rail collapse toggle `WorkbenchShell.kt:1571` | No user choice, no drawer, no labelless mode; rail collapse only has an effect ≥1280 dp (`showsRailLabels`) |
+| `settings.navReorder` | Reorder destinations | missing | Destination order fixed by enum `WorkbenchDestination.kt:28-34` | Entire capability |
+| `settings.shortcuts` | Shortcut editor (rebind/clear/reset/conflicts) | missing | Read-only sheet only `SettingsShortcutSheetV2.kt:40-78` | No rebinding, no conflict detection |
+| `settings.shortcutHelp` | `?` opens grouped cheat sheet | partial | Sheet rendered from the registry `SettingsShortcutSheetV2.kt:44-70`, opened from Settings→关于 `SettingsAboutSectionV2.kt:44-67` | No `?` chord (registry has none `WorkbenchShortcutsV2.kt:82-140`); not discoverable without opening Settings |
+| `settings.language` | Multiple locales | missing | All v2 strings are Chinese literals (`WorkbenchStrings.kt`); no locale preference | Entire capability |
+| `settings.storage` | Per-class cache breakdown + clear + clear-on-exit | partial | Two measured rows (DB file, image cache) `SettingsStorageSectionV2.kt:49-62`; 3 real clears `:66-99`; runner measures real bytes `SettingsStorageRunnerV2.kt:60-110` | Only 2 classes, no clear-on-exit, no per-class table |
+| `settings.backup` | Export/import + WebDAV | done | Real JSON bundle `SyncRepositoryImpl.kt:48-95,140-180`; whitelisted settings only, no WebDAV creds `:287-294`; WebDAV PUT/GET `WebDavSyncTransport.kt:24-41`; v2 section `SettingsBackupSectionV2.kt:39-83`; wired `DomainSettingsDependenciesV2.kt:74-107` | No data/config split; import is whole-bundle upsert |
+| `settings.reset` | Reset app config (keep credentials/data) | partial | Destructive confirm `SettingsPageV2.kt:341-372`; resets appearance/reading only `SettingsPageV2.kt:213-225` | No app-config reset (network/sources/account prefs untouched) |
+| `settings.about` | About / diagnostics | partial | Version/build/source/issues `SettingsAboutSectionV2.kt:30-96`; version is a checked mirror `SettingsAboutV2.kt:15-20` | No licenses list (explicitly not bundled `SettingsAboutSectionV2.kt:88-92`), no logs/perf/update entry |
+| `settings.experimental` | Hidden flags behind 7 taps | missing | Version row is plain text `SettingsAboutSectionV2.kt:102-126`; no tap counter | Entire capability |
+| `settings.behavior` | Per-source behaviour prefs | missing | No default sort/FAB/collect prefs in v2 settings | Entire capability |
+| `settings.translucent` | Background image theme | missing | No image-picker theme, alpha/blur sliders | Entire capability |
+| `settings.bottomBar` | Pin bars / hide-on-scroll | missing | Bottom bar fixed height, no scroll linkage `WorkbenchShell.kt:906-985` | Entire capability |
+
+### 1.15 Network (17)
+
+| ID | Capability | Verdict | Thread evidence | What remains |
+|---|---|---|---|---|
+| `network.transport` | Per-source HTTP stack | done | Ktor clients with per-source engines `core-network/.../SaniouKtorfit.kt:50-66`; policy-driven engine `HttpEngineFactory.kt:16`; Tieba sign/`st` in `core-data/.../tieba/remote/RetrofitTiebaApi.kt`; Wire converter `SaniouKtorfit.kt:90-92` | No diagnostics surface exposing the transport kind per source |
+| `network.cdn` | Ask source for CDN hosts, pick by weight/health | partial | `CdnManager` picks max `rate` and caches `currentCdnUrl` (`core-data/.../manager/CdnManager.kt:37-60`), used by NMB source `NmbSource.kt:71`; Tieba origin substitution in `TiebaMapper.kt:216-226` | No per-source CDN list/health/override in v2; NMB CDN is invisible to the user |
+| `network.cdnConsentGate` | Mirrors only after consent | missing | No consent store (see 1.16); CDN is enabled by a plain toggle `SettingsNetworkSectionV2.kt:131-136` | Consent gate + official-host fallback |
+| `network.cdnCustom` | Custom CDN host with https validation + test | partial | Custom Cloudflare-style base with absolute-https validation and immediate effect `SettingsNetworkSectionV2.kt:135-155`; `NetworkValidationV2.kt:100-135`; pipeline `ImageCdnPipelineV2.kt:15-51` | No presets, no speed test, single global base (not per source) |
+| `network.doh` | DoH presets + bootstrap IPs + cache | done | Off/Cloudflare/Google/DNSPod/AdGuard/Custom `NetworkSettingsV2.kt:12-27`; bootstrap IPs `core-network/.../doh/DohProvider.kt:45-63`; TTL cache `JsonDohResolver.kt:25-26`; real test `DomainNetworkSettingsV2.kt:95-130`; UI `SettingsNetworkSectionV2.kt:162-210` | 4 presets vs reference 7; no DNS cache viewer |
+| `network.ech` | ECH + TLS fingerprint | missing | Engine capability line states ECH cannot be configured `SettingsNetworkProxySectionV2.kt:160-180`; `NetworkEngineCapabilities.kt` has no ECH switch | Entire capability (honestly declared absent) |
+| `network.gateway` | Local gateway / MITM | missing | No gateway, CA, or MITM code in `core-network/` | Entire capability |
+| `network.upstreamProxy` | HTTP/SOCKS5/SS + test | partial | HTTP and SOCKS5 persisted `NetworkSettingsV2.kt:39-51`; applied per connection via `NetworkPolicy` / `HttpEngineFactory.kt:16`; UI `SettingsNetworkProxySectionV2.kt:38-125` | No Shadowsocks, no credentials, no 测试代理 button (only DoH test) |
+| `network.edgeSelect` | Cloudflare edge race/pin | missing | No edge probe/race code | Entire capability |
+| `network.vpnGuard` | VPN detection / pause | missing | No VPN detection | Entire capability |
+| `network.compat` | WebView compatibility mode | missing | No session WebView adapter in `core-network/` | Entire capability |
+| `network.rateLimit` | Concurrency/window scheduler | missing | Only post-hoc backoff after a 429 (`PersistentRefreshHistoryRepository.kt:56-70`); no request scheduler/semaphore | Configurable concurrency/window |
+| `network.timeout` | Per-source timeout | missing | No `HttpTimeout` install anywhere; `SaniouKtorfit.kt:77-110` sets none; the chat connector documents “the app's default client sets no timeout at all” `DiscourseChatConnector.kt:357-358` | Entire capability; only ad-hoc `withTimeout` at call sites |
+| `network.redirectGuard` | Cookie-safe redirect allowlist | missing | No redirect policy or hop limit in `core-network/`; Ktor default follows redirects | Entire capability |
+| `network.cfChallenge` | Detect + verify + replay | partial | Ktor plugin real `CloudflareProtectionPlugin.kt:18-110`; handler `UiChallengeHandler.kt:12-50`; but the only collector is the legacy shell `App.kt:159` | v2 has no collector: `handleChallenge` emits on a replay-0 SharedFlow and awaits a deferred (`UiChallengeHandler.kt:26-36`) → a CF 403 in v2 suspends the request with no dialog (see defects) |
+| `network.diagnostics` | Network logs / DNS records | partial | One engine-health line + DoH test result `SettingsNetworkProxySectionV2.kt:132-190`; `DohHealth.kt` attempt log | No ring-buffer log, no DNS cache viewer, no copy/share |
+| `network.health` | Per-source health + repair | partial | `SourceHealth`, `OperationsRepositoryImpl.kt:74-127`, legacy `feature/operations/OperationsPage` | No v2 surface; no Settings→Diagnostics entry; retry only in legacy |
+
+### 1.16 Consent and update (6)
+
+| ID | Capability | Verdict | Thread evidence | What remains |
+|---|---|---|---|---|
+| `consent.thirdParty` | Stable ids, asked≠consented, blocking first run | missing | Zero `consent` identifiers in `core-data/`, `core-domain/`, `composeApp/` Kotlin sources | Entire capability |
+| `consent.transportGate` | Refuse at transport layer | missing | No consent check in `SaniouHttpClient`/`HttpEngineFactory` | Entire capability |
+| `update.policy` | auto / check-only / never | missing | No update settings or enum | Entire capability |
+| `update.check` | Version compare + changelog | missing | No version endpoint/GitHub release client | Entire capability |
+| `update.install` | Download/cancel/install intent | missing | No download path for an APK/installer | Entire capability |
+| `update.changelog` | Markdown changelog dialog | missing | No update dialog | Entire capability |
+
+### 1.17 Commerce / rewards / mini-apps (8)
+
+| ID | Capability | Verdict | Thread evidence | What remains |
+|---|---|---|---|---|
+| `commerce.store` | Storefront | missing | No `commerce`/`store` identifiers in `core-data/`, `core-domain/`, `composeApp/` Kotlin sources | Entire capability |
+| `commerce.checkout` | Checkout | missing | Same | Entire capability |
+| `commerce.orders` | Orders / coupons | missing | Same | Entire capability |
+| `commerce.cdk` | CDK redemption | missing | Same | Entire capability |
+| `commerce.reward` | Reward / tip balance | missing | Same | Entire capability |
+| `commerce.oauth` | Connect OAuth handoff | missing | Same | Entire capability |
+| `miniapp.directory` | Mini-app directory | missing | Same | Entire capability |
+| `miniapp.runtime` | Mini-app WebView container | missing | Same | Entire capability |
+
+A case-insensitive grep for `miniapp|mini-app|commerce|checkout|cdk|reward|store` over the three
+Kotlin source roots returns no product code: no module, no route, no WebView container.
+
+### 1.18 Desktop (12)
+
+| ID | Capability | Verdict | Thread evidence | What remains |
+|---|---|---|---|---|
+| `desktop.masterDetail` | List + detail, stack is truth | done | Split from 840 dp (`supportsListDetail = !isPhone`, `ThreadWindowGeometry.kt:94,124-129`); per-destination stacks `WorkbenchState.kt:240-290`; panes `WorkbenchShell.kt:320-370` | — (old “≥1600 dp” claim is stale) |
+| `desktop.panes` | Drag divider, min width, ratio clamp | done | `ThreadSplitPane` min first/second `ThreadSplitPaneV2.kt:55-68`; drag + double-tap reset `ThreadResizeHandleV2.kt:91-112`; persisted per width class `WorkbenchNavCodecV2.kt:44-46,118-150` | — (min is 320/440, source column 220, not 240) |
+| `desktop.filmstrip` | Pane transition | missing | No filmstrip/slide projection in shell | Entire capability |
+| `desktop.hover` | Hover affordances + reaction picker | partial | Row hover background + hover actions `ThreadRowsV2.kt:100,118-122,134`; feed hover actions `FeedRowV2.kt:140-160`; reader rows `ReaderArticleStatesV2.kt:76`; icon buttons/chips hoverable `ThreadIconButtonV2.kt:113` | No hover reaction palette (reaction palette is click-only `ThreadReactionV2.kt:44-85`); rail items have no hover state |
+| `desktop.contextMenu` | Right-click menu | partial | Feed rows only: `event.buttons.isSecondaryPressed` → `ItemLongPressed` `FeedRowV2.kt:72-85`; menu `FeedRowV2.kt:66-90` | Thread posts need the ⋯ button `ThreadPostV2.kt:389-397`; library/inbox/channel rows have neither right-click nor long-press |
+| `desktop.middleClick` | Middle-click open pane; button 4 back | missing | Only `isSecondaryPressed` is inspected `FeedRowV2.kt:78` | Entire capability |
+| `desktop.keys` | J/K, Enter, O, `/`, `?`, Alt+1/2, Ctrl+1..9 | partial | Registry: Ctrl+1..5, Ctrl+K, `/`, Ctrl+comma, Esc/Back, F5/Ctrl+R, Ctrl+backslash, Ctrl+Shift+backslash (`WorkbenchShortcutsV2.kt:82-140`); dispatched `WorkbenchShell.kt:1537-1606` | No J/K/O/`?`/Alt+1..2/6..9; no list focus model; see §4.2 |
+| `desktop.vscode` | Explorer-style reading | missing | No activity bar/editor chrome/source mode | Entire capability |
+| `desktop.terminalReply` | Docked reply pane | done | `ComposerDockV2` docked in the thread page, 64/220 dp + 60 % max `ComposerDockV2.kt:40-45,64-92`; used `ThreadPageV2.kt:132` | Not terminal-styled (no monospace/shell chrome) |
+| `desktop.webview` | WebView2 / WPE for login + mini-apps | partial | Shared multiplatform WebView for login `feature-forum/.../LoginWebView.kt:14-52` via `AccountLoginHostV2.kt:148`; JCEF for inline media `PlatformMediaV2.jvm.kt:42-60`; CF challenge WebView exists `feature/challenge/ChallengeWebView.jvm.kt` | No dedicated WebView2/WPE backend, no mini-app container; challenge WebView not reachable from v2 |
+| `desktop.windowState` | Restore size/position/maximized | done | Read + clamp to live monitors `ThreadV2DesktopWindow.kt:60-80`; `DesktopWindowGeometryV2.kt:107-156`; debounced writer `ThreadV2DesktopWindow.kt:144-200` | — |
+| `desktop.tray` | Tray / background / auto-update | partial | Tray icon + balloon notification + click→last deep link `DesktopSystemServices.kt:136-190`; wired in `main.kt:96` | No tray menu, no background/auto-update, icon only created on first notify |
+
+### 1.19 App-level / platform (16)
+
+| ID | Capability | Verdict | Thread evidence | What remains |
+|---|---|---|---|---|
+| `app.deepLinks` | `scheme://` routes + http mapping | partial | Parser for home/channels/feed/library/history/read-later/settings/chat/forum/reader/social `WorkbenchEntryV2.kt:60-160`; http(s) resolved against local DB `ContentLinkRepositoryImpl.kt:20-100`; launch args `main.kt:123-140` | No OS scheme registration on desktop (only argv); no Android intent-filter (`androidApp/.../AndroidManifest.xml`); no `tblite://`/official Tieba scheme |
+| `app.pendingLink` | Hold link until session ready | partial | One-shot buffered queue `AppEntry.kt:17-25`; host collects after composition `ThreadV2App.kt:898-930` | Not gated on login/session; a link that needs auth just lands on a page that then asks for login |
+| `app.clipboardIntake` | Offer link from clipboard | missing | No clipboard read on launch/resume; `rememberThreadClipboard` is write-only for share/copy | Entire capability |
+| `app.linkPolicy` | In-app / custom tab / system + risk confirm | partial | Local vs external classified by `ContentLinkRepository`; external opens immediately via `LocalUriHandler` `ThreadV2App.kt:844-845,896-925` | No policy preference, no risk tiers, no confirm sheet |
+| `app.browser` | Address bar, bookmarks, history, downloads | missing | No browser destination; links leave the app | Entire capability |
+| `app.shareTarget` | Receive ACTION_SEND | missing | `androidApp` manifest has only MAIN/LAUNCHER; desktop `ShareService` is outbound only (`AppEntry.kt:42-52`) | Entire capability |
+| `app.launcherShortcuts` | Static launcher shortcuts | missing | No `shortcuts.xml`, no `ShortcutManager` | Entire capability |
+| `app.qsTile` | Quick-settings tile | missing | No `TileService` | Entire capability |
+| `app.notifChannel` | Notification channels | missing | No `NotificationChannel` in Thread code; v2 desktop uses a tray balloon `DesktopSystemServices.kt:146-164` | Entire capability |
+| `app.backgroundJob` | Persisted periodic job + constraints | partial | Real in-process 15-min loop `ShellBootstrapCoordinator.kt:53,88-92`; cycle refreshes reader + notifications + Tieba inbox `ThreadV2BackgroundRefresh.kt:20-32` | No OS scheduler (WorkManager/JobScheduler), no persistence across process death, no network constraint |
+| `app.widget` | Home-screen widget | missing | No AppWidget/Glance (explicit non-goal) | Entire capability (intentionally out of scope) |
+| `app.predictiveBack` | Android 14+ predictive back | missing | 0 `BackHandler`/`PredictiveBack` in Thread sources; manifest has no `enableOnBackInvokedCallback` | Entire capability; no back dispatcher at all in v2 (desktop has no system back) |
+| `app.edgeToEdge` | Edge-to-edge + insets | partial | IME insets only on composer surfaces `ChatComposerV2.kt:93`, `ComposerDockV2.kt:77`, `SocialReplyComposerV2.kt:81`; no status/nav bar insets in shell | No system-bar insets, no contrast enforcement; desktop N/A |
+| `app.multiWindow` | State survives resize/split | partial | Window constraints reclassify live (`WorkbenchShell.kt:184-192`); nav + pane widths persisted `WorkbenchNavCodecV2.kt:118-160`; window placement restored | No multiple windows/instances; Android split-screen is legacy |
+| `app.crashReport` | Render-error fallback | missing | No crash/render-error boundary in v2 | Entire capability |
+| `app.perfGuards` | Jank/frame diagnostics | missing | No frame monitor/perf overlay in v2 | Entire capability |
+
+## Buttons (§3.x for these families)
+
+Audited 37 rows: the §3.6 rows owned by settings/network/consent/update plus the §3.1 shell rows
+these families own; a handful of §3.6 library/inbox rows are included because they share the same
+sheet/affordance. §3.1 profile/account rows and profile-editor buttons are outside this scope.
+
+| Label / icon | Screen | Verdict | Thread evidence | Note |
+|---|---|---|---|---|
+| 全部已读 | inbox header | done | `InboxChromeV2.kt:96-104` | Hidden when `unreadCount == 0`; real `markAllRead` effect `InboxStoreV2.kt:89-93` |
+| mark read/unread, mute, delete | inbox row | partial | Delete only: `InboxPageV2.kt:184-192`; mark-read implicit on open `InboxReducerV2.kt:239-248`; mute is a header sheet `InboxChromeV2.kt:90-95` | No per-row read/unread toggle, no per-row mute, no confirm/undo on delete (undo bar exists `InboxPageV2.kt:98-104`) |
+| view all (quick panel footer) | notification panel | missing | No quick panel/notification bell in the shell | — |
+| 清除已完成 | activity | missing | No activity/task center in v2 | Legacy `ActivityCenterPage` only |
+| 重试 / 取消 | activity row | missing | Same | — |
+| 主题选择 | user page | partial | Theme control is in Settings `SettingsPageV2.kt:164-174` | No user-page menu row |
+| 夜间 (Switch) | user page | missing | Theme is a 3-way choice; no night/system switch | — |
+| 清空 / delete `X` | history | done | Clear-all with confirm `HistoryPageV2.kt:68,140`; per-row remove `:225` | — |
+| 取消收藏 | store long-press | partial | Trailing 移除 button `LibraryPageV2.kt:205-212` + confirm sheet `LibrarySheetsV2.kt:55-67` | No long-press menu |
+| 同步 / 配置 | favorites app bar | missing | Cloud bookmark sync not surfaced; `SyncRepository` is used only by backup (`DomainSettingsDependenciesV2.kt:74-107`) | — |
+| 保持收藏 / 不再收藏 | unfavorite dialog | done | `LibrarySheetsV2.kt:55-67` (“移除” destructive) | Different wording, same contract |
+| 编辑 image | viewer | missing | No drawing-board entry in `ThreadImageViewerHudV2.kt:33-95` | — |
+| 分享 / 保存 / 关闭 | viewer | partial | Save/copy/open-original/close `ThreadImageViewerHudV2.kt:33-95`; save+copy real on desktop `DesktopMediaFileService.kt:39-60` | No share action |
+| 复制内容 / 复制引用号 / 折叠引用 / 单独弹出 | ref long-press | missing | Quote block exposes only 展开/收起 `ThreadPostV2.kt:270-300` | — |
+| 了解 | rules dialog | missing | No forum-rules surface | — |
+| 不同意 / 同意 | consent page | missing | No consent page | blocks 1.16 |
+| 取消(本链接不再提示) / 取消 / 确认 | clipboard dialog | missing | No clipboard intake | — |
+| 重新登录 | session-expiry banner | missing | No expiry detection/banner in account sheet | — |
+| 清除图片缓存 (size) | settings | done | Measured row + clear `SettingsStorageSectionV2.kt:57-74`; real bytes `SettingsStorageRunnerV2.kt:60-90` | — |
+| 检查更新 / 下载 / 下次再说 | update dialog | missing | No update code | — |
+| 打开 | download-complete | missing | Same | — |
+| 复制下载链接 | update dialog | missing | Same | — |
+| 7-tap version | about | missing | Plain version rows `SettingsAboutSectionV2.kt:102-126` | — |
+| 源代码 / GitHub | about | done | `SettingsAboutSectionV2.kt:70-86` → `LocalUriHandler` | Issues button too |
+| 重置 App 配置 (long-press) | settings | partial | Normal destructive button + confirm `SettingsPageV2.kt:213-225,341-372` | Appearance/reading only; no long-press |
+| 重置自带表情 | settings | missing | No emoticon data reset (emoticon panel exists `ComposerEmojiPanelV2.kt`) | — |
+| 刷新时间线和板块缓存 | settings | missing | Storage clears only images/history/drafts `SettingsStorageSectionV2.kt:66-99` | No timeline/forum cache clear |
+| 第三方服务 | settings | missing | No consent row | — |
+| 网络设置 (DoH/网关/MITM/代理) | settings | partial | DoH + proxy + CDN `SettingsNetworkSectionV2.kt:56-158`; proxy `SettingsNetworkProxySectionV2.kt:38-125` | No gateway/MITM; no advanced-warning gate |
+| 自定义节点 add/edit/delete | network | missing | One custom DoH URL field, not a node list | — |
+| 测试 (proxy) | network | missing | Only 测试解析 for DoH `SettingsNetworkSectionV2.kt:118-123` | — |
+| Notification bell + badge | shell | missing | No bell; unread badges live on rail/bottom items `WorkbenchShell.kt:515-590` | — |
+| `Ctrl/Cmd+Shift+N` | shell | missing | Not in the registry | — |
+| Back arrow | any detail | done | Rendered only when `state.canGoBack` `WorkbenchShell.kt:1172-1219` | Root correctly shows none |
+| Overflow `⋮` | any top bar | done | List overflow `WorkbenchShell.kt:1121-1170`; post overflow `ThreadPostV2.kt:389-397` | — |
+| Site logo / SourceSwitchButton | wide rail | partial | Source switcher popover `WorkbenchShell.kt:636-714`; phone chip `:1040-1097` | Switches source; no engine restart (desktop engine is shared) |
+| 备份 / 恢复 | settings→advanced | done | `SettingsBackupSectionV2.kt:39-83`; file dialog on desktop `DomainSettingsDependenciesV2.kt:120-135` | — |
+
+## Gestures (§4 — all 83)
+
+### 4.1 Touch gestures (45)
+
+| # | Gesture | Kind | Verdict | Thread evidence | Note |
+|---|---|---|---|---|---|
+| 01 | Tap card/row → detail | touch | done | `ThreadListRow` role=Button + selected semantics `ThreadRowsV2.kt:137-165`; feed click `FeedRowV2.kt:93-101` | — |
+| 02 | Long-press card → context menu | touch | partial | Feed only: `FeedRowV2.kt:102`; menu `:66-90` | Channel/library/inbox/search rows pass no `onLongClick` (`LibraryPageV2.kt:190`, `InboxPageV2.kt:160`, `ChannelPageV2.kt:326`) |
+| 03 | Long-press post → 回复/复制/举报/收藏/删除 | touch | partial | All actions in the ⋯ menu `ThreadPostV2.kt:389-440`; no long-press or right-click on a post (`ThreadPostV2.kt` has no `onLongClick`) | Desktop right-click path absent |
+| 04 | Long-press avatar → radial user actions | touch | missing | Avatars are clickable only `ThreadPostV2.kt:187-200` | — |
+| 05 | Long-press reaction → palette, drag select | touch | partial | Palette opens from ＋ click `ThreadReactionV2.kt:44-85` | No 200 ms hold, no drag-select, no dead zone |
+| 06 | Hover reaction → palette after 300 ms | pointer | partial | Hover actions exist on rows `ThreadRowsV2.kt:118-140`; reaction bar is click-only | No hover-triggered palette anywhere |
+| 07 | Long-press progress pill → radial menu | touch | missing | No progress pill component | — |
+| 08 | Swipe progress pill ←/→/↑ | touch | missing | Same | — |
+| 09 | Long-press bookmark → menu | touch | partial | Trailing remove + confirm `LibraryPageV2.kt:205-212` | No long-press menu |
+| 10 | Long-press forum item → 置顶/取消关注 | touch | partial | Follow toggle in channel header `ChannelFollowControlsV2.kt:31`; pin absent | No long-press; pin not implemented |
+| 11 | Long-press source → edit/delete | touch | partial | Explicit edit/remove buttons `SocialSourcesSheetV2.kt:318-335` | Gesture absent |
+| 12 | Long-press phrase → reorder | touch | missing | No phrase store in Thread | — |
+| 13 | Long-press 常用板块 → reorder mode | touch | missing | No drawer/reorder mode | — |
+| 14 | Long-press settings row → hidden action | touch | partial | Reset and storage clears are explicit buttons/sheets `SettingsPageV2.kt:213-225` | No hidden long-press actions |
+| 15 | Drag reorder (accounts/boards/nav) | touch | missing | No `ReorderableList`/drag-reorder in v2 | — |
+| 16 | Swipe left/right (inbox/bookmarks/history) | touch | missing | No swipe-to-dismiss anywhere in v2 | — |
+| 17 | Pull to refresh | touch | partial | Refresh button in the list header `WorkbenchShell.kt:1010-1026`; `PullToRefreshWrapper` exists but has **0** v2 call sites | Gesture absent |
+| 18 | Pull up / load more | touch | done | Footer dwell triggers next page: `FeedPageStatesV2.kt:70-75` (500 ms), `InboxPageV2.kt:209-217` (400 ms), `LibraryPageV2.kt:229-235` | No 70 dp/1–1.5-screen prefetch; fires when the footer composes |
+| 19 | Scroll up → hide bottom bar + FAB | touch | missing | Bottom bar fixed `WorkbenchShell.kt:906-985`; no scroll-linked chrome | — |
+| 20 | Overscroll → platform stretch, no glow | touch | done | Compose default overscroll; no custom glow/effect in the v2 lists | Framework default only |
+| 21 | Tap image → viewer at index | touch | done | `PostMediaGridV2` passes the tapped index `ThreadPostMediaV2.kt:52-110`; host `ThreadMediaViewerHostV2.kt:34-49`; article body `ArticleBodyV2.kt:178` | — |
+| 22 | Long-press image → peek overlay | touch | missing | No peek/preview; long-press on an image cell does nothing | — |
+| 23 | Peek + drag → no-op (logged) | touch | missing | No peek | Intentionally not implemented |
+| 24 | Double-tap image → zoom at point | touch | done | `zoomimage` zoomable + double-tap `ThreadImageViewerPageV2.kt:60-70,138-150` | — |
+| 25 | Pinch/pan viewer | touch | done | `zoomable`/`zooming` `ThreadImageViewerPageV2.kt:145-150`; pager locked while zoomed `ThreadImageViewerV2.kt:272` | — |
+| 26 | Swipe horizontal viewer → prev/next | touch | done | `HorizontalPager` `ThreadImageViewerV2.kt:269-277` | Disabled while zoomed |
+| 27 | Drag down/up viewer → dismiss | touch | done | Vertical dismiss detector, threshold 18 % `ThreadImageViewerPageV2.kt:91-110` | Row says 0.2; shipped 0.18 |
+| 28 | Tap viewer → toggle chrome | touch | missing | Chrome (counter/actions/HUD) is always composed `ThreadImageViewerV2.kt:287-320` | No tap handler |
+| 29 | Double-tap video → play/pause | touch | partial | HTML5 `<video controls>` mounted after play `ThreadMediaSlotV2.kt:160-200`; `PlatformMediaV2.jvm.kt:42-60` | Native controls only; no app gesture, no ±10 s zones |
+| 30 | Drag horizontal video → scrub | touch | partial | Native `<video>` seek bar only | No 200 ms commit logic |
+| 31 | Drag vertical video → volume/brightness | touch | missing | No vertical gesture handling | — |
+| 32 | Long-press video → 2× speed | touch | missing | No speed control | — |
+| 33 | Drag-down sheet → dismiss | touch | missing | `ThreadSheetScaffold` dismisses on scrim tap only `ThreadSheetScaffoldV2.kt:78-92`; handle is decorative `:95-100` | No drag gesture; drafts survive because state is outside the sheet |
+| 34 | Swipe snackbar → dismiss | touch | missing | Toast auto-dismisses after `durationMs` `ThreadToastV2.kt:139-145`; no swipe | — |
+| 35 | Edge swipe from left → back | touch | missing | No edge-swipe/predictive-back gesture in the shell | — |
+| 36 | Edge swipe right → drawer | touch | missing | No drawer | — |
+| 37 | Drag pane divider | pointer | done | `ThreadSplitPane` + `ThreadResizeHandleV2.kt:91-112`; source-column handle `WorkbenchShell.kt:352-380` | Min list 320 / reading 440; persisted |
+| 38 | Drag read-later bubble | pointer | missing | No bubble overlay | — |
+| 39 | Double-tap selected tab | touch | missing | Bottom bar `selectable` single-tap only `WorkbenchShell.kt:897-970` | No scroll-to-top on re-tap |
+| 40 | Middle-click card → open in pane | pointer | missing | Only secondary button handled `FeedRowV2.kt:78` | — |
+| 41 | Mouse button 4 → back | pointer | missing | No button-4 handling | — |
+| 42 | Tap masked spoiler → reveal | touch | done | Clickable spoiler header, body composed only when expanded `ThreadRichBodyV2.kt:110-150` | — |
+| 43 | Tap blocked banner → reveal | touch | missing | Blocked authors are filtered out in wiring `DomainThreadDependenciesV2.kt:853-857`; no banner/reveal | — |
+| 44 | Tap "N new" banner → merge | touch | done | `FeedPageV2.kt:114-122` → `MergeNewItems` | — |
+| 45 | Tap chevron on long post → expand | touch | done | 12-line truncation + 展开全文 `ThreadPostV2.kt:96-113` | Text button, not a chevron |
+
+### 4.2 Keyboard, IME, back (30)
+
+| # | Input | Kind | Verdict | Thread evidence | Note |
+|---|---|---|---|---|---|
+| 01 | `Esc` → overlay → selection → pop | keyboard | partial | Shell maps Esc to `Back` `WorkbenchShortcutsV2.kt:110-113`, `WorkbenchShell.kt:1586-1594`; reducer ladder `WorkbenchState.kt:497-516` | Ancestor preview consumes Esc before page handlers: feed selection `FeedPageV2.kt:294`, inbox sheet/detail `InboxPageV2.kt:82-95`, history `HistoryPageV2.kt:88`, viewer `ThreadImageViewerV2.kt:230` never see it (compose page is saved by the host guard; see defects) |
+| 02 | `Ctrl/Cmd+1..9` → destination | keyboard | partial | Only 1..5 registered `WorkbenchShortcutsV2.kt:85-91`; 5 primary destinations `WorkbenchDestination.kt:33-38` | 6..9 absent; help sheet advertises 1..5 correctly |
+| 03 | `Alt+1` / `Alt+2` → Home/Profile | keyboard | missing | Not in registry | — |
+| 04 | `Ctrl/Cmd+Shift+P` → palette | keyboard | partial | Palette on `Ctrl/Cmd+K` `WorkbenchShortcutsV2.kt:92-96`; dispatched `WorkbenchShell.kt:1561-1565` | Shipped under a different chord |
+| 05 | `Ctrl/Cmd+,` → settings | keyboard | done | `WorkbenchShortcutsV2.kt:97-101`; dispatch `WorkbenchShell.kt:1566-1570`; sheet row `SettingsShortcutSheetV2.kt:44` | — |
+| 06 | `/` → focus search | keyboard | done | `WorkbenchShortcutsV2.kt:102-105`; overlay auto-focuses the field `WorkbenchShell.kt:1296-1331` | But it also steals `/` and `?` from every text field — see defects |
+| 07 | `?` → shortcut help sheet | keyboard | partial | Sheet exists `SettingsShortcutSheetV2.kt:40-78` | No `?` chord and no shell affordance; only Settings→关于 |
+| 08 | `F5` / `Ctrl/Cmd+R` → refresh current surface | keyboard | partial | Both registered `WorkbenchShortcutsV2.kt:115-119`; dispatch `WorkbenchShell.kt:1581-1585` → `onRefresh` = `homeHolder::refresh` `ThreadV2App.kt:780` | Refreshes **Home only** regardless of the visible destination; the help text says 刷新当前界面 |
+| 09 | `J` / `K` → next/prev row | keyboard | missing | No list focus model/keyboard nav handlers | — |
+| 10 | `Enter` → open focused item | keyboard | partial | Compose `clickable` default Enter activation on a focused `ThreadListRow` `ThreadRowsV2.kt:137-152`; search page handles Enter explicitly `SearchPageV2.kt:797-804` | No J/K/roving focus; rows are only reachable by Tab |
+| 11 | `` ` `` → switch pane focus | keyboard | missing | No pane focus concept | — |
+| 12 | `Ctrl/Cmd+N` → new topic | keyboard | missing | `onCompose` exists but the registry has no Compose entry `WorkbenchShortcutsV2.kt:82-140` | — |
+| 13 | `Ctrl/Cmd+Shift+N` → notification panel | keyboard | missing | No panel | — |
+| 14 | `Alt+[` / `Alt+]` → prev/next category | keyboard | missing | No category tabs in the shell | — |
+| 15 | `Ctrl/Cmd+L` → AI panel | keyboard | missing | No AI summary surface | — |
+| 16 | `Shift+3` → jump to floor | keyboard | partial | Jump dialog + button `ThreadPageSheetsV2.kt:28-60`; capability-gated reducer `ThreadReducerJumpV2.kt:47-70` | No chord |
+| 17 | `Shift+L` → first unread | keyboard | missing | No first-unread action | — |
+| 18 | `Shift+R` / `Shift+S` / `F` → reply/share/bookmark | keyboard | missing | Actions are buttons `ThreadPostV2.kt:333-386` | No chords |
+| 19 | Post keys `R/Q/L/S/B/E/Shift+1/D` | keyboard | partial | Every action exists as a button/menu item `ThreadPostV2.kt:333-440` | No per-post focus model and no chords |
+| 20 | `Ctrl/Cmd+Enter` → submit | keyboard | done | Compose page `ComposePageV2.kt:198-205`; thread dock `ComposerDockV2.kt:78-87`; chat `ChatComposerV2.kt:94-100` | — |
+| 21 | `Ctrl/Cmd+B/I/E/K/Shift+X` → rich text | keyboard | missing | No rich-text editor/toolbar | — |
+| 22 | `Ctrl/Cmd+Shift+7/8/9` → list/quote | keyboard | missing | Same | — |
+| 23 | `Ctrl/Cmd+Alt+1..4` → heading | keyboard | missing | Same | — |
+| 24 | `Enter` in single-line composer fields | keyboard | partial | Title is `singleLine = true`, `ImeAction.Default`, no `onImeAction` `ThreadTextFieldV2.kt:64-85` | Enter neither advances to the next field nor inserts a newline |
+| 25 | `Enter` in search box → run search | keyboard | done | `ThreadSearchField` maps `ImeAction.Search` `ThreadTextFieldV2.kt:263-312`; shell `onSearchSubmit` `WorkbenchShell.kt:1331`; `SearchPageV2.kt:797` | — |
+| 26 | `Enter` in chat → send, `Shift+Enter` newline | keyboard | partial | Chat sends on `Ctrl/Cmd+Enter` `ChatComposerV2.kt:94-100` | Enter alone does not send |
+| 27 | Numeric keypad for jump/dice | keyboard | partial | Jump field is a text field with `ImeAction.Go`, no `KeyboardType.Number` `ThreadPageSheetsV2.kt:48-58` | Validation exists `ThreadReducerJumpV2.kt:60-70` |
+| 28 | Back → sheet → selection → stack → root | keyboard | partial | Esc/Back → `reduceWorkbenchNav` `WorkbenchState.kt:497-516`; sheets/selection are not in the ladder | No `BackHandler` anywhere (0 in Thread sources); a system back event has no route into the reducer (the registered `Key.Back` is a keyboard key, not the Android back dispatcher) |
+| 29 | Predictive back preview | keyboard | missing | No `PredictiveBack*`, no `enableOnBackInvokedCallback` | — |
+| 30 | Back at root → double-back exit / finish | keyboard | missing | Desktop root Back is a no-op `WorkbenchState.kt:513-516`; no double-back guard | — |
+
+### 4.3 Focus, hover, selection (8)
+
+| # | Behavior | Kind | Verdict | Thread evidence | Note |
+|---|---|---|---|---|---|
+| 01 | Auto-focus search/composer/palette | focus | partial | Search overlay `WorkbenchShell.kt:1296-1297`; palette `ThreadCommandPaletteV2.kt:85-90`; compose page focuses the page container, not the title field `ComposePageV2.kt:187-196` | Search and palette focus their field; the composer needs Tab/click before typing |
+| 02 | Focus ring from tokens | focus | done | `threadFocusRingV2` on rows `ThreadRowsV2.kt:159-163`, buttons `ThreadButtonV2.kt:133`, chips, tabs, icon buttons, resize handle | — |
+| 03 | Focus restoration after pop | focus | missing | No `FocusRequester`/restore-on-back logic on destination stacks | — |
+| 04 | Hover state (rows/buttons/rail) | pointer | partial | Rows `ThreadRowsV2.kt:100,134`; icon buttons `ThreadIconButtonV2.kt:113`; chips `ThreadChipV2.kt:75` | Rail items use `selectable(... indication = null)` with no hoverable `WorkbenchShell.kt:534-548` |
+| 05 | Text selection in article/thread | pointer | done | `SelectionContainer` in posts `ThreadPostV2.kt:93` and article body `ArticleBodyV2.kt:126,238,251` | No selection in diagnostics (no diagnostics page) |
+| 06 | Free-copy page | focus | missing | No 自由复制 route/page | — |
+| 07 | Multi-select (images/bookmarks/chat) | pointer | partial | Feed selection mode: `X`, Ctrl+click, Shift+range `FeedPageV2.kt:284-307`, `FeedRowV2.kt:66-100`; bulk `M`/`S` `FeedPageV2.kt:299-311` | No selection mode in library, chat, or the image viewer |
+| 08 | Coach marks | focus | missing | No spotlight/onboarding overlay | — |
+
+## Silent-failure defects
+
+Found by reading the dispatch paths; each is a control (or chord) that reports an action while
+the observable effect is missing or wrong.
+
+1. **`/` and `?` are stolen from every text field.** The Search chord is `shiftAgnostic`
+   (`WorkbenchShortcutsV2.kt:170-180` matches on `key` alone, ignoring Ctrl/Meta/Shift), and
+   `handleWorkbenchKey` opens search whenever no overlay is open and the top route is not
+   Search (`WorkbenchShell.kt:1595-1606`). The shell's `onPreviewKeyEvent` is an **ancestor**
+   of the page (`WorkbenchShell.kt:213-220`), so typing `/` or `?` in the composer, chat,
+   thread dock, or any settings field is consumed and opens the search overlay instead of
+   inserting the character. No focus check exists in the handler.
+2. **`F5` / `Ctrl+R` / the header refresh icon refresh Home, not the current surface.**
+   `WorkbenchShell` dispatches `onRefresh` for every destination (`WorkbenchShell.kt:1010-1026`
+   header button, `:1581-1585` chord), and the app root always binds it to
+   `homeHolder::refresh` (`ThreadV2App.kt:780`, `WorkbenchModel.kt:180-193`). On Inbox, Channels,
+   Library or a thread, the control runs and reports success while the visible list is untouched.
+   The help sheet calls it 刷新当前界面 (`WorkbenchShortcutsV2.kt:116`).
+3. **`ToggleSourceColumn` is advertised where no source column can exist.** The chord and the
+   list overflow item are always present (`WorkbenchShortcutsV2.kt:130-135`,
+   `WorkbenchShell.kt:1121-1160`), but the pane only renders when
+   `showsSourceColumn = isStudio` (≥1680 dp, `ThreadWindowGeometry.kt:91,124-129`,
+   `WorkbenchShell.kt:318-330`). At the default 1280 dp the action flips state and nothing moves.
+   `ToggleRail` has the same shape below 1280 dp (`showsRailLabels`, `:86-89`).
+4. **Esc is shadowed by the shell, so page-level Esc ladders never run.** The shell is an
+   ancestor preview handler and consumes Esc as `Back` (`WorkbenchShell.kt:1586-1594`). Concrete
+   casualties: feed selection mode cannot be exited with Esc (`FeedPageV2.kt:294-297`), the
+   inbox detail/mute sheet/deleted-undo ladder is unreachable (`InboxPageV2.kt:82-95`), history
+   remove/clear/selection Esc is unreachable (`HistoryPageV2.kt:88-107`), the image viewer's
+   Esc-to-close (`ThreadImageViewerV2.kt:230-236`) pops the underlying route instead. The compose
+   page is the one exception: the host's `ComposeBackGuardV2` re-implements its Esc
+   (`ComposePageV2.kt:114-133`, `ThreadV2App.kt:884-888`). This contradicts the spec's
+   “one layered handler”.
+5. **Cloudflare challenge hangs the request in v2.** `UiChallengeHandler.handleChallenge`
+   emits on a replay-0 `MutableSharedFlow` and awaits a `CompletableDeferred`
+   (`UiChallengeHandler.kt:26-36`). The only collector is the legacy shell
+   (`App.kt:159-163` → `ChallengeStateHolder`); `ThreadV2App` has none. The plugin is installed for
+   Discourse when the handler exists (`DiscourseSourceFactory.kt:28,53-56`, `Di.kt:268`). In the default v2
+   desktop UI a CF 403 therefore suspends the HTTP call forever with no verification dialog
+   (the transport plugin is real: `CloudflareProtectionPlugin.kt:60-100`).
+6. **Font scale 85–89 % and 116–140 % are persisted but render at 90/115 %.** The stepper
+   writes and displays the full 0.85–1.40 range (`SettingsPageV2.kt:186-200`,
+   `SettingsAppearanceMapperV2.kt:28-29`), while `ThreadThemeV2` clamps the type scale to
+   0.9–1.15 (`ThreadThemeV2.kt:42`). The row summary admits the clamp, but the control still
+   claims the wider range.
+7. **“Follow system” theme is unselectable and silently paints Paper.** The domain enum has
+   `SYSTEM` (`AppearancePreferences.kt:6`), the mapper resolves it to Paper
+   (`SettingsAppearanceMapperV2.kt:15-21,39-44`), and Settings offers only
+   Paper/Graphite/Amoled (`SettingsPageV2.kt:46-51`). A legacy persisted SYSTEM renders as a
+   light theme forever with no way to see or change that state.
+8. **Chat send is not Enter-to-send.** The matrix row and the message composer convention say
+   Enter sends / Shift+Enter newline; the v2 chat composer only sends on `Ctrl/Cmd+Enter`
+   (`ChatComposerV2.kt:94-100`). Enter therefore inserts a newline and the button is the only
+   way to send with one hand.
+9. **Command palette destination labels hardcode `Ctrl+N`.** The palette row prints
+   `"Ctrl+" + ordinal` (`WorkbenchShell.kt:1399`) while the registry and help sheet use
+   the platform primary modifier (`⌘` on macOS, `WorkbenchShortcutsV2.kt:35-43`). On macOS the
+   palette advertises a chord that does nothing.
+10. **`settings.storage` silently ignores its own “per-class” promise.** Two measured classes
+    are shown and three clears exist (`SettingsStorageSectionV2.kt:49-99`); the UI has no
+    per-class cache breakdown and no clear-on-exit, so the matrix's 6-class contract cannot be
+    read from the page.
+
+Registry claim test (question 4 of the brief): **holds literally, not in spirit.** Every chord
+in `WorkbenchShortcutsV2.entries` is resolved by the shell and performed
+(`WorkbenchShell.kt:1537-1606`), the help sheet renders the same list
+(`SettingsShortcutSheetV2.kt:44-70`), and `SettingsShortcutSheetV2Test.everyRegisteredChordPerformsItsDocumentedAction`
+(`composeApp/src/jvmTest/.../SettingsShortcutSheetV2Test.kt:66-160`) proves table→dispatch in
+both directions. It does **not** prove that (a) the advertised effect is the effect
+(defect 2), (b) the chord is safe with a text field focused (defect 1), or (c) the full
+keyboard surface is documented — page-scoped keys (feed `X`/`Ctrl+A`/`M`/`S`, viewer
+`←/→/S/C`, chat `Ctrl+Enter`, search `↑/↓/Enter`) are deliberately excluded and only the sheet's
+footnote mentions it (`SettingsShortcutSheetV2.kt:72-81`).
