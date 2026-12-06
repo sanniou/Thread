@@ -92,6 +92,7 @@ fun ThreadPageV2(
     // this the reader's `G` / `Shift+L` / arrow keys stop working after the first
     // dialog. Re-arm the page as soon as the last overlay is gone.
     val overlayOpen = state.jumpDialogOpen ||
+        state.watchSheetOpen ||
         state.deleteTargetPostId != null ||
         state.boostComposer.open ||
         state.boostDeleteTarget != null ||
@@ -191,6 +192,9 @@ fun ThreadPageV2(
 
         if (state.jumpDialogOpen) {
             ThreadJumpDialogV2(state = state, onEvent = onEvent)
+        }
+        if (state.watchSheetOpen) {
+            ThreadWatchSheetV2(state = state, onEvent = onEvent)
         }
         state.deleteTargetPostId?.let { postId ->
             ThreadDeleteDialogV2(

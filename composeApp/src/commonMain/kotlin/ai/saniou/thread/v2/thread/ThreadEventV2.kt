@@ -149,6 +149,33 @@ sealed interface ThreadEventV2 {
     data object DismissMenu : ThreadEventV2
 
     data object ShareThread : ThreadEventV2
+
+    // --- 关注级别 / 标记未读（`TopicTrackingConnector`） ---------------------------------------
+    /** 打开关注级别 sheet；只有来源声明了 tracking 时才改变状态。 */
+    data object OpenWatchSheet : ThreadEventV2
+
+    data object DismissWatchSheet : ThreadEventV2
+
+    /** 提交一个关注级别；sheet 保持打开直到服务器答复。 */
+    data class SetWatchLevel(val level: ThreadWatchLevelV2) : ThreadEventV2
+
+    /** 服务器接受了新的关注级别。 */
+    data class WatchLevelSettled(val level: ThreadWatchLevelV2) : ThreadEventV2
+
+    /** 服务器拒绝了关注级别；sheet 留在原处并显示原因。 */
+    data class WatchLevelFailed(val message: String? = null) : ThreadEventV2
+
+    /**
+     * 标记本主题未读（回到“新话题”状态）。
+     *
+     * Discourse's `timings` reset; the local list marker is cleared by the store so the
+     * topic shows as unread in the feed without a second round trip.
+     */
+    data object MarkTopicUnread : ThreadEventV2
+
+    data class MarkTopicUnreadSettled(val all: Boolean) : ThreadEventV2
+
+    data class MarkTopicUnreadFailed(val message: String? = null) : ThreadEventV2
     data class CopyPostLink(val postId: String) : ThreadEventV2
     data class SharePost(val postId: String) : ThreadEventV2
     data class ReportPost(val postId: String) : ThreadEventV2
@@ -426,6 +453,19 @@ sealed interface ThreadEffectV2 {
     data class SetSaved(val postId: String, val saved: Boolean) : ThreadEffectV2
     data class CopyText(val text: String) : ThreadEffectV2
     data class ShareThread(val title: String, val link: String) : ThreadEffectV2
+
+    /** 写入关注级别（`TopicTrackingConnector.setNotificationLevel`）。 */
+    data class SetWatchLevel(
+        val sourceId: String,
+        val topicId: String,
+        val level: ThreadWatchLevelV2,
+    ) : ThreadEffectV2
+
+    /** 标记未读：服务器侧重置已读位置，并清掉本地访问时间。 */
+    data class MarkTopicUnread(
+        val sourceId: String,
+        val topicId: String,
+    ) : ThreadEffectV2
     data class ReportPost(val postId: String) : ThreadEffectV2
     data class DeletePost(val postId: String) : ThreadEffectV2
     data class BlockAuthor(val authorId: String, val authorName: String) : ThreadEffectV2

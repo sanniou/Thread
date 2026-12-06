@@ -241,6 +241,28 @@ interface ThreadDependenciesV2 {
     suspend fun editPost(topicId: String, postId: String, text: String): Result<Unit> =
         Result.failure(UnsupportedOperationException("该来源未接入编辑"))
 
+    /**
+     * 写入话题关注级别（`TopicTrackingConnector.setNotificationLevel`）。
+     *
+     * A source without the tracking connector fails here rather than reporting a saved
+     * level: the 关注 sheet stays open with the server's own message.
+     */
+    suspend fun setWatchLevel(
+        sourceId: String,
+        topicId: String,
+        level: ThreadWatchLevelV2,
+    ): Result<Unit> = Result.failure(UnsupportedOperationException("该来源未接入关注级别"))
+
+    /**
+     * 标记话题未读：服务器侧重置已读位置，并清掉本地访问时间。
+     *
+     * The local marker is what the feed's read/unread state reads, so clearing it is part
+     * of the action, not a follow-up: a server-only reset would leave the topic looking
+     * read in Thread's own lists.
+     */
+    suspend fun markTopicUnread(sourceId: String, topicId: String): Result<Unit> =
+        Result.failure(UnsupportedOperationException("该来源未接入标记未读"))
+
     suspend fun blockAuthor(sourceId: String, authorId: String): Result<Unit> = Result.success(Unit)
 
     suspend fun markRead(sourceId: String, topicId: String, postIds: Set<String>): Result<Unit> =

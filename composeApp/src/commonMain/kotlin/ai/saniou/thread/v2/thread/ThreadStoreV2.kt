@@ -310,6 +310,24 @@ class ThreadStoreV2(
                 )
             }
 
+            is ThreadEffectV2.SetWatchLevel -> scope.launch {
+                dependencies.setWatchLevel(
+                    sourceId = effect.sourceId,
+                    topicId = effect.topicId,
+                    level = effect.level,
+                ).fold(
+                    onSuccess = { emit(ThreadEventV2.WatchLevelSettled(effect.level)) },
+                    onFailure = { emit(ThreadEventV2.WatchLevelFailed(it.message)) },
+                )
+            }
+
+            is ThreadEffectV2.MarkTopicUnread -> scope.launch {
+                dependencies.markTopicUnread(effect.sourceId, effect.topicId).fold(
+                    onSuccess = { emit(ThreadEventV2.MarkTopicUnreadSettled(all = false)) },
+                    onFailure = { emit(ThreadEventV2.MarkTopicUnreadFailed(it.message)) },
+                )
+            }
+
             is ThreadEffectV2.SetPolicy -> scope.launch {
                 dependencies.setPolicy(
                     topicId = effect.topicId,

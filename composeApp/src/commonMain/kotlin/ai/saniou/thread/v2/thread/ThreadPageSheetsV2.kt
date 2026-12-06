@@ -20,6 +20,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 
@@ -208,6 +209,70 @@ internal fun ThreadReportDialogV2(
                 color = colors.danger,
                 modifier = Modifier.padding(top = spacing.s2),
             )
+        }
+    }
+}
+
+/**
+ * 关注级别 sheet（`TopicTrackingConnector`）。
+ *
+ * 只列出服务器真的接受的级别；当前级别带勾，提交中禁用整列，失败时把服务器的原话留在
+ * 面板里，而不是关掉面板再弹一个 toast——读者刚点的东西不该被一个临时网络错误吞掉。
+ */
+@Composable
+internal fun ThreadWatchSheetV2(
+    state: ThreadStateV2,
+    onEvent: (ThreadEventV2) -> Unit,
+) {
+    val colors = ThreadThemeV2.colors
+    val spacing = ThreadThemeV2.spacing
+    val typography = ThreadThemeV2.typography
+    val current = state.header?.watchLevel
+    val pending = state.watchPending
+
+    ThreadSheetScaffold(
+        title = "关注级别",
+        subtitle = state.header?.title,
+        onDismiss = { onEvent(ThreadEventV2.DismissWatchSheet) },
+        actions = {
+            ThreadButton(
+                onClick = { onEvent(ThreadEventV2.DismissWatchSheet) },
+                text = "关闭",
+                variant = ThreadButtonVariant.Quiet,
+                size = ThreadButtonSize.Compact,
+            )
+        },
+    ) {
+        ThreadWatchLevelV2.entries.forEach { level ->
+            ThreadChip(
+                label = level.label,
+                selected = current == level,
+                onClick = { onEvent(ThreadEventV2.SetWatchLevel(level)) },
+                enabled = pending == null,
+                modifier = Modifier
+                    .padding(vertical = spacing.s1)
+                    .testTag("thread-watch-level-${level.name.lowercase()}"),
+            )
+            Text(
+                text = level.summary,
+                style = typography.meta,
+                color = colors.inkMuted,
+                modifier = Modifier.padding(bottom = spacing.s2),
+            )
+        }
+        if (pending != null) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(spacing.s2),
+                modifier = Modifier.padding(vertical = spacing.s2),
+            ) {
+                ThreadSpinner(size = 16.dp)
+                Text(
+                    text = "正在保存…",
+                    style = typography.meta,
+                    color = colors.inkMuted,
+                )
+            }
         }
     }
 }

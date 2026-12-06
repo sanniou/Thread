@@ -17,6 +17,7 @@ import ai.saniou.thread.v2.thread.NestedRepliesPageV2
 import ai.saniou.thread.domain.model.forum.Topic
 import ai.saniou.thread.domain.model.forum.TopicWindowRequest
 import ai.saniou.thread.domain.model.forum.TopicMetadata
+import ai.saniou.thread.domain.model.forum.TopicNotificationLevel
 import ai.saniou.thread.domain.paging.JumpTarget
 import ai.saniou.thread.domain.paging.Page
 import ai.saniou.thread.domain.paging.PageAnchor
@@ -47,6 +48,7 @@ import ai.saniou.thread.v2.thread.ThreadReactionUpdateV2
 import ai.saniou.thread.v2.thread.ThreadReactionV2
 import ai.saniou.thread.v2.thread.ThreadRequestV2
 import ai.saniou.thread.v2.thread.ThreadVariantV2
+import ai.saniou.thread.v2.thread.ThreadWatchLevelV2
 import ai.saniou.thread.data.paging.PagingSurfaces
 import ai.saniou.thread.data.paging.pagingQueryFingerprint
 import kotlin.time.Clock
@@ -374,6 +376,9 @@ class DomainThreadDependenciesV2(
                 now = now,
                 variant = variant,
                 assignment = window.assignment,
+                watchLevel = window.notificationLevel?.let { level ->
+                    ThreadWatchLevelV2.entries.firstOrNull { it.wire == level.apiValue }
+                },
             )
         } ?: threadHeaders[topicId]
         reactionPalettes[topicId] = window.validReactions
@@ -833,6 +838,40 @@ class DomainThreadDependenciesV2(
         } catch (error: Throwable) {
             Result.failure(error)
         }
+    }
+
+    /**
+     * 关注级别：真的调 `TopicTrackingConnector.setNotificationLevel`。
+     *
+     * A source without the connector keeps the interface default failure, so the sheet says
+     * the source does not support it instead of showing a level the server never stored.
+     */
+    override suspend fun setWatchLevel(
+        sourceId: String,
+        topicId: String,
+        level: ThreadWatchLevelV2,
+    ): Result<Unit> {
+        val tracking = registry?.topicTracking(sourceId)
+            ?: return Result.failure(UnsupportedOperationException("该来源未接入关注级别"))
+        val domainLevel = TopicNotificationLevel.entries
+            .firstOrNull { it.apiValue == level.wire }
+            ?: return Result.failure(IllegalArgumentException("未知的关注级别：${level.wire}"))
+        return tracking.setNotificationLevel(topicId, domainLevel)
+    }
+
+    /**
+     * 标记未读：服务器重置已读位置，并清掉本地访问时间。
+     *
+     * Thread's own lists read the local marker, so both halves must succeed for the action to
+     * be true; a server failure is returned as-is rather than clearing the local marker and
+     * leaving the two disagreeing.
+     */
+    override suspend fun markTopicUnread(sourceId: String, topicId: String): Result<Unit> {
+        val tracking = registry?.topicTracking(sourceId)
+            ?: return Result.failure(UnsupportedOperationException("该来源未接入标记未读"))
+        val server = tracking.markUnread(topicId, all = false)
+        if (server.isFailure) return server
+        return topicRepository.updateTopicLastAccessTime(sourceId, topicId, null)
     }
 
     override suspend fun markRead(

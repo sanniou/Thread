@@ -165,6 +165,14 @@ data class ThreadDialectV2(
      * 因为站内搜索（另一条连接器）返回的是跨主题结果，不能拿来冒充本主题的命中。
      */
     val supportsTopicSearch: Boolean = false,
+    /**
+     * 话题关注级别与标记未读（`TopicTrackingConnector`）。
+     *
+     * Only a source that exposes the tracking connector advertises it: Tieba/NMB have no
+     * server subscription level, so a 关注 entry there would be a control that changes
+     * nothing.
+     */
+    val supportsTracking: Boolean = false,
     val maxAttachments: Int,
     val commentPageSize: Int,
     val maxPostLength: Int?,
@@ -227,6 +235,7 @@ fun threadDialectV2(capabilities: SourceCapabilities): ThreadDialectV2 {
         supportsVoteOrder = capabilities.supportsPostVoting && capabilities.supportsTopicWindow,
         supportsNestedTree = capabilities.supportsNestedTree,
         supportsTopicSearch = capabilities.supportsTopicSearch,
+        supportsTracking = capabilities.supportsTopicTracking,
         maxAttachments = if (capabilities.supportsAttachments) 9 else 0,
         commentPageSize = capabilities.commentPageSize ?: 20,
         maxPostLength = if (capabilities.supportsReplies) 2_000 else null,

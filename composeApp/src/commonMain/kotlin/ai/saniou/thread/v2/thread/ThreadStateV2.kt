@@ -34,7 +34,30 @@ data class ThreadHeaderV2(
     val privateMessage: Boolean = false,
     /** `discourse-assign` state; `null` when the source has no assignment data for this topic. */
     val assignment: ThreadAssignmentV2? = null,
+    /**
+     * The reader's own subscription level for this topic, when the server reported one.
+     *
+     * `null` means the payload carried no `notification_level` — either the site has no
+     * tracking plugin or this reader has never interacted with the topic. The 关注 sheet
+     * treats it as [ThreadWatchLevelV2.Regular] for display only; it never writes a level
+     * the reader did not pick.
+     */
+    val watchLevel: ThreadWatchLevelV2? = null,
 )
+
+/**
+ * Server subscription level of one topic, in presentation form.
+ *
+ * Mirrors `TopicNotificationLevel` so the page never imports the domain enum; [wire] maps
+ * back to it when the store sends the change.
+ */
+enum class ThreadWatchLevelV2(val wire: Int, val label: String, val summary: String) {
+    Muted(0, "已静音", "不再提醒，话题不出现在未读里"),
+    Regular(1, "常规", "有新回复时按默认规则提醒"),
+    Tracking(2, "已关注", "有新回复时提醒，未读会保留"),
+    Watching(3, "已关注并提醒", "每条新回复都会提醒"),
+    WatchingFirstPost(4, "仅提醒首帖", "只有楼主更新时提醒"),
+}
 
 /**
  * One topic's assignment, already reduced to what the header renders.
@@ -175,6 +198,10 @@ data class ThreadStateV2(
     val menuPostId: String? = null,
     val deleteTargetPostId: String? = null,
     val jumpDialogOpen: Boolean = false,
+    /** 关注级别 sheet 是否打开；只有 [ThreadDialectV2.supportsTracking] 的来源可打开。 */
+    val watchSheetOpen: Boolean = false,
+    /** 正在提交的关注级别（null 表示空闲）；sheet 用它禁用重复点击。 */
+    val watchPending: ThreadWatchLevelV2? = null,
     val jumpInput: String = "",
     val jumpError: String? = null,
     val readPostIds: Set<String> = emptySet(),

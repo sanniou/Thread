@@ -193,6 +193,22 @@ internal fun ThreadReadingHeaderV2(
                             ),
                         )
                     }
+                    // 关注级别 / 标记未读 只在来源真的接了 `TopicTrackingConnector` 时出现：
+                    // Tieba/NMB 没有服务端订阅级别，摆一个改不动的入口比不摆更糟。
+                    if (state.dialect.supportsTracking) {
+                        add(
+                            ThreadPopoverEntryV2.Item(
+                                label = "关注级别：${state.header?.watchLevel?.label ?: "常规"}",
+                                onClick = { onEvent(ThreadEventV2.OpenWatchSheet) },
+                            ),
+                        )
+                        add(
+                            ThreadPopoverEntryV2.Item(
+                                label = "标记为未读",
+                                onClick = { onEvent(ThreadEventV2.MarkTopicUnread) },
+                            ),
+                        )
+                    }
                     add(ThreadPopoverEntryV2.Divider)
                     add(
                         ThreadPopoverEntryV2.Item(

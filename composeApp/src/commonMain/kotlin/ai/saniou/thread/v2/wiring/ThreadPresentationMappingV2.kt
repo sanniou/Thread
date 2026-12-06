@@ -27,6 +27,7 @@ import ai.saniou.thread.v2.thread.ThreadPolicyV2
 import ai.saniou.thread.v2.thread.ThreadPostV2
 import ai.saniou.thread.v2.thread.ThreadRequestV2
 import ai.saniou.thread.v2.thread.ThreadVariantV2
+import ai.saniou.thread.v2.thread.ThreadWatchLevelV2
 import kotlin.time.ExperimentalTime
 
 /**
@@ -53,6 +54,8 @@ internal fun buildThreadHeaderV2(
     variant: ThreadVariantV2,
     /** `discourse-assign` state from the window payload; `null` on sources without it. */
     assignment: TopicAssignment? = null,
+    /** Server subscription level (`notification_level`); null when the payload omits it. */
+    watchLevel: ThreadWatchLevelV2? = null,
 ): ThreadHeaderV2 {
     val sourceName = topic?.sourceName ?: metadata?.sourceName ?: request.sourceId
     val createdAt = topic?.createdAt
@@ -74,6 +77,7 @@ internal fun buildThreadHeaderV2(
         variant = variant,
         link = topic?.sourceUrl ?: metadata?.sourceUrl.orEmpty(),
         privateMessage = request.privateMessage,
+        watchLevel = watchLevel,
         assignment = assignment?.let {
             ThreadAssignmentV2(
                 canAssign = it.canAssign,

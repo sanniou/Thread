@@ -49,6 +49,7 @@ import ai.saniou.thread.domain.source.TopicTrackingConnector
 import ai.saniou.thread.v2.thread.ReplyDraftV2
 import ai.saniou.thread.v2.thread.SetLikeV2
 import ai.saniou.thread.v2.thread.ThreadRequestV2
+import ai.saniou.thread.v2.thread.ThreadWatchLevelV2
 import androidx.paging.PagingData
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
@@ -281,6 +282,60 @@ class DomainThreadDependenciesV2Test {
 
         assertEquals(listOf("t1"), tracking.visits)
         assertEquals(listOf(Triple("discourse", "t1", "p2")), repository.lastReadUpdates)
+    }
+
+    @Test
+    fun settingAWatchLevelReachesTheTrackingConnector() = runTest {
+        val tracking = FakeTopicTracking("discourse")
+        val dependencies = dependencies(tracking = tracking)
+
+        dependencies.setWatchLevel("discourse", "t1", ThreadWatchLevelV2.Watching).getOrThrow()
+
+        assertEquals(listOf("t1" to 3), tracking.levels)
+    }
+
+    @Test
+    fun settingAWatchLevelWithoutTheConnectorFailsInsteadOfPretending() = runTest {
+        val dependencies = dependencies()
+
+        val failure = dependencies
+            .setWatchLevel("tieba", "t1", ThreadWatchLevelV2.Muted)
+            .exceptionOrNull()
+
+        assertTrue(failure is UnsupportedOperationException)
+    }
+
+    @Test
+    fun markingATopicUnreadResetsTheServerAndTheLocalMarker() = runTest {
+        val repository = FakeThreadTopicRepository()
+        val tracking = FakeTopicTracking("discourse")
+        val dependencies = dependencies(repository = repository, tracking = tracking)
+
+        dependencies.markTopicUnread("discourse", "t1").getOrThrow()
+
+        assertEquals(listOf("t1" to false), tracking.unreadCalls)
+        assertEquals(
+            listOf(Triple<String, String, Long?>("discourse", "t1", null)),
+            repository.lastAccessUpdates,
+        )
+    }
+
+    @Test
+    fun aFailedServerResetLeavesTheLocalMarkerAlone() = runTest {
+        val repository = FakeThreadTopicRepository()
+        val tracking = FakeTopicTracking(
+            sourceId = "discourse",
+            markUnreadResult = Result.failure(IllegalStateException("网络不可用")),
+        )
+        val dependencies = dependencies(repository = repository, tracking = tracking)
+
+        val failure = dependencies.markTopicUnread("discourse", "t1").exceptionOrNull()
+
+        assertEquals("网络不可用", failure?.message)
+        assertTrue(
+            repository.lastAccessUpdates.isEmpty(),
+            "the local read marker must not be cleared when the server refused",
+        )
     }
 
     @Test
@@ -870,6 +925,17 @@ private class FakeThreadTopicRepository : TopicRepository {
         isPoOnly: Boolean,
     ): Flow<List<Comment>> = flowOf(comments)
 
+    val lastAccessUpdates = mutableListOf<Triple<String, String, Long?>>()
+
+    override suspend fun updateTopicLastAccessTime(
+        sourceId: String,
+        topicId: String,
+        visitedAt: Long?,
+    ): Result<Unit> {
+        lastAccessUpdates += Triple(sourceId, topicId, visitedAt)
+        return Result.success(Unit)
+    }
+
     override suspend fun updateTopicLastReadCommentId(
         sourceId: String,
         threadId: String,
@@ -993,21 +1059,31 @@ private class FakeBookmarks(override val sourceId: String) : BookmarkConnector {
     override suspend fun clearReminders(ids: List<String>): Result<Unit> = Result.success(Unit)
 }
 
-private class FakeTopicTracking(override val sourceId: String) : TopicTrackingConnector {
+private class FakeTopicTracking(
+    override val sourceId: String,
+    private val markUnreadResult: Result<Unit> = Result.success(Unit),
+) : TopicTrackingConnector {
     val visits = mutableListOf<String>()
+    val unreadCalls = mutableListOf<Pair<String, Boolean>>()
+    val levels = mutableListOf<Pair<String, Int>>()
 
     override suspend fun trackVisit(topicId: String): Result<Unit> {
         visits += topicId
         return Result.success(Unit)
     }
 
-    override suspend fun markUnread(topicId: String, all: Boolean): Result<Unit> =
-        Result.success(Unit)
+    override suspend fun markUnread(topicId: String, all: Boolean): Result<Unit> {
+        unreadCalls += topicId to all
+        return markUnreadResult
+    }
 
     override suspend fun setNotificationLevel(
         topicId: String,
         level: ai.saniou.thread.domain.model.forum.TopicNotificationLevel,
-    ): Result<Unit> = Result.success(Unit)
+    ): Result<Unit> {
+        levels += topicId to level.apiValue
+        return Result.success(Unit)
+    }
 }
 
 private class FakeContentBlocks : ContentBlockRepository {

@@ -83,6 +83,16 @@ object ThreadReducerV2 {
 
         ThreadEventV2.ToggleSourceMode -> state.copy(sourceMode = !state.sourceMode).reduction()
 
+        // 关注级别与标记未读（`TopicTrackingConnector`）。
+        ThreadEventV2.OpenWatchSheet,
+        ThreadEventV2.DismissWatchSheet,
+        is ThreadEventV2.SetWatchLevel,
+        is ThreadEventV2.WatchLevelSettled,
+        is ThreadEventV2.WatchLevelFailed,
+        ThreadEventV2.MarkTopicUnread,
+        is ThreadEventV2.MarkTopicUnreadSettled,
+        is ThreadEventV2.MarkTopicUnreadFailed -> ThreadReducerTrackingV2.reduce(state, event)
+
         // 平铺/树形（嵌套话题插件）与话题内搜索。
         is ThreadEventV2.SetViewMode,
         ThreadEventV2.LoadMoreNestedRoots,

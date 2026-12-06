@@ -1,6 +1,8 @@
 package ai.saniou.thread.v2.thread
 
 import ai.saniou.thread.v2.V2TestTheme
+import ai.saniou.thread.v2.preview.PreviewDiscourseCapabilities
+import ai.saniou.thread.v2.preview.PreviewTiebaCapabilities
 import ai.saniou.thread.v2.preview.previewThreadState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -10,6 +12,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -53,6 +56,43 @@ class ThreadPageV2SmokeTest {
         onAllNodesWithText(title)[0].assertIsDisplayed()
         onAllNodesWithText(opBody, substring = true)[0].assertIsDisplayed()
         onNodeWithText("回复主题…").assertIsDisplayed()
+    }
+
+    @Test
+    fun theWatchSheetOpensFromTheMenuAndWritesAChosenLevel() = runComposeUiTest {
+        val harness = Harness()
+        // Tracking is a Discourse capability; the Tieba preview source has no connector.
+        harness.state = previewThreadState(capabilities = PreviewDiscourseCapabilities)
+        setContent { Host(harness, 1280.dp, 800.dp) }
+        waitForIdle()
+
+        // The composer dock has its own ⋯; index 0 is the reading header's menu.
+        onAllNodesWithContentDescription("更多操作")[0].performClick()
+        waitForIdle()
+        onNodeWithText("关注级别：", substring = true).performClick()
+        waitForIdle()
+
+        onNodeWithText("已静音").performClick()
+        waitForIdle()
+
+        assertEquals(ThreadWatchLevelV2.Muted, harness.state.watchPending)
+        assertTrue(harness.state.watchSheetOpen, "the sheet waits for the server")
+    }
+
+    @Test
+    fun aSourceWithoutTrackingOffersNoWatchOrUnreadEntry() = runComposeUiTest {
+        val harness = Harness()
+        // The Tieba preview source has no `TopicTrackingConnector`.
+        harness.state = previewThreadState(capabilities = PreviewTiebaCapabilities)
+        setContent { Host(harness, 1280.dp, 800.dp) }
+        waitForIdle()
+
+        // The composer dock has its own ⋯; index 0 is the reading header's menu.
+        onAllNodesWithContentDescription("更多操作")[0].performClick()
+        waitForIdle()
+
+        onNodeWithText("标记为未读").assertDoesNotExist()
+        onNodeWithText("关注级别：", substring = true).assertDoesNotExist()
     }
 
     @Test
