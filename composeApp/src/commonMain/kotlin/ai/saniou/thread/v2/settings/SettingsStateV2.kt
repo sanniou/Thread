@@ -106,6 +106,8 @@ data class SettingsStateV2(
     val backup: SettingsBackupV2 = SettingsBackupV2(),
     /** 存储 slice: measured sizes plus the in-flight clear. */
     val storage: SettingsStorageV2 = SettingsStorageV2(),
+    /** 屏蔽规则 slice: rule list, new-rule draft and the hide mode. */
+    val block: SettingsBlockV2 = SettingsBlockV2(),
 ) {
     val appearance: SettingsAppearanceV2
         get() = SettingsAppearanceV2(
@@ -231,6 +233,10 @@ sealed interface SettingsEffectV2 {
         val customUrl: String,
         val token: Long,
     ) : SettingsEffectV2
+
+    data object LoadBlocks : SettingsEffectV2
+
+    data class BlockWrite(val write: SettingsBlockEffectV2) : SettingsEffectV2
 }
 
 /** Reducer result; effects run after the state is committed. */

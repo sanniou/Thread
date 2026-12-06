@@ -294,6 +294,37 @@ class ThreadStoreV2(
                 )
             }
 
+            is ThreadEffectV2.ClaimTopic -> scope.launch {
+                dependencies.claimTopic(effect.topicId).fold(
+                    onSuccess = { assignee ->
+                        emit(ThreadEventV2.AssignmentSettled(assignedTo = assignee ?: "我"))
+                    },
+                    onFailure = { emit(ThreadEventV2.AssignmentFailed(it.message)) },
+                )
+            }
+
+            is ThreadEffectV2.ReleaseTopic -> scope.launch {
+                dependencies.releaseTopic(effect.topicId).fold(
+                    onSuccess = { emit(ThreadEventV2.AssignmentSettled(assignedTo = null)) },
+                    onFailure = { emit(ThreadEventV2.AssignmentFailed(it.message)) },
+                )
+            }
+
+            is ThreadEffectV2.SetPolicy -> scope.launch {
+                dependencies.setPolicy(
+                    topicId = effect.topicId,
+                    postId = effect.postId,
+                    accepted = effect.accepted,
+                ).fold(
+                    onSuccess = {
+                        emit(ThreadEventV2.PolicySettled(effect.postId, effect.accepted))
+                    },
+                    onFailure = {
+                        emit(ThreadEventV2.PolicyFailed(effect.postId, it.message))
+                    },
+                )
+            }
+
             ThreadEffectV2.LoadBoostFlagReasons -> scope.launch {
                 // A failure is reported as an empty list: the sheet then keeps submit disabled
                 // with its own explanation, which is more honest than a toast that vanishes.

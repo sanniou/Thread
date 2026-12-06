@@ -95,6 +95,13 @@ data class ThreadNestedReplyV2(
     val replyToName: String? = null,
     val refLabel: String? = null,
     val likeCount: Long = 0,
+    /**
+     * The reader's own rule that hides this row, e.g. `关键词 spam`.
+     *
+     * Set by the block filter, never by the server. The row keeps its place and the page draws
+     * the 已屏蔽 placeholder until the reader reveals it; the body is never printed before that.
+     */
+    val blockedReason: String? = null,
 )
 
 /**
@@ -174,9 +181,36 @@ data class ThreadPostV2(
     val canDelete: Boolean = false,
     val canReport: Boolean = false,
     val link: String = "",
+    /**
+     * The reader's own rule that hides this floor, e.g. `用户 alice`.
+     *
+     * Same contract as [ThreadNestedReplyV2.blockedReason]: the floor stays in the stream and
+     * renders as a placeholder, so a hidden reply never looks like a missing one.
+     */
+    val blockedReason: String? = null,
+    /**
+     * `discourse-policy` state of this floor; `null` when the payload carried no policy.
+     *
+     * The reader renders an accept/revoke row only for the permission the server itself
+     * reported (`policy_can_accept` / `policy_can_revoke`), so a site that would reject the
+     * call never shows the button.
+     */
+    val policy: ThreadPolicyV2? = null,
 ) {
     val showsNested: Boolean get() = nestedReplies.isNotEmpty() || nestedTotal > 0
     val authorInitial: String get() = authorName.trim().take(1).uppercase()
+}
+
+/** One floor's `discourse-policy` state in presentation form. */
+@Immutable
+data class ThreadPolicyV2(
+    val canAccept: Boolean = false,
+    val canRevoke: Boolean = false,
+    val accepted: Boolean = false,
+    val revoked: Boolean = false,
+) {
+    /** A row is worth rendering when there is something to tell or something to do. */
+    val isVisible: Boolean get() = accepted || revoked || canAccept || canRevoke
 }
 
 enum class PostKindV2 { Original, Reply, Article }

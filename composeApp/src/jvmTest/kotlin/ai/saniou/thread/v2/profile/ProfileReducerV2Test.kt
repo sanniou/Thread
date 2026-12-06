@@ -1,5 +1,6 @@
 package ai.saniou.thread.v2.profile
 
+import ai.saniou.thread.domain.model.user.UserHistorySlice
 import ai.saniou.thread.domain.paging.PageAnchor
 import ai.saniou.thread.domain.paging.PageToken
 import kotlin.test.Test
@@ -1040,14 +1041,20 @@ class ProfileReducerV2Test {
 
     @Test
     fun activityFiltersMapToTheRealDiscourseActionTypes() {
-        // Discourse UserAction ids: 1 = like, 15 = solved. 3 (bookmark) no longer
-        // produces action rows, and 2/6/7/9/11 are private types the endpoint answers
-        // 404 for on another user's profile, so neither is offered.
-        assertNull(ProfileActivityFilterV2.All.filter)
-        assertEquals("1", ProfileActivityFilterV2.Likes.filter)
-        assertEquals("15", ProfileActivityFilterV2.Solved.filter)
+        // Discourse UserAction id 1 = like, and that is the only extra id this page sends:
+        // 3 (bookmark) no longer produces action rows, and 2/6/7/9/11 are private types the
+        // endpoint answers 404 for on another user's profile.
+        //
+        // "已解决" is NOT an action id. It is the `discourse-solved` endpoint
+        // (`GET /solution/by_user.json`), so the chip carries a slice and no filter id. The
+        // previous `15` was never sent by any reference client — CFluxDo maps `solved` to that
+        // endpoint (`CFluxDo/lib/pages/user_profile_page.dart:249-261`).
+        assertNull(ProfileActivityFilterV2.All.actionFilter)
+        assertEquals("1", ProfileActivityFilterV2.Likes.actionFilter)
+        assertNull(ProfileActivityFilterV2.Solved.actionFilter)
+        assertEquals(UserHistorySlice.Solved, ProfileActivityFilterV2.Solved.slice)
         assertEquals(
-            listOf("全部", "点赞", "已解决"),
+            listOf("全部", "点赞", "表情回应", "Boost", "投票", "已解决"),
             ProfileActivityFilterV2.entries.map { it.label },
         )
         assertEquals(

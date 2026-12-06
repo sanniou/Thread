@@ -8,6 +8,7 @@ import ai.saniou.thread.data.repository.FavoriteRepositoryImpl
 import ai.saniou.thread.data.repository.FeedRepositoryImpl
 import ai.saniou.thread.data.repository.SourceRepositoryImpl
 import ai.saniou.thread.data.repository.ChannelRepositoryImpl
+import ai.saniou.thread.data.repository.ContentBlockPreferencesRepositoryImpl
 import ai.saniou.thread.data.repository.ContentBlockRepositoryImpl
 import ai.saniou.thread.data.repository.HistoryRepositoryImpl
 import ai.saniou.thread.data.repository.ReadLaterRepositoryImpl
@@ -102,6 +103,7 @@ import ai.saniou.thread.domain.repository.ReportRepository
 import ai.saniou.thread.domain.repository.TopicHubRepository
 import ai.saniou.thread.domain.repository.SourceRepository
 import ai.saniou.thread.domain.repository.ChannelRepository
+import ai.saniou.thread.domain.repository.ContentBlockPreferencesRepository
 import ai.saniou.thread.domain.repository.ContentBlockRepository
 import ai.saniou.thread.domain.repository.HistoryRepository
 import ai.saniou.thread.domain.repository.ReadLaterRepository
@@ -220,7 +222,7 @@ val dataModule = DI.Module("dataModule") {
     }
 
     bindSingleton { NmbPostingConnector(instance()) }
-    bindSingleton { NmbLoginConnector(instance()) }
+    bindSingleton { NmbLoginConnector(instance(), instance()) }
     bindSingleton { TiebaUserContentConnector(instance(), instance()) }
     bindSingleton { TiebaSearchConnector(instance(), instance(), instance(), instance(tag = "V12"), instance()) }
     bindSingleton { TiebaPostingConnector(instance(), instance(), instance(), instance(), instance()) }
@@ -399,6 +401,9 @@ val dataModule = DI.Module("dataModule") {
     bind<ReadLaterRepository>() with singleton { ReadLaterRepositoryImpl(instance()) }
     bind<ContentBlockRepository>() with singleton {
         ContentBlockRepositoryImpl(instance())
+    }
+    bind<ContentBlockPreferencesRepository>() with singleton {
+        ContentBlockPreferencesRepositoryImpl(instance())
     }
     bind<PostRepository>() with singleton { PostRepositoryImpl(instance(), instance(), instance()) }
     bind<ReactionRepository>() with singleton { ReactionRepositoryImpl(instance(), instance(), instance()) }

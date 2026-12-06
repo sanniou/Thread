@@ -37,6 +37,17 @@ data class UserProfile(
     val followingCount: Int? = null,
     /** Post count inside a requested topic (`include_post_count_for`), keyed by topic id. */
     val topicPostCounts: Map<String, Int> = emptyMap(),
+    /**
+     * Flag ids the *server* says this reader may submit against this profile.
+     *
+     * Discourse `user_serializer#available_profile_flag_ids` answers `[]` unless the reader is
+     * signed in, the site enabled flaggable user profiles, the target is not staff (unless
+     * allowed) and the reader has no pending profile flag. So this list — not a probe, not a
+     * capability guess — is the only honest gate for the 举报用户 affordance.
+     */
+    val availableProfileFlagIds: List<Int> = emptyList(),
+    /** The reader's own pending profile flag against this user, when one exists. */
+    val pendingProfileFlagId: Int? = null,
 )
 
 /** Aggregate profile statistics plus the summary's top topics/replies. */
@@ -69,4 +80,12 @@ data class UserActionItem(
     val createdAt: Instant,
     /** Source URL for the action target, when the connector can build one. */
     val url: String? = null,
+    /**
+     * What the row *is*, when the endpoint says so.
+     *
+     * A reaction slice knows the emoji and a boost knows it is a boost; `null` means the
+     * payload did not carry a kind and the row must fall back to the post number rather than
+     * guess. Kept as server text so no translation table can drift from the payload.
+     */
+    val actionLabel: String? = null,
 )

@@ -48,6 +48,10 @@ import ai.saniou.coreui.v2.primitives.ThreadIconButton
 import ai.saniou.coreui.v2.primitives.ThreadIconButtonSizeV2
 import ai.saniou.coreui.v2.primitives.ThreadTag
 import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.thread.domain.model.block.BlockHideMode
+import ai.saniou.thread.v2.block.BlockedRowPlaceholderV2
+import ai.saniou.thread.v2.block.LocalBlockHideModeV2
+import ai.saniou.thread.v2.block.rowBlockRevealV2
 
 /**
  * C25 PostItem: the reading atom.
@@ -82,6 +86,29 @@ internal fun ThreadPostItemV2(
         }
     }
 
+    // A floor the reader's own rules hide keeps its place and prints a placeholder. The body,
+    // the media, the quote and the nested rows are not composed at all until the reader
+    // reveals it, so nothing can leak through a sub-slot.
+    val reveal = rowBlockRevealV2()
+    val hideMode = LocalBlockHideModeV2.current
+    val blockedReason = post.blockedReason
+    if (blockedReason != null && !reveal.isRevealed(post.id)) {
+        // 完全隐藏: the row is not laid out at all. The page's banner still counts it, so the
+        // reader is told how many rows their rules removed instead of seeing a silent gap.
+        if (hideMode == BlockHideMode.HIDDEN) return
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = spacing.s4),
+        ) {
+            BlockedRowPlaceholderV2(
+                reason = blockedReason,
+                onReveal = { reveal.reveal(post.id) },
+            )
+        }
+        ThreadDivider(inset = ThreadDividerInset.Start16)
+        return
+    }
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -321,7 +348,46 @@ private fun PostActionBarV2(
     val colors = ThreadThemeV2.colors
     val dialect = state.dialect
 
-    Row(
+    Column(modifier = Modifier.fillMaxWidth()) {
+        // `discourse-policy`: the floor's own agreement row, above the action bar.
+        post.policy?.takeIf { it.isVisible }?.let { policy ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = spacing.s1)
+                    .testTag(POST_POLICY_ROW_TAG),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(spacing.s2),
+            ) {
+                Text(
+                    text = when {
+                        policy.accepted -> "已接受本楼约定"
+                        policy.revoked -> "已撤销接受本楼约定"
+                        else -> "本楼包含需要接受的约定"
+                    },
+                    style = typography.meta,
+                    color = if (policy.accepted) colors.ok else colors.inkSecondary,
+                )
+                if (policy.canAccept) {
+                    ThreadButton(
+                        onClick = { onEvent(ThreadEventV2.TogglePolicy(post.id)) },
+                        text = "接受约定",
+                        variant = ThreadButtonVariant.Secondary,
+                        size = ThreadButtonSize.Compact,
+                        modifier = Modifier.testTag(POST_POLICY_ACTION_TAG),
+                    )
+                } else if (policy.canRevoke) {
+                    ThreadButton(
+                        onClick = { onEvent(ThreadEventV2.TogglePolicy(post.id)) },
+                        text = "撤销接受",
+                        variant = ThreadButtonVariant.Quiet,
+                        size = ThreadButtonSize.Compact,
+                        modifier = Modifier.testTag(POST_POLICY_ACTION_TAG),
+                    )
+                }
+            }
+        }
+        Row(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 44.dp),
@@ -398,8 +464,12 @@ private fun PostActionBarV2(
                 ) { Text("⋯", style = typography.label, color = colors.inkSecondary) }
             },
         )
+        }
     }
 }
+
+private const val POST_POLICY_ROW_TAG = "thread-post-policy"
+private const val POST_POLICY_ACTION_TAG = "thread-post-policy-action"
 
 private fun postMenuItems(
     post: ThreadPostV2,

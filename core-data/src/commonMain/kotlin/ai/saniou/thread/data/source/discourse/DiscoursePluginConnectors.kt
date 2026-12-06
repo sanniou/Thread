@@ -3,6 +3,8 @@ package ai.saniou.thread.data.source.discourse
 import ai.saniou.thread.data.source.discourse.remote.dto.toDomain
 import ai.saniou.thread.data.source.discourse.remote.dto.toPostExtras
 import ai.saniou.thread.domain.model.forum.Poll
+import ai.saniou.thread.domain.source.AssignConnector
+import ai.saniou.thread.domain.source.PolicyConnector
 import ai.saniou.thread.domain.source.PollVotingConnector
 import ai.saniou.thread.domain.source.PostReactionConnector
 import ai.saniou.thread.domain.source.PostReactionState
@@ -90,4 +92,95 @@ class DiscourseSolvedConnector internal constructor(
     override suspend fun unacceptAnswer(topicId: String, postId: String): Result<Unit> =
         discourseCall { context.api.unacceptAnswer(postId) }.map { }
 
+}
+
+/**
+ * Topic assignment through `discourse-assign`.
+ *
+ * Verified contract: `PUT /assign/assign` with `target_type=Topic`, `target_id`, and either
+ * `username` or `group_name`; `PUT /assign/unassign` with the same target pair. The plugin's
+ * controller runs `requires_plugin` and `ensure_assign_allowed`, so a site without the plugin
+ * answers 404 and a reader without the right answers 403 — [isPluginUnavailable] turns the first
+ * into a message the reader can act on, and everything else keeps the server's own text.
+ */
+class DiscourseAssignConnector internal constructor(
+    private val context: DiscourseConnectorContext,
+) : AssignConnector {
+    override val sourceId: String get() = context.sourceId
+
+    override suspend fun claimTopic(topicId: String): Result<Unit> =
+        discourseCall { context.api.claimTopic(topicId) }
+            .map { }
+            .recoverCatching { error -> throw error.asAssignFailure() }
+
+    override suspend fun assignTopic(topicId: String, username: String): Result<Unit> =
+        assign(topicId = topicId, username = username, groupName = null)
+
+    override suspend fun assignTopicToGroup(topicId: String, groupName: String): Result<Unit> =
+        assign(topicId = topicId, username = null, groupName = groupName)
+
+    override suspend fun unassignTopic(topicId: String): Result<Unit> =
+        discourseCall {
+            context.api.unassign(targetType = TARGET_TOPIC, targetId = topicId)
+        }.map { }.recoverCatching { error -> throw error.asAssignFailure() }
+
+    private suspend fun assign(
+        topicId: String,
+        username: String?,
+        groupName: String?,
+    ): Result<Unit> = discourseCall {
+        context.api.assign(
+            targetType = TARGET_TOPIC,
+            targetId = topicId,
+            username = username,
+            groupName = groupName,
+        )
+    }.map { }.recoverCatching { error -> throw error.asAssignFailure() }
+
+    /**
+     * A 404 is the plugin's own "not installed" answer; anything else is the server's message.
+     *
+     * The distinction matters for the reader: "站点未启用指派" is a fact about the site, while a
+     * 403 is a fact about them, and only the second is worth retrying after asking a moderator.
+     */
+    private fun Throwable.asAssignFailure(): Throwable =
+        if (isPluginUnavailable()) {
+            UnsupportedOperationException("该站点未启用指派插件（discourse-assign）", this)
+        } else {
+            this
+        }
+
+    private companion object {
+        const val TARGET_TOPIC = "Topic"
+    }
+}
+
+/**
+ * Accept-a-policy through `discourse-policy`.
+ *
+ * Verified contract: `PUT /policy/accept` and `PUT /policy/unaccept`, both taking `post_id` as a
+ * form field. `requires_plugin` plus `SiteSetting.policy_enabled` make an uninstalled site answer
+ * 404; a reader whose groups are not in the policy gets a JSON error from the controller.
+ */
+class DiscoursePolicyConnector internal constructor(
+    private val context: DiscourseConnectorContext,
+) : PolicyConnector {
+    override val sourceId: String get() = context.sourceId
+
+    override suspend fun accept(postId: String): Result<Unit> =
+        discourseCall { context.api.acceptPolicy(postId) }
+            .map { }
+            .recoverCatching { error -> throw error.asPolicyFailure() }
+
+    override suspend fun revoke(postId: String): Result<Unit> =
+        discourseCall { context.api.revokePolicy(postId) }
+            .map { }
+            .recoverCatching { error -> throw error.asPolicyFailure() }
+
+    private fun Throwable.asPolicyFailure(): Throwable =
+        if (isPluginUnavailable()) {
+            UnsupportedOperationException("该站点未启用约定插件（discourse-policy）", this)
+        } else {
+            this
+        }
 }

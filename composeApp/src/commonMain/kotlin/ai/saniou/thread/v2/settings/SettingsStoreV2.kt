@@ -44,6 +44,9 @@ class SettingsStoreV2(
     // SettingsStorageRunnerV2.
     private val backupRunner = SettingsBackupRunnerV2(dependencies, scope) { dispatch(it) }
     private val storageRunner = SettingsStorageRunnerV2(dependencies, scope) { dispatch(it) }
+    // 屏蔽规则 writes have their own mutex and runner: a rule write must not delay a
+    // theme change, and its failure must not roll one back.
+    private val blockRunner = SettingsBlockRunnerV2(dependencies, scope) { dispatch(it) }
 
     fun start() {
         if (observation != null) return
@@ -63,6 +66,7 @@ class SettingsStoreV2(
         dispatch(SettingsEventV2.SourcesRequested)
         dispatch(SettingsEventV2.NetworkRequested)
         dispatch(SettingsStorageEventV2.StorageRequested)
+        dispatch(SettingsBlockEventV2.BlocksRequested)
         dispatch(
             SettingsBackupEventV2.CapabilitiesObserved(
                 canSaveFile = dependencies.canSaveExportFile,
@@ -130,6 +134,8 @@ class SettingsStoreV2(
             is SettingsEffectV2.TestDoh -> runDohTest(effect)
             is SettingsBackupEffectV2 -> backupRunner.execute(effect)
             is SettingsStorageEffectV2 -> storageRunner.execute(effect)
+            SettingsEffectV2.LoadBlocks -> blockRunner.execute(effect)
+            is SettingsEffectV2.BlockWrite -> blockRunner.execute(effect)
         }
     }
 

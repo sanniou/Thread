@@ -3,6 +3,7 @@ package ai.saniou.thread.data.source.discourse
 import ai.saniou.thread.data.source.discourse.remote.DiscourseApi
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseCreatePostResponse
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseUploadResponse
+import ai.saniou.thread.data.source.discourse.remote.dto.resolveDiscourseUrl
 import ai.saniou.thread.data.source.nmb.required
 import ai.saniou.thread.domain.model.forum.Account
 import ai.saniou.thread.domain.model.forum.PostAttachment
@@ -258,21 +259,48 @@ private class ApiDiscoursePostTransport(
 class DiscourseLoginConnector(
     private val source: DiscourseSource,
     private val credentialProvider: DiscourseCredentialProvider,
+    private val api: DiscourseApi,
+    private val baseUrl: String = "",
 ) : LoginConnector {
     override val sourceId: String = source.id
     override val strategy: LoginStrategy = source.loginStrategy
 
     override suspend fun login(inputs: Map<String, String>): Account {
-        val apiKey = inputs.required("apiKey")
+        val apiKey = inputs.required("apiKey").trim()
+        // The key has to be installed before the probe, otherwise the request goes out with the
+        // previous account's key (or none) and a wrong key would look valid.
+        val previous = credentialProvider.apiKey
         credentialProvider.update(apiKey)
+        val session = try {
+            when (val probe = api.getCurrentSession()) {
+                is SaniouResult.Success -> probe.data
+                is SaniouResult.Error -> throw IllegalStateException(
+                    "无法校验 API Key：${probe.ex.message ?: "站点未返回内容"}",
+                    probe.ex,
+                )
+            }
+        } catch (error: Throwable) {
+            credentialProvider.restore(previous)
+            throw error
+        }
+        // `session/current.json` answers with a null `current_user` when the key is not accepted
+        // (or when the key is anonymous-only). Storing it anyway would show 登录成功 and then fail
+        // on the next real action, which is the failure mode this probe removes.
+        val user = session.currentUser?.takeIf { it.username.isNotBlank() }
+            ?: run {
+                credentialProvider.restore(previous)
+                throw IllegalArgumentException("API Key 无效或已失效，请重新生成")
+            }
         val now = Clock.System.now()
         return Account(
             id = "$sourceId:${apiKey.hashCode()}",
             sourceId = sourceId,
-            alias = inputs["alias"].orEmpty().ifBlank { source.name },
+            alias = inputs["alias"].orEmpty().ifBlank { user.name?.trim().orEmpty() }
+                .ifBlank { user.username },
             value = apiKey,
-            uid = null,
-            avatar = null,
+            uid = user.id.takeIf { it.isNotBlank() } ?: user.username,
+            avatar = user.avatarTemplate?.replace("{size}", "96")
+                ?.resolveDiscourseUrl(baseUrl),
             extraData = null,
             sort = 0,
             isCurrent = true,

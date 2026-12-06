@@ -171,6 +171,9 @@ fun ProfilePageV2(
         if (state.followList != null) {
             ProfileFollowSheetV2(state = state, onEvent = onEvent)
         }
+        if (state.statsEditor != null) {
+            ProfileStatsSheetV2(state = state, onEvent = onEvent)
+        }
     }
 }
 
@@ -296,6 +299,17 @@ private fun profileMenuItemsV2(
             },
         ),
     )
+    if (state.showsStatsEditor) {
+        add(
+            ThreadPopoverEntryV2.Item(
+                label = statsEditorMenuLabelV2(),
+                onClick = {
+                    dismiss()
+                    onEvent(ProfileEventV2.OpenStatsEditor)
+                },
+            ),
+        )
+    }
     val profile = state.profile
     if (profile != null && profile.canReport && !state.isCurrentUser) {
         add(
@@ -364,6 +378,7 @@ private fun ProfileBodyV2(
             if (state.showsFollowLists) {
                 profileFollowLinksSectionV2(state = state, onEvent = onEvent)
             }
+            profilePendingSectionV2(state = state, onEvent = onEvent)
             if (state.isRelationOnly) {
                 item(key = "profile-relation-only") {
                     ThreadEmptyState(
@@ -419,7 +434,7 @@ private fun ProfileHeroV2(
     val window = ThreadThemeV2.window
     val gutter = window.pageGutter(spacing)
     val showFollow = state.canFollow && !state.isCurrentUser && !profile.isCurrentUser
-    val stats = profileStatsV2(profile)
+    val stats = filterStatsV2(profileStatsV2(profile), { it.label }, state.statsPrefs)
 
     Column(
         modifier = Modifier
@@ -835,6 +850,7 @@ private fun LazyListScope.profileSummarySectionV2(
             item(key = "profile-summary-grid") {
                 ProfileSummaryGridV2(
                     summary = state.summary,
+                    prefs = state.statsPrefs,
                     modifier = Modifier.padding(
                         horizontal = ThreadThemeV2.window.pageGutter(ThreadThemeV2.spacing),
                     ),
@@ -858,9 +874,11 @@ private fun LazyListScope.profileSummarySectionV2(
 @Composable
 private fun ProfileSummaryGridV2(
     summary: ProfileSummaryV2,
+    prefs: ProfileStatsPrefsV2,
     modifier: Modifier = Modifier,
 ) {
-    val stats = summaryStatsV2(summary)
+    val stats = filterStatsV2(summaryStatsV2(summary), { it.label }, prefs)
+    if (stats.isEmpty()) return
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(ThreadThemeV2.spacing.s2),

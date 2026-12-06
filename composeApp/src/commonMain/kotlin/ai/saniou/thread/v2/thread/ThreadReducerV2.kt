@@ -36,6 +36,12 @@ object ThreadReducerV2 {
             val message = event.message ?: "更新收藏失败"
             state.copy(bannerMessage = message).reduction(ThreadEffectV2.Notify(message))
         }
+        ThreadEventV2.ClaimTopic -> onClaimTopic(state)
+        ThreadEventV2.ReleaseTopic -> onReleaseTopic(state)
+        is ThreadEventV2.AssignmentSettled -> onAssignmentSettled(state, event)
+        is ThreadEventV2.AssignmentFailed -> state.copy(
+            bannerMessage = event.message ?: "指派失败",
+        ).reduction(ThreadEffectV2.Notify(event.message ?: "指派失败"))
         is ThreadEventV2.LoadFailed -> onLoadFailed(state, event)
         ThreadEventV2.Refresh -> reload(state, ThreadPageLoadV2.Refresh)
         ThreadEventV2.Retry -> reload(state.clearErrors(), ThreadPageLoadV2.Refresh)
@@ -117,6 +123,42 @@ object ThreadReducerV2 {
         is ThreadEventV2.EditFailed,
         ThreadEventV2.DismissComposerError -> ThreadReducerComposerV2.reduce(state, event)
         else -> ThreadReducerPostV2.reduce(state, event)
+    }
+
+    /**
+     * 认领话题：只在服务器说这个人可以指派时发请求。
+     *
+     * The header carries the payload's own `can_assign`; without it the menu entry does not
+     * exist, and an event that still arrives is ignored instead of firing a request the
+     * plugin would refuse.
+     */
+    private fun onClaimTopic(state: ThreadStateV2): ThreadReductionV2 {
+        val header = state.header ?: return state.reduction()
+        val assignment = header.assignment ?: return state.reduction()
+        if (!assignment.canAssign || assignment.isAssigned) return state.reduction()
+        return state.reduction(ThreadEffectV2.ClaimTopic(header.topicId))
+    }
+
+    private fun onReleaseTopic(state: ThreadStateV2): ThreadReductionV2 {
+        val header = state.header ?: return state.reduction()
+        val assignment = header.assignment ?: return state.reduction()
+        if (!assignment.canAssign || !assignment.isAssigned) return state.reduction()
+        return state.reduction(ThreadEffectV2.ReleaseTopic(header.topicId))
+    }
+
+    private fun onAssignmentSettled(
+        state: ThreadStateV2,
+        event: ThreadEventV2.AssignmentSettled,
+    ): ThreadReductionV2 {
+        val header = state.header ?: return state.reduction()
+        val assignment = header.assignment ?: return state.reduction()
+        val updated = assignment.copy(
+            assignedTo = event.assignedTo,
+            assignedToGroup = null,
+        )
+        return state.copy(header = header.copy(assignment = updated)).reduction(
+            ThreadEffectV2.Notify(if (event.assignedTo != null) "已指派" else "已取消指派"),
+        )
     }
 
     // ---------------------------------------------------------------------------------------------

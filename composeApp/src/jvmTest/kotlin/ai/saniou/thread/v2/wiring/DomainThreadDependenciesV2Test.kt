@@ -4,6 +4,8 @@ import ai.saniou.forum.workflow.post.AttachmentPicker
 import ai.saniou.thread.domain.model.PagedResult
 import ai.saniou.thread.domain.model.SourceCapabilities
 import ai.saniou.thread.domain.model.block.ContentBlock
+import ai.saniou.thread.domain.model.block.ContentBlockScope
+import ai.saniou.thread.domain.model.block.ContentBlockScopeKind
 import ai.saniou.thread.domain.model.block.ContentBlockType
 import ai.saniou.thread.domain.model.bookmark.BookmarkEntry
 import ai.saniou.thread.domain.model.bookmark.BookmarkMutation
@@ -54,6 +56,7 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Instant
@@ -313,10 +316,129 @@ class DomainThreadDependenciesV2Test {
         dependencies.blockAuthor("discourse", "a2").getOrThrow()
 
         assertEquals(listOf("a2"), blocks.addedUserIds)
-        assertEquals(
-            listOf("op-t1", "p3"),
-            dependencies.loadThread(request()).getOrThrow().posts.map { it.id },
-        )
+        // A blocked floor keeps its place as a 已屏蔽 row: a silently missing floor reads as a
+        // lost reply, so the row stays and explains itself instead of vanishing.
+        val reloaded = dependencies.loadThread(request()).getOrThrow()
+        assertEquals(listOf("op-t1", "p2", "p3"), reloaded.posts.map { it.id })
+        assertEquals("用户 a2", reloaded.posts[1].blockedReason)
+        assertNull(reloaded.posts[0].blockedReason)
+    }
+
+    @Test
+    fun blockAuthorAlsoAppliesToNestedReplyRows() = runTest {
+        val repository = FakeThreadTopicRepository().apply {
+            comments = listOf(
+                threadComment("p2", "a2", 2).copy(
+                    subCommentCount = 2,
+                    subCommentsPreview = listOf(
+                        threadComment("n1", "a9", 21),
+                        threadComment("n2", "a3", 22),
+                    ),
+                ),
+            )
+        }
+        val blocks = FakeContentBlocks().apply {
+            blocks += ContentBlock(
+                id = 1,
+                type = ContentBlockType.USER,
+                userId = "a9",
+            )
+        }
+        val dependencies = dependencies(repository = repository, blocks = blocks)
+
+        val page = dependencies.loadThread(request()).getOrThrow()
+
+        // The old gap: nested rows were mapped without consulting the rule store, so a blocked
+        // author survived inside 楼中楼 while the flat floor disappeared.
+        val nested = page.posts.first { it.id == "p2" }.nestedReplies
+        assertEquals(listOf("n1", "n2"), nested.map { it.id })
+        assertEquals("用户 a9", nested[0].blockedReason)
+        assertNull(nested[1].blockedReason)
+    }
+
+    @Test
+    fun keywordRuleHidesMatchingFloorsThroughTheSameMatcher() = runTest {
+        val repository = FakeThreadTopicRepository().apply {
+            comments = listOf(
+                threadComment("p2", "a2", 2).copy(content = "这里有剧透内容"),
+                threadComment("p3", "a3", 3),
+            )
+        }
+        val blocks = FakeContentBlocks().apply {
+            blocks += ContentBlock(
+                id = 1,
+                type = ContentBlockType.KEYWORD,
+                keywords = listOf("剧透"),
+            )
+        }
+
+        val page = dependencies(repository = repository, blocks = blocks)
+            .loadThread(request())
+            .getOrThrow()
+
+        assertEquals("关键词 剧透", page.posts[1].blockedReason)
+        assertNull(page.posts[2].blockedReason)
+    }
+
+    @Test
+    fun channelScopedRuleOnlyFiresInsideItsChannel() = runTest {
+        val repository = FakeThreadTopicRepository()
+        val blocks = FakeContentBlocks().apply {
+            blocks += ContentBlock(
+                id = 1,
+                type = ContentBlockType.USER,
+                userId = "a2",
+                scope = ContentBlockScope(kind = ContentBlockScopeKind.CHANNEL, sourceId = "discourse", targetId = "other"),
+            )
+        }
+
+        val page = dependencies(repository = repository, blocks = blocks)
+            .loadThread(request())
+            .getOrThrow()
+
+        // The topic's channel is not `other`, so a scoped rule must not fire here.
+        assertNull(page.posts[1].blockedReason)
+    }
+
+    @Test
+    fun aChannelScopedRuleMatchesTheBoardIdAndNotItsDisplayName() = runTest {
+        val repository = FakeThreadTopicRepository()
+        // "c1" is the board id; "开发" is only what the reader sees.
+        val byName = FakeContentBlocks().apply {
+            blocks += ContentBlock(
+                id = 1,
+                type = ContentBlockType.USER,
+                userId = "a2",
+                scope = ContentBlockScope(
+                    kind = ContentBlockScopeKind.CHANNEL,
+                    sourceId = "discourse",
+                    targetId = "开发",
+                ),
+            )
+        }
+        val byId = FakeContentBlocks().apply {
+            blocks += ContentBlock(
+                id = 2,
+                type = ContentBlockType.USER,
+                userId = "a2",
+                scope = ContentBlockScope(
+                    kind = ContentBlockScopeKind.CHANNEL,
+                    sourceId = "discourse",
+                    targetId = "c1",
+                ),
+            )
+        }
+
+        val named = dependencies(repository = repository, blocks = byName)
+            .loadThread(request())
+            .getOrThrow()
+        val identified = dependencies(repository = repository, blocks = byId)
+            .loadThread(request())
+            .getOrThrow()
+
+        // A rule that names the display text must not hide anything — two boards may share a name.
+        assertNull(named.posts[1].blockedReason)
+        assertNotNull(identified.posts[1].blockedReason)
     }
 
     @Test
@@ -896,7 +1018,10 @@ private class FakeContentBlocks : ContentBlockRepository {
 
     override suspend fun getBlocks(): List<ContentBlock> = blocks.toList()
 
-    override suspend fun addKeywordRule(keywords: List<String>): ContentBlock {
+    override suspend fun addKeywordRule(
+        keywords: List<String>,
+        scope: ContentBlockScope,
+    ): ContentBlock {
         val block = ContentBlock(
             id = (blocks.size + 1).toLong(),
             type = ContentBlockType.KEYWORD,
@@ -906,7 +1031,11 @@ private class FakeContentBlocks : ContentBlockRepository {
         return block
     }
 
-    override suspend fun addUserRule(userId: String?, userName: String?): ContentBlock {
+    override suspend fun addUserRule(
+        userId: String?,
+        userName: String?,
+        scope: ContentBlockScope,
+    ): ContentBlock {
         userId?.let { addedUserIds += it }
         val block = ContentBlock(
             id = (blocks.size + 1).toLong(),

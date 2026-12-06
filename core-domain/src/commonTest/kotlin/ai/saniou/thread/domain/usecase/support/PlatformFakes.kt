@@ -5,6 +5,7 @@ import ai.saniou.thread.domain.model.activity.ActivityCenterSnapshot
 import ai.saniou.thread.domain.model.activity.ProductActionRequest
 import ai.saniou.thread.domain.model.activity.ProductActionResult
 import ai.saniou.thread.domain.model.block.ContentBlock
+import ai.saniou.thread.domain.model.block.ContentBlockScope
 import ai.saniou.thread.domain.model.bookmark.Bookmark
 import ai.saniou.thread.domain.model.forum.Account
 import ai.saniou.thread.domain.model.forum.Channel
@@ -325,12 +326,19 @@ class FakeContentBlockRepository : ContentBlockRepository {
 
     override suspend fun getBlocks(): List<ContentBlock> = emptyList()
 
-    override suspend fun addKeywordRule(keywords: List<String>): ContentBlock {
+    override suspend fun addKeywordRule(
+        keywords: List<String>,
+        scope: ContentBlockScope,
+    ): ContentBlock {
         keywordCalls += keywords
         return keywordResult
     }
 
-    override suspend fun addUserRule(userId: String?, userName: String?): ContentBlock {
+    override suspend fun addUserRule(
+        userId: String?,
+        userName: String?,
+        scope: ContentBlockScope,
+    ): ContentBlock {
         userCalls += userId to userName
         return userResult
     }

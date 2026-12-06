@@ -7,6 +7,7 @@ import ai.saniou.thread.domain.model.forum.PostBoost
 import ai.saniou.thread.domain.model.forum.PostExtras
 import ai.saniou.thread.domain.model.forum.PostVoting
 import ai.saniou.thread.domain.model.forum.Topic
+import ai.saniou.thread.domain.model.forum.TopicAssignment
 import ai.saniou.thread.domain.model.forum.TopicMetadata
 import ai.saniou.thread.domain.repository.SourceRepository
 import ai.saniou.thread.v2.dialect.SourceIdentityTableV2
@@ -21,6 +22,8 @@ import ai.saniou.thread.v2.thread.ThreadPollV2
 import ai.saniou.thread.v2.thread.ThreadReactionV2
 import ai.saniou.thread.v2.thread.ThreadHeaderV2
 import ai.saniou.thread.v2.thread.ThreadNestedReplyV2
+import ai.saniou.thread.v2.thread.ThreadAssignmentV2
+import ai.saniou.thread.v2.thread.ThreadPolicyV2
 import ai.saniou.thread.v2.thread.ThreadPostV2
 import ai.saniou.thread.v2.thread.ThreadRequestV2
 import ai.saniou.thread.v2.thread.ThreadVariantV2
@@ -48,6 +51,8 @@ internal fun buildThreadHeaderV2(
     comments: List<Comment>,
     now: Long,
     variant: ThreadVariantV2,
+    /** `discourse-assign` state from the window payload; `null` on sources without it. */
+    assignment: TopicAssignment? = null,
 ): ThreadHeaderV2 {
     val sourceName = topic?.sourceName ?: metadata?.sourceName ?: request.sourceId
     val createdAt = topic?.createdAt
@@ -56,6 +61,7 @@ internal fun buildThreadHeaderV2(
         sourceId = request.sourceId,
         sourceName = sourceName,
         accent = SourceIdentityTableV2.accentFor(request.sourceId),
+        channelId = topic?.channelId ?: metadata?.channelId.orEmpty(),
         channelName = topic?.channelName ?: metadata?.channelName.orEmpty(),
         title = metadata?.title ?: topic?.title.orEmpty(),
         authorName = topic?.author?.name ?: metadata?.author?.name.orEmpty(),
@@ -68,6 +74,14 @@ internal fun buildThreadHeaderV2(
         variant = variant,
         link = topic?.sourceUrl ?: metadata?.sourceUrl.orEmpty(),
         privateMessage = request.privateMessage,
+        assignment = assignment?.let {
+            ThreadAssignmentV2(
+                canAssign = it.canAssign,
+                assignedTo = it.assignedToUser,
+                assignedToGroup = it.assignedToGroup,
+                note = it.note,
+            )
+        },
     )
 }
 
@@ -121,6 +135,14 @@ internal fun Topic.toOriginalPostV2(
         myReaction = extras.currentReaction,
         acceptedAnswer = extras.acceptedAnswer,
         canAcceptAnswer = capabilities.supportsAcceptedAnswer && extras.canAcceptAnswer,
+        policy = extras.policy?.takeIf { capabilities.supportsPolicy }?.let {
+            ThreadPolicyV2(
+                canAccept = it.canAccept,
+                canRevoke = it.canRevoke,
+                accepted = it.accepted,
+                revoked = it.revoked,
+            )
+        },
         likeCount = agreeCount ?: 0,
         saved = isCollected == true,
         boosts = boosts.toThreadBoostsV2(),
@@ -143,6 +165,16 @@ internal fun Comment.toReplyPostV2(
     now: Long,
     byId: Map<String, Comment>,
     currentUserId: String?,
+    /**
+     * Rule hiding this floor, when the reader's own block rules matched it.
+     *
+     * Threaded through the mapper instead of being patched onto the post afterwards: the body,
+     * the quote and the nested rows all have to stop at the same place, so the decision is made
+     * once while the post is built.
+     */
+    blockedReason: String? = null,
+    /** Rule hiding a 楼中楼 row, keyed by sub-comment id. */
+    nestedBlockedReasons: Map<String, String> = emptyMap(),
 ): ThreadPostV2 {
     val badges = buildList {
         if (isPo) add(PostIdentityBadgeV2("楼主", PostBadgeToneV2.Accent))
@@ -175,6 +207,7 @@ internal fun Comment.toReplyPostV2(
                 ?.takeIf { it != id }
                 ?.let { byId[it]?.floor }
                 ?.let { ">>#$it" },
+            blockedReason = nestedBlockedReasons[reply.id],
         )
     }
     val mediaSplit = postMediaSplitV2(images = images, body = content, idPrefix = id)
@@ -198,6 +231,14 @@ internal fun Comment.toReplyPostV2(
         acceptedAnswer = extras.acceptedAnswer,
         canAcceptAnswer = capabilities.supportsAcceptedAnswer &&
             (extras.canAcceptAnswer || extras.canUnacceptAnswer),
+        policy = extras.policy?.takeIf { capabilities.supportsPolicy }?.let {
+            ThreadPolicyV2(
+                canAccept = it.canAccept,
+                canRevoke = it.canRevoke,
+                accepted = it.accepted,
+                revoked = it.revoked,
+            )
+        },
         likeCount = agreeCount ?: 0,
         boosts = boosts.toThreadBoostsV2(),
         canBoost = capabilities.supportsBoost && canBoost,
@@ -212,6 +253,7 @@ internal fun Comment.toReplyPostV2(
         canDelete = currentUserId != null && currentUserId == author.id &&
             capabilities.supportsPostDeletion,
         link = topic?.sourceUrl?.let { "$it#floor-$floor" }.orEmpty(),
+        blockedReason = blockedReason,
     )
 }
 
@@ -225,6 +267,7 @@ internal fun Comment.toReplyPostV2(
 internal fun Comment.toNestedReplyV2(
     now: Long,
     authorById: Map<String, String> = emptyMap(),
+    blockedReason: String? = null,
 ): ThreadNestedReplyV2 = ThreadNestedReplyV2(
     id = id,
     authorName = author.name,
@@ -235,6 +278,7 @@ internal fun Comment.toNestedReplyV2(
     // from row order would draw a hierarchy the server never claimed.
     depth = 0,
     replyToName = replyToId?.let { authorById[it] },
+    blockedReason = blockedReason,
 )
 
 /**

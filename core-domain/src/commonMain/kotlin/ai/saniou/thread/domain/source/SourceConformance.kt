@@ -41,6 +41,8 @@ object SourceConformance {
         pollVoting: PollVotingConnector? = null,
         postReactions: PostReactionConnector? = null,
         solved: SolvedConnector? = null,
+        assign: AssignConnector? = null,
+        policy: PolicyConnector? = null,
         topicTracking: TopicTrackingConnector? = null,
         notifications: NotificationConnector? = null,
         bookmarks: BookmarkConnector? = null,
@@ -120,6 +122,25 @@ object SourceConformance {
             if (capabilities.supportsUserActionFilters && userProfile == null) {
                 add("user action filters are advertised without a user profile connector")
             }
+            // The extra activity slices are methods on the profile connector, so the
+            // connector is the only thing conformance can check; the plugin itself is
+            // runtime-discovered and a missing plugin must fail the read honestly.
+            if (capabilities.supportsUserReactionHistory && userProfile == null) {
+                add("given reactions are advertised without a user profile connector")
+            }
+            if (capabilities.supportsUserVoteHistory && userProfile == null) {
+                add("voted topics are advertised without a user profile connector")
+            }
+            if (capabilities.supportsUserSolvedHistory && userProfile == null) {
+                add("accepted answers are advertised without a user profile connector")
+            }
+            if (capabilities.supportsPendingPosts && userProfile == null) {
+                add("pending posts are advertised without a user profile connector")
+            }
+            // Boost history is the boost plugin's own connector, not the profile one.
+            if (capabilities.supportsUserBoostHistory && boosts == null) {
+                add("given boosts are advertised without a boost connector")
+            }
             checkExact("invites", capabilities.supportsInvites, invites != null)
             checkExact("server drafts", capabilities.supportsServerDrafts, drafts != null)
             checkExact("post actions", capabilities.supportsPostActions, postActions != null)
@@ -134,6 +155,8 @@ object SourceConformance {
             checkExact("post voting", capabilities.supportsPostVoting, postVoting != null)
             checkExact("nested tree", capabilities.supportsNestedTree, nestedThread != null)
             checkExact("topic search", capabilities.supportsTopicSearch, topicSearch != null)
+            checkExact("assign", capabilities.supportsAssign, assign != null)
+            checkExact("policy", capabilities.supportsPolicy, policy != null)
 
             if (capabilities.commentPageSize != null && capabilities.commentPageSize <= 0) {
                 add("commentPageSize must be positive")

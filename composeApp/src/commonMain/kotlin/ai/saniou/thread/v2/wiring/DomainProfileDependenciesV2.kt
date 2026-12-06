@@ -4,12 +4,13 @@ import ai.saniou.forum.workflow.post.AttachmentPicker
 import ai.saniou.thread.data.paging.ConnectorPageTokens
 import ai.saniou.thread.domain.model.SourceCapabilities
 import ai.saniou.thread.domain.model.user.FollowListPage
+import ai.saniou.thread.domain.model.user.UserHistorySlice
 import ai.saniou.thread.domain.paging.PageAnchor
 import ai.saniou.thread.domain.repository.AccountRepository
 import ai.saniou.thread.domain.repository.ContentBlockRepository
+import ai.saniou.thread.domain.repository.SettingsRepository
 import ai.saniou.thread.domain.repository.SourceRepository
 import ai.saniou.thread.domain.source.ConnectorRegistry
-import ai.saniou.thread.domain.source.ProfileEditRequest
 import ai.saniou.thread.domain.source.UserProfileConnector
 import ai.saniou.thread.domain.source.UserRelationProfile
 import ai.saniou.thread.v2.dialect.SourceIdentityTableV2
@@ -17,12 +18,14 @@ import ai.saniou.thread.v2.profile.PROFILE_AVATAR_MAX_BYTES_V2
 import ai.saniou.thread.v2.profile.PROFILE_INTRO_MAX_V2
 import ai.saniou.thread.v2.profile.PROFILE_NICKNAME_MAX_V2
 import ai.saniou.thread.v2.profile.ProfileActionPageV2
+import ai.saniou.thread.v2.profile.PendingPostV2
 import ai.saniou.thread.v2.profile.ProfileBadgeCatalogV2
 import ai.saniou.thread.v2.profile.ProfileBadgeV2
 import ai.saniou.thread.v2.profile.ProfileDependenciesV2
 import ai.saniou.thread.v2.profile.ProfileFollowKindV2
 import ai.saniou.thread.v2.profile.ProfileFollowPageV2
 import ai.saniou.thread.v2.profile.ProfileOriginV2
+import ai.saniou.thread.v2.profile.ProfileStatsPrefsV2
 import ai.saniou.thread.v2.profile.ProfileSummaryV2
 import ai.saniou.thread.v2.profile.ProfileTabV2
 import ai.saniou.thread.v2.profile.ProfileTopicPageV2
@@ -51,13 +54,16 @@ import kotlinx.coroutines.flow.first
  * thread reader applies). No source connector exposes a server-side user block, so
  * nothing here claims one.
  *
- * Report stays unavailable: the domain `ReportConnector` targets topics/posts and
- * has no user target. [ProfileV2.canReport] is therefore `false`.
+ * Report uses `UserProfileConnector.reportProfile` when the source has a user-flag endpoint
+ * (Discourse `POST /u/{username}/profile-flags`). [ProfileV2.canReport] is driven by the
+ * server's own `available_profile_flag_ids`, so a site that would reject the flag never shows
+ * the affordance and a site that accepts it never hides it.
  */
 class DomainProfileDependenciesV2(
     private val sourceRepository: SourceRepository,
     private val registry: ConnectorRegistry,
     private val contentBlockRepository: ContentBlockRepository? = null,
+    private val settingsRepository: SettingsRepository? = null,
     private val accountRepository: AccountRepository? = null,
     private val attachmentPicker: AttachmentPicker? = null,
     private val onCopy: (String) -> Unit = {},
@@ -83,6 +89,25 @@ class DomainProfileDependenciesV2(
             profileConnector != null && capabilities.supportsFollowLists
         val actionFiltersAvailable =
             profileConnector != null && capabilities.supportsUserActionFilters
+        // Each slice needs both the capability and the connector that actually serves it:
+        // reactions/votes/solved are user-profile reads, given boosts are a boost read.
+        val slices = buildList {
+            if (profileConnector != null && capabilities.supportsUserReactionHistory) {
+                add(UserHistorySlice.Reactions)
+            }
+            if (profileConnector != null && capabilities.supportsUserBoostHistory) {
+                add(UserHistorySlice.Boosts)
+            }
+            if (profileConnector != null && capabilities.supportsUserVoteHistory) {
+                add(UserHistorySlice.Votes)
+            }
+            if (profileConnector != null && capabilities.supportsUserSolvedHistory) {
+                add(UserHistorySlice.Solved)
+            }
+        }
+        // The queue route is scoped to the signed-in user; another user's id would be refused.
+        val pendingAvailable = currentUser && profileConnector != null &&
+            capabilities.supportsPendingPosts
 
         when {
             profileConnector != null -> {
@@ -93,13 +118,18 @@ class DomainProfileDependenciesV2(
                     sourceName = sourceName,
                     accent = accent,
                     nowMs = nowMs(),
-                    relationAvailable = relationConnector != null,
+                    // Follow is its own capability: a relation connector that only exists for
+                    // profile editing must not light up the follow button.
+                    relationAvailable = relationConnector != null &&
+                        capabilities.supportsUserFollow,
                     currentUser = currentUser,
                     canEditProfile = currentUser && relationConnector != null,
                     supportsBadges = badgesAvailable,
                     supportsBadgeCatalog = badgeCatalogAvailable,
                     supportsFollowLists = followListsAvailable,
                     supportsActionFilters = actionFiltersAvailable,
+                    activitySlices = slices,
+                    canViewPendingPosts = pendingAvailable,
                 )
             }
 
@@ -202,6 +232,48 @@ class DomainProfileDependenciesV2(
             ?: return Result.failure(ProfileUnsupportedExceptionV2("该来源未接入用户摘要"))
         return profile.getSummary(userId).map { it.toProfileSummaryV2() }
     }
+
+    override suspend fun activitySlice(
+        sourceId: String,
+        userId: String,
+        slice: UserHistorySlice,
+        anchor: PageAnchor,
+    ): Result<ProfileActionPageV2> {
+        val profile = registry.userProfile(sourceId)
+            ?: return Result.failure(ProfileUnsupportedExceptionV2("该来源未接入用户动态"))
+        return profileHistorySlice(profile, userId, slice, anchor, nowMs)
+    }
+
+    override suspend fun pendingPosts(
+        sourceId: String,
+        userId: String,
+    ): Result<List<PendingPostV2>> {
+        val profile = registry.userProfile(sourceId)
+            ?: return Result.failure(ProfileUnsupportedExceptionV2("该来源未接入待审内容"))
+        if (sourceRepository.getSource(sourceId)?.capabilities?.supportsPendingPosts != true) {
+            return Result.failure(ProfileUnsupportedExceptionV2("该来源未接入待审内容"))
+        }
+        return profilePendingPosts(profile, userId, nowMs())
+    }
+
+    override suspend fun withdrawPendingPost(
+        sourceId: String,
+        userId: String,
+        reviewableId: String,
+    ): Result<Unit> {
+        val profile = registry.userProfile(sourceId)
+            ?: return Result.failure(ProfileUnsupportedExceptionV2("该来源未接入待审内容"))
+        if (sourceRepository.getSource(sourceId)?.capabilities?.supportsPendingPosts != true) {
+            return Result.failure(ProfileUnsupportedExceptionV2("该来源未接入待审内容"))
+        }
+        return profileWithdrawPendingPost(profile, reviewableId)
+    }
+
+    override suspend fun loadStatsPrefs(): Result<ProfileStatsPrefsV2> =
+        loadStoredStatsPrefs(settingsRepository)
+
+    override suspend fun saveStatsPrefs(prefs: ProfileStatsPrefsV2): Result<Unit> =
+        saveStoredStatsPrefs(settingsRepository, prefs)
 
     override suspend fun badges(
         sourceId: String,
@@ -306,6 +378,35 @@ class DomainProfileDependenciesV2(
         }
     }
 
+    /**
+     * Flag this profile through the source's real endpoint.
+     *
+     * The flag id is the server's own first entry from `available_profile_flag_ids` — the app
+     * never invents a reason id, and a site that offers none fails loudly instead of reporting
+     * nothing. `confirmed` stays false because the page has no confirmation step; a site whose
+     * only flag is `illegal` therefore rejects the request and the reader sees the server's
+     * message, which is the truth rather than a fake success.
+     */
+    override suspend fun report(sourceId: String, userId: String): Result<Unit> {
+        val connector = registry.userProfile(sourceId)
+            ?: return Result.failure(ProfileUnsupportedExceptionV2("该来源未接入用户举报"))
+        return try {
+            val profile = connector.getProfile(userId).getOrThrow()
+            val flagTypeId = profile.availableProfileFlagIds.firstOrNull()
+                ?: return Result.failure(
+                    ProfileUnsupportedExceptionV2("该站点当前不允许你举报这个用户"),
+                )
+            connector.reportProfile(
+                username = profile.username.ifBlank { userId },
+                flagTypeId = flagTypeId,
+            )
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Throwable) {
+            Result.failure(error)
+        }
+    }
+
     override fun copyId(text: String) = onCopy(text)
 
     override fun openThread(sourceId: String, topicId: String) = onOpenThread(sourceId, topicId)
@@ -322,74 +423,13 @@ class DomainProfileDependenciesV2(
     ): Result<Unit> {
         val relation = registry.userRelation(sourceId)
             ?: return Result.failure(ProfileUnsupportedExceptionV2("该来源未接入资料编辑"))
-        val trimmedNickname = nickname.trim()
-        if (trimmedNickname.isEmpty()) {
-            return Result.failure(IllegalArgumentException("昵称不能为空"))
-        }
-        if (trimmedNickname.length > PROFILE_NICKNAME_MAX_V2) {
-            return Result.failure(
-                IllegalArgumentException("昵称最多 $PROFILE_NICKNAME_MAX_V2 个字符"),
-            )
-        }
-        val trimmedIntro = intro.trim()
-        if (trimmedIntro.length > PROFILE_INTRO_MAX_V2) {
-            return Result.failure(
-                IllegalArgumentException("简介最多 $PROFILE_INTRO_MAX_V2 个字符"),
-            )
-        }
-        if (sex != null && sex !in 0..2) {
-            return Result.failure(IllegalArgumentException("性别取值无效"))
-        }
-        if (birthdayTimeSec != null && birthdayTimeSec < 0L) {
-            return Result.failure(IllegalArgumentException("生日时间无效"))
-        }
-        val request = ProfileEditRequest(
-            nickName = trimmedNickname,
-            intro = trimmedIntro,
-            sex = sex ?: 0,
-            birthdayTimeSec = birthdayTimeSec ?: 0L,
-        )
-        return try {
-            relation.updateProfile(request).map { Unit }
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (error: Throwable) {
-            Result.failure(error)
-        }
+        return profileUpdateProfile(relation, nickname, intro, sex, birthdayTimeSec)
     }
 
     override suspend fun uploadAvatar(sourceId: String, userId: String): Result<String?> {
         val relation = registry.userRelation(sourceId)
             ?: return Result.failure(ProfileUnsupportedExceptionV2("该来源未接入头像上传"))
-        val picker = attachmentPicker
-            ?: return Result.failure(ProfileUnsupportedExceptionV2("当前平台未提供图片选择器"))
-        val attachment = try {
-            picker.pickImage()
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (error: Throwable) {
-            return Result.failure(error)
-        } ?: return Result.success(null)
-
-        if (attachment.bytes.isEmpty()) {
-            return Result.failure(IllegalArgumentException("选择的图片为空"))
-        }
-        if (attachment.bytes.size > PROFILE_AVATAR_MAX_BYTES_V2) {
-            return Result.failure(
-                IllegalArgumentException("头像图片不能超过 10 MiB"),
-            )
-        }
-        return try {
-            relation.uploadPortrait(
-                fileName = attachment.fileName,
-                bytes = attachment.bytes,
-                contentType = attachment.contentType,
-            ).map { url -> url.takeIf { it.isNotBlank() } }
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (error: Throwable) {
-            Result.failure(error)
-        }
+        return profileUploadAvatar(relation, attachmentPicker)
     }
 
     private suspend fun isCurrentUser(sourceId: String, userId: String): Boolean = try {

@@ -11,6 +11,7 @@ import ai.saniou.thread.domain.model.search.SearchTypeFilter
 import ai.saniou.thread.domain.paging.Page
 import ai.saniou.thread.domain.paging.PageAnchor
 import ai.saniou.thread.domain.paging.PageRequest
+import ai.saniou.thread.domain.model.block.ContentBlockTarget
 import ai.saniou.thread.domain.paging.PageToken
 import ai.saniou.thread.domain.repository.Source
 import ai.saniou.thread.domain.repository.SourceRepository
@@ -65,6 +66,15 @@ class DomainFeedDependenciesV2(
     private val registry: ConnectorRegistry? = null,
     private val nowMs: () -> Long = { currentTimeMs() },
     private val mergePageSize: Int = FeedMergeCoordinator.DEFAULT_PAGE_SIZE,
+    /**
+     * The reader's own block rules.
+     *
+     * The feed is a list of rows like any other, so the same matcher that hides a floor hides a
+     * feed row: a blocked author or keyword disappears here too. Rules are read once per page
+     * load and the hidden rows are counted, so the page can say how many it hid instead of
+     * silently shortening the list.
+     */
+    private val blockFilter: DomainContentBlockFilterV2 = DomainContentBlockFilterV2.Unsupported,
 ) : FeedDependenciesV2 {
 
     private val merge = FeedMergeCoordinator(mergePageSize)
@@ -85,6 +95,8 @@ class DomainFeedDependenciesV2(
         load(query, append = false)
 
     override suspend fun load(query: FeedQueryV2, append: Boolean): Result<FeedPageDataV2> {
+        // One rule read per page, not per row; a failed read hides nothing.
+        blockFilter.refresh()
         val targets = targetSourceIds(query)
         if (targets.isEmpty()) {
             return Result.success(FeedPageDataV2(items = emptyList(), hasMore = false))
@@ -237,14 +249,24 @@ class DomainFeedDependenciesV2(
             )
         }
         val merged = merge.drain(query.sort.takeUnless { query.keyword != null }?.comparator())
+        val visible = mutableListOf<FeedItemV2>()
+        var blocked = 0
+        merged.items.forEach { item ->
+            if (blockFilter.hiddenReason(item.blockTargetV2()) != null) {
+                blocked += 1
+            } else {
+                visible += item
+            }
+        }
         return Result.success(
             FeedPageDataV2(
-                items = merged.items,
+                items = visible,
                 loadedSourceIds = loaded,
                 tokens = merged.tokens,
                 hasMore = merged.hasMore,
                 totalItems = null,
                 totalPages = null,
+                hiddenByFilter = blocked,
                 failures = failures.values.toList(),
             ),
         )
@@ -316,6 +338,20 @@ class DomainFeedDependenciesV2(
             page.mapItems { it.toFeedItem(nowMs()) }
         }
     }
+
+    /**
+     * A feed row as the block matcher sees it.
+     *
+     * The row carries no author id (the feed DTO never had one), so a user rule matches the
+     * display name — the same fallback TiebaLite uses for its list rows. The board **id** is
+     * what a channel-scoped rule names; its display name is not an identity.
+     */
+    private fun FeedItemV2.blockTargetV2(): ContentBlockTarget = ContentBlockTarget(
+        text = listOfNotNull(title, excerpt).joinToString("\n"),
+        userName = authorName.takeIf { it.isNotBlank() },
+        sourceId = sourceId,
+        channelId = channelId.takeIf { it.isNotBlank() },
+    )
 
     private fun failureSummary(failures: Collection<FeedSourceFailureV2>): String =
         failures.joinToString("；") { failure ->

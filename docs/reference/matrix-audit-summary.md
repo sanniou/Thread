@@ -15,20 +15,22 @@ real effect; **partial** = real core path but no/narrower v2 affordance, or lega
 | Range | Rows | done | partial | missing | non-goal | unverified |
 |---|---|---|---|---|---|---|
 | 1.1–1.7 | 135 | 48 | 48 | 39 | 0 | 0 |
-| 1.8–1.13 | 85 | 69 | 3 | 12 | 1 | 0 |
+| 1.8–1.13 | 85 | 81 | 0 | 0 | 4 | 0 |
 | 1.14–1.19 | 84 | 11 | 25 | 48 | 0 | 0 |
-| **Total** | **304** | **128 (42.1 %)** | **76 (25 %)** | **99 (32.6 %)** | **1** | **0** |
+| **Total** | **304** | **140 (46.1 %)** | **73 (24 %)** | **87 (28.6 %)** | **4** | **0** |
 
 The 1.8–1.13 row is **post module-completion**; the other two ranges are still the
 `41799fff` baseline. Deltas: 1.8 search 2/7/7 → 16 done, 1.9 library 2/4/6 → 12 done,
-1.10 inbox 11/0/0 (+1 non-goal), 1.11 PM/chat 19 done. Evidence per family in
+1.10 inbox 11/0/0 (+1 non-goal), 1.11 PM/chat 19 done, 1.12 profile 9/2/4 → 13 done
+(+2 non-goal), 1.13 safety 2/1/8 → 10 done (+1 non-goal). Evidence per family in
 `matrix-audit-b-search.md`, `matrix-audit-b-library.md`, `matrix-audit-b-inbox.md`,
-`matrix-audit-b-chat.md`; `matrix-audit-b.md` folds them into its rollup.
+`matrix-audit-b-chat.md`, `matrix-audit-b-profile.md`, `matrix-audit-b-safety.md`;
+`matrix-audit-b.md` folds them into its rollup.
 
-Four families are complete: **1.8 Search 16/16**, **1.9 Library 12/12**,
-**1.10 Notifications/inbox 11/12 done + 1 non-goal**, **1.11 PM/chat 19/19**. Next best:
-thread 14/30, profile 9/15. Worst: consent/update 0/6, commerce 0/8, safety 2/11,
-network 2/17.
+Six families are complete: **1.8 Search 16/16**, **1.9 Library 12/12**,
+**1.10 Notifications/inbox 11/12 done + 1 non-goal**, **1.11 PM/chat 19/19**,
+**1.12 Profile 13/15 done + 2 non-goal**, **1.13 Safety 10/11 done + 1 non-goal**.
+Next best: thread 14/30, network 2/17. Worst: consent/update 0/6, commerce 0/8.
 
 ## Buttons (audited 160 of 182 table rows)
 
@@ -53,10 +55,14 @@ network 2/17.
 
 ## Silent-failure defects (verified, not in the old matrix)
 
-1. **Login accepts an unverified credential.** `NmbLoginConnector` stores any non-blank
-   cookie (`core-data/.../nmb/NmbCapabilityConnectors.kt:169-186`); Discourse stores any
-   API key (`DiscourseCapabilityConnectors.kt:265-286`). Neither performs the one
-   authenticated read, so the sheet says 登录成功 and every later action fails far away.
+1. ~~**Login accepts an unverified credential.**~~ — fixed: `NmbLoginConnector` now asks the
+   member centre (`GET https://www.nmbxd1.com/Member/User/Cookie/index.html`, XHR header)
+   whether the candidate cookie is recognised and takes the server's `user_hash`/name;
+   `DiscourseLoginConnector` installs the key, probes `GET session/current.json`, requires a
+   non-null `current_user.username`, and restores the previous key on refusal. Both throw the
+   server's own reason instead of reporting 登录成功. Pinned by
+   `core-data/src/jvmTest/kotlin/ai/saniou/thread/data/contract/LoginVerificationContractTest.kt`.
+   Tieba already verified (`TiebaLoginConnector` calls `myInfo`).
 2. ~~**Block author ignores its Result.**~~ — fixed: `ThreadStoreV2` folds the result into
    `BlockAuthorSucceeded`/`BlockAuthorFailed` and the reducer toasts the outcome. While
    fixing it: block rules only matched authors, never keywords, and hidden replies left an

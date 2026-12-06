@@ -43,7 +43,27 @@ data class TopicWindow(
     val bookmarked: Boolean = false,
     val suggestedTopics: List<Topic> = emptyList(),
     val validReactions: List<String> = emptyList(),
+    /** `discourse-assign` state of this topic, or `null` when the plugin did not serialize one. */
+    val assignment: TopicAssignment? = null,
 )
+
+/**
+ * One topic's assignment (`plugins/discourse-assign`).
+ *
+ * [canAssign] is the server's `can_assign` for *this reader* — the plugin only serializes it
+ * when a current user exists and `can_assign?` passes, so a reader who may not assign never
+ * sees the control. [assignedToUser]/[assignedToGroup] say who holds it now; both empty means
+ * unassigned, which is what makes 认领 meaningful.
+ */
+data class TopicAssignment(
+    val canAssign: Boolean = false,
+    val assignedToUser: String? = null,
+    val assignedToGroup: String? = null,
+    val note: String? = null,
+    val status: String? = null,
+) {
+    val isAssigned: Boolean get() = !assignedToUser.isNullOrBlank() || !assignedToGroup.isNullOrBlank()
+}
 
 /** Target selector for [ai.saniou.thread.domain.source.TopicStreamConnector.getTopicWindow]. */
 data class TopicWindowRequest(

@@ -52,10 +52,17 @@ class DiscourseCapabilityConformanceTest {
             notifications = DiscourseNotificationConnector(context),
             bookmarks = DiscourseBookmarkConnector(context),
             userProfile = DiscourseUserProfileConnector(context),
+            // Discourse follows are a real route (`PUT|DELETE /follow/{u}`), so the capability
+            // is advertised and the conformance gate must see the connector that serves it.
+            userRelation = DiscourseUserRelationConnector(context),
             invites = DiscourseInviteConnector(context),
             drafts = DiscourseDraftConnector(context),
             postActions = DiscoursePostActionConnector(context),
             postVoting = DiscoursePostVotingConnector(context),
+            // Plugin-gated capabilities: both connectors exist and answer 404 with an
+            // actionable message when the plugin is absent, so the capability is honest.
+            assign = DiscourseAssignConnector(context),
+            policy = DiscoursePolicyConnector(context),
             uploads = DiscourseUploadConnector(context),
             chat = DiscourseChatConnector(context),
             privateMessages = DiscoursePrivateMessageConnector(context),
@@ -84,6 +91,12 @@ class DiscourseCapabilityConformanceTest {
         assertTrue(source.capabilities.supportsPostReactions)
         assertTrue(source.capabilities.supportsAcceptedAnswer)
         assertTrue(source.capabilities.supportsUserActionFilters)
+        assertTrue(source.capabilities.supportsUserFollow)
+        assertTrue(source.capabilities.supportsUserReactionHistory)
+        assertTrue(source.capabilities.supportsUserBoostHistory)
+        assertTrue(source.capabilities.supportsUserVoteHistory)
+        assertTrue(source.capabilities.supportsUserSolvedHistory)
+        assertTrue(source.capabilities.supportsPendingPosts)
         assertTrue(source.capabilities.supportsNestedTree)
         assertTrue(source.capabilities.supportsTopicSearch)
         assertTrue(source.capabilities.supportsBoost)

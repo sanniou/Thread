@@ -9,6 +9,9 @@ import ai.saniou.coreui.v2.primitives.ThreadErrorState
 import ai.saniou.coreui.v2.primitives.ThreadSkeletonPost
 import ai.saniou.coreui.v2.primitives.ThreadSpinner
 import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.thread.v2.block.BlockedRowsBannerV2
+import ai.saniou.thread.v2.block.ProvideBlockRevealV2
+import ai.saniou.thread.v2.block.rememberBlockRevealV2
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -66,6 +69,9 @@ fun ThreadPageV2(
     val window = ThreadThemeV2.window
     val listState = rememberLazyListState()
     val headerItems = streamHeaderItemCount(state)
+    // One reveal state for the whole page: the banner's reveal-all and a single floor's
+    // 显示 button drive the same holder, so the count and the rows can never disagree.
+    val blockReveal = rememberBlockRevealV2()
 
     LaunchedEffect(state.scrollRequest?.nonce) {
         val request = state.scrollRequest ?: return@LaunchedEffect
@@ -116,20 +122,21 @@ fun ThreadPageV2(
                     onAction = { onEvent(ThreadEventV2.Refresh) },
                 )
             }
-            if (state.blockedCount > 0) {
-                ThreadBlockedNoticeV2(
-                    count = state.blockedCount,
-                    onReload = { onEvent(ThreadEventV2.Refresh) },
-                )
-            }
+            BlockedRowsBannerV2(
+                hidden = state.blockedCount,
+                revealedAll = blockReveal.revealAll,
+                onToggle = blockReveal::toggleAll,
+            )
             Row(Modifier.weight(1f).fillMaxWidth()) {
                 Box(Modifier.weight(1f).fillMaxHeight()) {
-                    ThreadStreamV2(
-                        state = state,
-                        listState = listState,
-                        onEvent = onEvent,
-                        onAuthorClick = onAuthorClick,
-                    )
+                    ProvideBlockRevealV2(blockReveal) {
+                        ThreadStreamV2(
+                            state = state,
+                            listState = listState,
+                            onEvent = onEvent,
+                            onAuthorClick = onAuthorClick,
+                        )
+                    }
                 }
                 if (window.isDesktop || window.isStudio) {
                     ThreadFloorRailV2(state = state, onEvent = onEvent)

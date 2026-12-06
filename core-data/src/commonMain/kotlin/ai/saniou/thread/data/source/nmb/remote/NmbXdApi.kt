@@ -13,10 +13,12 @@ import ai.saniou.thread.data.source.nmb.remote.dto.NmbNotice
 import ai.saniou.thread.data.source.nmb.remote.dto.NmbReference
 import ai.saniou.thread.data.source.nmb.remote.dto.Thread
 import ai.saniou.thread.data.source.nmb.remote.dto.TimeLine
+import ai.saniou.thread.data.source.nmb.remote.dto.UserSessionResponse
 import de.jensklingenberg.ktorfit.http.Body
 import de.jensklingenberg.ktorfit.http.Field
 import de.jensklingenberg.ktorfit.http.FormUrlEncoded
 import de.jensklingenberg.ktorfit.http.GET
+import de.jensklingenberg.ktorfit.http.Header
 import de.jensklingenberg.ktorfit.http.POST
 import de.jensklingenberg.ktorfit.http.Query
 import io.ktor.client.request.forms.MultiPartFormDataContent
@@ -276,6 +278,21 @@ interface NmbXdApi {
      */
     @GET("https://www.nmbxd1.com/Member/User/Cookie/index.html")
     suspend fun getCookiesList(): CookieListResponse
+
+    /**
+     * 饼干是否真的有效。
+     *
+     * 同一个地址用 XHR 头请求会得到 JSON：未登入时 `status = 0` 加一句跳转提示，登入后
+     * `status = 1`。这是站点唯一能回答“这串饼干是谁”的公开路由（实测：无饼干/伪造饼干
+     * 都返回 `status: 0`，且 `api.nmb.best` 的 thread/po/ref/feed/showf/timeline 全部不校验
+     * 饼干），所以登录必须打这一枪，而不是把任意非空字符串当作饼干存下来。
+     */
+    @GET("https://www.nmbxd1.com/Member/User/Cookie/index.html")
+    suspend fun getSessionProbe(
+        @Header("Cookie") cookie: String,
+        @Header("X-Requested-With") requestedWith: String = "XMLHttpRequest",
+        @Header("Accept") accept: String = "application/json",
+    ): SaniouResult<UserSessionResponse>
 
     /**
      * 申请新饼干

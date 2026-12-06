@@ -1,6 +1,10 @@
 package ai.saniou.thread.v2.settings
 
 import ai.saniou.coreui.v2.theme.ThreadSourceV2
+import ai.saniou.thread.domain.model.block.BlockHideMode
+import ai.saniou.thread.domain.model.block.ContentBlock
+import ai.saniou.thread.domain.model.block.ContentBlockScope
+import ai.saniou.thread.domain.model.block.ContentBlockType
 import ai.saniou.thread.domain.model.inbox.InboxEvent
 import ai.saniou.thread.domain.model.settings.AppearancePreferences
 import ai.saniou.thread.domain.model.settings.ThemeMode
@@ -39,10 +43,19 @@ class FakeSettingsDependenciesV2(
     var networkLoadDelayMs: Long = 0L,
     var networkSaveResult: Result<Unit> = Result.success(Unit),
     var dohTestResult: Result<DohTestResult> = Result.success(testDohResult),
+    initialBlocks: BlockRulesV2 = BlockRulesV2(),
+    var blockWriteResult: Result<BlockRulesV2>? = null,
 ) : SettingsDependenciesV2 {
 
     private val preferences = MutableStateFlow(initial)
     private val network = MutableStateFlow(initialNetwork)
+    private val blocks = MutableStateFlow(initialBlocks)
+
+    /** Every block write the port accepted, so a smoke test can prove the affordance is wired. */
+    val addedKeywords: MutableList<Pair<List<String>, ContentBlockScope>> = mutableListOf()
+    val addedUsers: MutableList<Pair<String, ContentBlockScope>> = mutableListOf()
+    val removedBlocks: MutableList<Long> = mutableListOf()
+    val savedHideModes: MutableList<BlockHideMode> = mutableListOf()
 
     val saved: MutableList<AppearancePreferences> = mutableListOf()
     var resetCount: Int = 0
@@ -98,6 +111,37 @@ class FakeSettingsDependenciesV2(
         testedDoh += provider to customUrl
         return dohTestResult
     }
+
+    override suspend fun blockRules(): Result<BlockRulesV2> = Result.success(blocks.value)
+
+    override suspend fun addKeywordRule(
+        keywords: List<String>,
+        scope: ContentBlockScope,
+    ): Result<BlockRulesV2> {
+        addedKeywords += keywords to scope
+        return blockWrite(blocks.value.copy(rules = blocks.value.rules + keywordRule(keywords, scope)))
+    }
+
+    override suspend fun addUserRule(
+        userName: String,
+        scope: ContentBlockScope,
+    ): Result<BlockRulesV2> {
+        addedUsers += userName to scope
+        return blockWrite(blocks.value.copy(rules = blocks.value.rules + userRule(userName, scope)))
+    }
+
+    override suspend fun removeBlockRule(id: Long): Result<BlockRulesV2> {
+        removedBlocks += id
+        return blockWrite(blocks.value.copy(rules = blocks.value.rules.filterNot { it.id == id }))
+    }
+
+    override suspend fun saveBlockHideMode(mode: BlockHideMode): Result<BlockRulesV2> {
+        savedHideModes += mode
+        return blockWrite(blocks.value.copy(hideMode = mode))
+    }
+
+    private fun blockWrite(next: BlockRulesV2): Result<BlockRulesV2> =
+        (blockWriteResult ?: Result.success(next)).onSuccess { blocks.value = it }
 
     override fun close() {
         closed = true
@@ -192,3 +236,19 @@ object SettingsShellThreadDependencies : ThreadDependenciesV2 {
 val SettingsShellLibraryDependencies: LibraryDependenciesV2 = EmptyLibraryPortV2
 
 val SettingsShellInboxDependencies: InboxDependenciesV2 = EmptyInboxPortV2
+
+private fun keywordRule(keywords: List<String>, scope: ContentBlockScope): ContentBlock =
+    ContentBlock(
+        id = 100L + keywords.size,
+        type = ContentBlockType.KEYWORD,
+        keywords = keywords,
+        scope = scope,
+    )
+
+private fun userRule(userName: String, scope: ContentBlockScope): ContentBlock =
+    ContentBlock(
+        id = 200L + userName.length,
+        type = ContentBlockType.USER,
+        userName = userName,
+        scope = scope,
+    )

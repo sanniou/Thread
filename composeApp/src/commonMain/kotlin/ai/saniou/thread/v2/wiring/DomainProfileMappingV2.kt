@@ -5,6 +5,7 @@ import ai.saniou.thread.domain.model.forum.Topic
 import ai.saniou.thread.domain.model.user.FollowUser
 import ai.saniou.thread.domain.model.user.UserActionItem
 import ai.saniou.thread.domain.model.user.UserBadge
+import ai.saniou.thread.domain.model.user.UserHistorySlice
 import ai.saniou.thread.domain.model.user.UserProfile
 import ai.saniou.thread.domain.source.UserRelationProfile
 import ai.saniou.thread.domain.model.user.UserSummary
@@ -33,6 +34,8 @@ internal fun UserProfile.toProfileV2(
     supportsBadgeCatalog: Boolean,
     supportsFollowLists: Boolean,
     supportsActionFilters: Boolean,
+    activitySlices: List<UserHistorySlice> = emptyList(),
+    canViewPendingPosts: Boolean = false,
 ): ProfileV2 {
     val username = username.ifBlank { routeUserId }
     return ProfileV2(
@@ -60,11 +63,16 @@ internal fun UserProfile.toProfileV2(
         canFollow = relationAvailable && canFollow != false && !currentUser,
         isCurrentUser = currentUser,
         canEditProfile = canEditProfile,
-        canReport = false,
+        // The server's own answer: `available_profile_flag_ids` is empty unless this reader may
+        // flag this profile right now (signed in, flaggable-profiles enabled, target not staff,
+        // no pending flag of theirs). Nothing here guesses from settings it cannot read.
+        canReport = availableProfileFlagIds.isNotEmpty(),
         supportsBadges = supportsBadges,
         supportsBadgeCatalog = supportsBadgeCatalog,
         supportsFollowLists = supportsFollowLists,
         supportsActionFilters = supportsActionFilters,
+        activitySlices = activitySlices,
+        canViewPendingPosts = canViewPendingPosts,
         origin = ProfileOriginV2.Full,
         accent = accent,
     )
@@ -163,6 +171,7 @@ internal fun UserActionItem.toProfileActionV2(
     excerpt = excerpt,
     timeLabel = relativeTimeLabelV2(nowMs, createdAt.toEpochMilliseconds()),
     link = url.orEmpty(),
+    actionLabel = actionLabel?.takeIf { it.isNotBlank() },
 )
 
 /** Discourse bios can be cooked HTML; the profile renders plain readable text. */

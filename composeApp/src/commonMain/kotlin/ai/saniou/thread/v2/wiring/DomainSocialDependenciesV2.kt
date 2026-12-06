@@ -1,6 +1,7 @@
 package ai.saniou.thread.v2.wiring
 
 import ai.saniou.thread.data.paging.LocalPagingQueries
+import ai.saniou.thread.domain.model.block.ContentBlockTarget
 import ai.saniou.thread.domain.model.social.CursorDirection
 import ai.saniou.thread.domain.model.social.SocialCapabilities
 import ai.saniou.thread.domain.model.social.SocialInteraction
@@ -76,6 +77,8 @@ class DomainSocialDependenciesV2(
     private val onCopy: (String) -> Unit = {},
     private val onShare: (title: String, link: String) -> Unit = { _, _ -> },
     private val nowMs: () -> Long = { currentTimeMs() },
+    /** The reader's own block rules; the same matcher the feed and the reader use. */
+    private val blockFilter: DomainContentBlockFilterV2 = DomainContentBlockFilterV2.Unsupported,
 ) : SocialDependenciesV2 {
 
     override suspend fun sources(): List<SocialSourceV2> = socialRepository
@@ -366,15 +369,30 @@ class DomainSocialDependenciesV2(
                 queryFingerprint = LocalPagingQueries.social(query.sourceId, searchText),
             ),
         ).getOrThrow()
+        blockFilter.refresh()
+        val items = page.items
+            .map { post -> socialPostV2(post, names[post.sourceId] ?: post.sourceId, now) }
+            .filter { row -> blockFilter.hiddenReason(row.blockTargetV2()) == null }
         return SocialPageDataV2(
-            items = page.items.map { post ->
-                socialPostV2(post, names[post.sourceId] ?: post.sourceId, now)
-            },
+            items = items,
             nextToken = page.next,
             hasMore = page.hasMore,
             totalItems = page.totalItems,
         )
     }
+
+    /**
+     * A social row as the block matcher sees it.
+     *
+     * `handle` is the account identity on a social source (the display name is free text), so a
+     * user rule matches either — the same either-id-or-name rule the reader uses.
+     */
+    private fun SocialPostV2.blockTargetV2(): ContentBlockTarget = ContentBlockTarget(
+        text = listOfNotNull(bodyText, contentWarning).joinToString("\n"),
+        userId = authorHandle,
+        userName = authorName,
+        sourceId = sourceId,
+    )
 
     private fun mapPost(post: SocialPost, sourceName: String): SocialPostV2 =
         socialPostV2(post, sourceName, nowMs())

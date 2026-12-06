@@ -54,7 +54,10 @@ internal fun LazyListScope.profileActivitySectionV2(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(spacing.s2),
             ) {
-                ProfileActivityFilterV2.entries.forEach { filter ->
+                // Only chips this source can really serve: a chip whose endpoint the site
+                // does not have would be a dead button, and the reducer's guard would only
+                // hide the failure after the user pressed it.
+                state.activityFilters.forEach { filter ->
                     ThreadFilterChip(
                         label = filter.label,
                         selected = state.activityFilter == filter,
@@ -81,6 +84,12 @@ private fun activityEmptyCopyV2(state: ProfileStateV2): Pair<String, String> =
     when (state.activityFilter) {
         ProfileActivityFilterV2.All -> "还没有动态" to "该用户还没有可显示的活动。"
         ProfileActivityFilterV2.Likes -> "还没有点赞动态" to "该用户没有公开的点赞记录。"
+        ProfileActivityFilterV2.Reactions -> "还没有表情回应" to
+            "该用户没有公开的表情回应记录（站点需启用 discourse-reactions）。"
+        ProfileActivityFilterV2.Boosts -> "还没有 Boost" to
+            "该用户没有发出过 Boost（站点需启用 discourse-boosts）。"
+        ProfileActivityFilterV2.Votes -> "还没有投票记录" to
+            "该用户没有给任何主题投过票（站点需启用 discourse-topic-voting）。"
         ProfileActivityFilterV2.Solved -> "还没有已解决记录" to
             "该用户没有公开的已解决记录（站点需启用 discourse-solved）。"
     }

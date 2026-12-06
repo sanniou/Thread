@@ -45,6 +45,8 @@ import ai.saniou.thread.domain.repository.ActivityCenterRepository
 import ai.saniou.thread.domain.repository.AppearanceRepository
 import ai.saniou.thread.domain.repository.BookmarkQueryRepository
 import ai.saniou.thread.domain.repository.BookmarkRepository
+import ai.saniou.thread.domain.model.block.ContentBlockPreferences
+import ai.saniou.thread.domain.repository.ContentBlockPreferencesRepository
 import ai.saniou.thread.domain.repository.ContentBlockRepository
 import ai.saniou.thread.domain.repository.ContentLinkRepository
 import ai.saniou.thread.domain.model.bookmark.Bookmark
@@ -178,7 +180,9 @@ import ai.saniou.thread.v2.thread.ThreadDependenciesV2
 import ai.saniou.thread.v2.thread.ThreadVariantV2
 import ai.saniou.thread.v2.topichub.TopicHubDependenciesV2
 import ai.saniou.thread.v2.threadInitialStateV2
+import ai.saniou.thread.v2.block.LocalBlockHideModeV2
 import ai.saniou.thread.v2.wiring.DomainAccountDependenciesV2
+import ai.saniou.thread.v2.wiring.DomainContentBlockFilterV2
 import ai.saniou.thread.v2.wiring.PostBookmarkWriterV2
 import ai.saniou.thread.v2.wiring.DomainChannelDependenciesV2
 import ai.saniou.thread.v2.wiring.DomainTopicHubDependenciesV2
@@ -274,6 +278,7 @@ private class ThreadV2Repositories(
     val readLaterRepository: ReadLaterRepository,
     val bookmarkRepository: BookmarkRepository,
     val contentBlockRepository: ContentBlockRepository,
+    val contentBlockPreferencesRepository: ContentBlockPreferencesRepository,
     val topicRepository: TopicRepository,
     val reactionRepository: ReactionRepository,
     val topicHubRepository: TopicHubRepository,
@@ -312,6 +317,7 @@ private fun resolveThreadV2Repositories(di: DI): ThreadV2Repositories = ThreadV2
     readLaterRepository = di.direct.instance(),
     bookmarkRepository = di.direct.instance(),
     contentBlockRepository = di.direct.instance(),
+    contentBlockPreferencesRepository = di.direct.instance(),
     topicRepository = di.direct.instance(),
     reactionRepository = di.direct.instance(),
     topicHubRepository = di.direct.instance(),
@@ -538,6 +544,16 @@ fun ThreadV2App(
     val inboxPagingRepository = remember(repositories.inboxRepository) {
         repositories.inboxRepository as InboxPagingRepository
     }
+    // One block filter for every list surface: the reader, the feed, search, social and the
+    // inbox all ask this instance, so a rule means the same thing everywhere and the rule table
+    // is read once per page load instead of once per adapter.
+    val blockFilter = remember(repositories.contentBlockRepository) {
+        DomainContentBlockFilterV2(repositories.contentBlockRepository)
+    }
+    // 屏蔽规则 -> 提示条 / 完全隐藏, observed once at the root and provided downward.
+    val blockPreferences by remember(repositories.contentBlockPreferencesRepository) {
+        repositories.contentBlockPreferencesRepository.observe()
+    }.collectAsState(ContentBlockPreferences.Default)
     val inboxNoticePort = remember(
         repositories.getNoticeUseCase,
         repositories.markNoticeAsReadUseCase,
@@ -558,6 +574,7 @@ fun ThreadV2App(
         repositories.connectorRegistry,
         inboxNoticePort,
         clipboard,
+        blockFilter,
     ) {
         DomainInboxDependenciesV2(
             inboxRepository = repositories.inboxRepository,
@@ -567,6 +584,7 @@ fun ThreadV2App(
             registry = repositories.connectorRegistry,
             notice = inboxNoticePort,
             onCopy = clipboard::copyText,
+            blockFilter = blockFilter,
         )
     }
     val homeHolder = remember(homeFeed, scope) { WorkbenchHomeStateHolder(homeFeed, scope) }
@@ -593,6 +611,7 @@ fun ThreadV2App(
         bookmarkWriter,
         clipboard,
         shareService,
+        blockFilter,
     ) {
         DomainFeedDependenciesV2(
             sourceRepository = repositories.sourceRepository,
@@ -611,6 +630,7 @@ fun ThreadV2App(
             bookmarkWriter = bookmarkWriter,
             topicRepository = repositories.topicRepository,
             registry = repositories.connectorRegistry,
+            blockFilter = blockFilter,
         )
     }
     val socialDependencies = remember(
@@ -618,12 +638,14 @@ fun ThreadV2App(
         clipboard,
         shareService,
         uriHandler,
+        blockFilter,
     ) {
         DomainSocialDependenciesV2(
             socialRepository = repositories.socialRepository,
             onOpenExternal = { url -> runCatching { uriHandler.openUri(url) } },
             onCopy = clipboard::copyText,
             onShare = { title, link -> shareService.shareLink(title, link) },
+            blockFilter = blockFilter,
         )
     }
     val threadDependencies = remember(
@@ -735,18 +757,21 @@ fun ThreadV2App(
         repositories.connectorRegistry,
         repositories.settingsRepository,
         repositories.globalSearchRepository,
+        blockFilter,
     ) {
         DomainSearchDependenciesV2(
             sourceRepository = repositories.sourceRepository,
             registry = repositories.connectorRegistry,
             history = SearchHistoryStoreV2(repositories.settingsRepository),
             globalSearch = repositories.globalSearchRepository,
+            blockFilter = blockFilter,
         )
     }
     val profileDependencies = remember(
         repositories.sourceRepository,
         repositories.connectorRegistry,
         repositories.contentBlockRepository,
+        repositories.settingsRepository,
         repositories.accountRepository,
         attachmentPicker,
         clipboard,
@@ -754,6 +779,7 @@ fun ThreadV2App(
         DomainProfileDependenciesV2(
             sourceRepository = repositories.sourceRepository,
             registry = repositories.connectorRegistry,
+            settingsRepository = repositories.settingsRepository,
             contentBlockRepository = repositories.contentBlockRepository,
             accountRepository = repositories.accountRepository,
             attachmentPicker = attachmentPicker,
@@ -813,6 +839,8 @@ fun ThreadV2App(
         repositories.historyRepository,
         drafts,
         clipboard,
+        repositories.contentBlockRepository,
+        repositories.contentBlockPreferencesRepository,
     ) {
         DomainSettingsDependenciesV2(
             appearanceRepository = repositories.appearanceRepository,
@@ -827,6 +855,8 @@ fun ThreadV2App(
             historyRepository = repositories.historyRepository,
             draftRepository = drafts,
             onCopyText = clipboard::copyText,
+            contentBlockRepository = repositories.contentBlockRepository,
+            contentBlockPreferencesRepository = repositories.contentBlockPreferencesRepository,
         )
     }
     // One store at the app root: the shell reads its appearance, the Settings
@@ -859,6 +889,8 @@ fun ThreadV2App(
         LocalThreadImageUrlTransformer provides imageUrlTransformer,
         LocalThreadMediaPlaybackV2 provides mediaPlayback,
         LocalMediaFileService provides mediaFileService,
+        // 屏蔽规则 -> 提示条 / 完全隐藏. Provided once, obeyed by every surface.
+        LocalBlockHideModeV2 provides blockPreferences.hideMode,
     ) {
         ThreadV2ShellHost(
             homeState = homeState,

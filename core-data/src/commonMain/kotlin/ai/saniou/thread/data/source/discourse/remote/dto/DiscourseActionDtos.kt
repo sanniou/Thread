@@ -28,6 +28,21 @@ data class DiscoursePostActionType(
     val requireMessage: Boolean = false,
 )
 
+/**
+ * Answer of `POST /u/{username}/profile-flags`:
+ * `{"profile_flag":{"id":<reviewable score id>}}`.
+ */
+@Serializable
+data class DiscourseProfileFlagResult(
+    @SerialName("profile_flag")
+    val profileFlag: DiscourseProfileFlag = DiscourseProfileFlag(),
+)
+
+@Serializable
+data class DiscourseProfileFlag(
+    val id: Long = 0,
+)
+
 @Serializable
 data class DiscoursePostActionResult(
     val id: Long? = null,

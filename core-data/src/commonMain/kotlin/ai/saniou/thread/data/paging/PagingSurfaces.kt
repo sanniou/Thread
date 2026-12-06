@@ -48,5 +48,24 @@ object PagingSurfaces {
     const val PROFILE_TOPICS = "topics"
     const val PROFILE_ACTIONS = "actions"
     const val PROFILE_FOLLOWERS = "followers"
+
+    //
+    // 插件活动切片：每个切片是不同插件端点、不同分页形状，所以各自独立 surface，
+    // 令牌互不通用（reactions 游标不能被当成 votes 页码使用）。
+    // - reactions: CURSOR（`before_reaction_user_id`）
+    // - votes: NUMBERED（`page` + `more_topics_url`）
+    // - solved: NUMBERED（`offset`，无 more 信号 → 单页）
+    // - pending: 无分页（服务端一次返回完整队列）
+    const val PROFILE_REACTIONS = "reactions"
+    const val PROFILE_VOTES = "votes"
+    const val PROFILE_SOLVED = "solved"
+
+    /**
+     * 用户发出的 Boost（`discourse-boosts/users/{u}/boosts-given.json`）。
+     *
+     * 与 [BOOSTS]（楼层内的 Boost 列表）分开：两者的游标载荷和查询指纹都不同，
+     * 混用会让一个令牌在另一个表面上解出错误的 `before_boost_id`。
+     */
+    const val PROFILE_BOOSTS_GIVEN = "boosts-given"
     const val CHAT_PM = "pm"
 }

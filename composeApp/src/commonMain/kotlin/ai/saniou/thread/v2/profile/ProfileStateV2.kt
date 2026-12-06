@@ -1,6 +1,7 @@
 package ai.saniou.thread.v2.profile
 
 import ai.saniou.coreui.v2.theme.ThreadSourceV2
+import ai.saniou.thread.domain.model.user.UserHistorySlice
 import ai.saniou.thread.domain.paging.PageAnchor
 import ai.saniou.thread.domain.paging.PageToken
 import ai.saniou.thread.v2.feed.FeedItemV2
@@ -12,29 +13,6 @@ enum class ProfileTabV2(val label: String) {
     Topics("主题"),
     Replies("回复"),
     Activity("动态"),
-}
-
-/**
- * Secondary slices of the user-actions stream (`GET /user_actions.json`).
- *
- * [filter] is the connector's opaque filter string and is sent verbatim. The ids are
- * Discourse `UserAction` action types, so only types the public endpoint actually
- * answers for another user are offered here:
- * - `1` like (likes given) and `15` solved are public action types;
- * - `2`, `6`, `7`, `9`, `11` are `UserAction.private_types` — the server answers 404 to
- *   another user's stream, so they are never offered as chips;
- * - `3` (bookmark) has no rows any more: Discourse removed that action type when
- *   bookmarks moved to their own model, so a 书签 chip would always be empty.
- *
- * Badges are not an action type at all; they stay the separate earned-badge section fed
- * by `/user-badges/{username}.json`. A source that does not declare
- * [ProfileV2.supportsActionFilters] shows one unfiltered list and no chips.
- */
-enum class ProfileActivityFilterV2(val label: String, val filter: String?) {
-    /** Blank filter: the server answers every public action type it can show. */
-    All("全部", null),
-    Likes("点赞", "1"),
-    Solved("已解决", "15"),
 }
 
 /**
@@ -111,6 +89,22 @@ data class ProfileV2(
      * secondary activity chips; a source without it keeps a single unfiltered list.
      */
     val supportsActionFilters: Boolean = false,
+
+    /**
+     * Plugin activity slices this source can really page, in chip order.
+     *
+     * Each entry is backed by a real endpoint the connector answered for: reactions
+     * (`discourse-reactions`), boosts (`discourse-boosts`), votes (`discourse-topic-voting`) and
+     * solved (`discourse-solved`). An empty list means the activity tab keeps the single
+     * unfiltered stream — the page never renders a chip that would only ever show an error.
+     */
+    val activitySlices: List<UserHistorySlice> = emptyList(),
+
+    /**
+     * True only for the signed-in user on a source that can list the moderation queue. The
+     * server refuses another user's queue, so this is never true for a third-party profile.
+     */
+    val canViewPendingPosts: Boolean = false,
     val origin: ProfileOriginV2 = ProfileOriginV2.Full,
     val accent: ThreadSourceV2 = ThreadSourceV2.Feed,
 ) {
@@ -140,30 +134,6 @@ data class ProfileTopicV2(
 @Immutable
 data class ProfileTopicPageV2(
     val items: List<ProfileTopicV2>,
-    val nextToken: PageToken? = null,
-) {
-    val hasMore: Boolean get() = nextToken != null
-}
-
-/** One user-actions row (`/user_actions.json`). */
-@Immutable
-data class ProfileActionV2(
-    val id: String,
-    val topicId: String,
-    val postNumber: Int,
-    val title: String,
-    val excerpt: String,
-    val timeLabel: String,
-    val link: String = "",
-) {
-    /** Derived from the real post number only; the connector's `kind` is an opaque id. */
-    val label: String get() = if (postNumber <= 1) "主题" else "回复 #$postNumber"
-}
-
-/** One bounded actions page plus the opaque token for the next read. */
-@Immutable
-data class ProfileActionPageV2(
-    val items: List<ProfileActionV2>,
     val nextToken: PageToken? = null,
 ) {
     val hasMore: Boolean get() = nextToken != null
@@ -308,6 +278,14 @@ data class ProfileActionListV2(
      * never mix two streams. `null` is the connector's default (unfiltered) read.
      */
     val filter: String? = null,
+    /**
+     * The plugin slice these rows came from, or `null` for a `user_actions` read.
+     *
+     * It is part of the identity of the loaded page: a reactions page and a solved page can both
+     * have `filter == null`, so [filter] alone cannot tell a late response which chip it belongs
+     * to. Both fields are compared before rows are accepted.
+     */
+    val slice: UserHistorySlice? = null,
 ) {
     val hasMore: Boolean get() = nextToken != null
 }
@@ -368,6 +346,11 @@ data class ProfileStateV2(
     val badgeDetail: ProfileBadgeV2? = null,
     val badgeCatalog: ProfileBadgeCatalogV2? = null,
     val followList: ProfileFollowListV2? = null,
+    /** Owner-only moderation queue; only read when [ProfileV2.canViewPendingPosts]. */
+    val pending: ProfilePendingListV2 = ProfilePendingListV2(),
+    /** Local stat-chip preference; [ProfileStatsPrefsV2.Default] until the stored value loads. */
+    val statsPrefs: ProfileStatsPrefsV2 = ProfileStatsPrefsV2.Default,
+    val statsEditor: ProfileStatsEditorV2? = null,
     val edit: ProfileEditDraftV2? = null,
     val avatarUploading: Boolean = false,
     val avatarError: String? = null,
@@ -424,8 +407,30 @@ data class ProfileStateV2(
 
     /** The chip matching the rows currently loaded (or being loaded) in the activity tab. */
     val activityFilter: ProfileActivityFilterV2
-        get() = ProfileActivityFilterV2.entries.firstOrNull { it.filter == activity.filter }
+        get() = ProfileActivityFilterV2.entries.firstOrNull { it.matches(activity) }
             ?: ProfileActivityFilterV2.All
+
+    /**
+     * The chips this page may render: the plain stream plus one chip per slice the source can
+     * really page. A slice absent from [ProfileV2.activitySlices] never becomes a chip, so the
+     * row cannot offer a filter whose endpoint the site does not have.
+     */
+    val activityFilters: List<ProfileActivityFilterV2>
+        get() {
+            val slices = profile?.activitySlices.orEmpty()
+            return ProfileActivityFilterV2.entries.filter { filter ->
+                filter.slice == null || filter.slice in slices
+            }
+        }
+
+    /** The queue section exists only for the owner on a source that lists it. */
+    val showsPendingPosts: Boolean
+        get() = showsTabs && isCurrentUser && profile?.canViewPendingPosts == true
+
+    /** The stat editor is a local preference, so it is offered on every full profile. */
+    val showsStatsEditor: Boolean
+        get() = (phase == ProfilePhaseV2.Ready || phase == ProfilePhaseV2.Refreshing) &&
+            profile != null
 
     fun actionList(tab: ProfileTabV2): ProfileActionListV2? = when (tab) {
         ProfileTabV2.Replies -> replies

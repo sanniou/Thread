@@ -1,5 +1,7 @@
 package ai.saniou.thread.domain.model.forum
 
+import kotlin.time.Instant
+
 /**
  * 一条 Boost（`discourse-boosts` 插件）：读者对某个楼层的一次"扩写/推荐"。
  *
@@ -24,6 +26,11 @@ data class PostBoost(
      * `null` 表示服务端没有报告该字段（插件版本不同），不能当成"未举报"。
      */
     val userFlagStatus: Int? = null,
+    /**
+     * 服务端给出的发布时间；`null` 表示该负载没有这一字段（例如楼层内的 Boost 列表），
+     * 此时调用方不得用"现在"顶替。
+     */
+    val createdAt: Instant? = null,
 )
 
 /**

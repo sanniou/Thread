@@ -111,6 +111,21 @@ data class DiscoursePost(
      */
     @SerialName("post_voting_has_votes")
     val postVotingHasVotes: Boolean? = null,
+    /**
+     * `discourse-policy` state.
+     *
+     * The plugin adds these attributes only when `SiteSetting.policy_enabled?` and the post
+     * carries `HasPolicy`, so a `null` [policyCanAccept] means "no policy on this floor" rather
+     * than "not allowed to accept it".
+     */
+    @SerialName("policy_can_accept")
+    val policyCanAccept: Boolean? = null,
+    @SerialName("policy_can_revoke")
+    val policyCanRevoke: Boolean? = null,
+    @SerialName("policy_accepted")
+    val policyAccepted: Boolean? = null,
+    @SerialName("policy_revoked")
+    val policyRevoked: Boolean? = null,
 )
 
 /** One reaction slot of a post (`likes`, `flag`, ...). */

@@ -29,8 +29,29 @@ data class PostExtras(
     val acceptedAnswer: Boolean = false,
     val canAcceptAnswer: Boolean = false,
     val canUnacceptAnswer: Boolean = false,
+    /**
+     * `discourse-policy` state of this floor, or `null` when the plugin did not serialize one.
+     *
+     * The plugin adds `policy_*` attributes only when `SiteSetting.policy_enabled?` and the post
+     * carries `HasPolicy`, so `null` is the honest "this floor has no policy" answer.
+     */
+    val policy: PostPolicyState? = null,
 ) {
     val isEmpty: Boolean
         get() = polls.isEmpty() && reactions.isEmpty() && !acceptedAnswer &&
-            !canAcceptAnswer && !canUnacceptAnswer
+            !canAcceptAnswer && !canUnacceptAnswer && policy == null
 }
+
+/**
+ * One floor's accept-a-policy state (`plugins/discourse-policy`).
+ *
+ * [canAccept] / [canRevoke] are the server's own gates (`policy_can_accept` /
+ * `policy_can_revoke`); the reader renders a button only for the one the server allows, so a
+ * site with `policy_easy_revoke` off does not show a revoke it would reject.
+ */
+data class PostPolicyState(
+    val canAccept: Boolean = false,
+    val canRevoke: Boolean = false,
+    val accepted: Boolean = false,
+    val revoked: Boolean = false,
+)

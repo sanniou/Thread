@@ -199,6 +199,25 @@ sealed interface ThreadEventV2 {
 
     data class MarkRead(val postIds: Set<String>) : ThreadEventV2
 
+    // --- assign (`discourse-assign`) ----------------------------------------------------------
+    /** 认领话题（指派给当前用户）。只有负载 `can_assign` 为 true 时才可达。 */
+    data object ClaimTopic : ThreadEventV2
+
+    /** 取消当前话题的指派。 */
+    data object ReleaseTopic : ThreadEventV2
+
+    data class AssignmentSettled(val assignedTo: String?) : ThreadEventV2
+
+    data class AssignmentFailed(val message: String? = null) : ThreadEventV2
+
+    // --- policy (`discourse-policy`) ---------------------------------------------------------
+    /** 接受/撤销本楼的约定；方向由当前状态决定。 */
+    data class TogglePolicy(val postId: String) : ThreadEventV2
+
+    data class PolicySettled(val postId: String, val accepted: Boolean) : ThreadEventV2
+
+    data class PolicyFailed(val postId: String, val message: String? = null) : ThreadEventV2
+
     // --- polls -------------------------------------------------------------------------------
     /** Toggle one option in the local selection (optimistic; nothing is sent yet). */
     data class TogglePollOption(val postId: String, val optionId: String) : ThreadEventV2
@@ -425,6 +444,19 @@ sealed interface ThreadEffectV2 {
         val postId: String,
         val reaction: String,
         val previous: String? = null,
+    ) : ThreadEffectV2
+
+    /** 认领话题；成功后本地把指派人记成当前用户。 */
+    data class ClaimTopic(val topicId: String) : ThreadEffectV2
+
+    /** 取消指派。 */
+    data class ReleaseTopic(val topicId: String) : ThreadEffectV2
+
+    /** 接受或撤销 [postId] 的约定。 */
+    data class SetPolicy(
+        val topicId: String,
+        val postId: String,
+        val accepted: Boolean,
     ) : ThreadEffectV2
 
     data class SetAcceptedAnswer(

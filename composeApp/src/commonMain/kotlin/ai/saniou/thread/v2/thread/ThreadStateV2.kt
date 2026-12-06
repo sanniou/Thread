@@ -17,6 +17,8 @@ data class ThreadHeaderV2(
     val sourceId: String,
     val sourceName: String,
     val accent: ThreadSourceV2,
+    /** Board id — what a channel-scoped block rule names. Never the display name. */
+    val channelId: String = "",
     val channelName: String = "",
     val title: String = "",
     val authorName: String = "",
@@ -30,7 +32,25 @@ data class ThreadHeaderV2(
     val link: String = "",
     /** Seeded from the route: PM topics expose the participant sheet. */
     val privateMessage: Boolean = false,
+    /** `discourse-assign` state; `null` when the source has no assignment data for this topic. */
+    val assignment: ThreadAssignmentV2? = null,
 )
+
+/**
+ * One topic's assignment, already reduced to what the header renders.
+ *
+ * [canAssign] is the server's `can_assign` for this reader; the header shows no control without
+ * it, so a site without the plugin (or a reader without the right) never sees a dead entry.
+ */
+@Immutable
+data class ThreadAssignmentV2(
+    val canAssign: Boolean = false,
+    val assignedTo: String? = null,
+    val assignedToGroup: String? = null,
+    val note: String? = null,
+) {
+    val isAssigned: Boolean get() = !assignedTo.isNullOrBlank() || !assignedToGroup.isNullOrBlank()
+}
 
 /** Which paging action is in flight. */
 enum class ThreadPageLoadV2 { Refresh, Next, Previous, Jump }

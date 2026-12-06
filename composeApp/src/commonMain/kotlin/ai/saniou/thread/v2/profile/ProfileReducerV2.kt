@@ -26,6 +26,8 @@ object ProfileReducerV2 {
             phase = ProfilePhaseV2.Unsupported,
             profile = null,
             edit = null,
+            pending = ProfilePendingListV2(),
+            statsEditor = null,
             badgeDetail = null,
             badges = ProfileBadgeListV2(),
             badgeCatalog = null,
@@ -141,6 +143,38 @@ object ProfileReducerV2 {
         is ProfileEventV2.FollowListFailed -> ProfileFollowReducerV2.onFollowListFailed(state, event)
         ProfileEventV2.LoadMoreFollowList -> ProfileFollowReducerV2.onLoadMoreFollowList(state)
         is ProfileEventV2.OpenFollowUser -> ProfileFollowReducerV2.onOpenFollowUser(state, event.userId)
+        ProfileEventV2.OpenPendingPosts -> ProfileExtrasReducerV2.onOpenPendingPosts(state)
+        is ProfileEventV2.PendingPostsLoaded ->
+            ProfileExtrasReducerV2.onPendingPostsLoaded(state, event.posts)
+
+        is ProfileEventV2.PendingPostsFailed ->
+            ProfileExtrasReducerV2.onPendingPostsFailed(state, event.message)
+
+        is ProfileEventV2.WithdrawPendingPost ->
+            ProfileExtrasReducerV2.onWithdrawPendingPost(state, event.reviewableId)
+
+        is ProfileEventV2.PendingPostWithdrawn ->
+            ProfileExtrasReducerV2.onPendingPostWithdrawn(state, event.reviewableId)
+
+        is ProfileEventV2.PendingPostWithdrawFailed -> ProfileExtrasReducerV2.onPendingPostWithdrawFailed(
+            state,
+            event.reviewableId,
+            event.message,
+        )
+
+        ProfileEventV2.LoadStatsPrefs -> state.reduction(ProfileEffectV2.LoadStatsPrefs)
+        is ProfileEventV2.StatsPrefsLoaded ->
+            ProfileExtrasReducerV2.onStatsPrefsLoaded(state, event.prefs)
+
+        ProfileEventV2.OpenStatsEditor -> ProfileExtrasReducerV2.onOpenStatsEditor(state)
+        ProfileEventV2.CloseStatsEditor -> ProfileExtrasReducerV2.onCloseStatsEditor(state)
+        is ProfileEventV2.ToggleStat -> ProfileExtrasReducerV2.onToggleStat(state, event.key)
+        ProfileEventV2.ResetStats -> ProfileExtrasReducerV2.onResetStats(state)
+        ProfileEventV2.SaveStats -> ProfileExtrasReducerV2.onSaveStats(state)
+        is ProfileEventV2.StatsSaved -> ProfileExtrasReducerV2.onStatsSaved(state, event.prefs)
+        is ProfileEventV2.StatsSaveFailed ->
+            ProfileExtrasReducerV2.onStatsSaveFailed(state, event.message)
+
         ProfileEventV2.LoadMore -> ProfileSectionReducerV2.onLoadMore(state)
         ProfileEventV2.Retry -> ProfileSectionReducerV2.onRetry(state)
         ProfileEventV2.DismissBanner -> state.copy(bannerMessage = null).reduction()
@@ -202,6 +236,10 @@ object ProfileReducerV2 {
             badgeDetail = state.badgeDetail?.takeIf { profile.supportsBadges },
             badgeCatalog = state.badgeCatalog?.takeIf { profile.supportsBadgeCatalog },
             followList = state.followList?.takeIf { profile.supportsFollowLists },
+            // The queue belongs to the owner only; navigating to another user (or losing the
+            // capability) must drop rows the server would refuse to re-serve.
+            pending = state.pending.takeIf { profile.canViewPendingPosts && profile.isCurrentUser }
+                ?: ProfilePendingListV2(),
             errorMessage = null,
         )
         val tabReduction = next.beginActiveTabLoad()

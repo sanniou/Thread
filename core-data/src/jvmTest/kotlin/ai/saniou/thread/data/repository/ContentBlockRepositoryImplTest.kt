@@ -85,6 +85,11 @@ class ContentBlockRepositoryImplTest {
                 userId = null,
                 userName = null,
                 createdAt = 1,
+                // Scope columns are part of the in-progress schema change this fixture
+                // predates; a global rule is what the test's intent (malformed row) needs.
+                scopeKind = "GLOBAL",
+                scopeSourceId = null,
+                scopeTargetId = null,
             )
 
             val block = repository.getBlocks().single()

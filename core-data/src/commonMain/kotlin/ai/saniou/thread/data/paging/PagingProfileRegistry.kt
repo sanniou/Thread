@@ -40,6 +40,15 @@ object PagingProfileRegistry {
 
     /** `discourse-boosts` 的 boosts-given 服务端固定每页 20 条（`before_boost_id` 游标）。 */
     private const val DISCOURSE_BOOST_PAGE_SIZE = 20
+
+    /**
+     * `discourse-reactions` 的 reactions-given 每页条数。
+     *
+     * The plugin has no page-size parameter; CFluxDo's load-more helper uses
+     * `expectedPageSize: 20` for this endpoint (`lib/pages/user_profile_page.dart:1017`), which is
+     * what the server returns for a `before_reaction_user_id` walk.
+     */
+    private const val DISCOURSE_REACTION_PAGE_SIZE = 20
     private const val TIEBA_PAGE_SIZE = 30
     private const val NMB_PAGE_SIZE = 19
 
@@ -145,6 +154,38 @@ object PagingProfileRegistry {
                     PagingProfile(
                         kind = PagingKind.CURSOR,
                         pageSize = DISCOURSE_BOOST_PAGE_SIZE,
+                        supportsBackward = false,
+                    ),
+                )
+                // `boosts-given` 用同一个游标字段，但表面名不同：楼层内 Boost 列表的
+                // 令牌不能被重放到用户发出的 Boost 上（反之亦然）。
+                put(
+                    PagingSurfaces.PROFILE_BOOSTS_GIVEN,
+                    PagingProfile(
+                        kind = PagingKind.CURSOR,
+                        pageSize = DISCOURSE_BOOST_PAGE_SIZE,
+                        supportsBackward = false,
+                    ),
+                )
+                // `topics/voted-by` 是标准话题列表：零基 page，`more_topics_url` 是
+                // 唯一的“还有”信号。
+                put(
+                    PagingSurfaces.PROFILE_VOTES,
+                    numbered(CONNECTOR_PAGE_SIZE, pageBase = 0),
+                )
+                // `solution/by_user.json` 用 offset 取页且没有 more 标记；连接器只报告
+                // 单页，令牌仍按同一套零基页码契约校验（不会凭空多出一页）。
+                put(
+                    PagingSurfaces.PROFILE_SOLVED,
+                    numbered(CONNECTOR_PAGE_SIZE, pageBase = 0),
+                )
+                // `discourse-reactions` 按 `before_reaction_user_id` 游标分页，服务端
+                // 每页 20（CFluxDo `user_profile_page.dart:1017` 的 expectedPageSize）。
+                put(
+                    PagingSurfaces.PROFILE_REACTIONS,
+                    PagingProfile(
+                        kind = PagingKind.CURSOR,
+                        pageSize = DISCOURSE_REACTION_PAGE_SIZE,
                         supportsBackward = false,
                     ),
                 )

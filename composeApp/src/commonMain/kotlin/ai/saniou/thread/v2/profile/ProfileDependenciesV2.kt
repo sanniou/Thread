@@ -1,5 +1,7 @@
 package ai.saniou.thread.v2.profile
 
+import ai.saniou.thread.domain.model.user.PendingPost
+import ai.saniou.thread.domain.model.user.UserHistorySlice
 import ai.saniou.thread.domain.paging.PageAnchor
 
 /**
@@ -41,6 +43,36 @@ interface ProfileDependenciesV2 {
 
     suspend fun summary(sourceId: String, userId: String): Result<ProfileSummaryV2> =
         Result.failure(ProfileUnsupportedExceptionV2("该来源未接入用户摘要"))
+
+    /**
+     * One page of a plugin activity slice (reactions / boosts / votes / solved).
+     *
+     * Only called for a slice present in [ProfileV2.activitySlices], so a source that cannot
+     * page a slice never reaches the default failure. [anchor] stays opaque: the adapter asks
+     * the connector for the first-page request and only re-anchors it.
+     */
+    suspend fun activitySlice(
+        sourceId: String,
+        userId: String,
+        slice: UserHistorySlice,
+        anchor: PageAnchor = PageAnchor.Start,
+    ): Result<ProfileActionPageV2> =
+        Result.failure(ProfileUnsupportedExceptionV2("该来源未接入该动态切片"))
+
+    /**
+     * Queued posts of the signed-in user; only requested when
+     * [ProfileV2.canViewPendingPosts] is true. The list is not paged: the server returns the
+     * whole queue.
+     */
+    suspend fun pendingPosts(sourceId: String, userId: String): Result<List<PendingPostV2>> =
+        Result.failure(ProfileUnsupportedExceptionV2("该来源未接入待审内容"))
+
+    /** Withdraws one queued post; only offered on the owner's own profile. */
+    suspend fun withdrawPendingPost(
+        sourceId: String,
+        userId: String,
+        reviewableId: String,
+    ): Result<Unit> = Result.failure(ProfileUnsupportedExceptionV2("该来源未接入待审内容"))
 
     /** Earned badges; only requested when [ProfileV2.supportsBadges] is true. */
     suspend fun badges(sourceId: String, userId: String): Result<List<ProfileBadgeV2>> =
@@ -99,6 +131,20 @@ interface ProfileDependenciesV2 {
      */
     suspend fun uploadAvatar(sourceId: String, userId: String): Result<String?> =
         Result.failure(ProfileUnsupportedExceptionV2("该来源未接入头像上传"))
+
+    /**
+     * Stored local stat-chip preference.
+     *
+     * This is a display preference, not server state: no reference client sends it anywhere
+     * (CFluxDo keeps `profile_stats_config` in local storage). A host without persistence keeps
+     * the defaults instead of pretending the choice was saved.
+     */
+    suspend fun loadStatsPrefs(): Result<ProfileStatsPrefsV2> = Result.success(
+        ProfileStatsPrefsV2.Default,
+    )
+
+    suspend fun saveStatsPrefs(prefs: ProfileStatsPrefsV2): Result<Unit> =
+        Result.failure(ProfileUnsupportedExceptionV2("该来源未接入统计项设置"))
 
     fun copyId(text: String) = Unit
 

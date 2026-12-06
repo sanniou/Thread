@@ -155,6 +155,7 @@ internal class SearchResultMapper(
             excerpt = (summary?.takeIf { it.isNotBlank() } ?: content).plainExcerpt(),
             authorName = author.name,
             replyCount = commentCount,
+            channelId = channelId,
             channelName = channelName,
             timeLabel = relativeTimeLabelV2(now, createdAt.toEpochMilliseconds()),
             link = sourceUrl,

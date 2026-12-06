@@ -37,6 +37,9 @@ data class DiscourseBoostDto(
     val postId: Long? = null,
     /** `boosts-given` rows wrap the target post instead of carrying a flat `post_id`. */
     val post: DiscourseBoostPostDto? = null,
+    /** Present on `boosts-given` rows; the per-post boost list omits it. */
+    @SerialName("created_at")
+    val createdAt: String? = null,
 )
 
 /** Author slot of a boost (`BoostUser` in the reference client). */
@@ -58,6 +61,14 @@ data class DiscourseBoostPostDto(
     @SerialName("topic_title")
     val topicTitle: String? = null,
     val excerpt: String? = null,
+    /**
+     * 完整帖子链接 `/t/slug/{topic_id}/{post_number}`。
+     *
+     * `boosts-given` 的序列化器**不含** `post_number`，参考客户端就是从这段 URL 的
+     * 尾段解析楼层号的（`CFluxDo/lib/models/user_action.dart:155-165`）。`null` 时
+     * 调用方不得猜楼层号。
+     */
+    val url: String? = null,
 )
 
 /**
@@ -113,5 +124,6 @@ internal fun DiscourseBoostDto.toDomainBoostOrNull(
         canDelete = canDelete,
         canFlag = canFlag,
         userFlagStatus = userFlagStatus,
+        createdAt = createdAt?.parseDiscourseInstant(),
     )
 }

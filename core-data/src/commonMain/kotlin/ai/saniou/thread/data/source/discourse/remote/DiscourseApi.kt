@@ -47,6 +47,7 @@ import ai.saniou.thread.data.source.discourse.remote.dto.DiscoursePollVoteRespon
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscoursePost
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscoursePostActionResult
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscoursePostActionTypesResponse
+import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseProfileFlagResult
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseRecentSearchesResponse
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseTagSearchResponse
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseTopicDetailResponse
@@ -57,10 +58,12 @@ import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseUploadLookup
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseUserBoostsResponse
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseUploadLookupRequest
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseUploadResponse
+import ai.saniou.thread.data.source.discourse.remote.dto.DiscoursePendingPostsResponse
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseUserBadgesResponse
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseUserBookmarksResponse
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseUserProfileResponse
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseUserSearchResponse
+import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseUserSolvedResponse
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseUserSummaryResponse
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseUserActionsResponse
 import ai.saniou.thread.network.SaniouResult
@@ -76,6 +79,7 @@ import de.jensklingenberg.ktorfit.http.Part
 import de.jensklingenberg.ktorfit.http.Path
 import de.jensklingenberg.ktorfit.http.Query
 import io.ktor.http.content.PartData
+import kotlinx.serialization.json.JsonElement
 
 /**
  * Discourse REST surface used by the Thread connector.
@@ -338,6 +342,74 @@ interface DiscourseApi {
         @Path("post_id") postId: String,
         @Path("reaction") reaction: String,
     ): SaniouResult<DiscoursePost>
+
+    // ---------------------------------------------------------------------------------------------
+    // discourse-assign — plugin engine mounted at /assign
+    // ---------------------------------------------------------------------------------------------
+
+    /**
+     * Assign a topic or post (`assign_controller#assign`).
+     *
+     * Verified contract (`plugins/discourse-assign/config/routes.rb` + `assign_controller.rb`):
+     * `PUT /assign/assign`, form params `target_type` (`Topic`/`Post`), `target_id`,
+     * `username` *or* `group_name`, optional `note`, `status`, `should_notify`. The controller
+     * calls `requires_plugin` and `ensure_assign_allowed` (`current_user.can_assign?`), so a
+     * site without the plugin answers 404 and a reader without the right answers 403 — both
+     * surface as a failed `Result`, never as a silent success.
+     */
+    @PUT("assign/assign")
+    @FormUrlEncoded
+    suspend fun assign(
+        @Field("target_type") targetType: String,
+        @Field("target_id") targetId: String,
+        @Field("username") username: String? = null,
+        @Field("group_name") groupName: String? = null,
+        @Field("note") note: String? = null,
+    ): SaniouResult<Unit>
+
+    /**
+     * Claim a topic for the current user (`PUT /assign/claim/{topic_id}`).
+     *
+     * The plugin's `claim` action assigns to `current_user` itself, so no username has to be
+     * picked: this is the honest single-tap affordance for a reader who may assign.
+     */
+    @PUT("assign/claim/{topic_id}")
+    suspend fun claimTopic(
+        @Path("topic_id") topicId: String,
+    ): SaniouResult<Unit>
+
+    /** Release an assignment (`PUT /assign/unassign`, params `target_type` + `target_id`). */
+    @PUT("assign/unassign")
+    @FormUrlEncoded
+    suspend fun unassign(
+        @Field("target_type") targetType: String,
+        @Field("target_id") targetId: String,
+    ): SaniouResult<Unit>
+
+    // ---------------------------------------------------------------------------------------------
+    // discourse-policy — plugin engine mounted at /policy
+    // ---------------------------------------------------------------------------------------------
+
+    /**
+     * Accept the policy on a floor (`policy_controller#accept`).
+     *
+     * Verified contract (`plugins/discourse-policy/plugin.rb` engine routes +
+     * `policy_controller.rb`): `PUT /policy/accept` with `post_id`; `requires_plugin` plus
+     * `SiteSetting.policy_enabled`, and `render_json_error` when the reader's groups are not in
+     * the policy. Answers `success_json`.
+     */
+    @PUT("policy/accept")
+    @FormUrlEncoded
+    suspend fun acceptPolicy(
+        @Field("post_id") postId: String,
+    ): SaniouResult<Unit>
+
+    /** Revoke a previously accepted policy (`PUT /policy/unaccept`, param `post_id`). */
+    @PUT("policy/unaccept")
+    @FormUrlEncoded
+    suspend fun revokePolicy(
+        @Field("post_id") postId: String,
+    ): SaniouResult<Unit>
 
     /** Mark a post as the accepted answer (`POST /solution/accept`, param `id`). */
     @POST("solution/accept")
@@ -699,6 +771,24 @@ interface DiscourseApi {
         @Path("username") username: String,
     ): SaniouResult<DiscourseUserProfileResponse>
 
+    /**
+     * Flag a user profile (`user_profile_flags#create`).
+     *
+     * Verified route: `post "#{root_path}/:username/profile-flags"` where `root_path` is
+     * `users` and `u`, so `POST /u/{username}/profile-flags`. Form params `flag_type_id`
+     * (required), `message` (max 500, required by flags with `require_message`), and
+     * `confirmed` (the literal `"true"`, only for the `illegal` flag). Answers
+     * `{"profile_flag":{"id":<score id>}}`.
+     */
+    @POST("u/{username}/profile-flags")
+    @FormUrlEncoded
+    suspend fun flagUserProfile(
+        @Path("username") username: String,
+        @Field("flag_type_id") flagTypeId: Int,
+        @Field("message") message: String? = null,
+        @Field("confirmed") confirmed: String? = null,
+    ): SaniouResult<DiscourseProfileFlagResult>
+
     @GET("u/{username}/card.json")
     suspend fun getUserCard(
         @Path("username") username: String,
@@ -745,6 +835,77 @@ interface DiscourseApi {
     suspend fun getFollowing(
         @Path("username") username: String,
     ): SaniouResult<List<DiscourseFollowUser>>
+
+    /**
+     * Follow one user (`discourse-follow`).
+     *
+     * Verified route (CFluxDo `lib/services/discourse/_users.dart:263-268`): `PUT /follow/{username}`
+     * with no body. The audit's earlier guess `/u/{username}/follow.json` does not exist; the
+     * plugin mounts the verb on the bare path and answers `{success: "OK"}`-style JSON.
+     */
+    @PUT("follow/{username}")
+    suspend fun followUser(
+        @Path("username") username: String,
+    ): SaniouResult<DiscourseBasicResponse>
+
+    /** Unfollow one user (`DELETE /follow/{username}`; CFluxDo `_users.dart:270-277`). */
+    @DELETE("follow/{username}")
+    suspend fun unfollowUser(
+        @Path("username") username: String,
+    ): SaniouResult<DiscourseBasicResponse>
+
+    /**
+     * Reactions one user gave (`discourse-reactions`).
+     *
+     * Cursor-paged by `before_reaction_user_id` (CFluxDo `_users.dart:189-204`). The response is
+     * either a bare array or an object wrapping it under `reactions`/`posts`, so the body is read
+     * as a [JsonElement] and decoded by the connector's tolerant reader.
+     */
+    @GET("discourse-reactions/posts/reactions.json")
+    suspend fun getUserReactions(
+        @Query("username") username: String,
+        @Query("before_reaction_user_id") beforeReactionUserId: String? = null,
+    ): SaniouResult<JsonElement>
+
+    /**
+     * Topics one user voted on (`discourse-topic-voting`, CFluxDo `_users.dart:222-235`).
+     * A standard topic list, so `more_topics_url` is the only continuation signal.
+     */
+    @GET("topics/voted-by/{username}.json")
+    suspend fun getVotedTopics(
+        @Path("username") username: String,
+        @Query("page") page: Int = 0,
+    ): SaniouResult<DiscourseLatestPostsResponse>
+
+    /**
+     * Posts one user authored that were accepted as an answer (`discourse-solved`,
+     * CFluxDo `_users.dart:237-245`). Offset paging, no end marker.
+     */
+    @GET("solution/by_user.json")
+    suspend fun getUserSolvedPosts(
+        @Query("username") username: String,
+        @Query("offset") offset: Int = 0,
+    ): SaniouResult<DiscourseUserSolvedResponse>
+
+    /**
+     * Queued posts of the signed-in user (`PendingPostSerializer`, CFluxDo
+     * `lib/services/discourse/_reviewables.dart:17-37`). Permission is self-or-staff; an
+     * anonymous caller gets an empty list rather than 403.
+     */
+    @GET("posts/{username}/pending.json")
+    suspend fun getPendingPosts(
+        @Path("username") username: String,
+    ): SaniouResult<DiscoursePendingPostsResponse>
+
+    /**
+     * Withdraw one queued post by reviewable id (`DELETE /review/{id}`, CFluxDo
+     * `_reviewables.dart:39-46`). The author may call this without a `version`; a 404 means the
+     * row was already reviewed, which the connector treats as success.
+     */
+    @DELETE("review/{id}")
+    suspend fun withdrawPendingPost(
+        @Path("id") reviewableId: String,
+    ): SaniouResult<DiscourseBasicResponse>
 
     // ---------------------------------------------------------------------------------------------
     // Invites

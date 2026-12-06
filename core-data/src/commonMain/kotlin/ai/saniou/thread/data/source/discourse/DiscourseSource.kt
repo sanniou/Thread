@@ -796,6 +796,18 @@ internal val discourseSourceCapabilities = SourceCapabilities(
     supportsUserBadges = true,
     supportsBadgeCatalog = true,
     supportsFollowLists = true,
+    // Follow/unfollow is the discourse-follow plugin's own route (`PUT|DELETE /follow/{u}`).
+    // It is advertised unconditionally because the plugin ships with every supported site
+    // generation; a site without it answers 404 and the page shows that as a banner instead of
+    // flipping the button. The payload's `can_follow` is the per-user second gate.
+    supportsUserFollow = true,
+    // The four extra activity slices are separate plugin endpoints; each flag gates exactly one
+    // chip so a site missing one plugin keeps the others.
+    supportsUserReactionHistory = true,
+    supportsUserBoostHistory = true,
+    supportsUserVoteHistory = true,
+    supportsUserSolvedHistory = true,
+    supportsPendingPosts = true,
     supportsInvites = true,
     supportsChat = true,
     supportsPrivateMessages = true,
@@ -804,6 +816,8 @@ internal val discourseSourceCapabilities = SourceCapabilities(
     supportsPostReactions = true,
     supportsAcceptedAnswer = true,
     hasPoll = true,
+    supportsAssign = true,
+    supportsPolicy = true,
     supportsNestedTree = true,
     supportsTopicSearch = true,
     // `discourse-boosts` is optional: the site may not have the plugin, but this connector

@@ -1,6 +1,8 @@
 package ai.saniou.thread.v2.settings
 
 import ai.saniou.coreui.v2.platform.ThreadStorageSnapshotV2
+import ai.saniou.thread.domain.model.block.BlockHideMode
+import ai.saniou.thread.domain.model.block.ContentBlock
 import ai.saniou.thread.domain.model.settings.AppearancePreferences
 import ai.saniou.thread.domain.model.sync.UserDataExport
 import ai.saniou.thread.domain.model.sync.UserDataImportReport
@@ -126,6 +128,42 @@ interface SettingsDependenciesV2 {
     /** Discards every saved post draft; returns how many were removed. */
     suspend fun clearDrafts(): Result<Int> =
         Result.failure(IllegalStateException("草稿未接线"))
+
+    /* --------------------------------------------------------------------- */
+    /* 屏蔽规则                                                              */
+    /* --------------------------------------------------------------------- */
+
+    /**
+     * The reader's block rules and the hide mode, as persisted.
+     *
+     * Both travel together because the section renders one list plus one mode row; a fake or a
+     * preview without a store fails here and the section says 屏蔽规则未接线 instead of
+     * pretending the reader has no rules.
+     */
+    suspend fun blockRules(): Result<BlockRulesV2> =
+        Result.failure(IllegalStateException("屏蔽规则未接线"))
+
+    suspend fun addKeywordRule(
+        keywords: List<String>,
+        scope: ai.saniou.thread.domain.model.block.ContentBlockScope,
+    ): Result<BlockRulesV2> = Result.failure(IllegalStateException("屏蔽规则未接线"))
+
+    suspend fun addUserRule(
+        userName: String,
+        scope: ai.saniou.thread.domain.model.block.ContentBlockScope,
+    ): Result<BlockRulesV2> = Result.failure(IllegalStateException("屏蔽规则未接线"))
+
+    suspend fun removeBlockRule(id: Long): Result<BlockRulesV2> =
+        Result.failure(IllegalStateException("屏蔽规则未接线"))
+
+    suspend fun saveBlockHideMode(mode: BlockHideMode): Result<BlockRulesV2> =
+        Result.failure(IllegalStateException("屏蔽规则未接线"))
 }
+
+/** The persisted 屏蔽规则 state, returned by every write so the page shows what landed. */
+data class BlockRulesV2(
+    val rules: List<ContentBlock> = emptyList(),
+    val hideMode: BlockHideMode = BlockHideMode.TIP,
+)
 
 private fun backupNotWired(): Throwable = IllegalStateException("备份未接线")

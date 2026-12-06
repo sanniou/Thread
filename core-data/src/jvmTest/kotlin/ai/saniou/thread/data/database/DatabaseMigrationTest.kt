@@ -91,7 +91,7 @@ class DatabaseMigrationTest {
             "idx_topic_source_author_reply",
         )
         assertTrue(driver.indexNames().containsAll(expected))
-        assertEquals(10L, Database.Schema.version)
+        assertEquals(11L, Database.Schema.version)
         driver.close()
     }
 
@@ -180,7 +180,7 @@ class DatabaseMigrationTest {
         ).value
         assertEquals(1L, socialCount)
         assertEquals(1L, edgeCount)
-        assertEquals(10L, Database.Schema.version)
+        assertEquals(11L, Database.Schema.version)
         driver.close()
     }
 
@@ -288,7 +288,7 @@ class DatabaseMigrationTest {
             parameters = 0,
         ).value
         assertEquals(1L, replies)
-        assertEquals(10L, Database.Schema.version)
+        assertEquals(11L, Database.Schema.version)
         driver.close()
     }
 
@@ -312,7 +312,7 @@ class DatabaseMigrationTest {
             parameters = 0,
         ).value
         assertEquals(1L, count)
-        assertEquals(10L, Database.Schema.version)
+        assertEquals(11L, Database.Schema.version)
         driver.close()
     }
 
@@ -375,7 +375,7 @@ class DatabaseMigrationTest {
             parameters = 0,
         ).value
         assertEquals("岛民甲", actor)
-        assertEquals(10L, Database.Schema.version)
+        assertEquals(11L, Database.Schema.version)
         driver.close()
     }
 
@@ -419,7 +419,76 @@ class DatabaseMigrationTest {
                 setOf("idx_read_later_created_at", "idx_read_later_target"),
             ),
         )
-        assertEquals(10L, Database.Schema.version)
+        assertEquals(11L, Database.Schema.version)
+        driver.close()
+    }
+
+    @Test
+    fun addsVersionTenContentBlockScopeWithoutLosingRules() = runBlocking {
+        val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+        // The version-10 table shape: no scope columns yet, one global rule already stored.
+        driver.executeStatement(
+            """
+            CREATE TABLE ContentBlockEntity (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                type TEXT NOT NULL,
+                keywords TEXT NOT NULL DEFAULT '[]',
+                userId TEXT,
+                userName TEXT,
+                createdAt INTEGER NOT NULL
+            )
+            """.trimIndent(),
+        )
+        driver.executeStatement(
+            """
+            INSERT INTO ContentBlockEntity(type, keywords, userId, userName, createdAt)
+            VALUES ('KEYWORD', '["剧透"]', NULL, NULL, 1)
+            """.trimIndent(),
+        )
+
+        Database.Schema.synchronous().migrate(driver, oldVersion = 10L, newVersion = 11L)
+
+        // The legacy rule survives and reads back as a global rule (`scopeKind` NULL), which is
+        // exactly what it meant before scopes existed.
+        val legacy = driver.executeQuery(
+            identifier = null,
+            sql = "SELECT keywords, scopeKind, scopeSourceId, scopeTargetId FROM ContentBlockEntity",
+            mapper = { cursor ->
+                cursor.next()
+                QueryResult.Value(
+                    listOf(
+                        cursor.getString(0),
+                        cursor.getString(1),
+                        cursor.getString(2),
+                        cursor.getString(3),
+                    ),
+                )
+            },
+            parameters = 0,
+        ).value
+        assertEquals(listOf("""["剧透"]""", null, null, null), legacy)
+
+        // A scoped rule round-trips through the new columns and the scope index exists.
+        driver.executeStatement(
+            """
+            INSERT INTO ContentBlockEntity(type, keywords, userId, userName, createdAt, scopeKind, scopeSourceId, scopeTargetId)
+            VALUES ('KEYWORD', '["a"]', NULL, NULL, 2, 'CHANNEL', 'discourse', '12')
+            """.trimIndent(),
+        )
+        val scoped = driver.executeQuery(
+            identifier = null,
+            sql = "SELECT scopeKind, scopeSourceId, scopeTargetId FROM ContentBlockEntity WHERE createdAt = 2",
+            mapper = { cursor ->
+                cursor.next()
+                QueryResult.Value(
+                    listOf(cursor.getString(0), cursor.getString(1), cursor.getString(2)),
+                )
+            },
+            parameters = 0,
+        ).value
+        assertEquals(listOf("CHANNEL", "discourse", "12"), scoped)
+        assertTrue(driver.indexNames().contains("idx_content_block_scope"))
+        assertEquals(11L, Database.Schema.version)
         driver.close()
     }
 

@@ -125,6 +125,25 @@ data class SourceCapabilities(
     val supportsBadgeCatalog: Boolean = false,
     /** Follower / following user lists. */
     val supportsFollowLists: Boolean = false,
+    /**
+     * The activity stream can serve slices beyond the plain `getActions` filter.
+     *
+     * Each flag below is a *separate* promise: the connector that serves it exists and the
+     * site plugin is installed. A false flag hides that chip rather than showing an always-empty
+     * list, and a true flag without its connector is rejected by [SourceConformance].
+     * Reactions/boosts/votes/solved all come from plugins, so a site may have some and not
+     * others; the profile page renders exactly the chips the source declares.
+     */
+    /** `discourse-reactions`: emoji responses the user gave (`getUserReactions`). */
+    val supportsUserReactionHistory: Boolean = false,
+    /** `discourse-boosts`: boosts the user gave (`BoostConnector.getUserBoosts`). */
+    val supportsUserBoostHistory: Boolean = false,
+    /** `discourse-topic-voting`: topics the user voted on (`getVotedTopics`). */
+    val supportsUserVoteHistory: Boolean = false,
+    /** `discourse-solved`: posts the user authored that were accepted (`getSolvedPosts`). */
+    val supportsUserSolvedHistory: Boolean = false,
+    /** The owner can list their queued posts and withdraw one (`getPendingPosts`). */
+    val supportsPendingPosts: Boolean = false,
     /** Invite link list/create/revoke for the authenticated user. */
     val supportsInvites: Boolean = false,
     /** Chat channels, message windows, threads, pins, drafts and channel administration. */
@@ -160,6 +179,20 @@ data class SourceCapabilities(
      * 本能力只控制**写**（投票控件与 `POST /post_voting/vote`）。
      */
     val supportsPostVoting: Boolean = false,
+    /**
+     * `discourse-assign` 插件：话题/楼层可以指派给某个人或某个组。
+     *
+     * 站点没装插件时 `PUT /assign/assign` 会 404，所以入口由本能力 **和** 负载里的
+     * `can_assign` 共同决定；只有真的能指派的人才会看到按钮。
+     */
+    val supportsAssign: Boolean = false,
+    /**
+     * `discourse-policy` 插件：楼层可以带一份"接受即表示已阅"的约定。
+     *
+     * 站点没装插件时 `PUT /policy/accept` 会 404；入口由本能力 **和** 楼层负载里的
+     * `policy_can_accept`/`policy_can_revoke` 共同决定。
+     */
+    val supportsPolicy: Boolean = false,
     /**
      * 嵌套（树形）话题视图（Discourse `/n/topic/...` 插件路由）。
      *

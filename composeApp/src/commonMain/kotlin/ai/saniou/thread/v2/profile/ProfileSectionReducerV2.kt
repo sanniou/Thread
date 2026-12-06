@@ -85,6 +85,7 @@ internal object ProfileSectionReducerV2 {
                         filter = next.activity.filter,
                         anchor = PageAnchor.Start,
                         append = false,
+                        slice = next.activity.slice,
                     ),
                 )
             } else {
@@ -101,20 +102,25 @@ internal object ProfileSectionReducerV2 {
         // page and a plain activity source keep exactly one unfiltered list.
         if (!state.showsActivityFilters) return state.reduction()
         if (state.activeTab != ProfileTabV2.Activity) return state.reduction()
-        if (state.activity.filter == filter.filter) return state.reduction()
+        // A chip the source cannot serve is not rendered, so a stray event for one is a no-op
+        // instead of a request that would only ever fail.
+        if (filter !in state.activityFilters) return state.reduction()
+        if (filter.matches(state.activity)) return state.reduction()
         return state.copy(
             activity = ProfileActionListV2(
                 phase = ProfileSectionPhaseV2.Loading,
-                filter = filter.filter,
+                filter = filter.actionFilter,
+                slice = filter.slice,
             ),
         ).reduction(
             ProfileEffectV2.LoadActions(
                 sourceId = state.sourceId,
                 userId = state.userId,
                 tab = ProfileTabV2.Activity,
-                filter = filter.filter,
+                filter = filter.actionFilter,
                 anchor = PageAnchor.Start,
                 append = false,
+                slice = filter.slice,
             ),
         )
     }
@@ -175,9 +181,13 @@ internal object ProfileSectionReducerV2 {
         event: ProfileEventV2.ActionsLoaded,
     ): ProfileReductionV2 {
         val current = state.actionList(event.tab) ?: return state.reduction()
-        // The user may have switched to another filter while this page was in flight;
-        // a late answer for the old filter must not replace the new stream.
-        if (current.filter != event.filter) return state.reduction()
+        // The user may have switched to another filter or slice while this page was in
+        // flight; a late answer for the old read must not replace the new stream. Both
+        // halves of the identity are compared because two plugin slices both carry a
+        // `null` filter and would otherwise be indistinguishable.
+        if (current.filter != event.filter || current.slice != event.slice) {
+            return state.reduction()
+        }
         val items = if (event.append) {
             (current.items + event.data.items).distinctBy { it.id }
         } else {
@@ -191,6 +201,7 @@ internal object ProfileSectionReducerV2 {
                 error = null,
                 nextToken = event.data.nextToken,
                 filter = event.filter,
+                slice = event.slice,
             ),
         ).reduction()
     }
@@ -200,7 +211,9 @@ internal object ProfileSectionReducerV2 {
         event: ProfileEventV2.ActionsFailed,
     ): ProfileReductionV2 {
         val current = state.actionList(event.tab) ?: return state.reduction()
-        if (current.filter != event.filter) return state.reduction()
+        if (current.filter != event.filter || current.slice != event.slice) {
+            return state.reduction()
+        }
         if (event.append && event.staleToken) {
             // Non-append restart: the token is replaced by Start, so this cannot loop.
             return state.withActionList(
@@ -219,6 +232,7 @@ internal object ProfileSectionReducerV2 {
                     filter = event.filter,
                     anchor = PageAnchor.Start,
                     append = false,
+                    slice = event.slice,
                 ),
             )
         }
@@ -273,6 +287,7 @@ internal object ProfileSectionReducerV2 {
                         filter = list.filter,
                         anchor = PageAnchor.After(token),
                         append = true,
+                        slice = list.slice,
                     ),
                 )
             }
@@ -400,6 +415,7 @@ internal fun ProfileStateV2.beginActiveTabLoad(): ProfileReductionV2 {
                 filter = activity.filter,
                 anchor = PageAnchor.Start,
                 append = false,
+                slice = activity.slice,
             ),
         )
     }

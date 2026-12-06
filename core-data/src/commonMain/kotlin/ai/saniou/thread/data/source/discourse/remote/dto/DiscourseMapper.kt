@@ -3,6 +3,7 @@ package ai.saniou.thread.data.source.discourse.remote.dto
 import ai.saniou.thread.domain.model.forum.Poll
 import ai.saniou.thread.domain.model.forum.PollOption
 import ai.saniou.thread.domain.model.forum.PostExtras
+import ai.saniou.thread.domain.model.forum.PostPolicyState
 import ai.saniou.thread.domain.model.forum.PostReaction
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -175,6 +176,26 @@ private fun String?.toVoteDirection(): Int? = when (this) {
  * `polls_votes`), `reactions` + `current_user_reaction`, and the solved answer flags. Empty
  * lists/null flags mean the plugin is not installed, so the reader hides the affordance.
  */
+/**
+ * `discourse-policy` state, or `null` when the plugin serialized none of its attributes.
+ *
+ * A payload without any `policy_*` key belongs to a floor with no policy (or a site without the
+ * plugin); both mean "no affordance", so they map to `null` instead of a state of all-false.
+ */
+internal fun DiscoursePost.toPostPolicyState(): PostPolicyState? {
+    if (policyCanAccept == null && policyCanRevoke == null &&
+        policyAccepted == null && policyRevoked == null
+    ) {
+        return null
+    }
+    return PostPolicyState(
+        canAccept = policyCanAccept == true,
+        canRevoke = policyCanRevoke == true,
+        accepted = policyAccepted == true,
+        revoked = policyRevoked == true,
+    )
+}
+
 internal fun DiscoursePost.toPostExtras(): PostExtras {
     val polls = polls.map { poll -> poll.toDomain(votesFor(poll.name)) }
     val reactions = reactions.map { PostReaction(id = it.id, count = it.count) }
@@ -188,6 +209,7 @@ internal fun DiscoursePost.toPostExtras(): PostExtras {
         canAcceptAnswer = canAcceptAnswer == true,
         canUnacceptAnswer = canUnacceptAnswer == true ||
             (solvedEnabled && acceptedAnswer == true),
+        policy = toPostPolicyState(),
     )
 }
 

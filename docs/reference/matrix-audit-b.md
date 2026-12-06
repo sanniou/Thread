@@ -10,7 +10,8 @@ Production split that frames every verdict: the Android entry point composes the
 
 Module-completion updates are recorded per family: `matrix-audit-b-search.md` (1.8),
 `matrix-audit-b-library.md` (1.9), `matrix-audit-b-inbox.md` (1.10),
-`matrix-audit-b-chat.md` (1.11). The table below already folds all four in; the row table
+`matrix-audit-b-chat.md` (1.11), `matrix-audit-b-safety.md` (1.13). The table below already
+folds all five in; the row table
 under it keeps the original `41799fff` verdicts as history.
 
 | Family | Rows | done | partial | missing | non-goal | unverified |
@@ -19,14 +20,18 @@ under it keeps the original `41799fff` verdicts as history.
 | 1.9 Library | 12 | 12 | 0 | 0 | 0 | 0 |
 | 1.10 Notifications / inbox | 12 | 11 | 0 | 0 | 1 | 0 |
 | 1.11 PM and chat | 19 | 19 | 0 | 0 | 0 | 0 |
-| 1.12 Profile / badges / trust / invites | 15 | 9 | 2 | 4 | 0 | 0 |
-| 1.13 Safety | 11 | 2 | 1 | 8 | 0 | 0 |
-| TOTAL | 85 | 69 | 3 | 12 | 1 | 0 |
+| 1.12 Profile / badges / trust / invites | 15 | 13 | 0 | 0 | 2 | 0 |
+| 1.13 Safety | 11 | 10 | 0 | 0 | 1 | 0 |
+| TOTAL | 85 | 81 | 0 | 0 | 4 | 0 |
 
 No row in 1.8–1.13 is `unverified`: every verdict is anchored in a connector method plus (or
 against) a v2 handler.
 
-**1.8 and 1.9 are closed out.** Their row verdicts below are the pre-completion baseline:
+**1.8–1.13 are all closed out.** 1.12 went 9/2/4 → 13 done (trust-requirements panel and
+watch/monitor are non-goals, both cited in `matrix-audit-b-profile.md`); 1.13 went 2/1/8 → 10
+done + 1 non-goal (`matrix-audit-b-safety.md`). Read those reports for current evidence.
+
+**1.8 and 1.9 closed out earlier.** Their row verdicts below are the pre-completion baseline:
 1.8 went 2/7/7 → 16 done after both missing sources got a real `getSearchPage`, and 1.9 went
 2/4/6 → 12 done after floor bookmarks, metadata, bulk actions and 发言/导出 landed. Read
 `matrix-audit-b-search.md` and `matrix-audit-b-library.md` for the current evidence; the rows
@@ -110,16 +115,16 @@ here are kept only so the delta stays auditable.
 | `profile.watch` | Monitor users | missing | None. | — |
 | `profile.statsEdit` | Choose visible stats | missing | None. | — |
 | `safety.reportPost` | Report a post/thread | done | Post menu → reason sheet → connector path (`composeApp/src/commonMain/kotlin/ai/saniou/thread/v2/thread/ThreadPostV2.kt:419-421`, `ThreadPageSheetsV2.kt:107-175`, `DomainThreadDependenciesV2.kt:538-582`); Tieba returns the official URL and the host opens it (`core-data/.../tieba/TiebaReportService.kt:29-40`). | — |
-| `safety.reportUser` | Report a user | missing | Hard-coded unavailable: `canReport = false` in both profile mappings (`composeApp/src/commonMain/kotlin/ai/saniou/thread/v2/wiring/DomainProfileMappingV2.kt:63,107`), menu gated at `composeApp/src/commonMain/kotlin/ai/saniou/thread/v2/profile/ProfilePageV2.kt:300`, adapter doc says "Report stays unavailable" (`DomainProfileDependenciesV2.kt:53-54`). | User report target + connector. |
-| `safety.blockKeyword` | Keyword blocklist | missing | Matcher exists (`core-domain/src/commonMain/kotlin/ai/saniou/thread/domain/model/block/ContentBlock.kt:19-27`) but v2 never calls `shouldBlockText` (only `shouldBlockUser` at `composeApp/src/commonMain/kotlin/ai/saniou/thread/v2/wiring/DomainThreadDependenciesV2.kt:857`); the editor lives in the legacy settings page (`composeApp/src/commonMain/kotlin/ai/saniou/thread/feature/settings/SyncSettingsBlocksHolder.kt:37`). | v2 editor + apply to bodies/feed. |
-| `safety.blockUser` | User blocklist | partial | Writes a real local rule and filters **top-level thread comments** (`composeApp/src/commonMain/kotlin/ai/saniou/thread/v2/wiring/DomainThreadDependenciesV2.kt:852-858,362`), but nested replies are not filtered (`DomainThreadDependenciesV2.kt:840-845`), feed rows are not filtered (no `ContentBlockMatcher` call outside this file), and blocked rows vanish with no count/banner. The UI action is a **silent no-op on failure**: `ThreadStoreV2.kt:138-143` launches `blockAuthor` and never inspects the `Result`. | Apply everywhere; report success/failure; collapsible banner. |
-| `safety.blockScope` | Block by board/thread | missing | No scope field in `ContentBlock` (only KEYWORD/USER) and no UI. | Scoped rules. |
-| `safety.blockReveal` | Temporary reveal | missing | Blocked rows are removed, not collapsed; no reveal affordance. | Banner + reveal. |
-| `safety.blockHideMode` | Tip vs fully hidden | missing | No setting; behavior is always hard removal. | Setting + `hideVideoThreads`. |
-| `safety.moderation` | Staff moderation | missing | None (documented out of scope). | — |
+| `safety.reportUser` | Report a user | done | `POST /u/{username}/profile-flags` (`core-data/src/commonMain/kotlin/ai/saniou/thread/data/source/discourse/remote/DiscourseApi.kt:785-790`) via `DiscourseUserProfileConnector.reportProfile` (`:51`); `canReport` now comes from the payload's own `available_profile_flag_ids` (`composeApp/src/commonMain/kotlin/ai/saniou/thread/v2/wiring/DomainProfileMappingV2.kt:69`), and the adapter submits the server's first flag id (`DomainProfileDependenciesV2.kt:390-410`). See [`matrix-audit-b-safety.md`](matrix-audit-b-safety.md). | Reason picker (profile port carries no reason id). |
+| `safety.blockKeyword` | Keyword blocklist | done | AND-keyword matching in the one matcher (`core-domain/src/commonMain/kotlin/ai/saniou/thread/domain/model/block/ContentBlock.kt:222-229`), applied through the single v2 filter (`composeApp/src/commonMain/kotlin/ai/saniou/thread/v2/wiring/DomainContentBlockFilterV2.kt:32-93`) on thread floors, 楼中楼, feed, search, social and inbox rows; editor in Settings → 屏蔽规则 (`composeApp/src/commonMain/kotlin/ai/saniou/thread/v2/settings/SettingsBlockSectionV2.kt:120-148`). | — |
+| `safety.blockUser` | User blocklist | done | One matcher + one filter (`core-domain/.../block/ContentBlock.kt:158-235`, `composeApp/src/commonMain/kotlin/ai/saniou/thread/v2/wiring/DomainContentBlockFilterV2.kt:32-93`) applied to floors and 楼中楼 (`DomainThreadDependenciesV2.kt:974-1030`), feed (`DomainFeedDependenciesV2.kt:99,255`), social (`DomainSocialDependenciesV2.kt:372-375`), inbox (`DomainInboxDependenciesV2.kt:94-109`) and search (`DomainSearchDependenciesV2.kt:139`); blocked rows keep their place as 已屏蔽 placeholders with a page banner. | — |
+| `safety.blockScope` | Block by board/thread | done | `ContentBlockScope` GLOBAL/SOURCE/CHANNEL/TOPIC (`core-domain/.../block/ContentBlock.kt:19-57`), SQL v11 migration `core-data/src/commonMain/sqldelight/migrations/10.sqm`, applied in the same filter (scope is decided only in `ContentBlockMatcher.scopeCovers`); picker in Settings → 屏蔽规则. | — |
+| `safety.blockReveal` | Temporary reveal | done | `BlockRevealV2` (per-row + reveal-all) provided once by the page (`composeApp/src/commonMain/kotlin/ai/saniou/thread/v2/thread/ThreadPageV2.kt:74,125-134`); placeholders `block/BlockedRowV2.kt:30-79`, banner `:95-131`. | — |
+| `safety.blockHideMode` | Tip vs fully hidden | done | Persisted `BlockHideMode{TIP,HIDDEN}` (`core-domain/.../block/ContentBlockPreferences.kt`), Settings chips (`SettingsBlockSectionV2.kt:160-190`), provided at the root and obeyed by rows (`ThreadPostV2.kt:96-99`, `ThreadPostBlocksV2.kt:240`). | — |
+| `safety.moderation` | Staff moderation | non-goal | No reference client builds a review queue: TiebaLite only prints the 吧主 label (`TiebaLite-4.0-dev/app/src/main/java/com/huanchengfly/tieba/post/api/models/protos/Extensions.kt:380-383`), CFluxDo only handles the reader's own pending posts (`CFluxDo/lib/models/pending_post.dart:8-13`, `lib/providers/topic_detail/_post_updates.dart:305-315`), NMB has no staff surface (`grep -rn 'moderate|/review|flag' lightdao/lib` = 3 hits, all `bench_flags.dart` imports). Citations in [`matrix-audit-b-safety.md`](matrix-audit-b-safety.md). | — (revisit only if a reference ships a queue) |
 | `safety.flagReason` | Flag reason taxonomy | done | Server flags → picker (`composeApp/src/commonMain/kotlin/ai/saniou/thread/v2/wiring/DomainThreadDependenciesV2.kt:514-525`, `core-data/.../discourse/DiscoursePostActionConnector.kt:22-34`; dialog `ThreadPageSheetsV2.kt:107-175`). | Chat reasons not surfaced (see `chat.flag`). |
-| `safety.assign` | Assign a topic | missing | No connector/UI. | — |
-| `safety.policy` | Accept post policy | missing | No connector/UI. | — |
+| `safety.assign` | Assign a topic | done | `discourse-assign` claim/assign/unassign (`core-data/.../DiscourseApi.kt` assign block, `DiscoursePluginConnectors.kt` `DiscourseAssignConnector`); payload `can_assign` → `TopicWindow.assignment`; header 认领/取消指派 gated on it (`ThreadPageHeaderV2.kt:175-190`), reducer/effect/store wired. | Picker for assign-to-user/group. |
+| `safety.policy` | Accept post policy | done | `discourse-policy` accept/unaccept (`DiscourseApi.kt` policy block, `DiscoursePolicyConnector`); `PostExtras.policy` from `policy_can_*`; per-floor 接受约定/撤销接受 row (`ThreadPostV2.kt:352-392`). | Acceptor lists not surfaced. |
 
 ## Buttons (§3.x)
 
@@ -164,7 +169,7 @@ Covered subsections: **§4.1** rows touching search/library/inbox/thread-safety;
 | Long-press bookmark | §4.1 | missing | library row opens detail on tap only (`composeApp/src/commonMain/kotlin/ai/saniou/thread/v2/library/LibraryPageV2.kt:193`) | — |
 | Swipe left/right Inbox / Bookmarks / History | §4.1 | missing | no swipe container in any of the three (`grep -ri swipe composeApp/src/commonMain/.../v2` = 0) | undo bar exists instead |
 | Pull to refresh | §4.1 every list | missing | no `PullRefresh`/`pullToRefresh` anywhere; refresh is a button (`composeApp/src/commonMain/kotlin/ai/saniou/thread/v2/shell/WorkbenchShell.kt:738-741`) or shortcut | — |
-| Tap blocked banner (reveal) | §4.1 safety | missing | blocked rows are removed; no banner exists | see `safety.blockReveal` |
+| Tap blocked banner (reveal) | §4.1 safety | done | banner 已按你的屏蔽规则隐藏 N 条 + 显示/收起 (`composeApp/src/commonMain/kotlin/ai/saniou/thread/v2/block/BlockedRowV2.kt:95-131`, wired `ThreadPageV2.kt:125-134`) | — |
 | Middle-click card | §4.1 desktop | missing | no `isSecondaryPressed`/middle-button handling outside feed rows | — |
 | Enter in search box | §4.2 | done | `composeApp/src/commonMain/kotlin/ai/saniou/thread/v2/search/SearchPageV2.kt:790-800` (Enter submits when no row is selected) + IME `onSearch` | — |
 | Enter in chat composer | §4.2 | partial | only Ctrl/⌘+Enter sends (`composeApp/src/commonMain/kotlin/ai/saniou/thread/v2/chat/ChatComposerV2.kt:94-103`); Enter inserts a newline, documented in the UI (`:225-231`) | deviation from the matrix target |

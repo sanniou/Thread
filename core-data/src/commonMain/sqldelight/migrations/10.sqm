@@ -1,0 +1,19 @@
+-- Safety family (matrix §1.13): scoped block rules.
+--
+-- A rule may now be narrowed to one source, one board (channel) or one thread
+-- instead of applying everywhere. The scope is three nullable columns so old rows
+-- (scopeKind NULL) keep meaning "global", which is exactly what they were:
+--
+--   scopeKind  NULL | 'GLOBAL' | 'SOURCE' | 'CHANNEL' | 'TOPIC'
+--   scopeSourceId  set for SOURCE/CHANNEL/TOPIC
+--   scopeTargetId  channel id for CHANNEL, topic id for TOPIC
+--
+-- No backfill is needed and no row is rewritten: a NULL scopeKind is read as
+-- GLOBAL by the repository, so an existing install keeps every rule where it was.
+ALTER TABLE ContentBlockEntity ADD COLUMN scopeKind TEXT;
+ALTER TABLE ContentBlockEntity ADD COLUMN scopeSourceId TEXT;
+ALTER TABLE ContentBlockEntity ADD COLUMN scopeTargetId TEXT;
+
+-- Scoped lookups read every rule anyway (a list page needs all of them), so the
+-- index only exists to keep the per-scope management view cheap.
+CREATE INDEX IF NOT EXISTS idx_content_block_scope ON ContentBlockEntity(scopeKind, scopeSourceId);

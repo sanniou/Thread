@@ -10,6 +10,7 @@ import ai.saniou.thread.domain.model.forum.RemoteDraft
 import ai.saniou.thread.domain.model.forum.Topic
 import ai.saniou.thread.domain.model.forum.TopicNotificationLevel
 import ai.saniou.thread.domain.model.forum.TopicVoting
+import ai.saniou.thread.domain.model.forum.TopicAssignment
 import ai.saniou.thread.domain.model.forum.TopicWindow
 import ai.saniou.thread.domain.model.forum.UploadAsset
 import ai.saniou.thread.domain.model.inbox.NotificationItem
@@ -65,6 +66,27 @@ internal fun DiscourseTopic.toDomainTopic(
 }
 
 /** Maps a full topic response into the topic header plus its first read window. */
+/**
+ * `discourse-assign` state, or `null` when the payload carried no assignment information.
+ *
+ * `can_assign` present means the plugin is installed *and* a current user exists; the value is
+ * the server's own permission answer for this reader.
+ */
+private fun DiscourseTopicDetailResponse.assignmentOrNull(): TopicAssignment? {
+    if (canAssign == null && assignedToUser == null && assignedToGroup == null &&
+        assignmentNote == null && assignmentStatus == null
+    ) {
+        return null
+    }
+    return TopicAssignment(
+        canAssign = canAssign == true,
+        assignedToUser = assignedToUser?.username?.takeIf { it.isNotBlank() },
+        assignedToGroup = assignedToGroup?.name?.takeIf { it.isNotBlank() },
+        note = assignmentNote?.takeIf { it.isNotBlank() },
+        status = assignmentStatus?.takeIf { it.isNotBlank() },
+    )
+}
+
 internal fun DiscourseTopicDetailResponse.toDomainWindow(
     sourceId: String,
     sourceName: String,
@@ -137,6 +159,9 @@ internal fun DiscourseTopicDetailResponse.toDomainWindow(
         suggestedTopics = suggestedTopics.map {
             it.toDomainTopic(emptyMap(), sourceId, sourceName, sourceBaseUrl, categoryNames)
         },
+        // `null` everywhere means the plugin is not installed (or the reader may not assign):
+        // either way the reader gets no control, which is the honest answer.
+        assignment = assignmentOrNull(),
     )
 }
 
@@ -248,6 +273,8 @@ internal fun DiscourseUserProfile.toDomain(sourceBaseUrl: String): UserProfile =
     followerCount = totalFollowers,
     followingCount = totalFollowing,
     topicPostCounts = topicPostCount.orEmpty().mapKeys { it.key.toString() },
+    availableProfileFlagIds = availableProfileFlagIds,
+    pendingProfileFlagId = pendingProfileFlagId,
 )
 
 internal fun DiscourseUserSummaryResponse.toDomain(

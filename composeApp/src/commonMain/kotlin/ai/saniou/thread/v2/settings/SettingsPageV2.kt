@@ -260,6 +260,14 @@ fun SettingsPageV2(
                     )
 
                     Spacer(Modifier.height(spacing.s6))
+                    ThreadSectionHeader(title = "屏蔽规则")
+                    SettingsBlockSectionV2(
+                        block = state.block,
+                        enabled = enabled,
+                        onEvent = onEvent,
+                    )
+
+                    Spacer(Modifier.height(spacing.s6))
                     ThreadSectionHeader(title = "存储")
                     SettingsStorageSectionV2(
                         storage = state.storage,

@@ -1,5 +1,6 @@
 package ai.saniou.thread.v2.profile
 
+import ai.saniou.thread.domain.model.user.UserHistorySlice
 import ai.saniou.thread.domain.paging.PageAnchor
 import ai.saniou.thread.domain.paging.PageToken
 import androidx.compose.runtime.Immutable
@@ -62,6 +63,8 @@ sealed interface ProfileEventV2 {
         val append: Boolean,
         val filter: String?,
         val data: ProfileActionPageV2,
+        /** Plugin slice these rows came from; `null` for a `user_actions` read. */
+        val slice: UserHistorySlice? = null,
     ) : ProfileEventV2
 
     data class ActionsFailed(
@@ -70,7 +73,48 @@ sealed interface ProfileEventV2 {
         val filter: String?,
         val message: String,
         val staleToken: Boolean = false,
+        val slice: UserHistorySlice? = null,
     ) : ProfileEventV2
+
+    // ---- Owner moderation queue ---------------------------------------------
+
+    /** Asks for the owner's queue; the reducer guards on the profile's own flag. */
+    data object OpenPendingPosts : ProfileEventV2
+
+    data class PendingPostsLoaded(val posts: List<PendingPostV2>) : ProfileEventV2
+
+    data class PendingPostsFailed(val message: String) : ProfileEventV2
+
+    /** Asks to withdraw one queued post; the row shows a spinner until the server answers. */
+    data class WithdrawPendingPost(val reviewableId: String) : ProfileEventV2
+
+    data class PendingPostWithdrawn(val reviewableId: String) : ProfileEventV2
+
+    data class PendingPostWithdrawFailed(
+        val reviewableId: String,
+        val message: String,
+    ) : ProfileEventV2
+
+    // ---- Local stat-chip preference -----------------------------------------
+
+    /** Reads the stored preference; sent by the store on start, never by the UI. */
+    data object LoadStatsPrefs : ProfileEventV2
+
+    data class StatsPrefsLoaded(val prefs: ProfileStatsPrefsV2) : ProfileEventV2
+
+    data object OpenStatsEditor : ProfileEventV2
+
+    data object CloseStatsEditor : ProfileEventV2
+
+    data class ToggleStat(val key: ProfileStatKeyV2) : ProfileEventV2
+
+    data object ResetStats : ProfileEventV2
+
+    data object SaveStats : ProfileEventV2
+
+    data class StatsSaved(val prefs: ProfileStatsPrefsV2) : ProfileEventV2
+
+    data class StatsSaveFailed(val message: String) : ProfileEventV2
 
     // ---- Badges and follower/following lists --------------------------------
 
@@ -175,7 +219,22 @@ sealed interface ProfileEffectV2 {
         val filter: String?,
         val anchor: PageAnchor,
         val append: Boolean,
+        /** Plugin slice to read instead of `user_actions`; `null` keeps the action stream. */
+        val slice: UserHistorySlice? = null,
     ) : ProfileEffectV2
+
+    data class LoadPendingPosts(val sourceId: String, val userId: String) : ProfileEffectV2
+
+    data class WithdrawPendingPost(
+        val sourceId: String,
+        val userId: String,
+        val reviewableId: String,
+    ) : ProfileEffectV2
+
+    /** Reads the stored local stat preference; no server call exists for it. */
+    data object LoadStatsPrefs : ProfileEffectV2
+
+    data class SaveStatsPrefs(val prefs: ProfileStatsPrefsV2) : ProfileEffectV2
 
     data class LoadBadges(val sourceId: String, val userId: String) : ProfileEffectV2
 

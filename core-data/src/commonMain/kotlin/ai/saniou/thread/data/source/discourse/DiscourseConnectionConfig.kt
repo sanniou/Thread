@@ -46,6 +46,11 @@ class DiscourseCredentialProvider(
         this.apiKey = apiKey
     }
 
+    /** Puts back a value captured before a probe; null means "no override" again. */
+    fun restore(apiKey: String?) {
+        this.apiKey = apiKey
+    }
+
     fun close() {
         accountJob.cancel()
         scope.cancel()

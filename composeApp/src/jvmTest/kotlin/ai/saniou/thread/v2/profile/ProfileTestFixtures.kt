@@ -1,6 +1,7 @@
 package ai.saniou.thread.v2.profile
 
 import ai.saniou.coreui.v2.theme.ThreadSourceV2
+import ai.saniou.thread.domain.model.user.UserHistorySlice
 import ai.saniou.thread.domain.paging.PageAnchor
 import ai.saniou.thread.v2.feed.FeedItemV2
 
@@ -18,6 +19,8 @@ internal fun testProfileV2(
     supportsBadgeCatalog: Boolean = false,
     supportsFollowLists: Boolean = false,
     supportsActionFilters: Boolean = false,
+    activitySlices: List<UserHistorySlice> = emptyList(),
+    canViewPendingPosts: Boolean = false,
 ): ProfileV2 = ProfileV2(
     sourceId = "discourse",
     sourceName = "Discourse",
@@ -47,6 +50,8 @@ internal fun testProfileV2(
     supportsBadgeCatalog = supportsBadgeCatalog,
     supportsFollowLists = supportsFollowLists,
     supportsActionFilters = supportsActionFilters,
+    activitySlices = activitySlices,
+    canViewPendingPosts = canViewPendingPosts,
     origin = origin,
     accent = ThreadSourceV2.Discourse,
 )
@@ -232,6 +237,8 @@ internal data class ProfileActionRequestV2(
     val userId: String,
     val filter: String?,
     val anchor: PageAnchor,
+    /** `null` for a `user_actions` read; a plugin slice otherwise. */
+    val slice: UserHistorySlice? = null,
 )
 
 /** One recorded update call from the test fake. */
@@ -277,6 +284,13 @@ internal class FakeProfileDependencies(
     ),
     var updateProfileResult: Result<Unit> = Result.success(Unit),
     var avatarResult: Result<String?> = Result.success("https://cdn.example.com/new.png"),
+    var sliceResult: Result<ProfileActionPageV2> = Result.success(
+        ProfileActionPageV2(testProfileActions().take(1)),
+    ),
+    var pendingResult: Result<List<PendingPostV2>> = Result.success(testPendingPosts()),
+    var withdrawPendingResult: Result<Unit> = Result.success(Unit),
+    var statsPrefs: ProfileStatsPrefsV2 = ProfileStatsPrefsV2.Default,
+    var saveStatsResult: Result<Unit> = Result.success(Unit),
 ) : ProfileDependenciesV2 {
     val copiedIds = mutableListOf<String>()
     val openedThreads = mutableListOf<Pair<String, String>>()
@@ -292,6 +306,10 @@ internal class FakeProfileDependencies(
     var badgeRequests = 0
     var badgeCatalogRequests = 0
     val followPageRequests = mutableListOf<Pair<ProfileFollowKindV2, PageAnchor>>()
+    val sliceRequests = mutableListOf<Pair<UserHistorySlice, PageAnchor>>()
+    val withdrawnReviewables = mutableListOf<String>()
+    var pendingRequests = 0
+    var savedStats: ProfileStatsPrefsV2? = null
 
     override suspend fun load(sourceId: String, userId: String): Result<ProfileV2> = loadResult
 
@@ -324,6 +342,41 @@ internal class FakeProfileDependencies(
         actionPageRequests += 1
         actionRequests += ProfileActionRequestV2(sourceId, userId, filter, anchor)
         return actionsResult
+    }
+
+    override suspend fun activitySlice(
+        sourceId: String,
+        userId: String,
+        slice: UserHistorySlice,
+        anchor: PageAnchor,
+    ): Result<ProfileActionPageV2> {
+        sliceRequests += slice to anchor
+        return sliceResult
+    }
+
+    override suspend fun pendingPosts(
+        sourceId: String,
+        userId: String,
+    ): Result<List<PendingPostV2>> {
+        pendingRequests += 1
+        return pendingResult
+    }
+
+    override suspend fun withdrawPendingPost(
+        sourceId: String,
+        userId: String,
+        reviewableId: String,
+    ): Result<Unit> {
+        withdrawnReviewables += reviewableId
+        return withdrawPendingResult
+    }
+
+    override suspend fun loadStatsPrefs(): Result<ProfileStatsPrefsV2> =
+        Result.success(statsPrefs)
+
+    override suspend fun saveStatsPrefs(prefs: ProfileStatsPrefsV2): Result<Unit> {
+        savedStats = prefs
+        return saveStatsResult
     }
 
     override suspend fun summary(sourceId: String, userId: String): Result<ProfileSummaryV2> =
@@ -403,3 +456,20 @@ internal class FakeProfileDependencies(
         openedUsers += sourceId to userId
     }
 }
+
+internal fun testPendingPosts(): List<PendingPostV2> = listOf(
+    PendingPostV2(
+        id = "7001",
+        excerpt = "这是一个等待审核的新主题，主题还不存在，所以没有楼层号。",
+        title = "关于多平台状态管理的三个疑问",
+        topicId = null,
+        timeLabel = "3 小时前",
+    ),
+    PendingPostV2(
+        id = "7002",
+        excerpt = "这是一条等待审核的回复。",
+        title = "阅读页面的行宽与留白",
+        topicId = "t2",
+        timeLabel = "昨天",
+    ),
+)

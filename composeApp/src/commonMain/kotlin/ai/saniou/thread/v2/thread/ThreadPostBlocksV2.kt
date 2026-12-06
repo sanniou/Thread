@@ -10,6 +10,10 @@ import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
 import ai.saniou.coreui.v2.primitives.ThreadSurface
 import ai.saniou.coreui.v2.primitives.ThreadTag
 import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.thread.domain.model.block.BlockHideMode
+import ai.saniou.thread.v2.block.BlockedRowPlaceholderV2
+import ai.saniou.thread.v2.block.LocalBlockHideModeV2
+import ai.saniou.thread.v2.block.rowBlockRevealV2
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -180,6 +184,8 @@ private fun NestedReplyRowV2(
     val colors = ThreadThemeV2.colors
     val spacing = ThreadThemeV2.spacing
     val typography = ThreadThemeV2.typography
+    val reveal = rowBlockRevealV2()
+    val hideMode = LocalBlockHideModeV2.current
     val depth = reply.depth.coerceIn(0, maxDepth)
     Row(
         modifier = Modifier
@@ -228,13 +234,27 @@ private fun NestedReplyRowV2(
                     maxLines = 1,
                 )
             }
-            Text(
-                text = reply.body,
-                style = typography.uiBody,
-                color = colors.ink,
-                maxLines = 4,
-                overflow = TextOverflow.Ellipsis,
-            )
+            // A 楼中楼 row from a blocked author is hidden by the same rule as a floor, so it
+            // gets the same placeholder instead of a silently shorter reply list.
+            val reason = reply.blockedReason
+            if (reason != null && hideMode == BlockHideMode.HIDDEN && !reveal.isRevealed(reply.id)) {
+                return@Row
+            }
+            if (reason != null && !reveal.isRevealed(reply.id)) {
+                BlockedRowPlaceholderV2(
+                    reason = reason,
+                    onReveal = { reveal.reveal(reply.id) },
+                    label = "已屏蔽的楼中楼",
+                )
+            } else {
+                Text(
+                    text = reply.body,
+                    style = typography.uiBody,
+                    color = colors.ink,
+                    maxLines = 4,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
         if (canQuote) {
             ThreadButton(

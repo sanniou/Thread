@@ -4,7 +4,11 @@ CREATE TABLE ContentBlockEntity (
     keywords TEXT NOT NULL DEFAULT '[]',
     userId TEXT,
     userName TEXT,
-    createdAt INTEGER NOT NULL
+    createdAt INTEGER NOT NULL,
+    -- Scope of the rule; NULL means GLOBAL (rows written before schema 11).
+    scopeKind TEXT,
+    scopeSourceId TEXT,
+    scopeTargetId TEXT
 );
 
 CREATE INDEX idx_content_block_type ON ContentBlockEntity(type);
@@ -20,8 +24,8 @@ WHERE type = :type
 ORDER BY createdAt DESC, id DESC;
 
 insertBlock:
-INSERT INTO ContentBlockEntity(type, keywords, userId, userName, createdAt)
-VALUES (?, ?, ?, ?, ?);
+INSERT INTO ContentBlockEntity(type, keywords, userId, userName, createdAt, scopeKind, scopeSourceId, scopeTargetId)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?);
 
 deleteBlock:
 DELETE FROM ContentBlockEntity WHERE id = ?;

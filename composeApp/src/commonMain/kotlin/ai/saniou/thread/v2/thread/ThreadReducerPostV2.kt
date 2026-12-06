@@ -47,6 +47,9 @@ internal object ThreadReducerPostV2 {
         is ThreadEventV2.ToggleReaction -> toggleReaction(state, event)
         is ThreadEventV2.ReactionSettled -> onReactionSettled(state, event)
         is ThreadEventV2.ReactionFailed -> onReactionFailed(state, event)
+        is ThreadEventV2.TogglePolicy -> togglePolicy(state, event.postId)
+        is ThreadEventV2.PolicySettled -> onPolicySettled(state, event)
+        is ThreadEventV2.PolicyFailed -> onPolicyFailed(state, event)
         is ThreadEventV2.ToggleAcceptedAnswer -> toggleAcceptedAnswer(state, event.postId)
         is ThreadEventV2.AcceptedAnswerSettled -> onAcceptedAnswerSettled(state, event)
         is ThreadEventV2.AcceptedAnswerFailed -> onAcceptedAnswerFailed(state, event)
@@ -372,6 +375,62 @@ internal object ThreadReducerPostV2 {
         val reverted = post.withReaction(from = post.myReaction, to = event.previous)
         return state.copy(posts = state.posts.replaced(reverted)).reduction(
             ThreadEffectV2.Notify(event.message ?: "回应失败，已还原"),
+        )
+    }
+
+    /**
+     * Optimistically flip the floor's policy state, then ask the server.
+     *
+     * The button only exists for a permission the payload reported, so an event for a floor
+     * without a policy is a no-op instead of a request the server would reject.
+     */
+    private fun togglePolicy(state: ThreadStateV2, postId: String): ThreadReductionV2 {
+        val post = state.post(postId) ?: return state.reduction()
+        val policy = post.policy ?: return state.reduction()
+        val topicId = state.header?.topicId ?: return state.reduction()
+        val accept = !policy.accepted
+        if (accept && !policy.canAccept) return state.reduction()
+        if (!accept && !policy.canRevoke) return state.reduction()
+        val updated = post.copy(
+            policy = policy.copy(accepted = accept, revoked = !accept),
+        )
+        return state.copy(posts = state.posts.replaced(updated)).reduction(
+            ThreadEffectV2.SetPolicy(topicId = topicId, postId = postId, accepted = accept),
+        )
+    }
+
+    private fun onPolicySettled(
+        state: ThreadStateV2,
+        event: ThreadEventV2.PolicySettled,
+    ): ThreadReductionV2 {
+        val post = state.post(event.postId) ?: return state.reduction()
+        val policy = post.policy ?: return state.reduction()
+        val updated = post.copy(
+            policy = policy.copy(
+                accepted = event.accepted,
+                revoked = !event.accepted,
+                // The server confirmed the state: the reciprocal action is now the allowed one.
+                canAccept = !event.accepted,
+                canRevoke = event.accepted,
+            ),
+        )
+        return state.copy(posts = state.posts.replaced(updated)).reduction(
+            ThreadEffectV2.Notify(if (event.accepted) "已接受约定" else "已撤销接受"),
+        )
+    }
+
+    private fun onPolicyFailed(
+        state: ThreadStateV2,
+        event: ThreadEventV2.PolicyFailed,
+    ): ThreadReductionV2 {
+        val post = state.post(event.postId) ?: return state.reduction()
+        val policy = post.policy ?: return state.reduction()
+        // Roll the optimistic flip back to exactly what the payload said.
+        val reverted = post.copy(
+            policy = policy.copy(accepted = !policy.accepted, revoked = policy.accepted),
+        )
+        return state.copy(posts = state.posts.replaced(reverted)).reduction(
+            ThreadEffectV2.Notify(event.message ?: "操作失败，已还原"),
         )
     }
 

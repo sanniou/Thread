@@ -33,13 +33,17 @@ import ai.saniou.thread.domain.model.search.SearchTypeFilter
 import ai.saniou.thread.domain.model.user.FollowListPage
 import ai.saniou.thread.domain.model.user.InviteLink
 import ai.saniou.thread.domain.model.user.LoginStrategy
+import ai.saniou.thread.domain.model.user.PendingPost
 import ai.saniou.thread.domain.model.user.UserActionItem
+import ai.saniou.thread.domain.model.user.UserHistorySlice
 import ai.saniou.thread.domain.model.user.UserBadge
 import ai.saniou.thread.domain.model.user.UserBadgePage
 import ai.saniou.thread.domain.model.user.UserProfile
 import ai.saniou.thread.domain.model.user.UserSummary
 import ai.saniou.thread.domain.repository.PostResult
 import ai.saniou.thread.domain.repository.Source
+import ai.saniou.thread.domain.paging.Page
+import ai.saniou.thread.domain.paging.PageRequest
 import androidx.paging.PagingData
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
@@ -335,6 +339,24 @@ interface UserProfileConnector : SourceConnector {
             UnsupportedOperationException("Source '$sourceId' does not expose the badge catalog"),
         )
 
+    /**
+     * Flag one user's profile, using a flag id the server itself offered.
+     *
+     * [flagTypeId] must come from `UserProfile.availableProfileFlagIds` — that list is the
+     * server's own permission answer, so the app never guesses a flag a site would reject.
+     * [confirmed] is only meaningful for the `illegal` flag (Discourse requires the literal
+     * `"true"`); other flags ignore it. Sources without a user-report endpoint keep the
+     * default failure, which is what hides the affordance.
+     */
+    suspend fun reportProfile(
+        username: String,
+        flagTypeId: Int,
+        message: String? = null,
+        confirmed: Boolean = false,
+    ): Result<Unit> = Result.failure(
+        UnsupportedOperationException("Source '$sourceId' does not expose user reporting"),
+    )
+
     /** Users following [username] (followers). Default: unsupported. */
     suspend fun getFollowers(username: String, page: Int = 0): Result<FollowListPage> =
         Result.failure(
@@ -346,6 +368,50 @@ interface UserProfileConnector : SourceConnector {
         Result.failure(
             UnsupportedOperationException("Source '$sourceId' does not expose following lists"),
         )
+
+    /**
+     * The first-page request for one extra history slice, or `null` when this source cannot
+     * serve that slice.
+     *
+     * The connector owns the request shape (page size, fingerprint, cursor vs page) because it
+     * is the only layer that knows the endpoint. The adapter only re-anchors it
+     * (`request.copy(anchor = After(token))`) and never builds a page number or cursor itself.
+     * A `null` answer is what hides the chip: the page never renders a slice the connector
+     * cannot page.
+     */
+    fun historyRequest(slice: UserHistorySlice, username: String): PageRequest? = null
+
+    /**
+     * One page of [slice]. Every row is a real server row; a slice the endpoint cannot fill
+     * reports an empty page, never a synthesised one. Default: unsupported.
+     */
+    suspend fun getHistory(
+        slice: UserHistorySlice,
+        username: String,
+        request: PageRequest,
+    ): Result<Page<UserActionItem>> = Result.failure(
+        UnsupportedOperationException("Source '$sourceId' does not expose user history slices"),
+    )
+
+    /**
+     * Posts the signed-in user submitted that are still waiting in the moderation queue.
+     *
+     * Only the owner (or staff) can list these; a source without a review queue keeps the
+     * default failure instead of answering an empty list that looks like "nothing pending".
+     */
+    suspend fun getPendingPosts(username: String): Result<List<PendingPost>> = Result.failure(
+        UnsupportedOperationException("Source '$sourceId' does not expose pending posts"),
+    )
+
+    /**
+     * Withdraw one queued post by its reviewable id.
+     *
+     * "Already reviewed/withdrawn" is a success for the caller's intent, so a connector that
+     * gets a 404 must return success rather than an error.
+     */
+    suspend fun withdrawPendingPost(reviewableId: String): Result<Unit> = Result.failure(
+        UnsupportedOperationException("Source '$sourceId' cannot withdraw pending posts"),
+    )
 }
 
 /**
@@ -457,6 +523,36 @@ interface SolvedConnector : SourceConnector {
     suspend fun acceptAnswer(topicId: String, postId: String): Result<Unit>
 
     suspend fun unacceptAnswer(topicId: String, postId: String): Result<Unit>
+}
+
+/**
+ * `discourse-assign` (`PUT /assign/assign`, `PUT /assign/unassign`).
+ *
+ * Gated twice by the plugin itself: the route 404s when the plugin is absent, and
+ * `ensure_assign_allowed` rejects a reader without `can_assign?`. Both reach the caller as a
+ * failed `Result`, so a 404 can be reported as "站点未启用指派" instead of an empty success.
+ */
+interface AssignConnector : SourceConnector {
+    /** 认领：指派给当前登录用户（`PUT /assign/claim/{topic_id}`）。 */
+    suspend fun claimTopic(topicId: String): Result<Unit>
+
+    suspend fun assignTopic(topicId: String, username: String): Result<Unit>
+
+    suspend fun assignTopicToGroup(topicId: String, groupName: String): Result<Unit>
+
+    suspend fun unassignTopic(topicId: String): Result<Unit>
+}
+
+/**
+ * `discourse-policy` (`PUT /policy/accept`, `PUT /policy/unaccept`).
+ *
+ * The controller answers 404 when the plugin or `SiteSetting.policy_enabled` is off, and
+ * `render_json_error` when the reader's groups are not in the policy — both become failures.
+ */
+interface PolicyConnector : SourceConnector {
+    suspend fun accept(postId: String): Result<Unit>
+
+    suspend fun revoke(postId: String): Result<Unit>
 }
 
 interface SubCommentConnector : SourceConnector {
@@ -618,6 +714,12 @@ interface ConnectorRegistry {
     fun postVoting(sourceId: String): PostVotingConnector? = null
     fun nestedThread(sourceId: String): NestedThreadConnector? = null
 
+    /** `discourse-assign` 指派（插件路由 404 即未启用）。 */
+    fun assign(sourceId: String): AssignConnector? = null
+
+    /** `discourse-policy` 约定接受（插件路由 404 即未启用）。 */
+    fun policy(sourceId: String): PolicyConnector? = null
+
     /** 话题内搜索（在一个话题里按关键词找楼层）。 */
     fun topicSearch(sourceId: String): TopicSearchConnector? = null
 }
@@ -651,6 +753,8 @@ class DefaultConnectorRegistry(
     postVotingConnectors: Set<PostVotingConnector> = emptySet(),
     nestedThreadConnectors: Set<NestedThreadConnector> = emptySet(),
     topicSearchConnectors: Set<TopicSearchConnector> = emptySet(),
+    assignConnectors: Set<AssignConnector> = emptySet(),
+    policyConnectors: Set<PolicyConnector> = emptySet(),
 ) : ConnectorRegistry {
     private val sources = sources.uniqueBySourceId("source") { it.id }
     private val searches = searchConnectors.uniqueBySourceId("search") { it.sourceId }
@@ -684,6 +788,8 @@ class DefaultConnectorRegistry(
         nestedThreadConnectors.uniqueBySourceId("nested thread") { it.sourceId }
     private val topicSearches =
         topicSearchConnectors.uniqueBySourceId("topic search") { it.sourceId }
+    private val assigns = assignConnectors.uniqueBySourceId("assign") { it.sourceId }
+    private val policies = policyConnectors.uniqueBySourceId("policy") { it.sourceId }
 
     override fun source(sourceId: String): Source? = sources[sourceId]
     override fun search(sourceId: String): ForumSearchConnector? = searches[sourceId]
@@ -714,6 +820,8 @@ class DefaultConnectorRegistry(
     override fun postVoting(sourceId: String): PostVotingConnector? = postVotings[sourceId]
     override fun nestedThread(sourceId: String): NestedThreadConnector? = nestedThreads[sourceId]
     override fun topicSearch(sourceId: String): TopicSearchConnector? = topicSearches[sourceId]
+    override fun assign(sourceId: String): AssignConnector? = assigns[sourceId]
+    override fun policy(sourceId: String): PolicyConnector? = policies[sourceId]
 }
 
 private inline fun <T> Set<T>.uniqueBySourceId(

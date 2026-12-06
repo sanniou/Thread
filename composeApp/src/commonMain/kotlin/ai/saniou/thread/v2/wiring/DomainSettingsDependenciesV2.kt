@@ -9,6 +9,12 @@ import ai.saniou.thread.domain.model.sync.UserDataExport
 import ai.saniou.thread.domain.model.sync.UserDataImportReport
 import ai.saniou.thread.domain.model.sync.WebDavConfig
 import ai.saniou.thread.domain.repository.AppearanceRepository
+import ai.saniou.thread.v2.settings.BlockRulesV2
+import ai.saniou.thread.domain.repository.ContentBlockRepository
+import ai.saniou.thread.domain.repository.ContentBlockPreferencesRepository
+import ai.saniou.thread.domain.model.block.ContentBlockScope
+import ai.saniou.thread.domain.model.block.ContentBlockPreferences
+import ai.saniou.thread.domain.model.block.BlockHideMode
 import ai.saniou.thread.domain.repository.HistoryRepository
 import ai.saniou.thread.domain.repository.PostDraftRepository
 import ai.saniou.thread.domain.repository.Source
@@ -57,6 +63,8 @@ class DomainSettingsDependenciesV2(
     private val storage: ThreadStoragePortV2? = platformThreadStoragePortV2(),
     private val fileService: UserDataFileService? = platformSettingsFileServiceV2(),
     private val onCopyText: ((String) -> Unit)? = null,
+    private val contentBlockRepository: ContentBlockRepository? = null,
+    private val contentBlockPreferencesRepository: ContentBlockPreferencesRepository? = null,
 ) : SettingsDependenciesV2 {
 
     override fun observe(): Flow<AppearancePreferences> = appearanceRepository.observe()
@@ -66,6 +74,48 @@ class DomainSettingsDependenciesV2(
 
     override suspend fun reset(): Result<Unit> =
         runCatching { appearanceRepository.reset() }
+
+    override suspend fun blockRules(): Result<BlockRulesV2> {
+        val blocks = contentBlockRepository
+            ?: return Result.failure(IllegalStateException("屏蔽规则尚未接线"))
+        val hideMode = contentBlockPreferencesRepository
+            ?.observe()
+            ?.first()
+            ?.hideMode
+            ?: BlockHideMode.TIP
+        return runCatching { BlockRulesV2(blocks.getBlocks(), hideMode) }
+    }
+
+    override suspend fun addKeywordRule(
+        keywords: List<String>,
+        scope: ContentBlockScope,
+    ): Result<BlockRulesV2> = writeRules { it.addKeywordRule(keywords, scope) }
+
+    override suspend fun addUserRule(
+        userName: String,
+        scope: ContentBlockScope,
+    ): Result<BlockRulesV2> = writeRules { it.addUserRule(userId = null, userName = userName, scope = scope) }
+
+    override suspend fun removeBlockRule(id: Long): Result<BlockRulesV2> = writeRules { it.removeBlock(id) }
+
+    override suspend fun saveBlockHideMode(mode: BlockHideMode): Result<BlockRulesV2> {
+        val preferences = contentBlockPreferencesRepository
+            ?: return Result.failure(IllegalStateException("屏蔽显示方式尚未接线"))
+        return runCatching {
+            preferences.save(ContentBlockPreferences(hideMode = mode))
+            blockRules().getOrThrow()
+        }
+    }
+
+    /** Every rule write answers with the reloaded list, so the settings page never guesses. */
+    private suspend fun writeRules(write: suspend (ContentBlockRepository) -> Unit): Result<BlockRulesV2> {
+        val blocks = contentBlockRepository
+            ?: return Result.failure(IllegalStateException("屏蔽规则尚未接线"))
+        return runCatching {
+            write(blocks)
+            blockRules().getOrThrow()
+        }
+    }
 
     override fun sources(): List<SourceSettingV2> =
         sourceRepository.getAvailableSources()

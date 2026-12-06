@@ -1,6 +1,7 @@
 package ai.saniou.forum.workflow.topicdetail
 
 import ai.saniou.thread.domain.model.block.ContentBlock
+import ai.saniou.thread.domain.model.block.ContentBlockScope
 import ai.saniou.thread.domain.model.block.ContentBlockType
 import ai.saniou.thread.domain.model.bookmark.Bookmark
 import ai.saniou.thread.domain.model.content.ContentEdge
@@ -357,14 +358,26 @@ internal class FakeContentBlockRepository : ContentBlockRepository {
 
     override suspend fun getBlocks(): List<ContentBlock> = blocks.value
 
-    override suspend fun addKeywordRule(keywords: List<String>): ContentBlock {
-        val block = ContentBlock(type = ContentBlockType.KEYWORD, keywords = keywords)
+    override suspend fun addKeywordRule(
+        keywords: List<String>,
+        scope: ContentBlockScope,
+    ): ContentBlock {
+        val block = ContentBlock(type = ContentBlockType.KEYWORD, keywords = keywords, scope = scope)
         added += block
         return block
     }
 
-    override suspend fun addUserRule(userId: String?, userName: String?): ContentBlock {
-        val block = ContentBlock(type = ContentBlockType.USER, userId = userId, userName = userName)
+    override suspend fun addUserRule(
+        userId: String?,
+        userName: String?,
+        scope: ContentBlockScope,
+    ): ContentBlock {
+        val block = ContentBlock(
+            type = ContentBlockType.USER,
+            userId = userId,
+            userName = userName,
+            scope = scope,
+        )
         added += block
         return block
     }

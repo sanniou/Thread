@@ -58,6 +58,16 @@ data class DiscourseUserProfile(
     val canSendPrivateMessages: Boolean? = null,
     @SerialName("can_send_private_message_to_user")
     val canSendPrivateMessageToUser: Boolean? = null,
+    /**
+     * Profile-flag ids this reader may submit (`user_serializer#available_profile_flag_ids`).
+     *
+     * `[]` is the server's own "you cannot flag this profile right now" answer, so the app
+     * never has to guess from settings it cannot read.
+     */
+    @SerialName("available_profile_flag_ids")
+    val availableProfileFlagIds: List<Int> = emptyList(),
+    @SerialName("pending_profile_flag_id")
+    val pendingProfileFlagId: Int? = null,
 )
 
 @Serializable

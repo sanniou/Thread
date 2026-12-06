@@ -146,12 +146,18 @@ class DiscourseBoostConnector internal constructor(
 internal class BoostCursorTokens(
     private val family: PagingFamily,
     private val username: String,
+    /**
+     * 哪个表面在用这套游标。楼层内 Boost 列表用 [PagingSurfaces.BOOSTS]，
+     * 用户发出的 Boost 用 [PagingSurfaces.PROFILE_BOOSTS_GIVEN]；两者的令牌
+     * 不可互换，所以表面名必须显式传入而不是写死。
+     */
+    private val surface: String = PagingSurfaces.BOOSTS,
 ) {
-    private val profile = family.profile(PagingSurfaces.BOOSTS)
+    private val profile = family.profile(surface)
 
     init {
         require(profile.kind == PagingKind.CURSOR) {
-            "Surface '${PagingSurfaces.BOOSTS}' of '${family.family}' is not a cursor surface"
+            "Surface '$surface' of '${family.family}' is not a cursor surface"
         }
     }
 
@@ -187,7 +193,7 @@ internal class BoostCursorTokens(
         }
         if (request.limit != pageSize) {
             throw IllegalArgumentException(
-                "Surface '${PagingSurfaces.BOOSTS}' serves $pageSize rows per page; " +
+                "Surface '$surface' serves $pageSize rows per page; " +
                     "requested limit ${request.limit}",
             )
         }
@@ -207,7 +213,7 @@ internal class BoostCursorTokens(
     private fun encode(before: String): PageToken = PageToken(
         PageTokenCodec.encode(
             source = family.sourceId,
-            surface = PagingSurfaces.BOOSTS,
+            surface = surface,
             query = query,
             kind = PagingKind.CURSOR,
             payload = buildJsonObject { put("before", before) },
@@ -218,7 +224,7 @@ internal class BoostCursorTokens(
         val envelope = PageTokenCodec.decode(
             raw = token.value,
             expectedSource = family.sourceId,
-            expectedSurface = PagingSurfaces.BOOSTS,
+            expectedSurface = surface,
             expectedQuery = query,
         )
         if (envelope.kind != PagingKind.CURSOR) {
@@ -249,11 +255,7 @@ internal class BoostCursorTokens(
         rawRowCount: Int = rows.size,
         cursorId: String? = rows.lastOrNull()?.id,
     ): Page<PostBoost> {
-        val next = if (rawRowCount >= pageSize) {
-            cursorId?.takeIf(String::isNotBlank)?.let(::encode)
-        } else {
-            null
-        }
+        val next = nextToken(rawRowCount = rawRowCount, cursorId = cursorId)
         return Page(
             items = rows,
             next = next,
@@ -265,6 +267,20 @@ internal class BoostCursorTokens(
             pageIndex = null,
         )
     }
+
+    /**
+     * 下一页令牌，或 `null`。
+     *
+     * 单独暴露是因为同一套游标也被"用户发出的 Boost"复用，而那个切片映射成
+     * [ai.saniou.thread.domain.model.user.UserActionItem] 而不是 [PostBoost]；
+     * 两处必须共用同一个"满页才算还有"的判断，不能各写一份。
+     */
+    fun nextToken(rawRowCount: Int, cursorId: String?): PageToken? =
+        if (rawRowCount >= pageSize) {
+            cursorId?.takeIf(String::isNotBlank)?.let(::encode)
+        } else {
+            null
+        }
 }
 
 /**

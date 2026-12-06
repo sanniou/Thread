@@ -1,6 +1,7 @@
 package ai.saniou.thread.v2.wiring
 
 import ai.saniou.thread.domain.inbox.NotificationInboxSync
+import ai.saniou.thread.domain.model.block.ContentBlockTarget
 import ai.saniou.thread.domain.inbox.NotificationSyncReport
 import ai.saniou.thread.domain.inbox.NotificationSyncState
 import ai.saniou.thread.domain.model.forum.Notice
@@ -68,6 +69,8 @@ class DomainInboxDependenciesV2(
     private val nowMs: () -> Long = { currentTimeMs() },
     private val onOpenItem: (InboxItemV2) -> Unit = {},
     private val onCopy: (String) -> Unit = {},
+    /** The reader's own block rules; the same matcher the reader and the feed use. */
+    private val blockFilter: DomainContentBlockFilterV2 = DomainContentBlockFilterV2.Unsupported,
 ) : InboxDependenciesV2 {
     override val sync: InboxSyncPortV2? = notificationSync?.let { source ->
         object : InboxSyncPortV2 {
@@ -86,6 +89,9 @@ class DomainInboxDependenciesV2(
         anchor: PageAnchor,
         limit: Int,
     ): Result<InboxPageDataV2> = runCatching {
+        // Inbox rows name an actor, so the same rules that hide a floor hide a notification
+        // from that person. One read per page; a failed read hides nothing.
+        blockFilter.refresh()
         val names = sourceNames()
         val domainFilter = filter.toDomainFilter()
         val page = inboxPaging.getInboxPage(
@@ -98,13 +104,28 @@ class DomainInboxDependenciesV2(
         ).getOrThrow()
         val now = nowMs()
         InboxPageDataV2(
-            items = page.items.map { it.toInboxItem(now, names[it.sourceId]) },
+            items = page.items
+                .map { it.toInboxItem(now, names[it.sourceId]) }
+                .filter { row -> blockFilter.hiddenReason(row.blockTargetV2()) == null },
             totalCount = (page.totalItems ?: page.items.size.toLong()).toInt(),
             counts = inboxPaging.getInboxFilterCounts(),
             nextToken = page.next,
             hasMore = page.hasMore,
         )
     }
+
+    /**
+     * An inbox row as the block matcher sees it.
+     *
+     * [InboxItemV2.actorName] is the only author identity a notification carries, so a user
+     * rule matches that name; the text covers the row's own title and summary so a keyword
+     * rule does not leak the mention it was meant to hide.
+     */
+    private fun InboxItemV2.blockTargetV2(): ContentBlockTarget = ContentBlockTarget(
+        text = listOfNotNull(title, summary).joinToString("\n"),
+        userName = actorName,
+        sourceId = sourceId,
+    )
 
     override suspend fun counts(): Result<InboxFilterCounts> =
         runCatching { inboxPaging.getInboxFilterCounts() }

@@ -32,11 +32,17 @@ class ProfileStoreV2(
     private var badgesJob: Job? = null
     private var badgeCatalogJob: Job? = null
     private var followListJob: Job? = null
+    private var pendingJob: Job? = null
+    private var withdrawJob: Job? = null
+    private var statsJob: Job? = null
 
     fun start() {
         if (started) return
         started = true
         dispatch(ProfileEventV2.Load)
+        // The stat preference is local, so it loads alongside the profile and never waits for a
+        // server round trip; a page without it just shows the default set.
+        dispatch(ProfileEventV2.LoadStatsPrefs)
     }
 
     fun stop() {
@@ -48,6 +54,9 @@ class ProfileStoreV2(
         badgesJob?.cancel()
         badgeCatalogJob?.cancel()
         followListJob?.cancel()
+        pendingJob?.cancel()
+        withdrawJob?.cancel()
+        statsJob?.cancel()
     }
 
     fun dispatch(event: ProfileEventV2) {
@@ -62,6 +71,10 @@ class ProfileStoreV2(
             is ProfileEffectV2.LoadSummary -> loadSummary(effect)
             is ProfileEffectV2.LoadTopics -> loadTopics(effect)
             is ProfileEffectV2.LoadActions -> loadActions(effect)
+            is ProfileEffectV2.LoadPendingPosts -> loadPendingPosts(effect)
+            is ProfileEffectV2.WithdrawPendingPost -> withdrawPendingPost(effect)
+            ProfileEffectV2.LoadStatsPrefs -> loadStatsPrefs()
+            is ProfileEffectV2.SaveStatsPrefs -> saveStatsPrefs(effect)
             is ProfileEffectV2.LoadBadges -> loadBadges(effect)
             is ProfileEffectV2.LoadBadgeCatalog -> loadBadgeCatalog(effect)
             is ProfileEffectV2.LoadFollowList -> loadFollowList(effect)
@@ -139,14 +152,28 @@ class ProfileStoreV2(
     }
 
     private fun loadActions(effect: ProfileEffectV2.LoadActions) {
+        val slice = effect.slice
         val job = scope.launch {
-            dependencies.actions(
-                sourceId = effect.sourceId,
-                userId = effect.userId,
-                tab = effect.tab,
-                filter = effect.filter,
-                anchor = effect.anchor,
-            ).fold(
+            // A plugin slice is a different endpoint, so it goes through its own port method
+            // instead of `actions()`; the event still lands on the same list so the page keeps
+            // one row renderer and one paging footer.
+            val result = if (slice != null) {
+                dependencies.activitySlice(
+                    sourceId = effect.sourceId,
+                    userId = effect.userId,
+                    slice = slice,
+                    anchor = effect.anchor,
+                )
+            } else {
+                dependencies.actions(
+                    sourceId = effect.sourceId,
+                    userId = effect.userId,
+                    tab = effect.tab,
+                    filter = effect.filter,
+                    anchor = effect.anchor,
+                )
+            }
+            result.fold(
                 onSuccess = { page ->
                     dispatch(
                         ProfileEventV2.ActionsLoaded(
@@ -154,6 +181,7 @@ class ProfileStoreV2(
                             append = effect.append,
                             filter = effect.filter,
                             data = page,
+                            slice = slice,
                         ),
                     )
                 },
@@ -165,6 +193,7 @@ class ProfileStoreV2(
                             filter = effect.filter,
                             message = error.message ?: "加载用户动态失败",
                             staleToken = error.isStaleToken(),
+                            slice = slice,
                         ),
                     )
                 },
@@ -176,6 +205,77 @@ class ProfileStoreV2(
         } else {
             activityJob?.cancel()
             activityJob = job
+        }
+    }
+
+    private fun loadPendingPosts(effect: ProfileEffectV2.LoadPendingPosts) {
+        pendingJob?.cancel()
+        pendingJob = scope.launch {
+            dependencies.pendingPosts(effect.sourceId, effect.userId).fold(
+                onSuccess = { posts -> dispatch(ProfileEventV2.PendingPostsLoaded(posts)) },
+                onFailure = { error ->
+                    dispatch(
+                        ProfileEventV2.PendingPostsFailed(
+                            error.message ?: "加载待审内容失败",
+                        ),
+                    )
+                },
+            )
+        }
+    }
+
+    private fun withdrawPendingPost(effect: ProfileEffectV2.WithdrawPendingPost) {
+        withdrawJob?.cancel()
+        withdrawJob = scope.launch {
+            dependencies.withdrawPendingPost(
+                sourceId = effect.sourceId,
+                userId = effect.userId,
+                reviewableId = effect.reviewableId,
+            ).fold(
+                onSuccess = {
+                    dispatch(ProfileEventV2.PendingPostWithdrawn(effect.reviewableId))
+                },
+                onFailure = { error ->
+                    dispatch(
+                        ProfileEventV2.PendingPostWithdrawFailed(
+                            reviewableId = effect.reviewableId,
+                            message = error.message ?: "撤回失败",
+                        ),
+                    )
+                },
+            )
+        }
+    }
+
+    /**
+     * Reads the stored local preference.
+     *
+     * A read failure is silent: the defaults are what the page already shows, and a banner about
+     * a display preference would be noise. Nothing is written back, so a corrupt value is not
+     * silently replaced.
+     */
+    private fun loadStatsPrefs() {
+        statsJob?.cancel()
+        statsJob = scope.launch {
+            dependencies.loadStatsPrefs().onSuccess { prefs ->
+                dispatch(ProfileEventV2.StatsPrefsLoaded(prefs))
+            }
+        }
+    }
+
+    private fun saveStatsPrefs(effect: ProfileEffectV2.SaveStatsPrefs) {
+        statsJob?.cancel()
+        statsJob = scope.launch {
+            dependencies.saveStatsPrefs(effect.prefs).fold(
+                onSuccess = { dispatch(ProfileEventV2.StatsSaved(effect.prefs)) },
+                onFailure = { error ->
+                    dispatch(
+                        ProfileEventV2.StatsSaveFailed(
+                            error.message ?: "保存统计项失败",
+                        ),
+                    )
+                },
+            )
         }
     }
 

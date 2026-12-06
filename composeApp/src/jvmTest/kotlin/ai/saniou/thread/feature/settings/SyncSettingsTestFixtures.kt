@@ -3,6 +3,7 @@ package ai.saniou.thread.feature.settings
 import ai.saniou.thread.domain.model.activity.ProductActionRequest
 import ai.saniou.thread.domain.model.activity.ProductActionResult
 import ai.saniou.thread.domain.model.block.ContentBlock
+import ai.saniou.thread.domain.model.block.ContentBlockScope
 import ai.saniou.thread.domain.model.block.ContentBlockType
 import ai.saniou.thread.domain.model.collection.SmartCollection
 import ai.saniou.thread.domain.model.collection.SmartCollectionRules
@@ -196,16 +197,34 @@ internal class FakeContentBlockRepository : ContentBlockRepository {
 
     override suspend fun getBlocks(): List<ContentBlock> = blocks.value
 
-    override suspend fun addKeywordRule(keywords: List<String>): ContentBlock {
+    override suspend fun addKeywordRule(
+        keywords: List<String>,
+        scope: ContentBlockScope,
+    ): ContentBlock {
         addFailure?.let { throw it }
         keywordCalls += keywords
-        return ContentBlock(id = 1L, type = ContentBlockType.KEYWORD, keywords = keywords)
+        return ContentBlock(
+            id = 1L,
+            type = ContentBlockType.KEYWORD,
+            keywords = keywords,
+            scope = scope,
+        )
     }
 
-    override suspend fun addUserRule(userId: String?, userName: String?): ContentBlock {
+    override suspend fun addUserRule(
+        userId: String?,
+        userName: String?,
+        scope: ContentBlockScope,
+    ): ContentBlock {
         addFailure?.let { throw it }
         userCalls += userId to userName
-        return ContentBlock(id = 2L, type = ContentBlockType.USER, userId = userId, userName = userName)
+        return ContentBlock(
+            id = 2L,
+            type = ContentBlockType.USER,
+            userId = userId,
+            userName = userName,
+            scope = scope,
+        )
     }
 
     override suspend fun removeBlock(id: Long) {

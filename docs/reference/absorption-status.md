@@ -6,7 +6,11 @@ Inventory lives in `tiebalite-inventory.md`, `lightdao-inventory.md`,
 It is intentionally blunt: a row is only "done" when the real connector,
 repository or platform API is wired, not when a preview exists.
 
-Last verified: 2026-12-06, full JVM suite 3861 tests green (schema v10). Paging: every v2 surface passes opaque `PageToken`s (see `docs/architecture/paging-contract.md`); the legacy `--legacy-ui` paths keep `PagedResult`, now with query-fingerprint RemoteKey namespaces and two guards that fail on native page arithmetic outside the source adapters. Thread 2.0 is the default desktop UI; `--legacy-ui` runs the old shell.
+Last verified: 2026-12-07, full JVM suite 3970 tests green (schema v11). Login is now real:
+`NmbLoginConnector` probes the member centre with the candidate cookie and
+`DiscourseLoginConnector` probes `session/current.json`, so neither reports 登录成功 for a
+credential the server never accepted. Local block rules carry a scope (global/source/board/thread)
+and every list surface matches on ids, never display names. Paging: every v2 surface passes opaque `PageToken`s (see `docs/architecture/paging-contract.md`); the legacy `--legacy-ui` paths keep `PagedResult`, now with query-fingerprint RemoteKey namespaces and two guards that fail on native page arithmetic outside the source adapters. Thread 2.0 is the default desktop UI; `--legacy-ui` runs the old shell.
 
 ## Done (real data or real platform capability)
 

@@ -5,6 +5,7 @@ import ai.saniou.forum.workflow.post.AttachmentPicker
 import ai.saniou.thread.domain.model.PagedResult
 import ai.saniou.thread.domain.model.SourceCapabilities
 import ai.saniou.thread.domain.model.block.ContentBlock
+import ai.saniou.thread.domain.model.block.ContentBlockScope
 import ai.saniou.thread.domain.model.block.ContentBlockType
 import ai.saniou.thread.domain.model.feed.AggregatedFeedPage
 import ai.saniou.thread.domain.model.forum.Account
@@ -18,6 +19,12 @@ import ai.saniou.thread.domain.model.user.LoginStrategy
 import ai.saniou.thread.domain.model.user.UserActionItem
 import ai.saniou.thread.domain.model.user.UserBadge
 import ai.saniou.thread.domain.model.user.UserBadgePage
+import ai.saniou.thread.domain.model.user.PendingPost
+import ai.saniou.thread.domain.model.user.UserHistorySlice
+import ai.saniou.thread.domain.repository.SettingsRepository
+import ai.saniou.thread.v2.profile.ProfileStatKeyV2
+import ai.saniou.thread.v2.profile.ProfileStatsPrefsV2
+import ai.saniou.thread.v2.wiring.StoredProfileStatsPrefsV2
 import ai.saniou.thread.domain.model.user.UserProfile
 import ai.saniou.thread.domain.model.user.UserSummary
 import ai.saniou.thread.domain.paging.PageAnchor
@@ -42,6 +49,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Instant
+import kotlin.reflect.KType
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
@@ -80,7 +88,8 @@ class DomainProfileDependenciesV2Test {
         assertEquals(90, profile.followerCount)
         assertEquals(8, profile.followingCount)
         assertFalse(profile.isFollowing)
-        // Discourse advertises can_follow but registers no relation connector.
+        // No relation connector is registered here, so the follow affordance stays off even
+        // though the payload says `can_follow`: the adapter is the authority on capability.
         assertFalse(profile.canFollow)
         assertFalse(profile.canReport)
         assertNotNull(profile.joinedLabel)
@@ -770,9 +779,62 @@ class DomainProfileDependenciesV2Test {
         accountRepository = account?.let { ProfileTestAccountRepository(listOf(it)) },
         nowMs = { nowMs },
     )
+
+    private fun reportDependencies(
+        connector: ProfileTestUserProfileConnector,
+    ): DomainProfileDependenciesV2 = DomainProfileDependenciesV2(
+        sourceRepository = ProfileTestSourceRepository(
+            listOf(profileTestSource("discourse", "Discourse")),
+        ),
+        registry = DefaultConnectorRegistry(
+            sources = setOf(profileTestSource("discourse", "Discourse")),
+            userProfileConnectors = setOf(connector),
+        ),
+        nowMs = { nowMs },
+    )
+
+    @Test
+    fun reportUserFlagsTheProfileWithTheServersOwnFirstFlagId() = runTest {
+        val connector = ProfileTestUserProfileConnector(
+            profile = Result.success(domainProfile().copy(availableProfileFlagIds = listOf(3, 7))),
+        )
+        val dependencies = reportDependencies(connector)
+
+        dependencies.report("discourse", "42").getOrThrow()
+
+        // The id comes from the payload's own list: the app must never invent a flag type.
+        assertEquals(listOf("alice" to 3), connector.profileReports)
+    }
+
+    @Test
+    fun reportUserFailsLoudlyWhenTheServerOffersNoFlag() = runTest {
+        val connector = ProfileTestUserProfileConnector(
+            profile = Result.success(domainProfile().copy(availableProfileFlagIds = emptyList())),
+        )
+        val dependencies = reportDependencies(connector)
+
+        val result = dependencies.report("discourse", "42")
+
+        assertTrue(result.isFailure)
+        assertTrue(connector.profileReports.isEmpty(), "nothing is sent when the site forbids it")
+    }
+
+    @Test
+    fun reportUserSurfacesTheServerRejection() = runTest {
+        val connector = ProfileTestUserProfileConnector(
+            profile = Result.success(domainProfile().copy(availableProfileFlagIds = listOf(3))),
+            reportProfile = Result.failure(IllegalStateException("举报次数过多")),
+        )
+        val dependencies = reportDependencies(connector)
+
+        val result = dependencies.report("discourse", "42")
+
+        assertEquals("举报次数过多", result.exceptionOrNull()?.message)
+    }
+
 }
 
-private fun domainProfile(): UserProfile = UserProfile(
+internal fun domainProfile(): UserProfile = UserProfile(
     id = "42",
     username = "alice",
     name = "Alice",
@@ -794,7 +856,7 @@ private fun domainProfile(): UserProfile = UserProfile(
     followingCount = 8,
 )
 
-private fun domainTopic(id: String, title: String): Topic = Topic(
+internal fun domainTopic(id: String, title: String): Topic = Topic(
     id = id,
     channelId = "dev",
     channelName = "开发",
@@ -810,7 +872,7 @@ private fun domainTopic(id: String, title: String): Topic = Topic(
     tags = emptyList(),
 )
 
-private fun domainAction(
+internal fun domainAction(
     topicId: String,
     postNumber: Int,
     title: String,
@@ -829,7 +891,7 @@ private fun domainAction(
     url = "https://discourse.example.com/t/$topicId/$postNumber",
 )
 
-private class ProfileTestUserProfileConnector(
+internal class ProfileTestUserProfileConnector(
     override val sourceId: String = "discourse",
     var profile: Result<UserProfile> = Result.failure(UnsupportedOperationException("unused")),
     var summary: Result<UserSummary> = Result.success(UserSummary()),
@@ -839,7 +901,11 @@ private class ProfileTestUserProfileConnector(
     var badgeCatalog: Result<UserBadgePage> = Result.success(UserBadgePage()),
     var followers: Result<FollowListPage> = Result.success(FollowListPage()),
     var following: Result<FollowListPage> = Result.success(FollowListPage()),
+    var pending: Result<List<PendingPost>> = Result.success(emptyList()),
+    var reportProfile: Result<Unit> = Result.success(Unit),
 ) : UserProfileConnector {
+    /** Every flag the app asked the server to record, as `username to flagTypeId`. */
+    val profileReports = mutableListOf<Pair<String, Int>>()
     val topicRequests = mutableListOf<Int>()
     val actionRequests = mutableListOf<Triple<String, String?, Int>>()
     var badgeRequests = 0
@@ -848,6 +914,16 @@ private class ProfileTestUserProfileConnector(
     val followingRequests = mutableListOf<Int>()
 
     override suspend fun getProfile(username: String): Result<UserProfile> = profile
+
+    override suspend fun reportProfile(
+        username: String,
+        flagTypeId: Int,
+        message: String?,
+        confirmed: Boolean,
+    ): Result<Unit> {
+        profileReports += username to flagTypeId
+        return reportProfile
+    }
 
     override suspend fun getCard(username: String, topicId: String?): Result<UserProfile> = profile
 
@@ -889,9 +965,14 @@ private class ProfileTestUserProfileConnector(
         followingRequests += page
         return following
     }
+
+    override suspend fun getPendingPosts(username: String): Result<List<PendingPost>> = pending
+
+    override suspend fun withdrawPendingPost(reviewableId: String): Result<Unit> =
+        Result.success(Unit)
 }
 
-private class ProfileTestUserRelationConnector(
+internal class ProfileTestUserRelationConnector(
     override val sourceId: String,
     var profile: Result<UserRelationProfile> = Result.success(
         UserRelationProfile(userId = "778899", name = "贴吧用户"),
@@ -933,13 +1014,13 @@ private class ProfileTestUserRelationConnector(
     }
 }
 
-private data class ProfileTestUpload(
+internal data class ProfileTestUpload(
     val fileName: String,
     val bytes: ByteArray,
     val contentType: String,
 )
 
-private fun profileTestAccount(sourceId: String, uid: String): Account = Account(
+internal fun profileTestAccount(sourceId: String, uid: String): Account = Account(
     id = "account-$sourceId",
     sourceId = sourceId,
     alias = uid,
@@ -961,13 +1042,20 @@ private class ProfileTestContentBlockRepository : ContentBlockRepository {
 
     override suspend fun getBlocks(): List<ContentBlock> = rules.toList()
 
-    override suspend fun addKeywordRule(keywords: List<String>): ContentBlock {
+    override suspend fun addKeywordRule(
+        keywords: List<String>,
+        scope: ContentBlockScope,
+    ): ContentBlock {
         val block = ContentBlock(id = rules.size + 1L, type = ContentBlockType.KEYWORD, keywords = keywords)
         rules += block
         return block
     }
 
-    override suspend fun addUserRule(userId: String?, userName: String?): ContentBlock {
+    override suspend fun addUserRule(
+        userId: String?,
+        userName: String?,
+        scope: ContentBlockScope,
+    ): ContentBlock {
         userId?.let { blockedUsers += it }
         val block = ContentBlock(
             id = rules.size + 1L,
@@ -988,7 +1076,7 @@ private class ProfileTestContentBlockRepository : ContentBlockRepository {
     }
 }
 
-private class ProfileTestAccountRepository(
+internal class ProfileTestAccountRepository(
     accounts: List<Account>,
 ) : AccountRepository {
     private val flow = MutableStateFlow(accounts)
@@ -1021,7 +1109,7 @@ private class ProfileTestAccountRepository(
     }
 }
 
-private class ProfileTestSourceRepository(
+internal class ProfileTestSourceRepository(
     private val sources: List<Source>,
 ) : SourceRepository {
     override suspend fun getAggregatedFeed(
@@ -1036,7 +1124,7 @@ private class ProfileTestSourceRepository(
     override fun getSource(sourceId: String): Source? = sources.firstOrNull { it.id == sourceId }
 }
 
-private fun profileTestSource(
+internal fun profileTestSource(
     id: String,
     name: String,
     capabilities: SourceCapabilities = SourceCapabilities.Default,
@@ -1065,4 +1153,54 @@ private fun profileTestSource(
         Result.failure(UnsupportedOperationException("not part of this adapter"))
 
     override fun getChannel(channelId: String): Flow<Channel?> = flowOf(null)
+}
+
+/**
+ * In-memory `SettingsRepository` for the local stat preference.
+ *
+ * It stores JSON-encoded values through the same `KType` key the production store uses, so a
+ * round trip proves the serialized shape rather than just the in-memory object.
+ */
+internal class ProfileTestSettingsRepository : SettingsRepository {
+    private val values = mutableMapOf<String, String>()
+
+    override suspend fun <T : Any> saveValue(key: String, value: T?, type: KType) {
+        if (value == null) values.remove(key) else values[key] = encode(value)
+    }
+
+    override suspend fun <T : Any> getValue(key: String, type: KType): T? =
+        values[key]?.let { decode(it, type) }
+
+    override fun <T : Any> observeValue(key: String, type: KType): Flow<T?> = flowOf(null)
+
+    private fun encode(value: Any): String = when (value) {
+        is StoredProfileStatsPrefsV2 -> buildString {
+            append('{')
+            append("\"hero\":")
+            append(value.hero?.joinToString(",", "[", "]") { "\"$it\"" } ?: "null")
+            append(",\"summary\":")
+            append(value.summary?.joinToString(",", "[", "]") { "\"$it\"" } ?: "null")
+            append('}')
+        }
+
+        else -> value.toString()
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun <T : Any> decode(raw: String, type: KType): T? {
+        if (type.classifier != StoredProfileStatsPrefsV2::class) return null
+        fun list(name: String): List<String>? {
+            val marker = "\"$name\":"
+            val start = raw.indexOf(marker).takeIf { it >= 0 } ?: return null
+            val body = raw.substring(start + marker.length)
+            if (body.startsWith("null")) return null
+            val end = body.indexOf(']')
+            if (end < 0) return null
+            return body.substring(1, end)
+                .split(',')
+                .map { it.trim().trim('"') }
+                .filter { it.isNotEmpty() }
+        }
+        return StoredProfileStatsPrefsV2(hero = list("hero"), summary = list("summary")) as T?
+    }
 }

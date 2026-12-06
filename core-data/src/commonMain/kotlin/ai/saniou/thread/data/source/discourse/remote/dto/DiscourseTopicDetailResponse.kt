@@ -57,6 +57,28 @@ data class DiscourseTopicDetailResponse(
      */
     @SerialName("is_post_voting")
     val isPostVoting: Boolean? = null,
+    /**
+     * `discourse-assign` state of this topic.
+     *
+     * `can_assign` is serialized only when a current user exists and `can_assign?` passes, so
+     * `null` means "this reader cannot assign here" — never a guess from the site's settings.
+     */
+    @SerialName("can_assign")
+    val canAssign: Boolean? = null,
+    @SerialName("assigned_to_user")
+    val assignedToUser: DiscourseUser? = null,
+    @SerialName("assigned_to_group")
+    val assignedToGroup: DiscourseAssignGroup? = null,
+    @SerialName("assignment_note")
+    val assignmentNote: String? = null,
+    @SerialName("assignment_status")
+    val assignmentStatus: String? = null,
+)
+
+@Serializable
+data class DiscourseAssignGroup(
+    val id: Long = 0,
+    val name: String = "",
 )
 
 @Serializable

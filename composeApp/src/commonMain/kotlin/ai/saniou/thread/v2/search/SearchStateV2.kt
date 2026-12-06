@@ -84,6 +84,8 @@ data class SearchTopicV2(
     val excerpt: String,
     val authorName: String,
     val replyCount: Long,
+    /** Board id (scope identity) and its display name. */
+    val channelId: String = "",
     val channelName: String,
     val timeLabel: String,
     val link: String,

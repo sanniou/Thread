@@ -30,6 +30,8 @@ data class FeedItemV2(
     val id: String,
     val sourceId: String,
     val sourceName: String,
+    /** Board id; what a channel-scoped block rule names. */
+    val channelId: String = "",
     val channelName: String,
     val title: String,
     val excerpt: String = "",

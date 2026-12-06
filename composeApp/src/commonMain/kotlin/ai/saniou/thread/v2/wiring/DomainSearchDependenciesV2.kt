@@ -63,6 +63,14 @@ class DomainSearchDependenciesV2(
     private val history: SearchHistoryStoreV2,
     private val globalSearch: GlobalSearchRepository? = null,
     private val nowMs: () -> Long = { Clock.System.now().toEpochMilliseconds() },
+    /**
+     * The reader's own block rules.
+     *
+     * A search hit is a row like any other: a blocked author or keyword must not reappear
+     * because it arrived through the search endpoint. Rules are read once per request and the
+     * hidden hits are counted in [SearchPageV2Data.blockedByRules] so the pane can say so.
+     */
+    private val blockFilter: DomainContentBlockFilterV2 = DomainContentBlockFilterV2.Unsupported,
 ) : SearchDependenciesV2 {
 
     private val mapper = SearchResultMapper(nowMs)
@@ -127,7 +135,8 @@ class DomainSearchDependenciesV2(
                 }
             }.awaitAll()
         }
-        return Result.success(outcomes.mergeHits(mapper))
+        val merged = outcomes.mergeHits(mapper)
+        return Result.success(merged.withoutBlockedRows(blockFilter))
     }
 
     override suspend fun recent(sourceId: String?): Result<List<String>> {

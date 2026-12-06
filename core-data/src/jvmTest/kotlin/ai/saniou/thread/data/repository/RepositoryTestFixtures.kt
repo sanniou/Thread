@@ -14,6 +14,7 @@ import ai.saniou.thread.data.source.nmb.remote.dto.NmbNotice
 import ai.saniou.thread.data.source.nmb.remote.dto.NmbReference
 import ai.saniou.thread.data.source.nmb.remote.dto.Thread
 import ai.saniou.thread.data.source.nmb.remote.dto.TimeLine
+import ai.saniou.thread.data.source.nmb.remote.dto.UserSessionResponse
 import ai.saniou.thread.db.Database
 import ai.saniou.thread.domain.model.FeedType
 import ai.saniou.thread.domain.model.PagedResult
@@ -276,6 +277,11 @@ internal class FakeNmbXdApi(
     override suspend fun getVerifyImage(): String = unsupported()
     override suspend fun login(request: LoginRequest): LoginResponse = unsupported()
     override suspend fun getCookiesList(): CookieListResponse = unsupported()
+    override suspend fun getSessionProbe(
+        cookie: String,
+        requestedWith: String,
+        accept: String,
+    ): SaniouResult<UserSessionResponse> = unsupported()
     override suspend fun applyNewCookie(): String = unsupported()
     override suspend fun register(
         email: String,

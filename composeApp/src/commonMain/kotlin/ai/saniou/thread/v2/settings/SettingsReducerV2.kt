@@ -47,6 +47,8 @@ object SettingsReducerV2 {
             // SettingsStorageV2.kt), so this `when` stays exhaustive with one branch each.
             is SettingsBackupEventV2 -> SettingsBackupReducerV2.reduce(state, event)
             is SettingsStorageEventV2 -> SettingsStorageReducerV2.reduce(state, event)
+            // 屏蔽规则 slice: rules, new-rule drafts and the hide mode.
+            is SettingsBlockEventV2 -> SettingsBlockReducerV2.reduce(state, event)
             is SettingsEventV2.ThemeSelected -> save(
                 state,
                 SettingsAppearanceMapperV2.withTheme(state.preferences, event.theme),

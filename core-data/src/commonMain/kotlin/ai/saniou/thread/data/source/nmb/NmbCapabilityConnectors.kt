@@ -162,19 +162,43 @@ private const val UNKNOWN_ERROR = "未知错误"
 
 class NmbLoginConnector(
     private val source: NmbSource,
+    private val api: NmbXdApi,
 ) : LoginConnector {
     override val sourceId: String = source.id
     override val strategy: LoginStrategy = source.loginStrategy
 
     override suspend fun login(inputs: Map<String, String>): Account {
-        val cookie = inputs.required("cookie")
+        // The field asks for the bare hash, but people paste `userhash=<hash>`; storing the
+        // prefixed form would make the account provider send `userhash=userhash=<hash>`.
+        val cookie = inputs.required("cookie").trim().removePrefix("userhash=")
+        // 饼干本身就是凭据，所以先拿它去问站点“这是谁”。
+        // 站点唯一会校验饼干的路由是会员中心（XHR 头得到 JSON）：无效时 `status = 0`。
+        // 不探测就等于把任意字符串存成登录态，登录成功提示会骗用户到下一次操作才失败。
+        val session = when (val probe = api.getSessionProbe(cookie = "userhash=$cookie")) {
+            is SaniouResult.Success -> probe.data
+            is SaniouResult.Error -> throw IllegalStateException(
+                "无法校验饼干：${probe.ex.message ?: "站点未返回内容"}",
+                probe.ex,
+            )
+        }
+        // ThinkPHP answers a refusal with status 0 plus a login redirect. Anything else — a
+        // status of 1, or a success shape this DTO does not enumerate — is not a refusal, so it
+        // must not block a valid cookie (a strict `status == 1` gate would lock users out the day
+        // the site changes its success shape). The refusal branch is the one verified live.
+        val refused = session.status == 0 && session.user?.user_hash.isNullOrBlank()
+        if (refused) {
+            val reason = session.info?.trim()?.takeIf { it.isNotEmpty() }
+            throw IllegalArgumentException(reason ?: "饼干无效或已失效，请重新获取")
+        }
         val now = Clock.System.now()
+        val userHash = session.user?.user_hash?.trim()?.takeIf { it.isNotEmpty() }
         return Account(
             id = "$sourceId:${cookie.hashCode()}",
             sourceId = sourceId,
-            alias = inputs["alias"].orEmpty().ifBlank { "饼干" },
+            alias = inputs["alias"].orEmpty().ifBlank { session.user?.name?.trim().orEmpty() }
+                .ifBlank { "饼干" },
             value = cookie,
-            uid = null,
+            uid = userHash,
             avatar = null,
             extraData = null,
             sort = 0,

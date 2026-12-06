@@ -16,6 +16,7 @@ internal fun Topic.toFeedItem(nowMs: Long): FeedItemV2 = FeedItemV2(
     id = "$sourceId:$id",
     sourceId = sourceId,
     sourceName = sourceName,
+    channelId = channelId,
     channelName = channelName,
     title = title ?: content.lineSequence().firstOrNull().orEmpty().take(80),
     excerpt = summary ?: content.replace('\n', ' ').take(120),

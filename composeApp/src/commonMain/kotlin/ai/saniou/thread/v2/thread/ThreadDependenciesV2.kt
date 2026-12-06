@@ -160,6 +160,23 @@ interface ThreadDependenciesV2 {
     suspend fun setAcceptedAnswer(topicId: String, postId: String, accepted: Boolean): Result<Unit> =
         Result.failure(UnsupportedOperationException("该来源未接入采纳答案"))
 
+    /**
+     * 认领话题（`discourse-assign` `PUT /assign/claim/{topic_id}`）。
+     *
+     * Only reachable when the topic payload's `can_assign` is true; a source without the plugin
+     * keeps the default failure, which the caller renders as a banner rather than a toast lie.
+     */
+    suspend fun claimTopic(topicId: String): Result<String?> =
+        Result.failure(UnsupportedOperationException("该来源未接入指派"))
+
+    /** 取消指派（`PUT /assign/unassign`）。 */
+    suspend fun releaseTopic(topicId: String): Result<Unit> =
+        Result.failure(UnsupportedOperationException("该来源未接入指派"))
+
+    /** 接受/撤销楼层的约定（`discourse-policy`）。 */
+    suspend fun setPolicy(topicId: String, postId: String, accepted: Boolean): Result<Unit> =
+        Result.failure(UnsupportedOperationException("该来源未接入约定"))
+
     /** Returns the authoritative like count when the source reports one. */
     suspend fun setPostLiked(request: SetLikeV2): Result<Long?> = Result.success(null)
 

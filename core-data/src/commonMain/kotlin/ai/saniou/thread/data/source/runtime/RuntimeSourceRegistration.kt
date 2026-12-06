@@ -2,6 +2,7 @@ package ai.saniou.thread.data.source.runtime
 
 import ai.saniou.thread.domain.model.source.SourceDescriptor
 import ai.saniou.thread.domain.repository.Source
+import ai.saniou.thread.domain.source.AssignConnector
 import ai.saniou.thread.domain.source.BoostConnector
 import ai.saniou.thread.domain.source.BookmarkConnector
 import ai.saniou.thread.domain.source.ChannelFollowConnector
@@ -15,6 +16,7 @@ import ai.saniou.thread.domain.source.LoginConnector
 import ai.saniou.thread.domain.source.NestedThreadConnector
 import ai.saniou.thread.domain.source.NotificationConnector
 import ai.saniou.thread.domain.source.PostActionConnector
+import ai.saniou.thread.domain.source.PolicyConnector
 import ai.saniou.thread.domain.source.PollVotingConnector
 import ai.saniou.thread.domain.source.PostReactionConnector
 import ai.saniou.thread.domain.source.PostVotingConnector
@@ -73,6 +75,10 @@ data class RuntimeSourceRegistration(
     val postVoting: PostVotingConnector? = null,
     val nestedThread: NestedThreadConnector? = null,
     val topicSearch: TopicSearchConnector? = null,
+    /** `discourse-assign`；能力 [SourceCapabilities.supportsAssign] 为 true 时必须注册。 */
+    val assign: AssignConnector? = null,
+    /** `discourse-policy`；能力 [SourceCapabilities.supportsPolicy] 为 true 时必须注册。 */
+    val policy: PolicyConnector? = null,
     val dispose: () -> Unit = {},
 ) {
     init {
@@ -107,6 +113,8 @@ data class RuntimeSourceRegistration(
             postVoting,
             nestedThread,
             topicSearch,
+            assign,
+            policy,
         ).forEach { connector ->
             require(connector.sourceId == source.id) {
                 "Connector '${connector::class.simpleName}' does not match source '${source.id}'"
@@ -145,6 +153,8 @@ data class RuntimeSourceRegistration(
             postVoting = postVoting,
             nestedThread = nestedThread,
             topicSearch = topicSearch,
+            assign = assign,
+            policy = policy,
         ).requireValid()
     }
 }

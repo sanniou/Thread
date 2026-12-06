@@ -3,6 +3,7 @@ package ai.saniou.thread.v2.wiring
 import ai.saniou.forum.workflow.post.AttachmentPicker
 import ai.saniou.thread.domain.model.SourceCapabilities
 import ai.saniou.thread.domain.model.block.ContentBlockMatcher
+import ai.saniou.thread.domain.model.block.ContentBlockTarget
 import ai.saniou.thread.domain.model.forum.Comment
 import ai.saniou.thread.domain.model.forum.PostAttachment
 import ai.saniou.thread.domain.model.forum.PostBoost
@@ -135,6 +136,15 @@ class DomainThreadDependenciesV2(
     /** 树形视图与话题内搜索的插件端口；接线在 [DomainThreadNestedDependenciesV2]。 */
     private val nestedDependencies: ThreadNestedDependenciesV2? = null,
 ) : ThreadDependenciesV2 {
+
+    /**
+     * The single block-rule reader for this adapter.
+     *
+     * Every row this adapter emits (floors and 楼中楼) is tested through it, and the rule list is
+     * read once per page load instead of once per row. The same matcher decides feed/search/
+     * social rows in their own adapters, so a rule means the same thing everywhere.
+     */
+    private val blockFilter = DomainContentBlockFilterV2(contentBlockRepository)
 
     override val nested: ThreadNestedDependenciesV2 = nestedDependencies
         ?: DomainThreadNestedDependenciesV2(
@@ -356,7 +366,15 @@ class DomainThreadDependenciesV2(
 
         val now = nowMs()
         val header = window.topic?.let { topic ->
-            buildThreadHeaderV2(request, metadata, topic, window.posts, now, variant)
+            buildThreadHeaderV2(
+                request = request,
+                metadata = metadata,
+                topic = topic,
+                comments = window.posts,
+                now = now,
+                variant = variant,
+                assignment = window.assignment,
+            )
         } ?: threadHeaders[topicId]
         reactionPalettes[topicId] = window.validReactions
         header?.let { threadHeaders[topicId] = it }
@@ -364,10 +382,11 @@ class DomainThreadDependenciesV2(
         postFloors[topicId] = window.posts.mapNotNull { post ->
             post.floor?.let { floor -> post.id to floor }
         }.toMap()
-        val blockedIds = blockedComments(window.posts)
-        val blocked = window.posts
-            .filter { it.floor != 1L && it.id !in blockedIds }
-        val byId = blocked.associateBy { it.id }
+        val blockedReasons = blockedComments(window.posts, request)
+        // Blocked replies stay in the stream as placeholders: a floor that vanishes would read
+        // as a missing floor. The OP is never hidden — the reader opened this thread for it.
+        val visible = window.posts.filter { it.floor != 1L }
+        val byId = visible.associateBy { it.id }
         val posts = buildList {
             val original = window.posts.firstOrNull { it.floor == 1L }
             val originalPost = window.topic?.toOriginalPostV2(
@@ -382,8 +401,18 @@ class DomainThreadDependenciesV2(
                 // post #1), so the OP keeps no vote row of its own.
             )
             if (originalPost != null) add(originalPost)
-            blocked.forEach { comment ->
-                add(comment.toReplyPostV2(window.topic, capabilities, now, byId, readerId))
+            visible.forEach { comment ->
+                add(
+                    comment.toReplyPostV2(
+                        topic = window.topic,
+                        capabilities = capabilities,
+                        now = now,
+                        byId = byId,
+                        currentUserId = readerId,
+                        blockedReason = blockedReasons[comment.id],
+                        nestedBlockedReasons = nestedBlockedReasons(comment, request),
+                    ),
+                )
             }
         }
         val resolvedHeader = header ?: buildThreadHeaderV2(
@@ -421,7 +450,7 @@ class DomainThreadDependenciesV2(
                 // Only a topic-level window carries `is_post_voting`; a posts window cannot,
                 // and the reducer then keeps whatever the previous window reported.
                 isQa = window.topic?.voting?.isQa == true,
-                blockedCount = blockedIds.size,
+                blockedCount = blockedReasons.size,
             ),
         )
     }
@@ -488,6 +517,35 @@ class DomainThreadDependenciesV2(
                 mine = state.currentReaction,
             )
         }
+    }
+
+    override suspend fun claimTopic(topicId: String): Result<String?> {
+        val sourceId = sourceIdFor(topicId)
+            ?: return Result.failure(IllegalStateException("尚未加载帖子来源"))
+        val connector = registry?.assign(sourceId)
+            ?: return Result.failure(UnsupportedOperationException("该来源未接入指派"))
+        return connector.claimTopic(topicId).map { null }
+    }
+
+    override suspend fun releaseTopic(topicId: String): Result<Unit> {
+        val sourceId = sourceIdFor(topicId)
+            ?: return Result.failure(IllegalStateException("尚未加载帖子来源"))
+        val connector = registry?.assign(sourceId)
+            ?: return Result.failure(UnsupportedOperationException("该来源未接入指派"))
+        return connector.unassignTopic(topicId)
+    }
+
+    override suspend fun setPolicy(
+        topicId: String,
+        postId: String,
+        accepted: Boolean,
+    ): Result<Unit> {
+        val sourceId = sourceIdFor(topicId)
+            ?: return Result.failure(IllegalStateException("尚未加载帖子来源"))
+        val connector = registry?.policy(sourceId)
+            ?: return Result.failure(UnsupportedOperationException("该来源未接入约定"))
+        val serverPostId = serverPostId(topicId, postId)
+        return if (accepted) connector.accept(serverPostId) else connector.revoke(serverPostId)
     }
 
     override suspend fun setAcceptedAnswer(
@@ -888,11 +946,15 @@ class DomainThreadDependenciesV2(
             commentId = serverPostId(topicId, postId),
             page = requestedPage,
         )
+        val request = ThreadRequestV2(topicId = topicId, sourceId = sourceId)
         return result.map { page ->
             val now = nowMs()
             val authors = page.comments.associate { it.id to it.author.name }
+            val blocked = blockedNestedReplies(page.comments, request)
             NestedRepliesPageV2(
-                replies = page.comments.map { it.toNestedReplyV2(now, authors) },
+                replies = page.comments.map {
+                    it.toNestedReplyV2(now, authors, blockedReason = blocked[it.id])
+                },
                 nextCursor = SubCommentCursor.next(requestedPage, page),
                 // No row total is invented here: the page's own server sub-comment count
                 // (`Comment.subCommentCount`) is already on the parent post and stays the label.
@@ -901,26 +963,78 @@ class DomainThreadDependenciesV2(
         }
     }
 
+    /**
+     * The rule hiding each of a post's 楼中楼 preview rows.
+     *
+     * Same matcher, same rule list, same scope as the floors: a 楼中楼 row from a blocked
+     * author must not survive because it arrived nested instead of flat. The preview is part of
+     * the page payload, so the rule list is not re-read per post — [blockedComments] already
+     * refreshed it for this page.
+     */
+    private fun nestedBlockedReasons(
+        comment: Comment,
+        request: ThreadRequestV2,
+    ): Map<String, String> {
+        if (comment.subCommentsPreview.isEmpty()) return emptyMap()
+        return blockedNestedReplies(comment.subCommentsPreview, request)
+    }
+
+    private fun blockedNestedReplies(
+        replies: List<Comment>,
+        request: ThreadRequestV2,
+    ): Map<String, String> {
+        if (replies.isEmpty() || blockFilter.rules.isNullOrEmpty()) return emptyMap()
+        // Channel scope names a board id (the Settings field asks for 版块 ID); the display
+        // name is not an identity — two boards may share one.
+        val channelId = threadHeaders[request.topicId]?.channelId?.takeIf { it.isNotBlank() }
+        return replies.mapNotNull { reply ->
+            val match = blockFilter.hiddenReason(
+                ContentBlockTarget(
+                    text = listOfNotNull(reply.title, reply.content).joinToString("\n"),
+                    userId = reply.author.id,
+                    userName = reply.author.name,
+                    sourceId = request.sourceId,
+                    channelId = channelId,
+                    topicId = request.topicId,
+                ),
+            ) ?: return@mapNotNull null
+            reply.id to match.reason
+        }.toMap()
+    }
+
 
     /**
-     * Replies the reader's own local block rules hide.
+     * The rule hiding each of [comments], keyed by comment id.
      *
-     * Both rule kinds apply: a `USER` rule hides one author, a `KEYWORD` rule hides any body
-     * containing all of its keywords. The count is reported so the reader sees a floor gap as
-     * a decision they made, not as missing data.
+     * Both rule kinds and every scope apply through the one matcher: a `USER` rule hides one
+     * author, a `KEYWORD` rule hides any body containing all of its keywords, and a scoped rule
+     * only fires inside its source/channel/topic. The map is what lets a hidden floor stay in
+     * the stream as a 已屏蔽 placeholder instead of leaving a silent gap.
+     *
+     * The rule list is refreshed once here (per page load), not once per row.
      */
-    private suspend fun blockedComments(comments: List<Comment>): Set<String> {
-        val repository = contentBlockRepository ?: return emptySet()
-        val blocks = runCatching { repository.getBlocks() }.getOrDefault(emptyList())
-        if (blocks.isEmpty()) return emptySet()
-        return comments.filter { comment ->
-            ContentBlockMatcher.shouldBlockContent(
-                text = comment.content,
-                userId = comment.author.id,
-                userName = comment.author.name,
-                rules = blocks,
-            )
-        }.mapTo(HashSet()) { it.id }
+    private suspend fun blockedComments(
+        comments: List<Comment>,
+        request: ThreadRequestV2,
+    ): Map<String, String> {
+        if (comments.isEmpty()) return emptyMap()
+        if (!blockFilter.refresh()) return emptyMap()
+        // Channel scope names a board id (the Settings field asks for 版块 ID); the display
+        // name is not an identity — two boards may share one.
+        val channelId = threadHeaders[request.topicId]?.channelId?.takeIf { it.isNotBlank() }
+        return comments.mapNotNull { comment ->
+            val match = blockFilter.hiddenReason(
+                ContentBlockTarget(
+                    text = listOfNotNull(comment.title, comment.content).joinToString("\n"),
+                    userId = comment.author.id,
+                    userName = comment.author.name,
+                    sourceId = request.sourceId,
+                    channelId = channelId,
+                    topicId = request.topicId,
+                ),
+            ) ?: return@mapNotNull null
+            comment.id to match.reason
+        }.toMap()
     }
 
     @OptIn(ExperimentalTime::class)
@@ -939,12 +1053,15 @@ class DomainThreadDependenciesV2(
         postFloors[request.topicId] = page.items.mapNotNull { post ->
             post.floor?.let { floor -> post.id to floor }
         }.toMap()
-        val blockedIds = blockedComments(page.items)
+        // The header is the only place that knows the board id (a channel-scoped block rule
+        // names it), so it must be built and cached before the filter runs.
+        val header = buildThreadHeaderV2(request, metadata, topic, page.items, now, variant)
+        threadHeaders[request.topicId] = header
+        val blockedReasons = blockedComments(page.items, request)
         val replies = page.items
-            .filter { it.floor != 1L && it.id !in blockedIds }
+            .filter { it.floor != 1L }
             .let { if (request.reverse) it.sortedByDescending { it.floor } else it.sortedBy { it.floor } }
         val byId = page.items.associateBy { it.id }
-        val header = buildThreadHeaderV2(request, metadata, topic, page.items, now, variant)
         val posts = buildList {
             // Post #1 of the page carries the same plugin payload as a window read, so the
             // OP's boosts are mapped here too instead of being dropped on this path.
@@ -963,7 +1080,17 @@ class DomainThreadDependenciesV2(
                 )
             }
             replies.forEach { comment ->
-                add(comment.toReplyPostV2(topic, capabilities, now, byId, readerId))
+                add(
+                    comment.toReplyPostV2(
+                        topic = topic,
+                        capabilities = capabilities,
+                        now = now,
+                        byId = byId,
+                        currentUserId = readerId,
+                        blockedReason = blockedReasons[comment.id],
+                        nestedBlockedReasons = nestedBlockedReasons(comment, request),
+                    ),
+                )
             }
         }
         return ThreadPageDataV2(
@@ -979,7 +1106,7 @@ class DomainThreadDependenciesV2(
             hasPrevious = page.previous != null,
             firstUnreadPostId = metadata?.lastViewedCommentId ?: topic?.lastViewedCommentId,
             jumpCapability = jumpCapability,
-            blockedCount = blockedIds.size,
+            blockedCount = blockedReasons.size,
         )
     }
 }
