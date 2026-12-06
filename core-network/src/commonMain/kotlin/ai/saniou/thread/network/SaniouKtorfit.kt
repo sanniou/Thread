@@ -154,6 +154,7 @@ private fun HttpClientConfig<*>.installSaniouTransportGuards(
         redirectPolicy = transport.redirectPolicy
         requestLog = transport.requestLog
         scheduler = transport.scheduler
+        consentGate = transport.consentGate
         clock = transport.clock
     }
     // Empty config on purpose: the guard writes the capability per request from the live

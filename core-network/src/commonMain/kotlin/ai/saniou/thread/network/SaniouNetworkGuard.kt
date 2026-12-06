@@ -27,6 +27,7 @@ data class SaniouTransportOptions(
     val redirectPolicy: NetworkRedirectPolicy = NetworkRedirectPolicy.Default,
     val requestLog: NetworkRequestLog? = NetworkRequestLog.shared,
     val scheduler: RequestScheduler = GlobalRequestScheduler.instance,
+    val consentGate: ThirdPartyConsentGate = ThirdPartyConsentGate.AllowAll,
     val clock: () -> Long = { Clock.System.now().toEpochMilliseconds() },
 )
 
@@ -43,6 +44,12 @@ class SaniouGuardConfig {
     var requestLog: NetworkRequestLog? = NetworkRequestLog.shared
 
     var scheduler: RequestScheduler = GlobalRequestScheduler.instance
+
+    /**
+     * Last line of defence for third-party consent: every request, including redirect hops and
+     * background refreshes, is refused here when the user has not agreed to reach that host.
+     */
+    var consentGate: ThirdPartyConsentGate = ThirdPartyConsentGate.AllowAll
 
     var clock: () -> Long = { Clock.System.now().toEpochMilliseconds() }
 }
@@ -80,9 +87,16 @@ val SaniouNetworkGuard = createClientPlugin("SaniouNetworkGuard", ::SaniouGuardC
     val redirectPolicy = pluginConfig.redirectPolicy
     val log = pluginConfig.requestLog
     val scheduler = pluginConfig.scheduler
+    val consentGate = pluginConfig.consentGate
     val clock = pluginConfig.clock
 
     onRequest { request, _ ->
+        // Consent is checked here rather than at each call site: a page, a background refresh
+        // and an image load all pass through this hook, so a declined service cannot be
+        // reached by a code path that forgot to ask.
+        consentGate.refusal(request.url.host, sourceId)?.let { reason ->
+            throw ConsentRefusedException(request.url.host, reason)
+        }
         val timeouts = policy?.current()?.timeoutsFor(sourceId) ?: NetworkTimeouts.Default
         // A streamed body has no predictable duration; only the handshake and idle socket
         // are bounded so a dead host still fails and a large upload still completes.
@@ -107,6 +121,10 @@ val SaniouNetworkGuard = createClientPlugin("SaniouNetworkGuard", ::SaniouGuardC
         var current = initial
         var hops = 0
         while (true) {
+            // A redirect can cross to another host, so the gate is re-checked per hop.
+            consentGate.refusal(current.url.host, sourceId)?.let { reason ->
+                throw ConsentRefusedException(current.url.host, reason)
+            }
             val startedAt = clock()
             val call = try {
                 scheduler.schedule(current.url.host, rateLimit) { proceed(current) }
