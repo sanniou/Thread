@@ -1,11 +1,14 @@
 package ai.saniou.thread.v2.settings
 
+import ai.saniou.coreui.v2.patterns.ThreadSectionHeader
 import ai.saniou.coreui.v2.patterns.ThreadSheetScaffold
 import ai.saniou.coreui.v2.primitives.ThreadDivider
 import ai.saniou.coreui.v2.primitives.ThreadDividerInset
 import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.thread.v2.shell.WorkbenchShortcutCategoryV2
 import ai.saniou.thread.v2.shell.WorkbenchShortcutsV2
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -19,12 +22,13 @@ import androidx.compose.ui.text.style.TextOverflow
 private const val SHORTCUT_SHEET_TAG = "settings-shortcuts-sheet"
 
 /**
- * The keyboard reference sheet (spec §4.6), rendered from the shell's own table.
+ * The keyboard reference sheet (spec §4.6), rendered from the shell's own table and
+ * grouped by [WorkbenchShortcutCategoryV2].
  *
  * [WorkbenchShortcutsV2.entries] is the single source of truth: `WorkbenchShell`
  * resolves key events through the same object, so this sheet cannot list a binding
- * the shell does not implement. It is opened from Settings -> 关于 because the shell
- * has no `?` affordance yet; no new global key binding was invented for it.
+ * the shell does not implement. It opens from `?` anywhere ([WorkbenchShell]) and from
+ * Settings -> 关于, both of which dispatch the same `OpenShortcutHelp` action.
  *
  * Page-scoped keys (feed multi-select, composer `⌘/Ctrl+Enter`, Esc inside sheets) are
  * deliberately absent: they only work while that page owns focus, and the footnote
@@ -36,50 +40,57 @@ internal fun SettingsShortcutsSheetV2(onDismiss: () -> Unit) {
     val typography = ThreadThemeV2.typography
     ThreadSheetScaffold(
         title = "快捷键",
-        subtitle = "由 WorkbenchShell 注册的全局按键",
+        subtitle = "由 WorkbenchShell 注册的全局按键；按 ? 可随时打开",
         onDismiss = onDismiss,
         dismissContentDescription = "关闭快捷键",
         modifier = Modifier.testTag(SHORTCUT_SHEET_TAG),
     ) {
-        WorkbenchShortcutsV2.entries.forEachIndexed { index, entry ->
-            if (index > 0) ThreadDivider(inset = ThreadDividerInset.Start16)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(
-                        horizontal = ThreadThemeV2.spacing.s6,
-                        vertical = ThreadThemeV2.spacing.s4,
-                    )
-                    .testTag("settings-shortcut-${entry.id.stableId}"),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(ThreadThemeV2.spacing.s4),
-            ) {
-                Text(
-                    text = entry.action,
-                    style = typography.uiBody,
-                    color = colors.ink,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                Text(
-                    text = entry.keysLabel,
-                    style = typography.numeric,
-                    color = colors.inkSecondary,
-                    maxLines = 1,
-                )
+        Column(modifier = Modifier.fillMaxWidth()) {
+            WorkbenchShortcutCategoryV2.entries.forEach { category ->
+                val entries = WorkbenchShortcutsV2.entries.filter { it.category == category }
+                if (entries.isEmpty()) return@forEach
+                ThreadSectionHeader(title = category.label)
+                entries.forEachIndexed { index, entry ->
+                    if (index > 0) ThreadDivider(inset = ThreadDividerInset.Start16)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(
+                                horizontal = ThreadThemeV2.spacing.s6,
+                                vertical = ThreadThemeV2.spacing.s4,
+                            )
+                            .testTag("settings-shortcut-${entry.id.stableId}"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(ThreadThemeV2.spacing.s4),
+                    ) {
+                        Text(
+                            text = entry.action,
+                            style = typography.uiBody,
+                            color = colors.ink,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(
+                            text = entry.keysLabel,
+                            style = typography.numeric,
+                            color = colors.inkSecondary,
+                            maxLines = 1,
+                        )
+                    }
+                }
             }
+            Text(
+                text = "列表多选、编辑器发送和浮层关闭属于各自页面的按键，不在此表中。",
+                style = typography.meta,
+                color = colors.inkMuted,
+                modifier = Modifier.padding(
+                    start = ThreadThemeV2.spacing.s6,
+                    end = ThreadThemeV2.spacing.s6,
+                    top = ThreadThemeV2.spacing.s3,
+                    bottom = ThreadThemeV2.spacing.s4,
+                ),
+            )
         }
-        Text(
-            text = "列表多选、编辑器发送和浮层关闭属于各自页面的按键，不在此表中。",
-            style = typography.meta,
-            color = colors.inkMuted,
-            modifier = Modifier.padding(
-                start = ThreadThemeV2.spacing.s6,
-                end = ThreadThemeV2.spacing.s6,
-                top = ThreadThemeV2.spacing.s3,
-                bottom = ThreadThemeV2.spacing.s4,
-            ),
-        )
     }
 }

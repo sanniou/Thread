@@ -1,5 +1,8 @@
 package ai.saniou.thread.v2.reader
 
+import ai.saniou.coreui.v2.patterns.threadFocusEdgeV2
+import ai.saniou.coreui.v2.patterns.threadFocusMoveV2
+import ai.saniou.coreui.v2.patterns.threadFocusReconcileV2
 import ai.saniou.thread.domain.paging.PageAnchor
 
 /**
@@ -50,6 +53,17 @@ object ReaderReducerV2 {
             is ReaderEventV2.PageFailed -> onPageFailed(state, event)
             is ReaderEventV2.CountsLoaded -> onCountsLoaded(state, event)
             is ReaderEventV2.ArticleClicked -> onArticleClicked(state, event)
+            ReaderEventV2.FocusNext -> state.moveFocus(1)
+            ReaderEventV2.FocusPrevious -> state.moveFocus(-1)
+            ReaderEventV2.FocusFirst -> state.copy(
+                focusedArticleId = threadFocusEdgeV2(state.articles.map { it.id }, last = false),
+            ).reduction()
+            ReaderEventV2.FocusLast -> state.copy(
+                focusedArticleId = threadFocusEdgeV2(state.articles.map { it.id }, last = true),
+            ).reduction()
+            ReaderEventV2.OpenFocused -> state.focusedArticleId
+                ?.let { onArticleClicked(state, ReaderEventV2.ArticleClicked(it)) }
+                ?: state.reduction()
             is ReaderEventV2.CopyArticleLink -> onCopyArticleLink(state, event)
             is ReaderEventV2.ShareArticle -> onShareArticle(state, event)
             ReaderEventV2.ArticleLinkCopied -> state.copy(
@@ -335,6 +349,11 @@ object ReaderReducerV2 {
         val total = maxOf(event.totalCount, articles.size)
         return state.copy(
             articles = articles,
+            focusedArticleId = threadFocusReconcileV2(
+                articles.map { it.id },
+                state.focusedArticleId,
+                state.articles.indexOfFirst { it.id == state.focusedArticleId },
+            ),
             totalCount = total,
             nextToken = event.nextToken,
             hasMore = event.hasMore,
@@ -382,12 +401,21 @@ object ReaderReducerV2 {
         return state.copy(counts = event.counts).reduction()
     }
 
+    private fun ReaderStateV2.moveFocus(delta: Int): ReaderReductionV2 = copy(
+        focusedArticleId = threadFocusMoveV2(
+            articles.map { it.id },
+            focusedArticleId,
+            delta,
+        ),
+    ).reduction()
+
     private fun onArticleClicked(
         state: ReaderStateV2,
         event: ReaderEventV2.ArticleClicked,
     ): ReaderReductionV2 {
         if (state.articles.none { it.id == event.articleId }) return state.reduction()
-        return state.reduction(ReaderEffectV2.OpenArticle(event.articleId))
+        return state.copy(focusedArticleId = event.articleId)
+            .reduction(ReaderEffectV2.OpenArticle(event.articleId))
     }
 
     private fun onCopyArticleLink(

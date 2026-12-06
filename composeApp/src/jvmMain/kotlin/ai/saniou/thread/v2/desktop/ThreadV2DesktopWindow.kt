@@ -2,14 +2,17 @@ package ai.saniou.thread.v2.desktop
 
 import ai.saniou.coreui.platform.AppEntryController
 import ai.saniou.coreui.platform.BackgroundRefreshBridge
-import ai.saniou.coreui.platform.SystemNotificationService
+import ai.saniou.thread.platform.DesktopSystemNotificationService
 import ai.saniou.thread.DesktopAttachmentPicker
 import ai.saniou.thread.createAppDi
 import ai.saniou.thread.v2.app.ThreadV2App
 import ai.saniou.thread.v2.shell.WorkbenchNavTextStoreV2
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.withFrameNanos
@@ -49,7 +52,7 @@ fun runThreadV2DesktopWindow(
     navStore: WorkbenchNavTextStoreV2 = DesktopNavTextStoreV2(),
     /** One graph per window; `main` builds it so the platform bridge can share it. */
     di: DI = createAppDi(),
-    systemNotificationService: SystemNotificationService? = null,
+    systemNotificationService: DesktopSystemNotificationService? = null,
     backgroundRefreshBridge: BackgroundRefreshBridge? = null,
     /** Same instance the notification service enqueues into; entries are buffered. */
     appEntryController: AppEntryController? = null,
@@ -71,6 +74,11 @@ fun runThreadV2DesktopWindow(
         ),
     )
     val currentDensity = rememberUpdatedState(density)
+    // Tray state lives at application scope: `onCloseRequest` runs outside the
+    // window composition and must know whether a tray icon can restore the window.
+    var trayReady by remember { mutableStateOf(false) }
+    var quitRequested by remember { mutableStateOf(false) }
+    var awtFrame by remember { mutableStateOf<Frame?>(null) }
     val saver = remember(windowStore, scope) {
         // Density is read at write time: dragging the window to a 2x display must not
         // leave a second listener attached to the frame with a stale conversion.
@@ -80,7 +88,15 @@ fun runThreadV2DesktopWindow(
         onCloseRequest = {
             // Close is the one path that must not wait for the debounce window.
             saver.flush()
-            exitApplication()
+            if (trayReady && !quitRequested) {
+                // Background mode: closing the window hides it; the tray menu can
+                // restore it, and 退出 is the only path that really tears down.
+                awtFrame?.isVisible = false
+            } else {
+                // Clear-on-exit runs before teardown so it can still block on the delete.
+                runExitStorageCleanupV2(di)
+                exitApplication()
+            }
         },
         title = "Thread",
         undecorated = false,
@@ -98,9 +114,28 @@ fun runThreadV2DesktopWindow(
         }
         DisposableEffect(window) {
             saver.attach(window)
+            awtFrame = window as? Frame
+            val tray = systemNotificationService
+            if (tray != null) {
+                tray.trayActions.apply {
+                    show = {
+                        window.isVisible = true
+                        window.toFront()
+                    }
+                    hide = { window.isVisible = false }
+                    quit = {
+                        quitRequested = true
+                        saver.flush()
+                        runExitStorageCleanupV2(di)
+                        exitApplication()
+                    }
+                }
+                trayReady = tray.startTray()
+            }
             onDispose {
                 saver.flush()
                 saver.detach()
+                systemNotificationService?.stopTray()
             }
         }
         ThreadV2App(

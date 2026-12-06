@@ -62,6 +62,7 @@ class FakeSettingsDependenciesV2(
     initialCache: List<ai.saniou.thread.network.doh.DohCacheEntry> = emptyList(),
     initialOperations: ai.saniou.thread.domain.model.operations.OperationsSnapshot =
         ai.saniou.thread.domain.model.operations.OperationsSnapshot(),
+    initialStoragePrefs: StoragePreferencesV2 = StoragePreferencesV2(),
 ) : SettingsDependenciesV2 {
 
     private val preferences = MutableStateFlow(initial)
@@ -71,6 +72,7 @@ class FakeSettingsDependenciesV2(
     private val requestLog = MutableStateFlow(initialLog)
     private val dohCache = MutableStateFlow(initialCache)
     private val operations = MutableStateFlow(initialOperations)
+    private val storagePrefs = MutableStateFlow(initialStoragePrefs)
 
     /** Every CDN write the port accepted, and every probe it ran. */
     val savedCdn: MutableList<CdnSettingsV2> = mutableListOf()
@@ -95,6 +97,18 @@ class FakeSettingsDependenciesV2(
     val saved: MutableList<AppearancePreferences> = mutableListOf()
     var resetCount: Int = 0
         private set
+
+    /** Every storage-preference write; the clear-on-exit toggle must land here. */
+    val savedStoragePrefs: MutableList<StoragePreferencesV2> = mutableListOf()
+    var storagePrefsSaveResult: Result<Unit> = Result.success(Unit)
+
+    override suspend fun loadStoragePreferences(): Result<StoragePreferencesV2> =
+        Result.success(storagePrefs.value)
+
+    override suspend fun saveStoragePreferences(prefs: StoragePreferencesV2): Result<Unit> {
+        savedStoragePrefs += prefs
+        return storagePrefsSaveResult.onSuccess { storagePrefs.value = prefs }
+    }
 
     /** Every network write the store attempted, in call order. */
     val savedNetwork: MutableList<NetworkSettingsV2> = mutableListOf()
@@ -310,8 +324,7 @@ val testSettingsSources: List<SourceSettingV2> = listOf(
 /** Loaded state with explicit preferences, mirroring one real repository emission. */
 fun loadedSettingsState(
     preferences: AppearancePreferences = AppearancePreferences(),
-    theme: ai.saniou.coreui.v2.theme.ThreadThemeModeV2 =
-        SettingsAppearanceMapperV2.themeMode(preferences.themeMode),
+    theme: ThemeChoiceV2 = SettingsAppearanceMapperV2.themeChoice(preferences.themeMode),
 ): SettingsStateV2 = SettingsStateV2(
     preferences = preferences,
     themeSelection = theme,

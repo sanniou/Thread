@@ -16,11 +16,13 @@ real effect; **partial** = real core path but no/narrower v2 affordance, or lega
 |---|---|---|---|---|---|---|
 | 1.1–1.7 | 135 | 48 | 48 | 39 | 0 | 0 |
 | 1.8–1.13 | 85 | 81 | 0 | 0 | 4 | 0 |
-| 1.14–1.19 | 84 | 11 | 25 | 48 | 0 | 0 |
-| **Total** | **304** | **140 (46.1 %)** | **73 (24 %)** | **87 (28.6 %)** | **4** | **0** |
+| 1.14–1.19 | 84 | 26 | 12 | 46 | 0 | 0 |
+| **Total** | **304** | **155 (51.0 %)** | **60 (19.7 %)** | **85 (28.0 %)** | **4** | **0** |
 
-The 1.8–1.13 row is **post module-completion**; the other two ranges are still the
-`41799fff` baseline. Deltas: 1.8 search 2/7/7 → 16 done, 1.9 library 2/4/6 → 12 done,
+The 1.8–1.13 row is **post module-completion**; 1.14 inside the 1.14–1.19 row is also
+post-completion (5/8/12 → 12/0/13, `matrix-audit-b-settings.md`), while 1.15–1.17 and 1.19 are
+still the `41799fff` baseline; 1.18 is closed out at 12 done (see
+`matrix-audit-c-desktop.md`). Deltas: 1.8 search 2/7/7 → 16 done, 1.9 library 2/4/6 → 12 done,
 1.10 inbox 11/0/0 (+1 non-goal), 1.11 PM/chat 19 done, 1.12 profile 9/2/4 → 13 done
 (+2 non-goal), 1.13 safety 2/1/8 → 10 done (+1 non-goal). Evidence per family in
 `matrix-audit-b-search.md`, `matrix-audit-b-library.md`, `matrix-audit-b-inbox.md`,
@@ -30,6 +32,8 @@ The 1.8–1.13 row is **post module-completion**; the other two ranges are still
 Six families are complete: **1.8 Search 16/16**, **1.9 Library 12/12**,
 **1.10 Notifications/inbox 11/12 done + 1 non-goal**, **1.11 PM/chat 19/19**,
 **1.12 Profile 13/15 done + 2 non-goal**, **1.13 Safety 10/11 done + 1 non-goal**.
+**1.14 Settings** is closed out at 12 done / 0 partial / 13 missing (each missing row has a
+reason and a next step) — not "complete", but no row is left ambiguous.
 Next best: thread 14/30, network 2/17. Worst: consent/update 0/6, commerce 0/8.
 
 ## Buttons (audited 160 of 182 table rows)

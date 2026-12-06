@@ -26,6 +26,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 
 /** Article row, pager footer and every empty/skeleton state of the list. */
@@ -34,6 +35,7 @@ internal fun ReaderArticleRowV2(
     article: ReaderArticleV2,
     onClick: () -> Unit,
     onMenu: () -> Unit,
+    highlighted: Boolean = false,
 ) {
     val colors = ThreadThemeV2.colors
     val spacing = ThreadThemeV2.spacing
@@ -41,11 +43,13 @@ internal fun ReaderArticleRowV2(
     ThreadListRow(
         title = article.title,
         meta = article.excerpt.ifBlank { article.metaLabel },
+        modifier = androidx.compose.ui.Modifier.testTag("reader-article-${article.id}"),
         onClick = onClick,
         onLongClick = onMenu,
         avatarName = article.sourceName,
         avatarSource = article.accent,
         unread = !article.read,
+        highlighted = highlighted,
         badges = {
             ThreadBadge(text = article.sourceName, tone = ThreadBadgeTone.Neutral)
             if (article.bookmarked) {

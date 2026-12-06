@@ -1,5 +1,8 @@
 package ai.saniou.thread.v2.library
 
+import ai.saniou.coreui.v2.patterns.threadFocusEdgeV2
+import ai.saniou.coreui.v2.patterns.threadFocusMoveV2
+import ai.saniou.coreui.v2.patterns.threadFocusReconcileV2
 import ai.saniou.thread.domain.paging.PageAnchor
 
 /**
@@ -23,6 +26,22 @@ object LibraryReducerV2 {
         is LibraryEventV2.SelectTag -> onSelectTag(state, event.tag)
         LibraryEventV2.ClearFilters -> onClearFilters(state)
         is LibraryEventV2.ItemClicked -> onItemClicked(state, event.id)
+        LibraryEventV2.FocusNext -> state.moveFocus(1)
+        LibraryEventV2.FocusPrevious -> state.moveFocus(-1)
+        LibraryEventV2.FocusFirst -> state.copy(
+            focusedId = threadFocusEdgeV2(state.items.map { it.id }, last = false),
+        ).reduction()
+        LibraryEventV2.FocusLast -> state.copy(
+            focusedId = threadFocusEdgeV2(state.items.map { it.id }, last = true),
+        ).reduction()
+        LibraryEventV2.OpenFocused -> state.focusedId
+            ?.let { onItemClicked(state, it) }
+            ?: state.reduction()
+
+        LibraryEventV2.OpenFocusedInPane -> state.focusedId
+            ?.let { id -> state.copy(selectedId = id, detailId = null).reduceOpenContent() }
+            ?: state.reduction()
+        is LibraryEventV2.OpenInPane -> onOpenInPane(state, event.id)
         LibraryEventV2.CloseDetail -> state.copy(detailId = null).reduction()
         LibraryEventV2.OpenContent -> onOpenContent(state)
         LibraryEventV2.CopyLink -> onCopyLink(state)
@@ -118,6 +137,11 @@ object LibraryReducerV2 {
         val tags = (merged.flatMap { it.tags } + state.knownTags).distinct().sorted()
         val next = state.copy(
             items = merged,
+            focusedId = threadFocusReconcileV2(
+                merged.map { it.id },
+                state.focusedId,
+                state.items.indexOfFirst { it.id == state.focusedId },
+            ),
             knownTags = tags,
             nextToken = event.nextToken,
             hasMore = event.hasMore,
@@ -255,12 +279,41 @@ object LibraryReducerV2 {
         return next.reduction(LibraryEffectV2.Load(next.query(), append = false))
     }
 
+    private fun LibraryStateV2.moveFocus(delta: Int): LibraryReductionV2 = copy(
+        focusedId = threadFocusMoveV2(items.map { it.id }, focusedId, delta),
+    ).reduction()
+
+    private fun onOpenInPane(state: LibraryStateV2, id: String): LibraryReductionV2 {
+        if (state.item(id) == null) return state.reduction()
+        return state.copy(
+            focusedId = id,
+            selectedId = id,
+            detailId = null,
+            pendingRemovalId = null,
+        ).reduceOpenContent()
+    }
+
     private fun onItemClicked(state: LibraryStateV2, id: String): LibraryReductionV2 {
         if (state.item(id) == null) return state.reduction()
         // In selection mode a click selects; opening is a separate gesture so a
         // bulk action never navigates away mid-selection.
         if (state.selectionMode) return onToggleSelection(state, id)
-        return state.copy(selectedId = id, detailId = id, pendingRemovalId = null).reduction()
+        return state.copy(
+            focusedId = id,
+            selectedId = id,
+            detailId = id,
+            pendingRemovalId = null,
+        ).reduction()
+    }
+
+    /** `O`: the detail sheet's 打开 action, applied to the focused row directly. */
+    private fun LibraryStateV2.reduceOpenContent(): LibraryReductionV2 {
+        val item = focusedId?.let(::item) ?: return reduction()
+        return when {
+            item.opensThread || item.opensArticle -> reduction(LibraryEffectV2.OpenItem(item))
+            item.opensLink -> reduction(LibraryEffectV2.OpenLink(item.url.orEmpty()))
+            else -> reduction()
+        }
     }
 
     private fun onOpenContent(state: LibraryStateV2): LibraryReductionV2 {

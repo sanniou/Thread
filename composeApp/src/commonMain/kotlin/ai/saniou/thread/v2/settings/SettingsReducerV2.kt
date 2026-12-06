@@ -1,7 +1,6 @@
 package ai.saniou.thread.v2.settings
 
 import ai.saniou.coreui.v2.theme.ThreadDensityV2
-import ai.saniou.coreui.v2.theme.ThreadThemeModeV2
 import ai.saniou.thread.domain.model.settings.AppearancePreferences
 
 /**
@@ -62,6 +61,8 @@ object SettingsReducerV2 {
             is SettingsStorageEventV2 -> SettingsStorageReducerV2.reduce(state, event)
             // 屏蔽规则 slice: rules, new-rule drafts and the hide mode.
             is SettingsBlockEventV2 -> SettingsBlockReducerV2.reduce(state, event)
+            // Hub navigation (search query + selected section) is page state too.
+            is SettingsHubEventV2 -> SettingsHubReducerV2.reduce(state, event)
             is SettingsEventV2.ThemeSelected -> save(
                 state,
                 SettingsAppearanceMapperV2.withTheme(state.preferences, event.theme),
@@ -150,6 +151,19 @@ object SettingsReducerV2 {
 
             is SettingsEventV2.ResetFailed -> onResetFailed(state, event.revision, event.message)
             SettingsEventV2.DismissFeedback -> state.copy(feedback = null).reduction()
+
+            is SettingsEventV2.NetworkResetApplied -> state.copy(
+                network = state.network.copy(
+                    settings = event.settings,
+                    lastSaved = event.settings,
+                    saving = false,
+                    feedback = null,
+                ),
+            ).reduction()
+
+            is SettingsEventV2.CopyTextRequested -> state.reduction(
+                SettingsEffectV2.CopyText(event.text),
+            )
         }
 
     private fun onPreferencesLoaded(
@@ -160,7 +174,7 @@ object SettingsReducerV2 {
         // value. Keep the optimistic state; the save result resolves it.
         if (state.saving) return state.copy(loaded = true).reduction()
 
-        val theme = SettingsAppearanceMapperV2.themeMode(event.preferences.themeMode)
+        val theme = SettingsAppearanceMapperV2.themeChoice(event.preferences.themeMode)
         val snapshot = SettingsSnapshotV2(event.preferences, theme)
         return state.copy(
             preferences = event.preferences,
@@ -180,7 +194,7 @@ object SettingsReducerV2 {
     private fun save(
         state: SettingsStateV2,
         preferences: AppearancePreferences,
-        themeSelection: ThreadThemeModeV2,
+        themeSelection: ThemeChoiceV2,
     ): SettingsReductionV2 {
         if (preferences == state.preferences && themeSelection == state.themeSelection) {
             return state.reduction()
@@ -207,7 +221,7 @@ object SettingsReducerV2 {
 
     private fun onConfirmReset(state: SettingsStateV2): SettingsReductionV2 {
         val defaults = AppearancePreferences()
-        val theme = SettingsAppearanceMapperV2.themeMode(defaults.themeMode)
+        val theme = SettingsAppearanceMapperV2.themeChoice(defaults.themeMode)
         val revision = state.revision + 1
         val next = state.copy(
             preferences = defaults,

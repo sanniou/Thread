@@ -4,7 +4,6 @@ import ai.saniou.coreui.v2.primitives.ThreadIconButton
 import ai.saniou.coreui.v2.primitives.ThreadIconButtonSizeV2
 import ai.saniou.coreui.v2.primitives.ThreadSegmentedTabs
 import ai.saniou.coreui.v2.theme.ThreadDensityV2
-import ai.saniou.coreui.v2.theme.ThreadThemeModeV2
 import ai.saniou.coreui.v2.theme.ThreadThemeV2
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -239,7 +238,7 @@ internal fun SettingsFeedbackBannerV2(
 ) {
     val message = when (feedback) {
         SettingsFeedbackV2.Saved -> "设置已保存"
-        SettingsFeedbackV2.Reset -> "已恢复默认外观"
+        SettingsFeedbackV2.Reset -> "已恢复默认配置"
         is SettingsFeedbackV2.Failed -> feedback.message
     }
     SettingsInlineBannerV2(
@@ -288,16 +287,41 @@ internal fun SettingsInlineBannerV2(
     }
 }
 
-internal fun themeLabel(theme: ThreadThemeModeV2): String = when (theme) {
-    ThreadThemeModeV2.Paper -> "Paper"
-    ThreadThemeModeV2.Graphite -> "Graphite"
-    ThreadThemeModeV2.Amoled -> "AMOLED"
+@Composable
+internal fun SettingsTypeScalePreviewV2(
+    fontScale: Float,
+    modifier: Modifier = Modifier,
+) {
+    val colors = ThreadThemeV2.colors
+    val typography = ThreadThemeV2.typography
+    val spacing = ThreadThemeV2.spacing
+    // The preview multiplies the real body token by the persisted scale, so the
+    // sample and the rest of the UI change together instead of being an estimate.
+    Text(
+        text = "正文预览 · 界面文字随字号缩放 Aa 123",
+        style = typography.uiBody.copy(fontSize = typography.uiBody.fontSize * fontScale),
+        color = colors.inkSecondary,
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = spacing.s5, vertical = spacing.s2)
+            .testTag("settings-font-scale-preview"),
+    )
 }
 
-internal fun themeSummary(theme: ThreadThemeModeV2): String = when (theme) {
-    ThreadThemeModeV2.Paper -> "暖纸浅色"
-    ThreadThemeModeV2.Graphite -> "深灰暗色"
-    ThreadThemeModeV2.Amoled ->
+internal fun themeLabel(theme: ThemeChoiceV2): String = when (theme) {
+    ThemeChoiceV2.System -> "跟随系统"
+    ThemeChoiceV2.Paper -> "Paper"
+    ThemeChoiceV2.Graphite -> "Graphite"
+    ThemeChoiceV2.Amoled -> "AMOLED"
+}
+
+internal fun themeSummary(theme: ThemeChoiceV2): String = when (theme) {
+    ThemeChoiceV2.System -> "跟随操作系统的深色偏好；系统切换时实时换色"
+    ThemeChoiceV2.Paper -> "暖纸浅色"
+    ThemeChoiceV2.Graphite -> "深灰暗色"
+    ThemeChoiceV2.Amoled ->
         "纯黑省电；重启后仍保持 AMOLED"
 }
 

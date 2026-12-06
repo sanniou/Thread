@@ -82,6 +82,8 @@ class SettingsShellIntegrationTest {
         onNodeWithTag("rail-settings").performClick()
         waitForIdle()
         onNodeWithTag("v2-settings-page").assertExists()
+        onNodeWithTag("settings-hub-section-Appearance").performClick()
+        waitForIdle()
 
         val before = onNodeWithTag("workbench-shell").captureToImage().averageLuminance()
 
@@ -113,6 +115,8 @@ class SettingsShellIntegrationTest {
         waitForIdle()
 
         onNodeWithTag("rail-settings").performClick()
+        waitForIdle()
+        onNodeWithTag("settings-hub-section-Appearance").performClick()
         waitForIdle()
 
         val before = onNodeWithText("100%").fetchSemanticsNode().size.height
@@ -147,7 +151,9 @@ class SettingsShellIntegrationTest {
         onNodeWithTag("workbench-list-pane").assertDoesNotExist()
         onNodeWithTag("v2-settings-page").assertExists()
         onNodeWithContentDescription("返回").assertExists()
-        onNodeWithText("主题").assertExists()
+        // Phone opens on the searchable index; the appearance rows are one drill-down in.
+        onNodeWithTag("settings-hub-search").assertExists()
+        onNodeWithText("外观").assertExists()
     }
 
     /** Average luminance of a 32x32 background patch in the bottom-right corner. */

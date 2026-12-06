@@ -1,5 +1,9 @@
 package ai.saniou.thread.v2.channels
 
+import ai.saniou.coreui.v2.patterns.threadFocusEdgeV2
+import ai.saniou.coreui.v2.patterns.threadFocusMoveV2
+import ai.saniou.coreui.v2.patterns.threadFocusReconcileV2
+
 /**
  * Pure Channels reducer. Performs no I/O: every repository read is returned as a
  * [ChannelEffectV2] so tests can assert the state and the request together.
@@ -36,6 +40,19 @@ object ChannelReducerV2 {
         ).reduction()
 
         is ChannelEventV2.OpenTopic -> onOpenTopic(state, event.topicId)
+        ChannelEventV2.FocusTopicNext -> state.moveTopicFocus(1)
+        ChannelEventV2.FocusTopicPrevious -> state.moveTopicFocus(-1)
+        ChannelEventV2.FocusTopicFirst -> state.copy(
+            focusedTopicId = threadFocusEdgeV2(state.topics.map { it.id }, last = false),
+        ).reduction()
+        ChannelEventV2.FocusTopicLast -> state.copy(
+            focusedTopicId = threadFocusEdgeV2(state.topics.map { it.id }, last = true),
+        ).reduction()
+        ChannelEventV2.OpenFocusedTopic -> {
+            val topicId = state.focusedTopicId
+                ?.let { id -> state.topics.firstOrNull { it.id == id }?.topicId }
+            if (topicId == null) state.reduction() else onOpenTopic(state, topicId)
+        }
         is ChannelEventV2.OpenChannelDetail ->
             ChannelDetailReducerV2.open(state, event.channelId)
         ChannelEventV2.CloseChannelDetail -> state.withoutDetail().reduction()
@@ -304,6 +321,10 @@ object ChannelReducerV2 {
         )
     }
 
+    private fun ChannelStateV2.moveTopicFocus(delta: Int): ChannelReductionV2 = copy(
+        focusedTopicId = threadFocusMoveV2(topics.map { it.id }, focusedTopicId, delta),
+    ).reduction()
+
     private fun onTopicsLoaded(
         state: ChannelStateV2,
         event: ChannelEventV2.TopicsLoaded,
@@ -316,6 +337,11 @@ object ChannelReducerV2 {
             val merged = state.topics + event.page.items.filter { known.add(it.id) }
             return state.copy(
                 topics = merged,
+                focusedTopicId = threadFocusReconcileV2(
+                    merged.map { it.id },
+                    state.focusedTopicId,
+                    state.topics.indexOfFirst { it.id == state.focusedTopicId },
+                ),
                 nextToken = event.page.nextToken,
                 hasMore = event.page.hasMore,
                 totalItems = event.page.totalItems,
@@ -327,6 +353,11 @@ object ChannelReducerV2 {
 
         return state.copy(
             topics = event.page.items,
+            focusedTopicId = threadFocusReconcileV2(
+                event.page.items.map { it.id },
+                state.focusedTopicId,
+                state.topics.indexOfFirst { it.id == state.focusedTopicId },
+            ),
             nextToken = event.page.nextToken,
             hasMore = event.page.hasMore,
             totalItems = event.page.totalItems,

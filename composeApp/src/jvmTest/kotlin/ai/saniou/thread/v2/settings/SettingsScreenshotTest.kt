@@ -61,6 +61,13 @@ class SettingsScreenshotTest {
         }
     }
 
+    private fun androidx.compose.ui.test.ComposeUiTest.openSection(
+        section: SettingsSectionIdV2,
+    ) {
+        onNodeWithTag("settings-hub-section-${section.name}").performClick()
+        waitForIdle()
+    }
+
     @Test
     fun settingsDesktopScreenshot() = runComposeUiTest {
         val dependencies = FakeSettingsDependenciesV2()
@@ -76,6 +83,7 @@ class SettingsScreenshotTest {
         }
         waitForIdle()
         onNodeWithTag("v2-settings-page").assertExists()
+        openSection(SettingsSectionIdV2.Appearance)
         onNodeWithText("主题").assertExists()
         onNodeWithText("AMOLED").assertExists()
 
@@ -98,8 +106,8 @@ class SettingsScreenshotTest {
                 dependencies = dependencies,
                 initialState = SettingsStateV2(
                     preferences = amoledPreferences,
-                    themeSelection = ThreadThemeModeV2.Amoled,
-                    lastSaved = SettingsSnapshotV2(amoledPreferences, ThreadThemeModeV2.Amoled),
+                    themeSelection = ThemeChoiceV2.Amoled,
+                    lastSaved = SettingsSnapshotV2(amoledPreferences, ThemeChoiceV2.Amoled),
                     loaded = true,
                     sources = testSettingsSources,
                     sourcesLoaded = true,
@@ -108,6 +116,7 @@ class SettingsScreenshotTest {
         }
         waitForIdle()
         onNodeWithTag("v2-settings-page").assertExists()
+        openSection(SettingsSectionIdV2.Appearance)
         onNodeWithText("AMOLED").assertExists()
 
         writePng(
@@ -142,8 +151,7 @@ class SettingsScreenshotTest {
         }
         waitForIdle()
 
-        onNodeWithText("网络").performScrollTo()
-        waitForIdle()
+        openSection(SettingsSectionIdV2.Network)
         // Run the diagnostic so the captured row shows a result instead of an empty state.
         onNodeWithTag("settings-doh-test").performScrollTo().performClick()
         waitForIdle()

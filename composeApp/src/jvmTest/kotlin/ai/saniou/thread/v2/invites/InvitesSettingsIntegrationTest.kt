@@ -2,6 +2,7 @@ package ai.saniou.thread.v2.invites
 
 import ai.saniou.thread.v2.V2TestTheme
 import ai.saniou.thread.v2.settings.FakeSettingsDependenciesV2
+import ai.saniou.thread.v2.settings.SettingsSectionIdV2
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toArgb
@@ -42,6 +43,11 @@ class InvitesSettingsIntegrationTest {
         }
     }
 
+    private fun androidx.compose.ui.test.ComposeUiTest.openAccount() {
+        onNodeWithTag("settings-hub-section-${SettingsSectionIdV2.Account.name}").performClick()
+        waitForIdle()
+    }
+
     @Test
     fun settingsOpensTheInviteSheetOnlyForAvailableSources() = runDesktopComposeUiTest(width = 1280, height = 900) {
         val dependencies = FakeInvitesDependencies()
@@ -50,6 +56,7 @@ class InvitesSettingsIntegrationTest {
         waitUntil(timeoutMillis = 5_000) {
             onAllNodesWithText("邀请链接").fetchSemanticsNodes().isNotEmpty()
         }
+        openAccount()
         onNodeWithTag("settings-invites-open").performScrollTo().performClick()
         waitUntil(timeoutMillis = 5_000) {
             onAllNodesWithText("friend@example.com").fetchSemanticsNodes().isNotEmpty()
@@ -66,7 +73,9 @@ class InvitesSettingsIntegrationTest {
         waitUntil(timeoutMillis = 5_000) {
             onAllNodesWithText("关于").fetchSemanticsNodes().isNotEmpty()
         }
+        openAccount()
         onNodeWithTag("settings-invites-open").assertDoesNotExist()
+        onNodeWithTag("settings-invites-unavailable").assertExists()
         assertTrue(dependencies.listRequests.isEmpty())
     }
 
@@ -78,6 +87,7 @@ class InvitesSettingsIntegrationTest {
         waitUntil(timeoutMillis = 5_000) {
             onAllNodesWithText("邀请链接").fetchSemanticsNodes().isNotEmpty()
         }
+        openAccount()
         onNodeWithTag("settings-invites-open").performScrollTo().performClick()
         waitUntil(timeoutMillis = 5_000) {
             onAllNodesWithText("friend@example.com").fetchSemanticsNodes().isNotEmpty()

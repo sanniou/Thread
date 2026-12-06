@@ -17,8 +17,11 @@ import ai.saniou.thread.domain.model.block.ContentBlockPreferences
 import ai.saniou.thread.domain.model.block.BlockHideMode
 import ai.saniou.thread.domain.repository.HistoryRepository
 import ai.saniou.thread.domain.repository.PostDraftRepository
+import ai.saniou.thread.domain.repository.SettingsRepository
 import ai.saniou.thread.domain.repository.Source
 import ai.saniou.thread.domain.repository.SourceRepository
+import ai.saniou.thread.domain.repository.getValue
+import ai.saniou.thread.domain.repository.saveValue
 import ai.saniou.thread.domain.repository.SyncRepository
 import ai.saniou.thread.domain.model.operations.ContentSourceKind
 import ai.saniou.thread.domain.model.operations.OperationsSnapshot
@@ -35,6 +38,7 @@ import ai.saniou.thread.v2.settings.NetworkDohProviderV2
 import ai.saniou.thread.v2.settings.NetworkSettingsV2
 import ai.saniou.thread.v2.settings.SettingsDependenciesV2
 import ai.saniou.thread.v2.settings.SourceSettingV2
+import ai.saniou.thread.v2.settings.StoragePreferencesV2
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
@@ -74,6 +78,8 @@ class DomainSettingsDependenciesV2(
     private val onCopyText: ((String) -> Unit)? = null,
     private val contentBlockRepository: ContentBlockRepository? = null,
     private val contentBlockPreferencesRepository: ContentBlockPreferencesRepository? = null,
+    /** Raw settings keys: only the storage preferences use it today. */
+    private val settingsRepository: SettingsRepository? = null,
 ) : SettingsDependenciesV2 {
 
     override fun observe(): Flow<AppearancePreferences> = appearanceRepository.observe()
@@ -83,6 +89,24 @@ class DomainSettingsDependenciesV2(
 
     override suspend fun reset(): Result<Unit> =
         runCatching { appearanceRepository.reset() }
+
+    /**
+     * Network transport first, appearance second: if the network write fails the
+     * appearance preference is untouched, so the failure is a clean no-op for the
+     * user instead of a half-applied reset. Content (sources, accounts, favourites,
+     * history, drafts, block rules, WebDAV credentials) is never touched.
+     */
+    override suspend fun resetAll(): Result<Unit> {
+        if (networkSettings != null) {
+            val network = saveNetworkSettings(NetworkSettingsV2.Default)
+            network.exceptionOrNull()?.let { error ->
+                return Result.failure(
+                    IllegalStateException("网络设置未重置：${error.message ?: "未知错误"}"),
+                )
+            }
+        }
+        return reset()
+    }
 
     override suspend fun blockRules(): Result<BlockRulesV2> {
         val blocks = contentBlockRepository
@@ -248,6 +272,24 @@ class DomainSettingsDependenciesV2(
             val keys = drafts.observeAll().first().map { it.key }
             keys.forEach { key -> drafts.discard(key) }
             keys.size
+        }
+    }
+
+    override suspend fun loadStoragePreferences(): Result<StoragePreferencesV2> {
+        val repository = settingsRepository
+            ?: return Result.failure(IllegalStateException("存储偏好未接线"))
+        return runCatching {
+            val enabled = repository.getValue<Boolean>(StoragePreferencesV2.CLEAR_ON_EXIT_KEY)
+                ?: false
+            StoragePreferencesV2(clearImageCacheOnExit = enabled)
+        }
+    }
+
+    override suspend fun saveStoragePreferences(prefs: StoragePreferencesV2): Result<Unit> {
+        val repository = settingsRepository
+            ?: return Result.failure(IllegalStateException("存储偏好未接线"))
+        return runCatching {
+            repository.saveValue(StoragePreferencesV2.CLEAR_ON_EXIT_KEY, prefs.clearImageCacheOnExit)
         }
     }
 

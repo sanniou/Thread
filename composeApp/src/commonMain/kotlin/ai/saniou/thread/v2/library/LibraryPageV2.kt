@@ -15,6 +15,7 @@ import ai.saniou.coreui.v2.primitives.ThreadIconButtonSizeV2
 import ai.saniou.coreui.v2.primitives.ThreadSkeletonRow
 import ai.saniou.coreui.v2.primitives.ThreadSpinner
 import ai.saniou.coreui.v2.primitives.ThreadTag
+import ai.saniou.coreui.v2.primitives.rememberThreadTextInputFocusTrackerV2
 import ai.saniou.coreui.v2.theme.ThreadThemeV2
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
@@ -46,10 +47,13 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.testTag
+import ai.saniou.coreui.v2.patterns.ThreadPopoverEntryV2
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
@@ -74,6 +78,7 @@ fun LibraryPageV2(
 ) {
     val colors = ThreadThemeV2.colors
     val focusRequester = remember { FocusRequester() }
+    val textInputFocus = rememberThreadTextInputFocusTrackerV2()
 
     Box(
         modifier = modifier
@@ -84,7 +89,57 @@ fun LibraryPageV2(
             .focusable()
             .onPreviewKeyEvent { event ->
                 if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                // The search field owns characters; only Escape still leaves the field.
+                if (textInputFocus.isFocused && event.key != Key.Escape) {
+                    return@onPreviewKeyEvent false
+                }
+                val command = event.isCtrlPressed || event.isMetaPressed
                 when (event.key) {
+                    Key.J -> {
+                        if (command) return@onPreviewKeyEvent false
+                        onEvent(LibraryEventV2.FocusNext)
+                        true
+                    }
+
+                    Key.K -> {
+                        if (command) return@onPreviewKeyEvent false
+                        onEvent(LibraryEventV2.FocusPrevious)
+                        true
+                    }
+
+                    Key.DirectionDown -> {
+                        if (command) return@onPreviewKeyEvent false
+                        onEvent(LibraryEventV2.FocusNext)
+                        true
+                    }
+
+                    Key.DirectionUp -> {
+                        if (command) return@onPreviewKeyEvent false
+                        onEvent(LibraryEventV2.FocusPrevious)
+                        true
+                    }
+
+                    Key.MoveHome -> {
+                        onEvent(LibraryEventV2.FocusFirst)
+                        true
+                    }
+
+                    Key.MoveEnd -> {
+                        onEvent(LibraryEventV2.FocusLast)
+                        true
+                    }
+
+                    Key.Enter, Key.NumPadEnter -> {
+                        onEvent(LibraryEventV2.OpenFocused)
+                        true
+                    }
+
+                    Key.O -> {
+                        if (command) return@onPreviewKeyEvent false
+                        onEvent(LibraryEventV2.OpenFocusedInPane)
+                        true
+                    }
+
                     Key.Escape -> {
                         when {
                             state.bulkConfirmOpen -> {
@@ -210,7 +265,31 @@ private fun LibraryRowV2(
         title = item.displayTitle,
         meta = meta,
         onClick = { onEvent(LibraryEventV2.ItemClicked(item.id)) },
+        // Middle click is "open in the reading pane", not the row's detail sheet.
+        onMiddleClick = { onEvent(LibraryEventV2.OpenInPane(item.id)) },
+        modifier = Modifier.testTag("library-row-${item.id}"),
         selected = selected,
+        highlighted = item.id == state.focusedId,
+        contextMenuItems = listOf(
+            ThreadPopoverEntryV2.Item(
+                label = "打开",
+                onClick = { onEvent(LibraryEventV2.ItemClicked(item.id)) },
+            ),
+            ThreadPopoverEntryV2.Item(
+                label = "名称与提醒",
+                onClick = { onEvent(LibraryEventV2.OpenMeta(item.id)) },
+            ),
+            ThreadPopoverEntryV2.Item(
+                label = "选择",
+                onClick = { onEvent(LibraryEventV2.ToggleSelection(item.id)) },
+            ),
+            ThreadPopoverEntryV2.Divider,
+            ThreadPopoverEntryV2.Item(
+                label = "移除收藏",
+                destructive = true,
+                onClick = { onEvent(LibraryEventV2.RequestRemove(item.id)) },
+            ),
+        ),
         unread = item.opensArticle && !item.read,
         avatarName = item.title,
         avatarSource = item.source,

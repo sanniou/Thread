@@ -142,6 +142,7 @@ fun ThreadPageV2(
                 onBack = onBack,
                 onOpenParticipants = onOpenParticipants,
             )
+            if (state.sourceMode) ThreadSourceEditorTabV2(state = state, onEvent = onEvent)
             if (state.variant == ThreadVariantV2.Article) {
                 ReadingProgressV2(state)
             }
@@ -162,6 +163,9 @@ fun ThreadPageV2(
                 onToggle = blockReveal::toggleAll,
             )
             Row(Modifier.weight(1f).fillMaxWidth()) {
+                if (state.sourceMode) {
+                    ThreadSourceActivityBarV2(state = state, onEvent = onEvent)
+                }
                 Box(Modifier.weight(1f).fillMaxHeight()) {
                     ProvideBlockRevealV2(blockReveal) {
                         ThreadStreamV2(
@@ -176,6 +180,7 @@ fun ThreadPageV2(
                     ThreadFloorRailV2(state = state, onEvent = onEvent)
                 }
             }
+            if (state.sourceMode) ThreadSourceStatusBarV2(state)
             when {
                 state.isLocked -> ThreadLockedBannerV2()
                 state.variant != ThreadVariantV2.Article &&
@@ -464,6 +469,33 @@ private fun threadShortcutsV2(
     if (event.isCtrlPressed || event.isMetaPressed) return false
     if (textInputFocused) return false
     return when {
+        event.key == Key.J || event.key == Key.DirectionDown -> {
+            onEvent(ThreadEventV2.FocusAdjacentPost(delta = 1))
+            true
+        }
+
+        event.key == Key.K || event.key == Key.DirectionUp -> {
+            onEvent(ThreadEventV2.FocusAdjacentPost(delta = -1))
+            true
+        }
+
+        event.key == Key.MoveHome -> {
+            onEvent(ThreadEventV2.FocusFirstPost)
+            true
+        }
+
+        event.key == Key.MoveEnd -> {
+            onEvent(ThreadEventV2.FocusLastPost)
+            true
+        }
+
+        // Enter opens the focused floor's body (the spec's "focus/expand" on T).
+        (event.key == Key.Enter || event.key == Key.NumPadEnter) &&
+            state.focusPostId != null -> {
+            onEvent(ThreadEventV2.ToggleBodyExpanded(state.focusPostId))
+            true
+        }
+
         event.key == Key.G && !event.isShiftPressed -> {
             if (!state.dialect.supportsJump) return false
             onEvent(ThreadEventV2.OpenJumpDialog)

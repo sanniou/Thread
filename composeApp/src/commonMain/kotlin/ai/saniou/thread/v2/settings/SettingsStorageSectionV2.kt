@@ -29,6 +29,8 @@ import androidx.compose.ui.unit.dp
  * History and drafts are danger rows and go through the confirm sheet in
  * [SettingsPageV2]; the image cache is rebuildable, so it clears immediately.
  */
+private val ClearOnExitOptionsV2 = listOf(false, true)
+
 @Composable
 internal fun SettingsStorageSectionV2(
     storage: SettingsStorageV2,
@@ -92,6 +94,21 @@ internal fun SettingsStorageSectionV2(
             testTag = "settings-storage-clear-drafts",
             onClear = { onEvent(SettingsStorageEventV2.ClearRequested(StorageActionV2.ClearDrafts)) },
         )
+
+        ThreadDivider(inset = ThreadDividerInset.Start16)
+        SettingsChoiceRowV2(
+            title = "退出时清空图片缓存",
+            summary = "关闭应用时删除已下载的图片；下次打开会重新下载。默认关闭，以免离线阅读失效。",
+            options = ClearOnExitOptionsV2,
+            selected = storage.prefs.clearImageCacheOnExit,
+            label = { enabled -> if (enabled) "开启" else "关闭" },
+            onSelect = { onEvent(SettingsStorageEventV2.ClearOnExitToggled(it)) },
+            enabled = !storage.prefsSaving,
+            testTag = "settings-storage-clear-on-exit",
+        )
+        storage.prefError?.let { message ->
+            StorageNoteV2("存储偏好未保存：$message", error = true)
+        }
 
         Row(
             modifier = Modifier

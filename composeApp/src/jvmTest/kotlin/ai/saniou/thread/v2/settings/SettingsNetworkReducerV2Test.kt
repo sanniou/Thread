@@ -1,6 +1,5 @@
 package ai.saniou.thread.v2.settings
 
-import ai.saniou.coreui.v2.theme.ThreadThemeModeV2
 import ai.saniou.thread.domain.model.settings.ThemeMode
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceTimeBy
@@ -198,7 +197,7 @@ class SettingsNetworkReducerV2Test {
     @Test
     fun networkRevisionIsIndependentFromTheAppearanceRevision() {
         val start = stateWith()
-        val themed = reduce(start, SettingsEventV2.ThemeSelected(ThreadThemeModeV2.Amoled)).state
+        val themed = reduce(start, SettingsEventV2.ThemeSelected(ThemeChoiceV2.Amoled)).state
         val network = reduce(themed, SettingsEventV2.DohProviderSelected(NetworkDohProviderV2.Google)).state
 
         assertEquals(1L, network.revision)
@@ -650,7 +649,7 @@ class SettingsNetworkReducerV2Test {
         store.start()
         advanceTimeBy(1_000L)
 
-        store.dispatch(SettingsEventV2.ThemeSelected(ThreadThemeModeV2.Amoled))
+        store.dispatch(SettingsEventV2.ThemeSelected(ThemeChoiceV2.Amoled))
         runCurrent()
 
         assertEquals(ThemeMode.AMOLED, dependencies.saved.last().themeMode)

@@ -152,6 +152,12 @@ data class ThreadStateV2(
     val nestedVisible: Boolean = true,
     /** 平铺 / 树形；树形只在 [ThreadDialectV2.supportsNestedTree] 的来源上可选。 */
     val viewMode: ThreadViewModeV2 = ThreadViewModeV2.Flat,
+    /**
+     * VS Code-style source mode: raw post bodies with line numbers, an editor tab,
+     * an activity strip and a status bar (desktop reading chrome, reference
+     * `vscode_theme.dart` / `vscode_workbench_chrome.dart`).
+     */
+    val sourceMode: Boolean = false,
     /** 树形流的根、子回复页与祖先链；平铺时保持为空。 */
     val nestedTree: NestedTreeStateV2 = NestedTreeStateV2(),
     /** 本主题内搜索的草稿与结果页。 */

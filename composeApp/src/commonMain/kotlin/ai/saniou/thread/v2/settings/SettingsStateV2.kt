@@ -48,7 +48,7 @@ data class SettingsAppearanceV2(
 @Immutable
 data class SettingsSnapshotV2(
     val preferences: AppearancePreferences = AppearancePreferences(),
-    val themeSelection: ThreadThemeModeV2 = ThreadThemeModeV2.Paper,
+    val themeSelection: ThemeChoiceV2 = ThemeChoiceV2.System,
 )
 
 /** Inline save/reset result; the page renders it as a small banner, never a toast. */
@@ -73,8 +73,13 @@ sealed interface SettingsFeedbackV2 {
  *
  * [preferences] is the domain truth that is written through
  * [SettingsDependenciesV2.save]. [themeSelection] is the v2 presentation
- * selection; it is derived from [preferences] (including AMOLED, which the domain
- * enum now carries as [ai.saniou.thread.domain.model.settings.ThemeMode.AMOLED]).
+ * selection; it is derived from [preferences] (including SYSTEM, which
+ * [ThemeChoiceV2] persists as `ThemeMode.SYSTEM`).
+ *
+ * [appearance] cannot resolve [ThemeChoiceV2.System] without the platform
+ * preference, so the composition root calls [appearanceFor] with
+ * `isSystemInDarkTheme()`. [appearance] alone paints the light palette and exists
+ * for previews and slice tests.
  *
  * [lastSaved] is the last snapshot confirmed by the repository. A failed save
  * restores it, so rapid stepper edits cannot leave an unconfirmed value on screen.
@@ -90,7 +95,7 @@ sealed interface SettingsFeedbackV2 {
 @Immutable
 data class SettingsStateV2(
     val preferences: AppearancePreferences = AppearancePreferences(),
-    val themeSelection: ThreadThemeModeV2 = ThreadThemeModeV2.Paper,
+    val themeSelection: ThemeChoiceV2 = ThemeChoiceV2.System,
     val lastSaved: SettingsSnapshotV2 = SettingsSnapshotV2(),
     val revision: Long = 0L,
     val saving: Boolean = false,
@@ -112,10 +117,19 @@ data class SettingsStateV2(
     val storage: SettingsStorageV2 = SettingsStorageV2(),
     /** 屏蔽规则 slice: rule list, new-rule draft and the hide mode. */
     val block: SettingsBlockV2 = SettingsBlockV2(),
+    /** Hub navigation: the search query and the section shown in the detail pane. */
+    val hub: SettingsHubV2 = SettingsHubV2(),
 ) {
     val appearance: SettingsAppearanceV2
-        get() = SettingsAppearanceV2(
-            themeMode = themeSelection,
+        get() = appearanceFor(systemDark = false)
+
+    /**
+     * The appearance the shell paints. [systemDark] is the platform preference the
+     * composition root reads; it only changes the result for [ThemeChoiceV2.System].
+     */
+    fun appearanceFor(systemDark: Boolean): SettingsAppearanceV2 =
+        SettingsAppearanceV2(
+            themeMode = themeSelection.resolve(systemDark),
             density = SettingsAppearanceMapperV2.density(preferences.density),
             reducedMotion = SettingsAppearanceMapperV2.reducedMotion(preferences.motionMode),
             fontScale = SettingsAppearanceMapperV2.clampFontScale(preferences.fontScale),
@@ -143,7 +157,7 @@ sealed interface SettingsEventV2 {
     data class PreferencesLoaded(val preferences: AppearancePreferences) : SettingsEventV2
     data class PreferencesFailed(val message: String) : SettingsEventV2
 
-    data class ThemeSelected(val theme: ThreadThemeModeV2) : SettingsEventV2
+    data class ThemeSelected(val theme: ThemeChoiceV2) : SettingsEventV2
     data class DensitySelected(val density: ThreadDensityV2) : SettingsEventV2
     data class MotionSelected(val reducedMotion: Boolean) : SettingsEventV2
     data class FontScaleStep(val direction: Int) : SettingsEventV2
@@ -216,22 +230,28 @@ sealed interface SettingsEventV2 {
         val saved: SettingsSnapshotV2,
     ) : SettingsEventV2
 
+    /** Emitted by the store after a reset also wrote the network defaults. */
+    data class NetworkResetApplied(val settings: NetworkSettingsV2) : SettingsEventV2
+
     data class ResetFailed(val revision: Long, val message: String?) : SettingsEventV2
 
     data object DismissFeedback : SettingsEventV2
+
+    /** Copies a text the page built from real state (About -> 诊断信息). */
+    data class CopyTextRequested(val text: String) : SettingsEventV2
 }
 
 /** One-shot side effects executed by [SettingsStoreV2]. */
 sealed interface SettingsEffectV2 {
     data class Save(
         val preferences: AppearancePreferences,
-        val themeSelection: ThreadThemeModeV2,
+        val themeSelection: ThemeChoiceV2,
         val revision: Long,
     ) : SettingsEffectV2
 
     data class Reset(
         val preferences: AppearancePreferences,
-        val themeSelection: ThreadThemeModeV2,
+        val themeSelection: ThemeChoiceV2,
         val revision: Long,
     ) : SettingsEffectV2
 

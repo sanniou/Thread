@@ -223,6 +223,8 @@ data class WorkbenchPaneState(
     val sourceColumnWidths: Map<ThreadWidthClassV2, Dp> = emptyMap(),
     val railExpanded: Boolean = true,
     val sourceColumnVisible: Boolean = true,
+    /** `Alt+1` collapses the reading pane; `Alt+2` restores the split (desktop only). */
+    val readingVisible: Boolean = true,
 ) {
     /** List pane width for [widthClass]: user override, else the class default, clamped 320–520. */
     fun listWidthFor(widthClass: ThreadWidthClassV2): Dp =
@@ -302,6 +304,11 @@ data class WorkbenchNavState(
     val sourceId: String = "",
     val search: WorkbenchSearchState? = null,
     val palette: WorkbenchPaletteState? = null,
+    /**
+     * The shortcut reference sheet opened by `?`. Ephemeral: it is intentionally
+     * absent from [WorkbenchNavCodecV2], so a restart never re-opens a help overlay.
+     */
+    val shortcutHelpOpen: Boolean = false,
 ) {
     fun stackFor(destination: WorkbenchDestination): List<WorkbenchRoute> =
         stacks[destination] ?: listOf(WorkbenchRoutes.root(destination))
@@ -383,6 +390,9 @@ sealed interface WorkbenchAction {
 
     data class ResetListWidth(val widthClass: ThreadWidthClassV2) : WorkbenchAction
 
+    /** `Alt+1` / `Alt+2`: list-only vs. list + reading on desktop geometry. */
+    data class SetReadingVisible(val visible: Boolean) : WorkbenchAction
+
     data class SetSourceColumnWidth(
         val widthClass: ThreadWidthClassV2,
         val width: Dp,
@@ -410,6 +420,11 @@ sealed interface WorkbenchAction {
 
     data object ClosePalette : WorkbenchAction
 
+    /** `?` opens the shortcut reference (the same table the shell dispatches). */
+    data object OpenShortcutHelp : WorkbenchAction
+
+    data object CloseShortcutHelp : WorkbenchAction
+
     /** Breadcrumb up-navigation: pop the stack down to the clicked segment. */
     data class NavigateBreadcrumb(val index: Int) : WorkbenchAction
 }
@@ -430,6 +445,7 @@ fun reduceWorkbenchNav(
         destination = action.destination,
         palette = null,
         search = null,
+        shortcutHelpOpen = false,
     )
 
     is WorkbenchAction.OpenRoute -> openRoute(state, action.route, action.destination ?: state.destination)
@@ -456,6 +472,10 @@ fun reduceWorkbenchNav(
 
     is WorkbenchAction.ResetListWidth -> state.copy(
         panes = state.panes.resetListWidth(action.widthClass),
+    )
+
+    is WorkbenchAction.SetReadingVisible -> state.copy(
+        panes = state.panes.copy(readingVisible = action.visible),
     )
 
     is WorkbenchAction.SetSourceColumnWidth -> state.copy(
@@ -502,6 +522,13 @@ fun reduceWorkbenchNav(
 
     WorkbenchAction.ClosePalette -> state.copy(palette = null)
 
+    WorkbenchAction.OpenShortcutHelp -> state.copy(
+        shortcutHelpOpen = true,
+        palette = null,
+    )
+
+    WorkbenchAction.CloseShortcutHelp -> state.copy(shortcutHelpOpen = false)
+
     is WorkbenchAction.NavigateBreadcrumb -> navigateBreadcrumb(state, action.index)
 }
 
@@ -528,10 +555,13 @@ private fun openRoute(
             forwardStacks = state.forwardStacks - destination,
             palette = null,
             search = null,
+            shortcutHelpOpen = false,
         )
 }
 
 private fun back(state: WorkbenchNavState, widthClass: ThreadWidthClassV2): WorkbenchNavState {
+    // Topmost overlay first: the help sheet is opened above whatever else is showing.
+    if (state.shortcutHelpOpen) return state.copy(shortcutHelpOpen = false)
     if (state.palette != null) return state.copy(palette = null)
     state.search?.let { search ->
         return if (search.query.isNotEmpty()) {

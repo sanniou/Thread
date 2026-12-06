@@ -82,14 +82,6 @@ class ConsentTransportGate(
             "api.github.com" to ConsentServiceIds.Update,
             "github.com" to ConsentServiceIds.Update,
             "objects.githubusercontent.com" to ConsentServiceIds.Update,
-            // DoH endpoints: the resolvers themselves only answer when DoH is enabled, and
-            // enabling DoH in Settings is the consent action, so the hosts are listed to make
-            // a declined DoH service actually block its resolvers.
-            "cloudflare-dns.com" to ConsentServiceIds.DnsOverHttps,
-            "dns.google" to ConsentServiceIds.DnsOverHttps,
-            "doh.pub" to ConsentServiceIds.DnsOverHttps,
-            "dns.alidns.com" to ConsentServiceIds.DnsOverHttps,
-            "doh.li" to ConsentServiceIds.DnsOverHttps,
         )
     }
 }

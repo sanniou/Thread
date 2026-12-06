@@ -34,6 +34,8 @@ internal class SettingsStorageRunnerV2(
                 when (effect) {
                     SettingsStorageEffectV2.LoadStorage -> load()
                     is SettingsStorageEffectV2.Clear -> clear(effect.action)
+                    SettingsStorageEffectV2.LoadStoragePreferences -> loadPreferences()
+                    is SettingsStorageEffectV2.SaveStoragePreferences -> savePreferences(effect.prefs)
                 }
             }
         }
@@ -51,6 +53,30 @@ internal class SettingsStorageRunnerV2(
             onFailure = { error ->
                 dispatch(
                     SettingsStorageEventV2.StorageLoadFailed(error.message ?: "存储读取失败"),
+                )
+            },
+        )
+    }
+
+    private suspend fun loadPreferences() {
+        guarded { dependencies.loadStoragePreferences() }.fold(
+            onSuccess = { dispatch(SettingsStorageEventV2.PreferencesLoaded(it)) },
+            onFailure = { error ->
+                dispatch(
+                    SettingsStorageEventV2.PreferencesFailed(
+                        error.message ?: "存储偏好读取失败",
+                    ),
+                )
+            },
+        )
+    }
+
+    private suspend fun savePreferences(prefs: StoragePreferencesV2) {
+        guarded { dependencies.saveStoragePreferences(prefs) }.fold(
+            onSuccess = { dispatch(SettingsStorageEventV2.PreferencesSaved(prefs)) },
+            onFailure = { error ->
+                dispatch(
+                    SettingsStorageEventV2.PreferencesSaveFailed(error.message),
                 )
             },
         )

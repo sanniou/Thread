@@ -8,6 +8,10 @@ Production split that frames every verdict: the Android entry point composes the
 
 ## Rollup
 
+Family 1.14 (Settings) is not in this file — its rows live in `matrix-audit-c.md` §1.14.
+It was closed out separately: 12 done / 0 partial / 13 missing, see
+`matrix-audit-b-settings.md`.
+
 Module-completion updates are recorded per family: `matrix-audit-b-search.md` (1.8),
 `matrix-audit-b-library.md` (1.9), `matrix-audit-b-inbox.md` (1.10),
 `matrix-audit-b-chat.md` (1.11), `matrix-audit-b-safety.md` (1.13). The table below already

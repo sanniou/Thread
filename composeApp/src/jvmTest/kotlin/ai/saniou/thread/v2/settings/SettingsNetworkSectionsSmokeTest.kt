@@ -33,6 +33,11 @@ class SettingsNetworkSectionsSmokeTest {
         currentBase = "https://image.nmb.best",
     )
 
+    private fun androidx.compose.ui.test.ComposeUiTest.openNetwork() {
+        onNodeWithTag("settings-hub-section-Network").performClick()
+        waitForIdle()
+    }
+
     @Test
     fun theConsentGateIsAskableAndAnsweringItReachesThePort() = runComposeUiTest {
         val dependencies = FakeSettingsDependenciesV2(
@@ -44,6 +49,7 @@ class SettingsNetworkSectionsSmokeTest {
             }
         }
         waitForIdle()
+        openNetwork()
 
         onNodeWithTag("settings-cdn-consent").performScrollTo().assertExists()
         onNodeWithTag("settings-cdn-consent-accept").performScrollTo().performClick()
@@ -65,6 +71,7 @@ class SettingsNetworkSectionsSmokeTest {
             }
         }
         waitForIdle()
+        openNetwork()
 
         onNodeWithTag("settings-cdn-consent-decline").performScrollTo().performClick()
         waitForIdle()
@@ -88,6 +95,7 @@ class SettingsNetworkSectionsSmokeTest {
             }
         }
         waitForIdle()
+        openNetwork()
 
         onNodeWithText("best-mirror.test").performScrollTo().performClick()
         waitForIdle()
@@ -106,6 +114,7 @@ class SettingsNetworkSectionsSmokeTest {
             }
         }
         waitForIdle()
+        openNetwork()
 
         val field = onNodeWithTag("settings-cdn-override-input").performScrollTo()
         field.performTextInput("http://insecure.test")
@@ -131,6 +140,7 @@ class SettingsNetworkSectionsSmokeTest {
             }
         }
         waitForIdle()
+        openNetwork()
 
         onNodeWithText("HTTP").performScrollTo().performClick()
         waitForIdle()
@@ -180,6 +190,7 @@ class SettingsNetworkSectionsSmokeTest {
             }
         }
         waitForIdle()
+        openNetwork()
 
         onNodeWithTag("settings-diagnostics-log-copy").performScrollTo().performClick()
         waitForIdle()

@@ -28,6 +28,13 @@ import kotlin.test.assertTrue
 @OptIn(ExperimentalTestApi::class)
 class SettingsPageV2SmokeTest {
 
+    private fun androidx.compose.ui.test.ComposeUiTest.openSection(
+        section: SettingsSectionIdV2,
+    ) {
+        onNodeWithTag("settings-hub-section-${section.name}").performClick()
+        waitForIdle()
+    }
+
     @Composable
     private fun Host(
         width: Dp,
@@ -40,65 +47,103 @@ class SettingsPageV2SmokeTest {
     }
 
     @Test
-    fun desktopRendersEverySectionAndTheThemeSegments() = runComposeUiTest {
+    fun desktopRendersTheSearchableIndexAndTheDefaultSection() = runComposeUiTest {
         setContent { Host(1280.dp, 800.dp, FakeSettingsDependenciesV2()) }
         waitForIdle()
 
         onNodeWithTag("v2-settings-page").assertExists()
-        onNodeWithText("外观").assertExists()
+        onNodeWithTag("settings-hub-search").assertExists()
+        SettingsSectionIdV2.entries.forEach { section ->
+            onNodeWithTag("settings-hub-section-${section.name}").assertExists()
+        }
+
+        // Master-detail defaults to 外观 without a click.
         onNodeWithText("主题").assertExists()
+        onNodeWithText("跟随系统").assertExists()
         onNodeWithText("Paper").assertExists()
         onNodeWithText("Graphite").assertExists()
         onNodeWithText("AMOLED").assertExists()
         onNodeWithText("密度").assertExists()
-        onNodeWithText("舒适").assertExists()
         onNodeWithText("字号").assertExists()
+        onNodeWithTag("settings-font-scale-preview").assertExists()
         onNodeWithTag("settings-motion").assertExists()
+
+        openSection(SettingsSectionIdV2.Reading)
         onNodeWithText("阅读宽度").assertExists()
         onNodeWithText("760 dp").assertExists()
         onNodeWithText("行高").assertExists()
         onNodeWithText("1.65").assertExists()
-        onNodeWithText("来源").assertExists()
-        onNodeWithText("贴吧").assertExists()
-        onNodeWithText("Linux.do").assertExists()
-        onNodeWithText("关于").assertExists()
-        onNodeWithText(ThreadBuildInfoV2.VERSION).assertExists()
-        onNodeWithText(ThreadBuildInfoV2.BUILD).assertExists()
 
-        // Network section: real rows, an explicit honesty note, and the diagnostic.
-        onNodeWithTag("settings-network").performScrollTo().assertExists()
-        onNodeWithText("网络").assertExists()
+        openSection(SettingsSectionIdV2.Network)
+        onNodeWithTag("settings-network").assertExists()
         onNodeWithText("DoH 解析服务").assertExists()
-        onNodeWithText("Cloudflare").assertExists()
-        onNodeWithText("自定义").assertExists()
         onNodeWithTag("settings-doh-test").assertExists()
         onNodeWithTag("settings-image-cdn").assertExists()
-        onNodeWithText("图片 CDN 加速").assertExists()
-        // Engine-backed rows: proxy controls and the real resolution diagnostics.
-        onNodeWithTag("settings-proxy-type").performScrollTo().assertExists()
-        onNodeWithText("代理").assertExists()
+        onNodeWithTag("settings-proxy-type").assertExists()
         onNodeWithTag("settings-network-engine-health").assertExists()
-        onNodeWithText("引擎解析").assertExists()
-        // The notice must state what is wired and what the engines cannot do.
-        onNodeWithText(
-            "DoH 已接入 HTTP 引擎（JVM/Android）",
-            substring = true,
-        ).assertExists()
+
+        openSection(SettingsSectionIdV2.Sources)
+        onNodeWithText("贴吧").assertExists()
+        onNodeWithText("Linux.do").assertExists()
+
+        openSection(SettingsSectionIdV2.About)
+        onNodeWithText(ThreadBuildInfoV2.VERSION).assertExists()
+        onNodeWithText(ThreadBuildInfoV2.BUILD).assertExists()
+        onNodeWithTag("settings-licenses-open").assertExists()
+        onNodeWithTag("settings-diagnostics-open").assertExists()
+        onNodeWithTag("settings-releases-open").assertExists()
     }
 
     @Test
-    fun phoneRendersTheSameSectionsAsOneScrollableColumn() = runComposeUiTest {
+    fun phoneDrillsFromTheIndexIntoOneSectionAndBack() = runComposeUiTest {
         setContent { Host(390.dp, 844.dp, FakeSettingsDependenciesV2()) }
         waitForIdle()
 
         onNodeWithTag("v2-settings-page").assertExists()
+        onNodeWithTag("settings-hub-search").assertExists()
+        // The index is a list of sections, not the appearance rows.
+        onNodeWithText("主题").assertDoesNotExist()
+
+        onNodeWithTag("settings-hub-section-Appearance").performClick()
+        waitForIdle()
         onNodeWithText("主题").assertExists()
         onNodeWithText("AMOLED").assertExists()
-        onNodeWithText("阅读宽度").assertExists()
-        onNodeWithText("行高").assertExists()
-        onNodeWithText("来源").assertExists()
-        onNodeWithText("A岛").assertExists()
-        onNodeWithText("关于").assertExists()
+
+        // Back returns to the index, not out of Settings.
+        onNodeWithTag("settings-hub-back").performClick()
+        waitForIdle()
+        onNodeWithTag("settings-hub-section-Reading").performClick()
+        waitForIdle()
+        onNodeWithTag("settings-line-height").performScrollTo().assertExists()
+    }
+
+    @Test
+    fun searchingSettingsFiltersRowsAndNavigatesToTheirSection() = runComposeUiTest {
+        setContent { Host(1280.dp, 800.dp, FakeSettingsDependenciesV2()) }
+        waitForIdle()
+
+        onNodeWithTag("settings-hub-search-input").performTextInput("行高")
+        waitForIdle()
+        // Only the matching row is listed; section names alone do not match "行高".
+        onNodeWithTag("settings-hub-result-Reading-行高").assertExists()
+        onNodeWithTag("settings-hub-result-Appearance-主题").assertDoesNotExist()
+
+        onNodeWithTag("settings-hub-result-Reading-行高").performClick()
+        waitForIdle()
+
+        onNodeWithTag("settings-line-height").performScrollTo().assertExists()
+        // Selecting a result clears the query so the index returns to its tree.
+        onNodeWithText("没有匹配的设置").assertDoesNotExist()
+    }
+
+    @Test
+    fun searchingAnUnknownSettingSaysSo() = runComposeUiTest {
+        setContent { Host(1280.dp, 800.dp, FakeSettingsDependenciesV2()) }
+        waitForIdle()
+
+        onNodeWithTag("settings-hub-search-input").performTextInput("zzz-not-a-setting")
+        waitForIdle()
+        onNodeWithTag("settings-hub-empty").assertExists()
     }
 
     @Test
@@ -123,11 +168,11 @@ class SettingsPageV2SmokeTest {
 
         onNodeWithTag("settings-reset").performScrollTo().performClick()
         waitForIdle()
-        onNodeWithText("恢复默认外观？").assertExists()
+        onNodeWithText("恢复默认配置？").assertExists()
 
         onNodeWithText("取消").performClick()
         waitForIdle()
-        onNodeWithText("恢复默认外观？").assertDoesNotExist()
+        onNodeWithText("恢复默认配置？").assertDoesNotExist()
 
         onNodeWithTag("settings-reset").performScrollTo().performClick()
         waitForIdle()
@@ -135,7 +180,7 @@ class SettingsPageV2SmokeTest {
         waitForIdle()
 
         assertEquals(1, dependencies.resetCount)
-        onNodeWithText("已恢复默认外观").assertExists()
+        onNodeWithText("已恢复默认配置").assertExists()
     }
 
     /* --------------------------------------------------------------------- */
@@ -147,6 +192,7 @@ class SettingsPageV2SmokeTest {
         val dependencies = FakeSettingsDependenciesV2()
         setContent { Host(1280.dp, 800.dp, dependencies) }
         waitForIdle()
+        openSection(SettingsSectionIdV2.Network)
 
         onNodeWithTag("settings-doh-cloudflare").performScrollTo().performClick()
         waitForIdle()
@@ -160,6 +206,7 @@ class SettingsPageV2SmokeTest {
         val dependencies = FakeSettingsDependenciesV2()
         setContent { Host(1280.dp, 800.dp, dependencies) }
         waitForIdle()
+        openSection(SettingsSectionIdV2.Network)
 
         onNodeWithTag("settings-doh-custom").performScrollTo().performClick()
         waitForIdle()
@@ -188,6 +235,7 @@ class SettingsPageV2SmokeTest {
         val dependencies = FakeSettingsDependenciesV2()
         setContent { Host(1280.dp, 800.dp, dependencies) }
         waitForIdle()
+        openSection(SettingsSectionIdV2.Network)
 
         onNodeWithTag("settings-doh-custom").performScrollTo().performClick()
         waitForIdle()
@@ -209,6 +257,7 @@ class SettingsPageV2SmokeTest {
         val dependencies = FakeSettingsDependenciesV2()
         setContent { Host(1280.dp, 800.dp, dependencies) }
         waitForIdle()
+        openSection(SettingsSectionIdV2.Network)
 
         onNodeWithTag("settings-doh-cloudflare").performScrollTo().performClick()
         waitForIdle()
@@ -234,6 +283,7 @@ class SettingsPageV2SmokeTest {
         )
         setContent { Host(1280.dp, 800.dp, dependencies) }
         waitForIdle()
+        openSection(SettingsSectionIdV2.Network)
 
         onNodeWithTag("settings-doh-test").performScrollTo().performClick()
         waitForIdle()
@@ -246,6 +296,7 @@ class SettingsPageV2SmokeTest {
         val dependencies = FakeSettingsDependenciesV2()
         setContent { Host(1280.dp, 800.dp, dependencies) }
         waitForIdle()
+        openSection(SettingsSectionIdV2.Network)
 
         onNodeWithTag("settings-image-cdn").performScrollTo()
         onNodeWithText("开启").performScrollTo().performClick()
@@ -262,6 +313,7 @@ class SettingsPageV2SmokeTest {
         )
         setContent { Host(1280.dp, 800.dp, dependencies) }
         waitForIdle()
+        openSection(SettingsSectionIdV2.Network)
 
         onNodeWithTag("settings-image-cdn-base-input").performScrollTo()
             .performTextInput("cdn.example.test")
@@ -272,5 +324,56 @@ class SettingsPageV2SmokeTest {
         waitForIdle()
 
         assertTrue(dependencies.savedNetwork.isEmpty(), "an invalid base must not be persisted")
+    }
+
+    /* --------------------------------------------------------------------- */
+    /* Storage / About                                                       */
+    /* --------------------------------------------------------------------- */
+
+    @Test
+    fun clearOnExitToggleWritesTheStoredPreference() = runComposeUiTest {
+        val dependencies = FakeSettingsDependenciesV2()
+        setContent { Host(1280.dp, 800.dp, dependencies) }
+        waitForIdle()
+        openSection(SettingsSectionIdV2.Storage)
+
+        onNodeWithTag("settings-storage-clear-on-exit").performScrollTo().assertExists()
+        onNodeWithText("开启").performScrollTo().performClick()
+        waitForIdle()
+
+        assertEquals(
+            true,
+            dependencies.savedStoragePrefs.last().clearImageCacheOnExit,
+        )
+        onNodeWithText("退出时将清空图片缓存").assertExists()
+    }
+
+    @Test
+    fun licensesSheetListsTheDeclaredDependencies() = runComposeUiTest {
+        setContent { Host(1280.dp, 800.dp, FakeSettingsDependenciesV2()) }
+        waitForIdle()
+        openSection(SettingsSectionIdV2.About)
+
+        onNodeWithTag("settings-licenses-open").performScrollTo().performClick()
+        waitForIdle()
+
+        onNodeWithTag("settings-licenses-sheet").assertExists()
+        onNodeWithText("Kodein DI").assertExists()
+        onNodeWithText("MPL-2.0").assertExists()
+    }
+
+    @Test
+    fun diagnosticsSheetRendersTheRealSnapshot() = runComposeUiTest {
+        setContent { Host(1280.dp, 800.dp, FakeSettingsDependenciesV2()) }
+        waitForIdle()
+        openSection(SettingsSectionIdV2.About)
+
+        onNodeWithTag("settings-diagnostics-open").performScrollTo().performClick()
+        waitForIdle()
+
+        onNodeWithTag("settings-diagnostics-sheet").assertExists()
+        onNodeWithTag("settings-diagnostics-0").assertExists()
+        onNodeWithTag("settings-diagnostics-9").assertExists()
+        onNodeWithTag("settings-diagnostics-copy").assertExists()
     }
 }

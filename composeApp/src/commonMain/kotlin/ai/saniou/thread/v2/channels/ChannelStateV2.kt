@@ -150,6 +150,8 @@ data class ChannelStateV2(
     val catalogPhase: ChannelCatalogPhaseV2 = ChannelCatalogPhaseV2.Loading,
     val catalogError: String? = null,
     val topics: List<ChannelTopicV2> = emptyList(),
+    /** Roving keyboard cursor for the topic list (J/K); reducer state. */
+    val focusedTopicId: String? = null,
     val topicsPhase: ChannelTopicsPhaseV2 = ChannelTopicsPhaseV2.Idle,
     val topicsError: String? = null,
     val loadMoreError: String? = null,
@@ -391,6 +393,13 @@ sealed interface ChannelEventV2 {
     data object DismissBanner : ChannelEventV2
 
     data class OpenTopic(val topicId: String) : ChannelEventV2
+
+    // ---- Roving topic cursor (J/K, Home/End, Enter/O) ----
+    data object FocusTopicNext : ChannelEventV2
+    data object FocusTopicPrevious : ChannelEventV2
+    data object FocusTopicFirst : ChannelEventV2
+    data object FocusTopicLast : ChannelEventV2
+    data object OpenFocusedTopic : ChannelEventV2
 
     /** Opens the forum-detail sheet for [channelId] and requests its real payload. */
     data class OpenChannelDetail(val channelId: String) : ChannelEventV2

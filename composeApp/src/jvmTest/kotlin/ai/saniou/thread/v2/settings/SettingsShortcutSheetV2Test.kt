@@ -10,12 +10,17 @@ import ai.saniou.thread.v2.shell.WorkbenchShortcutChordV2
 import ai.saniou.thread.v2.shell.WorkbenchShortcutIdV2
 import ai.saniou.thread.v2.shell.WorkbenchShortcutsV2
 import ai.saniou.thread.v2.shell.WorkbenchShell
+import ai.saniou.thread.v2.shell.reduceWorkbenchNav
 import ai.saniou.thread.v2.shell.WorkbenchStrings
 import ai.saniou.thread.v2.previewChrome
 import ai.saniou.thread.v2.previewNavState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -139,9 +144,63 @@ class SettingsShortcutSheetV2Test {
                         actions,
                         chord.label,
                     )
+
+                    WorkbenchShortcutIdV2.Help -> assertEquals<List<WorkbenchAction>>(
+                        listOf(WorkbenchAction.OpenShortcutHelp),
+                        actions,
+                        chord.label,
+                    )
+
+                    WorkbenchShortcutIdV2.ListOnly -> assertEquals<List<WorkbenchAction>>(
+                        listOf(WorkbenchAction.SetReadingVisible(false)),
+                        actions,
+                        chord.label,
+                    )
+
+                    WorkbenchShortcutIdV2.ReadingPane -> assertEquals<List<WorkbenchAction>>(
+                        listOf(WorkbenchAction.SetReadingVisible(true)),
+                        actions,
+                        chord.label,
+                    )
                 }
             }
         }
+    }
+
+    /**
+     * `?` is the row's whole point: the chord must open the sheet in the real shell,
+     * not merely resolve to an id.
+     */
+    @Test
+    fun questionMarkOpensTheShortcutSheetInTheRealShell() = runDesktopComposeUiTest(1280, 800) {
+        setContent {
+            var nav by remember { mutableStateOf(previewNavState()) }
+            Box(modifier = Modifier.size(1280.dp, 800.dp)) {
+                WorkbenchShell(
+                    state = nav,
+                    chrome = previewChrome(nav, WorkbenchStrings.Default),
+                    onAction = { nav = reduceWorkbenchNav(nav, it) },
+                    list = {},
+                    reading = {},
+                    strings = WorkbenchStrings.Default,
+                    themeMode = ThreadThemeModeV2.Paper,
+                    density = ThreadDensityV2.Comfortable,
+                )
+            }
+        }
+        waitForIdle()
+        onNodeWithTag("settings-shortcuts-sheet").assertDoesNotExist()
+
+        onNodeWithTag(SHELL_TAG).requestFocus()
+        onNodeWithTag(SHELL_TAG).performKeyInput {
+            withKeyDown(Key.ShiftLeft) { pressKey(Key.Slash) }
+        }
+        waitForIdle()
+
+        onNodeWithTag("settings-shortcuts-sheet").assertExists()
+        // Grouped, and the chord that opened it is listed under its own group.
+        onNodeWithText("浮层与搜索").assertExists()
+        onNodeWithText("快捷键参考（?）").assertExists()
     }
 
     /** The catalogue has no chord that resolves to a different entry (no shadowing). */
@@ -153,6 +212,7 @@ class SettingsShortcutSheetV2Test {
                     key = chord.key,
                     command = chord.primaryModifier,
                     shift = chord.shift,
+                    alt = chord.alt,
                 )
                 assertEquals(entry.id, match?.id, "chord ${chord.label}")
                 if (entry.id == WorkbenchShortcutIdV2.Destination) {
@@ -196,6 +256,14 @@ class SettingsShortcutSheetV2Test {
     }
 
     private fun KeyInjectionScope.pressChordBody(chord: WorkbenchShortcutChordV2) {
+        if (chord.alt) {
+            withKeyDown(Key.AltLeft) { pressChordWithShift(chord) }
+        } else {
+            pressChordWithShift(chord)
+        }
+    }
+
+    private fun KeyInjectionScope.pressChordWithShift(chord: WorkbenchShortcutChordV2) {
         if (chord.shift) {
             withKeyDown(Key.ShiftLeft) { pressKey(chord.key) }
         } else {

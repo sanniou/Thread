@@ -1,7 +1,6 @@
 package ai.saniou.thread.v2.settings
 
 import ai.saniou.coreui.v2.theme.ThreadDensityV2
-import ai.saniou.coreui.v2.theme.ThreadThemeModeV2
 import ai.saniou.thread.domain.model.settings.AppearancePreferences
 import ai.saniou.thread.domain.model.settings.InterfaceDensity
 import ai.saniou.thread.domain.model.settings.MotionMode
@@ -26,23 +25,23 @@ class SettingsReducerV2Test {
 
     @Test
     fun themeSelectionIsOptimisticAndSavesAmoledAsAmoled() {
-        val reduction = reduce(loadedSettingsState(), SettingsEventV2.ThemeSelected(ThreadThemeModeV2.Amoled))
+        val reduction = reduce(loadedSettingsState(), SettingsEventV2.ThemeSelected(ThemeChoiceV2.Amoled))
 
-        assertEquals(ThreadThemeModeV2.Amoled, reduction.state.themeSelection)
+        assertEquals(ThemeChoiceV2.Amoled, reduction.state.themeSelection)
         assertTrue(reduction.state.saving)
         assertEquals(1L, reduction.state.revision)
         val effect = assertIs<SettingsEffectV2.Save>(reduction.effects.single())
         assertEquals(ThemeMode.AMOLED, effect.preferences.themeMode)
-        assertEquals(ThreadThemeModeV2.Amoled, effect.themeSelection)
+        assertEquals(ThemeChoiceV2.Amoled, effect.themeSelection)
     }
 
     @Test
     fun savedEventClearsTheSavingFlagAndShowsConfirmation() {
         val pending = reduce(
             loadedSettingsState(),
-            SettingsEventV2.ThemeSelected(ThreadThemeModeV2.Graphite),
+            SettingsEventV2.ThemeSelected(ThemeChoiceV2.Graphite),
         ).state
-        val saved = SettingsSnapshotV2(DarkPreferences, ThreadThemeModeV2.Graphite)
+        val saved = SettingsSnapshotV2(DarkPreferences, ThemeChoiceV2.Graphite)
 
         val reduction = reduce(pending, SettingsEventV2.SaveSucceeded(pending.revision, saved))
 
@@ -55,7 +54,7 @@ class SettingsReducerV2Test {
     @Test
     fun failedSaveRollsBackToTheLastConfirmedSnapshot() {
         val initial = loadedSettingsState()
-        val pending = reduce(initial, SettingsEventV2.ThemeSelected(ThreadThemeModeV2.Graphite)).state
+        val pending = reduce(initial, SettingsEventV2.ThemeSelected(ThemeChoiceV2.Graphite)).state
 
         val reduction = reduce(
             pending,
@@ -63,7 +62,7 @@ class SettingsReducerV2Test {
         )
 
         assertEquals(initial.preferences, reduction.state.preferences)
-        assertEquals(ThreadThemeModeV2.Paper, reduction.state.themeSelection)
+        assertEquals(ThemeChoiceV2.System, reduction.state.themeSelection)
         assertFalse(reduction.state.saving)
         assertEquals(SettingsFeedbackV2.Failed("磁盘已满"), reduction.state.feedback)
     }
@@ -72,9 +71,9 @@ class SettingsReducerV2Test {
     fun successThenLaterFailureRollsBackToTheSuccessfulSnapshot() {
         val first = reduce(
             loadedSettingsState(),
-            SettingsEventV2.ThemeSelected(ThreadThemeModeV2.Graphite),
+            SettingsEventV2.ThemeSelected(ThemeChoiceV2.Graphite),
         )
-        val firstSaved = SettingsSnapshotV2(DarkPreferences, ThreadThemeModeV2.Graphite)
+        val firstSaved = SettingsSnapshotV2(DarkPreferences, ThemeChoiceV2.Graphite)
         val confirmed = reduce(
             first.state,
             SettingsEventV2.SaveSucceeded(first.state.revision, firstSaved),
@@ -90,7 +89,7 @@ class SettingsReducerV2Test {
         ).state
 
         assertEquals(DarkPreferences, rolledBack.preferences)
-        assertEquals(ThreadThemeModeV2.Graphite, rolledBack.themeSelection)
+        assertEquals(ThemeChoiceV2.Graphite, rolledBack.themeSelection)
         assertEquals(
             SettingsFeedbackV2.Failed("设置未保存，已恢复上一次的值"),
             rolledBack.feedback,
@@ -101,7 +100,7 @@ class SettingsReducerV2Test {
     fun staleFailureDoesNotUndoNewerOptimisticEdits() {
         val first = reduce(
             loadedSettingsState(),
-            SettingsEventV2.ThemeSelected(ThreadThemeModeV2.Graphite),
+            SettingsEventV2.ThemeSelected(ThemeChoiceV2.Graphite),
         ).state
         val second = reduce(
             first,
@@ -125,7 +124,7 @@ class SettingsReducerV2Test {
         val confirmed = reduce(requested, SettingsEventV2.ConfirmReset)
         assertFalse(confirmed.state.showResetConfirm)
         assertEquals(AppearancePreferences(), confirmed.state.preferences)
-        assertEquals(ThreadThemeModeV2.Paper, confirmed.state.themeSelection)
+        assertEquals(ThemeChoiceV2.System, confirmed.state.themeSelection)
         assertTrue(confirmed.state.saving)
         val effect = assertIs<SettingsEffectV2.Reset>(confirmed.effects.single())
         assertEquals(AppearancePreferences(), effect.preferences)
@@ -151,7 +150,7 @@ class SettingsReducerV2Test {
         ).state
 
         assertEquals(DarkPreferences, rolledBack.preferences)
-        assertEquals(ThreadThemeModeV2.Graphite, rolledBack.themeSelection)
+        assertEquals(ThemeChoiceV2.Graphite, rolledBack.themeSelection)
         assertEquals(SettingsFeedbackV2.Failed("重置失败"), rolledBack.feedback)
     }
 
@@ -185,25 +184,25 @@ class SettingsReducerV2Test {
     fun loadedAmoledPreferencesKeepTheAmoledSelection() {
         val amoled = loadedSettingsState(
             AppearancePreferences(themeMode = ThemeMode.AMOLED),
-            ThreadThemeModeV2.Amoled,
+            ThemeChoiceV2.Amoled,
         )
         val reduction = reduce(
             amoled,
             SettingsEventV2.PreferencesLoaded(AppearancePreferences(themeMode = ThemeMode.AMOLED)),
         )
 
-        assertEquals(ThreadThemeModeV2.Amoled, reduction.state.themeSelection)
+        assertEquals(ThemeChoiceV2.Amoled, reduction.state.themeSelection)
         assertEquals(ThemeMode.AMOLED, reduction.state.preferences.themeMode)
     }
 
     @Test
     fun loadedDarkPreferencesResolveToGraphite() {
         val reduction = reduce(
-            loadedSettingsState(theme = ThreadThemeModeV2.Amoled),
+            loadedSettingsState(theme = ThemeChoiceV2.Amoled),
             SettingsEventV2.PreferencesLoaded(DarkPreferences),
         )
 
-        assertEquals(ThreadThemeModeV2.Graphite, reduction.state.themeSelection)
+        assertEquals(ThemeChoiceV2.Graphite, reduction.state.themeSelection)
         assertEquals(DarkPreferences, reduction.state.preferences)
     }
 
@@ -211,11 +210,11 @@ class SettingsReducerV2Test {
     fun emissionDuringSaveDoesNotOverwriteTheOptimisticValue() {
         val pending = reduce(
             loadedSettingsState(),
-            SettingsEventV2.ThemeSelected(ThreadThemeModeV2.Graphite),
+            SettingsEventV2.ThemeSelected(ThemeChoiceV2.Graphite),
         ).state
         val reduction = reduce(pending, SettingsEventV2.PreferencesLoaded(AppearancePreferences()))
 
-        assertEquals(ThreadThemeModeV2.Graphite, reduction.state.themeSelection)
+        assertEquals(ThemeChoiceV2.Graphite, reduction.state.themeSelection)
         assertTrue(reduction.state.saving)
     }
 
@@ -268,7 +267,7 @@ class SettingsReducerV2Test {
     fun feedbackCanBeDismissed() {
         val pending = reduce(
             loadedSettingsState(),
-            SettingsEventV2.ThemeSelected(ThreadThemeModeV2.Graphite),
+            SettingsEventV2.ThemeSelected(ThemeChoiceV2.Graphite),
         ).state
         val failed = reduce(
             pending,
@@ -291,7 +290,7 @@ class SettingsReducerV2Test {
 
         assertTrue(store.state.value.loaded)
         assertEquals(DarkPreferences, store.state.value.preferences)
-        assertEquals(ThreadThemeModeV2.Graphite, store.state.value.themeSelection)
+        assertEquals(ThemeChoiceV2.Graphite, store.state.value.themeSelection)
         assertEquals(testSettingsSources, store.state.value.sources)
     }
 
@@ -302,7 +301,7 @@ class SettingsReducerV2Test {
         store.start()
         runCurrent()
 
-        store.dispatch(SettingsEventV2.ThemeSelected(ThreadThemeModeV2.Graphite))
+        store.dispatch(SettingsEventV2.ThemeSelected(ThemeChoiceV2.Graphite))
         runCurrent()
 
         assertEquals(ThemeMode.DARK, dependencies.saved.last().themeMode)
@@ -317,11 +316,11 @@ class SettingsReducerV2Test {
         store.start()
         runCurrent()
 
-        store.dispatch(SettingsEventV2.ThemeSelected(ThreadThemeModeV2.Amoled))
+        store.dispatch(SettingsEventV2.ThemeSelected(ThemeChoiceV2.Amoled))
         runCurrent()
 
         assertEquals(ThemeMode.AMOLED, dependencies.saved.last().themeMode)
-        assertEquals(ThreadThemeModeV2.Amoled, store.state.value.themeSelection)
+        assertEquals(ThemeChoiceV2.Amoled, store.state.value.themeSelection)
         assertEquals(ThemeMode.AMOLED, store.state.value.preferences.themeMode)
         assertEquals(SettingsFeedbackV2.Saved, store.state.value.feedback)
     }
@@ -335,10 +334,10 @@ class SettingsReducerV2Test {
         store.start()
         runCurrent()
 
-        store.dispatch(SettingsEventV2.ThemeSelected(ThreadThemeModeV2.Amoled))
+        store.dispatch(SettingsEventV2.ThemeSelected(ThemeChoiceV2.Amoled))
         runCurrent()
 
-        assertEquals(ThreadThemeModeV2.Paper, store.state.value.themeSelection)
+        assertEquals(ThemeChoiceV2.System, store.state.value.themeSelection)
         assertEquals(SettingsFeedbackV2.Failed("磁盘不可写"), store.state.value.feedback)
     }
 
@@ -370,5 +369,50 @@ class SettingsReducerV2Test {
         assertTrue(store.state.value.sourcesLoaded)
         assertTrue(store.state.value.sources.isEmpty())
         assertEquals("catalog unavailable", store.state.value.sourceError)
+    }
+
+    @Test
+    fun resetWritesTheSystemDefaultAndClearsTheNetworkSlice() {
+        val before = loadedSettingsState(
+            AppearancePreferences(
+                themeMode = ThemeMode.DARK,
+                density = InterfaceDensity.SPACIOUS,
+                fontScale = 1.4f,
+            ),
+            ThemeChoiceV2.Graphite,
+        ).let { loaded ->
+            loaded.copy(
+                network = NetworkStateV2(
+                    settings = NetworkSettingsV2(
+                        provider = NetworkDohProviderV2.Cloudflare,
+                        proxyType = NetworkProxyTypeV2.Socks,
+                    ),
+                    loaded = true,
+                ),
+            )
+        }
+
+        val asked = reduce(before, SettingsEventV2.RequestReset).state
+        val confirmed = reduce(asked, SettingsEventV2.ConfirmReset)
+        assertEquals(ThemeChoiceV2.System, confirmed.state.themeSelection)
+        assertEquals(AppearancePreferences(), confirmed.state.preferences)
+        val effect = assertIs<SettingsEffectV2.Reset>(confirmed.effects.single())
+
+        val done = reduce(
+            confirmed.state,
+            SettingsEventV2.ResetSucceeded(
+                effect.revision,
+                SettingsSnapshotV2(AppearancePreferences(), ThemeChoiceV2.System),
+            ),
+        ).state
+        assertEquals(SettingsFeedbackV2.Reset, done.feedback)
+
+        val networkReset = reduce(
+            done,
+            SettingsEventV2.NetworkResetApplied(NetworkSettingsV2.Default),
+        ).state
+        assertEquals(NetworkSettingsV2.Default, networkReset.network.settings)
+        assertEquals(NetworkSettingsV2.Default, networkReset.network.lastSaved)
+        assertEquals(SettingsFeedbackV2.Reset, networkReset.feedback)
     }
 }

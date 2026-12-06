@@ -11,18 +11,14 @@ import kotlin.math.roundToInt
 /**
  * Pure domain -> v2 appearance mapping.
  *
- * Limitations, stated instead of faked:
- * - [ThemeMode.SYSTEM] resolves to [ThreadThemeModeV2.Paper]. v2 Settings has no
- *   platform-theme listener wired to the persisted preference, so a legacy
- *   "follow system" value is shown and painted as Paper. The saved value stays
- *   [ThemeMode.SYSTEM], but a restart renders it as Paper again;
- *   `threadDefaultThemeModeV2()` still exists for previews that do not read
- *   persisted preferences.
- * - [MotionMode.SYSTEM] maps to motion enabled. v2 does not read the platform
- *   "reduce motion" setting, so SYSTEM is not the same as "follow the OS".
+ * Theme follows the system when [ThemeMode.SYSTEM] is stored: [ThemeChoiceV2.System]
+ * resolves through `isSystemInDarkTheme()` at the composition root
+ * ([appearanceFor]), so the persisted value, the control and the painted palette
+ * agree. The round-trip is lossless for all four values.
  *
- * Theme round-trips are lossless except for [ThemeMode.SYSTEM]:
- * LIGHT <-> Paper, DARK <-> Graphite, AMOLED <-> Amoled.
+ * Limitation, stated instead of faked: [MotionMode.SYSTEM] maps to motion enabled.
+ * v2 does not read the platform "reduce motion" setting, so SYSTEM is not the same
+ * as "follow the OS".
  */
 object SettingsAppearanceMapperV2 {
     const val FONT_SCALE_MIN_PERCENT: Int = 85
@@ -37,19 +33,11 @@ object SettingsAppearanceMapperV2 {
     const val READER_LINE_HEIGHT_MAX_PERCENT: Int = 220
     const val READER_LINE_HEIGHT_STEP_PERCENT: Int = 5
 
-    fun themeMode(mode: ThemeMode): ThreadThemeModeV2 = when (mode) {
-        ThemeMode.SYSTEM -> ThreadThemeModeV2.Paper
-        ThemeMode.LIGHT -> ThreadThemeModeV2.Paper
-        ThemeMode.DARK -> ThreadThemeModeV2.Graphite
-        ThemeMode.AMOLED -> ThreadThemeModeV2.Amoled
-    }
+    fun themeChoice(mode: ThemeMode): ThemeChoiceV2 = ThemeChoiceV2.of(mode)
 
-    /** Lossless except [ThreadThemeModeV2.Paper] -> [ThemeMode.LIGHT] (SYSTEM is not re-derivable). */
-    fun themeMode(mode: ThreadThemeModeV2): ThemeMode = when (mode) {
-        ThreadThemeModeV2.Paper -> ThemeMode.LIGHT
-        ThreadThemeModeV2.Graphite -> ThemeMode.DARK
-        ThreadThemeModeV2.Amoled -> ThemeMode.AMOLED
-    }
+    /** The palette [choice] paints for the current platform preference. */
+    fun themeMode(choice: ThemeChoiceV2, systemDark: Boolean): ThreadThemeModeV2 =
+        choice.resolve(systemDark)
 
     fun density(density: InterfaceDensity): ThreadDensityV2 = when (density) {
         InterfaceDensity.COMPACT -> ThreadDensityV2.Compact
@@ -70,7 +58,8 @@ object SettingsAppearanceMapperV2 {
 
     fun appearance(preferences: AppearancePreferences): SettingsAppearanceV2 =
         SettingsAppearanceV2(
-            themeMode = themeMode(preferences.themeMode),
+            // A host without the OS preference (previews, tests) paints the light palette.
+            themeMode = themeChoice(preferences.themeMode).resolve(systemDark = false),
             density = density(preferences.density),
             reducedMotion = reducedMotion(preferences.motionMode),
             fontScale = clampFontScale(preferences.fontScale),
@@ -80,8 +69,8 @@ object SettingsAppearanceMapperV2 {
 
     fun withTheme(
         preferences: AppearancePreferences,
-        theme: ThreadThemeModeV2,
-    ): AppearancePreferences = preferences.copy(themeMode = themeMode(theme))
+        choice: ThemeChoiceV2,
+    ): AppearancePreferences = preferences.copy(themeMode = choice.persisted)
 
     fun withDensity(
         preferences: AppearancePreferences,

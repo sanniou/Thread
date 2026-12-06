@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import ai.saniou.coreui.v2.content.ThreadRichBodyV2
 import ai.saniou.coreui.v2.patterns.ThreadPopoverEntryV2
 import ai.saniou.coreui.v2.patterns.ThreadPopoverMenu
+import ai.saniou.coreui.v2.patterns.threadPointerActionsV2
 import ai.saniou.coreui.v2.primitives.ThreadAvatar
 import ai.saniou.coreui.v2.primitives.ThreadAvatarSizeV2
 import ai.saniou.coreui.v2.primitives.ThreadBadge
@@ -113,30 +114,42 @@ internal fun ThreadPostItemV2(
         modifier = Modifier
             .fillMaxWidth()
             .then(if (highlighted) Modifier.background(colors.accentSoft) else Modifier)
+            .testTag("thread-post-${post.id}")
+            // Right-click anywhere on the floor opens the same menu the `⋯` button
+            // opens; the reducer's `menuPostId` keeps one menu open at a time.
+            .threadPointerActionsV2(
+                onSecondaryClick = { onEvent(ThreadEventV2.OpenMenu(post.id)) },
+            )
             .padding(vertical = if (state.variant == ThreadVariantV2.Article) spacing.s6 else spacing.s5),
     ) {
         PostHeaderV2(post = post, state = state, onAuthorClick = onAuthorClick)
         Spacer(Modifier.height(spacing.s3))
         SelectionContainer {
             Column {
-                ThreadRichBodyV2(
-                    source = post.body,
-                    style = if (state.variant == ThreadVariantV2.Article) {
-                        typography.articleBody
-                    } else {
-                        typography.postBody
-                    },
-                    color = colors.ink,
-                    maxLines = if (longBody && !expanded) 12 else Int.MAX_VALUE,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (longBody) {
-                    ThreadButton(
-                        onClick = { onEvent(ThreadEventV2.ToggleBodyExpanded(post.id)) },
-                        text = if (expanded) "收起" else "展开全文",
-                        variant = ThreadButtonVariant.Quiet,
-                        size = ThreadButtonSize.Compact,
+                if (state.sourceMode) {
+                    // Source mode shows the connector's exact Markdown, not a second
+                    // rendering of it: the gutter must line up with what was delivered.
+                    ThreadSourceBodyV2(post = post)
+                } else {
+                    ThreadRichBodyV2(
+                        source = post.body,
+                        style = if (state.variant == ThreadVariantV2.Article) {
+                            typography.articleBody
+                        } else {
+                            typography.postBody
+                        },
+                        color = colors.ink,
+                        maxLines = if (longBody && !expanded) 12 else Int.MAX_VALUE,
+                        overflow = TextOverflow.Ellipsis,
                     )
+                    if (longBody) {
+                        ThreadButton(
+                            onClick = { onEvent(ThreadEventV2.ToggleBodyExpanded(post.id)) },
+                            text = if (expanded) "收起" else "展开全文",
+                            variant = ThreadButtonVariant.Quiet,
+                            size = ThreadButtonSize.Compact,
+                        )
+                    }
                 }
             }
         }

@@ -36,6 +36,12 @@ sealed interface ThreadEventV2 {
 
     data class AnchorChanged(val postId: String?) : ThreadEventV2
 
+    // ---- Roving post cursor (J/K, Home/End) ----
+    /** Move the reading cursor by [delta] floors and scroll to it. */
+    data class FocusAdjacentPost(val delta: Int) : ThreadEventV2
+    data object FocusFirstPost : ThreadEventV2
+    data object FocusLastPost : ThreadEventV2
+
     data object JumpToFirstUnread : ThreadEventV2
     data object OpenJumpDialog : ThreadEventV2
     data class JumpInputChanged(val input: String) : ThreadEventV2
@@ -51,6 +57,9 @@ sealed interface ThreadEventV2 {
     // --- 平铺 / 树形（嵌套话题插件） -----------------------------------------------------------
     /** Switch the reading stream; a source without the plugin ignores it. */
     data class SetViewMode(val mode: ThreadViewModeV2) : ThreadEventV2
+
+    /** Toggle the desktop source/editor reading chrome. */
+    data object ToggleSourceMode : ThreadEventV2
 
     /** Ask for the next page of tree roots using the opaque token the previous page returned. */
     data object LoadMoreNestedRoots : ThreadEventV2

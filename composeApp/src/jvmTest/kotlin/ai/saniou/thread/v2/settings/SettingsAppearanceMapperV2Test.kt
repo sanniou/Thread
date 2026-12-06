@@ -37,26 +37,12 @@ class SettingsAppearanceMapperV2Test {
     }
 
     @Test
-    fun themeEnumInverseRoundTripsExceptForSystem() {
-        assertEquals(ThreadThemeModeV2.Paper, mapperTheme(ThemeMode.LIGHT))
-        assertEquals(ThreadThemeModeV2.Graphite, mapperTheme(ThemeMode.DARK))
-        assertEquals(ThreadThemeModeV2.Amoled, mapperTheme(ThemeMode.AMOLED))
-        assertEquals(ThemeMode.LIGHT, SettingsAppearanceMapperV2.themeMode(ThreadThemeModeV2.Paper))
-        assertEquals(
-            ThemeMode.DARK,
-            SettingsAppearanceMapperV2.themeMode(ThreadThemeModeV2.Graphite),
-        )
-        assertEquals(
-            ThemeMode.AMOLED,
-            SettingsAppearanceMapperV2.themeMode(ThreadThemeModeV2.Amoled),
-        )
-    }
-
-    @Test
-    fun everyV2ThemeRoundTripsLosslesslyThroughTheDomain() {
-        for (theme in ThreadThemeModeV2.entries) {
-            val domain = SettingsAppearanceMapperV2.themeMode(theme)
-            assertEquals(theme, SettingsAppearanceMapperV2.themeMode(domain), "$theme")
+    fun themeChoiceRoundTripsLosslesslyThroughTheDomain() {
+        for (mode in ThemeMode.entries) {
+            assertEquals(mode, ThemeChoiceV2.of(mode).persisted, "$mode")
+        }
+        for (choice in ThemeChoiceV2.entries) {
+            assertEquals(choice, ThemeChoiceV2.of(choice.persisted), "$choice")
         }
     }
 
@@ -64,17 +50,17 @@ class SettingsAppearanceMapperV2Test {
     fun amoledPersistsAsAmoledAndIsNoLongerLossy() {
         val preferences = SettingsAppearanceMapperV2.withTheme(
             AppearancePreferences(themeMode = ThemeMode.DARK),
-            ThreadThemeModeV2.Amoled,
+            ThemeChoiceV2.Amoled,
         )
         assertEquals(ThemeMode.AMOLED, preferences.themeMode)
         assertEquals(
             ThreadThemeModeV2.Amoled,
             SettingsAppearanceMapperV2.appearance(preferences).themeMode,
         )
-        // A restart resolves the persisted value back to the same v2 theme.
+        // A restart resolves the persisted value back to the same choice.
         assertEquals(
-            ThreadThemeModeV2.Amoled,
-            SettingsAppearanceMapperV2.themeMode(preferences.themeMode),
+            ThemeChoiceV2.Amoled,
+            SettingsAppearanceMapperV2.themeChoice(preferences.themeMode),
         )
     }
 
@@ -93,8 +79,27 @@ class SettingsAppearanceMapperV2Test {
     }
 
     @Test
-    fun systemThemeResolvesToPaperAndIsDocumentedAsSuch() {
-        assertEquals(ThreadThemeModeV2.Paper, SettingsAppearanceMapperV2.themeMode(ThemeMode.SYSTEM))
+    fun systemThemeFollowsThePlatformPreference() {
+        // The persisted choice is SYSTEM; the palette is resolved at the root.
+        assertEquals(ThemeMode.SYSTEM, ThemeChoiceV2.System.persisted)
+        assertEquals(ThreadThemeModeV2.Paper, ThemeChoiceV2.System.resolve(systemDark = false))
+        assertEquals(ThreadThemeModeV2.Graphite, ThemeChoiceV2.System.resolve(systemDark = true))
+        // A host without the OS preference (test/preview) paints light.
+        assertEquals(
+            ThreadThemeModeV2.Paper,
+            SettingsAppearanceMapperV2.appearance(
+                AppearancePreferences(themeMode = ThemeMode.SYSTEM),
+            ).themeMode,
+        )
+    }
+
+    @Test
+    fun concreteChoicesIgnoreThePlatformPreference() {
+        for (choice in listOf(ThemeChoiceV2.Paper, ThemeChoiceV2.Graphite, ThemeChoiceV2.Amoled)) {
+            assertEquals(choice.resolve(false), choice.resolve(true), "$choice")
+        }
+        assertFalse(ThemeChoiceV2.Paper.isDark(systemDark = true))
+        assertTrue(ThemeChoiceV2.Graphite.isDark(systemDark = false))
     }
 
     @Test
@@ -175,7 +180,7 @@ class SettingsAppearanceMapperV2Test {
     @Test
     fun preferenceTransformsStayInsideDomainValidation() {
         val base = AppearancePreferences()
-        val theme = SettingsAppearanceMapperV2.withTheme(base, ThreadThemeModeV2.Amoled)
+        val theme = SettingsAppearanceMapperV2.withTheme(base, ThemeChoiceV2.Amoled)
         assertEquals(ThemeMode.AMOLED, theme.themeMode)
 
         val wide = SettingsAppearanceMapperV2.withReaderWidth(base, 5_000)
@@ -196,7 +201,7 @@ class SettingsAppearanceMapperV2Test {
     }
 
     private fun mapperTheme(mode: ThemeMode): ThreadThemeModeV2 =
-        SettingsAppearanceMapperV2.themeMode(mode)
+        SettingsAppearanceMapperV2.themeChoice(mode).resolve(systemDark = false)
 
     private fun expectedTheme(mode: ThemeMode): ThreadThemeModeV2 = when (mode) {
         ThemeMode.SYSTEM, ThemeMode.LIGHT -> ThreadThemeModeV2.Paper

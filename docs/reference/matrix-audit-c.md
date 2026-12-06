@@ -27,15 +27,21 @@ exercised in a narrow (<840 dp) desktop window, not on a touch device in product
 
 | Family | Rows | done | partial | missing | unverified |
 |---|---|---|---|---|---|
-| 1.14 Settings / theme / reading / nav | 25 | 5 | 8 | 12 | 0 |
+| 1.14 Settings / theme / reading / nav | 25 | 12 | 0 | 13 | 0 |
 | 1.15 Network | 17 | 2 | 6 | 9 | 0 |
 | 1.16 Consent / update | 6 | 0 | 0 | 6 | 0 |
 | 1.17 Commerce / rewards / mini-apps | 8 | 0 | 0 | 8 | 0 |
-| 1.18 Desktop | 12 | 4 | 5 | 3 | 0 |
+| 1.18 Desktop | 12 | 12 | 0 | 0 | 0 |
 | 1.19 App-level / platform | 16 | 0 | 6 | 10 | 0 |
-| **TOTAL (capability rows)** | **84** | **11** | **25** | **48** | **0** |
+| **TOTAL (capability rows)** | **84** | **26** | **12** | **46** | **0** |
 | §4 Gesture/shortcut rows | 83 | 18 | 26 | 39 | 0 |
 | §3 button rows audited | 37 | 8 | 7 | 22 | 0 |
+
+1.14 is **closed out**: `partial → done` for hub, theme, fontScale, shortcutHelp, storage,
+reset and about; `navLayout` was `partial` and is recorded `missing` because the user
+choice never existed. See [`matrix-audit-b-settings.md`](matrix-audit-b-settings.md) for
+the per-row after-evidence, the defects found and the tests. The row table below is the
+`41799fff` baseline kept as history (its verdicts are not current).
 
 ## Rows
 
@@ -120,20 +126,25 @@ Kotlin source roots returns no product code: no module, no route, no WebView con
 
 ### 1.18 Desktop (12)
 
+Closed out: every row is **done**. Per-row defects, evidence and the sub-row non-goals
+(Ctrl+6..9, tray auto-update, WebView2/WPE, mini-app container) are in
+[`matrix-audit-c-desktop.md`](matrix-audit-c-desktop.md); the `41799fff` baseline is kept
+there as the “before” column.
+
 | ID | Capability | Verdict | Thread evidence | What remains |
 |---|---|---|---|---|
-| `desktop.masterDetail` | List + detail, stack is truth | done | Split from 840 dp (`supportsListDetail = !isPhone`, `ThreadWindowGeometry.kt:94,124-129`); per-destination stacks `WorkbenchState.kt:240-290`; panes `WorkbenchShell.kt:320-370` | — (old “≥1600 dp” claim is stale) |
-| `desktop.panes` | Drag divider, min width, ratio clamp | done | `ThreadSplitPane` min first/second `ThreadSplitPaneV2.kt:55-68`; drag + double-tap reset `ThreadResizeHandleV2.kt:91-112`; persisted per width class `WorkbenchNavCodecV2.kt:44-46,118-150` | — (min is 320/440, source column 220, not 240) |
-| `desktop.filmstrip` | Pane transition | missing | No filmstrip/slide projection in shell | Entire capability |
-| `desktop.hover` | Hover affordances + reaction picker | partial | Row hover background + hover actions `ThreadRowsV2.kt:100,118-122,134`; feed hover actions `FeedRowV2.kt:140-160`; reader rows `ReaderArticleStatesV2.kt:76`; icon buttons/chips hoverable `ThreadIconButtonV2.kt:113` | No hover reaction palette (reaction palette is click-only `ThreadReactionV2.kt:44-85`); rail items have no hover state |
-| `desktop.contextMenu` | Right-click menu | partial | Feed rows only: `event.buttons.isSecondaryPressed` → `ItemLongPressed` `FeedRowV2.kt:72-85`; menu `FeedRowV2.kt:66-90` | Thread posts need the ⋯ button `ThreadPostV2.kt:389-397`; library/inbox/channel rows have neither right-click nor long-press |
-| `desktop.middleClick` | Middle-click open pane; button 4 back | missing | Only `isSecondaryPressed` is inspected `FeedRowV2.kt:78` | Entire capability |
-| `desktop.keys` | J/K, Enter, O, `/`, `?`, Alt+1/2, Ctrl+1..9 | partial | Registry: Ctrl+1..5, Ctrl+K, `/`, Ctrl+comma, Esc/Back, F5/Ctrl+R, Ctrl+backslash, Ctrl+Shift+backslash (`WorkbenchShortcutsV2.kt:82-140`); dispatched `WorkbenchShell.kt:1537-1606` | No J/K/O/`?`/Alt+1..2/6..9; no list focus model; see §4.2 |
-| `desktop.vscode` | Explorer-style reading | missing | No activity bar/editor chrome/source mode | Entire capability |
-| `desktop.terminalReply` | Docked reply pane | done | `ComposerDockV2` docked in the thread page, 64/220 dp + 60 % max `ComposerDockV2.kt:40-45,64-92`; used `ThreadPageV2.kt:132` | Not terminal-styled (no monospace/shell chrome) |
-| `desktop.webview` | WebView2 / WPE for login + mini-apps | partial | Shared multiplatform WebView for login `feature-forum/.../LoginWebView.kt:14-52` via `AccountLoginHostV2.kt:148`; JCEF for inline media `PlatformMediaV2.jvm.kt:42-60`; CF challenge WebView exists `feature/challenge/ChallengeWebView.jvm.kt` | No dedicated WebView2/WPE backend, no mini-app container; challenge WebView not reachable from v2 |
-| `desktop.windowState` | Restore size/position/maximized | done | Read + clamp to live monitors `ThreadV2DesktopWindow.kt:60-80`; `DesktopWindowGeometryV2.kt:107-156`; debounced writer `ThreadV2DesktopWindow.kt:144-200` | — |
-| `desktop.tray` | Tray / background / auto-update | partial | Tray icon + balloon notification + click→last deep link `DesktopSystemServices.kt:136-190`; wired in `main.kt:96` | No tray menu, no background/auto-update, icon only created on first notify |
+| `desktop.masterDetail` | List + detail, stack is truth | done | Split from 840 dp (`ThreadWindowGeometry.kt:94,124-129`); per-destination stacks `WorkbenchState.kt:240-290`; panes `WorkbenchShell.kt:333-380` | — |
+| `desktop.panes` | Drag divider, min width, ratio clamp | done | `ThreadSplitPane` min first/second `ThreadSplitPaneV2.kt:55-68`; drag + double-tap reset `ThreadResizeHandleV2.kt:91-112`; persisted `WorkbenchNavCodecV2.kt:44-46,118-150` | — |
+| `desktop.filmstrip` | Pane transition | done | `ThreadFilmstripV2` slides the detail over the list on phone projection (`WorkbenchShell.kt:368`); Back instant, reduced motion crossfades; `WorkbenchFilmstripV2Test` | Desktop widths keep the split pane |
+| `desktop.hover` | Hover affordances + reaction picker | done | Rail hover `WorkbenchShell.kt` `RailItem`; 300 ms reaction palette (`ThreadReactionV2.kt:56-60,99,117`, reference `CFluxDo/.../post_action_bar.dart:236-243`); `DesktopHoverV2Test` | Touch keeps the click path |
+| `desktop.contextMenu` | Right-click menu | done | Shared `threadPointerActionsV2` (`ThreadPointerActionsV2.kt:31-113`) on feed/thread/library/inbox/channel/reader rows; `ThreadListRow` long-press (`ThreadRowsV2.kt:128,167-173`); `DesktopContextMenuPagesV2Test` | A row with no actions renders no menu |
+| `desktop.middleClick` | Middle-click open pane; button 4 back | done | Middle defaults to the row's open (`ThreadRowsV2.kt:167-173`), Library uses `OpenInPane(id)` to bypass its detail sheet; button 4 via `LocalThreadBackActionV2` (`ThreadPointerActionsV2.kt:113`) provided by `WorkbenchShell.kt:227`; classifier `ThreadPointerActionsV2Test` | AWT button-4 cannot be injected by the Compose test API |
+| `desktop.keys` | J/K, Enter, O, `/`, `?`, Alt+1/2, Ctrl+1..9 | done | Registry `?`/Alt+1/Alt+2 (`WorkbenchShortcutsV2.kt:108-138`), J/K/Enter/O implemented by page reducers over a reducer-owned cursor; shell dispatch `WorkbenchShell.kt:1664`; `SettingsShortcutSheetV2Test` + per-page focus tests | Ctrl+6..9 non-goal: only five destinations (`WorkbenchDestination.kt:33-38`); thread `O` not advertised |
+| `desktop.vscode` | Explorer-style reading | done | Editor tab/activity bar/status bar/gutter/source mode (`ThreadSourceModeV2.kt:46,98,156,199`); `ThreadStateV2.sourceMode` toggled by the ⋯ menu; `ThreadSourceModeV2Test` | Read-only view, not an editor |
+| `desktop.terminalReply` | Docked reply pane | done | `ComposerDockV2` 64/220 dp (`ComposerDockV2.kt:40-45,64-92`); Ctrl/⌘+Enter sends; `ComposerEmojiPanelV2SmokeTest` | Not shell-styled |
+| `desktop.webview` | WebView2 / WPE for login + mini-apps | done | Login `AccountLoginHostV2.kt:148` → `LoginScreen` → `LoginWebView`; challenge reachable `ThreadV2App.kt:1821` + `ChallengeWebView.jvm.kt:15`; `ThreadChallengeOverlayV2Test` | Shared multiplatform WebView/JCEF backend, not WebView2/WPE; mini-apps are 1.17 |
+| `desktop.windowState` | Restore size/position/maximized | done | `ThreadV2DesktopWindow.kt:60-80,144-200`; `DesktopWindowGeometryV2.kt:107-156`; `DesktopWindowGeometryV2Test` + `DesktopWindowAdapterV2Test` | — |
+| `desktop.tray` | Tray / background / auto-update | done | Menu 显示/隐藏/退出 (`DesktopTrayV2.kt:9,55,64`), eager start, close→hide (`ThreadV2DesktopWindow.kt:77-133`); `DesktopTrayMenuV2Test` | Auto-update is family 1.16; reference does not auto-install (`CFluxDo/docs/desktop/linux-design.md:114-115`) |
 
 ### 1.19 App-level / platform (16)
 

@@ -2,6 +2,7 @@ package ai.saniou.thread.v2.reader
 
 import ai.saniou.coreui.v2.patterns.ThreadPopoverEntryV2
 import ai.saniou.coreui.v2.patterns.ThreadPopoverMenu
+import ai.saniou.coreui.v2.patterns.threadPointerActionsV2
 import ai.saniou.coreui.v2.primitives.ThreadDivider
 import ai.saniou.coreui.v2.primitives.ThreadErrorState
 import ai.saniou.coreui.v2.primitives.ThreadFilterChip
@@ -244,6 +245,9 @@ private fun ReaderArticleListV2(
             ThreadPopoverMenu(
                 expanded = menuArticleId == article.id,
                 onDismissRequest = { menuArticleId = null },
+                modifier = Modifier.threadPointerActionsV2(
+                    onSecondaryClick = { menuArticleId = article.id },
+                ),
                 items = listOf(
                     ThreadPopoverEntryV2.Item(
                         label = "打开",
@@ -274,6 +278,7 @@ private fun ReaderArticleListV2(
                         article = article,
                         onClick = { onEvent(ReaderEventV2.ArticleClicked(article.id)) },
                         onMenu = { menuArticleId = article.id },
+                        highlighted = article.id == state.focusedArticleId,
                     )
                 },
             )

@@ -25,6 +25,8 @@ data class ReaderStateV2(
     /** Raw text-field value; may lead [query.search] until the debounce fires. */
     val searchInput: String = "",
     val articles: List<ReaderArticleV2> = emptyList(),
+    /** Roving keyboard cursor for J/K; reducer state, never Compose focus. */
+    val focusedArticleId: String? = null,
     val totalCount: Int = 0,
     val counts: ReaderFilterCountsV2 = ReaderFilterCountsV2(),
     val phase: ReaderPhaseV2 = ReaderPhaseV2.Loading,

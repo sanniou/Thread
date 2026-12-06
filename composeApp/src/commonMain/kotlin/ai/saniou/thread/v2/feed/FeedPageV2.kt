@@ -10,6 +10,7 @@ import ai.saniou.coreui.v2.primitives.ThreadErrorState
 import ai.saniou.coreui.v2.primitives.ThreadIconButton
 import ai.saniou.coreui.v2.primitives.ThreadIconButtonSizeV2
 import ai.saniou.coreui.v2.primitives.ThreadSearchField
+import ai.saniou.coreui.v2.primitives.rememberThreadTextInputFocusTrackerV2
 import ai.saniou.coreui.v2.theme.ThreadThemeV2
 import ai.saniou.thread.v2.dialect.FeedSortV2
 import androidx.compose.foundation.background
@@ -25,6 +26,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -68,6 +70,8 @@ fun FeedPageV2(
     val colors = ThreadThemeV2.colors
     val window = ThreadThemeV2.window
     val focusRequester = remember { FocusRequester() }
+    val textInputFocus = rememberThreadTextInputFocusTrackerV2()
+    LaunchedEffect(Unit) { runCatching { focusRequester.requestFocus() } }
 
     Box(
         modifier = modifier
@@ -76,7 +80,9 @@ fun FeedPageV2(
             .testTag(FEED_PAGE_TAG)
             .focusRequester(focusRequester)
             .focusable()
-            .onPreviewKeyEvent { event -> feedShortcutsV2(state, event, onEvent) },
+            .onPreviewKeyEvent { event ->
+                feedShortcutsV2(state, event, onEvent, textInputFocus.isFocused)
+            },
     ) {
         Column(Modifier.fillMaxSize()) {
             if (state.selectionMode) {
@@ -277,10 +283,49 @@ private fun feedShortcutsV2(
     state: FeedStateV2,
     event: androidx.compose.ui.input.key.KeyEvent,
     onEvent: (FeedEventV2) -> Unit,
+    textInputFocused: Boolean,
 ): Boolean {
     if (event.type != KeyEventType.KeyDown) return false
     val modifier = event.isCtrlPressed || event.isMetaPressed
+    // Typing owns the keyboard: the search field must receive J/K/O/X/M as
+    // characters. Escape still clears a selection because that is the overlay ladder.
+    if (textInputFocused && event.key != Key.Escape) return false
     return when {
+        event.key == Key.J && !modifier -> {
+            onEvent(FeedEventV2.FocusNext)
+            true
+        }
+
+        event.key == Key.K && !modifier -> {
+            onEvent(FeedEventV2.FocusPrevious)
+            true
+        }
+
+        event.key == Key.DirectionDown && !modifier -> {
+            onEvent(FeedEventV2.FocusNext)
+            true
+        }
+
+        event.key == Key.DirectionUp && !modifier -> {
+            onEvent(FeedEventV2.FocusPrevious)
+            true
+        }
+
+        event.key == Key.MoveHome -> {
+            onEvent(FeedEventV2.FocusFirst)
+            true
+        }
+
+        event.key == Key.MoveEnd -> {
+            onEvent(FeedEventV2.FocusLast)
+            true
+        }
+
+        (event.key == Key.Enter || event.key == Key.NumPadEnter || event.key == Key.O) &&
+            !modifier -> {
+            onEvent(FeedEventV2.OpenFocused)
+            true
+        }
         event.key == Key.X && !modifier -> {
             onEvent(FeedEventV2.ToggleSelectionMode)
             true

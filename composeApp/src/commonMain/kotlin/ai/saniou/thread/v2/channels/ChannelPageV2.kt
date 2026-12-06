@@ -1,6 +1,7 @@
 package ai.saniou.thread.v2.channels
 
 import ai.saniou.coreui.v2.patterns.ThreadListRow
+import ai.saniou.coreui.v2.patterns.ThreadPopoverEntryV2
 import ai.saniou.coreui.v2.patterns.ThreadSectionHeader
 import ai.saniou.coreui.v2.patterns.ThreadSheetScaffold
 import ai.saniou.coreui.v2.primitives.ThreadAvatar
@@ -22,10 +23,12 @@ import ai.saniou.coreui.v2.primitives.ThreadSearchField
 import ai.saniou.coreui.v2.primitives.ThreadSkeletonRow
 import ai.saniou.coreui.v2.primitives.ThreadSpinner
 import ai.saniou.coreui.v2.primitives.ThreadTag
+import ai.saniou.coreui.v2.primitives.rememberThreadTextInputFocusTrackerV2
 import ai.saniou.coreui.v2.theme.ThreadSourceV2
 import ai.saniou.coreui.v2.theme.ThreadThemeV2
 import ai.saniou.thread.v2.format.compactCountLabelV2
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -49,9 +52,20 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -82,11 +96,55 @@ fun ChannelPageV2(
     val colors = ThreadThemeV2.colors
     val window = ThreadThemeV2.window
     val showTopicsOnly = window.isPhone && state.mobileShowsTopics && state.selectedChannel != null
+    val pageFocus = remember { FocusRequester() }
+    val textInputFocus = rememberThreadTextInputFocusTrackerV2()
+    LaunchedEffect(Unit) { runCatching { pageFocus.requestFocus() } }
 
     Box(
         modifier = modifier
             .fillMaxSize()
             .background(colors.canvas)
+            .focusRequester(pageFocus)
+            .focusable()
+            .onPreviewKeyEvent { event ->
+                if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                if (textInputFocus.isFocused) return@onPreviewKeyEvent false
+                if (state.selectedChannelId == null || state.topics.isEmpty()) {
+                    return@onPreviewKeyEvent false
+                }
+                val command = event.isCtrlPressed || event.isMetaPressed
+                when (event.key) {
+                    Key.J, Key.DirectionDown -> {
+                        if (command) return@onPreviewKeyEvent false
+                        onEvent(ChannelEventV2.FocusTopicNext)
+                        true
+                    }
+
+                    Key.K, Key.DirectionUp -> {
+                        if (command) return@onPreviewKeyEvent false
+                        onEvent(ChannelEventV2.FocusTopicPrevious)
+                        true
+                    }
+
+                    Key.MoveHome -> {
+                        onEvent(ChannelEventV2.FocusTopicFirst)
+                        true
+                    }
+
+                    Key.MoveEnd -> {
+                        onEvent(ChannelEventV2.FocusTopicLast)
+                        true
+                    }
+
+                    Key.Enter, Key.NumPadEnter, Key.O -> {
+                        if (command) return@onPreviewKeyEvent false
+                        onEvent(ChannelEventV2.OpenFocusedTopic)
+                        true
+                    }
+
+                    else -> false
+                }
+            }
             .testTag(CHANNEL_PAGE_TAG),
     ) {
         if (showTopicsOnly) {
@@ -327,12 +385,46 @@ private fun ChannelRowV2(
         title = channel.title,
         meta = channelMetaV2(channel),
         onClick = { onEvent(ChannelEventV2.SelectChannel(channel.id)) },
-        modifier = if (depth > 0) {
-            Modifier.padding(start = spacing.s4 * depth)
-        } else {
-            Modifier
-        },
+        modifier = Modifier.testTag("channel-row-${channel.id}").then(
+            if (depth > 0) {
+                Modifier.padding(start = spacing.s4 * depth)
+            } else {
+                Modifier
+            },
+        ),
         selected = channel.id == state.selectedChannelId,
+        contextMenuItems = buildList {
+            add(
+                ThreadPopoverEntryV2.Item(
+                    label = "打开",
+                    onClick = { onEvent(ChannelEventV2.SelectChannel(channel.id)) },
+                ),
+            )
+            if (channel.hasChildren && !state.hasActiveFilter) {
+                add(
+                    ThreadPopoverEntryV2.Item(
+                        label = if (expanded) "收起子板块" else "展开子板块",
+                        onClick = { onEvent(ChannelEventV2.ToggleChannelChildren(channel.id)) },
+                    ),
+                )
+            }
+            add(
+                ThreadPopoverEntryV2.Item(
+                    label = "板块详情",
+                    onClick = { onEvent(ChannelEventV2.OpenChannelDetail(channel.id)) },
+                ),
+            )
+            if (state.selectedSource?.supportsChannelFollow == true) {
+                add(ThreadPopoverEntryV2.Divider)
+                add(
+                    ThreadPopoverEntryV2.Item(
+                        label = if (state.isChannelFollowed(channel.id) == true) "取消关注" else "关注",
+                        enabled = !state.isFollowPending(channel.id),
+                        onClick = { onEvent(ChannelEventV2.ToggleChannelFollow(channel.id)) },
+                    ),
+                )
+            }
+        },
         minHeight = if (ThreadThemeV2.window.isPhone) 56.dp else 52.dp,
         badges = {
             ThreadBadgeDot(
@@ -596,6 +688,11 @@ private fun ChannelTopicRowV2(
         title = feed.title,
         meta = meta,
         onClick = onClick,
+        modifier = Modifier.testTag("channel-topic-${feed.id}"),
+        highlighted = topic.id == state.focusedTopicId,
+        contextMenuItems = listOf(
+            ThreadPopoverEntryV2.Item(label = "打开", onClick = onClick),
+        ),
         avatarName = feed.authorName.ifBlank { null },
         avatarSource = state.selectedSource?.accent,
         minHeight = if (ThreadThemeV2.window.isPhone) 72.dp else 76.dp,

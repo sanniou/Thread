@@ -113,6 +113,13 @@ sealed interface ReaderEventV2 {
     data object TransferCopied : ReaderEventV2
 
     data class ArticleClicked(val articleId: String) : ReaderEventV2
+
+    // ---- Roving article cursor (J/K, Home/End, Enter/O) ----
+    data object FocusNext : ReaderEventV2
+    data object FocusPrevious : ReaderEventV2
+    data object FocusFirst : ReaderEventV2
+    data object FocusLast : ReaderEventV2
+    data object OpenFocused : ReaderEventV2
     data class CopyArticleLink(val articleId: String) : ReaderEventV2
     data class ShareArticle(val articleId: String) : ReaderEventV2
     data object ArticleLinkCopied : ReaderEventV2

@@ -24,6 +24,7 @@ data class SettingsAboutV2(
     val build: String = ThreadBuildInfoV2.BUILD,
     val sourceUrl: String = "https://github.com/sanniou/Thread",
     val issuesUrl: String = "https://github.com/sanniou/Thread/issues",
+    val releasesUrl: String = "https://github.com/sanniou/Thread/releases",
 ) {
     companion object {
         val Default: SettingsAboutV2 = SettingsAboutV2()

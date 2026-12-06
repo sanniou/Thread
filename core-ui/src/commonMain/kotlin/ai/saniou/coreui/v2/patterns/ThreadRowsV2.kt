@@ -36,6 +36,7 @@ import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -68,6 +69,13 @@ import ai.saniou.coreui.v2.theme.ThreadThemeV2
  * [onLongClick] is the touch route to the context menu (spec §7.1). When it is
  * null the row uses a plain click so nothing changes for callers that do not
  * offer a menu; the same commands must also exist in [trailing].
+ *
+ * Desktop pointer vocabulary is shared, not per page: [contextMenuItems] opens
+ * on right-click (and long-press when [onLongClick] is absent), a middle click
+ * opens the row in the reading pane ([onMiddleClick], default [onClick]) and
+ * mouse button 4 invokes the shell's Back action from [LocalThreadBackActionV2].
+ * [highlighted] is the roving keyboard cursor owned by the page reducer; it is
+ * never a Compose focus side effect.
  */
 @Composable
 fun ThreadListRow(
@@ -85,6 +93,12 @@ fun ThreadListRow(
      */
     titleContent: (@Composable () -> Unit)? = null,
     onLongClick: (() -> Unit)? = null,
+    /** Right-click / long-press menu. Empty keeps the row's old behaviour. */
+    contextMenuItems: List<ThreadPopoverEntryV2> = emptyList(),
+    /** Middle click; defaults to [onClick] so every row opens in the pane at once. */
+    onMiddleClick: (() -> Unit)? = null,
+    /** Roving keyboard cursor painted by the page's reducer, not by Compose focus. */
+    highlighted: Boolean = false,
     avatar: (@Composable () -> Unit)? = null,
     avatarName: String? = null,
     avatarSource: ThreadSourceV2? = null,
@@ -106,9 +120,16 @@ fun ThreadListRow(
 
     val interactionSource = remember { MutableInteractionSource() }
     var focused by remember { mutableStateOf(false) }
+    var menuOpen by remember { mutableStateOf(false) }
     val hovered by interactionSource.collectIsHoveredAsState()
     val keyboardFocus = threadKeyboardFocusV2(focused)
+    val backAction = LocalThreadBackActionV2.current
     val rowHeight = minHeight ?: spacing.density.topicRowHeight
+    val longPress = onLongClick ?: if (contextMenuItems.isNotEmpty()) {
+        { menuOpen = true }
+    } else {
+        null
+    }
     if (loading) {
         Box(
             modifier = modifier
@@ -127,6 +148,7 @@ fun ThreadListRow(
     val background = when {
         selected -> colors.accentSoft
         hovered && enabled -> colors.surfaceSunken
+        highlighted -> colors.surfaceSunken
         else -> androidx.compose.ui.graphics.Color.Transparent
     }
     val titleColor = when {
@@ -135,6 +157,25 @@ fun ThreadListRow(
         else -> colors.inkSecondary
     }
 
+    ThreadPopoverMenu(
+        expanded = menuOpen,
+        onDismissRequest = { menuOpen = false },
+        items = contextMenuItems,
+        // The caller's modifier stays on the row itself: pages put their testTag and
+        // focusRequester there, and moving them onto this wrapper would silently detach
+        // focus (a row could be "focused" by a requester the semantics tree no longer sees).
+        modifier = Modifier
+            .fillMaxWidth()
+            .threadPointerActionsV2(
+                onSecondaryClick = if (contextMenuItems.isNotEmpty()) {
+                    { menuOpen = true }
+                } else {
+                    null
+                },
+                onMiddleClick = onMiddleClick ?: onClick,
+                onBackButton = backAction,
+            ),
+    ) {
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -142,13 +183,13 @@ fun ThreadListRow(
             .onFocusChanged { focused = it.isFocused }
             .hoverable(interactionSource = interactionSource, enabled = enabled)
             .then(
-                if (onLongClick != null) {
+                if (longPress != null) {
                     Modifier.combinedClickable(
                         interactionSource = interactionSource,
                         indication = null,
                         enabled = enabled,
                         role = Role.Button,
-                        onLongClick = onLongClick,
+                        onLongClick = longPress,
                         onClick = onClick,
                     )
                 } else {
@@ -163,12 +204,14 @@ fun ThreadListRow(
             )
             .semantics {
                 this.selected = selected
+                if (highlighted) this.stateDescription = "已聚焦"
                 if (contentDescription != null) this.contentDescription = contentDescription
             }
             .threadFocusRingV2(
-                visible = keyboardFocus,
+                visible = keyboardFocus || highlighted,
                 cornerRadius = 0.dp,
                 color = colors.focusRing,
+                offset = if (highlighted) 0.dp else 2.dp,
             )
             .background(background)
             .drawBehind {
@@ -256,6 +299,7 @@ fun ThreadListRow(
                 )
             }
         }
+    }
     }
 }
 

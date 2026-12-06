@@ -10,9 +10,13 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -21,6 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 
 /**
  * C27 reaction bar: existing reactions as count chips plus one palette entry.
@@ -45,6 +50,16 @@ internal fun ReactionBarV2(
     val colors = ThreadThemeV2.colors
     var paletteOpen by remember(post.id) { mutableStateOf(false) }
     val missing = availableReactions.filter { id -> post.reactions.none { it.id == id } }
+    // Desktop contract: hover the "+" for 300ms and the palette opens (reference
+    // post_action_bar.dart:220-243). Click remains the primary/touch route, so a
+    // reader without a pointer is never blocked by a hover timer.
+    val paletteHover = remember { MutableInteractionSource() }
+    val hovered by paletteHover.collectIsHoveredAsState()
+    LaunchedEffect(hovered, missing.size) {
+        if (!hovered || missing.isEmpty() || paletteOpen) return@LaunchedEffect
+        delay(REACTION_HOVER_DELAY_MS)
+        paletteOpen = true
+    }
 
     Row(
         modifier = Modifier.fillMaxWidth().heightIn(min = 40.dp),
@@ -79,7 +94,9 @@ internal fun ReactionBarV2(
                         contentDescription = "添加回应",
                         onClick = { paletteOpen = true },
                         size = ThreadIconButtonSizeV2.Compact,
-                        modifier = Modifier.testTag("reaction-palette-${post.id}"),
+                        modifier = Modifier
+                            .testTag("reaction-palette-${post.id}")
+                            .hoverable(interactionSource = paletteHover),
                     ) { Text("☺+", style = typography.label, color = colors.inkSecondary) }
                 },
             )
@@ -95,6 +112,9 @@ internal fun ReactionBarV2(
 internal fun reactionGlyphV2(id: String): String = REACTION_GLYPHS[id] ?: ":$id:"
 
 private fun reactionLabelV2(id: String): String = REACTION_LABELS[id] ?: id
+
+/** Hover dwell before the reaction palette opens (reference: 300ms). */
+private const val REACTION_HOVER_DELAY_MS = 300L
 
 private val REACTION_GLYPHS: Map<String, String> = mapOf(
     "heart" to "♥",

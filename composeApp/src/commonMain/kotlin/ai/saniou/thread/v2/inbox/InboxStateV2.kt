@@ -156,6 +156,8 @@ data class InboxStateV2(
     val markReadBackup: MarkReadBackupV2? = null,
     /** Row whose detail sheet is open. */
     val detailId: String? = null,
+    /** Roving keyboard cursor for J/K; reducer state, never Compose focus. */
+    val focusedId: String? = null,
     val muteSheetOpen: Boolean = false,
     val muteSources: List<InboxMuteSourceV2> = emptyList(),
     val muteSourcesLoading: Boolean = false,
@@ -266,6 +268,18 @@ sealed interface InboxEventV2 {
 
     /** Opens the detail sheet (and marks the row read when it was unread). */
     data class ItemClicked(val id: String) : InboxEventV2
+
+    // ---- Roving list cursor (J/K, Home/End, Enter/O) ----
+    data object FocusNext : InboxEventV2
+    data object FocusPrevious : InboxEventV2
+    data object FocusFirst : InboxEventV2
+    data object FocusLast : InboxEventV2
+
+    /** Enter: open the focused row's detail sheet. */
+    data object OpenFocused : InboxEventV2
+
+    /** O: open the focused row's content in the reading pane. */
+    data object OpenFocusedInPane : InboxEventV2
     data object CloseDetail : InboxEventV2
 
     /** Detail action: hand the content reference to the host route grammar. */

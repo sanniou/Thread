@@ -9,8 +9,12 @@ import ai.saniou.coreui.v2.patterns.ThreadListRow
 import ai.saniou.coreui.v2.patterns.ThreadPaneHeader
 import ai.saniou.coreui.v2.patterns.ThreadPopoverEntryV2
 import ai.saniou.coreui.v2.patterns.ThreadPopoverMenu
+import ai.saniou.coreui.v2.patterns.LocalThreadBackActionV2
+import ai.saniou.coreui.v2.patterns.ThreadFilmstripPaneV2
+import ai.saniou.coreui.v2.patterns.ThreadFilmstripV2
 import ai.saniou.coreui.v2.patterns.ThreadSectionHeader
 import ai.saniou.coreui.v2.patterns.ThreadSplitPane
+import ai.saniou.coreui.v2.patterns.threadPointerActionsV2
 import ai.saniou.coreui.v2.primitives.ThreadAvatar
 import ai.saniou.coreui.v2.primitives.ThreadAvatarSizeV2
 import ai.saniou.coreui.v2.primitives.ThreadBadge
@@ -45,7 +49,9 @@ import ai.saniou.coreui.v2.theme.threadDefaultThemeModeV2
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -97,6 +103,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
 import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.key.isShiftPressed
@@ -217,12 +224,16 @@ private fun WorkbenchShellFrame(
     CompositionLocalProvider(
         LocalThreadTextInputFocusTrackerV2 provides textInputFocus,
         LocalWorkbenchRefreshV2 provides refreshBus,
+        LocalThreadBackActionV2 provides { onAction(WorkbenchAction.Back) },
     ) {
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(colors.canvas)
             .testTag("workbench-shell")
+            // Mouse button 4 is Back everywhere, including empty chrome with no row
+            // under the pointer. Rows share the same primitive and the same action.
+            .threadPointerActionsV2(onBackButton = { onAction(WorkbenchAction.Back) })
             .focusRequester(rootFocus)
             .focusable()
             // Bubble, not preview: a focused page/sheet descendant handles Esc (or
@@ -304,6 +315,13 @@ private fun WorkbenchShellFrame(
                 onCompose = onCompose,
             )
         }
+        // `?` opens the sheet rendered from [WorkbenchShortcutsV2.entries] — the same
+        // table [handleWorkbenchKey] dispatches, so it cannot advertise a dead chord.
+        if (state.shortcutHelpOpen) {
+            ai.saniou.thread.v2.settings.SettingsShortcutsSheetV2(
+                onDismiss = { onAction(WorkbenchAction.CloseShortcutHelp) },
+            )
+        }
         // Inside the shell theme: the toast host reads the same window spacing and
         // colors as the shell, and never covers the composer's send control.
         toastHost?.let { ThreadToastHost(state = it) }
@@ -332,36 +350,49 @@ private fun PaneRow(
     val window = ThreadThemeV2.window
     val panes = window.panes
     if (window.isPhone) {
-        when {
-            state.search != null -> SearchOverlay(
+        // Projection is a filmstrip (spec §4.4): opening a detail slides the pane in
+        // over the list instead of swapping the whole viewport with no motion.
+        val pane = when {
+            state.canGoBack -> ThreadFilmstripPaneV2.Detail
+            else -> ThreadFilmstripPaneV2.List
+        }
+        if (state.search != null) {
+            SearchOverlay(
                 state = state.search,
                 chrome = chrome,
                 strings = strings,
                 onAction = onAction,
                 onSearchSubmit = onSearchSubmit,
             )
+        } else {
+            ThreadFilmstripV2(
+                pane = pane,
+                modifier = Modifier.fillMaxSize(),
+            ) { target ->
+                when (target) {
+                    ThreadFilmstripPaneV2.Detail -> ReadingPane(
+                        state = state,
+                        chrome = chrome,
+                        strings = strings,
+                        onAction = onAction,
+                        readingActions = readingActions,
+                        showHeader = showReadingHeader,
+                        reading = reading,
+                    )
 
-            state.canGoBack -> ReadingPane(
-                state = state,
-                chrome = chrome,
-                strings = strings,
-                onAction = onAction,
-                readingActions = readingActions,
-                showHeader = showReadingHeader,
-                reading = reading,
-            )
-
-            else -> ListPane(
-                state = state,
-                chrome = chrome,
-                strings = strings,
-                onAction = onAction,
-                onRefresh = onRefresh,
-                onAccount = onAccount,
-                listHeaderActions = listHeaderActions,
-                showHeader = showListHeader,
-                list = list,
-            )
+                    ThreadFilmstripPaneV2.List -> ListPane(
+                        state = state,
+                        chrome = chrome,
+                        strings = strings,
+                        onAction = onAction,
+                        onRefresh = onRefresh,
+                        onAccount = onAccount,
+                        listHeaderActions = listHeaderActions,
+                        showHeader = showListHeader,
+                        list = list,
+                    )
+                }
+            }
         }
         return
     }
@@ -411,56 +442,63 @@ private fun PaneRow(
                 },
             )
         }
-        ThreadSplitPane(
-            first = {
-                if (state.search != null) {
-                    SearchOverlay(
-                        state = state.search,
-                        chrome = chrome,
-                        strings = strings,
-                        onAction = onAction,
-                        onSearchSubmit = onSearchSubmit,
-                    )
-                } else {
-                    ListPane(
-                        state = state,
-                        chrome = chrome,
-                        strings = strings,
-                        onAction = onAction,
-                        onRefresh = onRefresh,
-                        onAccount = onAccount,
-                        listHeaderActions = listHeaderActions,
-                        showHeader = showListHeader,
-                        list = list,
-                    )
-                }
-            },
-            second = {
-                ReadingPane(
+        val listSlot: @Composable () -> Unit = {
+            if (state.search != null) {
+                SearchOverlay(
+                    state = state.search,
+                    chrome = chrome,
+                    strings = strings,
+                    onAction = onAction,
+                    onSearchSubmit = onSearchSubmit,
+                )
+            } else {
+                ListPane(
                     state = state,
                     chrome = chrome,
                     strings = strings,
                     onAction = onAction,
-                    readingActions = readingActions,
-                    showHeader = showReadingHeader,
-                    reading = reading,
+                    onRefresh = onRefresh,
+                    onAccount = onAccount,
+                    listHeaderActions = listHeaderActions,
+                    showHeader = showListHeader,
+                    list = list,
                 )
-            },
-            modifier = Modifier.weight(1f).fillMaxHeight(),
-            initialRatio = state.panes.listRatioFor(window.widthClass, splitWidth),
-            minFirst = panes.listMin,
-            minSecond = panes.readingMin,
-            splitterTestTag = "workbench-splitter",
-            resizeContentDescription = strings.paneList + " / " + strings.paneReading,
-            onRatioChange = { ratio ->
-                onAction(
-                    WorkbenchAction.SetListWidth(
-                        widthClass = window.widthClass,
-                        width = (splitWidth.value * ratio).dp,
-                    ),
-                )
-            },
-        )
+            }
+        }
+        if (state.panes.readingVisible) {
+            ThreadSplitPane(
+                first = listSlot,
+                second = {
+                    ReadingPane(
+                        state = state,
+                        chrome = chrome,
+                        strings = strings,
+                        onAction = onAction,
+                        readingActions = readingActions,
+                        showHeader = showReadingHeader,
+                        reading = reading,
+                    )
+                },
+                modifier = Modifier.weight(1f).fillMaxHeight(),
+                initialRatio = state.panes.listRatioFor(window.widthClass, splitWidth),
+                minFirst = panes.listMin,
+                minSecond = panes.readingMin,
+                splitterTestTag = "workbench-splitter",
+                resizeContentDescription = strings.paneList + " / " + strings.paneReading,
+                onRatioChange = { ratio ->
+                    onAction(
+                        WorkbenchAction.SetListWidth(
+                            widthClass = window.widthClass,
+                            width = (splitWidth.value * ratio).dp,
+                        ),
+                    )
+                },
+            )
+        } else {
+            // `Alt+1`: list-only on desktop geometry. The reading slot is not
+            // composed, so no page underneath keeps polling for a pane nobody sees.
+            Box(modifier = Modifier.weight(1f).fillMaxHeight()) { listSlot() }
+        }
     }
 }
 
@@ -555,16 +593,19 @@ private fun RailItem(
     val spacing = ThreadThemeV2.spacing
     var focused by remember { mutableStateOf(false) }
     val keyboardFocus = threadKeyboardFocusV2(focused)
+    val interactionSource = remember { MutableInteractionSource() }
+    val hovered by interactionSource.collectIsHoveredAsState()
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 40.dp)
             .padding(horizontal = spacing.s3, vertical = 2.dp)
             .onFocusChanged { focused = it.isFocused }
+            .hoverable(interactionSource = interactionSource, enabled = true)
             .selectable(
                 selected = selected,
                 role = Role.Tab,
-                interactionSource = remember { MutableInteractionSource() },
+                interactionSource = interactionSource,
                 indication = null,
                 onClick = onClick,
             )
@@ -574,7 +615,11 @@ private fun RailItem(
                 color = colors.focusRing,
             )
             .background(
-                color = if (selected) colors.accentSoft else Color.Transparent,
+                color = when {
+                    selected -> colors.accentSoft
+                    hovered -> colors.surfaceSunken
+                    else -> Color.Transparent
+                },
                 shape = RoundedCornerShape(radii.sm),
             )
             .drawBehind {
@@ -1574,7 +1619,13 @@ private fun handleWorkbenchKey(
     // Typing owns the keyboard: `/`, digits and `?` are characters first. Modified
     // chords (⌘K, ⌘1, Esc) still reach the shell so the user can leave the field.
     val command = event.isCtrlPressed || event.isMetaPressed
-    if (!command && event.key != Key.Escape && event.key != Key.Back && textInputFocus.isFocused) {
+    // `Alt+1/2` are modified chords like ⌘K: they still reach the shell from a field.
+    if (!command &&
+        !event.isAltPressed &&
+        event.key != Key.Escape &&
+        event.key != Key.Back &&
+        textInputFocus.isFocused
+    ) {
         return false
     }
     // [WorkbenchShortcutsV2] is the single declaration of every global chord: a key it
@@ -1584,6 +1635,7 @@ private fun handleWorkbenchKey(
         key = event.key,
         command = command,
         shift = event.isShiftPressed,
+        alt = event.isAltPressed,
     ) ?: return false
     return when (match.id) {
         WorkbenchShortcutIdV2.Destination -> {
@@ -1601,6 +1653,21 @@ private fun handleWorkbenchKey(
 
         WorkbenchShortcutIdV2.Settings -> {
             onAction(WorkbenchAction.OpenRoute(WorkbenchRoutes.settings))
+            true
+        }
+
+        WorkbenchShortcutIdV2.Help -> {
+            onAction(WorkbenchAction.OpenShortcutHelp)
+            true
+        }
+
+        WorkbenchShortcutIdV2.ListOnly -> {
+            onAction(WorkbenchAction.SetReadingVisible(false))
+            true
+        }
+
+        WorkbenchShortcutIdV2.ReadingPane -> {
+            onAction(WorkbenchAction.SetReadingVisible(true))
             true
         }
 

@@ -39,6 +39,14 @@ data class SettingsStorageV2(
     val pending: StorageActionV2? = null,
     val lastFreedBytes: Long? = null,
     val feedback: StorageFeedbackV2? = null,
+    /** Persisted non-measurement preferences (clear-on-exit). */
+    val prefs: StoragePreferencesV2 = StoragePreferencesV2(),
+    /** Last value the repository confirmed; a failed toggle rolls back to it. */
+    val prefsSaved: StoragePreferencesV2 = StoragePreferencesV2(),
+    val prefsLoading: Boolean = false,
+    val prefsSaving: Boolean = false,
+    val prefsLoaded: Boolean = false,
+    val prefError: String? = null,
 ) {
     val busy: Boolean
         get() = running != null
@@ -99,6 +107,18 @@ sealed interface SettingsStorageEventV2 : SettingsEventV2 {
         SettingsStorageEventV2
 
     data object DismissStorageFeedback : SettingsStorageEventV2
+
+    data object PreferencesRequested : SettingsStorageEventV2
+
+    data class PreferencesLoaded(val prefs: StoragePreferencesV2) : SettingsStorageEventV2
+
+    data class PreferencesFailed(val message: String) : SettingsStorageEventV2
+
+    data class ClearOnExitToggled(val enabled: Boolean) : SettingsStorageEventV2
+
+    data class PreferencesSaved(val prefs: StoragePreferencesV2) : SettingsStorageEventV2
+
+    data class PreferencesSaveFailed(val message: String?) : SettingsStorageEventV2
 }
 
 /* ------------------------------------------------------------------------- */
@@ -108,4 +128,6 @@ sealed interface SettingsStorageEventV2 : SettingsEventV2 {
 sealed interface SettingsStorageEffectV2 : SettingsEffectV2 {
     data object LoadStorage : SettingsStorageEffectV2
     data class Clear(val action: StorageActionV2) : SettingsStorageEffectV2
+    data object LoadStoragePreferences : SettingsStorageEffectV2
+    data class SaveStoragePreferences(val prefs: StoragePreferencesV2) : SettingsStorageEffectV2
 }

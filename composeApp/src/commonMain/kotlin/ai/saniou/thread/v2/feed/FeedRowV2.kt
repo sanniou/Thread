@@ -14,18 +14,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.PointerEventType
-import androidx.compose.ui.input.pointer.isCtrlPressed
-import androidx.compose.ui.input.pointer.isMetaPressed
-import androidx.compose.ui.input.pointer.isSecondaryPressed
-import androidx.compose.ui.input.pointer.isShiftPressed
-import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import ai.saniou.coreui.v2.patterns.ThreadListRow
 import ai.saniou.coreui.v2.patterns.ThreadPopoverEntryV2
 import ai.saniou.coreui.v2.patterns.ThreadPopoverMenu
+import ai.saniou.coreui.v2.patterns.threadPointerActionsV2
 import ai.saniou.coreui.v2.primitives.ThreadBadge
 import ai.saniou.coreui.v2.primitives.ThreadBadgeDot
 import ai.saniou.coreui.v2.primitives.ThreadBadgeTone
@@ -69,24 +64,14 @@ internal fun FeedRowV2(
         items = feedMenuItems(item, state.supportsNotInterested(item), onEvent),
         modifier = Modifier
             .fillMaxWidth()
-            .pointerInput(item.id) {
-                awaitPointerEventScope {
-                    while (true) {
-                        val event = awaitPointerEvent(PointerEventPass.Initial)
-                        if (event.type != PointerEventType.Press) continue
-                        if (event.buttons.isSecondaryPressed) {
-                            event.changes.forEach { it.consume() }
-                            onEvent(FeedEventV2.ItemLongPressed(item.id))
-                        } else {
-                            modifiers = FeedRowPointerModifiersV2(
-                                shift = event.keyboardModifiers.isShiftPressed,
-                                ctrl = event.keyboardModifiers.isCtrlPressed ||
-                                    event.keyboardModifiers.isMetaPressed,
-                            )
-                        }
-                    }
-                }
-            },
+            .threadPointerActionsV2(
+                // Right-click and long-press are the same menu; the reducer owns
+                // which row's menu is open, so the pointer handler is stateless.
+                onSecondaryClick = { onEvent(FeedEventV2.ItemLongPressed(item.id)) },
+                onPrimaryPress = { shift, ctrl ->
+                    modifiers = FeedRowPointerModifiersV2(shift = shift, ctrl = ctrl)
+                },
+            ),
         anchor = {
             ThreadListRow(
                 title = item.title,
@@ -99,7 +84,10 @@ internal fun FeedRowV2(
                         ),
                     )
                 },
+                modifier = androidx.compose.ui.Modifier.testTag("feed-row-${item.id}"),
                 onLongClick = { onEvent(FeedEventV2.ItemLongPressed(item.id)) },
+                onMiddleClick = { onEvent(FeedEventV2.ItemClicked(item.id)) },
+                highlighted = item.id == state.focusedId,
                 minHeight = if (window.isPhone) 72.dp else 76.dp,
                 unread = item.unread,
                 selected = item.id in state.selectedIds,

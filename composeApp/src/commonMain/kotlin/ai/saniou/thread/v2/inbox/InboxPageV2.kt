@@ -1,6 +1,7 @@
 package ai.saniou.thread.v2.inbox
 
 import ai.saniou.coreui.v2.patterns.ThreadListRow
+import ai.saniou.coreui.v2.patterns.ThreadPopoverEntryV2
 import ai.saniou.coreui.v2.primitives.ThreadBadge
 import ai.saniou.coreui.v2.primitives.ThreadBadgeDot
 import ai.saniou.coreui.v2.primitives.ThreadBadgeTone
@@ -43,6 +44,8 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
@@ -78,7 +81,52 @@ fun InboxPageV2(
             .focusable()
             .onPreviewKeyEvent { event ->
                 if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                val command = event.isCtrlPressed || event.isMetaPressed
                 when {
+                    event.key == Key.J -> {
+                        if (command) return@onPreviewKeyEvent false
+                        onEvent(InboxEventV2.FocusNext)
+                        true
+                    }
+
+                    event.key == Key.K -> {
+                        if (command) return@onPreviewKeyEvent false
+                        onEvent(InboxEventV2.FocusPrevious)
+                        true
+                    }
+
+                    event.key == Key.DirectionDown -> {
+                        if (command) return@onPreviewKeyEvent false
+                        onEvent(InboxEventV2.FocusNext)
+                        true
+                    }
+
+                    event.key == Key.DirectionUp -> {
+                        if (command) return@onPreviewKeyEvent false
+                        onEvent(InboxEventV2.FocusPrevious)
+                        true
+                    }
+
+                    event.key == Key.MoveHome -> {
+                        onEvent(InboxEventV2.FocusFirst)
+                        true
+                    }
+
+                    event.key == Key.MoveEnd -> {
+                        onEvent(InboxEventV2.FocusLast)
+                        true
+                    }
+
+                    event.key == Key.Enter || event.key == Key.NumPadEnter -> {
+                        onEvent(InboxEventV2.OpenFocused)
+                        true
+                    }
+
+                    event.key == Key.O && !command -> {
+                        onEvent(InboxEventV2.OpenFocusedInPane)
+                        true
+                    }
+
                     event.key == Key.Escape && state.muteSheetOpen -> {
                         onEvent(InboxEventV2.CloseMutes)
                         true
@@ -161,7 +209,7 @@ private fun InboxListV2(
                 InboxDayHeaderV2(section.bucket)
             }
             items(section.items, key = { it.id }) { item ->
-                InboxRowV2(item, onEvent)
+                InboxRowV2(item, state, onEvent)
             }
         }
         item(key = "inbox-footer") {
@@ -173,6 +221,7 @@ private fun InboxListV2(
 @Composable
 private fun InboxRowV2(
     item: InboxItemV2,
+    state: InboxStateV2,
     onEvent: (InboxEventV2) -> Unit,
 ) {
     val meta = listOfNotNull(
@@ -186,6 +235,32 @@ private fun InboxRowV2(
         title = item.title,
         meta = meta,
         onClick = { onEvent(InboxEventV2.ItemClicked(item.id)) },
+        modifier = Modifier.testTag("inbox-row-${item.id}"),
+        highlighted = item.id == state.focusedId,
+        contextMenuItems = buildList {
+            add(
+                ThreadPopoverEntryV2.Item(
+                    label = "打开",
+                    onClick = { onEvent(InboxEventV2.ItemClicked(item.id)) },
+                ),
+            )
+            if (!item.read) {
+                add(
+                    ThreadPopoverEntryV2.Item(
+                        label = "标为已读",
+                        onClick = { onEvent(InboxEventV2.MarkRead(item.id)) },
+                    ),
+                )
+            }
+            add(ThreadPopoverEntryV2.Divider)
+            add(
+                ThreadPopoverEntryV2.Item(
+                    label = "删除通知",
+                    destructive = true,
+                    onClick = { onEvent(InboxEventV2.Delete(item.id)) },
+                ),
+            )
+        },
         avatar = {
             ThreadBadgeDot(
                 tone = ThreadBadgeTone.Source,

@@ -119,7 +119,7 @@ class ConsentTransportGateTest {
         val ids = ThreadThirdPartyServices.map { it.id }
         assertEquals(ids.size, ids.toSet().size)
         // These strings are persisted; a rename silently asks every user again.
-        assertEquals(setOf("update", "doh"), ids.toSet())
+        assertEquals(setOf("update"), ids.toSet())
         ThreadThirdPartyServices.forEach { service ->
             assertEquals(true, service.name.isNotBlank())
             assertEquals(true, service.summary.isNotBlank())

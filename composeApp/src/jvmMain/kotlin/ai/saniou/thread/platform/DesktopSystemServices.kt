@@ -18,11 +18,8 @@ import kotlinx.coroutines.withContext
 import java.awt.EventQueue
 import java.awt.FileDialog
 import java.awt.Frame
-import java.awt.SystemTray
 import java.awt.Toolkit
-import java.awt.TrayIcon
 import java.awt.datatransfer.StringSelection
-import java.awt.image.BufferedImage
 import java.io.File
 import java.nio.charset.StandardCharsets
 import kotlin.coroutines.resume
@@ -136,12 +133,30 @@ class DesktopUserDataFileService : UserDataFileService {
 class DesktopSystemNotificationService(
     private val entryController: AppEntryController,
 ) : SystemNotificationService {
-    private var trayIcon: TrayIcon? = null
     private val deepLinksByCaption = linkedMapOf<String, String>()
+    val trayActions: DesktopTrayActionsV2 = DesktopTrayActionsV2()
+    private val tray = DesktopTrayControllerV2(
+        actions = trayActions,
+        onActivate = {
+            // A tray/notification click both restores the window and follows the last
+            // deep link; the two used to be separate listeners on the same icon.
+            trayActions.show()
+            deepLinksByCaption.values.lastOrNull()?.takeIf { it.isNotBlank() }?.let { link ->
+                entryController.open(link, AppEntrySource.NOTIFICATION)
+            }
+        },
+    )
 
-    override fun isAvailable(): Boolean = runCatching {
-        SystemTray.isSupported()
-    }.getOrDefault(false)
+    /**
+     * Create the tray icon eagerly. Called once by the desktop window once it has
+     * bound [trayActions]; returns false on a platform with no system tray, where
+     * close-to-exit remains the only behaviour.
+     */
+    fun startTray(): Boolean = tray.start()
+
+    fun stopTray() = tray.stop()
+
+    override fun isAvailable(): Boolean = tray.isSupported()
 
     override fun notify(
         title: String,
@@ -149,39 +164,15 @@ class DesktopSystemNotificationService(
         deepLink: String?,
         notificationId: String,
     ): Boolean {
-        if (!isAvailable()) return false
-        return runCatching {
-            val icon = trayIcon ?: createTrayIcon().also { trayIcon = it }
-            if (!deepLink.isNullOrBlank()) {
-                deepLinksByCaption[title] = deepLink
-                while (deepLinksByCaption.size > 32) {
-                    deepLinksByCaption.remove(deepLinksByCaption.keys.first())
-                }
-            }
-            icon.displayMessage(title, body, TrayIcon.MessageType.INFO)
-            true
-        }.getOrDefault(false)
-    }
-
-    private fun createTrayIcon(): TrayIcon {
-        val tray = SystemTray.getSystemTray()
-        val image = BufferedImage(16, 16, BufferedImage.TYPE_INT_ARGB).apply {
-            val g = createGraphics()
-            g.color = java.awt.Color(0x1A, 0x73, 0xE8)
-            g.fillRoundRect(1, 1, 14, 14, 6, 6)
-            g.dispose()
-        }
-        val icon = TrayIcon(image, "Thread").apply {
-            isImageAutoSize = true
-            addActionListener {
-                val deepLink = deepLinksByCaption.values.lastOrNull()
-                if (!deepLink.isNullOrBlank()) {
-                    entryController.open(deepLink, AppEntrySource.NOTIFICATION)
-                }
+        if (!tray.isSupported()) return false
+        if (!deepLink.isNullOrBlank()) {
+            deepLinksByCaption[title] = deepLink
+            while (deepLinksByCaption.size > 32) {
+                deepLinksByCaption.remove(deepLinksByCaption.keys.first())
             }
         }
-        tray.add(icon)
-        return icon
+        if (!tray.start()) return false
+        return tray.notify(title, body)
     }
 }
 

@@ -176,6 +176,8 @@ data class LibraryStateV2(
     val pendingRemovalId: String? = null,
     val lastRemoved: RemovedLibraryItemV2? = null,
     val selectedId: String? = null,
+    /** Roving keyboard cursor for J/K; reducer state, never a Compose focus effect. */
+    val focusedId: String? = null,
     /** Row whose detail sheet is open. */
     val detailId: String? = null,
     /** Multi-select mode: rows toggle instead of opening. */
@@ -286,6 +288,21 @@ sealed interface LibraryEventV2 {
 
     /** Opens the detail sheet for one row. */
     data class ItemClicked(val id: String) : LibraryEventV2
+
+    // ---- Roving list cursor (J/K, Home/End, Enter/O) ----
+    data object FocusNext : LibraryEventV2
+    data object FocusPrevious : LibraryEventV2
+    data object FocusFirst : LibraryEventV2
+    data object FocusLast : LibraryEventV2
+
+    /** Enter: open the focused row's detail sheet. */
+    data object OpenFocused : LibraryEventV2
+
+    /** O: open the focused row in the reading pane without the detail sheet. */
+    data object OpenFocusedInPane : LibraryEventV2
+
+    /** Middle click: open this row in the reading pane, not the detail sheet. */
+    data class OpenInPane(val id: String) : LibraryEventV2
     data object CloseDetail : LibraryEventV2
 
     /** Detail action: hand the row to the host's route grammar. */

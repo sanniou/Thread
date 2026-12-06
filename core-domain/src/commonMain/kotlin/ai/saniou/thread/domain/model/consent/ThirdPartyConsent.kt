@@ -78,28 +78,22 @@ val ThreadThirdPartyServices: List<ThirdPartyService> = listOf(
         summary = "检查新版本并下载安装包（api.github.com、github.com）",
         enabledByDefault = false,
     ),
-    ThirdPartyService(
-        id = ConsentServiceIds.DnsOverHttps,
-        name = "加密 DNS（DoH）",
-        summary = "域名解析交给 Cloudflare / Google / DNSPod / AdGuard 等解析服务",
-        enabledByDefault = false,
-    ),
 )
 
 /** Stable ids. These strings are persisted; changing one re-asks every user. */
 object ConsentServiceIds {
-    const val Update: String = "update"
-    const val DnsOverHttps: String = "doh"
-
     /**
-     * Image-mirror consent deliberately lives under its own key pair
-     * (`NetworkSettingsKeys.CDN_MIRROR_CONSENT` / `ASKED`) instead of this catalog.
+     * The GitHub release check — the only third party this app reaches without the user
+     * having already chosen it in a settings page.
      *
-     * It is per-host pin, not a service toggle, and the pin is a URL the user typed, so it
-     * cannot be one of these ids. One implementation owns it: `SettingsCdnPolicyStore`. This
-     * catalog must not grow a second "cdn" id — two truths for one permission is how a
-     * declined mirror gets used anyway.
+     * Two other third parties exist but are **not** in this catalog on purpose:
+     * - image mirrors: enabling a mirror is itself the consent action, and the pin/consent
+     *   pair lives in `SettingsCdnPolicyStore`; a second id here would be two truths.
+     * - DoH resolvers: picking a provider in 设置 → 网络 is the consent action. Gating the
+     *   resolver host here would make "turn on DoH" fail until a separate consent is given,
+     *   which is a trap, not a choice.
      */
+    const val Update: String = "update"
 }
 
 /**

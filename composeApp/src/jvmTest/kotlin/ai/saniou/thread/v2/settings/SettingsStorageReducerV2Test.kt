@@ -150,4 +150,63 @@ class SettingsStorageReducerV2Test {
 
         store.stop()
     }
+
+    /* --------------------------------------------------------------------- */
+    /* 退出时清空图片缓存                                                    */
+    /* --------------------------------------------------------------------- */
+
+    @Test
+    fun clearOnExitToggleIsOptimisticAndWritesTheStoredPreference() {
+        val reduction = storageReduce(
+            loadedBackupState().copy(storage = SettingsStorageV2(prefsLoaded = true)),
+            SettingsStorageEventV2.ClearOnExitToggled(true),
+        )
+        assertTrue(reduction.state.storage.prefs.clearImageCacheOnExit)
+        assertTrue(reduction.state.storage.prefsSaving)
+        val effect = assertIs<SettingsStorageEffectV2.SaveStoragePreferences>(
+            reduction.effects.single(),
+        )
+        assertTrue(effect.prefs.clearImageCacheOnExit)
+    }
+
+    @Test
+    fun confirmedPreferenceBecomesTheRollbackFloor() {
+        val toggled = storageReduce(
+            loadedBackupState().copy(storage = SettingsStorageV2(prefsLoaded = true)),
+            SettingsStorageEventV2.ClearOnExitToggled(true),
+        ).state
+        val saved = storageReduce(
+            toggled,
+            SettingsStorageEventV2.PreferencesSaved(StoragePreferencesV2(true)),
+        ).state
+        assertTrue(saved.storage.prefs.clearImageCacheOnExit)
+        assertTrue(saved.storage.prefsSaved.clearImageCacheOnExit)
+        assertFalse(saved.storage.prefsSaving)
+    }
+
+    @Test
+    fun aFailedPreferenceWriteRollsBackToTheStoredValue() {
+        val toggled = storageReduce(
+            loadedBackupState().copy(storage = SettingsStorageV2(prefsLoaded = true)),
+            SettingsStorageEventV2.ClearOnExitToggled(true),
+        ).state
+        val failed = storageReduce(
+            toggled,
+            SettingsStorageEventV2.PreferencesSaveFailed("disk full"),
+        ).state
+        assertFalse(failed.storage.prefs.clearImageCacheOnExit)
+        assertFalse(failed.storage.prefsSaving)
+        assertEquals("disk full", failed.storage.prefError)
+    }
+
+    @Test
+    fun loadingPreferencesKeepsTheStoredValueOnScreen() {
+        val loaded = storageReduce(
+            loadedSettingsState(),
+            SettingsStorageEventV2.PreferencesLoaded(StoragePreferencesV2(true)),
+        ).state
+        assertTrue(loaded.storage.prefs.clearImageCacheOnExit)
+        assertTrue(loaded.storage.prefsLoaded)
+        assertFalse(loaded.storage.prefsLoading)
+    }
 }

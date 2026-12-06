@@ -45,6 +45,8 @@ class SettingsBlockSectionV2SmokeTest {
             }
         }
         waitForIdle()
+        onNodeWithTag("settings-hub-section-Blocks").performClick()
+        waitForIdle()
 
         onNodeWithTag(SETTINGS_BLOCK_SECTION_TAG).performScrollTo().assertExists()
         onNodeWithText("屏蔽规则").assertExists()
@@ -65,6 +67,8 @@ class SettingsBlockSectionV2SmokeTest {
                 SettingsScreenV2(dependencies = dependencies)
             }
         }
+        waitForIdle()
+        onNodeWithTag("settings-hub-section-Blocks").performClick()
         waitForIdle()
 
         onNodeWithTag(SETTINGS_BLOCK_KEYWORD_FIELD_TAG).performScrollTo().performTextInput("剧透，结局")
@@ -87,6 +91,8 @@ class SettingsBlockSectionV2SmokeTest {
             }
         }
         waitForIdle()
+        onNodeWithTag("settings-hub-section-Blocks").performClick()
+        waitForIdle()
 
         onNodeWithTag(SETTINGS_BLOCK_USER_FIELD_TAG).performScrollTo().performTextInput("bob")
         onNodeWithTag(SETTINGS_BLOCK_ADD_USER_TAG).performScrollTo().performClick()
@@ -103,6 +109,8 @@ class SettingsBlockSectionV2SmokeTest {
                 SettingsScreenV2(dependencies = dependencies)
             }
         }
+        waitForIdle()
+        onNodeWithTag("settings-hub-section-Blocks").performClick()
         waitForIdle()
 
         onNodeWithTag(SETTINGS_BLOCK_HIDE_MODE_TAG).performScrollTo().assertExists()
@@ -124,6 +132,8 @@ class SettingsBlockSectionV2SmokeTest {
                 SettingsScreenV2(dependencies = dependencies)
             }
         }
+        waitForIdle()
+        onNodeWithTag("settings-hub-section-Blocks").performClick()
         waitForIdle()
 
         onNodeWithTag(SETTINGS_BLOCK_KEYWORD_FIELD_TAG).performScrollTo().performTextInput("剧透")

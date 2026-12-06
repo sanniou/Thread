@@ -16,8 +16,10 @@ import ai.saniou.coreui.v2.primitives.ThreadIconButton
 import ai.saniou.coreui.v2.primitives.ThreadIconButtonSizeV2
 import ai.saniou.coreui.v2.primitives.ThreadSegmentedTabs
 import ai.saniou.coreui.v2.primitives.ThreadSpinner
+import ai.saniou.coreui.v2.primitives.rememberThreadTextInputFocusTrackerV2
 import ai.saniou.coreui.v2.theme.ThreadThemeV2
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -46,6 +48,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 
@@ -96,10 +107,51 @@ fun ReaderPageV2(
     onBack: (() -> Unit)? = null,
 ) {
     val colors = ThreadThemeV2.colors
+    val pageFocus = remember { FocusRequester() }
+    val textInputFocus = rememberThreadTextInputFocusTrackerV2()
+    LaunchedEffect(Unit) { runCatching { pageFocus.requestFocus() } }
     Box(
         modifier = modifier
             .fillMaxSize()
             .background(colors.canvas)
+            .focusRequester(pageFocus)
+            .focusable()
+            .onPreviewKeyEvent { event ->
+                if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                if (textInputFocus.isFocused) return@onPreviewKeyEvent false
+                val command = event.isCtrlPressed || event.isMetaPressed
+                when (event.key) {
+                    Key.J, Key.DirectionDown -> {
+                        if (command) return@onPreviewKeyEvent false
+                        onEvent(ReaderEventV2.FocusNext)
+                        true
+                    }
+
+                    Key.K, Key.DirectionUp -> {
+                        if (command) return@onPreviewKeyEvent false
+                        onEvent(ReaderEventV2.FocusPrevious)
+                        true
+                    }
+
+                    Key.MoveHome -> {
+                        onEvent(ReaderEventV2.FocusFirst)
+                        true
+                    }
+
+                    Key.MoveEnd -> {
+                        onEvent(ReaderEventV2.FocusLast)
+                        true
+                    }
+
+                    Key.Enter, Key.NumPadEnter, Key.O -> {
+                        if (command) return@onPreviewKeyEvent false
+                        onEvent(ReaderEventV2.OpenFocused)
+                        true
+                    }
+
+                    else -> false
+                }
+            }
             .testTag(READER_PAGE_TAG),
     ) {
         Column(Modifier.fillMaxSize()) {

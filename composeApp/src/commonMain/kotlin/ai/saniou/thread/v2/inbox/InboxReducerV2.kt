@@ -1,6 +1,9 @@
 package ai.saniou.thread.v2.inbox
 
 import ai.saniou.thread.domain.model.inbox.InboxFilterCounts
+import ai.saniou.coreui.v2.patterns.threadFocusEdgeV2
+import ai.saniou.coreui.v2.patterns.threadFocusMoveV2
+import ai.saniou.coreui.v2.patterns.threadFocusReconcileV2
 import ai.saniou.thread.domain.paging.PageAnchor
 
 /**
@@ -19,6 +22,19 @@ object InboxReducerV2 {
         InboxEventV2.LoadMore -> onLoadMore(state)
         is InboxEventV2.SelectFilter -> onSelectFilter(state, event.filter)
         is InboxEventV2.ItemClicked -> onItemClicked(state, event.id)
+        InboxEventV2.FocusNext -> state.moveFocus(1)
+        InboxEventV2.FocusPrevious -> state.moveFocus(-1)
+        InboxEventV2.FocusFirst -> state.copy(
+            focusedId = threadFocusEdgeV2(state.items.map { it.id }, last = false),
+        ).reduction()
+        InboxEventV2.FocusLast -> state.copy(
+            focusedId = threadFocusEdgeV2(state.items.map { it.id }, last = true),
+        ).reduction()
+        InboxEventV2.OpenFocused -> state.focusedId
+            ?.let { onItemClicked(state, it) }
+            ?: state.reduction()
+
+        InboxEventV2.OpenFocusedInPane -> onOpenFocusedInPane(state)
         InboxEventV2.CloseDetail -> state.copy(detailId = null).reduction()
         InboxEventV2.OpenContent -> onOpenContent(state)
         InboxEventV2.CopyLink -> onCopyLink(state)
@@ -124,6 +140,11 @@ object InboxReducerV2 {
         // request re-read or skip rows.
         val next = state.copy(
             items = merged,
+            focusedId = threadFocusReconcileV2(
+                merged.map { it.id },
+                state.focusedId,
+                state.items.indexOfFirst { it.id == state.focusedId },
+            ),
             counts = event.counts,
             totalCount = event.totalCount.coerceAtLeast(merged.size),
             nextToken = event.nextToken,
@@ -237,16 +258,28 @@ object InboxReducerV2 {
         return next.reduction(InboxEffectV2.Load(filter, PageAnchor.Start, append = false))
     }
 
+    private fun InboxStateV2.moveFocus(delta: Int): InboxReductionV2 = copy(
+        focusedId = threadFocusMoveV2(items.map { it.id }, focusedId, delta),
+    ).reduction()
+
     private fun onItemClicked(state: InboxStateV2, id: String): InboxReductionV2 {
         val item = state.item(id) ?: return state.reduction()
-        if (item.read) return state.copy(detailId = id).reduction()
+        if (item.read) return state.copy(detailId = id, focusedId = id).reduction()
         val updated = item.copy(read = true)
         return state.copy(
             items = state.items.replaced(updated),
             counts = state.counts.withUnread(state.counts.unread - 1),
             detailId = id,
+            focusedId = id,
             markReadBackup = MarkReadBackupV2(id, item.read, state.counts),
         ).reduction(InboxEffectV2.PersistRead(id, item.sourceId))
+    }
+
+    private fun onOpenFocusedInPane(state: InboxStateV2): InboxReductionV2 {
+        val item = state.focusedId?.let(state::item) ?: return state.reduction()
+        if (!item.canOpenContent) return onItemClicked(state, item.id)
+        return state.copy(detailId = item.id, focusedId = item.id)
+            .reduction(InboxEffectV2.OpenItem(item))
     }
 
     private fun onOpenContent(state: InboxStateV2): InboxReductionV2 {

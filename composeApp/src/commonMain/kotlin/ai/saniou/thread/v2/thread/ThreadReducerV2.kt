@@ -1,5 +1,7 @@
 package ai.saniou.thread.v2.thread
 
+import ai.saniou.coreui.v2.patterns.threadFocusEdgeV2
+import ai.saniou.coreui.v2.patterns.threadFocusMoveV2
 import ai.saniou.thread.domain.paging.JumpAccuracy
 import ai.saniou.thread.domain.paging.JumpRequest
 import ai.saniou.thread.domain.paging.JumpTarget
@@ -49,6 +51,9 @@ object ThreadReducerV2 {
         ThreadEventV2.LoadPreviousPage -> loadEdge(state, earlier = true)
         is ThreadEventV2.RetryPage -> retryPage(state, event.page)
         is ThreadEventV2.RetryWindow -> retryWindow(state, event.earlier)
+        is ThreadEventV2.FocusAdjacentPost -> state.focusAdjacent(event.delta)
+        ThreadEventV2.FocusFirstPost -> state.focusEdge(last = false)
+        ThreadEventV2.FocusLastPost -> state.focusEdge(last = true)
         is ThreadEventV2.AnchorChanged -> state.copy(
             anchorPostId = event.postId,
             // The jump highlight belongs to the moment of the jump: once the reader scrolls
@@ -75,6 +80,8 @@ object ThreadReducerV2 {
         is ThreadEventV2.NestedRepliesFailed,
         is ThreadEventV2.ToggleBodyExpanded,
         is ThreadEventV2.MarkRead -> ThreadReducerNestedV2.reduce(state, event)
+
+        ThreadEventV2.ToggleSourceMode -> state.copy(sourceMode = !state.sourceMode).reduction()
 
         // 平铺/树形（嵌套话题插件）与话题内搜索。
         is ThreadEventV2.SetViewMode,
@@ -510,4 +517,21 @@ object ThreadReducerV2 {
 
     // ---------------------------------------------------------------------------------------------
     // Jumping
+
+    /**
+     * The roving floor cursor. `focusPostId` is the same field a floor jump sets, so
+     * J/K, a bookmark jump and the floor rail all point at one row instead of three
+     * competing "current" markers.
+     */
+    private fun ThreadStateV2.focusAdjacent(delta: Int): ThreadReductionV2 {
+        if (posts.isEmpty()) return reduction()
+        val current = focusPostId ?: anchorPostId ?: posts.first().id
+        val id = threadFocusMoveV2(posts.map { it.id }, current, delta) ?: return reduction()
+        return withScroll(id).reduction()
+    }
+
+    private fun ThreadStateV2.focusEdge(last: Boolean): ThreadReductionV2 {
+        val id = threadFocusEdgeV2(posts.map { it.id }, last) ?: return reduction()
+        return withScroll(id).reduction()
+    }
 }

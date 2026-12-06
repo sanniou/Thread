@@ -44,8 +44,13 @@ class SettingsMaintenanceSmokeTest {
         }
         waitForIdle()
 
-        // Both slices are mounted with their own tags.
+        // Each slice is reached through the hub and mounted with its own tag.
+        onNodeWithTag("settings-hub-section-Storage").performClick()
+        waitForIdle()
         onNodeWithTag("settings-storage").performScrollTo().assertExists()
+
+        onNodeWithTag("settings-hub-section-Backup").performClick()
+        waitForIdle()
         onNodeWithTag("settings-backup").performScrollTo().assertExists()
         onNodeWithTag("settings-backup-webdav").assertExists()
 

@@ -73,6 +73,7 @@ class SettingsStoreV2(
         dispatch(SettingsEventV2.SourcesRequested)
         dispatch(SettingsEventV2.NetworkRequested)
         dispatch(SettingsStorageEventV2.StorageRequested)
+        dispatch(SettingsStorageEventV2.PreferencesRequested)
         dispatch(SettingsBlockEventV2.BlocksRequested)
         dispatch(
             SettingsBackupEventV2.CapabilitiesObserved(
@@ -215,7 +216,7 @@ class SettingsStoreV2(
     private fun reset(effect: SettingsEffectV2.Reset) {
         scope.launch {
             saveMutex.withLock {
-                val result = runCatching { dependencies.reset() }
+                val result = runCatching { dependencies.resetAll() }
                     .getOrElse { Result.failure(it) }
                 result.fold(
                     onSuccess = {
@@ -227,6 +228,11 @@ class SettingsStoreV2(
                                     effect.themeSelection,
                                 ),
                             ),
+                        )
+                        // The same reset wrote the network defaults; the slice must show
+                        // them without claiming a separate "saved" banner.
+                        dispatch(
+                            SettingsEventV2.NetworkResetApplied(NetworkSettingsV2.Default),
                         )
                     },
                     onFailure = { error ->

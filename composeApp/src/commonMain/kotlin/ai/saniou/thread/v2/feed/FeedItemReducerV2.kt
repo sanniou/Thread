@@ -9,7 +9,7 @@ package ai.saniou.thread.v2.feed
 internal fun onItemClicked(state: FeedStateV2, event: FeedEventV2.ItemClicked): FeedReductionV2 {
     if (!state.selectionMode) {
         val item = state.item(event.id) ?: return state.reduction()
-        return state.reduction(FeedEffectV2.OpenItem(item))
+        return state.copy(focusedId = event.id).reduction(FeedEffectV2.OpenItem(item))
     }
     val anchor = state.selectionAnchorId
     val selected = when {
@@ -17,6 +17,7 @@ internal fun onItemClicked(state: FeedStateV2, event: FeedEventV2.ItemClicked): 
         else -> state.selectedIds.toggle(event.id)
     }
     return state.copy(
+        focusedId = event.id,
         selectedIds = selected,
         selectionAnchorId = if (event.range) anchor else event.id,
     ).reduction()

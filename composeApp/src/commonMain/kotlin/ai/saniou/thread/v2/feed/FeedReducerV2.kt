@@ -1,5 +1,8 @@
 package ai.saniou.thread.v2.feed
 
+import ai.saniou.coreui.v2.patterns.threadFocusEdgeV2
+import ai.saniou.coreui.v2.patterns.threadFocusMoveV2
+import ai.saniou.coreui.v2.patterns.threadFocusReconcileV2
 import ai.saniou.thread.v2.dialect.FeedFilterKindV2
 import ai.saniou.thread.v2.dialect.FeedSortV2
 
@@ -63,6 +66,18 @@ object FeedReducerV2 {
             menuItemId = null,
         ).reduction()
         is FeedEventV2.ToggleSelected -> onToggleSelected(state, event.id)
+        FeedEventV2.FocusNext -> state.moveFocus(1)
+        FeedEventV2.FocusPrevious -> state.moveFocus(-1)
+        FeedEventV2.FocusFirst -> state.copy(
+            focusedId = threadFocusEdgeV2(state.items.map { it.id }, last = false),
+        ).reduction()
+        FeedEventV2.FocusLast -> state.copy(
+            focusedId = threadFocusEdgeV2(state.items.map { it.id }, last = true),
+        ).reduction()
+        FeedEventV2.OpenFocused -> {
+            val id = state.focusedId ?: state.items.firstOrNull()?.id
+            if (id == null) state.reduction() else onItemClicked(state, FeedEventV2.ItemClicked(id))
+        }
         FeedEventV2.ClearFilters -> onClearFilters(state)
         FeedEventV2.DismissBanner -> state.copy(
             bannerMessage = null,
@@ -340,6 +355,11 @@ object FeedReducerV2 {
             val merged = state.items + event.items.filter { known.add(it.id) }
             return state.copy(
                 items = merged,
+                focusedId = threadFocusReconcileV2(
+                    merged.map { it.id },
+                    state.focusedId,
+                    state.items.indexOfFirst { it.id == state.focusedId },
+                ),
                 sourceTokens = event.tokens,
                 hasMore = event.hasMore,
                 totalItems = event.totalItems,
@@ -362,6 +382,11 @@ object FeedReducerV2 {
         val showPill = state.items.isNotEmpty() && state.phase == FeedLoadPhaseV2.Refreshing && added > 0
         val next = state.copy(
             items = if (showPill) state.items else event.items,
+            focusedId = threadFocusReconcileV2(
+                (if (showPill) state.items else event.items).map { it.id },
+                state.focusedId,
+                state.items.indexOfFirst { it.id == state.focusedId },
+            ),
             pendingItems = if (showPill) event.items else null,
             newItems = if (showPill) added else 0,
             sourceTokens = event.tokens,
@@ -423,6 +448,10 @@ object FeedReducerV2 {
         }
         return next.reduction()
     }
+
+    private fun FeedStateV2.moveFocus(delta: Int): FeedReductionV2 = copy(
+        focusedId = threadFocusMoveV2(items.map { it.id }, focusedId, delta),
+    ).reduction()
 
     private fun FeedStateV2.withValidFilterAndSort(): FeedStateV2 {
         val filters = availableFilters

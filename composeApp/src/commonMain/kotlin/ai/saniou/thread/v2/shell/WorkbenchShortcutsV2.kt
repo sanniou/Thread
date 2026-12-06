@@ -23,10 +23,13 @@ data class WorkbenchShortcutChordV2(
     /** The platform primary modifier: `⌘` on macOS, `Ctrl` elsewhere. */
     val primaryModifier: Boolean = false,
     val shift: Boolean = false,
+    /** `Alt` on every platform; used by the pane-switch chords. */
+    val alt: Boolean = false,
     /**
      * True for chords the shell has always matched regardless of Shift (Esc, F5,
-     * `/`, the hardware Back key). The unshifted ToggleRail chord is *not*
+     * the hardware Back key). The unshifted ToggleRail chord is *not*
      * shift-agnostic, otherwise it would swallow `⌘⇧\` (ToggleSourceColumn).
+     * `/` is exact too: `⇧/` is the help chord.
      */
     val shiftAgnostic: Boolean = false,
 ) {
@@ -34,15 +37,24 @@ data class WorkbenchShortcutChordV2(
     val label: String
         get() = buildString {
             if (primaryModifier) append(threadPrimaryModifierLabel())
+            if (alt) append("Alt+")
             if (shift) append('⇧')
             append(WorkbenchShortcutsV2.keyLabel(key))
         }
 }
 
-/** One advertised action: a stable id, the chords that trigger it, and its wording. */
+/** Grouping used by the help sheet; the registry is the only place it is declared. */
+enum class WorkbenchShortcutCategoryV2(val label: String) {
+    Navigation("导航"),
+    Overlay("浮层与搜索"),
+    Chrome("界面框架"),
+}
+
+/** One advertised action: a stable id, its group, the chords that trigger it, and its wording. */
 @Immutable
 data class WorkbenchShortcutEntryV2(
     val id: WorkbenchShortcutIdV2,
+    val category: WorkbenchShortcutCategoryV2,
     val action: String,
     val chords: List<WorkbenchShortcutChordV2>,
 ) {
@@ -60,6 +72,9 @@ enum class WorkbenchShortcutIdV2(val stableId: String) {
     ToggleRail("rail"),
     ToggleSourceColumn("source-column"),
     Destination("destination"),
+    ListOnly("list-only"),
+    ReadingPane("reading-pane"),
+    Help("help"),
 }
 
 /** A resolved chord: which action, and for [WorkbenchShortcutIdV2.Destination] which slot. */
@@ -79,6 +94,7 @@ object WorkbenchShortcutsV2 {
     val entries: List<WorkbenchShortcutEntryV2> = listOf(
         WorkbenchShortcutEntryV2(
             id = WorkbenchShortcutIdV2.Destination,
+            category = WorkbenchShortcutCategoryV2.Navigation,
             action = "切换目的地（工作台 / 板块 / 动态 / 资料库 / 收件箱）",
             chords = listOf(
                 WorkbenchShortcutChordV2(Key.One, primaryModifier = true),
@@ -89,22 +105,45 @@ object WorkbenchShortcutsV2 {
             ),
         ),
         WorkbenchShortcutEntryV2(
+            id = WorkbenchShortcutIdV2.ListOnly,
+            category = WorkbenchShortcutCategoryV2.Navigation,
+            action = "仅显示列表（收起阅读窗格）",
+            chords = listOf(WorkbenchShortcutChordV2(Key.One, alt = true)),
+        ),
+        WorkbenchShortcutEntryV2(
+            id = WorkbenchShortcutIdV2.ReadingPane,
+            category = WorkbenchShortcutCategoryV2.Navigation,
+            action = "显示列表与阅读窗格",
+            chords = listOf(WorkbenchShortcutChordV2(Key.Two, alt = true)),
+        ),
+        WorkbenchShortcutEntryV2(
             id = WorkbenchShortcutIdV2.Palette,
+            category = WorkbenchShortcutCategoryV2.Overlay,
             action = "命令面板",
             chords = listOf(WorkbenchShortcutChordV2(Key.K, primaryModifier = true)),
         ),
         WorkbenchShortcutEntryV2(
             id = WorkbenchShortcutIdV2.Search,
+            category = WorkbenchShortcutCategoryV2.Overlay,
             action = "搜索当前范围",
-            chords = listOf(WorkbenchShortcutChordV2(Key.Slash, shiftAgnostic = true)),
+            // Exact: `⇧/` is the help chord below, so `/` must not stay shift-agnostic.
+            chords = listOf(WorkbenchShortcutChordV2(Key.Slash)),
+        ),
+        WorkbenchShortcutEntryV2(
+            id = WorkbenchShortcutIdV2.Help,
+            category = WorkbenchShortcutCategoryV2.Overlay,
+            action = "快捷键参考（?）",
+            chords = listOf(WorkbenchShortcutChordV2(Key.Slash, shift = true)),
         ),
         WorkbenchShortcutEntryV2(
             id = WorkbenchShortcutIdV2.Settings,
+            category = WorkbenchShortcutCategoryV2.Navigation,
             action = "设置",
             chords = listOf(WorkbenchShortcutChordV2(Key.Comma, primaryModifier = true)),
         ),
         WorkbenchShortcutEntryV2(
             id = WorkbenchShortcutIdV2.Back,
+            category = WorkbenchShortcutCategoryV2.Navigation,
             action = "返回上一级",
             chords = listOf(
                 WorkbenchShortcutChordV2(Key.Escape, shiftAgnostic = true),
@@ -114,6 +153,7 @@ object WorkbenchShortcutsV2 {
         ),
         WorkbenchShortcutEntryV2(
             id = WorkbenchShortcutIdV2.Refresh,
+            category = WorkbenchShortcutCategoryV2.Chrome,
             action = "刷新当前界面",
             chords = listOf(
                 WorkbenchShortcutChordV2(Key.F5, shiftAgnostic = true),
@@ -122,11 +162,13 @@ object WorkbenchShortcutsV2 {
         ),
         WorkbenchShortcutEntryV2(
             id = WorkbenchShortcutIdV2.ToggleRail,
+            category = WorkbenchShortcutCategoryV2.Chrome,
             action = "展开 / 收起导航栏",
             chords = listOf(WorkbenchShortcutChordV2(Key.Backslash, primaryModifier = true)),
         ),
         WorkbenchShortcutEntryV2(
             id = WorkbenchShortcutIdV2.ToggleSourceColumn,
+            category = WorkbenchShortcutCategoryV2.Chrome,
             action = "显示 / 隐藏来源栏",
             chords = listOf(
                 WorkbenchShortcutChordV2(Key.Backslash, primaryModifier = true, shift = true),
@@ -139,26 +181,40 @@ object WorkbenchShortcutsV2 {
      *
      * `command` is the shell's own `isCtrlPressed || isMetaPressed`, so the table and
      * the handler agree on macOS and elsewhere. A shift-modified chord only matches
-     * when shift is held, and the unshifted [`ToggleRail`] chord deliberately does not
-     * match while shift is down (the shell used to branch on the same flag).
+     * when shift is held, and the unshifted [`ToggleRail`] and [`Search`] chords
+     * deliberately do not match while shift is down: `⌘⇧\` is the source column and
+     * `⇧/` is the help sheet.
      */
-    fun resolve(key: Key, command: Boolean, shift: Boolean): WorkbenchShortcutMatchV2? {
+    fun resolve(
+        key: Key,
+        command: Boolean,
+        shift: Boolean,
+        alt: Boolean = false,
+    ): WorkbenchShortcutMatchV2? {
         // Exact chords first, so `⌘⇧\` resolves to the source column and not to the
-        // shift-agnostic rail chord. Only then do the Shift-agnostic ones apply.
-        exactMatch(key, command, shift)?.let { return it }
+        // shift-agnostic rail chord, and `⇧/` (?) resolves to Help instead of `/`.
+        // Only then do the Shift-agnostic ones apply.
+        exactMatch(key, command, shift, alt)?.let { return it }
         return shiftAgnosticMatch(key)
     }
 
-    private fun exactMatch(key: Key, command: Boolean, shift: Boolean): WorkbenchShortcutMatchV2? =
+    private fun exactMatch(
+        key: Key,
+        command: Boolean,
+        shift: Boolean,
+        alt: Boolean,
+    ): WorkbenchShortcutMatchV2? =
         findMatch { chord, _ ->
-            chord.key == key && chord.primaryModifier == command && chord.shift == shift
+            chord.key == key &&
+                chord.primaryModifier == command &&
+                chord.shift == shift &&
+                chord.alt == alt
         }
 
     private fun shiftAgnosticMatch(key: Key): WorkbenchShortcutMatchV2? =
         findMatch { chord, _ ->
-            // These chords have always fired regardless of any modifier (Esc, F5, `/` and the
-            // hardware Back key). Only Shift changed meaning for `\`, so the shift-agnostic entry
-            // must not require a modifier-free chord either.
+            // These chords have always fired regardless of any modifier (Esc, F5 and the
+            // hardware Back key). Only Shift changed meaning for `\` and `/`.
             chord.shiftAgnostic && chord.key == key
         }
 
@@ -189,6 +245,10 @@ object WorkbenchShortcutsV2 {
         Key.Three -> "3"
         Key.Four -> "4"
         Key.Five -> "5"
+        Key.Six -> "6"
+        Key.Seven -> "7"
+        Key.Eight -> "8"
+        Key.Nine -> "9"
         Key.Comma -> ","
         Key.Backslash -> "\\"
         Key.Slash -> "/"

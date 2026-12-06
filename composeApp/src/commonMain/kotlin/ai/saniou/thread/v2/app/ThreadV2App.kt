@@ -211,6 +211,7 @@ import ai.saniou.thread.v2.wiring.DomainWorkbenchHomeFeed
 import ai.saniou.thread.v2.wiring.DomainCdnSettingsV2
 import ai.saniou.thread.v2.wiring.DomainNetworkDiagnosticsV2
 import ai.saniou.thread.v2.wiring.DomainNetworkSettingsV2
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
@@ -888,6 +889,7 @@ fun ThreadV2App(
             onCopyText = clipboard::copyText,
             contentBlockRepository = repositories.contentBlockRepository,
             contentBlockPreferencesRepository = repositories.contentBlockPreferencesRepository,
+            settingsRepository = repositories.settingsRepository,
         )
     }
     // One store at the app root: the shell reads its appearance, the Settings
@@ -901,6 +903,9 @@ fun ThreadV2App(
         onDispose { settingsStore.stop() }
     }
     val settingsState by settingsStore.state.collectAsState()
+    // 主题「跟随系统」: this is the one place the platform preference is read; the
+    // settings store only persists the choice and cannot see the OS theme.
+    val systemInDarkTheme = isSystemInDarkTheme()
     // Recomputed when the persisted network settings change, so toggling the CDN
     // rewrites subsequent image requests without restarting the app.
     val imageUrlTransformer = remember(
@@ -945,7 +950,7 @@ fun ThreadV2App(
             readerDependencies = readerDependencies,
             searchDependencies = searchDependencies,
             profileDependencies = profileDependencies,
-            appearance = settingsState.appearance,
+            appearance = settingsState.appearanceFor(systemDark = systemInDarkTheme),
             settingsDependencies = settingsDependencies,
             settingsStore = settingsStore,
             accountDependencies = accountDependencies,

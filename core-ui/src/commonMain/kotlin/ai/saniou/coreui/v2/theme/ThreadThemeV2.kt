@@ -17,7 +17,7 @@ import androidx.compose.ui.unit.Density
  *
  * @param mode Paper / Graphite / Amoled. Defaults to the system dark setting.
  * @param density moves row heights, gaps and media sizes together (spec §2.10).
- * @param typeScale 0.9 / 1.0 / 1.15; scales sp only, never dp.
+ * @param typeScale 0.85 / 1.00 / 1.15 … 1.40; scales sp only, never dp.
  * @param reducedMotion clamps every duration to <=120ms and disables shimmer.
  */
 @Composable
@@ -39,7 +39,7 @@ fun ThreadThemeV2(
     val currentDensity = LocalDensity.current
     val scaledDensity = Density(
         density = currentDensity.density,
-        fontScale = currentDensity.fontScale * typeScale.coerceIn(0.9f, 1.15f),
+        fontScale = currentDensity.fontScale * threadTypeScaleV2(typeScale),
     )
 
     CompositionLocalProvider(
@@ -54,11 +54,25 @@ fun ThreadThemeV2(
     )
 }
 
-/** Default theme mode from the platform dark setting. */
+/** The platform default theme mode, for previews that have no persisted preference. */
 @Composable
 @ReadOnlyComposable
 fun threadDefaultThemeModeV2(): ThreadThemeModeV2 =
     if (isSystemInDarkTheme()) ThreadThemeModeV2.Graphite else ThreadThemeModeV2.Paper
+
+/**
+ * Bounds the UI type scale. This is the whole range the Settings stepper persists
+ * (85–140 %), so 85–89 % and 116–140 % must actually paint differently; the earlier
+ * 0.90–1.15 clamp silently discarded four fifths of the setting.
+ *
+ * Values outside the range are clamped, not rejected: a hand-edited preferences
+ * file must not render unreadable text, and [clamped] keeps the caller honest.
+ */
+fun threadTypeScaleV2(typeScale: Float): Float =
+    if (typeScale.isNaN()) 1f else typeScale.coerceIn(MIN_TYPE_SCALE_V2, MAX_TYPE_SCALE_V2)
+
+const val MIN_TYPE_SCALE_V2: Float = 0.85f
+const val MAX_TYPE_SCALE_V2: Float = 1.40f
 
 /**
  * Single accessor for the v2 token set, mirroring `MaterialTheme` ergonomics.

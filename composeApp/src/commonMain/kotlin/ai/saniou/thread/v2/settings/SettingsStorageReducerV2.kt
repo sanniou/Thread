@@ -27,6 +27,49 @@ internal object SettingsStorageReducerV2 {
                 it.copy(feedback = null)
             }
 
+            SettingsStorageEventV2.PreferencesRequested -> onPreferencesRequested(state)
+            is SettingsStorageEventV2.PreferencesLoaded -> withStorage(state) {
+                it.copy(
+                    prefs = event.prefs,
+                    prefsSaved = event.prefs,
+                    prefsLoading = false,
+                    prefsLoaded = true,
+                    prefError = null,
+                )
+            }
+
+            is SettingsStorageEventV2.PreferencesFailed -> withStorage(state) {
+                it.copy(
+                    prefsLoading = false,
+                    prefError = event.message,
+                )
+            }
+
+            is SettingsStorageEventV2.ClearOnExitToggled -> onClearOnExitToggled(state, event.enabled)
+            is SettingsStorageEventV2.PreferencesSaved -> withStorage(state) {
+                it.copy(
+                    prefs = event.prefs,
+                    prefsSaved = event.prefs,
+                    prefsSaving = false,
+                    prefError = null,
+                    feedback = StorageFeedbackV2(
+                        if (event.prefs.clearImageCacheOnExit) {
+                            "退出时将清空图片缓存"
+                        } else {
+                            "已关闭退出清理"
+                        },
+                    ),
+                )
+            }
+
+            is SettingsStorageEventV2.PreferencesSaveFailed -> withStorage(state) {
+                it.copy(
+                    prefs = it.prefsSaved,
+                    prefsSaving = false,
+                    prefError = event.message ?: "存储偏好未保存",
+                )
+            }
+
             // Not a storage event; the caller only routes storage events here.
             else -> state.reduction()
         }
@@ -53,6 +96,33 @@ internal object SettingsStorageReducerV2 {
 
     private fun onLoadFailed(state: SettingsStateV2, message: String): SettingsReductionV2 =
         withStorage(state) { it.copy(loading = false, loadError = message) }
+
+    private fun onPreferencesRequested(state: SettingsStateV2): SettingsReductionV2 {
+        val storage = state.storage
+        if (storage.prefsLoaded || storage.prefsLoading) return state.reduction()
+        return withStorage(state, SettingsStorageEffectV2.LoadStoragePreferences) {
+            it.copy(prefsLoading = true, prefError = null)
+        }
+    }
+
+    private fun onClearOnExitToggled(
+        state: SettingsStateV2,
+        enabled: Boolean,
+    ): SettingsReductionV2 {
+        val storage = state.storage
+        if (storage.prefsSaving || storage.prefs.clearImageCacheOnExit == enabled) {
+            return state.reduction()
+        }
+        val next = storage.copy(
+            prefs = storage.prefs.copy(clearImageCacheOnExit = enabled),
+            prefsSaving = true,
+            prefError = null,
+        )
+        return SettingsReductionV2(
+            state.copy(storage = next),
+            listOf(SettingsStorageEffectV2.SaveStoragePreferences(next.prefs)),
+        )
+    }
 
     private fun onClearRequested(
         state: SettingsStateV2,

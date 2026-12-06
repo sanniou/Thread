@@ -144,6 +144,11 @@ data class FeedStateV2(
     val selectionAnchorId: String? = null,
     val menuItemId: String? = null,
     /**
+     * Roving keyboard cursor for J/K. Page state, not Compose focus: it survives
+     * recomposition and a reload, and the reducer can assert where Enter lands.
+     */
+    val focusedId: String? = null,
+    /**
      * Monotonic counter bumped when merged rows replace the list and the reader
      * should return to the top. A counter (not a Boolean) lets the list observe
      * two consecutive merges without a reset round-trip.
@@ -357,6 +362,13 @@ sealed interface FeedEventV2 {
     data object SelectAll : FeedEventV2
     data object ClearSelection : FeedEventV2
     data class ToggleSelected(val id: String) : FeedEventV2
+
+    // ---- Roving list cursor (J/K, Home/End, Enter/O) ----
+    data object FocusNext : FeedEventV2
+    data object FocusPrevious : FeedEventV2
+    data object FocusFirst : FeedEventV2
+    data object FocusLast : FeedEventV2
+    data object OpenFocused : FeedEventV2
 
     data object ClearFilters : FeedEventV2
     data object DismissBanner : FeedEventV2

@@ -193,6 +193,13 @@ internal fun ThreadReadingHeaderV2(
                             ),
                         )
                     }
+                    add(ThreadPopoverEntryV2.Divider)
+                    add(
+                        ThreadPopoverEntryV2.Item(
+                            label = if (state.sourceMode) "退出源码模式" else "源码模式",
+                            onClick = { onEvent(ThreadEventV2.ToggleSourceMode) },
+                        ),
+                    )
                 },
                 anchor = {
                     ThreadIconButton(

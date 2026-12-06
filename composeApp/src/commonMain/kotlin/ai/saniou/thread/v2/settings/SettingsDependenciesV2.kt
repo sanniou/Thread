@@ -36,6 +36,15 @@ interface SettingsDependenciesV2 {
 
     suspend fun reset(): Result<Unit>
 
+    /**
+     * App-config reset: appearance/reading **and** the network transport keys (DoH,
+     * proxy, CDN base, timeouts, rate limits), while accounts, sources, favourites,
+     * history, drafts, block rules and the WebDAV credentials are kept.
+     * The default only resets appearance so fakes stay simple; the production adapter
+     * overrides it. A failure names the step that failed instead of claiming success.
+     */
+    suspend fun resetAll(): Result<Unit> = reset()
+
     /** Enabled source catalog in catalog order; never a fabricated list. */
     fun sources(): List<SourceSettingV2>
 
@@ -186,6 +195,13 @@ interface SettingsDependenciesV2 {
     /** Discards every saved post draft; returns how many were removed. */
     suspend fun clearDrafts(): Result<Int> =
         Result.failure(IllegalStateException("草稿未接线"))
+
+    /** Stored storage preferences; absent keys read as defaults. */
+    suspend fun loadStoragePreferences(): Result<StoragePreferencesV2> =
+        Result.success(StoragePreferencesV2())
+
+    suspend fun saveStoragePreferences(prefs: StoragePreferencesV2): Result<Unit> =
+        Result.failure(IllegalStateException("存储偏好未接线"))
 
     /* --------------------------------------------------------------------- */
     /* 屏蔽规则                                                              */
