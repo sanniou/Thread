@@ -43,7 +43,14 @@ class ChatListReducerV2Test {
         val reduction = reduce(ChatListStateV2(sourceId = "discourse"), ChatListEventV2.Start)
 
         assertEquals(ChatListPhaseV2.Loading, reduction.state.phase)
-        assertEquals(listOf(ChatListEffectV2.LoadChannels), reduction.effects)
+        assertEquals(
+            listOf(
+                ChatListEffectV2.LoadChannels,
+                // The compose sheet needs the signed-in username to reject self-addressed PMs.
+                ChatListEffectV2.LoadComposeIdentity,
+            ),
+            reduction.effects,
+        )
     }
 
     @Test
@@ -324,6 +331,7 @@ class ChatListReducerV2Test {
                     recipients = listOf("alice", "bob"),
                     title = "发布提醒",
                     body = "请看置顶",
+                    draftKey = "new_private_message_1",
                 ),
             ),
             submitting.effects,
@@ -357,6 +365,41 @@ class ChatListReducerV2Test {
             ),
             sent.effects,
         )
+    }
+
+    @Test
+    fun composeRejectsSelfAndDuplicateRecipientsBeforeAnyRequest() {
+        var state = loadedState().copy(selfUsername = "alice", tab = ChatListTabV2.PrivateMessages)
+        state = reduce(state, ChatListEventV2.ShowCompose).state
+        state = reduce(state, ChatListEventV2.ComposeTitleChanged("提醒")).state
+        state = reduce(state, ChatListEventV2.ComposeBodyChanged("正文")).state
+
+        val self = reduce(
+            reduce(state, ChatListEventV2.ComposeRecipientsChanged("alice, bob")).state,
+            ChatListEventV2.SubmitCompose,
+        )
+        assertEquals("不能给自己发私信：alice", self.state.pmCompose?.error)
+        assertTrue(self.effects.isEmpty())
+        assertFalse(self.state.pmCompose?.canSubmit == true)
+
+        val duplicate = reduce(
+            reduce(state, ChatListEventV2.ComposeRecipientsChanged("bob, @BOB")).state,
+            ChatListEventV2.SubmitCompose,
+        )
+        assertEquals("收件人重复：bob", duplicate.state.pmCompose?.error)
+        assertTrue(duplicate.effects.isEmpty())
+    }
+
+    @Test
+    fun composeChipsRemoveOneRecipientWithoutLosingTheOthers() {
+        var state = loadedState().copy(tab = ChatListTabV2.PrivateMessages)
+        state = reduce(state, ChatListEventV2.ShowCompose).state
+        state = reduce(state, ChatListEventV2.ComposeRecipientsChanged("alice, bob")).state
+
+        assertEquals(listOf("alice", "bob"), state.pmCompose?.recipientList)
+        val removed = reduce(state, ChatListEventV2.ComposeRecipientRemoved("alice")).state
+        assertEquals(listOf("bob"), removed.pmCompose?.recipientList)
+        assertEquals("bob", removed.pmCompose?.recipients)
     }
 
     @Test

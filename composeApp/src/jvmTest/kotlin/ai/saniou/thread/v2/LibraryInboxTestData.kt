@@ -150,6 +150,8 @@ fun inboxItem(
     sourceId: String = "nmb",
     reference: ContentReference? = null,
     actorName: String? = null,
+    dayBucket: ai.saniou.thread.v2.inbox.InboxDayBucketV2 =
+        ai.saniou.thread.v2.inbox.InboxDayBucketV2.Earlier,
 ): InboxItemV2 {
     val event = inboxEvent(
         id = id,
@@ -168,6 +170,7 @@ fun inboxItem(
         absoluteTimeLabel = "2023-11-14 22:13",
         read = read,
         source = ThreadSourceV2.Nmbxd,
+        dayBucket = dayBucket,
     )
 }
 

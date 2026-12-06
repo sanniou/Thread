@@ -66,6 +66,13 @@ object ChatConversationReducerV2 {
         ).reduction()
 
         is ChatConversationEventV2.ReplyInThread -> onReplyInThread(state, event)
+        is ChatConversationEventV2.OpenThread -> onOpenThread(state, event)
+        ChatConversationEventV2.CloseThread -> onCloseThread(state)
+        is ChatConversationEventV2.ThreadMessagesLoaded -> onThreadMessagesLoaded(state, event)
+        is ChatConversationEventV2.ThreadMessagesFailed -> onThreadMessagesFailed(state, event)
+        is ChatConversationEventV2.MarkThreadRead -> onMarkThreadRead(state, event)
+        is ChatConversationEventV2.ThreadReadSettled -> onThreadReadSettled(state, event)
+        is ChatConversationEventV2.ThreadReadFailed -> onThreadReadFailed(state, event)
         ChatConversationEventV2.TogglePins -> onTogglePins(state)
         ChatConversationEventV2.ReloadPins -> onReloadPins(state)
         is ChatConversationEventV2.PinsLoaded -> state.copy(
@@ -99,6 +106,54 @@ object ChatConversationReducerV2 {
             membersError = event.message,
             membersSearched = true,
         ).reduction()
+
+        ChatConversationEventV2.ToggleAddMembers -> onToggleAddMembers(state)
+        is ChatConversationEventV2.AddMembersTextChanged -> state.copy(
+            memberActions = state.memberActions.copy(
+                addText = event.value,
+                error = null,
+            ),
+        ).reduction()
+
+        ChatConversationEventV2.SubmitAddMembers -> onSubmitAddMembers(state)
+        is ChatConversationEventV2.MembersAdded -> onMembersAdded(state, event)
+        is ChatConversationEventV2.MembersAddFailed -> onMembersAddFailed(state, event)
+        is ChatConversationEventV2.RequestRemoveMember -> onRequestRemoveMember(state, event)
+        ChatConversationEventV2.CancelRemoveMember -> state.copy(
+            memberActions = state.memberActions.copy(pendingRemoveId = null),
+        ).reduction()
+
+        ChatConversationEventV2.ConfirmRemoveMember -> onConfirmRemoveMember(state)
+        is ChatConversationEventV2.MemberRemoved -> onMemberRemoved(state, event)
+        is ChatConversationEventV2.MemberRemoveFailed -> onMemberRemoveFailed(state, event)
+
+        ChatConversationEventV2.ToggleRename -> onToggleRename(state)
+        is ChatConversationEventV2.RenameTextChanged -> onRenameTextChanged(state, event)
+        ChatConversationEventV2.SubmitRename -> onSubmitRename(state)
+        is ChatConversationEventV2.RenameSettled -> onRenameSettled(state, event)
+        is ChatConversationEventV2.RenameFailed -> onRenameFailed(state, event)
+
+        is ChatConversationEventV2.OpenFlag -> onOpenFlag(state, event)
+        ChatConversationEventV2.CloseFlag -> onCloseFlag(state)
+        is ChatConversationEventV2.FlagReasonSelected -> state.copy(
+            flagDialog = state.flagDialog.copy(
+                selectedReasonId = event.id,
+                error = null,
+            ),
+        ).reduction()
+
+        is ChatConversationEventV2.FlagNoteChanged -> state.copy(
+            flagDialog = state.flagDialog.copy(note = event.value, error = null),
+        ).reduction()
+
+        ChatConversationEventV2.SubmitFlag -> onSubmitFlag(state)
+        is ChatConversationEventV2.FlagReasonsLoaded -> onFlagReasonsLoaded(state, event)
+        is ChatConversationEventV2.FlagReasonsFailed -> onFlagReasonsFailed(state, event)
+        is ChatConversationEventV2.FlagSettled -> onFlagSettled(state, event)
+        is ChatConversationEventV2.FlagFailed -> onFlagFailed(state, event)
+        is ChatConversationEventV2.ToggleBookmark -> onToggleBookmark(state, event)
+        is ChatConversationEventV2.BookmarkSettled -> onBookmarkSettled(state, event)
+        is ChatConversationEventV2.BookmarkFailed -> onBookmarkFailed(state, event)
 
         ChatConversationEventV2.ToggleSearch -> state.copy(
             searchOpen = !state.searchOpen,

@@ -5,6 +5,55 @@ import ai.saniou.thread.domain.model.inbox.InboxFilterCounts
 import ai.saniou.thread.domain.paging.PageAnchor
 import ai.saniou.thread.domain.paging.PageToken
 import androidx.compose.runtime.Immutable
+import kotlinx.coroutines.flow.Flow
+
+/**
+ * One local read that still has to reach a source server.
+ *
+ * [notificationId] is the server's notification id when one row failed, and null
+ * when the failed call was the source's mark-all. The local row stays read either
+ * way: this record is what makes the page say the server was not updated and
+ * offer a retry of exactly that call.
+ */
+@Immutable
+data class InboxServerReadFailureV2(
+    val sourceId: String,
+    val sourceName: String,
+    val message: String,
+    val notificationId: String? = null,
+)
+
+/** Typed failure raised after the local write succeeded but the source connector failed. */
+class InboxServerReadException(
+    val failures: List<InboxServerReadFailureV2>,
+    cause: Throwable? = null,
+) : Exception(
+    failures.joinToString("；") { "${it.sourceName}: ${it.message}" },
+    cause,
+)
+
+/**
+ * The source announcement (`GetNoticeUseCase`) as the inbox banner renders it.
+ *
+ * `enabled` and `read` are the repository's own flags; the banner is hidden when
+ * either says there is nothing to announce. There is no invented action: the NMB
+ * notice payload is text only, so the acknowledgement is what "action" means here.
+ */
+@Immutable
+data class InboxNoticeV2(
+    val id: String,
+    val content: String,
+    val timeLabel: String,
+    val enabled: Boolean,
+    val read: Boolean,
+)
+
+/** Narrow port onto the real notice use cases; null hides the banner in tests/previews. */
+interface InboxNoticePortV2 {
+    fun observe(): Flow<InboxNoticeV2?>
+
+    suspend fun markRead(id: String): Result<Unit>
+}
 
 /**
  * One keyset page plus the counts for the filter chips.
@@ -75,8 +124,26 @@ interface InboxDependenciesV2 {
 
     suspend fun counts(): Result<InboxFilterCounts>
 
-    suspend fun markRead(id: String): Result<Unit>
+    /**
+     * Local write first, then the source's [ai.saniou.thread.domain.source.NotificationConnector]
+     * when that source advertises notifications. A connector failure is thrown as
+     * [InboxServerReadException] after the local row was written, so the caller can
+     * keep the row read and show the server failure inline.
+     */
+    suspend fun markRead(id: String, sourceId: String): Result<Unit>
+
+    /**
+     * Per-source all-read: the local filter is marked source by source and each
+     * advertising source is asked to mark its own notifications read. The set of
+     * sources comes from [InboxPagingRepository.getUnreadSourceIds], never from a
+     * single global connector guess.
+     */
     suspend fun markAllRead(filter: InboxFilterKindV2): Result<Unit>
+
+    /** Retries only the server half of a read that already reached the local database. */
+    suspend fun retryServerRead(failure: InboxServerReadFailureV2): Result<Unit> =
+        Result.failure(UnsupportedOperationException("server read retry is not available"))
+
     suspend fun delete(id: String): Result<Unit>
 
     /** Undo of a delete: re-creates the row from its original repository event. */
@@ -94,4 +161,7 @@ interface InboxDependenciesV2 {
 
     /** Server-notification sync; null when this graph has none, and then the UI hides it. */
     val sync: InboxSyncPortV2? get() = null
+
+    /** Source announcement banner; null hides it in a graph without the notice use cases. */
+    val notice: InboxNoticePortV2? get() = null
 }

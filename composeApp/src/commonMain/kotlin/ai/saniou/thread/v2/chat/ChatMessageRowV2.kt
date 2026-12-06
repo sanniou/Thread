@@ -76,6 +76,8 @@ internal fun ChatMessageRowV2(
     message: ChatMessageV2,
     replyTarget: ChatMessageV2?,
     onEvent: (ChatConversationEventV2) -> Unit,
+    /** Thread detail renders context only; its actions live in the channel window. */
+    interactive: Boolean = true,
 ) {
     val colors = ThreadThemeV2.colors
     val spacing = ThreadThemeV2.spacing
@@ -130,25 +132,30 @@ internal fun ChatMessageRowV2(
                 if (message.deleted) {
                     ThreadBadge(text = "已删除", tone = ThreadBadgeTone.Neutral)
                 }
+                if (message.bookmarked) {
+                    ThreadBadge(text = "已收藏", tone = ThreadBadgeTone.Accent)
+                }
                 Box(Modifier.weight(1f))
-                ThreadPopoverMenu(
-                    expanded = menuOpen,
-                    onDismissRequest = { menuOpen = false },
-                    items = chatMessageMenuItems(message, onEvent) { menuOpen = false },
-                    anchor = {
-                        ThreadIconButton(
-                            contentDescription = "消息操作：${message.authorName}",
-                            onClick = { menuOpen = true },
-                            size = ThreadIconButtonSizeV2.Compact,
-                        ) {
-                            Text(
-                                text = "⋯",
-                                style = typography.sectionTitle,
-                                color = colors.inkSecondary,
-                            )
-                        }
-                    },
-                )
+                if (interactive) {
+                    ThreadPopoverMenu(
+                        expanded = menuOpen,
+                        onDismissRequest = { menuOpen = false },
+                        items = chatMessageMenuItems(message, onEvent) { menuOpen = false },
+                        anchor = {
+                            ThreadIconButton(
+                                contentDescription = "消息操作：${message.authorName}",
+                                onClick = { menuOpen = true },
+                                size = ThreadIconButtonSizeV2.Compact,
+                            ) {
+                                Text(
+                                    text = "⋯",
+                                    style = typography.sectionTitle,
+                                    color = colors.inkSecondary,
+                                )
+                            }
+                        },
+                    )
+                }
             }
             replyTarget?.let { target ->
                 Text(
@@ -261,6 +268,29 @@ internal fun chatMessageMenuItems(
                 onClick = {
                     dismiss()
                     onEvent(ChatConversationEventV2.CopyMessage(message.id))
+                },
+            ),
+        )
+    }
+    if (!message.pending && !message.deleted) {
+        add(
+            ThreadPopoverEntryV2.Item(
+                label = if (message.bookmarked) "取消收藏" else "收藏消息",
+                onClick = {
+                    dismiss()
+                    onEvent(ChatConversationEventV2.ToggleBookmark(message.id))
+                },
+            ),
+        )
+    }
+    if (message.canFlag) {
+        add(
+            ThreadPopoverEntryV2.Item(
+                label = "举报消息",
+                destructive = true,
+                onClick = {
+                    dismiss()
+                    onEvent(ChatConversationEventV2.OpenFlag(message.id))
                 },
             ),
         )

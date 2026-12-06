@@ -102,7 +102,7 @@ private class FakeInboxDependencies(
     override suspend fun counts(): Result<InboxFilterCounts> =
         Result.success(InboxFilterCounts())
 
-    override suspend fun markRead(id: String): Result<Unit> = Result.success(Unit)
+    override suspend fun markRead(id: String, sourceId: String): Result<Unit> = Result.success(Unit)
 
     override suspend fun markAllRead(filter: InboxFilterKindV2): Result<Unit> =
         Result.success(Unit)

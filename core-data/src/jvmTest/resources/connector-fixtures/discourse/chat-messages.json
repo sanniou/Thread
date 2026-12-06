@@ -39,6 +39,16 @@
           "id": 3,
           "username": "alice"
         }
+      },
+      "available_flags": [
+        "off_topic",
+        "inappropriate"
+      ],
+      "user_flag_status": 0,
+      "bookmark": {
+        "id": 501,
+        "name": "save",
+        "reminder_at": "2026-07-20T10:00:00.000Z"
       }
     },
     {

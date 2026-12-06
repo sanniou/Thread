@@ -308,4 +308,104 @@ class ChatConversationStoreV2Test {
         runCurrent()
         assertEquals(false, dependencies.typingSends.last().third)
     }
+    @Test
+    fun openingAThreadCallsTheThreadReadAndMessageEndpoints() = runTest {
+        val dependencies = FakeChatConversationDependencies(
+            threadMessageResult = Result.success(
+                ChatMessageWindowV2(messages = listOf(testChatMessage(id = "m-thread"))),
+            ),
+        )
+        val store = createStore(dependencies, this)
+        store.start()
+        advanceUntilIdle()
+
+        store.dispatch(ChatConversationEventV2.OpenThread("t1"))
+        advanceUntilIdle()
+
+        assertEquals(listOf("general" to "t1"), dependencies.threadMessageCalls)
+        assertEquals(listOf("general" to "t1"), dependencies.threadReads)
+        assertEquals(listOf("m-thread"), store.state.value.threadDetail.messages.map { it.id })
+        assertTrue(store.state.value.threadDetail.isRead("t1"))
+        store.stop()
+    }
+
+    @Test
+    fun aThreadReadFailureSurfacesInsteadOfShowingRead() = runTest {
+        val dependencies = FakeChatConversationDependencies(
+            threadReadResult = Result.failure(
+                IllegalStateException("HTTP 403: 无权标记该线程已读"),
+            ),
+        )
+        val store = createStore(dependencies, this)
+        store.start()
+        advanceUntilIdle()
+
+        store.dispatch(ChatConversationEventV2.OpenThread("t1"))
+        advanceUntilIdle()
+
+        assertFalse(store.state.value.threadDetail.isRead("t1"))
+        assertEquals("HTTP 403: 无权标记该线程已读", store.state.value.threadDetail.readError)
+        assertTrue(store.state.value.bannerIsError)
+        store.stop()
+    }
+
+    @Test
+    fun bookmarkUsesTheServerIdAndAFailureKeepsTheOldState() = runTest {
+        val dependencies = FakeChatConversationDependencies(bookmarkResult = Result.success("b9"))
+        val store = createStore(dependencies, this)
+        store.start()
+        advanceUntilIdle()
+
+        store.dispatch(ChatConversationEventV2.ToggleBookmark("m1"))
+        advanceUntilIdle()
+
+        assertEquals(listOf("m1"), dependencies.bookmarkCalls)
+        val saved = store.state.value.messages.first { it.id == "m1" }
+        assertTrue(saved.bookmarked)
+        assertEquals("b9", saved.bookmarkId)
+
+        dependencies.unbookmarkResult = Result.failure(
+            IllegalStateException("HTTP 403: 不允许取消收藏"),
+        )
+        store.dispatch(ChatConversationEventV2.ToggleBookmark("m1"))
+        advanceUntilIdle()
+
+        val stillSaved = store.state.value.messages.first { it.id == "m1" }
+        assertTrue(stillSaved.bookmarked, "a failed unbookmark must not flip the saved state")
+        assertTrue(store.state.value.bannerIsError)
+        assertTrue(store.state.value.bannerMessage.orEmpty().contains("HTTP 403"))
+        store.stop()
+    }
+
+    @Test
+    fun flaggingSubmitsTheSelectedServerReason() = runTest {
+        val dependencies = FakeChatConversationDependencies(
+            window = Result.success(
+                ChatMessageWindowV2(
+                    messages = listOf(
+                        testChatMessage(id = "m1", availableFlagKeys = listOf("spam")),
+                    ),
+                ),
+            ),
+        )
+        val store = createStore(dependencies, this)
+        store.start()
+        advanceUntilIdle()
+
+        store.dispatch(ChatConversationEventV2.OpenFlag("m1"))
+        advanceUntilIdle()
+        store.dispatch(ChatConversationEventV2.FlagReasonSelected(4))
+        store.dispatch(ChatConversationEventV2.FlagNoteChanged("广告"))
+        store.dispatch(ChatConversationEventV2.SubmitFlag)
+        advanceUntilIdle()
+
+        assertEquals(
+            listOf<Triple<String, Int, String?>>(Triple("m1", 4, "广告")),
+            dependencies.flags,
+        )
+        assertTrue(store.state.value.messages.first { it.id == "m1" }.flagged)
+        assertNull(store.state.value.flagDialog.messageId)
+        store.stop()
+    }
+
 }

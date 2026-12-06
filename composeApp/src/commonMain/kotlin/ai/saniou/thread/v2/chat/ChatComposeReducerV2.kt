@@ -12,9 +12,33 @@ internal object ChatComposeReducerV2 {
     internal fun onShowCompose(state: ChatListStateV2): ChatListReductionV2 {
         if (!state.privateMessagesSupported) return state.reduction()
         if (state.pmCompose != null) return state.reduction()
+        val nextSeq = state.composeDraftSeq + 1
         return state.copy(
-            pmCompose = ChatComposeDialogV2(),
+            pmCompose = ChatComposeDialogV2(
+                // Discourse composer keys look like `new_private_message_<ts>`; a per-sheet
+                // sequence keeps each new PM's saved draft distinct within this run.
+                draftKey = "new_private_message_$nextSeq",
+                selfUsername = state.selfUsername,
+            ),
+            composeDraftSeq = nextSeq,
             pendingArchiveId = null,
+        ).reduction()
+    }
+
+    internal fun onRecipientRemoved(
+        state: ChatListStateV2,
+        event: ChatListEventV2.ComposeRecipientRemoved,
+    ): ChatListReductionV2 {
+        val dialog = state.pmCompose ?: return state.reduction()
+        if (dialog.saving) return state.reduction()
+        val remaining = dialog.recipientList.filterNot {
+            it.equals(event.username, ignoreCase = true)
+        }
+        return state.copy(
+            pmCompose = dialog.copy(
+                recipients = remaining.joinToString(", "),
+                error = null,
+            ),
         ).reduction()
     }
 
@@ -29,6 +53,9 @@ internal object ChatComposeReducerV2 {
         if (dialog.saving) return state.reduction()
         val error = when {
             dialog.recipientList.isEmpty() -> "请填写至少一位收件人"
+            dialog.duplicateRecipients.isNotEmpty() ->
+                "收件人重复：${dialog.duplicateRecipients.joinToString("、")}"
+            dialog.selfRecipient != null -> "不能给自己发私信：${dialog.selfRecipient}"
             dialog.title.isBlank() -> "请填写私信标题"
             dialog.body.isBlank() -> "请填写私信内容"
             else -> null
@@ -48,6 +75,7 @@ internal object ChatComposeReducerV2 {
                 recipients = next.recipientList,
                 title = next.title,
                 body = next.body,
+                draftKey = next.draftKey,
             ),
         )
     }

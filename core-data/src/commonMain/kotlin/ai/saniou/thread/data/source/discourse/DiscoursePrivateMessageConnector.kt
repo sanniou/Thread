@@ -29,7 +29,7 @@ class DiscoursePrivateMessageConnector internal constructor(
         folder: PrivateMessageFolder,
         page: Int,
     ): Result<PagedResult<Topic>> = try {
-        val username = currentUsername()
+        val username = currentUsernameOrThrow()
         val response = when (folder) {
             PrivateMessageFolder.Inbox -> call { context.api.getPrivateMessages(username, page) }
             PrivateMessageFolder.Sent -> call { context.api.getSentPrivateMessages(username, page) }
@@ -64,6 +64,7 @@ class DiscoursePrivateMessageConnector internal constructor(
         targetRecipients: List<String>,
         title: String,
         body: String,
+        draftKey: String?,
     ): Result<PostResult> {
         require(targetRecipients.isNotEmpty()) { "At least one private-message recipient is required" }
         require(title.isNotBlank()) { "Private messages require a title" }
@@ -73,6 +74,7 @@ class DiscoursePrivateMessageConnector internal constructor(
                 title = title,
                 archetype = PRIVATE_MESSAGE_ARCHETYPE,
                 targetRecipients = targetRecipients.joinToString(","),
+                draftKey = draftKey,
             )
         }.map { response ->
             PostResult(
@@ -91,6 +93,10 @@ class DiscoursePrivateMessageConnector internal constructor(
                 context.api.movePrivateMessageToInbox(topicId)
             }
         }.map { }
+
+    override suspend fun currentUsername(): Result<String?> = runCatching {
+        currentUsernameOrThrow()
+    }
 
     override suspend fun participants(topicId: String): Result<List<PmParticipant>> =
         discourseCall { context.api.getTopic(topicId) }.map { response ->
@@ -123,7 +129,7 @@ class DiscoursePrivateMessageConnector internal constructor(
         }.map { }
     }
 
-    private suspend fun currentUsername(): String {
+    private suspend fun currentUsernameOrThrow(): String {
         cachedUsername?.let { return it }
         val username = call {
             context.api.getCurrentSession()

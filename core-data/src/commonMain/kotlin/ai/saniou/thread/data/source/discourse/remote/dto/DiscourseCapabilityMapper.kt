@@ -323,6 +323,8 @@ internal fun DiscoursePostActionType.toDomain(): PostFlagReason = PostFlagReason
     isFlag = isFlag,
     longForm = longForm,
     requireMessage = requireMessage,
+    nameKey = nameKey,
+    enabled = enabled,
 )
 
 internal fun DiscourseUploadResponse.toDomain(): UploadAsset = UploadAsset(

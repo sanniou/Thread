@@ -93,6 +93,7 @@ class DiscoursePrivateMessageContractTest {
                 targetRecipients = listOf("bob", "alice"),
                 title = "Deploy plan",
                 body = "Can you review it?",
+                draftKey = "new_private_message_7",
             ).getOrThrow()
 
             assertEquals("forum", result.sourceId)
@@ -104,6 +105,29 @@ class DiscoursePrivateMessageContractTest {
             assertEquals("Can you review it?", fields["raw"])
             assertEquals("private_message", fields["archetype"])
             assertEquals("bob,alice", fields["target_recipients"])
+            // The reference composer sends the sheet's draft key so the saved draft cannot
+            // resurrect after the PM is published (`CFluxDo/lib/services/discourse/_utils.dart:52-72`).
+            assertEquals("new_private_message_7", fields["draft_key"])
+            assertExhausted(contract)
+        }
+    }
+
+    @Test
+    fun composeWithoutADraftKeyOmitsTheFieldInsteadOfSendingAnEmptyOne() = runBlocking {
+        contract(
+            FixtureExchange(HttpMethod.Post, "/posts.json", 200, "discourse/post-created.json"),
+        ).use { contract ->
+            val connector = contract.privateMessageConnector()
+
+            connector.compose(
+                targetRecipients = listOf("bob"),
+                title = "Deploy plan",
+                body = "Can you review it?",
+            ).getOrThrow()
+
+            val fields = contract.harness.requests.single().formFields()
+            assertEquals("bob", fields["target_recipients"])
+            assertNull(fields["draft_key"])
             assertExhausted(contract)
         }
     }

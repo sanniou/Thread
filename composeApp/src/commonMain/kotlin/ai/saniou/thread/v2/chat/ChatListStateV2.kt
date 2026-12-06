@@ -115,17 +115,40 @@ data class ChatComposeDialogV2(
     val body: String = "",
     val error: String? = null,
     val saving: Boolean = false,
+    /** Stable Discourse draft key sent with the post; it never changes while this sheet is open. */
+    val draftKey: String = "",
+    /** Signed-in username, used only to reject a PM addressed to the sender. */
+    val selfUsername: String? = null,
 ) {
-    val recipientList: List<String>
+    /** All non-blank tokens, before de-duplication (the raw list catches duplicates). */
+    val parsedRecipients: List<String>
         get() = recipients
             .split(',', '，', ';', '；', ' ', '\n')
             .map { it.trim().removePrefix("@") }
             .filter { it.isNotBlank() }
-            .distinct()
+
+    val recipientList: List<String>
+        get() = parsedRecipients.distinctBy { it.lowercase() }
+
+    /** Names that appeared more than once; submitting them is a validation error, not a silent drop. */
+    val duplicateRecipients: List<String>
+        get() = parsedRecipients
+            .groupBy { it.lowercase() }
+            .filterValues { it.size > 1 }
+            .values
+            .map { it.first() }
+
+    /** The sender's own username when it is among the recipients. */
+    val selfRecipient: String?
+        get() = selfUsername
+            ?.takeIf(String::isNotBlank)
+            ?.let { self -> recipientList.firstOrNull { it.equals(self, ignoreCase = true) } }
 
     val canSubmit: Boolean
         get() = !saving &&
             recipientList.isNotEmpty() &&
+            duplicateRecipients.isEmpty() &&
+            selfRecipient == null &&
             title.isNotBlank() &&
             body.isNotBlank()
 }
@@ -164,6 +187,21 @@ data class ChatListStateV2(
     val pmNextToken: PageToken? = null,
     val pmLoadingMore: Boolean = false,
     val pmCompose: ChatComposeDialogV2? = null,
+    /** Signed-in username for this source, loaded once; compose rejects self-addressed PMs. */
+    val selfUsername: String? = null,
+    /** Monotonic session counter used to keep each new PM's draft key distinct. */
+    val composeDraftSeq: Long = 0,
+    /**
+     * New-conversation sheet (the reference's `new_chat_sheet.dart`). More than one recipient or a
+     * name creates a group DM; the server decides, this state only carries the form.
+     */
+    val newChat: ChatNewChatDialogV2? = null,
+    val creatingChat: Boolean = false,
+    /**
+     * Channel the server just created. The list is re-read first, so the row is opened from the
+     * refreshed server data instead of a channel object assembled from the form.
+     */
+    val pendingOpenChannelId: String? = null,
     val pendingArchiveId: String? = null,
     val archiving: Boolean = false,
     val bannerMessage: String? = null,
@@ -302,6 +340,8 @@ sealed interface ChatListEventV2 {
     data object LoadMorePrivateMessages : ChatListEventV2
 
     data object ShowCompose : ChatListEventV2
+    data class ComposeIdentityLoaded(val username: String?) : ChatListEventV2
+    data class ComposeRecipientRemoved(val username: String) : ChatListEventV2
     data class ComposeRecipientsChanged(val value: String) : ChatListEventV2
     data class ComposeTitleChanged(val value: String) : ChatListEventV2
     data class ComposeBodyChanged(val value: String) : ChatListEventV2
@@ -309,6 +349,14 @@ sealed interface ChatListEventV2 {
     data object SubmitCompose : ChatListEventV2
     data class ComposeSettled(val topicId: String?) : ChatListEventV2
     data class ComposeFailed(val message: String) : ChatListEventV2
+
+    data object ShowNewChat : ChatListEventV2
+    data object DismissNewChat : ChatListEventV2
+    data class NewChatRecipientsChanged(val value: String) : ChatListEventV2
+    data class NewChatNameChanged(val value: String) : ChatListEventV2
+    data object SubmitNewChat : ChatListEventV2
+    data class NewChatCreated(val channelId: String) : ChatListEventV2
+    data class NewChatFailed(val message: String) : ChatListEventV2
 
     data class RequestArchive(val topicId: String) : ChatListEventV2
     data object CancelArchive : ChatListEventV2
@@ -338,9 +386,17 @@ sealed interface ChatListEffectV2 {
         val recipients: List<String>,
         val title: String,
         val body: String,
+        val draftKey: String,
     ) : ChatListEffectV2
 
+    data object LoadComposeIdentity : ChatListEffectV2
+
     data class ArchivePrivateMessage(val topicId: String, val archive: Boolean) : ChatListEffectV2
+    data class CreateDirectMessageChannel(
+        val usernames: List<String>,
+        val name: String?,
+    ) : ChatListEffectV2
+
     data class OpenChannel(val channel: ChatChannelV2) : ChatListEffectV2
     data class OpenPrivateMessage(val message: ChatPrivateMessageV2) : ChatListEffectV2
 }

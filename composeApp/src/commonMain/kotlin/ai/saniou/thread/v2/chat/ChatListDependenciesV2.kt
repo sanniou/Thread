@@ -19,6 +19,17 @@ interface ChatListDependenciesV2 {
     suspend fun leave(channelId: String): Result<Unit>
 
     /**
+     * Create a DM channel. More than one recipient (or a name) makes it a group DM on the server;
+     * returns the created channel id so the list can refresh and open it.
+     */
+    suspend fun createDirectMessageChannel(
+        usernames: List<String>,
+        name: String? = null,
+    ): Result<String> = Result.failure(
+        UnsupportedOperationException("新建私信会话尚未接入"),
+    )
+
+    /**
      * One mailbox page. [anchor] is `Start` for the first read and `After(previous
      * nextToken)` for load-more; the adapter owns the connector's page number.
      */
@@ -27,12 +38,24 @@ interface ChatListDependenciesV2 {
         anchor: PageAnchor = PageAnchor.Start,
     ): Result<ChatPrivateMessagePageV2>
 
-    /** Returns the created PM topic id when the connector reports one. */
+    /**
+     * Returns the created PM topic id when the connector reports one.
+     *
+     * [draftKey] is the stable Discourse draft key the reference composer sends; it keeps the
+     * server draft from resurrecting after the PM is published.
+     */
     suspend fun composePrivateMessage(
         recipients: List<String>,
         title: String,
         body: String,
+        draftKey: String? = null,
     ): Result<String?>
+
+    /**
+     * Signed-in username for this source, or `null` when the source/account cannot report one.
+     * Compose uses it only to reject a PM addressed to the sender.
+     */
+    suspend fun currentUsername(): String? = null
 
     suspend fun archivePrivateMessage(topicId: String, archive: Boolean): Result<Unit>
 
@@ -71,6 +94,7 @@ interface ChatListDependenciesV2 {
                 recipients: List<String>,
                 title: String,
                 body: String,
+                draftKey: String?,
             ): Result<String?> =
                 Result.failure(UnsupportedOperationException("发送站内信尚未接入"))
 

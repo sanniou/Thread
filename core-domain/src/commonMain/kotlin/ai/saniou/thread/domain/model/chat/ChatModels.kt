@@ -19,8 +19,20 @@ data class ChatChannel(
     val muted: Boolean = false,
     val starred: Boolean = false,
     val isDirect: Boolean = false,
+    /**
+     * A direct message with more than two participants (`chatable.group`). Group DMs are the
+     * only chat surface the reference client lets a member rename
+     * (`CFluxDo/lib/pages/chat/chat_channel_info_page.dart:347-357`).
+     */
+    val isGroupDm: Boolean = false,
     val lastMessageAt: Instant? = null,
     val membersCount: Int? = null,
+    /**
+     * Server's `meta.can_remove_members` for this channel, or `null` when the payload did not
+     * report the permission at all. `null` is not `false`: the member sheet hides the remove
+     * action for both, but only `null` means "this response carried no permission flag".
+     */
+    val canRemoveMembers: Boolean? = null,
 )
 
 /** One aggregated emoji reaction on a chat message. */
@@ -54,8 +66,25 @@ data class ChatMessage(
     val edited: Boolean = false,
     val inReplyToId: String? = null,
     val pinned: Boolean = false,
+    /**
+     * Server bookmark id (`bookmark.id` in the message payload). `null` when the server did not
+     * send one; [bookmarked] can still be true when only the boolean was reported.
+     */
+    val bookmarkId: String? = null,
+    /** True when the server payload says this message is bookmarked (`bookmark` present). */
+    val bookmarked: Boolean = false,
+    /**
+     * The server's `available_flags` name keys for this message. Empty means the server says
+     * the current user cannot flag it, so the UI must not offer the action.
+     */
+    val availableFlagKeys: List<String> = emptyList(),
+    /** The current user's existing flag status (`user_flag_status`), `null` when unreported. */
+    val userFlagStatus: Int? = null,
 ) {
     val isDeleted: Boolean get() = deletedAt != null
+
+    /** Flagging is a server permission, never inferred from the author or role. */
+    val canFlag: Boolean get() = availableFlagKeys.isNotEmpty() && (userFlagStatus ?: 0) <= 0
 }
 
 /**

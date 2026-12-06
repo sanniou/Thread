@@ -18,6 +18,7 @@ import ai.saniou.thread.domain.model.chat.ChatSearchPage
 import ai.saniou.thread.domain.model.chat.ChatThread
 import ai.saniou.thread.domain.model.chat.ChatUpload
 import ai.saniou.thread.domain.model.forum.PostAttachment
+import ai.saniou.thread.domain.model.forum.PostFlagReason
 import ai.saniou.thread.domain.model.forum.UploadProgress
 import ai.saniou.thread.domain.model.chat.PrivateMessageFolder
 import ai.saniou.thread.domain.model.forum.Account
@@ -316,8 +317,20 @@ class DomainChatDependenciesV2Test {
         val pm = RecordingPrivateMessageConnector()
         val deps = dependencies(pm = pm)
 
-        assertEquals("pm-new", deps.composePrivateMessage(listOf("alice"), "提醒", "正文").getOrThrow())
-        assertEquals(PmComposeCall(listOf("alice"), "提醒", "正文"), pm.composeCalls.single())
+        assertEquals(
+            "pm-new",
+            deps.composePrivateMessage(
+                listOf("alice"),
+                "提醒",
+                "正文",
+                draftKey = "new_private_message_1",
+            ).getOrThrow(),
+        )
+        assertEquals(
+            PmComposeCall(listOf("alice"), "提醒", "正文", "new_private_message_1"),
+            pm.composeCalls.single(),
+        )
+        assertEquals("alice", deps.currentUsername())
 
         deps.archivePrivateMessage("pm-1", archive = true).getOrThrow()
         assertEquals(listOf("pm-1" to true), pm.archiveCalls)
@@ -341,6 +354,47 @@ class DomainChatDependenciesV2Test {
         assertEquals("general", saved.channelId)
         assertEquals("新草稿", saved.message)
         assertEquals("t1", saved.threadId)
+    }
+
+    @Test
+    fun threadReadMembersFlagAndBookmarkForwardRealCalls() = runTest {
+        val connector = RecordingChatConnector(
+            threadPage = ChatMessagePage(messages = listOf(message(id = "m-thread"))),
+        )
+        val deps = dependencies(chat = connector)
+
+        val threadWindow = deps.threadMessages("general", "t1").getOrThrow()
+        deps.markThreadRead("general", "t1").getOrThrow()
+        deps.addMembers("general", listOf("bob", "akari")).getOrThrow()
+        deps.removeMember("general", "u2").getOrThrow()
+        deps.renameChannel("general", "新名字").getOrThrow()
+        assertEquals(listOf("general" to "新名字"), connector.renames)
+        assertEquals("901", deps.createDirectMessageChannel(listOf("bob", "akari"), "周末").getOrThrow())
+        assertEquals(
+            listOf<Pair<List<String>, String?>>(listOf("bob", "akari") to "周末"),
+            connector.createdDirectChannels,
+        )
+        val reasons = deps.flagReasons().getOrThrow()
+        deps.flag("general", "m1", flagTypeId = 4, message = "spam").getOrThrow()
+        val bookmarkId = deps.bookmark("general", "m1").getOrThrow()
+        deps.unbookmark("general", "m1", bookmarkId).getOrThrow()
+
+        assertEquals("m-thread", threadWindow.messages.single().id)
+        assertEquals(listOf("general/t1"), connector.threadMessageCalls)
+        assertEquals(listOf("general/t1"), connector.threadReads)
+        assertEquals(listOf(listOf("bob", "akari")), connector.memberAdds)
+        assertEquals(listOf("u2"), connector.memberRemoves)
+        assertEquals(listOf("off_topic", "inappropriate"), reasons.map { it.nameKey })
+        assertEquals(
+            listOf<Triple<String, Int, String?>>(Triple("m1", 4, "spam")),
+            connector.flags,
+        )
+        assertEquals("b501", bookmarkId)
+        assertEquals(listOf("m1"), connector.bookmarks)
+        assertEquals(
+            listOf<Triple<String, String, String?>>(Triple("general", "m1", "b501")),
+            connector.unbookmarks,
+        )
     }
 
     @Test
@@ -509,7 +563,12 @@ private data class MessageCall(
     val targetMessageId: String?,
     val fetchFromLastRead: Boolean,
 )
-private data class PmComposeCall(val recipients: List<String>, val title: String, val body: String)
+private data class PmComposeCall(
+    val recipients: List<String>,
+    val title: String,
+    val body: String,
+    val draftKey: String?,
+)
 
 private class RecordingChatConnector(
     override val sourceId: String = "discourse",
@@ -524,6 +583,11 @@ private class RecordingChatConnector(
     var pins: List<ChatPin> = emptyList(),
     var searchPage: ChatSearchPage = ChatSearchPage(),
     var members: List<ChatMember> = emptyList(),
+    var threadPage: ChatMessagePage = ChatMessagePage(),
+    var flagReasonList: List<PostFlagReason> = listOf(
+        PostFlagReason(id = 3, name = "off_topic", nameKey = "off_topic"),
+        PostFlagReason(id = 4, name = "inappropriate", nameKey = "inappropriate"),
+    ),
 ) : ChatConnector {
     override val supportsAttachments: Boolean = true
     override val supportsTypingPresence: Boolean = true
@@ -544,6 +608,15 @@ private class RecordingChatConnector(
     val memberQueries = mutableListOf<String?>()
     val joined = mutableListOf<String>()
     val left = mutableListOf<String>()
+    val createdDirectChannels = mutableListOf<Pair<List<String>, String?>>()
+    val threadReads = mutableListOf<String>()
+    val threadMessageCalls = mutableListOf<String>()
+    val memberAdds = mutableListOf<List<String>>()
+    val memberRemoves = mutableListOf<String>()
+    val flagReasonsCalls = mutableListOf<Unit>()
+    val flags = mutableListOf<Triple<String, Int, String?>>()
+    val bookmarks = mutableListOf<String>()
+    val unbookmarks = mutableListOf<Triple<String, String, String?>>()
 
     override suspend fun getChannels(): Result<List<ChatChannel>> = Result.success(channels)
 
@@ -609,6 +682,79 @@ private class RecordingChatConnector(
 
     override suspend fun getThreads(channelId: String): Result<List<ChatThread>> =
         Result.success(threads)
+
+    override suspend fun getThreadMessages(
+        channelId: String,
+        threadId: String,
+        direction: ChatMessageDirection?,
+        targetMessageId: String?,
+        fetchFromLastRead: Boolean,
+    ): Result<ChatMessagePage> {
+        threadMessageCalls += "$channelId/$threadId"
+        return Result.success(threadPage)
+    }
+
+    override suspend fun markThreadRead(channelId: String, threadId: String): Result<Unit> {
+        threadReads += "$channelId/$threadId"
+        return Result.success(Unit)
+    }
+
+    override suspend fun addMembers(
+        channelId: String,
+        usernames: List<String>,
+    ): Result<Unit> {
+        memberAdds += usernames
+        return Result.success(Unit)
+    }
+
+    override suspend fun removeMember(channelId: String, userId: String): Result<Unit> {
+        memberRemoves += userId
+        return Result.success(Unit)
+    }
+
+    val renames = mutableListOf<Pair<String, String>>()
+
+    override suspend fun createDirectMessageChannel(
+        usernames: List<String>,
+        name: String?,
+    ): Result<String> {
+        createdDirectChannels += usernames to name
+        return Result.success("901")
+    }
+
+    override suspend fun renameChannel(channelId: String, name: String): Result<Unit> {
+        renames += channelId to name
+        return Result.success(Unit)
+    }
+
+    override suspend fun flagReasons(): Result<List<PostFlagReason>> {
+        flagReasonsCalls += Unit
+        return Result.success(flagReasonList)
+    }
+
+    override suspend fun flag(
+        channelId: String,
+        messageId: String,
+        flagTypeId: Int,
+        message: String?,
+    ): Result<Unit> {
+        flags += Triple(messageId, flagTypeId, message)
+        return Result.success(Unit)
+    }
+
+    override suspend fun bookmarkMessage(channelId: String, messageId: String): Result<String> {
+        bookmarks += messageId
+        return Result.success("b501")
+    }
+
+    override suspend fun unbookmarkMessage(
+        channelId: String,
+        messageId: String,
+        bookmarkId: String?,
+    ): Result<Unit> {
+        unbookmarks += Triple(channelId, messageId, bookmarkId)
+        return Result.success(Unit)
+    }
 
     override suspend fun getPins(channelId: String): Result<List<ChatPin>> =
         Result.success(pins)
@@ -730,10 +876,13 @@ private class RecordingPrivateMessageConnector(
         targetRecipients: List<String>,
         title: String,
         body: String,
+        draftKey: String?,
     ): Result<PostResult> {
-        composeCalls += PmComposeCall(targetRecipients, title, body)
+        composeCalls += PmComposeCall(targetRecipients, title, body, draftKey)
         return Result.success(PostResult("discourse", postId = "p1", topicId = "pm-new"))
     }
+
+    override suspend fun currentUsername(): Result<String?> = Result.success("alice")
 
     override suspend fun archive(topicId: String, archive: Boolean): Result<Unit> {
         archiveCalls += topicId to archive

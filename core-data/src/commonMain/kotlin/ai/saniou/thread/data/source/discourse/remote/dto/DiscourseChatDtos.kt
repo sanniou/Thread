@@ -62,6 +62,27 @@ data class DiscourseChatChannelsResponse(
     val meta: DiscourseChatMeta = DiscourseChatMeta(),
 )
 
+/** One channel answer (`POST /chat/api/direct-message-channels`). */
+@Serializable
+data class DiscourseChatChannelResponse(
+    val channel: DiscourseChatChannel? = null,
+)
+
+/**
+ * `POST /chat/api/direct-message-channels` body (`CFluxDo/lib/services/discourse/_chat.dart:36-63`).
+ *
+ * The server decides group vs 1:1: more than two participants (including the caller) or a
+ * non-blank `name` makes a group DM. `upsert` is deliberately not modelled — the reference only
+ * sets it for its 1:1 "open existing conversation" path, which this client reaches by opening the
+ * existing channel row instead of creating one.
+ */
+@Serializable
+data class DiscourseCreateDirectMessageChannelRequest(
+    @SerialName("target_usernames")
+    val targetUsernames: List<String>,
+    val name: String? = null,
+)
+
 @Serializable
 data class DiscourseChatChannelsListResponse(
     val channels: List<DiscourseChatChannel> = emptyList(),
@@ -118,6 +139,8 @@ data class DiscourseChatChannel(
     val threadingEnabled: Boolean = false,
     @SerialName("pinned_messages_count")
     val pinnedMessagesCount: Int = 0,
+    /** Per-channel permission flags (`meta.can_*`); absent on responses that do not send them. */
+    val meta: DiscourseChatChannelMeta? = null,
 ) {
     val isDirect: Boolean get() = chatableType == DIRECT_MESSAGE_TYPE
 
@@ -125,6 +148,29 @@ data class DiscourseChatChannel(
         const val DIRECT_MESSAGE_TYPE = "DirectMessage"
     }
 }
+
+/**
+ * Channel-level permission flags.
+ *
+ * The reference client reads these from the channel's own `meta` object
+ * (`CFluxDo/lib/models/chat/chat_channel.dart:172-207`). The fields stay nullable so "the server
+ * did not report a permission" is never confused with "the server denied it".
+ */
+@Serializable
+data class DiscourseChatChannelMeta(
+    @SerialName("can_moderate")
+    val canModerate: Boolean? = null,
+    @SerialName("can_manage_pins")
+    val canManagePins: Boolean? = null,
+    @SerialName("can_delete_self")
+    val canDeleteSelf: Boolean? = null,
+    @SerialName("can_delete_others")
+    val canDeleteOthers: Boolean? = null,
+    @SerialName("can_remove_members")
+    val canRemoveMembers: Boolean? = null,
+    @SerialName("can_flag")
+    val canFlag: Boolean? = null,
+)
 
 @Serializable
 data class DiscourseChatable(
@@ -221,10 +267,30 @@ data class DiscourseChatMessage(
     val inReplyTo: DiscourseChatInReplyTo? = null,
     val thread: DiscourseChatThread? = null,
     val pinned: Boolean = false,
+    /**
+     * `bookmark` is sent by Discourse only when the current user bookmarked this message; it
+     * carries the id the delete endpoint needs. Absent means "not bookmarked".
+     */
+    val bookmark: DiscourseChatMessageBookmark? = null,
+    /** `available_flags` are the flag name keys the server allows for this message. */
+    @SerialName("available_flags")
+    val availableFlags: List<String> = emptyList(),
+    /** `user_flag_status` is this user's own flag state; `null` when the server omits it. */
+    @SerialName("user_flag_status")
+    val userFlagStatus: Int? = null,
 ) {
     val resolvedChannelId: String?
         get() = channelId ?: channelIdFallback
 }
+
+/** `bookmark` object embedded in a chat message payload. */
+@Serializable
+data class DiscourseChatMessageBookmark(
+    val id: Long? = null,
+    val name: String? = null,
+    @SerialName("reminder_at")
+    val reminderAt: String? = null,
+)
 
 @Serializable
 data class DiscourseChatMessagesResponse(
@@ -401,6 +467,20 @@ data class DiscourseChatReactionRequest(
 @Serializable
 data class DiscourseChatDraftRequest(
     val data: String,
+)
+
+/**
+ * `PUT /chat/api/channels/{id}` body (`CFluxDo/lib/services/discourse/_chat.dart:597-615`).
+ *
+ * The reference sends only the fields it changes; the connector currently renames a group DM,
+ * so only `name` is modelled. `description`/`threading_enabled` would be added the same way.
+ */
+@Serializable
+data class DiscourseChatChannelUpdateRequest(
+    val name: String? = null,
+    val description: String? = null,
+    @SerialName("threading_enabled")
+    val threadingEnabled: Boolean? = null,
 )
 
 @Serializable

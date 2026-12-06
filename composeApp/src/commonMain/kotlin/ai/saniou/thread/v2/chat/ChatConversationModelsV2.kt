@@ -64,6 +64,13 @@ data class ChatMessageV2(
     val pinned: Boolean = false,
     /** Server upload ids attached to this message (`chat` renders uploads from ids). */
     val uploadIds: List<String> = emptyList(),
+    /** The server payload's `bookmark` state. `bookmarked` may be true without a known id. */
+    val bookmarked: Boolean = false,
+    val bookmarkId: String? = null,
+    /** Server `available_flags` name keys; empty means the server denies flagging. */
+    val availableFlagKeys: List<String> = emptyList(),
+    /** Set after a successful submit so the same message cannot be flagged twice in-session. */
+    val flagged: Boolean = false,
 ) {
     init {
         require(id.isNotBlank()) { "Chat message needs an id" }
@@ -73,6 +80,9 @@ data class ChatMessageV2(
     val canEdit: Boolean get() = own && !pending && !deleted
     val canDelete: Boolean get() = own && !pending && !deleted
     val canRestore: Boolean get() = own && !pending && deleted
+    /** The server's own flag permission for this message, never inferred from the author. */
+    val canFlag: Boolean
+        get() = availableFlagKeys.isNotEmpty() && !own && !pending && !deleted && !flagged
     val excerpt: String
         get() = body.replace(Regex("\\s+"), " ").trim().take(80)
     val attachmentLabel: String?
@@ -166,6 +176,25 @@ data class ChatPinV2(
         ).filter { it.isNotBlank() }.joinToString(" · ")
 }
 
+/**
+ * One flag reason for a chat message.
+ *
+ * [nameKey] is matched against the message's `available_flags`; [label] is what the sheet shows.
+ * The id comes from `/post_action_types.json` and is never fabricated.
+ */
+@Immutable
+data class ChatFlagReasonV2(
+    val id: Int,
+    val nameKey: String,
+    val label: String,
+    val requireMessage: Boolean = false,
+) {
+    init {
+        require(id > 0) { "Flag reason needs a server id" }
+        require(label.isNotBlank()) { "Flag reason needs a label" }
+    }
+}
+
 /** One channel member row. */
 @Immutable
 data class ChatMemberV2(
@@ -193,6 +222,16 @@ data class ChatChannelHeaderV2(
     val direct: Boolean = false,
     val accent: ThreadSourceV2 = ThreadSourceV2.Discourse,
     val sourceName: String = "",
+    /**
+     * Server `meta.can_remove_members`. `null` means the payload reported no permission flag at
+     * all; the member sheet then hides removal (and says why in a comment) instead of guessing.
+     */
+    val canRemoveMembers: Boolean? = null,
+    /**
+     * A direct message with more than two participants (`chatable.group`). The reference only
+     * offers channel rename on group DMs, so the members sheet gates the form on this.
+     */
+    val isGroupDm: Boolean = false,
 ) {
     init {
         require(id.isNotBlank()) { "Chat channel header needs an id" }

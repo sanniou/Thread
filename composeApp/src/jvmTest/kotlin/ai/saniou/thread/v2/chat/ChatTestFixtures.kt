@@ -96,6 +96,9 @@ fun testChatMessage(
     replyToId: String? = null,
     pinned: Boolean = false,
     uploadIds: List<String> = emptyList(),
+    bookmarked: Boolean = false,
+    bookmarkId: String? = null,
+    availableFlagKeys: List<String> = emptyList(),
 ): ChatMessageV2 = ChatMessageV2(
     id = id,
     channelId = channelId,
@@ -113,6 +116,9 @@ fun testChatMessage(
     replyToId = replyToId,
     pinned = pinned,
     uploadIds = uploadIds,
+    bookmarked = bookmarked,
+    bookmarkId = bookmarkId,
+    availableFlagKeys = availableFlagKeys,
 )
 
 fun testChatChannelHeader(
@@ -120,6 +126,7 @@ fun testChatChannelHeader(
     title: String = "综合频道",
     muted: Boolean = false,
     direct: Boolean = false,
+    isGroupDm: Boolean = false,
 ): ChatChannelHeaderV2 = ChatChannelHeaderV2(
     id = id,
     title = title,
@@ -129,6 +136,7 @@ fun testChatChannelHeader(
     direct = direct,
     accent = ThreadSourceV2.Discourse,
     sourceName = "Discourse",
+    isGroupDm = isGroupDm,
 )
 
 fun testChatThread(
@@ -202,6 +210,7 @@ class FakeChatListDependencies(
     var archiveResult: Result<Unit> = Result.success(Unit),
     var joinResult: Result<Unit> = Result.success(Unit),
     var leaveResult: Result<Unit> = Result.success(Unit),
+    var selfUsername: String? = null,
 ) : ChatListDependenciesV2 {
     val loadChannelsCalls = mutableListOf<Unit>()
     val browseCalls = mutableListOf<String?>()
@@ -209,6 +218,7 @@ class FakeChatListDependencies(
     val left = mutableListOf<String>()
     val pmCalls = mutableListOf<Pair<ChatPmFolderV2, PageAnchor>>()
     val composed = mutableListOf<Triple<List<String>, String, String>>()
+    val draftKeys = mutableListOf<String?>()
     val archived = mutableListOf<Pair<String, Boolean>>()
     val openedChannels = mutableListOf<ChatChannelV2>()
     val openedPrivateMessages = mutableListOf<ChatPrivateMessageV2>()
@@ -228,6 +238,17 @@ class FakeChatListDependencies(
         return joinResult
     }
 
+    var createChannelResult: Result<String> = Result.success("901")
+    val createChannelCalls: MutableList<Pair<List<String>, String?>> = mutableListOf()
+
+    override suspend fun createDirectMessageChannel(
+        usernames: List<String>,
+        name: String?,
+    ): Result<String> {
+        createChannelCalls += usernames to name
+        return createChannelResult
+    }
+
     override suspend fun leave(channelId: String): Result<Unit> {
         left += channelId
         return leaveResult
@@ -245,10 +266,14 @@ class FakeChatListDependencies(
         recipients: List<String>,
         title: String,
         body: String,
+        draftKey: String?,
     ): Result<String?> {
         composed += Triple(recipients, title, body)
+        draftKeys += draftKey
         return composeResult
     }
+
+    override suspend fun currentUsername(): String? = selfUsername
 
     override suspend fun archivePrivateMessage(
         topicId: String,
@@ -305,6 +330,18 @@ class FakeChatConversationDependencies(
         ChatUploadV2(id = "77", url = "/uploads/diagram.png", fileName = "diagram.png"),
     ),
     var typingResult: Result<List<String>> = Result.success(emptyList()),
+    var threadMessageResult: Result<ChatMessageWindowV2> =
+        Result.success(ChatMessageWindowV2()),
+    var threadReadResult: Result<Unit> = Result.success(Unit),
+    var addMembersResult: Result<Unit> = Result.success(Unit),
+    var removeMemberResult: Result<Unit> = Result.success(Unit),
+    var renameChannelResult: Result<Unit> = Result.success(Unit),
+    var flagReasonsResult: Result<List<ChatFlagReasonV2>> = Result.success(
+        listOf(ChatFlagReasonV2(id = 4, nameKey = "spam", label = "垃圾信息")),
+    ),
+    var flagResult: Result<Unit> = Result.success(Unit),
+    var bookmarkResult: Result<String> = Result.success("b1"),
+    var unbookmarkResult: Result<Unit> = Result.success(Unit),
 ) : ChatConversationDependenciesV2 {
     val windowCalls = mutableListOf<WindowCall>()
     val channelCalls = mutableListOf<String>()
@@ -327,6 +364,14 @@ class FakeChatConversationDependencies(
     val typingSends = mutableListOf<Triple<String, String?, Boolean>>()
     val typingPolls = mutableListOf<Pair<String, String?>>()
     val summaryCalls = mutableListOf<Pair<String, Int>>()
+    val threadMessageCalls = mutableListOf<Pair<String, String>>()
+    val threadReads = mutableListOf<Pair<String, String>>()
+    val memberAdds = mutableListOf<List<String>>()
+    val memberRemoves = mutableListOf<String>()
+    val flagReasonCalls = mutableListOf<Unit>()
+    val flags = mutableListOf<Triple<String, Int, String?>>()
+    val bookmarkCalls = mutableListOf<String>()
+    val unbookmarkCalls = mutableListOf<Triple<String, String, String?>>()
 
     override suspend fun channel(channelId: String): Result<ChatChannelHeaderV2?> {
         channelCalls += channelId
@@ -431,6 +476,68 @@ class FakeChatConversationDependencies(
 
     override suspend fun threads(channelId: String): Result<List<ChatThreadV2>> =
         threadsResult
+
+    override suspend fun threadMessages(
+        channelId: String,
+        threadId: String,
+    ): Result<ChatMessageWindowV2> {
+        threadMessageCalls += channelId to threadId
+        return threadMessageResult
+    }
+
+    override suspend fun markThreadRead(channelId: String, threadId: String): Result<Unit> {
+        threadReads += channelId to threadId
+        return threadReadResult
+    }
+
+    override suspend fun addMembers(
+        channelId: String,
+        usernames: List<String>,
+    ): Result<Unit> {
+        memberAdds += usernames
+        return addMembersResult
+    }
+
+    override suspend fun removeMember(channelId: String, userId: String): Result<Unit> {
+        memberRemoves += userId
+        return removeMemberResult
+    }
+
+    val renames = mutableListOf<Pair<String, String>>()
+
+    override suspend fun renameChannel(channelId: String, name: String): Result<Unit> {
+        renames += channelId to name
+        return renameChannelResult
+    }
+
+    override suspend fun flagReasons(): Result<List<ChatFlagReasonV2>> {
+        flagReasonCalls += Unit
+        return flagReasonsResult
+    }
+
+    override suspend fun flag(
+        channelId: String,
+        messageId: String,
+        flagTypeId: Int,
+        message: String?,
+    ): Result<Unit> {
+        flags += Triple(messageId, flagTypeId, message)
+        return flagResult
+    }
+
+    override suspend fun bookmark(channelId: String, messageId: String): Result<String> {
+        bookmarkCalls += messageId
+        return bookmarkResult
+    }
+
+    override suspend fun unbookmark(
+        channelId: String,
+        messageId: String,
+        bookmarkId: String?,
+    ): Result<Unit> {
+        unbookmarkCalls += Triple(channelId, messageId, bookmarkId)
+        return unbookmarkResult
+    }
 
     override suspend fun pins(channelId: String): Result<List<ChatPinV2>> = pinsResult
 

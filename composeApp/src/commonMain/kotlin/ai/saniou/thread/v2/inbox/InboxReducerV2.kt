@@ -23,9 +23,36 @@ object InboxReducerV2 {
         InboxEventV2.OpenContent -> onOpenContent(state)
         InboxEventV2.CopyLink -> onCopyLink(state)
         is InboxEventV2.MarkRead -> onMarkRead(state, event.id)
+        is InboxEventV2.MarkReadSettled -> state.copy(markReadBackup = null).reduction()
         is InboxEventV2.MarkReadFailed -> onMarkReadFailed(state, event)
         InboxEventV2.MarkAllRead -> onMarkAllRead(state)
+        InboxEventV2.MarkAllReadSettled -> state.copy(readBackup = null).reduction()
         is InboxEventV2.MarkAllReadFailed -> onMarkAllReadFailed(state, event)
+        is InboxEventV2.ServerReadFailed -> state.onServerReadFailed(event.failures)
+        is InboxEventV2.RetryServerRead -> state.onRetryServerRead(event.failure)
+        is InboxEventV2.ServerReadRetrySettled -> state.onServerReadRetrySettled(event.failure)
+        is InboxEventV2.ServerReadRetryFailed -> state.onServerReadRetryFailed(event.failure)
+        is InboxEventV2.DismissServerReadFailure ->
+            state.dismissServerReadFailure(event.sourceId)
+
+        is InboxEventV2.NoticeLoaded -> state.copy(
+            notice = event.notice,
+            noticeError = null,
+        ).reduction()
+
+        InboxEventV2.DismissNotice -> state.onDismissNotice()
+        is InboxEventV2.NoticeDismissed -> state.copy(
+            notice = state.notice?.let { notice ->
+                if (notice.id == event.id) notice.copy(read = true) else notice
+            },
+            noticeDismissing = false,
+            noticeError = null,
+        ).reduction()
+
+        is InboxEventV2.NoticeDismissFailed -> state.copy(
+            noticeDismissing = false,
+            noticeError = event.message ?: "标记公告已读失败",
+        ).reduction(InboxEffectV2.Notify(event.message ?: "标记公告已读失败"))
         is InboxEventV2.Delete -> onDelete(state, event.id)
         is InboxEventV2.DeleteFailed -> onDeleteFailed(state, event)
         InboxEventV2.UndoDelete -> onUndoDelete(state)
@@ -219,7 +246,7 @@ object InboxReducerV2 {
             counts = state.counts.withUnread(state.counts.unread - 1),
             detailId = id,
             markReadBackup = MarkReadBackupV2(id, item.read, state.counts),
-        ).reduction(InboxEffectV2.PersistRead(id))
+        ).reduction(InboxEffectV2.PersistRead(id, item.sourceId))
     }
 
     private fun onOpenContent(state: InboxStateV2): InboxReductionV2 {
@@ -244,7 +271,7 @@ object InboxReducerV2 {
             items = state.items.replaced(updated),
             counts = state.counts.withUnread(state.counts.unread - 1),
             markReadBackup = MarkReadBackupV2(id, item.read, state.counts),
-        ).reduction(InboxEffectV2.PersistRead(id))
+        ).reduction(InboxEffectV2.PersistRead(id, item.sourceId))
     }
 
     private fun onMarkReadFailed(
@@ -396,7 +423,7 @@ object InboxReducerV2 {
     }
 }
 
-private fun InboxStateV2.reduction(vararg effects: InboxEffectV2): InboxReductionV2 =
+internal fun InboxStateV2.reduction(vararg effects: InboxEffectV2): InboxReductionV2 =
     InboxReductionV2(this, effects.toList())
 
 private fun List<InboxItemV2>.replaced(item: InboxItemV2): List<InboxItemV2> =

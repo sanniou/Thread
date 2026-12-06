@@ -8,6 +8,9 @@ import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseBookmark
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseBulkBookmarksRequest
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseCategoriesResponse
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseChatChannelsListResponse
+import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseChatChannelResponse
+import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseChatChannelUpdateRequest
+import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseCreateDirectMessageChannelRequest
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseChatChannelsResponse
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseChatDraftRequest
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseChatEditMessageRequest
@@ -646,6 +649,21 @@ interface DiscourseApi {
         @Body request: DiscourseCreateBookmarkRequest,
     ): SaniouResult<DiscourseBookmark>
 
+    /**
+     * Bookmark a chat message.
+     *
+     * Reference shape (`CFluxDo/lib/services/discourse/_chat.dart:480-495`): form-encoded
+     * `bookmarkable_id` + `bookmarkable_type=Chat::Message`, answering `{id: <bookmark id>}`.
+     * Kept separate from [createBookmark] because that one sends JSON and a `BookmarkableType`
+     * wire name, while this form is the reference client's exact contract.
+     */
+    @POST("bookmarks.json")
+    @FormUrlEncoded
+    suspend fun createChatMessageBookmark(
+        @Field("bookmarkable_id") bookmarkableId: String,
+        @Field("bookmarkable_type") bookmarkableType: String,
+    ): SaniouResult<DiscourseBookmark>
+
     @PUT("bookmarks/{id}.json")
     suspend fun updateBookmark(
         @Path("id") id: String,
@@ -877,6 +895,27 @@ interface DiscourseApi {
         @Path("id") channelId: String,
     ): SaniouResult<DiscourseChatThreadsResponse>
 
+    /**
+     * Messages inside one thread (`CFluxDo/lib/services/discourse/_chat.dart:129-149`).
+     * Same query semantics as [getChatMessages], plus a thread path segment.
+     */
+    @GET("chat/api/channels/{id}/threads/{threadId}/messages")
+    suspend fun getChatThreadMessages(
+        @Path("id") channelId: String,
+        @Path("threadId") threadId: String,
+        @Query("page_size") pageSize: Int? = null,
+        @Query("direction") direction: String? = null,
+        @Query("target_message_id") targetMessageId: String? = null,
+        @Query("fetch_from_last_read") fetchFromLastRead: Boolean? = null,
+    ): SaniouResult<DiscourseChatMessagesResponse>
+
+    /** Mark one thread read (`CFluxDo/lib/services/discourse/_chat.dart:156-162`). */
+    @PUT("chat/api/channels/{id}/threads/{threadId}/read")
+    suspend fun markChatThreadRead(
+        @Path("id") channelId: String,
+        @Path("threadId") threadId: String,
+    ): SaniouResult<Unit>
+
     @GET("chat/api/channels/{id}/pins")
     suspend fun getChatPins(
         @Path("id") channelId: String,
@@ -938,6 +977,49 @@ interface DiscourseApi {
     @POST("chat/api/channels/{id}/memberships/me")
     suspend fun joinChatChannel(
         @Path("id") channelId: String,
+    ): SaniouResult<Unit>
+
+    /**
+     * Add users to a channel (`CFluxDo/lib/services/discourse/_chat.dart:559-574`).
+     *
+     * The reference sends a JSON `usernames` array; Discourse reads `params[:usernames]` from
+     * either encoding. This client sends the task's form shape: repeated `usernames` fields,
+     * which Rails collects into the same array.
+     */
+    @POST("chat/api/channels/{id}/memberships")
+    @FormUrlEncoded
+    suspend fun addChatChannelMembers(
+        @Path("id") channelId: String,
+        @Field("usernames") usernames: List<String>,
+    ): SaniouResult<Unit>
+
+    /**
+     * Rename a channel (`CFluxDo/lib/services/discourse/_chat.dart:597-615`).
+     *
+     * The reference exposes it for group DMs (any member) and for public channels (moderators).
+     * Only the fields that are actually sent are serialised: the body carries `name` and omits
+     * the rest, exactly like the reference's conditional map.
+     */
+    @PUT("chat/api/channels/{id}")
+    suspend fun updateChatChannel(
+        @Path("id") channelId: String,
+        @Body request: DiscourseChatChannelUpdateRequest,
+    ): SaniouResult<Unit>
+
+    /**
+     * Create (or reuse) a direct-message channel, including a group DM when more than two
+     * participants or a name is given (`CFluxDo/lib/services/discourse/_chat.dart:36-63`).
+     */
+    @POST("chat/api/direct-message-channels")
+    suspend fun createDirectMessageChannel(
+        @Body request: DiscourseCreateDirectMessageChannelRequest,
+    ): SaniouResult<DiscourseChatChannelResponse>
+
+    /** Remove one member; the server requires `can_remove_members`. */
+    @DELETE("chat/api/channels/{id}/memberships/{userId}")
+    suspend fun removeChatChannelMember(
+        @Path("id") channelId: String,
+        @Path("userId") userId: String,
     ): SaniouResult<Unit>
 
     @DELETE("chat/api/channels/{id}/memberships/me/follows")

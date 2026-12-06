@@ -99,7 +99,22 @@ fun InboxPageV2(
             },
     ) {
         InboxHeaderV2(state, onEvent)
+        val notice = state.visibleNotice
+        if (notice != null) {
+            InboxNoticeBannerV2(
+                notice = notice,
+                dismissing = state.noticeDismissing,
+                error = state.noticeError,
+                onDismiss = { onEvent(InboxEventV2.DismissNotice) },
+            )
+        }
         InboxFilterRowV2(state, onEvent)
+        InboxServerReadBannerV2(
+            failures = state.serverReadFailures,
+            retryingSourceIds = state.retryingServerReadSourceIds,
+            onRetry = { onEvent(InboxEventV2.RetryServerRead(it)) },
+            onDismiss = { onEvent(InboxEventV2.DismissServerReadFailure(it)) },
+        )
         val deleted = state.deleted
         if (deleted != null) {
             InboxUndoBarV2(
@@ -138,8 +153,16 @@ private fun InboxListV2(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = spacing.s5),
     ) {
-        items(state.visibleItems, key = { it.id }) { item ->
-            InboxRowV2(item, onEvent)
+        // Headers are derived runs of the real day buckets. The repository order is
+        // priority-first, so a high-priority older row starts a new run; rows are
+        // never reordered to make a bucket contiguous.
+        state.sections.forEach { section ->
+            item(key = "inbox-day-header:${section.key}") {
+                InboxDayHeaderV2(section.bucket)
+            }
+            items(section.items, key = { it.id }) { item ->
+                InboxRowV2(item, onEvent)
+            }
         }
         item(key = "inbox-footer") {
             InboxFooterV2(state, onEvent)

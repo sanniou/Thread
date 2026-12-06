@@ -94,6 +94,24 @@ interface ChatConversationDependenciesV2 {
 
     suspend fun threads(channelId: String): Result<List<ChatThreadV2>>
 
+    /**
+     * Replies inside one thread. The channel window has no thread filter, so a thread view uses
+     * this separate read. Default fails honestly for a source without the endpoint.
+     */
+    suspend fun threadMessages(channelId: String, threadId: String): Result<ChatMessageWindowV2> =
+        Result.failure(UnsupportedOperationException("消息线程读取尚未接入"))
+
+    /** Mark one thread read; a failure is reported, never swallowed. */
+    suspend fun markThreadRead(channelId: String, threadId: String): Result<Unit> =
+        Result.failure(UnsupportedOperationException("消息线程已读尚未接入"))
+
+    /**
+     * Rename a channel. Only group DMs are offered by the sheet; the server still enforces who
+     * may rename, and its error text is surfaced verbatim.
+     */
+    suspend fun renameChannel(channelId: String, name: String): Result<Unit> =
+        Result.failure(UnsupportedOperationException("频道改名尚未接入"))
+
     suspend fun pins(channelId: String): Result<List<ChatPinV2>>
 
     suspend fun pin(channelId: String, messageId: String): Result<Unit>
@@ -114,6 +132,37 @@ interface ChatConversationDependenciesV2 {
     suspend fun search(channelId: String, query: String): Result<List<ChatMessageV2>>
 
     suspend fun members(channelId: String, query: String?): Result<List<ChatMemberV2>>
+
+    /** Add usernames to the channel; the server's validation text surfaces unchanged. */
+    suspend fun addMembers(channelId: String, usernames: List<String>): Result<Unit> =
+        Result.failure(UnsupportedOperationException("添加频道成员尚未接入"))
+
+    /** Remove one member; only offered when `canRemoveMembers` is true. */
+    suspend fun removeMember(channelId: String, userId: String): Result<Unit> =
+        Result.failure(UnsupportedOperationException("移除频道成员尚未接入"))
+
+    /** Server flag reasons (`/post_action_types.json`), filtered by the message's own keys. */
+    suspend fun flagReasons(): Result<List<ChatFlagReasonV2>> =
+        Result.failure(UnsupportedOperationException("举报理由尚未接入"))
+
+    /** Submit a chat-message flag; failures carry the server's 403/429 text. */
+    suspend fun flag(
+        channelId: String,
+        messageId: String,
+        flagTypeId: Int,
+        message: String?,
+    ): Result<Unit> = Result.failure(UnsupportedOperationException("举报消息尚未接入"))
+
+    /** Bookmark a message and return the server bookmark id. */
+    suspend fun bookmark(channelId: String, messageId: String): Result<String> =
+        Result.failure(UnsupportedOperationException("收藏消息尚未接入"))
+
+    /** Remove a bookmark, resolving the id locally/server-side when [bookmarkId] is absent. */
+    suspend fun unbookmark(
+        channelId: String,
+        messageId: String,
+        bookmarkId: String?,
+    ): Result<Unit> = Result.failure(UnsupportedOperationException("取消收藏尚未接入"))
 
     fun copyText(text: String) = Unit
 
@@ -165,6 +214,11 @@ interface ChatConversationDependenciesV2 {
 
             override suspend fun threads(channelId: String): Result<List<ChatThreadV2>> =
                 Result.failure(UnsupportedOperationException("消息线程尚未接入"))
+
+            override suspend fun renameChannel(
+                channelId: String,
+                name: String,
+            ): Result<Unit> = Result.failure(UnsupportedOperationException("频道改名尚未接入"))
 
             override suspend fun pins(channelId: String): Result<List<ChatPinV2>> =
                 Result.failure(UnsupportedOperationException("置顶消息尚未接入"))

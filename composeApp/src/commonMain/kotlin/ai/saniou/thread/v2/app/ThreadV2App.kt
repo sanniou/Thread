@@ -33,6 +33,8 @@ import ai.saniou.thread.data.source.tieba.TiebaInboxSync
 import ai.saniou.thread.domain.inbox.NotificationInboxSync
 import ai.saniou.thread.domain.model.SourceCapabilities
 import ai.saniou.thread.domain.model.content.ContentReferenceKind
+import ai.saniou.thread.domain.model.forum.PostDraftTargetKind
+import ai.saniou.thread.domain.model.workspace.WorkspaceDestination
 import ai.saniou.thread.domain.repository.AccountRepository
 import ai.saniou.thread.domain.repository.ActivityCenterRepository
 import ai.saniou.thread.domain.repository.AppearanceRepository
@@ -49,6 +51,7 @@ import ai.saniou.thread.domain.repository.LoginRepository
 import ai.saniou.thread.domain.repository.PostDraftRepository
 import ai.saniou.thread.domain.reader.ReaderRefreshScheduler
 import ai.saniou.thread.domain.repository.PostRepository
+import ai.saniou.thread.domain.repository.ProductActionExecutor
 import ai.saniou.thread.domain.repository.ReactionRepository
 import ai.saniou.thread.domain.repository.ReaderRepository
 import ai.saniou.thread.data.network.SettingsNetworkPolicyStore
@@ -59,6 +62,8 @@ import ai.saniou.thread.domain.repository.SourceRepository
 import ai.saniou.thread.domain.repository.TopicHubRepository
 import ai.saniou.thread.domain.repository.TopicRepository
 import ai.saniou.thread.domain.source.ConnectorRegistry
+import ai.saniou.thread.domain.usecase.notice.GetNoticeUseCase
+import ai.saniou.thread.domain.usecase.notice.MarkNoticeAsReadUseCase
 import ai.saniou.thread.domain.usecase.reader.SetArticleBookmarkUseCase
 import ai.saniou.thread.v2.FeedScreenV2
 import ai.saniou.thread.v2.SocialPostScreenV2
@@ -96,13 +101,17 @@ import ai.saniou.thread.v2.compose.ComposeScreenV2
 import ai.saniou.thread.v2.dialect.SourceIdentityTableV2
 import ai.saniou.thread.v2.feed.FeedDependenciesV2
 import ai.saniou.thread.v2.feed.FeedItemV2
+import ai.saniou.thread.v2.home.WorkbenchActivityItem
 import ai.saniou.thread.v2.home.WorkbenchHomePage
 import ai.saniou.thread.v2.home.WorkbenchHomeStateHolder
 import ai.saniou.thread.v2.home.WorkbenchHomeUiState
+import ai.saniou.thread.v2.inbox.InboxBellV2
 import ai.saniou.thread.v2.inbox.InboxDependenciesV2
 import ai.saniou.thread.v2.inbox.InboxEventV2
 import ai.saniou.thread.v2.inbox.InboxItemV2
 import ai.saniou.thread.v2.inbox.InboxPageV2
+import ai.saniou.thread.v2.inbox.InboxQuickPanelSizeV2
+import ai.saniou.thread.v2.inbox.InboxQuickPanelV2
 import ai.saniou.thread.v2.inbox.InboxStoreV2
 import ai.saniou.thread.v2.library.LibraryDependenciesV2
 import ai.saniou.thread.v2.library.LibraryDestinationV2
@@ -167,6 +176,7 @@ import ai.saniou.thread.v2.wiring.DomainComposeDependenciesV2
 import ai.saniou.thread.v2.wiring.DomainFeedDependenciesV2
 import ai.saniou.thread.v2.wiring.DomainSocialDependenciesV2
 import ai.saniou.thread.v2.wiring.DomainInboxDependenciesV2
+import ai.saniou.thread.v2.wiring.DomainInboxNoticePortV2
 import ai.saniou.thread.v2.wiring.DomainHistoryDependenciesV2
 import ai.saniou.thread.v2.wiring.DomainReadLaterDependenciesV2
 import ai.saniou.thread.v2.wiring.ReadLaterWriterV2
@@ -207,6 +217,7 @@ import androidx.compose.ui.platform.LocalUriHandler
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.getString
 import org.kodein.di.DI
 import org.kodein.di.direct
@@ -256,6 +267,11 @@ private class ThreadV2Repositories(
     val readerScheduler: ReaderRefreshScheduler,
     val activityCenterRepository: ActivityCenterRepository?,
     val connectorRegistry: ConnectorRegistry,
+    /** Retry/enable/dismiss actions of Home's activity rows; optional in older graphs. */
+    val productActionExecutor: ProductActionExecutor?,
+    /** NMB announcement banner; optional when the graph has no notice binding. */
+    val getNoticeUseCase: GetNoticeUseCase?,
+    val markNoticeAsReadUseCase: MarkNoticeAsReadUseCase?,
     val settingsRepository: SettingsRepository,
     val networkPolicy: SettingsNetworkPolicyStore?,
     /** Optional: a graph without the sync binding simply has no notification loop. */
@@ -287,6 +303,9 @@ private fun resolveThreadV2Repositories(di: DI): ThreadV2Repositories = ThreadV2
     // activity rows then instead of failing the whole preview.
     activityCenterRepository = runCatching { di.direct.instance<ActivityCenterRepository>() }.getOrNull(),
     connectorRegistry = di.direct.instance(),
+    productActionExecutor = runCatching { di.direct.instance<ProductActionExecutor>() }.getOrNull(),
+    getNoticeUseCase = runCatching { di.direct.instance<GetNoticeUseCase>() }.getOrNull(),
+    markNoticeAsReadUseCase = runCatching { di.direct.instance<MarkNoticeAsReadUseCase>() }.getOrNull(),
     settingsRepository = di.direct.instance(),
     networkPolicy = runCatching { di.direct.instance<SettingsNetworkPolicyStore>() }.getOrNull(),
     notificationSync = runCatching { di.direct.instance<NotificationInboxSync>() }.getOrNull(),
@@ -454,11 +473,25 @@ fun ThreadV2App(
     val inboxPagingRepository = remember(repositories.inboxRepository) {
         repositories.inboxRepository as InboxPagingRepository
     }
+    val inboxNoticePort = remember(
+        repositories.getNoticeUseCase,
+        repositories.markNoticeAsReadUseCase,
+    ) {
+        val getNotice = repositories.getNoticeUseCase
+        val markRead = repositories.markNoticeAsReadUseCase
+        if (getNotice != null && markRead != null) {
+            DomainInboxNoticePortV2(getNotice, markRead)
+        } else {
+            null
+        }
+    }
     val inboxDependencies = remember(
         repositories.inboxRepository,
         repositories.sourceRepository,
         inboxPagingRepository,
         repositories.notificationSync,
+        repositories.connectorRegistry,
+        inboxNoticePort,
         clipboard,
     ) {
         DomainInboxDependenciesV2(
@@ -466,6 +499,8 @@ fun ThreadV2App(
             sourceRepository = repositories.sourceRepository,
             inboxPaging = inboxPagingRepository,
             notificationSync = repositories.notificationSync,
+            registry = repositories.connectorRegistry,
+            notice = inboxNoticePort,
             onCopy = clipboard::copyText,
         )
     }
@@ -767,6 +802,10 @@ fun ThreadV2App(
             historyDependencies = historyDependencies,
             readLaterDependencies = readLaterDependencies,
             inboxDependencies = inboxDependencies,
+            productActionExecutor = repositories.productActionExecutor,
+            clearCompletedActivities = repositories.activityCenterRepository?.let { center ->
+                { center.clearCompletedActions() }
+            },
             articleDependencies = articleDependencies,
             readerDependencies = readerDependencies,
             searchDependencies = searchDependencies,
@@ -809,6 +848,10 @@ fun ThreadV2ShellHost(
     composeDependencies: ComposeDependenciesV2 = ComposeDependenciesV2.Empty,
     libraryDependencies: LibraryDependenciesV2,
     inboxDependencies: InboxDependenciesV2,
+    /** Real retry/enable executor for Home activity rows; null hides their action. */
+    productActionExecutor: ProductActionExecutor? = null,
+    /** Clears completed activity records; null reports that the host has no center. */
+    clearCompletedActivities: (suspend () -> Unit)? = null,
     /** Library 历史 tab; null keeps the tab honest-empty on hosts without it. */
     historyDependencies: HistoryDependenciesV2? = null,
     /** Library 稍后读 tab; null keeps the tab honest-empty on hosts without it. */
@@ -875,6 +918,23 @@ fun ThreadV2ShellHost(
         val current by store.state.collectAsState()
         current
     }
+
+    // Quick panel: one InboxStoreV2 over the same repository, started only while the
+    // panel is open. It is a real 8-row page, not a second list maintained by hand.
+    val shellScope = rememberCoroutineScope()
+    var inboxQuickPanelOpen by remember { mutableStateOf(false) }
+    val inboxQuickStore = remember(inboxDependencies, shellScope) {
+        InboxStoreV2(
+            dependencies = inboxDependencies,
+            scope = shellScope,
+            pageSize = InboxQuickPanelSizeV2,
+        )
+    }
+    LaunchedEffect(inboxQuickPanelOpen, inboxQuickStore) {
+        if (inboxQuickPanelOpen) inboxQuickStore.start() else inboxQuickStore.stop()
+    }
+    DisposableEffect(inboxQuickStore) { onDispose { inboxQuickStore.stop() } }
+    val inboxQuickState by inboxQuickStore.state.collectAsState()
 
     BoxWithConstraints(modifier.fillMaxSize()) {
         val widthClass = workbenchWidthClass(maxWidth)
@@ -1113,7 +1173,15 @@ fun ThreadV2ShellHost(
         }
 
         val openInboxItem = rememberUpdatedState<(InboxItemV2) -> Unit> { item ->
-            dispatch(WorkbenchAction.OpenRoute(inboxRoute(item)))
+            val route = inboxRoute(item)
+            if (route != null) {
+                dispatch(WorkbenchAction.OpenRoute(route))
+            } else {
+                // No routable reference: the real Inbox detail sheet is the
+                // destination. Never synthesize `article(sourceId, notificationId)`.
+                dispatch(WorkbenchAction.SelectItem(item.id))
+                dispatch(WorkbenchAction.SelectDestination(WorkbenchDestination.Inbox))
+            }
         }
         val wiredInbox = remember(inboxDependencies, openInboxItem) {
             object : InboxDependenciesV2 by inboxDependencies {
@@ -1279,6 +1347,10 @@ fun ThreadV2ShellHost(
             // the rail avatar when no account exists. The list header slot is the
             // existing extension point for one 44dp entry in both cases.
             listHeaderActions = {
+                InboxBellV2(
+                    unread = chrome.unreadCounts[WorkbenchDestination.Inbox] ?: 0,
+                    onClick = { inboxQuickPanelOpen = !inboxQuickPanelOpen },
+                )
                 val account = accountState?.chromeAccountFor(nav.sourceId)
                 if (accountState != null &&
                     (widthClass == ThreadWidthClassV2.Phone || account == null)
@@ -1336,11 +1408,28 @@ fun ThreadV2ShellHost(
                             dispatch(WorkbenchAction.SelectSource(item.sourceId))
                             dispatch(WorkbenchAction.SelectDestination(WorkbenchDestination.Channels))
                         },
-                        onActivity = {
-                            // Activity ids are operation ids, not topic ids; send the
-                            // reader to the Inbox destination instead of opening a
-                            // thread that does not exist.
-                            dispatch(WorkbenchAction.SelectDestination(WorkbenchDestination.Inbox))
+                        onActivity = { item -> openActivityDeepLink(item, ::dispatch) },
+                        onActivityAction = { request ->
+                            if (productActionExecutor == null) {
+                                toastHost.show("当前配置不支持执行该操作")
+                            } else {
+                                shellScope.launch {
+                                    productActionExecutor.execute(request).onFailure { error ->
+                                        toastHost.show(error.message ?: "操作失败")
+                                    }
+                                }
+                            }
+                        },
+                        onClearCompletedActivities = {
+                            val clear = clearCompletedActivities
+                            if (clear == null) {
+                                toastHost.show("当前配置没有活动中心")
+                            } else {
+                                shellScope.launch {
+                                    runCatching { clear() }
+                                        .onFailure { toastHost.show(it.message ?: "清理失败") }
+                                }
+                            }
                         },
                         onDiscover = { item ->
                             dispatch(WorkbenchAction.SelectSource(item.id))
@@ -1421,6 +1510,13 @@ fun ThreadV2ShellHost(
                     WorkbenchDestination.Inbox -> InboxPaneV2(
                         dependencies = wiredInbox,
                         refreshToken = nav.topRoute,
+                        // A quick-panel row without a routable reference asks the
+                        // Inbox to open its real detail sheet instead of a fabricated
+                        // article route.
+                        selectedItemId = nav.selectedForDestination,
+                        onSelectionConsumed = {
+                            dispatch(WorkbenchAction.SelectItem(null))
+                        },
                     )
                     WorkbenchDestination.Chat -> ChatListScreenV2(
                         dependencies = wiredChatList,
@@ -1572,6 +1668,46 @@ fun ThreadV2ShellHost(
 
                         AccountSheetModeV2.Closed -> Unit
                     }
+                }
+            }
+        }
+
+        // The quick panel is an app-level overlay with its own focus and Esc handler,
+        // so the shell never sees Esc while it is open.
+        if (inboxQuickPanelOpen) {
+            val geometry = classifyThreadWindowV2(maxWidth, maxHeight)
+            CompositionLocalProvider(LocalThreadWindowGeometry provides geometry) {
+                ThreadThemeV2(
+                    mode = appearance.themeMode,
+                    density = appearance.density,
+                    typeScale = appearance.fontScale,
+                    reducedMotion = appearance.reducedMotion,
+                ) {
+                    InboxQuickPanelV2(
+                        state = inboxQuickState,
+                        onEvent = inboxQuickStore::dispatch,
+                        onDismiss = { inboxQuickPanelOpen = false },
+                        onViewAll = {
+                            inboxQuickPanelOpen = false
+                            dispatch(
+                                WorkbenchAction.SelectDestination(WorkbenchDestination.Inbox),
+                            )
+                        },
+                        onOpenItem = { item ->
+                            inboxQuickPanelOpen = false
+                            val route = inboxRoute(item)
+                            if (route != null) {
+                                dispatch(WorkbenchAction.OpenRoute(route))
+                            } else {
+                                dispatch(WorkbenchAction.SelectItem(item.id))
+                                dispatch(
+                                    WorkbenchAction.SelectDestination(
+                                        WorkbenchDestination.Inbox,
+                                    ),
+                                )
+                            }
+                        },
+                    )
                 }
             }
         }
@@ -1756,6 +1892,8 @@ private fun LibraryPaneV2(
 private fun InboxPaneV2(
     dependencies: InboxDependenciesV2,
     refreshToken: WorkbenchRoute,
+    selectedItemId: String?,
+    onSelectionConsumed: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     val store = remember(dependencies, scope) { InboxStoreV2(dependencies, scope) }
@@ -1765,6 +1903,16 @@ private fun InboxPaneV2(
     // route token re-reads the first page when the pane becomes active again.
     LaunchedEffect(refreshToken) { store.refresh() }
     val state by store.state.collectAsState()
+    // Detail handoff from the quick panel: open the real sheet once the row is in
+    // the loaded window, then clear the shell selection so a later visit does not
+    // re-open it.
+    LaunchedEffect(selectedItemId, state.items) {
+        val id = selectedItemId ?: return@LaunchedEffect
+        if (state.item(id) != null) {
+            store.dispatch(InboxEventV2.ItemClicked(id))
+            onSelectionConsumed()
+        }
+    }
     InboxPageV2(state = state, onEvent = store::dispatch)
 }
 
@@ -1781,8 +1929,74 @@ private fun libraryRoute(item: LibraryItemV2): WorkbenchRoute? = when {
     else -> null
 }
 
-/** Route from the event's content reference; never a fabricated topic id. */
-private fun inboxRoute(item: InboxItemV2): WorkbenchRoute {
+/**
+ * Real destination of an activity row, taken from the repository's own deep link.
+ * A draft that the v2 composer cannot restore (TOPIC target) is not offered as
+ * openable by [WorkbenchActivityItem.canOpen].
+ */
+private fun openActivityDeepLink(
+    item: WorkbenchActivityItem,
+    dispatch: (WorkbenchAction) -> Unit,
+) {
+    if (!item.canOpen) return
+    val link = item.deepLink ?: return
+    val sourceId = link.sourceId
+    when (link.destination) {
+        WorkspaceDestination.FORUM -> {
+            if (sourceId != null) dispatch(WorkbenchAction.SelectSource(sourceId))
+            val draftKey = link.draftKey
+            if (draftKey != null) {
+                dispatch(
+                    WorkbenchAction.OpenRoute(
+                        WorkbenchRoutes.compose(
+                            draftKey.targetId.takeIf {
+                                draftKey.targetKind == PostDraftTargetKind.CHANNEL
+                            },
+                        ),
+                    ),
+                )
+            } else {
+                dispatch(WorkbenchAction.SelectDestination(WorkbenchDestination.Channels))
+            }
+        }
+
+        WorkspaceDestination.READER -> dispatch(WorkbenchAction.OpenRoute(WorkbenchRoutes.reader))
+        WorkspaceDestination.FEED -> dispatch(
+            WorkbenchAction.SelectDestination(WorkbenchDestination.Feed),
+        )
+
+        WorkspaceDestination.SEARCH -> dispatch(
+            WorkbenchAction.OpenRoute(WorkbenchRoutes.search()),
+        )
+
+        WorkspaceDestination.BOOKMARKS -> dispatch(
+            WorkbenchAction.SelectDestination(WorkbenchDestination.Library),
+        )
+
+        WorkspaceDestination.INBOX -> dispatch(
+            WorkbenchAction.SelectDestination(WorkbenchDestination.Inbox),
+        )
+
+        WorkspaceDestination.HISTORY -> dispatch(
+            WorkbenchAction.OpenRoute(
+                route = WorkbenchRoutes.history,
+                destination = WorkbenchDestination.Library,
+            ),
+        )
+
+        WorkspaceDestination.ACTIVITY -> dispatch(
+            WorkbenchAction.SelectDestination(WorkbenchDestination.Home),
+        )
+
+        // v2 has no separate operations screen; source health/actions live in Settings.
+        WorkspaceDestination.OPERATIONS,
+        WorkspaceDestination.SETTINGS,
+        -> dispatch(WorkbenchAction.OpenRoute(WorkbenchRoutes.settings))
+    }
+}
+
+/** Route from the event's content reference; null means the detail sheet is the target. */
+private fun inboxRoute(item: InboxItemV2): WorkbenchRoute? {
     val reference = item.event.reference
     return when (reference?.kind) {
         ContentReferenceKind.TOPIC ->
@@ -1796,7 +2010,9 @@ private fun inboxRoute(item: InboxItemV2): WorkbenchRoute {
         ContentReferenceKind.ARTICLE ->
             WorkbenchRoutes.article(reference.sourceId ?: item.sourceId, reference.id)
 
-        else -> WorkbenchRoutes.article(item.sourceId, reference?.id ?: item.id)
+        // No fabricated article id and no source-specific notification page exists
+        // in the v2 route grammar: the caller opens the Inbox detail sheet instead.
+        else -> null
     }
 }
 

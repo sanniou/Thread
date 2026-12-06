@@ -46,11 +46,18 @@ object ChatListReducerV2 {
                 bannerIsError = true,
             ).reduction()
 
-            is ChatListEventV2.SelectPmFolder -> onSelectPmFolder(state, event)
-            is ChatListEventV2.PrivateMessagesLoaded -> onPrivateMessagesLoaded(state, event)
-            is ChatListEventV2.PrivateMessagesFailed -> onPrivateMessagesFailed(state, event)
-            ChatListEventV2.LoadMorePrivateMessages -> onLoadMorePrivateMessages(state)
+            is ChatListEventV2.SelectPmFolder -> ChatListPmReducerV2.onSelectPmFolder(state, event)
+            is ChatListEventV2.PrivateMessagesLoaded -> ChatListPmReducerV2.onPrivateMessagesLoaded(state, event)
+            is ChatListEventV2.PrivateMessagesFailed -> ChatListPmReducerV2.onPrivateMessagesFailed(state, event)
+            ChatListEventV2.LoadMorePrivateMessages -> ChatListPmReducerV2.onLoadMorePrivateMessages(state)
             ChatListEventV2.ShowCompose -> ChatComposeReducerV2.onShowCompose(state)
+            is ChatListEventV2.ComposeIdentityLoaded -> state.copy(
+                selfUsername = event.username,
+                pmCompose = state.pmCompose?.copy(selfUsername = event.username),
+            ).reduction()
+
+            is ChatListEventV2.ComposeRecipientRemoved ->
+                ChatComposeReducerV2.onRecipientRemoved(state, event)
             is ChatListEventV2.ComposeRecipientsChanged -> state.updateCompose {
                 copy(recipients = event.value)
             }
@@ -64,10 +71,18 @@ object ChatListReducerV2 {
             ChatListEventV2.SubmitCompose -> ChatComposeReducerV2.onSubmitCompose(state)
             is ChatListEventV2.ComposeSettled -> ChatComposeReducerV2.onComposeSettled(state)
             is ChatListEventV2.ComposeFailed -> ChatComposeReducerV2.onComposeFailed(state, event)
-            is ChatListEventV2.RequestArchive -> onRequestArchive(state, event)
+            ChatListEventV2.ShowNewChat -> ChatNewChatReducerV2.onShow(state)
+            ChatListEventV2.DismissNewChat -> ChatNewChatReducerV2.onDismiss(state)
+            is ChatListEventV2.NewChatRecipientsChanged ->
+                ChatNewChatReducerV2.onRecipientsChanged(state, event)
+            is ChatListEventV2.NewChatNameChanged -> ChatNewChatReducerV2.onNameChanged(state, event)
+            ChatListEventV2.SubmitNewChat -> ChatNewChatReducerV2.onSubmit(state)
+            is ChatListEventV2.NewChatCreated -> ChatNewChatReducerV2.onCreated(state, event)
+            is ChatListEventV2.NewChatFailed -> ChatNewChatReducerV2.onFailed(state, event)
+            is ChatListEventV2.RequestArchive -> ChatListPmReducerV2.onRequestArchive(state, event)
             ChatListEventV2.CancelArchive -> state.copy(pendingArchiveId = null).reduction()
-            ChatListEventV2.ConfirmArchive -> onConfirmArchive(state)
-            is ChatListEventV2.Archived -> onArchived(state, event)
+            ChatListEventV2.ConfirmArchive -> ChatListPmReducerV2.onConfirmArchive(state)
+            is ChatListEventV2.Archived -> ChatListPmReducerV2.onArchived(state, event)
             is ChatListEventV2.ArchiveFailed -> state.copy(
                 archiving = false,
                 bannerMessage = "归档操作失败：${event.message}",
@@ -85,7 +100,10 @@ object ChatListReducerV2 {
     private fun onStart(state: ChatListStateV2): ChatListReductionV2 = state.copy(
         phase = if (state.channels.isEmpty()) ChatListPhaseV2.Loading else ChatListPhaseV2.Ready,
         errorMessage = null,
-    ).reduction(ChatListEffectV2.LoadChannels)
+    ).reduction(
+        ChatListEffectV2.LoadChannels,
+        ChatListEffectV2.LoadComposeIdentity,
+    )
 
     private fun onRefresh(state: ChatListStateV2): ChatListReductionV2 {
         val effects = buildList {
@@ -137,12 +155,21 @@ object ChatListReducerV2 {
     private fun onChannelsLoaded(
         state: ChatListStateV2,
         event: ChatListEventV2.ChannelsLoaded,
-    ): ChatListReductionV2 = state.copy(
-        channels = event.channels.distinctBy { it.id },
-        phase = ChatListPhaseV2.Ready,
-        errorMessage = null,
-        refreshing = false,
-    ).reduction()
+    ): ChatListReductionV2 {
+        val channels = event.channels.distinctBy { it.id }
+        val opened = state.pendingOpenChannelId?.let { id -> channels.firstOrNull { it.id == id } }
+        val next = state.copy(
+            channels = channels,
+            phase = ChatListPhaseV2.Ready,
+            errorMessage = null,
+            refreshing = false,
+            pendingOpenChannelId = state.pendingOpenChannelId.takeIf { opened == null },
+        )
+        return ChatListReductionV2(
+            state = next,
+            effects = listOfNotNull(opened?.let { ChatListEffectV2.OpenChannel(it) }),
+        )
+    }
 
     private fun onChannelsFailed(
         state: ChatListStateV2,
@@ -290,138 +317,6 @@ object ChatListReducerV2 {
         joinedIds = state.joinedIds - event.channelId,
         leavingIds = state.leavingIds - event.channelId,
         bannerMessage = "已退出频道",
-        bannerIsError = false,
-    ).reduction()
-
-    private fun onSelectPmFolder(
-        state: ChatListStateV2,
-        event: ChatListEventV2.SelectPmFolder,
-    ): ChatListReductionV2 {
-        if (state.pmFolder == event.folder && !state.pmNeedsLoad) return state.reduction()
-        return state.copy(
-            pmFolder = event.folder,
-            pmItems = emptyList(),
-            pmPhase = ChatListPhaseV2.Loading,
-            pmError = null,
-            pmNextToken = null,
-            pmLoadingMore = false,
-        ).reduction(
-            ChatListEffectV2.LoadPrivateMessages(
-                folder = event.folder,
-                anchor = PageAnchor.Start,
-                append = false,
-            ),
-        )
-    }
-
-    private fun onPrivateMessagesLoaded(
-        state: ChatListStateV2,
-        event: ChatListEventV2.PrivateMessagesLoaded,
-    ): ChatListReductionV2 {
-        if (event.folder != state.pmFolder) return state.reduction()
-        val items = if (event.append) {
-            (state.pmItems + event.items).distinctBy { it.topicId }
-        } else {
-            event.items.distinctBy { it.topicId }
-        }
-        return state.copy(
-            pmItems = items,
-            pmPhase = ChatListPhaseV2.Ready,
-            pmError = null,
-            pmNextToken = event.nextToken,
-            pmLoadingMore = false,
-        ).reduction()
-    }
-
-    private fun onPrivateMessagesFailed(
-        state: ChatListStateV2,
-        event: ChatListEventV2.PrivateMessagesFailed,
-    ): ChatListReductionV2 {
-        if (event.folder != state.pmFolder) return state.reduction()
-        if (event.append && event.staleToken) {
-            // A stale mailbox anchor restarts once; the restart is non-append,
-            // so a second stale answer is an ordinary failure and cannot loop.
-            return state.copy(
-                pmItems = emptyList(),
-                pmPhase = ChatListPhaseV2.Loading,
-                pmError = null,
-                pmNextToken = null,
-                pmLoadingMore = false,
-            ).reduction(
-                ChatListEffectV2.LoadPrivateMessages(
-                    folder = state.pmFolder,
-                    anchor = PageAnchor.Start,
-                    append = false,
-                ),
-            )
-        }
-        if (event.append) {
-            // Keep pmNextToken so the footer retry requests exactly the same anchor.
-            return state.copy(
-                pmLoadingMore = false,
-                bannerMessage = event.message,
-                bannerIsError = true,
-            ).reduction()
-        }
-        val empty = state.pmItems.isEmpty()
-        return state.copy(
-            pmPhase = if (empty) ChatListPhaseV2.Error else ChatListPhaseV2.Ready,
-            pmError = event.message.takeIf { empty },
-            pmLoadingMore = false,
-            bannerMessage = event.message.takeIf { !empty },
-            bannerIsError = !empty,
-        ).reduction()
-    }
-
-    private fun onLoadMorePrivateMessages(state: ChatListStateV2): ChatListReductionV2 {
-        val token = state.pmNextToken ?: return state.reduction()
-        if (state.pmLoadingMore) return state.reduction()
-        return state.copy(pmLoadingMore = true).reduction(
-            ChatListEffectV2.LoadPrivateMessages(
-                folder = state.pmFolder,
-                anchor = PageAnchor.After(token),
-                append = true,
-            ),
-        )
-    }
-
-
-
-
-
-
-    private fun onRequestArchive(
-        state: ChatListStateV2,
-        event: ChatListEventV2.RequestArchive,
-    ): ChatListReductionV2 {
-        if (state.archiving) return state.reduction()
-        if (state.pmItems.none { it.topicId == event.topicId }) return state.reduction()
-        return state.copy(pendingArchiveId = event.topicId, pmCompose = null).reduction()
-    }
-
-    private fun onConfirmArchive(state: ChatListStateV2): ChatListReductionV2 {
-        val id = state.pendingArchiveId ?: return state.reduction()
-        if (state.archiving) return state.reduction()
-        return state.copy(archiving = true).reduction(
-            ChatListEffectV2.ArchivePrivateMessage(
-                topicId = id,
-                archive = state.pmFolder != ChatPmFolderV2.Archive,
-            ),
-        )
-    }
-
-    private fun onArchived(
-        state: ChatListStateV2,
-        event: ChatListEventV2.Archived,
-    ): ChatListReductionV2 = state.copy(
-        pmItems = state.pmItems.filterNot { it.topicId == event.topicId },
-        pendingArchiveId = null,
-        archiving = false,
-        bannerMessage = if (state.pmFolder == ChatPmFolderV2.Archive) {
-            "已移回收件箱"
-        } else {
-            "已归档"
-        },
         bannerIsError = false,
     ).reduction()
 

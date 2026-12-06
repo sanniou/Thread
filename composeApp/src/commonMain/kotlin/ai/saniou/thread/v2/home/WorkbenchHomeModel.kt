@@ -1,6 +1,10 @@
 package ai.saniou.thread.v2.home
 
 import ai.saniou.coreui.v2.theme.ThreadSourceV2
+import ai.saniou.thread.domain.model.activity.ActivityDeepLink
+import ai.saniou.thread.domain.model.activity.ActivityState
+import ai.saniou.thread.domain.model.activity.ProductActionRequest
+import ai.saniou.thread.domain.model.forum.PostDraftTargetKind
 import androidx.compose.runtime.Immutable
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -41,7 +45,7 @@ data class WorkbenchUnreadSourceItem(
     }
 }
 
-/** One recent activity row (feed post, reply, notification). */
+/** One recent activity row (feed post, reply, notification) with its real actions. */
 @Immutable
 data class WorkbenchActivityItem(
     val id: String,
@@ -49,7 +53,21 @@ data class WorkbenchActivityItem(
     val meta: String,
     val source: ThreadSourceV2,
     val unread: Boolean = false,
-)
+    /** Repository state; RUNNING disables the primary action and shows its spinner. */
+    val state: ActivityState = ActivityState.READY,
+    /** Real retry/enable request built by the activity repository, null when none exists. */
+    val primaryAction: ProductActionRequest? = null,
+    /** Where a click really goes; null means the row has no addressable destination. */
+    val deepLink: ActivityDeepLink? = null,
+) {
+    /**
+     * A topic draft has no v2 restore route (the composer restores channel drafts
+     * only), so the row is shown read-only instead of pretending to continue it.
+     */
+    val canOpen: Boolean
+        get() = deepLink != null &&
+            deepLink.draftKey?.targetKind != PostDraftTargetKind.TOPIC
+}
 
 /** One discoverable source or channel in the "发现" section. */
 @Immutable

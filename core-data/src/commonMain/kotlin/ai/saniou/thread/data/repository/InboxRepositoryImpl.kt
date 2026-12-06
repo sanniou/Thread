@@ -168,6 +168,17 @@ class InboxRepositoryImpl(
         )
     }
 
+    override suspend fun getUnreadSourceIds(filter: InboxFilter): List<String> =
+        withContext(ioDispatcher) {
+            db.inboxEventQueries.getUnreadInboxSourceIds(
+                sourceIdFilter = filter.sourceId,
+                kindFilter = filter.kind?.name,
+                systemOnly = filter.systemOnly.asLong(),
+                includeMuted = filter.includeMuted.asLong(),
+                query = filter.query.trim(),
+            ).executeAsList()
+        }
+
     override fun observeMutedSourceIds(): Flow<Set<String>> =
         db.inboxEventQueries.getAllInboxSourcePreferences()
             .asFlow()

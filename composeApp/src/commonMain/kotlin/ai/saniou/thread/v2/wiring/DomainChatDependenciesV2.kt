@@ -29,6 +29,7 @@ import ai.saniou.thread.v2.chat.ChatChannelHeaderV2
 import ai.saniou.thread.v2.chat.ChatChannelV2
 import ai.saniou.thread.v2.chat.ChatConversationDependenciesV2
 import ai.saniou.thread.v2.chat.ChatDraftSnapshotV2
+import ai.saniou.thread.v2.chat.ChatFlagReasonV2
 import ai.saniou.thread.v2.chat.ChatListDependenciesV2
 import ai.saniou.thread.v2.chat.ChatListStateV2
 import ai.saniou.thread.v2.chat.ChatMemberV2
@@ -73,7 +74,6 @@ import kotlin.time.Clock
 private const val CHAT_BROWSE_LIMIT = 25
 private const val CHAT_HEADER_BROWSE_LIMIT = 50
 private const val CHAT_SEARCH_LIMIT = 20
-private const val CHAT_MEMBER_LIMIT = 50
 
 class DomainChatDependenciesV2(
     private val sourceId: String,
@@ -89,6 +89,14 @@ class DomainChatDependenciesV2(
 
     private val sourceName: String
         get() = sourceRepository.getSource(sourceId)?.name ?: sourceId
+
+    /** Private-message reads, split into their own file; same connector, same loud failures. */
+    private val pmReads = DomainChatPmReadsV2(
+        connector = { registry.privateMessages(sourceId) },
+        sourceId = sourceId,
+        sourceName = { sourceName },
+        nowMs = nowMs,
+    )
 
     private val accent: ai.saniou.coreui.v2.theme.ThreadSourceV2
         get() = SourceIdentityTableV2.accentFor(sourceId)
@@ -143,47 +151,27 @@ class DomainChatDependenciesV2(
     override suspend fun leave(channelId: String): Result<Unit> =
         chat().flatMap { it.leave(channelId) }
 
+    override suspend fun createDirectMessageChannel(
+        usernames: List<String>,
+        name: String?,
+    ): Result<String> = chat().flatMap { it.createDirectMessageChannel(usernames, name) }
+
     override suspend fun loadPrivateMessages(
         folder: ChatPmFolderV2,
         anchor: PageAnchor,
-    ): Result<ChatPrivateMessagePageV2> {
-        val connector = privateMessages()
-            ?: return Result.failure(UnsupportedOperationException("来源「$sourceName」未接入站内信"))
-        return try {
-            val tokens = chatPmTokens(sourceId, folder)
-            // 页码基准（Discourse 站内信零基）只在这里出现；连接器签名不变。
-            val nativePage = tokens.nativePageOf(tokens.request(anchor))
-            connector.list(folder.toDomain(), nativePage).map { result ->
-                val page = tokens.page(
-                    items = result.data.map { it.toPrivateMessageV2(nowMs()) },
-                    nativePage = nativePage,
-                    // `more_topics_url` 是连接器自己的“还有下一页”信号，不是满页推断。
-                    hasMore = result.nextCursor != null,
-                )
-                ChatPrivateMessagePageV2(items = page.items, nextToken = page.next)
-            }
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (error: Throwable) {
-            Result.failure(error)
-        }
-    }
+    ): Result<ChatPrivateMessagePageV2> = pmReads.list(folder, anchor)
 
     override suspend fun composePrivateMessage(
         recipients: List<String>,
         title: String,
         body: String,
-    ): Result<String?> {
-        val connector = privateMessages()
-            ?: return Result.failure(UnsupportedOperationException("来源「$sourceName」未接入站内信"))
-        return connector.compose(recipients, title, body).map { it.topicId }
-    }
+        draftKey: String?,
+    ): Result<String?> = pmReads.compose(recipients, title, body, draftKey)
 
-    override suspend fun archivePrivateMessage(topicId: String, archive: Boolean): Result<Unit> {
-        val connector = privateMessages()
-            ?: return Result.failure(UnsupportedOperationException("来源「$sourceName」未接入站内信"))
-        return connector.archive(topicId, archive)
-    }
+    override suspend fun currentUsername(): String? = pmReads.currentUsername()
+
+    override suspend fun archivePrivateMessage(topicId: String, archive: Boolean): Result<Unit> =
+        pmReads.archive(topicId, archive)
 
     override fun openChannel(channel: ChatChannelV2) = onOpenChannel(channel)
 
@@ -207,7 +195,7 @@ class DomainChatDependenciesV2(
                 .getOrNull()
                 ?.firstOrNull { it.id == channelId }
             ?: return Result.success(null)
-        val header = match.toHeaderV2()
+        val header = match.toHeaderV2(accent = accent, sourceName = sourceName)
         channelCache[channelId] = header
         return Result.success(header)
     }
@@ -340,6 +328,23 @@ class DomainChatDependenciesV2(
             }
         }
 
+    override suspend fun threadMessages(
+        channelId: String,
+        threadId: String,
+    ): Result<ChatMessageWindowV2> {
+        val connector = chat().getOrElse { return Result.failure(it) }
+        val currentIdentity = identity()
+        return connector.getThreadMessages(channelId, threadId).map { page ->
+            page.toWindowV2(channelId, currentIdentity, nowMs())
+        }
+    }
+
+    override suspend fun markThreadRead(channelId: String, threadId: String): Result<Unit> =
+        chat().flatMap { it.markThreadRead(channelId, threadId) }
+
+    override suspend fun renameChannel(channelId: String, name: String): Result<Unit> =
+        chat().flatMap { DomainChatModerationV2.renameChannel(it, channelId, name) }
+
     override suspend fun pins(channelId: String): Result<List<ChatPinV2>> {
         val connector = chat().getOrElse { return Result.failure(it) }
         val currentIdentity = identity()
@@ -400,17 +405,42 @@ class DomainChatDependenciesV2(
         }
     }
 
+    override suspend fun addMembers(
+        channelId: String,
+        usernames: List<String>,
+    ): Result<Unit> = chat().flatMap { DomainChatModerationV2.addMembers(it, channelId, usernames) }
+
+    override suspend fun removeMember(channelId: String, userId: String): Result<Unit> =
+        chat().flatMap { DomainChatModerationV2.removeMember(it, channelId, userId) }
+
+    override suspend fun flagReasons(): Result<List<ChatFlagReasonV2>> =
+        chat().flatMap { DomainChatModerationV2.flagReasons(it) }
+
+    override suspend fun flag(
+        channelId: String,
+        messageId: String,
+        flagTypeId: Int,
+        message: String?,
+    ): Result<Unit> = chat().flatMap {
+        DomainChatModerationV2.flag(it, channelId, messageId, flagTypeId, message)
+    }
+
+    override suspend fun bookmark(channelId: String, messageId: String): Result<String> =
+        chat().flatMap { DomainChatModerationV2.bookmark(it, channelId, messageId) }
+
+    override suspend fun unbookmark(
+        channelId: String,
+        messageId: String,
+        bookmarkId: String?,
+    ): Result<Unit> = chat().flatMap {
+        DomainChatModerationV2.unbookmark(it, channelId, messageId, bookmarkId)
+    }
+
     override suspend fun members(
         channelId: String,
         query: String?,
-    ): Result<List<ChatMemberV2>> = chat().flatMap { connector ->
-        connector.getMembers(
-            channelId = channelId,
-            offset = 0,
-            limit = CHAT_MEMBER_LIMIT,
-            username = query,
-        ).map { members -> members.map { it.toMemberV2() } }
-    }
+    ): Result<List<ChatMemberV2>> =
+        chat().flatMap { DomainChatModerationV2.members(it, channelId, query) }
 
     override fun copyText(text: String) = onCopyText(text)
 
@@ -425,19 +455,6 @@ class DomainChatDependenciesV2(
             )
         return Result.success(connector)
     }
-
-    private fun privateMessages() = registry.privateMessages(sourceId)
-
-    internal fun ChatChannel.toHeaderV2(): ChatChannelHeaderV2 = ChatChannelHeaderV2(
-        id = id,
-        title = title.ifBlank { slug ?: id },
-        description = description.orEmpty().chatPlainExcerptV2(160),
-        membersCount = membersCount,
-        muted = muted,
-        direct = isDirect,
-        accent = accent,
-        sourceName = sourceName,
-    )
 
     private suspend fun identity(): ChatIdentityV2 {
         identity?.let { return it }

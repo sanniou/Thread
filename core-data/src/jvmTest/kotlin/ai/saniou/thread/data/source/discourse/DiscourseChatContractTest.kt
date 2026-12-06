@@ -16,6 +16,7 @@ import ai.saniou.thread.domain.model.forum.PostAttachment
 import ai.saniou.thread.domain.model.forum.UploadProgress
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlin.test.Test
@@ -538,6 +539,280 @@ class DiscourseChatContractTest {
                 listOf("/chat-reply/9"),
                 contract.harness.requests[3].queryParameters()["channels[]"],
             )
+            assertExhausted(contract)
+        }
+    }
+
+    @Test
+    fun threadWindowReadAndMembershipMutationsUseTheReferenceRoutes() = runBlocking {
+        contract(
+            FixtureExchange(
+                HttpMethod.Get,
+                "/chat/api/channels/9/threads/55/messages",
+                200,
+                "discourse/chat-messages.json",
+            ),
+            FixtureExchange(
+                HttpMethod.Put,
+                "/chat/api/channels/9/threads/55/read",
+                200,
+                "discourse/success.json",
+            ),
+            FixtureExchange(
+                HttpMethod.Post,
+                "/chat/api/channels/9/memberships",
+                200,
+                "discourse/success.json",
+            ),
+            FixtureExchange(
+                HttpMethod.Delete,
+                "/chat/api/channels/9/memberships/2",
+                200,
+            ),
+            FixtureExchange(
+                HttpMethod.Get,
+                "/post_action_types.json",
+                200,
+                "discourse/post-action-types.json",
+            ),
+        ).use { contract ->
+            val connector = contract.chatConnector()
+
+            val thread = connector.getThreadMessages(
+                channelId = "9",
+                threadId = "55",
+                direction = ChatMessageDirection.Past,
+                targetMessageId = "101",
+                fetchFromLastRead = true,
+            ).getOrThrow()
+            connector.markThreadRead("9", "55").getOrThrow()
+            connector.addMembers("9", listOf("alice", " bob ")).getOrThrow()
+            connector.removeMember("9", "2").getOrThrow()
+            val reasons = connector.flagReasons().getOrThrow()
+
+            assertEquals("101", thread.messages.first().id)
+            assertEquals("501", thread.messages.first().bookmarkId)
+            assertTrue(thread.messages.first().bookmarked)
+            assertEquals(listOf("off_topic", "inappropriate"), thread.messages.first().availableFlagKeys)
+            assertEquals(2, reasons.size)
+            assertEquals("off_topic", reasons[0].nameKey)
+            assertTrue(reasons[1].requireMessage)
+
+            val requests = contract.harness.requests
+            assertEquals(
+                mapOf(
+                    "direction" to listOf("past"),
+                    "target_message_id" to listOf("101"),
+                    "fetch_from_last_read" to listOf("true"),
+                ),
+                requests[0].queryParameters(),
+            )
+            assertEquals("PUT", requests[1].method)
+            assertEquals("/chat/api/channels/9/threads/55/read", requests[1].path)
+            assertEquals("POST", requests[2].method)
+            val addBody = requests[2].bodyText
+            assertTrue(addBody.contains("usernames=alice"))
+            assertTrue(addBody.contains("usernames=bob"))
+            assertTrue(!addBody.contains("%20bob"))
+            assertEquals("/chat/api/channels/9/memberships/2", requests[3].path)
+            assertEquals("DELETE", requests[3].method)
+            assertExhausted(contract)
+        }
+    }
+
+    @Test
+    fun renamingAGroupDmPutsTheTrimmedNameOnTheChannelRoute() = runBlocking {
+        contract(
+            FixtureExchange(
+                HttpMethod.Put,
+                "/chat/api/channels/10",
+                200,
+                body = """{"channel":{"id":10,"title":"周末计划"}}""",
+            ),
+        ).use { contract ->
+            val connector = contract.chatConnector()
+
+            connector.renameChannel("10", "  周末计划  ").getOrThrow()
+
+            val request = contract.harness.requests.single()
+            assertEquals("PUT", request.method)
+            assertEquals("/chat/api/channels/10", request.path)
+            val body = Json.parseToJsonElement(request.bodyText).jsonObject
+            assertEquals("周末计划", body["name"]?.jsonPrimitive?.content)
+            assertNull(body["description"])
+            assertNull(body["threading_enabled"])
+            assertExhausted(contract)
+        }
+    }
+
+    @Test
+    fun creatingAGroupDmPostsTheRecipientArrayAndName() = runBlocking {
+        contract(
+            FixtureExchange(
+                HttpMethod.Post,
+                "/chat/api/direct-message-channels",
+                200,
+                body = """{"channel":{"id":901,"title":"周末计划"}}""",
+            ),
+        ).use { contract ->
+            val connector = contract.chatConnector()
+
+            val channelId = connector
+                .createDirectMessageChannel(listOf("  akari ", "@bob", "AKARI"), "  周末计划  ")
+                .getOrThrow()
+
+            assertEquals("901", channelId)
+            val request = contract.harness.requests.single()
+            assertEquals("POST", request.method)
+            assertEquals("/chat/api/direct-message-channels", request.path)
+            val body = Json.parseToJsonElement(request.bodyText).jsonObject
+            val recipients = body["target_usernames"]!!.jsonArray.map { element -> element.jsonPrimitive.content }
+            // Trimmed, `@` stripped, case-insensitive duplicates dropped before the request.
+            assertEquals(listOf("akari", "bob"), recipients)
+            assertEquals("周末计划", body["name"]?.jsonPrimitive?.content)
+            assertNull(body["upsert"])
+            assertExhausted(contract)
+        }
+    }
+
+    @Test
+    fun aOneToOneConversationOmitsTheNameAndRejectsAnEmptyList() = runBlocking {
+        contract(
+            FixtureExchange(
+                HttpMethod.Post,
+                "/chat/api/direct-message-channels",
+                200,
+                body = """{"channel":{"id":902,"title":"akari"}}""",
+            ),
+        ).use { contract ->
+            val connector = contract.chatConnector()
+
+            connector.createDirectMessageChannel(listOf("akari"), "   ").getOrThrow()
+
+            val body = Json.parseToJsonElement(contract.harness.requests.single().bodyText).jsonObject
+            assertNull(body["name"])
+            assertEquals(
+                listOf("akari"),
+                body["target_usernames"]!!.jsonArray.map { element -> element.jsonPrimitive.content },
+            )
+            assertExhausted(contract)
+        }
+
+        contract().use { contract ->
+            val failure = contract.chatConnector()
+                .createDirectMessageChannel(listOf(" ", "@"), null)
+                .exceptionOrNull()
+
+            assertTrue(failure is IllegalArgumentException)
+            assertTrue(contract.harness.requests.isEmpty())
+        }
+    }
+
+    @Test
+    fun aBlankChannelNameNeverReachesTheServer() = runBlocking {
+        contract().use { contract ->
+            val connector = contract.chatConnector()
+
+            val failure = connector.renameChannel("10", "   ").exceptionOrNull()
+
+            assertTrue(failure is IllegalArgumentException)
+            assertTrue(contract.harness.requests.isEmpty())
+        }
+    }
+
+    @Test
+    fun bookmarkUsesTheFormContractAndDeleteUsesTheServerId() = runBlocking {
+        contract(
+            FixtureExchange(
+                HttpMethod.Post,
+                "/bookmarks.json",
+                200,
+                body = """{"id":501,"bookmarkable_type":"Chat::Message","bookmarkable_id":101}""",
+            ),
+            FixtureExchange(HttpMethod.Delete, "/bookmarks/501.json", 200),
+        ).use { contract ->
+            val connector = contract.chatConnector()
+
+            val id = connector.bookmarkMessage("9", "101").getOrThrow()
+            assertEquals("501", id)
+            connector.unbookmarkMessage("9", "101", bookmarkId = id).getOrThrow()
+
+            val requests = contract.harness.requests
+            val create = requests[0]
+            assertEquals("POST", create.method)
+            assertEquals("/bookmarks.json", create.path)
+            val fields = create.formFields()
+            assertEquals("101", fields["bookmarkable_id"])
+            assertEquals("Chat::Message", fields["bookmarkable_type"])
+            assertEquals("DELETE", requests[1].method)
+            assertEquals("/bookmarks/501.json", requests[1].path)
+            assertExhausted(contract)
+        }
+    }
+
+    @Test
+    fun unbookmarkWithoutAnIdResolvesItFromTheUsersBookmarkList() = runBlocking {
+        contract(
+            FixtureExchange(
+                HttpMethod.Get,
+                "/session/current.json",
+                200,
+                "discourse/session-current.json",
+            ),
+            FixtureExchange(
+                HttpMethod.Get,
+                "/u/alice/bookmarks.json",
+                200,
+                body = """{
+                  "user_bookmark_list": {
+                    "bookmarks": [
+                      {"id":777,"bookmarkable_type":"Chat::Message","bookmarkable_id":101}
+                    ]
+                  }
+                }""",
+            ),
+            FixtureExchange(HttpMethod.Delete, "/bookmarks/777.json", 200),
+        ).use { contract ->
+            val connector = contract.chatConnector()
+
+            connector.unbookmarkMessage("9", "101", bookmarkId = null).getOrThrow()
+
+            val requests = contract.harness.requests
+            assertEquals("/session/current.json", requests[0].path)
+            assertEquals(
+                mapOf("limit" to listOf("20")),
+                requests[1].queryParameters(),
+            )
+            assertEquals("/bookmarks/777.json", requests[2].path)
+            assertEquals("DELETE", requests[2].method)
+            assertExhausted(contract)
+        }
+    }
+
+    @Test
+    fun anUnknownBookmarkNeverDeletesAGuessedId() = runBlocking {
+        contract(
+            FixtureExchange(
+                HttpMethod.Get,
+                "/session/current.json",
+                200,
+                "discourse/session-current.json",
+            ),
+            FixtureExchange(
+                HttpMethod.Get,
+                "/u/alice/bookmarks.json",
+                200,
+                body = """{"user_bookmark_list":{"bookmarks":[]}}""",
+            ),
+        ).use { contract ->
+            val connector = contract.chatConnector()
+
+            val result = connector.unbookmarkMessage("9", "101", bookmarkId = null)
+
+            assertTrue(result.isFailure)
+            assertTrue(result.exceptionOrNull()?.message.orEmpty().contains("没有找到"))
+            // Only the two reads happened; no DELETE was sent for a fabricated id.
+            assertEquals(2, contract.harness.requests.size)
             assertExhausted(contract)
         }
     }

@@ -23,6 +23,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -92,6 +93,12 @@ fun ThreadTextField(
 
     val interactionSource = remember { MutableInteractionSource() }
     var focused by remember { mutableStateOf(false) }
+    // Global single-key shortcuts must stand down while this field is focused.
+    val textInputFocus = LocalThreadTextInputFocusTrackerV2.current
+    DisposableEffect(focused) {
+        if (focused) textInputFocus.acquire()
+        onDispose { if (focused) textInputFocus.release() }
+    }
     val focusedState by interactionSource.collectIsFocusedAsState()
     val hovered by interactionSource.collectIsHoveredAsState()
     val keyboardFocus = threadKeyboardFocusV2(focusedState)

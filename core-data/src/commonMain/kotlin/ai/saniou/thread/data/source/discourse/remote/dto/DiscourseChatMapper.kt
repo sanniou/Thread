@@ -40,8 +40,10 @@ internal fun DiscourseChatChannel.toDomain(
         muted = currentUserMembership?.muted ?: false,
         starred = currentUserMembership?.starred ?: false,
         isDirect = isDirect,
+        isGroupDm = isDirect && chatable?.group == true,
         lastMessageAt = lastMessage?.createdAt.parseInstantOrNull(),
         membersCount = membershipsCount,
+        canRemoveMembers = meta?.canRemoveMembers,
     )
 }
 
@@ -69,6 +71,10 @@ internal fun DiscourseChatMessage.toDomain(
     edited = edited,
     inReplyToId = inReplyTo?.id,
     pinned = pinned,
+    bookmarkId = bookmark?.id?.takeIf { it > 0 }?.toString(),
+    bookmarked = bookmark != null,
+    availableFlagKeys = availableFlags.filter(String::isNotBlank),
+    userFlagStatus = userFlagStatus,
 )
 
 internal fun DiscourseChatThread.toDomain(fallbackChannelId: String): ChatThread = ChatThread(

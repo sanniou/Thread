@@ -61,6 +61,19 @@ WHERE (:unreadOnly = 0 OR readAt IS NULL)
 ORDER BY priority DESC, occurredAt DESC, id ASC
 LIMIT :limit;
 
+-- Sources that still own an unread row in this filter. "全部已读" is applied
+-- per source (local write then that source's connector), so the caller needs
+-- the real set instead of one global guess.
+getUnreadInboxSourceIds:
+SELECT DISTINCT sourceId FROM InboxEventEntity
+WHERE readAt IS NULL
+  AND (:sourceIdFilter IS NULL OR sourceId = :sourceIdFilter)
+  AND (:kindFilter IS NULL OR kind = :kindFilter)
+  AND (:systemOnly = 0 OR kind IN ('SYSTEM', 'ANNOUNCEMENT'))
+  AND (:includeMuted = 1 OR muted = 0)
+  AND (:query = '' OR title LIKE '%' || :query || '%' OR summary LIKE '%' || :query || '%')
+ORDER BY sourceId;
+
 countInbox:
 SELECT count(*) FROM InboxEventEntity
 WHERE (:unreadOnly = 0 OR readAt IS NULL)

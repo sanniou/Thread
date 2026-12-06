@@ -2,6 +2,7 @@
 
 package ai.saniou.thread.v2.wiring
 
+import ai.saniou.coreui.v2.theme.ThreadSourceV2
 import ai.saniou.thread.domain.model.chat.ChatChannel
 import ai.saniou.thread.domain.model.chat.ChatDraft
 import ai.saniou.thread.domain.model.chat.ChatMember
@@ -45,6 +46,27 @@ internal fun Account?.toIdentityV2(): ChatIdentityV2 {
         userIds = listOfNotNull(uid, id).map { it.trim() }.filter { it.isNotBlank() }.toSet(),
     )
 }
+
+/**
+ * Channel header for the conversation pane. Permission flags are copied verbatim, including a
+ * `null` `canRemoveMembers` — the member sheet treats "not reported" as "no action", never as
+ * permission.
+ */
+internal fun ChatChannel.toHeaderV2(
+    accent: ThreadSourceV2,
+    sourceName: String,
+): ChatChannelHeaderV2 = ChatChannelHeaderV2(
+    id = id,
+    title = title.ifBlank { slug ?: id },
+    description = description.orEmpty().chatPlainExcerptV2(160),
+    membersCount = membersCount,
+    muted = muted,
+    direct = isDirect,
+    accent = accent,
+    sourceName = sourceName,
+    canRemoveMembers = canRemoveMembers,
+    isGroupDm = isGroupDm,
+)
 
 internal fun ChatChannel.toChannelV2(now: Long): ChatChannelV2 = ChatChannelV2(
     id = id,
@@ -94,6 +116,9 @@ internal fun ChatMessage.toMessageV2(
         replyToId = inReplyToId,
         pinned = pinned,
         uploadIds = uploadIds,
+        bookmarked = bookmarked,
+        bookmarkId = bookmarkId,
+        availableFlagKeys = availableFlagKeys,
     )
 }
 

@@ -178,4 +178,52 @@ class ChatListStoreV2Test {
         assertTrue(store.state.value.bannerMessage!!.contains("归档不可用"))
         store.stop()
     }
+
+    @Test
+    fun creatingAConversationCallsTheEndpointThenOpensTheRefreshedRow() = runTest {
+        val dependencies = FakeChatListDependencies()
+        dependencies.createChannelResult = Result.success("901")
+        val store = ChatListStoreV2(dependencies, this, ChatListStateV2(sourceId = "discourse"))
+        store.start()
+        advanceUntilIdle()
+        store.dispatch(ChatListEventV2.ComposeIdentityLoaded("alice"))
+        store.dispatch(ChatListEventV2.ShowNewChat)
+        store.dispatch(ChatListEventV2.NewChatRecipientsChanged("akari, bob"))
+        store.dispatch(ChatListEventV2.NewChatNameChanged("周末计划"))
+        store.dispatch(ChatListEventV2.SubmitNewChat)
+        advanceUntilIdle()
+
+        assertEquals(
+            listOf<Pair<List<String>, String?>>(listOf("akari", "bob") to "周末计划"),
+            dependencies.createChannelCalls,
+        )
+        assertNull(store.state.value.newChat)
+        // The id was not in the refreshed list, so the pending open is kept rather than
+        // opening a channel object that the server never returned.
+        assertEquals("901", store.state.value.pendingOpenChannelId)
+        store.stop()
+    }
+
+    @Test
+    fun aCreateFailureKeepsTheSheetOpenWithTheServerText() = runTest {
+        val dependencies = FakeChatListDependencies()
+        dependencies.createChannelResult = Result.failure(
+            IllegalStateException("抱歉，您不能向该用户发送私信"),
+        )
+        val store = ChatListStoreV2(dependencies, this, ChatListStateV2(sourceId = "discourse"))
+        store.start()
+        advanceUntilIdle()
+        store.dispatch(ChatListEventV2.ShowNewChat)
+        store.dispatch(ChatListEventV2.NewChatRecipientsChanged("akari"))
+        store.dispatch(ChatListEventV2.SubmitNewChat)
+        advanceUntilIdle()
+
+        assertFalse(store.state.value.creatingChat)
+        assertEquals(
+            "抱歉，您不能向该用户发送私信",
+            store.state.value.newChat?.error,
+        )
+        assertNull(store.state.value.pendingOpenChannelId)
+        store.stop()
+    }
 }

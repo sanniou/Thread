@@ -15,6 +15,7 @@ import ai.saniou.thread.domain.model.chat.PmParticipant
 import ai.saniou.thread.domain.model.chat.ChatUpload
 import ai.saniou.thread.domain.model.chat.PrivateMessageFolder
 import ai.saniou.thread.domain.model.forum.PostAttachment
+import ai.saniou.thread.domain.model.forum.PostFlagReason
 import ai.saniou.thread.domain.model.forum.Topic
 import ai.saniou.thread.domain.model.forum.UploadProgress
 import ai.saniou.thread.domain.repository.PostResult
@@ -103,6 +104,31 @@ interface ChatConnector : SourceConnector {
     suspend fun getThreads(channelId: String): Result<List<ChatThread>> =
         unsupported("chat threads")
 
+    /**
+     * One window of a thread's replies
+     * (`GET /chat/api/channels/{channelId}/threads/{threadId}/messages`).
+     *
+     * The thread window is separate from [getMessages]: the channel route has no thread filter,
+     * so a thread view that reused it would show the main channel instead of the replies.
+     */
+    suspend fun getThreadMessages(
+        channelId: String,
+        threadId: String,
+        direction: ChatMessageDirection? = null,
+        targetMessageId: String? = null,
+        fetchFromLastRead: Boolean = false,
+    ): Result<ChatMessagePage> = unsupported("chat thread messages")
+
+    /**
+     * Mark one thread read up to its latest message
+     * (`PUT /chat/api/channels/{channelId}/threads/{threadId}/read`).
+     *
+     * A failure is a real failure: callers surface the server's message instead of assuming the
+     * badge cleared.
+     */
+    suspend fun markThreadRead(channelId: String, threadId: String): Result<Unit> =
+        unsupported("chat thread read state")
+
     suspend fun getPins(channelId: String): Result<List<ChatPin>> =
         unsupported("pinned chat messages")
 
@@ -145,12 +171,82 @@ interface ChatConnector : SourceConnector {
 
     suspend fun leave(channelId: String): Result<Unit> = unsupported("leaving chat channels")
 
+    /**
+     * Add users to a channel (`POST /chat/api/channels/{channelId}/memberships`, form
+     * `usernames`). Failures carry the server's validation text (DM participant cap, recipient
+     * privacy setting) and are shown verbatim.
+     */
+    suspend fun addMembers(channelId: String, usernames: List<String>): Result<Unit> =
+        unsupported("adding chat channel members")
+
+    /**
+     * Remove one member (`DELETE /chat/api/channels/{channelId}/memberships/{userId}`).
+     *
+     * The endpoint is permission-gated server-side by `can_remove_members`; the UI must only
+     * offer it when the channel payload reported that flag as true.
+     */
+    suspend fun removeMember(channelId: String, userId: String): Result<Unit> =
+        unsupported("removing chat channel members")
+
+    /**
+     * Rename a channel (`PUT /chat/api/channels/{channelId}`, body `{name}`).
+     *
+     * The reference offers this for group DMs (any participant) and for public channels
+     * (moderators); the server enforces both, so the UI only needs [ChatChannel.isGroupDm] to
+     * decide whether to show the action.
+     */
+    suspend fun renameChannel(channelId: String, name: String): Result<Unit> =
+        unsupported("renaming chat channels")
+
+    /**
+     * Create a direct-message channel (`POST /chat/api/direct-message-channels`).
+     *
+     * The server turns this into a group DM when [usernames] has more than one entry or [name]
+     * is non-blank; that is the reference client's only "create a group" path
+     * (`CFluxDo/lib/services/discourse/_chat.dart:36-63`, `lib/pages/chat/new_chat_sheet.dart:24-40`).
+     * Returns the created channel's id.
+     */
+    suspend fun createDirectMessageChannel(
+        usernames: List<String>,
+        name: String? = null,
+    ): Result<String> = unsupported("creating direct-message channels")
+
+    /**
+     * Flag reasons the site offers (`GET /post_action_types.json`).
+     *
+     * Chat flags take a `flag_type_id` from this taxonomy; the per-message `available_flags`
+     * name keys are used to filter the list for one message. The picker never invents an id.
+     */
+    suspend fun flagReasons(): Result<List<PostFlagReason>> =
+        unsupported("chat flag reasons")
+
     suspend fun flag(
         channelId: String,
         messageId: String,
         flagTypeId: Int,
         message: String? = null,
     ): Result<Unit> = unsupported("flagging chat messages")
+
+    /**
+     * Bookmark one chat message (`POST /bookmarks.json`, form `bookmarkable_id` +
+     * `bookmarkable_type=Chat::Message`). Returns the server bookmark id, which is persisted
+     * locally by the connector so unbookmarking survives a restart.
+     */
+    suspend fun bookmarkMessage(channelId: String, messageId: String): Result<String> =
+        unsupported("bookmarking chat messages")
+
+    /**
+     * Remove a chat-message bookmark (`DELETE /bookmarks/{id}.json`).
+     *
+     * [bookmarkId] is the id the message payload or a previous [bookmarkMessage] returned; when
+     * it is `null` the connector must resolve the id from its local map or the server's bookmark
+     * list and fail honestly if neither knows it — never delete a guessed id.
+     */
+    suspend fun unbookmarkMessage(
+        channelId: String,
+        messageId: String,
+        bookmarkId: String? = null,
+    ): Result<Unit> = unsupported("removing chat message bookmarks")
 
     /**
      * Stage one attachment for a chat message. The returned [ChatUpload.id] travels in
@@ -218,11 +314,19 @@ interface PrivateMessageConnector : SourceConnector {
         targetRecipients: List<String>,
         title: String,
         body: String,
+        /** Stable Discourse draft key (`new_private_message_<ts>`), when the caller has one. */
+        draftKey: String? = null,
     ): Result<PostResult> = unsupported("composing private messages")
 
     /** Move a PM topic to the archive ([archive] = true) or back to the inbox. */
     suspend fun archive(topicId: String, archive: Boolean): Result<Unit> =
         unsupported("archiving private messages")
+
+    /**
+     * Username the source considers the current account, or `null` when it exposes none.
+     * Compose uses it only to reject a PM addressed to the sender; it never fills recipients.
+     */
+    suspend fun currentUsername(): Result<String?> = unsupported("private-message identity")
 
     /** Current recipient set (`details.allowed_users` plus the acting user). */
     suspend fun participants(topicId: String): Result<List<PmParticipant>> =

@@ -6,6 +6,7 @@ import ai.saniou.thread.domain.paging.PageToken
 import ai.saniou.thread.domain.model.inbox.InboxFilterCounts
 import ai.saniou.thread.domain.model.inbox.InboxKind
 import ai.saniou.thread.v2.V2TestTheme
+import ai.saniou.thread.v2.inboxItem
 import ai.saniou.thread.v2.inboxPreviewState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -23,6 +24,7 @@ import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlin.test.Test
+import kotlin.test.assertEquals
 
 @OptIn(ExperimentalTestApi::class)
 class InboxPageV2SmokeTest {
@@ -223,5 +225,94 @@ class InboxPageV2SmokeTest {
         }
         waitForIdle()
         onNodeWithText("同步失败：discourse: 401").assertExists()
+    }
+
+    @Test
+    fun dayHeadersComeFromTheStoredTimestamps() = runComposeUiTest {
+        val state = fixture.copy(
+            items = listOf(
+                inboxItem(
+                    id = "today-1",
+                    kind = InboxKind.MENTION,
+                    title = "今天的通知",
+                    timeLabel = "刚刚",
+                    dayBucket = InboxDayBucketV2.Today,
+                ),
+                inboxItem(
+                    id = "yesterday-1",
+                    kind = InboxKind.REPLY,
+                    title = "昨天的通知",
+                    timeLabel = "昨天",
+                    dayBucket = InboxDayBucketV2.Yesterday,
+                ),
+                inboxItem(
+                    id = "earlier-1",
+                    kind = InboxKind.SYSTEM,
+                    title = "更早的通知",
+                    timeLabel = "3 天前",
+                    dayBucket = InboxDayBucketV2.Earlier,
+                ),
+            ),
+        )
+        setContent {
+            V2TestTheme(width = 1280.dp, height = 800.dp) {
+                InboxPageV2(state = state, onEvent = {})
+            }
+        }
+        waitForIdle()
+
+        onNodeWithTag("inbox-day-today").assertExists()
+        onNodeWithTag("inbox-day-yesterday").assertExists()
+        onNodeWithTag("inbox-day-earlier").assertExists()
+    }
+
+    @Test
+    fun theRealNoticeRendersAndItsAcknowledgementIsSent() = runComposeUiTest {
+        val events = mutableListOf<InboxEventV2>()
+        val state = fixture.copy(
+            notice = InboxNoticeV2(
+                id = "notice-1",
+                content = "<p>社区公告正文</p>",
+                timeLabel = "2 小时前",
+                enabled = true,
+                read = false,
+            ),
+        )
+        setContent {
+            V2TestTheme(width = 1280.dp, height = 800.dp) {
+                InboxPageV2(state = state, onEvent = { events += it })
+            }
+        }
+        waitForIdle()
+
+        onNodeWithTag("inbox-notice-banner").assertExists()
+        onNodeWithText("知道了").performClick()
+        assertEquals(1, events.filterIsInstance<InboxEventV2.DismissNotice>().size)
+    }
+
+    @Test
+    fun aServerReadFailureIsVisibleAndRetryIsOffered() = runComposeUiTest {
+        val failure = InboxServerReadFailureV2(
+            sourceId = "nmb",
+            sourceName = "A岛",
+            message = "服务器超时",
+            notificationId = "9001",
+        )
+        val events = mutableListOf<InboxEventV2>()
+        val state = fixture.copy(serverReadFailures = listOf(failure))
+        setContent {
+            V2TestTheme(width = 1280.dp, height = 800.dp) {
+                InboxPageV2(state = state, onEvent = { events += it })
+            }
+        }
+        waitForIdle()
+
+        onNodeWithTag("inbox-server-read-banner").assertExists()
+        onNodeWithText("已在本机标为已读，A岛 服务器未更新").assertExists()
+        onNodeWithText("重试").performClick()
+        assertEquals(
+            listOf(failure),
+            events.filterIsInstance<InboxEventV2.RetryServerRead>().map { it.failure },
+        )
     }
 }

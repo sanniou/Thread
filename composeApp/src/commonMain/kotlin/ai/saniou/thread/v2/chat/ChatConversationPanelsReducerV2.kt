@@ -34,7 +34,10 @@ internal fun onToggleThreadPanel(
     state: ChatConversationStateV2,
 ): ChatConversationReductionV2 {
     if (state.threadPanelOpen) {
-        return state.copy(threadPanelOpen = false).reduction()
+        return state.copy(
+            threadPanelOpen = false,
+            threadDetail = state.threadDetail.copy(openThreadId = null),
+        ).reduction()
     }
     val effects = if (state.threads.isEmpty() && !state.threadsLoading) {
         arrayOf<ChatConversationEffectV2>(ChatConversationEffectV2.LoadThreads)
@@ -47,6 +50,7 @@ internal fun onToggleThreadPanel(
         membersOpen = false,
         searchOpen = false,
         threadsLoading = state.threads.isEmpty() || state.threadsLoading,
+        threadDetail = state.threadDetail.copy(openThreadId = null),
     ).reduction(*effects)
 }
 
@@ -161,7 +165,12 @@ internal fun onPinFailed(
 }
 
 internal fun onToggleMembers(state: ChatConversationStateV2): ChatConversationReductionV2 {
-    if (state.membersOpen) return state.copy(membersOpen = false).reduction()
+    if (state.membersOpen) {
+        return state.copy(
+            membersOpen = false,
+            memberActions = ChatMemberActionsStateV2(),
+        ).reduction()
+    }
     val effects = if (state.members.isEmpty() && !state.membersLoading) {
         arrayOf<ChatConversationEffectV2>(ChatConversationEffectV2.LoadMembers(null))
     } else {
@@ -173,6 +182,7 @@ internal fun onToggleMembers(state: ChatConversationStateV2): ChatConversationRe
         pinsOpen = false,
         searchOpen = false,
         membersLoading = state.members.isEmpty() || state.membersLoading,
+        memberActions = ChatMemberActionsStateV2(),
     ).reduction(*effects)
 }
 

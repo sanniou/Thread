@@ -28,6 +28,7 @@ class InboxStoreV2(
 
     private var loadJob: Job? = null
     private var syncJob: Job? = null
+    private var noticeJob: Job? = null
     private var generation: Int = 0
     private var started: Boolean = false
 
@@ -41,6 +42,13 @@ class InboxStoreV2(
                 sync.status.collect { status ->
                     dispatch(InboxEventV2.SyncStatusChanged(status))
                 }
+            }
+        }
+        // The notice use case fetches (rate-limited by the repository) and then
+        // emits the stored row; an empty or disabled row hides the banner.
+        noticeJob = dependencies.notice?.let { notice ->
+            scope.launch {
+                notice.observe().collect { dispatch(InboxEventV2.NoticeLoaded(it)) }
             }
         }
         dispatch(InboxEventV2.Refresh)
@@ -61,6 +69,8 @@ class InboxStoreV2(
         loadJob = null
         syncJob?.cancel()
         syncJob = null
+        noticeJob?.cancel()
+        noticeJob = null
         started = false
     }
 
@@ -82,14 +92,64 @@ class InboxStoreV2(
             is InboxEffectV2.OpenItem -> dependencies.openItem(effect.item)
             is InboxEffectV2.CopyLink -> dependencies.copyText(effect.link)
             is InboxEffectV2.PersistRead -> scope.launch {
-                dependencies.markRead(effect.id)
-                    .onFailure { dispatch(InboxEventV2.MarkReadFailed(effect.id, it.message)) }
+                dependencies.markRead(effect.id, effect.sourceId)
+                    .onSuccess { dispatch(InboxEventV2.MarkReadSettled(effect.id)) }
+                    .onFailure { error ->
+                        val serverFailure = error as? InboxServerReadException
+                        if (serverFailure != null) {
+                            // The local write already landed; keep the row read and
+                            // surface only the server half as retryable.
+                            dispatch(InboxEventV2.ServerReadFailed(serverFailure.failures))
+                        } else {
+                            dispatch(InboxEventV2.MarkReadFailed(effect.id, error.message))
+                        }
+                    }
             }
 
             is InboxEffectV2.PersistAllRead -> scope.launch {
                 dependencies.markAllRead(effect.filter)
-                    .onSuccess { dispatch(InboxEventV2.CountsLoaded(reloadCounts())) }
-                    .onFailure { dispatch(InboxEventV2.MarkAllReadFailed(it.message)) }
+                    .onSuccess {
+                        dispatch(InboxEventV2.MarkAllReadSettled)
+                        dispatch(InboxEventV2.CountsLoaded(reloadCounts()))
+                    }
+                    .onFailure { error ->
+                        val serverFailure = error as? InboxServerReadException
+                        if (serverFailure != null) {
+                            dispatch(InboxEventV2.ServerReadFailed(serverFailure.failures))
+                            dispatch(InboxEventV2.CountsLoaded(reloadCounts()))
+                        } else {
+                            dispatch(InboxEventV2.MarkAllReadFailed(error.message))
+                        }
+                    }
+            }
+
+            is InboxEffectV2.RetryServerRead -> scope.launch {
+                dependencies.retryServerRead(effect.failure).fold(
+                    onSuccess = {
+                        dispatch(InboxEventV2.ServerReadRetrySettled(effect.failure))
+                    },
+                    onFailure = { error ->
+                        dispatch(
+                            InboxEventV2.ServerReadRetryFailed(
+                                effect.failure.copy(
+                                    message = error.message ?: "服务器仍未更新",
+                                ),
+                            ),
+                        )
+                    },
+                )
+            }
+
+            is InboxEffectV2.PersistNoticeRead -> scope.launch {
+                val port = dependencies.notice
+                if (port == null) {
+                    dispatch(InboxEventV2.NoticeDismissed(effect.id))
+                    return@launch
+                }
+                port.markRead(effect.id).fold(
+                    onSuccess = { dispatch(InboxEventV2.NoticeDismissed(effect.id)) },
+                    onFailure = { dispatch(InboxEventV2.NoticeDismissFailed(it.message)) },
+                )
             }
 
             is InboxEffectV2.DeleteRow -> scope.launch {

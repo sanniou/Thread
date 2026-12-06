@@ -15,6 +15,11 @@ data class DiscoursePostActionType(
     val id: Int,
     val name: String = "",
     val description: String? = null,
+    /** Stable server key (`spam`, `inappropriate`, …); chat `available_flags` matches it. */
+    @SerialName("name_key")
+    val nameKey: String = "",
+    @SerialName("enabled")
+    val enabled: Boolean = true,
     @SerialName("is_flag")
     val isFlag: Boolean = false,
     @SerialName("long_form")

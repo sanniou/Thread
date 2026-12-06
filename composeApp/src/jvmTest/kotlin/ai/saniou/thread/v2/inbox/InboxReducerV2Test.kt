@@ -70,6 +70,7 @@ class InboxReducerV2Test {
         assertEquals(2, reduction.state.counts.unread)
         val effect = reduction.effects.single() as InboxEffectV2.PersistRead
         assertEquals("m1", effect.id)
+        assertEquals("nmb", effect.sourceId)
     }
 
     @Test
@@ -476,4 +477,147 @@ class InboxReducerV2Test {
         assertEquals(loaded.items, finished.state.items)
     }
 
+    @Test
+    fun dayHeadersFollowTheRealBucketsAndAppendingKeepsExistingRuns() {
+        val state = InboxStateV2(
+            items = listOf(
+                inboxItem("a", InboxKind.MENTION, "a", "刚刚", dayBucket = InboxDayBucketV2.Today),
+                inboxItem("b", InboxKind.REPLY, "b", "1 小时前", dayBucket = InboxDayBucketV2.Today),
+                inboxItem("c", InboxKind.SYSTEM, "c", "昨天", dayBucket = InboxDayBucketV2.Yesterday),
+                inboxItem("d", InboxKind.ANNOUNCEMENT, "d", "3 天前", dayBucket = InboxDayBucketV2.Earlier),
+                // A high-priority older row can start a new run after an older bucket:
+                // the repository order is priority-first, and rows are never moved.
+                inboxItem("e", InboxKind.MENTION, "e", "刚刚", dayBucket = InboxDayBucketV2.Today),
+            ),
+            phase = InboxLoadPhaseV2.Ready,
+        )
+
+        assertEquals(
+            listOf(
+                InboxDayBucketV2.Today,
+                InboxDayBucketV2.Yesterday,
+                InboxDayBucketV2.Earlier,
+                InboxDayBucketV2.Today,
+            ),
+            state.sections.map { it.bucket },
+        )
+        assertEquals(
+            listOf(listOf("a", "b"), listOf("c"), listOf("d"), listOf("e")),
+            state.sections.map { section -> section.items.map { it.id } },
+        )
+        // Header keys are unique even when the same bucket appears twice.
+        assertEquals(state.sections.size, state.sections.map { it.key }.distinct().size)
+
+        val appended = state.copy(
+            items = state.items + inboxItem(
+                "f",
+                InboxKind.REPLY,
+                "f",
+                "刚刚",
+                dayBucket = InboxDayBucketV2.Today,
+            ),
+        )
+        // The appended row continues the last run: no new header, and the earlier
+        // headers keep their keys.
+        assertEquals(4, appended.sections.size)
+        assertEquals(listOf("e", "f"), appended.sections.last().items.map { it.id })
+        assertEquals(state.sections.dropLast(1).map { it.key }, appended.sections.dropLast(1).map { it.key })
+    }
+
+    @Test
+    fun serverReadFailureKeepsTheRowReadAndRetriesOnlyTheServerCall() {
+        val marked = InboxReducerV2.reduce(loaded, InboxEventV2.MarkRead("m1")).state
+        assertTrue(marked.item("m1")!!.read)
+        val failure = InboxServerReadFailureV2(
+            sourceId = "nmb",
+            sourceName = "A岛",
+            message = "超时",
+            notificationId = "9001",
+        )
+
+        val failed = InboxReducerV2.reduce(
+            marked,
+            InboxEventV2.ServerReadFailed(listOf(failure)),
+        )
+        // The local read is not rolled back by a server-only failure.
+        assertTrue(failed.state.item("m1")!!.read)
+        assertEquals(listOf(failure), failed.state.serverReadFailures)
+
+        val retry = InboxReducerV2.reduce(failed.state, InboxEventV2.RetryServerRead(failure))
+        assertEquals(setOf("nmb"), retry.state.retryingServerReadSourceIds)
+        assertEquals(
+            failure,
+            (retry.effects.single() as InboxEffectV2.RetryServerRead).failure,
+        )
+
+        val settled = InboxReducerV2.reduce(
+            retry.state,
+            InboxEventV2.ServerReadRetrySettled(failure),
+        )
+        assertTrue(settled.state.serverReadFailures.isEmpty())
+        assertTrue(settled.state.retryingServerReadSourceIds.isEmpty())
+    }
+
+    @Test
+    fun serverReadFailureCanBeDismissedWithoutChangingTheRow() {
+        val failure = InboxServerReadFailureV2("nmb", "A岛", "离线")
+        val failed = InboxReducerV2.reduce(
+            loaded,
+            InboxEventV2.ServerReadFailed(listOf(failure)),
+        ).state
+
+        val dismissed = InboxReducerV2.reduce(
+            failed,
+            InboxEventV2.DismissServerReadFailure("nmb"),
+        )
+
+        assertTrue(dismissed.state.serverReadFailures.isEmpty())
+        assertEquals(loaded.items.map { it.read }, dismissed.state.items.map { it.read })
+    }
+
+    @Test
+    fun theStoredNoticeShowsOnlyWhenEnabledAndUnread() {
+        val notice = InboxNoticeV2(
+            id = "n1",
+            content = "社区公告内容",
+            timeLabel = "2 小时前",
+            enabled = true,
+            read = false,
+        )
+
+        val shown = InboxReducerV2.reduce(loaded, InboxEventV2.NoticeLoaded(notice))
+        assertEquals(notice, shown.state.visibleNotice)
+
+        val dismiss = InboxReducerV2.reduce(shown.state, InboxEventV2.DismissNotice)
+        assertTrue(dismiss.state.noticeDismissing)
+        assertEquals("n1", (dismiss.effects.single() as InboxEffectV2.PersistNoticeRead).id)
+
+        val done = InboxReducerV2.reduce(dismiss.state, InboxEventV2.NoticeDismissed("n1"))
+        assertNull(done.state.visibleNotice)
+
+        assertNull(
+            InboxReducerV2.reduce(loaded, InboxEventV2.NoticeLoaded(notice.copy(read = true)))
+                .state.visibleNotice,
+        )
+        assertNull(
+            InboxReducerV2.reduce(loaded, InboxEventV2.NoticeLoaded(notice.copy(enabled = false)))
+                .state.visibleNotice,
+        )
+    }
+
+    @Test
+    fun aFailedNoticeReadStaysVisibleAndReportsTheError() {
+        val notice = InboxNoticeV2("n1", "内容", "刚刚", enabled = true, read = false)
+        val shown = InboxReducerV2.reduce(loaded, InboxEventV2.NoticeLoaded(notice)).state
+        val dismissing = InboxReducerV2.reduce(shown, InboxEventV2.DismissNotice).state
+
+        val failed = InboxReducerV2.reduce(
+            dismissing,
+            InboxEventV2.NoticeDismissFailed("写入失败"),
+        )
+
+        assertEquals("写入失败", failed.state.noticeError)
+        assertTrue(!failed.state.noticeDismissing)
+        assertEquals(notice, failed.state.visibleNotice)
+    }
 }

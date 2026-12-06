@@ -188,6 +188,11 @@ private fun ActivityItem.toWorkbenchActivity(
         // Only an action that needs the reader is treated as unread; running/failed
         // operations are surfaced by the status pill, not by a home row dot.
         unread = state == ActivityState.ACTION_REQUIRED,
+        // The row carries the repository's own actions and deep link instead of a
+        // made-up destination; Home renders a button only when one exists.
+        state = state,
+        primaryAction = primaryAction,
+        deepLink = deepLink,
     )
 }
 

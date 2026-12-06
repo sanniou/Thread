@@ -27,11 +27,34 @@ enum class InboxFilterKindV2(val label: String) {
 }
 
 /**
+ * Calendar bucket derived from the row's real `occurredAt` and the host clock.
+ *
+ * The repository order is `priority DESC, occurredAt DESC, id ASC`, so a
+ * high-priority older row can end the current day run. [InboxStateV2.sections]
+ * therefore emits a header whenever the bucket changes instead of moving rows
+ * around; the bucket itself is never guessed from a label or a list index.
+ */
+enum class InboxDayBucketV2(val label: String) {
+    Today("今天"),
+    Yesterday("昨天"),
+    Earlier("更早"),
+}
+
+/** One contiguous day run: a real header plus the rows that follow it. */
+@Immutable
+data class InboxSectionV2(
+    val key: String,
+    val bucket: InboxDayBucketV2,
+    val items: List<InboxItemV2>,
+)
+
+/**
  * One inbox row.
  *
  * [event] is the real repository row (kept for restore-after-delete and the
  * detail sheet). [read] is a presentation flag so mark-read can be applied
- * optimistically and rolled back without rewriting the event.
+ * optimistically and rolled back without rewriting the event. [dayBucket] is
+ * computed from the event's real timestamp at load time.
  */
 @Immutable
 data class InboxItemV2(
@@ -41,6 +64,7 @@ data class InboxItemV2(
     val absoluteTimeLabel: String = timeLabel,
     val read: Boolean = event.isRead,
     val source: ThreadSourceV2 = ThreadSourceV2.Feed,
+    val dayBucket: InboxDayBucketV2,
 ) {
     val id: String get() = event.id
     val title: String get() = event.title
@@ -139,6 +163,14 @@ data class InboxStateV2(
     val muteSavingSourceIds: Set<String> = emptySet(),
     /** Real server-sync status; null when this graph has no notification sync. */
     val sync: InboxSyncStatusV2? = null,
+    /** Reads that reached the local database but not the source server. */
+    val serverReadFailures: List<InboxServerReadFailureV2> = emptyList(),
+    /** Sources whose server read retry is in flight. */
+    val retryingServerReadSourceIds: Set<String> = emptySet(),
+    /** Source announcement, hidden when absent/disabled/already read. */
+    val notice: InboxNoticeV2? = null,
+    val noticeDismissing: Boolean = false,
+    val noticeError: String? = null,
 ) {
     val isInitialLoading: Boolean
         get() = phase == InboxLoadPhaseV2.Loading && items.isEmpty()
@@ -148,6 +180,34 @@ data class InboxStateV2(
 
     /** Rows of the active filter; the filter already ran in SQL. */
     val visibleItems: List<InboxItemV2> get() = items
+
+    /**
+     * Contiguous day runs of the loaded window. Keys are the first row's id plus
+     * the bucket, so appending a page never renumbers an existing header and the
+     * lazy list keeps its keys stable across pagination.
+     */
+    val sections: List<InboxSectionV2>
+        get() {
+            if (items.isEmpty()) return emptyList()
+            val sections = ArrayList<InboxSectionV2>()
+            var start = 0
+            while (start < items.size) {
+                val bucket = items[start].dayBucket
+                var end = start + 1
+                while (end < items.size && items[end].dayBucket == bucket) end += 1
+                sections += InboxSectionV2(
+                    key = "${items[start].id}:${bucket.name}",
+                    bucket = bucket,
+                    items = items.subList(start, end),
+                )
+                start = end
+            }
+            return sections
+        }
+
+    /** Notice visible only when the repository says enabled and unread. */
+    val visibleNotice: InboxNoticeV2?
+        get() = notice?.takeIf { it.enabled && !it.read && it.content.isNotBlank() }
 
     val unreadCount: Int get() = counts.unread
 
@@ -216,8 +276,24 @@ sealed interface InboxEventV2 {
 
     data class MarkRead(val id: String) : InboxEventV2
     data class MarkReadFailed(val id: String, val message: String? = null) : InboxEventV2
+    /** Local write succeeded; the optimistic flag is now the stored truth. */
+    data class MarkReadSettled(val id: String) : InboxEventV2
     data object MarkAllRead : InboxEventV2
     data class MarkAllReadFailed(val message: String? = null) : InboxEventV2
+    data object MarkAllReadSettled : InboxEventV2
+
+    /** Local write succeeded; these server calls did not. The rows stay read. */
+    data class ServerReadFailed(val failures: List<InboxServerReadFailureV2>) : InboxEventV2
+    data class RetryServerRead(val failure: InboxServerReadFailureV2) : InboxEventV2
+    data class ServerReadRetrySettled(val failure: InboxServerReadFailureV2) : InboxEventV2
+    data class ServerReadRetryFailed(val failure: InboxServerReadFailureV2) : InboxEventV2
+    data class DismissServerReadFailure(val sourceId: String) : InboxEventV2
+
+    /** The real source announcement arrived (or was cleared). */
+    data class NoticeLoaded(val notice: InboxNoticeV2?) : InboxEventV2
+    data object DismissNotice : InboxEventV2
+    data class NoticeDismissed(val id: String) : InboxEventV2
+    data class NoticeDismissFailed(val message: String? = null) : InboxEventV2
 
     data class Delete(val id: String) : InboxEventV2
     data class DeleteFailed(val id: String, val message: String? = null) : InboxEventV2
@@ -252,8 +328,10 @@ sealed interface InboxEffectV2 {
     data object LoadCounts : InboxEffectV2
     data class OpenItem(val item: InboxItemV2) : InboxEffectV2
     data class CopyLink(val link: String) : InboxEffectV2
-    data class PersistRead(val id: String) : InboxEffectV2
+    data class PersistRead(val id: String, val sourceId: String) : InboxEffectV2
     data class PersistAllRead(val filter: InboxFilterKindV2) : InboxEffectV2
+    data class RetryServerRead(val failure: InboxServerReadFailureV2) : InboxEffectV2
+    data class PersistNoticeRead(val id: String) : InboxEffectV2
     data class DeleteRow(val item: InboxItemV2) : InboxEffectV2
     data class RestoreRow(val event: InboxEvent) : InboxEffectV2
     data object LoadMutes : InboxEffectV2

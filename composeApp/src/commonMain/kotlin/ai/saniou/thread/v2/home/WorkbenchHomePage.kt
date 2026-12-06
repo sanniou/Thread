@@ -14,10 +14,14 @@ import ai.saniou.coreui.v2.primitives.ThreadDividerInset
 import ai.saniou.coreui.v2.primitives.ThreadEmptyReasonV2
 import ai.saniou.coreui.v2.primitives.ThreadEmptyState
 import ai.saniou.coreui.v2.primitives.ThreadSkeletonRow
+import ai.saniou.coreui.v2.primitives.ThreadSpinner
 import ai.saniou.coreui.v2.primitives.threadFocusRingV2
 import ai.saniou.coreui.v2.primitives.threadKeyboardFocusV2
 import ai.saniou.thread.v2.shell.WorkbenchStrings
 import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.thread.domain.model.activity.ActivityState
+import ai.saniou.thread.domain.model.activity.ProductActionRequest
+import ai.saniou.thread.domain.model.activity.ProductActionType
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -90,6 +94,10 @@ fun WorkbenchHomePage(
     onContinue: (WorkbenchContinueItem) -> Unit = {},
     onUnreadSource: (WorkbenchUnreadSourceItem) -> Unit = {},
     onActivity: (WorkbenchActivityItem) -> Unit = {},
+    /** Executes the repository-built retry/enable/dismiss action of an activity row. */
+    onActivityAction: (ProductActionRequest) -> Unit = {},
+    /** Clears completed action records (`ActivityCenterRepository.clearCompletedActions`). */
+    onClearCompletedActivities: () -> Unit = {},
     onDiscover: (WorkbenchDiscoveryItem) -> Unit = {},
     onCompose: () -> Unit = {},
     onAddSource: () -> Unit = {},
@@ -182,6 +190,8 @@ fun WorkbenchHomePage(
                         strings = strings,
                         requesters = requesters,
                         onOpen = onActivity,
+                        onAction = onActivityAction,
+                        onClearCompleted = onClearCompletedActivities,
                         onFocus = { key ->
                             focusedIndex = keys.indexOf(key).coerceAtLeast(0)
                         },
@@ -468,11 +478,26 @@ private fun ActivitySection(
     strings: WorkbenchStrings,
     requesters: Map<String, FocusRequester>,
     onOpen: (WorkbenchActivityItem) -> Unit,
+    onAction: (ProductActionRequest) -> Unit,
+    onClearCompleted: () -> Unit,
     onFocus: (String) -> Unit,
 ) {
+    val hasCompleted = items.any { it.state == ActivityState.COMPLETED }
     ThreadSectionHeader(
         title = strings.activity,
         count = items.size.takeIf { it > 0 }?.toString(),
+        action = if (hasCompleted) {
+            {
+                ThreadButton(
+                    onClick = onClearCompleted,
+                    text = "清理已完成",
+                    variant = ThreadButtonVariant.Quiet,
+                    size = ThreadButtonSize.Compact,
+                )
+            }
+        } else {
+            null
+        },
     )
     if (items.isEmpty()) {
         SectionHint(text = strings.activityEmpty)
@@ -482,6 +507,9 @@ private fun ActivitySection(
                 title = item.title,
                 meta = item.meta,
                 onClick = { onOpen(item) },
+                // No deep link means the row has no addressable destination; it stays
+                // visible but is not a dead click target.
+                enabled = item.canOpen,
                 avatar = {
                     Box(
                         modifier = Modifier.size(24.dp),
@@ -492,6 +520,25 @@ private fun ActivitySection(
                             source = item.source,
                             size = if (item.unread) 8.dp else 6.dp,
                         )
+                    }
+                },
+                badges = if (item.canOpen) {
+                    null
+                } else {
+                    { ThreadBadge(text = "只读", tone = ThreadBadgeTone.Neutral) }
+                },
+                trailing = item.primaryAction?.let { action ->
+                    {
+                        if (item.state == ActivityState.RUNNING) {
+                            ThreadSpinner(size = 16.dp)
+                        } else {
+                            ThreadButton(
+                                onClick = { onAction(action) },
+                                text = action.homeActionLabel(),
+                                variant = ThreadButtonVariant.Quiet,
+                                size = ThreadButtonSize.Compact,
+                            )
+                        }
                     }
                 },
                 unread = item.unread,
@@ -505,6 +552,15 @@ private fun ActivitySection(
     }
     ThreadDivider(inset = ThreadDividerInset.Start64, modifier = Modifier.padding(top = 4.dp))
     Spacer(Modifier.height(ThreadThemeV2.spacing.s6))
+}
+
+/** Copy for the repository's real action type; never a generic dead button. */
+internal fun ProductActionRequest.homeActionLabel(): String = when (type) {
+    ProductActionType.REFRESH_SOURCE -> "重试"
+    ProductActionType.SET_SOURCE_ENABLED -> if (enabledValue == false) "停用" else "启用"
+    ProductActionType.CLEAR_SOURCE_DIAGNOSTIC -> "清除"
+    ProductActionType.DISCARD_DRAFT -> "丢弃"
+    else -> "执行"
 }
 
 @Composable

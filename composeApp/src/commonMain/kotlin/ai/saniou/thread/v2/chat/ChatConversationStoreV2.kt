@@ -39,7 +39,6 @@ class ChatConversationStoreV2(
     private var pinJob: Job? = null
     private var notificationJob: Job? = null
     private var searchJob: Job? = null
-    private var membersJob: Job? = null
     private val drafts = ChatDraftControllerV2(
         dependencies = dependencies,
         scope = scope,
@@ -60,6 +59,12 @@ class ChatConversationStoreV2(
         dispatch = ::dispatch,
     )
     private val summary = ChatSummaryControllerV2(
+        dependencies = dependencies,
+        scope = scope,
+        state = { mutableState.value },
+        dispatch = ::dispatch,
+    )
+    private val actions = ChatConversationActionsControllerV2(
         dependencies = dependencies,
         scope = scope,
         state = { mutableState.value },
@@ -89,11 +94,11 @@ class ChatConversationStoreV2(
         pinJob?.cancel()
         notificationJob?.cancel()
         searchJob?.cancel()
-        membersJob?.cancel()
         attachments.stop()
         typing.stop()
         drafts.stop()
         summary.stop()
+        actions.stop()
         channelJob = null
         windowJob = null
         sendJob = null
@@ -106,7 +111,6 @@ class ChatConversationStoreV2(
         pinJob = null
         notificationJob = null
         searchJob = null
-        membersJob = null
         started = false
         // Best-effort flush; the host's scope may already be cancelling, so the
         // debounced save is still the normal path.
@@ -132,6 +136,27 @@ class ChatConversationStoreV2(
             is ChatConversationEffectV2.Restore -> restore(effect.messageId)
             is ChatConversationEffectV2.React -> react(effect)
             ChatConversationEffectV2.LoadThreads -> loadThreads()
+            is ChatConversationEffectV2.LoadThreadMessages -> actions.loadThreadMessages(
+                effect.threadId,
+            )
+
+            is ChatConversationEffectV2.MarkThreadRead -> actions.markThreadRead(effect.threadId)
+            is ChatConversationEffectV2.AddMembers -> actions.addMembers(effect.usernames)
+            is ChatConversationEffectV2.RemoveMember -> actions.removeMember(effect.userId)
+            is ChatConversationEffectV2.RenameChannel -> actions.renameChannel(effect.name)
+            ChatConversationEffectV2.LoadFlagReasons -> actions.loadFlagReasons()
+            is ChatConversationEffectV2.Flag -> actions.flag(
+                effect.messageId,
+                effect.flagTypeId,
+                effect.note,
+            )
+
+            is ChatConversationEffectV2.Bookmark -> actions.bookmark(effect.messageId)
+            is ChatConversationEffectV2.Unbookmark -> actions.unbookmark(
+                effect.messageId,
+                effect.bookmarkId,
+            )
+
             ChatConversationEffectV2.LoadPins -> loadPins()
             ChatConversationEffectV2.MarkPinsRead -> markPinsRead()
             is ChatConversationEffectV2.Pin -> pin(effect.messageId, pinned = true)
@@ -142,7 +167,7 @@ class ChatConversationStoreV2(
             is ChatConversationEffectV2.ClearThreadDraft -> drafts.clearThread(effect.threadId)
             is ChatConversationEffectV2.SetNotificationLevel -> setNotificationLevel(effect)
             is ChatConversationEffectV2.Search -> search(effect.query)
-            is ChatConversationEffectV2.LoadMembers -> loadMembers(effect.query)
+            is ChatConversationEffectV2.LoadMembers -> actions.loadMembers(effect.query)
             is ChatConversationEffectV2.CopyText -> {
                 dependencies.copyText(effect.text)
                 dispatch(
@@ -412,21 +437,6 @@ class ChatConversationStoreV2(
         }
     }
 
-    private fun loadMembers(query: String?) {
-        val channelId = mutableState.value.channelId
-        if (channelId.isBlank()) return
-        membersJob?.cancel()
-        membersJob = scope.launch {
-            dependencies.members(channelId, query).fold(
-                onSuccess = { dispatch(ChatConversationEventV2.MembersLoaded(it)) },
-                onFailure = {
-                    dispatch(
-                        ChatConversationEventV2.MembersFailed(it.message ?: "读取频道成员失败"),
-                    )
-                },
-            )
-        }
-    }
 }
 
 /** Debounce for server draft writes: long enough to batch typing, short enough to survive a route change. */

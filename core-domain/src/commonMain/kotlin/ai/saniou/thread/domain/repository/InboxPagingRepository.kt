@@ -44,6 +44,16 @@ interface InboxPagingRepository {
     suspend fun getInboxFilterCounts(): InboxFilterCounts
 
     /**
+     * Source ids that still have an unread row under [filter].
+     *
+     * This is the real per-source set behind "全部已读": the v2 adapter marks each
+     * source locally and then asks that source's `NotificationConnector`, so a
+     * source without unread rows is never contacted and no global mark-all is
+     * guessed from one connector.
+     */
+    suspend fun getUnreadSourceIds(filter: InboxFilter): List<String>
+
+    /**
      * Source ids whose inbox preference is muted. A source with no preference row
      * is absent, which the UI reads as "not muted".
      */

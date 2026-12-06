@@ -13,6 +13,10 @@ data class PostFlagReason(
     val isFlag: Boolean = true,
     val longForm: String? = null,
     val requireMessage: Boolean = false,
+    /** Server `name_key` (`spam`, `inappropriate`, …); chat gates reasons against it. */
+    val nameKey: String = "",
+    /** Server `enabled`; a disabled type must not be offered. */
+    val enabled: Boolean = true,
 )
 
 /** A flag/report request against one post. */

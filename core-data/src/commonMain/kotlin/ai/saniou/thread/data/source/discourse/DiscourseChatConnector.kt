@@ -2,6 +2,8 @@ package ai.saniou.thread.data.source.discourse
 
 import ai.saniou.thread.data.source.discourse.remote.DiscourseChatSummarySinceHours
 import ai.saniou.thread.data.source.discourse.remote.DiscourseChatSummaryTimeoutMillis
+import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseChatChannelUpdateRequest
+import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseCreateDirectMessageChannelRequest
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseChatDraftRequest
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseChatEditMessageRequest
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseChatFlagRequest
@@ -10,8 +12,10 @@ import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseChatNotificati
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseChatReactionRequest
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseChatSendMessageRequest
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseUploadResponse
+import ai.saniou.thread.data.cache.ChatBookmarkIdStore
 import ai.saniou.thread.data.source.discourse.remote.dto.toDiscourseDraftData
 import ai.saniou.thread.data.source.discourse.remote.dto.toDomain
+import ai.saniou.thread.domain.model.forum.PostFlagReason
 import ai.saniou.thread.domain.model.chat.ChatChannel
 import ai.saniou.thread.domain.model.chat.ChatDraft
 import ai.saniou.thread.domain.model.chat.ChatMember
@@ -43,7 +47,10 @@ class DiscourseChatConnector internal constructor(
     private val context: DiscourseConnectorContext,
     /** When present, chat uploads report real Ktor byte progress; otherwise Ktorfit uploads. */
     private val streamingUploader: DiscourseStreamingUploader? = null,
+    /** Persists `(sourceId, channelId, messageId) -> bookmarkId` across restarts. */
+    chatBookmarkIdStore: ChatBookmarkIdStore? = null,
 ) : ChatConnector {
+    private val bookmarks = DiscourseChatBookmarkClient(context, chatBookmarkIdStore)
     override val sourceId: String get() = context.sourceId
 
     override val supportsAttachments: Boolean get() = true
@@ -97,8 +104,10 @@ class DiscourseChatConnector internal constructor(
         )
     }.map { response ->
         val channelTracking = response.tracking.channelTracking[channelId]
+        val messages = response.messages.map { it.toDomain(context.baseUrl, channelId) }
+        messages.forEach { bookmarks.rememberFromMessage(channelId, it) }
         ChatMessagePage(
-            messages = response.messages.map { it.toDomain(context.baseUrl, channelId) },
+            messages = messages,
             canLoadMore = response.meta.canLoadMorePast || response.meta.canLoadMoreFuture,
             lastReadMessageId = response.tracking.lastReadMessageId
                 ?: channelTracking?.lastReadMessageId,
@@ -168,6 +177,39 @@ class DiscourseChatConnector internal constructor(
         discourseCall { context.api.getChatThreads(channelId) }.map { response ->
             response.threads.map { it.toDomain(channelId) }
         }
+
+    override suspend fun getThreadMessages(
+        channelId: String,
+        threadId: String,
+        direction: ChatMessageDirection?,
+        targetMessageId: String?,
+        fetchFromLastRead: Boolean,
+    ): Result<ChatMessagePage> = discourseCall {
+        context.api.getChatThreadMessages(
+            channelId = channelId,
+            threadId = threadId,
+            direction = direction?.wireValue,
+            targetMessageId = targetMessageId,
+            fetchFromLastRead = fetchFromLastRead.takeIf { it },
+        )
+    }.map { response ->
+        val messages = response.messages.map { it.toDomain(context.baseUrl, channelId) }
+        messages.forEach { bookmarks.rememberFromMessage(channelId, it) }
+        ChatMessagePage(
+            messages = messages,
+            canLoadMore = response.meta.canLoadMorePast || response.meta.canLoadMoreFuture,
+            lastReadMessageId = response.tracking.lastReadMessageId,
+            canLoadMorePast = response.meta.canLoadMorePast,
+            canLoadMoreFuture = response.meta.canLoadMoreFuture,
+        )
+    }
+
+    override suspend fun markThreadRead(
+        channelId: String,
+        threadId: String,
+    ): Result<Unit> = discourseCall {
+        context.api.markChatThreadRead(channelId, threadId)
+    }.map { }
 
     override suspend fun getPins(channelId: String): Result<List<ChatPin>> =
         discourseCall { context.api.getChatPins(channelId) }.map { response ->
@@ -262,6 +304,43 @@ class DiscourseChatConnector internal constructor(
     override suspend fun leave(channelId: String): Result<Unit> =
         discourseCall { context.api.leaveChatChannel(channelId) }.map { }
 
+    override suspend fun addMembers(
+        channelId: String,
+        usernames: List<String>,
+    ): Result<Unit> {
+        val cleaned = usernames.map { it.trim().removePrefix("@") }
+            .filter { it.isNotBlank() }
+            .distinct()
+        if (cleaned.isEmpty()) {
+            return Result.failure(IllegalArgumentException("请填写要添加的用户名"))
+        }
+        return discourseCall {
+            context.api.addChatChannelMembers(channelId, cleaned)
+        }.map { }
+    }
+
+    override suspend fun removeMember(channelId: String, userId: String): Result<Unit> {
+        if (userId.isBlank()) {
+            return Result.failure(IllegalArgumentException("缺少要移除的成员 id"))
+        }
+        return discourseCall {
+            context.api.removeChatChannelMember(channelId, userId)
+        }.map { }
+    }
+
+    override suspend fun renameChannel(channelId: String, name: String): Result<Unit> {
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) {
+            return Result.failure(IllegalArgumentException("频道名称不能为空"))
+        }
+        return discourseCall {
+            context.api.updateChatChannel(
+                channelId = channelId,
+                request = DiscourseChatChannelUpdateRequest(name = trimmed),
+            )
+        }.map { }
+    }
+
     override suspend fun flag(
         channelId: String,
         messageId: String,
@@ -271,9 +350,53 @@ class DiscourseChatConnector internal constructor(
         context.api.flagChatMessage(
             channelId = channelId,
             messageId = messageId,
-            request = DiscourseChatFlagRequest(flagTypeId = flagTypeId, message = message),
+            request = DiscourseChatFlagRequest(
+                flagTypeId = flagTypeId,
+                message = message?.trim()?.takeIf(String::isNotBlank),
+            ),
         )
     }.map { }
+
+    override suspend fun createDirectMessageChannel(
+        usernames: List<String>,
+        name: String?,
+    ): Result<String> {
+        val cleaned = usernames
+            .map { it.trim().removePrefix("@") }
+            .filter { it.isNotBlank() }
+            .distinctBy { it.lowercase() }
+        if (cleaned.isEmpty()) {
+            return Result.failure(IllegalArgumentException("请填写至少一位收件人"))
+        }
+        return discourseCall {
+            context.api.createDirectMessageChannel(
+                DiscourseCreateDirectMessageChannelRequest(
+                    targetUsernames = cleaned,
+                    name = name?.trim()?.takeIf(String::isNotBlank),
+                ),
+            )
+        }.mapCatching { response ->
+            val channel = response.channel
+                ?: error("服务器没有返回新会话")
+            channel.id.takeIf(String::isNotBlank) ?: error("服务器没有返回会话 id")
+        }
+    }
+
+    override suspend fun flagReasons(): Result<List<PostFlagReason>> =
+        discourseCall { context.api.getPostActionTypes() }.map { response ->
+            response.postActionTypes.filter { it.isFlag }.map { it.toDomain() }
+        }
+
+    override suspend fun bookmarkMessage(
+        channelId: String,
+        messageId: String,
+    ): Result<String> = bookmarks.bookmark(channelId, messageId)
+
+    override suspend fun unbookmarkMessage(
+        channelId: String,
+        messageId: String,
+        bookmarkId: String?,
+    ): Result<Unit> = bookmarks.unbookmark(channelId, messageId, bookmarkId)
 
     override suspend fun uploadAttachment(
         channelId: String,

@@ -1,6 +1,8 @@
 package ai.saniou.thread.data.source.discourse
 
+import ai.saniou.thread.data.cache.ChatBookmarkIdStore
 import ai.saniou.thread.data.cache.SourceCache
+import ai.saniou.thread.data.cache.SqliteChatBookmarkIdStore
 import ai.saniou.thread.data.paging.PagingFamily
 import ai.saniou.thread.data.source.discourse.remote.createDiscourseApi
 import ai.saniou.thread.data.source.discourse.remote.createDiscourseChatAiApi
@@ -107,7 +109,11 @@ class DiscourseSourceFactory(
             postActions = DiscoursePostActionConnector(connectorContext),
             postVoting = DiscoursePostVotingConnector(connectorContext),
             uploads = DiscourseUploadConnector(connectorContext),
-            chat = DiscourseChatConnector(connectorContext, streamingUploader),
+            chat = DiscourseChatConnector(
+                context = connectorContext,
+                streamingUploader = streamingUploader,
+                chatBookmarkIdStore = SqliteChatBookmarkIdStore(database),
+            ),
             privateMessages = DiscoursePrivateMessageConnector(connectorContext),
             boosts = DiscourseBoostConnector(
                 context = connectorContext,

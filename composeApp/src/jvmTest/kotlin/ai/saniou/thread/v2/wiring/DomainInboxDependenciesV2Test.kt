@@ -25,7 +25,13 @@ import ai.saniou.thread.domain.repository.InboxPagingRepository
 import ai.saniou.thread.domain.repository.InboxRepository
 import ai.saniou.thread.domain.repository.Source
 import ai.saniou.thread.domain.repository.SourceRepository
+import ai.saniou.thread.domain.source.DefaultConnectorRegistry
+import ai.saniou.thread.domain.source.NotificationConnector
+import ai.saniou.thread.domain.model.inbox.NotificationItem
+import ai.saniou.thread.domain.model.inbox.NotificationPage
+import ai.saniou.thread.v2.inbox.InboxDayBucketV2
 import ai.saniou.thread.v2.inbox.InboxFilterKindV2
+import ai.saniou.thread.v2.inbox.InboxServerReadException
 import androidx.paging.PagingData
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -33,8 +39,12 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
+import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toInstant
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Instant
@@ -113,16 +123,131 @@ class DomainInboxDependenciesV2Test {
     }
 
     @Test
-    fun markAllReadUsesTheActiveChipFilter() = runTest {
+    fun markAllReadUsesTheActiveChipFilterPerSource() = runTest {
         val inbox = FakeInboxRepository()
-        val dependencies = dependencies(FakeInboxPaging(), inbox = inbox)
+        val paging = FakeInboxPaging(unreadSourceIds = listOf("nmb", "tieba"))
+        val dependencies = dependencies(paging, inbox = inbox)
 
         dependencies.markAllRead(InboxFilterKindV2.Unread).getOrThrow()
-        dependencies.markAllRead(InboxFilterKindV2.Mentions).getOrThrow()
+
+        // One local write per real unread source; the chip filter is preserved.
+        assertEquals(
+            listOf(
+                InboxFilter(unreadOnly = true, sourceId = "nmb"),
+                InboxFilter(unreadOnly = true, sourceId = "tieba"),
+            ),
+            inbox.markAllReadFilters,
+        )
+        assertEquals(listOf(InboxFilter(unreadOnly = true)), paging.unreadSourceIdFilters)
+    }
+
+    @Test
+    fun markReadWritesLocallyThenAsksTheSourcesNotificationConnector() = runTest {
+        val inbox = FakeInboxRepository()
+        val connector = FakeNotificationConnector("discourse")
+        val dependencies = dependencies(
+            paging = FakeInboxPaging(),
+            inbox = inbox,
+            registry = registry("discourse", connector),
+        )
+
+        dependencies.markRead("discourse:notif:9001", "discourse").getOrThrow()
+
+        assertEquals(listOf("discourse:notif:9001" to true), inbox.markReadCalls)
+        assertEquals(listOf("9001"), connector.markedIds)
+        assertEquals(0, connector.markAllCalls)
+    }
+
+    @Test
+    fun aServerReadFailureKeepsTheLocalWriteAndNamesTheServerCall() = runTest {
+        val inbox = FakeInboxRepository()
+        val connector = FakeNotificationConnector("discourse", failMarkRead = true)
+        val dependencies = dependencies(
+            paging = FakeInboxPaging(),
+            inbox = inbox,
+            registry = registry("discourse", connector),
+        )
+
+        val error = assertFailsWith<InboxServerReadException> {
+            dependencies.markRead("discourse:notif:9001", "discourse").getOrThrow()
+        }
+
+        assertEquals("discourse", error.failures.single().sourceId)
+        assertEquals("9001", error.failures.single().notificationId)
+        assertEquals("server down", error.failures.single().message)
+        // The local row was written before the connector was asked.
+        assertEquals(listOf("discourse:notif:9001" to true), inbox.markReadCalls)
+    }
+
+    @Test
+    fun markAllReadReportsTheFailingSourceAndRetryOnlyTouchesTheServer() = runTest {
+        val inbox = FakeInboxRepository()
+        val ok = FakeNotificationConnector("nmb")
+        val failing = FakeNotificationConnector("tieba", failMarkAll = true)
+        val dependencies = dependencies(
+            paging = FakeInboxPaging(unreadSourceIds = listOf("nmb", "tieba")),
+            inbox = inbox,
+            registry = registry("nmb" to ok, "tieba" to failing),
+        )
+
+        val error = assertFailsWith<InboxServerReadException> {
+            dependencies.markAllRead(InboxFilterKindV2.All).getOrThrow()
+        }
+
+        assertEquals(listOf("tieba"), error.failures.map { it.sourceId })
+        assertEquals(1, ok.markAllCalls)
+        assertEquals(1, failing.markAllCalls)
+        // Both local writes happened, including the source whose server failed.
+        assertEquals(2, inbox.markAllReadFilters.size)
+        assertEquals(
+            setOf("nmb", "tieba"),
+            inbox.markAllReadFilters.mapNotNull { it.sourceId }.toSet(),
+        )
+
+        // The retry is server-only: no additional local write.
+        failing.failMarkAll = false
+        dependencies.retryServerRead(error.failures.single()).getOrThrow()
+        assertEquals(2, failing.markAllCalls)
+        assertEquals(2, inbox.markAllReadFilters.size)
+    }
+
+    @Test
+    fun aLocalRowWithoutAServerNotificationStaysLocalOnly() = runTest {
+        val inbox = FakeInboxRepository()
+        val connector = FakeNotificationConnector("tieba")
+        val dependencies = dependencies(
+            paging = FakeInboxPaging(),
+            inbox = inbox,
+            registry = registry("tieba", connector),
+        )
+
+        dependencies.markRead("tieba:reply:1", "tieba").getOrThrow()
+
+        assertEquals(listOf("tieba:reply:1" to true), inbox.markReadCalls)
+        assertTrue(connector.markedIds.isEmpty())
+    }
+
+    @Test
+    fun dayBucketsComeFromTheRealTimestamp() {
+        val zone = TimeZone.UTC
+        val now = LocalDateTime(2026, 12, 6, 12, 0).toInstant(zone).toEpochMilliseconds()
 
         assertEquals(
-            listOf(InboxFilter(unreadOnly = true), InboxFilter(kind = InboxKind.MENTION)),
-            inbox.markAllReadFilters,
+            InboxDayBucketV2.Today,
+            inboxDayBucketV2(now, now - 60 * 60 * 1_000L, zone),
+        )
+        assertEquals(
+            InboxDayBucketV2.Yesterday,
+            inboxDayBucketV2(now, now - 25 * 60 * 60 * 1_000L, zone),
+        )
+        assertEquals(
+            InboxDayBucketV2.Earlier,
+            inboxDayBucketV2(now, now - 50 * 60 * 60 * 1_000L, zone),
+        )
+        // A timestamp ahead of the host clock is today, not a fabricated bucket.
+        assertEquals(
+            InboxDayBucketV2.Today,
+            inboxDayBucketV2(now, now + 60 * 60 * 1_000L, zone),
         )
     }
 
@@ -151,11 +276,27 @@ class DomainInboxDependenciesV2Test {
     private fun dependencies(
         paging: FakeInboxPaging,
         inbox: FakeInboxRepository = FakeInboxRepository(),
+        registry: ai.saniou.thread.domain.source.ConnectorRegistry? = null,
     ) = DomainInboxDependenciesV2(
         inboxRepository = inbox,
         sourceRepository = InboxFakeSourceRepository(sources()),
         inboxPaging = paging,
+        registry = registry,
         nowMs = { now },
+    )
+
+    private fun registry(
+        sourceId: String,
+        connector: NotificationConnector,
+    ): ai.saniou.thread.domain.source.ConnectorRegistry = registry(sourceId to connector)
+
+    private fun registry(
+        vararg connectors: Pair<String, NotificationConnector>,
+    ): ai.saniou.thread.domain.source.ConnectorRegistry = DefaultConnectorRegistry(
+        sources = connectors.mapTo(mutableSetOf()) { (sourceId, _) ->
+            inboxSource(sourceId, sourceId, supportsNotifications = true)
+        },
+        notificationConnectors = connectors.mapTo(mutableSetOf()) { it.second },
     )
 
     @Test
@@ -235,11 +376,16 @@ class DomainInboxDependenciesV2Test {
     private fun sources(): List<Source> = listOf(inboxSource("nmb", "A岛"), inboxSource("tieba", "贴吧"))
 }
 
-private fun inboxSource(id: String, name: String): Source = object : Source {
+private fun inboxSource(
+    id: String,
+    name: String,
+    supportsNotifications: Boolean = false,
+): Source = object : Source {
     override val id: String = id
     override val name: String = name
     override val isInitialized: Flow<Boolean> = flowOf(true)
-    override val capabilities: SourceCapabilities = SourceCapabilities()
+    override val capabilities: SourceCapabilities =
+        SourceCapabilities(supportsNotifications = supportsNotifications)
     override val loginStrategy: LoginStrategy = LoginStrategy.Api(title = "登录")
 
     override fun observeChannels(): Flow<List<Channel>> = flowOf(emptyList())
@@ -271,9 +417,11 @@ private class FakeInboxPaging(
     private val page: Page<InboxEvent> = Page(items = emptyList(), totalItems = 0),
     private val counts: InboxFilterCounts = InboxFilterCounts(),
     private val mutedSourceIds: Set<String> = emptySet(),
+    private val unreadSourceIds: List<String> = listOf("nmb"),
 ) : InboxPagingRepository {
     val filterCalls = mutableListOf<Pair<InboxFilter, PageAnchor>>()
     val requestCalls = mutableListOf<PageRequest>()
+    val unreadSourceIdFilters = mutableListOf<InboxFilter>()
 
     override suspend fun getInboxPage(
         filter: InboxFilter,
@@ -289,6 +437,11 @@ private class FakeInboxPaging(
 
     override suspend fun getInboxFilterCounts(): InboxFilterCounts = counts
 
+    override suspend fun getUnreadSourceIds(filter: InboxFilter): List<String> {
+        unreadSourceIdFilters += filter
+        return unreadSourceIds
+    }
+
     override fun observeMutedSourceIds(): Flow<Set<String>> = flowOf(mutedSourceIds)
 
     override suspend fun getInboxEvent(id: String): InboxEvent? = page.items.firstOrNull { it.id == id }
@@ -296,6 +449,7 @@ private class FakeInboxPaging(
 
 private class FakeInboxRepository : InboxRepository {
     val markAllReadFilters = mutableListOf<InboxFilter>()
+    val markReadCalls = mutableListOf<Pair<String, Boolean>>()
     val muteCalls = mutableListOf<Pair<String, Boolean>>()
 
     override fun getInbox(filter: InboxFilter): Flow<PagingData<InboxEvent>> =
@@ -305,7 +459,9 @@ private class FakeInboxRepository : InboxRepository {
 
     override suspend fun upsert(event: InboxEvent) = Unit
 
-    override suspend fun markRead(id: String, read: Boolean) = Unit
+    override suspend fun markRead(id: String, read: Boolean) {
+        markReadCalls += id to read
+    }
 
     override suspend fun markAllRead(filter: InboxFilter) {
         markAllReadFilters += filter
@@ -316,6 +472,40 @@ private class FakeInboxRepository : InboxRepository {
     }
 
     override suspend fun delete(id: String) = Unit
+}
+
+private class FakeNotificationConnector(
+    override val sourceId: String,
+    var failMarkRead: Boolean = false,
+    var failMarkAll: Boolean = false,
+) : NotificationConnector {
+    val markedIds = mutableListOf<String>()
+    var markAllCalls: Int = 0
+
+    override suspend fun getNotifications(page: Int, limit: Int): Result<NotificationPage> =
+        Result.failure(UnsupportedOperationException("not part of this test"))
+
+    override suspend fun getRecentNotifications(
+        limit: Int,
+        silent: Boolean,
+    ): Result<NotificationPage> = Result.failure(UnsupportedOperationException("not part of this test"))
+
+    override suspend fun markRead(id: String?): Result<Unit> {
+        if (failMarkRead) return Result.failure(IllegalStateException("server down"))
+        if (id != null) markedIds += id
+        return Result.success(Unit)
+    }
+
+    override suspend fun markAllRead(): Result<Unit> {
+        markAllCalls += 1
+        return if (failMarkAll) {
+            Result.failure(IllegalStateException("server down"))
+        } else {
+            Result.success(Unit)
+        }
+    }
+
+    override suspend fun unreadCount(): Result<Int> = Result.success(0)
 }
 
 private class FakeNotificationInboxSync(

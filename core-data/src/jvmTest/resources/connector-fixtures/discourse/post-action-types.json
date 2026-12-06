@@ -1,7 +1,25 @@
 {
   "post_action_types": [
-    {"id": 2, "name": "like", "is_flag": false},
-    {"id": 3, "name": "off_topic", "description": "Off-topic", "is_flag": true, "long_form": "off_topic"},
-    {"id": 4, "name": "inappropriate", "description": "Inappropriate", "is_flag": true, "require_message": true}
+    {
+      "id": 2,
+      "name": "like",
+      "is_flag": false
+    },
+    {
+      "id": 3,
+      "name": "off_topic",
+      "description": "Off-topic",
+      "is_flag": true,
+      "long_form": "off_topic",
+      "name_key": "off_topic"
+    },
+    {
+      "id": 4,
+      "name": "inappropriate",
+      "description": "Inappropriate",
+      "is_flag": true,
+      "require_message": true,
+      "name_key": "inappropriate"
+    }
   ]
 }

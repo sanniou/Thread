@@ -32,6 +32,7 @@ class ChatListStoreV2(
     private val leaveJobs = mutableMapOf<String, Job>()
     private var composeJob: Job? = null
     private var archiveJob: Job? = null
+    private var newChatJob: Job? = null
     private var channelsGeneration = 0
     private var browseGeneration = 0
     private var pmGeneration = 0
@@ -49,6 +50,7 @@ class ChatListStoreV2(
         pmJob?.cancel()
         composeJob?.cancel()
         archiveJob?.cancel()
+        newChatJob?.cancel()
         joinJobs.values.forEach(Job::cancel)
         leaveJobs.values.forEach(Job::cancel)
         joinJobs.clear()
@@ -58,6 +60,7 @@ class ChatListStoreV2(
         pmJob = null
         composeJob = null
         archiveJob = null
+        newChatJob = null
         started = false
     }
 
@@ -76,6 +79,8 @@ class ChatListStoreV2(
             is ChatListEffectV2.LoadPrivateMessages ->
                 loadPrivateMessages(effect.folder, effect.anchor, effect.append)
             is ChatListEffectV2.ComposePrivateMessage -> compose(effect)
+            ChatListEffectV2.LoadComposeIdentity -> loadComposeIdentity()
+            is ChatListEffectV2.CreateDirectMessageChannel -> createDirectMessageChannel(effect)
             is ChatListEffectV2.ArchivePrivateMessage -> archive(effect)
             is ChatListEffectV2.OpenChannel -> dependencies.openChannel(effect.channel)
             is ChatListEffectV2.OpenPrivateMessage ->
@@ -218,6 +223,16 @@ class ChatListStoreV2(
         }
     }
 
+    private fun loadComposeIdentity() {
+        scope.launch {
+            dispatch(
+                ChatListEventV2.ComposeIdentityLoaded(
+                    dependencies.currentUsername()?.takeIf(String::isNotBlank),
+                ),
+            )
+        }
+    }
+
     private fun compose(effect: ChatListEffectV2.ComposePrivateMessage) {
         composeJob?.cancel()
         composeJob = scope.launch {
@@ -225,10 +240,23 @@ class ChatListStoreV2(
                 recipients = effect.recipients,
                 title = effect.title,
                 body = effect.body,
+                draftKey = effect.draftKey,
             ).fold(
                 onSuccess = { dispatch(ChatListEventV2.ComposeSettled(it)) },
                 onFailure = {
                     dispatch(ChatListEventV2.ComposeFailed(it.message ?: "发送私信失败"))
+                },
+            )
+        }
+    }
+
+    private fun createDirectMessageChannel(effect: ChatListEffectV2.CreateDirectMessageChannel) {
+        newChatJob?.cancel()
+        newChatJob = scope.launch {
+            dependencies.createDirectMessageChannel(effect.usernames, effect.name).fold(
+                onSuccess = { dispatch(ChatListEventV2.NewChatCreated(it)) },
+                onFailure = {
+                    dispatch(ChatListEventV2.NewChatFailed(it.message ?: "创建会话失败"))
                 },
             )
         }

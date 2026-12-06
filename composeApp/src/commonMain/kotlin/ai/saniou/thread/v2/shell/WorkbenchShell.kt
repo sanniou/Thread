@@ -24,7 +24,9 @@ import ai.saniou.coreui.v2.primitives.ThreadEmptyReasonV2
 import ai.saniou.coreui.v2.primitives.ThreadEmptyState
 import ai.saniou.coreui.v2.primitives.ThreadIconButton
 import ai.saniou.coreui.v2.primitives.ThreadIconButtonSizeV2
+import ai.saniou.coreui.v2.primitives.LocalThreadTextInputFocusTrackerV2
 import ai.saniou.coreui.v2.primitives.ThreadSearchField
+import ai.saniou.coreui.v2.primitives.ThreadTextInputFocusTrackerV2
 import ai.saniou.coreui.v2.primitives.ThreadSearchGlyphV2
 import ai.saniou.coreui.v2.primitives.ThreadToastHost
 import ai.saniou.coreui.v2.primitives.ThreadToastHostState
@@ -92,13 +94,14 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -203,11 +206,13 @@ private fun WorkbenchShellFrame(
     val colors = ThreadThemeV2.colors
     val window = ThreadThemeV2.window
     val rootFocus = remember { FocusRequester() }
+    val textInputFocus = remember { ThreadTextInputFocusTrackerV2() }
 
     LaunchedEffect(Unit) {
         rootFocus.requestFocus()
     }
 
+    CompositionLocalProvider(LocalThreadTextInputFocusTrackerV2 provides textInputFocus) {
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -215,8 +220,14 @@ private fun WorkbenchShellFrame(
             .testTag("workbench-shell")
             .focusRequester(rootFocus)
             .focusable()
-            .onPreviewKeyEvent { event ->
-                handleWorkbenchKey(event, state, onAction, onRefresh)
+            // Bubble, not preview: a focused page/sheet descendant handles Esc (or
+            // any key) first, and only an unconsumed event reaches the shell. The
+            // previous preview handler swallowed Esc before an open inbox sheet,
+            // and `/` before a focused text field could ever receive the character.
+            // A modifier-less chord additionally stands down while a text field has
+            // focus, so `/` is typed instead of opening search.
+            .onKeyEvent { event ->
+                handleWorkbenchKey(event, state, onAction, onRefresh, textInputFocus)
             },
     ) {
         Row(modifier = Modifier.fillMaxSize()) {
@@ -279,6 +290,7 @@ private fun WorkbenchShellFrame(
         // Inside the shell theme: the toast host reads the same window spacing and
         // colors as the shell, and never covers the composer's send control.
         toastHost?.let { ThreadToastHost(state = it) }
+    }
     }
 }
 
@@ -1539,14 +1551,21 @@ private fun handleWorkbenchKey(
     state: WorkbenchNavState,
     onAction: (WorkbenchAction) -> Unit,
     onRefresh: () -> Unit,
+    textInputFocus: ThreadTextInputFocusTrackerV2,
 ): Boolean {
     if (event.type != KeyEventType.KeyDown) return false
+    // Typing owns the keyboard: `/`, digits and `?` are characters first. Modified
+    // chords (⌘K, ⌘1, Esc) still reach the shell so the user can leave the field.
+    val command = event.isCtrlPressed || event.isMetaPressed
+    if (!command && event.key != Key.Escape && event.key != Key.Back && textInputFocus.isFocused) {
+        return false
+    }
     // [WorkbenchShortcutsV2] is the single declaration of every global chord: a key it
     // does not list is not consumed here, and Settings -> 关于 renders that same table,
     // so the help sheet can never advertise a binding this handler does not implement.
     val match = WorkbenchShortcutsV2.resolve(
         key = event.key,
-        command = event.isCtrlPressed || event.isMetaPressed,
+        command = command,
         shift = event.isShiftPressed,
     ) ?: return false
     return when (match.id) {
