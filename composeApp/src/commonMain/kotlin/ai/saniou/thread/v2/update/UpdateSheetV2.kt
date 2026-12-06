@@ -6,9 +6,10 @@ import ai.saniou.coreui.v2.primitives.ThreadButtonSize
 import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
 import ai.saniou.coreui.v2.theme.ThreadThemeV2
 import ai.saniou.thread.domain.model.update.UpdateCheckResult
-import ai.saniou.thread.domain.model.update.UpdateDownload
+import ai.saniou.thread.domain.model.update.UpdatePolicy
 import ai.saniou.thread.domain.model.update.UpdateRelease
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -19,26 +20,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
-
-/** UI state of one update check, owned by the Settings store. */
-data class UpdateUiStateV2(
-    val checking: Boolean = false,
-    val result: UpdateCheckResult? = null,
-    val downloading: UpdateDownload? = null,
-    val downloadedPath: String? = null,
-    val downloadError: String? = null,
-    val installMessage: String? = null,
-) {
-    val release: UpdateRelease?
-        get() = (result as? UpdateCheckResult.Available)?.release
-}
 
 /**
  * Update sheet: check result, release notes, and the download/install actions.
@@ -66,7 +54,10 @@ fun UpdateSheetV2(
     onCancelDownload: () -> Unit,
     onOpenPackage: (String) -> Unit,
     onOpenReleasePage: (String) -> Unit,
+    onPolicySelected: (UpdatePolicy) -> Unit,
     onDismiss: () -> Unit,
+    /** False hides 打开安装包 on a platform that cannot hand a file to the OS. */
+    canOpenPackage: Boolean = false,
 ) {
     val colors = ThreadThemeV2.colors
     val typography = ThreadThemeV2.typography
@@ -75,6 +66,7 @@ fun UpdateSheetV2(
 
     val result = state.result
     val release = state.release
+    val downloading = state.downloading
     val title = when {
         state.checking -> "正在检查更新"
         result is UpdateCheckResult.Available -> "发现新版本 ${release?.version.orEmpty()}"
@@ -88,14 +80,14 @@ fun UpdateSheetV2(
         onDismiss = onDismiss,
         actions = {
             when {
-                state.downloading != null -> ThreadButton(
+                downloading -> ThreadButton(
                     onClick = onCancelDownload,
                     text = "取消下载",
                     variant = ThreadButtonVariant.Quiet,
                     size = ThreadButtonSize.Compact,
                 )
 
-                state.downloadedPath != null -> ThreadButton(
+                state.downloadedPath != null && canOpenPackage -> ThreadButton(
                     onClick = { state.downloadedPath?.let(onOpenPackage) },
                     text = "打开安装包",
                     size = ThreadButtonSize.Compact,
@@ -127,10 +119,10 @@ fun UpdateSheetV2(
             }
         },
     ) {
+        // The scaffold already owns the scroll for this column; a second verticalScroll
+        // here would be measured with infinite height and crash at layout time.
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState()),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(spacing.s3),
         ) {
             when (result) {
@@ -163,9 +155,7 @@ fun UpdateSheetV2(
                                 text = notes,
                                 style = typography.uiBody,
                                 color = colors.inkSecondary,
-                                modifier = Modifier.heightIn(max = 320.dp).verticalScroll(
-                                    rememberScrollState(),
-                                ),
+                                modifier = Modifier.heightIn(max = 320.dp),
                             )
                         }
                     }
@@ -178,17 +168,17 @@ fun UpdateSheetV2(
                 )
             }
 
-            state.downloading?.let { progress ->
+            if (downloading) {
+                val fraction = state.fraction
                 Column(verticalArrangement = Arrangement.spacedBy(spacing.s2)) {
                     Text(
-                        text = progress.fraction?.let { "正在下载 ${(it * 100).toInt()}%" }
+                        text = fraction?.let { "正在下载 ${(it * 100).toInt()}%" }
                             ?: "正在下载…",
                         style = typography.meta,
                         color = colors.inkSecondary,
                     )
-                    // A determinate bar only when the server reported a length: an indeterminate
-                    // bar pretending to be 0% is the kind of fake progress this app refuses.
-                    val fraction = progress.fraction
+                    // A determinate bar only when the server reported a length: a bar
+                    // pretending to be 0% is the kind of fake progress this app refuses.
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -214,11 +204,65 @@ fun UpdateSheetV2(
             }
             state.downloadedPath?.let { path ->
                 Text(
-                    text = state.installMessage ?: "已下载到 $path，打开后会交给系统安装。",
+                    text = state.installMessage ?: if (canOpenPackage) {
+                        "已下载到 $path，打开后会交给系统安装。"
+                    } else {
+                        // No opener on this platform: say where the file is instead of
+                        // promising a button that is not rendered.
+                        "已下载到 $path。当前平台没有打开安装包的入口，请手动运行它。"
+                    },
                     style = typography.meta,
                     color = colors.inkSecondary,
                 )
             }
+
+            // The policy is the one setting that decides whether the check happens at all,
+            // so it lives beside the result rather than in a separate Settings section:
+            // choosing 永不检查 right after seeing a check result is the natural moment.
+            Text(
+                text = "检查策略",
+                style = typography.sectionTitle,
+                color = colors.ink,
+                modifier = Modifier.padding(top = spacing.s2),
+            )
+            UpdatePolicy.entries.forEach { policy ->
+                UpdatePolicyRowV2(
+                    policy = policy,
+                    selected = state.policy == policy,
+                    onSelect = { onPolicySelected(policy) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun UpdatePolicyRowV2(
+    policy: UpdatePolicy,
+    selected: Boolean,
+    onSelect: () -> Unit,
+) {
+    val colors = ThreadThemeV2.colors
+    val typography = ThreadThemeV2.typography
+    val spacing = ThreadThemeV2.spacing
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 44.dp)
+            .testTag("update-policy-${policy.name.lowercase()}")
+            .clip(RoundedCornerShape(ThreadThemeV2.radii.sm))
+            .background(if (selected) colors.surfaceSunken else colors.surfaceRaised)
+            .clickable(onClick = onSelect)
+            .padding(horizontal = spacing.s3, vertical = spacing.s2),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(spacing.s3),
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(text = policy.label, style = typography.rowTitle, color = colors.ink)
+            Text(text = policy.description, style = typography.meta, color = colors.inkSecondary)
+        }
+        if (selected) {
+            Text(text = "已选", style = typography.micro, color = colors.accent)
         }
     }
 }

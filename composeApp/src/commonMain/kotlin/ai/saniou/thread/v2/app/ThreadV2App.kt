@@ -55,6 +55,7 @@ import ai.saniou.thread.domain.repository.HistoryRepository
 import ai.saniou.thread.domain.repository.SubscriptionRepository
 import ai.saniou.thread.domain.repository.ReadLaterRepository
 import ai.saniou.thread.domain.repository.SyncRepository
+import ai.saniou.thread.domain.repository.UpdateRepository
 import ai.saniou.thread.domain.repository.InboxPagingRepository
 import ai.saniou.thread.domain.repository.InboxRepository
 import ai.saniou.thread.domain.repository.LoginRepository
@@ -313,6 +314,8 @@ private class ThreadV2Repositories(
     val syncRepository: SyncRepository?,
     /** Cache-backed search (`search.local`); optional so a graph without it still opens Search. */
     val globalSearchRepository: GlobalSearchRepository?,
+    /** Release checks; null only for a graph built without the update binding. */
+    val updateRepository: UpdateRepository?,
 )
 
 private fun resolveThreadV2Repositories(di: DI): ThreadV2Repositories = ThreadV2Repositories(
@@ -357,6 +360,7 @@ private fun resolveThreadV2Repositories(di: DI): ThreadV2Repositories = ThreadV2
     globalSearchRepository = runCatching {
         di.direct.instance<GlobalSearchRepository>()
     }.getOrNull(),
+    updateRepository = runCatching { di.direct.instance<UpdateRepository>() }.getOrNull(),
 )
 
 /** Runnable Thread 2.0 entry. Builds the DI graph lazily and delegates to [ThreadV2App]. */
@@ -894,6 +898,11 @@ fun ThreadV2App(
     }
     // One store at the app root: the shell reads its appearance, the Settings
     // route drives the same instance, so theme/density/motion change live.
+    val updateDependencies = remember(repositories.updateRepository) {
+        repositories.updateRepository?.let { repository ->
+            ai.saniou.thread.v2.update.DomainUpdateDependenciesV2(repository)
+        }
+    }
     val settingsStore = remember(settingsDependencies, scope) {
         SettingsStoreV2(dependencies = settingsDependencies, scope = scope)
     }
@@ -953,6 +962,7 @@ fun ThreadV2App(
             appearance = settingsState.appearanceFor(systemDark = systemInDarkTheme),
             settingsDependencies = settingsDependencies,
             settingsStore = settingsStore,
+            updateDependencies = updateDependencies,
             accountDependencies = accountDependencies,
             invitesDependencies = invitesDependencies,
             chatPortsFor = chatPortsFor,
@@ -1011,6 +1021,8 @@ fun ThreadV2ShellHost(
     appearance: SettingsAppearanceV2 = SettingsAppearanceV2.Default,
     settingsDependencies: SettingsDependenciesV2? = null,
     settingsStore: SettingsStoreV2? = null,
+    /** Release checks; null hides the About 检查更新 row instead of faking one. */
+    updateDependencies: ai.saniou.thread.v2.update.UpdateDependenciesV2? = null,
     accountDependencies: AccountDependenciesV2? = null,
     accountStore: AccountStoreV2? = null,
     invitesDependencies: InvitesDependenciesV2? = null,
@@ -1747,6 +1759,7 @@ fun ThreadV2ShellHost(
                             // Invites are a self-account feature: only offer the
                             // entry when this source has a signed-in account.
                             invites = invitesDependencies,
+                            update = updateDependencies,
                             inviteSourceId = nav.sourceId.takeIf { id ->
                                 id.isNotBlank() &&
                                     accountState?.currentAccounts?.any { it.sourceId == id } == true

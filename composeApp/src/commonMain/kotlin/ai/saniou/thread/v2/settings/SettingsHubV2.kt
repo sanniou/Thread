@@ -238,6 +238,8 @@ internal fun SettingsSectionContentV2(
     onOpenShortcuts: () -> Unit,
     onOpenLicenses: () -> Unit,
     onOpenDiagnostics: () -> Unit,
+    onCheckUpdate: () -> Unit = {},
+    canCheckUpdate: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val spacing = ThreadThemeV2.spacing
@@ -328,6 +330,8 @@ internal fun SettingsSectionContentV2(
                     onOpenNetwork = {
                         onEvent(SettingsHubEventV2.SectionSelected(SettingsSectionIdV2.Network))
                     },
+                    onCheckUpdate = onCheckUpdate,
+                    canCheckUpdate = canCheckUpdate,
                     modifier = Modifier.testTag("settings-about"),
                 )
             }

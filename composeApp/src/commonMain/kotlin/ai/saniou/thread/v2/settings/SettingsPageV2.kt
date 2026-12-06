@@ -9,6 +9,8 @@ import ai.saniou.coreui.v2.primitives.ThreadDividerOrientation
 import ai.saniou.coreui.v2.theme.ThreadThemeV2
 import ai.saniou.thread.v2.invites.InvitesDependenciesV2
 import ai.saniou.thread.v2.invites.InvitesSheetV2
+import ai.saniou.thread.v2.update.UpdateDependenciesV2
+import ai.saniou.thread.v2.update.UpdateSheetHostV2
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -50,6 +52,7 @@ fun SettingsScreenV2(
     about: SettingsAboutV2 = SettingsAboutV2.Default,
     invites: InvitesDependenciesV2? = null,
     inviteSourceId: String? = null,
+    update: UpdateDependenciesV2? = null,
 ) {
     val scope = rememberCoroutineScope()
     val activeStore = store ?: rememberStore(dependencies, scope)
@@ -67,6 +70,7 @@ fun SettingsScreenV2(
         about = about,
         invites = invites,
         inviteSourceId = inviteSourceId,
+        update = update,
     )
 }
 
@@ -97,6 +101,7 @@ fun SettingsPageV2(
     about: SettingsAboutV2 = SettingsAboutV2.Default,
     invites: InvitesDependenciesV2? = null,
     inviteSourceId: String? = null,
+    update: UpdateDependenciesV2? = null,
 ) {
     val colors = ThreadThemeV2.colors
     val spacing = ThreadThemeV2.spacing
@@ -109,6 +114,7 @@ fun SettingsPageV2(
     var shortcutsOpen by remember { mutableStateOf(false) }
     var licensesOpen by remember { mutableStateOf(false) }
     var diagnosticsOpen by remember { mutableStateOf(false) }
+    var updateOpen by remember { mutableStateOf(false) }
     // A sign-out/source switch removes the entry; the open sheet must not survive it.
     LaunchedEffect(inviteSource) {
         if (inviteSource == null) invitesOpen = false
@@ -170,6 +176,8 @@ fun SettingsPageV2(
                             onOpenShortcuts = { shortcutsOpen = true },
                             onOpenLicenses = { licensesOpen = true },
                             onOpenDiagnostics = { diagnosticsOpen = true },
+                            onCheckUpdate = { updateOpen = true },
+                            canCheckUpdate = update != null,
                             modifier = Modifier.weight(1f),
                         )
                     }
@@ -198,6 +206,16 @@ fun SettingsPageV2(
                 canCopyText = state.backup.canCopyText,
                 onCopy = { onEvent(SettingsEventV2.CopyTextRequested(diagnosticsTextV2(lines))) },
                 onDismiss = { diagnosticsOpen = false },
+            )
+        }
+
+        if (update != null) {
+            UpdateSheetHostV2(
+                dependencies = update,
+                currentVersion = about.version,
+                open = updateOpen,
+                onDismiss = { updateOpen = false },
+                onOpenReleasePage = { url -> runCatching { uriHandler.openUri(url) } },
             )
         }
 

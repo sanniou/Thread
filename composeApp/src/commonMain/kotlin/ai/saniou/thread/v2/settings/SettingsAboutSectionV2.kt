@@ -35,6 +35,9 @@ internal fun SettingsAboutV2Content(
     onOpenLicenses: () -> Unit = {},
     onOpenDiagnostics: () -> Unit = {},
     onOpenNetwork: () -> Unit = {},
+    onCheckUpdate: () -> Unit = {},
+    /** False when the graph has no update port, so the row is not offered at all. */
+    canCheckUpdate: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val colors = ThreadThemeV2.colors
@@ -45,6 +48,17 @@ internal fun SettingsAboutV2Content(
         ThreadDivider(inset = ThreadDividerInset.Start16)
         SettingsAboutRowV2(label = "构建", value = about.build)
         ThreadDivider(inset = ThreadDividerInset.Start16)
+        if (canCheckUpdate) {
+            SettingsAboutLinkRowV2(
+                title = "检查更新",
+                summary = "读取发布页的最新版本，下载后交给系统安装",
+                buttonText = "检查",
+                contentDescription = "检查更新",
+                testTag = "settings-update-open",
+                onClick = onCheckUpdate,
+            )
+            ThreadDivider(inset = ThreadDividerInset.Start16)
+        }
         Row(
             modifier = Modifier
                 .fillMaxWidth()

@@ -28,14 +28,22 @@ exercised in a narrow (<840 dp) desktop window, not on a touch device in product
 | Family | Rows | done | partial | missing | unverified |
 |---|---|---|---|---|---|
 | 1.14 Settings / theme / reading / nav | 25 | 12 | 0 | 13 | 0 |
-| 1.15 Network | 17 | 2 | 6 | 9 | 0 |
-| 1.16 Consent / update | 6 | 0 | 0 | 6 | 0 |
+| 1.15 Network | 17 | 12 | 0 | 3 | 0 |
+| 1.16 Consent / update | 6 | 6 | 0 | 0 | 0 |
 | 1.17 Commerce / rewards / mini-apps | 8 | 0 | 0 | 8 | 0 |
 | 1.18 Desktop | 12 | 12 | 0 | 0 | 0 |
 | 1.19 App-level / platform | 16 | 0 | 6 | 10 | 0 |
-| **TOTAL (capability rows)** | **84** | **26** | **12** | **46** | **0** |
+| **TOTAL (capability rows)** | **84** | **42** | **6** | **34** | **0** |
 | §4 Gesture/shortcut rows | 83 | 18 | 26 | 39 | 0 |
 | §3 button rows audited | 37 | 8 | 7 | 22 | 0 |
+
+Two 1.15 rows are **non-goal** (ECH, compat mode), so `done + partial + missing` is 82 of 84.
+
+1.15 and 1.16 are also **closed out**: 1.15 went 2/6/9 → 12 done / 3 missing / 2 non-goal
+(`matrix-audit-b-network.md`) and 1.16 went 0/0/6 → **6 done / 0 missing**
+(`matrix-audit-c-consent.md`). 1.15's three remaining rows (local gateway/MITM, Cloudflare edge
+racing, VPN-interface guard) exist in the references only as a bundled Rust proxy or a Windows
+adapter detector.
 
 1.14 is **closed out**: `partial → done` for hub, theme, fontScale, shortcutHelp, storage,
 reset and about; `navLayout` was `partial` and is recorded `missing` because the user
