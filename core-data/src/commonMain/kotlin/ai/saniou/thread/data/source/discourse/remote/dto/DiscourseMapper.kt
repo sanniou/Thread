@@ -103,6 +103,8 @@ internal fun DiscoursePost.toDomainComment(
         voting = voting?.let { context ->
             toDomainVoting(context, votedDirection = postVotingUserVotedDirection)
         },
+        isDeleted = deleted,
+        canRecover = canRecover,
     )
 }
 

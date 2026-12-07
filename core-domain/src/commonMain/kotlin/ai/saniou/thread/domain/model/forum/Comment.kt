@@ -52,4 +52,19 @@ data class Comment(
      * 而服务端根本不接受投票。
      */
     val voting: PostVoting? = null,
+    /**
+     * The server flags this floor as deleted (`deleted`).
+     *
+     * A deleted floor is still in the stream: Discourse keeps it in place and lets its author
+     * or a moderator restore it. The reader renders the placeholder instead of the body, so a
+     * missing body never reads as a rendering bug.
+     */
+    val isDeleted: Boolean = false,
+    /**
+     * The server says this reader may restore the deleted floor (`can_recover`).
+     *
+     * Only meaningful together with [isDeleted]; a payload that reports neither is a floor
+     * nobody can restore, which is the honest default.
+     */
+    val canRecover: Boolean = false,
 )

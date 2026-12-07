@@ -104,15 +104,15 @@ The brief says 127 rows; the §1.1–1.7 tables in `feature-matrix.md:69-267` ac
 | thread.filters | In-thread filters | partial | Only poOnly/reverse/nested/vote-order (`ThreadFilterBarV2.kt:74-95`); no hot/author/other-user/top-level | filter set |
 | thread.inTopicSearch | In-topic search | done | Header `ThreadPageHeaderV2.kt:189-190`; reducer `ThreadReducerTopicSearchV2.kt:12-16`; hits `ThreadTopicSearchResultsV2.kt` | — |
 | thread.aiSummary | AI summary/translation | missing | No discourse-ai client or UI in `comp/` (grep = 0) | whole flow |
-| thread.suggested | Suggested topics | partial | Mapped upstream `core/discourse/remote/dto/DiscourseCapabilityMapper.kt:137`; reader asks with `includeSuggested=false` `comp/wiring/DomainThreadDependenciesV2.kt:342` | footer suggestions |
+| thread.suggested | Suggested topics | done | `includeSuggested=true` on the post window + topic window `comp/wiring/DomainThreadDependenciesV2.kt:355,460`; footer section `comp/thread/ThreadPageHeaderV2.kt:401`; opens through the thread route `comp/app/ThreadV2App.kt:1874` | — |
 | thread.typing | Typing/presence | missing | No presence channel in v2 thread (grep = 0) | presence |
 | thread.liveUpdate | Live updates | missing | No MessageBus topic channel in v2 (grep = 0) | live channel |
-| thread.markUnread | Mark unread | partial | Connector `dom/source/ConnectorRegistry.kt:208`; feed calls it (`DomainFeedDependenciesV2.kt:152`); no thread action | thread affordance |
-| thread.watch | Watch level | partial | `setNotificationLevel` `ConnectorRegistry.kt:210`; no v2 bell | bell/level sheet |
+| thread.markUnread | Mark unread | done | Connector `dom/source/ConnectorRegistry.kt:208`; ⋯ menu action + reducer `comp/thread/ThreadReducerTrackingV2.kt`; server reset then local marker cleared `comp/wiring/DomainThreadDependenciesV2.kt` | — |
+| thread.watch | Watch level | done | `setNotificationLevel` `ConnectorRegistry.kt:210`; 关注级别 sheet with five levels `comp/thread/ThreadPageSheetsV2.kt`, gated on `supportsTracking` | — |
 | thread.share | Share / copy link | done | `ThreadPageHeaderV2.kt:140-146`; `DomainThreadDependenciesV2.kt:150` | — |
 | thread.edit | Edit post | done | Menu `ThreadPostV2.kt:427`; connector `DomainThreadDependenciesV2.kt:700-710` | — |
 | thread.delete | Delete own post | done | Menu `ThreadPostV2.kt:430-437`; connector `DomainThreadDependenciesV2.kt:682-698` | — |
-| thread.recover | Restore deleted post | partial | Connector exists `core/discourse/DiscoursePostActionConnector.kt:39-40`; no v2 event/UI | recover affordance |
+| thread.recover | Restore deleted post | done | `deleted`/`can_recover` mapped `core-data/.../dto/DiscourseMapper.kt:106`; placeholder row + 恢复 menu entry `comp/thread/ThreadPostV2.kt`; reducer `comp/thread/ThreadReducerPostV2.kt`, port `comp/wiring/DomainThreadDependenciesV2.kt` | — |
 | thread.revisions | Edit history | missing | No revision API/model anywhere (grep = 0) | whole flow |
 
 ### 1.5

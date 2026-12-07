@@ -838,6 +838,63 @@ class ThreadReducerV2Test {
         assertTrue(reduction.state.composer.sending)
     }
 
+    private fun deletedFloor() = ThreadPostV2(
+        id = "p9",
+        topicId = "1001",
+        kind = PostKindV2.Reply,
+        floor = 9,
+        authorName = "alice",
+        body = "gone",
+        isDeleted = true,
+        canRecover = true,
+    )
+
+    @Test
+    fun aDeletedFloorOffersRecoverAndClearsTheFlagWhenTheServerAccepts() {
+        val base = state(posts = previewPosts() + deletedFloor())
+        val requested = ThreadReducerV2.reduce(base, ThreadEventV2.RecoverPost("p9"))
+
+        assertEquals(setOf("p9"), requested.state.recoveringPostIds)
+        assertEquals(
+            ThreadEffectV2.RecoverPost("p9"),
+            requested.effects.filterIsInstance<ThreadEffectV2.RecoverPost>().single(),
+        )
+
+        val settled = ThreadReducerV2.reduce(
+            requested.state,
+            ThreadEventV2.RecoverSettled("p9"),
+        )
+        assertTrue(settled.state.recoveringPostIds.isEmpty())
+        val restored = settled.state.post("p9")
+        assertFalse(restored!!.isDeleted)
+        assertFalse(restored.canRecover, "a restored floor cannot be restored twice")
+    }
+
+    @Test
+    fun aFailedRecoverKeepsTheFloorDeleted() {
+        val base = state(posts = previewPosts() + deletedFloor())
+        val requested = ThreadReducerV2.reduce(base, ThreadEventV2.RecoverPost("p9"))
+        val failed = ThreadReducerV2.reduce(
+            requested.state,
+            ThreadEventV2.RecoverSettled("p9", "没有权限"),
+        )
+
+        assertTrue(failed.state.recoveringPostIds.isEmpty())
+        assertTrue(failed.state.post("p9")!!.isDeleted)
+        assertEquals("没有权限", failed.effects.filterIsInstance<ThreadEffectV2.Notify>().single().message)
+    }
+
+    @Test
+    fun recoverIsRefusedForAFloorTheServerDidNotMarkRecoverable() {
+        val plain = deletedFloor().copy(canRecover = false)
+        val reduction = ThreadReducerV2.reduce(
+            state(posts = previewPosts() + plain),
+            ThreadEventV2.RecoverPost("p9"),
+        )
+        assertTrue(reduction.effects.none { it is ThreadEffectV2.RecoverPost })
+        assertTrue(reduction.state.recoveringPostIds.isEmpty())
+    }
+
     @Test
     fun sendSuccessDiscardsTheStoredDraft() {
         val state = state().copy(composer = ComposerStateV2(expanded = true, text = "hello"))

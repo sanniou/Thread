@@ -180,6 +180,8 @@ fun ThreadScreenV2(
     modifier: Modifier = Modifier,
     onBack: (() -> Unit)? = null,
     onAuthorClick: ((String) -> Unit)? = null,
+    /** Opens a 相关话题 row; null keeps the footer section hidden. */
+    onOpenTopic: ((String) -> Unit)? = null,
 ) {
     val scope = rememberCoroutineScope()
     val toastHost = rememberThreadToastHostState()
@@ -269,6 +271,7 @@ fun ThreadScreenV2(
                 onBack = onBack,
                 onAuthorClick = onAuthorClick,
                 onOpenParticipants = openParticipants,
+                onOpenTopic = onOpenTopic,
             )
         reportTarget?.let { target ->
             ThreadReportDialogV2(

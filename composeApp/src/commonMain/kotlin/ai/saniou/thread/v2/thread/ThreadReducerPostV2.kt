@@ -40,6 +40,8 @@ internal object ThreadReducerPostV2 {
         is ThreadEventV2.ConfirmDeletePost -> onConfirmDelete(state, event.postId)
         ThreadEventV2.DismissDelete -> state.copy(deleteTargetPostId = null).reduction()
         is ThreadEventV2.DeleteSettled -> onDeleteSettled(state, event)
+        is ThreadEventV2.RecoverPost -> onRecoverPost(state, event.postId)
+        is ThreadEventV2.RecoverSettled -> onRecoverSettled(state, event)
         is ThreadEventV2.TogglePollOption -> togglePollOption(state, event)
         is ThreadEventV2.SubmitPollVote -> submitPollVote(state, event.postId)
         is ThreadEventV2.PollVoteSettled -> onPollVoteSettled(state, event)
@@ -248,6 +250,37 @@ internal object ThreadReducerPostV2 {
         return state.copy(posts = state.posts.filterNot { it.id == event.postId }).reduction(
             ThreadEffectV2.Notify("已删除"),
         )
+    }
+
+    /**
+     * 恢复 is only offered for a floor the server flagged deleted *and* recoverable, so an
+     * event that arrives for any other row is a no-op rather than a request the server would
+     * refuse.
+     */
+    private fun onRecoverPost(state: ThreadStateV2, postId: String): ThreadReductionV2 {
+        val post = state.post(postId) ?: return state.reduction()
+        if (!post.isDeleted || !post.canRecover) return state.reduction()
+        if (postId in state.recoveringPostIds) return state.reduction()
+        return state.copy(
+            menuPostId = null,
+            recoveringPostIds = state.recoveringPostIds + postId,
+        ).reduction(ThreadEffectV2.RecoverPost(postId))
+    }
+
+    /**
+     * The floor stays deleted on failure: the server's message is the only thing that changed,
+     * and repainting the body would claim a restore that did not happen.
+     */
+    private fun onRecoverSettled(
+        state: ThreadStateV2,
+        event: ThreadEventV2.RecoverSettled,
+    ): ThreadReductionV2 {
+        val next = state.copy(recoveringPostIds = state.recoveringPostIds - event.postId)
+        if (event.message != null) return next.reduction(ThreadEffectV2.Notify(event.message))
+        val restored = next.posts.map { post ->
+            if (post.id == event.postId) post.copy(isDeleted = false, canRecover = false) else post
+        }
+        return next.copy(posts = restored).reduction(ThreadEffectV2.Notify("已恢复"))
     }
 
     // ---------------------------------------------------------------------------------------------

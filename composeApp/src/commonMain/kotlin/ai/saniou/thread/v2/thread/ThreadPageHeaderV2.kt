@@ -1,5 +1,6 @@
 package ai.saniou.thread.v2.thread
 
+import ai.saniou.coreui.v2.patterns.ThreadListRow
 import ai.saniou.coreui.v2.patterns.ThreadPopoverEntryV2
 import ai.saniou.coreui.v2.patterns.ThreadPopoverMenu
 import ai.saniou.coreui.v2.primitives.ThreadBadgeDot
@@ -385,6 +386,51 @@ internal fun ThreadFooterV2(state: ThreadStateV2, onEvent: (ThreadEventV2) -> Un
 
                 else -> Text("没有更多回复了", style = typography.meta, color = colors.inkMuted)
             }
+        }
+    }
+}
+
+/**
+ * 相关话题 footer（`suggested_topics`）。
+ *
+ * Renders nothing when the server offered none: a source that cannot suggest topics should
+ * not show an empty "相关话题" heading. Each row is a real topic id, so tapping it opens the
+ * same thread route any other entry uses.
+ */
+@Composable
+internal fun ThreadSuggestedTopicsV2(
+    topics: List<ThreadSuggestedTopicV2>,
+    onOpenTopic: (String) -> Unit,
+) {
+    if (topics.isEmpty()) return
+    val colors = ThreadThemeV2.colors
+    val spacing = ThreadThemeV2.spacing
+    val typography = ThreadThemeV2.typography
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = spacing.s4)
+            .testTag("thread-suggested-topics"),
+    ) {
+        Text(
+            text = "相关话题",
+            style = typography.label,
+            color = colors.inkSecondary,
+            modifier = Modifier.padding(horizontal = spacing.s5, vertical = spacing.s2),
+        )
+        topics.forEach { topic ->
+            ThreadListRow(
+                title = topic.title,
+                meta = buildString {
+                    if (topic.channelName.isNotBlank()) append(topic.channelName)
+                    if (topic.replyCount > 0) {
+                        if (isNotEmpty()) append(" · ")
+                        append("${topic.replyCount} 回复")
+                    }
+                },
+                onClick = { onOpenTopic(topic.topicId) },
+                modifier = Modifier.testTag("thread-suggested-${topic.topicId}"),
+            )
         }
     }
 }

@@ -124,7 +124,16 @@ internal fun ThreadPostItemV2(
     ) {
         PostHeaderV2(post = post, state = state, onAuthorClick = onAuthorClick)
         Spacer(Modifier.height(spacing.s3))
-        SelectionContainer {
+        // A deleted floor keeps its place in the stream: the server still lists it, so the
+        // reader shows the placeholder instead of a body the site no longer serves.
+        if (post.isDeleted) {
+            Text(
+                text = "该楼层已删除",
+                style = typography.meta,
+                color = colors.inkMuted,
+                modifier = Modifier.testTag("thread-post-deleted-${post.id}"),
+            )
+        } else SelectionContainer {
             Column {
                 if (state.sourceMode) {
                     // Source mode shows the connector's exact Markdown, not a second
@@ -505,6 +514,14 @@ private fun postMenuItems(
     add(ThreadPopoverEntryV2.Item("屏蔽作者", { onEvent(ThreadEventV2.BlockAuthor(post.id)) }))
     if (post.canEdit || post.canDelete) {
         add(ThreadPopoverEntryV2.Divider)
+    }
+    if (post.canRecover) {
+        add(
+            ThreadPopoverEntryV2.Item(
+                label = "恢复",
+                onClick = { onEvent(ThreadEventV2.RecoverPost(post.id)) },
+            ),
+        )
     }
     if (post.canEdit) {
         add(ThreadPopoverEntryV2.Item("编辑", { onEvent(ThreadEventV2.EditPost(post.id)) }))

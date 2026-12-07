@@ -78,6 +78,11 @@ fun ThreadPageV2(
     onAuthorClick: ((String) -> Unit)? = null,
     /** Non-null only for PM topics on a source that can manage recipients. */
     onOpenParticipants: (() -> Unit)? = null,
+    /**
+     * Opens a 相关话题. The host owns the route grammar, so the page only reports the topic id
+     * the footer row carried; null keeps the footer rows inert rather than guessing a route.
+     */
+    onOpenTopic: ((String) -> Unit)? = null,
 ) {
     val colors = ThreadThemeV2.colors
     val window = ThreadThemeV2.window
@@ -174,6 +179,7 @@ fun ThreadPageV2(
                             listState = listState,
                             onEvent = onEvent,
                             onAuthorClick = onAuthorClick,
+                            onOpenTopic = onOpenTopic,
                         )
                     }
                 }
@@ -244,6 +250,7 @@ private fun ThreadStreamV2(
     listState: LazyListState,
     onEvent: (ThreadEventV2) -> Unit,
     onAuthorClick: ((String) -> Unit)? = null,
+    onOpenTopic: ((String) -> Unit)? = null,
 ) {
     val spacing = ThreadThemeV2.spacing
     when {
@@ -368,6 +375,12 @@ private fun ThreadStreamV2(
             item(key = "thread-footer") {
                 ReadingColumnV2(state = state) {
                     ThreadFooterV2(state = state, onEvent = onEvent)
+                    if (onOpenTopic != null) {
+                        ThreadSuggestedTopicsV2(
+                            topics = state.suggestedTopics,
+                            onOpenTopic = onOpenTopic,
+                        )
+                    }
                 }
             }
         }

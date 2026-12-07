@@ -197,6 +197,8 @@ data class ThreadStateV2(
     val composer: ComposerStateV2 = ComposerStateV2(),
     val menuPostId: String? = null,
     val deleteTargetPostId: String? = null,
+    /** Floors with a 恢复 request in flight; the menu disables a second one. */
+    val recoveringPostIds: Set<String> = emptySet(),
     val jumpDialogOpen: Boolean = false,
     /** 关注级别 sheet 是否打开；只有 [ThreadDialectV2.supportsTracking] 的来源可打开。 */
     val watchSheetOpen: Boolean = false,
@@ -205,6 +207,13 @@ data class ThreadStateV2(
     val jumpInput: String = "",
     val jumpError: String? = null,
     val readPostIds: Set<String> = emptySet(),
+    /**
+     * 相关话题 the last topic read carried.
+     *
+     * Kept across floor windows: an appended window cannot carry them, so clearing them per
+     * page would make the footer flicker away as the reader scrolls.
+     */
+    val suggestedTopics: List<ThreadSuggestedTopicV2> = emptyList(),
     /** Full server post-id stream when the source exposes post windows; empty for page sources. */
     val stream: List<String> = emptyList(),
     /** Highest post number the server reported for this topic (0 when unknown). */
@@ -404,6 +413,20 @@ data class ThreadStateV2(
 
 enum class ThreadPhaseV2 { Loading, Ready, Error }
 
+/**
+ * 相关话题 (Discourse `suggested_topics`).
+ *
+ * Reduced to what the footer renders: the id the route needs, the title, and the two facts
+ * that make a suggestion worth tapping (reply count, source-side channel).
+ */
+@Immutable
+data class ThreadSuggestedTopicV2(
+    val topicId: String,
+    val title: String,
+    val replyCount: Long = 0,
+    val channelName: String = "",
+)
+
 /** One loaded thread window in presentation form. */
 @Immutable
 data class ThreadPageDataV2(
@@ -431,6 +454,14 @@ data class ThreadPageDataV2(
     val serverWindows: Boolean = false,
     /** Post id the server resolved for a requested floor (floor jumps). */
     val focusPostId: String? = null,
+    /**
+     * 相关话题 the window carried.
+     *
+     * Only a topic-window read can carry them (`include_suggested`); the page-slice path
+     * leaves the list empty, and an empty list renders no footer section at all. Each entry
+     * is a real topic id, so tapping one opens it through the normal thread route.
+     */
+    val suggestedTopics: List<ThreadSuggestedTopicV2> = emptyList(),
     /** `is_post_voting` from a topic-level window; posts windows cannot report it. */
     val isQa: Boolean = false,
     /**

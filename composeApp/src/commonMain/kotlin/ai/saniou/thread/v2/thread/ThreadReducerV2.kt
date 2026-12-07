@@ -295,6 +295,9 @@ object ThreadReducerV2 {
                 newestFloor = maxOf(state.highestFloor, data.highestPostNumber),
             ),
             availableReactions = data.availableReactions.ifEmpty { state.availableReactions },
+            // 相关话题 are topic-level facts: an appended floor window cannot carry them, so
+            // keep the list the topic read returned instead of clearing it per page.
+            suggestedTopics = data.suggestedTopics.ifEmpty { state.suggestedTopics },
             serverWindows = windowMode,
             // A posts-only window cannot report `is_post_voting`; keep what the topic-level
             // window already told us instead of turning the 排序 control off on every jump.

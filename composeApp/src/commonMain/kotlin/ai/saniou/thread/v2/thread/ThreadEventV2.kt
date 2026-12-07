@@ -195,6 +195,16 @@ sealed interface ThreadEventV2 {
     data object DismissDelete : ThreadEventV2
     data class DeleteSettled(val postId: String, val message: String? = null) : ThreadEventV2
 
+    // --- 恢复已删除楼层 (`can_recover`) -------------------------------------------------------
+    /**
+     * Restore a floor the server flagged as deleted.
+     *
+     * Also the 撤销 action of the delete toast: a delete the server accepted is undone by the
+     * same call, so the two paths share one event instead of two half-implementations.
+     */
+    data class RecoverPost(val postId: String) : ThreadEventV2
+    data class RecoverSettled(val postId: String, val message: String? = null) : ThreadEventV2
+
     data object StartReply : ThreadEventV2
     data class ReplyTo(val postId: String) : ThreadEventV2
     data class Quote(val postId: String) : ThreadEventV2
@@ -468,6 +478,8 @@ sealed interface ThreadEffectV2 {
     ) : ThreadEffectV2
     data class ReportPost(val postId: String) : ThreadEffectV2
     data class DeletePost(val postId: String) : ThreadEffectV2
+    /** `PostActionConnector.recoverPost`; a source without the endpoint fails honestly. */
+    data class RecoverPost(val postId: String) : ThreadEffectV2
     data class BlockAuthor(val authorId: String, val authorName: String) : ThreadEffectV2
     data class EditPost(
         val topicId: String,

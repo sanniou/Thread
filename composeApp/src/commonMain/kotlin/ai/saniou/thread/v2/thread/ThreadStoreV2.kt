@@ -169,6 +169,16 @@ class ThreadStoreV2(
                 )
             }
 
+            is ThreadEffectV2.RecoverPost -> scope.launch {
+                dependencies.recoverPost(
+                    mutableState.value.header?.topicId.orEmpty(),
+                    effect.postId,
+                ).fold(
+                    onSuccess = { emit(ThreadEventV2.RecoverSettled(effect.postId)) },
+                    onFailure = { emit(ThreadEventV2.RecoverSettled(effect.postId, it.message)) },
+                )
+            }
+
             is ThreadEffectV2.DeletePost -> scope.launch {
                 dependencies.deletePost(
                     mutableState.value.header?.topicId.orEmpty(),

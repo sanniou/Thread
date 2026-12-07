@@ -229,6 +229,21 @@ class DomainThreadDependenciesV2Test {
     }
 
     @Test
+    fun recoverPostTranslatesTheOriginalIdAndKeepsTheServerFailure() = runTest {
+        val actions = FakePostActions("discourse")
+        val dependencies = dependencies(actions = actions)
+        dependencies.loadThread(request()).getOrThrow()
+
+        dependencies.recoverPost("t1", "p2").getOrThrow()
+        assertEquals(listOf("p2"), actions.recovered)
+
+        actions.recoverResult = Result.failure(IllegalStateException("已经恢复过了"))
+        val refused = dependencies.recoverPost("t1", "p2")
+        assertTrue(refused.isFailure)
+        assertEquals("已经恢复过了", refused.exceptionOrNull()?.message)
+    }
+
+    @Test
     fun editPostTranslatesTheOriginalIdAndForwardsTheBody() = runTest {
         val actions = FakePostActions("discourse")
         val dependencies = dependencies(actions = actions)
@@ -984,6 +999,8 @@ private class FakePostActions(override val sourceId: String) : PostActionConnect
     val likes = mutableListOf<String>()
     val unlikes = mutableListOf<String>()
     val deleted = mutableListOf<String>()
+    val recovered = mutableListOf<String>()
+    var recoverResult: Result<Unit> = Result.success(Unit)
     val edits = mutableListOf<Pair<String, String>>()
     var editResult: Result<Unit> = Result.success(Unit)
     val reports = mutableListOf<PostReport>()
@@ -1013,7 +1030,10 @@ private class FakePostActions(override val sourceId: String) : PostActionConnect
         return Result.success(Unit)
     }
 
-    override suspend fun recoverPost(postId: String): Result<Unit> = Result.success(Unit)
+    override suspend fun recoverPost(postId: String): Result<Unit> {
+        recovered += postId
+        return recoverResult
+    }
 
     override suspend fun editPost(postId: String, raw: String): Result<Unit> {
         edits += postId to raw

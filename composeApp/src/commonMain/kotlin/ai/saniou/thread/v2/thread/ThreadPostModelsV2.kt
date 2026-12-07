@@ -179,6 +179,15 @@ data class ThreadPostV2(
     val isOwn: Boolean = false,
     val canEdit: Boolean = false,
     val canDelete: Boolean = false,
+    /**
+     * The server flagged this floor as deleted, so its body is not rendered.
+     *
+     * Discourse keeps a deleted floor in the stream and lets its author (or a moderator)
+     * restore it; hiding the row would make the floor number disappear instead.
+     */
+    val isDeleted: Boolean = false,
+    /** The server says this reader may restore [isDeleted] floor (`can_recover`). */
+    val canRecover: Boolean = false,
     val canReport: Boolean = false,
     val link: String = "",
     /**

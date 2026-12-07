@@ -232,6 +232,16 @@ interface ThreadDependenciesV2 {
     suspend fun deletePost(topicId: String, postId: String): Result<Unit> = Result.success(Unit)
 
     /**
+     * Restore a floor the server flagged as deleted (`PostActionConnector.recoverPost`).
+     *
+     * A source whose connector has no recover endpoint keeps this failure: the reader only
+     * offers 恢复 for a floor the payload marked `can_recover`, and a success here would claim
+     * the server restored something it never received.
+     */
+    suspend fun recoverPost(topicId: String, postId: String): Result<Unit> =
+        Result.failure(UnsupportedOperationException("该来源不支持恢复楼层"))
+
+    /**
      * Replace one post's body with [text] (composer syntax).
      *
      * The page keeps the old body until the server accepts: a failure returns the server's

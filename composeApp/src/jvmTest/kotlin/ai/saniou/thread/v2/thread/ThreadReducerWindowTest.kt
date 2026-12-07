@@ -241,6 +241,34 @@ class ThreadReducerWindowTest {
     }
 
     @Test
+    fun suggestedTopicsSurviveAWindowThatCannotCarryThem() {
+        val suggested = listOf(
+            ThreadSuggestedTopicV2(topicId = "9001", title = "推荐 A", replyCount = 12),
+            ThreadSuggestedTopicV2(topicId = "9002", title = "推荐 B"),
+        )
+        val first = ThreadReducerV2.reduce(
+            state(posts = emptyList(), capabilities = PreviewDiscourseCapabilities)
+                .copy(stream = emptyList(), serverWindows = false, hasNext = false, hasPrevious = false),
+            ThreadEventV2.Loaded(
+                window(posts = listOf(op, reply(19)), stream = stream, highest = 60)
+                    .copy(suggestedTopics = suggested),
+            ),
+        )
+        assertEquals(suggested, first.state.suggestedTopics)
+
+        // A later posts window never carries 相关话题 (the server only sends them for the
+        // topic-level request), so the footer must not disappear while the reader scrolls.
+        val appended = ThreadReducerV2.reduce(
+            first.state,
+            ThreadEventV2.Loaded(
+                window(posts = (20L..21L).map { reply(it) }, stream = stream, highest = 60),
+                ThreadPageLoadV2.Next,
+            ),
+        )
+        assertEquals(suggested, appended.state.suggestedTopics)
+    }
+
+    @Test
     fun mergeIsStableByIdAndKeepsServerCopies() {
         val stale = reply(21).copy(body = "stale", likeCount = 0)
         val fresh = reply(21).copy(body = "fresh", likeCount = 7)

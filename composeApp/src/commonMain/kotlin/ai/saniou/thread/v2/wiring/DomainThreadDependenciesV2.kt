@@ -47,6 +47,7 @@ import ai.saniou.thread.v2.thread.ThreadPostV2
 import ai.saniou.thread.v2.thread.ThreadReactionUpdateV2
 import ai.saniou.thread.v2.thread.ThreadReactionV2
 import ai.saniou.thread.v2.thread.ThreadRequestV2
+import ai.saniou.thread.v2.thread.ThreadSuggestedTopicV2
 import ai.saniou.thread.v2.thread.ThreadVariantV2
 import ai.saniou.thread.v2.thread.ThreadWatchLevelV2
 import ai.saniou.thread.data.paging.PagingSurfaces
@@ -356,7 +357,9 @@ class DomainThreadDependenciesV2(
                 postIds = request.postIds,
                 postNumber = targetPostNumber,
                 ascending = true,
-                includeSuggested = false,
+                // 相关话题 come with the topic window; the page renders them as a footer
+                // section and opens each through the normal thread route.
+                includeSuggested = true,
             )
         } else {
             stream.getTopicWindow(
@@ -454,6 +457,14 @@ class DomainThreadDependenciesV2(
                 },
                 // Only a topic-level window carries `is_post_voting`; a posts window cannot,
                 // and the reducer then keeps whatever the previous window reported.
+                suggestedTopics = window.suggestedTopics.map { topic ->
+                    ThreadSuggestedTopicV2(
+                        topicId = topic.id,
+                        title = topic.title.orEmpty(),
+                        replyCount = topic.commentCount,
+                        channelName = topic.channelName,
+                    )
+                },
                 isQa = window.topic?.voting?.isQa == true,
                 blockedCount = blockedReasons.size,
             ),
@@ -804,6 +815,14 @@ class DomainThreadDependenciesV2(
         val result = actions.deletePost(serverPostId(topicId, postId))
         if (result.isSuccess) bookmarkWriter.forget(sourceId, topicId, postId)
         return result
+    }
+
+    override suspend fun recoverPost(topicId: String, postId: String): Result<Unit> {
+        val sourceId = sourceIdFor(topicId)
+            ?: return Result.failure(IllegalStateException("尚未加载帖子来源"))
+        val actions = registry?.postActions(sourceId)
+            ?: return Result.failure(UnsupportedOperationException("恢复通道未接入"))
+        return actions.recoverPost(serverPostId(topicId, postId))
     }
 
     /**

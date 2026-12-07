@@ -14,11 +14,14 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.v2.runComposeUiTest
@@ -201,6 +204,78 @@ class ThreadPageV2SmokeTest {
         onNodeWithTag("pm-participants-button").assertIsDisplayed()
         onNodeWithTag("pm-participants-button").performClick()
         assertEquals(1, opened)
+    }
+
+    @Test
+    fun aDeletedFloorKeepsItsPlaceAndOffersRecover() = runComposeUiTest {
+        val deleted = previewThreadState().posts.first().copy(
+            id = "p9",
+            kind = PostKindV2.Reply,
+            floor = 9,
+            body = "gone",
+            isDeleted = true,
+            canRecover = true,
+        )
+        // A stateful host: the ⋯ menu only renders when the reducer records `menuPostId`.
+        val harness = Harness()
+        harness.state = previewThreadState().copy(posts = listOf(deleted))
+        setContent { Host(harness, 1280.dp, 800.dp) }
+        waitForIdle()
+
+        onNodeWithTag("thread-post-deleted-p9").assertExists()
+        // The reading header has its own ⋯; the floor's is the last one.
+        onAllNodesWithContentDescription("更多操作").onLast().performClick()
+        waitForIdle()
+        onNodeWithText("恢复").assertExists()
+        onNodeWithText("编辑").assertDoesNotExist()
+    }
+
+    @Test
+    fun suggestedTopicsRenderAsAFooterSectionAndOpenTheTopicTheyCarry() = runComposeUiTest {
+        val opened = mutableListOf<String>()
+        val base = previewThreadState()
+        val state = base.copy(
+            hasNext = false,
+            suggestedTopics = listOf(
+                ThreadSuggestedTopicV2(topicId = "9001", title = "推荐 A", replyCount = 12),
+                ThreadSuggestedTopicV2(topicId = "9002", title = "推荐 B"),
+            ),
+        )
+        setContent {
+            V2TestTheme(width = 1280.dp, height = 800.dp) {
+                ThreadPageV2(
+                    state = state,
+                    onEvent = {},
+                    onOpenTopic = { topicId -> opened += topicId },
+                )
+            }
+        }
+        waitForIdle()
+
+        // The footer sits at the end of the stream, so the lazy list has to reach it first.
+        onNodeWithTag(THREAD_STREAM_TAG).performScrollToNode(hasTestTag("thread-suggested-topics"))
+        waitForIdle()
+        onNodeWithText("相关话题").assertExists()
+        onNodeWithTag("thread-suggested-9002").performClick()
+        waitForIdle()
+        assertEquals(listOf("9002"), opened)
+    }
+
+    @Test
+    fun suggestedTopicsStayHiddenWhenTheHostCannotRouteThem() = runComposeUiTest {
+        val base = previewThreadState()
+        val state = base.copy(
+            hasNext = false,
+            suggestedTopics = listOf(ThreadSuggestedTopicV2(topicId = "9001", title = "推荐 A")),
+        )
+        setContent {
+            V2TestTheme(width = 1280.dp, height = 800.dp) {
+                ThreadPageV2(state = state, onEvent = {}, onOpenTopic = null)
+            }
+        }
+        waitForIdle()
+
+        onNodeWithTag("thread-suggested-topics").assertDoesNotExist()
     }
 
     @Test
