@@ -1,4 +1,4 @@
-# Matrix audit summary — HEAD `41799fff` (2026-12-06)
+# Matrix audit summary — HEAD `724d7c23` (2026-12-07)
 
 Row-level re-verification of `feature-matrix.md` (written at `a6a787ca`). Three
 independent read-only audits, one per family range, each citing current `path:line`
@@ -47,26 +47,40 @@ non-goal, **1.16 Consent/update 6/6**, **1.18 Desktop 12/12**, **1.17 Commerce/m
 0 partial / 5 non-goal**, **1.19 App-level 10 done / 6 non-goal**.
 **1.1 Identity/session 11/11**, **1.2 Feed 20/20**, **1.4 Thread 30/30**, **1.6 Media 15/15**, **1.7 Reactions/votes/polls 10/10** are complete families (credential re-check, expiry strip, QR payload, onboarding; downvote, who-reacted, compact counts, topic vote, Q&A voters/comments). **1.3 Forum 12/14 done + 2 non-goal** is closed out. **1.5 Composer 29/35 done + 6 non-goal** is closed. The only rows left are the cited settings non-goals (launcher icon, full locale catalog, mobile scroll-hide bar). **1.15 Network is now fully decided**: 14 done + 3 non-goal — measured edge ordering (`MeasuredEdgeSelector`, TTL/policy/address-keyed cache, off by default) and the VPN tunnel guard (`VpnTunnelClassifier` + `VpnGuard`) are real, and the bundled Rust MITM gateway is a non-goal with per-capability citations (DoH, edge race, VPN pause, upstream proxy all exist natively; the desktop `compose-webview` 2.0.3 `WebSettings` has no proxy hook, so a gateway could not intercept the in-app browser either). No row is `missing` anymore.
 
-## Buttons (audited 160 of 182 table rows)
+## Buttons (160)
 
-| Report | Rows | done | partial | missing |
-|---|---|---|---|---|
-| A (§3.1 account rows, §3.2–3.4) | 100 | 36 | 23 | 41 |
-| B (§3.3 subset, §3.5, §3.6 inbox/library) | 23 | 12 | 6 | 5 |
-| C (settings/desktop subset) | 37 | 8 | 7 | 22 |
-| **Total** | **160** | **56 (35 %)** | **36 (22.5 %)** | **68 (42.5 %)** |
+`docs/reference/matrix-audit-buttons.md` is the authoritative ledger: every row re-verified
+against code, each with a `was:` note where the verdict moved. Row counts below are recounted
+from the rows, not from the earlier per-report estimates.
 
-22 rows were not reached (mostly §3.6 media/settings rows outside C's families); they are
-`unverified — not reached`, not "missing".
+| Verdict | Rows | Share |
+|---|---|---|
+| done | 123 | 77% |
+| partial | 19 | 12% |
+| missing | 14 | 9% |
+| non-goal | 4 | 2% |
+| **total** | **160** | |
 
-## Gestures and shortcuts (83)
+The remaining 14 `missing` rows are concentrated in composer aids (undo/redo/cut/copy/paste,
+cursor pad, 原图 checkbox, grid block), the settings tail (自定义节点 list, 重置自带表情,
+刷新时间线和板块缓存, 复制下载链接, `Ctrl/Cmd+Shift+N`) and shell notification affordances.
 
-| Group | Rows | done | partial | missing |
-|---|---|---|---|---|
-| 4.1 touch | 45 | 12 | 11 | 22 |
-| 4.2 pointer/hover/keyboard | 30 | 4 | 12 | 14 |
-| 4.3 focus/reorder/selection | 8 | 2 | 3 | 3 |
-| **Total** | **83** | **18 (21.7 %)** | **26 (31.3 %)** | **39 (47 %)** |
+## Gestures and shortcuts (179)
+
+`docs/reference/matrix-audit-gestures.md` is the authoritative ledger (a/b/c rows merged and
+de-duplicated; the old 83 counted only family c).
+
+| Group | Rows | done | partial | missing | non-goal |
+|---|---|---|---|---|---|
+| §4.1 touch / pointer | 98 | 57 | 17 | 22 | 2 |
+| §4.2 keyboard | 63 | 34 | 13 | 12 | 4 |
+| §4.3 focus / hover / selection | 18 | 9 | 5 | 4 | 0 |
+| **total** | **179** | **100 (56 %)** | **35 (20 %)** | **38 (21 %)** | **6 (3 %)** |
+
+Keyboard is the weakest group. The `missing` rows that are actionable on desktop are
+`Ctrl/Cmd+N`, `Ctrl/Cmd+Shift+N`, `` ` `` pane focus, `Ctrl/Cmd+Shift+7/8/9`,
+`Ctrl/Cmd+Alt+1..4` and the `Shift+3` alias; the rest are touch-only gestures (edge swipes,
+row swipes, video gestures) that the desktop shell has no surface for.
 
 ## Silent-failure defects (verified, not in the old matrix)
 
