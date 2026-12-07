@@ -376,7 +376,7 @@ first (`ArticleItem.kt:119` renders `publishDate`). The reference feed parser ke
 value and a missing date is absent, not "now". Fix: `publishDate` nullable (or the feed's fetch
 time labelled as such) and omit the label when unknown.
 
-### F16 — NMB 楼主 badge missing on desktop
+### F16 — NMB 楼主 badge missing on desktop **FIXED 2026-12-08**
 
 `ThreadReply.toDomain` never sets `isPo` (`NmbMapper.kt:140-155`), so it stays `false`; v2 builds
 the badge from that field (`ThreadPresentationMappingV2.kt:230`, `if (isPo)`), while the OP badge is
@@ -385,10 +385,10 @@ on `/api/po?id=65471637` has `user_hash = UCKrwKP`, the OP's hash (§5). The leg
 from the author id and does show it (`TopicReplyItem.kt:77`), so only desktop loses it. lightdao
 does the same derivation (`lightdao/lib/ui/widget/reply_item.dart:80,124-134`).
 
-Fix: pass the thread's `userHash` into `ThreadReply.toDomain` / `buildComments` and set
-`isPo = reply.userHash == thread.userHash`.
+Fix applied: `ThreadReply.toDomain(..., opUserHash)` sets `isPo` by hash; `buildComments` and both
+`Thread.toDomain` paths pass it. Pinned by `aReplyFromTheThreadAuthorIsMarkedAsTheOriginalPoster`.
 
-### F17 — Discourse action rows claim floor 1
+### F17 — Discourse action rows claim floor 1 **FIXED 2026-12-08**
 
 `DiscourseUserReactionDto.toActionItem` and `DiscourseUserSolvedPostDto.toActionItem` map
 `postNumber ?: 1` (`core-data/.../discourse/DiscourseUserHistoryMappers.kt:88,113`), and the
@@ -398,6 +398,8 @@ The boost mapper next door correctly uses `postNumber ?: 0` ("unknown", `:58`). 
 keeps it nullable (`CFluxDo/lib/models/user_action.dart:100-112`). Only the v2 profile surface
 renders `UserActionItem` (`DomainProfileMappingV2.kt:163`), so desktop-only. Fix: use 0/unknown,
 consistent with the boost mapper.
+
+Fix applied: both mappers use `?: 0`, and the reaction URL omits the post number when it is unknown.
 
 ### F18 — NMB board name never mapped
 
@@ -421,14 +423,15 @@ matches the reference list, but the reader header overstates by one. Can't confi
 list convention without a live Tieba session (§6); fix by subtracting 1 at the reader header (or by
 mapping `commentCount = replyNum - 1` and letting the card add it back).
 
-### F20 — NMB preview-comment floor is fabricated (latent)
+### F20 — NMB preview-comment floor is fabricated (latent) **FIXED 2026-12-08**
 
 `NmbMapper.Thread.toDomain` gives each preview reply `floor = index + 2` (`:114-116`), and
 `ForumThread.toDomain` does the same (`:208-211`). NMB has no floors; the value is only safe
 because no current card prints preview floors (`ReplyCard.kt:36-90`) and `saveTopics` overwrites
 the stored floor with `-1` (`SqlDelightSourceCache.kt:123`). If any future surface reads
 `Topic.comments[i].floor`, it will print a page-relative number that disagrees with the site's
-post id. Fix: carry the reply id (as `buildComments` already does) or mark the floor unknown.
+post id. Fix applied: preview replies carry `floor = 0` (unknown), so no surface can print a fabricated number;
+`buildComments` still uses the real post id.
 
 ---
 

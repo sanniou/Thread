@@ -503,6 +503,33 @@ class NmbPagingAdapterTest {
         }
     }
 
+    @Test
+    fun aReplyFromTheThreadAuthorIsMarkedAsTheOriginalPoster() = runBlocking {
+        // NMB identifies the 楼主 by `user_hash`; without this the desktop badge never shows
+        // while the legacy list derived it from the author id.
+        TestDb().use { db ->
+            val body = """{"id":1001,"fid":4,"ReplyCount":2,"img":"","ext":"",""" +
+                """"now":"2026-01-02(五)03:04:05","user_hash":"po-hash","name":"楼主",""" +
+                """"title":"串标题","content":"PO 内容","sage":0,"admin":0,"Hide":0,""" +
+                """"Replies":[""" +
+                """{"id":11,"user_hash":"po-hash","admin":0,"title":"无标题",""" +
+                """"now":"2026-01-02(五)03:05:00","content":"楼主的回复","img":"","ext":"","name":"楼主"},""" +
+                """{"id":12,"user_hash":"other","admin":0,"title":"无标题",""" +
+                """"now":"2026-01-02(五)03:06:00","content":"别人的回复","img":"","ext":"","name":"路人"}]}"""
+            ktorfitContract(json("/thread", body)).use { contract ->
+                val page = contract.source(db).getTopicCommentsPage(
+                    threadId = "1001",
+                    isPoOnly = false,
+                    isReverse = false,
+                    request = PageRequest(limit = 19, queryFingerprint = "all"),
+                ).getOrThrow()
+
+                assertTrue(page.items.first { it.id == "11" }.isPo)
+                assertFalse(page.items.first { it.id == "12" }.isPo)
+            }
+        }
+    }
+
     private fun json(path: String, body: String) =
         FixtureExchange(HttpMethod.Get, path, 200, body = body)
 

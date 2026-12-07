@@ -85,7 +85,9 @@ internal fun DiscourseUserReactionDto.toActionItem(
     val topicId = post?.topicId ?: return null
     val reactionLabel = reaction?.reactionValue?.takeIf { it.isNotBlank() }
     val title = post.topicTitle?.takeIf { it.isNotBlank() } ?: "主题 #$topicId"
-    val postNumber = post.postNumber ?: 1
+    // 0 = the payload did not say. Claiming 1 pointed the row at the OP; the boost mapper
+    // next door already uses this sentinel.
+    val postNumber = post.postNumber ?: 0
     return UserActionItem(
         kind = id.toString(),
         topicId = topicId.toString(),
@@ -99,7 +101,10 @@ internal fun DiscourseUserReactionDto.toActionItem(
         avatar = null,
         slug = post.slug.orEmpty(),
         createdAt = createdAt.parseDiscourseInstant() ?: Instant.fromEpochMilliseconds(0L),
-        url = "$baseUrl/t/${post.slug.orEmpty()}/$topicId/$postNumber".resolveDiscourseUrl(baseUrl),
+        url = listOfNotNull(
+            "$baseUrl/t/${post.slug.orEmpty()}/$topicId".resolveDiscourseUrl(baseUrl),
+            postNumber.takeIf { it > 0 }?.toString(),
+        ).joinToString("/"),
         // The payload names the reaction; the row shows that instead of the post-number guess.
         actionLabel = reactionLabel,
     )
@@ -110,7 +115,7 @@ internal fun DiscourseUserSolvedPostDto.toActionItem(
     username: String,
 ): UserActionItem? {
     val topic = topicId ?: return null
-    val postNumber = postNumber ?: 1
+    val postNumber = postNumber ?: 0
     return UserActionItem(
         kind = postId?.toString() ?: "$topic:$postNumber",
         topicId = topic.toString(),

@@ -717,6 +717,7 @@ class NmbSource(
                         // prints exactly this number. A page-derived sequence would disagree
                         // with the site the moment a reply is deleted or a `po` page is used.
                         floor = reply.id,
+                        opUserHash = thread.userHash,
                     )
                 },
         )

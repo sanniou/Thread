@@ -136,7 +136,9 @@ fun Thread.toDomain(
     isLocal = false,
     comments = replies
         .filter { it.id != 9999999L }
-        .mapIndexed { index, reply -> reply.toDomain(id.toString(), cdnUrl, floor = index + 2L) },
+        // NMB has no floors; a page-relative `index + 2` disagreed with the site's post id the
+        // moment a reply was deleted. 0 is the "unknown" sentinel every identity chip filters.
+        .map { reply -> reply.toDomain(id.toString(), cdnUrl, floor = 0L, opUserHash = userHash) },
     summary = null,
     tags = mutableListOf<Tag>().apply {
         // 回复的 `sage` 在参考实现里驱动每条回复的「已SAGE」标记（lightdao
@@ -160,7 +162,13 @@ fun Thread.toDomain(
  * replies while the footer kept paging.
  */
 @OptIn(ExperimentalTime::class)
-fun ThreadReply.toDomain(topicId: String, cdnUrl: String, floor: Long): Comment {
+fun ThreadReply.toDomain(
+    topicId: String,
+    cdnUrl: String,
+    floor: Long,
+    /** The thread author's hash: NMB identifies the 楼主 by hash, not by name or id. */
+    opUserHash: String? = null,
+): Comment {
     return Comment(
         id = id.toString(),
         topicId = topicId,
@@ -170,6 +178,7 @@ fun ThreadReply.toDomain(topicId: String, cdnUrl: String, floor: Long): Comment 
         content = content,
         images = createImageList(img, ext, cdnUrl),
         isAdmin = admin > 0,
+        isPo = opUserHash != null && userHash == opUserHash,
         // `page`-derived at the call site; the payload itself carries no floor.
         floor = floor,
         replyToId = null,
@@ -231,10 +240,10 @@ fun ForumThread.toDomain(
         },
         lastReplyAt = (replies.maxOfOrNull { it.now.nowToEpochMilliseconds() }
             ?: now.nowToEpochMilliseconds()),
-        comments = replies.mapIndexed { index, reply ->
-            // A forum listing has no reliable page context here; the reply's position after the
-            // OP is the only number the payload supports.
-            reply.toDomain(id.toString(), cdnUrl, floor = index + 2L)
+        comments = replies.map { reply ->
+            // No floor is knowable here: NMB numbers posts, not floors, and a listing preview
+            // has no page context. 0 keeps the identity chip off instead of inventing a number.
+            reply.toDomain(id.toString(), cdnUrl, floor = 0L, opUserHash = userHash)
         },
     )
 }
