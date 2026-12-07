@@ -7,15 +7,20 @@ import ai.saniou.coreui.v2.primitives.ThreadBadgeTone
 import ai.saniou.coreui.v2.primitives.ThreadButton
 import ai.saniou.coreui.v2.primitives.ThreadButtonSize
 import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
+import ai.saniou.coreui.v2.primitives.ThreadIconButton
+import ai.saniou.coreui.v2.primitives.ThreadIconButtonSizeV2
 import ai.saniou.coreui.v2.primitives.ThreadSurface
 import ai.saniou.coreui.v2.primitives.ThreadTag
 import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.v2.patterns.ThreadPopoverEntryV2
+import ai.saniou.coreui.v2.patterns.ThreadPopoverMenu
+import ai.saniou.coreui.v2.patterns.threadLongPressV2
+import ai.saniou.coreui.v2.patterns.threadPointerActionsV2
 import ai.saniou.thread.domain.model.block.BlockHideMode
 import ai.saniou.thread.v2.block.BlockedRowPlaceholderV2
 import ai.saniou.thread.v2.block.LocalBlockHideModeV2
 import ai.saniou.thread.v2.block.rowBlockRevealV2
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,9 +32,17 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
@@ -67,13 +80,23 @@ internal fun NestedRepliesV2(
         } else {
             null
         }
+        // 打开 opens the sub-post's own page when this surface has one; a preview without the
+        // sheet falls back to the same server read the row tap performs. Neither existing means
+        // the menu simply has no 打开 entry.
+        val openPage: (() -> Unit)? = if (reading.nestedSheetAvailable) {
+            { reading.openNestedSheet(post) }
+        } else {
+            null
+        }
         visible.forEach { reply ->
             NestedReplyRowV2(
                 reply = reply,
                 maxDepth = state.dialect.maxNestingDepth,
                 canQuote = quotable,
                 onQuote = { onEvent(ThreadEventV2.Quote(reply.id)) },
+                onCopy = { onEvent(ThreadEventV2.CopyNestedReplyText(post.id, reply.id)) },
                 onOpen = openRow,
+                onOpenPage = openPage,
             )
         }
         when {
@@ -186,6 +209,11 @@ private fun nestedActionLabelV2(
 
 /**
  * C30 NestedReplyRow: Tieba 楼中楼 / Discourse tree / NMB inline refs.
+ *
+ * The row is tap-only for its parent page; the reference's sub-post actions (回复 / 复制 /
+ * 打开) live behind a press-and-hold or a context click, anchored on the row's ⋯ button.
+ * Both pointer paths open the same menu, and a child control that already handled the press
+ * (the 回复 button, a link) keeps it: `threadLongPressV2` only claims an unconsumed hold.
  * Indent is capped at the dialect depth; deeper replies become a continuation row.
  */
 @Composable
@@ -194,7 +222,12 @@ private fun NestedReplyRowV2(
     maxDepth: Int,
     canQuote: Boolean,
     onQuote: () -> Unit,
+    /** Copy this row's server body; the reducer re-reads it so a stale menu cannot leak one. */
+    onCopy: () -> Unit,
+    /** Load the parent's full server 楼中楼 list; null when there is nothing more to read. */
     onOpen: (() -> Unit)?,
+    /** Open the sub-post's own page (the 楼中楼 sheet); null when the surface has none. */
+    onOpenPage: (() -> Unit)?,
 ) {
     val colors = ThreadThemeV2.colors
     val spacing = ThreadThemeV2.spacing
@@ -202,85 +235,148 @@ private fun NestedReplyRowV2(
     val reveal = rowBlockRevealV2()
     val hideMode = LocalBlockHideModeV2.current
     val depth = reply.depth.coerceIn(0, maxDepth)
-    Row(
+    // A body the reader's own rule hides is not on screen, so its menu must not offer to copy
+    // or open it: the placeholder is the only thing the row claims until it is revealed.
+    val blocked = reply.blockedReason != null && !reveal.isRevealed(reply.id)
+    var menuOpen by remember(reply.id) { mutableStateOf(false) }
+    val menuItems: List<ThreadPopoverEntryV2> = if (blocked) {
+        emptyList()
+    } else {
+        buildList {
+            if (canQuote) add(ThreadPopoverEntryV2.Item("回复", onQuote))
+            if (reply.body.isNotBlank()) add(ThreadPopoverEntryV2.Item("复制", onCopy))
+            // 打开 prefers the row's own page; a preview without the sheet falls back to the
+            // same server read its tap performs. Neither existing leaves the entry absent.
+            (onOpenPage ?: onOpen)?.let { open -> add(ThreadPopoverEntryV2.Item("打开", open)) }
+        }
+    }
+    val menuAvailable = menuItems.isNotEmpty()
+    Box(
         modifier = Modifier
             .fillMaxWidth()
+            .padding(start = (depth * 16).dp)
+            // A semantics action keeps the row's tap reachable for assistive tech; the gesture
+            // detector below owns the same tap so a hold never fires both.
             .then(
                 if (onOpen != null) {
-                    Modifier.clickable(role = Role.Button, onClickLabel = "查看楼中楼", onClick = onOpen)
+                    Modifier.semantics {
+                        role = Role.Button
+                        onClick(label = "查看楼中楼") {
+                            onOpen()
+                            true
+                        }
+                    }
                 } else {
                     Modifier
                 },
             )
-            .padding(start = (depth * 16).dp),
-        horizontalArrangement = Arrangement.spacedBy(spacing.s2),
-        verticalAlignment = Alignment.Top,
+            .then(
+                if (menuAvailable) {
+                    Modifier.threadPointerActionsV2(onSecondaryClick = { menuOpen = true })
+                } else {
+                    Modifier
+                },
+            )
+            .then(
+                if (menuAvailable || onOpen != null) {
+                    Modifier.threadLongPressV2(
+                        onLongClick = if (menuAvailable) ({ menuOpen = true }) else null,
+                        onTap = onOpen,
+                    )
+                } else {
+                    Modifier
+                },
+            ),
     ) {
-        ThreadAvatar(
-            name = reply.authorName,
-            size = ThreadAvatarSizeV2.Xs,
-            contentDescription = null,
-        )
-        Column(modifier = Modifier.weight(1f)) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(spacing.s2),
-            ) {
-                Text(
-                    text = reply.authorName,
-                    style = typography.micro,
-                    color = colors.inkSecondary,
-                    maxLines = 1,
-                )
-                reply.replyToName?.let { target ->
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(spacing.s2),
+            verticalAlignment = Alignment.Top,
+        ) {
+            ThreadAvatar(
+                name = reply.authorName,
+                size = ThreadAvatarSizeV2.Xs,
+                contentDescription = null,
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(spacing.s2),
+                ) {
                     Text(
-                        text = "回复 $target",
+                        text = reply.authorName,
+                        style = typography.micro,
+                        color = colors.inkSecondary,
+                        maxLines = 1,
+                    )
+                    reply.replyToName?.let { target ->
+                        Text(
+                            text = "回复 $target",
+                            style = typography.micro,
+                            color = colors.inkMuted,
+                            maxLines = 1,
+                        )
+                    }
+                    reply.refLabel?.let { ThreadTag(text = it) }
+                    Spacer(Modifier.weight(1f))
+                    Text(
+                        text = reply.timeLabel,
                         style = typography.micro,
                         color = colors.inkMuted,
                         maxLines = 1,
                     )
                 }
-                reply.refLabel?.let { ThreadTag(text = it) }
-                Spacer(Modifier.weight(1f))
-                Text(
-                    text = reply.timeLabel,
-                    style = typography.micro,
-                    color = colors.inkMuted,
-                    maxLines = 1,
+                // A 楼中楼 row from a blocked author is hidden by the same rule as a floor, so it
+                // gets the same placeholder instead of a silently shorter reply list.
+                val reason = reply.blockedReason
+                if (reason != null && hideMode == BlockHideMode.HIDDEN && !reveal.isRevealed(reply.id)) {
+                    return@Row
+                }
+                if (reason != null && !reveal.isRevealed(reply.id)) {
+                    BlockedRowPlaceholderV2(
+                        reason = reason,
+                        onReveal = { reveal.reveal(reply.id) },
+                        label = "已屏蔽的楼中楼",
+                    )
+                } else {
+                    Text(
+                        text = reply.body,
+                        style = scaleReadingBodyStyleV2(
+                            typography.uiBody,
+                            LocalThreadReadingV2.current.bodyScale,
+                        ),
+                        color = colors.ink,
+                        maxLines = 4,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            if (canQuote) {
+                ThreadButton(
+                    onClick = onQuote,
+                    text = "回复",
+                    variant = ThreadButtonVariant.Quiet,
+                    size = ThreadButtonSize.Compact,
                 )
             }
-            // A 楼中楼 row from a blocked author is hidden by the same rule as a floor, so it
-            // gets the same placeholder instead of a silently shorter reply list.
-            val reason = reply.blockedReason
-            if (reason != null && hideMode == BlockHideMode.HIDDEN && !reveal.isRevealed(reply.id)) {
-                return@Row
-            }
-            if (reason != null && !reveal.isRevealed(reply.id)) {
-                BlockedRowPlaceholderV2(
-                    reason = reason,
-                    onReveal = { reveal.reveal(reply.id) },
-                    label = "已屏蔽的楼中楼",
-                )
-            } else {
-                Text(
-                    text = reply.body,
-                    style = scaleReadingBodyStyleV2(
-                        typography.uiBody,
-                        LocalThreadReadingV2.current.bodyScale,
-                    ),
-                    color = colors.ink,
-                    maxLines = 4,
-                    overflow = TextOverflow.Ellipsis,
+            if (menuAvailable) {
+                ThreadPopoverMenu(
+                    expanded = menuOpen,
+                    onDismissRequest = { menuOpen = false },
+                    items = menuItems,
+                    anchor = {
+                        ThreadIconButton(
+                            contentDescription = "楼中楼更多操作",
+                            onClick = { menuOpen = true },
+                            size = ThreadIconButtonSizeV2.Compact,
+                            modifier = Modifier.testTag(nestedReplyMenuTagV2(reply.id)),
+                        ) { Text("⋯", style = typography.label, color = colors.inkSecondary) }
+                    },
                 )
             }
-        }
-        if (canQuote) {
-            ThreadButton(
-                onClick = onQuote,
-                text = "回复",
-                variant = ThreadButtonVariant.Quiet,
-                size = ThreadButtonSize.Compact,
-            )
         }
     }
 }
+
+/** Test handle for the sub-post menu trigger, one per reply id. */
+internal fun nestedReplyMenuTagV2(replyId: String): String = "thread-nested-menu-$replyId"

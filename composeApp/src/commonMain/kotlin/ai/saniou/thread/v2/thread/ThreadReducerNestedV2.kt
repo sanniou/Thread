@@ -15,6 +15,7 @@ object ThreadReducerNestedV2 {
         is ThreadEventV2.LoadNestedReplies -> onLoadNestedReplies(state, event.postId)
         is ThreadEventV2.NestedRepliesLoaded -> onNestedRepliesLoaded(state, event)
         is ThreadEventV2.NestedRepliesFailed -> onNestedRepliesFailed(state, event)
+        is ThreadEventV2.CopyNestedReplyText -> copyNestedReplyText(state, event)
         is ThreadEventV2.ToggleBodyExpanded -> toggleBody(state, event.postId)
         is ThreadEventV2.MarkRead -> onMarkRead(state, event.postIds)
         else -> state.reduction()
@@ -98,6 +99,33 @@ private fun onNestedRepliesFailed(
         error = event.message ?: "楼中楼加载失败",
     )
     return state.copy(nestedPages = state.nestedPages + (event.postId to page)).reduction()
+}
+
+/**
+ * Copy one nested reply's body.
+ *
+ * The row that dispatched the event is display state; the reducer re-reads the body from the
+ * same list the reader saw ([ThreadStateV2.visibleNested], where a server page replaces the
+ * preview), so a stale menu cannot copy a row that was replaced by a newer page. A blocked
+ * sub-post is refused here as well as in the menu: its body must never reach the clipboard
+ * through a stale event.
+ */
+private fun copyNestedReplyText(
+    state: ThreadStateV2,
+    event: ThreadEventV2.CopyNestedReplyText,
+): ThreadReductionV2 {
+    val post = state.post(event.postId)
+        ?: return state.reduction(ThreadEffectV2.Notify("这条楼中楼已不在已加载范围内"))
+    // `visibleNested` is the list the reader saw (server page replacing the preview, dialect
+    // depth cap applied), so a stale menu cannot copy a row the newer page dropped.
+    val reply = state.visibleNested(post).firstOrNull { it.id == event.replyId }
+        ?: return state.reduction(ThreadEffectV2.Notify("这条楼中楼已不在已加载范围内"))
+    if (reply.blockedReason != null) {
+        return state.reduction(ThreadEffectV2.Notify("这条楼中楼已被屏蔽，展开后才能复制"))
+    }
+    val text = reply.body.trim()
+    if (text.isEmpty()) return state.reduction(ThreadEffectV2.Notify("这条楼中楼没有可复制的内容"))
+    return state.reduction(ThreadEffectV2.CopyText(text))
 }
 
 private fun toggleBody(state: ThreadStateV2, postId: String): ThreadReductionV2 {

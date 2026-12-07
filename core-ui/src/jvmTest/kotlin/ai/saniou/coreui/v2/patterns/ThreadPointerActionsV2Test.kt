@@ -162,6 +162,34 @@ class ThreadPointerActionsV2Test {
     }
 
     @Test
+    fun aRowThatOwnsItsTapTakesBothGesturesFromOneDetector() = runComposeUiTest {
+        // The sub-post row's tap loads the page and its hold opens the menu: one detector owns
+        // both, so a hold is never also reported as a tap.
+        var holds = 0
+        var taps = 0
+        setContent {
+            ThreadV2TestTheme {
+                Box(
+                    Modifier
+                        .size(120.dp)
+                        .testTag("row")
+                        .threadLongPressV2(onTap = { taps += 1 }, onLongClick = { holds += 1 }),
+                )
+            }
+        }
+
+        onNodeWithTag("row").performTouchInput { click() }
+        waitForIdle()
+        assertEquals(1, taps)
+        assertEquals(0, holds)
+
+        onNodeWithTag("row").performTouchInput { longClick() }
+        waitForIdle()
+        assertEquals(1, taps, "a hold is not a tap")
+        assertEquals(1, holds)
+    }
+
+    @Test
     fun aChildThatHandledThePressDoesNotOpenTheRowMenu() = runComposeUiTest {
         var holds = 0
         setContent {

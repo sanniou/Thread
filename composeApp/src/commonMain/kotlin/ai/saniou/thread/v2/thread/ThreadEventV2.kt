@@ -184,6 +184,19 @@ sealed interface ThreadEventV2 {
 
     data class MarkTopicUnreadFailed(val message: String? = null) : ThreadEventV2
     data class CopyPostLink(val postId: String) : ThreadEventV2
+
+    /**
+     * Copy the body of one 楼中楼 / nested reply.
+     *
+     * A sub-post has no permalink of its own on every source, so the long-press menu copies the
+     * content the server actually delivered (the reference's 复制内容) instead of inventing a
+     * `#floor` link for a row that carries none. [postId] names the parent so the lookup also
+     * works when the server page replaced the inline preview.
+     */
+    data class CopyNestedReplyText(
+        val postId: String,
+        val replyId: String,
+    ) : ThreadEventV2
     data class SharePost(val postId: String) : ThreadEventV2
     data class ReportPost(val postId: String) : ThreadEventV2
     data class BlockAuthor(val postId: String) : ThreadEventV2

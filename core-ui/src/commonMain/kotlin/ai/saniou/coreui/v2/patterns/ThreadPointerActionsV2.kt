@@ -92,11 +92,21 @@ fun Modifier.threadPointerActionsV2(
  * reader has no secondary button, so the same menu must be reachable by press-and-hold. Only
  * the hold is claimed: `detectTapGestures` waits for an unconsumed down, so a tap that a child
  * (button, link, selectable text) already handled never opens the row menu as a side effect.
+ *
+ * A row that owns its own tap as well can pass [onTap] and let this detector own both: the hold
+ * then never also fires the tap, while a child control's press still wins because the child
+ * consumes its down first.
  */
-fun Modifier.threadLongPressV2(onLongClick: (() -> Unit)?): Modifier {
-    if (onLongClick == null) return this
-    return pointerInput(onLongClick) {
-        detectTapGestures(onLongPress = { onLongClick() })
+fun Modifier.threadLongPressV2(
+    onTap: (() -> Unit)? = null,
+    onLongClick: (() -> Unit)?,
+): Modifier {
+    if (onLongClick == null && onTap == null) return this
+    return pointerInput(onLongClick, onTap) {
+        detectTapGestures(
+            onTap = onTap?.let { tap -> { tap() } },
+            onLongPress = onLongClick?.let { long -> { long() } },
+        )
     }
 }
 

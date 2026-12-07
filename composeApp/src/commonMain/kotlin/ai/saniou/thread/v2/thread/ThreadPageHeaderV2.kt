@@ -4,6 +4,9 @@ import ai.saniou.coreui.v2.patterns.ThreadPopoverEntryV2
 import ai.saniou.coreui.v2.patterns.ThreadPopoverMenu
 import ai.saniou.coreui.v2.primitives.ThreadBadgeDot
 import ai.saniou.coreui.v2.primitives.ThreadBadgeTone
+import ai.saniou.coreui.v2.primitives.ThreadButton
+import ai.saniou.coreui.v2.primitives.ThreadButtonSize
+import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
 import ai.saniou.coreui.v2.primitives.ThreadIconButton
 import ai.saniou.coreui.v2.primitives.ThreadIconButtonSizeV2
 import ai.saniou.coreui.v2.theme.ThreadThemeV2
@@ -30,6 +33,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
 /**
+ * The channel breadcrumb's test handle; present only when a real channel route is wired.
+ */
+internal const val THREAD_HEADER_CHANNEL_TAG = "thread-header-channel"
+
+/**
  * Reading header, filter bar, title block and the stream footer.
  *
  * These pieces never own loading state: the header survives every window/error transition, and
@@ -41,6 +49,13 @@ internal fun ThreadReadingHeaderV2(
     onEvent: (ThreadEventV2) -> Unit,
     onBack: (() -> Unit)?,
     onOpenParticipants: (() -> Unit)?,
+    /**
+     * Opens the source's channel page for [ThreadHeaderV2.channelId].
+     *
+     * The host owns the route grammar, so a page without a channel route keeps the plain-text
+     * breadcrumb: no control is drawn for a page that would send the reader nowhere.
+     */
+    onOpenChannel: ((String) -> Unit)? = null,
     /**
      * Opens the AI summary sheet. Null when the page has no reading port; the entry is also
      * gated on the dialect, so a source without a summary connector never advertises it.
@@ -84,13 +99,26 @@ internal fun ThreadReadingHeaderV2(
                     )
                     if (header.channelName.isNotBlank()) {
                         Text("›", style = typography.meta, color = colors.inkMuted)
-                        Text(
-                            text = header.channelName,
-                            style = typography.meta,
-                            color = colors.inkSecondary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                        val channelId = header.channelId
+                        val openChannel = onOpenChannel
+                        if (openChannel != null && channelId.isNotBlank()) {
+                            ThreadButton(
+                                onClick = { openChannel(channelId) },
+                                text = header.channelName,
+                                variant = ThreadButtonVariant.Quiet,
+                                size = ThreadButtonSize.Compact,
+                                contentDescription = "打开 ${header.channelName} 板块",
+                                modifier = Modifier.testTag(THREAD_HEADER_CHANNEL_TAG),
+                            )
+                        } else {
+                            Text(
+                                text = header.channelName,
+                                style = typography.meta,
+                                color = colors.inkSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
                     Text("›", style = typography.meta, color = colors.inkMuted)
                     Text(

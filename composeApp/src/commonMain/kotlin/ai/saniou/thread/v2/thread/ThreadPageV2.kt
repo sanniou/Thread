@@ -74,6 +74,12 @@ fun ThreadPageV2(
      */
     onOpenTopic: ((String) -> Unit)? = null,
     /**
+     * Opens the topic's channel page (Tieba 吧 / Discourse 分类 / board). The host owns the route
+     * grammar, so a page without this callback keeps the breadcrumb as plain text; the header
+     * never renders a channel control that could only send the reader nowhere.
+     */
+    onOpenChannel: ((sourceId: String, channelId: String) -> Unit)? = null,
+    /**
      * The thread port the reading tools call (AI summary, edit history, live channel, nested
      * answers). `null` keeps the tools hidden: a page without a port must not show a control
      * that could only fail.
@@ -202,6 +208,9 @@ fun ThreadPageV2(
                 onEvent = onEvent,
                 onBack = onBack,
                 onOpenParticipants = onOpenParticipants,
+                onOpenChannel = onOpenChannel?.let { open ->
+                    { channelId -> open(state.header?.sourceId.orEmpty(), channelId) }
+                },
                 onOpenSummary = readingStore?.let { store -> { store.openSummary() } },
             )
             if (state.sourceMode) ThreadSourceEditorTabV2(state = state, onEvent = onEvent)

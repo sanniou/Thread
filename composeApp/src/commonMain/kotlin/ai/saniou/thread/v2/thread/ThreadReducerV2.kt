@@ -92,6 +92,7 @@ object ThreadReducerV2 {
         is ThreadEventV2.LoadNestedReplies,
         is ThreadEventV2.NestedRepliesLoaded,
         is ThreadEventV2.NestedRepliesFailed,
+        is ThreadEventV2.CopyNestedReplyText,
         is ThreadEventV2.ToggleBodyExpanded,
         is ThreadEventV2.MarkRead -> ThreadReducerNestedV2.reduce(state, event)
 
