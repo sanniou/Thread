@@ -1,6 +1,6 @@
 # Matrix audit — §4 gestures & shortcuts (true ledger)
 
-HEAD: `12f7aefa` · Date: 2026-12-07 · read-only re-audit; no code changed.
+HEAD: `ac111cc5` · Date: 2026-12-07 · re-audit, then the fixes it found (floor chords, long-press, sheet drag, toast swipe, viewer chrome, bubble drag).
 
 Supersedes the §4 verdicts in `matrix-audit-a.md`, `matrix-audit-b.md` and `matrix-audit-c.md`. Row labels keep the
 original numbering (`c` rows) and wording so the ledgers diff cleanly.
@@ -18,22 +18,24 @@ the citation is stated.
 
 | Verdict | Rows | Share |
 |---|---|---|
-| done | 83 | 46% |
-| partial | 38 | 21% |
-| missing | 52 | 29% |
+| done | 100 | 56% |
+| partial | 35 | 20% |
+| missing | 38 | 21% |
 | non-goal | 6 | 3% |
 | **total** | **179** | |
 
-Measured rows: a = 81, b = 15, c = 83.
+The closing pass implemented floor chords, long-press floors, sheet drag-dismiss,
+toast swipe, viewer chrome toggle and the read-later bubble drag; the `was:` note on
+each row shows the earlier verdict.
 
 ## Per-family breakdown
 
 | Family | Rows | done | partial | missing | non-goal |
 |---|---|---|---|---|---|
-| §4.1 touch / pointer | 98 | 46 | 20 | 30 | 2 |
-| §4.2 keyboard | 63 | 28 | 13 | 18 | 4 |
+| §4.1 touch / pointer | 98 | 57 | 17 | 22 | 2 |
+| §4.2 keyboard | 63 | 34 | 13 | 12 | 4 |
 | §4.3 focus / hover / selection | 18 | 9 | 5 | 4 | 0 |
-| **total** | **179** | **83** | **38** | **52** | **6** |
+| **total** | **179** | **100** | **35** | **38** | **6** |
 
 ## Drift summary
 
@@ -55,7 +57,7 @@ Measured rows: a = 81, b = 15, c = 83.
 |---|---|---|---|---|---|---|---|
 | 1 | Tap card/row → detail | a | done | **done** | `ui/patterns/ThreadRowsV2.kt:187-200` `clickable(role=Button)` | row onClick → navigation / selection | — |
 | 2 | Long-press card → context menu | a | partial | **done** | `ui/patterns/ThreadRowsV2.kt:128-132` (`contextMenuItems` ⇒ longPress) + `comp/feed/FeedRowV2.kt:118` | menu open → row actions | was: partial → done (feed / library / inbox / channel rows all pass menus; search + history rows still pass none) |
-| 3 | Long-press post → floor actions | a | partial | **partial** | `comp/thread/ThreadPostV2.kt:120-123` secondary click only | `ThreadEventV2.OpenMenu` | no touch long-press on the floor body; next: `onLongClick` on `ThreadPostItemV2` |
+| 3 | Long-press post → floor actions | a | partial | **done** | `comp/thread/ThreadPostV2.kt:135` `threadLongPressV2` (shared `ui/patterns/ThreadPointerActionsV2.kt:132-145`) opens the same `OpenMenu` as the ⋯/right-click | `ThreadEventV2.OpenMenu` | was: partial → done; a child button keeps its own press |
 | 4 | Long-press avatar → radial user actions | a | missing | **missing** | `comp/thread/ThreadPostV2.kt:181-196` avatar is click-only | — | next: long-press on `ThreadAvatar` → user actions |
 | 5 | Long-press reaction → palette | a | partial | **partial** | `comp/thread/ThreadPostActionBarV2.kt:146-149` like `onLongClick` → palette; `comp/thread/ThreadReactionV2.kt:115` chip long-press → who-reacted | `OpenReactionPalette` / `OpenReactionUsers` | no drag-select after the hold; next: drag-select in the palette |
 | 6 | Hover reaction → palette | a | missing | **done** | `comp/thread/ThreadReactionV2.kt:88-99` hover 300 ms on ＋ | `OpenReactionPalette` | was: missing → done |
@@ -69,7 +71,7 @@ Measured rows: a = 81, b = 15, c = 83.
 | 14 | Drag reorder (accounts/boards/phrases/nav/sidebar) | a | missing | **partial** | phrases only (`comp/compose/ComposerToolSheetsV2.kt:247-269`); nav uses buttons | `onMove` | was: missing → partial; no drag for accounts / boards / sidebar; next: `ReorderableList` for the nav order |
 | 15 | Swipe left/right → delete/archive | a | missing | **missing** | grep `SwipeToDismiss|anchoredDraggable|swipeable` in `comp/`, `ui/` = 0 | — | next: swipe-to-remove on inbox / library / history rows |
 | 16 | Pull to refresh (every list) | a | missing | **partial** | feed only: `comp/feed/FeedPageStatesV2.kt:87,123` `ThreadFeedPullRefreshV2` | `FeedEventV2.Refresh` | was: missing → partial; thread / channel / library / inbox / history have buttons or F5 only; next: reuse the wrapper |
-| 17 | Pull up / scroll to end | a | done | **done** | footer dwell auto-load `comp/thread/ThreadPageHeaderV2.kt:345-380` | `LoadNextPage` | — |
+| 17 | Pull up / scroll to end | a | done | **done** | footer dwell auto-load `comp/thread/ThreadStreamChromeV2.kt:150-190` | `LoadNextPage` | — |
 | 18 | Scroll up → hide bar/FAB | a | missing | **missing** | bottom bar fixed `comp/shell/WorkbenchShell.kt:897-985` | — | next: scroll-linked chrome |
 | 19 | Overscroll stretch | a | done | **done** | Compose default overscroll; no custom glow in `comp/` | — | framework default |
 | 20 | Tap image → viewer at index | a | done | **done** | `comp/thread/ThreadPostMediaV2.kt:108` → `ui/primitives/ThreadImageThumbV2.kt:53` | viewer opens at the tapped index | — |
@@ -79,17 +81,17 @@ Measured rows: a = 81, b = 15, c = 83.
 | 24 | Pinch / pan zoom | a | done | **done** | `ui/primitives/ThreadImageViewerPageV2.kt:145-150` | zoomable / zooming | — |
 | 25 | Swipe horizontal (viewer) | a | done | **done** | `ui/primitives/ThreadImageViewerV2.kt:269-277` HorizontalPager | prev/next image | — |
 | 26 | Drag down/up → dismiss | a | done | **done** | `ui/primitives/ThreadImageViewerPageV2.kt:91-110` (18 % threshold) | `onDismiss` | — |
-| 27 | Tap viewer → toggle chrome | a | missing | **missing** | HUD always composed `ui/primitives/ThreadImageViewerHudV2.kt:55-115` | — | next: tap-to-toggle chrome in `ThreadImageViewerV2` |
+| 27 | Tap viewer → toggle chrome | a | missing | **done** | tap on the image via `zoomimage`'s `onTap` (`ui/primitives/ThreadImageViewerPageV2.kt:138`) flips `chromeVisible` (`ui/primitives/ThreadImageViewerV2.kt:164,345`) and the HUD fades through `AnimatedVisibility` (`:358`) | chrome layer hidden/reshown; Esc still at `:293` | was: missing → done; double-tap is a zoom, never two toggles (the tap waits out the double-tap window); hidden HUD leaves the tree so it cannot swallow the tap that brings it back |
 | 28 | Double-tap video play/pause | a | missing | **partial** | native `<video controls>` (`composeApp/src/jvmMain/kotlin/ai/saniou/thread/v2/media/PlatformMediaV2.jvm.kt:42-60`) | native controls | was: missing → partial; no app gesture; next: app-level video gesture layer |
 | 29 | Drag horizontal video scrub | a | missing | **partial** | native seek bar only | — | was: missing → partial; same |
 | 30 | Drag vertical video volume/brightness | a | missing | **missing** | no vertical gesture handling | — | next: video gesture layer |
 | 31 | Long-press video 2× | a | missing | **missing** | no speed control | — | next: video gesture layer |
-| 32 | Drag-down sheet dismiss | a | missing | **missing** | `ui/patterns/ThreadSheetScaffoldV2.kt:95-130` scrim tap + Esc only; handle decorative | — | next: drag gesture on the sheet handle |
-| 33 | Swipe snackbar dismiss | a | missing | **missing** | `ui/primitives/ThreadToastV2.kt:139-145` auto-dismiss only | — | next: swipe-to-dismiss on the toast |
+| 32 | Drag-down sheet dismiss | a | missing | **done** | handle grab strip drag → `detectSheetDismissDrag` (`ui/patterns/ThreadSheetScaffoldV2.kt:351`), offset applied at `:186`, thresholds at `:159,207` | `onDismiss` through the same `closeOnce` path as scrim/Esc (`:152-160`) | was: missing → done; only the handle claims verticals (content scrolls), upward drags do not move it, `dismissible = false` disables all three exits |
+| 33 | Swipe snackbar dismiss | a | missing | **done** | horizontal swipe → `detectHorizontalSwipe` (`ui/primitives/ThreadToastV2.kt:256`), wired at `:198`; distance/velocity at `:169-172` | `onDismiss()` → host removes the toast | was: missing → done; both directions, touch-slop gated, action click untouched |
 | 34 | Edge swipe left → back | a | missing | **missing** | no edge gesture handler | — | next: none planned (desktop shell) |
 | 35 | Edge swipe right → drawer | a | missing | **missing** | channel catalog is a pane | — | next: none planned |
 | 36 | Drag pane divider | a | done | **done** | `ui/patterns/ThreadResizeHandleV2.kt:91-112`; source column `comp/shell/WorkbenchShell.kt:352-380` | pane width persisted | — |
-| 37 | Drag read-later bubble | a | missing | **missing** | `comp/readlater/ReadLaterBubbleV2.kt:35-66` click only | — | next: draggable bubble |
+| 37 | Drag read-later bubble | a | missing | **done** | `detectDragGestures` on the bubble (`comp/readlater/ReadLaterBubbleV2.kt:94`) with clamp/snap in `comp/readlater/ReadLaterBubblePlacementV2.kt:81-106` | travel persisted through `ReadLaterBubblePlacementStoreV2` (file on desktop) | was: missing → done; snaps to the nearer horizontal edge, clamped to the window, a press without movement is still a click |
 | 38 | Double-tap selected tab → scroll-top/refresh | a | missing | **missing** | bottom bar `selectable` single-tap only `comp/shell/WorkbenchShell.kt:897-970` | — | next: re-tap → scroll-to-top |
 | 39 | Middle-click card → detail pane | a | missing | **done** | `comp/library/LibraryPageV2.kt:269` `onMiddleClick = OpenInPane`; inbox `O` key `comp/inbox/InboxPageV2.kt:125-128`; `ui/patterns/ThreadPointerActionsV2.kt:32-100` | `LibraryEventV2.OpenInPane` / `OpenFocusedInPane` | was: missing → done (feed middle-click opens the detail, not the pane) |
 | 40 | Mouse button 4 → back | a | missing | **done** | `ui/patterns/ThreadPointerActionsV2.kt:52-60,113`; provided `comp/shell/WorkbenchShell.kt:256-260` | `WorkbenchAction.Back` | was: missing → done |
@@ -99,7 +101,7 @@ Measured rows: a = 81, b = 15, c = 83.
 | 44 | Tap chevron long post → expand | a | done | **done** | `comp/thread/ThreadPostV2.kt:96-118` 展开全文 | `ToggleBodyExpanded` | — |
 | 45 | Tap card / row | b | done | **done** | `ui/patterns/ThreadRowsV2.kt:187-200` | row onClick | — |
 | 46 | Long-press card → context menu | b | missing | **done** | `ui/patterns/ThreadRowsV2.kt:128-132`; library `comp/library/LibraryPageV2.kt:273-291`; inbox `comp/inbox/InboxPageV2.kt:240-266` | menu actions | was: missing → done (search + history rows still pass no menu) |
-| 47 | Long-press post → 回复/复制/举报/收藏/删除 | b | missing | **partial** | `comp/thread/ThreadPostV2.kt:120-123` secondary click only | `OpenMenu` | was: missing → partial; no touch long-press; next: `onLongClick` on the floor body |
+| 47 | Long-press post → 回复/复制/举报/收藏/删除 | b | missing | **done** | `comp/thread/ThreadPostV2.kt:135` `threadLongPressV2` → the ⋯ menu (`ThreadPostActionBarV2.kt:229-285`) | `OpenMenu` | was: partial → done |
 | 48 | Long-press avatar → radial user actions | b | missing | **missing** | avatar is click-only | — | next: long-press on `ThreadAvatar` |
 | 49 | Long-press bookmark | b | missing | **partial** | library rows open their menu on long-press `comp/library/LibraryPageV2.kt:273-291` | `RequestRemove` / `OpenMeta` | was: missing → partial; the post-footer 收藏 button has no long-press; next: add it |
 | 50 | Swipe left/right Inbox / Bookmarks / History | b | missing | **missing** | grep swipe APIs in `comp/` = 0 | — | next: swipe-to-remove on those three lists |
@@ -108,7 +110,7 @@ Measured rows: a = 81, b = 15, c = 83.
 | 53 | Middle-click card | b | missing | **done** | `comp/library/LibraryPageV2.kt:269`; `ui/patterns/ThreadPointerActionsV2.kt:62-70` | `OpenInPane` | was: missing → done |
 | 54 | 01 Tap card/row → detail | c | done | **done** | `ui/patterns/ThreadRowsV2.kt:187-200` | row onClick | — |
 | 55 | 02 Long-press card → context menu | c | partial | **done** | `ui/patterns/ThreadRowsV2.kt:128-132`; feed `comp/feed/FeedRowV2.kt:118`; library / inbox / channel rows pass menus | menu actions | was: partial → done (search + history rows have none) |
-| 56 | 03 Long-press post → 回复/复制/举报/收藏/删除 | c | partial | **partial** | `comp/thread/ThreadPostV2.kt:120-123` | `OpenMenu` | touch long-press missing |
+| 56 | 03 Long-press post → 回复/复制/举报/收藏/删除 | c | partial | **done** | `comp/thread/ThreadPostV2.kt:135` | `OpenMenu` | was: partial → done |
 | 57 | 04 Long-press avatar → radial user actions | c | missing | **missing** | click-only avatar | — | next: long-press on `ThreadAvatar` |
 | 58 | 05 Long-press reaction → palette, drag select | c | partial | **partial** | `comp/thread/ThreadPostActionBarV2.kt:146-149`; `comp/thread/ThreadReactionV2.kt:115` | `OpenReactionPalette` / `OpenReactionUsers` | no drag-select; next: drag-select in the palette |
 | 59 | 06 Hover reaction → palette after 300 ms | c | partial | **done** | `comp/thread/ThreadReactionV2.kt:88-99` (REACTION_HOVER_DELAY_MS) | `OpenReactionPalette` | was: partial → done |
@@ -123,7 +125,7 @@ Measured rows: a = 81, b = 15, c = 83.
 | 68 | 15 Drag reorder (accounts/boards/nav) | c | missing | **partial** | phrases only (`comp/compose/ComposerToolSheetsV2.kt:247-269`) | `onMove` | was: missing → partial; no drag for accounts / boards / nav |
 | 69 | 16 Swipe left/right (inbox/bookmarks/history) | c | missing | **missing** | no swipe APIs in `comp/` | — | next: swipe-to-remove |
 | 70 | 17 Pull to refresh | c | partial | **partial** | feed only `comp/feed/FeedPageStatesV2.kt:87,123` | `FeedEventV2.Refresh` | other lists use buttons/F5 |
-| 71 | 18 Pull up / load more | c | done | **done** | footer dwell `comp/thread/ThreadPageHeaderV2.kt:345-380` | `LoadNextPage` | — |
+| 71 | 18 Pull up / load more | c | done | **done** | footer dwell `comp/thread/ThreadStreamChromeV2.kt:150-190` | `LoadNextPage` | — |
 | 72 | 19 Scroll up → hide bottom bar + FAB | c | missing | **missing** | bottom bar fixed `comp/shell/WorkbenchShell.kt:897-985` | — | next: scroll-linked chrome |
 | 73 | 20 Overscroll → platform stretch, no glow | c | done | **done** | Compose default; no custom glow | — | framework default |
 | 74 | 21 Tap image → viewer at index | c | done | **done** | `comp/thread/ThreadPostMediaV2.kt:108` → `ui/primitives/ThreadImageThumbV2.kt:53` | viewer at index | — |
@@ -133,17 +135,17 @@ Measured rows: a = 81, b = 15, c = 83.
 | 78 | 25 Pinch/pan viewer | c | done | **done** | `ui/primitives/ThreadImageViewerPageV2.kt:145-150` | zoomable | — |
 | 79 | 26 Swipe horizontal viewer → prev/next | c | done | **done** | `ui/primitives/ThreadImageViewerV2.kt:269-277` | pager | — |
 | 80 | 27 Drag down/up viewer → dismiss | c | done | **done** | `ui/primitives/ThreadImageViewerPageV2.kt:91-110` | `onDismiss` | — |
-| 81 | 28 Tap viewer → toggle chrome | c | missing | **missing** | HUD always composed `ui/primitives/ThreadImageViewerHudV2.kt:55-115` | — | next: tap-to-toggle |
+| 81 | 28 Tap viewer → toggle chrome | c | missing | **done** | tap on the image → `chromeVisible` (`ui/primitives/ThreadImageViewerV2.kt:164,345`), HUD fade `:358` | chrome toggles both ways | was: missing → done |
 | 82 | 29 Double-tap video → play/pause | c | partial | **partial** | native `<video controls>` `composeApp/src/jvmMain/kotlin/ai/saniou/thread/v2/media/PlatformMediaV2.jvm.kt:42-60` | native | no app gesture |
 | 83 | 30 Drag horizontal video → scrub | c | partial | **partial** | native seek bar | — | no 200 ms commit logic |
 | 84 | 31 Drag vertical video → volume/brightness | c | missing | **missing** | no vertical handling | — | next: video gesture layer |
 | 85 | 32 Long-press video → 2× speed | c | missing | **missing** | no speed control | — | next: video gesture layer |
-| 86 | 33 Drag-down sheet → dismiss | c | missing | **missing** | `ui/patterns/ThreadSheetScaffoldV2.kt:95-130` scrim/Esc only | — | next: drag on the handle |
-| 87 | 34 Swipe snackbar → dismiss | c | missing | **missing** | `ui/primitives/ThreadToastV2.kt:139-145` auto-dismiss | — | next: swipe-to-dismiss |
+| 86 | 33 Drag-down sheet → dismiss | c | missing | **done** | handle drag `ui/patterns/ThreadSheetScaffoldV2.kt:351` + `:183` | `onDismiss` via `closeOnce` | was: missing → done |
+| 87 | 34 Swipe snackbar → dismiss | c | missing | **done** | `detectHorizontalSwipe` `ui/primitives/ThreadToastV2.kt:256` (`:198`) | toast dismissed | was: missing → done |
 | 88 | 35 Edge swipe from left → back | c | missing | **missing** | no edge gesture | — | next: none planned |
 | 89 | 36 Edge swipe right → drawer | c | missing | **missing** | no drawer | — | next: none planned |
 | 90 | 37 Drag pane divider | c | done | **done** | `ui/patterns/ThreadResizeHandleV2.kt:91-112`; `comp/shell/WorkbenchShell.kt:352-380` | pane width persisted | — |
-| 91 | 38 Drag read-later bubble | c | missing | **missing** | `comp/readlater/ReadLaterBubbleV2.kt:35-66` click only | — | next: draggable bubble |
+| 91 | 38 Drag read-later bubble | c | missing | **done** | bubble drag `comp/readlater/ReadLaterBubbleV2.kt:94` | edge snap + persisted placement | was: missing → done |
 | 92 | 39 Double-tap selected tab | c | missing | **missing** | `comp/shell/WorkbenchShell.kt:897-970` single tap only | — | next: re-tap → scroll top |
 | 93 | 40 Middle-click card → open in pane | c | missing | **done** | `comp/library/LibraryPageV2.kt:269`; `ui/patterns/ThreadPointerActionsV2.kt:62-70` | `OpenInPane` | was: missing → done |
 | 94 | 41 Mouse button 4 → back | c | missing | **done** | `ui/patterns/ThreadPointerActionsV2.kt:52-60,113`; `comp/shell/WorkbenchShell.kt:256-260` | `Back` | was: missing → done |
@@ -170,11 +172,11 @@ Measured rows: a = 81, b = 15, c = 83.
 | 12 | `Ctrl/Cmd+N` new topic | a | missing | **missing** | not in `comp/shell/WorkbenchShortcutsV2.kt:105-190` | — | next: bind to `OpenRoute(compose)` |
 | 13 | `Ctrl/Cmd+Shift+N` panel | a | missing | **missing** | not in the registry | — | next: bind to the notification panel |
 | 14 | `Alt+[` / `Alt+]` tabs | a | missing | **missing** | no category tabs in the shell | — | next: none planned |
-| 15 | `Ctrl/Cmd+L` AI panel | a | missing | **missing** | `openSummary()` `comp/thread/ThreadReadingSheetsV2.kt:22-36` has zero production callers | — | next: entry point for the summary, then the chord |
+| 15 | `Ctrl/Cmd+L` AI panel | a | missing | **done** | chord `comp/thread/ThreadPageV2.kt:344-358` + ⋯ entry `comp/thread/ThreadPageHeaderV2.kt:175-187`, gated on `dialect.supportsTopicSummary` | `openSummary()` `comp/thread/ThreadReadingSheetsV2.kt:22-36` (port failure shown in the sheet) | was: missing → done |
 | 16 | `Shift+3` jump | a | missing | **partial** | `comp/thread/ThreadPageV2.kt:415-420` binds `G` | `OpenJumpDialog` | was: missing → partial; no Shift+3; next: alias the chord |
 | 17 | `Shift+L` first unread | a | missing | **done** | `comp/thread/ThreadPageV2.kt:419-423` | `JumpToFirstUnread` | was: missing → done (the menu label is no longer dead) |
-| 18 | `Shift+R` / `Shift+S` / `F` | a | missing | **missing** | no per-row chords | — | next: reply/share/bookmark chords on the focused floor |
-| 19 | post `R/Q/L/S/B/E/Shift+1/D` | a | missing | **missing** | floor actions are pointer-only (`comp/thread/ThreadPostActionBarV2.kt:229-285`) | — | next: needs a per-post focus model |
+| 18 | `Shift+R` / `Shift+S` / `F` | a | missing | **done** | `comp/thread/ThreadFloorChordsV2.kt:18-48` on the focused floor: `F`/`Shift+R` share, `Shift+S` copy link; inert without a URL | `SharePost` / `CopyPostLink` | was: missing → done; the reference's bookmark mapping stays on `S` (plain) |
+| 19 | post `R/Q/L/S/B/E/Shift+1/D` | a | missing | **done** | `comp/thread/ThreadFloorChordsV2.kt:18-48` on `focusPostId` (J/K model, `comp/thread/ThreadPageV2.kt:359-418`); each chord gated like its button, never while `ThreadTextInputFocusTrackerV2.isFocused` | `ReplyTo` / `Quote` / `ToggleLike` / `ToggleSaved` / `OpenBoostComposer` / `EditPost` / `RequestDeletePost` | was: missing → done |
 | 20 | `Ctrl/Cmd+Enter` submit | a | done | **done** | `comp/thread/ComposerDockV2.kt:179-183`; page `comp/compose/ComposePageV2.kt:253-257` | `SendReply` / `Submit` | — |
 | 21 | `Ctrl/Cmd+B/I/E/K/Shift+X` | a | missing | **done** | `comp/compose/ComposePageV2.kt:389-410` (B/I/E/K/Q, Shift+X strike, Shift+D details); dock `comp/thread/ComposerDockV2.kt:165-172` | `composerApplyToolV2` | was: missing → done |
 | 22 | `Ctrl/Cmd+Shift+7/8/9` | a | missing | **missing** | no list/quote chords | — | next: alias to BulletList/Quote |
@@ -203,11 +205,11 @@ Measured rows: a = 81, b = 15, c = 83.
 | 45 | 12 `Ctrl/Cmd+N` → new topic | c | missing | **missing** | not in the registry | — | next: bind to `OpenRoute(compose)` |
 | 46 | 13 `Ctrl/Cmd+Shift+N` → notification panel | c | missing | **missing** | not in the registry | — | next: bind to the quick panel |
 | 47 | 14 `Alt+[` / `Alt+]` → prev/next category | c | missing | **missing** | no category tabs | — | next: none planned |
-| 48 | 15 `Ctrl/Cmd+L` → AI panel | c | missing | **missing** | `openSummary()` `comp/thread/ThreadReadingSheetsV2.kt:22-36` has no caller | — | next: entry point for the summary |
+| 48 | 15 `Ctrl/Cmd+L` → AI panel | c | missing | **done** | `comp/thread/ThreadPageV2.kt:344-358`; ⋯ entry `comp/thread/ThreadPageHeaderV2.kt:175-187` | `openSummary()` | was: missing → done |
 | 49 | 16 `Shift+3` → jump to floor | c | partial | **partial** | `G` is bound `comp/thread/ThreadPageV2.kt:415-420` | `OpenJumpDialog` | no Shift+3 |
 | 50 | 17 `Shift+L` → first unread | c | missing | **done** | `comp/thread/ThreadPageV2.kt:419-423` | `JumpToFirstUnread` | was: missing → done |
-| 51 | 18 `Shift+R` / `Shift+S` / `F` → reply/share/bookmark | c | missing | **missing** | no per-row chords | — | next: add the three |
-| 52 | 19 Post keys `R/Q/L/S/B/E/Shift+1/D` | c | partial | **missing** | floor actions are pointer-only (`comp/thread/ThreadPostActionBarV2.kt:229-285`) | — | was: partial → missing; no per-post focus model; next: focus model first |
+| 51 | 18 `Shift+R` / `Shift+S` / `F` → reply/share/bookmark | c | missing | **done** | `comp/thread/ThreadFloorChordsV2.kt:18-48`; `Shift+R`/`F` share, `Shift+S` copy link | `SharePost` / `CopyPostLink` | was: missing → done |
+| 52 | 19 Post keys `R/Q/L/S/B/E/Shift+1/D` | c | partial | **done** | `comp/thread/ThreadFloorChordsV2.kt:18-48` on the focused floor; unavailable chords return null (inert) | `ReplyTo` / `Quote` / `ToggleLike` / `ToggleSaved` / `OpenBoostComposer` / `EditPost` / `RequestDeletePost` | was: missing → done; per-post focus model existed (J/K) |
 | 53 | 20 `Ctrl/Cmd+Enter` → submit | c | done | **done** | `comp/thread/ComposerDockV2.kt:179-183`; `comp/compose/ComposePageV2.kt:253-257` | `SendReply` / `Submit` | — |
 | 54 | 21 `Ctrl/Cmd+B/I/E/K/Shift+X` → rich text | c | missing | **done** | `comp/compose/ComposePageV2.kt:389-410`; dock `comp/thread/ComposerDockV2.kt:165-172` | `composerApplyToolV2` | was: missing → done |
 | 55 | 22 `Ctrl/Cmd+Shift+7/8/9` → list/quote | c | missing | **missing** | no such chords | — | next: alias to BulletList/Quote |
