@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.Flow
 class DomainUpdateDependenciesV2(
     private val repository: UpdateRepository,
     private val openFile: (suspend (String) -> Result<String>)? = platformOpenFileV2(),
+    private val onCopy: ((String) -> Unit)? = null,
 ) : UpdateDependenciesV2 {
 
     override fun observePolicy(): Flow<UpdatePolicy> = repository.observePolicy()
@@ -36,6 +37,12 @@ class DomainUpdateDependenciesV2(
 
     override fun cancelDownload() {
         repository.cancelDownload()
+    }
+
+    override fun copyText(text: String): Result<Unit> {
+        val copy = onCopy
+            ?: return Result.failure(UnsupportedOperationException("当前宿主没有接入剪贴板"))
+        return runCatching { copy(text) }
     }
 
     override val canOpenPackage: Boolean

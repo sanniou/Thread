@@ -41,6 +41,7 @@ fun UpdateSheetHostV2(
         onCancelDownload = { store.dispatch(UpdateEventV2.CancelRequested) },
         onOpenPackage = { store.dispatch(UpdateEventV2.OpenPackageRequested) },
         onOpenReleasePage = onOpenReleasePage,
+        onCopyDownloadLink = { store.dispatch(UpdateEventV2.CopyDownloadLinkRequested) },
         onPolicySelected = { store.dispatch(UpdateEventV2.PolicySelected(it)) },
         onDismiss = onDismiss,
         canOpenPackage = dependencies.canOpenPackage,

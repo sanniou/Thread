@@ -41,6 +41,15 @@ interface UpdateDependenciesV2 {
     suspend fun openPackage(path: String): Result<String> =
         Result.failure(IllegalStateException("当前平台没有打开安装包的入口"))
 
+    /**
+     * Clipboard write for 复制下载链接.
+     *
+     * A `Result` because the sheet must not print 「已复制」 for a clipboard that refused;
+     * the default fails so a host that never wired a clipboard says so.
+     */
+    fun copyText(text: String): Result<Unit> =
+        Result.failure(UnsupportedOperationException("当前宿主没有接入剪贴板"))
+
     /** Whether [openPackage] can do anything on this platform; `false` hides the button. */
     val canOpenPackage: Boolean
         get() = false

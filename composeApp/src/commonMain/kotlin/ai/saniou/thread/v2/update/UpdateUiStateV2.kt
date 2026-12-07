@@ -28,6 +28,8 @@ data class UpdateUiStateV2(
     val downloadError: String? = null,
     /** Set after 打开安装包 so the sheet can say what the OS did. */
     val installMessage: String? = null,
+    /** Set after 复制下载链接: the clipboard verdict, success or failure. */
+    val copyMessage: String? = null,
 ) {
     val release: UpdateRelease?
         get() = (result as? UpdateCheckResult.Available)?.release

@@ -124,6 +124,44 @@ class UpdateReducerV2Test {
     }
 
     @Test
+    fun copyingTheDownloadLinkEmitsTheExactAssetUrl() {
+        val reduction = UpdateReducerV2.reduce(
+            available,
+            UpdateEventV2.CopyDownloadLinkRequested,
+        )
+
+        assertEquals(
+            listOf(UpdateEffectV2.CopyDownloadLink(release.downloadUrl!!)),
+            reduction.effects,
+        )
+        assertNull(reduction.state.copyMessage)
+    }
+
+    @Test
+    fun copyingWithoutAnAssetExplainsInsteadOfCopyingAnEmptyString() {
+        val noAsset = available.copy(
+            result = UpdateCheckResult.Available(
+                currentVersion = "0.56.0",
+                release = release.copy(downloadUrl = null),
+            ),
+        )
+        val reduction = UpdateReducerV2.reduce(noAsset, UpdateEventV2.CopyDownloadLinkRequested)
+
+        assertEquals(emptyList(), reduction.effects)
+        assertEquals("这个版本没有为当前平台提供安装包。", reduction.state.copyMessage)
+    }
+
+    @Test
+    fun theClipboardVerdictIsNotFabricatedByTheReducer() {
+        val settled = UpdateReducerV2.reduce(
+            available,
+            UpdateEventV2.CopyDownloadLinkSettled("剪贴板被占用"),
+        )
+
+        assertEquals("剪贴板被占用", settled.state.copyMessage)
+    }
+
+    @Test
     fun selectingAPolicyEmitsASaveAndOnlyThenConfirms() {
         val selected = UpdateReducerV2.reduce(
             UpdateUiStateV2(),

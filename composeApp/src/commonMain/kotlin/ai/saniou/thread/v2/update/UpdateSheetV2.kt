@@ -54,6 +54,7 @@ fun UpdateSheetV2(
     onCancelDownload: () -> Unit,
     onOpenPackage: (String) -> Unit,
     onOpenReleasePage: (String) -> Unit,
+    onCopyDownloadLink: () -> Unit = {},
     onPolicySelected: (UpdatePolicy) -> Unit,
     onDismiss: () -> Unit,
     /** False hides 打开安装包 on a platform that cannot hand a file to the OS. */
@@ -109,6 +110,15 @@ fun UpdateSheetV2(
                     modifier = Modifier.testTag("update-recheck"),
                 )
             }
+            if (release != null && !release.downloadUrl.isNullOrBlank()) {
+                ThreadButton(
+                    onClick = onCopyDownloadLink,
+                    text = "复制下载链接",
+                    variant = ThreadButtonVariant.Quiet,
+                    size = ThreadButtonSize.Compact,
+                    modifier = Modifier.testTag("update-copy-link"),
+                )
+            }
             if (release != null) {
                 ThreadButton(
                     onClick = { onOpenReleasePage(release.pageUrl) },
@@ -125,6 +135,14 @@ fun UpdateSheetV2(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(spacing.s3),
         ) {
+            state.copyMessage?.let { message ->
+                Text(
+                    text = message,
+                    style = typography.meta,
+                    color = colors.inkSecondary,
+                    modifier = Modifier.testTag("update-copy-message"),
+                )
+            }
             when (result) {
                 is UpdateCheckResult.Failed -> Text(
                     text = result.message,

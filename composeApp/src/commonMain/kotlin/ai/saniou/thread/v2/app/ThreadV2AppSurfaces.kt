@@ -484,7 +484,12 @@ internal fun rememberThreadV2SettingsDependencies(
 ): ThreadV2SettingsDependencies {
     val updateDependencies = remember(core.repositories.updateRepository) {
             core.repositories.updateRepository?.let { repository ->
-                ai.saniou.thread.v2.update.DomainUpdateDependenciesV2(repository)
+                ai.saniou.thread.v2.update.DomainUpdateDependenciesV2(
+                    repository = repository,
+                    // 复制下载链接 writes through the real clipboard; a refusing clipboard
+                    // reaches the sheet as a failure instead of a fabricated 已复制.
+                    onCopy = host.clipboard::copyText,
+                )
             }
         }
 

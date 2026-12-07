@@ -32,6 +32,11 @@ sealed interface UpdateEventV2 {
     data class OpenPackageFinished(val message: String) : UpdateEventV2
 
     data class OpenPackageFailed(val message: String) : UpdateEventV2
+
+    data object CopyDownloadLinkRequested : UpdateEventV2
+
+    /** The clipboard's own verdict; never fabricated by the reducer. */
+    data class CopyDownloadLinkSettled(val message: String) : UpdateEventV2
 }
 
 /** Effects the store executes. */
@@ -45,6 +50,8 @@ sealed interface UpdateEffectV2 {
     data object Cancel : UpdateEffectV2
 
     data class OpenPackage(val path: String) : UpdateEffectV2
+
+    data class CopyDownloadLink(val url: String) : UpdateEffectV2
 }
 
 @Immutable
@@ -167,6 +174,20 @@ object UpdateReducerV2 {
 
             is UpdateEventV2.OpenPackageFailed ->
                 state.copy(installMessage = event.message).reduction()
+
+            UpdateEventV2.CopyDownloadLinkRequested -> {
+                val url = state.release?.downloadUrl
+                if (url.isNullOrBlank()) {
+                    // Nothing honest to copy: say which release lacks a package instead of
+                    // putting an empty string on the clipboard.
+                    state.copy(copyMessage = "这个版本没有为当前平台提供安装包。").reduction()
+                } else {
+                    state.copy(copyMessage = null).reduction(UpdateEffectV2.CopyDownloadLink(url))
+                }
+            }
+
+            is UpdateEventV2.CopyDownloadLinkSettled ->
+                state.copy(copyMessage = event.message).reduction()
         }
 
     private fun UpdateUiStateV2.reduction(

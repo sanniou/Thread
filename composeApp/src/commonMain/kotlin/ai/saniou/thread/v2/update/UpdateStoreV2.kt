@@ -70,6 +70,7 @@ class UpdateStoreV2(
             }
 
             is UpdateEffectV2.OpenPackage -> openPackage(effect.path)
+            is UpdateEffectV2.CopyDownloadLink -> copyDownloadLink(effect.url)
         }
     }
 
@@ -119,6 +120,14 @@ class UpdateStoreV2(
                 },
             )
         }
+    }
+
+    private fun copyDownloadLink(url: String) {
+        val message = dependencies.copyText(url).fold(
+            onSuccess = { "下载链接已复制" },
+            onFailure = { error -> error.message?.takeIf { it.isNotBlank() } ?: "复制下载链接失败" },
+        )
+        dispatch(UpdateEventV2.CopyDownloadLinkSettled(message))
     }
 
     private fun openPackage(path: String) {
