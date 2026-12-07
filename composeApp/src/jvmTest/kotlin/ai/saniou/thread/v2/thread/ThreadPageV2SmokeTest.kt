@@ -1,10 +1,14 @@
 package ai.saniou.thread.v2.thread
 
+import ai.saniou.coreui.v2.primitives.LocalThreadTextInputFocusTrackerV2
+import ai.saniou.coreui.v2.primitives.ThreadTextInputFocusTrackerV2
 import ai.saniou.thread.v2.V2TestTheme
 import ai.saniou.thread.v2.preview.PreviewDiscourseCapabilities
 import ai.saniou.thread.v2.preview.PreviewTiebaCapabilities
 import ai.saniou.thread.v2.preview.previewThreadState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -44,7 +48,12 @@ class ThreadPageV2SmokeTest {
     @Composable
     private fun Host(harness: Harness, width: Dp, height: Dp) {
         V2TestTheme(width = width, height = height) {
-            ThreadPageV2(state = harness.state, onEvent = harness.onEvent)
+            // The page and its composer dock must share one focus tracker, exactly as the
+            // real shell provides it; otherwise "inert while typing" is untestable here.
+            val tracker = remember { ThreadTextInputFocusTrackerV2() }
+            CompositionLocalProvider(LocalThreadTextInputFocusTrackerV2 provides tracker) {
+                ThreadPageV2(state = harness.state, onEvent = harness.onEvent)
+            }
         }
     }
 
@@ -124,6 +133,43 @@ class ThreadPageV2SmokeTest {
             waitForIdle()
             assertEquals(firstUnread, harness.state.focusPostId)
         }
+    }
+
+    @Test
+    fun shiftThreeOpensTheSameJumpDialogAsG() = runComposeUiTest {
+        val harness = Harness()
+        // Tieba fixtures plus the in-topic search field: the typing half of the test needs
+        // a field that registers with the shared text-input focus tracker.
+        harness.state = previewThreadState(
+            capabilities = PreviewTiebaCapabilities.copy(supportsTopicSearch = true),
+        )
+        setContent { Host(harness, 1280.dp, 800.dp) }
+        waitForIdle()
+
+        // §4.2 row 16: the reference advertises `⇧3`; `G` and `⇧3` open one dialog.
+        onNodeWithTag("v2-thread-page").performKeyInput {
+            keyDown(Key.ShiftLeft)
+            pressKey(Key.Three)
+            keyUp(Key.ShiftLeft)
+        }
+        waitForIdle()
+        assertTrue(harness.state.jumpDialogOpen)
+
+        onNodeWithTag("v2-thread-page").performKeyInput { pressKey(Key.Escape) }
+        waitForIdle()
+        assertTrue(!harness.state.jumpDialogOpen)
+
+        // Never while a text field has focus: the in-topic search field (a
+        // ThreadTextField, which registers with the shared focus tracker) keeps the key.
+        onNodeWithTag(TOPIC_SEARCH_FIELD_TAG).performTextInput("x")
+        waitForIdle()
+        onNodeWithTag(TOPIC_SEARCH_FIELD_TAG).performKeyInput {
+            keyDown(Key.ShiftLeft)
+            pressKey(Key.Three)
+            keyUp(Key.ShiftLeft)
+        }
+        waitForIdle()
+        assertTrue(!harness.state.jumpDialogOpen)
     }
 
     @Test

@@ -143,6 +143,8 @@ internal fun ThreadV2ShellFrame(
                 onAction = dispatch,
                 onRefresh = onHomeRefresh,
                 onCompose = openCompose,
+                // `⌘⇧N` calls the bell's own toggle (see the listHeaderActions bell below).
+                onToggleInboxQuickPanel = onToggleInboxQuickPanel,
                 onSearchSubmit = { query ->
                     // Leave the overlay and push the real Search route with the query;
                     // SearchScreenV2 reads the `q` argument and starts the connector read.

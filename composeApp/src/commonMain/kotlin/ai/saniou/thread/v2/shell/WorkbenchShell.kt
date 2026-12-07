@@ -89,6 +89,11 @@ fun WorkbenchShell(
     readingMeasure: ReadingMeasureV2 = ReadingMeasureV2.Default,
     onRefresh: () -> Unit = {},
     onCompose: () -> Unit = {},
+    /**
+     * The notification quick panel's single toggle — the same lambda the inbox bell
+     * owns, so `⌘⇧N` and the bell can never disagree about the panel's state.
+     */
+    onToggleInboxQuickPanel: () -> Unit = {},
     onSearchSubmit: (String) -> Unit = {},
     onAccount: (WorkbenchAccountCommand) -> Unit = {},
     listHeaderActions: (@Composable RowScope.() -> Unit)? = null,
@@ -122,6 +127,7 @@ fun WorkbenchShell(
                         onAction = onAction,
                         onRefresh = onRefresh,
                         onCompose = onCompose,
+                        onToggleInboxQuickPanel = onToggleInboxQuickPanel,
                         onSearchSubmit = onSearchSubmit,
                         onAccount = onAccount,
                         listHeaderActions = listHeaderActions,
@@ -149,6 +155,7 @@ private fun WorkbenchShellFrame(
     onAction: (WorkbenchAction) -> Unit,
     onRefresh: () -> Unit,
     onCompose: () -> Unit,
+    onToggleInboxQuickPanel: () -> Unit,
     onSearchSubmit: (String) -> Unit,
     onAccount: (WorkbenchAccountCommand) -> Unit,
     listHeaderActions: (@Composable RowScope.() -> Unit)?,
@@ -168,6 +175,9 @@ private fun WorkbenchShellFrame(
     val textInputFocus = remember { ThreadTextInputFocusTrackerV2() }
     // F5 / Ctrl+R target whatever page is mounted (see [WorkbenchRefreshV2]).
     val refreshBus = remember { WorkbenchRefreshV2() }
+    // `Alt+1` is list-only and phone geometry shows one pane at a time: in both
+    // cases there is no second pane for `` ` `` to focus, so the chord bubbles.
+    val paneFocusAvailable = !window.isPhone && state.panes.readingVisible
 
     LaunchedEffect(Unit) {
         rootFocus.requestFocus()
@@ -207,6 +217,9 @@ private fun WorkbenchShellFrame(
                         onRefresh()
                     },
                     textInputFocus = textInputFocus,
+                    onCompose = onCompose,
+                    onToggleQuickPanel = onToggleInboxQuickPanel,
+                    paneFocusAvailable = paneFocusAvailable,
                     navOrder = navOrder,
                     shortcutOverrides = shortcutOverrides,
                 )

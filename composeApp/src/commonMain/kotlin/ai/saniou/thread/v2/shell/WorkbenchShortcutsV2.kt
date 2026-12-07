@@ -84,6 +84,9 @@ enum class WorkbenchShortcutIdV2(val stableId: String) {
     ListOnly("list-only"),
     ReadingPane("reading-pane"),
     Help("help"),
+    NewTopic("new-topic"),
+    QuickPanel("quick-panel"),
+    PaneFocus("pane-focus"),
 }
 
 /** A resolved chord: which action, and for [WorkbenchShortcutIdV2.Destination] which slot. */
@@ -124,6 +127,28 @@ object WorkbenchShortcutsV2 {
             category = WorkbenchShortcutCategoryV2.Navigation,
             action = "显示列表与阅读窗格",
             chords = listOf(WorkbenchShortcutChordV2(Key.Two, alt = true)),
+        ),
+        WorkbenchShortcutEntryV2(
+            id = WorkbenchShortcutIdV2.PaneFocus,
+            category = WorkbenchShortcutCategoryV2.Navigation,
+            action = "切换窗格焦点（列表 / 阅读）",
+            // Exact, like `/`: a backtick in a text field is a character, and the
+            // shell stands down for an unmodified chord while a field has focus.
+            chords = listOf(WorkbenchShortcutChordV2(Key.Grave)),
+        ),
+        WorkbenchShortcutEntryV2(
+            id = WorkbenchShortcutIdV2.NewTopic,
+            category = WorkbenchShortcutCategoryV2.Navigation,
+            action = "发帖",
+            chords = listOf(WorkbenchShortcutChordV2(Key.N, primaryModifier = true)),
+        ),
+        WorkbenchShortcutEntryV2(
+            id = WorkbenchShortcutIdV2.QuickPanel,
+            category = WorkbenchShortcutCategoryV2.Overlay,
+            action = "通知快捷面板",
+            chords = listOf(
+                WorkbenchShortcutChordV2(Key.N, primaryModifier = true, shift = true),
+            ),
         ),
         WorkbenchShortcutEntryV2(
             id = WorkbenchShortcutIdV2.Palette,

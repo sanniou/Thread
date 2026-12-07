@@ -30,7 +30,9 @@ import kotlinx.serialization.json.put
  * - the search overlay and its query (also the `search` route's `q` argument),
  * - the command palette and its query,
  * - the composer route (the editor's unsaved text is page state, not nav state),
- * - forward stacks, list-row selection and scroll anchors.
+ * - forward stacks, list-row selection and scroll anchors,
+ * - which pane owned the keyboard (`` ` ``): a restart starts on the list, exactly
+ *   like a frame title would.
  *
  * Decoding is total: an absent, corrupt or unknown-version document yields
  * [WorkbenchNavState] defaults. A destination stack is only restored as the

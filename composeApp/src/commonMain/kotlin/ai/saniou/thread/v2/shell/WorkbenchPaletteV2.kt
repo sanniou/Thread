@@ -269,13 +269,18 @@ internal fun handleWorkbenchKey(
     state: WorkbenchNavState,
     onAction: (WorkbenchAction) -> Unit,
     onRefresh: () -> Unit,
+    onCompose: () -> Unit,
+    onToggleQuickPanel: () -> Unit,
+    /** False on phone geometry and while the reading pane is collapsed: nothing to focus. */
+    paneFocusAvailable: Boolean,
     textInputFocus: ThreadTextInputFocusTrackerV2,
     navOrder: List<String>,
     shortcutOverrides: Map<String, String>,
 ): Boolean {
     if (event.type != KeyEventType.KeyDown) return false
     // Typing owns the keyboard: `/`, digits and `?` are characters first. Modified
-    // chords (⌘K, ⌘1, Esc) still reach the shell so the user can leave the field.
+    // chords (⌘K, ⌘1, Esc) still reach the shell so the user can leave the field;
+    // `⌘N` is the one exception that stands down too, see its branch below.
     val command = event.isCtrlPressed || event.isMetaPressed
     // `Alt+1/2` are modified chords like ⌘K: they still reach the shell from a field.
     if (!command &&
@@ -327,6 +332,30 @@ internal fun handleWorkbenchKey(
 
         WorkbenchShortcutIdV2.ReadingPane -> {
             onAction(WorkbenchAction.SetReadingVisible(true))
+            true
+        }
+
+        WorkbenchShortcutIdV2.PaneFocus -> {
+            // Phone geometry shows one pane at a time (filmstrip) and a collapsed
+            // reading pane is not composed. Switching focus to a pane that does not
+            // exist would be a chord that changes nothing, so the key bubbles.
+            if (!paneFocusAvailable) return false
+            onAction(WorkbenchAction.TogglePaneFocus)
+            true
+        }
+
+        WorkbenchShortcutIdV2.NewTopic -> {
+            // Inert while a field has focus, exactly like the unmodified chords: ⌘N in
+            // a text field must not open the composer out from under the caret.
+            if (textInputFocus.isFocused) return false
+            onCompose()
+            true
+        }
+
+        WorkbenchShortcutIdV2.QuickPanel -> {
+            // The bell's own toggle, not a second flag: the chord and the button
+            // cannot disagree about whether the panel is open.
+            onToggleQuickPanel()
             true
         }
 

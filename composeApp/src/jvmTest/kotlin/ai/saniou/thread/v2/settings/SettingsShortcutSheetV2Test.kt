@@ -75,13 +75,24 @@ class SettingsShortcutSheetV2Test {
     fun everyRegisteredChordPerformsItsDocumentedAction() = runDesktopComposeUiTest(1280, 800) {
         val actions = mutableListOf<WorkbenchAction>()
         var refreshes = 0
-        setContent { ShortcutHost(onAction = actions::add, onRefresh = { refreshes += 1 }) }
+        var composes = 0
+        var quickPanels = 0
+        setContent {
+            ShortcutHost(
+                onAction = actions::add,
+                onRefresh = { refreshes += 1 },
+                onCompose = { composes += 1 },
+                onToggleQuickPanel = { quickPanels += 1 },
+            )
+        }
         waitForIdle()
 
         WorkbenchShortcutsV2.entries.forEach { entry ->
             entry.chords.forEachIndexed { ordinal, chord ->
                 actions.clear()
                 val refreshesBefore = refreshes
+                val composesBefore = composes
+                val quickPanelsBefore = quickPanels
                 press(chord)
                 waitForIdle()
 
@@ -162,6 +173,32 @@ class SettingsShortcutSheetV2Test {
                         actions,
                         chord.label,
                     )
+
+                    // Side effects, not reducer actions: the composer route and the
+                    // bell's own panel toggle.
+                    WorkbenchShortcutIdV2.NewTopic -> {
+                        assertTrue(actions.isEmpty(), "⌘N is a callback: ${chord.label}")
+                        assertEquals(
+                            composesBefore + 1,
+                            composes,
+                            "chord ${chord.label} must open the composer",
+                        )
+                    }
+
+                    WorkbenchShortcutIdV2.QuickPanel -> {
+                        assertTrue(actions.isEmpty(), "⌘⇧N is a callback: ${chord.label}")
+                        assertEquals(
+                            quickPanelsBefore + 1,
+                            quickPanels,
+                            "chord ${chord.label} must toggle the quick panel",
+                        )
+                    }
+
+                    WorkbenchShortcutIdV2.PaneFocus -> assertEquals<List<WorkbenchAction>>(
+                        listOf(WorkbenchAction.TogglePaneFocus),
+                        actions,
+                        chord.label,
+                    )
                 }
             }
         }
@@ -226,6 +263,8 @@ class SettingsShortcutSheetV2Test {
     private fun ShortcutHost(
         onAction: (WorkbenchAction) -> Unit,
         onRefresh: () -> Unit,
+        onCompose: () -> Unit,
+        onToggleQuickPanel: () -> Unit,
     ) {
         val nav = previewNavState()
         // The shell tags itself; adding the tag here would produce two matching nodes.
@@ -240,6 +279,8 @@ class SettingsShortcutSheetV2Test {
                 themeMode = ThreadThemeModeV2.Paper,
                 density = ThreadDensityV2.Comfortable,
                 onRefresh = onRefresh,
+                onCompose = onCompose,
+                onToggleInboxQuickPanel = onToggleQuickPanel,
             )
         }
     }

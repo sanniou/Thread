@@ -88,7 +88,7 @@ fun ThreadPageV2(
     val colors = ThreadThemeV2.colors
     val window = ThreadThemeV2.window
     val listState = rememberLazyListState()
-    // The reading pane owns G / Shift+L, the two chords its own menu advertises.
+    // The reading pane owns G / ⇧3 (jump) and Shift+L, the chords its own menu advertises.
     // Focus is requested on entry, and an unconsumed key still bubbles to the shell,
     // so ⌘K / Esc / F5 keep working while the pane sits under the pointer.
     val pageFocus = remember { FocusRequester() }
@@ -327,7 +327,8 @@ private fun streamHeaderItemCount(state: ThreadStateV2): Int {
  *
  * [ThreadPageHeaderV2] advertises `G` (跳转楼层) and `Shift+L` (跳到首条未读) in its
  * overflow menu; before this handler existed the labels named keys nothing
- * listened for. Only unmodified (or shift-only) chords are taken, and never while
+ * listened for. The reading pane also owns the reference's `Shift+3` alias for `G`
+ * (both open the same jump dialog). Only unmodified (or shift-only) chords are taken, and never while
  * a text field is focused, so typing in the composer or the in-topic search field
  * is untouched. Everything else returns false and bubbles to the shell.
  */
@@ -383,7 +384,11 @@ private fun threadShortcutsV2(
             true
         }
 
-        event.key == Key.G && !event.isShiftPressed -> {
+        // 跳转楼层. `G` is the documented chord and `⇧3` is the alias the reference
+        // advertises (§4.2 row 16); both open the same dialog, and a dialect without
+        // jump support leaves the key bubbling instead of opening nothing.
+        (event.key == Key.G && !event.isShiftPressed) ||
+            (event.key == Key.Three && event.isShiftPressed) -> {
             if (!state.dialect.supportsJump) return false
             onEvent(ThreadEventV2.OpenJumpDialog)
             true

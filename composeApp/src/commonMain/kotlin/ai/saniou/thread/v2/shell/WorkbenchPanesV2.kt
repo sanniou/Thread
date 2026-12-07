@@ -197,17 +197,43 @@ internal fun PaneRow(
         }
         if (state.panes.readingVisible) {
             ThreadSplitPane(
-                first = listSlot,
+                // Both slots are wrapped in the pane-focus frame: it owns the `` ` ``
+                // indicator and keeps Tab inside the pane the shell named.
+                first = {
+                    WorkbenchPaneFocusFrameV2(
+                        pane = WorkbenchPaneFocusV2.List,
+                        focused = state.focusedPane == WorkbenchPaneFocusV2.List,
+                        requestToken = state.paneFocusRequest,
+                        // A click or a page's own request also renames the owner, so the
+                        // indicator never claims the keyboard is in the other pane.
+                        onFocusEntered = {
+                            if (state.focusedPane != WorkbenchPaneFocusV2.List) {
+                                onAction(WorkbenchAction.ObservePaneFocus(WorkbenchPaneFocusV2.List))
+                            }
+                        },
+                    ) { listSlot() }
+                },
                 second = {
-                    ReadingPane(
-                        state = state,
-                        chrome = chrome,
-                        strings = strings,
-                        onAction = onAction,
-                        readingActions = readingActions,
-                        showHeader = showReadingHeader,
-                        reading = reading,
-                    )
+                    WorkbenchPaneFocusFrameV2(
+                        pane = WorkbenchPaneFocusV2.Reading,
+                        focused = state.focusedPane == WorkbenchPaneFocusV2.Reading,
+                        requestToken = state.paneFocusRequest,
+                        onFocusEntered = {
+                            if (state.focusedPane != WorkbenchPaneFocusV2.Reading) {
+                                onAction(WorkbenchAction.ObservePaneFocus(WorkbenchPaneFocusV2.Reading))
+                            }
+                        },
+                    ) {
+                        ReadingPane(
+                            state = state,
+                            chrome = chrome,
+                            strings = strings,
+                            onAction = onAction,
+                            readingActions = readingActions,
+                            showHeader = showReadingHeader,
+                            reading = reading,
+                        )
+                    }
                 },
                 modifier = Modifier.weight(1f).fillMaxHeight(),
                 initialRatio = state.panes.listRatioFor(window.widthClass, splitWidth),

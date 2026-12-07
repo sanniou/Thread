@@ -156,7 +156,8 @@ internal fun ThreadReadingHeaderV2(
                             ThreadPopoverEntryV2.Item(
                                 label = "跳转楼层",
                                 onClick = { onEvent(ThreadEventV2.OpenJumpDialog) },
-                                shortcut = "G",
+                                // Both chords are bound in ThreadPageV2.threadShortcutsV2.
+                                shortcut = "G / ⇧3",
                             ),
                         )
                     }

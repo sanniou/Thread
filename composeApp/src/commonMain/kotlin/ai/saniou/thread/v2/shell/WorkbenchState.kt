@@ -329,6 +329,23 @@ data class WorkbenchPaneState(
     }
 }
 
+/**
+ * Which shell pane owns the keyboard (`` ` `` switches between them).
+ *
+ * This is a *focus* concept, not a layout one: `Alt+1` still means list-only and
+ * `Alt+2` list + reading (see [WorkbenchAction.SetReadingVisible]); collapsing the
+ * reading pane simply parks the focus back on [List] because there is nothing else
+ * to focus.
+ */
+enum class WorkbenchPaneFocusV2 {
+    List,
+    Reading,
+    ;
+
+    /** The pane `` ` `` moves to. */
+    fun toggled(): WorkbenchPaneFocusV2 = if (this == List) Reading else List
+}
+
 /** Search overlay state (C04). `null` on [WorkbenchNavState.search] means closed. */
 @Immutable
 data class WorkbenchSearchState(
@@ -358,6 +375,19 @@ data class WorkbenchNavState(
     val selection: Map<WorkbenchDestination, String?> = emptyMap(),
     val scroll: Map<String, WorkbenchScrollAnchor> = emptyMap(),
     val panes: WorkbenchPaneState = WorkbenchPaneState(),
+    /**
+     * Keyboard focus owner (`` ` ``). Defaults to the list, which is the pane that
+     * exists on every geometry; the reading pane is only focusable while it is
+     * composed. Ephemeral like [shortcutHelpOpen]: a restart starts on the list.
+     */
+    val focusedPane: WorkbenchPaneFocusV2 = WorkbenchPaneFocusV2.List,
+    /**
+     * One-shot "land the keyboard here" token, bumped by [WorkbenchAction.TogglePaneFocus].
+     * The panes observe it with a `LaunchedEffect`, so
+     * moving the focus indicator is the only thing that requests real Compose focus — a
+     * recomposition never steals focus from the page that just asked for it.
+     */
+    val paneFocusRequest: Int = 0,
     val sourceId: String = "",
     val search: WorkbenchSearchState? = null,
     val palette: WorkbenchPaletteState? = null,
@@ -450,6 +480,16 @@ sealed interface WorkbenchAction {
     /** `Alt+1` / `Alt+2`: list-only vs. list + reading on desktop geometry. */
     data class SetReadingVisible(val visible: Boolean) : WorkbenchAction
 
+    /** `` ` ``: move the keyboard focus owner between the list and the reading pane. */
+    data object TogglePaneFocus : WorkbenchAction
+
+    /**
+     * Focus physically landed in [pane] (a click, a page's own request, a Tab step).
+     * It only renames the owner so the indicator and the Tab trap follow the real
+     * focus; it never requests focus itself, so it cannot fight the page.
+     */
+    data class ObservePaneFocus(val pane: WorkbenchPaneFocusV2) : WorkbenchAction
+
     data class SetSourceColumnWidth(
         val widthClass: ThreadWidthClassV2,
         val width: Dp,
@@ -533,7 +573,23 @@ fun reduceWorkbenchNav(
 
     is WorkbenchAction.SetReadingVisible -> state.copy(
         panes = state.panes.copy(readingVisible = action.visible),
+        // Hiding the pane that holds the keyboard would leave the focus indicator
+        // over a pane that is not composed; park it on the list instead.
+        focusedPane = if (action.visible) state.focusedPane else WorkbenchPaneFocusV2.List,
+        paneFocusRequest = if (action.visible) state.paneFocusRequest else state.paneFocusRequest + 1,
     )
+
+    WorkbenchAction.TogglePaneFocus -> state.copy(
+        focusedPane = state.focusedPane.toggled(),
+        paneFocusRequest = state.paneFocusRequest + 1,
+    )
+
+    is WorkbenchAction.ObservePaneFocus -> if (state.focusedPane == action.pane) {
+        state
+    } else {
+        // No token bump: renaming the owner must not move the focus that just arrived.
+        state.copy(focusedPane = action.pane)
+    }
 
     is WorkbenchAction.SetSourceColumnWidth -> state.copy(
         panes = state.panes.withSourceColumnWidth(action.widthClass, action.width),
