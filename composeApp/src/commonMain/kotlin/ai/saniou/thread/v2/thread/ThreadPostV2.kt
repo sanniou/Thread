@@ -36,6 +36,7 @@ import ai.saniou.coreui.v2.content.LocalBodyDisplayV2
 import ai.saniou.coreui.v2.content.ThreadRichBodyV2
 import ai.saniou.coreui.v2.patterns.ThreadPopoverEntryV2
 import ai.saniou.coreui.v2.patterns.ThreadPopoverMenu
+import ai.saniou.coreui.v2.patterns.threadLongPressV2
 import ai.saniou.coreui.v2.patterns.threadPointerActionsV2
 import ai.saniou.coreui.v2.primitives.ThreadAvatar
 import ai.saniou.coreui.v2.primitives.ThreadAvatarSizeV2
@@ -128,6 +129,10 @@ internal fun ThreadPostItemV2(
             .threadPointerActionsV2(
                 onSecondaryClick = { onEvent(ThreadEventV2.OpenMenu(post.id)) },
             )
+            // Touch parity: press-and-hold opens the exact same menu as the `⋯` button and
+            // the secondary click. The long-press never fires on a child that already
+            // handled the down (buttons, links, selectable text).
+            .threadLongPressV2 { onEvent(ThreadEventV2.OpenMenu(post.id)) }
             .padding(vertical = if (state.variant == ThreadVariantV2.Article) spacing.s6 else spacing.s5),
     ) {
         PostHeaderV2(post = post, state = state, onAuthorClick = onAuthorClick)
@@ -150,11 +155,14 @@ internal fun ThreadPostItemV2(
                 } else {
                     ThreadRichBodyV2(
                         source = post.body,
-                        style = if (state.variant == ThreadVariantV2.Article) {
-                            typography.articleBody
-                        } else {
-                            typography.postBody
-                        },
+                        style = scaleReadingBodyStyleV2(
+                            if (state.variant == ThreadVariantV2.Article) {
+                                typography.articleBody
+                            } else {
+                                typography.postBody
+                            },
+                            reading.bodyScale,
+                        ),
                         color = colors.ink,
                         maxLines = if (longBody && !expanded) 12 else Int.MAX_VALUE,
                         overflow = TextOverflow.Ellipsis,
@@ -181,7 +189,30 @@ internal fun ThreadPostItemV2(
         }
         post.quote?.let { quote ->
             Spacer(Modifier.height(spacing.s3))
-            QuoteBlockV2(quote = quote)
+            val quotedFloor = quote.floor
+            // Resolve by id first, then by the carried floor: a quote can name a floor the
+            // window reloaded under a different post id.
+            val quotedPost = state.post(quote.postId)
+                ?: quotedFloor?.let { floor -> state.posts.firstOrNull { it.floor == floor } }
+            QuoteBlockV2(
+                quote = quote,
+                onCopyText = { onEvent(CopyQuoteText(post.id)) },
+                // Only offered when the quote really carries a floor; the label is derived
+                // from that floor, never from the row's own position.
+                onCopyFloor = quotedFloor?.let { { onEvent(CopyQuoteFloor(post.id)) } },
+                onOpenQuoteFloor = {
+                    when {
+                        quotedPost != null && reading.nestedSheetAvailable ->
+                            reading.openNestedSheet(quotedPost)
+
+                        // A surface without the sheet (a preview) still has the floor loaded:
+                        // jump to it rather than pretending the quote is unreachable.
+                        quotedPost != null && quotedFloor != null -> reading.quoteRefJump(quotedFloor)
+                        quotedPost != null -> onEvent(ShowNotice("该楼层没有楼层号"))
+                        else -> onEvent(ShowNotice("该楼层不在已加载范围内"))
+                    }
+                },
+            )
         }
         if (post.images.isNotEmpty()) {
             Spacer(Modifier.height(spacing.s3))

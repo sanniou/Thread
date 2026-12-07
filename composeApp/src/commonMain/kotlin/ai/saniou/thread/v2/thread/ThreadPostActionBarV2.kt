@@ -232,6 +232,16 @@ private fun postMenuItems(
 ): List<ThreadPopoverEntryV2> = buildList {
     add(ThreadPopoverEntryV2.Item("复制链接", { onEvent(ThreadEventV2.CopyPostLink(post.id)) }))
     add(ThreadPopoverEntryV2.Item("分享", { onEvent(ThreadEventV2.SharePost(post.id)) }))
+    // 在浏览器打开: this floor's own permalink, only when the source delivered one. The
+    // topic link is the header's action; a floor without a link gets no entry here.
+    if (post.link.isNotBlank()) {
+        add(
+            ThreadPopoverEntryV2.Item(
+                label = "在浏览器打开",
+                onClick = { onEvent(OpenExternalUrl(post.link)) },
+            ),
+        )
+    }
     if (post.canViewEditHistory) {
         add(ThreadPopoverEntryV2.Item("编辑历史", { reading.openRevisions(post) }))
     }

@@ -148,16 +148,25 @@ internal fun PostHeaderV2(
 }
 
 @Composable
-internal fun QuoteBlockV2(quote: PostQuoteV2) {
+internal fun QuoteBlockV2(
+    quote: PostQuoteV2,
+    onCopyText: () -> Unit = {},
+    /** Non-null only when the quote carries a floor; the menu item is absent otherwise. */
+    onCopyFloor: (() -> Unit)? = null,
+    /** Opens the quoted floor in its own surface; null keeps the entry disabled. */
+    onOpenQuoteFloor: (() -> Unit)? = null,
+) {
     val colors = ThreadThemeV2.colors
     val spacing = ThreadThemeV2.spacing
     val typography = ThreadThemeV2.typography
     var expanded by remember(quote.postId) { mutableStateOf(false) }
+    var menuOpen by remember(quote.postId) { mutableStateOf(false) }
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .height(IntrinsicSize.Min)
-            .background(colors.surfaceSunken),
+            .background(colors.surfaceSunken)
+            .testTag("$QUOTE_BLOCK_TAG_PREFIX${quote.postId}"),
     ) {
         Box(
             Modifier
@@ -189,6 +198,26 @@ internal fun QuoteBlockV2(quote: PostQuoteV2) {
                     variant = ThreadButtonVariant.Quiet,
                     size = ThreadButtonSize.Compact,
                 )
+                ThreadPopoverMenu(
+                    expanded = menuOpen,
+                    onDismissRequest = { menuOpen = false },
+                    items = quoteMenuItems(
+                        quote = quote,
+                        expanded = expanded,
+                        onToggleExpanded = { expanded = !expanded },
+                        onCopyText = onCopyText,
+                        onCopyFloor = onCopyFloor,
+                        onOpenQuoteFloor = onOpenQuoteFloor,
+                    ),
+                    anchor = {
+                        ThreadIconButton(
+                            contentDescription = "引用操作",
+                            onClick = { menuOpen = true },
+                            size = ThreadIconButtonSizeV2.Compact,
+                            modifier = Modifier.testTag(QUOTE_MENU_ANCHOR_TAG),
+                        ) { Text("⋯", style = typography.label, color = colors.inkSecondary) }
+                    },
+                )
             }
             Text(
                 text = quote.excerpt,
@@ -200,3 +229,55 @@ internal fun QuoteBlockV2(quote: PostQuoteV2) {
         }
     }
 }
+
+/**
+ * The four real quote actions.
+ *
+ * `复制引用号` prints the floor the quote carries (`quote.floor`), not `refLabel` and not the
+ * row's own position: a quote without a floor gets a disabled row that says why, so the menu
+ * never fabricates `#0` or `#2` from where the block happens to sit.
+ */
+private fun quoteMenuItems(
+    quote: PostQuoteV2,
+    expanded: Boolean,
+    onToggleExpanded: () -> Unit,
+    onCopyText: () -> Unit,
+    onCopyFloor: (() -> Unit)?,
+    onOpenQuoteFloor: (() -> Unit)?,
+): List<ThreadPopoverEntryV2> = buildList {
+    add(
+        ThreadPopoverEntryV2.Item(
+            label = "复制内容",
+            onClick = onCopyText,
+            enabled = quote.excerpt.isNotBlank(),
+        ),
+    )
+    val floor = quote.floor
+    if (floor != null && onCopyFloor != null) {
+        add(ThreadPopoverEntryV2.Item(label = "复制引用号 #$floor", onClick = onCopyFloor))
+    } else {
+        add(
+            ThreadPopoverEntryV2.Item(
+                label = "复制引用号（该引用未带楼层号）",
+                onClick = {},
+                enabled = false,
+            ),
+        )
+    }
+    add(
+        ThreadPopoverEntryV2.Item(
+            label = if (expanded) "折叠引用" else "展开引用",
+            onClick = onToggleExpanded,
+        ),
+    )
+    add(
+        ThreadPopoverEntryV2.Item(
+            label = "单独弹出",
+            onClick = { onOpenQuoteFloor?.invoke() },
+            enabled = onOpenQuoteFloor != null,
+        ),
+    )
+}
+
+internal const val QUOTE_BLOCK_TAG_PREFIX = "thread-quote-"
+internal const val QUOTE_MENU_ANCHOR_TAG = "thread-quote-menu"

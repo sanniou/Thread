@@ -168,6 +168,13 @@ object ThreadReducerV2 {
         is ThreadEventV2.EditSucceeded,
         is ThreadEventV2.EditFailed,
         ThreadEventV2.DismissComposerError -> ThreadReducerComposerV2.reduce(state, event)
+
+        // 引用块菜单与浏览器出口：纯动作，不依赖分页/编辑器状态。
+        is CopyQuoteText,
+        is CopyQuoteFloor,
+        is OpenExternalUrl,
+        is ShowNotice -> ThreadQuoteActionReducerV2.reduce(state, event)
+
         else -> ThreadReducerPostV2.reduce(state, event)
     }
 

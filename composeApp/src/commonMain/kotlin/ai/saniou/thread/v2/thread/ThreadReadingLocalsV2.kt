@@ -23,6 +23,13 @@ class ThreadReadingActionsV2(
     val openRevisions: (ThreadPostV2) -> Unit = {},
     /** The heading the TOC just asked for; the OP body marks its text. */
     val headingFocus: ThreadHeadingFocusV2? = null,
+    /**
+     * Reading-scoped body size (A−/A+ in the filter bar).
+     *
+     * It travels through the same local as the other reading tools so the tree and the flat
+     * stream cannot drift: both render post bodies, both read this one value.
+     */
+    val bodyScale: ThreadReadingTypeScaleV2 = ThreadReadingTypeScaleV2(),
 )
 
 val LocalThreadReadingV2 = compositionLocalOf { ThreadReadingActionsV2() }

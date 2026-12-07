@@ -264,7 +264,10 @@ private fun NestedReplyRowV2(
             } else {
                 Text(
                     text = reply.body,
-                    style = typography.uiBody,
+                    style = scaleReadingBodyStyleV2(
+                        typography.uiBody,
+                        LocalThreadReadingV2.current.bodyScale,
+                    ),
                     color = colors.ink,
                     maxLines = 4,
                     overflow = TextOverflow.Ellipsis,

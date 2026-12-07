@@ -335,12 +335,28 @@ interface ThreadDependenciesV2 : ComposerDependenciesV2 {
 
     override suspend fun pickMedia(): PostAttachment? = pickAttachment()
 
-    fun copyText(text: String) = Unit
+    /**
+     * Clipboard write.
+     *
+     * A `Result` on purpose: the reducer cannot know whether the platform clipboard
+     * accepted the text, and a page that says 「已复制」 while nothing was written is a
+     * silent lie. The default fails so a host that never wired a clipboard says so.
+     */
+    fun copyText(text: String): Result<Unit> =
+        Result.failure(UnsupportedOperationException("当前宿主没有接入剪贴板"))
 
-    fun share(title: String, link: String) = Unit
+    /**
+     * Hand a topic/post to the platform share surface.
+     *
+     * Failure is reported; success only means the share surface was opened (the platform
+     * does not tell us whether the user completed it).
+     */
+    fun share(title: String, link: String): Result<Unit> =
+        Result.failure(UnsupportedOperationException("当前宿主没有接入分享"))
 
     /** Opens a source-owned page (Tieba's official report form) in the platform browser. */
-    fun openExternal(url: String) = Unit
+    fun openExternal(url: String): Result<Unit> =
+        Result.failure(UnsupportedOperationException("当前宿主没有接入外部浏览器"))
 
     /**
      * `true` only when this source can read and change a PM topic's recipient set.

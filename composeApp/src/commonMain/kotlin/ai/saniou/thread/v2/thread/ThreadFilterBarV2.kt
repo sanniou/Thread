@@ -16,6 +16,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 
 /**
@@ -25,6 +26,10 @@ import androidx.compose.ui.unit.dp
  * Kept apart from the reading header because every entry here is a list-level filter: the header
  * survives window transitions and must not own them.
  */
+
+internal const val TYPE_SCALE_DOWN_TAG = "thread-type-scale-down"
+internal const val TYPE_SCALE_VALUE_TAG = "thread-type-scale-value"
+internal const val TYPE_SCALE_UP_TAG = "thread-type-scale-up"
 @Composable
 internal fun ThreadFilterBarV2(
     state: ThreadStateV2,
@@ -33,6 +38,11 @@ internal fun ThreadFilterBarV2(
     immersive: Boolean = false,
     immersiveAvailable: Boolean = false,
     onToggleImmersive: () -> Unit = {},
+    /**
+     * 阅读字号 (A−/A+). Null keeps the control out of previews that have no reading page;
+     * the page always passes its persisted holder.
+     */
+    readingTypeScale: ThreadReadingTypeScaleStateV2? = null,
 ) {
     val colors = ThreadThemeV2.colors
     val spacing = ThreadThemeV2.spacing
@@ -149,6 +159,37 @@ internal fun ThreadFilterBarV2(
                 val label = state.totalFloors?.let { total -> "#$floor / $total" } ?: "#$floor"
                 ThreadChip(label = label, onClick = { onEvent(ThreadEventV2.OpenJumpDialog) })
             }
+        }
+        // 阅读字号：只作用于正文，与 设置→外观→字号 各自持久化。到边界时按钮禁用并
+        // 保持当前值可见，而不是点下去什么都不发生。
+        if (readingTypeScale != null) {
+            val holder = readingTypeScale
+            val scale = holder.scale
+            Spacer(Modifier.width(spacing.s4))
+            Text(
+                text = "字号",
+                style = typography.meta,
+                color = colors.inkMuted,
+                maxLines = 1,
+            )
+            ThreadChip(
+                label = "A−",
+                onClick = { holder.step(-1) },
+                enabled = scale.canDecrease,
+                modifier = Modifier.testTag(TYPE_SCALE_DOWN_TAG),
+            )
+            ThreadChip(
+                label = scale.label,
+                onClick = holder::reset,
+                enabled = scale.canReset,
+                modifier = Modifier.testTag(TYPE_SCALE_VALUE_TAG),
+            )
+            ThreadChip(
+                label = "A+",
+                onClick = { holder.step(1) },
+                enabled = scale.canIncrease,
+                modifier = Modifier.testTag(TYPE_SCALE_UP_TAG),
+            )
         }
     }
 }

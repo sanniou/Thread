@@ -199,6 +199,14 @@ data class ThreadDialectV2(
      */
     val supportsTopicViewFilters: Boolean = false,
     /**
+     * AI 摘要 (`discourse-ai`): the source ships the summary connector.
+     *
+     * Only this capability makes the ⋯ entry and Ctrl/Cmd+L appear. The port can still fail
+     * (connector not registered in this build); the sheet then shows the port's own message
+     * instead of an entry point that promises a summary it cannot produce.
+     */
+    val supportsTopicSummary: Boolean = false,
+    /**
      * 话题关注级别与标记未读（`TopicTrackingConnector`）。
      *
      * Only a source that exposes the tracking connector advertises it: Tieba/NMB have no
@@ -281,6 +289,7 @@ fun threadDialectV2(capabilities: SourceCapabilities): ThreadDialectV2 {
         supportsNestedTree = capabilities.supportsNestedTree,
         supportsTopicSearch = capabilities.supportsTopicSearch,
         supportsTopicViewFilters = capabilities.supportsTopicViewFilters,
+        supportsTopicSummary = capabilities.supportsTopicSummary,
         supportsTracking = capabilities.supportsTopicTracking,
         // Single-file sources cannot be given a longer list: the dock must refuse the second
         // pick locally instead of letting the connector drop or reject files later.

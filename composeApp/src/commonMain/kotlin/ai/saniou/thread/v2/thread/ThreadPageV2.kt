@@ -1,13 +1,5 @@
 package ai.saniou.thread.v2.thread
 
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.primitives.ThreadEmptyState
-import ai.saniou.coreui.v2.primitives.ThreadEmptyReasonV2
-import ai.saniou.coreui.v2.primitives.ThreadErrorState
-import ai.saniou.coreui.v2.primitives.ThreadSkeletonPost
-import ai.saniou.coreui.v2.primitives.ThreadSpinner
 import ai.saniou.coreui.v2.theme.ThreadThemeV2
 import ai.saniou.thread.v2.block.BlockedRowsBannerV2
 import ai.saniou.thread.v2.block.ProvideBlockRevealV2
@@ -17,18 +9,13 @@ import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.DisposableEffect
@@ -38,13 +25,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
 import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.key.isShiftPressed
@@ -52,10 +39,8 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import ai.saniou.coreui.v2.primitives.rememberThreadTextInputFocusTrackerV2
-import ai.saniou.coreui.v2.primitives.ThreadDivider
 import kotlinx.coroutines.flow.distinctUntilChanged
 
 private const val THREAD_PAGE_TAG = "v2-thread-page"
@@ -94,6 +79,11 @@ fun ThreadPageV2(
      * that could only fail.
      */
     dependencies: ThreadDependenciesV2? = null,
+    /**
+     * The reading-scoped body size. `null` creates the page's own persisted control; a test
+     * may inject an in-memory one so a click never writes the reader's home directory.
+     */
+    readingTypeScale: ThreadReadingTypeScaleStateV2? = null,
 ) {
     val colors = ThreadThemeV2.colors
     val window = ThreadThemeV2.window
@@ -142,6 +132,8 @@ fun ThreadPageV2(
         onDispose { readingStore?.stop() }
     }
     val reading = readingStore?.state?.collectAsState()?.value ?: ThreadReadingStateV2()
+    val rememberedTypeScale = rememberThreadReadingTypeScaleV2()
+    val typeScale = readingTypeScale ?: rememberedTypeScale
     val currentFloor by remember(state.posts.size, headerItems) {
         derivedStateOf {
             state.posts.getOrNull(listState.firstVisibleItemIndex - headerItems)?.floor
@@ -183,7 +175,15 @@ fun ThreadPageV2(
             .background(colors.canvas)
             .focusRequester(pageFocus)
             .focusable()
-            .onKeyEvent { event -> threadShortcutsV2(state, event, onEvent, textInputFocus.isFocused) }
+            .onKeyEvent { event ->
+                threadShortcutsV2(
+                    state = state,
+                    event = event,
+                    onEvent = onEvent,
+                    textInputFocused = textInputFocus.isFocused,
+                    onOpenSummary = readingStore?.let { store -> { store.openSummary() } },
+                )
+            }
             .testTag(THREAD_PAGE_TAG),
     ) {
         ThreadReadingHostV2(
@@ -194,6 +194,7 @@ fun ThreadPageV2(
             headerItems = headerItems,
             currentFloor = currentFloor,
             onEvent = onEvent,
+            bodyScale = typeScale.scale,
         ) {
         Column(Modifier.fillMaxSize()) {
             ThreadReadingHeaderV2(
@@ -201,6 +202,7 @@ fun ThreadPageV2(
                 onEvent = onEvent,
                 onBack = onBack,
                 onOpenParticipants = onOpenParticipants,
+                onOpenSummary = readingStore?.let { store -> { store.openSummary() } },
             )
             if (state.sourceMode) ThreadSourceEditorTabV2(state = state, onEvent = onEvent)
             if (state.variant == ThreadVariantV2.Article) {
@@ -212,6 +214,7 @@ fun ThreadPageV2(
                 immersive = reading.immersive,
                 immersiveAvailable = readingStore != null,
                 onToggleImmersive = { readingStore?.toggleImmersive() },
+                readingTypeScale = typeScale,
             )
             state.bookmarkUpdate?.let { offer ->
                 ThreadBookmarkUpdateStripV2(offer = offer, onEvent = onEvent)
@@ -318,51 +321,6 @@ private fun streamHeaderItemCount(state: ThreadStateV2): Int {
     return count
 }
 
-/**
- * 更新收藏 strip.
- *
- * Shown only when the stored bookmark floor is behind a floor the reader really
- * loaded. 更新收藏 writes the new floor (and the newest loaded post id) into the
- * bookmark row; 不用了 dismisses the offer for this visit without writing.
- */
-@Composable
-private fun ThreadBookmarkUpdateStripV2(
-    offer: BookmarkUpdateOfferV2,
-    onEvent: (ThreadEventV2) -> Unit,
-) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(colors.surfaceSunken)
-            .padding(horizontal = spacing.s5, vertical = spacing.s2)
-            .testTag("v2-thread-bookmark-update"),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(spacing.s3),
-    ) {
-        Text(
-            text = "收藏停在 #${offer.storedFloor} 楼，最新 #${offer.newestFloor} 楼",
-            style = typography.uiBody,
-            color = colors.inkSecondary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
-        ThreadButton(
-            onClick = { onEvent(ThreadEventV2.DismissBookmarkUpdate) },
-            text = "不用了",
-            variant = ThreadButtonVariant.Quiet,
-            size = ThreadButtonSize.Compact,
-        )
-        ThreadButton(
-            onClick = { onEvent(ThreadEventV2.UpdateBookmarkFloor) },
-            text = "更新收藏",
-            size = ThreadButtonSize.Compact,
-        )
-    }
-}
 
 /**
  * Reading-pane chords.
@@ -378,10 +336,25 @@ private fun threadShortcutsV2(
     event: KeyEvent,
     onEvent: (ThreadEventV2) -> Unit,
     textInputFocused: Boolean,
+    onOpenSummary: (() -> Unit)? = null,
 ): Boolean {
     if (event.type != KeyEventType.KeyDown) return false
-    if (event.isCtrlPressed || event.isMetaPressed) return false
     if (textInputFocused) return false
+    if (event.isCtrlPressed || event.isMetaPressed) {
+        // Ctrl/Cmd+L is the one modified chord the reading pane owns. It is advertised only
+        // where the source really ships a summary connector, and the sheet reports the
+        // port's own failure when the connector is missing anyway.
+        val openSummary = onOpenSummary
+        val summaryChord = event.key == Key.L &&
+            !event.isShiftPressed &&
+            !event.isAltPressed
+        return if (summaryChord && openSummary != null && state.dialect.supportsTopicSummary) {
+            openSummary()
+            true
+        } else {
+            false
+        }
+    }
     return when {
         event.key == Key.J || event.key == Key.DirectionDown -> {
             onEvent(ThreadEventV2.FocusAdjacentPost(delta = 1))
@@ -422,6 +395,25 @@ private fun threadShortcutsV2(
             true
         }
 
-        else -> false
+        // 在浏览器打开: the canonical topic URL the source delivered, never a guessed one.
+        event.key == Key.O && !event.isShiftPressed && !event.isAltPressed -> {
+            val link = state.header?.link?.takeIf { it.isNotBlank() } ?: return false
+            onEvent(OpenExternalUrl(link))
+            true
+        }
+
+        else -> {
+            // Floor actions on the focused row (R/Q/L/S/B/E/Shift+1/D, F/Shift+R/Shift+S).
+            // A chord whose action is unavailable returns null and stays inert.
+            val chord = threadFloorChordV2(
+                state = state,
+                key = event.key,
+                shift = event.isShiftPressed,
+                ctrl = event.isCtrlPressed,
+                alt = event.isAltPressed,
+            ) ?: return false
+            onEvent(chord)
+            true
+        }
     }
 }

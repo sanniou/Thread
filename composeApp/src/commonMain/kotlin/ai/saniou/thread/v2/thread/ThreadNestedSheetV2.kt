@@ -27,6 +27,9 @@ import androidx.compose.ui.unit.dp
 
 internal const val NESTED_SHEET_TAG = "thread-nested-sheet"
 
+/** 查看原帖 in the sheet's action row; absent when the floor/topic has no link. */
+internal const val NESTED_OPEN_EXTERNAL_TAG = "thread-nested-open-external"
+
 /**
  * The 楼中楼 sheet of one floor.
  *
@@ -50,6 +53,8 @@ internal fun ThreadNestedSheetV2(
     onLoadMore: () -> Unit,
     onDraftChanged: (String) -> Unit,
     onSend: () -> Unit,
+    /** 查看原帖 / 在浏览器打开; null when the source delivered no link for this floor. */
+    onOpenExternal: (() -> Unit)? = null,
 ) {
     val colors = ThreadThemeV2.colors
     val spacing = ThreadThemeV2.spacing
@@ -59,6 +64,15 @@ internal fun ThreadNestedSheetV2(
         subtitle = post?.let { "第 ${it.floor ?: 1} 楼 · ${it.authorName}" } ?: "回复",
         onDismiss = onDismiss,
         actions = {
+            if (onOpenExternal != null) {
+                ThreadButton(
+                    onClick = onOpenExternal,
+                    text = "在浏览器打开",
+                    variant = ThreadButtonVariant.Quiet,
+                    size = ThreadButtonSize.Compact,
+                    modifier = Modifier.testTag(NESTED_OPEN_EXTERNAL_TAG),
+                )
+            }
             ThreadButton(
                 onClick = onDismiss,
                 text = "关闭",
@@ -121,7 +135,10 @@ internal fun ThreadNestedSheetV2(
                             }
                             ThreadRichBodyV2(
                                 source = reply.body,
-                                style = typography.postBody,
+                                style = scaleReadingBodyStyleV2(
+                                    typography.postBody,
+                                    LocalThreadReadingV2.current.bodyScale,
+                                ),
                                 color = colors.ink,
                             )
                             if (canCompose) {

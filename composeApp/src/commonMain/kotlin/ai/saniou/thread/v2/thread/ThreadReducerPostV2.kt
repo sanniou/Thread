@@ -175,10 +175,9 @@ internal object ThreadReducerPostV2 {
         val post = state.post(postId) ?: return state.reduction()
         val link = post.link.ifBlank { state.header?.link.orEmpty() }
         if (link.isBlank()) return state.reduction(ThreadEffectV2.Notify("无可复制的链接"))
-        return state.copy(menuPostId = null).reduction(
-            ThreadEffectV2.CopyText(link),
-            ThreadEffectV2.Notify("链接已复制"),
-        )
+        // No success notice here: the clipboard write is an effect, and only the store knows
+        // whether it landed. Claiming 「已复制」 in the reducer made a failed copy look done.
+        return state.copy(menuPostId = null).reduction(ThreadEffectV2.CopyText(link))
     }
 
     private fun onSharePost(state: ThreadStateV2, postId: String): ThreadReductionV2 {

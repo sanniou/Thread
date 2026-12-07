@@ -160,8 +160,18 @@ class ThreadStoreV2(
                     .onFailure { emit(ThreadEventV2.SaveFailed(effect.postId, it.message)) }
             }
 
-            is ThreadEffectV2.CopyText -> dependencies.copyText(effect.text)
+            // The port owns the verdict: the page only claims 「已复制」 after the platform
+            // clipboard accepted the text, and reports the platform's message when it did not.
+            is ThreadEffectV2.CopyText -> dependencies.copyText(effect.text).fold(
+                onSuccess = { notify("已复制") },
+                onFailure = { notify(it.message ?: "复制失败") },
+            )
+
             is ThreadEffectV2.ShareThread -> dependencies.share(effect.title, effect.link)
+                .onFailure { notify(it.message ?: "分享失败") }
+
+            is ThreadEffectV2.OpenExternal -> dependencies.openExternal(effect.url)
+                .onFailure { notify(it.message ?: "无法打开链接") }
             is ThreadEffectV2.ReportPost -> scope.launch {
                 dependencies.reportPost(
                     mutableState.value.header?.topicId.orEmpty(),
@@ -170,10 +180,12 @@ class ThreadStoreV2(
                     onSuccess = { outcome ->
                         when (outcome) {
                             ReportOutcomeV2.Submitted -> notify("已提交举报")
-                            is ReportOutcomeV2.OpenExternal -> {
-                                dependencies.openExternal(outcome.url)
-                                notify("已打开官方举报页")
-                            }
+                            is ReportOutcomeV2.OpenExternal -> dependencies
+                                .openExternal(outcome.url)
+                                .fold(
+                                    onSuccess = { notify("已打开官方举报页") },
+                                    onFailure = { notify(it.message ?: "无法打开官方举报页") },
+                                )
                         }
                     },
                     onFailure = { notify(it.message ?: "举报失败") },

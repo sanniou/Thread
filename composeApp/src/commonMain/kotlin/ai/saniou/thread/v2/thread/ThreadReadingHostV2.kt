@@ -41,9 +41,11 @@ internal fun ThreadReadingHostV2(
     currentFloor: Long?,
     onEvent: (ThreadEventV2) -> Unit,
     modifier: Modifier = Modifier,
+    /** Reading-scoped body size; the page owns the control, the row only reads it. */
+    bodyScale: ThreadReadingTypeScaleV2 = ThreadReadingTypeScaleV2(),
     content: @Composable () -> Unit,
 ) {
-    val actions = remember(reading.immersive, reading.tocFocus, state.header?.topicId, store) {
+    val actions = remember(reading.immersive, reading.tocFocus, state.header?.topicId, store, bodyScale) {
         ThreadReadingActionsV2(
             immersive = reading.immersive,
             quoteRefJump = { floor -> onEvent(ThreadEventV2.JumpToFloor(floor.toString())) },
@@ -51,6 +53,7 @@ internal fun ThreadReadingHostV2(
             nestedSheetAvailable = store != null,
             openRevisions = { post -> store?.openRevisions(post) },
             headingFocus = reading.tocFocus,
+            bodyScale = bodyScale,
         )
     }
     CompositionLocalProvider(LocalThreadReadingV2 provides actions) {
@@ -95,8 +98,13 @@ internal fun ThreadReadingHostV2(
         )
     }
     reading.nestedSheet?.let { sheet ->
+        val sheetPost = state.post(sheet.postId)
+        // 查看原帖: the floor's own permalink when the source delivered one, otherwise the
+        // topic link the sheet's subtitle belongs to. Blank links keep the entry absent.
+        val externalUrl = sheetPost?.link?.takeIf { it.isNotBlank() }
+            ?: state.header?.link?.takeIf { it.isNotBlank() }
         ThreadNestedSheetV2(
-            post = state.post(sheet.postId),
+            post = sheetPost,
             sheet = sheet,
             replies = state.nestedPage(sheet.postId)?.replies
                 ?: state.post(sheet.postId)?.nestedReplies.orEmpty(),
@@ -109,6 +117,7 @@ internal fun ThreadReadingHostV2(
             onLoadMore = store::retryNestedPage,
             onDraftChanged = store::nestedDraftChanged,
             onSend = store::sendNestedReply,
+            onOpenExternal = externalUrl?.let { url -> { onEvent(OpenExternalUrl(url)) } },
         )
     }
 }

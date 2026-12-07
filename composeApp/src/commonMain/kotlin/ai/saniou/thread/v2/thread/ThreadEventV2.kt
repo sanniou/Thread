@@ -623,6 +623,14 @@ sealed interface ThreadEffectV2 {
     data class CopyText(val text: String) : ThreadEffectV2
     data class ShareThread(val title: String, val link: String) : ThreadEffectV2
 
+    /**
+     * Open [url] in the platform browser (在浏览器打开 / 查看原帖).
+     *
+     * The port is fire-and-forget, so the UI never claims the browser opened; the only
+     * refusal it can report is the blank URL, and the reducer already refuses that.
+     */
+    data class OpenExternal(val url: String) : ThreadEffectV2
+
     /** 写入关注级别（`TopicTrackingConnector.setNotificationLevel`）。 */
     data class SetWatchLevel(
         val sourceId: String,

@@ -1189,11 +1189,15 @@ class DomainThreadDependenciesV2(
         }
     }
 
-    override fun copyText(text: String) = onCopy(text)
+    // A throwing platform port becomes a reported failure, never a silent success. The
+    // lambdas are platform callbacks (AWT clipboard, desktop share, `xdg-open`), so this
+    // is the boundary where an exception has to be turned into a `Result`.
+    override fun copyText(text: String): Result<Unit> = runCatching { onCopy(text) }
 
-    override fun share(title: String, link: String) = onShare(title, link)
+    override fun share(title: String, link: String): Result<Unit> =
+        runCatching { onShare(title, link) }
 
-    override fun openExternal(url: String) = onOpenExternal(url)
+    override fun openExternal(url: String): Result<Unit> = runCatching { onOpenExternal(url) }
 
     /**
      * Floor of a quoted post in the thread loaded for [topicId], or null when it is not loaded.

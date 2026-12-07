@@ -293,7 +293,10 @@ private fun TreeNodeRowV2(
         }
         ThreadRichBodyV2(
             source = node.body,
-            style = typography.postBody,
+            style = scaleReadingBodyStyleV2(
+                typography.postBody,
+                LocalThreadReadingV2.current.bodyScale,
+            ),
             color = colors.ink,
         )
         Row(
