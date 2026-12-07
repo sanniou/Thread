@@ -1,0 +1,369 @@
+package ai.saniou.thread.v2.shell
+
+import ai.saniou.coreui.v2.patterns.ThreadCommandItemV2
+import ai.saniou.coreui.v2.patterns.ThreadCommandPaletteSurface
+import ai.saniou.coreui.v2.patterns.ThreadCommandSectionV2
+import ai.saniou.coreui.v2.primitives.ThreadTextInputFocusTrackerV2
+import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.thread.v2.store.StoreEntryV2
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.DynamicFeed
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Storefront
+import androidx.compose.material.icons.outlined.Widgets
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.testTag
+
+/**
+ * The command palette, its pure entry predicates and the global keyboard dispatch.
+ * [WorkbenchShortcutsV2] stays the single declaration of every chord; this file only
+ * resolves a chord into a [WorkbenchAction].
+ */
+
+/**
+ * 命令面板里的应用广场入口，`null` 表示这个来源没有广场。
+ *
+ * 抽成纯函数是因为"没有广场就不显示入口"是 brief 的硬规则，而它埋在私有 composable
+ * 里就只能靠 UI 测试间接覆盖；这样它可以被直接断言。
+ */
+internal fun miniAppsCommand(supported: Boolean): ThreadCommandItemV2? =
+    if (!supported) {
+        null
+    } else {
+        ThreadCommandItemV2(
+            id = "route:mini-apps",
+            label = "应用广场",
+            icon = Icons.Outlined.Widgets,
+        )
+    }
+
+/**
+ * 命令面板里的商城入口。
+ *
+ * 三条门都要过（能力位 + 连接器 + 运行时探测），所以这里吃的是 [StoreEntryV2] 而不是
+ * 一个布尔值：`Hidden` 没有入口，`Retry` 有一个"暂时读不到"的入口（打开后可重试），
+ * `Open` 直接进商城。抽成纯函数才能直接断言，而不必渲染整个面板。
+ */
+internal fun storeCommand(entry: StoreEntryV2): ThreadCommandItemV2? =
+    when (entry) {
+        StoreEntryV2.Hidden -> null
+        StoreEntryV2.Retry -> ThreadCommandItemV2(
+            id = "route:store-retry",
+            label = "商城（暂时读不到，可重试）",
+            icon = Icons.Outlined.Storefront,
+        )
+        StoreEntryV2.Open -> ThreadCommandItemV2(
+            id = "route:store",
+            label = "商城",
+            icon = Icons.Outlined.Storefront,
+        )
+    }
+
+@Composable
+internal fun CommandPaletteOverlay(
+    state: WorkbenchNavState,
+    chrome: WorkbenchChrome,
+    strings: WorkbenchStrings,
+    onAction: (WorkbenchAction) -> Unit,
+    onRefresh: () -> Unit,
+    onCompose: () -> Unit,
+    navOrder: List<String>,
+) {
+    val colors = ThreadThemeV2.colors
+    val window = ThreadThemeV2.window
+    val query = state.palette?.query.orEmpty()
+    val actions = linkedMapOf<String, () -> Unit>()
+    val goTo = WorkbenchDestination.railDestinations(chrome.chatSupported, navOrder)
+        .mapIndexed { index, destination ->
+            val id = "destination:" + destination.id
+            actions[id] = { onAction(WorkbenchAction.SelectDestination(destination)) }
+            ThreadCommandItemV2(
+                id = id,
+                label = strings.label(destination),
+                // The primary slots follow the displayed order, so reordering the
+                // rail also renumbers Ctrl+1…5 in the palette.
+                shortcut = if (destination.shortcutOrdinal != null) "Ctrl+${index + 1}" else null,
+                icon = destination.icon,
+            )
+        } + listOf(
+        ThreadCommandItemV2(
+            id = "route:settings",
+            label = strings.settings,
+            icon = Icons.Outlined.Settings,
+        ).also {
+            actions[it.id] = { onAction(WorkbenchAction.OpenRoute(WorkbenchRoutes.settings)) }
+        },
+        // The social timeline lives in the Feed destination; the palette is the
+        // keyboard route to it (the feed filter bar carries the pointer entry).
+        ThreadCommandItemV2(
+            id = "route:social",
+            label = "社交动态",
+            icon = Icons.Outlined.DynamicFeed,
+        ).also {
+            actions[it.id] = {
+                onAction(
+                    WorkbenchAction.OpenRoute(
+                        route = WorkbenchRoutes.social,
+                        destination = WorkbenchDestination.Feed,
+                    ),
+                )
+            }
+        },
+        // History and 稍后读 are Library tabs (spec §6.8), so the palette opens the
+        // tab inside the Library destination instead of a destination of its own.
+        ThreadCommandItemV2(
+            id = "route:history",
+            label = "阅读历史",
+            icon = Icons.Outlined.History,
+        ).also {
+            actions[it.id] = {
+                onAction(
+                    WorkbenchAction.OpenRoute(
+                        route = WorkbenchRoutes.history,
+                        destination = WorkbenchDestination.Library,
+                    ),
+                )
+            }
+        },
+        ThreadCommandItemV2(
+            id = "route:read-later",
+            label = "稍后读",
+            icon = Icons.Outlined.BookmarkBorder,
+        ).also {
+            actions[it.id] = {
+                onAction(
+                    WorkbenchAction.OpenRoute(
+                        route = WorkbenchRoutes.readLater,
+                        destination = WorkbenchDestination.Library,
+                    ),
+                )
+            }
+        },
+    ) + listOfNotNull(
+        // 应用广场是来源自己的插件数据，所以只有声明了 `supportsMiniApps` 的来源
+        // 才有这条命令；没有广场的来源不会看到一个打开后立刻报错的入口。
+        miniAppsCommand(chrome.miniAppsSupported)?.also {
+            actions[it.id] = {
+                onAction(
+                    WorkbenchAction.OpenRoute(
+                        route = WorkbenchRoutes.miniApps,
+                        destination = WorkbenchDestination.Feed,
+                    ),
+                )
+            }
+        },
+        // 商城：只有"能力位 + 连接器 + 探测确认"三条都成立才有入口。`Retry` 仍然
+        // 给一个入口，因为一次网络抖动不能把商城永久藏起来。
+        storeCommand(chrome.storeEntry)?.also {
+            actions[it.id] = {
+                onAction(
+                    WorkbenchAction.OpenRoute(
+                        route = WorkbenchRoutes.store(chrome.sourceId),
+                        destination = WorkbenchDestination.Feed,
+                    ),
+                )
+            }
+        },
+    )
+    val actionItems = listOf(
+        ThreadCommandItemV2(id = "action:compose", label = strings.composeHint, icon = Icons.Outlined.Add),
+        ThreadCommandItemV2(id = "action:refresh", label = strings.refreshAll, icon = Icons.Outlined.Refresh),
+        ThreadCommandItemV2(id = "action:rail", label = strings.toggleRail),
+        ThreadCommandItemV2(id = "action:sources", label = strings.toggleSourceColumn),
+    )
+    actions["action:compose"] = {
+        onAction(WorkbenchAction.ClosePalette)
+        onCompose()
+    }
+    actions["action:refresh"] = {
+        onAction(WorkbenchAction.ClosePalette)
+        onRefresh()
+    }
+    actions["action:rail"] = {
+        onAction(WorkbenchAction.ClosePalette)
+        onAction(WorkbenchAction.ToggleRail)
+    }
+    actions["action:sources"] = {
+        onAction(WorkbenchAction.ClosePalette)
+        onAction(WorkbenchAction.ToggleSourceColumn)
+    }
+    val sourceItems = chrome.sources.map { source ->
+        val id = "source:" + source.id
+        actions[id] = { onAction(WorkbenchAction.SelectSource(source.id)) }
+        ThreadCommandItemV2(id = id, label = source.name)
+    }
+    val normalized = query.trim()
+    fun matches(label: String): Boolean =
+        normalized.isEmpty() || label.contains(normalized, ignoreCase = true)
+
+    val sections = buildList {
+        val goToItems = goTo.filter { matches(it.label) }
+        if (goToItems.isNotEmpty()) add(ThreadCommandSectionV2(strings.commandGoTo, goToItems))
+        val actionMatches = actionItems.filter { matches(it.label) }
+        if (actionMatches.isNotEmpty()) {
+            add(ThreadCommandSectionV2(strings.commandActions, actionMatches))
+        }
+        val sourceMatches = sourceItems.filter { matches(it.label) }
+        if (sourceMatches.isNotEmpty()) {
+            add(ThreadCommandSectionV2(strings.commandSources, sourceMatches))
+        }
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colors.scrim)
+            .testTag("workbench-palette-overlay")
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = { onAction(WorkbenchAction.ClosePalette) },
+            ),
+        contentAlignment = Alignment.TopCenter,
+    ) {
+        ThreadCommandPaletteSurface(
+            query = query,
+            onQueryChange = { onAction(WorkbenchAction.UpdatePaletteQuery(it)) },
+            sections = sections,
+            onSelect = { item ->
+                val action = actions[item.id]
+                if (action != null) {
+                    action()
+                } else {
+                    onAction(WorkbenchAction.ClosePalette)
+                }
+            },
+            onDismiss = { onAction(WorkbenchAction.ClosePalette) },
+            placeholder = strings.commandPalettePlaceholder,
+            emptyText = strings.commandPaletteEmpty,
+            modifier = Modifier.padding(top = window.height * 0.15f),
+        )
+    }
+}
+
+internal fun handleWorkbenchKey(
+    event: KeyEvent,
+    state: WorkbenchNavState,
+    onAction: (WorkbenchAction) -> Unit,
+    onRefresh: () -> Unit,
+    textInputFocus: ThreadTextInputFocusTrackerV2,
+    navOrder: List<String>,
+    shortcutOverrides: Map<String, String>,
+): Boolean {
+    if (event.type != KeyEventType.KeyDown) return false
+    // Typing owns the keyboard: `/`, digits and `?` are characters first. Modified
+    // chords (⌘K, ⌘1, Esc) still reach the shell so the user can leave the field.
+    val command = event.isCtrlPressed || event.isMetaPressed
+    // `Alt+1/2` are modified chords like ⌘K: they still reach the shell from a field.
+    if (!command &&
+        !event.isAltPressed &&
+        event.key != Key.Escape &&
+        event.key != Key.Back &&
+        textInputFocus.isFocused
+    ) {
+        return false
+    }
+    // [WorkbenchShortcutsV2] is the single declaration of every global chord: a key it
+    // does not list is not consumed here, and Settings -> 关于 renders that same table,
+    // so the help sheet can never advertise a binding this handler does not implement.
+    val match = WorkbenchShortcutsV2.resolve(
+        key = event.key,
+        command = command,
+        shift = event.isShiftPressed,
+        alt = event.isAltPressed,
+        overrides = shortcutOverrides,
+    ) ?: return false
+    return when (match.id) {
+        WorkbenchShortcutIdV2.Destination -> {
+            val destination = match.destinationOrdinal
+                ?.let(WorkbenchDestination.orderedPrimary(navOrder)::getOrNull)
+                ?: return false
+            onAction(WorkbenchAction.SelectDestination(destination))
+            true
+        }
+
+        WorkbenchShortcutIdV2.Palette -> {
+            if (state.palette == null) onAction(WorkbenchAction.OpenPalette)
+            true
+        }
+
+        WorkbenchShortcutIdV2.Settings -> {
+            onAction(WorkbenchAction.OpenRoute(WorkbenchRoutes.settings))
+            true
+        }
+
+        WorkbenchShortcutIdV2.Help -> {
+            onAction(WorkbenchAction.OpenShortcutHelp)
+            true
+        }
+
+        WorkbenchShortcutIdV2.ListOnly -> {
+            onAction(WorkbenchAction.SetReadingVisible(false))
+            true
+        }
+
+        WorkbenchShortcutIdV2.ReadingPane -> {
+            onAction(WorkbenchAction.SetReadingVisible(true))
+            true
+        }
+
+        WorkbenchShortcutIdV2.ToggleRail -> {
+            onAction(WorkbenchAction.ToggleRail)
+            true
+        }
+
+        WorkbenchShortcutIdV2.ToggleSourceColumn -> {
+            onAction(WorkbenchAction.ToggleSourceColumn)
+            true
+        }
+
+        WorkbenchShortcutIdV2.Refresh -> {
+            onRefresh()
+            true
+        }
+
+        WorkbenchShortcutIdV2.Back -> {
+            // The Search page owns Esc for its query/selection and calls Back itself.
+            if (state.search == null && state.topRoute.name == WorkbenchRoutes.Search) {
+                return false
+            }
+            onAction(WorkbenchAction.Back)
+            true
+        }
+
+        WorkbenchShortcutIdV2.Search -> {
+            if (state.search == null &&
+                state.palette == null &&
+                state.topRoute.name != WorkbenchRoutes.Search
+            ) {
+                onAction(WorkbenchAction.OpenSearch)
+                true
+            } else {
+                false
+            }
+        }
+    }
+}

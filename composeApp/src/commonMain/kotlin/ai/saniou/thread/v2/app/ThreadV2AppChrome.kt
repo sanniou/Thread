@@ -1,0 +1,133 @@
+package ai.saniou.thread.v2.app
+
+import ai.saniou.coreui.platform.ShareService
+import ai.saniou.coreui.v2.patterns.ThreadBreadcrumbSegmentV2
+import ai.saniou.coreui.v2.theme.ThreadSourceV2
+import ai.saniou.thread.v2.account.AccountStateV2
+import ai.saniou.thread.v2.account.AccountV2
+import ai.saniou.thread.v2.shell.WorkbenchAccount
+import ai.saniou.thread.v2.shell.WorkbenchChrome
+import ai.saniou.thread.v2.shell.WorkbenchDestination
+import ai.saniou.thread.v2.shell.WorkbenchNavState
+import ai.saniou.thread.v2.shell.WorkbenchRoutes
+import ai.saniou.thread.v2.shell.WorkbenchSource
+import ai.saniou.thread.v2.shell.WorkbenchStatus
+import ai.saniou.thread.v2.shell.WorkbenchStatusKind
+import ai.saniou.thread.v2.shell.WorkbenchStrings
+import ai.saniou.thread.v2.store.StoreEntryV2
+
+/**
+ * Chrome mapping: navigation + sources + account ⇒ [WorkbenchChrome].
+ *
+ * Pure functions on purpose — tests assert the chrome without composing the app,
+ * and the breadcrumb/avatar rules are the part that must not drift from the real
+ * route grammar.
+ */
+
+internal fun buildChrome(
+    nav: WorkbenchNavState,
+    sources: List<ThreadV2Source>,
+    strings: WorkbenchStrings,
+    refreshing: Boolean,
+    account: WorkbenchAccount? = null,
+    storeEntry: StoreEntryV2 = StoreEntryV2.Hidden,
+): WorkbenchChrome {
+    val selected = sources.firstOrNull { it.id == nav.sourceId } ?: sources.firstOrNull()
+    val unreadTotal = sources.sumOf { it.unread }
+    val listTitle = when (nav.destination) {
+        WorkbenchDestination.Home -> strings.home
+        WorkbenchDestination.Channels -> strings.channels
+        WorkbenchDestination.Feed -> strings.feed
+        WorkbenchDestination.Library -> strings.library
+        WorkbenchDestination.Inbox -> strings.inbox
+        WorkbenchDestination.Chat -> strings.chat
+    }
+    val breadcrumb = when (nav.topRoute.name) {
+        WorkbenchRoutes.Thread -> breadcrumbFor(selected, strings.threadPlaceholder)
+        WorkbenchRoutes.Settings -> breadcrumbFor(selected, strings.settingsTitle)
+        WorkbenchRoutes.Compose -> breadcrumbFor(selected, strings.composeHint)
+        WorkbenchRoutes.Channel -> breadcrumbFor(selected, strings.channelPlaceholder)
+        WorkbenchRoutes.Article -> breadcrumbFor(selected, strings.threadPlaceholder)
+        WorkbenchRoutes.Reader -> breadcrumbFor(selected, "订阅")
+        WorkbenchRoutes.Search -> breadcrumbFor(selected, strings.search)
+        WorkbenchRoutes.User -> breadcrumbFor(selected, strings.userProfile)
+        WorkbenchRoutes.Chat -> breadcrumbFor(selected, strings.chat)
+        WorkbenchRoutes.Browser -> breadcrumbFor(selected, "内置浏览器")
+        WorkbenchRoutes.MiniApps -> breadcrumbFor(selected, "应用广场")
+        WorkbenchRoutes.MiniApp -> breadcrumbFor(selected, "应用")
+        WorkbenchRoutes.Store -> breadcrumbFor(selected, "商城")
+        WorkbenchRoutes.StoreProduct -> breadcrumbFor(selected, "商品")
+        else -> emptyList()
+    }
+    return WorkbenchChrome(
+        sourceId = selected?.id.orEmpty(),
+        sourceName = selected?.name ?: strings.sources,
+        sourceKind = selected?.accent ?: ThreadSourceV2.Feed,
+        sources = sources.map { source ->
+            WorkbenchSource(
+                id = source.id,
+                name = source.name,
+                kind = source.accent,
+                unread = source.unread,
+            )
+        },
+        account = account,
+        status = WorkbenchStatus(WorkbenchStatusKind.Ok),
+        chatSupported = selected?.capabilities?.supportsChat == true,
+        miniAppsSupported = selected?.capabilities?.supportsMiniApps == true,
+        storeEntry = storeEntry,
+        listTitle = listTitle,
+        breadcrumb = breadcrumb,
+        unreadCounts = if (unreadTotal > 0) {
+            mapOf(
+                WorkbenchDestination.Channels to unreadTotal,
+                WorkbenchDestination.Feed to unreadTotal,
+                WorkbenchDestination.Inbox to unreadTotal,
+            )
+        } else {
+            emptyMap()
+        },
+        refreshing = refreshing,
+    )
+}
+
+/**
+ * The chrome avatar shows a real stored account: the current account of the
+ * viewed source, or any current account when this source is signed out. The
+ * detail line names the account's own source, so the avatar never claims the
+ * viewed source is logged in.
+ */
+internal fun AccountStateV2.workbenchAccount(sourceId: String): WorkbenchAccount? {
+    val account = chromeAccountFor(sourceId) ?: return null
+    return WorkbenchAccount(
+        name = account.displayName,
+        detail = source(account.sourceId)?.name,
+    )
+}
+
+/**
+ * The account the chrome avatar represents: this source's current account, any
+ * other account stored for this source, then another source's current account.
+ * Never a synthesized row — when the account map is empty this returns null.
+ */
+internal fun AccountStateV2.chromeAccountFor(sourceId: String): AccountV2? =
+    currentAccountFor(sourceId) ?: accountsFor(sourceId).firstOrNull() ?: currentAccounts.firstOrNull()
+
+internal fun breadcrumbFor(
+    source: ThreadV2Source?,
+    last: String,
+): List<ThreadBreadcrumbSegmentV2> = if (source == null) {
+    listOf(ThreadBreadcrumbSegmentV2(last))
+} else {
+    listOf(
+        ThreadBreadcrumbSegmentV2(source.name, source = source.accent),
+        ThreadBreadcrumbSegmentV2(last),
+    )
+}
+
+internal fun ShareService?.shareLink(title: String, link: String) {
+    val text = listOf(title, link).filter { it.isNotBlank() }.joinToString("\n")
+    if (text.isNotBlank()) {
+        this?.shareText(text, title.ifBlank { null })
+    }
+}
