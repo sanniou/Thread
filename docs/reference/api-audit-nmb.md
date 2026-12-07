@@ -162,6 +162,23 @@ on page 1.
 Fix: one shared `nmbThreadPageCount(replyCount)` with `max(1, ceil(n/19))`; decide explicitly whether
 the PO counts as a row (if yes, page 1's `totalItems` must be `replyCount + 1`).
 
+### Fixed after this audit (2026-12-08, commit `c2be1b75`)
+
+- **Every reply was treated as the OP.** `ThreadReply.toDomain` hardcoded `floor = 1`; the
+  reader drops `floor == 1` as the pinned original, so an NMB thread with 990 replies rendered
+  zero of them, the list stayed one row tall, and the footer kept asking for the next page.
+  `NmbSource.buildComments` now derives `(page-1)*19 + 2 + index` and keeps the OP out of the
+  comment page (page 1 used to be 20 rows against the declared 19, shifting every later page).
+  `po` pages are numbered by their own filtered position because the payload has no floor.
+- **The next page fired without being visible.** `ThreadFooterV2` asked on every load instead
+  of when the footer reached the viewport; it now gates on the footer's visibility.
+- **A page that appended nothing still claimed a next page.** The reducer now ends the walk,
+  which is what stops a stale `ReplyCount` from walking to the end of the thread.
+- **Still open:** opening a topic reads page 1 twice — `getTopicMetadata` refreshes through
+  `getTopicDetail(id, 1)` and `getTopicCommentsPage` then fetches the same page. Two requests,
+  not a loop; collapsing them needs the metadata refresh to accept the comment page's own
+  response.
+
 ### 3.6 `timeline` ignores the server's `max_page` (High)
 
 `TimeLine.maxPage` is fetched and stored (`T:…/remote/dto/TimeLine.kt:15-16, 19-25`) but never read for
