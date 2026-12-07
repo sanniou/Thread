@@ -216,6 +216,7 @@ internal fun rememberThreadV2SurfaceDependencies(
                 sourceRepository = core.repositories.sourceRepository,
                 registry = core.repositories.connectorRegistry,
                 settings = core.repositories.settingsRepository,
+                onShare = { title, link -> host.shareService.shareLink(title, link) },
             )
         }
 

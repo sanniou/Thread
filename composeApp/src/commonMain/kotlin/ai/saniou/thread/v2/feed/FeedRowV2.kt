@@ -13,16 +13,21 @@ import ai.saniou.coreui.v2.primitives.ThreadButtonSize
 import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
 import ai.saniou.coreui.v2.primitives.ThreadIconButton
 import ai.saniou.coreui.v2.primitives.ThreadIconButtonSizeV2
+import ai.saniou.coreui.v2.primitives.ThreadMinTouchTargetV2
 import ai.saniou.coreui.v2.primitives.ThreadTag
 import ai.saniou.coreui.v2.theme.ThreadSourceV2
 import ai.saniou.coreui.v2.theme.ThreadThemeV2
 import ai.saniou.thread.v2.format.compactCountLabelV2
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -32,6 +37,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
@@ -103,6 +111,15 @@ private fun FeedRowBodyV2(
     val colors = ThreadThemeV2.colors
     val typography = ThreadThemeV2.typography
     val window = ThreadThemeV2.window
+    // 版面 chip: only a row whose source declared a board identity *and* a host that can
+    // route it. Every other row keeps the channel name as the plain meta text it always had.
+    val channelChip = state.supportsChannelNavigation &&
+        item.channelId.isNotBlank() &&
+        item.channelName.isNotBlank()
+    val authorAndChannel = buildList {
+        if (item.authorName.isNotBlank()) add(item.authorName)
+        if (!channelChip && item.channelName.isNotBlank()) add(item.channelName)
+    }
     ThreadListRow(
         title = item.title,
         onClick = {
@@ -149,6 +166,16 @@ private fun FeedRowBodyV2(
         selected = item.id in state.selectedIds,
         badges = {
             ThreadBadgeDot(tone = ThreadBadgeTone.Source, source = sourceAccent(item, state))
+            if (channelChip) {
+                FeedChannelChipV2(
+                    label = item.channelName,
+                    accent = sourceAccent(item, state),
+                    onClick = {
+                        onEvent(FeedEventV2.OpenChannel(item.sourceId, item.channelId))
+                    },
+                    modifier = Modifier.testTag("feed-channel-${item.id}"),
+                )
+            }
             if (item.pinned) {
                 ThreadBadge(text = "置顶", tone = ThreadBadgeTone.Accent)
             }
@@ -158,15 +185,11 @@ private fun FeedRowBodyV2(
             }
         },
         meta = if (card) {
-            listOf(item.authorName, item.channelName, item.timeLabel)
+            (authorAndChannel + item.timeLabel)
                 .filter { it.isNotBlank() }
                 .joinToString(" · ")
         } else {
-            item.excerpt.ifBlank {
-                listOf(item.authorName, item.channelName)
-                    .filter { it.isNotBlank() }
-                    .joinToString(" · ")
-            }
+            item.excerpt.ifBlank { authorAndChannel.joinToString(" · ") }
         },
         trailing = {
             Column(
@@ -232,6 +255,43 @@ private fun FeedRowBodyV2(
 private fun sourceAccent(item: FeedItemV2, state: FeedStateV2): ThreadSourceV2 =
     state.sources.firstOrNull { it.id == item.sourceId }?.accent
         ?: ai.saniou.thread.v2.dialect.SourceIdentityTableV2.accentFor(item.sourceId)
+
+/**
+ * 版面 chip: the row's board name as a badge inside a 44dp tap target.
+ *
+ * The chip is laid out at the badge's own height and the clickable target is measured with
+ * `requiredSize`, so the extra target overflows the badge line invisibly instead of making
+ * the title/meta lines taller — the row's text baselines stay exactly where they were before
+ * the chip existed. Laying a 44dp box out inline would push both lines apart inside the
+ * row's 76dp height, which is why the target is an overlay and not a bigger badge.
+ */
+@Composable
+private fun FeedChannelChipV2(
+    label: String,
+    accent: ThreadSourceV2,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = Modifier.height(CHANNEL_CHIP_LINE_HEIGHT),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        ThreadBadge(
+            text = label,
+            tone = ThreadBadgeTone.Source,
+            source = accent,
+        )
+        Box(
+            modifier = modifier
+                .requiredSize(ThreadMinTouchTargetV2)
+                .clickable(role = Role.Button, onClick = onClick)
+                .semantics { contentDescription = "打开板块 $label" },
+        )
+    }
+}
+
+/** Height of a [ThreadBadge] line: micro text (14dp) plus its 2dp vertical padding. */
+private val CHANNEL_CHIP_LINE_HEIGHT = 18.dp
 
 private fun feedMenuItems(
     item: FeedItemV2,

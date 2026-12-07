@@ -188,6 +188,7 @@ class FakeChannelDependencies(
     val notifyRequests = mutableListOf<Pair<String, String>>()
     val notifySaves = mutableListOf<Triple<String, String, Int>>()
     val rosterRequests = mutableListOf<Pair<String, String>>()
+    val shares = mutableListOf<Pair<String, String>>()
 
     var preferences: ChannelPreferencesV2 = ChannelPreferencesV2()
     var rulesResult: Result<ForumRuleDetail> = Result.success(testForumRules)
@@ -201,6 +202,9 @@ class FakeChannelDependencies(
 
     /** When failing, both local preference writes answer it and leave the stored set alone. */
     var saveResult: Result<Unit> = Result.success(Unit)
+
+    /** What the platform share surface answers; the store must render the failure message. */
+    var shareResult: Result<Unit> = Result.success(Unit)
 
     /** When set, [forumDetail] returns this instead of [forumDetails]. */
     var forumDetailResult: Result<ChannelDetailV2?>? = null
@@ -240,6 +244,11 @@ class FakeChannelDependencies(
 
     override fun openThread(topic: ChannelTopicV2) {
         openedThreads += topic
+    }
+
+    override fun share(title: String, link: String): Result<Unit> {
+        shares += title to link
+        return shareResult
     }
 
     override fun openTopicHub(hub: ChannelTopicHubV2) {

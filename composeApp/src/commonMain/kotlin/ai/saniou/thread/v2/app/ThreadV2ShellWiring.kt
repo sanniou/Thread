@@ -113,6 +113,18 @@ internal fun rememberThreadV2ShellWiring(
                     override fun openItem(item: FeedItemV2) {
                         openFeedItem.value(item)
                     }
+
+                    // A row's 版面 chip opens that board through the same route the channel
+                    // page uses; the feed page never imports the shell to do it.
+                    override val supportsChannelNavigation: Boolean get() = true
+
+                    override fun openChannel(sourceId: String, channelId: String) {
+                        dispatch(
+                            WorkbenchAction.OpenRoute(
+                                WorkbenchRoutes.channel(sourceId, channelId),
+                            ),
+                        )
+                    }
                 }
             }
 

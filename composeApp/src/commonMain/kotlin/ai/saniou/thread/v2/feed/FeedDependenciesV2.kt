@@ -111,6 +111,23 @@ interface FeedDependenciesV2 {
     fun openItem(item: FeedItemV2) = Unit
 
     /**
+     * True when the host can turn a row's channel identity into a real route.
+     *
+     * The row renders the 版面 chip only when this is true: a host without the shell's
+     * route grammar (previews, tests, a standalone page) keeps the channel name as plain
+     * meta text instead of a chip that cannot go anywhere.
+     */
+    val supportsChannelNavigation: Boolean get() = false
+
+    /**
+     * Opens one board by identity; the host owns the route (`WorkbenchRoutes.channel`).
+     *
+     * Only called while [supportsChannelNavigation] is true, and only for a row that carries
+     * a real [FeedItemV2.channelId].
+     */
+    fun openChannel(sourceId: String, channelId: String) = Unit
+
+    /**
      * View preferences (row grammar, column width, pinned category tabs).
      *
      * A port without a store returns the defaults and ignores writes, so previews and tests

@@ -19,6 +19,13 @@ import androidx.compose.runtime.Immutable
 @Immutable
 data class FeedStateV2(
     val sources: List<FeedSourceV2> = emptyList(),
+    /**
+     * The host can open a row's board ([FeedDependenciesV2.supportsChannelNavigation]).
+     *
+     * A row only renders the clickable 版面 chip while this is true; otherwise the channel
+     * name stays the plain meta text it has always been.
+     */
+    val supportsChannelNavigation: Boolean = false,
     val selectedSourceId: String? = null,
     val filter: FeedFilterKindV2 = FeedFilterKindV2.Latest,
     val sort: FeedSortV2 = FeedSortV2.LatestActivity,

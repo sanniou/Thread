@@ -162,6 +162,18 @@ interface ChannelDependenciesV2 {
 
     fun openTopicHub(hub: ChannelTopicHubV2) = Unit
 
+    /**
+     * Hands a board's canonical URL to the platform share surface.
+     *
+     * A `Result` because the page only claims 「已分享」 after the platform accepted the
+     * link, and a host without a share service (or a platform that refuses) has to reach
+     * the reader as a message. The default fails so a fake cannot claim a share it did not
+     * make; the entry itself is only rendered when [channelShareUrlV2] answers for the
+     * board, so a source that cannot address a board never reaches this port.
+     */
+    fun share(title: String, link: String): Result<Unit> =
+        Result.failure(UnsupportedOperationException("当前宿主没有接入分享"))
+
     /** Honest empty port for previews/tests that do not exercise Channels. */
     object Empty : ChannelDependenciesV2 {
         override suspend fun sources(): List<ChannelSourceV2> = emptyList()

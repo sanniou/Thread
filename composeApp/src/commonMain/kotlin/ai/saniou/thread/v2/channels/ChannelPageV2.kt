@@ -594,6 +594,17 @@ private fun ChannelTopicsHeaderV2(
             ChannelDetailActionV2(state = state, onEvent = onEvent)
         }
         ChannelTopicHubActionV2(state = state, onEvent = onEvent)
+        // 分享: only a board the source really addresses has a canonical URL; a source
+        // that cannot name one keeps the entry off the header instead of a dead button.
+        if (state.shareUrlFor(channel) != null) {
+            ThreadIconButton(
+                contentDescription = "分享板块",
+                onClick = { onEvent(ChannelEventV2.ShareChannel(channel.id)) },
+                size = ThreadIconButtonSizeV2.Compact,
+            ) {
+                Text("⤴", style = typography.sectionTitle)
+            }
+        }
         ThreadIconButton(
             contentDescription = "刷新主题",
             onClick = { onEvent(ChannelEventV2.RefreshTopics) },

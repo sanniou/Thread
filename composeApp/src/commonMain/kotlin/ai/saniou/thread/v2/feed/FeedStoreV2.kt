@@ -36,7 +36,13 @@ class FeedStoreV2(
             val preferences = runCatching { dependencies.preferences() }
                 .getOrDefault(FeedPreferencesV2.Default)
             val sources = dependencies.sources()
-            dispatch(FeedEventV2.SourcesLoaded(sources, preferences))
+            dispatch(
+                FeedEventV2.SourcesLoaded(
+                    sources = sources,
+                    preferences = preferences,
+                    supportsChannelNavigation = dependencies.supportsChannelNavigation,
+                ),
+            )
         }
     }
 
@@ -96,6 +102,8 @@ class FeedStoreV2(
                     )
                 },
             )
+            is FeedEffectV2.OpenChannel ->
+                dependencies.openChannel(effect.sourceId, effect.channelId)
             is FeedEffectV2.Notify -> notify(effect)
             // The reducer records the request in `state.scrollToTopSignal`; the list
             // owns its own LazyListState, so the store has nothing to do here.

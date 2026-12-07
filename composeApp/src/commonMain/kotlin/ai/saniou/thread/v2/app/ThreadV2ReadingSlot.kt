@@ -104,6 +104,15 @@ internal fun ThreadV2ReadingSlot(
                     )
                 }
             },
+            onOpenChannel = { sourceId, channelId ->
+                if (channelId.isNotBlank()) {
+                    dispatch(
+                        WorkbenchAction.OpenRoute(
+                            WorkbenchRoutes.channel(sourceId, channelId),
+                        ),
+                    )
+                }
+            },
         )
 
         WorkbenchRoutes.Settings -> if (settingsDependencies != null) {

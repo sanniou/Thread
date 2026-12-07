@@ -182,6 +182,8 @@ fun ThreadScreenV2(
     onAuthorClick: ((String) -> Unit)? = null,
     /** Opens a 相关话题 row; null keeps the footer section hidden. */
     onOpenTopic: ((String) -> Unit)? = null,
+    /** Opens the topic's channel page; null keeps the breadcrumb plain text. */
+    onOpenChannel: ((sourceId: String, channelId: String) -> Unit)? = null,
 ) {
     val scope = rememberCoroutineScope()
     val toastHost = rememberThreadToastHostState()
@@ -273,6 +275,7 @@ fun ThreadScreenV2(
                 onAuthorClick = onAuthorClick,
                 onOpenParticipants = openParticipants,
                 onOpenTopic = onOpenTopic,
+                onOpenChannel = onOpenChannel,
             )
         reportTarget?.let { target ->
             ThreadReportDialogV2(

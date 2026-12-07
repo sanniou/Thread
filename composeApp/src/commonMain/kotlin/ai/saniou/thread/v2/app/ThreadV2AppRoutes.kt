@@ -124,6 +124,8 @@ internal fun ThreadRoutePane(
     onOpenAuthor: (sourceId: String, authorId: String) -> Unit,
     /** 相关话题: the host owns the route grammar, the page only reports the topic id. */
     onOpenTopic: (sourceId: String, topicId: String) -> Unit,
+    /** 频道: opens the topic's board/category through the shell's channel route. */
+    onOpenChannel: (sourceId: String, channelId: String) -> Unit,
 ) {
     val sourceId = route.arguments["source"].orEmpty()
     val threadId = route.arguments["thread"].orEmpty()
@@ -164,6 +166,7 @@ internal fun ThreadRoutePane(
             onBack = onBack,
             onAuthorClick = { authorId -> onOpenAuthor(sourceId, authorId) },
             onOpenTopic = { topicId -> onOpenTopic(sourceId, topicId) },
+            onOpenChannel = onOpenChannel,
         )
     }
 }

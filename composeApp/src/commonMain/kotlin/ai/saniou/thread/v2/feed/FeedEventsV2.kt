@@ -10,6 +10,8 @@ sealed interface FeedEventV2 {
     data class SourcesLoaded(
         val sources: List<FeedSourceV2>,
         val preferences: FeedPreferencesV2 = FeedPreferencesV2.Default,
+        /** Whether the host can open a row's board; see [FeedStateV2.supportsChannelNavigation]. */
+        val supportsChannelNavigation: Boolean = false,
     ) : FeedEventV2
 
     data class SelectSource(val sourceId: String?) : FeedEventV2
@@ -135,6 +137,14 @@ sealed interface FeedEventV2 {
     data class CopyLink(val id: String) : FeedEventV2
     data class Share(val id: String) : FeedEventV2
 
+    /**
+     * Opens the row's board through the host's route grammar.
+     *
+     * Emitted by the 版面 chip only; the reducer repeats the row's gate (identity present,
+     * host can navigate) so a stale event cannot reach a port that would do nothing.
+     */
+    data class OpenChannel(val sourceId: String, val channelId: String) : FeedEventV2
+
     // ---- sheets: tags, category pins, hidden-by-filter manager, bulk dismiss ----
 
     data object OpenTagSheet : FeedEventV2
@@ -191,6 +201,9 @@ sealed interface FeedEffectV2 {
     data class PersistNotInterested(val item: FeedItemV2) : FeedEffectV2
     data class CopyToClipboard(val text: String) : FeedEffectV2
     data class ShareItem(val title: String, val link: String) : FeedEffectV2
+
+    /** Opens a board route; the host owns the route grammar. */
+    data class OpenChannel(val sourceId: String, val channelId: String) : FeedEffectV2
     data class Notify(val message: String, val undoItemId: String? = null) : FeedEffectV2
     data object ScrollToTop : FeedEffectV2
     data class PersistPreferences(

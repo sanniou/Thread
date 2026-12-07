@@ -78,6 +78,7 @@ class ChannelStoreV2(
             is ChannelEffectV2.OpenThread -> dependencies.openThread(effect.topic)
             is ChannelEffectV2.LoadChannelDetail -> loadChannelDetail(effect)
             is ChannelEffectV2.SetChannelFollow -> setChannelFollow(effect)
+            is ChannelEffectV2.ShareChannel -> shareChannel(effect)
             is ChannelEffectV2.LoadTopicHubs -> loadTopicHubs(effect)
             is ChannelEffectV2.OpenTopicHub -> dependencies.openTopicHub(effect.hub)
             is ChannelEffectV2.SearchChannel -> searchChannel(effect)
@@ -206,6 +207,26 @@ class ChannelStoreV2(
                 },
             )
         }
+    }
+
+    /**
+     * Share result, reported on the page's existing notice strip.
+     *
+     * The port owns the verdict: 「已分享」 is only claimed after the platform surface
+     * accepted the link, and a refusal is rendered with its own message instead of a
+     * silent no-op.
+     */
+    private fun shareChannel(effect: ChannelEffectV2.ShareChannel) {
+        dependencies.share(effect.title, effect.link).fold(
+            onSuccess = { dispatch(ChannelEventV2.ShareChannelFinished("已分享")) },
+            onFailure = { error ->
+                dispatch(
+                    ChannelEventV2.ShareChannelFinished(
+                        error.message?.let { "分享失败：$it" } ?: "分享失败",
+                    ),
+                )
+            },
+        )
     }
 
     private fun loadTopicHubs(effect: ChannelEffectV2.LoadTopicHubs) {

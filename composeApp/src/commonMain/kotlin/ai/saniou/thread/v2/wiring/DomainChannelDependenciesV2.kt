@@ -68,6 +68,8 @@ class DomainChannelDependenciesV2(
      */
     private val settings: SettingsRepository? = null,
     private val nowMs: () -> Long = { currentTimeMs() },
+    /** Platform share surface; `null` keeps the port honest for previews and tests. */
+    private val onShare: ((String, String) -> Unit)? = null,
 ) : ChannelDependenciesV2 {
 
     override suspend fun sources(): List<ChannelSourceV2> = sourceRepository
@@ -89,6 +91,7 @@ class DomainChannelDependenciesV2(
                 supportsChannelSort = registry?.channelTopics(source.id) != null,
                 supportsChannelRoster = registry?.channelRoster(source.id) != null,
                 supportsChannelNotifyLevel = registry?.channelNotifyLevel(source.id) != null,
+                publicBaseUrl = source.publicBaseUrl,
             )
         }
 
@@ -221,6 +224,14 @@ class DomainChannelDependenciesV2(
     override fun openThread(topic: ChannelTopicV2) = onOpenThread(topic)
 
     override fun openTopicHub(hub: ChannelTopicHubV2) = onOpenTopicHub(hub)
+
+    // Platform callbacks throw; this is the boundary where a throw becomes a reported
+    // failure instead of a silent success — the same contract the feed port follows.
+    override fun share(title: String, link: String): Result<Unit> {
+        val share = onShare
+            ?: return Result.failure(UnsupportedOperationException("当前宿主没有接入分享"))
+        return runCatching { share(title, link) }
+    }
 
     override suspend fun setChannelFollow(
         sourceId: String,
@@ -379,6 +390,7 @@ internal fun Channel.toChannelItemV2(): ChannelItemV2 = ChannelItemV2(
     canCreateTopic = canCreateTopic,
     children = children.map { it.toChannelItemV2() },
     isFollowed = isFollowed,
+    slug = slug,
 )
 
 private fun List<Channel>.flattenedChannels(): List<Channel> =

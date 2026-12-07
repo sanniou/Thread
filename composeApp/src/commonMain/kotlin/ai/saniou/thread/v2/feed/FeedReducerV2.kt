@@ -64,6 +64,7 @@ object FeedReducerV2 {
         is FeedEventV2.UndoNotInterested -> onUndoNotInterested(state, event.id)
         is FeedEventV2.CopyLink -> onCopyLink(state, event.id)
         is FeedEventV2.Share -> onShare(state, event.id)
+        is FeedEventV2.OpenChannel -> onOpenChannel(state, event)
         FeedEventV2.OpenTagSheet -> state.copy(sheet = FeedSheetV2.Tags).reduction()
         FeedEventV2.OpenCategorySheet -> state.copy(sheet = FeedSheetV2.Categories).reduction()
         FeedEventV2.OpenBlockSheet -> state.copy(sheet = FeedSheetV2.Blocked)
@@ -126,6 +127,7 @@ object FeedReducerV2 {
             sources = event.sources,
             selectedSourceId = selected,
             preferences = event.preferences,
+            supportsChannelNavigation = event.supportsChannelNavigation,
             // A scope whose tab the reloaded source no longer declares is not a read.
             trendTabId = state.trendTabId?.takeIf { id ->
                 event.sources.firstOrNull { it.id == selected }?.trendTabs?.any { it.id == id } == true

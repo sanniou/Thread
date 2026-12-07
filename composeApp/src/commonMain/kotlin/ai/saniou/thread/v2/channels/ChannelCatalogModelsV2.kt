@@ -44,6 +44,14 @@ data class ChannelSourceV2(
     val supportsChannelRoster: Boolean = false,
     /** True when the registry holds a real `ChannelNotifyLevelConnector` (订阅级别). */
     val supportsChannelNotifyLevel: Boolean = false,
+    /**
+     * The instance's public web root, exactly as the source declares it (`Source.publicBaseUrl`).
+     *
+     * Empty means “this source has no public web address” — the board share stays hidden
+     * instead of a guessed host. Discourse returns its configured base URL here; Tieba keeps
+     * its web forum host in [channelShareUrlV2].
+     */
+    val publicBaseUrl: String = "",
 )
 
 /**
@@ -70,6 +78,11 @@ data class ChannelItemV2(
     val children: List<ChannelItemV2> = emptyList(),
     /** Catalog-provided follow state; `null` means the source did not report it. */
     val isFollowed: Boolean? = null,
+    /**
+     * Category slug as the source declared it (`Channel.slug`); Discourse needs it to build
+     * `/c/{slug}/{id}`. Null keeps the board unshareable rather than guessing a path.
+     */
+    val slug: String? = null,
 ) {
     val title: String
         get() = displayName?.takeIf { it.isNotBlank() } ?: name

@@ -141,6 +141,25 @@ data class ChannelStateV2(
     val selectedChannel: ChannelItemV2?
         get() = selectedChannelId?.let(::channel)
 
+    /**
+     * Canonical public URL of [channel], or null when the source does not address it.
+     *
+     * Derived from what the source declares ([ChannelSourceV2.publicBaseUrl], the catalog's
+     * `slug`/`name`) and the source family — see [channelShareUrlV2]. The page hides 分享
+     * when this is null, so no button can end up with nothing to share.
+     */
+    fun shareUrlFor(channel: ChannelItemV2): String? = channelShareUrlV2(
+        family = selectedSource?.accent,
+        channelId = channel.id,
+        channelName = channel.name,
+        slug = channel.slug,
+        publicBaseUrl = selectedSource?.publicBaseUrl.orEmpty(),
+    )
+
+    /** Share URL of the selected board; null keeps the share entry off the header. */
+    val selectedChannelShareUrl: String?
+        get() = selectedChannel?.let(::shareUrlFor)
+
     val selectedGroup: ChannelGroupV2?
         get() = selectedChannelId?.let { id ->
             groups.firstOrNull { group -> group.channels.any { it.containsChannel(id) } }
@@ -331,6 +350,17 @@ sealed interface ChannelEventV2 {
 
     data class ChannelFollowFailed(val channelId: String, val message: String) : ChannelEventV2
 
+    /**
+     * Shares the board's canonical URL through the platform share surface.
+     *
+     * The header only renders the entry when [ChannelStateV2.shareUrlFor] answers, and the
+     * reducer repeats that gate: a board a source cannot address never reaches the port.
+     */
+    data class ShareChannel(val channelId: String) : ChannelEventV2
+
+    /** What the share port answered: its own message, or the reason it refused. */
+    data class ShareChannelFinished(val message: String) : ChannelEventV2
+
     /** Opens the real topic-hub picker for the selected source. */
     data object OpenTopicHubs : ChannelEventV2
 
@@ -394,6 +424,9 @@ sealed interface ChannelEffectV2 {
         val channelName: String,
         val follow: Boolean,
     ) : ChannelEffectV2
+
+    /** Hand one board's canonical URL to the platform share surface. */
+    data class ShareChannel(val title: String, val link: String) : ChannelEffectV2
 
     data class LoadTopicHubs(val sourceId: String) : ChannelEffectV2
 

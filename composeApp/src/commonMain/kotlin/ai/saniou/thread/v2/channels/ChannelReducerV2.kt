@@ -70,6 +70,11 @@ object ChannelReducerV2 {
         is ChannelEventV2.ChannelFollowSucceeded -> ChannelFollowReducerV2.succeeded(state, event)
         is ChannelEventV2.ChannelFollowFailed -> ChannelFollowReducerV2.failed(state, event)
 
+        is ChannelEventV2.ShareChannel -> onShareChannel(state, event.channelId)
+        is ChannelEventV2.ShareChannelFinished -> state.copy(
+            bannerMessage = event.message,
+        ).reduction()
+
         ChannelEventV2.OpenTopicHubs -> ChannelTopicHubReducerV2.open(state)
         ChannelEventV2.CloseTopicHubs -> state.copy(topicHubPicker = null).reduction()
         is ChannelEventV2.TopicHubsLoaded -> ChannelTopicHubReducerV2.loaded(state, event)
@@ -245,6 +250,21 @@ object ChannelReducerV2 {
         if (state.group(groupId) == null) return state.reduction()
         val expanded = state.expandedGroupIds.toggle(groupId)
         return state.copy(expandedGroupIds = expanded).reduction()
+    }
+
+    /**
+     * Shares the board's canonical URL, refusing a board the source cannot address.
+     *
+     * The refusal is silent on purpose: the header never renders the entry for such a board
+     * ([ChannelStateV2.selectedChannelShareUrl] is null), so reaching here means a stale
+     * event, and a banner about a control that is not on screen would be noise.
+     */
+    private fun onShareChannel(state: ChannelStateV2, channelId: String): ChannelReductionV2 {
+        val channel = state.channel(channelId) ?: return state.reduction()
+        val link = state.shareUrlFor(channel) ?: return state.reduction()
+        return state.reduction(
+            ChannelEffectV2.ShareChannel(title = channel.title, link = link),
+        )
     }
 
     private fun onToggleChannelChildren(

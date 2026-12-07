@@ -192,6 +192,24 @@ internal fun onShare(state: FeedStateV2, id: String): FeedReductionV2 {
     )
 }
 
+/**
+ * Opens the row's board; the chip is the only caller.
+ *
+ * Both gates are repeated here: a row without a board identity has no route to open, and a
+ * host that cannot navigate ([FeedStateV2.supportsChannelNavigation]) would silently drop
+ * the effect, so the reducer refuses before the port is reached.
+ */
+internal fun onOpenChannel(
+    state: FeedStateV2,
+    event: FeedEventV2.OpenChannel,
+): FeedReductionV2 {
+    if (!state.supportsChannelNavigation) return state.reduction()
+    if (event.channelId.isBlank()) return state.reduction()
+    return state.copy(menuItemId = null).reduction(
+        FeedEffectV2.OpenChannel(event.sourceId, event.channelId),
+    )
+}
+
 internal fun onToggleSelectionMode(state: FeedStateV2): FeedReductionV2 {
     if (state.selectionMode) {
         return state.copy(
