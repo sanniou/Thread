@@ -69,6 +69,8 @@ sealed interface MediaViewerEventV2 {
 
     data object CopyImage : MediaViewerEventV2
 
+    data object Share : MediaViewerEventV2
+
     data class SaveSucceeded(val path: String) : MediaViewerEventV2
 
     data class SaveFailed(val message: String) : MediaViewerEventV2
@@ -76,6 +78,10 @@ sealed interface MediaViewerEventV2 {
     data object CopySucceeded : MediaViewerEventV2
 
     data class CopyFailed(val message: String) : MediaViewerEventV2
+
+    data object ShareSucceeded : MediaViewerEventV2
+
+    data class ShareFailed(val message: String) : MediaViewerEventV2
 
     data object ClearStatus : MediaViewerEventV2
 }
@@ -86,6 +92,14 @@ sealed interface MediaViewerEffectV2 {
     data class SaveImage(val url: String, val fileName: String) : MediaViewerEffectV2
 
     data class CopyImage(val url: String) : MediaViewerEffectV2
+
+    /**
+     * Hands the original URL to the platform share port.
+     *
+     * [title] is the item's description when it has one, so a platform that renders a
+     * share sheet can name the image instead of the bare URL.
+     */
+    data class ShareImage(val url: String, val title: String?) : MediaViewerEffectV2
 }
 
 @Immutable
@@ -155,6 +169,22 @@ object MediaViewerReducerV2 {
                 }
             }
 
+            MediaViewerEventV2.Share -> {
+                val item = state.currentItem
+                when {
+                    item == null || state.busy -> MediaViewerReductionV2(state)
+                    else -> MediaViewerReductionV2(
+                        state = state.copy(status = MediaViewerStatusV2.Working("正在分享…")),
+                        effects = listOf(
+                            MediaViewerEffectV2.ShareImage(
+                                url = item.url,
+                                title = item.description?.takeIf { it.isNotBlank() },
+                            ),
+                        ),
+                    )
+                }
+            }
+
             is MediaViewerEventV2.SaveSucceeded -> MediaViewerReductionV2(
                 state.copy(
                     status = MediaViewerStatusV2.Message(
@@ -174,6 +204,18 @@ object MediaViewerReducerV2 {
 
             is MediaViewerEventV2.CopyFailed -> MediaViewerReductionV2(
                 state.copy(status = MediaViewerStatusV2.Message("复制失败：${event.message}", false)),
+            )
+
+            // Desktop's ShareService writes the link to the clipboard, so the message
+            // states exactly what happened instead of claiming a share sheet opened.
+            MediaViewerEventV2.ShareSucceeded -> MediaViewerReductionV2(
+                state.copy(
+                    status = MediaViewerStatusV2.Message("已复制原图链接，可粘贴分享", true),
+                ),
+            )
+
+            is MediaViewerEventV2.ShareFailed -> MediaViewerReductionV2(
+                state.copy(status = MediaViewerStatusV2.Message("分享失败：${event.message}", false)),
             )
 
             MediaViewerEventV2.ClearStatus -> MediaViewerReductionV2(

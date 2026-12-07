@@ -1,7 +1,9 @@
 package ai.saniou.coreui.v2.primitives
 
 import ai.saniou.coreui.platform.LocalMediaFileService
+import ai.saniou.coreui.platform.LocalShareService
 import ai.saniou.coreui.platform.MediaFileService
+import ai.saniou.coreui.platform.ShareService
 import ai.saniou.coreui.v2.theme.ThreadThemeV2
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
@@ -75,6 +77,9 @@ const val ThreadImageViewerSaveTestTagV2: String = "thread-image-viewer-save"
 /** Test tag on the copy-image action. */
 const val ThreadImageViewerCopyTestTagV2: String = "thread-image-viewer-copy"
 
+/** Test tag on the share action. */
+const val ThreadImageViewerShareTestTagV2: String = "thread-image-viewer-share"
+
 /** Test tag on the "open original" action. */
 const val ThreadImageViewerOpenTestTagV2: String = "thread-image-viewer-open"
 
@@ -100,13 +105,20 @@ const val ThreadImageViewerStatusTestTagV2: String = "thread-image-viewer-status
  * - Left/Right change the page, Escape dismisses, `S` saves, `C` copies
  *   (hardware keyboard).
  * - [MediaViewerReducerV2] owns the page, the viewer-wide original/thumbnail
- *   mode and the save/copy status; this composable only performs its effects
- *   through [mediaFileService]. Save/copy fetch the **original** URL resolved
- *   through the same CDN transform the image is drawn with.
+ *   mode and the save/copy/share status; this composable only performs its effects
+ *   through [mediaFileService] and [shareService]. Save/copy fetch the **original**
+ *   URL resolved through the same CDN transform the image is drawn with; share hands
+ *   the plain original link to the platform port.
  *
  * All colours, spacing and radii come from [ThreadThemeV2]; no MaterialTheme
  * values are read here. Images never instantiate a web view: inline video/audio
  * is owned by the separate media slot.
+ *
+ * @param shareService the platform share port. On desktop it writes the link to the
+ *   clipboard (see `DesktopShareService`); a host that provides none hides the
+ *   action instead of offering a button that cannot work.
+ * @param displayController the reader-level display preferences of the surrounding
+ *   reading surface. Null (previews, tests) hides the 图片显示 opener.
  */
 @Composable
 fun ThreadImageViewerV2(
@@ -115,6 +127,8 @@ fun ThreadImageViewerV2(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     mediaFileService: MediaFileService? = LocalMediaFileService.current,
+    shareService: ShareService? = LocalShareService.current,
+    displayController: ThreadImageDisplayControllerV2? = LocalThreadImageDisplayControllerV2.current,
 ) {
     val colors = ThreadThemeV2.colors
     val spacing = ThreadThemeV2.spacing
@@ -129,11 +143,13 @@ fun ThreadImageViewerV2(
     }
     val pagerState = rememberPagerState(initialPage = startIndex, pageCount = { items.size })
     var zoomed by remember { mutableStateOf(false) }
+    var showDisplaySheet by remember { mutableStateOf(false) }
     var viewer by remember(items, startIndex) {
         mutableStateOf(MediaViewerUiStateV2(items = items, page = startIndex))
     }
     val canSave = mediaFileService?.canSaveImage() == true
     val canCopy = mediaFileService?.canCopyImage() == true
+    val canShare = shareService != null
 
     /** Reduces one event, then performs the platform work the reducer asked for. */
     fun dispatch(event: MediaViewerEventV2) {
@@ -200,6 +216,30 @@ fun ThreadImageViewerV2(
                         }
                     }
                 }
+
+                is MediaViewerEffectV2.ShareImage -> {
+                    val service = shareService
+                    // No service means the button was never rendered; keep the reducer
+                    // honest anyway instead of dropping the event on the floor.
+                    if (service == null) {
+                        viewer = MediaViewerReducerV2.reduce(
+                            viewer,
+                            MediaViewerEventV2.ShareFailed("当前平台没有分享通道"),
+                        ).state
+                    } else {
+                        val shared = runCatching {
+                            service.shareText(effect.url, effect.title)
+                        }.getOrDefault(false)
+                        viewer = MediaViewerReducerV2.reduce(
+                            viewer,
+                            if (shared) {
+                                MediaViewerEventV2.ShareSucceeded
+                            } else {
+                                MediaViewerEventV2.ShareFailed("系统拒绝了这次分享")
+                            },
+                        ).state
+                    }
+                }
             }
         }
     }
@@ -226,6 +266,10 @@ fun ThreadImageViewerV2(
             .focusRequester(focusRequester)
             .onPreviewKeyEvent { event ->
                 if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                // While the display sheet is open it owns the keyboard (its own preview
+                // handler closes it on Escape); without this guard Escape would close
+                // the viewer behind the sheet.
+                if (showDisplaySheet) return@onPreviewKeyEvent false
                 when (event.key) {
                     Key.Escape -> {
                         onDismiss()
@@ -302,11 +346,15 @@ fun ThreadImageViewerV2(
         ThreadImageViewerTopActionsV2(
             canSave = canSave,
             canCopy = canCopy,
+            canShare = canShare,
             busy = viewer.busy,
             hasOriginalLink = currentUrl.isNotBlank(),
+            canOpenDisplay = displayController != null,
             onSave = { dispatch(MediaViewerEventV2.Save) },
             onCopy = { dispatch(MediaViewerEventV2.CopyImage) },
+            onShare = { dispatch(MediaViewerEventV2.Share) },
             onOpenOriginal = { runCatching { uriHandler.openUri(currentUrl) } },
+            onOpenDisplay = { showDisplaySheet = true },
             onClose = onDismiss,
             modifier = Modifier.align(Alignment.TopEnd),
         )
@@ -319,5 +367,12 @@ fun ThreadImageViewerV2(
             onClearStatus = { dispatch(MediaViewerEventV2.ClearStatus) },
             modifier = Modifier.align(Alignment.BottomCenter),
         )
+
+        if (showDisplaySheet && displayController != null) {
+            ThreadImageViewerDisplaySheetV2(
+                controller = displayController,
+                onDismiss = { showDisplaySheet = false },
+            )
+        }
     }
 }

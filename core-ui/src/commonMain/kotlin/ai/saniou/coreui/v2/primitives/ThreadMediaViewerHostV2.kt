@@ -19,6 +19,14 @@ data class ThreadMediaViewerRequestV2(
  * Lets a media cell open the full-screen viewer without threading callbacks
  * through every row/composable. The host must sit above the page content (not
  * inside a lazy item), otherwise the viewer would be clipped to that item.
+ *
+ * The host also owns the reader-level media display preferences, so every inline
+ * image below it and the viewer above it read the same value. The preferences live
+ * for as long as the reading surface is composed; persisting them across app starts
+ * needs a Settings row and a store, neither of which belongs to this primitive. The
+ * reference resets 原图模式 on every opened thread and its own inventory files that
+ * as a defect (`feature-matrix.md:954`), so session scope here is a stopgap, not a
+ * goal.
  */
 val LocalThreadMediaViewerV2 = staticCompositionLocalOf<
     ((List<ThreadMediaItemV2>, Int) -> Unit)?,
@@ -27,24 +35,30 @@ val LocalThreadMediaViewerV2 = staticCompositionLocalOf<
 @Composable
 fun ThreadMediaViewerHostV2(
     modifier: Modifier = Modifier,
+    initialDisplay: ThreadImageDisplayV2 = ThreadImageDisplayV2.Default,
     content: @Composable () -> Unit,
 ) {
     var request by remember { mutableStateOf<ThreadMediaViewerRequestV2?>(null) }
+    val display = rememberThreadImageDisplayControllerV2(initialDisplay)
     CompositionLocalProvider(
         LocalThreadMediaViewerV2 provides { items, index ->
             if (items.isNotEmpty()) {
                 request = ThreadMediaViewerRequestV2(items, index.coerceIn(0, items.lastIndex))
             }
         },
+        LocalThreadImageDisplayV2 provides display.display,
+        LocalThreadImageDisplayControllerV2 provides display,
     ) {
         content()
-    }
-    request?.let { current ->
-        ThreadImageViewerV2(
-            items = current.items,
-            initialIndex = current.initialIndex,
-            onDismiss = { request = null },
-            modifier = modifier,
-        )
+        // Inside the provider so the viewer reads the same display preferences and can
+        // write them back; it is still drawn after the page, i.e. above it.
+        request?.let { current ->
+            ThreadImageViewerV2(
+                items = current.items,
+                initialIndex = current.initialIndex,
+                onDismiss = { request = null },
+                modifier = modifier,
+            )
+        }
     }
 }

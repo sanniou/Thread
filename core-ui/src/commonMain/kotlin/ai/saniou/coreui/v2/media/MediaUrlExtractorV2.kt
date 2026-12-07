@@ -11,14 +11,19 @@ package ai.saniou.coreui.v2.media
  *
  * Recognised shapes, in document order:
  * - `<video src>` / `<video poster>` / `<source src>` (Discourse cooked uploads)
- * - `<audio src>` (Discourse `[wrap=voice]` renders one)
+ * - `<audio src>` (Discourse `[wrap=voice]` renders one, Tieba voice messages are
+ *   the same shape)
  * - Markdown image/link syntax whose target is media, including Discourse's
  *   `![name|video](url)` upload form
  * - bare `http(s)` URLs and `<a href>` targets that end in a media extension
  *
- * A URL without a media extension and without a MIME hint is never returned:
- * guessing would put a player on an ordinary link. Results are de-duplicated by
- * URL, keeping the first (document-order) occurrence.
+ * A `<video>`/`<audio>` element is itself a kind hint — the tag says what the bytes
+ * are — so a signed URL with no file extension (`/c/p/voice?voice_md5=…`, a
+ * `/uploads/xyz` short link) still yields a player instead of a plain link. A URL
+ * that only appears as bare text, in Markdown, or inside `<source>` gets no such
+ * hint and is still required to carry a media extension: guessing there would put a
+ * player on an ordinary link. Results are de-duplicated by URL, keeping the first
+ * (document-order) occurrence.
  */
 object MediaUrlExtractorV2 {
 
@@ -60,16 +65,29 @@ object MediaUrlExtractorV2 {
             val label = attr(attrs, "title")
             val ownSrc = attr(attrs, "src")
             if (ownSrc != null) {
-                candidate(match.range.first, ownSrc, posterUrl = poster, label = label)
+                candidate(
+                    match.range.first,
+                    ownSrc,
+                    posterUrl = poster,
+                    label = label,
+                    kindHint = MediaKindV2.Video,
+                )
             } else {
-                val childSrc = innerSourceSrc(markup, match.range.last + 1) ?: return@mapNotNull null
-                candidate(match.range.first, childSrc, posterUrl = poster, label = label)
+                val childSrc = innerSourceSrc(markup, match.range.last + 1, "video")
+                    ?: return@mapNotNull null
+                candidate(
+                    match.range.first,
+                    childSrc,
+                    posterUrl = poster,
+                    label = label,
+                    kindHint = MediaKindV2.Video,
+                )
             }
         }.toList()
 
-    /** First `<source src>` between a `<video>` open tag and its closing tag. */
-    private fun innerSourceSrc(markup: String, from: Int): String? {
-        val close = markup.indexOf("</video", startIndex = from, ignoreCase = true)
+    /** First `<source src>` between a `<video>`/`<audio>` open tag and its closing tag. */
+    private fun innerSourceSrc(markup: String, from: Int, tag: String): String? {
+        val close = markup.indexOf("</$tag", startIndex = from, ignoreCase = true)
         val end = if (close < 0) minOf(markup.length, from + InnerSourceWindow) else close
         val segment = markup.substring(from, end)
         val source = SOURCE_TAG.find(segment) ?: return null
@@ -79,8 +97,12 @@ object MediaUrlExtractorV2 {
     private fun audioTagCandidates(markup: String): List<Candidate> =
         AUDIO_TAG.findAll(markup).mapNotNull { match ->
             val attrs = match.groupValues[1]
-            val url = attr(attrs, "src") ?: return@mapNotNull null
-            candidate(match.range.first, url, label = attr(attrs, "title"))
+            val label = attr(attrs, "title")
+            val ownSrc = attr(attrs, "src")
+            val url = ownSrc
+                ?: innerSourceSrc(markup, match.range.last + 1, "audio")
+                ?: return@mapNotNull null
+            candidate(match.range.first, url, label = label, kindHint = MediaKindV2.Audio)
         }.toList()
 
     /**
@@ -111,9 +133,10 @@ object MediaUrlExtractorV2 {
         rawUrl: String,
         posterUrl: String? = null,
         label: String? = null,
+        kindHint: MediaKindV2? = null,
     ): Candidate? {
         val url = normalize(rawUrl) ?: return null
-        val kind = MediaTypeDetectorV2.detect(url)
+        val kind = kindHint ?: MediaTypeDetectorV2.detect(url)
         if (kind == MediaKindV2.Other) return null
         return Candidate(
             index = index,

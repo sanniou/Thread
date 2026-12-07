@@ -40,6 +40,45 @@ class MediaUrlExtractorV2Test {
     }
 
     @Test
+    fun anAudioElementWithNoFileExtensionIsStillAudio() {
+        // Tieba voice messages are md5-addressed: no extension, no MIME, the element
+        // itself is the only kind hint. Dropping it left the reader with nothing.
+        val clips = MediaUrlExtractorV2.extract(
+            """<audio src="https://tiebac.baidu.com/c/p/voice?voice_md5=abc&amp;play_from=pb_voice_play" title="语音 3″"></audio>""",
+        )
+        assertEquals(1, clips.size)
+        assertEquals(MediaKindV2.Audio, clips[0].kind)
+        assertEquals(
+            "https://tiebac.baidu.com/c/p/voice?voice_md5=abc&play_from=pb_voice_play",
+            clips[0].url,
+        )
+        assertEquals("语音 3″", clips[0].label)
+    }
+
+    @Test
+    fun anAudioElementWrappingASourceWithoutAnExtensionIsFound() {
+        val clips = MediaUrlExtractorV2.extract(
+            """<audio title="语音"><source src="https://h.test/c/p/voice?voice_md5=xyz"></audio>""",
+        )
+        assertEquals(MediaKindV2.Audio, clips.single().kind)
+        assertEquals("语音", clips.single().label)
+    }
+
+    @Test
+    fun aPlainLinkToAnExtensionlessVoiceUrlIsNotGuessed() {
+        // The same URL as bare text or a Markdown link has no kind hint: it stays a
+        // link, because guessing there would put a player on an ordinary URL.
+        val bare = MediaUrlExtractorV2.extract(
+            "https://tiebac.baidu.com/c/p/voice?voice_md5=abc",
+        )
+        assertTrue(bare.isEmpty(), bare.toString())
+        val markdown = MediaUrlExtractorV2.extract(
+            "[语音](https://tiebac.baidu.com/c/p/voice?voice_md5=abc)",
+        )
+        assertTrue(markdown.isEmpty(), markdown.toString())
+    }
+
+    @Test
     fun markdownUploadFormsAreDetected() {
         val clips = MediaUrlExtractorV2.extract(
             "![clip|video](https://h.test/uploads/clip.mp4)\n" +

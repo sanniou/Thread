@@ -208,14 +208,7 @@ object TiebaMapper {
         // Extract content from first post
         val content =
             mainPost?.content?.joinToString("") { contentBean: ThreadContentBean.ContentBean ->
-                when (contentBean.type) {
-                    "0" -> contentBean.text ?: "" // Text
-                    "1" -> "<a href=\"${contentBean.link}\">${contentBean.text}</a>" // Link
-                    "2" -> if (contentBean.text == "#") "" else contentBean.text
-                        ?: "" // Emoji/Smiley (simplified)
-                    "3" -> "<img src=\"${contentBean.bigCdnSrc ?: contentBean.cdnSrc ?: contentBean.src}\" />" // Image
-                    else -> contentBean.text ?: ""
-                }
+                TiebaContentMarkup.toBodyMarkup(contentBean)
             } ?: ""
 
         val images = mainPost?.content?.filter { it.type == "3" }
@@ -304,15 +297,7 @@ object TiebaMapper {
             createdAt = time?.toLongOrNull()?.let(Instant::fromEpochSeconds)
                 ?: Instant.fromEpochSeconds(0),
             title = title,
-            content = contentItems.joinToString("") { item ->
-                when (item.type) {
-                    "0" -> item.text.orEmpty()
-                    "1" -> "<a href=\"${item.link}\">${item.text}</a>"
-                    "2" -> if (item.text == "#") "" else item.text.orEmpty()
-                    "3" -> "<img src=\"${item.bigCdnSrc ?: item.cdnSrc ?: item.src}\" />"
-                    else -> item.text.orEmpty()
-                }
-            },
+            content = contentItems.joinToString("") { item -> TiebaContentMarkup.toBodyMarkup(item) },
             images = contentItems.filter { it.type == "3" }.map { item ->
                 Image(
                     originalUrl = item.bigCdnSrc ?: item.cdnSrc ?: item.src.orEmpty(),
@@ -342,13 +327,7 @@ object TiebaMapper {
 
             val content =
                 post.content.joinToString("") { contentBean: ThreadContentBean.ContentBean ->
-                    when (contentBean.type) {
-                        "0" -> contentBean.text ?: ""
-                        "1" -> "<a href=\"${contentBean.link}\">${contentBean.text}</a>"
-                        "2" -> if (contentBean.text == "#") "" else contentBean.text ?: ""
-                        "3" -> "<img src=\"${contentBean.bigCdnSrc ?: contentBean.cdnSrc ?: contentBean.src}\" />"
-                        else -> contentBean.text ?: ""
-                    }
+                    TiebaContentMarkup.toBodyMarkup(contentBean)
                 }
 
             Comment(

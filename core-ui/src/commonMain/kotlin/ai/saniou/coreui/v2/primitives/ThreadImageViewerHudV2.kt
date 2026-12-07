@@ -12,6 +12,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -22,22 +24,27 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 
 /**
- * C34 HUD actions: save / copy / open original / close.
+ * C34 HUD actions: save / copy / share / open original / display settings / close.
  *
  * A missing platform capability removes its button instead of showing a disabled
- * icon nobody can enable: [canSave] and [canCopy] are the host service's real
- * answers. Save switches to its loading spinner while an attempt is in flight, so
- * a second press cannot start a parallel write.
+ * icon nobody can enable: [canSave], [canCopy] and [canShare] are the host
+ * services' real answers, and [canOpenDisplay] is "this surface has reader-level
+ * display preferences". Save switches to its loading spinner while an attempt is in
+ * flight, so a second press cannot start a parallel write.
  */
 @Composable
 internal fun ThreadImageViewerTopActionsV2(
     canSave: Boolean,
     canCopy: Boolean,
+    canShare: Boolean,
     busy: Boolean,
     hasOriginalLink: Boolean,
+    canOpenDisplay: Boolean,
     onSave: () -> Unit,
     onCopy: () -> Unit,
+    onShare: () -> Unit,
     onOpenOriginal: () -> Unit,
+    onOpenDisplay: () -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -73,6 +80,18 @@ internal fun ThreadImageViewerTopActionsV2(
                 Icon(Icons.Default.ContentCopy, contentDescription = null, tint = colors.onAccent)
             }
         }
+        if (canShare) {
+            ThreadIconButton(
+                contentDescription = "分享原图链接",
+                onClick = onShare,
+                modifier = Modifier.testTag(ThreadImageViewerShareTestTagV2),
+                enabled = !busy && hasOriginalLink,
+                emphasis = ThreadIconButtonEmphasisV2.Solid,
+                size = ThreadIconButtonSizeV2.Large,
+            ) {
+                Icon(Icons.Default.Share, contentDescription = null, tint = colors.onAccent)
+            }
+        }
         if (hasOriginalLink) {
             ThreadIconButton(
                 contentDescription = "在浏览器中打开原图",
@@ -82,6 +101,17 @@ internal fun ThreadImageViewerTopActionsV2(
                 size = ThreadIconButtonSizeV2.Large,
             ) {
                 Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, tint = colors.onAccent)
+            }
+        }
+        if (canOpenDisplay) {
+            ThreadIconButton(
+                contentDescription = "图片显示设置",
+                onClick = onOpenDisplay,
+                modifier = Modifier.testTag(ThreadImageViewerDisplayTestTagV2),
+                emphasis = ThreadIconButtonEmphasisV2.Solid,
+                size = ThreadIconButtonSizeV2.Large,
+            ) {
+                Icon(Icons.Default.Tune, contentDescription = null, tint = colors.onAccent)
             }
         }
         ThreadIconButton(

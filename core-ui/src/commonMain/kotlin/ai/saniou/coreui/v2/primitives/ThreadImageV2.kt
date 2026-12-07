@@ -4,6 +4,7 @@ import ai.saniou.coreui.v2.theme.ThreadThemeV2
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.layout.ContentScale
 import com.github.panpf.sketch.AsyncImage
 import com.github.panpf.sketch.rememberAsyncImageState
@@ -36,6 +37,13 @@ internal fun resolveThreadImageUrlV2(url: String): String =
  * desktop network stack stay shared. The placeholder/error colours come from the
  * v2 token set instead of MaterialTheme, which keeps AMOLED from flashing a light
  * container while a remote image resolves.
+ *
+ * [dim] paints the night mask on top of the pixels (60 % of [ThreadColorsV2.scrim],
+ * the reference's `#99000000`, `TiebaLite-4.0-dev/.../Images.kt:239-244`). It is
+ * applied with `drawWithContent` on the image node itself, so the mask never
+ * covers a caption, a badge or a neighbouring row, and the reserved box does not
+ * gain a layout node. Reading surfaces pass the reader's own setting; the viewer
+ * never dims an image the reader explicitly opened full-screen.
  */
 @Composable
 fun ThreadImageV2(
@@ -43,6 +51,7 @@ fun ThreadImageV2(
     contentDescription: String?,
     modifier: Modifier = Modifier,
     contentScale: ContentScale = ContentScale.Crop,
+    dim: Boolean = false,
 ) {
     if (url.isNullOrBlank()) return
     val resolvedUrl = resolveThreadImageUrlV2(url)
@@ -55,11 +64,22 @@ fun ThreadImageV2(
             resizeOnDraw()
         },
     )
+    val dimColor = colors.scrim.copy(alpha = NightDimAlphaV2)
     AsyncImage(
         uri = resolvedUrl,
         contentDescription = contentDescription,
-        modifier = modifier,
+        modifier = if (dim) {
+            modifier.drawWithContent {
+                drawContent()
+                drawRect(color = dimColor)
+            }
+        } else {
+            modifier
+        },
         contentScale = contentScale,
         state = state,
     )
 }
+
+/** 0x99 over black in the reference; kept as one constant so the mask is uniform. */
+private const val NightDimAlphaV2: Float = 0.6f
