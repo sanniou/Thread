@@ -1,5 +1,22 @@
 package ai.saniou.thread.v2.feed
 
+import ai.saniou.coreui.v2.patterns.ThreadFeedCardV2
+import ai.saniou.coreui.v2.patterns.ThreadListRow
+import ai.saniou.coreui.v2.patterns.ThreadPopoverEntryV2
+import ai.saniou.coreui.v2.patterns.ThreadPopoverMenu
+import ai.saniou.coreui.v2.patterns.threadPointerActionsV2
+import ai.saniou.coreui.v2.primitives.ThreadBadge
+import ai.saniou.coreui.v2.primitives.ThreadBadgeDot
+import ai.saniou.coreui.v2.primitives.ThreadBadgeTone
+import ai.saniou.coreui.v2.primitives.ThreadButton
+import ai.saniou.coreui.v2.primitives.ThreadButtonSize
+import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
+import ai.saniou.coreui.v2.primitives.ThreadIconButton
+import ai.saniou.coreui.v2.primitives.ThreadIconButtonSizeV2
+import ai.saniou.coreui.v2.primitives.ThreadTag
+import ai.saniou.coreui.v2.theme.ThreadSourceV2
+import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.thread.v2.format.compactCountLabelV2
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -17,22 +34,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import ai.saniou.coreui.v2.patterns.ThreadListRow
-import ai.saniou.coreui.v2.patterns.ThreadPopoverEntryV2
-import ai.saniou.coreui.v2.patterns.ThreadPopoverMenu
-import ai.saniou.coreui.v2.patterns.threadPointerActionsV2
-import ai.saniou.coreui.v2.primitives.ThreadBadge
-import ai.saniou.coreui.v2.primitives.ThreadBadgeDot
-import ai.saniou.coreui.v2.primitives.ThreadBadgeTone
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.primitives.ThreadIconButton
-import ai.saniou.coreui.v2.primitives.ThreadIconButtonSizeV2
-import ai.saniou.coreui.v2.primitives.ThreadTag
-import ai.saniou.coreui.v2.theme.ThreadSourceV2
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
-import ai.saniou.thread.v2.format.compactCountLabelV2
 
 /** Pointer modifiers captured before a row click so Shift/Ctrl range-select works. */
 internal data class FeedRowPointerModifiersV2(
@@ -41,22 +42,26 @@ internal data class FeedRowPointerModifiersV2(
 )
 
 /**
- * C12 FeedRow on top of the C10 grammar: a flat 76dp row, no card, no shadow.
+ * C12 FeedRow on top of the C10 grammar: a flat 76dp row, no card, no shadow — or, when the
+ * reader picked 卡片视图, the same row wrapped in [ThreadFeedCardV2] with a two-line excerpt.
  *
  * Source identity is the dot in the badge row; unread is the dot plus weight,
  * visited rows drop to `inkSecondary`. Hover exposes save/read/more, and every
  * one of those commands also exists in the long-press / right-click menu.
+ *
+ * The trailing slot shows the source's heat label for a row that has no reply count (trend
+ * scopes) instead of printing “0 回复”: a count the read never carried is not a zero.
  */
 @Composable
 internal fun FeedRowV2(
     item: FeedItemV2,
     state: FeedStateV2,
     onEvent: (FeedEventV2) -> Unit,
+    /** Column count of the stream; a grid row keeps the card grammar even in “compact”. */
+    columns: Int = 1,
 ) {
-    val colors = ThreadThemeV2.colors
-    val typography = ThreadThemeV2.typography
-    val window = ThreadThemeV2.window
     var modifiers by remember(item.id) { mutableStateOf(FeedRowPointerModifiersV2()) }
+    val card = state.preferences.viewMode == FeedViewModeV2.Card || columns > 1
 
     ThreadPopoverMenu(
         expanded = state.menuItemId == item.id,
@@ -73,77 +78,152 @@ internal fun FeedRowV2(
                 },
             ),
         anchor = {
-            ThreadListRow(
-                title = item.title,
-                onClick = {
-                    onEvent(
-                        FeedEventV2.ItemClicked(
-                            id = item.id,
-                            additive = modifiers.ctrl,
-                            range = modifiers.shift,
-                        ),
+            if (card) {
+                ThreadFeedCardV2(
+                    selected = item.id in state.selectedIds,
+                    highlighted = item.id == state.focusedId,
+                ) {
+                    FeedRowBodyV2(item, state, onEvent, modifiers, card = true)
+                }
+            } else {
+                FeedRowBodyV2(item, state, onEvent, modifiers, card = false)
+            }
+        },
+    )
+}
+
+@Composable
+private fun FeedRowBodyV2(
+    item: FeedItemV2,
+    state: FeedStateV2,
+    onEvent: (FeedEventV2) -> Unit,
+    modifiers: FeedRowPointerModifiersV2,
+    card: Boolean,
+) {
+    val colors = ThreadThemeV2.colors
+    val typography = ThreadThemeV2.typography
+    val window = ThreadThemeV2.window
+    ThreadListRow(
+        title = item.title,
+        onClick = {
+            onEvent(
+                FeedEventV2.ItemClicked(
+                    id = item.id,
+                    additive = modifiers.ctrl,
+                    range = modifiers.shift,
+                ),
+            )
+        },
+        modifier = Modifier.testTag("feed-row-${item.id}"),
+        onLongClick = { onEvent(FeedEventV2.ItemLongPressed(item.id)) },
+        onMiddleClick = { onEvent(FeedEventV2.ItemClicked(item.id)) },
+        titleContent = if (card) {
+            {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(ThreadThemeV2.spacing.s2),
+                ) {
+                    Text(
+                        text = item.title,
+                        style = typography.sectionTitle,
+                        color = if (item.unread) colors.ink else colors.inkSecondary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
                     )
-                },
-                modifier = androidx.compose.ui.Modifier.testTag("feed-row-${item.id}"),
-                onLongClick = { onEvent(FeedEventV2.ItemLongPressed(item.id)) },
-                onMiddleClick = { onEvent(FeedEventV2.ItemClicked(item.id)) },
-                highlighted = item.id == state.focusedId,
-                minHeight = if (window.isPhone) 72.dp else 76.dp,
-                unread = item.unread,
-                selected = item.id in state.selectedIds,
-                badges = {
-                    ThreadBadgeDot(tone = ThreadBadgeTone.Source, source = sourceAccent(item, state))
-                    if (item.pinned) {
-                        ThreadBadge(text = "置顶", tone = ThreadBadgeTone.Accent)
+                    if (item.excerpt.isNotBlank()) {
+                        Text(
+                            text = item.excerpt,
+                            style = typography.uiBody,
+                            color = colors.inkMuted,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
-                    item.tags.take(2).forEach { tag -> ThreadTag(text = tag) }
-                    if (!item.unread && item.visited) {
-                        ThreadBadgeDot(tone = ThreadBadgeTone.Neutral, size = 5.dp)
-                    }
-                },
-                meta = item.excerpt.ifBlank {
-                    listOf(item.authorName, item.channelName)
-                        .filter { it.isNotBlank() }
-                        .joinToString(" · ")
-                },
-                trailing = {
-                    Column(
-                        horizontalAlignment = Alignment.End,
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                    ) {
+                }
+            }
+        } else {
+            null
+        },
+        highlighted = item.id == state.focusedId,
+        minHeight = if (card) null else if (window.isPhone) 72.dp else 76.dp,
+        unread = item.unread,
+        selected = item.id in state.selectedIds,
+        badges = {
+            ThreadBadgeDot(tone = ThreadBadgeTone.Source, source = sourceAccent(item, state))
+            if (item.pinned) {
+                ThreadBadge(text = "置顶", tone = ThreadBadgeTone.Accent)
+            }
+            item.tags.take(2).forEach { tag -> ThreadTag(text = tag) }
+            if (!item.unread && item.visited) {
+                ThreadBadgeDot(tone = ThreadBadgeTone.Neutral, size = 5.dp)
+            }
+        },
+        meta = if (card) {
+            listOf(item.authorName, item.channelName, item.timeLabel)
+                .filter { it.isNotBlank() }
+                .joinToString(" · ")
+        } else {
+            item.excerpt.ifBlank {
+                listOf(item.authorName, item.channelName)
+                    .filter { it.isNotBlank() }
+                    .joinToString(" · ")
+            }
+        },
+        trailing = {
+            Column(
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                if (card && item.hotLabel != null) {
+                    Text(
+                        text = item.hotLabel,
+                        style = typography.micro,
+                        color = colors.inkMuted,
+                        maxLines = 1,
+                    )
+                } else {
+                    if (item.timeLabel.isNotBlank()) {
                         Text(
                             text = item.timeLabel,
                             style = typography.meta,
                             color = colors.inkMuted,
                             maxLines = 1,
                         )
+                    }
+                    if (item.replyCountKnown) {
                         Text(
                             text = "${compactCountLabelV2(item.replyCount)} 回复",
                             style = typography.micro,
                             color = colors.inkMuted,
                             maxLines = 1,
                         )
+                    } else if (item.hotLabel != null) {
+                        Text(
+                            text = item.hotLabel,
+                            style = typography.micro,
+                            color = colors.inkMuted,
+                            maxLines = 1,
+                        )
                     }
-                },
-                hoverActions = {
-                    ThreadIconButton(
-                        contentDescription = if (item.saved) "取消收藏" else "收藏",
-                        onClick = { onEvent(FeedEventV2.ToggleSaved(item.id)) },
-                        size = ThreadIconButtonSizeV2.Compact,
-                        selected = item.saved,
-                    ) { Text(if (item.saved) "★" else "☆", style = typography.label) }
-                    ThreadIconButton(
-                        contentDescription = if (item.unread) "标为已读" else "标为未读",
-                        onClick = { onEvent(FeedEventV2.ToggleRead(item.id)) },
-                        size = ThreadIconButtonSizeV2.Compact,
-                    ) { Text(if (item.unread) "✓" else "○", style = typography.label) }
-                    ThreadIconButton(
-                        contentDescription = "更多操作",
-                        onClick = { onEvent(FeedEventV2.ItemLongPressed(item.id)) },
-                        size = ThreadIconButtonSizeV2.Compact,
-                    ) { Text("⋯", style = typography.label) }
-                },
-            )
+                }
+            }
+        },
+        hoverActions = {
+            ThreadIconButton(
+                contentDescription = if (item.saved) "取消收藏" else "收藏",
+                onClick = { onEvent(FeedEventV2.ToggleSaved(item.id)) },
+                size = ThreadIconButtonSizeV2.Compact,
+                selected = item.saved,
+            ) { Text(if (item.saved) "★" else "☆", style = typography.label) }
+            ThreadIconButton(
+                contentDescription = if (item.unread) "标为已读" else "标为未读",
+                onClick = { onEvent(FeedEventV2.ToggleRead(item.id)) },
+                size = ThreadIconButtonSizeV2.Compact,
+            ) { Text(if (item.unread) "✓" else "○", style = typography.label) }
+            ThreadIconButton(
+                contentDescription = "更多操作",
+                onClick = { onEvent(FeedEventV2.ItemLongPressed(item.id)) },
+                size = ThreadIconButtonSizeV2.Compact,
+            ) { Text("⋯", style = typography.label) }
         },
     )
 }
@@ -227,8 +307,8 @@ internal fun FeedSelectionBarV2(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = ThreadThemeV2.window.panes.headerHeight)
-            .padding(horizontal = spacing.s5),
+            .padding(horizontal = spacing.s5)
+            .heightIn(min = ThreadThemeV2.window.panes.headerHeight),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(spacing.s2),
     ) {

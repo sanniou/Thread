@@ -30,6 +30,7 @@ import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseCreateBookmark
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseCreateInviteRequest
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseCreatePostResponse
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseCurrentSessionResponse
+import ai.saniou.thread.data.source.discourse.remote.dto.DiscoursePostRevisionDto
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscoursePostVotingCommentDto
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscoursePostVotingCommentsResponse
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscoursePostVotingVotersResponse
@@ -304,6 +305,24 @@ interface DiscourseApi {
     suspend fun getPost(
         @Path("id") id: String,
     ): SaniouResult<DiscoursePost>
+
+    /**
+     * Latest edit revision of a post (`posts_controller#revisions` with `revision = "latest"`).
+     *
+     * The response is the `PostRevisionSerializer` payload: the version's neighbours plus the
+     * body diff (`body_changes.inline` / `side_by_side`).
+     */
+    @GET("posts/{id}/revisions/latest.json")
+    suspend fun getLatestPostRevision(
+        @Path("id") id: String,
+    ): SaniouResult<DiscoursePostRevisionDto>
+
+    /** One concrete edit revision; `1` is the post as first published. */
+    @GET("posts/{id}/revisions/{revision}.json")
+    suspend fun getPostRevision(
+        @Path("id") id: String,
+        @Path("revision") revision: Int,
+    ): SaniouResult<DiscoursePostRevisionDto>
 
     // ---------------------------------------------------------------------------------------------
     // Polls (plugins/poll), reactions (discourse-reactions), solved answers (discourse-solved)

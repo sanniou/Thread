@@ -90,6 +90,12 @@ internal val PreviewDiscourseCapabilities = SourceCapabilities(
     supportsNestedTree = true,
     supportsTopicSearch = true,
     supportsMiniApps = true,
+    // 1.4 的四个 Discourse 插件能力：目录、AI 总结、编辑历史、MessageBus 实时更新。
+    // 预览与真实来源同承诺，否则这些入口只在生产页面出现，截图与测试都看不到。
+    supportsTopicViewFilters = true,
+    supportsPostRevisions = true,
+    supportsTopicSummary = true,
+    supportsTopicLive = true,
     commentPageSize = 20,
 )
 

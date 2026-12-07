@@ -513,6 +513,9 @@ data class DiscourseChatFlagRequest(
 @Serializable
 data class DiscoursePresenceState(
     val count: Int = 0,
+    /** Cursor of the channel (the presence plugin sends `message_id`). */
+    @SerialName("message_id")
+    val messageId: Long? = null,
     @SerialName("last_message_id")
     val lastMessageId: Long? = null,
     val users: List<DiscourseUser> = emptyList(),

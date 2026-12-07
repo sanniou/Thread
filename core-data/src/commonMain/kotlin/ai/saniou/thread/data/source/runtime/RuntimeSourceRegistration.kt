@@ -24,6 +24,9 @@ import ai.saniou.thread.domain.source.NestedThreadConnector
 import ai.saniou.thread.domain.source.NotificationConnector
 import ai.saniou.thread.domain.source.PostActionConnector
 import ai.saniou.thread.domain.source.PolicyConnector
+import ai.saniou.thread.domain.source.PostRevisionConnector
+import ai.saniou.thread.domain.source.TopicLiveConnector
+import ai.saniou.thread.domain.source.TopicSummaryConnector
 import ai.saniou.thread.domain.source.PollVotingConnector
 import ai.saniou.thread.domain.source.PostReactionConnector
 import ai.saniou.thread.domain.source.PostVotingConnector
@@ -89,6 +92,12 @@ data class RuntimeSourceRegistration(
     val topicVote: TopicVoteConnector? = null,
     val nestedThread: NestedThreadConnector? = null,
     val topicSearch: TopicSearchConnector? = null,
+    /** 帖子编辑历史；能力 [SourceCapabilities.supportsPostRevisions] 为 true 时必须注册。 */
+    val postRevisions: PostRevisionConnector? = null,
+    /** `discourse-ai` 摘要；能力 [SourceCapabilities.supportsTopicSummary] 为 true 时必须注册。 */
+    val topicSummary: TopicSummaryConnector? = null,
+    /** MessageBus 实时频道；能力 [SourceCapabilities.supportsTopicLive] 为 true 时必须注册。 */
+    val topicLive: TopicLiveConnector? = null,
     /** `discourse-mini-app`；能力 [SourceCapabilities.supportsMiniApps] 为 true 时必须注册。 */
     val miniApps: MiniAppConnector? = null,
     /** 第三方商城；能力 [SourceCapabilities.supportsStore] 为 true 时必须注册。 */
@@ -137,6 +146,9 @@ data class RuntimeSourceRegistration(
             topicVote,
             nestedThread,
             topicSearch,
+            postRevisions,
+            topicSummary,
+            topicLive,
             miniApps,
             store,
             assign,
@@ -185,6 +197,9 @@ data class RuntimeSourceRegistration(
             topicVote = topicVote,
             nestedThread = nestedThread,
             topicSearch = topicSearch,
+            postRevisions = postRevisions,
+            topicSummary = topicSummary,
+            topicLive = topicLive,
             miniApps = miniApps,
             store = store,
             assign = assign,

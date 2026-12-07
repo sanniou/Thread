@@ -139,6 +139,17 @@ data class ThreadPostV2(
     val identityBadges: List<PostIdentityBadgeV2> = emptyList(),
     val timeLabel: String = "",
     val edited: Boolean = false,
+    /**
+     * The source's own post id.
+     *
+     * The page id is a presentation id (the OP is `op-<topic>`), while revision/diff routes
+     * address the server's post id; the two are not interchangeable on Discourse.
+     */
+    val serverPostId: String = id,
+    /** Server revision counter (`version`); > 1 means the floor was edited. */
+    val version: Int = 1,
+    /** `can_view_edit_history` — the server's own gate for the edit-history sheet. */
+    val canViewEditHistory: Boolean = false,
     val body: String = "",
     val images: List<PostMediaV2> = emptyList(),
     /** Video/audio clips detected in the body or delivered as attachments. */

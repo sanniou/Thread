@@ -27,10 +27,16 @@ class FeedStoreV2(
     private var retryJob: Job? = null
     private var generation: Int = 0
 
+    /**
+     * Reads the persisted view preferences *before* the sources, so the first page already
+     * renders the reader's row grammar and pinned tabs instead of flipping after a reload.
+     */
     fun start() {
         scope.launch {
+            val preferences = runCatching { dependencies.preferences() }
+                .getOrDefault(FeedPreferencesV2.Default)
             val sources = dependencies.sources()
-            dispatch(FeedEventV2.SourcesLoaded(sources))
+            dispatch(FeedEventV2.SourcesLoaded(sources, preferences))
         }
     }
 
@@ -66,7 +72,54 @@ class FeedStoreV2(
             // The reducer records the request in `state.scrollToTopSignal`; the list
             // owns its own LazyListState, so the store has nothing to do here.
             FeedEffectV2.ScrollToTop -> Unit
+            is FeedEffectV2.PersistPreferences -> scope.launch {
+                dependencies.savePreferences(effect.preferences)
+            }
+
+            FeedEffectV2.LoadBlockRules -> scope.launch {
+                val rules = runCatching { dependencies.blockRules() }.getOrDefault(emptyList())
+                dispatch(FeedEventV2.BlockRulesLoaded(rules))
+            }
+
+            is FeedEffectV2.AddBlockKeyword -> scope.launch {
+                applyRules { dependencies.addBlockKeyword(effect.keyword) }
+            }
+
+            is FeedEffectV2.RemoveBlockRule -> scope.launch {
+                applyRules { dependencies.removeBlockRule(effect.id) }
+            }
+
+            is FeedEffectV2.Dismiss -> scope.launch { dismiss(effect) }
         }
+    }
+
+    private suspend fun applyRules(write: suspend () -> Result<List<FeedBlockRuleV2>>) {
+        write().fold(
+            onSuccess = { dispatch(FeedEventV2.BlockRulesUpdated(it, ok = true)) },
+            onFailure = {
+                dispatch(
+                    FeedEventV2.BlockRulesUpdated(mutableState.value.blockRules, ok = false),
+                )
+            },
+        )
+    }
+
+    /**
+     * Bulk dismiss. The scope is read at execution time, not at dispatch time: the reader can
+     * switch category while the confirm sheet is open, and the server set must be the one the
+     * sheet names.
+     */
+    private suspend fun dismiss(effect: FeedEffectV2.Dismiss) {
+        val current = mutableState.value
+        val sourceId = current.selectedSourceId
+        if (sourceId == null) {
+            dispatch(FeedEventV2.DismissFailed("先选择一个来源"))
+            return
+        }
+        dependencies.dismiss(sourceId, effect.unreadOnly, current.categoryId).fold(
+            onSuccess = { dispatch(FeedEventV2.DismissSucceeded) },
+            onFailure = { dispatch(FeedEventV2.DismissFailed(it.message ?: "清除失败")) },
+        )
     }
 
     private fun notify(effect: FeedEffectV2.Notify) {

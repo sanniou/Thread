@@ -3,7 +3,6 @@ package ai.saniou.thread.v2.feed
 import ai.saniou.coreui.v2.patterns.threadFocusEdgeV2
 import ai.saniou.coreui.v2.patterns.threadFocusMoveV2
 import ai.saniou.coreui.v2.patterns.threadFocusReconcileV2
-import ai.saniou.thread.v2.dialect.FeedFilterKindV2
 import ai.saniou.thread.v2.dialect.FeedSortV2
 
 /** Sort preferences are remembered per source, with `null` key meaning "all sources". */
@@ -12,6 +11,9 @@ private const val ALL_SOURCES_KEY = "*"
 /**
  * Pure feed reducer. Every page transition is one call; effects are returned
  * rather than executed so tests can assert both halves.
+ *
+ * Filter/sort/tag/category/trend transitions live in `FeedReducerFiltersV2.kt`; row-level
+ * ones in `FeedItemReducerV2.kt`; sheet and dismiss transitions in `FeedActionsReducerV2.kt`.
  */
 object FeedReducerV2 {
 
@@ -21,8 +23,16 @@ object FeedReducerV2 {
         is FeedEventV2.SelectFilter -> onSelectFilter(state, event.filter)
         is FeedEventV2.SelectSort -> onSelectSort(state, event.sort)
         is FeedEventV2.SelectPeriod -> onSelectPeriod(state, event.period)
+        is FeedEventV2.SelectSubset -> onSelectSubset(state, event.subset)
         is FeedEventV2.SetTags -> onSetTags(state, event.tags)
+        is FeedEventV2.SetMatchAllTags -> onSetMatchAllTags(state, event.enabled)
         is FeedEventV2.SelectCategory -> onSelectCategory(state, event.categoryId, event.categorySlug)
+        is FeedEventV2.ToggleCategoryPin -> onToggleCategoryPin(state, event.categoryId)
+        is FeedEventV2.MoveCategoryPin -> onMoveCategoryPin(state, event.categoryId, event.delta)
+        is FeedEventV2.SelectTrendTab -> onSelectTrendTab(state, event.tabId)
+        is FeedEventV2.SelectViewMode -> onSelectViewMode(state, event.mode)
+        is FeedEventV2.SetColumnWidth -> onSetColumnWidth(state, event.widthDp)
+        FeedEventV2.ToggleMultiColumn -> onToggleMultiColumn(state)
         FeedEventV2.ToggleSearch -> state.copy(searchOpen = !state.searchOpen).reduction()
         is FeedEventV2.SearchQueryChanged -> state.copy(searchQuery = event.query).reduction()
         FeedEventV2.SearchSubmitted -> onSearchSubmitted(state)
@@ -53,6 +63,23 @@ object FeedReducerV2 {
         is FeedEventV2.UndoNotInterested -> onUndoNotInterested(state, event.id)
         is FeedEventV2.CopyLink -> onCopyLink(state, event.id)
         is FeedEventV2.Share -> onShare(state, event.id)
+        FeedEventV2.OpenTagSheet -> state.copy(sheet = FeedSheetV2.Tags).reduction()
+        FeedEventV2.OpenCategorySheet -> state.copy(sheet = FeedSheetV2.Categories).reduction()
+        FeedEventV2.OpenBlockSheet -> state.copy(sheet = FeedSheetV2.Blocked)
+            .reduction(FeedEffectV2.LoadBlockRules)
+        FeedEventV2.CloseSheet -> state.copy(sheet = null).reduction()
+        is FeedEventV2.BlockRulesLoaded -> state.copy(blockRules = event.rules).reduction()
+        is FeedEventV2.AddBlockKeyword -> onAddBlockKeyword(state, event.keyword)
+        is FeedEventV2.RemoveBlockRule -> onRemoveBlockRule(state, event.id)
+        is FeedEventV2.BlockRulesUpdated -> onBlockRulesUpdated(state, event)
+        is FeedEventV2.RequestDismiss ->
+            state.copy(sheet = FeedSheetV2.Dismiss(event.unreadOnly)).reduction()
+        FeedEventV2.ConfirmDismiss -> onConfirmDismiss(state)
+        FeedEventV2.DismissSucceeded -> onDismissSucceeded(state)
+        is FeedEventV2.DismissFailed -> state.copy(
+            sheet = null,
+            dismissing = false,
+        ).reduction(FeedEffectV2.Notify(event.message))
         FeedEventV2.ToggleSelectionMode -> onToggleSelectionMode(state)
         FeedEventV2.SelectAll -> state.copy(
             selectedIds = state.items.map { it.id }.toSet(),
@@ -78,6 +105,7 @@ object FeedReducerV2 {
             val id = state.focusedId ?: state.items.firstOrNull()?.id
             if (id == null) state.reduction() else onItemClicked(state, FeedEventV2.ItemClicked(id))
         }
+        FeedEventV2.ScrollToTop -> state.scrollToTop()
         FeedEventV2.ClearFilters -> onClearFilters(state)
         FeedEventV2.DismissBanner -> state.copy(
             bannerMessage = null,
@@ -96,6 +124,11 @@ object FeedReducerV2 {
         val next = state.copy(
             sources = event.sources,
             selectedSourceId = selected,
+            preferences = event.preferences,
+            // A scope whose tab the reloaded source no longer declares is not a read.
+            trendTabId = state.trendTabId?.takeIf { id ->
+                event.sources.firstOrNull { it.id == selected }?.trendTabs?.any { it.id == id } == true
+            },
         ).withValidFilterAndSort()
         return if (state.phase == FeedLoadPhaseV2.Loading && state.items.isEmpty()) {
             next.reduction(FeedEffectV2.Load(next.query(emptyMap()), append = false))
@@ -105,7 +138,8 @@ object FeedReducerV2 {
     }
 
     private fun onSelectSource(state: FeedStateV2, sourceId: String?): FeedReductionV2 {
-        if (sourceId == state.selectedSourceId) return state.reduction()
+        // Re-tapping the active scope is the “return to top” gesture; it must not reload.
+        if (sourceId == state.selectedSourceId) return state.scrollToTop()
         val key = sourceId ?: ALL_SOURCES_KEY
         val restoredSort = state.sortBySource[key] ?: FeedSortV2.LatestActivity
         val supportsSearch = sourceId?.let { id ->
@@ -120,136 +154,14 @@ object FeedReducerV2 {
             searchOpen = if (keepQuery) state.searchOpen else false,
             searchQuery = if (keepQuery) state.searchQuery else "",
             appliedQuery = if (keepQuery) state.appliedQuery else "",
-            items = emptyList(),
-            phase = FeedLoadPhaseV2.Loading,
-            sourceTokens = emptyMap(),
-            hasMore = true,
-            totalItems = null,
-            totalPages = null,
+            // Trend scopes and category tabs belong to the previously scoped source.
+            trendTabId = null,
+            categoryId = null,
+            categorySlug = null,
             selectionMode = false,
             selectedIds = emptySet(),
             menuItemId = null,
-        ).clearingSourceFailures().withValidFilterAndSort()
-        return next.reduction(FeedEffectV2.Load(next.query(emptyMap()), append = false))
-    }
-
-    private fun onSelectFilter(
-        state: FeedStateV2,
-        filter: FeedFilterKindV2,
-    ): FeedReductionV2 {
-        if (filter == state.filter) return state.reduction()
-        // A capability the active source does not advertise removes the chip entirely,
-        // so an event for it can only come from stale UI: ignore instead of lying.
-        if (filter !in state.availableFilters) return state.reduction()
-        val next = state.copy(
-            filter = filter,
-            items = emptyList(),
-            phase = FeedLoadPhaseV2.Loading,
-            sourceTokens = emptyMap(),
-            hasMore = true,
-            totalItems = null,
-            totalPages = null,
-        ).clearingSourceFailures()
-        return next.reduction(FeedEffectV2.Load(next.query(emptyMap()), append = false))
-    }
-
-    private fun onSelectSort(state: FeedStateV2, sort: FeedSortV2): FeedReductionV2 {
-        if (sort == state.sort || sort !in state.availableSorts) return state.reduction()
-        val key = state.selectedSourceId ?: ALL_SOURCES_KEY
-        val next = state.copy(
-            sort = sort,
-            sortBySource = state.sortBySource + (key to sort),
-            items = emptyList(),
-            phase = FeedLoadPhaseV2.Loading,
-            sourceTokens = emptyMap(),
-            hasMore = true,
-            totalItems = null,
-            totalPages = null,
-        ).clearingSourceFailures()
-        return next.reduction(FeedEffectV2.Load(next.query(emptyMap()), append = false))
-    }
-
-    /**
-     * `top` period. Only the period chip group that the source's capabilities advertise can
-     * reach this, and `null` restores the site default; a repeat selection is a no-op.
-     */
-    private fun onSelectPeriod(state: FeedStateV2, period: String?): FeedReductionV2 {
-        if (period == state.period) return state.reduction()
-        val next = state.copy(
-            period = period,
-            items = emptyList(),
-            phase = FeedLoadPhaseV2.Loading,
-            sourceTokens = emptyMap(),
-            hasMore = true,
-            totalItems = null,
-            totalPages = null,
-        ).clearingSourceFailures()
-        return next.reduction(FeedEffectV2.Load(next.query(emptyMap()), append = false))
-    }
-
-    /** Tag filter; an unchanged list is a no-op so a re-emitted chip does not restart paging. */
-    private fun onSetTags(state: FeedStateV2, tags: List<String>): FeedReductionV2 {
-        if (tags == state.tags) return state.reduction()
-        val next = state.copy(
-            tags = tags,
-            items = emptyList(),
-            phase = FeedLoadPhaseV2.Loading,
-            sourceTokens = emptyMap(),
-            hasMore = true,
-            totalItems = null,
-            totalPages = null,
-        ).clearingSourceFailures()
-        return next.reduction(FeedEffectV2.Load(next.query(emptyMap()), append = false))
-    }
-
-    /**
-     * Category scope. A path-based category feed needs the slug as well as the id: with the id
-     * alone the connector falls back to `/c/{id}.json`, which is the category default view and
-     * drops the read filter. Selecting a category therefore clears both, and a null id clears
-     * the slug with it.
-     */
-    private fun onSelectCategory(
-        state: FeedStateV2,
-        categoryId: String?,
-        categorySlug: String?,
-    ): FeedReductionV2 {
-        if (categoryId == state.categoryId && categorySlug == state.categorySlug) {
-            return state.reduction()
-        }
-        val next = state.copy(
-            categoryId = categoryId,
-            categorySlug = categorySlug?.takeIf { categoryId != null },
-            items = emptyList(),
-            phase = FeedLoadPhaseV2.Loading,
-            sourceTokens = emptyMap(),
-            hasMore = true,
-            totalItems = null,
-            totalPages = null,
-        ).clearingSourceFailures()
-        return next.reduction(FeedEffectV2.Load(next.query(emptyMap()), append = false))
-    }
-
-    private fun onClearFilters(state: FeedStateV2): FeedReductionV2 {
-        if (!state.hasActiveFilters) return state.reduction()
-        val next = state.copy(
-            selectedSourceId = null,
-            filter = FeedFilterKindV2.Latest,
-            sort = FeedSortV2.LatestActivity,
-            searchOpen = false,
-            searchQuery = "",
-            appliedQuery = "",
-            period = null,
-            tags = emptyList(),
-            categoryId = null,
-            categorySlug = null,
-            items = emptyList(),
-            phase = FeedLoadPhaseV2.Loading,
-            sourceTokens = emptyMap(),
-            hasMore = true,
-            totalItems = null,
-            totalPages = null,
-            menuItemId = null,
-        ).clearingSourceFailures()
+        ).restarting().withValidFilterAndSort()
         return next.reduction(FeedEffectV2.Load(next.query(emptyMap()), append = false))
     }
 
@@ -258,14 +170,8 @@ object FeedReducerV2 {
         val next = state.copy(
             appliedQuery = query,
             searchOpen = query.isNotEmpty() || state.searchOpen,
-            items = emptyList(),
-            phase = FeedLoadPhaseV2.Loading,
-            sourceTokens = emptyMap(),
-            hasMore = true,
-            totalItems = null,
-            totalPages = null,
             menuItemId = null,
-        ).clearingSourceFailures()
+        ).restarting()
         return next.reduction(FeedEffectV2.Load(next.query(emptyMap()), append = false))
     }
 
@@ -277,13 +183,7 @@ object FeedReducerV2 {
             appliedQuery = "",
         ).clearingSourceFailures()
         if (!hadQuery) return next.reduction()
-        val cleared = next.copy(
-            items = emptyList(),
-            phase = FeedLoadPhaseV2.Loading,
-            sourceTokens = emptyMap(),
-            totalItems = null,
-            totalPages = null,
-        )
+        val cleared = next.restarting()
         return cleared.reduction(FeedEffectV2.Load(cleared.query(emptyMap()), append = false))
     }
 
@@ -411,16 +311,9 @@ object FeedReducerV2 {
 
     private fun onLoadFailed(state: FeedStateV2, event: FeedEventV2.LoadFailed): FeedReductionV2 {
         if (event.append && event.staleToken) {
-            val reset = state.copy(
-                items = emptyList(),
-                sourceTokens = emptyMap(),
-                hasMore = true,
-                totalItems = null,
-                totalPages = null,
-                phase = FeedLoadPhaseV2.Loading,
+            val reset = state.restarting().copy(
                 errorMessage = null,
                 bannerMessage = "分页已过期，正在从第一页重新加载",
-                loadMoreError = null,
             )
             return reset.reduction(FeedEffectV2.Load(reset.query(emptyMap()), append = false))
         }
@@ -453,25 +346,4 @@ object FeedReducerV2 {
         focusedId = threadFocusMoveV2(items.map { it.id }, focusedId, delta),
     ).reduction()
 
-    private fun FeedStateV2.withValidFilterAndSort(): FeedStateV2 {
-        val filters = availableFilters
-        val sorts = availableSorts
-        return copy(
-            filter = if (filter in filters) filter else filters.first(),
-            sort = if (sort in sorts) sort else sorts.first(),
-        )
-    }
-
-    private fun FeedStateV2.clearErrors(): FeedStateV2 = copy(
-        errorMessage = null,
-        bannerMessage = null,
-        loadMoreError = null,
-    ).clearingSourceFailures()
-
-    private fun FeedStateV2.clearingSourceFailures(): FeedStateV2 = copy(
-        sourceFailures = emptyList(),
-        failuresDismissed = false,
-        retryingSourceIds = emptySet(),
-        retryError = null,
-    )
 }

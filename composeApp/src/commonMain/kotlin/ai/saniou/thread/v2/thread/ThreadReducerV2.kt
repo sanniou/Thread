@@ -69,6 +69,7 @@ object ThreadReducerV2 {
         is ThreadEventV2.JumpToFloor,
         ThreadEventV2.DismissJumpDialog -> ThreadReducerJumpV2.reduce(state, event)
 
+        is SetThreadViewFilter,
         ThreadEventV2.TogglePoOnly,
         ThreadEventV2.ToggleReverse,
         ThreadEventV2.ToggleNestedVisible,

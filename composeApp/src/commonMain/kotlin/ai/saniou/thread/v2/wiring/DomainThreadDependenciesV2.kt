@@ -41,7 +41,15 @@ import ai.saniou.thread.v2.thread.ThreadBoostV2
 import ai.saniou.thread.v2.thread.ThreadDependenciesV2
 import ai.saniou.thread.v2.thread.ThreadHeaderV2
 import ai.saniou.thread.v2.thread.ThreadNestedDependenciesV2
+import ai.saniou.thread.v2.thread.ThreadLiveEventV2
+import ai.saniou.thread.v2.thread.ThreadLiveKindV2
+import ai.saniou.thread.v2.thread.ThreadLivePollV2
 import ai.saniou.thread.v2.thread.ThreadPageDataV2
+import ai.saniou.thread.v2.thread.ThreadPresenceV2
+import ai.saniou.thread.v2.thread.ThreadRevisionFieldV2
+import ai.saniou.thread.v2.thread.ThreadRevisionV2
+import ai.saniou.thread.v2.thread.ThreadSummaryV2
+import ai.saniou.thread.v2.thread.ThreadTypingUserV2
 import ai.saniou.thread.v2.thread.ThreadPollV2
 import ai.saniou.thread.v2.thread.ThreadPostV2
 import ai.saniou.thread.v2.thread.ThreadQaCommentV2
@@ -360,7 +368,14 @@ class DomainThreadDependenciesV2(
             ?.value
             ?.toInt()
             ?: request.postNumber
-        val window = if (request.postIds.isNotEmpty() || targetPostNumber != null) {
+        // A view filter (`summary` / `username_filters` / `filter_top_level_replies`) is a
+        // property of the topic window: `/t/{id}.json` and `/t/{id}/{n}.json` accept it,
+        // `/t/{id}/posts.json` (getPostWindow) does not. So a filtered read always goes
+        // through the topic window, carrying the target floor when the reader jumped.
+        val filteredView = request.filter != null ||
+            request.usernameFilters != null ||
+            request.filterTopLevelReplies
+        val window = if (!filteredView && request.postIds.isNotEmpty()) {
             stream.getPostWindow(
                 topicId = topicId,
                 postIds = request.postIds,
@@ -372,9 +387,16 @@ class DomainThreadDependenciesV2(
             )
         } else {
             stream.getTopicWindow(
-                // `filter` carries the Q&A 排序 switch (`activity` = 最新); every other source
-                // leaves it null and reads the server's default order.
-                TopicWindowRequest(topicId = topicId, trackVisit = true, filter = request.filter),
+                TopicWindowRequest(
+                    topicId = topicId,
+                    postNumber = targetPostNumber,
+                    trackVisit = true,
+                    // `filter` also carries the Q&A 排序 switch (`activity` = 最新); every
+                    // other source leaves it null and reads the server's default order.
+                    filter = request.filter,
+                    usernameFilters = request.usernameFilters,
+                    filterTopLevelReplies = request.filterTopLevelReplies,
+                ),
             )
         }.getOrThrow()
 
@@ -411,6 +433,7 @@ class DomainThreadDependenciesV2(
                 capabilities = capabilities,
                 now = now,
                 currentUserId = readerId,
+                originalPostId = original?.id,
                 extras = original?.extras ?: PostExtras(),
                 boosts = original?.boosts.orEmpty(),
                 canBoost = original?.canBoost == true,
@@ -1230,6 +1253,156 @@ class DomainThreadDependenciesV2(
     }
 
 
+    // --- reading tools (1.4) ---------------------------------------------------------------------
+
+    override suspend fun postRevision(
+        sourceId: String,
+        postId: String,
+        version: Int?,
+    ): Result<ThreadRevisionV2> {
+        val connector = registry?.postRevisions(sourceId)
+            ?: return Result.failure(UnsupportedOperationException("该来源未接入编辑历史"))
+        val result = if (version == null) {
+            connector.latest(postId)
+        } else {
+            connector.revision(postId, version)
+        }
+        return result.map { it.toThreadRevisionV2() }
+    }
+
+    override suspend fun cachedSummary(sourceId: String, topicId: String): Result<ThreadSummaryV2?> {
+        val connector = registry?.topicSummary(sourceId)
+            ?: return Result.failure(UnsupportedOperationException("该来源未接入 AI 摘要"))
+        return connector.cached(topicId).map { summary -> summary?.toThreadSummaryV2() }
+    }
+
+    override suspend fun generateSummary(
+        sourceId: String,
+        topicId: String,
+        regenerate: Boolean,
+    ): Result<ThreadSummaryV2> {
+        val connector = registry?.topicSummary(sourceId)
+            ?: return Result.failure(UnsupportedOperationException("该来源未接入 AI 摘要"))
+        return connector.generate(topicId, skipAgeCheck = regenerate)
+            .map { it.toThreadSummaryV2() }
+    }
+
+    override suspend fun pollLive(
+        sourceId: String,
+        channels: Map<String, Long>,
+    ): Result<ThreadLivePollV2> {
+        val connector = registry?.topicLive(sourceId)
+            ?: return Result.failure(UnsupportedOperationException("该来源未接入实时频道"))
+        return connector.poll(channels).map { poll ->
+            ThreadLivePollV2(
+                events = poll.messages.map { message ->
+                    ThreadLiveEventV2(
+                        channel = message.channel,
+                        messageId = message.messageId,
+                        kind = message.kind.toLiveKindV2(),
+                        postId = message.postId,
+                        postNumber = message.postNumber,
+                        notificationLevel = message.notificationLevel,
+                        entering = message.entering.map { user ->
+                            ThreadTypingUserV2(
+                                id = user.id,
+                                username = user.username,
+                                name = user.name,
+                                avatarUrl = user.avatarUrl,
+                            )
+                        },
+                        leavingUserIds = message.leavingUserIds,
+                    )
+                },
+                retryAfterSeconds = poll.retryAfterSeconds,
+            )
+        }
+    }
+
+    override suspend fun typingPresence(
+        sourceId: String,
+        topicId: String,
+    ): Result<ThreadPresenceV2> {
+        val connector = registry?.topicLive(sourceId)
+            ?: return Result.failure(UnsupportedOperationException("该来源未接入正在输入"))
+        return connector.presence(topicId).map { presence ->
+            ThreadPresenceV2(
+                users = presence.users.map { user ->
+                    ThreadTypingUserV2(
+                        id = user.id,
+                        username = user.username,
+                        name = user.name,
+                        avatarUrl = user.avatarUrl,
+                    )
+                },
+                messageId = presence.messageId,
+            )
+        }
+    }
+
+    override suspend fun reportTyping(sourceId: String, topicId: String): Result<Unit> {
+        val connector = registry?.topicLive(sourceId)
+            ?: return Result.failure(UnsupportedOperationException("该来源未接入正在输入"))
+        return connector.reportTyping(topicId)
+    }
+
+    private fun ai.saniou.thread.domain.model.forum.TopicLiveKind.toLiveKindV2(): ThreadLiveKindV2 =
+        when (this) {
+            ai.saniou.thread.domain.model.forum.TopicLiveKind.PostCreated -> ThreadLiveKindV2.PostCreated
+            ai.saniou.thread.domain.model.forum.TopicLiveKind.PostChanged -> ThreadLiveKindV2.PostChanged
+            ai.saniou.thread.domain.model.forum.TopicLiveKind.ReloadTopic -> ThreadLiveKindV2.ReloadTopic
+            ai.saniou.thread.domain.model.forum.TopicLiveKind.NotificationLevel ->
+                ThreadLiveKindV2.NotificationLevel
+
+            ai.saniou.thread.domain.model.forum.TopicLiveKind.Reaction -> ThreadLiveKindV2.Reaction
+            ai.saniou.thread.domain.model.forum.TopicLiveKind.Typing -> ThreadLiveKindV2.Typing
+            ai.saniou.thread.domain.model.forum.TopicLiveKind.Other -> ThreadLiveKindV2.Other
+        }
+
+    private fun ai.saniou.thread.domain.model.forum.PostRevision.toThreadRevisionV2() =
+        ThreadRevisionV2(
+            postId = postId,
+            currentRevision = currentRevision,
+            firstRevision = firstRevision,
+            previousRevision = previousRevision,
+            nextRevision = nextRevision,
+            lastRevision = lastRevision,
+            versionCount = versionCount,
+            username = username,
+            displayName = displayName,
+            actingUserName = actingUserName,
+            avatarUrl = avatarUrl,
+            timeLabel = createdAt
+                ?.let { runCatching { Instant.parse(it) }.getOrNull() }
+                ?.let { relativeTimeLabelV2(nowMs(), it.toEpochMilliseconds()) }
+                .orEmpty(),
+            editReason = editReason,
+            hidden = previousHidden || currentHidden,
+            diffError = diffError,
+            inlineDiff = inlineDiff,
+            sideBySideDiff = sideBySideDiff,
+            metaChanges = listOfNotNull(
+                titleChange?.let { ThreadRevisionFieldV2("标题", it.previous, it.current) },
+                tagsChange?.let { ThreadRevisionFieldV2("标签", it.previous, it.current) },
+                categoryChange?.let { ThreadRevisionFieldV2("分类", it.previous, it.current) },
+                replyToPostNumberChange?.let {
+                    ThreadRevisionFieldV2("回复楼层", it.previous, it.current)
+                },
+                wikiChange?.let { ThreadRevisionFieldV2("Wiki", it.previous, it.current) },
+                localeChange?.let { ThreadRevisionFieldV2("语言", it.previous, it.current) },
+            ),
+        )
+
+    private fun ai.saniou.thread.domain.model.forum.TopicSummary.toThreadSummaryV2() =
+        ThreadSummaryV2(
+            text = text,
+            algorithm = algorithm,
+            outdated = outdated,
+            canRegenerate = canRegenerate,
+            newPostsSinceSummary = newPostsSinceSummary,
+            done = done,
+        )
+
     /**
      * The rule hiding each of [comments], keyed by comment id.
      *
@@ -1300,6 +1473,7 @@ class DomainThreadDependenciesV2(
                         capabilities = capabilities,
                         now = now,
                         currentUserId = readerId,
+                        originalPostId = original?.id,
                         boosts = original?.boosts.orEmpty(),
                         canBoost = original?.canBoost == true,
                         // Same reason as the window path: post #1 is not an answer.

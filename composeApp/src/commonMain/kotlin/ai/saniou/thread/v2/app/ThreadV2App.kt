@@ -674,6 +674,7 @@ fun ThreadV2App(
         repositories.bookmarkRepository,
         repositories.topicRepository,
         repositories.reactionRepository,
+        repositories.settingsRepository,
         bookmarkWriter,
         clipboard,
         shareService,
@@ -697,6 +698,9 @@ fun ThreadV2App(
             topicRepository = repositories.topicRepository,
             registry = repositories.connectorRegistry,
             blockFilter = blockFilter,
+            // View mode, column count and pinned tabs are view preferences, not session
+            // state: without the store they reset on every restart.
+            settings = repositories.settingsRepository,
         )
     }
     val socialDependencies = remember(

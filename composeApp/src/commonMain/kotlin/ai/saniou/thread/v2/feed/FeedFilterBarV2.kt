@@ -29,11 +29,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 
 /**
- * 40dp filter bar: source scope, the filters every source in scope declares, and
- * a truthful note when an aggregate source set narrows the chip list.
+ * 40dp filter bar: source scope, the trend scopes the source declares, the filters every source
+ * in scope declares, and the read-shaping controls (`top` period, `new` subset, tags).
  *
- * Nothing here decides capability; [FeedStateV2.availableFilters] and
- * [FeedStateV2.filterRestrictionNote] already carry the resolved answer.
+ * Nothing here decides capability; [FeedStateV2.availableFilters], [FeedStateV2.supportsPeriod],
+ * [FeedStateV2.supportsSubset] and [FeedStateV2.filterRestrictionNote] already carry the
+ * resolved answer. A trend scope hides the filter chips on purpose: those axes do not apply to a
+ * list the source computed itself.
  */
 @Composable
 internal fun FeedFilterRowV2(
@@ -73,7 +75,10 @@ internal fun FeedFilterRowV2(
                     add(
                         ThreadPopoverEntryV2.Item(
                             label = (if (state.selectedSourceId == null) "✓ " else "   ") + "全部来源",
-                            onClick = { onEvent(FeedEventV2.SelectSource(null)) },
+                            onClick = {
+                                sourceMenuOpen = false
+                                onEvent(FeedEventV2.SelectSource(null))
+                            },
                         ),
                     )
                     add(ThreadPopoverEntryV2.Divider)
@@ -82,7 +87,10 @@ internal fun FeedFilterRowV2(
                             ThreadPopoverEntryV2.Item(
                                 label = (if (source.id == state.selectedSourceId) "✓ " else "   ") +
                                     source.name,
-                                onClick = { onEvent(FeedEventV2.SelectSource(source.id)) },
+                                onClick = {
+                                    sourceMenuOpen = false
+                                    onEvent(FeedEventV2.SelectSource(source.id))
+                                },
                             ),
                         )
                     }
@@ -100,14 +108,38 @@ internal fun FeedFilterRowV2(
                     )
                 },
             )
-            state.availableFilters.forEach { filter ->
+            // Trend scopes only exist for a single source: they are that source's own lists.
+            if (state.trendTabs.isNotEmpty()) {
                 ThreadFilterChip(
-                    label = filter.label,
-                    selected = state.filter == filter,
-                    // One of latest/hot/following/unread is always active, so this
-                    // is a radio choice; the reducer ignores a repeat selection.
-                    onClick = { onEvent(FeedEventV2.SelectFilter(filter)) },
+                    // “综合” is the ordinary feed next to the source's own trend lists; naming
+                    // it 动态 would collide with the page title that scrolls to top.
+                    label = "综合",
+                    selected = state.trendTabId == null,
+                    onClick = { onEvent(FeedEventV2.SelectTrendTab(null)) },
                 )
+                state.trendTabs.forEach { tab ->
+                    ThreadFilterChip(
+                        label = tab.label,
+                        selected = state.trendTabId == tab.id,
+                        onClick = { onEvent(FeedEventV2.SelectTrendTab(tab.id)) },
+                    )
+                }
+            }
+            if (!state.isTrendScope) {
+                state.availableFilters.forEach { filter ->
+                    ThreadFilterChip(
+                        label = filter.label,
+                        selected = state.filter == filter,
+                        // One chip is always active, so this is a radio choice; a second tap on
+                        // the active chip is the “return to top” gesture instead of a no-op.
+                        onClick = { onEvent(FeedEventV2.SelectFilter(filter)) },
+                    )
+                }
+                FeedPeriodControlV2(state, onEvent)
+                FeedSubsetControlV2(state, onEvent)
+                if (state.supportsTags) {
+                    TagChipV2(state, onEvent)
+                }
             }
             if (restrictionNote != null) {
                 Text(
@@ -119,11 +151,11 @@ internal fun FeedFilterRowV2(
                 )
             }
             if (state.hiddenByFilter > 0) {
-                Text(
-                    text = "已隐藏 ${state.hiddenByFilter} 条",
-                    style = typography.micro,
-                    color = colors.inkMuted,
-                    maxLines = 1,
+                // The count is the entry point of the manager, not a dead label.
+                ThreadFilterChip(
+                    label = "已隐藏 ${state.hiddenByFilter} 条",
+                    selected = false,
+                    onClick = { onEvent(FeedEventV2.OpenBlockSheet) },
                 )
             }
         }
@@ -135,5 +167,40 @@ internal fun FeedFilterRowV2(
                 size = ThreadButtonSize.Compact,
             )
         }
+    }
+}
+
+/** Tag scope: the chip opens the picker, and each active tag is removable in place. */
+@Composable
+private fun TagChipV2(
+    state: FeedStateV2,
+    onEvent: (FeedEventV2) -> Unit,
+) {
+    if (state.tags.isEmpty()) {
+        ThreadFilterChip(
+            label = "标签",
+            selected = false,
+            onClick = { onEvent(FeedEventV2.OpenTagSheet) },
+        )
+        return
+    }
+    state.tags.forEach { tag ->
+        ThreadChip(
+            label = tag,
+            onClick = { onEvent(FeedEventV2.OpenTagSheet) },
+            selected = true,
+            onDismiss = { onEvent(FeedEventV2.SetTags(state.tags - tag)) },
+            dismissContentDescription = "移除标签 $tag",
+        )
+    }
+    val typography = ThreadThemeV2.typography
+    val colors = ThreadThemeV2.colors
+    if (state.tags.size > 1) {
+        Text(
+            text = if (state.matchAllTags) "全部符合" else "任一符合",
+            style = typography.micro,
+            color = colors.inkMuted,
+            maxLines = 1,
+        )
     }
 }

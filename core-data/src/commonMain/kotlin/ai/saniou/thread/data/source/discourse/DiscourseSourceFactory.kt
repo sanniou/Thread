@@ -78,6 +78,9 @@ class DiscourseSourceFactory(
             baseUrl = connection.baseUrl,
         )
         val feed = DiscourseFeedConnector(connectorContext)
+        // One MessageBus client per source: `presence/update` and the poll must share the id,
+        // otherwise the reader appears twice in the typing roster.
+        val live = DiscourseTopicLiveConnector(connectorContext)
         val source = DiscourseSource(
             api = api,
             cache = cache,
@@ -135,6 +138,12 @@ class DiscourseSourceFactory(
             policy = DiscoursePolicyConnector(connectorContext),
             nestedThread = DiscourseNestedThreadConnector(connectorContext, descriptor.type),
             topicSearch = DiscourseTopicSearchConnector(connectorContext, descriptor.type),
+            postRevisions = DiscoursePostRevisionConnector(connectorContext),
+            topicSummary = DiscourseTopicSummaryConnector(
+                context = connectorContext,
+                live = live,
+            ),
+            topicLive = live,
             miniApps = DiscourseMiniAppConnector(
                 context = connectorContext,
                 sourceType = descriptor.type,

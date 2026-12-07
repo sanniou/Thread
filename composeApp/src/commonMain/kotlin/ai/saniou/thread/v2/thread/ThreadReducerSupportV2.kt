@@ -19,7 +19,11 @@ internal fun ThreadStateV2.request(
     postNumber = postNumber,
     postIds = postIds,
     jump = jump,
-    filter = voteFilter(),
+    // A view filter and the Q&A order are mutually exclusive server modes; the view filter
+    // wins because the reader picked it explicitly after opening the topic.
+    filter = viewFilter.filter ?: voteFilter(),
+    usernameFilters = viewFilter.usernameFilter,
+    filterTopLevelReplies = viewFilter.topLevelOnly,
 )
 
 /**

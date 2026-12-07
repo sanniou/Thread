@@ -25,6 +25,8 @@ import ai.saniou.thread.domain.model.forum.PostReport
 import ai.saniou.thread.domain.model.forum.SavedPostDraft
 import ai.saniou.thread.domain.model.forum.SubCommentPage
 import ai.saniou.thread.domain.model.forum.Topic
+import ai.saniou.thread.domain.model.forum.TopicWindow
+import ai.saniou.thread.domain.model.forum.TopicWindowRequest
 import ai.saniou.thread.domain.model.user.LoginStrategy
 import ai.saniou.thread.domain.model.forum.TopicMetadata
 import ai.saniou.thread.domain.paging.Page
@@ -45,6 +47,7 @@ import ai.saniou.thread.domain.source.DefaultConnectorRegistry
 import ai.saniou.thread.domain.source.PrivateMessageConnector
 import ai.saniou.thread.domain.source.PostActionConnector
 import ai.saniou.thread.domain.source.SubCommentConnector
+import ai.saniou.thread.domain.source.TopicStreamConnector
 import ai.saniou.thread.domain.source.TopicTrackingConnector
 import ai.saniou.thread.v2.thread.ReplyDraftV2
 import ai.saniou.thread.v2.thread.SetLikeV2
@@ -715,6 +718,7 @@ class DomainThreadDependenciesV2Test {
         pm: PrivateMessageConnector? = null,
         subComments: SubCommentConnector? = null,
         currentUserIdFor: (suspend (String) -> String?)? = null,
+        stream: TopicStreamConnector? = null,
     ): DomainThreadDependenciesV2 = DomainThreadDependenciesV2(
         topicRepository = repository,
         sourceRepository = FakeThreadSourceRepository(),
@@ -726,6 +730,7 @@ class DomainThreadDependenciesV2Test {
             topicTrackingConnectors = setOfNotNull<TopicTrackingConnector>(tracking),
             privateMessageConnectors = setOfNotNull(pm),
             subCommentConnectors = setOfNotNull(subComments),
+            topicStreamConnectors = setOfNotNull(stream),
         ),
         postDraftRepository = draftRepository,
         attachmentPicker = picker,
@@ -794,6 +799,48 @@ class DomainThreadDependenciesV2Test {
         assertEquals(listOf(2L), data.posts.filter { it.kind == ai.saniou.thread.v2.thread.PostKindV2.Reply }.mapNotNull { it.floor })
     }
 
+    @Test
+    fun aFilteredReadGoesThroughTheTopicWindowWithTheFilterArguments() = runTest {
+        // `filter` / `username_filters` / `filter_top_level_replies` only exist on
+        // `/t/{id}.json`; a filtered read must not fall into the posts-only window.
+        val stream = FakeTopicStream()
+        val deps = dependencies(stream = stream)
+
+        deps.loadThread(
+            request().copy(filter = "summary", filterTopLevelReplies = true),
+        ).getOrThrow()
+
+        val window = stream.requests.single()
+        assertEquals("summary", window.filter)
+        assertTrue(window.filterTopLevelReplies)
+        assertNull(window.usernameFilters)
+        assertNull(window.postNumber)
+    }
+
+    @Test
+    fun aFilteredFloorJumpCarriesTheFloorOnTheTopicWindow() = runTest {
+        val stream = FakeTopicStream()
+        val deps = dependencies(stream = stream)
+
+        deps.loadThread(request().copy(postNumber = 7, usernameFilters = "bob")).getOrThrow()
+
+        val window = stream.requests.single()
+        assertEquals(7, window.postNumber)
+        assertEquals("bob", window.usernameFilters)
+        assertNull(window.filter)
+    }
+
+    @Test
+    fun anUnfilteredPostIdWindowStillUsesThePostsEndpoint() = runTest {
+        val stream = FakeTopicStream()
+        val deps = dependencies(stream = stream)
+
+        deps.loadThread(request().copy(postIds = listOf("p2"))).getOrThrow()
+
+        assertTrue(stream.requests.isEmpty())
+        assertEquals(listOf("p2"), stream.postIdReads.single())
+    }
+
     private fun request(): ThreadRequestV2 = ThreadRequestV2(topicId = "t1", sourceId = "discourse")
 }
 
@@ -847,6 +894,8 @@ private fun threadMetadata(): TopicMetadata = TopicMetadata(
         supportsReplies = true,
         supportsReport = true,
         supportsPostActions = true,
+        supportsTopicWindow = true,
+        supportsTopicViewFilters = true,
     ),
 )
 
@@ -975,6 +1024,13 @@ private class FakeThreadSourceRepository : SourceRepository {
 
 private class FakeThreadSource(override val id: String) : Source {
     override val name: String = "来源 $id"
+    // The window path is only entered when the source advertises it; the filter flags make
+    // the filtered-read tests exercise the same branch a real Discourse source uses.
+    override val capabilities: SourceCapabilities = SourceCapabilities(
+        supportsReplies = true,
+        supportsTopicWindow = true,
+        supportsTopicViewFilters = true,
+    )
     override val isInitialized: Flow<Boolean> = flowOf(true)
     override val loginStrategy: LoginStrategy = LoginStrategy.Manual(
         title = "登录",
@@ -993,6 +1049,42 @@ private class FakeThreadSource(override val id: String) : Source {
         Result.failure(UnsupportedOperationException("not part of this adapter"))
 
     override fun getChannel(channelId: String): Flow<Channel?> = flowOf(null)
+}
+
+private class FakeTopicStream(
+    override val sourceId: String = "discourse",
+) : TopicStreamConnector {
+    val requests = mutableListOf<TopicWindowRequest>()
+    val postIdReads = mutableListOf<List<String>>()
+
+    override suspend fun getTopicWindow(request: TopicWindowRequest): Result<TopicWindow> {
+        requests += request
+        return Result.success(
+            TopicWindow(
+                topic = threadTopic(),
+                posts = listOf(threadComment("p1", "a1", 1), threadComment("p2", "a2", 2)),
+            ),
+        )
+    }
+
+    override suspend fun getPostWindow(
+        topicId: String,
+        postIds: List<String>,
+        postNumber: Int?,
+        ascending: Boolean,
+        includeSuggested: Boolean,
+    ): Result<TopicWindow> {
+        postIdReads += postIds
+        return Result.success(
+            TopicWindow(
+                topic = threadTopic(),
+                posts = listOf(threadComment("p1", "a1", 1), threadComment("p2", "a2", 2)),
+            ),
+        )
+    }
+
+    override suspend fun getPostByNumber(topicId: String, postNumber: Int): Result<Comment> =
+        Result.failure(UnsupportedOperationException("not part of this adapter"))
 }
 
 private class FakePostActions(override val sourceId: String) : PostActionConnector {

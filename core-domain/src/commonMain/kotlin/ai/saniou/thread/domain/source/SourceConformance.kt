@@ -65,6 +65,9 @@ object SourceConformance {
         topicVote: TopicVoteConnector? = null,
         nestedThread: NestedThreadConnector? = null,
         topicSearch: TopicSearchConnector? = null,
+        postRevisions: PostRevisionConnector? = null,
+        topicSummary: TopicSummaryConnector? = null,
+        topicLive: TopicLiveConnector? = null,
         miniApps: MiniAppConnector? = null,
         store: StoreConnector? = null,
     ): SourceConformanceReport {
@@ -177,6 +180,20 @@ object SourceConformance {
             checkExact("topic vote", capabilities.supportsTopicVote, topicVote != null)
             checkExact("nested tree", capabilities.supportsNestedTree, nestedThread != null)
             checkExact("topic search", capabilities.supportsTopicSearch, topicSearch != null)
+            checkExact(
+                "post revisions",
+                capabilities.supportsPostRevisions,
+                postRevisions != null,
+            )
+            checkExact(
+                "topic summary",
+                capabilities.supportsTopicSummary,
+                topicSummary != null,
+            )
+            checkExact("topic live", capabilities.supportsTopicLive, topicLive != null)
+            if (capabilities.supportsTopicViewFilters && topicStream == null) {
+                add("topic view filters are advertised without a topic stream connector")
+            }
             checkExact("mini apps", capabilities.supportsMiniApps, miniApps != null)
             checkExact("store", capabilities.supportsStore, store != null)
             checkExact("assign", capabilities.supportsAssign, assign != null)

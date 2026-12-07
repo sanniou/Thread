@@ -1,58 +1,56 @@
 package ai.saniou.thread.v2.wiring
 
-import ai.saniou.thread.data.paging.PagingSurfaces
-import ai.saniou.thread.data.paging.pagingQueryFingerprint
-import ai.saniou.thread.domain.model.forum.Channel
-import ai.saniou.thread.domain.model.forum.FeedCapabilities
-import ai.saniou.thread.domain.model.forum.FeedFilter
-import ai.saniou.thread.domain.model.forum.FeedRequest
-import ai.saniou.thread.domain.model.forum.Topic
-import ai.saniou.thread.domain.model.search.SearchTypeFilter
-import ai.saniou.thread.domain.paging.Page
-import ai.saniou.thread.domain.paging.PageAnchor
-import ai.saniou.thread.domain.paging.PageRequest
+import ai.saniou.thread.domain.model.block.ContentBlockMatcher
 import ai.saniou.thread.domain.model.block.ContentBlockTarget
-import ai.saniou.thread.domain.paging.PageToken
-import ai.saniou.thread.domain.repository.Source
+import ai.saniou.thread.domain.repository.SettingsRepository
+import ai.saniou.thread.domain.repository.getValue
+import ai.saniou.thread.domain.repository.saveValue
 import ai.saniou.thread.domain.repository.SourceRepository
 import ai.saniou.thread.domain.repository.TopicRepository
 import ai.saniou.thread.domain.source.ConnectorRegistry
-import ai.saniou.thread.v2.dialect.FeedFilterKindV2
-import ai.saniou.thread.v2.dialect.FeedSortV2
 import ai.saniou.thread.v2.dialect.SourceIdentityTableV2
-import ai.saniou.thread.v2.dialect.toDomainFeedFilter
+import ai.saniou.thread.v2.feed.FeedBlockRuleV2
 import ai.saniou.thread.v2.feed.FeedDependenciesV2
 import ai.saniou.thread.v2.feed.FeedItemV2
 import ai.saniou.thread.v2.feed.FeedMergeCoordinator
+import ai.saniou.thread.v2.feed.FeedMultiSourceReaderV2
 import ai.saniou.thread.v2.feed.FeedPageDataV2
+import ai.saniou.thread.v2.feed.FeedPinsCodecV2
+import ai.saniou.thread.v2.feed.FeedPreferencesV2
 import ai.saniou.thread.v2.feed.FeedQueryV2
-import ai.saniou.thread.v2.feed.FeedSourceFailureV2
+import ai.saniou.thread.v2.feed.FeedSessionCacheV2
 import ai.saniou.thread.v2.feed.FeedSourceV2
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.supervisorScope
+import ai.saniou.thread.v2.feed.FeedViewModeV2
+import ai.saniou.thread.v2.feed.categoriesOf
+import ai.saniou.thread.v2.feed.feedTrendTabV2
+import ai.saniou.thread.v2.feed.fingerprint
+import ai.saniou.thread.v2.feed.loadFeedSourcePage
+import ai.saniou.thread.v2.feed.loadSearchSourcePage
+import ai.saniou.thread.v2.feed.readTrendPage
+import ai.saniou.thread.v2.feed.targetIdentity
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
 
 /**
  * Production adapter from the domain feed/search connectors to the feed port.
  *
- * Every source keeps its own opaque [PageToken]; [FeedMergeCoordinator] owns the
- * per-source buffers and emits one bounded UI page. A filter/sort change clears
- * the token map, so the next read starts each source at `PageAnchor.Start`
- * instead of reusing a page belonging to another query.
+ * Every source keeps its own opaque [PageToken]; [FeedMultiSourceReaderV2] owns the per-source
+ * buffers and emits one bounded UI page. A filter/sort change clears the token map, so the next
+ * read starts each source at `PageAnchor.Start` instead of reusing a page belonging to another
+ * query.
  *
  * Routing:
- * - A **keyword** query uses the source's token search page
- *   (`Source.getSearchPage`); a source without it fails honestly instead of
- *   returning an unfiltered feed or silently staying on page one.
- * - A **feed** query calls `Source.getFeedPageV2(request, feedRequest)`.
- *   Discourse maps the zero-based feed page inside its adapter; Tieba/NMB fall
- *   back to their timeline channel's token page. The page number never appears
- *   in this layer.
- * - Per-source failures travel in [FeedPageDataV2.failures]; successful sources
- *   keep their rows and tokens. The read only fails when every source failed.
+ * - A **trend** scope (推荐/关注/热议) reads the source's own `TrendSource`, with the cursor
+ *   that source hands back; the feed never parses it.
+ * - A **keyword** query uses the source's token search page (`Source.getSearchPage`); a source
+ *   without it fails honestly instead of returning an unfiltered feed or staying on page one.
+ * - A **feed** query calls `Source.getFeedPageV2(request, feedRequest)`. Discourse maps the
+ *   zero-based feed page inside its adapter; Tieba/NMB fall back to their timeline channel's
+ *   token page. The page number never appears in this layer.
+ * - Per-source failures travel in [FeedPageDataV2.failures]; successful sources keep their rows
+ *   and tokens. The read only fails when every source failed, and a full read that fails then
+ *   serves the last good page from [sessionCache] with `cached = true`, so the page can show the
+ *   stale strip instead of an error pane.
  */
 class DomainFeedDependenciesV2(
     private val sourceRepository: SourceRepository,
@@ -65,19 +63,33 @@ class DomainFeedDependenciesV2(
     private val topicRepository: TopicRepository? = null,
     private val registry: ConnectorRegistry? = null,
     private val nowMs: () -> Long = { currentTimeMs() },
-    private val mergePageSize: Int = FeedMergeCoordinator.DEFAULT_PAGE_SIZE,
+    mergePageSize: Int = FeedMergeCoordinator.DEFAULT_PAGE_SIZE,
     /**
      * The reader's own block rules.
      *
      * The feed is a list of rows like any other, so the same matcher that hides a floor hides a
      * feed row: a blocked author or keyword disappears here too. Rules are read once per page
      * load and the hidden rows are counted, so the page can say how many it hid instead of
-     * silently shortening the list.
+     * silently shortening the list. The same object backs the “已隐藏 N 条” manager, so a rule
+     * added there is the rule applied here.
      */
     private val blockFilter: DomainContentBlockFilterV2 = DomainContentBlockFilterV2.Unsupported,
+    /**
+     * Local preference store for the row grammar, column width and pinned category tabs.
+     *
+     * `null` keeps the page fully usable for a caller without a store (tests/previews): the
+     * choices then last for the session instead of pretending to be persisted.
+     */
+    private val settings: SettingsRepository? = null,
+    private val sessionCache: FeedSessionCacheV2 = FeedSessionCacheV2(),
 ) : FeedDependenciesV2 {
 
-    private val merge = FeedMergeCoordinator(mergePageSize)
+    private val reader = FeedMultiSourceReaderV2(
+        merge = FeedMergeCoordinator(mergePageSize),
+        mergePageSize = mergePageSize,
+        sourceName = { sourceName(it) },
+        getSource = { sourceRepository.getSource(it) },
+    )
 
     /** Server visits are idempotent per topic; one call per feed session is enough. */
     private val trackedVisits = mutableSetOf<String>()
@@ -88,6 +100,16 @@ class DomainFeedDependenciesV2(
             name = source.name,
             accent = SourceIdentityTableV2.accentFor(source.id),
             capabilities = source.capabilities,
+            trendTabs = source.trendSource
+                ?.getTrendTabs()
+                .orEmpty()
+                .mapNotNull(::feedTrendTabV2),
+            categories = if (source.capabilities.feed.supportsCategories) {
+                categoriesOf(source)
+            } else {
+                emptyList()
+            },
+            supportsDismiss = registry?.feed(source.id) != null,
         )
     }
 
@@ -97,20 +119,34 @@ class DomainFeedDependenciesV2(
     override suspend fun load(query: FeedQueryV2, append: Boolean): Result<FeedPageDataV2> {
         // One rule read per page, not per row; a failed read hides nothing.
         blockFilter.refresh()
-        val targets = targetSourceIds(query)
-        if (targets.isEmpty()) {
-            return Result.success(FeedPageDataV2(items = emptyList(), hasMore = false))
-        }
-        val keyword = query.keyword?.trim()?.takeIf { it.isNotBlank() }
-        return if (keyword != null) {
-            loadTokenPages(query, targets, append = append) { source, token ->
-                loadSearchSource(source, keyword, token)
-            }
+        val trendTabId = query.trendTabId
+        val read = if (trendTabId != null) {
+            loadTrend(query, trendTabId)
         } else {
-            loadTokenPages(query, targets, append = append) { source, token ->
-                loadFeedSource(source, query, token)
+            val targets = targetSourceIds(query)
+            if (targets.isEmpty()) {
+                return Result.success(FeedPageDataV2(items = emptyList(), hasMore = false))
             }
+            val keyword = query.keyword?.trim()?.takeIf { it.isNotBlank() }
+            reader.read(
+                query = query,
+                targets = targets,
+                append = append,
+                fetch = { source, token ->
+                    val mapTopic: (ai.saniou.thread.domain.model.forum.Topic) -> FeedItemV2 =
+                        { it.toFeedItem(nowMs()) }
+                    if (keyword != null) {
+                        loadSearchSourcePage(source, keyword, token, mapTopic)
+                    } else {
+                        loadFeedSourcePage(source, query, token, mapTopic)
+                    }
+                },
+                hideBlocked = { items -> items.hideBlocked() },
+            )
         }
+        return read
+            .onSuccess { page -> remember(query, page, append) }
+            .recoverCached(query, append)
     }
 
     override suspend fun hideNotInterested(item: FeedItemV2): Result<Unit> =
@@ -119,9 +155,6 @@ class DomainFeedDependenciesV2(
     /**
      * Saves the whole topic row through the same writer the reader uses, so a save
      * made here shows up in the Library and in the thread's 收藏 button.
-     *
-     * The feed row id is `"<sourceId>:<topicId>"`; the topic id is everything after
-     * the first colon because a topic id may itself contain colons.
      */
     override suspend fun setSaved(item: FeedItemV2, saved: Boolean): Result<Unit> {
         val writer = bookmarkWriter
@@ -176,168 +209,126 @@ class DomainFeedDependenciesV2(
 
     override fun openItem(item: FeedItemV2) = onOpen(item)
 
-    /**
-     * Pulls one page from every source that has an empty buffer and can advance,
-     * then drains at most one UI page. The loop repeats only while the drained
-     * page is short and some source still has a token.
-     */
-    private suspend fun loadTokenPages(
-        query: FeedQueryV2,
-        targets: List<String>,
-        append: Boolean,
-        fetch: suspend (Source, PageToken?) -> Result<Page<FeedItemV2>>,
-    ): Result<FeedPageDataV2> {
-        merge.begin(query.fingerprint(), targets, query.tokens, restart = !append)
-        val loaded = linkedSetOf<String>()
-        val failures = linkedMapOf<String, FeedSourceFailureV2>()
-        var lastOutcomes: List<SourceOutcome> = emptyList()
-        var rounds = 0
-        while (rounds < MAX_PULL_ROUNDS) {
-            val pending = merge.targets()
-            if (pending.isEmpty()) break
-            val outcomes = supervisorScope {
-                pending.map { cursor ->
-                    async {
-                        val source = sourceRepository.getSource(cursor.sourceId)
-                        if (source == null) {
-                            SourceOutcome.Failure(
-                                cursor.sourceId,
-                                "未知来源：${cursor.sourceId}",
-                                IllegalStateException("未知来源：${cursor.sourceId}"),
-                            )
-                        } else {
-                            fetch(source, cursor.next).fold(
-                                onSuccess = { SourceOutcome.Success(cursor.sourceId, it) },
-                                onFailure = {
-                                    SourceOutcome.Failure(
-                                        cursor.sourceId,
-                                        it.message ?: "加载失败",
-                                        it,
-                                    )
-                                },
-                            )
-                        }
-                    }
-                }.awaitAll()
-            }
-            lastOutcomes = outcomes
-            outcomes.forEach { outcome ->
-                when (outcome) {
-                    is SourceOutcome.Success -> {
-                        merge.accept(outcome.sourceId, outcome.page)
-                        loaded += outcome.sourceId
-                        failures.remove(outcome.sourceId)
-                    }
+    // ---- view preferences ----------------------------------------------------------------
 
-                    is SourceOutcome.Failure -> {
-                        merge.fail(outcome.sourceId)
-                        failures[outcome.sourceId] = FeedSourceFailureV2(
-                            sourceId = outcome.sourceId,
-                            sourceName = sourceName(outcome.sourceId),
-                            message = outcome.message,
-                        )
-                    }
-                }
-            }
-            if (merge.bufferedCount() >= mergePageSize || !merge.canAdvance()) break
-            rounds += 1
+    override suspend fun preferences(): FeedPreferencesV2 {
+        val store = settings ?: return FeedPreferencesV2.Default
+        val mode = runCatching { store.getValue<String>(VIEW_MODE_KEY) }.getOrNull()
+        val width = runCatching { store.getValue<String>(COLUMN_WIDTH_KEY) }
+            .getOrNull()?.toIntOrNull()
+        val multi = runCatching { store.getValue<String>(MULTI_COLUMN_KEY) }.getOrNull()
+        val pins = runCatching { store.getValue<String>(CATEGORY_PINS_KEY) }.getOrNull()
+        return FeedPreferencesV2(
+            viewMode = FeedViewModeV2.entries.firstOrNull { it.name == mode }
+                ?: FeedViewModeV2.Compact,
+            columnWidthDp = width ?: FeedPreferencesV2.DEFAULT_COLUMN_WIDTH_DP,
+            multiColumn = multi == "true",
+            pinnedCategoryIds = FeedPinsCodecV2.parse(pins),
+        )
+    }
+
+    override suspend fun savePreferences(preferences: FeedPreferencesV2) {
+        val store = settings ?: return
+        runCatching { store.saveValue(VIEW_MODE_KEY, preferences.viewMode.name) }
+        runCatching { store.saveValue(COLUMN_WIDTH_KEY, preferences.columnWidthDp.toString()) }
+        runCatching { store.saveValue(MULTI_COLUMN_KEY, preferences.multiColumn.toString()) }
+        runCatching { store.saveValue(CATEGORY_PINS_KEY, FeedPinsCodecV2.encode(preferences)) }
+    }
+
+    // ---- block rules (the .hidden-by-filter manager) --------------------------------------
+
+    override suspend fun blockRules(): List<FeedBlockRuleV2> = blockFilter.rules.orEmpty()
+        .map { FeedBlockRuleV2(id = it.id, label = ContentBlockMatcher.describe(it)) }
+
+    override suspend fun addBlockKeyword(keyword: String): Result<List<FeedBlockRuleV2>> =
+        if (blockFilter.addKeywordRule(listOf(keyword))) {
+            Result.success(blockRules())
+        } else {
+            Result.failure(IllegalStateException("屏蔽规则保存失败"))
         }
-        if (loaded.isEmpty() && failures.isNotEmpty()) {
-            val single = lastOutcomes.singleOrNull() as? SourceOutcome.Failure
-            return Result.failure(
-                single?.cause ?: IllegalStateException(failureSummary(failures.values)),
+
+    override suspend fun removeBlockRule(id: Long): Result<List<FeedBlockRuleV2>> =
+        if (blockFilter.removeBlock(id)) {
+            Result.success(blockRules())
+        } else {
+            Result.failure(IllegalStateException("屏蔽规则删除失败"))
+        }
+
+    // ---- bulk dismiss --------------------------------------------------------------------
+
+    override suspend fun dismiss(
+        sourceId: String,
+        unreadOnly: Boolean,
+        categoryId: String?,
+    ): Result<Unit> {
+        val connector = registry?.feed(sourceId)
+            ?: return Result.failure(
+                UnsupportedOperationException("来源 $sourceId 未接入清除未读"),
             )
+        return if (unreadOnly) {
+            // Empty ids is the “everything unread” selection (`filter=unread` server side).
+            connector.dismissUnreadTopics(emptyList(), "dismiss_posts")
+        } else {
+            connector.dismissNewTopics(categoryId)
         }
-        val merged = merge.drain(query.sort.takeUnless { query.keyword != null }?.comparator())
-        val visible = mutableListOf<FeedItemV2>()
-        var blocked = 0
-        merged.items.forEach { item ->
-            if (blockFilter.hiddenReason(item.blockTargetV2()) != null) {
-                blocked += 1
-            } else {
-                visible += item
-            }
-        }
-        return Result.success(
+    }
+
+    // ---- reads -----------------------------------------------------------------------------
+
+    /**
+     * One trend page of the scoped source. The cursor is the source's own token; nothing about
+     * its shape is interpreted here.
+     */
+    private suspend fun loadTrend(query: FeedQueryV2, tabId: String): Result<FeedPageDataV2> {
+        val sourceId = query.sourceId
+            ?: return Result.failure(IllegalArgumentException("榜单需要先选择一个来源"))
+        val source = sourceRepository.getSource(sourceId)
+            ?: return Result.failure(IllegalStateException("未知来源：$sourceId"))
+        return readTrendPage(source, tabId, query.tokens[sourceId]).map { page ->
+            val (visible, blocked) = page.items.hideBlocked()
             FeedPageDataV2(
                 items = visible,
-                loadedSourceIds = loaded,
-                tokens = merged.tokens,
-                hasMore = merged.hasMore,
-                totalItems = null,
-                totalPages = null,
+                loadedSourceIds = setOf(sourceId),
+                tokens = page.next?.let { mapOf(sourceId to it) }.orEmpty(),
+                hasMore = page.hasMore,
                 hiddenByFilter = blocked,
-                failures = failures.values.toList(),
-            ),
-        )
+            )
+        }
     }
 
-    private suspend fun loadFeedSource(
-        source: Source,
+    // ---- cache -----------------------------------------------------------------------------
+
+    private suspend fun remember(query: FeedQueryV2, page: FeedPageDataV2, append: Boolean) {
+        if (append) return
+        sessionCache.put(query.fingerprint(), page.items, page.hiddenByFilter)
+    }
+
+    /**
+     * A full read that failed while a previous page exists for the same query keeps the rows
+     * on screen, labelled stale. Tokens are not replayed: the old cursor belongs to the last
+     * successful read, and “load more” on stale data would mix two states.
+     */
+    private suspend fun Result<FeedPageDataV2>.recoverCached(
         query: FeedQueryV2,
-        token: PageToken?,
-    ): Result<Page<FeedItemV2>> {
-        val profile = source.pagingProfile(PagingSurfaces.FEED)
-            ?: return Result.failure(
-                UnsupportedOperationException("来源 '${source.name}' 未接入令牌分页"),
-            )
-        val feed = source.capabilities.feed
-        val filter = query.filter.toDomainFeedFilter()
-            ?: return Result.failure(
-                UnsupportedOperationException(
-                    "来源 '${source.name}' 未接入「${query.filter.label}」信息流",
-                ),
-            )
-        query.rejection(source.id, feed, filter)?.let {
-            return Result.failure(UnsupportedOperationException(it))
-        }
-        val categoryId = query.categoryId?.takeIf { feed.supportsCategories }
-        val feedRequest = FeedRequest(
-            filter = filter,
-            page = 0,
-            order = if (feed.supportsSort) query.sort.feedOrder else null,
-            ascending = if (feed.supportsSort) false else null,
-            period = query.period?.takeIf { feed.supportsPeriod },
-            tags = query.tags.takeIf { feed.supportsTags }.orEmpty(),
-            categoryId = categoryId,
-            // A path-based category feed (`/c/{slug}/{id}/l/{filter}.json`) needs the slug; with the
-            // numeric id alone the connector falls back to the category default view, losing the
-            // read filter, period and tags.
-            categorySlug = categoryId?.let { id ->
-                query.categorySlug?.takeIf { it.isNotBlank() } ?: categorySlugFor(source, id)
-            },
-        )
-        val request = PageRequest(
-            anchor = token?.let(PageAnchor::After) ?: PageAnchor.Start,
-            limit = profile.pageSize,
-            queryFingerprint = query.fingerprint(),
-        )
-        return source.getFeedPageV2(request, feedRequest).map { page ->
-            page.mapItems { it.toFeedItem(nowMs()) }
-        }
-    }
-
-    private suspend fun loadSearchSource(
-        source: Source,
-        keyword: String,
-        token: PageToken?,
-    ): Result<Page<FeedItemV2>> {
-        val profile = source.pagingProfile(PagingSurfaces.SEARCH)
-            ?: return Result.failure(
-                UnsupportedOperationException("来源 '${source.name}' 未接入令牌搜索"),
-            )
-        val request = PageRequest(
-            anchor = token?.let(PageAnchor::After) ?: PageAnchor.Start,
-            limit = profile.pageSize,
-            queryFingerprint = pagingQueryFingerprint(
-                "keyword" to keyword,
-                "type" to SearchTypeFilter.TOPIC.value,
+        append: Boolean,
+    ): Result<FeedPageDataV2> {
+        if (append) return this
+        if (exceptionOrNull() == null) return this
+        val cached = sessionCache.get(query.fingerprint()) ?: return this
+        if (cached.first.isEmpty()) return this
+        return Result.success(
+            FeedPageDataV2(
+                items = cached.first,
+                loadedSourceIds = query.sourceId?.let(::setOf).orEmpty(),
+                hasMore = false,
+                hiddenByFilter = cached.second,
+                cached = true,
+                staleLabel = STALE_LABEL,
             ),
         )
-        return source.getSearchPage(keyword, SearchTypeFilter.TOPIC, request).map { page ->
-            page.mapItems { it.toFeedItem(nowMs()) }
-        }
     }
+
+    // ---- mapping helpers -------------------------------------------------------------------
 
     /**
      * A feed row as the block matcher sees it.
@@ -353,40 +344,15 @@ class DomainFeedDependenciesV2(
         channelId = channelId.takeIf { it.isNotBlank() },
     )
 
-    private fun failureSummary(failures: Collection<FeedSourceFailureV2>): String =
-        failures.joinToString("；") { failure ->
-            "${failure.sourceName}: ${failure.message}"
+    private fun List<FeedItemV2>.hideBlocked(): Pair<List<FeedItemV2>, Int> {
+        var blocked = 0
+        val visible = filter { item ->
+            val hidden = blockFilter.hiddenReason(item.blockTargetV2()) != null
+            if (hidden) blocked += 1
+            !hidden
         }
-
-    /**
-     * Splits the feed row id `"<sourceId>:<topicId>"`.
-     *
-     * Returns null when the id has no separator, so a malformed row fails loudly instead
-     * of writing a bookmark under a made-up topic id. The topic id keeps any further
-     * colons because only the first one separates source from topic.
-     */
-    private fun FeedItemV2.targetIdentity(): Pair<String, String>? {
-        val separator = id.indexOf(':')
-        if (separator <= 0 || separator == id.lastIndex) return null
-        return id.substring(0, separator) to id.substring(separator + 1)
+        return visible to blocked
     }
-
-    private fun FeedSortV2.comparator(): Comparator<FeedItemV2> = when (this) {
-        FeedSortV2.LatestActivity -> compareByDescending { it.lastActivityMillis }
-        FeedSortV2.Created -> compareByDescending { it.createdMillis }
-        FeedSortV2.Replies -> compareByDescending { it.replyCount }
-    }
-
-    private fun FeedQueryV2.fingerprint(): String = pagingQueryFingerprint(
-        "source" to sourceId,
-        "filter" to filter.name,
-        "sort" to sort.name,
-        "keyword" to keyword?.trim()?.takeIf { it.isNotBlank() },
-        "period" to period,
-        "tags" to tags,
-        "category" to categoryId,
-        "category_slug" to categorySlug,
-    )
 
     private fun feedSources() = sourceRepository
         .getAvailableSources()
@@ -411,86 +377,17 @@ class DomainFeedDependenciesV2(
         }
     }
 
-    /**
-     * Why [this] query cannot be forwarded to a source with [feed] capabilities.
-     * The reducer clamps first; this guard keeps direct callers and stale UI from
-     * sending an axis the connector would silently ignore.
-     */
-    private fun FeedQueryV2.rejection(
-        sourceId: String,
-        feed: FeedCapabilities,
-        filter: FeedFilter,
-    ): String? {
-        val name = sourceName(sourceId)
-        return when {
-            !feed.supports(filter) -> "来源 '$name' 不支持「${this.filter.label}」筛选"
-            sort != FeedSortV2.LatestActivity && !feed.supportsSort ->
-                "来源 '$name' 不支持「${sort.label}」排序"
-            period != null && !feed.supportsPeriod -> "来源 '$name' 不支持时间范围筛选"
-            tags.isNotEmpty() && !feed.supportsTags -> "来源 '$name' 不支持标签筛选"
-            categoryId != null && !feed.supportsCategories -> "来源 '$name' 不支持分类筛选"
-            else -> null
-        }
-    }
-
     private fun sourceName(sourceId: String): String =
         sourceRepository.getSource(sourceId)?.name ?: sourceId
 
-    /**
-     * Slug of a cached channel (`ChannelMapper.kt:103` fills it from the category payload).
-     *
-     * A category the cache does not know yet yields null, and the connector then reads the
-     * category default view: an honest degradation instead of a fabricated slug.
-     */
-    private suspend fun categorySlugFor(source: Source, categoryId: String): String? =
-        runCatching {
-            source.observeChannels().first()
-                .flattenChannels()
-                .firstOrNull { it.id == categoryId }
-                ?.slug
-                ?.takeIf { it.isNotBlank() }
-        }.getOrNull()
-
-    private fun List<Channel>.flattenChannels(): List<Channel> =
-        flatMap { channel -> listOf(channel) + channel.children.flattenChannels() }
-
-    private fun <T, R> Page<T>.mapItems(transform: (T) -> R): Page<R> = Page(
-        items = items.map(transform),
-        next = next,
-        previous = previous,
-        hasMore = hasMore,
-        totalItems = totalItems,
-        totalPages = totalPages,
-        pageIndex = pageIndex,
-    )
-
-    private sealed interface SourceOutcome {
-        val sourceId: String
-
-        data class Success(
-            override val sourceId: String,
-            val page: Page<FeedItemV2>,
-        ) : SourceOutcome
-
-        data class Failure(
-            override val sourceId: String,
-            val message: String,
-            val cause: Throwable,
-        ) : SourceOutcome
-    }
-
     private companion object {
-        /** A short page may need a few small source pages to fill; bounded to stay finite. */
-        const val MAX_PULL_ROUNDS = 8
+        const val VIEW_MODE_KEY = "v2.feed.view_mode"
+        const val COLUMN_WIDTH_KEY = "v2.feed.column_width"
+        const val MULTI_COLUMN_KEY = "v2.feed.multi_column"
+        const val CATEGORY_PINS_KEY = "v2.feed.category_tabs"
+        const val STALE_LABEL = "显示上次加载的内容"
     }
 }
-
-private val FeedSortV2.feedOrder: String
-    get() = when (this) {
-        FeedSortV2.LatestActivity -> "activity"
-        FeedSortV2.Created -> "created"
-        FeedSortV2.Replies -> "posts"
-    }
 
 @OptIn(ExperimentalTime::class)
 private fun currentTimeMs(): Long = Clock.System.now().toEpochMilliseconds()

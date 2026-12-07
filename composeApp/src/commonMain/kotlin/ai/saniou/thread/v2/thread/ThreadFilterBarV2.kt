@@ -29,6 +29,10 @@ import androidx.compose.ui.unit.dp
 internal fun ThreadFilterBarV2(
     state: ThreadStateV2,
     onEvent: (ThreadEventV2) -> Unit,
+    /** Immersive reading is a page-local mode; null keeps the chip out of a preview. */
+    immersive: Boolean = false,
+    immersiveAvailable: Boolean = false,
+    onToggleImmersive: () -> Unit = {},
 ) {
     val colors = ThreadThemeV2.colors
     val spacing = ThreadThemeV2.spacing
@@ -93,6 +97,52 @@ internal fun ThreadFilterBarV2(
                 )
             }
             VoteOrderChipsV2(state = state, onEvent = onEvent)
+            if (dialect.supportsTopicViewFilters) {
+                ThreadChip(
+                    label = "热门回复",
+                    selected = state.viewFilter.mode == ThreadTopicViewV2.Hot,
+                    onClick = {
+                        onEvent(
+                            SetThreadViewFilter(
+                                if (state.viewFilter.mode == ThreadTopicViewV2.Hot) {
+                                    ThreadViewFilterV2.All
+                                } else {
+                                    ThreadViewFilterV2(ThreadTopicViewV2.Hot)
+                                },
+                            ),
+                        )
+                    },
+                )
+                ThreadChip(
+                    label = "只看顶层",
+                    selected = state.viewFilter.mode == ThreadTopicViewV2.TopLevel,
+                    onClick = {
+                        onEvent(
+                            SetThreadViewFilter(
+                                if (state.viewFilter.mode == ThreadTopicViewV2.TopLevel) {
+                                    ThreadViewFilterV2.All
+                                } else {
+                                    ThreadViewFilterV2(ThreadTopicViewV2.TopLevel)
+                                },
+                            ),
+                        )
+                    },
+                )
+                if (state.viewFilter.mode == ThreadTopicViewV2.User) {
+                    ThreadChip(
+                        label = state.viewFilter.label,
+                        selected = true,
+                        onClick = { onEvent(SetThreadViewFilter(ThreadViewFilterV2.All)) },
+                    )
+                }
+            }
+            if (immersiveAvailable) {
+                ThreadChip(
+                    label = "沉浸",
+                    selected = immersive,
+                    onClick = onToggleImmersive,
+                )
+            }
             Spacer(Modifier.width(spacing.s4))
             if (dialect.supportsJump) {
                 val floor = focusFloor ?: 1

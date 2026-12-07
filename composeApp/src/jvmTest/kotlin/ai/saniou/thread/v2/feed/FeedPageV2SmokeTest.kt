@@ -116,8 +116,11 @@ class FeedPageV2SmokeTest {
         waitForIdle()
 
         onNodeWithText("最新").assertIsDisplayed()
-        onNodeWithText("部分来源不支持：热门、未读").assertIsDisplayed()
+        // The aggregate scope intersects capabilities, so the note names every chip that only
+        // some sources can serve — including the three the enum gained in the discovery pass.
+        onNodeWithText("部分来源不支持：新、未读、未见、热门、排行").assertIsDisplayed()
         onAllNodesWithText("热门").assertCountEquals(0)
+        onAllNodesWithText("新").assertCountEquals(0)
     }
 
     @Test

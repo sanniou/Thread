@@ -15,6 +15,7 @@ object ThreadReducerFilterV2 {
         ThreadEventV2.ToggleNestedVisible ->
             state.copy(nestedVisible = !state.nestedVisible).reduction()
         is ThreadEventV2.SetVoteOrder -> setVoteOrder(state, event.order)
+        is SetThreadViewFilter -> setViewFilter(state, event.filter)
         else -> state.reduction()
     }
 
@@ -60,6 +61,43 @@ private fun toggleReverse(state: ThreadStateV2): ThreadReductionV2 {
         pendingFocusFloor = null,
         loadingPage = ThreadPageLoadV2.Refresh,
         stream = emptyList(),
+    )
+    return next.reduction(
+        ThreadEffectV2.LoadPage(next.request(), ThreadPageLoadV2.Refresh),
+    )
+}
+
+/**
+ * Switch the server-side view filter.
+ *
+ * The filter is part of the request, so the loaded window is dropped and re-read. A mode the
+ * source did not advertise is a no-op (no control can change nothing).
+ */
+private fun setViewFilter(
+    state: ThreadStateV2,
+    filter: ThreadViewFilterV2,
+): ThreadReductionV2 {
+    if (state.viewFilter == filter) return state.reduction()
+    if (!state.dialect.supportsTopicViewFilters && filter.isActive) return state.reduction()
+    if (filter.mode == ThreadTopicViewV2.User && filter.username.isNullOrBlank()) {
+        return state.reduction()
+    }
+    val next = state.copy(
+        viewFilter = filter,
+        posts = emptyList(),
+        phase = ThreadPhaseV2.Loading,
+        hasNext = true,
+        hasPrevious = false,
+        nextToken = null,
+        previousToken = null,
+        totalItems = null,
+        totalPages = null,
+        pageIndex = null,
+        pendingFocusFloor = null,
+        loadingPage = ThreadPageLoadV2.Refresh,
+        expandedNested = emptySet(),
+        stream = emptyList(),
+        bannerMessage = null,
     )
     return next.reduction(
         ThreadEffectV2.LoadPage(next.request(), ThreadPageLoadV2.Refresh),

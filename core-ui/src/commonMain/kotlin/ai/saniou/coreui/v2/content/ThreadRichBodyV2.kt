@@ -1,7 +1,9 @@
 package ai.saniou.coreui.v2.content
 
+import ai.saniou.coreui.v2.primitives.ThreadImageV2
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -20,15 +22,21 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.Placeholder
+import androidx.compose.ui.text.PlaceholderVerticalAlign
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.text.InlineTextContent
 import ai.saniou.coreui.v2.theme.ThreadThemeV2
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExpandLess
@@ -60,31 +68,80 @@ fun ThreadRichBodyV2(
     overflow: TextOverflow = TextOverflow.Clip,
     highlightStyle: SpanStyle? = null,
     highlightTerms: List<String> = emptyList(),
+    /** `>>No.N` references become chips that jump to the floor. */
+    onQuoteRef: ((Long) -> Unit)? = null,
+    /** TOC jump target: the heading text the reader picked, marked in the body. */
+    focusText: String? = null,
+    /** Bumped on every TOC tap so a repeated tap re-marks the same heading. */
+    focusNonce: Int = 0,
+    /** Prefix for relative emoticon sources; null keeps an unresolvable emoji as its alt text. */
+    baseUrl: String? = null,
 ) {
-    val segments = remember(source) { splitBodySegmentsV2(source) }
+    val accent = ThreadThemeV2.colors.accent
+    val marker = ThreadThemeV2.colors.accentSoft
+    val prepared = remember(source, baseUrl) { BodyRichContentV2.prepare(source, baseUrl) }
+    val segments = remember(prepared.source) { splitBodySegmentsV2(prepared.source) }
+    // A feed preview passes maxLines: a card or a diagram under truncated text would
+    // outlive the text it belongs to, so blocks only render on the full reading surface.
+    val showBlocks = maxLines == Int.MAX_VALUE
     if (segments.size == 1 && segments.single() is BodySegmentV2.Text) {
-        val text = remember(source, highlightStyle, highlightTerms) {
-            BodyMarkupV2.parse(source, highlightStyle, highlightTerms)
+        val text = remember(
+            prepared.source,
+            prepared.emoji,
+            highlightStyle,
+            highlightTerms,
+            onQuoteRef,
+            focusText,
+            focusNonce,
+        ) {
+            decoratedBodyV2(
+                source = prepared.source,
+                emoji = prepared.emoji,
+                highlightStyle = highlightStyle,
+                highlightTerms = highlightTerms,
+                onQuoteRef = onQuoteRef,
+                focusText = focusText,
+                marker = SpanStyle(background = marker),
+                accent = accent,
+            )
         }
-        Text(
-            text = text,
-            modifier = modifier,
-            style = style,
-            color = color,
-            maxLines = maxLines,
-            overflow = overflow,
-        )
+        Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(ThreadThemeV2.spacing.s2)) {
+            EmojiTextV2(
+                text = text,
+                emoji = prepared.emoji,
+                style = style,
+                color = color,
+                maxLines = maxLines,
+                overflow = overflow,
+            )
+            if (showBlocks) {
+                prepared.blocks.forEach { ThreadRichBlockV2(it) }
+            }
+        }
         return
     }
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(ThreadThemeV2.spacing.s2)) {
         segments.forEach { segment ->
             when (segment) {
                 is BodySegmentV2.Text -> {
-                    val text = remember(segment.text, highlightStyle, highlightTerms) {
-                        BodyMarkupV2.parse(segment.text, highlightStyle, highlightTerms)
+                    val segmentBody = remember(segment.text, baseUrl) {
+                        BodyRichContentV2.prepare(segment.text, baseUrl, extractBlocks = false)
                     }
-                    Text(
+                    val text = remember(segmentBody.source, segmentBody.emoji, onQuoteRef) {
+                        decoratedBodyV2(
+                            source = segmentBody.source,
+                            emoji = segmentBody.emoji,
+                            highlightStyle = null,
+                            highlightTerms = emptyList(),
+                            onQuoteRef = onQuoteRef,
+                            focusText = null,
+                            marker = SpanStyle(),
+                            accent = accent,
+                        )
+                    }
+                    EmojiTextV2(
                         text = text,
+                        emoji = segmentBody.emoji,
                         style = style,
                         color = color,
                         maxLines = maxLines,
@@ -97,6 +154,7 @@ fun ThreadRichBodyV2(
                     body = segment.body,
                     style = style,
                     color = color,
+                    baseUrl = baseUrl,
                 )
 
                 is BodySegmentV2.UntitledSpoiler -> SpoilerBlockV2(
@@ -104,8 +162,106 @@ fun ThreadRichBodyV2(
                     body = segment.body,
                     style = style,
                     color = color,
+                    baseUrl = baseUrl,
                 )
             }
+        }
+        if (showBlocks) {
+            prepared.blocks.forEach { ThreadRichBlockV2(it) }
+        }
+    }
+}
+
+/**
+ * Parse, decorate and attach emoticon annotations in one place.
+ *
+ * Order matters: the reference and heading marker are computed on the parsed text, then the
+ * emoticon annotations are added on top. Doing it the other way round would let a marker
+ * style swallow a placeholder range and the image would never be composed.
+ */
+private fun decoratedBodyV2(
+    source: String,
+    emoji: List<BodyInlineEmojiV2>,
+    highlightStyle: SpanStyle?,
+    highlightTerms: List<String>,
+    onQuoteRef: ((Long) -> Unit)?,
+    focusText: String?,
+    marker: SpanStyle,
+    accent: Color,
+): AnnotatedString {
+    var text = BodyMarkupV2.parse(source, highlightStyle, highlightTerms)
+    if (onQuoteRef != null) {
+        text = text.withQuoteRefsV2(style = SpanStyle(color = accent), onQuoteRef = onQuoteRef)
+    }
+    if (focusText != null) {
+        text = text.withHeadingMarkerV2(focusText, marker)
+    }
+    return text.withInlineEmojiV2(emoji)
+}
+
+private fun AnnotatedString.withInlineEmojiV2(emoji: List<BodyInlineEmojiV2>): AnnotatedString {
+    if (emoji.isEmpty()) return this
+    val builder = AnnotatedString.Builder(this)
+    var cursor = 0
+    emoji.forEach { inline ->
+        val at = text.indexOf(BodyRichContentV2.PLACEHOLDER, cursor)
+        if (at < 0) return@forEach
+        builder.addStringAnnotation(BodyRichContentV2.INLINE_CONTENT_TAG, inline.id, at, at + 1)
+        cursor = at + 1
+    }
+    return builder.toAnnotatedString()
+}
+
+@Composable
+private fun EmojiTextV2(
+    text: AnnotatedString,
+    emoji: List<BodyInlineEmojiV2>,
+    style: TextStyle,
+    color: Color,
+    maxLines: Int,
+    overflow: TextOverflow,
+) {
+    val inlineContent = inlineEmojiV2(emoji)
+    if (inlineContent.isEmpty()) {
+        Text(
+            text = text,
+            style = style,
+            color = color,
+            maxLines = maxLines,
+            overflow = overflow,
+        )
+    } else {
+        Text(
+            text = text,
+            inlineContent = inlineContent,
+            style = style,
+            color = color,
+            maxLines = maxLines,
+            overflow = overflow,
+        )
+    }
+}
+
+@Composable
+private fun inlineEmojiV2(emoji: List<BodyInlineEmojiV2>): Map<String, InlineTextContent> {
+    if (emoji.isEmpty()) return emptyMap()
+    return remember(emoji) {
+        emoji.associate { inline ->
+            inline.id to InlineTextContent(
+                placeholder = Placeholder(
+                    width = 18.sp,
+                    height = 18.sp,
+                    placeholderVerticalAlign = PlaceholderVerticalAlign.TextCenter,
+                ),
+                children = { _ ->
+                    ThreadImageV2(
+                        url = inline.url,
+                        contentDescription = inline.label,
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Fit,
+                    )
+                },
+            )
         }
     }
 }
@@ -123,6 +279,7 @@ private fun SpoilerBlockV2(
     body: List<BodySegmentV2>,
     style: TextStyle,
     color: Color,
+    baseUrl: String?,
 ) {
     val colors = ThreadThemeV2.colors
     val spacing = ThreadThemeV2.spacing
@@ -173,8 +330,29 @@ private fun SpoilerBlockV2(
                 body.forEach { segment ->
                     when (segment) {
                         is BodySegmentV2.Text -> {
-                            val text = remember(segment.text) { BodyMarkupV2.parse(segment.text) }
-                            Text(text = text, style = style, color = color)
+                            val segmentBody = remember(segment.text, baseUrl) {
+                                BodyRichContentV2.prepare(segment.text, baseUrl, extractBlocks = false)
+                            }
+                            val text = remember(segmentBody.source, segmentBody.emoji) {
+                                decoratedBodyV2(
+                                    source = segmentBody.source,
+                                    emoji = segmentBody.emoji,
+                                    highlightStyle = null,
+                                    highlightTerms = emptyList(),
+                                    onQuoteRef = null,
+                                    focusText = null,
+                                    marker = SpanStyle(),
+                                    accent = colors.accent,
+                                )
+                            }
+                            EmojiTextV2(
+                                text = text,
+                                emoji = segmentBody.emoji,
+                                style = style,
+                                color = color,
+                                maxLines = Int.MAX_VALUE,
+                                overflow = TextOverflow.Clip,
+                            )
                         }
 
                         is BodySegmentV2.Spoiler -> SpoilerBlockV2(
@@ -182,6 +360,7 @@ private fun SpoilerBlockV2(
                             body = segment.body,
                             style = style,
                             color = color,
+                            baseUrl = baseUrl,
                         )
 
                         is BodySegmentV2.UntitledSpoiler -> SpoilerBlockV2(
@@ -189,6 +368,7 @@ private fun SpoilerBlockV2(
                             body = segment.body,
                             style = style,
                             color = color,
+                            baseUrl = baseUrl,
                         )
                     }
                 }

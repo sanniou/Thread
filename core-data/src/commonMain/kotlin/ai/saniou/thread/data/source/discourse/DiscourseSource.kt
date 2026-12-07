@@ -825,6 +825,17 @@ internal val discourseSourceCapabilities = SourceCapabilities(
     supportsPolicy = true,
     supportsNestedTree = true,
     supportsTopicSearch = true,
+    // Core routes (`posts_controller#revisions`), present on every Discourse version; the
+    // per-post `can_view_edit_history` flag is the second gate.
+    supportsPostRevisions = true,
+    // `discourse-ai` is optional: the capability says "this connector drives it", the request
+    // itself reports a site without the plugin as 403/404.
+    supportsTopicSummary = true,
+    // MessageBus is core Discourse; desktop uses the same HTTP long-poll the web client does.
+    supportsTopicLive = true,
+    // `TopicView` filters (`summary`, `username_filters`, `filter_top_level_replies`) are the
+    // core topic routes' own parameters.
+    supportsTopicViewFilters = true,
     // `discourse-mini-app` 的应用广场。插件可选：站点没装时 `/mini-app-api` 路由族 不存在，
     // 连接器如实失败，能力位只声明"装了就能用"。
     supportsMiniApps = true,

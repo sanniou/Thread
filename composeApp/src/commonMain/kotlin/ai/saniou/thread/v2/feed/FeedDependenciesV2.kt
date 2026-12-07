@@ -22,6 +22,7 @@ data class FeedPageDataV2(
     val totalItems: Long? = null,
     val totalPages: Long? = null,
     val hiddenByFilter: Int = 0,
+    /** True when the rows come from the local cache because the network read failed. */
     val cached: Boolean = false,
     val staleLabel: String? = null,
     /** Sources that failed while at least one other source produced rows. */
@@ -69,4 +70,36 @@ interface FeedDependenciesV2 {
     fun share(title: String, link: String) = Unit
 
     fun openItem(item: FeedItemV2) = Unit
+
+    /**
+     * View preferences (row grammar, column width, pinned category tabs).
+     *
+     * A port without a store returns the defaults and ignores writes, so previews and tests
+     * stay session-only instead of pretending to persist.
+     */
+    suspend fun preferences(): FeedPreferencesV2 = FeedPreferencesV2.Default
+
+    suspend fun savePreferences(preferences: FeedPreferencesV2) = Unit
+
+    /** The reader's own block rules, as the “已隐藏 N 条” manager lists them. */
+    suspend fun blockRules(): List<FeedBlockRuleV2> = emptyList()
+
+    /** Returns the rules after the write; failure keeps the sheet open with a message. */
+    suspend fun addBlockKeyword(keyword: String): Result<List<FeedBlockRuleV2>> =
+        Result.failure(UnsupportedOperationException("该来源未接入屏蔽规则"))
+
+    suspend fun removeBlockRule(id: Long): Result<List<FeedBlockRuleV2>> =
+        Result.failure(UnsupportedOperationException("该来源未接入屏蔽规则"))
+
+    /**
+     * Bulk dismiss of the source's new/unread tracking set.
+     *
+     * The set is selected server-side, so an empty topic list is the “everything” request
+     * (Discourse `filter=unread`); a source without the connector fails instead of pretending.
+     */
+    suspend fun dismiss(
+        sourceId: String,
+        unreadOnly: Boolean,
+        categoryId: String? = null,
+    ): Result<Unit> = Result.failure(UnsupportedOperationException("该来源未接入清除未读"))
 }

@@ -76,3 +76,31 @@ object ThreadEmoticonDataV2 {
     /** The Tieba token a tap inserts. */
     fun tiebaToken(name: String): String = "#($name)"
 }
+
+/**
+ * Tieba's emoticon name → `image_emoticonN.png` id, mirroring
+ * `TiebaLite-4.0-dev/.../post/utils/EmoticonManager.kt` `DEFAULT_EMOTICON_MAPPING`.
+ *
+ * The reading surface resolves a `#(name)` token to the same picture the Tieba client
+ * shows. An unknown token is left as text by the caller, never replaced by a broken image.
+ */
+private val TIEBA_EMOTICON_IDS: Map<String, String> = mapOf(
+    "呵呵" to "14", "哈哈" to "1", "吐舌" to "2", "啊" to "3", "酷" to "4",
+    "怒" to "5", "开心" to "6", "汗" to "7", "泪" to "8", "黑线" to "9",
+    "鄙视" to "10", "不高兴" to "11", "真棒" to "12", "钱" to "13", "疑问" to "15",
+    "阴险" to "16", "吐" to "17", "咦" to "18", "委屈" to "19", "花心" to "20",
+    "呼~" to "21", "笑眼" to "22", "冷" to "23", "太开心" to "24", "滑稽" to "25",
+    "勉强" to "26", "狂汗" to "27", "乖" to "28", "睡觉" to "29", "惊哭" to "30",
+    "生气" to "31", "惊讶" to "32", "喷" to "33", "爱心" to "34", "心碎" to "35",
+    "玫瑰" to "36", "礼物" to "37", "彩虹" to "38", "星星月亮" to "39", "太阳" to "40",
+    "钱币" to "41", "灯泡" to "42", "茶杯" to "43", "蛋糕" to "44", "音乐" to "45",
+    "haha" to "46", "胜利" to "47", "大拇指" to "48", "弱" to "49", "OK" to "50",
+    "沙发" to "51", "手纸" to "52", "香蕉" to "53", "便便" to "54", "药丸" to "55",
+    "红领巾" to "56", "蜡烛" to "57", "三道杠" to "58",
+)
+
+/** Absolute URL of the Tieba emoticon [name], or null when the token is not a known one. */
+fun ThreadEmoticonDataV2.tiebaEmoticonUrl(name: String): String? =
+    TIEBA_EMOTICON_IDS[name]?.let {
+        "https://static.tieba.baidu.com/tb/editor/images/client/image_emoticon$it.png"
+    }

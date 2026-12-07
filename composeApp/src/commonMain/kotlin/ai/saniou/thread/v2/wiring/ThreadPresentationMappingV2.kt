@@ -116,6 +116,8 @@ internal fun Topic.toOriginalPostV2(
      */
     boosts: List<PostBoost> = emptyList(),
     canBoost: Boolean = false,
+    /** Server post id of post #1 (the page id is `op-<topic>`, which no route accepts). */
+    originalPostId: String? = null,
 ): ThreadPostV2 {
     val badges = buildList {
         add(PostIdentityBadgeV2("楼主", PostBadgeToneV2.Accent))
@@ -132,6 +134,9 @@ internal fun Topic.toOriginalPostV2(
         topicId = id,
         kind = PostKindV2.Original,
         floor = 1,
+        serverPostId = originalPostId ?: id,
+        version = extras.version,
+        canViewEditHistory = capabilities.supportsPostRevisions && extras.canViewEditHistory,
         authorId = author.id,
         authorName = author.name,
         identityBadges = badges,
@@ -232,6 +237,9 @@ internal fun Comment.toReplyPostV2(
         topicId = topicId,
         kind = PostKindV2.Reply,
         floor = floor,
+        serverPostId = id,
+        version = extras.version,
+        canViewEditHistory = capabilities.supportsPostRevisions && extras.canViewEditHistory,
         authorId = author.id,
         authorName = author.name,
         identityBadges = badges,

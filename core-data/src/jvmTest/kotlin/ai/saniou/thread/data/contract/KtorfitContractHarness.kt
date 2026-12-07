@@ -18,7 +18,8 @@ const val CONTRACT_BASE_URL = "https://fixture.thread.test/"
  */
 class KtorfitContract(
     val harness: ConnectorContractHarness,
-    private val client: HttpClient,
+    /** The same client the Ktorfit interface uses; raw-route connectors attach to it. */
+    val client: HttpClient,
     val ktorfit: Ktorfit,
 ) : AutoCloseable {
     override fun close() = client.close()

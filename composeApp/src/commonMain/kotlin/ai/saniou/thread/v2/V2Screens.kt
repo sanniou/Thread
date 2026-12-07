@@ -268,6 +268,7 @@ fun ThreadScreenV2(
             ThreadPageV2(
                 state = state,
                 onEvent = onPageEvent,
+                dependencies = dependencies,
                 onBack = onBack,
                 onAuthorClick = onAuthorClick,
                 onOpenParticipants = openParticipants,

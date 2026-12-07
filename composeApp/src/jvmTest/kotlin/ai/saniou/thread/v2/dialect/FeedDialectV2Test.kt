@@ -5,7 +5,6 @@ import ai.saniou.thread.domain.model.forum.FeedCapabilities
 import ai.saniou.thread.domain.model.forum.FeedFilter
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
@@ -33,8 +32,11 @@ class FeedDialectV2Test {
 
         val dialect = feedDialectV2(capabilities)
 
-        // TOP has no v2 chip; LATEST/HOT do, and UNREAD is not declared.
-        assertEquals(listOf(FeedFilterKindV2.Latest, FeedFilterKindV2.Hot), dialect.filters)
+        // Every declared domain filter now has a chip; an undeclared one (UNREAD) has none.
+        assertEquals(
+            listOf(FeedFilterKindV2.Latest, FeedFilterKindV2.Hot, FeedFilterKindV2.Top),
+            dialect.filters,
+        )
         assertEquals(listOf(FeedSortV2.LatestActivity), dialect.sorts)
     }
 
@@ -48,23 +50,27 @@ class FeedDialectV2Test {
     }
 
     @Test
-    fun followingIsNeverAdvertisedWithoutADomainEquivalent() {
+    fun aLatestOnlySourceStillAdvertisesOnlyItsOwnChip() {
+        // “关注” is not a filter any more: Tieba serves it as its own trend tab, which the feed
+        // offers as a scope chip instead. A latest-only source therefore has exactly one chip.
         val loggedIn = SourceCapabilities(
             supportsLogin = true,
             supportsTopicTracking = true,
             feed = FeedCapabilities.LatestOnly,
         )
 
-        val dialect = feedDialectV2(loggedIn)
-
-        assertTrue(FeedFilterKindV2.Following !in dialect.filters)
-        assertNull(FeedFilterKindV2.Following.toDomainFeedFilter())
+        assertEquals(listOf(FeedFilterKindV2.Latest), feedDialectV2(loggedIn).filters)
     }
 
     @Test
     fun everyAdvertisedChipMapsToItsDomainFilter() {
+        // The product vocabulary and the connector vocabulary are 1:1, so no chip can exist
+        // without a real request behind it.
         assertEquals(FeedFilter.LATEST, FeedFilterKindV2.Latest.toDomainFeedFilter())
-        assertEquals(FeedFilter.HOT, FeedFilterKindV2.Hot.toDomainFeedFilter())
+        assertEquals(FeedFilter.NEW, FeedFilterKindV2.New.toDomainFeedFilter())
         assertEquals(FeedFilter.UNREAD, FeedFilterKindV2.Unread.toDomainFeedFilter())
+        assertEquals(FeedFilter.UNSEEN, FeedFilterKindV2.Unseen.toDomainFeedFilter())
+        assertEquals(FeedFilter.HOT, FeedFilterKindV2.Hot.toDomainFeedFilter())
+        assertEquals(FeedFilter.TOP, FeedFilterKindV2.Top.toDomainFeedFilter())
     }
 }

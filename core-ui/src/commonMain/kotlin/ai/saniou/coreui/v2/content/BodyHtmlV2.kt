@@ -87,6 +87,9 @@ private fun BodyBuilderV2.openHtmlTag(
         "i", "em" -> frames.addLast(HtmlFrame(tag, output.length, italic = true))
         "u" -> frames.addLast(HtmlFrame(tag, output.length, underline = true))
         "s", "del", "strike" -> frames.addLast(HtmlFrame(tag, output.length, strike = true))
+        // Revision diffs mark added text with `<ins>`. Keep it readable without a colour: the
+        // reading theme owns the palette, so the parser only records "this was underlined".
+        "ins" -> frames.addLast(HtmlFrame(tag, output.length, underline = true))
         "h1", "h2", "h3", "h4", "h5", "h6" -> {
             blockBreak()
             frames.addLast(

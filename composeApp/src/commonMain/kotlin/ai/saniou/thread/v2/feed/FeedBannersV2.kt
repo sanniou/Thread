@@ -172,3 +172,45 @@ internal fun FeedSourceFailuresBannerV2(
         }
     }
 }
+
+/**
+ * Stale strip: the rows on screen came from the session cache because the last read failed.
+ *
+ * It is a strip, not a pane swap: the reader keeps the list they had, sees why it is old, and
+ * can retry. The text is the label the adapter produced, never a locally invented timestamp.
+ */
+@Composable
+internal fun FeedStaleStripV2(
+    state: FeedStateV2,
+    onEvent: (FeedEventV2) -> Unit,
+) {
+    val colors = ThreadThemeV2.colors
+    val spacing = ThreadThemeV2.spacing
+    val typography = ThreadThemeV2.typography
+    val label = state.staleLabel ?: "显示上次加载的内容"
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 36.dp)
+            .background(colors.surfaceSunken)
+            .padding(start = spacing.s5, end = spacing.s2),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(spacing.s3),
+    ) {
+        Text(
+            text = label,
+            style = typography.meta,
+            color = colors.inkSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        ThreadButton(
+            onClick = { onEvent(FeedEventV2.Refresh) },
+            text = "重新加载",
+            variant = ThreadButtonVariant.Quiet,
+            size = ThreadButtonSize.Compact,
+            loading = state.phase == FeedLoadPhaseV2.Refreshing,
+        )
+    }
+}

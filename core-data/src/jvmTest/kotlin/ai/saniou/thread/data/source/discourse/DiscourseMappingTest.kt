@@ -90,6 +90,40 @@ class DiscourseMappingTest {
     }
 
     @Test
+    fun absolutizesInlineEmojiButLeavesOrdinaryImages() {
+        // Discourse cooks an emoji with a relative src; the reading surface has no base URL
+        // of its own, so the mapper must make the emoji loadable while leaving post images
+        // to extractDiscourseImages.
+        val comment = DiscoursePost(
+            id = 12,
+            username = "alice",
+            avatarTemplate = "/avatar/{size}/a.png",
+            cooked = "<p>hi <img src=\"/images/emoji/twitter/smile.png?v=12\" " +
+                "class=\"emoji\" alt=\":smile:\"> <img src=\"/uploads/a.webp\"></p>",
+            createdAt = "2026-01-01T00:00:00Z",
+            postNumber = 2,
+        ).toDomainComment(
+            sourceId = "forum",
+            sourceName = "Forum",
+            threadId = "42",
+            sourceBaseUrl = "https://forum.example",
+        )
+
+        assertTrue(
+            "src=\"https://forum.example/images/emoji/twitter/smile.png?v=12\"" in comment.content,
+            "emoji src must be absolute: ${comment.content}",
+        )
+        assertTrue(
+            "src=\"/uploads/a.webp\"" in comment.content,
+            "ordinary image markup must stay untouched",
+        )
+        assertEquals(
+            "https://forum.example/uploads/a.webp",
+            comment.images.single().originalUrl,
+        )
+    }
+
+    @Test
     fun mapsTopicDetailWindowStreamPositionsAndSubscription() {
         val window = fixture(
             "topic-detail.json",

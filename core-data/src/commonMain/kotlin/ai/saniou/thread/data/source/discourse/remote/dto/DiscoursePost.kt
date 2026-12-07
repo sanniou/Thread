@@ -126,6 +126,15 @@ data class DiscoursePost(
     val policyAccepted: Boolean? = null,
     @SerialName("policy_revoked")
     val policyRevoked: Boolean? = null,
+    // --- post revisions -------------------------------------------------------------
+    /** Server revision counter; every accepted edit increments it (first post = 1). */
+    val version: Int? = null,
+    /**
+     * `can_view_edit_history` — staff always, everybody else only when the site exposes the
+     * history. Absent on older sites, which then keeps the entry hidden.
+     */
+    @SerialName("can_view_edit_history")
+    val canViewEditHistory: Boolean? = null,
 )
 
 /** One reaction slot of a post (`likes`, `flag`, ...). */

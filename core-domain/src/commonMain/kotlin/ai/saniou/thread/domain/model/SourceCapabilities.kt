@@ -221,6 +221,35 @@ data class SourceCapabilities(
      */
     val supportsTopicSearch: Boolean = false,
     /**
+     * 帖子编辑历史（Discourse `GET /posts/{id}/revisions/{version}.json`）。
+     *
+     * 为 true 时必须注册 [ai.saniou.thread.domain.source.PostRevisionConnector]；
+     * 入口还要求楼层负载的 `can_view_edit_history`（Discourse 自己也是这么判定的）。
+     */
+    val supportsPostRevisions: Boolean = false,
+    /**
+     * AI 摘要（`discourse-ai` 的 `/discourse-ai/summarization/t/{id}`）。
+     *
+     * 插件可选：站点没装时路由 404，连接器如实失败，入口仍由本能力决定；为 true 时
+     * 必须注册 [ai.saniou.thread.domain.source.TopicSummaryConnector]。
+     */
+    val supportsTopicSummary: Boolean = false,
+    /**
+     * MessageBus 实时频道（新回复 / 话题状态 / 正在输入）。
+     *
+     * 为 true 时必须注册 [ai.saniou.thread.domain.source.TopicLiveConnector]。桌面端用的
+     * 是同一套 HTTP 长轮询，不是平台推送，所以没有"桌面不可用"的降级。
+     */
+    val supportsTopicLive: Boolean = false,
+    /**
+     * 服务端话题视图过滤（热门回复 `filter=summary`、只看某人 `username_filters`、
+     * 只看顶层 `filter_top_level_replies`）。
+     *
+     * 这些是 Discourse `TopicView` 的参数；Tieba/NMB 只有"只看楼主"，保持 false，
+     * 页面就不渲染这些 chip。
+     */
+    val supportsTopicViewFilters: Boolean = false,
+    /**
      * 应用广场（`discourse-mini-app` 插件的 `/mini-app-api` 路由族）。
      *
      * 插件可选：站点没装时广场端点不存在，所以入口只由本能力决定；为 true 时必须注册

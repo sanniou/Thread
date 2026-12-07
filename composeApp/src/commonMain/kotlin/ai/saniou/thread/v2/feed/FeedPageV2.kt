@@ -4,16 +4,14 @@ import ai.saniou.coreui.v2.patterns.ThreadPopoverEntryV2
 import ai.saniou.coreui.v2.patterns.ThreadPopoverMenu
 import ai.saniou.coreui.v2.primitives.ThreadButton
 import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.primitives.ThreadChip
 import ai.saniou.coreui.v2.primitives.ThreadErrorState
 import ai.saniou.coreui.v2.primitives.ThreadIconButton
 import ai.saniou.coreui.v2.primitives.ThreadIconButtonSizeV2
 import ai.saniou.coreui.v2.primitives.ThreadSearchField
 import ai.saniou.coreui.v2.primitives.rememberThreadTextInputFocusTrackerV2
 import ai.saniou.coreui.v2.theme.ThreadThemeV2
-import ai.saniou.thread.v2.dialect.FeedSortV2
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -43,18 +41,19 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 
 private const val FEED_PAGE_TAG = "v2-feed-page"
 
 /**
- * T2 / Feed. One flat row grammar, a 56dp list header and a 40dp filter bar —
- * 96dp of chrome total, no hero, no KPI row, no card.
+ * T2 / Feed. One flat row grammar (or the opt-in card grammar), a 56dp list header, a 40dp
+ * filter bar and — when the source declares categories — a 36dp pinned tab strip.
  *
  * The page is stateless: [state] comes from [FeedStoreV2], every interaction is a
- * [FeedEventV2]. Search, sort and source menus are presentation-local overlays.
- * Filter gating is already resolved into [FeedStateV2.availableFilters] /
- * [FeedStateV2.availableSorts]; this file never reads capabilities.
+ * [FeedEventV2]. Search, sort and source menus are presentation-local overlays. Filter gating is
+ * already resolved into [FeedStateV2.availableFilters] / [FeedStateV2.availableSorts]; this file
+ * never reads capabilities.
  */
 @Composable
 fun FeedPageV2(
@@ -92,6 +91,7 @@ fun FeedPageV2(
             }
             if (!window.isShort) {
                 FeedFilterRowV2(state, onEvent, onOpenSocial)
+                if (state.showsCategoryTabs) FeedCategoryTabsV2(state, onEvent)
             }
             if (state.showsSourceFailures) {
                 FeedSourceFailuresBannerV2(state, onEvent)
@@ -104,6 +104,9 @@ fun FeedPageV2(
                     onDismiss = { onEvent(FeedEventV2.DismissBanner) },
                 )
             }
+            if (state.cached || state.staleLabel != null) {
+                FeedStaleStripV2(state, onEvent)
+            }
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 when {
                     state.isInitialLoading -> FeedSkeletonV2()
@@ -115,7 +118,7 @@ fun FeedPageV2(
                     )
 
                     state.items.isEmpty() -> FeedEmptyV2(state, onEvent)
-                    else -> FeedListV2(state, onEvent)
+                    else -> FeedStreamV2(state, onEvent)
                 }
                 if (state.newItems > 0 && state.items.isNotEmpty()) {
                     ThreadButton(
@@ -129,6 +132,7 @@ fun FeedPageV2(
                 }
             }
         }
+        FeedSheetsV2(state, onEvent)
     }
 }
 
@@ -143,6 +147,7 @@ private fun FeedHeaderV2(
     val typography = ThreadThemeV2.typography
     val window = ThreadThemeV2.window
     var overflowOpen by remember { mutableStateOf(false) }
+    var columnSheetOpen by remember { mutableStateOf(false) }
 
     Row(
         modifier = Modifier
@@ -171,9 +176,12 @@ private fun FeedHeaderV2(
                 style = if (window.usesLargePageTitle) typography.pageTitle else typography.sectionTitle,
                 color = colors.ink,
                 maxLines = 1,
+                modifier = Modifier
+                    .clickable { onEvent(FeedEventV2.ScrollToTop) }
+                    .semantics { contentDescription = "回到顶部" },
             )
             Text(
-                text = "(${state.items.size})",
+                text = if (state.trendLabel != null) "· ${state.trendLabel}" else "(${state.items.size})",
                 style = typography.meta,
                 color = colors.inkMuted,
                 maxLines = 1,
@@ -229,6 +237,73 @@ private fun FeedHeaderV2(
                             shortcut = "F5",
                         ),
                     )
+                    add(ThreadPopoverEntryV2.Divider)
+                    // Row grammar: the active mode is the one that is not offered as an action.
+                    FeedViewModeV2.entries.forEach { mode ->
+                        add(
+                            ThreadPopoverEntryV2.Item(
+                                label = (if (state.preferences.viewMode == mode) "✓ " else "   ") +
+                                    mode.label + "视图",
+                                onClick = { onEvent(FeedEventV2.SelectViewMode(mode)) },
+                            ),
+                        )
+                    }
+                    add(
+                        ThreadPopoverEntryV2.Item(
+                            label = (if (state.preferences.multiColumn) "✓ " else "   ") + "分栏",
+                            onClick = { onEvent(FeedEventV2.ToggleMultiColumn) },
+                        ),
+                    )
+                    add(
+                        ThreadPopoverEntryV2.Item(
+                            label = "分栏宽度…",
+                            onClick = {
+                                overflowOpen = false
+                                columnSheetOpen = true
+                            },
+                        ),
+                    )
+                    add(ThreadPopoverEntryV2.Divider)
+                    if (state.supportsTags) {
+                        add(
+                            ThreadPopoverEntryV2.Item(
+                                label = if (state.tags.isEmpty()) "标签筛选…" else "标签筛选 (${state.tags.size})…",
+                                onClick = { onEvent(FeedEventV2.OpenTagSheet) },
+                            ),
+                        )
+                    }
+                    if (state.categoryOptions.isNotEmpty()) {
+                        add(
+                            ThreadPopoverEntryV2.Item(
+                                label = "分类标签…",
+                                onClick = { onEvent(FeedEventV2.OpenCategorySheet) },
+                            ),
+                        )
+                    }
+                    add(
+                        ThreadPopoverEntryV2.Item(
+                            label = if (state.hiddenByFilter > 0) {
+                                "已隐藏 ${state.hiddenByFilter} 条 · 屏蔽规则…"
+                            } else {
+                                "屏蔽规则…"
+                            },
+                            onClick = { onEvent(FeedEventV2.OpenBlockSheet) },
+                        ),
+                    )
+                    if (state.supportsDismiss) {
+                        add(
+                            ThreadPopoverEntryV2.Item(
+                                label = "清除新话题…",
+                                onClick = { onEvent(FeedEventV2.RequestDismiss(unreadOnly = false)) },
+                            ),
+                        )
+                        add(
+                            ThreadPopoverEntryV2.Item(
+                                label = "清除未读…",
+                                onClick = { onEvent(FeedEventV2.RequestDismiss(unreadOnly = true)) },
+                            ),
+                        )
+                    }
                     if (state.hasActiveFilters) {
                         add(ThreadPopoverEntryV2.Divider)
                         add(
@@ -249,33 +324,9 @@ private fun FeedHeaderV2(
             )
         }
     }
-}
-
-@Composable
-private fun FeedSortControlV2(
-    state: FeedStateV2,
-    onEvent: (FeedEventV2) -> Unit,
-) {
-    val options = state.availableSorts
-    if (options.size <= 1) return
-    val typography = ThreadThemeV2.typography
-    var open by remember { mutableStateOf(false) }
-    ThreadPopoverMenu(
-        expanded = open,
-        onDismissRequest = { open = false },
-        items = options.map { sort ->
-            ThreadPopoverEntryV2.Item(
-                label = (if (sort == state.sort) "✓ " else "   ") + sort.label,
-                onClick = { onEvent(FeedEventV2.SelectSort(sort)) },
-            )
-        },
-        anchor = {
-            ThreadChip(
-                label = "${state.sort.label} ▾",
-                onClick = { open = true },
-            )
-        },
-    )
+    if (columnSheetOpen) {
+        FeedColumnWidthSheetV2(state, onEvent) { columnSheetOpen = false }
+    }
 }
 
 /** Keyboard: X selection, Ctrl/Cmd+A select-all, Esc exit, S save, M read. */

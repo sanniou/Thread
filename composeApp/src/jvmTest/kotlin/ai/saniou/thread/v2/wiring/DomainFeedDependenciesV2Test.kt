@@ -200,16 +200,18 @@ class DomainFeedDependenciesV2Test {
     }
 
     @Test
-    fun followingFilterFailsBecauseTheDomainFeedHasNoEquivalent() = runTest {
-        val source = source("discourse", feed = FullFeedCapabilities)
+    fun anUndeclaredFilterFailsBeforeTheSourceIsTouched() = runTest {
+        // Tieba's channel feed declares latest only; a `new` read must not silently become a
+        // latest page, and the connector must not be called at all.
+        val source = source("tieba")
         val dependencies = dependencies(listOf(source))
 
         val error = assertFailsWith<UnsupportedOperationException> {
             dependencies
-                .load(FeedQueryV2(sourceId = "discourse", filter = FeedFilterKindV2.Following))
+                .load(FeedQueryV2(sourceId = "tieba", filter = FeedFilterKindV2.New))
                 .getOrThrow()
         }
-        assertTrue(error.message.orEmpty().contains("关注"))
+        assertTrue(error.message.orEmpty().contains("新"))
         assertTrue(source.feedRequests.isEmpty())
     }
 

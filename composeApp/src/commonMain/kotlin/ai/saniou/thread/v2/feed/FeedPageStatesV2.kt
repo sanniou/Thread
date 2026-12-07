@@ -1,5 +1,6 @@
 package ai.saniou.thread.v2.feed
 
+import ai.saniou.coreui.v2.patterns.ThreadFeedPullRefreshV2
 import ai.saniou.coreui.v2.primitives.ThreadButton
 import ai.saniou.coreui.v2.primitives.ThreadButtonSize
 import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
@@ -9,6 +10,7 @@ import ai.saniou.coreui.v2.primitives.ThreadSkeletonRow
 import ai.saniou.coreui.v2.primitives.ThreadSpinner
 import ai.saniou.coreui.v2.theme.ThreadThemeV2
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -21,9 +23,17 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -31,10 +41,35 @@ import kotlinx.coroutines.delay
 
 private const val LOAD_MORE_DWELL_MS = 500L
 
+/**
+ * The stream itself: one column by default, the reference's opt-in grid when the reader turned
+ * 分栏 on. Both branches share the row grammar, the footer, the pull gesture and the
+ * scroll-to-top signal, so the two layouts cannot drift.
+ */
 @Composable
-internal fun FeedListV2(
+internal fun FeedStreamV2(
     state: FeedStateV2,
     onEvent: (FeedEventV2) -> Unit,
+) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val columns = if (state.preferences.multiColumn) {
+            feedColumnsV2(maxWidth.value.toInt(), state.preferences.columnWidthDp)
+        } else {
+            1
+        }
+        if (columns <= 1) {
+            FeedListV2(state, onEvent, columns = 1)
+        } else {
+            FeedGridV2(state, onEvent, columns = columns)
+        }
+    }
+}
+
+@Composable
+private fun FeedListV2(
+    state: FeedStateV2,
+    onEvent: (FeedEventV2) -> Unit,
+    columns: Int,
 ) {
     val spacing = ThreadThemeV2.spacing
     val listState = rememberLazyListState()
@@ -44,16 +79,64 @@ internal fun FeedListV2(
     LaunchedEffect(state.scrollToTopSignal) {
         if (state.scrollToTopSignal > 0) listState.animateScrollToItem(0)
     }
-    LazyColumn(
-        state = listState,
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = spacing.s5),
-    ) {
-        items(state.items, key = { it.id }) { item ->
-            FeedRowV2(item = item, state = state, onEvent = onEvent)
+    val atTop by remember {
+        derivedStateOf {
+            listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0
         }
-        item(key = "feed-footer") {
-            FeedLoadMoreFooterV2(state, onEvent)
+    }
+    ThreadFeedPullRefreshV2(
+        atTop = atTop,
+        refreshing = state.phase == FeedLoadPhaseV2.Refreshing,
+        onRefresh = { onEvent(FeedEventV2.Refresh) },
+    ) {
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(bottom = spacing.s5),
+        ) {
+            items(state.items, key = { it.id }) { item ->
+                FeedRowV2(item = item, state = state, onEvent = onEvent, columns = columns)
+            }
+            item(key = "feed-footer") {
+                FeedLoadMoreFooterV2(state, onEvent)
+            }
+        }
+    }
+}
+
+@Composable
+private fun FeedGridV2(
+    state: FeedStateV2,
+    onEvent: (FeedEventV2) -> Unit,
+    columns: Int,
+) {
+    val spacing = ThreadThemeV2.spacing
+    val gridState = rememberLazyGridState()
+    LaunchedEffect(state.scrollToTopSignal) {
+        if (state.scrollToTopSignal > 0) gridState.animateScrollToItem(0)
+    }
+    val atTop by remember {
+        derivedStateOf {
+            gridState.firstVisibleItemIndex == 0 && gridState.firstVisibleItemScrollOffset == 0
+        }
+    }
+    ThreadFeedPullRefreshV2(
+        atTop = atTop,
+        refreshing = state.phase == FeedLoadPhaseV2.Refreshing,
+        onRefresh = { onEvent(FeedEventV2.Refresh) },
+    ) {
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(columns),
+            state = gridState,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(bottom = spacing.s5),
+        ) {
+            items(state.items, key = { it.id }) { item ->
+                FeedRowV2(item = item, state = state, onEvent = onEvent, columns = columns)
+            }
+            item(key = "feed-footer", span = { GridItemSpan(maxLineSpan) }) {
+                FeedLoadMoreFooterV2(state, onEvent)
+            }
         }
     }
 }
@@ -106,7 +189,11 @@ private fun FeedLoadMoreFooterV2(
             }
 
             state.hasMore -> Text(
-                text = if (state.offline) "离线 · 显示缓存内容" else "下拉加载更多",
+                text = when {
+                    state.offline -> "离线 · 显示缓存内容"
+                    state.isTrendScope -> "继续滚动加载"
+                    else -> "下拉加载更多"
+                },
                 style = typography.meta,
                 color = colors.inkMuted,
             )
@@ -155,14 +242,20 @@ internal fun FeedEmptyV2(
             else -> reason.defaultBody
         },
         primaryAction = {
-            if (filtered && state.hasActiveFilters) {
-                ThreadButton(
+            when {
+                filtered && state.hiddenByFilter > 0 -> ThreadButton(
+                    onClick = { onEvent(FeedEventV2.OpenBlockSheet) },
+                    text = "查看屏蔽规则",
+                    size = ThreadButtonSize.Compact,
+                )
+
+                filtered && state.hasActiveFilters -> ThreadButton(
                     onClick = { onEvent(FeedEventV2.ClearFilters) },
                     text = "清除筛选",
                     size = ThreadButtonSize.Compact,
                 )
-            } else {
-                ThreadButton(
+
+                else -> ThreadButton(
                     onClick = { onEvent(FeedEventV2.Retry) },
                     text = "刷新",
                     size = ThreadButtonSize.Compact,

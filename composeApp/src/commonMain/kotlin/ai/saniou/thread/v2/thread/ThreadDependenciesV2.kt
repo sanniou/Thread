@@ -35,6 +35,10 @@ data class ThreadRequestV2(
      * by vote count. Sources that cannot honour a filter ignore it.
      */
     val filter: String? = null,
+    /** `username_filters` — 只看某人; only sent when the reader picked a real user. */
+    val usernameFilters: String? = null,
+    /** `filter_top_level_replies=true` — 只看顶层回复. */
+    val filterTopLevelReplies: Boolean = false,
 )
 
 /** What the composer sends; quote/reply targets are ids, never UI models. */
@@ -387,31 +391,56 @@ interface ThreadDependenciesV2 {
         flagTypeId: Int,
         message: String?,
     ): Result<ThreadBoostV2?> = Result.failure(UnsupportedOperationException("该来源未接入 Boost"))
+
+    // --- reading tools (1.4: TOC / AI summary / live channel / edit history) ---------------------
+
+    /**
+     * Edit history of one floor (`PostRevisionConnector`).
+     *
+     * [version] `null` reads the newest revision. The server response carries the neighbour
+     * versions, so the sheet walks the history one request at a time.
+     */
+    suspend fun postRevision(
+        sourceId: String,
+        postId: String,
+        version: Int? = null,
+    ): Result<ThreadRevisionV2> = Result.failure(
+        UnsupportedOperationException("该来源未接入编辑历史"),
+    )
+
+    /** Cached AI summary of a topic; `null` when the site has none yet. */
+    suspend fun cachedSummary(sourceId: String, topicId: String): Result<ThreadSummaryV2?> =
+        Result.failure(UnsupportedOperationException("该来源未接入 AI 摘要"))
+
+    /** Generate (or regenerate) an AI summary; [regenerate] skips the plugin's age check. */
+    suspend fun generateSummary(
+        sourceId: String,
+        topicId: String,
+        regenerate: Boolean = false,
+    ): Result<ThreadSummaryV2> = Result.failure(
+        UnsupportedOperationException("该来源未接入 AI 摘要"),
+    )
+
+    /**
+     * One MessageBus long-poll (`TopicLiveConnector.poll`).
+     *
+     * The page passes the source's own channel names (topic, reactions, presence) and the
+     * cursors it already consumed; the answer advances them. The default fails so a source
+     * without a live connector never pretends to be polling.
+     */
+    suspend fun pollLive(
+        sourceId: String,
+        channels: Map<String, Long>,
+    ): Result<ThreadLivePollV2> = Result.failure(
+        UnsupportedOperationException("该来源未接入实时频道"),
+    )
+
+    /** Current typing roster for a topic (presence channel). */
+    suspend fun typingPresence(sourceId: String, topicId: String): Result<ThreadPresenceV2> =
+        Result.failure(UnsupportedOperationException("该来源未接入正在输入"))
+
+    /** Tell the server this reader is typing in [topicId]. */
+    suspend fun reportTyping(sourceId: String, topicId: String): Result<Unit> =
+        Result.failure(UnsupportedOperationException("该来源未接入正在输入"))
 }
 
-@Immutable
-data class ThreadReactionUpdateV2(
-    val reactions: List<ThreadReactionV2> = emptyList(),
-    val mine: String? = null,
-)
-
-/**
- * One loaded page of 楼中楼.
- *
- * [nextCursor] is opaque and adapter-owned; `null` means the server declared the end.
- * [total] is the server's own sub-comment count when it reported one, so the page can say
- * "还有 N 条" without dividing anything by a page size.
- */
-@Immutable
-data class NestedRepliesPageV2(
-    val replies: List<ThreadNestedReplyV2> = emptyList(),
-    val nextCursor: String? = null,
-    val total: Int? = null,
-)
-
-@Immutable
-data class SetLikeV2(
-    val topicId: String,
-    val postId: String,
-    val liked: Boolean,
-)

@@ -30,8 +30,13 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -83,6 +88,12 @@ fun ThreadPageV2(
      * the footer row carried; null keeps the footer rows inert rather than guessing a route.
      */
     onOpenTopic: ((String) -> Unit)? = null,
+    /**
+     * The thread port the reading tools call (AI summary, edit history, live channel, nested
+     * answers). `null` keeps the tools hidden: a page without a port must not show a control
+     * that could only fail.
+     */
+    dependencies: ThreadDependenciesV2? = null,
 ) {
     val colors = ThreadThemeV2.colors
     val window = ThreadThemeV2.window
@@ -109,6 +120,40 @@ fun ThreadPageV2(
     // One reveal state for the whole page: the banner's reveal-all and a single floor's
     // 显示 button drive the same holder, so the count and the rows can never disagree.
     val blockReveal = rememberBlockRevealV2()
+    // Reading tools (TOC, AI summary, edit history, nested sheet, live channel) own their own
+    // state; they never change what a page request returns.
+    val readingScope = rememberCoroutineScope()
+    // The store observes the page state through a flow: the reducer state is the single
+    // source of truth for posts/floors, and the reading tools never copy it.
+    val readingStateFlow = remember { kotlinx.coroutines.flow.MutableStateFlow(state) }
+    LaunchedEffect(state) { readingStateFlow.value = state }
+    val readingStore = remember(dependencies, state.header?.topicId) {
+        dependencies?.let { port ->
+            ThreadReadingStoreV2(
+                dependencies = port,
+                scope = readingScope,
+                mainState = readingStateFlow,
+                onEvent = onEvent,
+            )
+        }
+    }
+    DisposableEffect(readingStore) {
+        readingStore?.start()
+        onDispose { readingStore?.stop() }
+    }
+    val reading = readingStore?.state?.collectAsState()?.value ?: ThreadReadingStateV2()
+    val currentFloor by remember(state.posts.size, headerItems) {
+        derivedStateOf {
+            state.posts.getOrNull(listState.firstVisibleItemIndex - headerItems)?.floor
+        }
+    }
+    // Immersive reading keeps the OP only: the mode's own promise, applied to the loaded
+    // window without a second request.
+    val displayedState = if (reading.immersive) {
+        state.copy(posts = state.posts.filter { it.kind == PostKindV2.Original })
+    } else {
+        state
+    }
 
     LaunchedEffect(state.scrollRequest?.nonce) {
         val request = state.scrollRequest ?: return@LaunchedEffect
@@ -141,6 +186,15 @@ fun ThreadPageV2(
             .onKeyEvent { event -> threadShortcutsV2(state, event, onEvent, textInputFocus.isFocused) }
             .testTag(THREAD_PAGE_TAG),
     ) {
+        ThreadReadingHostV2(
+            state = state,
+            reading = reading,
+            store = readingStore,
+            listState = listState,
+            headerItems = headerItems,
+            currentFloor = currentFloor,
+            onEvent = onEvent,
+        ) {
         Column(Modifier.fillMaxSize()) {
             ThreadReadingHeaderV2(
                 state = state,
@@ -152,7 +206,13 @@ fun ThreadPageV2(
             if (state.variant == ThreadVariantV2.Article) {
                 ReadingProgressV2(state)
             }
-            ThreadFilterBarV2(state = state, onEvent = onEvent)
+            ThreadFilterBarV2(
+                state = state,
+                onEvent = onEvent,
+                immersive = reading.immersive,
+                immersiveAvailable = readingStore != null,
+                onToggleImmersive = { readingStore?.toggleImmersive() },
+            )
             state.bookmarkUpdate?.let { offer ->
                 ThreadBookmarkUpdateStripV2(offer = offer, onEvent = onEvent)
             }
@@ -175,7 +235,7 @@ fun ThreadPageV2(
                 Box(Modifier.weight(1f).fillMaxHeight()) {
                     ProvideBlockRevealV2(blockReveal) {
                         ThreadStreamV2(
-                            state = state,
+                            state = displayedState,
                             listState = listState,
                             onEvent = onEvent,
                             onAuthorClick = onAuthorClick,
@@ -188,6 +248,30 @@ fun ThreadPageV2(
                 }
             }
             if (state.sourceMode) ThreadSourceStatusBarV2(state)
+            // A source without a live channel still knows how many floors the server has:
+            // the gap between the declared highest floor and the newest one in memory is the
+            // explicit "new replies" affordance (never a fabricated count).
+            val unloadedGap = if (state.serverWindows && state.hasNext) {
+                (state.highestFloor - (state.posts.maxOfOrNull { it.floor ?: 0L } ?: 0L))
+                    .coerceAtLeast(0L)
+            } else {
+                0L
+            }
+            if (reading.live.newReplies == 0) {
+                ThreadGapPillV2(
+                    count = unloadedGap,
+                    onJump = { onEvent(ThreadEventV2.JumpToFloor(state.highestFloor.toString())) },
+                )
+            }
+            if (readingStore != null) {
+                ThreadLiveStripV2(
+                    live = reading.live,
+                    typingLabel = reading.typingLabel,
+                    onJumpToNewest = readingStore::jumpToNewest,
+                    onRefresh = readingStore::refreshFromLiveNotice,
+                    onDismissNotice = readingStore::dismissLiveNotice,
+                )
+            }
             when {
                 state.isLocked -> ThreadLockedBannerV2()
                 state.variant != ThreadVariantV2.Article &&
@@ -195,195 +279,8 @@ fun ThreadPageV2(
                     state.header != null -> ComposerDockV2(state = state, onEvent = onEvent)
             }
         }
-
-        if (state.jumpDialogOpen) {
-            ThreadJumpDialogV2(state = state, onEvent = onEvent)
         }
-        if (state.watchSheetOpen) {
-            ThreadWatchSheetV2(state = state, onEvent = onEvent)
-        }
-        state.deleteTargetPostId?.let { postId ->
-            ThreadDeleteDialogV2(
-                post = state.post(postId),
-                onDismiss = { onEvent(ThreadEventV2.DismissDelete) },
-                onConfirm = { onEvent(ThreadEventV2.ConfirmDeletePost(postId)) },
-            )
-        }
-
-        // Boost overlays. They read their target from state by id, so a refresh that dropped
-        // the row closes them instead of showing a ghost.
-        val composer = state.boostComposer
-        if (composer.open) {
-            BoostComposerSheetV2(
-                composer = composer,
-                post = state.post(composer.postId),
-                onTextChanged = { onEvent(ThreadEventV2.BoostTextChanged(it)) },
-                onDismiss = { onEvent(ThreadEventV2.DismissBoostComposer) },
-                onSubmit = { onEvent(ThreadEventV2.SubmitBoost) },
-            )
-        }
-        state.boostDeleteTarget?.let { ref ->
-            BoostDeleteDialogV2(
-                boost = state.boost(ref),
-                onDismiss = { onEvent(ThreadEventV2.DismissDeleteBoost) },
-                onConfirm = { onEvent(ThreadEventV2.ConfirmDeleteBoost(ref)) },
-            )
-        }
-        state.boostFlagTarget?.let { ref ->
-            BoostFlagSheetV2(
-                boost = state.boost(ref),
-                reasons = state.boostFlagReasons,
-                loading = state.boostFlagSending || state.boostFlagReasonsLoading,
-                error = state.boostFlagError,
-                onDismiss = { onEvent(ThreadEventV2.DismissBoostFlag) },
-                onSubmit = { flagTypeId, message ->
-                    onEvent(ThreadEventV2.SubmitBoostFlag(ref, flagTypeId, message))
-                },
-            )
-        }
-    }
-}
-
-@Composable
-private fun ThreadStreamV2(
-    state: ThreadStateV2,
-    listState: LazyListState,
-    onEvent: (ThreadEventV2) -> Unit,
-    onAuthorClick: ((String) -> Unit)? = null,
-    onOpenTopic: ((String) -> Unit)? = null,
-) {
-    val spacing = ThreadThemeV2.spacing
-    when {
-        // 搜索 / 树形是流级别的替代视图：它们自己加载与报错，不借用平铺流的分页骨架。
-        state.topicSearch.active -> ThreadTopicSearchResultsV2(state = state, onEvent = onEvent)
-        state.viewMode == ThreadViewModeV2.Tree -> ThreadTreeV2(
-            state = state,
-            listState = listState,
-            onEvent = onEvent,
-        )
-
-        state.isInitialLoading -> Column(
-            modifier = Modifier.fillMaxSize().padding(vertical = spacing.s4),
-        ) {
-            repeat(3) { ThreadSkeletonPost(modifier = Modifier.padding(horizontal = spacing.s5)) }
-        }
-
-        state.phase == ThreadPhaseV2.Error -> ThreadErrorState(
-            title = "帖子加载失败",
-            message = state.errorMessage,
-            onRetry = { onEvent(ThreadEventV2.Retry) },
-            modifier = Modifier.fillMaxWidth().padding(top = spacing.s8),
-        )
-
-        else -> LazyColumn(
-            state = listState,
-            modifier = Modifier.fillMaxSize().testTag(THREAD_STREAM_TAG),
-            contentPadding = PaddingValues(bottom = spacing.s5),
-        ) {
-            item(key = "thread-title") {
-                ReadingColumnV2(state = state) {
-                    ThreadTitleBlockV2(state = state)
-                }
-            }
-            item(key = "thread-title-divider") { ThreadDivider() }
-            val marker = state.reverseMarker
-            if (marker != null) {
-                item(key = "thread-reverse-marker") {
-                    ReadingColumnV2(state = state) {
-                        Text(
-                            text = marker,
-                            style = ThreadThemeV2.typography.micro,
-                            color = ThreadThemeV2.colors.inkMuted,
-                            modifier = Modifier.fillMaxWidth().padding(vertical = spacing.s3),
-                        )
-                    }
-                }
-            }
-            if (state.hasPrevious) {
-                item(key = "thread-load-previous") {
-                    ReadingColumnV2(state = state) {
-                        Column(Modifier.fillMaxWidth()) {
-                            state.windowError?.takeIf { it.earlier }?.let { failure ->
-                                ThreadBannerV2(
-                                    message = "更早的楼层加载失败：${failure.message}",
-                                    actionLabel = "重试",
-                                    onAction = { onEvent(ThreadEventV2.RetryWindow(earlier = true)) },
-                                )
-                            }
-                            Row(
-                                modifier = Modifier.fillMaxWidth().padding(vertical = spacing.s3),
-                                horizontalArrangement = Arrangement.Center,
-                            ) {
-                                if (state.loadingPage == ThreadPageLoadV2.Previous) {
-                                    ThreadSpinner(size = 16.dp)
-                                } else {
-                                    ThreadButton(
-                                        onClick = { onEvent(ThreadEventV2.LoadPreviousPage) },
-                                        text = "加载更早的楼层",
-                                        variant = ThreadButtonVariant.Quiet,
-                                        size = ThreadButtonSize.Compact,
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            items(state.posts, key = { it.id }) { post ->
-                ReadingColumnV2(state = state) {
-                    ThreadPostItemV2(
-                        post = post,
-                        state = state,
-                        onEvent = onEvent,
-                        onAuthorClick = onAuthorClick,
-                    )
-                }
-            }
-            if (state.posts.size <= 1 && !state.isInitialLoading) {
-                item(key = "thread-empty-replies") {
-                    ReadingColumnV2(state = state) {
-                        ThreadEmptyState(
-                            reason = ThreadEmptyReasonV2.NoContent,
-                            title = "还没有回复",
-                            body = if (state.poOnly) "只看楼主时没有更多楼层。" else "来抢沙发。",
-                            primaryAction = if (state.canCompose && !state.poOnly) {
-                                {
-                                    ThreadButton(
-                                        onClick = { onEvent(ThreadEventV2.StartReply) },
-                                        text = "回复",
-                                        size = ThreadButtonSize.Compact,
-                                    )
-                                }
-                            } else {
-                                null
-                            },
-                        )
-                    }
-                }
-            }
-            state.pageErrors.forEach { failure ->
-                item(key = "thread-page-error-${failure.page}") {
-                    ReadingColumnV2(state = state) {
-                        ThreadBannerV2(
-                            message = "第 ${failure.page} 页加载失败：${failure.message}",
-                            actionLabel = "重试",
-                            onAction = { onEvent(ThreadEventV2.RetryPage(failure.page)) },
-                        )
-                    }
-                }
-            }
-            item(key = "thread-footer") {
-                ReadingColumnV2(state = state) {
-                    ThreadFooterV2(state = state, onEvent = onEvent)
-                    if (onOpenTopic != null) {
-                        ThreadSuggestedTopicsV2(
-                            topics = state.suggestedTopics,
-                            onOpenTopic = onOpenTopic,
-                        )
-                    }
-                }
-            }
-        }
+        ThreadPageOverlaysV2(state = state, onEvent = onEvent)
     }
 }
 

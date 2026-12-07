@@ -36,10 +36,20 @@ data class PostExtras(
      * carries `HasPolicy`, so `null` is the honest "this floor has no policy" answer.
      */
     val policy: PostPolicyState? = null,
+    /** Server revision counter of this post (`version`); 1 for a post never edited. */
+    val version: Int = 1,
+    /**
+     * `can_view_edit_history` — the server's own gate for the edit-history sheet.
+     *
+     * Discourse hides the history from non-staff unless the site exposes it, so the reader
+     * never derives the affordance from [version] alone.
+     */
+    val canViewEditHistory: Boolean = false,
 ) {
     val isEmpty: Boolean
         get() = polls.isEmpty() && reactions.isEmpty() && !acceptedAnswer &&
-            !canAcceptAnswer && !canUnacceptAnswer && policy == null
+            !canAcceptAnswer && !canUnacceptAnswer && policy == null &&
+            version <= 1 && !canViewEditHistory
 }
 
 /**

@@ -42,6 +42,7 @@ internal fun NestedRepliesV2(
     val spacing = ThreadThemeV2.spacing
     val colors = ThreadThemeV2.colors
     val typography = ThreadThemeV2.typography
+    val reading = LocalThreadReadingV2.current
     if (!state.nestedVisible || !state.dialect.showsNestedReplies) return
     val visible = state.visibleNested(post)
     val loading = state.nestedLoading(post.id)
@@ -137,6 +138,20 @@ internal fun NestedRepliesV2(
                     variant = ThreadButtonVariant.Quiet,
                     size = ThreadButtonSize.Compact,
                 )
+        }
+        // The sheet is the full-page presentation; the inline block stays a preview. Only a
+        // page that really has the sheet shows the entry, so a preview never offers a dead tap.
+        if (reading.nestedSheetAvailable) {
+            ThreadButton(
+                onClick = { reading.openNestedSheet(post) },
+                text = if (post.nestedTotalKnown) {
+                    "在面板中查看 ${post.nestedTotal} 条回复"
+                } else {
+                    "在面板中查看楼中楼"
+                },
+                variant = ThreadButtonVariant.Quiet,
+                size = ThreadButtonSize.Compact,
+            )
         }
         // The continuation hint describes the preview's depth cap. Once a server page loaded,
         // the shown rows are the server's own flat list, so the hint would be a lie.

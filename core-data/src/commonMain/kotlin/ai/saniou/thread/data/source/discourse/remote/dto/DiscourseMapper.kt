@@ -77,7 +77,7 @@ internal fun DiscoursePost.toDomainComment(
             sourceName = sourceName,
         ),
         createdAt = Instant.fromEpochMilliseconds(replyCreatedAt.toEpochMilliseconds()),
-        content = cooked,
+        content = cooked.absolutizeDiscourseEmoji(sourceBaseUrl),
         floor = postNumber.toLong(),
         replyToId = replyTargetId,
         agreeCount = null,
@@ -212,6 +212,8 @@ internal fun DiscoursePost.toPostExtras(): PostExtras {
         canUnacceptAnswer = canUnacceptAnswer == true ||
             (solvedEnabled && acceptedAnswer == true),
         policy = toPostPolicyState(),
+        version = version ?: 1,
+        canViewEditHistory = canViewEditHistory == true,
     )
 }
 
@@ -256,6 +258,13 @@ internal fun String.htmlToPlainText(): String = replace(Regex("<[^>]+>"), "").tr
 internal fun String.extractDiscourseImages(baseUrl: String): List<ai.saniou.thread.domain.model.forum.Image> =
     Regex("""<img[^>]+(?:data-src|src)=[\"']([^\"']+)[\"'][^>]*>""", RegexOption.IGNORE_CASE)
         .findAll(this)
+        // An inline emoticon is body punctuation, not a post image: listing it here would
+        // put every `:smile:` into the image gallery/viewer.
+        .filterNot { tag ->
+            IMG_CLASS.find(tag.value)?.groupValues?.get(1)
+                ?.split(' ', '\t')
+                ?.any { it.equals("emoji", ignoreCase = true) } == true
+        }
         .map { it.groupValues[1].resolveDiscourseUrl(baseUrl) }
         .filter { it.isNotBlank() && !it.startsWith("data:") }
         .distinct()
@@ -267,6 +276,32 @@ internal fun String.extractDiscourseImages(baseUrl: String): List<ai.saniou.thre
             )
         }
         .toList()
+
+/**
+ * Makes an inline emoji `src` absolute so the reading surface can load it without knowing
+ * the forum's base URL.
+ *
+ * Discourse cooks an emoji as `<img src="/images/emoji/…" class="emoji" alt=":smile:">`.
+ * The renderer has no base URL of its own (core-ui must not depend on core-data), so the
+ * relative source would otherwise degrade to the alt text. Only `emoji` images are
+ * rewritten; ordinary post images keep their markup and are absolutized by
+ * [extractDiscourseImages] instead.
+ */
+private val DISCOURSE_EMOJI_IMG = Regex(
+    """<img\b[^>]*\bclass\s*=\s*["'][^"']*\bemoji\b[^"']*["'][^>]*>""",
+    RegexOption.IGNORE_CASE,
+)
+private val IMG_SRC = Regex("""(src\s*=\s*["'])([^"']+)(["'])""", RegexOption.IGNORE_CASE)
+private val IMG_CLASS = Regex("""class\s*=\s*["']([^"']*)["']""", RegexOption.IGNORE_CASE)
+
+internal fun String.absolutizeDiscourseEmoji(baseUrl: String): String {
+    if (baseUrl.isBlank() || "emoji" !in this) return this
+    return DISCOURSE_EMOJI_IMG.replace(this) { image ->
+        IMG_SRC.replace(image.value) { src ->
+            src.groupValues[1] + src.groupValues[2].resolveDiscourseUrl(baseUrl) + src.groupValues[3]
+        }
+    }
+}
 
 internal fun String.resolveDiscourseUrl(baseUrl: String): String = when {
     isBlank() -> this

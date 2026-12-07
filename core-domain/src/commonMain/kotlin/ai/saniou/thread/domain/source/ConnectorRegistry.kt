@@ -813,6 +813,15 @@ interface ConnectorRegistry {
     /** 话题内搜索（在一个话题里按关键词找楼层）。 */
     fun topicSearch(sourceId: String): TopicSearchConnector? = null
 
+    /** 帖子编辑历史；null 时楼层菜单不出现「编辑历史」。 */
+    fun postRevisions(sourceId: String): PostRevisionConnector? = null
+
+    /** `discourse-ai` 话题摘要；null 时阅读工具里没有「AI 摘要」。 */
+    fun topicSummary(sourceId: String): TopicSummaryConnector? = null
+
+    /** MessageBus 实时频道；null 时页面不轮询，也不显示正在输入。 */
+    fun topicLive(sourceId: String): TopicLiveConnector? = null
+
     /** 应用广场（`discourse-mini-app` 插件；插件缺失时没有连接器，能力保持 false）。 */
     fun miniApps(sourceId: String): MiniAppConnector? = null
 
@@ -855,6 +864,9 @@ class DefaultConnectorRegistry(
     topicVoteConnectors: Set<TopicVoteConnector> = emptySet(),
     nestedThreadConnectors: Set<NestedThreadConnector> = emptySet(),
     topicSearchConnectors: Set<TopicSearchConnector> = emptySet(),
+    postRevisionConnectors: Set<PostRevisionConnector> = emptySet(),
+    topicSummaryConnectors: Set<TopicSummaryConnector> = emptySet(),
+    topicLiveConnectors: Set<TopicLiveConnector> = emptySet(),
     miniAppConnectors: Set<MiniAppConnector> = emptySet(),
     storeConnectors: Set<StoreConnector> = emptySet(),
     assignConnectors: Set<AssignConnector> = emptySet(),
@@ -903,6 +915,12 @@ class DefaultConnectorRegistry(
         nestedThreadConnectors.uniqueBySourceId("nested thread") { it.sourceId }
     private val topicSearches =
         topicSearchConnectors.uniqueBySourceId("topic search") { it.sourceId }
+    private val postRevisionHistories =
+        postRevisionConnectors.uniqueBySourceId("post revision") { it.sourceId }
+    private val topicSummaries =
+        topicSummaryConnectors.uniqueBySourceId("topic summary") { it.sourceId }
+    private val topicLives =
+        topicLiveConnectors.uniqueBySourceId("topic live") { it.sourceId }
     private val miniApps = miniAppConnectors.uniqueBySourceId("mini app") { it.sourceId }
     private val stores = storeConnectors.uniqueBySourceId("store") { it.sourceId }
     private val assigns = assignConnectors.uniqueBySourceId("assign") { it.sourceId }
@@ -944,6 +962,10 @@ class DefaultConnectorRegistry(
     override fun topicVote(sourceId: String): TopicVoteConnector? = topicVotes[sourceId]
     override fun nestedThread(sourceId: String): NestedThreadConnector? = nestedThreads[sourceId]
     override fun topicSearch(sourceId: String): TopicSearchConnector? = topicSearches[sourceId]
+    override fun postRevisions(sourceId: String): PostRevisionConnector? =
+        postRevisionHistories[sourceId]
+    override fun topicSummary(sourceId: String): TopicSummaryConnector? = topicSummaries[sourceId]
+    override fun topicLive(sourceId: String): TopicLiveConnector? = topicLives[sourceId]
     override fun miniApps(sourceId: String): MiniAppConnector? = miniApps[sourceId]
     override fun store(sourceId: String): StoreConnector? = stores[sourceId]
     override fun assign(sourceId: String): AssignConnector? = assigns[sourceId]

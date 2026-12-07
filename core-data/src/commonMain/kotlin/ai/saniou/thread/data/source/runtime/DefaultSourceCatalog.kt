@@ -25,6 +25,9 @@ import ai.saniou.thread.domain.source.StoreConnector
 import ai.saniou.thread.domain.source.NestedThreadConnector
 import ai.saniou.thread.domain.source.NotificationConnector
 import ai.saniou.thread.domain.source.PostActionConnector
+import ai.saniou.thread.domain.source.PostRevisionConnector
+import ai.saniou.thread.domain.source.TopicLiveConnector
+import ai.saniou.thread.domain.source.TopicSummaryConnector
 import ai.saniou.thread.domain.source.PollVotingConnector
 import ai.saniou.thread.domain.source.PostReactionConnector
 import ai.saniou.thread.domain.source.PostVotingConnector
@@ -148,6 +151,12 @@ class DefaultSourceCatalog(
         activeRegistrations[sourceId]?.nestedThread
     override fun topicSearch(sourceId: String): TopicSearchConnector? =
         activeRegistrations[sourceId]?.topicSearch
+    override fun postRevisions(sourceId: String): PostRevisionConnector? =
+        activeRegistrations[sourceId]?.postRevisions
+    override fun topicSummary(sourceId: String): TopicSummaryConnector? =
+        activeRegistrations[sourceId]?.topicSummary
+    override fun topicLive(sourceId: String): TopicLiveConnector? =
+        activeRegistrations[sourceId]?.topicLive
     override fun miniApps(sourceId: String): MiniAppConnector? =
         activeRegistrations[sourceId]?.miniApps
     override fun store(sourceId: String): StoreConnector? =

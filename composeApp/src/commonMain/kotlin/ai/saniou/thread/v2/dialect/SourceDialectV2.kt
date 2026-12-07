@@ -23,24 +23,30 @@ enum class ReplyNestingV2 {
     Tree,
 }
 
-/** Feed filters a source advertises in the T2 filter bar (spec §6.2). */
+/**
+ * Feed filters a source advertises in the T2 filter bar (spec §6.2).
+ *
+ * Every value maps to a real `FeedFilter`, so a chip can never advertise a read no connector
+ * could honour. The reference's “following” feed is not a filter here: Tieba serves it as its
+ * own trend tab (关注), which the feed exposes as a scope chip instead.
+ */
 enum class FeedFilterKindV2(val label: String) {
     Latest("最新"),
-    Hot("热门"),
-    Following("关注"),
+    New("新"),
     Unread("未读"),
+    Unseen("未见"),
+    Hot("热门"),
+    Top("排行"),
 }
 
-/**
- * Domain filter a chip maps to, or `null` when the feed vocabulary has no
- * equivalent. A null mapping can never be advertised, because no request could
- * honour it.
- */
-fun FeedFilterKindV2.toDomainFeedFilter(): FeedFilter? = when (this) {
+/** Domain filter a chip maps to; the feed vocabulary and the connector vocabulary are 1:1. */
+fun FeedFilterKindV2.toDomainFeedFilter(): FeedFilter = when (this) {
     FeedFilterKindV2.Latest -> FeedFilter.LATEST
-    FeedFilterKindV2.Hot -> FeedFilter.HOT
+    FeedFilterKindV2.New -> FeedFilter.NEW
     FeedFilterKindV2.Unread -> FeedFilter.UNREAD
-    FeedFilterKindV2.Following -> null
+    FeedFilterKindV2.Unseen -> FeedFilter.UNSEEN
+    FeedFilterKindV2.Hot -> FeedFilter.HOT
+    FeedFilterKindV2.Top -> FeedFilter.TOP
 }
 
 /** Feed sort options; only advertised values reach the C15 sort control. */
@@ -80,14 +86,11 @@ data class FeedDialectV2(
  * The chip list is the product vocabulary intersected with the filters the
  * connector declares in [SourceCapabilities.feed]; a source never gets a chip it
  * cannot serve. Sorts collapse to the default when the connector does not honour
- * `order`, and `Following` is never advertised because the domain feed has no
- * followed-topics filter.
+ * `order`.
  */
 fun feedDialectV2(capabilities: SourceCapabilities): FeedDialectV2 {
     val feed = capabilities.feed
-    val filters = FeedFilterKindV2.entries.filter { kind ->
-        kind.toDomainFeedFilter()?.let(feed::supports) == true
-    }
+    val filters = FeedFilterKindV2.entries.filter { kind -> feed.supports(kind.toDomainFeedFilter()) }
     val sorts = if (feed.supportsSort) {
         FeedSortV2.entries
     } else {
@@ -170,6 +173,13 @@ data class ThreadDialectV2(
      */
     val supportsTopicSearch: Boolean = false,
     /**
+     * 服务端话题视图过滤（热门回复 / 只看顶层 / 只看某人）。
+     *
+     * 只由 [SourceCapabilities.supportsTopicViewFilters] 决定：这是 Discourse `TopicView`
+     * 自己的参数，Tieba/NMB 没有对应请求，所以那边不渲染这些 chip。
+     */
+    val supportsTopicViewFilters: Boolean = false,
+    /**
      * 话题关注级别与标记未读（`TopicTrackingConnector`）。
      *
      * Only a source that exposes the tracking connector advertises it: Tieba/NMB have no
@@ -241,6 +251,7 @@ fun threadDialectV2(capabilities: SourceCapabilities): ThreadDialectV2 {
         supportsVoteOrder = capabilities.supportsPostVoting && capabilities.supportsTopicWindow,
         supportsNestedTree = capabilities.supportsNestedTree,
         supportsTopicSearch = capabilities.supportsTopicSearch,
+        supportsTopicViewFilters = capabilities.supportsTopicViewFilters,
         supportsTracking = capabilities.supportsTopicTracking,
         maxAttachments = if (capabilities.supportsAttachments) 9 else 0,
         commentPageSize = capabilities.commentPageSize ?: 20,

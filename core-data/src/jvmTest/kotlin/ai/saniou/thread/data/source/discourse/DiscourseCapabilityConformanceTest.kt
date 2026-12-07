@@ -72,6 +72,14 @@ class DiscourseCapabilityConformanceTest {
             privateMessages = DiscoursePrivateMessageConnector(context),
             nestedThread = DiscourseNestedThreadConnector(context),
             topicSearch = DiscourseTopicSearchConnector(context),
+            // 1.4: the three plugin connectors. The summary connector shares the live one
+            // for its generation bus stream, exactly like `DiscourseSourceFactory`.
+            postRevisions = DiscoursePostRevisionConnector(context),
+            topicLive = DiscourseTopicLiveConnector(context),
+            topicSummary = DiscourseTopicSummaryConnector(
+                context,
+                DiscourseTopicLiveConnector(context),
+            ),
             // Another agent owns the boost connector; wiring it here only keeps the
             // conformance gate honest for the capability it advertises.
             boosts = DiscourseBoostConnector(
@@ -107,6 +115,9 @@ class DiscourseCapabilityConformanceTest {
         assertTrue(source.capabilities.supportsPendingPosts)
         assertTrue(source.capabilities.supportsNestedTree)
         assertTrue(source.capabilities.supportsTopicSearch)
+        assertTrue(source.capabilities.supportsPostRevisions)
+        assertTrue(source.capabilities.supportsTopicSummary)
+        assertTrue(source.capabilities.supportsTopicLive)
         assertTrue(source.capabilities.supportsBoost)
         assertTrue(source.capabilities.supportsPostVoting)
     }

@@ -1,9 +1,13 @@
 package ai.saniou.thread.data.source.discourse.remote
 
 import ai.saniou.thread.network.SaniouResult
+import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseTopicSummaryEnvelopeDto
+import de.jensklingenberg.ktorfit.http.FormUrlEncoded
+import de.jensklingenberg.ktorfit.http.GET
 import de.jensklingenberg.ktorfit.http.POST
 import de.jensklingenberg.ktorfit.http.Path
 import de.jensklingenberg.ktorfit.http.Query
+import de.jensklingenberg.ktorfit.http.Field
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -30,6 +34,34 @@ interface DiscourseChatAiApi {
         @Path("channelId") channelId: Long,
         @Query("since") sinceHours: Int,
     ): SaniouResult<DiscourseChatSummaryDto>
+
+    /**
+     * Cached topic summary (`SummarizationController#show`).
+     *
+     * A site with no cached summary answers 404/405 (older plugin versions only expose the
+     * POST); both are "no cache", not a broken request. A site without the plugin answers
+     * 403/404 as well, so the connector reports the plugin's absence from the *generate* call.
+     */
+    @GET("discourse-ai/summarization/t/{topicId}")
+    suspend fun getTopicSummary(
+        @Path("topicId") topicId: String,
+    ): SaniouResult<DiscourseTopicSummaryEnvelopeDto>
+
+    /**
+     * Generate a topic summary.
+     *
+     * `stream=true` is what the official frontend sends: the response may already carry the
+     * finished `ai_topic_summary`, otherwise the plugin streams the answer on the MessageBus
+     * channel `/discourse-ai/summaries/topic/{topicId}`. `skip_age_check` is only sent for an
+     * explicit regeneration, so opening the sheet twice does not spend two LLM calls.
+     */
+    @FormUrlEncoded
+    @POST("discourse-ai/summarization/t/{topicId}")
+    suspend fun createTopicSummary(
+        @Path("topicId") topicId: String,
+        @Field("stream") stream: String = "true",
+        @Field("skip_age_check") skipAgeCheck: String? = null,
+    ): SaniouResult<DiscourseTopicSummaryEnvelopeDto>
 }
 
 @Serializable
