@@ -50,6 +50,7 @@ import app.cash.sqldelight.coroutines.mapToOneOrNull
 import app.cash.sqldelight.paging3.QueryPagingSource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.datetime.TimeZone
@@ -274,11 +275,12 @@ class NmbSource(
     ): Result<PagedResult<Topic>> {
         // NMB 用一基页码：cursor 为 null 表示第 1 页，否则就是 "2"、"3" 这样的页码。
         val page = cursor?.toIntOrNull() ?: 1
-        val fid = channelId.toLongOrNull()
+        val (fid, timelineId) = parseNmbChannelId(channelId)
             ?: return Result.failure(IllegalArgumentException("Invalid NMB channel ID"))
+        val timeline = isTimeline || timelineId
 
         return try {
-            val walk = fetchChannelTopicsWalk(fid, page, isTimeline)
+            val walk = fetchChannelTopicsWalk(channelId, fid, page, timeline)
             Result.success(
                 PagedResult(
                     data = walk.topics,
@@ -307,13 +309,13 @@ class NmbSource(
         request: PageRequest,
         isTimeline: Boolean,
     ): Result<Page<Topic>> {
-        val fid = channelId.toLongOrNull()
+        val (fid, timelineId) = parseNmbChannelId(channelId)
             ?: return Result.failure(IllegalArgumentException("Invalid NMB channel ID"))
         return runCatching {
             // NMB 的 page 是一基；页码基准只在适配器里换算。
             val tokens = pageTokens(PagingSurfaces.CHANNEL, request, "channel" to channelId)
             val page = tokens.nativePageOf(request)
-            val walk = fetchChannelTopicsWalk(fid, page, isTimeline)
+            val walk = fetchChannelTopicsWalk(channelId, fid, page, isTimeline || timelineId)
             // NMB 不给 total：`hasMore` 只由适配器能确认的信号决定（时间线的
             // `max_page` 上限、`showf` 重复页 = 列表尽头）。空页与重复页都不伪造 next。
             tokens.page(walk.topics, page, hasMore = walk.hasMore)
@@ -338,6 +340,7 @@ class NmbSource(
      *   这里与同一次翻阅的上一页比首页 id：相同就说明服务端在重复最后一页，本页不当作新数据。
      */
     private suspend fun fetchChannelTopicsWalk(
+        channelId: String,
         fid: Long,
         page: Int,
         isTimeline: Boolean,
@@ -345,7 +348,7 @@ class NmbSource(
         if (isTimeline && page > timelineMaxPage(fid)) {
             return ChannelPageWalk(emptyList(), hasMore = false)
         }
-        val topics = fetchChannelTopics(fid, page, isTimeline)
+        val topics = fetchChannelTopics(channelId, fid, page, isTimeline)
         if (topics.isEmpty()) return ChannelPageWalk(emptyList(), hasMore = false)
         val repeated = isRepeatOfPreviousPage(fid, page, topics)
         lastChannelPage[fid] = page to topics.first().id
@@ -374,6 +377,7 @@ class NmbSource(
     }
 
     private suspend fun fetchChannelTopics(
+        channelId: String,
         fid: Long,
         page: Int,
         isTimeline: Boolean,
@@ -385,7 +389,9 @@ class NmbSource(
         }
         return when (response) {
             is SaniouResult.Success -> response.data.map {
-                it.toDomain(cdnManager.currentCdnUrl.value)
+                // Keep the catalog id the page was read through, so a topic opened from a
+                // timeline points back at the timeline and not the same-numbered board.
+                it.toDomain(cdnManager.currentCdnUrl.value, channelId)
             }
 
             is SaniouResult.Error -> throw response.ex as? Exception
@@ -418,6 +424,13 @@ class NmbSource(
     }
 
     override fun getChannel(channelId: String): Flow<Channel?> {
+        val (fid, timeline) = parseNmbChannelId(channelId) ?: return flowOf(null)
+        if (timeline) {
+            return db.timeLineQueries.getTimeLineById(fid)
+                .asFlow()
+                .mapToOneOrNull(Dispatchers.Default)
+                .map { it?.toDomain() }
+        }
         return db.channelQueries.getChannel(id = channelId, sourceId = id)
             .asFlow()
             .mapToOneOrNull(Dispatchers.Default)

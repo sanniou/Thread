@@ -62,7 +62,9 @@ Smallest correct fix: make the legacy path keep the OP exactly when the legacy U
 0 and stop skipping row 0 when the source has no floor 1. The NMB floor value itself is right:
 live id `65471724`; lightdao prints the same number (`lightdao/lib/ui/widget/reply_item.dart:165`).
 
-### B2. NMB: timelines reuse board ids (`1..7` vs live board ids `2,3,4,5,6`) — wrong list, wrong title, shared cache, duplicate Compose keys
+### B2. ~~NMB: timelines reuse board ids~~ **FIXED 2026-12-08** — see the note at the end of this section.
+
+Originally: NMB timelines reuse board ids (`1..7` vs live board ids `2,3,4,5,6`) — wrong list, wrong title, shared cache, duplicate Compose keys
 
 `TimeLine.toDomain` (`core-data/.../source/nmb/remote/dto/NmbMapper.kt:14-42`) creates a
 `Channel` with `id = id.toString()` in the same `(sourceId, id)` namespace as real boards
@@ -98,6 +100,16 @@ Smallest correct fix: keep the raw id but make `Channel.id` unique per kind (e.g
 `"timeline:$id"` / `"board:$id"`, stripping the prefix before `showf`/`timeline` and before
 `TopicListing.listId`), or store timelines only in the `TimeLine` table and expose a distinct
 `Channel.tag`-keyed list that the drawer/router selects by `tag + id` instead of `id`.
+
+**Fix applied (2026-12-08)**: timelines now live in their own namespace. `TimeLine.toDomain` emits
+`Channel.id = "timeline:<fid>"` (`NmbMapper.kt`, `nmbTimelineChannelId`), `parseNmbChannelId`
+accepts both `timeline:4` (timeline) and `4` (board, so old caches/deep links keep working),
+`getChannelTopics`/`getChannelTopicsPage` derive the endpoint from the parsed id (the caller's
+`isTimeline` flag is OR-ed, not trusted alone), `fetchChannelTopics` tags every mapped topic with
+the catalog id it was read through, and `getChannel("timeline:4")` reads the `TimeLine` table.
+Pinned by `NmbPagingAdapterTest.timelineChannelIdsCarryTheirNamespaceAndParseBack` and
+`aTimelineChannelIsRequestedAsATimelineAndKeepsItsNamespaceOnTopics` (asserts the request path is
+`/timeline` with `id=4` and the topic's `channelId` is `timeline:4`).
 
 ### B3. Discourse on Android/iOS: every page silently drops its first post; the OP body is missing
 

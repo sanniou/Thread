@@ -14,6 +14,8 @@ import ai.saniou.thread.data.paging.pagingQueryFingerprint
 import ai.saniou.thread.data.repository.SettingsRepositoryImpl
 import ai.saniou.thread.data.repository.TestDb
 import ai.saniou.thread.data.source.nmb.remote.createNmbXdApi
+import ai.saniou.thread.data.source.nmb.remote.dto.nmbTimelineChannelId
+import ai.saniou.thread.data.source.nmb.remote.dto.parseNmbChannelId
 import ai.saniou.thread.domain.model.source.SourceType
 import ai.saniou.thread.domain.paging.JumpAccuracy
 import ai.saniou.thread.domain.paging.JumpRequest
@@ -466,6 +468,39 @@ class NmbPagingAdapterTest {
             settingsRepository = SettingsRepositoryImpl(db.database),
             cdnManager = CdnManager(api),
         )
+    }
+
+    @Test
+    fun timelineChannelIdsCarryTheirNamespaceAndParseBack() {
+        assertEquals("timeline:4", nmbTimelineChannelId(4))
+        assertEquals(4L to true, parseNmbChannelId("timeline:4"))
+        // A bare number stays a board: old caches, deep links and routes use it.
+        assertEquals(4L to false, parseNmbChannelId("4"))
+        assertNull(parseNmbChannelId("timeline:"))
+        assertNull(parseNmbChannelId("board:4"))
+    }
+
+    @Test
+    fun aTimelineChannelIsRequestedAsATimelineAndKeepsItsNamespaceOnTopics() = runBlocking {
+        TestDb().use { db ->
+            // 时间线 4 与版块 4 在服务端是同号但不同接口；目录里必须能区分，
+            // 否则 Compose 列表出现重复 key，点开时间线还会拉成版块。
+            ktorfitContract(json("/timeline", forumThreads(1..19))).use { contract ->
+                val source = contract.source(db)
+
+                val page = source.getChannelTopicsPage(
+                    channelId = "timeline:4",
+                    request = PageRequest(limit = 19, queryFingerprint = "all"),
+                ).getOrThrow()
+
+                assertEquals("/timeline", contract.harness.requests.single().path)
+                assertEquals(
+                    "4",
+                    contract.harness.requests.single().queryParameters()["id"]?.single(),
+                )
+                assertEquals("timeline:4", page.items.first().channelId)
+            }
+        }
     }
 
     private fun json(path: String, body: String) =

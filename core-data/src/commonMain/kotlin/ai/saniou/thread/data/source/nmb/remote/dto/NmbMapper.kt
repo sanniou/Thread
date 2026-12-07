@@ -11,8 +11,23 @@ import ai.saniou.thread.domain.model.forum.*
 import kotlin.time.ExperimentalTime
 import kotlin.time.Instant
 
+fun nmbTimelineChannelId(fid: Long): String = "timeline:$fid"
+
+/**
+ * 把频道 id 还原成 `(fid, 是否时间线)`。
+ *
+ * `timeline:4` 是时间线 4；`4` 是版块 4（保持旧数据、深链和缓存里的裸数字可用）。
+ */
+fun parseNmbChannelId(raw: String): Pair<Long, Boolean>? {
+    val timeline = raw.startsWith(TIMELINE_PREFIX)
+    val number = if (timeline) raw.removePrefix(TIMELINE_PREFIX) else raw
+    return number.toLongOrNull()?.let { it to timeline }
+}
+
+internal const val TIMELINE_PREFIX = "timeline:"
+
 fun TimeLine.toDomain(): Channel = Channel(
-    id = id.toString(),
+    id = nmbTimelineChannelId(id),
     name = name,
     sourceName = "nmb",
     sourceId = "nmb",
@@ -97,7 +112,15 @@ fun SelectSubscriptionTopic.toDomain(imageQueries: ImageQueries? = null): Topic 
 }
 
 @OptIn(ExperimentalTime::class)
-fun Thread.toDomain(cdnUrl: String): Topic = Topic(
+fun Thread.toDomain(
+    cdnUrl: String,
+    /**
+     * The catalog id of the channel this page was read through. A timeline read must keep
+     * its `timeline:` namespace, otherwise opening the channel from a topic resolves to the
+     * same-numbered board instead.
+     */
+    channelId: String = fid.toString(),
+): Topic = Topic(
     id = id.toString(),
     sourceName = "nmb",
     sourceId = "nmb",
@@ -106,7 +129,7 @@ fun Thread.toDomain(cdnUrl: String): Topic = Topic(
     content = content,
     author = createAuthor(userHash, name),
     createdAt = now.toTime(), // DTO uses 'now' string
-    channelId = fid.toString(),
+    channelId = channelId,
     channelName = "",
     commentCount = replyCount,
     images = createImageList(img, ext, cdnUrl),
@@ -173,7 +196,10 @@ fun Thread.toDomainComment(sourceId: String, cdnUrl: String): Comment {
 
 
 @OptIn(ExperimentalTime::class)
-fun ForumThread.toDomain(cdnUrl: String): Topic {
+fun ForumThread.toDomain(
+    cdnUrl: String,
+    channelId: String = fid.toString(),
+): Topic {
     val author = Author(
         id = userHash,
         name = name,
@@ -191,7 +217,7 @@ fun ForumThread.toDomain(cdnUrl: String): Topic {
         summary = content,
         author = author,
         createdAt = now.toTime(),
-        channelId = fid.toString(), // channelId
+        channelId = channelId, // channelId
         channelName = "",
         commentCount = replyCount, // commentCount
         images = images,
