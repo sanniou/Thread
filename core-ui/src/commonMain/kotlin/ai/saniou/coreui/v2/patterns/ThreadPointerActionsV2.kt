@@ -1,5 +1,6 @@
 package ai.saniou.coreui.v2.patterns
 
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -81,6 +82,21 @@ fun Modifier.threadPointerActionsV2(
                 }
             }
         }
+    }
+}
+
+/**
+ * Touch long-press for a whole row.
+ *
+ * Desktop rows reach their menu through [threadPointerActionsV2]'s secondary click; a touch
+ * reader has no secondary button, so the same menu must be reachable by press-and-hold. Only
+ * the hold is claimed: `detectTapGestures` waits for an unconsumed down, so a tap that a child
+ * (button, link, selectable text) already handled never opens the row menu as a side effect.
+ */
+fun Modifier.threadLongPressV2(onLongClick: (() -> Unit)?): Modifier {
+    if (onLongClick == null) return this
+    return pointerInput(onLongClick) {
+        detectTapGestures(onLongPress = { onLongClick() })
     }
 }
 

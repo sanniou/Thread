@@ -7,11 +7,17 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -22,18 +28,39 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.input.pointer.PointerInputScope
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import ai.saniou.coreui.v2.theme.ThreadThemeV2
+
+/** Test tag on one rendered toast (the swipeable row). */
+const val ThreadToastTestTagV2: String = "thread-toast"
+
+/** Horizontal travel that commits a swipe-to-dismiss. */
+private val ThreadToastSwipeDistanceV2 = 96.dp
+
+/** A horizontal fling faster than this dismisses even below the distance threshold. */
+private val ThreadToastSwipeVelocityV2 = 800.dp
 
 /** One toast: single line plus an optional action (Undo / Open / Retry). */
 @Immutable
@@ -138,6 +165,13 @@ private fun ThreadToastItem(
     val shape = RoundedCornerShape(ThreadThemeV2.radii.sm)
     val visibleState = remember { MutableTransitionState(false) }
     visibleState.targetState = true
+    val density = LocalDensity.current
+    val swipeDistancePx = with(density) { ThreadToastSwipeDistanceV2.toPx() }
+    val swipeVelocityPx = with(density) { ThreadToastSwipeVelocityV2.toPx() }
+    val scope = rememberCoroutineScope()
+    // Horizontal travel in px. A toast is a small surface, so it follows the finger
+    // directly instead of using a fixed-width drag anchor.
+    var dragX by remember(toast.id) { mutableFloatStateOf(0f) }
 
     LaunchedEffect(toast.id) {
         delay(toast.durationMs)
@@ -151,12 +185,34 @@ private fun ThreadToastItem(
     ) {
         Row(
             modifier = Modifier
+                .offset { IntOffset(dragX.roundToInt(), 0) }
                 .widthIn(max = 480.dp)
                 .threadElevationV2(ai.saniou.coreui.v2.theme.ThreadElevationLevelV2.E2, shape)
                 .clip(shape)
                 .background(colors.surfaceOverlay)
                 .border(1.dp, colors.hairline, shape)
+                .pointerInput(toast.id) {
+                    // Claims only horizontal movement past touch slop, so a tap on the
+                    // action still reaches its own clickable and a brush that never
+                    // crosses the slop is not a swipe.
+                    detectHorizontalSwipe(
+                        onSwipe = { dragX = it },
+                        onSwipeEnd = { velocity ->
+                            if (abs(dragX) >= swipeDistancePx || abs(velocity) >= swipeVelocityPx) {
+                                onDismiss()
+                            } else {
+                                val from = dragX
+                                scope.launch {
+                                    androidx.compose.animation.core.animate(from, 0f) { value, _ ->
+                                        dragX = value
+                                    }
+                                }
+                            }
+                        },
+                    )
+                }
                 .padding(horizontal = 16.dp, vertical = 12.dp)
+                .testTag(ThreadToastTestTagV2)
                 .semantics { liveRegion = LiveRegionMode.Polite },
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -184,6 +240,51 @@ private fun ThreadToastItem(
                         .padding(horizontal = 8.dp, vertical = 6.dp),
                 )
             }
+        }
+    }
+}
+
+/**
+ * Horizontal swipe detector for one toast.
+ *
+ * It claims a gesture only after horizontal touch slop, so a tap on the action button
+ * still reaches that button and a pointer that merely brushes the toast never moves or
+ * dismisses it. A gesture that turns out to be vertical is left entirely to whatever
+ * owns the vertical axis (the host is a bottom overlay; the shell may sit under a
+ * scrollable page).
+ */
+private suspend fun PointerInputScope.detectHorizontalSwipe(
+    onSwipe: (Float) -> Unit,
+    onSwipeEnd: (Float) -> Unit,
+) {
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false)
+        var dragging = false
+        var accumulated = 0f
+        val tracker = VelocityTracker().apply { addPosition(down.uptimeMillis, down.position) }
+        while (true) {
+            val event = awaitPointerEvent()
+            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+            if (!change.pressed) break
+            tracker.addPosition(change.uptimeMillis, change.position)
+            val offset = change.position - down.position
+            if (!dragging) {
+                if (abs(offset.x) > viewConfiguration.touchSlop &&
+                    abs(offset.x) > abs(offset.y)
+                ) {
+                    dragging = true
+                } else if (abs(offset.y) > viewConfiguration.touchSlop) {
+                    break
+                }
+            }
+            if (dragging) {
+                accumulated += change.positionChange().x
+                change.consume()
+                onSwipe(accumulated)
+            }
+        }
+        if (dragging) {
+            onSwipeEnd(tracker.calculateVelocity().x)
         }
     }
 }

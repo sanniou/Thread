@@ -52,6 +52,7 @@ internal fun ThreadImageViewerPageV2(
     page: Int,
     total: Int,
     onZoomChanged: (Boolean) -> Unit,
+    onTap: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -134,7 +135,7 @@ internal fun ThreadImageViewerPageV2(
                         scaleX = 1f - progress * 0.04f
                         scaleY = 1f - progress * 0.04f
                     }
-                    .zoomable(zoomableState, userSetupContentSize = knownSize)
+                    .zoomable(zoomableState, userSetupContentSize = knownSize, onTap = { onTap() })
                     .testTag(ThreadImageViewerPageTestTagV2)
                     .semantics {
                         stateDescription = if (zoomed) "Zoomed in" else "Fit to screen"

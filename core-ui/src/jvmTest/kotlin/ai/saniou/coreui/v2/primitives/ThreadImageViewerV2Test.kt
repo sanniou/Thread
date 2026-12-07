@@ -31,6 +31,7 @@ import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.doubleClick
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.pinch
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -38,6 +39,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
@@ -244,7 +246,100 @@ class ThreadImageViewerV2Test {
 
             onNodeWithTag(ThreadImageViewerPageTestTagV2)
                 .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Zoomed in"))
+            // A double-tap is a zoom, never two chrome toggles: the tap that zoomimage
+            // sees is reported only after the double-tap window, and the second tap owns
+            // that window.
+            mainClock.advanceTimeBy(800)
+            waitForIdle()
+            onNodeWithTag(ThreadImageViewerChromeTestTagV2).assertExists()
         }
+    }
+
+    /** Taps the image and lets zoomimage's double-tap window expire before asserting. */
+    private fun androidx.compose.ui.test.ComposeUiTest.tapImageAt(offset: androidx.compose.ui.geometry.Offset? = null) {
+        onNodeWithTag(ThreadImageViewerPagerTestTagV2).performTouchInput {
+            click(offset ?: center)
+        }
+        mainClock.advanceTimeBy(800)
+        waitForIdle()
+    }
+
+    @Test
+    fun aSingleTapTogglesTheChromeBothWays() {
+        runSkikoComposeUiTest(size = Size(desktop.width.value, desktop.height.value)) {
+            setContent { ViewerHost() }
+            waitForIdle()
+            onNodeWithTag(ThreadImageViewerChromeTestTagV2).assertExists()
+            onNodeWithTag(ThreadImageViewerCounterTestTagV2).assertIsDisplayed()
+
+            tapImageAt()
+            onNodeWithTag(ThreadImageViewerChromeTestTagV2).assertDoesNotExist()
+            onNodeWithTag(ThreadImageViewerCounterTestTagV2).assertDoesNotExist()
+
+            // The hidden layer must not eat the tap that brings it back.
+            tapImageAt()
+            onNodeWithTag(ThreadImageViewerChromeTestTagV2).assertExists()
+            onNodeWithContentDescription("Close").assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun aHiddenChromeCannotSwallowClicksAndItsControlsNeverFire() {
+        val fake = FakeMediaFileService()
+        runSkikoComposeUiTest(size = Size(desktop.width.value, desktop.height.value)) {
+            setContent { ViewerHost(fileService = fake) }
+            waitForIdle()
+            tapImageAt()
+            onNodeWithTag(ThreadImageViewerSaveTestTagV2).assertDoesNotExist()
+
+            // Tap exactly where the save action used to be (top-end corner).
+            tapImageAt(
+                androidx.compose.ui.geometry.Offset(
+                    desktop.width.value - 60f,
+                    40f,
+                ),
+            )
+            onNodeWithTag(ThreadImageViewerChromeTestTagV2).assertExists()
+        }
+        assertTrue(
+            fake.savedUrls.isEmpty(),
+            "the hidden chrome's save action received the tap",
+        )
+    }
+
+    @Test
+    fun aMouseClickTogglesTheChromeToo() {
+        runSkikoComposeUiTest(size = Size(desktop.width.value, desktop.height.value)) {
+            setContent { ViewerHost() }
+            waitForIdle()
+
+            // Desktop matters: this is a mouse press/release, not a touch tap.
+            onNodeWithTag(ThreadImageViewerPagerTestTagV2).performMouseInput {
+                moveTo(center)
+                click(center)
+            }
+            mainClock.advanceTimeBy(800)
+            waitForIdle()
+
+            onNodeWithTag(ThreadImageViewerChromeTestTagV2).assertDoesNotExist()
+        }
+    }
+
+    @Test
+    fun escapeStillClosesWhileTheChromeIsHidden() {
+        var dismissals = 0
+        runSkikoComposeUiTest(size = Size(desktop.width.value, desktop.height.value)) {
+            setContent { ViewerHost(onDismiss = { dismissals++ }) }
+            waitForIdle()
+            tapImageAt()
+            onNodeWithTag(ThreadImageViewerChromeTestTagV2).assertDoesNotExist()
+
+            onNodeWithTag(ThreadImageViewerTestTagV2).requestFocus()
+            onNodeWithTag(ThreadImageViewerTestTagV2)
+                .performKeyInput { pressKey(Key.Escape) }
+            waitForIdle()
+        }
+        assertEquals(1, dismissals)
     }
 
     @Test

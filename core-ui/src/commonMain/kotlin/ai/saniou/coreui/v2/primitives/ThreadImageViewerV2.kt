@@ -5,6 +5,9 @@ import ai.saniou.coreui.platform.LocalShareService
 import ai.saniou.coreui.platform.MediaFileService
 import ai.saniou.coreui.platform.ShareService
 import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
@@ -87,6 +90,15 @@ const val ThreadImageViewerOpenTestTagV2: String = "thread-image-viewer-open"
 const val ThreadImageViewerStatusTestTagV2: String = "thread-image-viewer-status"
 
 /**
+ * Test tag on the auto-hiding chrome layer (counter, actions, bottom pill).
+ *
+ * A single tap on the image fades this whole layer out and a second tap fades it
+ * back in; the node is absent from the tree once the fade finishes, so a hidden
+ * HUD cannot intercept the tap that would bring it back.
+ */
+const val ThreadImageViewerChromeTestTagV2: String = "thread-image-viewer-chrome"
+
+/**
  * Full-screen Thread 2.0 image viewer.
  *
  * The viewer is an **overlay**, not a platform `Dialog`: it fills the current
@@ -100,6 +112,10 @@ const val ThreadImageViewerStatusTestTagV2: String = "thread-image-viewer-status
  *   between fit and the medium scale **around the tapped point**.
  * - One-finger drag belongs to the pager at 1x. As soon as the page is zoomed
  *   the pager is locked and drag pans the image instead.
+ * - A single tap on the image toggles the chrome layer (counter, actions, bottom
+ *   pill) with a fade. The double-tap that zooms never toggles it: the tap is
+ *   reported by `zoomimage`'s own detector, which waits out the double-tap window
+ *   before it calls `onTap`.
  * - At 1x a downward drag moves the page, and releasing past 18% of the height
  *   dismisses the viewer; otherwise it snaps back.
  * - Left/Right change the page, Escape dismisses, `S` saves, `C` copies
@@ -144,6 +160,9 @@ fun ThreadImageViewerV2(
     val pagerState = rememberPagerState(initialPage = startIndex, pageCount = { items.size })
     var zoomed by remember { mutableStateOf(false) }
     var showDisplaySheet by remember { mutableStateOf(false) }
+    // Chrome starts visible: the first thing a reader needs is a way out (close).
+    var chromeVisible by remember { mutableStateOf(true) }
+    val motion = ThreadThemeV2.motion
     var viewer by remember(items, startIndex) {
         mutableStateOf(MediaViewerUiStateV2(items = items, page = startIndex))
     }
@@ -323,50 +342,67 @@ fun ThreadImageViewerV2(
                     onZoomChanged = { pageZoomed ->
                         if (pagerState.currentPage == page) zoomed = pageZoomed
                     },
+                    onTap = { chromeVisible = !chromeVisible },
                     onDismiss = onDismiss,
                 )
             }
         }
 
-        // Counter sits top-centre; actions top-end. Both stay outside the pager
-        // so a drag-dismiss animation never hides the escape affordance.
-        Text(
-            text = if (items.isEmpty()) "0 / 0" else "${pagerState.currentPage + 1} / ${items.size}",
-            style = typography.meta,
-            color = colors.onAccent,
+        // Everything the viewer offers is one chrome layer: the counter top-centre,
+        // the actions top-end and the save/copy pill bottom-centre. A single tap on
+        // the image fades the layer out; another tap fades it back in. While it is
+        // hidden the layer leaves the composition, so taps reach the image again and
+        // nothing invisible can swallow a click. Escape and the close action are
+        // outside this layer's state: Escape is handled by the root Box above and the
+        // close action lives in the top actions, which the tap brings back.
+        AnimatedVisibility(
+            visible = chromeVisible,
             modifier = Modifier
-                .align(Alignment.TopCenter)
-                .padding(top = spacing.s4)
-                .clip(RoundedCornerShape(radii.full))
-                .background(scrim)
-                .padding(horizontal = spacing.s4, vertical = spacing.s2)
-                .testTag(ThreadImageViewerCounterTestTagV2),
-        )
+                .fillMaxSize()
+                .testTag(ThreadImageViewerChromeTestTagV2),
+            enter = fadeIn(motion.tweenSpec<Float>(motion.fadeMs)),
+            exit = fadeOut(motion.tweenSpec<Float>(motion.fadeMs)),
+        ) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                Text(
+                    text = if (items.isEmpty()) "0 / 0" else "${pagerState.currentPage + 1} / ${items.size}",
+                    style = typography.meta,
+                    color = colors.onAccent,
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = spacing.s4)
+                        .clip(RoundedCornerShape(radii.full))
+                        .background(scrim)
+                        .padding(horizontal = spacing.s4, vertical = spacing.s2)
+                        .testTag(ThreadImageViewerCounterTestTagV2),
+                )
 
-        ThreadImageViewerTopActionsV2(
-            canSave = canSave,
-            canCopy = canCopy,
-            canShare = canShare,
-            busy = viewer.busy,
-            hasOriginalLink = currentUrl.isNotBlank(),
-            canOpenDisplay = displayController != null,
-            onSave = { dispatch(MediaViewerEventV2.Save) },
-            onCopy = { dispatch(MediaViewerEventV2.CopyImage) },
-            onShare = { dispatch(MediaViewerEventV2.Share) },
-            onOpenOriginal = { runCatching { uriHandler.openUri(currentUrl) } },
-            onOpenDisplay = { showDisplaySheet = true },
-            onClose = onDismiss,
-            modifier = Modifier.align(Alignment.TopEnd),
-        )
+                ThreadImageViewerTopActionsV2(
+                    canSave = canSave,
+                    canCopy = canCopy,
+                    canShare = canShare,
+                    busy = viewer.busy,
+                    hasOriginalLink = currentUrl.isNotBlank(),
+                    canOpenDisplay = displayController != null,
+                    onSave = { dispatch(MediaViewerEventV2.Save) },
+                    onCopy = { dispatch(MediaViewerEventV2.CopyImage) },
+                    onShare = { dispatch(MediaViewerEventV2.Share) },
+                    onOpenOriginal = { runCatching { uriHandler.openUri(currentUrl) } },
+                    onOpenDisplay = { showDisplaySheet = true },
+                    onClose = onDismiss,
+                    modifier = Modifier.align(Alignment.TopEnd),
+                )
 
-        ThreadImageViewerBottomHudV2(
-            status = viewer.status,
-            canToggleSource = viewer.canToggleSource,
-            showingOriginal = viewer.source == MediaViewerSourceV2.Original,
-            onToggleSource = { dispatch(MediaViewerEventV2.ToggleSource) },
-            onClearStatus = { dispatch(MediaViewerEventV2.ClearStatus) },
-            modifier = Modifier.align(Alignment.BottomCenter),
-        )
+                ThreadImageViewerBottomHudV2(
+                    status = viewer.status,
+                    canToggleSource = viewer.canToggleSource,
+                    showingOriginal = viewer.source == MediaViewerSourceV2.Original,
+                    onToggleSource = { dispatch(MediaViewerEventV2.ToggleSource) },
+                    onClearStatus = { dispatch(MediaViewerEventV2.ClearStatus) },
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                )
+            }
+        }
 
         if (showDisplaySheet && displayController != null) {
             ThreadImageViewerDisplaySheetV2(

@@ -1,7 +1,12 @@
 package ai.saniou.coreui.v2.patterns
 
 import ai.saniou.coreui.v2.ThreadV2TestTheme
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.MouseButton
 import androidx.compose.ui.test.click
@@ -131,5 +136,55 @@ class ThreadPointerActionsV2Test {
         waitForIdle()
 
         onNodeWithText("打开").assertExists()
+    }
+
+    @Test
+    fun theSharedLongPressModifierClaimsOnlyTheHold() = runComposeUiTest {
+        var holds = 0
+        setContent {
+            ThreadV2TestTheme {
+                Box(
+                    Modifier
+                        .size(120.dp)
+                        .testTag("hold")
+                        .threadLongPressV2 { holds += 1 },
+                )
+            }
+        }
+
+        onNodeWithTag("hold").performTouchInput { click() }
+        waitForIdle()
+        assertEquals(0, holds, "a tap is not a hold")
+
+        onNodeWithTag("hold").performTouchInput { longClick() }
+        waitForIdle()
+        assertEquals(1, holds)
+    }
+
+    @Test
+    fun aChildThatHandledThePressDoesNotOpenTheRowMenu() = runComposeUiTest {
+        var holds = 0
+        setContent {
+            ThreadV2TestTheme {
+                Box(
+                    Modifier
+                        .size(200.dp)
+                        .testTag("hold")
+                        .threadLongPressV2 { holds += 1 },
+                ) {
+                    Box(
+                        Modifier
+                            .size(100.dp)
+                            .testTag("child")
+                            .clickable { },
+                    )
+                }
+            }
+        }
+
+        onNodeWithTag("child").performTouchInput { longClick() }
+        waitForIdle()
+
+        assertEquals(0, holds, "a child button owns its own press")
     }
 }
