@@ -256,7 +256,9 @@ fun threadDialectV2(capabilities: SourceCapabilities): ThreadDialectV2 {
         maxNestingDepth = if (nesting == ReplyNestingV2.Tree) 3 else 1,
         supportsPoOnly = capabilities.hasPoOnly,
         supportsReverse = capabilities.supportsPagination,
-        supportsJump = capabilities.hasJumpPage || capabilities.supportsTopicWindow,
+        supportsJump = capabilities.hasJumpPage ||
+            capabilities.hasPageJump ||
+            capabilities.supportsTopicWindow,
         supportsQuote = capabilities.supportsReplies,
         supportsLike = capabilities.hasUpvote,
         likeLabel = "赞",

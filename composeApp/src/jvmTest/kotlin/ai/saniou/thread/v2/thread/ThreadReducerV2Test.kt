@@ -133,6 +133,50 @@ class ThreadReducerV2Test {
     }
 
     @Test
+    fun aPageJumpSourceAsksForAPageAndNeverSeedsTheFieldWithAReplyId() {
+        // NMB: a reply is `No.<id>` and has no floor, so the jump dialog must ask for a page
+        // and prefill the current one. Seeding it with a floor asked for page 65-million-something.
+        val pageJump = JumpCapability(JumpTarget.PAGE, JumpAccuracy.EXACT)
+        val state = threadState().copy(
+            jumpCapability = pageJump,
+            dialect = threadDialectV2(
+                PreviewTiebaCapabilities.copy(
+                    hasPageJump = true,
+                    hasJumpPage = false,
+                    supportsTopicWindow = false,
+                ),
+            ),
+            pageIndex = 3,
+            totalPages = 52,
+            focusPostId = "r-1",
+        )
+
+        val opened = ThreadReducerV2.reduce(state, ThreadEventV2.OpenJumpDialog)
+        assertTrue(opened.state.jumpDialogOpen, "跳页入口必须真的出现")
+        assertEquals("3", opened.state.jumpInput, "预填当前页，而不是回复 id")
+
+        val tooHigh = ThreadReducerV2.reduce(
+            opened.state.copy(jumpInput = "99"),
+            ThreadEventV2.SubmitJump,
+        )
+        assertEquals("页码超出范围（共 52 页）", tooHigh.state.jumpError)
+
+        val submitted = ThreadReducerV2.reduce(
+            opened.state.copy(jumpInput = "7"),
+            ThreadEventV2.SubmitJump,
+        )
+        val load = submitted.effects.filterIsInstance<ThreadEffectV2.LoadPage>().single()
+        assertEquals(JumpRequest(JumpTarget.PAGE, 7L), load.request.jump)
+        assertEquals(ThreadPageLoadV2.Jump, load.mode)
+
+        val blank = ThreadReducerV2.reduce(
+            opened.state.copy(jumpInput = "abc"),
+            ThreadEventV2.SubmitJump,
+        )
+        assertEquals("请输入页码", blank.state.jumpError)
+    }
+
+    @Test
     fun jumpToUnloadedFloorRequestsTheComputedPageAndFocusesAfterLoad() {
         val state = threadState().let { it.copy(header = it.header!!.copy(replyCount = 200)) }
         val reduction = ThreadReducerV2.reduce(

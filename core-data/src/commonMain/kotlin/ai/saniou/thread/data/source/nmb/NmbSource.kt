@@ -90,6 +90,9 @@ class NmbSource(
         commentPageSize = 19,
         supportsPagination = true,
         hasPoOnly = true,
+        // 跳页 is a real page jump (`GET thread?id&page`); a reply has no floor, so this is
+        // `hasPageJump`, not `hasJumpPage`.
+        hasPageJump = true,
         // The posting form sends the boolean `water` field and the optional `name` field.
         supportsWatermark = true,
         supportsAnonymousAuthor = true,

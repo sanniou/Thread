@@ -48,10 +48,18 @@ private fun onOpenJumpDialog(state: ThreadStateV2): ThreadReductionV2 {
     if (!state.dialect.supportsJump || capability.accuracy == JumpAccuracy.UNSUPPORTED) {
         return state.reduction()
     }
-    val currentFloor = state.focusPostId?.let { state.post(it)?.floor }
+    // Prefill what this source actually addresses. A page-jump source (NMB) has no floor at
+    // all — a reply's `No.<id>` is its post id, not a page — so seeding the field with a floor
+    // asked the adapter for a page numbered 65-million-something and landed nowhere.
+    val prefill = when (capability.target) {
+        JumpTarget.PAGE -> (state.pageIndex ?: 1).toString()
+        else -> state.focusPostId?.let { state.post(it)?.floor?.takeIf { floor -> floor > 0 } }
+            ?.toString()
+            .orEmpty()
+    }
     return state.copy(
         jumpDialogOpen = true,
-        jumpInput = currentFloor?.toString().orEmpty(),
+        jumpInput = prefill,
         jumpError = null,
     ).reduction()
 }
@@ -65,8 +73,20 @@ private fun onSubmitJump(state: ThreadStateV2): ThreadReductionV2 {
     }
     val input = state.jumpInput.trim().removePrefix("#").removePrefix("No.")
     val target = input.toLongOrNull()
-        ?: return state.copy(jumpError = "请输入楼层数字").reduction()
-    if (target <= 0) return state.copy(jumpError = "楼层必须大于 0").reduction()
+        ?: return state.copy(
+            jumpError = if (capability.target == JumpTarget.PAGE) "请输入页码" else "请输入楼层数字",
+        ).reduction()
+    if (target <= 0) {
+        return state.copy(
+            jumpError = if (capability.target == JumpTarget.PAGE) "页码必须大于 0" else "楼层必须大于 0",
+        ).reduction()
+    }
+    if (capability.target == JumpTarget.PAGE) {
+        val maximum = state.totalPages?.takeIf { it > 0 }
+        if (maximum != null && target > maximum) {
+            return state.copy(jumpError = "页码超出范围（共 $maximum 页）").reduction()
+        }
+    }
     if (capability.target == JumpTarget.POST_NUMBER) {
         val maximum = when {
             state.usesServerWindows -> state.highestFloor.takeIf { it > 0 }

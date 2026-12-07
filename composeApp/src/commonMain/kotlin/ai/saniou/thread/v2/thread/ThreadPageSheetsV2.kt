@@ -9,6 +9,7 @@ import ai.saniou.coreui.v2.primitives.ThreadSpinner
 import ai.saniou.coreui.v2.primitives.ThreadTextField
 import ai.saniou.coreui.v2.primitives.ThreadTextFieldAppearanceV2
 import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.thread.domain.paging.JumpTarget
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
@@ -27,9 +28,17 @@ import androidx.compose.ui.unit.dp
 /** Jump, delete and report sheets. They own only their form state; the reducer owns the flow. */
 @Composable
 internal fun ThreadJumpDialogV2(state: ThreadStateV2, onEvent: (ThreadEventV2) -> Unit) {
+    // A page-jump source (NMB) pages replies; it has no floor, so the dialog must ask for a
+    // page and talk about pages. Printing 「第 1–N 楼」 there was both wrong and unusable.
+    val pageTarget = state.jumpCapability?.target == JumpTarget.PAGE
     ThreadSheetScaffold(
-        title = "跳转楼层",
-        subtitle = state.totalFloors?.let { "第 1–$it 楼" } ?: "输入目标楼层",
+        title = if (pageTarget) "跳转页码" else "跳转楼层",
+        subtitle = if (pageTarget) {
+            val current = state.pageIndex ?: 1
+            state.totalPages?.let { "第 $current / $it 页" } ?: "当前第 $current 页"
+        } else {
+            state.totalFloors?.let { "第 1–$it 楼" } ?: "输入目标楼层"
+        },
         onDismiss = { onEvent(ThreadEventV2.DismissJumpDialog) },
         actions = {
             ThreadButton(
@@ -48,8 +57,8 @@ internal fun ThreadJumpDialogV2(state: ThreadStateV2, onEvent: (ThreadEventV2) -
         ThreadTextField(
             value = state.jumpInput,
             onValueChange = { onEvent(ThreadEventV2.JumpInputChanged(it)) },
-            label = "楼层",
-            placeholder = "#12",
+            label = if (pageTarget) "页码" else "楼层",
+            placeholder = if (pageTarget) "1" else "#12",
             error = state.jumpError,
             singleLine = true,
             imeAction = ImeAction.Go,

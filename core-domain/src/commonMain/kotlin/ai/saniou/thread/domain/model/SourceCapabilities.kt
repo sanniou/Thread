@@ -45,7 +45,19 @@ data class SourceCapabilities(
     val hasUpvote: Boolean = false,      // 是否支持点赞
     val hasDownvote: Boolean = false,    // 是否支持点踩
     val hasPoOnly: Boolean = false,      // 是否支持只看PO
-    val hasJumpPage: Boolean = false,    // 是否支持跳页
+    /**
+     * Floor jump: the source can address a reply by its floor number (Tieba `pn`, Discourse
+     * `post_number`). Also what makes the reader print a floor identity (`#12`).
+     */
+    val hasJumpPage: Boolean = false,
+    /**
+     * Page jump only: the source can be asked for a page, but a reply has no floor (NMB).
+     *
+     * Kept apart from [hasJumpPage] because the two decide different things: this one only
+     * enables the jump entry, while [hasJumpPage] also picks the post identity. NMB labels a
+     * reply `No.<id>`, so folding both into one flag would have printed `#<id>` instead.
+     */
+    val hasPageJump: Boolean = false,
     val hasPoll: Boolean = false,        // 是否支持投票
     val hasHotReplies: Boolean = false,  // 是否支持热评
     /** Channel-level sign-in (e.g. Tieba forum sign / mSign). */
