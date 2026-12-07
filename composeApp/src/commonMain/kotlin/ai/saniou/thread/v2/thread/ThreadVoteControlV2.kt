@@ -1,9 +1,15 @@
 package ai.saniou.thread.v2.thread
 
+import ai.saniou.coreui.v2.primitives.ThreadButton
+import ai.saniou.coreui.v2.primitives.ThreadButtonSize
+import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
 import ai.saniou.coreui.v2.primitives.ThreadChip
+import ai.saniou.coreui.v2.primitives.ThreadDivider
+import ai.saniou.coreui.v2.primitives.ThreadSpinner
 import ai.saniou.coreui.v2.theme.ThreadThemeV2
 import ai.saniou.thread.domain.model.forum.PostVoting
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -12,6 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
 
 /** Test tag of the whole vote row, so a smoke test can prove it is absent. */
 internal const val POST_VOTE_TAG = "post-vote"
@@ -19,6 +26,11 @@ internal const val POST_VOTE_TAG = "post-vote"
 /** Test tags of the two directions; a source without the permission renders neither. */
 internal const val POST_VOTE_UP_TAG = "post-vote-up"
 internal const val POST_VOTE_DOWN_TAG = "post-vote-down"
+
+/** Topic upvote (`discourse-topic-voting`) tags. */
+internal const val TOPIC_VOTE_TAG = "topic-vote"
+internal const val TOPIC_VOTE_ACTION_TAG = "topic-vote-action"
+internal const val TOPIC_VOTERS_ACTION_TAG = "topic-voters-action"
 
 /**
  * 排序 chips of a Q&A topic (票数 / 最新).
@@ -62,6 +74,8 @@ internal fun PostVoteControlV2(
     voting: PostVoting,
     onVote: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    /** Opens the real voter list; null when the source cannot list voters. */
+    onShowVoters: (() -> Unit)? = null,
 ) {
     val colors = ThreadThemeV2.colors
     val spacing = ThreadThemeV2.spacing
@@ -75,7 +89,7 @@ internal fun PostVoteControlV2(
         horizontalArrangement = Arrangement.spacedBy(spacing.s3),
     ) {
         Text(
-            text = "${voting.voteCount} 票",
+            text = "${compactPostCountV2(voting.voteCount)} 票",
             style = typography.label,
             color = if (voting.voteCount > 0) colors.ink else colors.inkMuted,
             maxLines = 1,
@@ -94,5 +108,168 @@ internal fun PostVoteControlV2(
                 onClick = { onVote(VOTE_DOWN) },
             )
         }
+        if (onShowVoters != null && voting.voteCount > 0) {
+            ThreadButton(
+                onClick = onShowVoters,
+                text = "投票人",
+                variant = ThreadButtonVariant.Quiet,
+                size = ThreadButtonSize.Compact,
+            )
+        }
+    }
+}
+
+/**
+ * Topic upvote row (`discourse-topic-voting`), rendered on the OP.
+ *
+ * The count is the plugin's `vote_count`; the arrow is only offered when the payload's
+ * `can_vote` is true. The voters entry exists only when the server counted somebody, because a
+ * "0 人" list is not worth a request.
+ */
+@Composable
+internal fun TopicVoteControlV2(
+    vote: ThreadTopicVoteV2,
+    onVote: () -> Unit,
+    onShowVoters: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = ThreadThemeV2.colors
+    val spacing = ThreadThemeV2.spacing
+    val typography = ThreadThemeV2.typography
+    Row(
+        modifier = modifier.testTag(TOPIC_VOTE_TAG),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(spacing.s2),
+    ) {
+        if (vote.canVote) {
+            ThreadChip(
+                label = "${if (vote.voted) "✓" else "▲"} ${compactPostCountV2(vote.voteCount)}",
+                selected = vote.voted,
+                modifier = Modifier.testTag(TOPIC_VOTE_ACTION_TAG),
+                onClick = onVote,
+            )
+        } else {
+            Text(
+                text = "▲ ${compactPostCountV2(vote.voteCount)}",
+                style = typography.label,
+                color = colors.inkMuted,
+            )
+        }
+        if (vote.voteCount > 0) {
+            ThreadButton(
+                onClick = onShowVoters,
+                text = "${compactPostCountV2(vote.voteCount)} 人",
+                variant = ThreadButtonVariant.Quiet,
+                size = ThreadButtonSize.Compact,
+                modifier = Modifier.testTag(TOPIC_VOTERS_ACTION_TAG),
+            )
+        }
+    }
+}
+
+/** Readers who upvoted the topic (`GET /voting/who`). */
+@Composable
+internal fun TopicVotersPanelV2(
+    state: ThreadTopicVotersStateV2,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    if (!state.open) return
+    val colors = ThreadThemeV2.colors
+    val spacing = ThreadThemeV2.spacing
+    val typography = ThreadThemeV2.typography
+    Column(
+        modifier = modifier.fillMaxWidth().padding(vertical = spacing.s2),
+        verticalArrangement = Arrangement.spacedBy(spacing.s1),
+    ) {
+        ThreadDivider()
+        VoterPanelHeader(
+            title = "投票人 · ${compactPostCountV2(state.total)}",
+            loading = state.loading,
+            error = state.error,
+            onDismiss = onDismiss,
+        )
+        if (!state.loading && state.error == null) {
+            if (state.voters.isEmpty()) {
+                Text("名单为空", style = typography.meta, color = colors.inkMuted)
+            } else {
+                state.voters.forEach { voter ->
+                    Text(
+                        voter.name?.takeIf(String::isNotBlank) ?: voter.username,
+                        style = typography.meta,
+                        color = colors.inkSecondary,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Voters of one Q&A answer (`GET /post_voting/voters`), with their direction. */
+@Composable
+internal fun QaVotersPanelV2(
+    state: ThreadQaVotersStateV2,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    if (!state.open) return
+    val colors = ThreadThemeV2.colors
+    val spacing = ThreadThemeV2.spacing
+    val typography = ThreadThemeV2.typography
+    Column(
+        modifier = modifier.fillMaxWidth().padding(vertical = spacing.s2),
+        verticalArrangement = Arrangement.spacedBy(spacing.s1),
+    ) {
+        ThreadDivider()
+        VoterPanelHeader(
+            title = "投票人 · ${compactPostCountV2(state.total)}",
+            loading = state.loading,
+            error = state.error,
+            onDismiss = onDismiss,
+        )
+        if (!state.loading && state.error == null) {
+            if (state.voters.isEmpty()) {
+                Text("名单为空", style = typography.meta, color = colors.inkMuted)
+            } else {
+                state.voters.forEach { voter ->
+                    val direction = if (voter.direction == "down") "反对" else "赞成"
+                    Text(
+                        "${voter.name?.takeIf(String::isNotBlank) ?: voter.username} · $direction",
+                        style = typography.meta,
+                        color = colors.inkSecondary,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun VoterPanelHeader(
+    title: String,
+    loading: Boolean,
+    error: String?,
+    onDismiss: () -> Unit,
+) {
+    val colors = ThreadThemeV2.colors
+    val spacing = ThreadThemeV2.spacing
+    val typography = ThreadThemeV2.typography
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(spacing.s2),
+    ) {
+        Text(title, style = typography.label, color = colors.ink)
+        if (loading) ThreadSpinner(size = 14.dp)
+        if (error != null) {
+            Text(error, style = typography.meta, color = colors.danger)
+        }
+        androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+        ThreadButton(
+            onClick = onDismiss,
+            text = "收起",
+            variant = ThreadButtonVariant.Quiet,
+            size = ThreadButtonSize.Compact,
+        )
     }
 }

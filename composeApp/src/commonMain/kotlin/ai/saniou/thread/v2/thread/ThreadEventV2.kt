@@ -291,6 +291,35 @@ sealed interface ThreadEventV2 {
         val message: String? = null,
     ) : ThreadEventV2
 
+    /** Open the reaction palette for [postId] (long-press on the like button). */
+    data class OpenReactionPalette(val postId: String) : ThreadEventV2
+
+    data object DismissReactionPalette : ThreadEventV2
+
+    /** Load and show who gave each reaction on [postId]. */
+    data class OpenReactionUsers(val postId: String) : ThreadEventV2
+
+    data object DismissReactionUsers : ThreadEventV2
+
+    data class ReactionUsersLoaded(
+        val postId: String,
+        val groups: List<ThreadReactionUsersGroupV2>,
+    ) : ThreadEventV2
+
+    data class ReactionUsersFailed(val postId: String, val message: String? = null) : ThreadEventV2
+
+    /**
+     * Tieba 踩 on one floor (`opAgree agree_type=5`).
+     *
+     * A one-shot action, not a toggle: the connector has no “un-dislike” route, so the state
+     * is only marked after the server accepted the call.
+     */
+    data class DownvotePost(val postId: String) : ThreadEventV2
+
+    data class PostDownvoted(val postId: String) : ThreadEventV2
+
+    data class PostDownvoteFailed(val postId: String, val message: String? = null) : ThreadEventV2
+
     /** Accept (or unaccept) this post as the topic's answer. */
     data class ToggleAcceptedAnswer(val postId: String) : ThreadEventV2
 
@@ -320,6 +349,81 @@ sealed interface ThreadEventV2 {
      * request with `filter=activity` (the plugin's own 排序 nav). No-op on a non-Q&A topic.
      */
     data class SetVoteOrder(val order: ThreadOrderV2) : ThreadEventV2
+
+    // --- topic vote (`discourse-topic-voting`) ------------------------------------------------
+    /** Upvote the topic, or withdraw when the reader already voted. */
+    data object VoteTopic : ThreadEventV2
+
+    /** The plugin's own `vote_count` after the mutation. */
+    data class TopicVoteSettled(val vote: ThreadTopicVoteV2) : ThreadEventV2
+
+    data class TopicVoteFailed(
+        val previous: ThreadTopicVoteV2?,
+        val message: String? = null,
+    ) : ThreadEventV2
+
+    /** Open the readers who voted on the topic (`GET /voting/who`). */
+    data object OpenTopicVoters : ThreadEventV2
+
+    data object DismissTopicVoters : ThreadEventV2
+
+    data class TopicVotersLoaded(
+        val voters: List<ThreadVotedUserV2>,
+        val total: Long,
+    ) : ThreadEventV2
+
+    data class TopicVotersFailed(val message: String? = null) : ThreadEventV2
+
+    /** Open the voters of one Q&A answer (`GET /post_voting/voters`). */
+    data class OpenQaVoters(val postId: String) : ThreadEventV2
+
+    data object DismissQaVoters : ThreadEventV2
+
+    data class QaVotersLoaded(
+        val postId: String,
+        val voters: List<ThreadQaVoterV2>,
+        val total: Long,
+    ) : ThreadEventV2
+
+    data class QaVotersFailed(val postId: String, val message: String? = null) : ThreadEventV2
+
+    // --- Q&A comments (`discourse-post-voting`) ------------------------------------------------
+    /** Expand or collapse the comments under one answer; expanding loads the first page. */
+    data class ToggleQaComments(val postId: String) : ThreadEventV2
+
+    data class QaCommentsLoaded(
+        val postId: String,
+        val comments: List<ThreadQaCommentV2>,
+        val append: Boolean = false,
+        val hasMore: Boolean = false,
+    ) : ThreadEventV2
+
+    data class QaCommentsFailed(val postId: String, val message: String? = null) : ThreadEventV2
+
+    /** Ask for the next batch, keyed by the last real comment id. */
+    data class LoadMoreQaComments(val postId: String) : ThreadEventV2
+
+    data class QaCommentDraftChanged(val text: String) : ThreadEventV2
+
+    data class SubmitQaComment(val postId: String) : ThreadEventV2
+
+    data class QaCommentCreated(val postId: String, val comment: ThreadQaCommentV2) : ThreadEventV2
+
+    data class QaCommentCreateFailed(val postId: String, val message: String? = null) :
+        ThreadEventV2
+
+    /** Like / unlike one Q&A comment; the plugin has no dislike on comments. */
+    data class VoteQaComment(
+        val postId: String,
+        val commentId: Long,
+        val vote: Boolean,
+    ) : ThreadEventV2
+
+    data class QaCommentVoteFailed(
+        val postId: String,
+        val commentId: Long,
+        val message: String? = null,
+    ) : ThreadEventV2
 
     // --- boosts (`discourse-boosts`) ----------------------------------------------------------
     /** Open the boost composer for [postId]. The draft is per post, so this clears other drafts. */
@@ -505,6 +609,48 @@ sealed interface ThreadEffectV2 {
         val postId: String,
         val reaction: String,
         val previous: String? = null,
+    ) : ThreadEffectV2
+
+    /** Load the who-reacted groups of one post. */
+    data class LoadReactionUsers(val topicId: String, val postId: String) : ThreadEffectV2
+
+    /** Tieba 踩 one floor; the ack carries no count, so the reader only marks the action. */
+    data class SetPostDownvote(val topicId: String, val postId: String) : ThreadEffectV2
+
+    /** Cast/withdraw the topic upvote; [voted] is the desired state, not the old one. */
+    data class SetTopicVote(
+        val topicId: String,
+        val voted: Boolean,
+        val previous: ThreadTopicVoteV2? = null,
+    ) : ThreadEffectV2
+
+    /** Load the topic's voter list (`GET /voting/who`). */
+    data class LoadTopicVoters(val topicId: String) : ThreadEffectV2
+
+    /** Load one Q&A answer's voters (`GET /post_voting/voters?post_id=`). */
+    data class LoadQaVoters(val topicId: String, val postId: String) : ThreadEffectV2
+
+    /** Load one page of Q&A comments; [lastCommentId] 0 starts at the first page. */
+    data class LoadQaComments(
+        val topicId: String,
+        val postId: String,
+        val lastCommentId: Long,
+        val append: Boolean,
+    ) : ThreadEffectV2
+
+    /** Create one Q&A comment with the reader's raw markdown. */
+    data class CreateQaComment(
+        val topicId: String,
+        val postId: String,
+        val raw: String,
+    ) : ThreadEffectV2
+
+    /** Like / unlike one Q&A comment. */
+    data class VoteQaComment(
+        val topicId: String,
+        val postId: String,
+        val commentId: Long,
+        val vote: Boolean,
     ) : ThreadEffectV2
 
     /** 认领话题；成功后本地把指派人记成当前用户。 */

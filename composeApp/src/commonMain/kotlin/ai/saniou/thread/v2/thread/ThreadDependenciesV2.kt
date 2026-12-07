@@ -156,6 +156,58 @@ interface ThreadDependenciesV2 {
     ): Result<ThreadReactionUpdateV2> =
         Result.failure(UnsupportedOperationException("该来源未接入表情回应"))
 
+    /** Who gave each reaction on [postId], loaded on demand by the who-reacted panel. */
+    suspend fun reactionUsers(
+        topicId: String,
+        postId: String,
+    ): Result<List<ThreadReactionUsersGroupV2>> =
+        Result.failure(UnsupportedOperationException("该来源未接入回应人列表"))
+
+    /** Tieba 踩 on one floor; a source without the endpoint fails instead of pretending. */
+    suspend fun setPostDownvoted(topicId: String, postId: String): Result<Unit> =
+        Result.failure(UnsupportedOperationException("该来源未接入点踩"))
+
+    /**
+     * Upvote / withdraw the topic itself (`discourse-topic-voting`).
+     *
+     * The result is the plugin's own `vote_count`, never a locally adjusted number.
+     */
+    suspend fun setTopicVoted(topicId: String, voted: Boolean): Result<ThreadTopicVoteV2> =
+        Result.failure(UnsupportedOperationException("该来源未接入话题投票"))
+
+    /** Readers who voted on the topic (`GET /voting/who`). */
+    suspend fun topicVoters(topicId: String): Result<List<ThreadVotedUserV2>> =
+        Result.failure(UnsupportedOperationException("该来源未接入话题投票人列表"))
+
+    /** Voters of one Q&A answer (`GET /post_voting/voters`). */
+    suspend fun qaVoters(topicId: String, postId: String): Result<ThreadQaVotersV2> =
+        Result.failure(UnsupportedOperationException("该来源未接入问答投票人列表"))
+
+    /** One page of comments under a Q&A answer; [lastCommentId] 0 starts at the first page. */
+    suspend fun qaComments(
+        topicId: String,
+        postId: String,
+        lastCommentId: Long,
+    ): Result<List<ThreadQaCommentV2>> =
+        Result.failure(UnsupportedOperationException("该来源未接入问答评论"))
+
+    /** Create one comment under a Q&A answer. */
+    suspend fun createQaComment(
+        topicId: String,
+        postId: String,
+        raw: String,
+    ): Result<ThreadQaCommentV2> =
+        Result.failure(UnsupportedOperationException("该来源未接入问答评论"))
+
+    /** Like / unlike one Q&A comment. */
+    suspend fun setQaCommentVoted(
+        topicId: String,
+        postId: String,
+        commentId: Long,
+        vote: Boolean,
+    ): Result<Unit> =
+        Result.failure(UnsupportedOperationException("该来源未接入问答评论点赞"))
+
     /** Accept or unaccept this post as the topic's answer. */
     suspend fun setAcceptedAnswer(topicId: String, postId: String, accepted: Boolean): Result<Unit> =
         Result.failure(UnsupportedOperationException("该来源未接入采纳答案"))

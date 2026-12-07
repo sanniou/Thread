@@ -180,6 +180,14 @@ data class SourceCapabilities(
      */
     val supportsPostVoting: Boolean = false,
     /**
+     * `discourse-topic-voting` 插件：读者可以给**话题本身**投赞成票。
+     *
+     * 这是一个独立插件：站点可以只装问答（[supportsPostVoting]）而不装话题投票。
+     * 入口由本能力 **和** 话题负载的 `can_vote` 共同决定；为 true 时必须注册
+     * [ai.saniou.thread.domain.source.TopicVoteConnector]。
+     */
+    val supportsTopicVote: Boolean = false,
+    /**
      * `discourse-assign` 插件：话题/楼层可以指派给某个人或某个组。
      *
      * 站点没装插件时 `PUT /assign/assign` 会 404，所以入口由本能力 **和** 负载里的

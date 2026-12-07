@@ -36,7 +36,149 @@ internal object ThreadVoteReducerV2 {
         is ThreadEventV2.VotePost -> onVote(state, event)
         is ThreadEventV2.PostVoteSettled -> onSettled(state, event)
         is ThreadEventV2.PostVoteFailed -> onFailed(state, event)
+        ThreadEventV2.VoteTopic -> onVoteTopic(state)
+        is ThreadEventV2.TopicVoteSettled -> onTopicSettled(state, event)
+        is ThreadEventV2.TopicVoteFailed -> onTopicFailed(state, event)
+        ThreadEventV2.OpenTopicVoters -> onOpenTopicVoters(state)
+        ThreadEventV2.DismissTopicVoters ->
+            state.copy(topicVoters = state.topicVoters.copy(open = false)).reduction()
+        is ThreadEventV2.TopicVotersLoaded -> onTopicVotersLoaded(state, event)
+        is ThreadEventV2.TopicVotersFailed -> onTopicVotersFailed(state, event)
+        is ThreadEventV2.OpenQaVoters -> onOpenQaVoters(state, event.postId)
+        ThreadEventV2.DismissQaVoters ->
+            state.copy(qaVoters = state.qaVoters.copy(open = false)).reduction()
+        is ThreadEventV2.QaVotersLoaded -> onQaVotersLoaded(state, event)
+        is ThreadEventV2.QaVotersFailed -> onQaVotersFailed(state, event)
         else -> state.reduction()
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    // Topic upvote (`discourse-topic-voting`)
+    // ---------------------------------------------------------------------------------------------
+
+    /**
+     * One topic vote, optimistic only in the direction the server will echo back.
+     *
+     * The plugin's response carries `vote_count`, so the optimistic value is replaced by the
+     * server's own aggregate on settle; [TopicVoteFailed] restores the exact prior value.
+     */
+    private fun onVoteTopic(state: ThreadStateV2): ThreadReductionV2 {
+        if (!state.dialect.supportsTopicVote) return state.reduction()
+        val header = state.header ?: return state.reduction()
+        val vote = header.topicVote ?: return state.reduction()
+        if (!vote.canVote) return state.reduction()
+        val target = !vote.voted
+        val optimistic = vote.copy(
+            voted = target,
+            voteCount = (vote.voteCount + if (target) 1 else -1).coerceAtLeast(0),
+        )
+        return state.copy(header = header.copy(topicVote = optimistic)).reduction(
+            ThreadEffectV2.SetTopicVote(header.topicId, target, previous = vote),
+        )
+    }
+
+    private fun onTopicSettled(
+        state: ThreadStateV2,
+        event: ThreadEventV2.TopicVoteSettled,
+    ): ThreadReductionV2 {
+        val header = state.header ?: return state.reduction()
+        return state.copy(header = header.copy(topicVote = event.vote)).reduction()
+    }
+
+    private fun onTopicFailed(
+        state: ThreadStateV2,
+        event: ThreadEventV2.TopicVoteFailed,
+    ): ThreadReductionV2 {
+        val header = state.header ?: return state.reduction()
+        return state.copy(header = header.copy(topicVote = event.previous)).reduction(
+            // The plugin's text names the real reason (vote limit reached, closed topic), which
+            // a generic failure string would throw away.
+            ThreadEffectV2.Notify(event.message ?: "话题投票失败，已还原"),
+        )
+    }
+
+    private fun onOpenTopicVoters(state: ThreadStateV2): ThreadReductionV2 {
+        if (!state.dialect.supportsTopicVote) return state.reduction()
+        val header = state.header ?: return state.reduction()
+        val vote = header.topicVote ?: return state.reduction()
+        if (vote.voteCount <= 0) return state.reduction()
+        return state.copy(
+            topicVoters = state.topicVoters.copy(
+                open = true,
+                loading = true,
+                voters = emptyList(),
+                total = vote.voteCount,
+                error = null,
+            ),
+        ).reduction(ThreadEffectV2.LoadTopicVoters(header.topicId))
+    }
+
+    private fun onTopicVotersLoaded(
+        state: ThreadStateV2,
+        event: ThreadEventV2.TopicVotersLoaded,
+    ): ThreadReductionV2 = state.copy(
+        topicVoters = state.topicVoters.copy(
+            open = true,
+            loading = false,
+            voters = event.voters,
+            total = event.total,
+            error = null,
+        ),
+    ).reduction()
+
+    private fun onTopicVotersFailed(
+        state: ThreadStateV2,
+        event: ThreadEventV2.TopicVotersFailed,
+    ): ThreadReductionV2 = state.copy(
+        topicVoters = state.topicVoters.copy(
+            loading = false,
+            error = event.message ?: "投票人加载失败",
+        ),
+    ).reduction()
+
+    private fun onOpenQaVoters(state: ThreadStateV2, postId: String): ThreadReductionV2 {
+        if (!state.dialect.supportsPostVoting) return state.reduction()
+        val post = state.post(postId) ?: return state.reduction()
+        val voting = post.voting ?: return state.reduction()
+        if (voting.voteCount <= 0) return state.reduction()
+        val topicId = state.header?.topicId ?: return state.reduction()
+        return state.copy(
+            qaVoters = ThreadQaVotersStateV2(
+                targetPostId = postId,
+                open = true,
+                loading = true,
+                total = voting.voteCount,
+            ),
+        ).reduction(ThreadEffectV2.LoadQaVoters(topicId, post.id))
+    }
+
+    private fun onQaVotersLoaded(
+        state: ThreadStateV2,
+        event: ThreadEventV2.QaVotersLoaded,
+    ): ThreadReductionV2 {
+        if (state.qaVoters.targetPostId != event.postId) return state.reduction()
+        return state.copy(
+            qaVoters = state.qaVoters.copy(
+                open = true,
+                loading = false,
+                voters = event.voters,
+                total = event.total,
+                error = null,
+            ),
+        ).reduction()
+    }
+
+    private fun onQaVotersFailed(
+        state: ThreadStateV2,
+        event: ThreadEventV2.QaVotersFailed,
+    ): ThreadReductionV2 {
+        if (state.qaVoters.targetPostId != event.postId) return state.reduction()
+        return state.copy(
+            qaVoters = state.qaVoters.copy(
+                loading = false,
+                error = event.message ?: "投票人加载失败",
+            ),
+        ).reduction()
     }
 
     private fun onVote(state: ThreadStateV2, event: ThreadEventV2.VotePost): ThreadReductionV2 {

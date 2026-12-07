@@ -30,6 +30,12 @@ import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseCreateBookmark
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseCreateInviteRequest
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseCreatePostResponse
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseCurrentSessionResponse
+import ai.saniou.thread.data.source.discourse.remote.dto.DiscoursePostVotingCommentDto
+import ai.saniou.thread.data.source.discourse.remote.dto.DiscoursePostVotingCommentsResponse
+import ai.saniou.thread.data.source.discourse.remote.dto.DiscoursePostVotingVotersResponse
+import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseReactionUsersResponse
+import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseTopicVoteResponse
+import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseVotedUserDto
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseDraftResponse
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseDraftSaveResponse
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseDraftsResponse
@@ -345,6 +351,19 @@ interface DiscourseApi {
         @Path("reaction") reaction: String,
     ): SaniouResult<DiscoursePost>
 
+    /**
+     * Who gave which reaction (`discourse-reactions`).
+     *
+     * Verified route from the reference client (`CFluxDo lib/services/discourse/_posts.dart:419`):
+     * `GET /discourse-reactions/posts/{post_id}/reactions-users.json`, body
+     * `{reaction_users:[{id,count,users:[{id,username,name,avatar_template}]}]}`. The plugin
+     * returns at most a page of readers per reaction; `count` is the real total.
+     */
+    @GET("discourse-reactions/posts/{post_id}/reactions-users.json")
+    suspend fun getPostReactionUsers(
+        @Path("post_id") postId: String,
+    ): SaniouResult<DiscourseReactionUsersResponse>
+
     // ---------------------------------------------------------------------------------------------
     // discourse-assign — plugin engine mounted at /assign
     // ---------------------------------------------------------------------------------------------
@@ -447,6 +466,79 @@ interface DiscourseApi {
         @Field("post_id") postId: String,
         @Field("direction") direction: String,
     ): SaniouResult<DiscourseBasicResponse>
+
+    /**
+     * Voters of one Q&A answer (`GET /post_voting/voters?post_id=`).
+     *
+     * The plugin caps the list (about 20) and reports the real total in
+     * `total_voters_count`, which is the number the UI must print.
+     */
+    @GET("post_voting/voters")
+    suspend fun getPostVotingVoters(
+        @Query("post_id") postId: String,
+    ): SaniouResult<DiscoursePostVotingVotersResponse>
+
+    /**
+     * Comments under one Q&A answer (`GET /post_voting/comments?post_id=&last_comment_id=`).
+     *
+     * `last_comment_id = 0` asks for the first batch; a non-zero id asks for rows after it.
+     */
+    @GET("post_voting/comments")
+    suspend fun getPostVotingComments(
+        @Query("post_id") postId: String,
+        @Query("last_comment_id") lastCommentId: Long,
+    ): SaniouResult<DiscoursePostVotingCommentsResponse>
+
+    /** Create a Q&A comment (`POST /post_voting/comments`, form `post_id` + `raw`). */
+    @POST("post_voting/comments")
+    @FormUrlEncoded
+    suspend fun createPostVotingComment(
+        @Field("post_id") postId: String,
+        @Field("raw") raw: String,
+    ): SaniouResult<DiscoursePostVotingCommentDto>
+
+    /** Like a Q&A comment (`POST /post_voting/vote/comment`, form `comment_id`). */
+    @POST("post_voting/vote/comment")
+    @FormUrlEncoded
+    suspend fun votePostVotingComment(
+        @Field("comment_id") commentId: String,
+    ): SaniouResult<DiscourseBasicResponse>
+
+    /** Remove a Q&A comment like (`DELETE`, query `comment_id`). */
+    @DELETE("post_voting/vote/comment")
+    suspend fun unvotePostVotingComment(
+        @Query("comment_id") commentId: String,
+    ): SaniouResult<DiscourseBasicResponse>
+
+    // ---------------------------------------------------------------------------------------------
+    // discourse-topic-voting — upvote the topic itself
+    // ---------------------------------------------------------------------------------------------
+
+    /**
+     * Upvote a topic (`POST /voting/vote`, form `topic_id`).
+     *
+     * Verified from the reference client (`CFluxDo lib/services/discourse/_voting.dart:64-90`):
+     * the route is namespaced `voting`, not `discourse-voting`, and returns the plugin's
+     * `VoteResponse` with the authoritative `vote_count`.
+     */
+    @POST("voting/vote")
+    @FormUrlEncoded
+    suspend fun voteTopic(
+        @Field("topic_id") topicId: String,
+    ): SaniouResult<DiscourseTopicVoteResponse>
+
+    /** Withdraw a topic vote (`POST /voting/unvote`, form `topic_id`). */
+    @POST("voting/unvote")
+    @FormUrlEncoded
+    suspend fun unvoteTopic(
+        @Field("topic_id") topicId: String,
+    ): SaniouResult<DiscourseTopicVoteResponse>
+
+    /** Readers who voted on the topic (`GET /voting/who?topic_id=` returns a bare array). */
+    @GET("voting/who")
+    suspend fun getTopicVoters(
+        @Query("topic_id") topicId: String,
+    ): SaniouResult<List<DiscourseVotedUserDto>>
 
     // Withdrawing a vote is `DELETE /post_voting/vote` **with a form body** `post_id`
     // (Discourse's own client sends `{post_id}` as a form body and `votes#destroy` reads

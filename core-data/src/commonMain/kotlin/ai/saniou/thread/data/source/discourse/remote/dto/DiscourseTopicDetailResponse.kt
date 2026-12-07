@@ -58,6 +58,19 @@ data class DiscourseTopicDetailResponse(
     @SerialName("is_post_voting")
     val isPostVoting: Boolean? = null,
     /**
+     * `discourse-topic-voting` fields, serialized only when the plugin is enabled.
+     *
+     * `null` means the plugin did not report the field, which is different from a real
+     * `false`/`0`: a hidden affordance is better than claiming a vote the server never
+     * counted. These are topic-level votes, unrelated to post-voting's `is_post_voting`.
+     */
+    @SerialName("can_vote")
+    val canVote: Boolean? = null,
+    @SerialName("vote_count")
+    val voteCount: Long? = null,
+    @SerialName("user_voted")
+    val userVoted: Boolean? = null,
+    /**
      * `discourse-assign` state of this topic.
      *
      * `can_assign` is serialized only when a current user exists and `can_assign?` passes, so

@@ -34,6 +34,7 @@ import ai.saniou.thread.domain.source.TopicHubConnector
 import ai.saniou.thread.domain.source.TopicSearchConnector
 import ai.saniou.thread.domain.source.TopicStreamConnector
 import ai.saniou.thread.domain.source.TopicTrackingConnector
+import ai.saniou.thread.domain.source.TopicVoteConnector
 import ai.saniou.thread.domain.source.UploadConnector
 import ai.saniou.thread.domain.source.UserContentConnector
 import ai.saniou.thread.domain.source.UserProfileConnector
@@ -126,6 +127,8 @@ class DefaultSourceCatalog(
     override fun boosts(sourceId: String): BoostConnector? = activeRegistrations[sourceId]?.boosts
     override fun postVoting(sourceId: String): PostVotingConnector? =
         activeRegistrations[sourceId]?.postVoting
+    override fun topicVote(sourceId: String): TopicVoteConnector? =
+        activeRegistrations[sourceId]?.topicVote
     override fun nestedThread(sourceId: String): NestedThreadConnector? =
         activeRegistrations[sourceId]?.nestedThread
     override fun topicSearch(sourceId: String): TopicSearchConnector? =

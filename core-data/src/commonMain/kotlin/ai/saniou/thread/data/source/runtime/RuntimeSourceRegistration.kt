@@ -33,6 +33,7 @@ import ai.saniou.thread.domain.source.TopicHubConnector
 import ai.saniou.thread.domain.source.TopicSearchConnector
 import ai.saniou.thread.domain.source.TopicStreamConnector
 import ai.saniou.thread.domain.source.TopicTrackingConnector
+import ai.saniou.thread.domain.source.TopicVoteConnector
 import ai.saniou.thread.domain.source.UploadConnector
 import ai.saniou.thread.domain.source.UserContentConnector
 import ai.saniou.thread.domain.source.UserProfileConnector
@@ -75,6 +76,7 @@ data class RuntimeSourceRegistration(
     val privateMessages: PrivateMessageConnector? = null,
     val boosts: BoostConnector? = null,
     val postVoting: PostVotingConnector? = null,
+    val topicVote: TopicVoteConnector? = null,
     val nestedThread: NestedThreadConnector? = null,
     val topicSearch: TopicSearchConnector? = null,
     /** `discourse-mini-app`；能力 [SourceCapabilities.supportsMiniApps] 为 true 时必须注册。 */
@@ -117,6 +119,7 @@ data class RuntimeSourceRegistration(
             privateMessages,
             boosts,
             postVoting,
+            topicVote,
             nestedThread,
             topicSearch,
             miniApps,
@@ -159,6 +162,7 @@ data class RuntimeSourceRegistration(
             privateMessages = privateMessages,
             boosts = boosts,
             postVoting = postVoting,
+            topicVote = topicVote,
             nestedThread = nestedThread,
             topicSearch = topicSearch,
             miniApps = miniApps,

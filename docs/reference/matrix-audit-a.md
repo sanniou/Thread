@@ -19,8 +19,8 @@ The brief says 127 rows; the §1.1–1.7 tables in `feature-matrix.md:69-267` ac
 | 1.4 Thread/floors/nested | 30 | 18 | 6 | 6 | 0 |
 | 1.5 Composer | 35 | 10 | 10 | 15 | 0 |
 | 1.6 Media | 15 | 7 | 3 | 5 | 0 |
-| 1.7 Reactions/votes/polls | 10 | 5 | 4 | 1 | 0 |
-| **TOTAL** | **135** | **59** | **41** | **35** | **0** |
+| 1.7 Reactions/votes/polls | 10 | 10 | 0 | 0 | 0 |
+| **TOTAL** | **135** | **64** | **37** | **34** | **0** |
 
 ## Rows
 
@@ -180,16 +180,16 @@ kept where nothing moved.
 ### 1.7
 | ID | Capability | Verdict | Thread evidence | What remains |
 |---|---|---|---|---|
-| react.upvote | Like / agree | done | Button `comp/thread/ThreadPostV2.kt:347-359`; connector `DomainThreadDependenciesV2.kt:441-456` | — |
-| react.downvote | Dislike | partial | Tieba connector exists `core/tieba/TiebaReactionConnector.kt:47-55`; dialect has no downvote field/UI (`comp/dialect/SourceDialectV2.kt:110-150`) | v2 downvote |
-| react.custom | Reaction palette | partial | Palette `comp/thread/ThreadReactionV2.kt:50-92` opens on tap; no long-press and no who-reacted list | long-press + users |
-| react.count | Count display | partial | Counts in chips (`ThreadReactionV2.kt:60-63`) and like label; no compact 万/亿 formatter in the post bar | short format |
-| poll.vote | Poll voting | done | `comp/thread/ThreadPollV2.kt:50-120`; connector `DomainThreadDependenciesV2.kt:448-459`; Tieba correctly read-only (`ThreadPollV2.kt:90-100`) | — |
-| vote.topic | Topic upvote | missing | No topic-level vote connector in `dom/source/ConnectorRegistry.kt` (grep = 0) | whole flow |
-| vote.postQA | Q&A post voting | partial | `ThreadPostV2.kt:143-149` + `DomainThreadDependenciesV2.kt:592-610`; no voters list or comments | voters/comments |
-| solution.accept | Accept answer | done | Menu `ThreadPostV2.kt:411-418`; connector `DomainThreadDependenciesV2.kt:479-490` | — |
-| boost.create | Boost create/repost | done | Button `ThreadPostV2.kt:372-382`; composer effect `DomainThreadDependenciesV2.kt:617-632`; BOOST block `ThreadBoostBlockV2.kt` | — |
-| react.flag | Flag reaction/boost | done | Boost flag sheet `ThreadPageV2.kt:158-175`; connector `DomainThreadDependenciesV2.kt:652-668` | — |
+| react.upvote | Like / agree | done | Button `comp/thread/ThreadPostV2.kt:460-485`; connector `comp/wiring/DomainThreadDependenciesV2.kt:483-499` | — |
+| react.downvote | Dislike | done | Tieba connector `core/tieba/TiebaReactionConnector.kt:47-55`; dialect gate `comp/dialect/SourceDialectV2.kt:226`; button `comp/thread/ThreadPostV2.kt:486-496`; optimistic/revert `comp/thread/ThreadReactionReducerV2.kt:86-110`; wiring `comp/wiring/DomainThreadDependenciesV2.kt:579-588`. The ack carries no count, so the label keeps the payload's `disagreeCount` and only the action state changes; no number is invented | — |
+| react.custom | Reaction palette | done | Palette `comp/thread/ThreadReactionV2.kt:73-160` (hover 300 ms, tap ＋, long-press like `ThreadPostV2.kt:466-470`); who-reacted panel on chip long-press `ThreadReactionV2.kt:163-260`; connector `core/discourse/DiscoursePluginConnectors.kt:82-108`; route `core/discourse/remote/DiscourseApi.kt:354-366`. Group `count` is the server total; the readers list is the plugin's page | — |
+| react.count | Count display | done | `compactPostCountV2` (`9999` / `1.2万` / `1亿`) `comp/thread/ThreadReactionV2.kt:44-61`; reaction chips `:107`, like label `ThreadPostV2.kt:469`, Q&A + topic vote counts `ThreadVoteControlV2.kt:92,146,161` | — |
+| poll.vote | Poll voting | done | `comp/thread/ThreadPollV2.kt:50-120`; connector `comp/wiring/DomainThreadDependenciesV2.kt:516-526`; Tieba correctly read-only (`ThreadPollV2.kt:90-100`) | — |
+| vote.topic | Topic upvote | done | Connector `core/discourse/DiscoursePluginConnectors.kt:232-262`; routes `core/discourse/remote/DiscourseApi.kt:526-541`; payload mapping `core/discourse/remote/dto/DiscourseCapabilityMapper.kt:146-156`; header `comp/wiring/ThreadPresentationMappingV2.kt:82-91`; OP control `comp/thread/ThreadPostV2.kt:451-459`; reducer `comp/thread/ThreadVoteReducerV2.kt:65-97`; voters panel `comp/thread/ThreadVoteControlV2.kt:172-205` | — |
+| vote.postQA | Q&A post voting | done | Votes `comp/thread/ThreadPostV2.kt:195-200` + `comp/wiring/DomainThreadDependenciesV2.kt:888-903`; voters connector `core/discourse/DiscoursePostVotingConnector.kt:121-139` + panel `comp/thread/ThreadVoteControlV2.kt:210-242`; comments read/create/like `core/discourse/DiscoursePostVotingConnector.kt:141-160`, panel `comp/thread/ThreadPostVoteCommentsV2.kt:62-177`; routes `core/discourse/remote/DiscourseApi.kt:470-509` | comments load on demand; the endpoint reports no page total, so 加载更多 ends on the first empty batch |
+| solution.accept | Accept answer | done | Menu `comp/thread/ThreadPostV2.kt:560-566`; connector `comp/wiring/DomainThreadDependenciesV2.kt:736-749` | — |
+| boost.create | Boost create/repost | done | Button `comp/thread/ThreadPostV2.kt:516-526`; composer effect `comp/wiring/DomainThreadDependenciesV2.kt:913-928`; BOOST block `comp/thread/ThreadBoostBlockV2.kt` | — |
+| react.flag | Flag reaction/boost | done | Boost flag sheet `comp/thread/ThreadPageV2.kt:158-175`; connector `comp/wiring/DomainThreadDependenciesV2.kt:948-964` | — |
 
 ## Buttons (§3.x)
 
@@ -261,10 +261,10 @@ Covered: §3.1 account/shell rows only (profile-editor and theme-editor rows bel
 | Long-press progress capsule | 3.3 | missing | no capsule | — |
 | TOC FAB / panel | 3.3 | missing | no TOC | — |
 | 已解决 N 解决方案 banner | 3.3 | partial | accepted chip only (`ThreadPostV2.kt:220-228`); no topic banner | — |
-| ▲ vote / ✓ voted (topic) | 3.3 | missing | no topic vote (1.7) | — |
+| ▲ vote / ✓ voted (topic) | 3.3 | done | OP control `comp/thread/ThreadPostV2.kt:451-459`; chip/panel `comp/thread/ThreadVoteControlV2.kt:130-205`; connector `core/discourse/DiscoursePluginConnectors.kt:232-262` | — |
 | bell notification level | 3.3 | missing | no bell (`ThreadPageHeaderV2.kt:110-186`) | connector exists, no UI |
 | Bookmark (post footer) | 3.3 | done | `ThreadPostV2.kt:360-370` | — |
-| Reaction button | 3.3 | done | `ThreadPostV2.kt:154-158`; palette `ThreadReactionV2.kt:56` | tap, not long-press |
+| Reaction button | 3.3 | done | `ThreadPostV2.kt:460-485`; palette `ThreadReactionV2.kt:73-160`; long-press like at `ThreadPostV2.kt:466-470`, long-press chip opens who-reacted `ThreadReactionV2.kt:163-260` | — |
 | more (flag/edit/delete) | 3.3 | done | `ThreadPostV2.kt:402-437` | — |
 | pencil + revisions | 3.3 | missing | no revisions | — |
 | Whisper eye-off | 3.3 | missing | no staff-only marker in v2 | — |
@@ -395,7 +395,7 @@ Covered: §4.1 all rows; §4.2 all rows except the chat-composer row (family 1.1
 - **`feed.dismiss` has no v2 caller.** `DiscourseFeedConnector.dismissNewTopics` (`core/discourse/DiscourseFeedConnector.kt:56-64`) is real, but no v2 `FeedEventV2`/effect reaches it; dismissal is unreachable rather than absent, which the family audit would otherwise read as “implemented”.
 
 ## Notes / limits
-- Full JVM suite is not run (read-only audit); all verdicts come from code paths at `41799fff`, not test counts.
+- The 1.7 rows were re-derived and implemented after the original read-only pass; the evidence above is the post-change HEAD. The full JVM suite was run for this family (see the delivery report), unlike the original audit note.
 - 0 unverified rows: every row resolved to a present path or a bounded absence (grep = 0 + nearest host cited).
 - Matrix §3/§4 are dated to `a6a787ca`; every label above was re-checked against HEAD source, not copied.
 - 1.1 runtime gaps (none of these is claimed as verified): `POST /user-api-key/revoke` is exercised

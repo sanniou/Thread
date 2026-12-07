@@ -143,7 +143,17 @@ internal fun DiscourseTopicDetailResponse.toDomainWindow(
         summary = null,
         tags = tags.map { tag -> discourseTag(sourceId, sourceBaseUrl, tag) },
         lastReplyAt = lastPostedAt.parseInstant().toEpochMilliseconds(),
-        voting = TopicVoting(isQa = true).takeIf { isPostVoting == true },
+        voting = TopicVoting(
+            isQa = isPostVoting == true,
+            voteCount = voteCount,
+            canVote = canVote == true,
+            userVoted = userVoted == true,
+        ).takeIf {
+            // The two plugins are independent: a Q&A topic is a real payload even when
+            // topic-voting is absent, and a topic-voting payload is real even when the
+            // topic is not Q&A. Nothing is published when neither plugin reported a field.
+            isPostVoting == true || voteCount != null || canVote != null || userVoted != null
+        },
     )
     return TopicWindow(
         topic = topic,

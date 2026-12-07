@@ -43,6 +43,9 @@ interface BoostConnector : SourceConnector {
  *
  * 读侧（票数/方向）随楼层负载一起回来，不需要本连接器；本连接器只负责写。
  * 站点没开插件时整个连接器不注册，`supportsPostVoting` 保持 false。
+ *
+ * 投票人 / 评论是本插件的**附带**能力，默认全部失败：没有实现这些端点的适配器
+ * 必须诚实地报错，而不是返回空列表冒充“还没有人评论”。
  */
 interface PostVotingConnector : SourceConnector {
     /**
@@ -57,6 +60,90 @@ interface PostVotingConnector : SourceConnector {
 
     /** 撤销投票；超出站点时间窗时服务端 403，错误原样返回。 */
     suspend fun removeVote(postId: String): Result<PostVoting>
+
+    /** 赞成/反对的投票人（服务端最多返回最近约 20 条，`total` 是真实总数）。 */
+    suspend fun voters(postId: String): Result<PostVotingVoters> =
+        Result.failure(UnsupportedOperationException("Source '$sourceId' cannot list Q&A voters"))
+
+    /** 答案下的评论；[lastCommentId] 为 0 取第一批，否则取该 id 之后的增量。 */
+    suspend fun comments(postId: String, lastCommentId: Long = 0L): Result<List<PostVotingComment>> =
+        Result.failure(UnsupportedOperationException("Source '$sourceId' cannot list Q&A comments"))
+
+    /** 发表一条答案评论，返回服务端生成的那一行。 */
+    suspend fun createComment(postId: String, raw: String): Result<PostVotingComment> =
+        Result.failure(UnsupportedOperationException("Source '$sourceId' cannot comment on a Q&A answer"))
+
+    /** 给一条答案评论点赞 / 取消赞（评论只有赞，没有踩）。 */
+    suspend fun voteComment(commentId: Long, vote: Boolean): Result<Unit> =
+        Result.failure(UnsupportedOperationException("Source '$sourceId' cannot vote on a Q&A comment"))
+}
+
+/** One user who voted on a Q&A answer (`GET /post_voting/voters`). */
+data class PostVotedUser(
+    val id: Long = 0,
+    val username: String,
+    val name: String? = null,
+    val avatarUrl: String? = null,
+    /** `up` or `down`, verbatim from the plugin. */
+    val direction: String = "up",
+)
+
+/** Voters page: the plugin caps the rows but reports the real total. */
+data class PostVotingVoters(
+    val voters: List<PostVotedUser> = emptyList(),
+    val total: Int = 0,
+)
+
+/** One Q&A answer comment (`discourse-post-voting` comments). */
+data class PostVotingComment(
+    val id: Long = 0,
+    val username: String = "",
+    val name: String? = null,
+    val avatarUrl: String? = null,
+    val raw: String = "",
+    val cooked: String = "",
+    val createdAt: String? = null,
+    val voteCount: Long = 0,
+    val userVoted: Boolean = false,
+)
+
+/** One reader who voted on the topic itself (`discourse-topic-voting`). */
+data class TopicVotedUser(
+    val id: Long = 0,
+    val username: String,
+    val name: String? = null,
+    val avatarUrl: String? = null,
+)
+
+/**
+ * `discourse-topic-voting` state after a vote / unvote.
+ *
+ * `can_vote`, `vote_count` and `votes_left` are the plugin's own response fields; `voted`
+ * is not in the payload, so the connector derives it from the call the server accepted
+ * (vote => true, unvote => false) — never from a local guess about the count.
+ */
+data class TopicVoteState(
+    val canVote: Boolean = false,
+    val voted: Boolean = false,
+    val voteCount: Long = 0,
+    val votesLeft: Long = 0,
+)
+
+/**
+ * Topic-level upvote (`discourse-topic-voting`).
+ *
+ * Routes (CFluxDo `lib/services/discourse/_voting.dart`): `POST /voting/vote` with form
+ * `topic_id`, `POST /voting/unvote` with form `topic_id`, and `GET /voting/who?topic_id=`.
+ * The two mutations return the plugin's `VoteResponse`; the who endpoint returns an array.
+ * A site without the plugin answers 404, so the connector is only registered when the
+ * source advertises [ai.saniou.thread.domain.model.SourceCapabilities.supportsTopicVote].
+ */
+interface TopicVoteConnector : SourceConnector {
+    suspend fun vote(topicId: String): Result<TopicVoteState>
+
+    suspend fun unvote(topicId: String): Result<TopicVoteState>
+
+    suspend fun voters(topicId: String): Result<List<TopicVotedUser>>
 }
 
 /**

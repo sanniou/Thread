@@ -3,6 +3,7 @@ package ai.saniou.coreui.v2.primitives
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
@@ -34,6 +35,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -60,6 +62,14 @@ fun ThreadChip(
     onDismiss: (() -> Unit)? = null,
     dismissContentDescription: String = "Remove",
     role: Role = Role.Button,
+    /**
+     * Optional long-press action (e.g. “show who reacted” on a reaction chip).
+     *
+     * A null keeps the exact `selectable` semantics the chip has always had; a non-null
+     * switches to `combinedClickable` so the long press is a real accessibility action
+     * instead of a pointer-only overlay that would swallow the tap.
+     */
+    onLongClick: (() -> Unit)? = null,
 ) {
     val colors = ThreadThemeV2.colors
     val interactionSource = remember { MutableInteractionSource() }
@@ -73,13 +83,28 @@ fun ThreadChip(
             .heightIn(min = ThreadMinTouchTargetV2)
             .onFocusChanged { focused = it.isFocused }
             .hoverable(interactionSource = interactionSource, enabled = enabled)
-            .selectable(
-                selected = selected,
-                enabled = enabled,
-                role = role,
-                interactionSource = interactionSource,
-                indication = null,
-                onClick = onClick,
+            .then(
+                if (onLongClick != null) {
+                    Modifier
+                        .semantics { this.selected = selected }
+                        .combinedClickable(
+                            enabled = enabled,
+                            role = role,
+                            interactionSource = interactionSource,
+                            indication = null,
+                            onClick = onClick,
+                            onLongClick = onLongClick,
+                        )
+                } else {
+                    Modifier.selectable(
+                        selected = selected,
+                        enabled = enabled,
+                        role = role,
+                        interactionSource = interactionSource,
+                        indication = null,
+                        onClick = onClick,
+                    )
+                },
             ),
         contentAlignment = Alignment.CenterStart,
     ) {

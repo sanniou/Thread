@@ -59,6 +59,7 @@ class DiscourseCapabilityConformanceTest {
             drafts = DiscourseDraftConnector(context),
             postActions = DiscoursePostActionConnector(context),
             postVoting = DiscoursePostVotingConnector(context),
+            topicVote = DiscourseTopicVoteConnector(context),
             // Plugin-gated capabilities: both connectors exist and answer 404 with an
             // actionable message when the plugin is absent, so the capability is honest.
             assign = DiscourseAssignConnector(context),

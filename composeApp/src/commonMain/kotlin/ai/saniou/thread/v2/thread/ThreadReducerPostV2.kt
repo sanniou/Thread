@@ -49,6 +49,28 @@ internal object ThreadReducerPostV2 {
         is ThreadEventV2.ToggleReaction -> toggleReaction(state, event)
         is ThreadEventV2.ReactionSettled -> onReactionSettled(state, event)
         is ThreadEventV2.ReactionFailed -> onReactionFailed(state, event)
+        // Palette / who-reacted / 踩 (own reducer: they either read a server list or mark an
+        // action the server accepted, and share no arithmetic with the toggle above).
+        is ThreadEventV2.OpenReactionPalette,
+        ThreadEventV2.DismissReactionPalette,
+        is ThreadEventV2.OpenReactionUsers,
+        ThreadEventV2.DismissReactionUsers,
+        is ThreadEventV2.ReactionUsersLoaded,
+        is ThreadEventV2.ReactionUsersFailed,
+        is ThreadEventV2.DownvotePost,
+        is ThreadEventV2.PostDownvoted,
+        is ThreadEventV2.PostDownvoteFailed -> ThreadReactionReducerV2.reduce(state, event)
+        // Q&A comments (`discourse-post-voting`), kept in their own reducer.
+        is ThreadEventV2.ToggleQaComments,
+        is ThreadEventV2.LoadMoreQaComments,
+        is ThreadEventV2.QaCommentsLoaded,
+        is ThreadEventV2.QaCommentsFailed,
+        is ThreadEventV2.QaCommentDraftChanged,
+        is ThreadEventV2.SubmitQaComment,
+        is ThreadEventV2.QaCommentCreated,
+        is ThreadEventV2.QaCommentCreateFailed,
+        is ThreadEventV2.VoteQaComment,
+        is ThreadEventV2.QaCommentVoteFailed -> ThreadVoteCommentsReducerV2.reduce(state, event)
         is ThreadEventV2.TogglePolicy -> togglePolicy(state, event.postId)
         is ThreadEventV2.PolicySettled -> onPolicySettled(state, event)
         is ThreadEventV2.PolicyFailed -> onPolicyFailed(state, event)

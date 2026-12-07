@@ -43,6 +43,11 @@ data class ThreadHeaderV2(
      * the reader did not pick.
      */
     val watchLevel: ThreadWatchLevelV2? = null,
+    /**
+     * Topic-level upvote (`discourse-topic-voting`); `null` when the payload carried no
+     * topic-vote fields, so no button and no count are invented.
+     */
+    val topicVote: ThreadTopicVoteV2? = null,
 )
 
 /**
@@ -220,6 +225,16 @@ data class ThreadStateV2(
     val highestFloor: Long = 0,
     /** Reaction ids the site offers (`valid_reactions`); empty hides the palette. */
     val availableReactions: List<String> = emptyList(),
+    /** Post whose reaction palette is open (`null` = closed); a long-press on the like opens it. */
+    val reactionPalettePostId: String? = null,
+    /** Who-reacted panel of one post, loaded on demand. */
+    val reactionUsers: ThreadReactionUsersStateV2 = ThreadReactionUsersStateV2(),
+    /** Topic upvote voter list; empty/closed when the reader never opened it. */
+    val topicVoters: ThreadTopicVotersStateV2 = ThreadTopicVotersStateV2(),
+    /** Q&A answer voter panel (`GET /post_voting/voters`). */
+    val qaVoters: ThreadQaVotersStateV2 = ThreadQaVotersStateV2(),
+    /** Q&A answer comments (`discourse-post-voting`), expanded per answer. */
+    val qaComments: ThreadQaCommentsStateV2 = ThreadQaCommentsStateV2(),
     /** Poll selections per post, before the vote is submitted. */
     val pollSelections: Map<String, Set<String>> = emptyMap(),
     /** Posts whose poll vote is in flight. */

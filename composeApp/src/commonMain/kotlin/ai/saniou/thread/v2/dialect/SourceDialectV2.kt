@@ -116,6 +116,8 @@ data class ThreadDialectV2(
     val supportsQuote: Boolean,
     val supportsLike: Boolean,
     val likeLabel: String,
+    /** Tieba 踩 (`opAgree agree_type=5`); the button renders only when the source has it. */
+    val supportsDownvote: Boolean = false,
     val supportsReactions: Boolean,
     val supportsPoll: Boolean,
     val supportsPollVoting: Boolean,
@@ -142,6 +144,8 @@ data class ThreadDialectV2(
      * would refuse one.
      */
     val supportsPostVoting: Boolean,
+    /** `discourse-topic-voting`: the topic itself can be upvoted. */
+    val supportsTopicVote: Boolean = false,
     /**
      * The reader may switch a Q&A topic between 票数 and 最新 order.
      *
@@ -219,6 +223,7 @@ fun threadDialectV2(capabilities: SourceCapabilities): ThreadDialectV2 {
         supportsQuote = capabilities.supportsReplies,
         supportsLike = capabilities.hasUpvote,
         likeLabel = "赞",
+        supportsDownvote = capabilities.hasDownvote,
         supportsReactions = capabilities.supportsPostReactions,
         supportsPoll = capabilities.hasPoll,
         supportsPollVoting = capabilities.hasPoll && capabilities.supportsPollVoting,
@@ -232,6 +237,7 @@ fun threadDialectV2(capabilities: SourceCapabilities): ThreadDialectV2 {
         supportsEmoticonTokens = capabilities.supportsEmoticonTokens,
         supportsBoost = capabilities.supportsBoost,
         supportsPostVoting = capabilities.supportsPostVoting,
+        supportsTopicVote = capabilities.supportsTopicVote,
         supportsVoteOrder = capabilities.supportsPostVoting && capabilities.supportsTopicWindow,
         supportsNestedTree = capabilities.supportsNestedTree,
         supportsTopicSearch = capabilities.supportsTopicSearch,

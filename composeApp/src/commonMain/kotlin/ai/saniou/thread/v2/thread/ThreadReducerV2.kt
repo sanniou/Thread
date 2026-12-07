@@ -74,6 +74,19 @@ object ThreadReducerV2 {
         ThreadEventV2.ToggleNestedVisible,
         is ThreadEventV2.SetVoteOrder -> ThreadReducerFilterV2.reduce(state, event)
 
+        // 话题级投票（`discourse-topic-voting`）：与问答楼层投票共用 reducer。
+        ThreadEventV2.VoteTopic,
+        is ThreadEventV2.TopicVoteSettled,
+        is ThreadEventV2.TopicVoteFailed,
+        ThreadEventV2.OpenTopicVoters,
+        ThreadEventV2.DismissTopicVoters,
+        is ThreadEventV2.TopicVotersLoaded,
+        is ThreadEventV2.TopicVotersFailed,
+        is ThreadEventV2.OpenQaVoters,
+        ThreadEventV2.DismissQaVoters,
+        is ThreadEventV2.QaVotersLoaded,
+        is ThreadEventV2.QaVotersFailed -> ThreadVoteReducerV2.reduce(state, event)
+
         is ThreadEventV2.ToggleNested,
         is ThreadEventV2.LoadNestedReplies,
         is ThreadEventV2.NestedRepliesLoaded,

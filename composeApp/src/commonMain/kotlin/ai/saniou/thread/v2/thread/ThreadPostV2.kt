@@ -194,6 +194,14 @@ internal fun ThreadPostItemV2(
             PostVoteControlV2(
                 voting = post.voting,
                 onVote = { direction -> onEvent(ThreadEventV2.VotePost(post.id, direction)) },
+                onShowVoters = { onEvent(ThreadEventV2.OpenQaVoters(post.id)) },
+            )
+            QaCommentsToggleV2(post = post, state = state, onEvent = onEvent)
+            QaCommentsBlockV2(post = post, state = state, onEvent = onEvent)
+            QaVotersPanelV2(
+                state = state.qaVoters.takeIf { it.targetPostId == post.id }
+                    ?: ThreadQaVotersStateV2(),
+                onDismiss = { onEvent(ThreadEventV2.DismissQaVoters) },
             )
         }
         NestedRepliesV2(post = post, state = state, onEvent = onEvent)
@@ -203,11 +211,19 @@ internal fun ThreadPostItemV2(
                 ReactionBarV2(
                     post = post,
                     availableReactions = state.availableReactions,
+                    paletteOpen = state.reactionPalettePostId == post.id,
+                    usersState = state.reactionUsers,
                     onEvent = onEvent,
                 )
             }
             Spacer(Modifier.height(spacing.s2))
             PostActionBarV2(post = post, state = state, onEvent = onEvent)
+            if (post.kind == PostKindV2.Original) {
+                TopicVotersPanelV2(
+                    state = state.topicVoters,
+                    onDismiss = { onEvent(ThreadEventV2.DismissTopicVoters) },
+                )
+            }
         }
     }
     ThreadDivider(inset = ThreadDividerInset.Start16)
@@ -432,17 +448,54 @@ private fun PostActionBarV2(
                 size = ThreadButtonSize.Compact,
             )
         }
+        if (post.kind == PostKindV2.Original && dialect.supportsTopicVote) {
+            state.header?.topicVote?.let { vote ->
+                TopicVoteControlV2(
+                    vote = vote,
+                    onVote = { onEvent(ThreadEventV2.VoteTopic) },
+                    onShowVoters = { onEvent(ThreadEventV2.OpenTopicVoters) },
+                )
+            }
+        }
         if (dialect.supportsLike) {
+            // A long press on the like opens the reaction palette (reference action bar);
+            // the tap still toggles the like, and the palette's own "＋" stays available.
+            Box {
+                ThreadButton(
+                    onClick = { onEvent(ThreadEventV2.ToggleLike(post.id)) },
+                    onLongClick = {
+                        onEvent(ThreadEventV2.OpenReactionPalette(post.id))
+                    },
+                    modifier = Modifier.testTag("post-like-${post.id}"),
+                    text = "${if (post.liked) "♥" else "♡"} ${dialect.likeLabel} " +
+                        compactPostCountV2(post.likeCount),
+                    variant = if (post.liked) {
+                        ThreadButtonVariant.Secondary
+                    } else {
+                        ThreadButtonVariant.Quiet
+                    },
+                    size = ThreadButtonSize.Compact,
+                    contentDescription = if (post.liked) {
+                        "${dialect.likeLabel}，已赞，${compactPostCountV2(post.likeCount)}"
+                    } else {
+                        "${dialect.likeLabel}，${compactPostCountV2(post.likeCount)}"
+                    },
+                )
+            }
+        }
+        if (dialect.supportsDownvote) {
+            // Tieba 踩: the ack carries no count, so the label keeps the last server-reported
+            // `disagreeCount` and the state only records that the action was accepted.
             ThreadButton(
-                onClick = { onEvent(ThreadEventV2.ToggleLike(post.id)) },
-                text = "${if (post.liked) "♥" else "♡"} ${dialect.likeLabel} ${post.likeCount}",
-                variant = if (post.liked) ThreadButtonVariant.Secondary else ThreadButtonVariant.Quiet,
-                size = ThreadButtonSize.Compact,
-                contentDescription = if (post.liked) {
-                    "${dialect.likeLabel}，已赞，${post.likeCount}"
-                } else {
-                    "${dialect.likeLabel}，${post.likeCount}"
+                onClick = { onEvent(ThreadEventV2.DownvotePost(post.id)) },
+                text = buildString {
+                    append(if (post.downvoted) "✓ 已踩" else "👎 踩")
+                    if (post.downvoteCount > 0) append(" ${compactPostCountV2(post.downvoteCount)}")
                 },
+                variant = ThreadButtonVariant.Quiet,
+                size = ThreadButtonSize.Compact,
+                enabled = !post.downvoted,
+                contentDescription = "点踩 ${post.authorName} 的这条回复",
             )
         }
         if (dialect.supportsSave) {

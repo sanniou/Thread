@@ -37,6 +37,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import ai.saniou.coreui.v2.theme.ThreadThemeV2
 
 /** Emphasis of a [ThreadButton] (spec P05: solid/soft/outline/ghost/danger). */
@@ -76,6 +77,12 @@ fun ThreadButton(
     leadingIcon: (@Composable () -> Unit)? = null,
     trailingIcon: (@Composable () -> Unit)? = null,
     contentDescription: String? = null,
+    /**
+     * Optional long-press companion to [onClick] (e.g. open the reaction palette from the
+     * like button). Null keeps the plain `clickable` semantics; non-null uses
+     * `combinedClickable`, so the hold is an accessibility action rather than a swallowed tap.
+     */
+    onLongClick: (() -> Unit)? = null,
 ) {
     val colors = ThreadThemeV2.colors
     val typography = ThreadThemeV2.typography
@@ -109,12 +116,25 @@ fun ThreadButton(
             .heightIn(min = ThreadMinTouchTargetV2)
             .onFocusChanged { focused = it.isFocused }
             .hoverable(interactionSource = interactionSource, enabled = clickEnabled)
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null,
-                enabled = clickEnabled,
-                role = Role.Button,
-                onClick = onClick,
+            .then(
+                if (onLongClick != null) {
+                    Modifier.combinedClickable(
+                        interactionSource = interactionSource,
+                        indication = null,
+                        enabled = clickEnabled,
+                        role = Role.Button,
+                        onClick = onClick,
+                        onLongClick = onLongClick,
+                    )
+                } else {
+                    Modifier.clickable(
+                        interactionSource = interactionSource,
+                        indication = null,
+                        enabled = clickEnabled,
+                        role = Role.Button,
+                        onClick = onClick,
+                    )
+                },
             )
             .semantics {
                 if (!clickEnabled) disabled()

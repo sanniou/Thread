@@ -118,6 +118,7 @@ class DiscourseSourceFactory(
             drafts = DiscourseDraftConnector(connectorContext),
             postActions = DiscoursePostActionConnector(connectorContext),
             postVoting = DiscoursePostVotingConnector(connectorContext),
+            topicVote = DiscourseTopicVoteConnector(connectorContext),
             uploads = DiscourseUploadConnector(connectorContext),
             chat = DiscourseChatConnector(
                 context = connectorContext,

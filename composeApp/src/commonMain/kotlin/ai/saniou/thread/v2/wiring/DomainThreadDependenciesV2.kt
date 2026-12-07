@@ -44,16 +44,25 @@ import ai.saniou.thread.v2.thread.ThreadNestedDependenciesV2
 import ai.saniou.thread.v2.thread.ThreadPageDataV2
 import ai.saniou.thread.v2.thread.ThreadPollV2
 import ai.saniou.thread.v2.thread.ThreadPostV2
+import ai.saniou.thread.v2.thread.ThreadQaCommentV2
+import ai.saniou.thread.v2.thread.ThreadQaVoterV2
+import ai.saniou.thread.v2.thread.ThreadQaVotersV2
 import ai.saniou.thread.v2.thread.ThreadReactionUpdateV2
+import ai.saniou.thread.v2.thread.ThreadReactionUserV2
+import ai.saniou.thread.v2.thread.ThreadReactionUsersGroupV2
 import ai.saniou.thread.v2.thread.ThreadReactionV2
 import ai.saniou.thread.v2.thread.ThreadRequestV2
 import ai.saniou.thread.v2.thread.ThreadSuggestedTopicV2
+import ai.saniou.thread.v2.thread.ThreadTopicVoteV2
 import ai.saniou.thread.v2.thread.ThreadVariantV2
+import ai.saniou.thread.v2.thread.ThreadVotedUserV2
 import ai.saniou.thread.v2.thread.ThreadWatchLevelV2
+import ai.saniou.thread.v2.format.relativeTimeLabelV2
 import ai.saniou.thread.data.paging.PagingSurfaces
 import ai.saniou.thread.data.paging.pagingQueryFingerprint
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
+import kotlin.time.Instant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 
@@ -534,6 +543,166 @@ class DomainThreadDependenciesV2(
             )
         }
     }
+
+    /**
+     * Readers per reaction (`GET /discourse-reactions/posts/{postId}/reactions-users.json`).
+     *
+     * The plugin's group `count` is the real total; the users array is a page. Both travel to
+     * the UI, which prints the count and never claims the rows are everybody.
+     */
+    override suspend fun reactionUsers(
+        topicId: String,
+        postId: String,
+    ): Result<List<ThreadReactionUsersGroupV2>> {
+        val sourceId = sourceIdFor(topicId)
+            ?: return Result.failure(IllegalStateException("尚未加载帖子来源"))
+        val reactions = registry?.postReactions(sourceId)
+            ?: return Result.failure(UnsupportedOperationException("该来源未接入回应人列表"))
+        return reactions.reactionUsers(topicId, serverPostId(topicId, postId)).map { groups ->
+            groups.map { group ->
+                ThreadReactionUsersGroupV2(
+                    id = group.id,
+                    count = group.count,
+                    users = group.users.map { user ->
+                        ThreadReactionUserV2(
+                            username = user.username,
+                            name = user.name,
+                            avatarUrl = user.avatarUrl,
+                        )
+                    },
+                )
+            }
+        }
+    }
+
+    /** Tieba 踩 (`opAgree agree_type=5`); the connector has no un-dislike route. */
+    override suspend fun setPostDownvoted(
+        topicId: String,
+        postId: String,
+    ): Result<Unit> {
+        val sourceId = sourceIdFor(topicId)
+            ?: return Result.failure(IllegalStateException("尚未加载帖子来源"))
+        val reactions = registry?.reactions(sourceId)
+            ?: return Result.failure(UnsupportedOperationException("该来源未接入点踩"))
+        return reactions.downvote(topicId, serverPostId(topicId, postId))
+    }
+
+    /**
+     * Topic upvote (`discourse-topic-voting`).
+     *
+     * The plugin's response carries `vote_count`, so the settled state is the server's own
+     * aggregate instead of an optimistic number.
+     */
+    override suspend fun setTopicVoted(topicId: String, voted: Boolean): Result<ThreadTopicVoteV2> {
+        val sourceId = sourceIdFor(topicId)
+            ?: return Result.failure(IllegalStateException("尚未加载帖子来源"))
+        val connector = registry?.topicVote(sourceId)
+            ?: return Result.failure(UnsupportedOperationException("该来源未接入话题投票"))
+        val result = if (voted) connector.vote(topicId) else connector.unvote(topicId)
+        return result.map { state ->
+            ThreadTopicVoteV2(
+                voteCount = state.voteCount,
+                canVote = state.canVote,
+                voted = state.voted,
+            )
+        }
+    }
+
+    override suspend fun topicVoters(topicId: String): Result<List<ThreadVotedUserV2>> {
+        val sourceId = sourceIdFor(topicId)
+            ?: return Result.failure(IllegalStateException("尚未加载帖子来源"))
+        val connector = registry?.topicVote(sourceId)
+            ?: return Result.failure(UnsupportedOperationException("该来源未接入话题投票人列表"))
+        return connector.voters(topicId).map { voters ->
+            voters.map { voter ->
+                ThreadVotedUserV2(
+                    id = voter.id,
+                    username = voter.username,
+                    name = voter.name,
+                    avatarUrl = voter.avatarUrl,
+                )
+            }
+        }
+    }
+
+    override suspend fun qaVoters(
+        topicId: String,
+        postId: String,
+    ): Result<ThreadQaVotersV2> {
+        val sourceId = sourceIdFor(topicId)
+            ?: return Result.failure(IllegalStateException("尚未加载帖子来源"))
+        val connector = registry?.postVoting(sourceId)
+            ?: return Result.failure(UnsupportedOperationException("该来源未接入问答投票人列表"))
+        return connector.voters(serverPostId(topicId, postId)).map { page ->
+            ThreadQaVotersV2(
+                voters = page.voters.map { voter ->
+                    ThreadQaVoterV2(
+                        id = voter.id,
+                        username = voter.username,
+                        name = voter.name,
+                        avatarUrl = voter.avatarUrl,
+                        direction = voter.direction,
+                    )
+                },
+                total = page.total.toLong(),
+            )
+        }
+    }
+
+    override suspend fun qaComments(
+        topicId: String,
+        postId: String,
+        lastCommentId: Long,
+    ): Result<List<ThreadQaCommentV2>> {
+        val sourceId = sourceIdFor(topicId)
+            ?: return Result.failure(IllegalStateException("尚未加载帖子来源"))
+        val connector = registry?.postVoting(sourceId)
+            ?: return Result.failure(UnsupportedOperationException("该来源未接入问答评论"))
+        return connector.comments(serverPostId(topicId, postId), lastCommentId).map { comments ->
+            comments.map { it.toThreadQaCommentV2() }
+        }
+    }
+
+    override suspend fun createQaComment(
+        topicId: String,
+        postId: String,
+        raw: String,
+    ): Result<ThreadQaCommentV2> {
+        val sourceId = sourceIdFor(topicId)
+            ?: return Result.failure(IllegalStateException("尚未加载帖子来源"))
+        val connector = registry?.postVoting(sourceId)
+            ?: return Result.failure(UnsupportedOperationException("该来源未接入问答评论"))
+        return connector.createComment(serverPostId(topicId, postId), raw)
+            .map { it.toThreadQaCommentV2() }
+    }
+
+    override suspend fun setQaCommentVoted(
+        topicId: String,
+        postId: String,
+        commentId: Long,
+        vote: Boolean,
+    ): Result<Unit> {
+        val sourceId = sourceIdFor(topicId)
+            ?: return Result.failure(IllegalStateException("尚未加载帖子来源"))
+        val connector = registry?.postVoting(sourceId)
+            ?: return Result.failure(UnsupportedOperationException("该来源未接入问答评论点赞"))
+        return connector.voteComment(commentId, vote)
+    }
+
+    private fun ai.saniou.thread.domain.source.PostVotingComment.toThreadQaCommentV2() =
+        ThreadQaCommentV2(
+            id = id,
+            username = username,
+            name = name,
+            avatarUrl = avatarUrl,
+            body = raw.ifBlank { cooked },
+            timeLabel = createdAt
+                ?.let { runCatching { Instant.parse(it) }.getOrNull() }
+                ?.let { relativeTimeLabelV2(nowMs(), it.toEpochMilliseconds()) }
+                .orEmpty(),
+            voteCount = voteCount,
+            userVoted = userVoted,
+        )
 
     override suspend fun claimTopic(topicId: String): Result<String?> {
         val sourceId = sourceIdFor(topicId)

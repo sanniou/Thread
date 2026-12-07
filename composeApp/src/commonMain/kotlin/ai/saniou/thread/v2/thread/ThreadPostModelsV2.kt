@@ -165,6 +165,14 @@ data class ThreadPostV2(
     val boosts: List<ThreadBoostV2> = emptyList(),
     /** The server says this reader may add a boost here (one per post per user). */
     val canBoost: Boolean = false,
+    /**
+     * `disagreeCount` from the floor payload; 0 when the source did not report one.
+     *
+     * Separate from [reactions]: this is Tieba's 踩 counter, not an emoji tally.
+     */
+    val downvoteCount: Long = 0,
+    /** Set only after a downvote the server accepted; the read payload never carries it. */
+    val downvoted: Boolean = false,
     val likeCount: Long = 0,
     val liked: Boolean = false,
     val saved: Boolean = false,

@@ -26,6 +26,7 @@ import ai.saniou.thread.v2.thread.ThreadAssignmentV2
 import ai.saniou.thread.v2.thread.ThreadPolicyV2
 import ai.saniou.thread.v2.thread.ThreadPostV2
 import ai.saniou.thread.v2.thread.ThreadRequestV2
+import ai.saniou.thread.v2.thread.ThreadTopicVoteV2
 import ai.saniou.thread.v2.thread.ThreadVariantV2
 import ai.saniou.thread.v2.thread.ThreadWatchLevelV2
 import kotlin.time.ExperimentalTime
@@ -78,6 +79,16 @@ internal fun buildThreadHeaderV2(
         link = topic?.sourceUrl ?: metadata?.sourceUrl.orEmpty(),
         privateMessage = request.privateMessage,
         watchLevel = watchLevel,
+        topicVote = topic?.voting?.takeIf { it.voteCount != null || it.canVote || it.userVoted }
+            ?.let { voting ->
+                ThreadTopicVoteV2(
+                    voteCount = voting.voteCount ?: 0,
+                    canVote = voting.canVote,
+                    // `user_voted` is the plugin's own flag; the post-voting direction is a
+                    // different plugin and must not be read as a topic vote.
+                    voted = voting.userVoted,
+                )
+            },
         assignment = assignment?.let {
             ThreadAssignmentV2(
                 canAssign = it.canAssign,
@@ -148,6 +159,7 @@ internal fun Topic.toOriginalPostV2(
             )
         },
         likeCount = agreeCount ?: 0,
+        downvoteCount = disagreeCount ?: 0,
         saved = isCollected == true,
         boosts = boosts.toThreadBoostsV2(),
         // The per-floor gate is the server's own `can_boost`; `supportsBoost` is only the
@@ -244,6 +256,7 @@ internal fun Comment.toReplyPostV2(
             )
         },
         likeCount = agreeCount ?: 0,
+        downvoteCount = disagreeCount ?: 0,
         boosts = boosts.toThreadBoostsV2(),
         canBoost = capabilities.supportsBoost && canBoost,
         nestedReplies = nested,

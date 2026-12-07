@@ -263,6 +263,120 @@ class ThreadStoreV2(
                 )
             }
 
+            is ThreadEffectV2.LoadReactionUsers -> scope.launch {
+                dependencies.reactionUsers(effect.topicId, effect.postId).fold(
+                    onSuccess = { groups ->
+                        emit(ThreadEventV2.ReactionUsersLoaded(effect.postId, groups))
+                    },
+                    onFailure = {
+                        emit(ThreadEventV2.ReactionUsersFailed(effect.postId, it.message))
+                    },
+                )
+            }
+
+            is ThreadEffectV2.SetPostDownvote -> scope.launch {
+                dependencies.setPostDownvoted(effect.topicId, effect.postId).fold(
+                    onSuccess = { emit(ThreadEventV2.PostDownvoted(effect.postId)) },
+                    onFailure = {
+                        emit(ThreadEventV2.PostDownvoteFailed(effect.postId, it.message))
+                    },
+                )
+            }
+
+            is ThreadEffectV2.SetTopicVote -> scope.launch {
+                dependencies.setTopicVoted(effect.topicId, effect.voted).fold(
+                    onSuccess = { emit(ThreadEventV2.TopicVoteSettled(it)) },
+                    onFailure = {
+                        emit(
+                            ThreadEventV2.TopicVoteFailed(
+                                previous = effect.previous,
+                                message = it.message,
+                            ),
+                        )
+                    },
+                )
+            }
+
+            is ThreadEffectV2.LoadTopicVoters -> scope.launch {
+                dependencies.topicVoters(effect.topicId).fold(
+                    onSuccess = { voters ->
+                        // The who endpoint returns every voter; its own row count is the total.
+                        emit(ThreadEventV2.TopicVotersLoaded(voters, voters.size.toLong()))
+                    },
+                    onFailure = { emit(ThreadEventV2.TopicVotersFailed(it.message)) },
+                )
+            }
+
+            is ThreadEffectV2.LoadQaVoters -> scope.launch {
+                dependencies.qaVoters(effect.topicId, effect.postId).fold(
+                    onSuccess = { page ->
+                        emit(ThreadEventV2.QaVotersLoaded(effect.postId, page.voters, page.total))
+                    },
+                    onFailure = {
+                        emit(ThreadEventV2.QaVotersFailed(effect.postId, it.message))
+                    },
+                )
+            }
+
+            is ThreadEffectV2.LoadQaComments -> scope.launch {
+                dependencies.qaComments(
+                    topicId = effect.topicId,
+                    postId = effect.postId,
+                    lastCommentId = effect.lastCommentId,
+                ).fold(
+                    onSuccess = { comments ->
+                        emit(
+                            ThreadEventV2.QaCommentsLoaded(
+                                postId = effect.postId,
+                                comments = comments,
+                                append = effect.append,
+                                // A non-empty batch is only “ask again with the last id”; the
+                                // next request decides whether the list ended.
+                                hasMore = comments.isNotEmpty(),
+                            ),
+                        )
+                    },
+                    onFailure = {
+                        emit(ThreadEventV2.QaCommentsFailed(effect.postId, it.message))
+                    },
+                )
+            }
+
+            is ThreadEffectV2.CreateQaComment -> scope.launch {
+                dependencies.createQaComment(
+                    topicId = effect.topicId,
+                    postId = effect.postId,
+                    raw = effect.raw,
+                ).fold(
+                    onSuccess = { emit(ThreadEventV2.QaCommentCreated(effect.postId, it)) },
+                    onFailure = {
+                        emit(ThreadEventV2.QaCommentCreateFailed(effect.postId, it.message))
+                    },
+                )
+            }
+
+            is ThreadEffectV2.VoteQaComment -> scope.launch {
+                dependencies.setQaCommentVoted(
+                    topicId = effect.topicId,
+                    postId = effect.postId,
+                    commentId = effect.commentId,
+                    vote = effect.vote,
+                ).fold(
+                    // The plugin acknowledges with `{success:"OK"}` and carries no count, so
+                    // the optimistic toggle is the final local value; a failure flips it back.
+                    onSuccess = { },
+                    onFailure = {
+                        emit(
+                            ThreadEventV2.QaCommentVoteFailed(
+                                postId = effect.postId,
+                                commentId = effect.commentId,
+                                message = it.message,
+                            ),
+                        )
+                    },
+                )
+            }
+
             is ThreadEffectV2.SetPostVote -> scope.launch {
                 dependencies.setPostVoted(
                     topicId = effect.topicId,

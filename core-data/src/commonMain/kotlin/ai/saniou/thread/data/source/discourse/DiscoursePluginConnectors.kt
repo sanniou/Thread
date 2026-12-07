@@ -2,13 +2,19 @@ package ai.saniou.thread.data.source.discourse
 
 import ai.saniou.thread.data.source.discourse.remote.dto.toDomain
 import ai.saniou.thread.data.source.discourse.remote.dto.toPostExtras
+import ai.saniou.thread.data.source.discourse.remote.dto.resolveDiscourseUrl
 import ai.saniou.thread.domain.model.forum.Poll
 import ai.saniou.thread.domain.source.AssignConnector
 import ai.saniou.thread.domain.source.PolicyConnector
 import ai.saniou.thread.domain.source.PollVotingConnector
 import ai.saniou.thread.domain.source.PostReactionConnector
 import ai.saniou.thread.domain.source.PostReactionState
+import ai.saniou.thread.domain.source.PostReactionUser
+import ai.saniou.thread.domain.source.PostReactionUsersGroup
 import ai.saniou.thread.domain.source.SolvedConnector
+import ai.saniou.thread.domain.source.TopicVoteConnector
+import ai.saniou.thread.domain.source.TopicVoteState
+import ai.saniou.thread.domain.source.TopicVotedUser
 
 /**
  * Poll voting through `plugins/poll`.
@@ -71,6 +77,31 @@ class DiscoursePostReactionConnector internal constructor(
             reactions = extras.reactions,
             currentReaction = extras.currentReaction,
         )
+    }
+
+    override suspend fun reactionUsers(
+        topicId: String,
+        postId: String,
+    ): Result<List<PostReactionUsersGroup>> = discourseCall {
+        context.api.getPostReactionUsers(postId)
+    }.map { response ->
+        response.reactionUsers.map { group ->
+            PostReactionUsersGroup(
+                id = group.id,
+                count = group.count.toLong(),
+                users = group.users.map { user ->
+                    PostReactionUser(
+                        id = user.id,
+                        username = user.username,
+                        name = user.name?.takeIf(String::isNotBlank),
+                        avatarUrl = user.avatarTemplate
+                            .replace("{size}", "80")
+                            .resolveDiscourseUrl(context.baseUrl)
+                            .takeIf(String::isNotBlank),
+                    )
+                },
+            )
+        }
     }
 }
 
@@ -180,6 +211,73 @@ class DiscoursePolicyConnector internal constructor(
     private fun Throwable.asPolicyFailure(): Throwable =
         if (isPluginUnavailable()) {
             UnsupportedOperationException("该站点未启用约定插件（discourse-policy）", this)
+        } else {
+            this
+        }
+}
+
+/**
+ * Topic upvote through `discourse-topic-voting`.
+ *
+ * Verified contract from the reference client (`CFluxDo lib/services/discourse/_voting.dart`):
+ *
+ * - `POST /voting/vote` with form `topic_id` → `VoteResponse` (`can_vote`, `vote_count`,
+ *   `votes_left`, `alert`);
+ * - `POST /voting/unvote` with form `topic_id` → the same body;
+ * - `GET /voting/who?topic_id=` → a bare array of `{id, username, name, avatar_template}`.
+ *
+ * A site without the plugin answers 404; the connector turns that into a message naming the
+ * plugin instead of claiming an empty voter list or a successful vote.
+ */
+class DiscourseTopicVoteConnector internal constructor(
+    private val context: DiscourseConnectorContext,
+) : TopicVoteConnector {
+    override val sourceId: String get() = context.sourceId
+
+    override suspend fun vote(topicId: String): Result<TopicVoteState> =
+        discourseCall { context.api.voteTopic(topicId) }
+            .map { it.toState(voted = true) }
+            .recoverCatching { error -> throw error.asTopicVoteFailure() }
+
+    override suspend fun unvote(topicId: String): Result<TopicVoteState> =
+        discourseCall { context.api.unvoteTopic(topicId) }
+            .map { it.toState(voted = false) }
+            .recoverCatching { error -> throw error.asTopicVoteFailure() }
+
+    override suspend fun voters(topicId: String): Result<List<TopicVotedUser>> =
+        discourseCall { context.api.getTopicVoters(topicId) }
+            .map { rows ->
+                rows.map { user ->
+                    TopicVotedUser(
+                        id = user.id,
+                        username = user.username,
+                        name = user.name?.takeIf(String::isNotBlank),
+                        avatarUrl = user.avatarTemplate
+                            .replace("{size}", "80")
+                            .resolveDiscourseUrl(context.baseUrl)
+                            .takeIf(String::isNotBlank),
+                    )
+                }
+            }
+            .recoverCatching { error -> throw error.asTopicVoteFailure() }
+
+    /**
+     * `voted` comes from the mutation the server accepted: the plugin's response has no
+     * `user_voted` field, and deriving it from the count would guess at a state the payload
+     * does not carry. The count itself is the server's `vote_count`.
+     */
+    private fun ai.saniou.thread.data.source.discourse.remote.dto.DiscourseTopicVoteResponse.toState(
+        voted: Boolean,
+    ): TopicVoteState = TopicVoteState(
+        canVote = canVote,
+        voted = voted,
+        voteCount = voteCount,
+        votesLeft = votesLeft,
+    )
+
+    private fun Throwable.asTopicVoteFailure(): Throwable =
+        if (isPluginUnavailable()) {
+            UnsupportedOperationException("该站点未启用话题投票插件（discourse-topic-voting）", this)
         } else {
             this
         }

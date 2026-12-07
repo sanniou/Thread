@@ -815,6 +815,7 @@ internal val discourseSourceCapabilities = SourceCapabilities(
     supportsPollCreation = true,
     supportsPollVoting = true,
     supportsPostReactions = true,
+    supportsTopicVote = true,
     supportsAcceptedAnswer = true,
     hasPoll = true,
     supportsAssign = true,

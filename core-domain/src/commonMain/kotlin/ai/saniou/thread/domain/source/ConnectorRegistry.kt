@@ -516,7 +516,37 @@ data class PostReactionState(
  */
 interface PostReactionConnector : SourceConnector {
     suspend fun toggleReaction(topicId: String, postId: String, reaction: String): Result<PostReactionState>
+
+    /**
+     * Readers who gave each reaction on [postId] (`GET
+     * /discourse-reactions/posts/{postId}/reactions-users.json`).
+     *
+     * Each group carries the server's real `count` plus a page of readers; `users` can be
+     * shorter than `count`, so the UI prints the count and does not claim the list is complete.
+     * Default: unsupported — a site without the route keeps an honest failure.
+     */
+    suspend fun reactionUsers(
+        topicId: String,
+        postId: String,
+    ): Result<List<PostReactionUsersGroup>> = Result.failure(
+        UnsupportedOperationException("Source '$sourceId' cannot list reaction users"),
+    )
 }
+
+/** One reader in a reaction group. */
+data class PostReactionUser(
+    val id: Long = 0,
+    val username: String,
+    val name: String? = null,
+    val avatarUrl: String? = null,
+)
+
+/** One reaction id, its server count and the readers the endpoint returned for it. */
+data class PostReactionUsersGroup(
+    val id: String,
+    val count: Long = 0,
+    val users: List<PostReactionUser> = emptyList(),
+)
 
 /** Accepted-answer marking on Q&A topics (`discourse-solved`). */
 interface SolvedConnector : SourceConnector {
@@ -755,6 +785,8 @@ interface ConnectorRegistry {
     // lookup stays nullable and the capability is what the reader gates on.
     fun boosts(sourceId: String): BoostConnector? = null
     fun postVoting(sourceId: String): PostVotingConnector? = null
+    /** `discourse-topic-voting` upvote on the topic itself; null when the plugin is absent. */
+    fun topicVote(sourceId: String): TopicVoteConnector? = null
     fun nestedThread(sourceId: String): NestedThreadConnector? = null
 
     /** `discourse-assign` 指派（插件路由 404 即未启用）。 */
@@ -800,6 +832,7 @@ class DefaultConnectorRegistry(
     privateMessageConnectors: Set<PrivateMessageConnector> = emptySet(),
     boostConnectors: Set<BoostConnector> = emptySet(),
     postVotingConnectors: Set<PostVotingConnector> = emptySet(),
+    topicVoteConnectors: Set<TopicVoteConnector> = emptySet(),
     nestedThreadConnectors: Set<NestedThreadConnector> = emptySet(),
     topicSearchConnectors: Set<TopicSearchConnector> = emptySet(),
     miniAppConnectors: Set<MiniAppConnector> = emptySet(),
@@ -835,6 +868,7 @@ class DefaultConnectorRegistry(
         privateMessageConnectors.uniqueBySourceId("private message") { it.sourceId }
     private val boosts = boostConnectors.uniqueBySourceId("boost") { it.sourceId }
     private val postVotings = postVotingConnectors.uniqueBySourceId("post voting") { it.sourceId }
+    private val topicVotes = topicVoteConnectors.uniqueBySourceId("topic vote") { it.sourceId }
     private val nestedThreads =
         nestedThreadConnectors.uniqueBySourceId("nested thread") { it.sourceId }
     private val topicSearches =
@@ -871,6 +905,7 @@ class DefaultConnectorRegistry(
         privateMessages[sourceId]
     override fun boosts(sourceId: String): BoostConnector? = boosts[sourceId]
     override fun postVoting(sourceId: String): PostVotingConnector? = postVotings[sourceId]
+    override fun topicVote(sourceId: String): TopicVoteConnector? = topicVotes[sourceId]
     override fun nestedThread(sourceId: String): NestedThreadConnector? = nestedThreads[sourceId]
     override fun topicSearch(sourceId: String): TopicSearchConnector? = topicSearches[sourceId]
     override fun miniApps(sourceId: String): MiniAppConnector? = miniApps[sourceId]

@@ -1,8 +1,13 @@
 package ai.saniou.thread.data.source.discourse
 
 import ai.saniou.thread.data.source.discourse.remote.dto.toVotingAfterMutation
+import ai.saniou.thread.data.source.discourse.remote.dto.resolveDiscourseUrl
+import ai.saniou.thread.data.source.discourse.remote.dto.DiscoursePostVotingCommentDto
 import ai.saniou.thread.domain.model.forum.PostVoting
+import ai.saniou.thread.domain.source.PostVotingComment
 import ai.saniou.thread.domain.source.PostVotingConnector
+import ai.saniou.thread.domain.source.PostVotingVoters
+import ai.saniou.thread.domain.source.PostVotedUser
 import ai.saniou.thread.network.HttpStatusException
 import io.ktor.client.request.delete
 import io.ktor.client.statement.bodyAsText
@@ -106,6 +111,70 @@ class DiscoursePostVotingConnector internal constructor(
                         "投票已提交，但服务端未返回票数；请刷新后重试",
                     )
             }
+
+    /**
+     * `GET /post_voting/voters?post_id=`.
+     *
+     * The plugin returns a capped page and the real total; both travel to the UI so it can
+     * say “共 N 人” without pretending the visible rows are everybody.
+     */
+    override suspend fun voters(postId: String): Result<PostVotingVoters> =
+        discourseCall { context.api.getPostVotingVoters(postId) }.map { response ->
+            PostVotingVoters(
+                voters = response.voters.map { voter ->
+                    PostVotedUser(
+                        id = voter.id,
+                        username = voter.username,
+                        name = voter.name?.takeIf(String::isNotBlank),
+                        avatarUrl = voter.avatarTemplate
+                            .replace("{size}", "80")
+                            .resolveDiscourseUrl(context.baseUrl)
+                            .takeIf(String::isNotBlank),
+                        direction = voter.direction,
+                    )
+                },
+                total = response.totalVotersCount,
+            )
+        }
+
+    /** `GET /post_voting/comments?post_id=&last_comment_id=`; rows are returned in plugin order. */
+    override suspend fun comments(
+        postId: String,
+        lastCommentId: Long,
+    ): Result<List<PostVotingComment>> = discourseCall {
+        context.api.getPostVotingComments(postId, lastCommentId)
+    }.map { response ->
+        response.comments.map { it.toDomainComment() }
+    }
+
+    /** `POST /post_voting/comments` (form `post_id` + `raw`). */
+    override suspend fun createComment(postId: String, raw: String): Result<PostVotingComment> =
+        discourseCall { context.api.createPostVotingComment(postId, raw) }.map { it.toDomainComment() }
+
+    /** `POST`/`DELETE /post_voting/vote/comment`; the plugin acknowledges with `{success:"OK"}`. */
+    override suspend fun voteComment(commentId: Long, vote: Boolean): Result<Unit> = discourseCall {
+        if (vote) {
+            context.api.votePostVotingComment(commentId.toString())
+        } else {
+            context.api.unvotePostVotingComment(commentId.toString())
+        }
+    }.map { }
+
+    private fun DiscoursePostVotingCommentDto.toDomainComment(): PostVotingComment =
+        PostVotingComment(
+            id = id,
+            username = username,
+            name = name?.takeIf(String::isNotBlank),
+            avatarUrl = avatarTemplate
+                .replace("{size}", "80")
+                .resolveDiscourseUrl(context.baseUrl)
+                .takeIf(String::isNotBlank),
+            raw = raw,
+            cooked = cooked,
+            createdAt = createdAt,
+            voteCount = voteCount,
+            userVoted = userVoted,
+        )
 
     private companion object {
         const val UP = 1

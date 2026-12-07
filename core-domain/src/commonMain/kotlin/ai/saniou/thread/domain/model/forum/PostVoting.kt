@@ -25,14 +25,23 @@ data class PostVoting(
 )
 
 /**
- * 问答话题（post-voting）在 [Topic] 上的标记。
+ * 话题（topic）上的投票状态，来自两个**不同**的插件：
  *
- * [isQa] 来自 `is_post_voting`：只有它为 true 时才允许出现"答案"排序与投票 UI。
+ * - `isQa` 来自 `is_post_voting`（`discourse-post-voting`），只控制问答话题的答案排序；
+ * - [voteCount] / [canVote] / [userVoted] 来自 `vote_count` / `can_vote` / `user_voted`
+ *   （`discourse-topic-voting`），只控制**话题本身**的赞成票。
+ *
+ * 两个插件互不依赖，所以字段分开保存：站点可以只有问答、只有话题投票，或两者都有。
+ * 插件没装时对应字段保持 `null`/`false`，UI 不画任何入口。
  */
 data class TopicVoting(
     val isQa: Boolean = false,
-    /** 服务端报告的票数（`post_voting_vote_count`），没有该字段时为 null。 */
+    /** 服务端报告的话题票数（`vote_count`），没有该字段时为 null。 */
     val voteCount: Long? = null,
     /** 当前用户对话题首帖的投票方向（`post_voting_user_voted_direction`）。 */
     val userVotedDirection: String? = null,
+    /** `discourse-topic-voting`：当前读者可以给这个话题投票（`can_vote`）。 */
+    val canVote: Boolean = false,
+    /** `discourse-topic-voting`：当前读者已经投过这个话题（`user_voted`）。 */
+    val userVoted: Boolean = false,
 )

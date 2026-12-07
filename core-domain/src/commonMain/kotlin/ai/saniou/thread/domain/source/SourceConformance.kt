@@ -57,6 +57,7 @@ object SourceConformance {
         privateMessages: PrivateMessageConnector? = null,
         boosts: BoostConnector? = null,
         postVoting: PostVotingConnector? = null,
+        topicVote: TopicVoteConnector? = null,
         nestedThread: NestedThreadConnector? = null,
         topicSearch: TopicSearchConnector? = null,
         miniApps: MiniAppConnector? = null,
@@ -155,6 +156,7 @@ object SourceConformance {
             )
             checkExact("boost", capabilities.supportsBoost, boosts != null)
             checkExact("post voting", capabilities.supportsPostVoting, postVoting != null)
+            checkExact("topic vote", capabilities.supportsTopicVote, topicVote != null)
             checkExact("nested tree", capabilities.supportsNestedTree, nestedThread != null)
             checkExact("topic search", capabilities.supportsTopicSearch, topicSearch != null)
             checkExact("mini apps", capabilities.supportsMiniApps, miniApps != null)

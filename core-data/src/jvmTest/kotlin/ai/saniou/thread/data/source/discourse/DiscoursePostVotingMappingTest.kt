@@ -52,6 +52,9 @@ class DiscoursePostVotingMappingTest {
         archived: Boolean = false,
         canCreatePost: Boolean = true,
         posts: List<DiscoursePost> = listOf(post()),
+        voteCount: Long? = null,
+        canVote: Boolean? = null,
+        userVoted: Boolean? = null,
     ) = DiscourseTopicDetailResponse(
         id = 9,
         title = "问答",
@@ -63,6 +66,9 @@ class DiscoursePostVotingMappingTest {
         archived = archived,
         details = DiscourseTopicDetails(canCreatePost = canCreatePost),
         isPostVoting = isQa,
+        voteCount = voteCount,
+        canVote = canVote,
+        userVoted = userVoted,
     )
 
     @Test
@@ -221,5 +227,27 @@ class DiscoursePostVotingMappingTest {
         // 服务端没有回 `post_voting_vote_count` 时，把 0 当成真实票数会把阅读端里
         // 本来有票的答案刷成 0 票。此时必须返回 null，由调用方失败并回滚。
         assertNull(post(voteCount = null).toVotingAfterMutation(votedDirection = 1))
+    }
+
+    @Test
+    fun topicVotingFieldsAreMappedSeparatelyFromQa() {
+        // A plain topic (not Q&A) on a site with discourse-topic-voting: the topic vote is
+        // real even though `is_post_voting` is absent.
+        val topic = topic(isQa = null, voteCount = 31, canVote = true, userVoted = true)
+            .toDomainWindow("forum", "Forum", "https://forum.test", emptyMap()).topic
+
+        val voting = assertNotNull(topic?.voting)
+        assertEquals(false, voting.isQa)
+        assertEquals(31L, voting.voteCount)
+        assertTrue(voting.canVote)
+        assertTrue(voting.userVoted)
+    }
+
+    @Test
+    fun aTopicWithNeitherPluginReportsNoVotingState() {
+        val topic = topic(isQa = null)
+            .toDomainWindow("forum", "Forum", "https://forum.test", emptyMap()).topic
+
+        assertNull(topic?.voting)
     }
 }

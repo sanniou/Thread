@@ -14,10 +14,10 @@ real effect; **partial** = real core path but no/narrower v2 affordance, or lega
 
 | Range | Rows | done | partial | missing | non-goal | unverified |
 |---|---|---|---|---|---|---|
-| 1.1–1.7 | 135 | 59 | 41 | 35 | 0 | 0 |
+| 1.1–1.7 | 135 | 64 | 37 | 34 | 0 | 0 |
 | 1.8–1.13 | 85 | 81 | 0 | 0 | 4 | 0 |
 | 1.14–1.19 | 84 | 54 | 1 | 16 | 13 | 0 |
-| **Total** | **304** | **194 (63.8 %)** | **42 (13.8 %)** | **51 (16.8 %)** | **17** | **0** |
+| **Total** | **304** | **199 (65.5 %)** | **38 (12.5 %)** | **50 (16.4 %)** | **17** | **0** |
 
 The 1.8–1.13 row is **post module-completion**; inside 1.14–1.19, four families are
 post-completion: 1.14 5/8/12 → 12/0/13 (`matrix-audit-b-settings.md`), 1.15 2/6/9 → 12/0/3 +2
@@ -43,7 +43,7 @@ Four more are **closed out** — every row decided, none ambiguous: **1.14 Setti
 13 missing (each with a reason and a next step), **1.15 Network** 12 done / 3 missing / 2
 non-goal, **1.16 Consent/update 6/6**, **1.18 Desktop 12/12**, **1.17 Commerce/mini-apps 2 done /
 1 partial / 5 non-goal**, **1.19 App-level 10 done / 6 non-goal**.
-**1.1 Identity/session 11/11** is now a seventh complete family (verify/revoke re-check, expiry strip outside the overlay, QR payload handoff, first-run onboarding). Next best: thread 18/30 (`thread.suggested`, `thread.markUnread`, `thread.watch`, `thread.recover` closed in this pass). Worst: 1.14 Settings (12 done / 13 missing, each with a reason).
+**1.1 Identity/session 11/11** and **1.7 Reactions/votes/polls 10/10** are now complete families (credential re-check, expiry strip, QR payload, onboarding; downvote, who-reacted, compact counts, topic vote, Q&A voters/comments). Next best: thread 18/30 (`thread.suggested`, `thread.markUnread`, `thread.watch`, `thread.recover` closed in this pass). Worst: 1.14 Settings (12 done / 13 missing, each with a reason).
 
 ## Buttons (audited 160 of 182 table rows)
 
