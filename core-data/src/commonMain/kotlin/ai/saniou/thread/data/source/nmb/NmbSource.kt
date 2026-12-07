@@ -553,15 +553,11 @@ class NmbSource(
 
         return try {
             val thread = fetchThread(tid, page, isPoOnly)
-            // Only replies: the OP is rendered from the topic header, and including it here
-            // made page 1 one row larger than the declared 19 while every page after it was
-            // 19 — the row/floor arithmetic then drifted by one on every page.
-            val comments = buildComments(
-                threadId = threadId,
-                thread = thread,
-                page = page,
-                includeOriginal = false,
-            )
+            // The legacy reader (v1 UI, `--legacy-ui`, Android/iOS) takes row 0 of page 1 as
+            // the OP and then drops it (`TopicReplyList.kt:129-201`), so this path keeps the
+            // OP. Only the v2 token path excludes it — it renders the OP from the topic header
+            // instead, and mixing it in made page 1 20 rows against the declared 19.
+            val comments = buildComments(threadId = threadId, thread = thread, page = page)
             Result.success(
                 PagedResult(
                     data = comments,

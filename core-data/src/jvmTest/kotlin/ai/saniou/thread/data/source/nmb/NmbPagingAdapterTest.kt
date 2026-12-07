@@ -121,6 +121,28 @@ class NmbPagingAdapterTest {
     }
 
     @Test
+    fun theLegacyPagerStillGetsTheOriginalPostOnPageOne() = runBlocking {
+        // v1 阅读页（`--legacy-ui`、Android/iOS）把第 1 页第 0 行当作主楼再丢弃它
+        // (`TopicReplyList.kt:129-201`)。token 路径可以不带主楼，这条路径不行。
+        TestDb().use { db ->
+            ktorfitContract(
+                json("/thread", thread(replyCount = 25, replies = 1..19)),
+            ).use { contract ->
+                val source = contract.source(db)
+                val page = source.getTopicComments(
+                    threadId = "1001",
+                    cursor = null,
+                    isPoOnly = false,
+                    isReverse = false,
+                ).getOrThrow()
+
+                assertEquals("1001", page.data.first().id, "第 1 页第 0 行必须是主楼")
+                assertEquals(20, page.data.size, "主楼 + 19 条回复")
+            }
+        }
+    }
+
+    @Test
     fun poPagesNumberTheirOwnRowsBecauseThePayloadHasNoFloor() = runBlocking {
         TestDb().use { db ->
             ktorfitContract(

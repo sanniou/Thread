@@ -151,13 +151,27 @@ internal fun ThreadProgressPillV2(
     val colors = ThreadThemeV2.colors
     val spacing = ThreadThemeV2.spacing
     val typography = ThreadThemeV2.typography
-    val total = state.totalFloors
-    val floor = currentFloor ?: return
-    val label = if (total != null && total > 0) {
-        val percent = ((floor.toFloat() / total.toFloat()) * 100f).toInt().coerceIn(0, 100)
-        "$floor/$total 楼 · $percent%"
+    // A source whose replies are `No.<id>` has no floor to divide: printing
+    // `65471724/991 楼 · 100%` was a real regression when NMB floors became ids. Those
+    // sources page, so the honest progress is the page they are on.
+    val label = if (state.identity == ai.saniou.thread.v2.dialect.PostIdentityV2.ThreadNo) {
+        val page = state.pageIndex ?: return
+        val pages = state.totalPages
+        if (pages != null && pages > 0) {
+            val percent = ((page.toFloat() / pages.toFloat()) * 100f).toInt().coerceIn(0, 100)
+            "第 $page/$pages 页 · $percent%"
+        } else {
+            "第 $page 页"
+        }
     } else {
-        "第 $floor 楼"
+        val total = state.totalFloors
+        val floor = currentFloor ?: return
+        if (total != null && total > 0) {
+            val percent = ((floor.toFloat() / total.toFloat()) * 100f).toInt().coerceIn(0, 100)
+            "$floor/$total 楼 · $percent%"
+        } else {
+            "第 $floor 楼"
+        }
     }
     Box(
         modifier = modifier

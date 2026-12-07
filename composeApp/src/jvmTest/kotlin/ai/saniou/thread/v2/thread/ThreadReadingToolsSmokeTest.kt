@@ -94,6 +94,32 @@ class ThreadReadingToolsSmokeTest {
     }
 
     @Test
+    fun aNoIdentitySourceShowsPageProgressInsteadOfAReplyId() = runComposeUiTest {
+        // NMB: `No.<id>` replies have no floor to divide. The pill used to print
+        // `65471724/991 楼 · 100%`; it must page instead.
+        val state = ai.saniou.thread.v2.preview.previewThreadState().copy(
+            dialect = ai.saniou.thread.v2.dialect.threadDialectV2(
+                ai.saniou.thread.v2.preview.PreviewTiebaCapabilities.copy(
+                    hasPageJump = true,
+                    hasJumpPage = false,
+                    supportsTopicWindow = false,
+                ),
+            ),
+            serverWindows = false,
+            pageIndex = 3,
+            totalPages = 52,
+        )
+
+        setContent {
+            Host {
+                ThreadProgressPillV2(state = state, currentFloor = 65471724, onOpen = {})
+            }
+        }
+
+        onNodeWithText("第 3/52 页 · 5%").assertIsDisplayed()
+    }
+
+    @Test
     fun aSourceWithoutATotalShowsNoInventedPercentage() = runComposeUiTest {
         val state = ai.saniou.thread.v2.preview.previewThreadState().copy(serverWindows = false, totalItems = null)
 
