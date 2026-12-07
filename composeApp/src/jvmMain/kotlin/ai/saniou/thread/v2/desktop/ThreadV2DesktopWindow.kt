@@ -6,6 +6,8 @@ import ai.saniou.thread.platform.DesktopSystemNotificationService
 import ai.saniou.thread.DesktopAttachmentPicker
 import ai.saniou.thread.createAppDi
 import ai.saniou.thread.v2.app.ThreadV2App
+import ai.saniou.thread.v2.crash.CrashStateHolderV2
+import ai.saniou.thread.v2.crash.DesktopCrashHandlerV2
 import ai.saniou.thread.v2.shell.WorkbenchNavTextStoreV2
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -76,6 +78,9 @@ fun runThreadV2DesktopWindow(
     val currentDensity = rememberUpdatedState(density)
     // Tray state lives at application scope: `onCloseRequest` runs outside the
     // window composition and must know whether a tray icon can restore the window.
+    // Created at application scope, outside the window composition: the platform
+    // exception handler reports into it, and the shell boundary renders from it.
+    val crashHolder = remember { CrashStateHolderV2() }
     var trayReady by remember { mutableStateOf(false) }
     var quitRequested by remember { mutableStateOf(false) }
     var awtFrame by remember { mutableStateOf<Frame?>(null) }
@@ -138,14 +143,20 @@ fun runThreadV2DesktopWindow(
                 systemNotificationService?.stopTray()
             }
         }
-        ThreadV2App(
-            di = di,
-            attachmentPicker = attachmentPicker,
-            navStore = navStore,
-            systemNotificationService = systemNotificationService,
-            backgroundRefreshBridge = backgroundRefreshBridge,
-            appEntryController = appEntryController,
-        )
+        // Real render-error capture: `Window` reads this factory and routes an
+        // exception that escapes the composition into the same holder the shell
+        // boundary reads, so a crash shows the fallback instead of a blank window.
+        DesktopCrashHandlerV2(holder = crashHolder) {
+            ThreadV2App(
+                di = di,
+                attachmentPicker = attachmentPicker,
+                navStore = navStore,
+                systemNotificationService = systemNotificationService,
+                backgroundRefreshBridge = backgroundRefreshBridge,
+                appEntryController = appEntryController,
+                crashHolder = crashHolder,
+            )
+        }
     }
 }
 

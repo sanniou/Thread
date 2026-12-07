@@ -3,9 +3,12 @@ package ai.saniou.thread.platform
 import ai.saniou.coreui.platform.AppEntryController
 import ai.saniou.coreui.platform.AppEntrySource
 import ai.saniou.coreui.platform.BackgroundRefreshBridge
+import ai.saniou.coreui.platform.NotificationCategory
 import ai.saniou.coreui.platform.ShareService
 import ai.saniou.coreui.platform.SystemNotificationService
 import ai.saniou.coreui.platform.UserDataFileService
+import ai.saniou.thread.v2.app.RefreshGateV2
+import ai.saniou.thread.v2.app.runGatedRefreshV2
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -18,6 +21,7 @@ import kotlinx.coroutines.withContext
 import java.awt.EventQueue
 import java.awt.FileDialog
 import java.awt.Frame
+import java.awt.TrayIcon
 import java.awt.Toolkit
 import java.awt.datatransfer.StringSelection
 import java.io.File
@@ -163,6 +167,7 @@ class DesktopSystemNotificationService(
         body: String,
         deepLink: String?,
         notificationId: String,
+        category: NotificationCategory,
     ): Boolean {
         if (!tray.isSupported()) return false
         if (!deepLink.isNullOrBlank()) {
@@ -172,13 +177,36 @@ class DesktopSystemNotificationService(
             }
         }
         if (!tray.start()) return false
-        return tray.notify(title, body)
+        return tray.notify(title, body, category.messageType())
     }
 }
 
+/**
+ * Category → balloon severity.
+ *
+ * AWT has no notification channel concept, so the desktop equivalent of a channel
+ * is the balloon icon: 聊天 and 收件箱 use the information icon, a failed download
+ * uses the warning icon. The mapping is total (every category has a type), which
+ * is what keeps `NotificationCategory` from being a parameter nothing reads.
+ */
+internal fun NotificationCategory.messageType(): TrayIcon.MessageType = when (this) {
+    NotificationCategory.Inbox, NotificationCategory.Chat -> TrayIcon.MessageType.INFO
+    NotificationCategory.Download -> TrayIcon.MessageType.WARNING
+    NotificationCategory.System -> TrayIcon.MessageType.NONE
+}
+
+/**
+ * The desktop background refresh loop.
+ *
+ * The loop itself is in-process (there is no OS scheduler on desktop), but it is
+ * *gated*: [gate] persists the last completed run, so a restart inside the interval
+ * skips the tick instead of refreshing everything the previous session had just
+ * refreshed. A null gate keeps the old always-tick behaviour.
+ */
 class DesktopBackgroundRefreshBridge(
     private val onTick: suspend () -> Unit,
     private val intervalMillis: Long = DEFAULT_TICK_MILLIS,
+    private val gate: RefreshGateV2? = null,
 ) : BackgroundRefreshBridge {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var job: Job? = null
@@ -187,7 +215,7 @@ class DesktopBackgroundRefreshBridge(
         if (job?.isActive == true) return
         job = scope.launch {
             while (isActive) {
-                runCatching { onTick() }
+                runCatching { runGatedRefreshV2(gate) { onTick() } }
                 delay(intervalMillis)
             }
         }

@@ -15,6 +15,8 @@ import ai.saniou.thread.domain.source.ForumDetailConnector
 import ai.saniou.thread.domain.source.ForumSearchConnector
 import ai.saniou.thread.domain.source.InviteConnector
 import ai.saniou.thread.domain.source.LoginConnector
+import ai.saniou.thread.domain.source.MiniAppConnector
+import ai.saniou.thread.domain.source.StoreConnector
 import ai.saniou.thread.domain.source.NestedThreadConnector
 import ai.saniou.thread.domain.source.NotificationConnector
 import ai.saniou.thread.domain.source.PostActionConnector
@@ -128,6 +130,10 @@ class DefaultSourceCatalog(
         activeRegistrations[sourceId]?.nestedThread
     override fun topicSearch(sourceId: String): TopicSearchConnector? =
         activeRegistrations[sourceId]?.topicSearch
+    override fun miniApps(sourceId: String): MiniAppConnector? =
+        activeRegistrations[sourceId]?.miniApps
+    override fun store(sourceId: String): StoreConnector? =
+        activeRegistrations[sourceId]?.store
 
     override suspend fun upsert(descriptor: SourceDescriptor) = updateMutex.withLock {
         val existing = mutableDescriptors.value.firstOrNull { it.id == descriptor.id }

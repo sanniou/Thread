@@ -56,8 +56,24 @@ object WorkbenchRoutes {
     const val Search = "search"
     const val User = "user"
 
+    /** 应用广场（`discourse-mini-app`）；没有连接器的来源不显示入口。 */
+    const val MiniApps = "mini-apps"
+
+    /** 一个应用：广场里的行打开它，详情 + 运行时容器都在这条路由上。 */
+    const val MiniApp = "mini-app"
+
     /** Social timeline route inside the Feed destination (spec §6.2 `[Social]`). */
     const val Social = "social"
+
+    /**
+     * The in-app browser: one reading-pane route that shows an http(s) page
+     * without leaving Thread. It is a route, not an overlay, so Back returns to
+     * whatever the user was reading before the link.
+     */
+    const val Browser = "browser"
+
+    /** Route argument: the address the in-app browser shows. */
+    const val URL_ARG = "url"
 
     /** One social post: the T4 social variant in the reading pane (spec route 7). */
     const val SocialPost = "social-post"
@@ -176,6 +192,12 @@ object WorkbenchRoutes {
     /** The social timeline: a real route inside the Feed destination. */
     val social: WorkbenchRoute = WorkbenchRoute(Social)
 
+    /** One page in the in-app browser; [url] must be http(s) — the route never holds anything else. */
+    fun browser(url: String): WorkbenchRoute = WorkbenchRoute(
+        Browser,
+        mapOf(URL_ARG to url.trim()),
+    )
+
     /**
      * One social post. [link] is the canonical URL the entry carried, so the pane
      * can offer "打开原帖" even when the post itself is not cached yet.
@@ -189,6 +211,15 @@ object WorkbenchRoutes {
                 if (!link.isNullOrBlank()) put("link", link)
             },
         )
+
+    /**
+     * 应用广场。放在 Feed 目的地里：它读的是同一个来源的插件数据，不是第六个主目的地。
+     */
+    val miniApps: WorkbenchRoute = WorkbenchRoute(MiniApps)
+
+    /** 一个应用。[appId] 来自广场返回的行，不来自用户输入。 */
+    fun miniApp(sourceId: String, appId: String): WorkbenchRoute =
+        WorkbenchRoute(MiniApp, mapOf("source" to sourceId, "app" to appId))
 
     /** Library 历史 tab; replacing the Library stack keeps `Back` on 收藏. */
     val history: WorkbenchRoute = WorkbenchRoute(History)

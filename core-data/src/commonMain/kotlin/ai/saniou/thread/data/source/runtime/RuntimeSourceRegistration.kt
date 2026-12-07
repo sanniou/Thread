@@ -13,6 +13,8 @@ import ai.saniou.thread.domain.source.ForumDetailConnector
 import ai.saniou.thread.domain.source.ForumSearchConnector
 import ai.saniou.thread.domain.source.InviteConnector
 import ai.saniou.thread.domain.source.LoginConnector
+import ai.saniou.thread.domain.source.MiniAppConnector
+import ai.saniou.thread.domain.source.StoreConnector
 import ai.saniou.thread.domain.source.NestedThreadConnector
 import ai.saniou.thread.domain.source.NotificationConnector
 import ai.saniou.thread.domain.source.PostActionConnector
@@ -75,6 +77,10 @@ data class RuntimeSourceRegistration(
     val postVoting: PostVotingConnector? = null,
     val nestedThread: NestedThreadConnector? = null,
     val topicSearch: TopicSearchConnector? = null,
+    /** `discourse-mini-app`；能力 [SourceCapabilities.supportsMiniApps] 为 true 时必须注册。 */
+    val miniApps: MiniAppConnector? = null,
+    /** 第三方商城；能力 [SourceCapabilities.supportsStore] 为 true 时必须注册。 */
+    val store: StoreConnector? = null,
     /** `discourse-assign`；能力 [SourceCapabilities.supportsAssign] 为 true 时必须注册。 */
     val assign: AssignConnector? = null,
     /** `discourse-policy`；能力 [SourceCapabilities.supportsPolicy] 为 true 时必须注册。 */
@@ -113,6 +119,8 @@ data class RuntimeSourceRegistration(
             postVoting,
             nestedThread,
             topicSearch,
+            miniApps,
+            store,
             assign,
             policy,
         ).forEach { connector ->
@@ -153,6 +161,8 @@ data class RuntimeSourceRegistration(
             postVoting = postVoting,
             nestedThread = nestedThread,
             topicSearch = topicSearch,
+            miniApps = miniApps,
+            store = store,
             assign = assign,
             policy = policy,
         ).requireValid()

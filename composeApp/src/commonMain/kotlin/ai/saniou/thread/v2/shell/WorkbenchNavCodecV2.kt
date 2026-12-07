@@ -65,6 +65,8 @@ object WorkbenchNavCodecV2 {
     private const val ArgUser = "user"
     private const val ArgPost = "post"
     private const val ArgLink = "link"
+    private const val ArgApp = "app"
+    private const val ArgUrl = "url"
 
     /**
      * Route name → the only arguments that may be restored for it. A name that is
@@ -78,6 +80,10 @@ object WorkbenchNavCodecV2 {
         WorkbenchRoutes.User to setOf(ArgSource, ArgUser),
         WorkbenchRoutes.Chat to setOf(ArgChannel),
         WorkbenchRoutes.SocialPost to setOf(ArgSource, ArgPost, ArgLink),
+        WorkbenchRoutes.MiniApp to setOf(ArgSource, ArgApp),
+        // The browser route is restorable: its only argument is the address, which
+        // is validated on construction (`BrowserStateV2` requires http(s)).
+        WorkbenchRoutes.Browser to setOf(ArgUrl),
     )
 
     /** Argument-free routes: destination roots plus the single-pane reader/settings pages. */
@@ -93,6 +99,7 @@ object WorkbenchNavCodecV2 {
         WorkbenchRoutes.Reader,
         WorkbenchRoutes.Settings,
         WorkbenchRoutes.Social,
+        WorkbenchRoutes.MiniApps,
     )
 
     private val requiredArguments: Map<String, List<String>> = mapOf(
@@ -102,6 +109,8 @@ object WorkbenchNavCodecV2 {
         WorkbenchRoutes.Article to listOf(ArgSource, ArgArticle),
         WorkbenchRoutes.User to listOf(ArgSource, ArgUser),
         WorkbenchRoutes.SocialPost to listOf(ArgSource, ArgPost),
+        WorkbenchRoutes.MiniApp to listOf(ArgSource, ArgApp),
+        WorkbenchRoutes.Browser to listOf(ArgUrl),
     )
 
     fun encode(state: WorkbenchNavState): String = buildJsonObject {
@@ -196,6 +205,13 @@ object WorkbenchNavCodecV2 {
         }
         val required = requiredArguments[name].orEmpty()
         if (required.any { arguments[it].isNullOrEmpty() }) return null
+        // The browser route only ever holds an http(s) address. A corrupted document
+        // must not restore a `javascript:`/`file:` page into the reading pane.
+        if (name == WorkbenchRoutes.Browser &&
+            !ai.saniou.thread.v2.links.isHttpUrlV2(arguments[ArgUrl].orEmpty())
+        ) {
+            return null
+        }
         return runCatching { WorkbenchRoute(name, arguments) }.getOrNull()
     }
 

@@ -722,6 +722,12 @@ interface ConnectorRegistry {
 
     /** 话题内搜索（在一个话题里按关键词找楼层）。 */
     fun topicSearch(sourceId: String): TopicSearchConnector? = null
+
+    /** 应用广场（`discourse-mini-app` 插件；插件缺失时没有连接器，能力保持 false）。 */
+    fun miniApps(sourceId: String): MiniAppConnector? = null
+
+    /** 第三方商城；只有真的开通了商城的来源才有连接器。 */
+    fun store(sourceId: String): StoreConnector? = null
 }
 
 class DefaultConnectorRegistry(
@@ -753,6 +759,8 @@ class DefaultConnectorRegistry(
     postVotingConnectors: Set<PostVotingConnector> = emptySet(),
     nestedThreadConnectors: Set<NestedThreadConnector> = emptySet(),
     topicSearchConnectors: Set<TopicSearchConnector> = emptySet(),
+    miniAppConnectors: Set<MiniAppConnector> = emptySet(),
+    storeConnectors: Set<StoreConnector> = emptySet(),
     assignConnectors: Set<AssignConnector> = emptySet(),
     policyConnectors: Set<PolicyConnector> = emptySet(),
 ) : ConnectorRegistry {
@@ -788,6 +796,8 @@ class DefaultConnectorRegistry(
         nestedThreadConnectors.uniqueBySourceId("nested thread") { it.sourceId }
     private val topicSearches =
         topicSearchConnectors.uniqueBySourceId("topic search") { it.sourceId }
+    private val miniApps = miniAppConnectors.uniqueBySourceId("mini app") { it.sourceId }
+    private val stores = storeConnectors.uniqueBySourceId("store") { it.sourceId }
     private val assigns = assignConnectors.uniqueBySourceId("assign") { it.sourceId }
     private val policies = policyConnectors.uniqueBySourceId("policy") { it.sourceId }
 
@@ -820,6 +830,8 @@ class DefaultConnectorRegistry(
     override fun postVoting(sourceId: String): PostVotingConnector? = postVotings[sourceId]
     override fun nestedThread(sourceId: String): NestedThreadConnector? = nestedThreads[sourceId]
     override fun topicSearch(sourceId: String): TopicSearchConnector? = topicSearches[sourceId]
+    override fun miniApps(sourceId: String): MiniAppConnector? = miniApps[sourceId]
+    override fun store(sourceId: String): StoreConnector? = stores[sourceId]
     override fun assign(sourceId: String): AssignConnector? = assigns[sourceId]
     override fun policy(sourceId: String): PolicyConnector? = policies[sourceId]
 }

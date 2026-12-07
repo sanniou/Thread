@@ -1,6 +1,7 @@
 package ai.saniou.thread.app
 
 import ai.saniou.coreui.platform.BackgroundRefreshBridge
+import ai.saniou.coreui.platform.NotificationCategory
 import ai.saniou.coreui.platform.SystemNotificationService
 import ai.saniou.thread.domain.inbox.NotificationInboxSync
 import ai.saniou.thread.domain.model.inbox.InboxSummary
@@ -139,6 +140,9 @@ class ShellBootstrapCoordinator(
                 },
                 deepLink = INBOX_DEEP_LINK,
                 notificationId = INBOX_NOTIFICATION_ID,
+                // Inbox unread is its own notification category: a user who silences
+                // 收件箱 must still see a failed download.
+                category = NotificationCategory.Inbox,
             )
         } catch (cancellation: CancellationException) {
             throw cancellation

@@ -133,6 +133,13 @@ class DiscourseSourceFactory(
             policy = DiscoursePolicyConnector(connectorContext),
             nestedThread = DiscourseNestedThreadConnector(connectorContext, descriptor.type),
             topicSearch = DiscourseTopicSearchConnector(connectorContext, descriptor.type),
+            miniApps = DiscourseMiniAppConnector(
+                context = connectorContext,
+                sourceType = descriptor.type,
+                // Signed in ⇒ the app's production channel; signed out ⇒ public. The
+                // connector owns the choice so a page never guesses the login state.
+                isAuthenticated = { !credentials.apiKey.isNullOrBlank() },
+            ),
             dispose = {
                 credentials.close()
                 ktorfit.httpClient.close()

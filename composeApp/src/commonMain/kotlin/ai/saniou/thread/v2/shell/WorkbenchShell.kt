@@ -82,10 +82,13 @@ import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Speed
+import androidx.compose.material.icons.outlined.Widgets
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -134,6 +137,19 @@ import androidx.compose.ui.unit.dp
  * [chrome] is mapped by the caller, and every interaction is a [WorkbenchAction]
  * reduced by [reduceWorkbenchNav] (effects such as refresh/sign-out are callbacks).
  */
+/**
+ * Host-installed shell diagnostics switches.
+ *
+ * Only present when the host actually has a diagnostics store: the ⋯ menu then
+ * shows one 帧诊断 item, and toggling it mounts or unmounts the real frame monitor.
+ * A null value removes the item entirely rather than rendering a dead control.
+ */
+@Immutable
+data class ShellDiagnosticsMenuV2(
+    val enabled: Boolean,
+    val onToggle: () -> Unit,
+)
+
 @Composable
 fun WorkbenchShell(
     state: WorkbenchNavState,
@@ -158,6 +174,7 @@ fun WorkbenchShell(
     toastHost: ThreadToastHostState? = null,
     showListHeader: Boolean = true,
     showReadingHeader: Boolean = true,
+    diagnostics: ShellDiagnosticsMenuV2? = null,
 ) {
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val geometry = classifyThreadWindowV2(maxWidth, maxHeight)
@@ -183,6 +200,7 @@ fun WorkbenchShell(
                         toastHost = toastHost,
                         showListHeader = showListHeader,
                         showReadingHeader = showReadingHeader,
+                        diagnostics = diagnostics,
                         list = list,
                         reading = reading,
                     )
@@ -207,6 +225,7 @@ private fun WorkbenchShellFrame(
     toastHost: ThreadToastHostState?,
     showListHeader: Boolean,
     showReadingHeader: Boolean,
+    diagnostics: ShellDiagnosticsMenuV2?,
     list: @Composable () -> Unit,
     reading: @Composable () -> Unit,
 ) {
@@ -291,6 +310,7 @@ private fun WorkbenchShellFrame(
                         readingActions = readingActions,
                         showListHeader = showListHeader,
                         showReadingHeader = showReadingHeader,
+                        diagnostics = diagnostics,
                         list = list,
                         reading = reading,
                     )
@@ -344,6 +364,7 @@ private fun PaneRow(
     readingActions: (@Composable RowScope.() -> Unit)?,
     showListHeader: Boolean,
     showReadingHeader: Boolean,
+    diagnostics: ShellDiagnosticsMenuV2?,
     list: @Composable () -> Unit,
     reading: @Composable () -> Unit,
 ) {
@@ -389,6 +410,7 @@ private fun PaneRow(
                         onAccount = onAccount,
                         listHeaderActions = listHeaderActions,
                         showHeader = showListHeader,
+                        diagnostics = diagnostics,
                         list = list,
                     )
                 }
@@ -461,6 +483,7 @@ private fun PaneRow(
                     onAccount = onAccount,
                     listHeaderActions = listHeaderActions,
                     showHeader = showListHeader,
+                    diagnostics = diagnostics,
                     list = list,
                 )
             }
@@ -1052,6 +1075,7 @@ private fun ListPane(
     onAccount: (WorkbenchAccountCommand) -> Unit,
     listHeaderActions: (@Composable RowScope.() -> Unit)?,
     showHeader: Boolean,
+    diagnostics: ShellDiagnosticsMenuV2?,
     list: @Composable () -> Unit,
 ) {
     val colors = ThreadThemeV2.colors
@@ -1100,6 +1124,7 @@ private fun ListPane(
                 ListOverflowMenu(
                     strings = strings,
                     onAction = onAction,
+                    diagnostics = diagnostics,
                 )
                 listHeaderActions?.invoke(this)
             },
@@ -1195,42 +1220,65 @@ private fun SearchAffordance(
 private fun ListOverflowMenu(
     strings: WorkbenchStrings,
     onAction: (WorkbenchAction) -> Unit,
+    diagnostics: ShellDiagnosticsMenuV2? = null,
 ) {
     var open by remember { mutableStateOf(false) }
     val colors = ThreadThemeV2.colors
     ThreadPopoverMenu(
         expanded = open,
         onDismissRequest = { open = false },
-        items = listOf(
-            ThreadPopoverEntryV2.Item(
-                label = strings.toggleRail,
-                onClick = {
-                    open = false
-                    onAction(WorkbenchAction.ToggleRail)
-                },
-            ),
-            ThreadPopoverEntryV2.Item(
-                label = strings.toggleSourceColumn,
-                onClick = {
-                    open = false
-                    onAction(WorkbenchAction.ToggleSourceColumn)
-                },
-            ),
-            ThreadPopoverEntryV2.Divider,
-            ThreadPopoverEntryV2.Item(
-                label = strings.settings,
-                icon = Icons.Outlined.Settings,
-                onClick = {
-                    open = false
-                    onAction(WorkbenchAction.OpenRoute(WorkbenchRoutes.settings))
-                },
-            ),
-        ),
+        items = buildList {
+            add(
+                ThreadPopoverEntryV2.Item(
+                    label = strings.toggleRail,
+                    onClick = {
+                        open = false
+                        onAction(WorkbenchAction.ToggleRail)
+                    },
+                ),
+            )
+            add(
+                ThreadPopoverEntryV2.Item(
+                    label = strings.toggleSourceColumn,
+                    onClick = {
+                        open = false
+                        onAction(WorkbenchAction.ToggleSourceColumn)
+                    },
+                ),
+            )
+            add(ThreadPopoverEntryV2.Divider)
+            add(
+                ThreadPopoverEntryV2.Item(
+                    label = strings.settings,
+                    icon = Icons.Outlined.Settings,
+                    onClick = {
+                        open = false
+                        onAction(WorkbenchAction.OpenRoute(WorkbenchRoutes.settings))
+                    },
+                ),
+            )
+            // 帧诊断 only appears when the host installed a diagnostics store: a
+            // menu item that toggles nothing is worse than no item at all.
+            diagnostics?.let { menu ->
+                add(ThreadPopoverEntryV2.Divider)
+                add(
+                    ThreadPopoverEntryV2.Item(
+                        label = if (menu.enabled) "关闭帧诊断" else "开启帧诊断",
+                        icon = Icons.Outlined.Speed,
+                        onClick = {
+                            open = false
+                            menu.onToggle()
+                        },
+                    ),
+                )
+            }
+        },
     ) {
         ThreadIconButton(
             contentDescription = strings.more,
             onClick = { open = true },
             size = ThreadIconButtonSizeV2.Compact,
+            modifier = Modifier.testTag("workbench-overflow-menu"),
         ) {
             Icon(
                 imageVector = Icons.Outlined.MoreHoriz,
@@ -1451,6 +1499,23 @@ private fun SearchOverlay(
     }
 }
 
+/**
+ * 命令面板里的应用广场入口，`null` 表示这个来源没有广场。
+ *
+ * 抽成纯函数是因为"没有广场就不显示入口"是 brief 的硬规则，而它埋在私有 composable
+ * 里就只能靠 UI 测试间接覆盖；这样它可以被直接断言。
+ */
+internal fun miniAppsCommand(supported: Boolean): ThreadCommandItemV2? =
+    if (!supported) {
+        null
+    } else {
+        ThreadCommandItemV2(
+            id = "route:mini-apps",
+            label = "应用广场",
+            icon = Icons.Outlined.Widgets,
+        )
+    }
+
 @Composable
 private fun CommandPaletteOverlay(
     state: WorkbenchNavState,
@@ -1523,6 +1588,19 @@ private fun CommandPaletteOverlay(
                     WorkbenchAction.OpenRoute(
                         route = WorkbenchRoutes.readLater,
                         destination = WorkbenchDestination.Library,
+                    ),
+                )
+            }
+        },
+    ) + listOfNotNull(
+        // 应用广场是来源自己的插件数据，所以只有声明了 `supportsMiniApps` 的来源
+        // 才有这条命令；没有广场的来源不会看到一个打开后立刻报错的入口。
+        miniAppsCommand(chrome.miniAppsSupported)?.also {
+            actions[it.id] = {
+                onAction(
+                    WorkbenchAction.OpenRoute(
+                        route = WorkbenchRoutes.miniApps,
+                        destination = WorkbenchDestination.Feed,
                     ),
                 )
             }

@@ -88,6 +88,7 @@ internal val PreviewDiscourseCapabilities = SourceCapabilities(
     // 本主题内搜索在截图里消失，而生产页面其实有它们。
     supportsNestedTree = true,
     supportsTopicSearch = true,
+    supportsMiniApps = true,
     commentPageSize = 20,
 )
 

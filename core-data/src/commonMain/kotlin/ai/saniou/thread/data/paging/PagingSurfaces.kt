@@ -17,6 +17,21 @@ object PagingSurfaces {
     const val NESTED = "nested"
 
     /**
+     * 应用广场（`discourse-mini-app` 的 `/mini-app-api/apps.json`）。
+     *
+     * 页码**零基**（参考客户端 `MiniAppDirectory.page` 从 0 开始），页大小 40 是服务端
+     * 自己的 `per_page` 默认值；令牌绑定排序/关键词/收藏过滤，换筛选条件即过期。
+     */
+    const val MINI_APPS = "mini-apps"
+
+    /**
+     * 第三方商城的商品列表（LD士多的 `GET /api/shop/products`）。
+     *
+     * 页码一基：参考客户端把 `page` 直接传给查询参数，`page=1` 是第一页。
+     */
+    const val STORE = "store"
+
+    /**
      * `discourse-boosts` 的“某用户发出的 Boost”列表：游标分页（`before_boost_id`），
      * 服务端每页 20，只有向前一个方向。
      *

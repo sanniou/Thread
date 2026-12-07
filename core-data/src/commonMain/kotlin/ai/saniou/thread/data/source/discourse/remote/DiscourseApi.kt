@@ -38,6 +38,8 @@ import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseGroupedSearchR
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseInvite
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseLatestPostsResponse
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseMentionCheckResponse
+import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseMiniAppDirectoryResponse
+import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseMiniAppInfoResponse
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseNestedChildrenResponse
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseNestedContextResponse
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseNestedRootsResponse
@@ -932,6 +934,38 @@ interface DiscourseApi {
     suspend fun revokeInvite(
         @Path("id") id: String,
     ): SaniouResult<Unit>
+
+    // ---------------------------------------------------------------------------------------------
+    // Mini apps (`discourse-mini-app` plugin; absent on sites that did not install it)
+    // ---------------------------------------------------------------------------------------------
+
+    /**
+     * 应用广场的一页。
+     *
+     * 页码**零基**（参考客户端 `MiniAppDirectory.page` 从 0 开始，CFluxDo
+     * `lib/models/mini_app.dart:150-160`）；`sort`/`q`/`favorite` 只在有值时发送，
+     * 因为空串会被服务端当成一个真实的搜索词。
+     */
+    @GET("mini-app-api/apps.json")
+    suspend fun getMiniAppDirectory(
+        @Query("sort") sort: String? = null,
+        @Query("q") query: String? = null,
+        @Query("page") page: Int = 0,
+        @Query("favorite") favorite: Boolean? = null,
+    ): SaniouResult<DiscourseMiniAppDirectoryResponse>
+
+    /**
+     * 应用详情。
+     *
+     * [channel] 是 `production`（已登录，拿到该应用的正式版本）或 `public`
+     * （未登录，拿到公开版本）；选择权在连接器，不在 UI
+     * （参考客户端 `lib/services/discourse/_mini_apps.dart:31`）。
+     */
+    @GET("mini-app-api/{channel}/{appId}/info")
+    suspend fun getMiniApp(
+        @Path("channel") channel: String,
+        @Path("appId") appId: String,
+    ): SaniouResult<DiscourseMiniAppInfoResponse>
 
     // ---------------------------------------------------------------------------------------------
     // Drafts

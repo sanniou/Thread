@@ -1,0 +1,97 @@
+package ai.saniou.thread.v2.intake
+
+import ai.saniou.coreui.v2.primitives.ThreadButton
+import ai.saniou.coreui.v2.primitives.ThreadButtonSize
+import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
+import ai.saniou.coreui.v2.primitives.ThreadSurface
+import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+
+internal const val CLIPBOARD_OFFER_TAG = "v2-clipboard-offer"
+internal const val CLIPBOARD_OFFER_OPEN_TAG = "v2-clipboard-offer-open"
+internal const val CLIPBOARD_OFFER_DISMISS_TAG = "v2-clipboard-offer-dismiss"
+internal const val CLIPBOARD_OFFER_SUPPRESS_TAG = "v2-clipboard-offer-suppress"
+
+/**
+ * The non-blocking clipboard offer.
+ *
+ * It is an overlay card, not a sheet: the user did not ask for it, so it must not
+ * steal focus or cover content. Three actions, each with a distinct consequence:
+ * 打开 opens the link, 取消 closes the card for this session, 不再提示 also
+ * remembers the link forever (persisted, see [ClipboardIntakeReducerV2]).
+ */
+@Composable
+fun ClipboardOfferCardV2(
+    offer: ClipboardOfferV2,
+    onOpen: () -> Unit,
+    onDismiss: () -> Unit,
+    onSuppress: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = ThreadThemeV2.colors
+    ThreadSurface(
+        modifier = modifier
+            .widthIn(max = 420.dp)
+            .testTag(CLIPBOARD_OFFER_TAG),
+        color = colors.surfaceOverlay,
+        borderColor = colors.controlLine,
+    ) {
+        Column(
+            modifier = Modifier.padding(
+                horizontal = ThreadThemeV2.spacing.s5,
+                vertical = ThreadThemeV2.spacing.s4,
+            ),
+            verticalArrangement = Arrangement.spacedBy(ThreadThemeV2.spacing.s3),
+        ) {
+            Text(
+                text = "剪贴板中有链接",
+                style = ThreadThemeV2.typography.rowTitle,
+                color = colors.ink,
+            )
+            Text(
+                text = offer.url,
+                style = ThreadThemeV2.typography.code,
+                color = colors.inkSecondary,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(ThreadThemeV2.spacing.s2),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ThreadButton(
+                    onClick = onOpen,
+                    text = "打开",
+                    variant = ThreadButtonVariant.Primary,
+                    size = ThreadButtonSize.Compact,
+                    modifier = Modifier.testTag(CLIPBOARD_OFFER_OPEN_TAG),
+                )
+                ThreadButton(
+                    onClick = onDismiss,
+                    text = "取消",
+                    variant = ThreadButtonVariant.Quiet,
+                    size = ThreadButtonSize.Compact,
+                    modifier = Modifier.testTag(CLIPBOARD_OFFER_DISMISS_TAG),
+                )
+                ThreadButton(
+                    onClick = onSuppress,
+                    text = "不再提示",
+                    variant = ThreadButtonVariant.Quiet,
+                    size = ThreadButtonSize.Compact,
+                    modifier = Modifier.testTag(CLIPBOARD_OFFER_SUPPRESS_TAG),
+                )
+            }
+        }
+    }
+}

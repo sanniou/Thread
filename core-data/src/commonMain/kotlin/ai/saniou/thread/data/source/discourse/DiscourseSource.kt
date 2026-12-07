@@ -81,6 +81,7 @@ class DiscourseSource(
 
     override fun pagingProfile(surface: String): PagingProfile = pagingFamily.profile(surface)
     override fun topicUrl(topicId: String): String = "$baseUrl/t/$topicId"
+    override val publicBaseUrl: String get() = baseUrl
     override fun getFeedCursor(page: Int): String? = if (page <= 1) null else (page - 1).toString()
 
     override val isInitialized: Flow<Boolean> =
@@ -820,6 +821,9 @@ internal val discourseSourceCapabilities = SourceCapabilities(
     supportsPolicy = true,
     supportsNestedTree = true,
     supportsTopicSearch = true,
+    // `discourse-mini-app` 的应用广场。插件可选：站点没装时 `/mini-app-api` 路由族 不存在，
+    // 连接器如实失败，能力位只声明"装了就能用"。
+    supportsMiniApps = true,
     // `discourse-boosts` is optional: the site may not have the plugin, but this connector
     // drives it when installed. The reader additionally requires the post payload's
     // `can_boost`, so a plugin-enabled site with a disallowed post shows no entry point.

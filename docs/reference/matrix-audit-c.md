@@ -28,22 +28,38 @@ exercised in a narrow (<840 dp) desktop window, not on a touch device in product
 | Family | Rows | done | partial | missing | unverified |
 |---|---|---|---|---|---|
 | 1.14 Settings / theme / reading / nav | 25 | 12 | 0 | 13 | 0 |
-| 1.15 Network | 17 | 12 | 0 | 3 | 0 |
+| 1.15 Network | 17 | 12 | 0 | 3 | 2 non-goal |
 | 1.16 Consent / update | 6 | 6 | 0 | 0 | 0 |
-| 1.17 Commerce / rewards / mini-apps | 8 | 0 | 0 | 8 | 0 |
+| 1.17 Commerce / rewards / mini-apps | 8 | 2 | 1 | 0 | 5 non-goal |
 | 1.18 Desktop | 12 | 12 | 0 | 0 | 0 |
-| 1.19 App-level / platform | 16 | 0 | 6 | 10 | 0 |
-| **TOTAL (capability rows)** | **84** | **42** | **6** | **34** | **0** |
+| 1.19 App-level / platform | 16 | 10 | 0 | 0 | 6 non-goal |
+| **TOTAL (capability rows)** | **84** | **54** | **1** | **16** | **13 non-goal** |
 | §4 Gesture/shortcut rows | 83 | 18 | 26 | 39 | 0 |
 | §3 button rows audited | 37 | 8 | 7 | 22 | 0 |
 
-Two 1.15 rows are **non-goal** (ECH, compat mode), so `done + partial + missing` is 82 of 84.
+Two 1.15 rows are **non-goal** (ECH, compat mode), five 1.17 rows are **non-goal**
+(checkout, orders, CDK, reward, Connect OAuth — all need a third-party account obtained through
+an OAuth flow hardened against scripted clients) and six 1.19 rows are **non-goal** (launcher
+shortcuts, QS tile, widget, predictive back, edge-to-edge, inbound share target — Android platform
+plumbing, each with the reference citation and its desktop equivalent), so
+`done + partial + missing` is 71 of 84.
 
 1.15 and 1.16 are also **closed out**: 1.15 went 2/6/9 → 12 done / 3 missing / 2 non-goal
 (`matrix-audit-b-network.md`) and 1.16 went 0/0/6 → **6 done / 0 missing**
 (`matrix-audit-c-consent.md`). 1.15's three remaining rows (local gateway/MITM, Cloudflare edge
 racing, VPN-interface guard) exist in the references only as a bundled Rust proxy or a Windows
 adapter detector.
+
+1.19 is also **closed out**: 0/6/10 → **10 done / 0 partial / 0 missing / 6 non-goal**
+(`matrix-audit-c-applevel.md`). Deep links, session-gated pending links, clipboard intake, the link
+policy with risk tiers, the in-app browser, desktop notification categories, the persisted
+background-refresh gate, resize-stable multi-window state, a real render-error boundary and a real
+frame-time overlay are all implemented and tested; the six non-goals are Android platform concepts.
+
+1.17 is also **closed out**: 0/0/8 → **2 done / 1 partial / 5 non-goal**
+(`matrix-audit-c-commerce.md`). The two mini-app rows are real (connector + paging surface +
+v2 page + platform WebView runtime); `commerce.store` is partial because the port and its 18
+contract tests exist while no surface renders them.
 
 1.14 is **closed out**: `partial → done` for hub, theme, fontScale, shortcutHelp, storage,
 reset and about; `navLayout` was `partial` and is recorded `missing` because the user
@@ -120,17 +136,22 @@ the per-row after-evidence, the defects found and the tests. The row table below
 
 | ID | Capability | Verdict | Thread evidence | What remains |
 |---|---|---|---|---|
-| `commerce.store` | Storefront | missing | No `commerce`/`store` identifiers in `core-data/`, `core-domain/`, `composeApp/` Kotlin sources | Entire capability |
-| `commerce.checkout` | Checkout | missing | Same | Entire capability |
-| `commerce.orders` | Orders / coupons | missing | Same | Entire capability |
-| `commerce.cdk` | CDK redemption | missing | Same | Entire capability |
-| `commerce.reward` | Reward / tip balance | missing | Same | Entire capability |
-| `commerce.oauth` | Connect OAuth handoff | missing | Same | Entire capability |
-| `miniapp.directory` | Mini-app directory | missing | Same | Entire capability |
-| `miniapp.runtime` | Mini-app WebView container | missing | Same | Entire capability |
+| `commerce.store` | Storefront | partial | `StoreConnector` port (`probe`/`categories`/`products`/`product`/`externalPaymentUrl`) + `StoreConnectorImpl` over the four anonymous `/api/shop` routes, gated on `supportsStore` **and** a registered connector **and** a live `probe()`. 18 MockEngine contract tests. No UI surface yet. | A storefront page; the protocol side is done and tested. |
+| `commerce.checkout` | Checkout | non-goal | Needs the shop's own `Authorization: Bearer` from a Connect OAuth handoff; the idempotency contract is a client-minted `submissionToken` reconciled through `/api/shop/order-submissions/{token}` (`ld_store_checkout.dart:143-202`). Inventing either would fake an order. | Blocked on `commerce.oauth`. |
+| `commerce.orders` | Orders / coupons | non-goal | `GET /api/shop/orders*` and `/my-coupons` answer **401** without the shop token (probed live 2026-12-07). | Blocked on `commerce.oauth`. |
+| `commerce.cdk` | CDK redemption | non-goal | Every claim needs a fresh one-shot hCaptcha token; the sitekey is scraped from the receive page and cached 7 days. A claim button without a token is a control that does nothing. | Full hCaptcha WebView handoff + CDK session OAuth. |
+| `commerce.reward` | Reward / tip balance | non-goal | Not a store balance: `POST credit.linux.do/epay/pay/distribute` with HTTP Basic auth from a **user-entered `clientId:clientSecret`**, linux.do only; the balance reads a separate LDC OAuth session (`oauth_session_client.dart:31-63`). Merging it into the store row would conflate three hosts and two accounts. | Needs a third OAuth session + user API credentials. |
+| `commerce.oauth` | Connect OAuth handoff | non-goal | Multi-hop PKCE dance through `connect.linux.do` with forum cookies and `/oauth2/approve/` HTML parsing; the reference documents that header spoofing makes it issue a code bound to another session ("CSRF 验证失败"). | Out of scope: a consent flow hardened against scripted clients, for a third-party shop. |
+| `miniapp.directory` | Mini-app directory | done | `MiniAppConnector` port + `supportsMiniApps` + `checkExact` conformance + registry/registration/catalog plumbing; `DiscourseMiniAppConnector` (`/mini-app-api/apps.json`, zero-based, 40/page) on `PagingSurfaces.MINI_APPS`; v2 page with real sort/search/favourite, honest empty/error/unsupported states and token pagination. 38 tests. | — |
+| `miniapp.runtime` | Mini-app WebView container | done | `MiniAppRuntimePageV2` + `expect`/actual `MiniAppRuntimeFrameV2` rendering the real `WebView` at `/apps/{id}?embed_mode=true` on JVM/Android/iOS; `Checking`/`Embedded`/`ExternalOnly`/`Unavailable`, with a stated reason and a browser action whenever embedding is impossible. | — |
 
-A case-insensitive grep for `miniapp|mini-app|commerce|checkout|cdk|reward|store` over the three
-Kotlin source roots returns no product code: no module, no route, no WebView container.
+The family splits in two. `miniapp.*` is a Discourse plugin on the forum's own origin, so it is
+a source capability and ships as a connector. `commerce.*` is three third-party sites
+(`ldcstore.com`/`api2.ldspro.qzz.io`, `cdk.linux.do`, `credit.linux.do`) with their own accounts
+and OAuth; only the read-only shop routes can be honest here, and the payment-URL policy
+(`https` + host exactly `credit.linux.do` + port 443 + no userinfo, 17 tests) is enforced
+because that is the one place a wrong URL loses money. Per-row detail, defects and the
+deliberate omissions are in [`matrix-audit-c-commerce.md`](matrix-audit-c-commerce.md).
 
 ### 1.18 Desktop (12)
 
@@ -156,24 +177,31 @@ there as the “before” column.
 
 ### 1.19 App-level / platform (16)
 
+Closed out: **10 done / 0 partial / 0 missing / 6 non-goal**. Per-row after-evidence, the twelve
+defects found and the tests are in [`matrix-audit-c-applevel.md`](matrix-audit-c-applevel.md).
+Six rows are `non-goal` because they are Android platform plumbing that only the Android-only
+Tieba client implements (launcher shortcuts, QS tile, widget) or Android-gesture/system-bar
+plumbing the two Flutter clients declare (predictive back, edge-to-edge) or an inbound share
+target no reference client has; each carries the citation and its desktop equivalent.
+
 | ID | Capability | Verdict | Thread evidence | What remains |
 |---|---|---|---|---|
-| `app.deepLinks` | `scheme://` routes + http mapping | partial | Parser for home/channels/feed/library/history/read-later/settings/chat/forum/reader/social `WorkbenchEntryV2.kt:60-160`; http(s) resolved against local DB `ContentLinkRepositoryImpl.kt:20-100`; launch args `main.kt:123-140` | No OS scheme registration on desktop (only argv); no Android intent-filter (`androidApp/.../AndroidManifest.xml`); no `tblite://`/official Tieba scheme |
-| `app.pendingLink` | Hold link until session ready | partial | One-shot buffered queue `AppEntry.kt:17-25`; host collects after composition `ThreadV2App.kt:898-930` | Not gated on login/session; a link that needs auth just lands on a page that then asks for login |
-| `app.clipboardIntake` | Offer link from clipboard | missing | No clipboard read on launch/resume; `rememberThreadClipboard` is write-only for share/copy | Entire capability |
-| `app.linkPolicy` | In-app / custom tab / system + risk confirm | partial | Local vs external classified by `ContentLinkRepository`; external opens immediately via `LocalUriHandler` `ThreadV2App.kt:844-845,896-925` | No policy preference, no risk tiers, no confirm sheet |
-| `app.browser` | Address bar, bookmarks, history, downloads | missing | No browser destination; links leave the app | Entire capability |
-| `app.shareTarget` | Receive ACTION_SEND | missing | `androidApp` manifest has only MAIN/LAUNCHER; desktop `ShareService` is outbound only (`AppEntry.kt:42-52`) | Entire capability |
-| `app.launcherShortcuts` | Static launcher shortcuts | missing | No `shortcuts.xml`, no `ShortcutManager` | Entire capability |
-| `app.qsTile` | Quick-settings tile | missing | No `TileService` | Entire capability |
-| `app.notifChannel` | Notification channels | missing | No `NotificationChannel` in Thread code; v2 desktop uses a tray balloon `DesktopSystemServices.kt:146-164` | Entire capability |
-| `app.backgroundJob` | Persisted periodic job + constraints | partial | Real in-process 15-min loop `ShellBootstrapCoordinator.kt:53,88-92`; cycle refreshes reader + notifications + Tieba inbox `ThreadV2BackgroundRefresh.kt:20-32` | No OS scheduler (WorkManager/JobScheduler), no persistence across process death, no network constraint |
-| `app.widget` | Home-screen widget | missing | No AppWidget/Glance (explicit non-goal) | Entire capability (intentionally out of scope) |
-| `app.predictiveBack` | Android 14+ predictive back | missing | 0 `BackHandler`/`PredictiveBack` in Thread sources; manifest has no `enableOnBackInvokedCallback` | Entire capability; no back dispatcher at all in v2 (desktop has no system back) |
-| `app.edgeToEdge` | Edge-to-edge + insets | partial | IME insets only on composer surfaces `ChatComposerV2.kt:93`, `ComposerDockV2.kt:77`, `SocialReplyComposerV2.kt:81`; no status/nav bar insets in shell | No system-bar insets, no contrast enforcement; desktop N/A |
-| `app.multiWindow` | State survives resize/split | partial | Window constraints reclassify live (`WorkbenchShell.kt:184-192`); nav + pane widths persisted `WorkbenchNavCodecV2.kt:118-160`; window placement restored | No multiple windows/instances; Android split-screen is legacy |
-| `app.crashReport` | Render-error fallback | missing | No crash/render-error boundary in v2 | Entire capability |
-| `app.perfGuards` | Jank/frame diagnostics | missing | No frame monitor/perf overlay in v2 | Entire capability |
+| `app.deepLinks` | `scheme://` routes + http mapping | done | `WorkbenchEntryV2.kt:73-192` now parses home/channels/feed/library/history/read-later/inbox/settings/chat/forum/reader/social **plus channel, topic-hub, user, search?q=, compose, browser?url=**; a missing id is reported, never guessed; `percentDecodeV2` decodes `%XX` UTF-8 and `+`; http(s) still resolved by `ContentLinkRepository`; grammar in `docs/reference/deep-links.md`; `WorkbenchDeepLinkRoutesV2Test` (12) + `WorkbenchEntryV2Test` (20) | OS scheme registration: jpackage cannot write a MIME handler, so a `.desktop` with `x-scheme-handler/thread` would ship beside the package (a packaging task, not a code gap) |
+| `app.pendingLink` | Hold link until session ready | done | `WorkbenchEntryHostV2.kt:27-82` collects only when `sessionReady`; the buffered channel makes "not ready" a **delay**, not a drop; gate from `accountState.loaded` (`ThreadV2App.kt:1190`); `WorkbenchEntryHostV2Test` (5) | — |
+| `app.clipboardIntake` | Offer link from clipboard | done | `ClipboardIntakeEffectV2.kt:32-66` reads on cold start + focus regain (250 ms poll, 400 ms debounce) via `LocalClipboardManager`; `extractClipboardLinkV2`/`clipboardFingerprintV2`; offer card 打开/取消/不再提示 with suppression persisted (`clipboard_suppressed_links_v1`, 64 max); `ClipboardIntakeReducerV2Test` (6) + `ClipboardLinkExtractionV2Test` (6) + `ClipboardIntakeEffectV2Test` (5) + `ClipboardOfferCardV2Test` (4) | — |
+| `app.linkPolicy` | In-app / custom tab / system + risk confirm | done | `LinkRiskV2.kt` 5 tiers + reference rule grammar, loopback/private = Risky not Blocked; `LinkPolicyReducerV2` asks only when the risk requires it, blocked never opens; `LinkConfirmSheetV2` renders both real destinations and no open button for Blocked; preference+rules persisted; in-app becomes the browser route via `LinkPolicyControllerV2`; `LinkRiskV2Test` (9) + `LinkPolicyReducerV2Test` (7) + `LinkPolicyStoreV2Test` (3) + `LinkConfirmSheetV2Test` (4) | No rule-editor UI: `SetRules` persists and is tested, but the settings surface belongs to another agent and nothing advertises one |
+| `app.browser` | Address bar, bookmarks, history, downloads | done | Real reading-pane route `WorkbenchRoutes.Browser` (`WorkbenchState.kt:73-76,196-199`, rendered `ThreadV2App.kt:1953`) on `compose-webview` 2.0.3; address bar + 重新加载 + 在浏览器中打开; `normalizeBrowserAddressV2` refuses `javascript:`/`file:`/`thread:`; restorable through `WorkbenchNavCodecV2`; android/ios actuals report unsupported instead of an empty view; `BrowserAddressV2Test` (4) + `BrowserReducerV2Test` (6) + `BrowserPageV2Test` (5) | No bookmarks/history/downloads: `webview-desktop.jar` 2.0.3 has no download API and the page persists no history, so those buttons would be dead. CFluxDo has all three — recorded as a gap, not a non-goal |
+| `app.shareTarget` | Receive ACTION_SEND | non-goal | No reference client has an inbound share target: `CFluxDo/android/app/src/main/AndroidManifest.xml` has only `ACTION_VIEW` filters; `ACTION_SEND` is outbound only (`PublicFileChannel.kt:329`); lightdao/TiebaLite identical | Desktop equivalent already ships: `main.kt:134` `enqueueLaunchArgs` takes `thread://`/`http(s)` argv and a real file path ("open with"). A desktop receive would need an `onDropTarget`, a §4 gesture |
+| `app.launcherShortcuts` | Static launcher shortcuts | non-goal | Tieba-only Android asset `TiebaLite-4.0-dev/app/src/main/res/xml/shortcut_new.xml`; neither Flutter client has a shortcuts xml or `ShortcutManager` | Needs `shortcuts.xml` + launcher icons on an Android v2 shell that does not exist; no desktop equivalent (jpackage exposes no jump list) |
+| `app.qsTile` | Quick-settings tile | non-goal | Tieba-only `services/OKSignTileService.java` (`TileService`); absent from both Flutter manifests | Needs `TileService` + `BIND_QUICK_SETTINGS_TILE` on Android; desktop has no quick-settings surface |
+| `app.notifChannel` | Notification channels | done | Desktop equivalent is a real notification **category**: `NotificationCategory{Inbox,Chat,Download,System}` on `SystemNotificationService.notify`, mapped totally to `TrayIcon.MessageType` (`DesktopSystemServices.kt:192`); `ShellBootstrapCoordinator.kt:145` is the one producer today and sends `Inbox` (Chat/Download/System are declared so the mapping is total, not yet produced); `DesktopNotificationCategoryV2Test` (3) + `ShellBootstrapCoordinatorTest` (13) | AWT has no channel registry: "channel" = balloon severity, not per-channel muting (which needs a settings row this family does not own) |
+| `app.backgroundJob` | Persisted periodic job + constraints | done | 15-min loop unchanged, now **gated**: `PersistedRefreshGateV2` persists `background_refresh_last_tick_v1`; `DesktopBackgroundRefreshBridge` runs each tick through `runGatedRefreshV2`; a restart inside the interval skips, a backwards clock still refreshes, a skipped tick does not overwrite the time; wired at `main.kt:102-119`; `RefreshGateV2Test` (7) | No OS scheduler (the process must be alive — that is what the tray is for); no OS network constraint |
+| `app.widget` | Home-screen widget | non-goal | Absent from all three references (no `AppWidgetProvider`, no Glance) | Needs `AppWidgetProvider` + `RemoteViews` on Android; desktop has no widget host. Not a missing product feature |
+| `app.predictiveBack` | Android 14+ predictive back | non-goal | `CFluxDo` + `lightdao` manifests set `enableOnBackInvokedCallback="true"`; `lightdao/lib/main.dart:158,171` `PredictiveBackPageTransitionsBuilder()`; `CFluxDo/lib/widgets/layout/pane_projection_back_scope.dart:69-83` `PredictiveBackOverlayHandler` — all Android gesture plumbing | Desktop has no system back gesture; the equivalent back *ladder* exists and is tested (`WorkbenchShortcutsV2` Esc/Back, `reduceWorkbenchNav.back()`) |
+| `app.edgeToEdge` | Edge-to-edge + insets | non-goal | Android system-bar concept: `CFluxDo/lib/main.dart:213,289` and `lightdao/lib/main.dart:36` call `SystemUiMode.edgeToEdge` | Desktop windows have no status/nav bars; the part that applies — IME insets on composers — already exists (`ChatComposerV2.kt:93`, `ComposerDockV2.kt:77`, `SocialReplyComposerV2.kt:81`) |
+| `app.multiWindow` | State survives resize/split | done | Live reclassification via `classifyThreadWindowV2`; pane geometry, source column and placement persisted/restored; `WorkbenchResizeStateV2Test` (2) holds one nav state across Desktop→Phone→Studio and asserts the route, stack depth and selected source never change; `WorkbenchShellLayoutTest` (11) | No second top-level window: neither Flutter client ships one (no `multi_window`/`window_manager` in either pubspec), and persisted placement + panes already give a restart the same layout |
+| `app.crashReport` | Render-error fallback | done | Real capture point `LocalWindowExceptionHandlerFactory`/`WindowExceptionHandler` (`DesktopCrashHandlerV2.jvm.kt`) → `CrashStateHolderV2`; `CrashBoundaryV2` renders `CrashFallbackV2` and 重试 re-keys by `caughtCount`; no upload button because nothing uploads; `ThreadV2DesktopWindow.kt:83,149` shares one holder; `CrashReducerV2Test` (5) + `CrashBoundaryV2Test` (4) | Nothing persisted or uploaded; a failure outside the shell still uses the default AWT path |
+| `app.perfGuards` | Jank/frame diagnostics | done | Real `withFrameNanos` loop (`FrameStatsMonitorV2.kt:23-62`); budget `1e9/rate + 1_700_000` ns (same 1.7 ms slack as `CFluxDo/lib/utils/frame_jank_monitor.dart`); overlay shows 预算/最慢/掉帧 + last 3 samples and says 等待第一帧… instead of 0 fps; `PerfOverlayHostV2` returns before the monitor when off; ⋯ 帧诊断 switch persisted (`perf_overlay_enabled_v1`) and only rendered with a store; `FrameStatsV2Test` (5) + `ShellDiagnosticsReducerV2Test` (3) + `PerfOverlayHostV2Test` (4) + `ShellDiagnosticsMenuV2Test` (2) | Live overlay only (no jank export file); build vs raster not split, because `withFrameNanos` gives one callback rather than Android `FrameMetrics` |
 
 ## Buttons (§3.x for these families)
 

@@ -25,6 +25,9 @@ internal sealed interface WorkbenchEntryTargetV2 {
 
     data class External(val url: String) : WorkbenchEntryTargetV2
 
+    /** Open [url] in the in-app browser destination instead of the OS handler. */
+    data class OpenInBrowser(val url: String) : WorkbenchEntryTargetV2
+
     data class Ignored(val reason: String) : WorkbenchEntryTargetV2
 }
 
@@ -38,6 +41,16 @@ internal sealed interface WorkbenchEntryIntentV2 {
 
     /** http(s): only [ContentLinkRepository] can say whether it is local content. */
     data class Resolve(val url: String) : WorkbenchEntryIntentV2
+
+    /**
+     * An explicit request to show a page in the app's own browser.
+     *
+     * Only `thread://browser?url=…` produces this: an ordinary http(s) link must
+     * first be classified by the link repository and the user's link policy, which
+     * is exactly what [Resolve] does. Keeping the two apart means a browser link
+     * never silently becomes a local route.
+     */
+    data class OpenInBrowser(val url: String) : WorkbenchEntryIntentV2
 
     data class Unsupported(val reason: String) : WorkbenchEntryIntentV2
 }
@@ -130,9 +143,64 @@ internal object WorkbenchDeepLinkV2 {
                 }
             }
 
+            // `thread://channel/{source}/{channel}` — the same route the channel
+            // browser pushes, so a link and an in-app click land identically.
+            "channel" -> pairIntent(arguments) { sourceId, channelId ->
+                WorkbenchEntryIntentV2.Navigate(
+                    route = WorkbenchRoutes.channel(sourceId, channelId),
+                    destination = WorkbenchDestination.Channels,
+                    sourceId = sourceId,
+                )
+            } ?: WorkbenchEntryIntentV2.Unsupported("板块链接缺少来源或板块 ID")
+
+            "topic-hub" -> pairIntent(arguments) { sourceId, topicId ->
+                WorkbenchEntryIntentV2.Navigate(
+                    route = WorkbenchRoutes.topicHub(sourceId, topicId),
+                    destination = WorkbenchDestination.Channels,
+                    sourceId = sourceId,
+                )
+            } ?: WorkbenchEntryIntentV2.Unsupported("主题链接缺少来源或主题 ID")
+
+            "user" -> pairIntent(arguments) { sourceId, userId ->
+                WorkbenchEntryIntentV2.Navigate(
+                    route = WorkbenchRoutes.user(sourceId, userId),
+                    destination = WorkbenchDestination.Channels,
+                    sourceId = sourceId,
+                )
+            } ?: WorkbenchEntryIntentV2.Unsupported("用户链接缺少来源或用户 ID")
+
+            // Search carries its query as `?q=`, not as a path segment: a query can
+            // contain slashes and must not be split into route arguments.
+            "search" -> WorkbenchEntryIntentV2.Navigate(
+                route = WorkbenchRoutes.search(url.queryParameter("q")),
+                destination = WorkbenchDestination.Home,
+            )
+
+            "compose" -> WorkbenchEntryIntentV2.Navigate(
+                route = WorkbenchRoutes.compose(arguments.firstOrNull()),
+                destination = WorkbenchDestination.Home,
+            )
+
+            // The in-app browser takes its address as `?url=`, so the browser route
+            // never has to be reachable through an ambiguous path form.
+            "browser" -> url.queryParameter("url")
+                ?.takeIf { it.isHttpUrl() }
+                ?.let { target -> WorkbenchEntryIntentV2.OpenInBrowser(target) }
+                ?: WorkbenchEntryIntentV2.Unsupported("浏览器链接缺少有效的 http(s) 地址")
+
             "social" -> socialIntent(arguments)
             else -> WorkbenchEntryIntentV2.Unsupported("未知的 Thread 链接：$host")
         }
+    }
+
+    /** `{source}/{id}` hosts share one shape; a short link is reported, not guessed. */
+    private inline fun pairIntent(
+        arguments: List<String>,
+        build: (sourceId: String, id: String) -> WorkbenchEntryIntentV2,
+    ): WorkbenchEntryIntentV2? {
+        val sourceId = arguments.getOrNull(0) ?: return null
+        val id = arguments.getOrNull(1) ?: return null
+        return build(sourceId, id)
     }
 
     /**
@@ -185,6 +253,9 @@ internal object WorkbenchDeepLinkV2 {
         return query.split('&')
             .firstOrNull { it.substringBefore('=').equals(name, ignoreCase = true) }
             ?.substringAfter('=', missingDelimiterValue = "")
+            // Percent-decoded: `?url=https%3A%2F%2F…` and `?q=a%2Fb` are the two
+            // real callers, and both must arrive as the text the user meant.
+            ?.let(::percentDecodeV2)
             ?.takeIf { it.isNotBlank() }
     }
 }
@@ -218,6 +289,8 @@ internal suspend fun resolveWorkbenchUrlV2(
     )
 
     is WorkbenchEntryIntentV2.Unsupported -> WorkbenchEntryTargetV2.Ignored(intent.reason)
+
+    is WorkbenchEntryIntentV2.OpenInBrowser -> WorkbenchEntryTargetV2.OpenInBrowser(intent.url)
 
     is WorkbenchEntryIntentV2.Resolve -> {
         val links = contentLinks
@@ -306,3 +379,43 @@ private fun ContentReference.forumTarget(
 
 private fun String.isHttpUrl(): Boolean =
     startsWith("https://", ignoreCase = true) || startsWith("http://", ignoreCase = true)
+
+/**
+ * Decodes `%XX` escapes in a query value.
+ *
+ * UTF-8 aware (consecutive escapes are collected into one byte buffer so a
+ * multi-byte character decodes correctly), `+` becomes a space, and a malformed
+ * escape is left as literal text instead of throwing: a hand-typed link must not
+ * take the entry router down.
+ */
+private fun percentDecodeV2(value: String): String {
+    if ('%' !in value && '+' !in value) return value
+    val builder = StringBuilder(value.length)
+    val pending = ArrayList<Byte>(4)
+    fun flush() {
+        if (pending.isEmpty()) return
+        builder.append(pending.toByteArray().decodeToString())
+        pending.clear()
+    }
+    var index = 0
+    while (index < value.length) {
+        val char = value[index]
+        if (char == '%' && index + 3 <= value.length) {
+            val hex = value.substring(index + 1, index + 3)
+            // Only two hex digits are an escape; `%zz` and `%` stay literal.
+            if (hex.all { it.isHexDigit() }) {
+                pending.add(hex.toInt(16).toByte())
+                index += 3
+                continue
+            }
+        }
+        flush()
+        builder.append(if (char == '+') ' ' else char)
+        index += 1
+    }
+    flush()
+    return builder.toString()
+}
+
+private fun Char.isHexDigit(): Boolean =
+    this in '0'..'9' || this in 'a'..'f' || this in 'A'..'F'

@@ -290,6 +290,58 @@ class SourceConformanceTest {
     }
 
     @Test
+    fun acceptsMiniAppsBackedByConnector() {
+        val source = ContractSource(capabilities = SourceCapabilities(supportsMiniApps = true))
+
+        SourceConformance.inspect(source, miniApps = ContractMiniApps(source.id)).requireValid()
+    }
+
+    @Test
+    fun rejectsMiniAppsAdvertisedWithoutAConnector() {
+        val source = ContractSource(capabilities = SourceCapabilities(supportsMiniApps = true))
+
+        val report = SourceConformance.inspect(source)
+
+        assertTrue(report.violations.any { "mini apps" in it }, report.violations.joinToString("; "))
+        assertFailsWith<IllegalArgumentException> { report.requireValid() }
+    }
+
+    @Test
+    fun rejectsARegisteredMiniAppConnectorThatIsNotAdvertised() {
+        val source = ContractSource()
+
+        val report = SourceConformance.inspect(source, miniApps = ContractMiniApps(source.id))
+
+        assertTrue(report.violations.any { "mini apps" in it }, report.violations.joinToString("; "))
+    }
+
+    @Test
+    fun acceptsStoreBackedByConnector() {
+        val source = ContractSource(capabilities = SourceCapabilities(supportsStore = true))
+
+        SourceConformance.inspect(source, store = ContractStore(source.id)).requireValid()
+    }
+
+    @Test
+    fun rejectsStoreAdvertisedWithoutAConnector() {
+        val source = ContractSource(capabilities = SourceCapabilities(supportsStore = true))
+
+        val report = SourceConformance.inspect(source)
+
+        assertTrue(report.violations.any { "store" in it }, report.violations.joinToString("; "))
+        assertFailsWith<IllegalArgumentException> { report.requireValid() }
+    }
+
+    @Test
+    fun rejectsARegisteredStoreConnectorThatIsNotAdvertised() {
+        val source = ContractSource()
+
+        val report = SourceConformance.inspect(source, store = ContractStore(source.id))
+
+        assertTrue(report.violations.any { "store" in it }, report.violations.joinToString("; "))
+    }
+
+    @Test
     fun rejectsRegisteredTopicSearchConnectorThatIsNotAdvertised() {
         val source = ContractSource()
 
@@ -532,6 +584,39 @@ private class ContractTopicSearch(override val sourceId: String) : TopicSearchCo
         term: String,
         request: PageRequest,
     ): Result<Page<TopicSearchHit>> = Result.success(Page(emptyList()))
+}
+
+private class ContractMiniApps(override val sourceId: String) : MiniAppConnector {
+    override suspend fun directory(
+        sort: MiniAppSort?,
+        query: String,
+        favoriteOnly: Boolean,
+        request: PageRequest,
+    ): Result<Page<MiniAppSummary>> = Result.success(Page(emptyList()))
+
+    override suspend fun detail(appId: String): Result<MiniAppDetail> =
+        Result.failure(UnsupportedOperationException("no detail in the contract fake"))
+}
+
+private class ContractStore(override val sourceId: String) : StoreConnector {
+    override suspend fun probe(): Result<StoreAvailability> =
+        Result.success(StoreAvailability.Absent("contract fake"))
+
+    override suspend fun categories(): Result<List<StoreCategory>> = Result.success(emptyList())
+
+    override suspend fun products(
+        categoryId: String?,
+        search: String,
+        sort: StoreSort,
+        inStockOnly: Boolean,
+        request: PageRequest,
+    ): Result<Page<StoreProductSummary>> = Result.success(Page(emptyList()))
+
+    override suspend fun product(productId: String): Result<StoreProductDetail> =
+        Result.failure(UnsupportedOperationException("no detail in the contract fake"))
+
+    override suspend fun externalPaymentUrl(productId: String): Result<String> =
+        Result.failure(UnsupportedOperationException("no payment link in the contract fake"))
 }
 
 private class ContractPostVoting(override val sourceId: String) : PostVotingConnector {

@@ -148,6 +148,14 @@ interface Source {
     fun topicUrl(topicId: String): String = ""
 
     /**
+     * 站点的公开根地址（无尾斜杠），没有公开网页的源保持空串。
+     *
+     * 需要它的只有"把链接交给系统浏览器"这类动作（应用广场的 `/apps/{id}`）：猜一个
+     * 主机名会把用户送到错误的站点，所以由源自己声明，缺省就是"没有"。
+     */
+    val publicBaseUrl: String get() = ""
+
+    /**
      * 获取板块详情
      */
     fun getChannel(channelId: String): Flow<Channel?>

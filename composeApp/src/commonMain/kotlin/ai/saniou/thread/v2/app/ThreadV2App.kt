@@ -155,13 +155,19 @@ import ai.saniou.thread.v2.shell.WorkbenchAccountCommand
 import ai.saniou.thread.v2.shell.WorkbenchAction
 import ai.saniou.thread.v2.shell.WorkbenchChrome
 import ai.saniou.thread.v2.shell.WorkbenchDestination
-import ai.saniou.thread.v2.shell.WorkbenchEntryTargetV2
 import ai.saniou.thread.v2.shell.WorkbenchNavState
 import ai.saniou.thread.v2.shell.WorkbenchNavTextStoreV2
 import ai.saniou.thread.v2.shell.WorkbenchRefreshEffectV2
 import ai.saniou.thread.v2.shell.WorkbenchRoute
 import ai.saniou.thread.v2.shell.WorkbenchRoutes
 import ai.saniou.thread.v2.shell.WorkbenchShell
+import ai.saniou.thread.v2.browser.BrowserPageV2
+import ai.saniou.thread.v2.crash.CrashBoundaryV2
+import ai.saniou.thread.v2.crash.CrashStateHolderV2
+import ai.saniou.thread.v2.intake.ClipboardIntakeStoreV2
+import ai.saniou.thread.v2.links.LinkPolicyControllerV2
+import ai.saniou.thread.v2.perf.ShellDiagnosticsStoreV2
+import ai.saniou.thread.v2.shell.ShellDiagnosticsMenuV2
 import ai.saniou.thread.v2.shell.WorkbenchSource
 import ai.saniou.thread.v2.shell.WorkbenchStatus
 import ai.saniou.thread.v2.shell.WorkbenchStatusKind
@@ -176,10 +182,12 @@ import ai.saniou.thread.v2.search.SearchScreenV2
 import ai.saniou.thread.v2.settings.SettingsStoreV2
 import ai.saniou.thread.v2.shell.WorkbenchStrings
 import ai.saniou.thread.v2.shell.reduceWorkbenchNav
-import ai.saniou.thread.v2.shell.resolveWorkbenchEntryV2
 import ai.saniou.thread.v2.shell.workbenchWidthClass
 import ai.saniou.thread.v2.thread.ThreadDependenciesV2
 import ai.saniou.thread.v2.thread.ThreadVariantV2
+import ai.saniou.thread.v2.miniapp.MiniAppDependenciesV2
+import ai.saniou.thread.v2.wiring.DomainMiniAppDependenciesV2
+import ai.saniou.thread.v2.miniapp.MiniAppRoutePaneV2
 import ai.saniou.thread.v2.topichub.TopicHubDependenciesV2
 import ai.saniou.thread.v2.threadInitialStateV2
 import ai.saniou.thread.v2.block.LocalBlockHideModeV2
@@ -216,6 +224,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material3.Icon
@@ -394,6 +403,12 @@ fun ThreadV2App(
     backgroundRefreshBridge: BackgroundRefreshBridge? = null,
     /** Launch/notification entry bus; the desktop shell enqueues launch args here. */
     appEntryController: AppEntryController? = null,
+    /**
+     * Render-failure holder. The desktop window creates it *outside* the window
+     * composition so its `WindowExceptionHandler` can report into the same instance
+     * the shell boundary renders from; null keeps the app boundary-free.
+     */
+    crashHolder: CrashStateHolderV2? = null,
 ) {
     val repositories = remember(di) { resolveThreadV2Repositories(di) }
     val drafts = remember(di, postDraftRepository) {
@@ -413,6 +428,27 @@ fun ThreadV2App(
     val contentLinks = remember(di) {
         runCatching { di.direct.instance<ContentLinkRepository>() }.getOrNull()
     }
+    // Host-level 1.19 stores. All four are optional in the DI graph: a graph that
+    // does not bind SettingsRepository still gets the confirm sheet, it just cannot
+    // remember a preference.
+    val hostScope = rememberCoroutineScope()
+    val settingsForHost = remember(di) {
+        runCatching { di.direct.instance<SettingsRepository>() }.getOrNull()
+    }
+    val linkPolicy = remember(settingsForHost, hostScope) {
+        LinkPolicyControllerV2(
+            settings = settingsForHost,
+            scope = hostScope,
+            openExternal = { url -> runCatching { uriHandler.openUri(url) } },
+        )
+    }
+    val clipboardIntake = remember(settingsForHost, hostScope) {
+        ClipboardIntakeStoreV2(settings = settingsForHost, scope = hostScope)
+    }
+    val diagnostics = remember(settingsForHost, hostScope) {
+        ShellDiagnosticsStoreV2(settings = settingsForHost, scope = hostScope)
+    }
+    val resolvedCrashHolder = remember(crashHolder) { crashHolder ?: CrashStateHolderV2() }
     val sources = rememberThreadV2Sources(repositories.sourceRepository, repositories.inboxRepository)
     val scope = rememberCoroutineScope()
 
@@ -829,6 +865,20 @@ fun ThreadV2App(
             onCopy = clipboard::copyText,
         )
     }
+    // 应用广场：能力位 + 已注册连接器由适配器自己检查，所以没有广场的来源连入口
+    // 都不出现。桌面端无法把应用限制在沙箱子 frame 里，`embeddedRuntimeSupported`
+    // 保持 false，运行页会如实说明并给出"在浏览器中打开"。
+    val miniAppDependencies = remember(
+        repositories.sourceRepository,
+        repositories.connectorRegistry,
+    ) {
+        DomainMiniAppDependenciesV2(
+            sourceRepository = repositories.sourceRepository,
+            registry = repositories.connectorRegistry,
+            // 打开某个应用的路由由 shell 注入（它才知道导航栈），这里只负责读取。
+            onOpenInBrowser = { url -> runCatching { uriHandler.openUri(url) } },
+        )
+    }
 
     // Chat dependencies are per selected source; the factory is resolved by the
     // host from the current nav source so switching sources rebuilds both ports.
@@ -945,6 +995,7 @@ fun ThreadV2App(
             threadDependencies = threadDependencies,
             channelDependencies = channelDependencies,
             topicHubDependencies = topicHubDependencies,
+            miniAppDependencies = miniAppDependencies,
             composeDependencies = composeDependencies,
             libraryDependencies = libraryDependencies,
             historyDependencies = historyDependencies,
@@ -972,6 +1023,12 @@ fun ThreadV2App(
             appEntryController = appEntryController,
             contentLinks = contentLinks,
             onOpenExternal = { url -> runCatching { uriHandler.openUri(url) } },
+            // The production graph always installs all four host-level stores; a
+            // test/preview host passes them explicitly or gets the old behaviour.
+            linkPolicy = linkPolicy,
+            clipboardIntake = clipboardIntake,
+            diagnostics = diagnostics,
+            crashHolder = resolvedCrashHolder,
             challenge = challengeState,
             onDismissChallenge = { challengeHolder?.dismiss() },
             onChallengeSuccess = { cookies -> challengeHolder?.complete(cookies) },
@@ -998,6 +1055,8 @@ fun ThreadV2ShellHost(
     socialDependencies: SocialDependenciesV2 = SocialDependenciesV2.Empty,
     channelDependencies: ChannelDependenciesV2 = ChannelDependenciesV2.Empty,
     topicHubDependencies: TopicHubDependenciesV2 = TopicHubDependenciesV2.Empty,
+    /** 应用广场端口；[MiniAppDependenciesV2.Unavailable] 让入口完全消失。 */
+    miniAppDependencies: MiniAppDependenciesV2 = MiniAppDependenciesV2.Unavailable,
     composeDependencies: ComposeDependenciesV2 = ComposeDependenciesV2.Empty,
     libraryDependencies: LibraryDependenciesV2,
     inboxDependencies: InboxDependenciesV2,
@@ -1026,6 +1085,18 @@ fun ThreadV2ShellHost(
     accountDependencies: AccountDependenciesV2? = null,
     accountStore: AccountStoreV2? = null,
     invitesDependencies: InvitesDependenciesV2? = null,
+    /**
+     * Outbound-link policy: risk tiers, the confirm sheet and the remembered
+     * default. Null means every outbound link goes straight to the OS handler,
+     * which is the pre-1.19 behaviour — a host that wants the confirm must pass one.
+     */
+    linkPolicy: LinkPolicyControllerV2? = null,
+    /** Clipboard offer; null keeps the app from ever reading the clipboard. */
+    clipboardIntake: ClipboardIntakeStoreV2? = null,
+    /** Diagnostics switches (frame overlay); null leaves the overlay unreachable. */
+    diagnostics: ShellDiagnosticsStoreV2? = null,
+    /** Render-failure holder; null keeps the shell boundary-free. */
+    crashHolder: CrashStateHolderV2? = null,
     chatPortsFor: (String) -> ChatPortsV2 = EmptyChatPortsFor,
     onHomeRefresh: () -> Unit = {},
     /** Observation point for hosts that persist navigation; called for every new state. */
@@ -1052,6 +1123,14 @@ fun ThreadV2ShellHost(
     val openExternal = remember(uriHandler, onOpenExternal) {
         onOpenExternal ?: { url: String -> runCatching { uriHandler.openUri(url) } }
     }
+
+    // Link policy, clipboard intake and diagnostics are host-owned singletons: they
+    // are started once here, not per page, so a page change cannot restart a
+    // persisted preference or re-read the clipboard.
+    val hostScope = rememberCoroutineScope()
+    LaunchedEffect(linkPolicy) { linkPolicy?.start() }
+    LaunchedEffect(clipboardIntake) { clipboardIntake?.start() }
+    LaunchedEffect(diagnostics) { diagnostics?.start() }
 
     val currentOnNavChange = rememberUpdatedState(onNavChange)
     LaunchedEffect(nav) { currentOnNavChange.value?.invoke(nav) }
@@ -1087,6 +1166,28 @@ fun ThreadV2ShellHost(
     // Quick panel: one InboxStoreV2 over the same repository, started only while the
     // panel is open. It is a real 8-row page, not a second list maintained by hand.
     val shellScope = rememberCoroutineScope()
+
+    // Clipboard offer and diagnostics are plain state flows read by the shell.
+    val clipboardState = clipboardIntake?.let { store ->
+        val current by store.state.collectAsState()
+        current
+    }
+    val diagnosticsState = diagnostics?.let { store ->
+        val current by store.state.collectAsState()
+        current
+    }
+    val linkPolicyState = linkPolicy?.let { controller ->
+        val current by controller.state.collectAsState()
+        current
+    }
+
+    /**
+     * Entry gating: an account store that has not loaded yet means the shell cannot
+     * yet say which source/account a link belongs to. A host with no account store
+     * (tests, previews, a graph without accounts) is ready immediately — otherwise
+     * the gate would silently disable deep links for those hosts.
+     */
+    val sessionReadyForEntries = accountState?.loaded ?: true
     var inboxQuickPanelOpen by remember { mutableStateOf(false) }
     val inboxQuickStore = remember(inboxDependencies, shellScope) {
         InboxStoreV2(
@@ -1113,44 +1214,25 @@ fun ThreadV2ShellHost(
             nav = reduceWorkbenchNav(nav, action, widthClass)
         }
 
-        // One collector for the app's whole lifetime: entries are consumed exactly
-        // once (the controller is a buffered one-shot queue, not a replaying flow),
-        // so a recomposition or a recreated window never re-applies an old launch
-        // argument. Cancelling this effect (host leaves composition) stops routing.
-        val currentDispatch = rememberUpdatedState<(WorkbenchAction) -> Unit>(::dispatch)
-        val currentOpenExternal = rememberUpdatedState(openExternal)
-        val currentStrings = rememberUpdatedState(strings)
-        LaunchedEffect(appEntryController, contentLinks) {
-            val controller = appEntryController ?: return@LaunchedEffect
-            controller.entries.collect { entry ->
-                when (val target = resolveWorkbenchEntryV2(entry, contentLinks)) {
-                    is WorkbenchEntryTargetV2.Navigate -> {
-                        target.sourceId?.let { sourceId ->
-                            currentDispatch.value(WorkbenchAction.SelectSource(sourceId))
-                        }
-                        val destination = target.destination
-                        currentDispatch.value(
-                            if (destination == null) {
-                                WorkbenchAction.OpenRoute(target.route)
-                            } else {
-                                WorkbenchAction.DeepLink(
-                                    route = target.route,
-                                    destination = destination,
-                                    replaceStack = true,
-                                )
-                            },
-                        )
-                    }
-
-                    is WorkbenchEntryTargetV2.External ->
-                        currentOpenExternal.value(target.url)
-
-                    is WorkbenchEntryTargetV2.Ignored -> toastHost.show(
-                        "${currentStrings.value.entryUnsupported}：${target.reason}",
-                    )
-                }
-            }
-        }
+        // One collector for the app's whole lifetime, gated on session readiness:
+        // the account store loads asynchronously, and an entry applied before it
+        // finishes lands on a shell whose source/account selection is still the
+        // default. The controller is a buffered queue, so gating delays entries
+        // instead of dropping them. `WorkbenchEntryHostV2` owns the whole rule.
+        WorkbenchEntryHostV2(
+            controller = appEntryController,
+            contentLinks = contentLinks,
+            strings = strings,
+            sessionReady = sessionReadyForEntries,
+            onDispatch = ::dispatch,
+            // Every outbound link from an entry goes through the policy when the host
+            // installed one; a host without a policy keeps the direct OS handoff.
+            onOpenExternal = { url ->
+                val policy = linkPolicy
+                if (policy != null) policy.request(url) else openExternal(url)
+            },
+            onUnsupported = { message -> toastHost.show(message) },
+        )
 
         fun openCompose() {
             // Preselect the channel only when the current nav actually names one; the
@@ -1280,6 +1362,18 @@ fun ThreadV2ShellHost(
 
                 override fun openTopicHub(hub: ChannelTopicHubV2) {
                     openChannelTopicHub.value(hub)
+                }
+            }
+        }
+
+        // 广场行 → 应用详情路由。`app` 参数就是服务端返回的 appId，页面不再拼路径。
+        val openMiniApp = rememberUpdatedState<(String, String) -> Unit> { sourceId, appId ->
+            dispatch(WorkbenchAction.OpenRoute(WorkbenchRoutes.miniApp(sourceId, appId)))
+        }
+        val wiredMiniApps = remember(miniAppDependencies, openMiniApp) {
+            object : MiniAppDependenciesV2 by miniAppDependencies {
+                override fun openApp(sourceId: String, appId: String) {
+                    openMiniApp.value(sourceId, appId)
                 }
             }
         }
@@ -1502,351 +1596,413 @@ fun ThreadV2ShellHost(
         }
 
         Box(Modifier.fillMaxSize()) {
-            WorkbenchShell(
-            state = nav,
-            chrome = chrome,
-            strings = strings,
-            themeMode = appearance.themeMode,
-            density = appearance.density,
-            // The one store drives the whole shell, so a font-scale step repaints
-            // the shell in the same frame the stepper's optimistic state lands.
-            typeScale = appearance.fontScale,
-            reducedMotion = appearance.reducedMotion,
-            readingMeasure = ReadingMeasureV2.of(
-                maxWidthDp = appearance.readerWidthDp,
-                lineHeightMultiplier = appearance.readerLineHeight,
-            ),
-            onAction = ::dispatch,
-            onRefresh = onHomeRefresh,
-            onCompose = ::openCompose,
-            onSearchSubmit = { query ->
-                // Leave the overlay and push the real Search route with the query;
-                // SearchScreenV2 reads the `q` argument and starts the connector read.
-                dispatch(WorkbenchAction.OpenRoute(WorkbenchRoutes.search(query)))
-            },
-            onAccount = { command ->
-                openAccount(
-                    if (command == WorkbenchAccountCommand.SignOut) {
-                        AccountFocusV2.SignOut
-                    } else {
-                        AccountFocusV2.Accounts
+            // The render-failure boundary wraps the whole workbench area — shell,
+            // challenge overlay, link confirm, clipboard offer, perf overlay — because
+            // all of them compose against the same page state. The app-level account
+            // sheet below stays outside it, so 重试 is reachable from a crashed shell.
+            // A host without a holder composes the shell directly.
+            val boundary = crashHolder
+            val shellContent: @Composable () -> Unit = {
+                WorkbenchShell(
+                    state = nav,
+                    chrome = chrome,
+                    strings = strings,
+                    themeMode = appearance.themeMode,
+                    density = appearance.density,
+                    // The one store drives the whole shell, so a font-scale step repaints
+                    // the shell in the same frame the stepper's optimistic state lands.
+                    typeScale = appearance.fontScale,
+                    reducedMotion = appearance.reducedMotion,
+                    readingMeasure = ReadingMeasureV2.of(
+                        maxWidthDp = appearance.readerWidthDp,
+                        lineHeightMultiplier = appearance.readerLineHeight,
+                    ),
+                    onAction = ::dispatch,
+                    onRefresh = onHomeRefresh,
+                    onCompose = ::openCompose,
+                    onSearchSubmit = { query ->
+                        // Leave the overlay and push the real Search route with the query;
+                        // SearchScreenV2 reads the `q` argument and starts the connector read.
+                        dispatch(WorkbenchAction.OpenRoute(WorkbenchRoutes.search(query)))
                     },
-                )
-            },
-            // The shell has no account affordance in its phone chrome and hides
-            // the rail avatar when no account exists. The list header slot is the
-            // existing extension point for one 44dp entry in both cases.
-            listHeaderActions = {
-                InboxBellV2(
-                    unread = chrome.unreadCounts[WorkbenchDestination.Inbox] ?: 0,
-                    onClick = { inboxQuickPanelOpen = !inboxQuickPanelOpen },
-                )
-                val account = accountState?.chromeAccountFor(nav.sourceId)
-                if (accountState != null &&
-                    (widthClass == ThreadWidthClassV2.Phone || account == null)
-                ) {
-                    ThreadIconButton(
-                        contentDescription = account?.let { "${strings.account}: ${it.displayName}" }
-                            ?: strings.account,
-                        onClick = { openAccount(AccountFocusV2.Accounts) },
-                        size = ThreadIconButtonSizeV2.Regular,
-                    ) {
-                        if (account != null) {
-                            ThreadAvatar(
-                                name = account.displayName,
-                                size = ThreadAvatarSizeV2.Xs,
-                            )
-                        } else {
-                            Icon(
-                                imageVector = Icons.Outlined.AccountCircle,
-                                contentDescription = null,
-                            )
-                        }
-                    }
-                }
-            },
-            toastHost = toastHost,
-            showListHeader = nav.destination !in setOf(
-                WorkbenchDestination.Feed,
-                WorkbenchDestination.Library,
-                WorkbenchDestination.Inbox,
-            ),
-            showReadingHeader = nav.topRoute.name != WorkbenchRoutes.Thread &&
-                nav.topRoute.name != WorkbenchRoutes.Article &&
-                nav.topRoute.name != WorkbenchRoutes.Reader &&
-                nav.topRoute.name != WorkbenchRoutes.Search &&
-                nav.topRoute.name != WorkbenchRoutes.User &&
-                nav.topRoute.name != WorkbenchRoutes.Chat &&
-                nav.topRoute.name != WorkbenchRoutes.Social &&
-                nav.topRoute.name != WorkbenchRoutes.SocialPost &&
-                nav.topRoute.name != WorkbenchRoutes.History &&
-                nav.topRoute.name != WorkbenchRoutes.ReadLater &&
-                nav.topRoute.name != WorkbenchRoutes.TopicHub,
-            list = {
-                when (nav.destination) {
-                    WorkbenchDestination.Home -> WorkbenchHomePage(
-                        state = homeState,
-                        strings = strings,
-                        onContinue = { item ->
-                            dispatch(
-                                WorkbenchAction.OpenRoute(
-                                    WorkbenchRoutes.thread(item.sourceId, item.id),
-                                ),
-                            )
-                        },
-                        onUnreadSource = { item ->
-                            dispatch(WorkbenchAction.SelectSource(item.sourceId))
-                            dispatch(WorkbenchAction.SelectDestination(WorkbenchDestination.Channels))
-                        },
-                        onActivity = { item -> openActivityDeepLink(item, ::dispatch) },
-                        onActivityAction = { request ->
-                            if (productActionExecutor == null) {
-                                toastHost.show("当前配置不支持执行该操作")
+                    onAccount = { command ->
+                        openAccount(
+                            if (command == WorkbenchAccountCommand.SignOut) {
+                                AccountFocusV2.SignOut
                             } else {
-                                shellScope.launch {
-                                    productActionExecutor.execute(request).onFailure { error ->
-                                        toastHost.show(error.message ?: "操作失败")
-                                    }
-                                }
-                            }
-                        },
-                        onClearCompletedActivities = {
-                            val clear = clearCompletedActivities
-                            if (clear == null) {
-                                toastHost.show("当前配置没有活动中心")
-                            } else {
-                                shellScope.launch {
-                                    runCatching { clear() }
-                                        .onFailure { toastHost.show(it.message ?: "清理失败") }
-                                }
-                            }
-                        },
-                        onDiscover = { item ->
-                            dispatch(WorkbenchAction.SelectSource(item.id))
-                            dispatch(WorkbenchAction.SelectDestination(WorkbenchDestination.Channels))
-                        },
-                        onCompose = ::openCompose,
-                        onAddSource = { dispatch(WorkbenchAction.OpenRoute(WorkbenchRoutes.settings)) },
-                        onRefresh = onHomeRefresh,
-                    )
-
-                    WorkbenchDestination.Channels -> ChannelScreenV2(
-                        dependencies = wiredChannels,
-                        sourceId = nav.sourceId.takeIf { it.isNotBlank() } ?: firstSourceId,
-                    )
-
-                    WorkbenchDestination.Feed -> if (socialScope) {
-                        SocialScreenV2(
-                            dependencies = wiredSocial,
-                            interactionBus = socialInteractionBus,
-                            onBack = { dispatch(WorkbenchAction.Back) },
-                        )
-                    } else {
-                        FeedScreenV2(
-                            dependencies = wiredFeed,
-                            onOpenSocial = {
-                                dispatch(
-                                    WorkbenchAction.OpenRoute(WorkbenchRoutes.social),
-                                )
+                                AccountFocusV2.Accounts
                             },
                         )
-                    }
-
-                    // The Library destination renders its own tab strip; the shell
-                    // top route names the tab (`library` = 收藏, `history`, `read-later`).
-                    WorkbenchDestination.Library -> LibraryDestinationV2(
-                        section = librarySection,
-                        onSelectSection = { section ->
-                            dispatch(
-                                WorkbenchAction.OpenRoute(
-                                    route = when (section) {
-                                        LibrarySectionV2.Saved -> WorkbenchRoutes.root(
-                                            WorkbenchDestination.Library,
-                                        )
-
-                                        LibrarySectionV2.History -> WorkbenchRoutes.history
-                                        LibrarySectionV2.ReadLater -> WorkbenchRoutes.readLater
-                                    },
-                                    destination = WorkbenchDestination.Library,
-                                ),
+                    },
+                    // The shell has no account affordance in its phone chrome and hides
+                    // the rail avatar when no account exists. The list header slot is the
+                    // existing extension point for one 44dp entry in both cases.
+                    listHeaderActions = {
+                        InboxBellV2(
+                            unread = chrome.unreadCounts[WorkbenchDestination.Inbox] ?: 0,
+                            onClick = { inboxQuickPanelOpen = !inboxQuickPanelOpen },
+                        )
+                        val account = accountState?.chromeAccountFor(nav.sourceId)
+                        if (accountState != null &&
+                            (widthClass == ThreadWidthClassV2.Phone || account == null)
+                        ) {
+                            ThreadIconButton(
+                                contentDescription = account?.let { "${strings.account}: ${it.displayName}" }
+                                ?: strings.account,
+                                onClick = { openAccount(AccountFocusV2.Accounts) },
+                                size = ThreadIconButtonSizeV2.Regular,
+                            ) {
+                                if (account != null) {
+                                    ThreadAvatar(
+                                        name = account.displayName,
+                                        size = ThreadAvatarSizeV2.Xs,
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.Outlined.AccountCircle,
+                                        contentDescription = null,
+                                    )
+                                }
+                            }
+                        }
+                    },
+                    toastHost = toastHost,
+                    // Only a host with a diagnostics store gets the 帧诊断 menu item.
+                    diagnostics = diagnostics?.let { store ->
+                        ShellDiagnosticsMenuV2(
+                            enabled = diagnosticsState?.perfOverlayEnabled == true,
+                            onToggle = store::togglePerfOverlay,
+                        )
+                    },
+                    showListHeader = nav.destination !in setOf(
+                        WorkbenchDestination.Feed,
+                        WorkbenchDestination.Library,
+                        WorkbenchDestination.Inbox,
+                    ),
+                    showReadingHeader = nav.topRoute.name != WorkbenchRoutes.Thread &&
+                    nav.topRoute.name != WorkbenchRoutes.Article &&
+                    nav.topRoute.name != WorkbenchRoutes.Reader &&
+                    nav.topRoute.name != WorkbenchRoutes.Search &&
+                    nav.topRoute.name != WorkbenchRoutes.User &&
+                    nav.topRoute.name != WorkbenchRoutes.Chat &&
+                    nav.topRoute.name != WorkbenchRoutes.Social &&
+                    nav.topRoute.name != WorkbenchRoutes.SocialPost &&
+                    nav.topRoute.name != WorkbenchRoutes.History &&
+                    nav.topRoute.name != WorkbenchRoutes.ReadLater &&
+                    nav.topRoute.name != WorkbenchRoutes.TopicHub,
+                    list = {
+                        when (nav.destination) {
+                            WorkbenchDestination.Home -> WorkbenchHomePage(
+                                state = homeState,
+                                strings = strings,
+                                onContinue = { item ->
+                                    dispatch(
+                                        WorkbenchAction.OpenRoute(
+                                            WorkbenchRoutes.thread(item.sourceId, item.id),
+                                        ),
+                                    )
+                                },
+                                onUnreadSource = { item ->
+                                    dispatch(WorkbenchAction.SelectSource(item.sourceId))
+                                    dispatch(WorkbenchAction.SelectDestination(WorkbenchDestination.Channels))
+                                },
+                                onActivity = { item -> openActivityDeepLink(item, ::dispatch) },
+                                onActivityAction = { request ->
+                                    if (productActionExecutor == null) {
+                                        toastHost.show("当前配置不支持执行该操作")
+                                    } else {
+                                        shellScope.launch {
+                                            productActionExecutor.execute(request).onFailure { error ->
+                                                toastHost.show(error.message ?: "操作失败")
+                                            }
+                                        }
+                                    }
+                                },
+                                onClearCompletedActivities = {
+                                    val clear = clearCompletedActivities
+                                    if (clear == null) {
+                                        toastHost.show("当前配置没有活动中心")
+                                    } else {
+                                        shellScope.launch {
+                                            runCatching { clear() }
+                                            .onFailure { toastHost.show(it.message ?: "清理失败") }
+                                        }
+                                    }
+                                },
+                                onDiscover = { item ->
+                                    dispatch(WorkbenchAction.SelectSource(item.id))
+                                    dispatch(WorkbenchAction.SelectDestination(WorkbenchDestination.Channels))
+                                },
+                                onCompose = ::openCompose,
+                                onAddSource = { dispatch(WorkbenchAction.OpenRoute(WorkbenchRoutes.settings)) },
+                                onRefresh = onHomeRefresh,
                             )
-                        },
-                        saved = {
-                            LibraryPaneV2(
-                                dependencies = wiredLibrary,
-                                refreshToken = nav.topRoute,
-                                onOpenReader = {
-                                    dispatch(WorkbenchAction.OpenRoute(WorkbenchRoutes.reader))
+
+                            WorkbenchDestination.Channels -> ChannelScreenV2(
+                                dependencies = wiredChannels,
+                                sourceId = nav.sourceId.takeIf { it.isNotBlank() } ?: firstSourceId,
+                            )
+
+                            WorkbenchDestination.Feed -> if (socialScope) {
+                                SocialScreenV2(
+                                    dependencies = wiredSocial,
+                                    interactionBus = socialInteractionBus,
+                                    onBack = { dispatch(WorkbenchAction.Back) },
+                                )
+                            } else {
+                                FeedScreenV2(
+                                    dependencies = wiredFeed,
+                                    onOpenSocial = {
+                                        dispatch(
+                                            WorkbenchAction.OpenRoute(WorkbenchRoutes.social),
+                                        )
+                                    },
+                                )
+                            }
+
+                            // The Library destination renders its own tab strip; the shell
+                            // top route names the tab (`library` = 收藏, `history`, `read-later`).
+                            WorkbenchDestination.Library -> LibraryDestinationV2(
+                                section = librarySection,
+                                onSelectSection = { section ->
+                                    dispatch(
+                                        WorkbenchAction.OpenRoute(
+                                            route = when (section) {
+                                                LibrarySectionV2.Saved -> WorkbenchRoutes.root(
+                                                    WorkbenchDestination.Library,
+                                                )
+
+                                                LibrarySectionV2.History -> WorkbenchRoutes.history
+                                                LibrarySectionV2.ReadLater -> WorkbenchRoutes.readLater
+                                            },
+                                            destination = WorkbenchDestination.Library,
+                                        ),
+                                    )
+                                },
+                                saved = {
+                                    LibraryPaneV2(
+                                        dependencies = wiredLibrary,
+                                        refreshToken = nav.topRoute,
+                                        onOpenReader = {
+                                            dispatch(WorkbenchAction.OpenRoute(WorkbenchRoutes.reader))
+                                        },
+                                    )
+                                },
+                                history = wiredHistory?.let { dependencies ->
+                                    {
+                                        HistoryPaneV2(
+                                            dependencies = dependencies,
+                                            refreshToken = nav.topRoute,
+                                        )
+                                    }
+                                },
+                                readLater = wiredReadLater?.let { dependencies ->
+                                    {
+                                        ReadLaterPaneV2(
+                                            dependencies = dependencies,
+                                            refreshToken = nav.topRoute,
+                                        )
+                                    }
                                 },
                             )
-                        },
-                        history = wiredHistory?.let { dependencies ->
-                            {
-                                HistoryPaneV2(
-                                    dependencies = dependencies,
-                                    refreshToken = nav.topRoute,
-                                )
-                            }
-                        },
-                        readLater = wiredReadLater?.let { dependencies ->
-                            {
-                                ReadLaterPaneV2(
-                                    dependencies = dependencies,
-                                    refreshToken = nav.topRoute,
-                                )
-                            }
-                        },
-                    )
-                    WorkbenchDestination.Inbox -> InboxPaneV2(
-                        dependencies = wiredInbox,
-                        refreshToken = nav.topRoute,
-                        // A quick-panel row without a routable reference asks the
-                        // Inbox to open its real detail sheet instead of a fabricated
-                        // article route.
-                        selectedItemId = nav.selectedForDestination,
-                        onSelectionConsumed = {
-                            dispatch(WorkbenchAction.SelectItem(null))
-                        },
-                    )
-                    WorkbenchDestination.Chat -> ChatListScreenV2(
-                        dependencies = wiredChatList,
-                        initialState = chatInitialState,
-                    )
-                }
-            },
-            reading = {
-                val route = nav.topRoute
-                when (route.name) {
-                    WorkbenchRoutes.SocialPost -> SocialPostRoutePane(
-                        route = route,
-                        dependencies = wiredSocial,
-                        interactionBus = socialInteractionBus,
-                        onBack = { dispatch(WorkbenchAction.Back) },
-                    )
-
-                    // Phone geometry hides the list pane behind the reading slot, so
-                    // the timeline itself is the reading content for that route.
-                    WorkbenchRoutes.Social -> if (widthClass == ThreadWidthClassV2.Phone) {
-                        SocialScreenV2(
-                            dependencies = wiredSocial,
-                            interactionBus = socialInteractionBus,
-                            onBack = { dispatch(WorkbenchAction.Back) },
-                        )
-                    } else {
-                        SocialReadingEmpty()
-                    }
-
-                    WorkbenchRoutes.Thread -> ThreadRoutePane(
-                        route = route,
-                        sources = sources,
-                        dependencies = threadDependencies,
-                        onBack = { dispatch(WorkbenchAction.Back) },
-                        onOpenAuthor = { sourceId, authorId ->
-                            if (authorId.isNotBlank()) {
-                                dispatch(
-                                    WorkbenchAction.OpenRoute(
-                                        WorkbenchRoutes.user(sourceId, authorId),
-                                    ),
-                                )
-                            }
-                        },
-                    )
-
-                    WorkbenchRoutes.Settings -> if (settingsDependencies != null) {
-                        SettingsScreenV2(
-                            dependencies = settingsDependencies,
-                            store = settingsStore,
-                            // Invites are a self-account feature: only offer the
-                            // entry when this source has a signed-in account.
-                            invites = invitesDependencies,
-                            update = updateDependencies,
-                            inviteSourceId = nav.sourceId.takeIf { id ->
-                                id.isNotBlank() &&
-                                    accountState?.currentAccounts?.any { it.sourceId == id } == true
-                            },
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                    } else {
-                        V2PendingPage(strings.settingsTitle)
-                    }
-                    WorkbenchRoutes.Compose -> ComposeScreenV2(
-                        dependencies = composeDependencies,
-                        modifier = Modifier.fillMaxSize(),
-                        initialSourceId = nav.sourceId.takeIf { it.isNotBlank() },
-                        initialChannelId = route.arguments["channel"],
-                        backGuard = composeBackGuard,
-                        onClose = ::finishCompose,
-                    )
-                    WorkbenchRoutes.Channel -> V2PendingPage(strings.channelPlaceholder)
-                    WorkbenchRoutes.TopicHub -> TopicHubRoutePane(
-                        route = route,
-                        dependencies = topicHubDependencies,
-                        onBack = { dispatch(WorkbenchAction.Back) },
-                    )
-                    WorkbenchRoutes.Chat -> ChatConversationRoutePane(
-                        route = route,
-                        source = chatSource,
-                        dependencies = chatPorts.conversation,
-                        onBack = { dispatch(WorkbenchAction.Back) },
-                    )
-                    WorkbenchRoutes.User -> ProfileRoutePane(
-                        route = route,
-                        dependencies = wiredProfile,
-                        onBack = { dispatch(WorkbenchAction.Back) },
-                    )
-                    WorkbenchRoutes.Search -> SearchScreenV2(
-                        dependencies = wiredSearch,
-                        modifier = Modifier.fillMaxSize(),
-                        initialQuery = route.arguments["q"].orEmpty(),
-                        onBack = { dispatch(WorkbenchAction.Back) },
-                    )
-
-                    WorkbenchRoutes.Article -> ArticleRoutePane(
-                        route = route,
-                        dependencies = articleDependencies,
-                        onBack = { dispatch(WorkbenchAction.Back) },
-                        onOpenRelated = { summary ->
-                            dispatch(
-                                WorkbenchAction.OpenRoute(
-                                    WorkbenchRoutes.article(summary.sourceId, summary.id),
-                                ),
+                            WorkbenchDestination.Inbox -> InboxPaneV2(
+                                dependencies = wiredInbox,
+                                refreshToken = nav.topRoute,
+                                // A quick-panel row without a routable reference asks the
+                                // Inbox to open its real detail sheet instead of a fabricated
+                                // article route.
+                                selectedItemId = nav.selectedForDestination,
+                                onSelectionConsumed = {
+                                    dispatch(WorkbenchAction.SelectItem(null))
+                                },
                             )
-                        },
-                    )
+                            WorkbenchDestination.Chat -> ChatListScreenV2(
+                                dependencies = wiredChatList,
+                                initialState = chatInitialState,
+                            )
+                        }
+                    },
+                    reading = {
+                        val route = nav.topRoute
+                        when (route.name) {
+                            WorkbenchRoutes.SocialPost -> SocialPostRoutePane(
+                                route = route,
+                                dependencies = wiredSocial,
+                                interactionBus = socialInteractionBus,
+                                onBack = { dispatch(WorkbenchAction.Back) },
+                            )
 
-                    WorkbenchRoutes.Reader -> ReaderScreenV2(
-                        dependencies = wiredReader,
-                        modifier = Modifier.fillMaxSize(),
-                        onBack = { dispatch(WorkbenchAction.Back) },
-                    )
+                            // Phone geometry hides the list pane behind the reading slot, so
+                            // the timeline itself is the reading content for that route.
+                            WorkbenchRoutes.Social -> if (widthClass == ThreadWidthClassV2.Phone) {
+                                SocialScreenV2(
+                                    dependencies = wiredSocial,
+                                    interactionBus = socialInteractionBus,
+                                    onBack = { dispatch(WorkbenchAction.Back) },
+                                )
+                            } else {
+                                SocialReadingEmpty()
+                            }
 
-                    // Library tabs live in the list pane; the reading pane has no
-                    // target of its own and says so instead of a pending page.
-                    WorkbenchRoutes.History, WorkbenchRoutes.ReadLater ->
-                        LibrarySectionReadingHintV2(librarySection)
+                            WorkbenchRoutes.Thread -> ThreadRoutePane(
+                                route = route,
+                                sources = sources,
+                                dependencies = threadDependencies,
+                                onBack = { dispatch(WorkbenchAction.Back) },
+                                onOpenAuthor = { sourceId, authorId ->
+                                    if (authorId.isNotBlank()) {
+                                        dispatch(
+                                            WorkbenchAction.OpenRoute(
+                                                WorkbenchRoutes.user(sourceId, authorId),
+                                            ),
+                                        )
+                                    }
+                                },
+                                onOpenTopic = { sourceId, topicId ->
+                                    if (topicId.isNotBlank()) {
+                                        dispatch(
+                                            WorkbenchAction.OpenRoute(
+                                                WorkbenchRoutes.thread(sourceId, topicId),
+                                            ),
+                                        )
+                                    }
+                                },
+                            )
 
-                    else -> V2PendingPage(strings.readingEmptyTitle)
-                }
-            },
-        )
-        // Above the shell and below the sheets: a challenge can arrive while any page
-        // is open, and answering it is what resumes the suspended request.
-        ThreadChallengeOverlayV2(
-            challenge = challenge,
-            onDismiss = onDismissChallenge,
-            onSuccess = onChallengeSuccess,
-        )
-        ReadLaterBubbleV2(
-            count = readLaterCount,
-            // The Library destination owns the queue page; the bubble is for the
-            // rest of the app, and never for the page it points at.
-            visible = nav.destination != WorkbenchDestination.Library,
-            onClick = {
-                dispatch(WorkbenchAction.SelectDestination(WorkbenchDestination.Library))
-                dispatch(WorkbenchAction.OpenRoute(WorkbenchRoutes.readLater))
-            },
-            modifier = Modifier.align(Alignment.BottomEnd),
-        )
+                            WorkbenchRoutes.Settings -> if (settingsDependencies != null) {
+                                SettingsScreenV2(
+                                    dependencies = settingsDependencies,
+                                    store = settingsStore,
+                                    // Invites are a self-account feature: only offer the
+                                    // entry when this source has a signed-in account.
+                                    invites = invitesDependencies,
+                                    update = updateDependencies,
+                                    inviteSourceId = nav.sourceId.takeIf { id ->
+                                        id.isNotBlank() &&
+                                        accountState?.currentAccounts?.any { it.sourceId == id } == true
+                                    },
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            } else {
+                                V2PendingPage(strings.settingsTitle)
+                            }
+                            WorkbenchRoutes.Compose -> ComposeScreenV2(
+                                dependencies = composeDependencies,
+                                modifier = Modifier.fillMaxSize(),
+                                initialSourceId = nav.sourceId.takeIf { it.isNotBlank() },
+                                initialChannelId = route.arguments["channel"],
+                                backGuard = composeBackGuard,
+                                onClose = ::finishCompose,
+                            )
+                            // A channel link opens the board itself; the list pane already
+                            // shows the catalog, so the pane renders the topic list only.
+                            WorkbenchRoutes.Channel -> ChannelScreenV2(
+                                dependencies = wiredChannels,
+                                sourceId = route.arguments["source"]?.takeIf { it.isNotBlank() }
+                                    ?: nav.sourceId.takeIf { it.isNotBlank() }
+                                    ?: firstSourceId,
+                                initialChannelId = route.arguments["channel"],
+                                onBack = { dispatch(WorkbenchAction.Back) },
+                                topicsOnly = true,
+                            )
+                            WorkbenchRoutes.TopicHub -> TopicHubRoutePane(
+                                route = route,
+                                dependencies = topicHubDependencies,
+                                onBack = { dispatch(WorkbenchAction.Back) },
+                            )
+                            WorkbenchRoutes.Chat -> ChatConversationRoutePane(
+                                route = route,
+                                source = chatSource,
+                                dependencies = chatPorts.conversation,
+                                onBack = { dispatch(WorkbenchAction.Back) },
+                            )
+                            WorkbenchRoutes.User -> ProfileRoutePane(
+                                route = route,
+                                dependencies = wiredProfile,
+                                onBack = { dispatch(WorkbenchAction.Back) },
+                            )
+                            WorkbenchRoutes.Search -> SearchScreenV2(
+                                dependencies = wiredSearch,
+                                modifier = Modifier.fillMaxSize(),
+                                initialQuery = route.arguments["q"].orEmpty(),
+                                onBack = { dispatch(WorkbenchAction.Back) },
+                            )
+
+                            WorkbenchRoutes.Article -> ArticleRoutePane(
+                                route = route,
+                                dependencies = articleDependencies,
+                                onBack = { dispatch(WorkbenchAction.Back) },
+                                onOpenRelated = { summary ->
+                                    dispatch(
+                                        WorkbenchAction.OpenRoute(
+                                            WorkbenchRoutes.article(summary.sourceId, summary.id),
+                                        ),
+                                    )
+                                },
+                            )
+
+                            WorkbenchRoutes.Reader -> ReaderScreenV2(
+                                dependencies = wiredReader,
+                                modifier = Modifier.fillMaxSize(),
+                                onBack = { dispatch(WorkbenchAction.Back) },
+                            )
+
+                            // The in-app browser is a real destination: Back returns to
+                            // what the user was reading, and its URL survives a restart
+                            // (see WorkbenchNavCodecV2's restorable arguments).
+                            WorkbenchRoutes.Browser -> BrowserPageV2(
+                                initialUrl = route.arguments[WorkbenchRoutes.URL_ARG].orEmpty(),
+                                onOpenExternal = { url -> openExternal(url) },
+                                modifier = Modifier.fillMaxSize(),
+                            )
+
+                            // Library tabs live in the list pane; the reading pane has no
+                            // target of its own and says so instead of a pending page.
+                            WorkbenchRoutes.History, WorkbenchRoutes.ReadLater ->
+                                LibrarySectionReadingHintV2(librarySection)
+
+                            else -> V2PendingPage(strings.readingEmptyTitle)
+                        }
+                    },
+                )
+                // Above the shell and below the sheets: a challenge can arrive while any page
+                // is open, and answering it is what resumes the suspended request.
+                ThreadChallengeOverlayV2(
+                    challenge = challenge,
+                    onDismiss = onDismissChallenge,
+                    onSuccess = onChallengeSuccess,
+                )
+                // App-level surfaces (link confirm, clipboard offer, in-app browser
+                // hand-off, frame diagnostics) live in their own file so this one does
+                // not grow with them.
+                AppLevelOverlaysV2(
+                    linkPolicy = linkPolicy,
+                    clipboardIntake = clipboardIntake,
+                    clipboardState = clipboardState,
+                    diagnosticsState = diagnosticsState,
+                    onOpenInBrowser = { url ->
+                        dispatch(WorkbenchAction.OpenRoute(WorkbenchRoutes.browser(url)))
+                        Unit
+                    },
+                    onOpenExternal = { url -> openExternal(url) },
+                )
+                ReadLaterBubbleV2(
+                    count = readLaterCount,
+                    // The Library destination owns the queue page; the bubble is for the
+                    // rest of the app, and never for the page it points at.
+                    visible = nav.destination != WorkbenchDestination.Library,
+                    onClick = {
+                        dispatch(WorkbenchAction.SelectDestination(WorkbenchDestination.Library))
+                        dispatch(WorkbenchAction.OpenRoute(WorkbenchRoutes.readLater))
+                    },
+                    modifier = Modifier.align(Alignment.BottomEnd),
+                )
+            }
+            if (boundary != null) {
+                CrashBoundaryV2(holder = boundary) { shellContent() }
+            } else {
+                shellContent()
+            }
         }
 
         // The sheet/login are app-level overlays, not routes: they stack above the
@@ -1979,6 +2135,8 @@ private fun ThreadRoutePane(
     dependencies: ThreadDependenciesV2,
     onBack: () -> Unit,
     onOpenAuthor: (sourceId: String, authorId: String) -> Unit,
+    /** 相关话题: the host owns the route grammar, the page only reports the topic id. */
+    onOpenTopic: (sourceId: String, topicId: String) -> Unit,
 ) {
     val sourceId = route.arguments["source"].orEmpty()
     val threadId = route.arguments["thread"].orEmpty()
@@ -2018,6 +2176,7 @@ private fun ThreadRoutePane(
             dependencies = dependencies,
             onBack = onBack,
             onAuthorClick = { authorId -> onOpenAuthor(sourceId, authorId) },
+            onOpenTopic = { topicId -> onOpenTopic(sourceId, topicId) },
         )
     }
 }
@@ -2304,6 +2463,9 @@ private fun buildChrome(
         WorkbenchRoutes.Search -> breadcrumbFor(selected, strings.search)
         WorkbenchRoutes.User -> breadcrumbFor(selected, strings.userProfile)
         WorkbenchRoutes.Chat -> breadcrumbFor(selected, strings.chat)
+        WorkbenchRoutes.Browser -> breadcrumbFor(selected, "内置浏览器")
+        WorkbenchRoutes.MiniApps -> breadcrumbFor(selected, "应用广场")
+        WorkbenchRoutes.MiniApp -> breadcrumbFor(selected, "应用")
         else -> emptyList()
     }
     return WorkbenchChrome(
@@ -2321,6 +2483,7 @@ private fun buildChrome(
         account = account,
         status = WorkbenchStatus(WorkbenchStatusKind.Ok),
         chatSupported = selected?.capabilities?.supportsChat == true,
+        miniAppsSupported = selected?.capabilities?.supportsMiniApps == true,
         listTitle = listTitle,
         breadcrumb = breadcrumb,
         unreadCounts = if (unreadTotal > 0) {

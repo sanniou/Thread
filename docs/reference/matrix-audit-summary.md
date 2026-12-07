@@ -16,14 +16,20 @@ real effect; **partial** = real core path but no/narrower v2 affordance, or lega
 |---|---|---|---|---|---|---|
 | 1.1–1.7 | 135 | 48 | 48 | 39 | 0 | 0 |
 | 1.8–1.13 | 85 | 81 | 0 | 0 | 4 | 0 |
-| 1.14–1.19 | 84 | 42 | 6 | 34 | 2 | 0 |
-| **Total** | **304** | **171 (56.3 %)** | **54 (17.8 %)** | **73 (24.0 %)** | **6** | **0** |
+| 1.14–1.19 | 84 | 54 | 1 | 16 | 13 | 0 |
+| **Total** | **304** | **183 (60.2 %)** | **49 (16.1 %)** | **55 (18.1 %)** | **17** | **0** |
 
 The 1.8–1.13 row is **post module-completion**; inside 1.14–1.19, four families are
 post-completion: 1.14 5/8/12 → 12/0/13 (`matrix-audit-b-settings.md`), 1.15 2/6/9 → 12/0/3 +2
 non-goal (`matrix-audit-b-network.md`), 1.16 0/0/6 → **6/0/0** (`matrix-audit-c-consent.md`) and
-1.18 4/5/3 → **12/0/0** (`matrix-audit-c-desktop.md`). 1.17 (commerce/mini-apps) and 1.19
-(app-level) are still the `41799fff` baseline. Deltas: 1.8 search 2/7/7 → 16 done, 1.9 library 2/4/6 → 12 done,
+1.18 4/5/3 → **12/0/0** (`matrix-audit-c-desktop.md`) and 1.17 0/0/8 → **2/1/0 + 5 non-goal**
+(`matrix-audit-c-commerce.md`: both mini-app rows real, the store port built and tested but
+not yet surfaced, and the five account-bound commerce rows recorded as non-goals because each
+needs a third-party OAuth handoff), and 1.19 0/6/10 → **10 done / 0 partial / 0 missing / 6 non-goal**
+(`matrix-audit-c-applevel.md`: deep links, session-gated pending links, clipboard intake, link
+policy + risk confirm, in-app browser, notification categories, persisted refresh gate,
+resize-stable multi-window state, render-error boundary, frame-time overlay; the six non-goals are
+Android launcher/QS/widget/back/edge-to-edge/share-target plumbing). Deltas: 1.8 search 2/7/7 → 16 done, 1.9 library 2/4/6 → 12 done,
 1.10 inbox 11/0/0 (+1 non-goal), 1.11 PM/chat 19 done, 1.12 profile 9/2/4 → 13 done
 (+2 non-goal), 1.13 safety 2/1/8 → 10 done (+1 non-goal). Evidence per family in
 `matrix-audit-b-search.md`, `matrix-audit-b-library.md`, `matrix-audit-b-inbox.md`,
@@ -35,8 +41,9 @@ Six families are **complete**: **1.8 Search 16/16**, **1.9 Library 12/12**,
 **1.12 Profile 13/15 done + 2 non-goal**, **1.13 Safety 10/11 done + 1 non-goal**.
 Four more are **closed out** — every row decided, none ambiguous: **1.14 Settings** 12 done /
 13 missing (each with a reason and a next step), **1.15 Network** 12 done / 3 missing / 2
-non-goal, **1.16 Consent/update 6/6**, **1.18 Desktop 12/12**.
-Next best: thread 14/30. Worst: commerce 0/8 and app-level 0/16 (both with agents in flight).
+non-goal, **1.16 Consent/update 6/6**, **1.18 Desktop 12/12**, **1.17 Commerce/mini-apps 2 done /
+1 partial / 5 non-goal**, **1.19 App-level 10 done / 6 non-goal**.
+Next best: thread 14/30. Worst: 1.14 Settings (12 done / 13 missing, each with a reason).
 
 ## Buttons (audited 160 of 182 table rows)
 

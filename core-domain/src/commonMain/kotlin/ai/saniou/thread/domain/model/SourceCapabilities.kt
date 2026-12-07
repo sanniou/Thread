@@ -207,6 +207,21 @@ data class SourceCapabilities(
      */
     val supportsTopicSearch: Boolean = false,
     /**
+     * 应用广场（`discourse-mini-app` 插件的 `/mini-app-api` 路由族）。
+     *
+     * 插件可选：站点没装时广场端点不存在，所以入口只由本能力决定；为 true 时必须注册
+     * [ai.saniou.thread.domain.source.MiniAppConnector]，缺连接器时 conformance 直接失败。
+     */
+    val supportsMiniApps: Boolean = false,
+    /**
+     * 第三方商城（LD士多，`api2.ldspro.qzz.io` 的 `/api/shop` 路由族）。
+     *
+     * 商城不属于论坛 API，也不属于 Discourse/Tieba 的插件，所以默认 false；为 true 时
+     * 必须注册 [ai.saniou.thread.domain.source.StoreConnector]，且入口还要通过连接器
+     * 自己的运行时探测（站点真的开了商城）才显示。
+     */
+    val supportsStore: Boolean = false,
+    /**
      * What the source's search really serves: modes, sortings, filter axes and result kinds.
      *
      * The search surface derives its sort control, mode switch and advanced panel from this

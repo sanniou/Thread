@@ -38,6 +38,21 @@ object PagingProfileRegistry {
     private const val DISCOURSE_FEED_PAGE_SIZE = 30
     private const val DISCOURSE_COMMENT_PAGE_SIZE = 20
 
+    /**
+     * 应用广场的页大小。
+     *
+     * `mini-app-api/apps.json` 的 `per_page` 默认就是 40（参考客户端
+     * `MiniAppDirectory.perPage` 缺省 40，CFluxDo `lib/models/mini_app.dart:150-160`），
+     * 端点没有页大小参数，所以请求的页大小必须等于服务端自己的值。
+     */
+    private const val DISCOURSE_MINI_APP_PAGE_SIZE = 40
+
+    /**
+     * 商城的页大小。`pageSize` 是自由参数（参考客户端订单列表把它钳在 1..50），
+     * 20 与其它列表一致，也不超过服务端愿意接受的上限。
+     */
+    private const val STORE_PAGE_SIZE = 20
+
     /** `discourse-boosts` 的 boosts-given 服务端固定每页 20 条（`before_boost_id` 游标）。 */
     private const val DISCOURSE_BOOST_PAGE_SIZE = 20
 
@@ -147,6 +162,14 @@ object PagingProfileRegistry {
                     "nested",
                     numbered(DISCOURSE_COMMENT_PAGE_SIZE, pageBase = 0, jump = pageJump()),
                 )
+                // 应用广场 `mini-app-api/apps.json` 的 `page` 是零基（网页端 `/apps` 的
+                // 无限滚动从 0 开始），页大小是服务端 `per_page` 的默认值 40。
+                put(
+                    PagingSurfaces.MINI_APPS,
+                    numbered(DISCOURSE_MINI_APP_PAGE_SIZE, pageBase = 0),
+                )
+                // 商城的 `page=1` 是第一页。
+                put(PagingSurfaces.STORE, numbered(STORE_PAGE_SIZE, pageBase = 1))
                 // `discourse-boosts` 的 boosts-given 是 `before_boost_id` 游标，服务端
                 // 每页 20，只有向前（更旧）一个方向，没有跳页也没有总数。
                 put(

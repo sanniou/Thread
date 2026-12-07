@@ -11,6 +11,7 @@ import androidx.compose.ui.window.rememberWindowState
 import cafe.adriel.voyager.core.annotation.ExperimentalVoyagerApi
 import com.multiplatform.webview.util.addTempDirectoryRemovalHook
 import ai.saniou.thread.domain.reader.ReaderRefreshScheduler
+import ai.saniou.thread.domain.repository.SettingsRepository
 import ai.saniou.thread.domain.repository.ReaderRepository
 import ai.saniou.thread.domain.inbox.NotificationInboxSync
 import ai.saniou.thread.data.source.tieba.TiebaInboxSync
@@ -26,6 +27,8 @@ import ai.saniou.thread.platform.DesktopBackgroundRefreshBridge
 import ai.saniou.thread.platform.DesktopShareService
 import ai.saniou.thread.platform.DesktopSystemNotificationService
 import ai.saniou.thread.platform.DesktopUserDataFileService
+import ai.saniou.thread.app.ShellBootstrapDependencies
+import ai.saniou.thread.v2.app.PersistedRefreshGateV2
 import ai.saniou.thread.v2.app.ThreadV2BackgroundRefreshCycle
 import ai.saniou.thread.v2.desktop.DesktopNavTextStoreV2
 import ai.saniou.thread.v2.desktop.DesktopWindowStateStoreV2
@@ -94,6 +97,13 @@ private fun runThreadV2Window(args: Array<String>) {
     // so enqueueing here (before the window composes) is delivered on first frame.
     enqueueLaunchArgs(entryController, args)
     val notificationService = DesktopSystemNotificationService(entryController)
+    // The periodic refresh is gated on a persisted last-run timestamp, so a restart
+    // does not immediately re-run the refresh the previous session just finished.
+    val refreshGate = PersistedRefreshGateV2(
+        settings = runCatching { di.direct.instance<SettingsRepository>() }.getOrNull(),
+        intervalMillis = ShellBootstrapDependencies.DEFAULT_REFRESH_INTERVAL_MILLIS,
+        now = { System.currentTimeMillis() },
+    )
     val refreshCycle = ThreadV2BackgroundRefreshCycle(
         readerScheduler = di.direct.instance<ReaderRefreshScheduler>(),
         notificationSync = runCatching { di.direct.instance<NotificationInboxSync>() }.getOrNull(),
@@ -106,6 +116,7 @@ private fun runThreadV2Window(args: Array<String>) {
         di = di,
         systemNotificationService = notificationService,
         backgroundRefreshBridge = DesktopBackgroundRefreshBridge(
+            gate = refreshGate,
             onTick = { refreshCycle.refreshOnce() },
         ),
         appEntryController = entryController,

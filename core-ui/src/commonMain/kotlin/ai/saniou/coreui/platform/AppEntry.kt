@@ -73,16 +73,50 @@ interface UserDataFileService {
 val LocalUserDataFileService = staticCompositionLocalOf<UserDataFileService?> { null }
 
 /**
+ * A notification's category.
+ *
+ * On Android this is a `NotificationChannel` (per-category importance, sound and
+ * user-controlled blocking); on desktop the tray balloon has no channels, so the
+ * equivalent is the balloon's [java.awt.TrayIcon.MessageType] plus the category
+ * carried in [SystemNotificationService.notify]. Both are real: a category with no
+ * mapping would be a preference nothing reads.
+ */
+enum class NotificationCategory(
+    val id: String,
+    /** Shown in the OS settings surface where the platform supports categories. */
+    val label: String,
+) {
+    Inbox("inbox", "收件箱"),
+    Chat("chat", "聊天消息"),
+    Download("download", "下载"),
+    System("system", "应用状态"),
+    ;
+
+    companion object {
+        val Default: NotificationCategory = Inbox
+
+        fun fromId(id: String?): NotificationCategory =
+            entries.firstOrNull { it.id.equals(id, ignoreCase = true) } ?: Default
+    }
+}
+
+/**
  * OS notification surface. Click payloads are re-enqueued into [AppEntryController]
  * so routing stays identical to deep links.
+ *
+ * [category] is the notification channel: callers name the kind of event, and each
+ * platform maps it to whatever its OS actually supports (an Android channel, a
+ * desktop balloon severity).
  */
 interface SystemNotificationService {
     fun isAvailable(): Boolean
+
     fun notify(
         title: String,
         body: String,
         deepLink: String? = null,
         notificationId: String = title,
+        category: NotificationCategory = NotificationCategory.Default,
     ): Boolean
 }
 

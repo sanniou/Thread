@@ -1,6 +1,7 @@
 package ai.saniou.thread
 
 import ai.saniou.coreui.platform.BackgroundRefreshBridge
+import ai.saniou.coreui.platform.NotificationCategory
 import ai.saniou.coreui.platform.SystemNotificationService
 import ai.saniou.thread.app.ShellBootstrapCoordinator
 import ai.saniou.thread.app.ShellBootstrapDependencies
@@ -343,10 +344,11 @@ class ShellBootstrapCoordinatorTest {
             body: String,
             deepLink: String?,
             notificationId: String,
+            category: ai.saniou.coreui.platform.NotificationCategory,
         ): Boolean {
             attempts += 1
             if (failOnNotify) error("tray unavailable")
-            sent += Sent(title, body, deepLink, notificationId)
+            sent += Sent(title, body, deepLink, notificationId, category)
             return true
         }
     }
@@ -372,5 +374,6 @@ class ShellBootstrapCoordinatorTest {
         val body: String,
         val deepLink: String?,
         val notificationId: String,
+        val category: NotificationCategory,
     )
 }

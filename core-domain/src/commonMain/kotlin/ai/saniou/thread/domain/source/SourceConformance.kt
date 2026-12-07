@@ -59,6 +59,8 @@ object SourceConformance {
         postVoting: PostVotingConnector? = null,
         nestedThread: NestedThreadConnector? = null,
         topicSearch: TopicSearchConnector? = null,
+        miniApps: MiniAppConnector? = null,
+        store: StoreConnector? = null,
     ): SourceConformanceReport {
         val capabilities = source.capabilities
         val violations = buildList {
@@ -155,6 +157,8 @@ object SourceConformance {
             checkExact("post voting", capabilities.supportsPostVoting, postVoting != null)
             checkExact("nested tree", capabilities.supportsNestedTree, nestedThread != null)
             checkExact("topic search", capabilities.supportsTopicSearch, topicSearch != null)
+            checkExact("mini apps", capabilities.supportsMiniApps, miniApps != null)
+            checkExact("store", capabilities.supportsStore, store != null)
             checkExact("assign", capabilities.supportsAssign, assign != null)
             checkExact("policy", capabilities.supportsPolicy, policy != null)
 

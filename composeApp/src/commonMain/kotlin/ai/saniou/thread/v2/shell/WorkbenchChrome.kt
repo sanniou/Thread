@@ -54,6 +54,12 @@ data class WorkbenchChrome(
     val account: WorkbenchAccount? = null,
     val status: WorkbenchStatus = WorkbenchStatus(),
     val chatSupported: Boolean = false,
+    /**
+     * True when the viewed source advertises `supportsMiniApps`. The palette entry
+     * is the keyboard route to the plaza; without this it would open a page that
+     * immediately says "this source has no plaza".
+     */
+    val miniAppsSupported: Boolean = false,
     val listTitle: String = "",
     val listCount: String? = null,
     val breadcrumb: List<ThreadBreadcrumbSegmentV2> = emptyList(),

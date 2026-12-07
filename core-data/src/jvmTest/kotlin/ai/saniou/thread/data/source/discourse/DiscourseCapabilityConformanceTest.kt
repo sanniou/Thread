@@ -74,6 +74,9 @@ class DiscourseCapabilityConformanceTest {
                 context,
                 PagingFamily.of(context.sourceId, SourceType.DISCOURSE),
             ),
+            // `discourse-mini-app` serves `/mini-app-api` on the forum origin, so the
+            // capability is a source capability and the connector must be present.
+            miniApps = DiscourseMiniAppConnector(context),
         )
 
         assertTrue(report.isValid, report.violations.joinToString("; "))

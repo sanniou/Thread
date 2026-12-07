@@ -256,6 +256,10 @@ internal fun Comment.toReplyPostV2(
             capabilities.supportsPostEditing,
         canDelete = currentUserId != null && currentUserId == author.id &&
             capabilities.supportsPostDeletion,
+        isDeleted = isDeleted,
+        // Recovery is a moderator/author action the server itself gates: a floor the payload
+        // did not mark recoverable must not offer 恢复, because the call would be refused.
+        canRecover = isDeleted && canRecover && capabilities.supportsPostDeletion,
         link = topic?.sourceUrl?.let { "$it#floor-$floor" }.orEmpty(),
         blockedReason = blockedReason,
     )
