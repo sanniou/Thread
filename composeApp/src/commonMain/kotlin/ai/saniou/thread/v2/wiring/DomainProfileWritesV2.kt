@@ -1,6 +1,6 @@
 package ai.saniou.thread.v2.wiring
 
-import ai.saniou.forum.workflow.post.AttachmentPicker
+import ai.saniou.coreui.platform.AttachmentPicker
 import ai.saniou.thread.domain.source.ProfileEditRequest
 import ai.saniou.thread.domain.source.UserRelationConnector
 import ai.saniou.thread.v2.profile.PROFILE_AVATAR_MAX_BYTES_V2

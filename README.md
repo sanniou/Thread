@@ -35,10 +35,7 @@
 -   **`core-domain`**: **核心大脑**。定义通用模型、能力契约、UseCase 和 Repository 接口，不引用 Ktor、SQLDelight 或具体数据源 DTO。
 -   **`core-data`**: **数据引擎**。负责实现 Repository，管理 API (Ktorfit) 和 数据库 (SQLDelight)。
 -   **`core-network`**: 通用网络基础设施，不包含具体业务 UI。
--   **`core-ui`**: **设计系统**。包含主题、通用组件、尺寸定义。
--   **`feature-forum`**: 通用论坛业务 UI。
--   **`feature-feed`**: 统一聚合时间线、来源筛选与刷新状态 UI。
--   **`feature-reader`**: 通用阅读器业务 UI。
+-   **`core-ui`**: **设计系统**。Thread 2.0 的 `v2/` 组件、主题与平台服务契约（旧版 `atoms/patterns/widgets` 已随 v1 界面删除）。
 
 ### 2. 技术栈
 
@@ -61,7 +58,7 @@
 2.  **注册**:
     -   在组合根把固定来源或 factory 注册进 `SourceCatalog`；Repository 始终从实时目录查询，不保存 Source 快照。
 3.  **UI**:
-    -   `feature-forum`、`feature-feed` 会观察运行目录并按 `SourceCapabilities` 自动展示和降级。
+    -   Thread 2.0 (`composeApp/src/**/v2/**`) 观察运行目录并按 `SourceCapabilities` 自动展示和降级。
 4.  **合约门禁**:
     -   `RuntimeSourceRegistration` 会强制校验能力声明和 Connector 一一对应；虚假能力或隐藏 Connector 会在组合根创建时立即失败。
     -   Desktop 组合测试必须解析 NMB、Tieba、Discourse 的真实运行注册，新增来源不能只提交空实现或样例入口。
@@ -128,7 +125,7 @@
 2.  **当前验证**: 本地执行 `./gradlew :core-domain:jvmTest :core-data:jvmTest :composeApp:jvmTest :composeApp:compileKotlinJvm :composeApp:createReleaseDistributable`；Ubuntu CI 额外执行 `:composeApp:packageReleaseDeb`。release 镜像将依赖合并为单一应用 JAR，并携带 JDBC、HTTP、management 与 instrumentation 所需 JDK 模块。
 3.  **运行**:
     -   Android: Run `androidApp`.
-    -   Desktop: `./gradlew :composeApp:run`（默认 Thread 2.0；`--args="--legacy-ui"` 回到旧界面）
+    -   Desktop: `./gradlew :composeApp:run`（Thread 2.0 是唯一界面；v1 外壳已删除）
 
 当前阶段采用 Desktop-first：先完成 common 架构和业务闭环，再按平台实现的实际价值补充 Android/iOS 验证。
 

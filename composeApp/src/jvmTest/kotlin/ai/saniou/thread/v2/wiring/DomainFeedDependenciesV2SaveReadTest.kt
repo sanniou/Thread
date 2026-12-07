@@ -26,7 +26,7 @@ import ai.saniou.thread.domain.source.DefaultConnectorRegistry
 import ai.saniou.thread.domain.source.TopicTrackingConnector
 import ai.saniou.thread.domain.model.PagedResult
 import ai.saniou.thread.data.paging.PagingProfileRegistry
-import ai.saniou.thread.feature.PageTestTopicRepository
+import ai.saniou.thread.v2.TopicRepositoryFakeV2
 import ai.saniou.thread.v2.feed.FeedItemV2
 import ai.saniou.thread.v2.feed.FeedQueryV2
 import androidx.paging.PagingData
@@ -333,7 +333,7 @@ private class RecordingTracking(
  * Only the visit marker matters here, so every other member delegates to the shared
  * page fake instead of re-stating the whole repository contract.
  */
-private class SaveReadTopicRepository : TopicRepository by PageTestTopicRepository() {
+private class SaveReadTopicRepository : TopicRepository by TopicRepositoryFakeV2() {
     val visits = mutableListOf<Triple<String, String, Long?>>()
 
     override suspend fun updateTopicLastAccessTime(
@@ -349,7 +349,7 @@ private class SaveReadTopicRepository : TopicRepository by PageTestTopicReposito
 /** One topic id refuses the write, so the fan-out has a real partial result to report. */
 private class PartialFailureTopicRepository(
     private val failTopicIds: Set<String>,
-) : TopicRepository by PageTestTopicRepository() {
+) : TopicRepository by TopicRepositoryFakeV2() {
     override suspend fun updateTopicLastAccessTime(
         sourceId: String,
         topicId: String,

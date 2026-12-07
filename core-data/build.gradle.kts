@@ -1,4 +1,6 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import kotlinx.kover.gradle.plugin.dsl.AggregationType
+import kotlinx.kover.gradle.plugin.dsl.CoverageUnit
 
 plugins {
     alias(libs.plugins.kotlinMultiplatform)
@@ -86,6 +88,59 @@ sqldelight {
             dialect(libs.sqldelight.sqlite.dialect)
             packageName.set("ai.saniou.thread.db")
             generateAsync.set(true)
+        }
+    }
+}
+
+dependencies {
+    // Aggregation (JVM only): this module is the merging host. Every
+    // `kover(...)` dependency contributes its JVM-target coverage to
+    // `:core-data:koverXmlReportJvm` / `:core-data:koverHtmlReportJvm`.
+    // Merged projects must apply the Kover plugin themselves.
+    kover(project(":core-domain"))
+    kover(project(":core-ui"))
+    // Application/consumer module: contributes its JVM (desktop) variant coverage,
+    // including the v2 page/shell Compose smoke tests. See docs/architecture/coverage-ci.md.
+    kover(project(":composeApp"))
+}
+
+// ---------------------------------------------------------------------------
+// Coverage gate (JVM only).
+//
+// Defaults are the measured aggregate baseline rounded DOWN to whole percent
+// (line 60, branch 33), unchanged from the pre-Thread-2.0 gate. Override without
+// editing files, e.g.:
+//   ./gradlew :core-data:koverVerifyJvm -Pkover.minLineCoverage=55 -Pkover.minBranchCoverage=30
+// ---------------------------------------------------------------------------
+val koverMinLineCoverage = providers.gradleProperty("kover.minLineCoverage").orNull?.toInt() ?: 60
+val koverMinBranchCoverage = providers.gradleProperty("kover.minBranchCoverage").orNull?.toInt() ?: 33
+
+kover {
+    reports {
+        // Generated sources are not hand-written production code; excluding them
+        // keeps the number honest (SQLDelight, Wire protobuf, KSP, Compose res.).
+        filters {
+            excludes {
+                classes(
+                    "ai.saniou.thread.db.*",
+                    "com.huanchengfly.tieba.post.api.models.protos.*",
+                    "com.kmpalette.*",
+                    "*.generated.*",
+                    "*ComposableSingletons*",
+                    "*_Impl*",
+                    "*_Factory*",
+                )
+            }
+        }
+        variant("jvm") {
+            verify {
+                rule("jvm-line-coverage") {
+                    minBound(koverMinLineCoverage, CoverageUnit.LINE, AggregationType.COVERED_PERCENTAGE)
+                }
+                rule("jvm-branch-coverage") {
+                    minBound(koverMinBranchCoverage, CoverageUnit.BRANCH, AggregationType.COVERED_PERCENTAGE)
+                }
+            }
         }
     }
 }

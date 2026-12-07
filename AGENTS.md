@@ -24,9 +24,10 @@ specific to this repository and override generic examples where they conflict.
 
 ## UI v2 ownership
 
-- The default desktop UI is Thread 2.0 under `composeApp/.../v2/`; the legacy
-  shell is only reachable with `--legacy-ui`. New UI work targets v2, not legacy
-  pages, unless the task explicitly says otherwise.
+- Thread 2.0 under `composeApp/.../v2/` is the only UI. The legacy shell and the
+  `feature-forum` / `feature-reader` / `feature-feed` modules were deleted; there is
+  no `--legacy-ui` switch to fall back to. Behavioural references are the sibling
+  repositories (`TiebaLite-4.0-dev`, `lightdao`, `CFluxDo`).
 - Use `core-ui/v2` primitives/patterns and the v2 theme; do not add raw Material
   controls or a second token stack to product pages.
 - Real data over previews: a page is not done because a screenshot renders; wire

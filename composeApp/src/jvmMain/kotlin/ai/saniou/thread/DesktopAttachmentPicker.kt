@@ -1,6 +1,6 @@
 package ai.saniou.thread
 
-import ai.saniou.forum.workflow.post.AttachmentPicker
+import ai.saniou.coreui.platform.AttachmentPicker
 import ai.saniou.thread.domain.model.forum.PostAttachment
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine

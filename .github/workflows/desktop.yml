@@ -36,9 +36,6 @@ jobs:
           :core-domain:jvmTest
           :core-data:jvmTest
           :core-ui:jvmTest
-          :feature-forum:jvmTest
-          :feature-reader:jvmTest
-          :feature-feed:jvmTest
           :composeApp:jvmTest
           :composeApp:compileKotlinJvm
           coverageJvmReport
@@ -51,7 +48,7 @@ jobs:
           path: |
             */build/reports/tests/jvmTest
             */build/test-results/jvmTest
-            feature-forum/build/reports/kover
+            core-data/build/reports/kover
           if-no-files-found: warn
           retention-days: 7
 

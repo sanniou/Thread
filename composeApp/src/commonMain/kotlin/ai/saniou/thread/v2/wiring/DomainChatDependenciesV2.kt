@@ -2,7 +2,7 @@
 
 package ai.saniou.thread.v2.wiring
 
-import ai.saniou.forum.workflow.post.AttachmentPicker
+import ai.saniou.coreui.platform.AttachmentPicker
 import ai.saniou.thread.domain.model.PagedResult
 import ai.saniou.thread.domain.model.chat.ChatChannel
 import ai.saniou.thread.domain.model.chat.ChatDraft

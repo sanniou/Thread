@@ -37,7 +37,7 @@ class AccountLoginHostV2Test {
     )
 
     @Test
-    fun manualStrategyRendersTheLegacyFormInsideTheV2Host() =
+    fun manualStrategyRendersTheManualFormInsideTheV2Host() =
         runDesktopComposeUiTest(width = 1280, height = 800) {
             setContent { Host(loginState()) }
             waitForIdle()
@@ -45,7 +45,7 @@ class AccountLoginHostV2Test {
             onNodeWithTag(AccountLoginHostTagV2).assertExists()
             onNodeWithText("登录").assertExists()
             onNodeWithText("A岛").assertExists()
-            // The real feature-forum dialog owns the manual fields and copy.
+            // The relocated manual-login dialog owns the fields and copy.
             onNodeWithText("A岛匿名版 - 饼干导入").assertExists()
         }
 

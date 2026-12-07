@@ -1,20 +1,13 @@
 package ai.saniou.thread.v2.account
 
-import ai.saniou.coreui.layout.LocalThreadWindowInfo
-import ai.saniou.coreui.layout.ThreadWindowHeightClass
-import ai.saniou.coreui.layout.ThreadWindowInfo
-import ai.saniou.coreui.layout.ThreadWindowWidthClass
 import ai.saniou.coreui.v2.patterns.ThreadSheetCloseButton
 import ai.saniou.coreui.v2.patterns.ThreadSheetScaffold
 import ai.saniou.coreui.v2.primitives.ThreadButton
 import ai.saniou.coreui.v2.primitives.ThreadButtonSize
 import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
 import ai.saniou.coreui.v2.primitives.ThreadSpinner
-import ai.saniou.coreui.v2.theme.ThreadColorsV2
 import ai.saniou.coreui.v2.theme.ThreadThemeV2
-import ai.saniou.coreui.v2.theme.ThreadWindowGeometryV2
-import ai.saniou.coreui.v2.theme.ThreadWidthClassV2
-import ai.saniou.forum.ui.login.LoginScreen
+import ai.saniou.thread.v2.account.login.LoginScreen
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
@@ -26,12 +19,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -53,15 +42,10 @@ const val AccountLoginHostTagV2: String = "v2-account-login-host"
 /**
  * Full-size login host.
  *
- * It does not re-implement credentials or cookie capture: the real
- * [LoginScreen] from `feature-forum` renders the strategy-specific UI (manual
- * fields, API fields, or the platform WebView) and reports the captured inputs.
- * The host supplies:
+ * It does not re-implement credentials or cookie capture: [LoginScreen] renders
+ * the strategy-specific UI (manual fields, API fields, or the platform WebView)
+ * and reports the captured inputs. The host supplies:
  * - a v2 surface and header with a 44dp close target;
- * - the legacy window classification so [LoginScreen]'s adaptive modal picks the
- *   phone/desktop presentation (phone: bottom sheet, desktop: centered dialog);
- * - a Material3 scheme derived from the v2 palette (the legacy screen still reads
- *   `MaterialTheme`);
  * - a submitting dialog and a failure dialog that sit above the form, so the
  *   form stays open and the error is visible.
  *
@@ -77,7 +61,6 @@ fun AccountLoginHostV2(
     val colors = ThreadThemeV2.colors
     val spacing = ThreadThemeV2.spacing
     val typography = ThreadThemeV2.typography
-    val window = ThreadThemeV2.window
     val focusRequester = remember { FocusRequester() }
     LaunchedEffect(Unit) { focusRequester.requestFocus() }
 
@@ -141,19 +124,13 @@ fun AccountLoginHostV2(
                         )
                     }
                 } else {
-                    AccountMaterialTheme {
-                        CompositionLocalProvider(
-                            LocalThreadWindowInfo provides legacyWindowInfo(window),
-                        ) {
-                            LoginScreen(
-                                strategy = strategy,
-                                onDismissRequest = { onEvent(AccountEventV2.CancelLogin) },
-                                onLoginSuccess = { inputs ->
-                                    onEvent(AccountEventV2.SubmitLogin(inputs))
-                                },
-                            )
-                        }
-                    }
+                    LoginScreen(
+                        strategy = strategy,
+                        onDismissRequest = { onEvent(AccountEventV2.CancelLogin) },
+                        onLoginSuccess = { inputs ->
+                            onEvent(AccountEventV2.SubmitLogin(inputs))
+                        },
+                    )
                 }
             }
         }
@@ -241,54 +218,3 @@ private fun AccountLoginErrorDialogV2(
     }
 }
 
-@Composable
-private fun AccountMaterialTheme(content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = materialColorSchemeV2(ThreadThemeV2.colors), content = content)
-}
-
-private fun materialColorSchemeV2(colors: ThreadColorsV2) = if (colors.isDark) {
-    darkColorScheme(
-        primary = colors.accent,
-        onPrimary = colors.onAccent,
-        background = colors.canvas,
-        onBackground = colors.ink,
-        surface = colors.surfaceRaised,
-        onSurface = colors.ink,
-        surfaceVariant = colors.surfaceSunken,
-        onSurfaceVariant = colors.inkSecondary,
-        outline = colors.lineStrong,
-        error = colors.danger,
-        onError = colors.onAccent,
-    )
-} else {
-    lightColorScheme(
-        primary = colors.accent,
-        onPrimary = colors.onAccent,
-        background = colors.canvas,
-        onBackground = colors.ink,
-        surface = colors.surfaceRaised,
-        onSurface = colors.ink,
-        surfaceVariant = colors.surfaceSunken,
-        onSurfaceVariant = colors.inkSecondary,
-        outline = colors.lineStrong,
-        error = colors.danger,
-        onError = colors.onAccent,
-    )
-}
-
-/** Maps the v2 classification to the legacy modal classification LoginScreen reads. */
-private fun legacyWindowInfo(window: ThreadWindowGeometryV2): ThreadWindowInfo = ThreadWindowInfo(
-    width = window.width,
-    height = window.height,
-    widthClass = when (window.widthClass) {
-        ThreadWidthClassV2.Phone -> ThreadWindowWidthClass.Compact
-        ThreadWidthClassV2.Tablet -> ThreadWindowWidthClass.Medium
-        ThreadWidthClassV2.Desktop -> ThreadWindowWidthClass.Expanded
-        ThreadWidthClassV2.Studio -> ThreadWindowWidthClass.Large
-    },
-    heightClass = if (window.isShort) {
-        ThreadWindowHeightClass.Compact
-    } else {
-        ThreadWindowHeightClass.Regular
-    },
-)

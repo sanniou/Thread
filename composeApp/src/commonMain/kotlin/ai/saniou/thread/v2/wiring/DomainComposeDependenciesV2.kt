@@ -1,6 +1,6 @@
 package ai.saniou.thread.v2.wiring
 
-import ai.saniou.forum.workflow.post.AttachmentPicker
+import ai.saniou.coreui.platform.AttachmentPicker
 import ai.saniou.thread.domain.model.forum.Channel
 import ai.saniou.thread.domain.model.forum.PostAttachment
 import ai.saniou.thread.domain.model.forum.PostDraft

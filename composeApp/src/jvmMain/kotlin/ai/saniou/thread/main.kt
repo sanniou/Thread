@@ -1,33 +1,21 @@
 package ai.saniou.thread
 
-import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.unit.DpSize
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Window
-import androidx.compose.ui.window.WindowPosition
-import androidx.compose.ui.window.application
-import androidx.compose.ui.window.rememberWindowState
-import cafe.adriel.voyager.core.annotation.ExperimentalVoyagerApi
-import com.multiplatform.webview.util.addTempDirectoryRemovalHook
-import ai.saniou.thread.domain.reader.ReaderRefreshScheduler
-import ai.saniou.thread.domain.repository.SettingsRepository
-import ai.saniou.thread.domain.repository.ReaderRepository
-import ai.saniou.thread.domain.inbox.NotificationInboxSync
-import ai.saniou.thread.data.source.tieba.TiebaInboxSync
-import ai.saniou.thread.domain.source.SourceCatalog
+import ai.saniou.coreui.platform.AppEntryController
+import ai.saniou.coreui.platform.AppEntrySource
+import ai.saniou.thread.app.ShellBootstrapDependencies
 import ai.saniou.thread.data.cache.SourceCache
 import ai.saniou.thread.data.database.createDatabase
+import ai.saniou.thread.data.source.tieba.TiebaInboxSync
 import ai.saniou.thread.db.Database
 import ai.saniou.thread.db.table.forum.Topic
 import ai.saniou.thread.db.table.forum.TopicListing
-import ai.saniou.coreui.platform.AppEntryController
-import ai.saniou.coreui.platform.AppEntrySource
+import ai.saniou.thread.domain.inbox.NotificationInboxSync
+import ai.saniou.thread.domain.reader.ReaderRefreshScheduler
+import ai.saniou.thread.domain.repository.ReaderRepository
+import ai.saniou.thread.domain.repository.SettingsRepository
+import ai.saniou.thread.domain.source.SourceCatalog
 import ai.saniou.thread.platform.DesktopBackgroundRefreshBridge
-import ai.saniou.thread.platform.DesktopShareService
 import ai.saniou.thread.platform.DesktopSystemNotificationService
-import ai.saniou.thread.platform.DesktopUserDataFileService
-import ai.saniou.thread.app.ShellBootstrapDependencies
 import ai.saniou.thread.v2.app.PersistedRefreshGateV2
 import ai.saniou.thread.v2.app.ThreadV2BackgroundRefreshCycle
 import ai.saniou.thread.v2.desktop.DesktopNavTextStoreV2
@@ -35,51 +23,18 @@ import ai.saniou.thread.v2.desktop.DesktopWindowStateStoreV2
 import ai.saniou.thread.v2.desktop.runThreadV2DesktopWindow
 import app.cash.sqldelight.async.coroutines.synchronous
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
+import java.io.File
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.kodein.di.direct
 import org.kodein.di.instance
-import java.io.File
 
-@OptIn(ExperimentalVoyagerApi::class)
 fun main(args: Array<String>) {
     if ("--smoke-check" in args) {
         runDesktopStartupProbe()
         return
     }
-    if ("--legacy-ui" !in args) {
-        runThreadV2Window(args)
-        return
-    }
-    val entryController = AppEntryController()
-    enqueueLaunchArgs(entryController, args)
-    application {
-        addTempDirectoryRemovalHook()
-        val windowState = rememberWindowState(
-            position = WindowPosition(Alignment.Center),
-            size = DpSize(1240.dp, 820.dp),
-        )
-        val attachmentPicker = remember { DesktopAttachmentPicker() }
-        val shareService = remember { DesktopShareService() }
-        val userDataFileService = remember { DesktopUserDataFileService() }
-        val notificationService = remember { DesktopSystemNotificationService(entryController) }
-        Window(
-            onCloseRequest = ::exitApplication,
-            title = "Thread · Forum & Reader",
-            undecorated = false,
-            state = windowState
-        ) {
-            App(
-                attachmentPicker = attachmentPicker,
-                appEntryController = entryController,
-                shareService = shareService,
-                userDataFileService = userDataFileService,
-                systemNotificationService = notificationService,
-                // App-owned bridge reuses the live DI graph for Reader + Social refresh.
-                backgroundRefreshBridge = null,
-            )
-        }
-    }
+    runThreadV2Window(args)
 }
 
 private fun runThreadV2Window(args: Array<String>) {
@@ -92,9 +47,9 @@ private fun runThreadV2Window(args: Array<String>) {
     // is not wired to the graph would be a timer that refreshes nothing.
     val di = createAppDi()
     val entryController = AppEntryController()
-    // Same launch-arg grammar as the legacy path: URLs are entries, existing
-    // .json/.txt files are import payloads. The controller is a buffered queue,
-    // so enqueueing here (before the window composes) is delivered on first frame.
+    // URLs are entries, existing .json/.txt files are import payloads. The
+    // controller is a buffered queue, so enqueueing here (before the window
+    // composes) is delivered on first frame.
     enqueueLaunchArgs(entryController, args)
     val notificationService = DesktopSystemNotificationService(entryController)
     // The periodic refresh is gated on a persisted last-run timestamp, so a restart
@@ -124,7 +79,7 @@ private fun runThreadV2Window(args: Array<String>) {
 }
 
 /**
- * Shared launch-arg parsing for both desktop shells.
+ * Desktop launch-arg parsing.
  *
  * URL arguments become [AppEntrySource.LAUNCH_ARG] entries; an existing
  * `.json`/`.txt` file is read and enqueued as a [AppEntrySource.FILE_IMPORT]

@@ -2,7 +2,7 @@ package ai.saniou.thread.v2.app
 
 import ai.saniou.coreui.platform.BackgroundRefreshBridge
 import ai.saniou.coreui.platform.SystemNotificationService
-import ai.saniou.forum.workflow.post.AttachmentPicker
+import ai.saniou.coreui.platform.AttachmentPicker
 import ai.saniou.coreui.platform.ShareService
 import ai.saniou.thread.app.ChallengeDependencies
 import ai.saniou.thread.app.ChallengeStateHolder

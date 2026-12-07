@@ -5,7 +5,7 @@ import ai.saniou.coreui.platform.LocalUserDataFileService
 import ai.saniou.coreui.platform.AppEntryController
 import ai.saniou.coreui.platform.BackgroundRefreshBridge
 import ai.saniou.coreui.platform.SystemNotificationService
-import ai.saniou.forum.workflow.post.AttachmentPicker
+import ai.saniou.coreui.platform.AttachmentPicker
 import ai.saniou.coreui.platform.LocalShareService
 import ai.saniou.coreui.platform.LocalMediaFileService
 import ai.saniou.coreui.v2.media.LocalThreadMediaPlaybackV2

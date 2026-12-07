@@ -1,7 +1,8 @@
-# Coverage & CI gate (Theme 9D)
+# Coverage & CI gate
 
-Snapshot: **2026-12-03 05:10 +0800**, working tree = baseline `64e02505` + Themes
-9A/9B/9C1/9C2/9D (uncommitted).
+Snapshot: **2026-12-08**, after deleting the Thread 1.0 UI and the
+`feature-forum` / `feature-reader` / `feature-feed` modules. Thread 2.0
+(`composeApp/.../v2/**`) is the only UI.
 
 ## 1. Command
 
@@ -10,130 +11,103 @@ JAVA_HOME=/usr/lib/jvm/java-21-openjdk ./gradlew coverageJvmReport :composeApp:c
 ```
 
 `coverageJvmReport` is registered in the root `build.gradle.kts`; it depends on
-`:feature-forum:koverXmlReportJvm`, `:feature-forum:koverHtmlReportJvm` and
-`:feature-forum:koverVerifyJvm`. Those tasks pull in the JVM test tasks of every merged
+`:core-data:koverXmlReportJvm`, `:core-data:koverHtmlReportJvm` and
+`:core-data:koverVerifyJvm`. Those tasks pull in the JVM test tasks of every merged
 module, so the command also re-runs the tests when they are not up to date.
 
 Targeted runs:
 
 ```bash
 # aggregated XML only
-JAVA_HOME=/usr/lib/jvm/java-21-openjdk ./gradlew :feature-forum:koverXmlReportJvm
-# gate only (uses the thresholds in feature-forum/build.gradle.kts)
-JAVA_HOME=/usr/lib/jvm/java-21-openjdk ./gradlew :feature-forum:koverVerifyJvm
+JAVA_HOME=/usr/lib/jvm/java-21-openjdk ./gradlew :core-data:koverXmlReportJvm
+# gate only (uses the thresholds in core-data/build.gradle.kts)
+JAVA_HOME=/usr/lib/jvm/java-21-openjdk ./gradlew :core-data:koverVerifyJvm
 # explicit override, without editing files
 JAVA_HOME=/usr/lib/jvm/java-21-openjdk ./gradlew coverageJvmReport \
   -Pkover.minLineCoverage=55 -Pkover.minBranchCoverage=30
 ```
 
-## 2. Aggregation scope — `composeApp` is now included
+## 2. Aggregation scope — `:core-data` is the merging host
 
-`:feature-forum` stays the Kover merging host. The block
+The old host was `:feature-forum`; that module no longer exists. `:core-data` now
+carries the aggregation block:
 
 ```kotlin
 kover(project(":core-domain"))
-kover(project(":core-data"))
 kover(project(":core-ui"))
-kover(project(":feature-feed"))
-kover(project(":feature-reader"))
 kover(project(":composeApp"))
 ```
 
-in `feature-forum/build.gradle.kts` merges the **JVM (desktop) variant** of the
-application module. Kover 0.9.x requires the Kover plugin on every merged project, so
-`composeApp/build.gradle.kts` applies `alias(libs.plugins.kover)` **for aggregation only**
-— it defines no verify rules, the gate lives in `:feature-forum`.
+in `core-data/build.gradle.kts`, which merges the **JVM (desktop) variant** of the
+application module and its v2 page/shell Compose smoke tests. Kover 0.9.x requires the
+Kover plugin on every merged project, so `composeApp/build.gradle.kts` applies
+`alias(libs.plugins.kover)` **for aggregation only** — it defines no verify rules, the
+gate lives in `:core-data`. `:core-network` is tested in CI but is not merged into the
+aggregate (same as before the deletion).
 
-Result: merging works. `:composeApp:koverGenerateArtifactJvm` runs,
-`composeApp/build/kover/bin-reports/jvmTest.ic` is produced, and the aggregated XML now
-contains `ai/saniou/thread/app`, `ai/saniou/thread/feature/{activity,bookmark,commands,
-history,inbox,operations,search,settings,social,challenge,common}`, `ai/saniou/thread/di`,
-`ai/saniou/thread/platform` — i.e. the composeApp page/shell/settings code that was
-previously excluded. Android and iOS variants of `composeApp` remain unmeasured (Kover
-only instruments JVM).
+Android and iOS variants of `composeApp` remain unmeasured (Kover only instruments JVM).
 
-Only failure observed while wiring this up: a concurrent probe file
-(`feature-forum/src/commonTest/kotlin/ProbeVoyagerAccess.kt`, owned by another theme)
-broke `:feature-forum:compileTestKotlinJvm` (`INVISIBLE_REFERENCE`). That truncated the
-binary report and produced an aggregate missing all `ai/saniou/forum/*` packages. It is a
-stale/partial-`.ic` artifact, not a Kover/composeApp limitation: after a clean
-`--rerun-tasks` run all `ai/saniou/forum/*` packages are present again (783 package
-entries with that prefix).
+## 3. Measured counters
 
-## 3. Measured counters (same snapshot, `--rerun-tasks`)
-
-Aggregated XML (`feature-forum/build/reports/kover/reportJvm.xml`):
+Current aggregate (`core-data/build/reports/kover/reportJvm.xml`, 2026-12-08):
 
 | Counter | covered/total | % |
 |---|---:|---:|
-| LINE | 21784 / 36005 | **60.50%** |
-| BRANCH | 7605 / 22605 | **33.64%** |
-| INSTRUCTION | 206720 / 365509 | 56.56% |
-| METHOD | 4582 / 6824 | 67.15% |
-| CLASS | 2233 / 2858 | 78.13% |
+| LINE | 72770 / 95038 | **76.57%** |
+| BRANCH | 31208 / 63547 | **49.11%** |
+| INSTRUCTION | 693250 / 950454 | 72.94% |
+| METHOD | 12123 / 16127 | 75.17% |
+| CLASS | 5058 / 5999 | 84.31% |
 
-Test totals in the same tree (Gradle XML): 268 test classes / 1469 tests /
-0 failures at the snapshot used for the numbers above:
+The numbers are higher than the pre-deletion snapshot (60.50% / 33.64%) because the
+deleted v1 UI carried a large, thinly-covered surface and because the earlier
+`feature-forum` aggregation was measurably truncated (see the stale-artifact note
+below). The gate thresholds were intentionally not changed.
 
-| module | test classes | `@Test` |
+Test totals after the deletion (Gradle XML, all green):
+
+| module | test classes | tests |
 |---|---:|---:|
-| core-domain | 36 | 196 |
-| core-data | 73 | 235 |
-| core-ui | 21 | 81 |
-| feature-forum | 64 | 512 |
-| feature-reader | 9 | 91 |
-| feature-feed | 4 | 35 |
-| composeApp | 61 | 319 |
-| **total** | **268** | **1469** |
+| core-domain | 41 | 296 |
+| core-data | 148 | 859 |
+| core-network | 15 | 115 |
+| core-ui | 35 | 238 |
+| composeApp | 315 | 2657 |
 
-Before Theme 9D (same tree, `kover(project(":composeApp"))` commented out):
-line 13160 / 30619 = **42.98%**, branch 4729 / 20308 = **23.29%**. So merging the
-application module adds **+17.4 pts line / +10.2 pts branch** and brings 3.5k extra
-covered lines into the single number the gate enforces.
-
-`koverVerifyJvm` reports nearly the same numbers as the XML report for the same binary
-reports: **line 60.50%, branch 33.64%** (XML 60.50% / 33.64%). The small delta comes from
-classes the XML writer attributes to a source file but verify aggregates as missed.
+Before the deletion: core-ui 317, composeApp 2954, feature-forum 513, feature-reader 91,
+feature-feed 35 (1015 tests removed with the deleted modules/pages).
 
 Measurement pitfall: a *stale or truncated* `*/build/kover/bin-reports/jvmTest.ic`
-(e.g. left behind by a test compile failure) silently lowers the aggregate. That is how
-an earlier reading of 54.92% / 29.21% appeared. Always regenerate the binary reports
-before trusting a new baseline:
+(e.g. left behind by a test compile failure) silently lowers the aggregate. Always
+regenerate the binary reports before trusting a new baseline:
 
 ```bash
-./gradlew :feature-forum:jvmTest :composeApp:jvmTest :core-data:jvmTest \
-  :core-ui:jvmTest :core-domain:jvmTest :feature-reader:jvmTest :feature-feed:jvmTest --rerun-tasks
+./gradlew :core-domain:jvmTest :core-data:jvmTest :core-ui:jvmTest :composeApp:jvmTest --rerun-tasks
 ./gradlew coverageJvmReport
 ```
 
 ## 4. Thresholds
 
-`feature-forum/build.gradle.kts`:
+`core-data/build.gradle.kts`:
 
 ```kotlin
-val koverMinLineCoverage   = providers.gradleProperty("kover.minLineCoverage").orNull?.toInt() ?: 54
-val koverMinBranchCoverage = providers.gradleProperty("kover.minBranchCoverage").orNull?.toInt() ?: 29
+val koverMinLineCoverage   = providers.gradleProperty("kover.minLineCoverage").orNull?.toInt() ?: 60
+val koverMinBranchCoverage = providers.gradleProperty("kover.minBranchCoverage").orNull?.toInt() ?: 33
 ```
 
-* Floor = measured verify baseline rounded **down** to a whole percent
-  (line 60.23 → **60**, branch 33.31 → **33**).
+* Floor = the pre-deletion measured baseline rounded **down** to a whole percent.
 * `-Pkover.minLineCoverage=NN` / `-Pkover.minBranchCoverage=NN` still override. Verified:
   `-Pkover.minLineCoverage=99` fails with
-  `Rule 'jvm-line-coverage' violated: lines covered percentage is 60.230600, but expected minimum is 99`
+  `Rule 'jvm-line-coverage' violated: lines covered percentage is 76.569400, but expected minimum is 99`
   and the default 60/33 gate passes.
-* Previous defaults were 35 / 18 (pre-9D baseline 42.98% / 23.29%).
-
-Margins are thin (0.23 pt line / 0.31 pt branch). Coverage is expected to grow with the remaining adapter
-tests; if a production change drops branch under 29 the gate is doing its job, but raise
-this note when re-baselining.
 
 ## 5. Artifacts
 
 | Artifact | Path |
 |---|---|
-| Aggregated XML (JaCoCo format) | `feature-forum/build/reports/kover/reportJvm.xml` |
-| Browsable HTML | `feature-forum/build/reports/kover/htmlJvm/index.html` |
-| Gate failure details | `feature-forum/build/reports/kover/verifyJvm.err` |
+| Aggregated XML (JaCoCo format) | `core-data/build/reports/kover/reportJvm.xml` |
+| Browsable HTML | `core-data/build/reports/kover/htmlJvm/index.html` |
+| Gate failure details | `core-data/build/reports/kover/verifyJvm.err` |
 | Per-module binary reports | `<module>/build/kover/bin-reports/jvmTest.ic` |
 | Per-module test reports | `<module>/build/reports/tests/jvmTest/index.html` |
 | Per-module test XML | `<module>/build/test-results/jvmTest/*.xml` |
@@ -143,7 +117,7 @@ CI uploads all of them as `jvm-test-and-coverage-reports` (7 days), on failure t
 
 ## 6. CI (`.github/workflows/desktop.yml`)
 
-The "Verify" step now runs all seven JVM test tasks, the coverage gate and the desktop
+The verify step runs every surviving JVM test task, the coverage gate and the desktop
 compile before packaging:
 
 ```yaml
@@ -151,9 +125,6 @@ compile before packaging:
   :core-domain:jvmTest
   :core-data:jvmTest
   :core-ui:jvmTest
-  :feature-forum:jvmTest
-  :feature-reader:jvmTest
-  :feature-feed:jvmTest
   :composeApp:jvmTest
   :composeApp:compileKotlinJvm
   coverageJvmReport
@@ -162,45 +133,21 @@ compile before packaging:
 Packaging is untouched: `:composeApp:createReleaseDistributable`, the launch smoke
 (`"$binary" --smoke-check` in a temp dir with `trap` cleanup), the single-jar/single
 `app.classpath` assertions, `:composeApp:packageReleaseDeb`, and both artifact uploads
-remain identical. Job timeout stays 45 minutes — the added four test tasks are the extra
-cost; locally all seven JVM test tasks take ≈3 min warm, so this is a cold-compile risk
-only, not a test-runtime risk.
+remain identical. Job timeout stays 45 minutes.
 
-## 7. Screenshot / golden gate — implemented, not blocked
+## 7. Screenshot / golden gate
 
-`composeApp/src/jvmTest/kotlin/ai/saniou/thread/feature/bookmark/BookmarkScreenshotSmokeTest.kt`
-
-* `androidx.compose.ui.test.v2.runComposeUiTest` renders the real `BookmarkPage` through
-  the production DI graph with an empty `BookmarkRepository` and an empty `TagRepository`
-  (deterministic empty state, no remote I/O, no animations: `PageTestHost` uses
-  `reducedMotion = true`).
-* Waits for the real scaffold title, then `onRoot().captureToImage()`.
-* Asserts: width/height > 0; pixel map matches bitmap dimensions; at least one opaque
-  pixel; more than one distinct ARGB value; at least one pixel differs from the modal
-  (background) color.
-* Measured on this machine: 1024×768, **965 distinct colors**, background covers 641255
-  pixels, **145177 non-background pixels**. Verified meaningful by inverting the last
-  assertion (fails with those numbers), then restoring.
-* Headless check: passes with `DISPLAY`/`WAYLAND_DISPLAY` unset
-  (`env -u DISPLAY -u WAYLAND_DISPLAY ./gradlew --no-daemon :composeApp:jvmTest
-  --tests "*BookmarkScreenshotSmokeTest"`), so the Skiko software renderer is enough and
-  the GitHub runner does not need Xvfb.
-* It is **not** a golden/pixel-diff test: font rasterization and Skia versions differ per
-  machine, so only "the page actually painted content" is asserted. No reference PNG is
-  stored and no screenshot baseline needs regeneration.
+The bitmap-level screenshot gate lives in the v2 test tree
+(`composeApp/src/jvmTest/kotlin/ai/saniou/thread/v2/V2ScreenshotTest.kt` and
+`WorkbenchHomeScreenshotTest.kt`): they render real v2 surfaces, capture the root image
+and assert dimensions, opaque coverage and colour variety. They are **not**
+golden/pixel-diff tests: font rasterization and Skia versions differ per machine, so only
+"the page actually painted content" is asserted. Headless runs are supported (Skiko
+software renderer), so the GitHub runner does not need Xvfb.
 
 ## 8. Residual risks
 
-1. **Concurrent working-tree edits.** Other themes are still editing production and test
-   code in this tree; a full `coverageJvmReport` run at 03:07 failed on their in-flight
-   tests (`ArticleDetailViewModelTest`, `ReaderViewModelTest`, `InboxViewModelTest`, …)
-   and on Gradle's `in-progress-results-generic.bin` when two builds ran at once. The
-   counters above come from the last clean `--rerun-tasks` run.
-2. **Thin margins** (0.23 pt line / 0.31 pt branch): a regression that removes a few
-   dozen covered lines trips the gate. That is intended after a re-baseline, but a
-   stale `.ic` (§3) can also trip it without a real regression.
-3. **Stale binary reports** mislead both HTML and verify; regenerate tests before
+1. **Stale binary reports** mislead both HTML and verify; regenerate tests before
    re-baselining.
-4. **CI runtime**: the verify step now compiles and runs four more test tasks inside the
-   45-minute job budget; if cold-compile time becomes a problem, split the verify step
-   into a matrix job rather than dropping tasks.
+2. **Gate margin**: the measured aggregate is now well above the floor, so the gate is a
+   regression tripwire rather than a tight budget.
