@@ -27,7 +27,7 @@ exercised in a narrow (<840 dp) desktop window, not on a touch device in product
 
 | Family | Rows | done | partial | missing | unverified |
 |---|---|---|---|---|---|
-| 1.14 Settings / theme / reading / nav | 25 | 12 | 0 | 13 | 0 |
+| 1.14 Settings / theme / reading / nav | 25 | 15 | 0 | 0 | 10 |
 | 1.15 Network | 17 | 12 | 0 | 3 | 2 non-goal |
 | 1.16 Consent / update | 6 | 6 | 0 | 0 | 0 |
 | 1.17 Commerce / rewards / mini-apps | 8 | 2 | 1 | 0 | 5 non-goal |
