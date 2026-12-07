@@ -55,9 +55,10 @@ object FeedReducerV2 {
         is FeedEventV2.SaveFailed -> onSaveFailed(state, event)
         is FeedEventV2.ToggleRead -> onToggleRead(state, event.id)
         is FeedEventV2.ReadFailed -> onReadFailed(state, event)
-        FeedEventV2.MarkAllRead -> state.copy(
-            items = state.items.map { it.copy(unread = false, visited = true) },
-        ).reduction()
+        FeedEventV2.MarkAllRead -> onMarkAllRead(state)
+        is FeedEventV2.MarkAllReadFinished -> onMarkAllReadFinished(state, event.outcome)
+        is FeedEventV2.MarkAllReadFailed -> onMarkAllReadFailed(state, event)
+        is FeedEventV2.PreferencesSaveFailed -> onPreferencesSaveFailed(state, event)
         is FeedEventV2.NotInterested -> onNotInterested(state, event.id)
         is FeedEventV2.NotInterestedFailed -> onNotInterestedFailed(state, event)
         is FeedEventV2.UndoNotInterested -> onUndoNotInterested(state, event.id)
@@ -346,4 +347,25 @@ object FeedReducerV2 {
         focusedId = threadFocusMoveV2(items.map { it.id }, focusedId, delta),
     ).reduction()
 
+    /**
+     * A view preference write failed.
+     *
+     * The layout on screen is optimistic, so it must go back to what the store actually holds.
+     * Only reverted when [FeedEventV2.PreferencesSaveFailed.attempted] is still the value on
+     * screen: a newer edit made while the failed write was in flight is the reader's latest
+     * intent and must survive. The failure itself always reaches the toast.
+     */
+    private fun onPreferencesSaveFailed(
+        state: FeedStateV2,
+        event: FeedEventV2.PreferencesSaveFailed,
+    ): FeedReductionV2 {
+        val reverted = if (state.preferences == event.attempted) {
+            state.copy(preferences = event.previous)
+        } else {
+            state
+        }
+        return reverted.reduction(
+            FeedEffectV2.Notify(event.message ?: "视图设置未保存，已还原"),
+        )
+    }
 }

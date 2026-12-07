@@ -15,6 +15,7 @@ import ai.saniou.thread.v2.feed.FeedItemV2
 import ai.saniou.thread.v2.feed.FeedMergeCoordinator
 import ai.saniou.thread.v2.feed.FeedMultiSourceReaderV2
 import ai.saniou.thread.v2.feed.FeedPageDataV2
+import ai.saniou.thread.v2.feed.FeedMarkAllReadOutcomeV2
 import ai.saniou.thread.v2.feed.FeedPinsCodecV2
 import ai.saniou.thread.v2.feed.FeedPreferencesV2
 import ai.saniou.thread.v2.feed.FeedQueryV2
@@ -227,12 +228,20 @@ class DomainFeedDependenciesV2(
         )
     }
 
-    override suspend fun savePreferences(preferences: FeedPreferencesV2) {
-        val store = settings ?: return
-        runCatching { store.saveValue(VIEW_MODE_KEY, preferences.viewMode.name) }
-        runCatching { store.saveValue(COLUMN_WIDTH_KEY, preferences.columnWidthDp.toString()) }
-        runCatching { store.saveValue(MULTI_COLUMN_KEY, preferences.multiColumn.toString()) }
-        runCatching { store.saveValue(CATEGORY_PINS_KEY, FeedPinsCodecV2.encode(preferences)) }
+    override suspend fun savePreferences(preferences: FeedPreferencesV2): Result<Unit> =
+        FeedPersistenceV2.savePreferences(settings, preferences)
+
+    /**
+     * Bulk read write over the rows the page showed as unread; see [FeedPersistenceV2].
+     *
+     * The per-row [setRead] path is the only honest writer: it owns the local visit marker
+     * **and** the source's own visit call, and it already reports a failure per row.
+     */
+    override suspend fun markAllRead(items: List<FeedItemV2>): Result<FeedMarkAllReadOutcomeV2> {
+        if (topicRepository == null) {
+            return Result.failure(UnsupportedOperationException("未接入阅读状态存储"))
+        }
+        return FeedPersistenceV2.markAllRead(items) { item, read -> setRead(item, read) }
     }
 
     // ---- block rules (the .hidden-by-filter manager) --------------------------------------

@@ -164,9 +164,9 @@ class DomainChannelForumDependenciesV2Test {
             settings = settings,
         )
 
-        dependencies.saveChannelPin("nmb", "2", pinned = true)
-        dependencies.saveChannelSort("nmb", "2", ChannelTopicSort.SendTime)
-        dependencies.saveChannelPin("nmb", "2-1", pinned = true)
+        dependencies.saveChannelPin("nmb", "2", pinned = true).getOrThrow()
+        dependencies.saveChannelSort("nmb", "2", ChannelTopicSort.SendTime).getOrThrow()
+        dependencies.saveChannelPin("nmb", "2-1", pinned = true).getOrThrow()
 
         assertEquals("2\n2-1", settings.values["v2.channel.pinned.nmb"])
         assertEquals("2\tSendTime", settings.values["v2.channel.sorts.nmb"])
@@ -175,8 +175,40 @@ class DomainChannelForumDependenciesV2Test {
         assertEquals(setOf("2", "2-1"), loaded.pinnedChannelIds)
         assertEquals(mapOf("2" to ChannelTopicSort.SendTime), loaded.sorts)
 
-        dependencies.saveChannelPin("nmb", "2", pinned = false)
+        dependencies.saveChannelPin("nmb", "2", pinned = false).getOrThrow()
         assertEquals(setOf("2-1"), dependencies.channelPreferences("nmb").pinnedChannelIds)
+    }
+
+    @Test
+    fun aWriteWithoutAStoreFailsInsteadOfPretending() = runTest {
+        val source = ForumPortsFakeSource(channels = listOf(root))
+        val dependencies = dependencies(
+            source,
+            DefaultConnectorRegistry(sources = setOf(source)),
+            settings = null,
+        )
+
+        val pin = dependencies.saveChannelPin("nmb", "2", pinned = true)
+        val sort = dependencies.saveChannelSort("nmb", "2", ChannelTopicSort.SendTime)
+
+        assertTrue(pin.isFailure, "no settings store means the pin was not saved")
+        assertTrue(sort.isFailure, "no settings store means the sort was not saved")
+        assertEquals(emptySet(), dependencies.channelPreferences("nmb").pinnedChannelIds)
+    }
+
+    @Test
+    fun aThrowingStoreIsReportedAsAFailure() = runTest {
+        val source = ForumPortsFakeSource(channels = listOf(root))
+        val dependencies = dependencies(
+            source,
+            DefaultConnectorRegistry(sources = setOf(source)),
+            settings = ThrowingSettingsRepository(),
+        )
+
+        val result = dependencies.saveChannelPin("nmb", "2", pinned = true)
+
+        assertTrue(result.isFailure)
+        assertTrue(result.exceptionOrNull()?.message.orEmpty().contains("置顶未保存"))
     }
 
     private fun dependencies(
@@ -365,6 +397,17 @@ private class FakeSettingsRepository : SettingsRepository {
             @Suppress("UNCHECKED_CAST")
             (values[key] as? T),
         )
+}
+
+/** Every write throws, so the adapter's failure branch is the one under test. */
+private class ThrowingSettingsRepository : SettingsRepository {
+    override suspend fun <T : Any> saveValue(key: String, value: T?, type: KType) {
+        throw IllegalStateException("磁盘只读")
+    }
+
+    override suspend fun <T : Any> getValue(key: String, type: KType): T? = null
+
+    override fun <T : Any> observeValue(key: String, type: KType): Flow<T?> = flowOf(null)
 }
 
 private fun portChannel(

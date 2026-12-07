@@ -199,6 +199,9 @@ class FakeChannelDependencies(
     var notifySaveResult: Result<Unit> = Result.success(Unit)
     var rosterResult: Result<ChannelRoster> = Result.success(testRoster)
 
+    /** When failing, both local preference writes answer it and leave the stored set alone. */
+    var saveResult: Result<Unit> = Result.success(Unit)
+
     /** When set, [forumDetail] returns this instead of [forumDetails]. */
     var forumDetailResult: Result<ChannelDetailV2?>? = null
     var followResult: Result<Unit> = Result.success(Unit)
@@ -262,17 +265,20 @@ class FakeChannelDependencies(
         sourceId: String,
         channelId: String,
         sort: ChannelTopicSort,
-    ) {
+    ): Result<Unit> {
         sortSaves += Triple(sourceId, channelId, sort)
+        saveResult.exceptionOrNull()?.let { return saveResult }
         preferences = preferences.copy(sorts = preferences.sorts + (channelId to sort))
+        return Result.success(Unit)
     }
 
     override suspend fun saveChannelPin(
         sourceId: String,
         channelId: String,
         pinned: Boolean,
-    ) {
+    ): Result<Unit> {
         pinSaves += Triple(sourceId, channelId, pinned)
+        saveResult.exceptionOrNull()?.let { return saveResult }
         preferences = preferences.copy(
             pinnedChannelIds = if (pinned) {
                 preferences.pinnedChannelIds + channelId
@@ -280,6 +286,7 @@ class FakeChannelDependencies(
                 preferences.pinnedChannelIds - channelId
             },
         )
+        return Result.success(Unit)
     }
 
     override suspend fun forumRules(

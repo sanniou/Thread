@@ -1,5 +1,6 @@
 package ai.saniou.thread.v2.inbox
 
+import ai.saniou.coreui.v2.primitives.ThreadToastHostState
 import ai.saniou.thread.domain.model.inbox.InboxEvent
 import ai.saniou.thread.domain.model.inbox.InboxFilterCounts
 import ai.saniou.thread.domain.model.inbox.InboxKind
@@ -12,6 +13,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -72,6 +74,71 @@ class InboxStoreV2ReadTest {
         store.stop()
     }
 
+    /**
+     * D6: the rollback used to be silent.
+     *
+     * The reducer has always emitted [InboxEffectV2.Notify] with the reason and rolled the row
+     * back, but the store dropped the effect, so the reader saw a checkbox jump back with no
+     * explanation. The toast host is the shell's own queue, so this asserts the exact text the
+     * user reads.
+     */
+    @Test
+    fun aFailedReadRollbackTellsTheReaderWhy() = runTest {
+        val toast = ThreadToastHostState()
+        val dependencies = FakeReadDependencies(
+            markReadFailure = IllegalStateException("磁盘只读"),
+        )
+        val store = InboxStoreV2(dependencies, backgroundScope, toastHost = toast)
+
+        store.start()
+        runCurrent()
+        store.dispatch(InboxEventV2.MarkRead("n1"))
+        runCurrent()
+
+        assertTrue(!store.state.value.item("n1")!!.read, "the row is still rolled back")
+        val message = toast.toasts.singleOrNull()?.message
+        assertNotNull(message, "the rollback must reach the reader")
+        assertTrue(message.contains("磁盘只读"), message)
+        store.stop()
+    }
+
+    /** A host without a toast queue (tests, previews) must stay a no-op, never a crash. */
+    @Test
+    fun aMissingToastHostIsANoOp() = runTest {
+        val dependencies = FakeReadDependencies(
+            markReadFailure = IllegalStateException("磁盘只读"),
+        )
+        val store = InboxStoreV2(dependencies, backgroundScope)
+
+        store.start()
+        runCurrent()
+        store.dispatch(InboxEventV2.MarkRead("n1"))
+        runCurrent()
+
+        assertTrue(!store.state.value.item("n1")!!.read)
+        store.stop()
+    }
+
+    /** The bulk read failure notice takes the same path as the single-row one. */
+    @Test
+    fun aFailedMarkAllReadTellsTheReaderWhy() = runTest {
+        val toast = ThreadToastHostState()
+        val dependencies = FakeReadDependencies(
+            markAllReadFailure = IllegalStateException("服务器拒绝了全部已读"),
+        )
+        val store = InboxStoreV2(dependencies, backgroundScope, toastHost = toast)
+
+        store.start()
+        runCurrent()
+        store.dispatch(InboxEventV2.MarkAllRead)
+        runCurrent()
+
+        val message = toast.toasts.singleOrNull()?.message
+        assertNotNull(message)
+        assertTrue(message.contains("服务器拒绝了全部已读"), message)
+        store.stop()
+    }
+
     @Test
     fun theNoticeFlowLandsInStateAndDismissWritesThrough() = runTest {
         val notice = InboxNoticeV2(
@@ -98,6 +165,7 @@ class InboxStoreV2ReadTest {
 
 private class FakeReadDependencies(
     var markReadFailure: Throwable? = null,
+    var markAllReadFailure: Throwable? = null,
     notice: InboxNoticeV2? = null,
 ) : InboxDependenciesV2 {
     val markReadCalls = mutableListOf<Pair<String, String>>()
@@ -143,7 +211,8 @@ private class FakeReadDependencies(
         return markReadFailure?.let { Result.failure(it) } ?: Result.success(Unit)
     }
 
-    override suspend fun markAllRead(filter: InboxFilterKindV2): Result<Unit> = Result.success(Unit)
+    override suspend fun markAllRead(filter: InboxFilterKindV2): Result<Unit> =
+        markAllReadFailure?.let { Result.failure(it) } ?: Result.success(Unit)
 
     override suspend fun retryServerRead(
         failure: InboxServerReadFailureV2,

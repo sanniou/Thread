@@ -102,7 +102,31 @@ sealed interface FeedEventV2 {
 
     data class ToggleRead(val id: String) : FeedEventV2
     data class ReadFailed(val id: String, val message: String? = null) : FeedEventV2
+
+    /**
+     * Marks every visible unread row read. Optimistic, then confirmed by
+     * [MarkAllReadFinished]; a row whose write failed comes back as unread.
+     */
     data object MarkAllRead : FeedEventV2
+
+    /** What the bulk write really did: saved/failed row ids and the first real error. */
+    data class MarkAllReadFinished(val outcome: FeedMarkAllReadOutcomeV2) : FeedEventV2
+
+    /** The bulk write could not even start (no store, a throwing port). */
+    data class MarkAllReadFailed(val message: String? = null) : FeedEventV2
+
+    /**
+     * A view preference write failed.
+     *
+     * [attempted] is the value the store tried to write and [previous] the one it replaced.
+     * The reducer reverts only when [attempted] is still what is on screen, so a newer edit
+     * made while the failed write was in flight is not thrown away.
+     */
+    data class PreferencesSaveFailed(
+        val attempted: FeedPreferencesV2,
+        val previous: FeedPreferencesV2,
+        val message: String? = null,
+    ) : FeedEventV2
 
     data class NotInterested(val id: String) : FeedEventV2
     data class NotInterestedFailed(val id: String, val message: String? = null) : FeedEventV2
@@ -161,12 +185,19 @@ sealed interface FeedEffectV2 {
     data class OpenItem(val item: FeedItemV2) : FeedEffectV2
     data class PersistSaved(val item: FeedItemV2, val saved: Boolean) : FeedEffectV2
     data class PersistRead(val item: FeedItemV2, val read: Boolean) : FeedEffectV2
+
+    /** Bulk read write over [items]; the answer rolls back only the failed rows. */
+    data class PersistAllRead(val items: List<FeedItemV2>) : FeedEffectV2
     data class PersistNotInterested(val item: FeedItemV2) : FeedEffectV2
     data class CopyToClipboard(val text: String) : FeedEffectV2
     data class ShareItem(val title: String, val link: String) : FeedEffectV2
     data class Notify(val message: String, val undoItemId: String? = null) : FeedEffectV2
     data object ScrollToTop : FeedEffectV2
-    data class PersistPreferences(val preferences: FeedPreferencesV2) : FeedEffectV2
+    data class PersistPreferences(
+        val preferences: FeedPreferencesV2,
+        /** The value this write replaces; a failure restores it. */
+        val previous: FeedPreferencesV2,
+    ) : FeedEffectV2
 
     /** Reads the block rules through the port (no rules on [FeedEventV2.OpenBlockSheet]). */
     data object LoadBlockRules : FeedEffectV2

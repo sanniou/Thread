@@ -37,7 +37,7 @@ class DomainFeedPreferencesV2Test {
             pinnedCategoryIds = mapOf("discourse" to listOf("7", "8")),
         )
 
-        dependencies.savePreferences(preferences)
+        dependencies.savePreferences(preferences).getOrThrow()
 
         assertEquals(preferences, dependencies.preferences())
         // The pin encoding is the documented `sourceId<TAB>ids` format, not an opaque blob.
@@ -48,11 +48,14 @@ class DomainFeedPreferencesV2Test {
     }
 
     @Test
-    fun aPortWithoutAStoreReportsTheDefaultsAndIgnoresWrites() = runTest {
+    fun aPortWithoutAStoreReportsTheDefaultsAndAFailedWrite() = runTest {
         val dependencies = dependencies()
 
         assertEquals(FeedPreferencesV2.Default, dependencies.preferences())
-        dependencies.savePreferences(FeedPreferencesV2(viewMode = FeedViewModeV2.Card))
+        val result = dependencies.savePreferences(FeedPreferencesV2(viewMode = FeedViewModeV2.Card))
+
+        // D3: a host with no store must fail honestly; the page then reverts and toasts.
+        assertTrue(result.isFailure)
         assertEquals(FeedPreferencesV2.Default, dependencies.preferences())
     }
 

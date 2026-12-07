@@ -113,11 +113,11 @@ internal fun onToggleCategoryPin(state: FeedStateV2, categoryId: String): FeedRe
     return if (unpinnedSelection) {
         val restarted = next.restarting()
         restarted.reduction(
-            FeedEffectV2.PersistPreferences(preferences),
+            persist(state, preferences),
             FeedEffectV2.Load(restarted.query(emptyMap()), append = false),
         )
     } else {
-        next.reduction(FeedEffectV2.PersistPreferences(preferences))
+        next.reduction(persist(state, preferences))
     }
 }
 
@@ -134,14 +134,13 @@ internal fun onMoveCategoryPin(state: FeedStateV2, categoryId: String, delta: In
         pinnedCategoryIds = state.preferences.pinnedCategoryIds + (sourceId to current.toList()),
     )
     return state.copy(preferences = preferences)
-        .reduction(FeedEffectV2.PersistPreferences(preferences))
+        .reduction(persist(state, preferences))
 }
 
 /**
  * Trend scope (推荐/关注/热议). The tab must be one the scoped source declares; a tab id from
  * a stale source is ignored instead of reading another source's list.
- */
-internal fun onSelectTrendTab(state: FeedStateV2, tabId: String?): FeedReductionV2 {
+ */internal fun onSelectTrendTab(state: FeedStateV2, tabId: String?): FeedReductionV2 {
     val tab = tabId?.let { id -> state.trendTabs.firstOrNull { it.id == id } }
     if (tabId != null && tab == null) return state.reduction()
     if (tab?.id == state.trendTabId) return state.scrollToTop()
@@ -154,14 +153,14 @@ internal fun onSelectViewMode(state: FeedStateV2, mode: FeedViewModeV2): FeedRed
     if (mode == state.preferences.viewMode) return state.reduction()
     val preferences = state.preferences.copy(viewMode = mode)
     return state.copy(preferences = preferences)
-        .reduction(FeedEffectV2.PersistPreferences(preferences))
+        .reduction(persist(state, preferences))
 }
 
 /** Multi-column is opt-in: the compact list stays single-column like the reference default. */
 internal fun onToggleMultiColumn(state: FeedStateV2): FeedReductionV2 {
     val preferences = state.preferences.copy(multiColumn = !state.preferences.multiColumn)
     return state.copy(preferences = preferences)
-        .reduction(FeedEffectV2.PersistPreferences(preferences))
+        .reduction(persist(state, preferences))
 }
 
 /** Column width is clamped to the reference's range and snapped to its 10 dp step. */
@@ -175,8 +174,17 @@ internal fun onSetColumnWidth(state: FeedStateV2, widthDp: Int): FeedReductionV2
     if (snapped == state.preferences.columnWidthDp) return state.reduction()
     val preferences = state.preferences.copy(columnWidthDp = snapped)
     return state.copy(preferences = preferences)
-        .reduction(FeedEffectV2.PersistPreferences(preferences))
+        .reduction(persist(state, preferences))
 }
+
+/**
+ * A preference write that carries the value it replaces.
+ *
+ * The effect needs both halves: on failure the reducer must be able to restore exactly the
+ * stored value, and it must not clobber a newer edit made while the write was in flight.
+ */
+private fun persist(state: FeedStateV2, preferences: FeedPreferencesV2): FeedEffectV2 =
+    FeedEffectV2.PersistPreferences(preferences = preferences, previous = state.preferences)
 
 internal fun onClearFilters(state: FeedStateV2): FeedReductionV2 {
     if (!state.hasActiveFilters) return state.reduction()

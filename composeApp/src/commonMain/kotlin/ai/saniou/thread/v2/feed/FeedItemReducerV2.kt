@@ -68,6 +68,72 @@ internal fun onReadFailed(state: FeedStateV2, event: FeedEventV2.ReadFailed): Fe
     )
 }
 
+/**
+ * Bulk “mark all read”.
+ *
+ * The rows flip immediately (the reader asked for a list with no unread dots), but the write
+ * is real: every visible unread row is handed to the port, and [onMarkAllReadFinished] puts
+ * back exactly the ones that did not land. Only unread rows are sent — re-marking an already
+ * read row would be a write nobody asked for.
+ */
+internal fun onMarkAllRead(state: FeedStateV2): FeedReductionV2 {
+    val unread = state.items.filter { it.unread }
+    if (unread.isEmpty()) return state.reduction()
+    val next = state.copy(
+        items = state.items.map { if (it.unread) it.copy(unread = false, visited = true) else it },
+        pendingReadIds = unread.mapTo(linkedSetOf()) { it.id },
+        menuItemId = null,
+    )
+    return next.reduction(FeedEffectV2.PersistAllRead(unread))
+}
+
+/**
+ * The bulk write answered. A partial result is reported as such — “saved 3 of 5” — and only
+ * the failed rows go back to unread, so the list matches what is stored.
+ */
+internal fun onMarkAllReadFinished(
+    state: FeedStateV2,
+    outcome: FeedMarkAllReadOutcomeV2,
+): FeedReductionV2 {
+    val failed = outcome.failed.toSet()
+    val restored = if (failed.isEmpty()) {
+        state.items
+    } else {
+        state.items.map { item ->
+            if (item.id in failed) item.copy(unread = true, visited = false) else item
+        }
+    }
+    val message = if (outcome.isComplete) {
+        "已标为已读（${outcome.saved.size} 条）"
+    } else {
+        val reason = outcome.firstError?.takeIf { it.isNotBlank() }?.let { "：$it" } ?: ""
+        "已保存 ${outcome.saved.size} / ${outcome.requested} 条，${failed.size} 条未保存$reason"
+    }
+    return state.copy(items = restored, pendingReadIds = emptySet())
+        .reduction(FeedEffectV2.Notify(message))
+}
+
+/**
+ * The bulk write could not start at all; every row the reader saw flip comes back, because
+ * nothing was stored. A port without a store answers here, never with a silent success.
+ */
+internal fun onMarkAllReadFailed(
+    state: FeedStateV2,
+    event: FeedEventV2.MarkAllReadFailed,
+): FeedReductionV2 {
+    val pending = state.pendingReadIds
+    val restored = if (pending.isEmpty()) {
+        state.items
+    } else {
+        state.items.map { item ->
+            if (item.id in pending) item.copy(unread = true, visited = false) else item
+        }
+    }
+    return state.copy(items = restored, pendingReadIds = emptySet()).reduction(
+        FeedEffectV2.Notify(event.message ?: "全部标为已读失败"),
+    )
+}
+
 internal fun onNotInterested(state: FeedStateV2, id: String): FeedReductionV2 {
     val index = state.items.indexOfFirst { it.id == id }
     if (index < 0) return state.reduction()

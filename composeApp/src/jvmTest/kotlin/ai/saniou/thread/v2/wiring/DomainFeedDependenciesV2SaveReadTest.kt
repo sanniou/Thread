@@ -36,6 +36,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.time.Instant
 
@@ -152,6 +153,64 @@ class DomainFeedDependenciesV2SaveReadTest {
 
         assertTrue(result.isFailure)
         assertTrue(result.exceptionOrNull() is IllegalArgumentException)
+    }
+
+    // ---- D2: 全部标为已读 ------------------------------------------------------------
+
+    @Test
+    fun markAllReadWritesEveryRowThroughTheRealReadPath() = runTest {
+        val topics = SaveReadTopicRepository()
+        val tracking = RecordingTracking("tieba")
+        val dependencies = dependencies(topics = topics, registry = registry(tracking = tracking))
+
+        val outcome = dependencies.markAllRead(
+            listOf(item("tieba:1"), item("tieba:2"), item("tieba:3")),
+        ).getOrThrow()
+
+        assertEquals(listOf("tieba:1", "tieba:2", "tieba:3"), outcome.saved)
+        assertTrue(outcome.isComplete)
+        // The bulk write is the per-row write, not a shortcut: the same visit marker lands.
+        assertEquals(
+            listOf("1", "2", "3"),
+            topics.visits.map { it.second },
+        )
+        assertEquals(listOf("1", "2", "3"), tracking.visited)
+    }
+
+    @Test
+    fun markAllReadReportsTheRowsItCouldNotWriteAndKeepsTheRest() = runTest {
+        val topics = PartialFailureTopicRepository(failTopicIds = setOf("2"))
+        val dependencies = dependencies(topics = topics, registry = null)
+
+        val outcome = dependencies.markAllRead(
+            listOf(item("tieba:1"), item("tieba:2"), item("tieba:3")),
+        ).getOrThrow()
+
+        assertEquals(listOf("tieba:1", "tieba:3"), outcome.saved)
+        assertEquals(listOf("tieba:2"), outcome.failed)
+        assertFalse(outcome.isComplete)
+        assertEquals("主题 2 不可写", outcome.firstError)
+    }
+
+    @Test
+    fun markAllReadWithoutAStoreFailsInsteadOfReportingSuccess() = runTest {
+        val dependencies = dependencies(topics = null)
+
+        val result = dependencies.markAllRead(listOf(item("tieba:1")))
+
+        assertTrue(result.isFailure)
+        assertTrue(result.exceptionOrNull() is UnsupportedOperationException)
+    }
+
+    @Test
+    fun markAllReadOfNothingSucceedsWithoutTouchingTheStore() = runTest {
+        val topics = SaveReadTopicRepository()
+        val dependencies = dependencies(topics = topics)
+
+        val outcome = dependencies.markAllRead(emptyList()).getOrThrow()
+
+        assertTrue(outcome.isComplete)
+        assertTrue(topics.visits.isEmpty())
     }
 
     private fun dependencies(
@@ -284,6 +343,21 @@ private class SaveReadTopicRepository : TopicRepository by PageTestTopicReposito
     ): Result<Unit> {
         visits += Triple(sourceId, topicId, visitedAt)
         return Result.success(Unit)
+    }
+}
+
+/** One topic id refuses the write, so the fan-out has a real partial result to report. */
+private class PartialFailureTopicRepository(
+    private val failTopicIds: Set<String>,
+) : TopicRepository by PageTestTopicRepository() {
+    override suspend fun updateTopicLastAccessTime(
+        sourceId: String,
+        topicId: String,
+        visitedAt: Long?,
+    ): Result<Unit> = if (topicId in failTopicIds) {
+        Result.failure(IllegalStateException("主题 $topicId 不可写"))
+    } else {
+        Result.success(Unit)
     }
 }
 

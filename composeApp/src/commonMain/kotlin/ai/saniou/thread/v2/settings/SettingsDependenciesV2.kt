@@ -3,6 +3,8 @@ package ai.saniou.thread.v2.settings
 import ai.saniou.coreui.v2.platform.ThreadStorageSnapshotV2
 import ai.saniou.thread.domain.model.block.BlockHideMode
 import ai.saniou.thread.domain.model.block.ContentBlock
+import ai.saniou.thread.domain.model.consent.ConsentState
+import ai.saniou.thread.domain.model.consent.ThirdPartyService
 import ai.saniou.thread.domain.model.settings.AppearancePreferences
 import ai.saniou.thread.domain.model.sync.UserDataExport
 import ai.saniou.thread.domain.model.sync.UserDataImportReport
@@ -149,6 +151,33 @@ interface SettingsDependenciesV2 {
      * stateless fakes and previews need no lifecycle bookkeeping; safe to call twice.
      */
     fun close() {}
+
+    /* --------------------------------------------------------------------- */
+    /* 第三方服务 (consent)                                                   */
+    /* --------------------------------------------------------------------- */
+
+    /**
+     * The user's third-party consent decisions, read from the same repository the
+     * transport gate consults.
+     *
+     * Defaults fail with an explicit message so a fake or a graph without consent
+     * wiring renders “第三方服务未接线” instead of an empty list that reads as
+     * “nothing to decide” — which would be a privacy claim the app cannot back.
+     */
+    suspend fun consentState(): Result<ConsentState> =
+        Result.failure(IllegalStateException("第三方服务未接线"))
+
+    /**
+     * Records an answer for [services] only.
+     *
+     * Declining a service that was already consented revokes it: the repository drops
+     * the id from the consented set, and the transport gate refuses its hosts on the
+     * very next request. A failure here is a real failure — nothing was written.
+     */
+    suspend fun answerConsent(
+        services: List<ThirdPartyService>,
+        consented: Boolean,
+    ): Result<Unit> = Result.failure(IllegalStateException("第三方服务未接线"))
 
     /* --------------------------------------------------------------------- */
     /* 备份与恢复                                                            */

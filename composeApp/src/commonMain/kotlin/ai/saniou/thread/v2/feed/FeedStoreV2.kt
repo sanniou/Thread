@@ -61,6 +61,19 @@ class FeedStoreV2(
                     .onFailure { dispatch(FeedEventV2.ReadFailed(effect.item.id, it.message)) }
             }
 
+            is FeedEffectV2.PersistAllRead -> scope.launch {
+                dependencies.markAllRead(effect.items).fold(
+                    onSuccess = { dispatch(FeedEventV2.MarkAllReadFinished(it)) },
+                    onFailure = { error ->
+                        dispatch(
+                            FeedEventV2.MarkAllReadFailed(
+                                error.message ?: "全部标为已读失败",
+                            ),
+                        )
+                    },
+                )
+            }
+
             is FeedEffectV2.PersistNotInterested -> scope.launch {
                 dependencies.hideNotInterested(effect.item)
                     .onFailure { dispatch(FeedEventV2.NotInterestedFailed(effect.item.id, it.message)) }
@@ -73,7 +86,15 @@ class FeedStoreV2(
             // owns its own LazyListState, so the store has nothing to do here.
             FeedEffectV2.ScrollToTop -> Unit
             is FeedEffectV2.PersistPreferences -> scope.launch {
-                dependencies.savePreferences(effect.preferences)
+                dependencies.savePreferences(effect.preferences).onFailure { error ->
+                    dispatch(
+                        FeedEventV2.PreferencesSaveFailed(
+                            attempted = effect.preferences,
+                            previous = effect.previous,
+                            message = error.message ?: "视图设置未保存",
+                        ),
+                    )
+                }
             }
 
             FeedEffectV2.LoadBlockRules -> scope.launch {

@@ -7,6 +7,7 @@ import ai.saniou.coreui.v2.theme.ThreadFontFamilyV2
 import ai.saniou.coreui.v2.theme.ThreadNavLayoutV2
 import ai.saniou.coreui.v2.theme.ThreadThemeModeV2
 import ai.saniou.thread.domain.model.settings.AppearancePreferences
+import ai.saniou.thread.domain.model.consent.ThirdPartyService
 import ai.saniou.thread.network.doh.DohHealthSnapshot
 import androidx.compose.runtime.Immutable
 
@@ -144,6 +145,8 @@ data class SettingsStateV2(
     val block: SettingsBlockV2 = SettingsBlockV2(),
     /** Hub navigation: the search query and the section shown in the detail pane. */
     val hub: SettingsHubV2 = SettingsHubV2(),
+    /** 第三方服务 slice: the catalog, the stored decisions and the pending answer. */
+    val consent: SettingsConsentV2 = SettingsConsentV2(),
 ) {
     val appearance: SettingsAppearanceV2
         get() = appearanceFor(systemDark = false)
@@ -368,6 +371,16 @@ sealed interface SettingsEffectV2 {
     data object LoadBlocks : SettingsEffectV2
 
     data class BlockWrite(val write: SettingsBlockEffectV2) : SettingsEffectV2
+
+    /* ---- 第三方服务 ---- */
+
+    data object LoadConsent : SettingsEffectV2
+
+    data class SaveConsent(
+        val service: ThirdPartyService,
+        val consented: Boolean,
+        val revision: Long,
+    ) : SettingsEffectV2
 }
 
 /** Reducer result; effects run after the state is committed. */

@@ -53,6 +53,7 @@ object SettingsReducerV2 {
             is SettingsStorageEventV2 -> SettingsStorageReducerV2.reduce(state, event)
             is SettingsBlockEventV2 -> SettingsBlockReducerV2.reduce(state, event)
             is SettingsHubEventV2 -> SettingsHubReducerV2.reduce(state, event)
+            is ConsentEventV2 -> SettingsConsentReducerV2.reduce(state, event)
             is SettingsEventV2.ThemeSelected -> save(
                 state,
                 SettingsAppearanceMapperV2.withTheme(state.preferences, event.theme),

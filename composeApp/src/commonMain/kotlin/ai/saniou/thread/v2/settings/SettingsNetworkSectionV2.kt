@@ -49,6 +49,7 @@ internal fun SettingsNetworkSectionV2(
     diagnostics: NetworkDiagnosticsV2 = NetworkDiagnosticsV2(),
     sources: List<SourceSettingV2> = emptyList(),
     canCopyText: Boolean = false,
+    consent: SettingsConsentV2 = SettingsConsentV2(),
 ) {
     val enabled = network.controlsEnabled
     // The mirror list is fetched when Settings is opened, not at app start: the consent
@@ -159,6 +160,14 @@ internal fun SettingsNetworkSectionV2(
             enabled = enabled,
             onEvent = onEvent,
             modifier = Modifier.testTag("settings-network-edge"),
+        )
+
+        ThreadDivider(inset = ThreadDividerInset.Start16)
+        SettingsConsentSectionV2(
+            consent = consent,
+            enabled = enabled,
+            onEvent = onEvent,
+            modifier = Modifier.testTag("settings-consent"),
         )
 
         ThreadDivider(inset = ThreadDividerInset.Start16)

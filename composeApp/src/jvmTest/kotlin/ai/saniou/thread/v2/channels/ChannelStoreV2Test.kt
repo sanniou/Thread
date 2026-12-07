@@ -9,6 +9,7 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -190,6 +191,48 @@ class ChannelStoreV2Test {
             Triple("2", ChannelTopicSort.SendTime, null as String?),
             dependencies.topicFilterRequests.last(),
         )
+        store.stop()
+    }
+
+    @Test
+    fun aFailedPinWriteShowsTheReasonAndRereadsTheStoredSet() = runTest {
+        val dependencies = FakeChannelDependencies(
+            source = testChannelSource.copy(supportsChannelSort = true),
+        )
+        val store = ChannelStoreV2(dependencies, this)
+        store.start()
+        advanceUntilIdle()
+        store.dispatch(ChannelEventV2.SelectChannel("2"))
+        advanceUntilIdle()
+
+        // The optimistic chip flips first; the write then fails.
+        dependencies.saveResult = Result.failure(IllegalStateException("当前宿主没有设置存储，置顶未保存"))
+        store.dispatch(ChannelForumEventV2.TogglePin("2"))
+        advanceUntilIdle()
+
+        assertEquals("当前宿主没有设置存储，置顶未保存", store.state.value.preferencesError)
+        assertFalse(store.state.value.forums.isPinned("2"), "the pin is rolled back to the stored set")
+        assertTrue(dependencies.pinSaves.isNotEmpty())
+        store.stop()
+    }
+
+    @Test
+    fun aFailedSortWriteKeepsTheReasonAndTheStoredOrder() = runTest {
+        val dependencies = FakeChannelDependencies(
+            source = testChannelSource.copy(supportsChannelSort = true),
+        )
+        val store = ChannelStoreV2(dependencies, this)
+        store.start()
+        advanceUntilIdle()
+        store.dispatch(ChannelEventV2.SelectChannel("2"))
+        advanceUntilIdle()
+
+        dependencies.saveResult = Result.failure(IllegalStateException("排序未保存：磁盘只读"))
+        store.dispatch(ChannelForumEventV2.SetSort(ChannelTopicSort.SendTime))
+        advanceUntilIdle()
+
+        assertEquals("排序未保存：磁盘只读", store.state.value.preferencesError)
+        assertEquals(ChannelTopicSort.ReplyTime, store.state.value.forums.sort)
         store.stop()
     }
 

@@ -46,6 +46,7 @@ internal class ChannelForumEffectsV2(
             is ChannelForumEffectV2.SignAll -> signAll(effect)
             is ChannelForumEffectV2.PersistSort -> persistSort(effect)
             is ChannelForumEffectV2.PersistPin -> persistPin(effect)
+            is ChannelForumEffectV2.ReloadPreferences -> loadPreferences(effect.sourceId)
         }
     }
 
@@ -186,15 +187,34 @@ internal class ChannelForumEffectsV2(
         }
     }
 
+    /**
+     * Pin/sort are local preferences, but a local write can still fail (no settings store, a
+     * read-only database). The chip is optimistic, so a failure must both say so and re-read
+     * the persisted set: a page that keeps the pin would be showing a value nobody stored.
+     */
     fun persistSort(effect: ChannelForumEffectV2.PersistSort) {
         scope.launch {
             dependencies.saveChannelSort(effect.sourceId, effect.channelId, effect.sort)
+                .onFailure { error ->
+                    dispatch(
+                        ChannelForumEventV2.PreferencesSaveFailed(
+                            error.message ?: "排序未保存",
+                        ),
+                    )
+                }
         }
     }
 
     fun persistPin(effect: ChannelForumEffectV2.PersistPin) {
         scope.launch {
             dependencies.saveChannelPin(effect.sourceId, effect.channelId, effect.pinned)
+                .onFailure { error ->
+                    dispatch(
+                        ChannelForumEventV2.PreferencesSaveFailed(
+                            error.message ?: "置顶未保存",
+                        ),
+                    )
+                }
         }
     }
 }

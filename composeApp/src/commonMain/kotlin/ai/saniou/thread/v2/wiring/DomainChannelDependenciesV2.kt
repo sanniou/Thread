@@ -334,52 +334,20 @@ class DomainChannelDependenciesV2(
 
     // ---- local preferences (pins + per-forum ordering) ----
 
-    override suspend fun channelPreferences(sourceId: String): ChannelPreferencesV2 {
-        val store = settings ?: return ChannelPreferencesV2()
-        val sorts = runCatching { store.getValue<String>(sortsKey(sourceId)) }.getOrNull()
-        val pins = runCatching { store.getValue<String>(pinsKey(sourceId)) }.getOrNull()
-        return ChannelPreferencesV2(
-            pinnedChannelIds = pins.decodeLines().filter(String::isNotBlank).toSet(),
-            sorts = sorts.decodeLines().mapNotNull { line ->
-                val separator = line.indexOf('\t')
-                if (separator <= 0) return@mapNotNull null
-                val channelId = line.substring(0, separator)
-                val name = line.substring(separator + 1)
-                val sort = ChannelTopicSort.entries.firstOrNull { it.name == name }
-                    ?: return@mapNotNull null
-                channelId to sort
-            }.toMap(),
-        )
-    }
+    override suspend fun channelPreferences(sourceId: String): ChannelPreferencesV2 =
+        ChannelPreferencesV2Store.read(settings, sourceId)
 
     override suspend fun saveChannelSort(
         sourceId: String,
         channelId: String,
         sort: ChannelTopicSort,
-    ) {
-        val store = settings ?: return
-        val current = runCatching { store.getValue<String>(sortsKey(sourceId)) }
-            .getOrNull().decodeLines().filter(String::isNotBlank).toMutableList()
-        current.removeAll { it.substringBefore('\t') == channelId }
-        current.add("$channelId\t${sort.name}")
-        runCatching { store.saveValue(sortsKey(sourceId), current.joinToString("\n")) }
-    }
+    ): Result<Unit> = ChannelPreferencesV2Store.saveSort(settings, sourceId, channelId, sort)
 
     override suspend fun saveChannelPin(
         sourceId: String,
         channelId: String,
         pinned: Boolean,
-    ) {
-        val store = settings ?: return
-        val current = runCatching { store.getValue<String>(pinsKey(sourceId)) }
-            .getOrNull().decodeLines().filter(String::isNotBlank).toMutableSet()
-        if (pinned) current.add(channelId) else current.remove(channelId)
-        runCatching { store.saveValue(pinsKey(sourceId), current.joinToString("\n")) }
-    }
-
-    private fun sortsKey(sourceId: String): String = "v2.channel.sorts.$sourceId"
-
-    private fun pinsKey(sourceId: String): String = "v2.channel.pinned.$sourceId"
+    ): Result<Unit> = ChannelPreferencesV2Store.savePin(settings, sourceId, channelId, pinned)
 
     override suspend fun forumDetail(
         sourceId: String,
@@ -439,9 +407,6 @@ internal fun ForumMember.toChannelMemberV2(): ChannelMemberV2 = ChannelMemberV2(
     avatarUrl = avatarUrl?.takeIf { it.isNotBlank() },
     level = level,
 )
-
-private fun String?.decodeLines(): List<String> =
-    this?.takeIf(String::isNotBlank)?.split('\n') ?: emptyList()
 
 @OptIn(ExperimentalTime::class)
 private fun currentTimeMs(): Long = Clock.System.now().toEpochMilliseconds()

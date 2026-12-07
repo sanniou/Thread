@@ -89,9 +89,30 @@ interface ChannelDependenciesV2 {
     suspend fun channelPreferences(sourceId: String): ChannelPreferencesV2 =
         ChannelPreferencesV2()
 
-    suspend fun saveChannelSort(sourceId: String, channelId: String, sort: ChannelTopicSort) = Unit
+    /**
+     * Persists one forum's ordering.
+     *
+     * A `Result` because the pin/sort chip is an optimistic local edit: a host without a
+     * settings store, or a throwing write, must reach the reader as a real failure and let
+     * the page re-read what is actually stored. The default fails so a fake that never
+     * overrides this cannot claim a save it did not make.
+     */
+    suspend fun saveChannelSort(
+        sourceId: String,
+        channelId: String,
+        sort: ChannelTopicSort,
+    ): Result<Unit> = Result.failure(
+        UnsupportedOperationException("来源 $sourceId 未接入本地设置存储"),
+    )
 
-    suspend fun saveChannelPin(sourceId: String, channelId: String, pinned: Boolean) = Unit
+    /** Persists one forum's pin; see [saveChannelSort] for the failure contract. */
+    suspend fun saveChannelPin(
+        sourceId: String,
+        channelId: String,
+        pinned: Boolean,
+    ): Result<Unit> = Result.failure(
+        UnsupportedOperationException("来源 $sourceId 未接入本地设置存储"),
+    )
 
     /** Read-only 版规; sources without a rules connector never reach this port. */
     suspend fun forumRules(sourceId: String, channelId: String): Result<ForumRuleDetail> =

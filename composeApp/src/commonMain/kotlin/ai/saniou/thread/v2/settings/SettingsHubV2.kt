@@ -93,6 +93,11 @@ object SettingsCatalogV2 {
         SettingsIndexRowV2(SettingsSectionIdV2.Network, "DoH", listOf("dns", "加密解析")),
         SettingsIndexRowV2(SettingsSectionIdV2.Network, "代理", listOf("proxy", "socks", "http")),
         SettingsIndexRowV2(SettingsSectionIdV2.Network, "图片来源", listOf("cdn", "镜像")),
+        SettingsIndexRowV2(
+            SettingsSectionIdV2.Network,
+            "第三方服务",
+            listOf("consent", "第三方", "隐私", "GitHub", "更新检查"),
+        ),
         SettingsIndexRowV2(SettingsSectionIdV2.Network, "网络诊断", listOf("日志", "请求记录", "健康")),
         SettingsIndexRowV2(SettingsSectionIdV2.Account, "邀请链接", listOf("invite")),
         SettingsIndexRowV2(SettingsSectionIdV2.Sources, "来源", listOf("source", "板块")),
@@ -310,6 +315,7 @@ internal fun SettingsSectionContentV2(
                     diagnostics = state.diagnostics,
                     sources = state.sources,
                     canCopyText = state.backup.canCopyText,
+                    consent = state.consent,
                 )
 
                 SettingsSectionIdV2.Account -> {

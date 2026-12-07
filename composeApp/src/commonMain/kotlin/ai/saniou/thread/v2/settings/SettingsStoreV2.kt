@@ -54,6 +54,9 @@ class SettingsStoreV2(
     // 屏蔽规则 writes have their own mutex and runner: a rule write must not delay a
     // theme change, and its failure must not roll one back.
     private val blockRunner = SettingsBlockRunnerV2(dependencies, scope) { dispatch(it) }
+    // 第三方服务: one serialized writer for the consent keys. It re-reads the stored state
+    // after every answer, so the row shows what the transport gate will actually see.
+    private val consentRunner = SettingsConsentRunnerV2(dependencies, scope) { dispatch(it) }
 
     fun start() {
         if (observation != null) return
@@ -75,6 +78,7 @@ class SettingsStoreV2(
         dispatch(SettingsStorageEventV2.StorageRequested)
         dispatch(SettingsStorageEventV2.PreferencesRequested)
         dispatch(SettingsBlockEventV2.BlocksRequested)
+        dispatch(ConsentEventV2.ConsentRequested)
         dispatch(
             SettingsBackupEventV2.CapabilitiesObserved(
                 canSaveFile = dependencies.canSaveExportFile,
@@ -143,6 +147,7 @@ class SettingsStoreV2(
         operationsObservation?.cancel()
         operationsObservation = null
         networkRunner.stop()
+        consentRunner.stop()
         vpnObservation?.cancel()
         vpnObservation = null
         runCatching { dependencies.close() }
@@ -180,6 +185,8 @@ class SettingsStoreV2(
             is SettingsStorageEffectV2 -> storageRunner.execute(effect)
             SettingsEffectV2.LoadBlocks -> blockRunner.execute(effect)
             is SettingsEffectV2.BlockWrite -> blockRunner.execute(effect)
+            SettingsEffectV2.LoadConsent,
+            is SettingsEffectV2.SaveConsent -> consentRunner.execute(effect)
         }
     }
 

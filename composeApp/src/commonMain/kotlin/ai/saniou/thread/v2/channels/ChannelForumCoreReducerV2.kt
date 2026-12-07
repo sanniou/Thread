@@ -116,6 +116,28 @@ internal object ChannelForumCoreReducerV2 {
         }
     }
 
+    /**
+     * A pin/sort write failed.
+     *
+     * The chip on screen is an optimistic local edit that never reached the store, so the
+     * message goes to the page banner **and** the persisted preferences are re-read: the page
+     * must stop claiming a pin that is not stored. No retry loop — the reader can simply tap
+     * again once the cause (usually a missing store) is fixed.
+     */
+    fun preferencesSaveFailed(state: ChannelStateV2, message: String): ChannelReductionV2 {
+        val sourceId = state.selectedSourceId
+        val next = state.copy(preferencesError = message)
+        return if (sourceId == null) {
+            next.reduction()
+        } else {
+            next.reduction(ChannelForumEffectV2.ReloadPreferences(sourceId))
+        }
+    }
+
+    /** Dismiss of the preference banner; the reload already happened when the write failed. */
+    fun dismissPreferencesError(state: ChannelStateV2): ChannelReductionV2 =
+        state.copy(preferencesError = null).reduction()
+
     fun togglePin(state: ChannelStateV2, channelId: String): ChannelReductionV2 {
         if (state.channel(channelId) == null) return state.reduction()
         val pinned = channelId !in state.forums.pinnedChannelIds

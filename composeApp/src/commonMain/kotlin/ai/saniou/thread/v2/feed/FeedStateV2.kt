@@ -45,6 +45,13 @@ data class FeedStateV2(
     val staleLabel: String? = null,
     val hiddenByFilter: Int = 0,
     val hiddenItems: List<HiddenFeedItemV2> = emptyList(),
+    /**
+     * Rows the optimistic bulk “mark all read” flipped and whose write has not answered yet.
+     *
+     * A bulk write can fail as a whole (no store) or per row; without this set the failure
+     * branch could not tell which rows to put back, and would have to guess.
+     */
+    val pendingReadIds: Set<String> = emptySet(),
     val newItems: Int = 0,
     val pendingItems: List<FeedItemV2>? = null,
     /** `top` period (`daily`/`weekly`/`monthly`/`quarterly`/`yearly`/`all`); null keeps the site default. */

@@ -6,6 +6,8 @@ import ai.saniou.thread.domain.model.block.ContentBlock
 import ai.saniou.thread.domain.model.block.ContentBlockScope
 import ai.saniou.thread.domain.model.block.ContentBlockType
 import ai.saniou.thread.domain.model.inbox.InboxEvent
+import ai.saniou.thread.domain.model.consent.ConsentState
+import ai.saniou.thread.domain.model.consent.ThirdPartyService
 import ai.saniou.thread.domain.model.settings.AppearancePreferences
 import ai.saniou.thread.domain.model.settings.ThemeMode
 import ai.saniou.thread.v2.EmptyInboxPortV2
@@ -69,6 +71,7 @@ class FakeSettingsDependenciesV2(
     initialStoragePrefs: StoragePreferencesV2 = StoragePreferencesV2(),
     initialExperimental: SettingsExperimentalPreferencesV2 = SettingsExperimentalPreferencesV2(),
     var experimentalSaveResult: Result<Unit> = Result.success(Unit),
+    initialConsent: ConsentState = ConsentState(),
 ) : SettingsDependenciesV2 {
 
     private val preferences = MutableStateFlow(initial)
@@ -335,6 +338,14 @@ class FakeSettingsDependenciesV2(
     fun emitNetwork(settings: NetworkSettingsV2) {
         network.value = settings
     }
+
+    /* ---- 第三方服务 (see SettingsConsentFakeV2) ---- */
+
+    /** The consent slice; split out so this file stays under the line budget. */
+    val consent = SettingsConsentFakeV2(initialConsent)
+    override suspend fun consentState(): Result<ConsentState> = consent.read()
+    override suspend fun answerConsent(services: List<ThirdPartyService>, consented: Boolean) =
+        consent.answer(services, consented)
 }
 
 val testDohResult: DohTestResult = DohTestResult(

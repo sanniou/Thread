@@ -1,5 +1,6 @@
 package ai.saniou.thread.v2.inbox
 
+import ai.saniou.coreui.v2.primitives.ThreadToastHostState
 import ai.saniou.thread.data.paging.StalePageToken
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -22,6 +23,15 @@ class InboxStoreV2(
     private val scope: CoroutineScope,
     initialState: InboxStateV2 = InboxStateV2(),
     private val pageSize: Int = InboxPageSizeV2,
+    /**
+     * Shell toast queue.
+     *
+     * The reducer rolls a row back when a write fails and emits [InboxEffectV2.Notify] with
+     * the reason. Without a host that reason would be dropped and the row would jump back
+     * with no explanation, so the store routes it here. A null host (tests, previews) stays
+     * a no-op instead of crashing.
+     */
+    private val toastHost: ThreadToastHostState? = null,
 ) {
     private val mutableState = MutableStateFlow(initialState)
     val state: StateFlow<InboxStateV2> = mutableState.asStateFlow()
@@ -184,7 +194,7 @@ class InboxStoreV2(
                 )
             }
 
-            is InboxEffectV2.Notify -> Unit
+            is InboxEffectV2.Notify -> toastHost?.show(effect.message)
 
             InboxEffectV2.RunSync -> scope.launch {
                 val sync = dependencies.sync ?: return@launch

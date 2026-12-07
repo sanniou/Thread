@@ -140,6 +140,19 @@ sealed interface ChannelForumEventV2 : ChannelEventV2 {
         val preferences: ChannelPreferencesV2,
     ) : ChannelForumEventV2
 
+    /**
+     * A local pin/sort write did not land.
+     *
+     * The optimistic chip is not the truth any more: the store dispatches this, then re-reads
+     * the persisted preferences so the page stops showing a pin that was never saved. The
+     * message goes through the page's own banner, which is where every other forum failure
+     * already lands.
+     */
+    data class PreferencesSaveFailed(val message: String) : ChannelForumEventV2
+
+    /** Dismiss of the preference banner (pin/sort write failure). */
+    data object DismissPreferencesError : ChannelForumEventV2
+
     data object OpenRules : ChannelForumEventV2
     data object CloseRules : ChannelForumEventV2
     data object RetryRules : ChannelForumEventV2
@@ -208,4 +221,7 @@ sealed interface ChannelForumEffectV2 : ChannelEffectV2 {
         val channelId: String,
         val pinned: Boolean,
     ) : ChannelForumEffectV2
+
+    /** Re-reads the stored pins/sorts after a failed write, so the page stops lying. */
+    data class ReloadPreferences(val sourceId: String) : ChannelForumEffectV2
 }

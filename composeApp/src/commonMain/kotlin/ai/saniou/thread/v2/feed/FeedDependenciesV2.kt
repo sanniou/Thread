@@ -11,6 +11,24 @@ data class FeedSourceFailureV2(
     val message: String,
 )
 
+/**
+ * What a bulk “mark all read” really did.
+ *
+ * [saved] and [failed] are the row ids, not counts: the page rolls back exactly the rows that
+ * failed, and the toast quotes both numbers so a partial result is never reported as success.
+ */
+@Immutable
+data class FeedMarkAllReadOutcomeV2(
+    val saved: List<String>,
+    val failed: List<String>,
+    /** First real failure message, shown when at least one row failed. */
+    val firstError: String? = null,
+) {
+    val requested: Int get() = saved.size + failed.size
+
+    val isComplete: Boolean get() = failed.isEmpty()
+}
+
 /** One loaded feed page in presentation form. */
 @Immutable
 data class FeedPageDataV2(
@@ -63,6 +81,17 @@ interface FeedDependenciesV2 {
 
     suspend fun setRead(item: FeedItemV2, read: Boolean): Result<Unit> = setRead(item.id, read)
 
+    /**
+     * Marks every row in [items] read, reporting what really landed.
+     *
+     * The result is an outcome rather than `Unit` because the toast has to say “saved N of M”
+     * when only some rows landed, and the page has to roll back exactly the rows that did not.
+     * The default fails: a port that never implemented this must not report a success the
+     * reader would see as “all read” while nothing was written.
+     */
+    suspend fun markAllRead(items: List<FeedItemV2>): Result<FeedMarkAllReadOutcomeV2> =
+        Result.failure(UnsupportedOperationException("该来源未接入批量标记已读"))
+
     suspend fun hideNotInterested(item: FeedItemV2): Result<Unit> = Result.success(Unit)
 
     fun copyToClipboard(text: String) = Unit
@@ -79,7 +108,16 @@ interface FeedDependenciesV2 {
      */
     suspend fun preferences(): FeedPreferencesV2 = FeedPreferencesV2.Default
 
-    suspend fun savePreferences(preferences: FeedPreferencesV2) = Unit
+    /**
+     * Persists the view preferences.
+     *
+     * A `Result` because the layout on screen is optimistic: a host without a store, or a
+     * throwing write, must reach the reader as a real failure and let the page put back the
+     * preference it actually has on disk. The default fails so a fake cannot claim a save.
+     */
+    suspend fun savePreferences(preferences: FeedPreferencesV2): Result<Unit> = Result.failure(
+        UnsupportedOperationException("当前宿主没有视图设置存储"),
+    )
 
     /** The reader's own block rules, as the “已隐藏 N 条” manager lists them. */
     suspend fun blockRules(): List<FeedBlockRuleV2> = emptyList()

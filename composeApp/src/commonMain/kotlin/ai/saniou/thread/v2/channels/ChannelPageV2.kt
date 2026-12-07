@@ -264,42 +264,6 @@ private fun ChannelToolbarV2(
 }
 
 @Composable
-private fun ChannelBannerV2(
-    state: ChannelStateV2,
-    onEvent: (ChannelEventV2) -> Unit,
-) {
-    val message = state.bannerMessage ?: return
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 44.dp)
-            .background(colors.warnSoft)
-            .padding(start = spacing.s5, end = spacing.s2),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(spacing.s3),
-    ) {
-        Text(
-            text = message,
-            style = typography.uiBody,
-            color = colors.warn,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
-        ThreadIconButton(
-            contentDescription = "关闭提示",
-            onClick = { onEvent(ChannelEventV2.DismissBanner) },
-            size = ThreadIconButtonSizeV2.Compact,
-        ) {
-            Text("×", style = typography.label)
-        }
-    }
-}
-
-@Composable
 private fun ChannelCatalogBodyV2(
     state: ChannelStateV2,
     onEvent: (ChannelEventV2) -> Unit,

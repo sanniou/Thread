@@ -8,7 +8,10 @@ import ai.saniou.thread.domain.model.settings.AppearancePreferences
 import ai.saniou.thread.domain.model.sync.UserDataExport
 import ai.saniou.thread.domain.model.sync.UserDataImportReport
 import ai.saniou.thread.domain.model.sync.WebDavConfig
+import ai.saniou.thread.domain.model.consent.ConsentState
+import ai.saniou.thread.domain.model.consent.ThirdPartyService
 import ai.saniou.thread.domain.repository.AppearanceRepository
+import ai.saniou.thread.domain.repository.ConsentRepository
 import ai.saniou.thread.v2.settings.BlockRulesV2
 import ai.saniou.thread.domain.repository.ContentBlockRepository
 import ai.saniou.thread.domain.repository.ContentBlockPreferencesRepository
@@ -83,6 +86,13 @@ class DomainSettingsDependenciesV2(
     private val contentBlockPreferencesRepository: ContentBlockPreferencesRepository? = null,
     /** Raw settings keys: only the storage preferences use it today. */
     private val settingsRepository: SettingsRepository? = null,
+    /**
+     * 第三方服务 consent; the very repository the transport gate consults.
+     *
+     * Optional only so previews/tests can build the appearance port alone; without it the
+     * section honestly reports that consent is not wired instead of showing an empty list.
+     */
+    private val consentRepository: ConsentRepository? = null,
 ) : SettingsDependenciesV2 {
 
     /**
@@ -361,6 +371,39 @@ class DomainSettingsDependenciesV2(
     override fun close() {
         networkSettings?.close()
         cdnSettings?.close()
+    }
+
+    /* --------------------------------------------------------------------- */
+    /* 第三方服务 (consent)                                                   */
+    /* --------------------------------------------------------------------- */
+
+    /**
+     * The same repository the transport gate reads.
+     *
+     * `null` is a real answer for a graph without consent wiring, but not a *success*: the
+     * section then says 第三方服务未接线 instead of showing an empty list that would read as
+     * "nothing to decide".
+     */
+    override suspend fun consentState(): Result<ConsentState> {
+        val repository = consentRepository
+            ?: return Result.failure(IllegalStateException("第三方服务未接线"))
+        return runCatching { repository.current() }
+    }
+
+    /**
+     * Records the answer for exactly these services.
+     *
+     * `ConsentRepository.answer` already implements revoke-as-removal: a declined id leaves the
+     * consented set, so the transport gate refuses its hosts on the next request.
+     */
+    override suspend fun answerConsent(
+        services: List<ThirdPartyService>,
+        consented: Boolean,
+    ): Result<Unit> {
+        val repository = consentRepository
+            ?: return Result.failure(IllegalStateException("第三方服务未接线"))
+        if (services.isEmpty()) return Result.success(Unit)
+        return runCatching { repository.answer(services, consented) }
     }
 
     private suspend fun <T> syncPort(

@@ -95,6 +95,15 @@ data class ChannelStateV2(
     val topicsError: String? = null,
     val loadMoreError: String? = null,
     val bannerMessage: String? = null,
+    /**
+     * A failed local preference write (pin/sort).
+     *
+     * Kept apart from [bannerMessage] because the write fails *while* the same event also
+     * starts a topic reload, and a reload clears [bannerMessage] (it describes the old read).
+     * This one describes a stored value, so it must survive until the reader dismisses it or
+     * the next successful write replaces it — otherwise the failure would flash and vanish.
+     */
+    val preferencesError: String? = null,
     val nextToken: PageToken? = null,
     val hasMore: Boolean = false,
     val totalItems: Long? = null,

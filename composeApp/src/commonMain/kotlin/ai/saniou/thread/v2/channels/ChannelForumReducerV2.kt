@@ -21,6 +21,10 @@ internal object ChannelForumReducerV2 {
         is ChannelForumEventV2.MetaLoaded -> ChannelForumCoreReducerV2.metaLoaded(state, event)
         is ChannelForumEventV2.PreferencesLoaded ->
             ChannelForumCoreReducerV2.preferencesLoaded(state, event)
+        is ChannelForumEventV2.PreferencesSaveFailed ->
+            ChannelForumCoreReducerV2.preferencesSaveFailed(state, event.message)
+        ChannelForumEventV2.DismissPreferencesError ->
+            ChannelForumCoreReducerV2.dismissPreferencesError(state)
 
         ChannelForumEventV2.OpenRules -> openRules(state)
         ChannelForumEventV2.CloseRules -> closeRules(state)
