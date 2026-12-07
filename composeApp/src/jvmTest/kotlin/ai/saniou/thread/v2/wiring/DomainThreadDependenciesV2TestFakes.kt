@@ -182,14 +182,6 @@ internal class FakeThreadTopicRepository : TopicRepository {
         forceRefresh: Boolean,
     ): Flow<TopicMetadata> = flowOf(metadata)
 
-    override fun getTopicCommentsPager(
-        sourceId: String,
-        topicId: String,
-        isPoOnly: Boolean,
-        isReverse: Boolean,
-        startPage: Int,
-    ): Flow<PagingData<Comment>> = flowOf(PagingData.empty())
-
     override suspend fun getSubComments(
         sourceId: String,
         topicId: String,
@@ -211,12 +203,6 @@ internal class FakeThreadTopicRepository : TopicRepository {
         forward: Boolean,
         batchSize: Int,
     ): Result<List<Image>> = Result.success(emptyList())
-
-    override fun getTopicComments(
-        sourceId: String,
-        topicId: String,
-        isPoOnly: Boolean,
-    ): Flow<List<Comment>> = flowOf(comments)
 
     val lastAccessUpdates = mutableListOf<Triple<String, String, Long?>>()
 

@@ -371,23 +371,7 @@ class TiebaSource(
     }
 
 
-    override suspend fun getTopicComments(
-        threadId: String,
-        cursor: String?,
-        isPoOnly: Boolean,
-        isReverse: Boolean,
-    ): Result<PagedResult<Comment>> = runCatching {
-        val page = cursor?.toIntOrNull() ?: 1
-        // Legacy cursors are one-based (PagedResult contract), while the official
-        // pbPage `pn` is zero-based. Keep the conversion at this adapter boundary.
-        val result = fetchTopicCommentsPage(threadId, page - 1, isPoOnly, isReverse)
-        PagedResult(
-            data = result.comments,
-            prevCursor = if (page > 1) (page - 1).toString() else null,
-            nextCursor = if (result.hasMore) (page + 1).toString() else null,
-        )
-    }
-
+    
     override suspend fun getTopicCommentsPage(
         threadId: String,
         isPoOnly: Boolean,

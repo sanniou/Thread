@@ -155,16 +155,6 @@ internal class TestSource(
     }
 
     override suspend fun getFeedPage(cursor: String?): Result<PagedResult<Topic>> = feedPage(cursor)
-
-    override suspend fun getTopicComments(
-        threadId: String,
-        cursor: String?,
-        isPoOnly: Boolean,
-        isReverse: Boolean,
-    ): Result<PagedResult<Comment>> {
-        topicCommentsCalls += 1
-        return topicCommentsPage(cursor)
-    }
     override fun pagingProfile(surface: String): PagingProfile? = pagingProfileValue(surface)
 
     override suspend fun getTopicCommentsPage(

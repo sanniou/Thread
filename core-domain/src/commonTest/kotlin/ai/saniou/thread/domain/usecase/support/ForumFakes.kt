@@ -38,7 +38,6 @@ import kotlinx.coroutines.flow.flowOf
 
 data class TopicDetailCall(val sourceId: String, val topicId: String, val forceRefresh: Boolean)
 
-data class TopicCommentsCall(val sourceId: String, val topicId: String, val isPoOnly: Boolean, val initialPage: Int, val isReverse: Boolean)
 
 data class SubCommentsCall(val sourceId: String, val topicId: String, val commentId: String, val page: Int)
 
@@ -65,7 +64,6 @@ class FakeTopicRepository : TopicRepository {
 
     val detailCalls = mutableListOf<TopicDetailCall>()
     val metadataCalls = mutableListOf<TopicDetailCall>()
-    val commentsPagerCalls = mutableListOf<TopicCommentsCall>()
     val commentsCalls = mutableListOf<Triple<String, String, Boolean>>()
     val subCommentsCalls = mutableListOf<SubCommentsCall>()
     val imagesCalls = mutableListOf<Pair<String, String>>()
@@ -81,18 +79,6 @@ class FakeTopicRepository : TopicRepository {
         metadataCalls += TopicDetailCall(sourceId, id, forceRefresh)
         return metadataFlow
     }
-
-    override fun getTopicCommentsPager(
-        sourceId: String,
-        topicId: String,
-        isPoOnly: Boolean,
-        isReverse: Boolean,
-        startPage: Int,
-    ): Flow<PagingData<Comment>> {
-        commentsPagerCalls += TopicCommentsCall(sourceId, topicId, isPoOnly, startPage, isReverse)
-        return commentsPagerFlow
-    }
-
     override suspend fun getSubComments(
         sourceId: String,
         topicId: String,
@@ -132,12 +118,6 @@ class FakeTopicRepository : TopicRepository {
         )
         return imagePageResult
     }
-
-    override fun getTopicComments(sourceId: String, topicId: String, isPoOnly: Boolean): Flow<List<Comment>> {
-        commentsCalls += Triple(sourceId, topicId, isPoOnly)
-        return commentsFlow
-    }
-
     override suspend fun updateTopicLastReadCommentId(sourceId: String, threadId: String, replyId: String) {
         lastReadCommentCalls += Triple(sourceId, threadId, replyId)
     }

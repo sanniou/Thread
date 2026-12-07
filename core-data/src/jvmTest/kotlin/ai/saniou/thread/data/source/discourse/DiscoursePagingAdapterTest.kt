@@ -180,27 +180,6 @@ class DiscoursePagingAdapterTest {
     }
 
     @Test
-    fun theLegacyCommentCursorUsesTheServerReplyTotalNotThePageLength() = runBlocking {
-        // posts_count = 20（1 主帖 + 19 回复），页大小 20 => 只有一页。
-        // 旧实现只看"这一页非空"，会给出一个指向空页的 nextCursor。
-        contract(
-            json(HttpMethod.Get, "/t/42.json", topicWithPosts(postsCount = 20, floors = 1..20)),
-        ).use { contract ->
-            val result = contract.source()
-                .getTopicComments(
-                    threadId = "42",
-                    cursor = null,
-                    isPoOnly = false,
-                    isReverse = false,
-                )
-                .getOrThrow()
-
-            assertEquals(19, result.data.size)
-            assertNull(result.nextCursor, "19 replies fit in one page; there is no page 2")
-        }
-    }
-
-    @Test
     fun poOnlyDoesNotClaimAServerTotalBecauseTheFilterIsClientSide() = runBlocking {
         // Discourse 的 `/t/{id}.json` 没有按楼主分页的参数：适配器拉整页后自己过滤，
         // 所以 `posts_count` 不再等于本页实际条数的总体，不能当作 poOnly 的总数。

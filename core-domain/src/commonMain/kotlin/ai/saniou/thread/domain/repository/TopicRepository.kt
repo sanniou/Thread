@@ -36,24 +36,6 @@ interface TopicRepository {
     fun getTopicMetadata(sourceId: String, id: String, forceRefresh: Boolean = false): Flow<TopicMetadata>
 
     /**
-     * 获取帖子回复的分页数据
-     *
-     * @param sourceId 来源ID
-     * @param threadId 帖子ID
-     * @param isPoOnly 是否只看PO主
-     * @param topicId 帖子ID
-     * @param isPoOnly 是否只看PO主
-     * @return 包含帖子回复分页数据的 Flow
-     */
-    fun getTopicCommentsPager(
-        sourceId: String,
-        topicId: String,
-        isPoOnly: Boolean,
-        isReverse: Boolean = false,
-        startPage: Int = 1,
-    ): Flow<PagingData<Comment>>
-
-    /**
      * 获取楼中楼（子评论）
      *
      * @param sourceId 来源ID
@@ -95,16 +77,6 @@ interface TopicRepository {
         batchSize: Int = 10,
     ): Result<List<Image>>
 
-
-    /**
-     * 获取帖子的所有回复（非分页）
-     *
-     * @param sourceId 来源ID
-     * @param topicId 帖子ID
-     * @param isPoOnly 是否只看PO主
-     * @return 包含帖子回复列表的 Flow
-     */
-    fun getTopicComments(sourceId: String, topicId: String, isPoOnly: Boolean): Flow<List<Comment>>
 
     /**
      * Returns exactly one bounded token page for a page-slice source and stores

@@ -7,7 +7,6 @@ import ai.saniou.thread.domain.usecase.support.FakeHistoryRepository
 import ai.saniou.thread.domain.usecase.support.FakeTopicRepository
 import ai.saniou.thread.domain.usecase.support.ImagePageCall
 import ai.saniou.thread.domain.usecase.support.SubCommentsCall
-import ai.saniou.thread.domain.usecase.support.TopicCommentsCall
 import ai.saniou.thread.domain.usecase.support.TopicDetailCall
 import ai.saniou.thread.domain.usecase.support.comment
 import ai.saniou.thread.domain.usecase.support.image
@@ -86,59 +85,6 @@ class TopicQueryUseCasesTest {
 
         assertEquals(listOf(images), result)
         assertEquals(listOf("tieba" to "t3"), repository.imagesCalls)
-    }
-
-    @Test
-    fun commentsPagerMapsThreadIdToTopicIdAndDefaults() = runTest {
-        val repository = FakeTopicRepository()
-
-        val flow = GetTopicCommentsUseCase(repository)(
-            sourceId = "nmb",
-            threadId = "t2",
-            isPoOnly = true,
-        )
-
-        assertEquals(
-            listOf(TopicCommentsCall("nmb", "t2", isPoOnly = true, initialPage = 1, isReverse = false)),
-            repository.commentsPagerCalls,
-        )
-        assertSame(repository.commentsPagerFlow, flow)
-    }
-
-    @Test
-    fun commentsPagerForwardsCustomPagingArguments() = runTest {
-        val repository = FakeTopicRepository()
-
-        GetTopicCommentsUseCase(repository)(
-            sourceId = "nmb",
-            threadId = "t2",
-            isPoOnly = false,
-            initialPage = 4,
-            isReverse = true,
-        )
-
-        assertEquals(
-            listOf(TopicCommentsCall("nmb", "t2", isPoOnly = false, initialPage = 4, isReverse = true)),
-            repository.commentsPagerCalls,
-        )
-    }
-
-    @Test
-    fun rawCommentsPagerForwardsEveryArgument() = runTest {
-        val repository = FakeTopicRepository()
-
-        GetTopicCommentsPagerUseCase(repository)(
-            sourceId = "nmb",
-            topicId = "t5",
-            isPoOnly = true,
-            isReverse = true,
-            startPage = 3,
-        )
-
-        assertEquals(
-            listOf(TopicCommentsCall("nmb", "t5", isPoOnly = true, initialPage = 3, isReverse = true)),
-            repository.commentsPagerCalls,
-        )
     }
 
     @Test

@@ -553,40 +553,7 @@ class NmbSource(
     }
 
 
-    override suspend fun getTopicComments(
-        threadId: String,
-        cursor: String?,
-        isPoOnly: Boolean,
-        isReverse: Boolean,
-    ): Result<PagedResult<Comment>> {
-        // NMB comments are paged by page number (1, 2, 3...)
-        val page = cursor?.toIntOrNull() ?: 1
-        val tid = threadId.toLongOrNull()
-            ?: return Result.failure(IllegalArgumentException("Invalid NMB thread ID"))
-
-        return try {
-            val thread = fetchThread(tid, page, isPoOnly)
-            // The legacy reader (v1 UI, `--legacy-ui`, Android/iOS) takes row 0 of page 1 as
-            // the OP and then drops it (`TopicReplyList.kt:129-201`), so this path keeps the
-            // OP. Only the v2 token path excludes it — it renders the OP from the topic header
-            // instead, and mixing it in made page 1 20 rows against the declared 19.
-            val comments = buildComments(threadId = threadId, thread = thread, page = page)
-            Result.success(
-                PagedResult(
-                    data = comments,
-                    prevCursor = if (page > 1) (page - 1).toString() else null,
-                    nextCursor = if (hasNextCommentPage(thread, page, isPoOnly)) {
-                        (page + 1).toString()
-                    } else {
-                        null
-                    },
-                )
-            )
-        } catch (e: Exception) {
-            Result.failure(e)
-        }
-    }
-
+    
     override suspend fun getTopicCommentsPage(
         threadId: String,
         isPoOnly: Boolean,

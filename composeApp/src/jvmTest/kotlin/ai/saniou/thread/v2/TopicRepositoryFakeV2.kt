@@ -39,14 +39,6 @@ internal class TopicRepositoryFakeV2 : TopicRepository {
         forceRefresh: Boolean,
     ): Flow<TopicMetadata> = flowOf(topicMetadataFixtureV2(id = id))
 
-    override fun getTopicCommentsPager(
-        sourceId: String,
-        topicId: String,
-        isPoOnly: Boolean,
-        isReverse: Boolean,
-        startPage: Int,
-    ): Flow<PagingData<Comment>> = staticPagingDataFixtureV2(comments)
-
     override suspend fun getSubComments(
         sourceId: String,
         topicId: String,
@@ -68,12 +60,6 @@ internal class TopicRepositoryFakeV2 : TopicRepository {
         forward: Boolean,
         batchSize: Int,
     ): Result<List<Image>> = Result.success(emptyList())
-
-    override fun getTopicComments(
-        sourceId: String,
-        topicId: String,
-        isPoOnly: Boolean,
-    ): Flow<List<Comment>> = flowOf(comments)
 
     override suspend fun updateTopicLastReadCommentId(
         sourceId: String,

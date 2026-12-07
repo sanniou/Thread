@@ -262,13 +262,6 @@ private class ForumPortsFakeSource(
     override suspend fun getTopicDetail(threadId: String, page: Int): Result<Topic> =
         Result.failure(UnsupportedOperationException("not part of this adapter"))
 
-    override suspend fun getTopicComments(
-        threadId: String,
-        cursor: String?,
-        isPoOnly: Boolean,
-        isReverse: Boolean,
-    ): Result<PagedResult<Comment>> = Result.success(PagedResult(emptyList()))
-
     override fun getChannel(channelId: String): Flow<Channel?> =
         flowOf(catalog.value.firstOrNull { it.id == channelId })
 

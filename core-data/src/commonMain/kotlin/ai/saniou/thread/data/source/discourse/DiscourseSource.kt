@@ -246,37 +246,7 @@ class DiscourseSource(
         tokens.page(result.data, page, hasMore = result.nextCursor != null)
     }
 
-    override suspend fun getTopicComments(
-        threadId: String,
-        cursor: String?,
-        isPoOnly: Boolean,
-        isReverse: Boolean,
-    ): Result<PagedResult<Comment>> {
-        val page = cursor?.toIntOrNull() ?: 1
-        return try {
-            val topic = api.getTopic(threadId, page = page).dataOrThrow()
-            val window = topic.toDomainWindow(id, name, baseUrl)
-            val authorId = window.posts.firstOrNull()?.author?.id
-            val comments = window.posts
-                .drop(1)
-                .filter { !isPoOnly || it.author.id == authorId }
-                .let { if (isReverse) it.reversed() else it }
-            // 与 getTopicCommentsPage 同一口径：`posts_count` 是服务端声明的总条数
-            // （含主帖），页数由它算出；`poOnly` 是客户端过滤，过滤后总数不成立，
-            // 此时退回"满页才续页"的保守回退，绝不因为页面非空就伪造 next。
-            // 页大小只由适配器自己的 profile 决定，绝不从"这一页拿到几条"反推：
-            // 被过滤后的短页会被误读成最后一页。
-            val pageSize = pagingFamily.profile(PagingSurfaces.COMMENTS).pageSize
-            val pageCount = if (isPoOnly) null else totalPages(topic.postsCount, pageSize)
-            val hasMore = pageCount?.let { page < it } ?: (comments.size >= pageSize)
-            val nextCursor = if (hasMore) (page + 1).toString() else null
-            val prevCursor = if (page > 1) (page - 1).toString() else null
-            Result.success(PagedResult(comments, prevCursor, nextCursor))
-        } catch (e: Exception) {
-            Result.failure(e)
-        }
-    }
-
+    
     override suspend fun getTopicCommentsPage(
         threadId: String,
         isPoOnly: Boolean,

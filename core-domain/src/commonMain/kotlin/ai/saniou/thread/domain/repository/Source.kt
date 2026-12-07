@@ -77,19 +77,6 @@ interface Source {
     suspend fun getTopicDetail(threadId: String, page: Int): Result<Topic>
 
     /**
-     * 获取指定帖子的回复列表（分页）
-     * 配合 RemoteMediator 使用
-     */
-    suspend fun getTopicComments(
-        threadId: String,
-        cursor: String?,
-        isPoOnly: Boolean = false,
-        isReverse: Boolean = false,
-    ): Result<PagedResult<Comment>> = Result.failure(
-        UnsupportedOperationException("$name does not expose topic comments")
-    )
-
-    /**
      * 远程分页拉取帖内图片流（贴吧 picpage 等）。默认不支持。
      */
     suspend fun fetchTopicImagePage(

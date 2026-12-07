@@ -9,8 +9,6 @@ import ai.saniou.thread.data.mapper.toMetadata
 import ai.saniou.thread.data.paging.DataPolicy
 import ai.saniou.thread.data.paging.DefaultRemoteKeyStrategy
 import ai.saniou.thread.data.paging.PagingSurfaces
-import ai.saniou.thread.data.paging.GenericRemoteMediator
-import ai.saniou.thread.data.paging.legacyPagerCursorPage
 import ai.saniou.thread.data.paging.pagingRemoteKeyType
 import ai.saniou.thread.db.Database
 import ai.saniou.thread.domain.model.forum.*
@@ -119,172 +117,6 @@ class TopicRepositoryImpl(
             .flowOn(ioDispatcher)
     }
 
-    @OptIn(ExperimentalPagingApi::class)
-    override fun getTopicCommentsPager(
-        sourceId: String,
-        topicId: String,
-        isPoOnly: Boolean,
-        isReverse: Boolean,
-        startPage: Int,
-    ): Flow<PagingData<Comment>> {
-        val source = sourceCatalog.source(sourceId)
-            ?: return flowOf(PagingData.empty())
-
-        val viewMode = buildString {
-            append(if (isPoOnly) "po" else "all")
-            if (isReverse) append("_desc")
-        }
-        val refreshCursor = startPage.takeIf { it > 1 }?.toString()
-
-        return Pager(
-            config = threadPagingConfig(pageSize = 30),
-            remoteMediator = GenericRemoteMediator(
-                db = db,
-                dataPolicy = DataPolicy.CACHE_ELSE_NETWORK,
-                remoteKeyStrategy = DefaultRemoteKeyStrategy(
-                    db = db,
-                    // The filter set is part of the namespace: switching po/倒序 (or jumping)
-                    // must not continue from the previous filter's cursor.
-                    type = pagingRemoteKeyType(
-                        "thread",
-                        "source" to sourceId,
-                        "thread" to topicId,
-                        "po" to isPoOnly,
-                        "reverse" to isReverse,
-                        "start" to startPage.coerceAtLeast(1),
-                    ),
-                    itemTargetIdExtractor = { comment -> comment.id }
-                ),
-                fetcher = { cursor ->
-                    source.getTopicComments(
-                        threadId = topicId,
-                        cursor = cursor,
-                        isPoOnly = isPoOnly,
-                        isReverse = isReverse,
-                    )
-                },
-                saver = { comments, loadType, cursor, receiveDate, startOrder ->
-                    val page = cursor?.toLongOrNull() ?: startPage.toLong().coerceAtLeast(1L)
-                    if (loadType == LoadType.REFRESH) {
-                        cache.clearTopicCommentsCache(sourceId, topicId)
-                    }
-                    cache.saveComments(
-                        comments = comments,
-                        sourceId = sourceId,
-                        topicId = topicId,
-                        viewMode = viewMode,
-                        page = page,
-                        receiveDate = receiveDate,
-                        startOrder = startOrder
-                    )
-                },
-                itemTargetIdExtractor = { comment -> comment.id },
-                cacheChecker = { cursor ->
-                    val page = legacyPagerCursorPage(cursor, startPage.coerceAtLeast(1))
-                    db.commentQueries.hasCommentListingForPage(
-                        sourceId = sourceId,
-                        topicId = topicId,
-                        viewMode = viewMode,
-                        page = page.toLong()
-                    ).executeAsOne()
-                },
-                initializeAction = {
-                    // 跳页 / 倒序 / 只看楼主 必须强制拉网：viewMode 与服务端 lz/r/pn 对齐
-                    if (startPage > 1 || isReverse || isPoOnly) {
-                        return@GenericRemoteMediator RemoteMediator.InitializeAction.LAUNCH_INITIAL_REFRESH
-                    }
-                    val hasCachedComments = db.commentQueries.countCommentsByTopicId(sourceId, topicId)
-                        .executeAsOne() > 0L
-                    val policy = cachePolicyProvider.policy(sourceId, CacheResource.TOPIC_COMMENTS)
-                    val isFresh = freshnessStore.isFresh(
-                        CacheFreshnessStore.comments(sourceId, topicId),
-                        policy,
-                    )
-                    if (hasCachedComments && isFresh) {
-                        RemoteMediator.InitializeAction.SKIP_INITIAL_REFRESH
-                    } else {
-                        RemoteMediator.InitializeAction.LAUNCH_INITIAL_REFRESH
-                    }
-                },
-                onRefreshSuccess = {
-                    freshnessStore.markFresh(CacheFreshnessStore.comments(sourceId, topicId))
-                },
-                lastItemMetadataExtractor = { comment ->
-                    comment.floor to comment.floor
-                },
-                refreshCursor = refreshCursor,
-            ),
-            pagingSourceFactory = {
-                when {
-                    isPoOnly && isReverse -> QueryPagingSource(
-                        transacter = db,
-                        context = ioDispatcher,
-                        countQuery = db.commentQueries.countCommentsByTopicIdPoMode(
-                            sourceId = sourceId,
-                            topicId = topicId
-                        ),
-                        queryProvider = { limit, offset ->
-                            db.commentQueries.getCommentsPoModeKeysetDesc(
-                                sourceId = sourceId,
-                                topicId = topicId,
-                                limit = limit,
-                                offset = offset
-                            )
-                        }
-                    )
-                    isPoOnly -> QueryPagingSource(
-                        transacter = db,
-                        context = ioDispatcher,
-                        countQuery = db.commentQueries.countCommentsByTopicIdPoMode(
-                            sourceId = sourceId,
-                            topicId = topicId
-                        ),
-                        queryProvider = { limit, offset ->
-                            db.commentQueries.getCommentsPoModeKeyset(
-                                sourceId = sourceId,
-                                topicId = topicId,
-                                limit = limit,
-                                offset = offset
-                            )
-                        }
-                    )
-                    isReverse -> QueryPagingSource(
-                        transacter = db,
-                        context = ioDispatcher,
-                        countQuery = db.commentQueries.countCommentsByTopicId(
-                            sourceId,
-                            topicId
-                        ),
-                        queryProvider = { limit, offset ->
-                            db.commentQueries.getCommentsKeysetDesc(
-                                sourceId = sourceId,
-                                topicId = topicId,
-                                offset = offset,
-                                limit = limit
-                            )
-                        }
-                    )
-                    else -> QueryPagingSource(
-                        transacter = db,
-                        context = ioDispatcher,
-                        countQuery = db.commentQueries.countCommentsByTopicId(
-                            sourceId,
-                            topicId
-                        ),
-                        queryProvider = { limit, offset ->
-                            db.commentQueries.getCommentsKeyset(
-                                sourceId = sourceId,
-                                topicId = topicId,
-                                offset = offset,
-                                limit = limit
-                            )
-                        }
-                    )
-                }
-            }
-        ).flow.map { it.map { it.toDomain(db.imageQueries, db.commentQueries) } }
-    }
-
     override suspend fun fetchTopicImagePage(
         sourceId: String,
         threadId: String,
@@ -372,27 +204,6 @@ class TopicRepositoryImpl(
         )
         page
     }
-
-    override fun getTopicComments(
-        sourceId: String,
-        topicId: String,
-        isPoOnly: Boolean,
-    ): Flow<List<Comment>> {
-        val query = if (isPoOnly) {
-            db.commentQueries.getAllCommentsByTopicIdPoMode(sourceId, topicId)
-        } else {
-            db.commentQueries.getAllCommentsByTopicId(sourceId, topicId)
-        }
-
-        return query
-            .asFlow()
-            .mapToList(ioDispatcher)
-            .map { list ->
-                list.map { it.toDomain(db.imageQueries, db.commentQueries) }
-            }
-    }
-
-
     override suspend fun updateTopicLastReadCommentId(
         sourceId: String,
         threadId: String,

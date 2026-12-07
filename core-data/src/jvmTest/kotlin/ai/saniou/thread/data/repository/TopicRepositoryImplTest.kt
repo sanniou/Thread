@@ -158,43 +158,6 @@ class TopicRepositoryImplTest {
     }
 
     @Test
-    fun localCommentsAndImagesAreMappedFromCache() = runBlocking {
-        TestDb().use { db ->
-            val source = TestSource(id = "nmb", topicDetail = { Result.success(topic("t1")) })
-            val repository = repository(db, source)
-            repository.getTopicDetail("nmb", "t1").first()
-
-            db.database.commentQueries.upsertComment(
-                ai.saniou.thread.db.table.forum.Comment(
-                    id = "c1",
-                    sourceId = "nmb",
-                    topicId = "t1",
-                    page = 1,
-                    userHash = "author",
-                    admin = 0,
-                    title = null,
-                    createdAt = 5,
-                    content = "reply body",
-                    authorName = "Author",
-                    floor = 1,
-                    replyToId = null,
-                    agreeCount = null,
-                    disagreeCount = null,
-                    subCommentCount = 0,
-                    authorLevel = null,
-                    isPo = true,
-                )
-            )
-
-            val comments = repository.getTopicComments("nmb", "t1", isPoOnly = false).first()
-            assertEquals(listOf("c1"), comments.map { it.id })
-            assertEquals("reply body", comments.single().content)
-            assertTrue(repository.getTopicComments("nmb", "t1", isPoOnly = true).first().isNotEmpty())
-            assertTrue(repository.getTopicImages("nmb", "t1").first().isEmpty())
-        }
-    }
-
-    @Test
     fun tokenCommentPagesAreCachedUnderThePageIndexTheAdapterReported() = runBlocking {
         TestDb().use { db ->
             val source = TestSource(

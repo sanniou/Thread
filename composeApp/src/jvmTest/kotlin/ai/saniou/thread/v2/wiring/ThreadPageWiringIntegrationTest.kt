@@ -147,27 +147,6 @@ private class OffsetSource : Source {
                 sourceUrl = topicUrl(threadId),
             ),
         )
-
-    override suspend fun getTopicComments(
-        threadId: String,
-        cursor: String?,
-        isPoOnly: Boolean,
-        isReverse: Boolean,
-    ): Result<PagedResult<Comment>> {
-        val page = cursor?.toIntOrNull() ?: 1
-        commentPages += page
-        return Result.success(
-            PagedResult(
-                data = listOf(
-                    comment("1", 1, "主楼"),
-                    comment("2", 2, "回复一"),
-                    comment("3", 3, "回复二"),
-                ),
-                nextCursor = "2",
-            ),
-        )
-    }
-
     private fun comment(id: String, floor: Long, content: String) = Comment(
         id = id,
         topicId = "385",

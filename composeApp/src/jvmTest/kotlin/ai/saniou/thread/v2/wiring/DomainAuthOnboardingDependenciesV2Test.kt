@@ -148,13 +148,6 @@ private class OnboardingSource(
     override suspend fun getTopicDetail(threadId: String, page: Int): Result<Topic> =
         Result.failure(UnsupportedOperationException("not part of this test"))
 
-    override suspend fun getTopicComments(
-        threadId: String,
-        cursor: String?,
-        isPoOnly: Boolean,
-        isReverse: Boolean,
-    ): Result<PagedResult<Comment>> =
-        Result.failure(UnsupportedOperationException("not part of this test"))
 }
 
 private class OnboardingSourceRepository(

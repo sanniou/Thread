@@ -59,7 +59,6 @@ import ai.saniou.thread.domain.usecase.subscription.ToggleSubscriptionUseCase
 import ai.saniou.thread.domain.usecase.thread.GetTopicDetailUseCase
 import ai.saniou.thread.domain.usecase.thread.GetTopicImagesUseCase
 import ai.saniou.thread.domain.usecase.thread.FetchTopicImagePageUseCase
-import ai.saniou.thread.domain.usecase.thread.GetTopicCommentsUseCase
 import ai.saniou.thread.domain.usecase.thread.UpdateTopicLastAccessTimeUseCase
 import ai.saniou.thread.domain.usecase.thread.UpdateTopicLastReadCommentIdUseCase
 import ai.saniou.thread.domain.usecase.reader.AddFeedSourceUseCase
@@ -67,7 +66,6 @@ import ai.saniou.thread.domain.usecase.reader.GetArticlesUseCase
 import ai.saniou.thread.domain.usecase.reader.DeleteFeedSourceUseCase
 import ai.saniou.thread.domain.usecase.reader.*
 import ai.saniou.thread.domain.usecase.thread.GetSubCommentsUseCase
-import ai.saniou.thread.domain.usecase.thread.GetTopicCommentsPagerUseCase
 import ai.saniou.thread.domain.usecase.thread.GetTopicMetadataUseCase
 import ai.saniou.thread.domain.usecase.user.LoginSourceUseCase
 import ai.saniou.thread.domain.usecase.refresh.ObserveRefreshDiagnosticsUseCase
@@ -165,10 +163,8 @@ val domainModule = DI.Module("domainModule") {
 
     // Thread
     bindProvider { GetTopicDetailUseCase(instance()) }
-    bindProvider { GetTopicCommentsPagerUseCase(instance()) }
     bindProvider { GetSubCommentsUseCase(instance()) }
     bindProvider { GetTopicMetadataUseCase(instance()) }
-    bindProvider { GetTopicCommentsUseCase(instance()) }
     bindProvider { GetTopicImagesUseCase(instance()) }
     bindProvider { FetchTopicImagePageUseCase(instance()) }
     bindProvider { UpdateTopicLastAccessTimeUseCase(instance(), instance()) }
