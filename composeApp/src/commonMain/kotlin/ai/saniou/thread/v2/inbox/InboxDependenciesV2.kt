@@ -156,8 +156,14 @@ interface InboxDependenciesV2 {
     /** Navigation is a host concern; the page only reports the row. */
     fun openItem(item: InboxItemV2) = Unit
 
-    /** Copies the event's stored canonical link; the host owns the clipboard. */
-    fun copyText(text: String) = Unit
+    /**
+     * Copies the event's stored canonical link; the host owns the clipboard.
+     *
+     * A `Result` on purpose: the page cannot know whether the clipboard accepted the
+     * text, and an unconditional 「已复制链接」 is a silent lie. The default fails.
+     */
+    fun copyText(text: String): Result<Unit> =
+        Result.failure(UnsupportedOperationException("当前宿主没有接入剪贴板"))
 
     /** Server-notification sync; null when this graph has none, and then the UI hides it. */
     val sync: InboxSyncPortV2? get() = null

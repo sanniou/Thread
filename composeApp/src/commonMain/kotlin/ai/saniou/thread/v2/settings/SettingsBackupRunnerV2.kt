@@ -105,9 +105,24 @@ internal class SettingsBackupRunnerV2(
                 )
                 return
             }
-            dependencies.copyText(export.payload)
-            dispatch(
-                SettingsBackupEventV2.ExportSucceeded(summary, destinationLabel = "已复制 JSON"),
+            // The capability flag is not a guarantee: the clipboard can still refuse the
+            // text, and a failed write must never be reported as a saved backup.
+            dependencies.copyText(export.payload).fold(
+                onSuccess = {
+                    dispatch(
+                        SettingsBackupEventV2.ExportSucceeded(
+                            summary,
+                            destinationLabel = "已复制 JSON",
+                        ),
+                    )
+                },
+                onFailure = { error ->
+                    dispatch(
+                        SettingsBackupEventV2.ExportFailed(
+                            "导出未写入剪贴板：${error.message ?: "未知错误"}",
+                        ),
+                    )
+                },
             )
             return
         }

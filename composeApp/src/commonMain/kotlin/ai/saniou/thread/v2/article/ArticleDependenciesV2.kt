@@ -17,11 +17,26 @@ interface ArticleDependenciesV2 {
 
     suspend fun related(articleId: String, limit: Int): List<ArticleSummaryV2>
 
-    fun openOriginal(link: String)
+    /**
+     * Opens the article's original page in the platform browser.
+     *
+     * Failure is reported; success means the platform surface accepted the URL.
+     */
+    fun openOriginal(link: String): Result<Unit> =
+        Result.failure(UnsupportedOperationException("当前宿主没有接入外部浏览器"))
 
-    fun share(title: String, link: String)
+    /**
+     * Hands the article to the platform share surface.
+     *
+     * Failure is reported; success only means the share surface was opened (the
+     * platform does not tell us whether the user completed it).
+     */
+    fun share(title: String, link: String): Result<Unit> =
+        Result.failure(UnsupportedOperationException("当前宿主没有接入分享"))
 
-    fun copyLink(link: String)
+    /** Clipboard write; failure is reported instead of the page claiming 「已复制」. */
+    fun copyLink(link: String): Result<Unit> =
+        Result.failure(UnsupportedOperationException("当前宿主没有接入剪贴板"))
 
     /** Honest no-op port used by shell tests that never open the article route. */
     companion object {
@@ -38,11 +53,14 @@ interface ArticleDependenciesV2 {
             override suspend fun related(articleId: String, limit: Int): List<ArticleSummaryV2> =
                 emptyList()
 
-            override fun openOriginal(link: String) = Unit
+            override fun openOriginal(link: String): Result<Unit> =
+                Result.failure(UnsupportedOperationException("外部浏览器尚未接入"))
 
-            override fun share(title: String, link: String) = Unit
+            override fun share(title: String, link: String): Result<Unit> =
+                Result.failure(UnsupportedOperationException("分享尚未接入"))
 
-            override fun copyLink(link: String) = Unit
+            override fun copyLink(link: String): Result<Unit> =
+                Result.failure(UnsupportedOperationException("剪贴板尚未接入"))
         }
     }
 }

@@ -110,7 +110,10 @@ sealed interface ReaderEventV2 {
     data class ImportSettled(val summary: ReaderImportSummaryV2) : ReaderEventV2
     data class TransferFailed(val message: String) : ReaderEventV2
     data object TransferCopy : ReaderEventV2
+
+    /** The clipboard accepted the payload; the store emits it only after the port says so. */
     data object TransferCopied : ReaderEventV2
+    data class TransferCopyFailed(val message: String? = null) : ReaderEventV2
 
     data class ArticleClicked(val articleId: String) : ReaderEventV2
 
@@ -122,7 +125,14 @@ sealed interface ReaderEventV2 {
     data object OpenFocused : ReaderEventV2
     data class CopyArticleLink(val articleId: String) : ReaderEventV2
     data class ShareArticle(val articleId: String) : ReaderEventV2
+
+    /** The clipboard accepted the link; the store emits it only after the port says so. */
     data object ArticleLinkCopied : ReaderEventV2
+    data class ArticleLinkCopyFailed(val message: String? = null) : ReaderEventV2
+
+    /** The share surface opened; not a claim that the user completed the share. */
+    data object ArticleShared : ReaderEventV2
+    data class ArticleShareFailed(val message: String? = null) : ReaderEventV2
 
     data object DismissBanner : ReaderEventV2
 }

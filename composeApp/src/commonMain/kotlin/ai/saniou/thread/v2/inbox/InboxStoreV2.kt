@@ -100,7 +100,13 @@ class InboxStoreV2(
             }
 
             is InboxEffectV2.OpenItem -> dependencies.openItem(effect.item)
-            is InboxEffectV2.CopyLink -> dependencies.copyText(effect.link)
+
+            // The port owns the verdict: 「已复制链接」 only after the clipboard took the
+            // text, otherwise the platform's own message reaches the toast host.
+            is InboxEffectV2.CopyLink -> dependencies.copyText(effect.link).fold(
+                onSuccess = { notify("已复制链接") },
+                onFailure = { notify(it.message ?: "复制失败") },
+            )
             is InboxEffectV2.PersistRead -> scope.launch {
                 dependencies.markRead(effect.id, effect.sourceId)
                     .onSuccess { dispatch(InboxEventV2.MarkReadSettled(effect.id)) }
@@ -194,13 +200,18 @@ class InboxStoreV2(
                 )
             }
 
-            is InboxEffectV2.Notify -> toastHost?.show(effect.message)
+            is InboxEffectV2.Notify -> notify(effect.message)
 
             InboxEffectV2.RunSync -> scope.launch {
                 val sync = dependencies.sync ?: return@launch
                 sync.syncNow()
             }
         }
+    }
+
+    /** A toast the store itself owns (a port verdict); null host stays a no-op. */
+    private fun notify(message: String) {
+        toastHost?.show(message)
     }
 
     private fun load(effect: InboxEffectV2.Load) {

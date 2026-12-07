@@ -79,8 +79,23 @@ class FeedStoreV2(
                     .onFailure { dispatch(FeedEventV2.NotInterestedFailed(effect.item.id, it.message)) }
             }
 
-            is FeedEffectV2.CopyToClipboard -> dependencies.copyToClipboard(effect.text)
-            is FeedEffectV2.ShareItem -> dependencies.share(effect.title, effect.link)
+            // The port owns the verdict: 「链接已复制」/「已分享」 is only claimed after the
+            // platform surface accepted it; the platform's own message is used otherwise.
+            is FeedEffectV2.CopyToClipboard -> dependencies.copyToClipboard(effect.text).fold(
+                onSuccess = { notify(FeedEffectV2.Notify("链接已复制")) },
+                onFailure = { notify(FeedEffectV2.Notify(it.message ?: "复制失败")) },
+            )
+
+            is FeedEffectV2.ShareItem -> dependencies.share(effect.title, effect.link).fold(
+                onSuccess = { notify(FeedEffectV2.Notify("已分享")) },
+                onFailure = {
+                    notify(
+                        FeedEffectV2.Notify(
+                            it.message?.let { message -> "分享失败：$message" } ?: "分享失败",
+                        ),
+                    )
+                },
+            )
             is FeedEffectV2.Notify -> notify(effect)
             // The reducer records the request in `state.scrollToTopSignal`; the list
             // owns its own LazyListState, so the store has nothing to do here.

@@ -131,8 +131,22 @@ sealed interface ArticleEventV2 {
     data class ReadFailed(val attemptedRead: Boolean, val message: String? = null) : ArticleEventV2
 
     data object OpenOriginal : ArticleEventV2
+
+    /** The browser accepted the URL; the store emits it only after the port says so. */
+    data object OriginalOpened : ArticleEventV2
+    data class OpenOriginalFailed(val message: String? = null) : ArticleEventV2
+
     data object Share : ArticleEventV2
+
+    /** The share surface opened; not a claim that the user completed the share. */
+    data object Shared : ArticleEventV2
+    data class ShareFailed(val message: String? = null) : ArticleEventV2
+
     data object CopyLink : ArticleEventV2
+
+    /** The clipboard accepted the link; the store emits it only after the port says so. */
+    data object LinkCopied : ArticleEventV2
+    data class CopyLinkFailed(val message: String? = null) : ArticleEventV2
 }
 
 /** One-shot side effects executed by [ArticleStoreV2]. */

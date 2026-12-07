@@ -33,6 +33,19 @@ class SettingsReducerV2Test {
     ): SettingsReductionV2 = SettingsReducerV2.reduce(state, event)
 
     @Test
+    fun aRefusedExternalLinkIsShownInsteadOfSwallowed() {
+        val failed = reduce(
+            loadedSettingsState(),
+            SettingsEventV2.ExternalOpenFailed("没有已注册的浏览器"),
+        )
+
+        val feedback = assertIs<SettingsFeedbackV2.Failed>(failed.state.feedback)
+        assertTrue(feedback.message.contains("没有已注册的浏览器"))
+        assertTrue(feedback.isError)
+        assertTrue(failed.effects.isEmpty())
+    }
+
+    @Test
     fun themeSelectionIsOptimisticAndSavesAmoledAsAmoled() {
         val reduction = reduce(loadedSettingsState(), SettingsEventV2.ThemeSelected(ThemeChoiceV2.Amoled))
 

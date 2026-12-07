@@ -56,8 +56,8 @@ import kotlin.time.ExperimentalTime
 class DomainFeedDependenciesV2(
     private val sourceRepository: SourceRepository,
     private val onOpen: (FeedItemV2) -> Unit = {},
-    private val onCopy: (String) -> Unit = {},
-    private val onShare: (title: String, link: String) -> Unit = { _, _ -> },
+    private val onCopy: ((String) -> Unit)? = null,
+    private val onShare: ((title: String, link: String) -> Unit)? = null,
     private val onNotInterested: suspend (FeedItemV2) -> Result<Unit> = { Result.success(Unit) },
     /** Save/read need a real store; null means the row reports failure instead of lying. */
     private val bookmarkWriter: PostBookmarkWriterV2? = null,
@@ -204,9 +204,20 @@ class DomainFeedDependenciesV2(
         )
     }
 
-    override fun copyToClipboard(text: String) = onCopy(text)
+    // Platform callbacks (AWT clipboard, desktop share) throw; this is the boundary where
+    // a throw becomes a reported failure instead of a silent success.
+    override fun copyToClipboard(text: String): Result<Unit> {
+        if (text.isBlank()) return Result.failure(IllegalArgumentException("没有可复制的链接"))
+        val copy = onCopy
+            ?: return Result.failure(UnsupportedOperationException("当前宿主没有接入剪贴板"))
+        return runCatching { copy(text) }
+    }
 
-    override fun share(title: String, link: String) = onShare(title, link)
+    override fun share(title: String, link: String): Result<Unit> {
+        val share = onShare
+            ?: return Result.failure(UnsupportedOperationException("当前宿主没有接入分享"))
+        return runCatching { share(title, link) }
+    }
 
     override fun openItem(item: FeedItemV2) = onOpen(item)
 

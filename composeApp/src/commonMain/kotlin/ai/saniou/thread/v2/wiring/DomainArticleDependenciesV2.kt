@@ -35,9 +35,9 @@ class DomainArticleDependenciesV2(
         { articleId, bookmarked ->
             readerRepository.markArticleAsBookmarked(articleId, bookmarked)
         },
-    private val onOpenOriginal: (String) -> Unit = {},
-    private val onShare: (title: String, link: String) -> Unit = { _, _ -> },
-    private val onCopy: (String) -> Unit = {},
+    private val onOpenOriginal: ((String) -> Unit)? = null,
+    private val onShare: ((title: String, link: String) -> Unit)? = null,
+    private val onCopy: ((String) -> Unit)? = null,
     private val nowMs: () -> Long = { currentTimeMs() },
 ) : ArticleDependenciesV2 {
 
@@ -71,14 +71,28 @@ class DomainArticleDependenciesV2(
             .toList()
     }
 
-    override fun openOriginal(link: String) {
-        if (link.isNotBlank()) onOpenOriginal(link)
+    // Platform callbacks (AWT clipboard, desktop share, `xdg-open`) throw; this is the
+    // boundary where a throw becomes a reported failure instead of a silent success.
+    override fun openOriginal(link: String): Result<Unit> {
+        if (link.isBlank()) return Result.failure(
+            IllegalArgumentException("没有可打开的原文链接"),
+        )
+        val open = onOpenOriginal
+            ?: return Result.failure(UnsupportedOperationException("当前宿主没有接入外部浏览器"))
+        return runCatching { open(link) }
     }
 
-    override fun share(title: String, link: String) = onShare(title, link)
+    override fun share(title: String, link: String): Result<Unit> {
+        val share = onShare
+            ?: return Result.failure(UnsupportedOperationException("当前宿主没有接入分享"))
+        return runCatching { share(title, link) }
+    }
 
-    override fun copyLink(link: String) {
-        if (link.isNotBlank()) onCopy(link)
+    override fun copyLink(link: String): Result<Unit> {
+        if (link.isBlank()) return Result.failure(IllegalArgumentException("没有可复制的链接"))
+        val copy = onCopy
+            ?: return Result.failure(UnsupportedOperationException("当前宿主没有接入剪贴板"))
+        return runCatching { copy(link) }
     }
 
     private companion object {

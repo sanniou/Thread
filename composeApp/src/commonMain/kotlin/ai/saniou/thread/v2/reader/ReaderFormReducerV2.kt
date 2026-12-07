@@ -75,6 +75,10 @@ internal object ReaderFormReducerV2 {
             transferMessage = "已复制到剪贴板",
             transferError = null,
         ).reduction()
+        is ReaderEventV2.TransferCopyFailed -> state.copy(
+            transferMessage = null,
+            transferError = event.message?.let { "复制失败：$it" } ?: "复制失败",
+        ).reduction()
 
         else -> null
     }

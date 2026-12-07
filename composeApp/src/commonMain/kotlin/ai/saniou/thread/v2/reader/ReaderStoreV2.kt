@@ -78,19 +78,26 @@ class ReaderStoreV2(
             is ReaderEffectV2.DeleteSource -> deleteSource(effect.sourceId)
             is ReaderEffectV2.Export -> export(effect.format)
             is ReaderEffectV2.Import -> import(effect.payload, effect.format)
-            is ReaderEffectV2.CopyText -> {
-                dependencies.copyText(effect.text)
-                dispatch(ReaderEventV2.TransferCopied)
-            }
+            is ReaderEffectV2.CopyText -> dependencies.copyText(effect.text).fold(
+                onSuccess = { dispatch(ReaderEventV2.TransferCopied) },
+                onFailure = { dispatch(ReaderEventV2.TransferCopyFailed(it.message)) },
+            )
 
             is ReaderEffectV2.OpenArticle -> dependencies.openArticle(effect.articleId)
-            is ReaderEffectV2.CopyArticleLink -> {
-                dependencies.copyArticleLink(effect.link)
-                dispatch(ReaderEventV2.ArticleLinkCopied)
-            }
+
+            // The port owns the verdict: 「已复制」/「已分享」 is only claimed after the
+            // platform surface accepted the request, with its own message when it did not.
+            is ReaderEffectV2.CopyArticleLink ->
+                dependencies.copyArticleLink(effect.link).fold(
+                    onSuccess = { dispatch(ReaderEventV2.ArticleLinkCopied) },
+                    onFailure = { dispatch(ReaderEventV2.ArticleLinkCopyFailed(it.message)) },
+                )
 
             is ReaderEffectV2.ShareArticle ->
-                dependencies.shareArticle(effect.title, effect.link)
+                dependencies.shareArticle(effect.title, effect.link).fold(
+                    onSuccess = { dispatch(ReaderEventV2.ArticleShared) },
+                    onFailure = { dispatch(ReaderEventV2.ArticleShareFailed(it.message)) },
+                )
         }
     }
 

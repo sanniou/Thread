@@ -236,6 +236,12 @@ object SettingsReducerV2 {
             is SettingsEventV2.CopyTextRequested -> state.reduction(
                 SettingsEffectV2.CopyText(event.text),
             )
+
+            is SettingsEventV2.ExternalOpenFailed -> state.copy(
+                feedback = SettingsFeedbackV2.Failed(
+                    event.message?.let { "无法打开链接：$it" } ?: "无法打开链接",
+                ),
+            ).reduction()
         }
 
     private fun onPreferencesLoaded(

@@ -61,8 +61,8 @@ class DomainReaderDependenciesV2(
     private val readerRepository: ReaderRepository,
     private val scheduler: ReaderRefreshScheduler? = null,
     private val onOpenArticle: (String) -> Unit = {},
-    private val onShare: (title: String, link: String) -> Unit = { _, _ -> },
-    private val onCopy: (String) -> Unit = {},
+    private val onShare: ((title: String, link: String) -> Unit)? = null,
+    private val onCopy: ((String) -> Unit)? = null,
     private val newSourceId: () -> String = { Uuid.random().toString() },
     private val nowMs: () -> Long = { currentTimeMs() },
 ) : ReaderDependenciesV2 {
@@ -265,16 +265,24 @@ class DomainReaderDependenciesV2(
         if (articleId.isNotBlank()) onOpenArticle(articleId)
     }
 
-    override fun copyArticleLink(link: String) {
-        if (link.isNotBlank()) onCopy(link)
+    override fun copyArticleLink(link: String): Result<Unit> {
+        if (link.isBlank()) return Result.failure(IllegalArgumentException("没有可复制的链接"))
+        val copy = onCopy
+            ?: return Result.failure(UnsupportedOperationException("当前宿主没有接入剪贴板"))
+        return runCatching { copy(link) }
     }
 
-    override fun shareArticle(title: String, link: String) {
-        if (title.isNotBlank() || link.isNotBlank()) onShare(title, link)
+    override fun shareArticle(title: String, link: String): Result<Unit> {
+        val share = onShare
+            ?: return Result.failure(UnsupportedOperationException("当前宿主没有接入分享"))
+        return runCatching { share(title, link) }
     }
 
-    override fun copyText(text: String) {
-        if (text.isNotBlank()) onCopy(text)
+    override fun copyText(text: String): Result<Unit> {
+        if (text.isBlank()) return Result.failure(IllegalArgumentException("没有可复制的内容"))
+        val copy = onCopy
+            ?: return Result.failure(UnsupportedOperationException("当前宿主没有接入剪贴板"))
+        return runCatching { copy(text) }
     }
 
     private data class FilterFlags(val isRead: Boolean?, val isBookmarked: Boolean?)

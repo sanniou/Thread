@@ -342,6 +342,7 @@ class FakeChatConversationDependencies(
     var flagResult: Result<Unit> = Result.success(Unit),
     var bookmarkResult: Result<String> = Result.success("b1"),
     var unbookmarkResult: Result<Unit> = Result.success(Unit),
+    var copyResult: Result<Unit> = Result.success(Unit),
 ) : ChatConversationDependenciesV2 {
     val windowCalls = mutableListOf<WindowCall>()
     val channelCalls = mutableListOf<String>()
@@ -596,8 +597,9 @@ class FakeChatConversationDependencies(
         return membersResult
     }
 
-    override fun copyText(text: String) {
+    override fun copyText(text: String): Result<Unit> {
         copied += text
+        return copyResult
     }
 
     fun lastWindow(): WindowCall? = windowCalls.lastOrNull()

@@ -168,16 +168,22 @@ class ChatConversationStoreV2(
             is ChatConversationEffectV2.SetNotificationLevel -> setNotificationLevel(effect)
             is ChatConversationEffectV2.Search -> search(effect.query)
             is ChatConversationEffectV2.LoadMembers -> actions.loadMembers(effect.query)
-            is ChatConversationEffectV2.CopyText -> {
-                dependencies.copyText(effect.text)
-                dispatch(
-                    if (effect.fromSummary) {
-                        ChatConversationEventV2.SummaryCopied
-                    } else {
-                        ChatConversationEventV2.Copied
-                    },
-                )
-            }
+            is ChatConversationEffectV2.CopyText -> dependencies.copyText(effect.text).fold(
+                onSuccess = {
+                    dispatch(
+                        if (effect.fromSummary) {
+                            ChatConversationEventV2.SummaryCopied
+                        } else {
+                            ChatConversationEventV2.Copied
+                        },
+                    )
+                },
+                onFailure = {
+                    // The port owns the verdict: 「已复制」 is only claimed above, and a failed
+                    // clipboard write reaches the reader with the platform's own message.
+                    dispatch(ChatConversationEventV2.CopyFailed(it.message))
+                },
+            )
             is ChatConversationEffectV2.SummarizeChannel -> summary.start(effect)
         }
     }

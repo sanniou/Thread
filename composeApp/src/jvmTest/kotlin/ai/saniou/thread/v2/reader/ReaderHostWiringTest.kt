@@ -187,11 +187,11 @@ private class FakeHostReaderDependencies : ReaderDependenciesV2 {
 
     override fun openArticle(articleId: String) = Unit
 
-    override fun copyArticleLink(link: String) = Unit
+    override fun copyArticleLink(link: String): Result<Unit> = Result.success(Unit)
 
-    override fun shareArticle(title: String, link: String) = Unit
+    override fun shareArticle(title: String, link: String): Result<Unit> = Result.success(Unit)
 
-    override fun copyText(text: String) = Unit
+    override fun copyText(text: String): Result<Unit> = Result.success(Unit)
 }
 
 private class FakeHostArticleDependencies : ArticleDependenciesV2 {
@@ -220,11 +220,11 @@ private class FakeHostArticleDependencies : ArticleDependenciesV2 {
     override suspend fun related(articleId: String, limit: Int): List<ArticleSummaryV2> =
         emptyList()
 
-    override fun openOriginal(link: String) = Unit
+    override fun openOriginal(link: String): Result<Unit> = Result.success(Unit)
 
-    override fun share(title: String, link: String) = Unit
+    override fun share(title: String, link: String): Result<Unit> = Result.success(Unit)
 
-    override fun copyLink(link: String) = Unit
+    override fun copyLink(link: String): Result<Unit> = Result.success(Unit)
 }
 
 private val EmptyReaderLibraryDependencies: LibraryDependenciesV2 = EmptyLibraryPortV2

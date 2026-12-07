@@ -309,6 +309,9 @@ sealed interface SettingsEventV2 {
 
     /** Copies a text the page built from real state (About -> 诊断信息). */
     data class CopyTextRequested(val text: String) : SettingsEventV2
+
+    /** A link the platform refused to open; shown as an inline banner, never swallowed. */
+    data class ExternalOpenFailed(val message: String? = null) : SettingsEventV2
 }
 
 /** One-shot side effects executed by [SettingsStoreV2]. */

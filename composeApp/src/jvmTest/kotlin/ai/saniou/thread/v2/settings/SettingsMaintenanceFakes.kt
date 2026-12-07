@@ -54,6 +54,9 @@ class FakeMaintenanceDependencies(
     val copiedTexts: MutableList<String> = mutableListOf()
     val savedFiles: MutableList<Pair<String, String>> = mutableListOf()
 
+    /** A clipboard that fails must turn an export into a failure, not a saved backup. */
+    var copyResult: Result<Unit> = Result.success(Unit)
+
     var canSaveFileFake: Boolean = true
 
     /** Holds [exportUserData] (and therefore the running state) until completed. */
@@ -100,8 +103,9 @@ class FakeMaintenanceDependencies(
 
     override suspend fun readImportFile(): Result<String> = readImportFileResult
 
-    override fun copyText(text: String) {
+    override fun copyText(text: String): Result<Unit> {
         copiedTexts += text
+        return copyResult
     }
 
     override val canCopyText: Boolean get() = true

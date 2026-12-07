@@ -84,7 +84,7 @@ class DomainChatDependenciesV2(
     private val nowMs: () -> Long = { Clock.System.now().toEpochMilliseconds() },
     private val onOpenChannel: (ChatChannelV2) -> Unit = {},
     private val onOpenPrivateMessage: (ChatPrivateMessageV2) -> Unit = {},
-    private val onCopyText: (String) -> Unit = {},
+    private val onCopyText: ((String) -> Unit)? = null,
 ) : ChatListDependenciesV2, ChatConversationDependenciesV2 {
 
     private val sourceName: String
@@ -442,7 +442,15 @@ class DomainChatDependenciesV2(
     ): Result<List<ChatMemberV2>> =
         chat().flatMap { DomainChatModerationV2.members(it, channelId, query) }
 
-    override fun copyText(text: String) = onCopyText(text)
+    // A throwing platform port becomes a reported failure, never a silent success. The
+    // lambdas are platform callbacks (AWT clipboard, desktop share, `xdg-open`), so this
+    // is the boundary where an exception has to be turned into a `Result`. A host that
+    // never passed a clipboard fails here instead of claiming the text was copied.
+    override fun copyText(text: String): Result<Unit> {
+        val copy = onCopyText
+            ?: return Result.failure(UnsupportedOperationException("当前宿主没有接入剪贴板"))
+        return runCatching { copy(text) }
+    }
 
     /* --------------------------------------------------------------------- */
     /* Internal                                                              */

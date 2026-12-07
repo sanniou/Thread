@@ -94,9 +94,19 @@ interface FeedDependenciesV2 {
 
     suspend fun hideNotInterested(item: FeedItemV2): Result<Unit> = Result.success(Unit)
 
-    fun copyToClipboard(text: String) = Unit
+    /**
+     * Clipboard write for a row link. A `Result` because the page cannot know whether the
+     * platform clipboard accepted the text; the default fails so a fake cannot claim a copy.
+     */
+    fun copyToClipboard(text: String): Result<Unit> =
+        Result.failure(UnsupportedOperationException("当前宿主没有接入剪贴板"))
 
-    fun share(title: String, link: String) = Unit
+    /**
+     * Hand a row to the platform share surface. Failure is reported; success only means
+     * the share surface was opened (the platform does not report completion).
+     */
+    fun share(title: String, link: String): Result<Unit> =
+        Result.failure(UnsupportedOperationException("当前宿主没有接入分享"))
 
     fun openItem(item: FeedItemV2) = Unit
 

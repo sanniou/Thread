@@ -70,6 +70,18 @@ object ReaderReducerV2 {
                 bannerMessage = "已复制文章链接",
                 bannerIsError = false,
             ).reduction()
+            is ReaderEventV2.ArticleLinkCopyFailed -> state.copy(
+                bannerMessage = event.message?.let { "复制失败：$it" } ?: "复制失败",
+                bannerIsError = true,
+            ).reduction()
+            ReaderEventV2.ArticleShared -> state.copy(
+                bannerMessage = "已分享",
+                bannerIsError = false,
+            ).reduction()
+            is ReaderEventV2.ArticleShareFailed -> state.copy(
+                bannerMessage = event.message?.let { "分享失败：$it" } ?: "分享失败",
+                bannerIsError = true,
+            ).reduction()
 
             ReaderEventV2.DismissBanner -> state.copy(
                 bannerMessage = null,
@@ -114,6 +126,7 @@ object ReaderReducerV2 {
             is ReaderEventV2.TransferFailed,
             ReaderEventV2.TransferCopy,
             ReaderEventV2.TransferCopied,
+            is ReaderEventV2.TransferCopyFailed,
             -> error("Delegated reader event reached the list reducer: $event")
         }
     }

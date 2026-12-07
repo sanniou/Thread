@@ -350,6 +350,110 @@ class ReaderStoreV2Test {
         store.stop()
     }
 
+    /**
+     * The copy verdicts: 「已复制到剪贴板」/「已复制文章链接」/「已分享」 only after the
+     * platform surface accepted the request, the platform's own message otherwise.
+     */
+    @Test
+    fun copyingTheExportPayloadIsClaimedOnlyAfterTheClipboardTookIt() = runTest {
+        val dependencies = fakeDependencies()
+        dependencies.exportPayload = "<opml/>"
+        val store = ReaderStoreV2(dependencies, this, pageSize = 2)
+        store.start()
+        advanceUntilIdle()
+
+        store.dispatch(ReaderEventV2.ShowExport)
+        store.dispatch(ReaderEventV2.TransferSubmit)
+        advanceUntilIdle()
+
+        store.dispatch(ReaderEventV2.TransferCopy)
+        assertEquals("已复制到剪贴板", store.state.value.transferMessage)
+        assertNull(store.state.value.transferError)
+        store.stop()
+    }
+
+    @Test
+    fun aFailedTransferCopyReportsThePlatformMessageAndNeverClaimsSuccess() = runTest {
+        val dependencies = fakeDependencies()
+        dependencies.exportPayload = "<opml/>"
+        dependencies.copyTextFailure = IllegalStateException("剪贴板被占用")
+        val store = ReaderStoreV2(dependencies, this, pageSize = 2)
+        store.start()
+        advanceUntilIdle()
+
+        store.dispatch(ReaderEventV2.ShowExport)
+        store.dispatch(ReaderEventV2.TransferSubmit)
+        advanceUntilIdle()
+
+        store.dispatch(ReaderEventV2.TransferCopy)
+        advanceUntilIdle()
+
+        assertEquals("复制失败：剪贴板被占用", store.state.value.transferError)
+        assertNull(store.state.value.transferMessage, "a failed copy must not claim success")
+        store.stop()
+    }
+
+    @Test
+    fun copyingAnArticleLinkIsClaimedOnlyAfterTheClipboardTookIt() = runTest {
+        val dependencies = fakeDependencies()
+        val store = ReaderStoreV2(dependencies, this, pageSize = 2)
+        store.start()
+        advanceUntilIdle()
+
+        store.dispatch(ReaderEventV2.CopyArticleLink("a1"))
+        advanceUntilIdle()
+
+        assertEquals(1, dependencies.copiedTexts.size)
+        assertEquals("已复制文章链接", store.state.value.bannerMessage)
+        store.stop()
+    }
+
+    @Test
+    fun aFailedArticleLinkCopyNeverClaimsItWasCopied() = runTest {
+        val dependencies = fakeDependencies()
+        dependencies.copyFailure = IllegalStateException("剪贴板被占用")
+        val store = ReaderStoreV2(dependencies, this, pageSize = 2)
+        store.start()
+        advanceUntilIdle()
+
+        store.dispatch(ReaderEventV2.CopyArticleLink("a1"))
+        advanceUntilIdle()
+
+        assertEquals("复制失败：剪贴板被占用", store.state.value.bannerMessage)
+        assertTrue(store.state.value.bannerIsError)
+        store.stop()
+    }
+
+    @Test
+    fun sharingAnArticleIsClaimedOnlyAfterTheSurfaceAcceptedIt() = runTest {
+        val dependencies = fakeDependencies()
+        val store = ReaderStoreV2(dependencies, this, pageSize = 2)
+        store.start()
+        advanceUntilIdle()
+
+        store.dispatch(ReaderEventV2.ShareArticle("a1"))
+        advanceUntilIdle()
+
+        assertEquals("已分享", store.state.value.bannerMessage)
+        store.stop()
+    }
+
+    @Test
+    fun aFailedShareReportsThePlatformMessageAndNeverClaimsSuccess() = runTest {
+        val dependencies = fakeDependencies()
+        dependencies.shareFailure = IllegalStateException("no share handler")
+        val store = ReaderStoreV2(dependencies, this, pageSize = 2)
+        store.start()
+        advanceUntilIdle()
+
+        store.dispatch(ReaderEventV2.ShareArticle("a1"))
+        advanceUntilIdle()
+
+        assertEquals("分享失败：no share handler", store.state.value.bannerMessage)
+        assertTrue(store.state.value.bannerIsError)
+        store.stop()
+    }
+
     @Test
     fun clickingAnArticleHandsTheIdToThePort() = runTest {
         val dependencies = fakeDependencies()
@@ -420,6 +524,11 @@ private class FakeReaderDependencies(
     var exportFormat: ReaderTransferFormatV2? = null
     val copiedTexts = mutableListOf<String>()
     val openedArticles = mutableListOf<String>()
+
+    /** Platform failures the store must report instead of claiming success. */
+    var copyFailure: Throwable? = null
+    var copyTextFailure: Throwable? = null
+    var shareFailure: Throwable? = null
 
     override fun observeSources(): Flow<List<ReaderSourceV2>> = sourceFlow
 
@@ -503,11 +612,16 @@ private class FakeReaderDependencies(
         openedArticles += articleId
     }
 
-    override fun copyArticleLink(link: String) = Unit
+    override fun copyArticleLink(link: String): Result<Unit> {
+        copiedTexts += link
+        return copyFailure?.let { Result.failure(it) } ?: Result.success(Unit)
+    }
 
-    override fun shareArticle(title: String, link: String) = Unit
+    override fun shareArticle(title: String, link: String): Result<Unit> =
+        shareFailure?.let { Result.failure(it) } ?: Result.success(Unit)
 
-    override fun copyText(text: String) {
+    override fun copyText(text: String): Result<Unit> {
         copiedTexts += text
+        return copyTextFailure?.let { Result.failure(it) } ?: Result.success(Unit)
     }
 }

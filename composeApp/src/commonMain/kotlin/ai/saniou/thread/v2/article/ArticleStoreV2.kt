@@ -51,9 +51,22 @@ class ArticleStoreV2(
                     }
             }
 
-            is ArticleEffectV2.OpenOriginal -> dependencies.openOriginal(effect.link)
-            is ArticleEffectV2.Share -> dependencies.share(effect.title, effect.link)
-            is ArticleEffectV2.CopyLink -> dependencies.copyLink(effect.link)
+            is ArticleEffectV2.OpenOriginal -> dependencies.openOriginal(effect.link).fold(
+                onSuccess = { dispatch(ArticleEventV2.OriginalOpened) },
+                onFailure = { dispatch(ArticleEventV2.OpenOriginalFailed(it.message)) },
+            )
+
+            // The port owns the verdict: 「已分享」/「已复制」 is only claimed after the
+            // platform surface accepted the request, and its own message is used otherwise.
+            is ArticleEffectV2.Share -> dependencies.share(effect.title, effect.link).fold(
+                onSuccess = { dispatch(ArticleEventV2.Shared) },
+                onFailure = { dispatch(ArticleEventV2.ShareFailed(it.message)) },
+            )
+
+            is ArticleEffectV2.CopyLink -> dependencies.copyLink(effect.link).fold(
+                onSuccess = { dispatch(ArticleEventV2.LinkCopied) },
+                onFailure = { dispatch(ArticleEventV2.CopyLinkFailed(it.message)) },
+            )
         }
     }
 

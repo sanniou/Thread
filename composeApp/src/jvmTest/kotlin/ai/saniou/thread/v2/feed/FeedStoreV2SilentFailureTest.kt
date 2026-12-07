@@ -219,6 +219,76 @@ class FeedStoreV2SilentFailureTest {
         assertEquals(1, dependencies.savedPreferences.size)
     }
 
+    // ---- 复制链接 / 分享: the port owns the toast ----------------------------------------
+
+    private fun linkedRow(id: String) = FeedItemV2(
+        id = "discourse:$id",
+        sourceId = "discourse",
+        sourceName = "Linux.do",
+        channelName = "开发调优",
+        title = "主题 $id",
+        link = "https://linux.do/t/$id",
+    )
+
+    @Test
+    fun aLandedCopyLinkToastsOnlyAfterTheClipboardTookIt() = runTest {
+        val toast = ThreadToastHostState()
+        val dependencies = FakeFeedPort()
+        val store = FeedStoreV2(dependencies, backgroundScope, toastHost = toast)
+        store.dispatch(FeedEventV2.Loaded(append = false, items = listOf(linkedRow("1"))))
+
+        store.dispatch(FeedEventV2.CopyLink("discourse:1"))
+        runCurrent()
+
+        assertEquals(listOf("https://linux.do/t/1"), dependencies.copiedLinks)
+        assertEquals("链接已复制", toast.toasts.singleOrNull()?.message)
+    }
+
+    @Test
+    fun aFailedCopyLinkReportsThePlatformMessageAndNeverClaimsSuccess() = runTest {
+        val toast = ThreadToastHostState()
+        val dependencies = FakeFeedPort(
+            copyResult = Result.failure(IllegalStateException("剪贴板被占用")),
+        )
+        val store = FeedStoreV2(dependencies, backgroundScope, toastHost = toast)
+        store.dispatch(FeedEventV2.Loaded(append = false, items = listOf(linkedRow("1"))))
+
+        store.dispatch(FeedEventV2.CopyLink("discourse:1"))
+        runCurrent()
+
+        assertTrue(toast.toasts.none { it.message == "链接已复制" })
+        assertEquals("剪贴板被占用", toast.toasts.singleOrNull()?.message)
+    }
+
+    @Test
+    fun aLandedShareToastsAfterTheSurfaceOpened() = runTest {
+        val toast = ThreadToastHostState()
+        val dependencies = FakeFeedPort()
+        val store = FeedStoreV2(dependencies, backgroundScope, toastHost = toast)
+        store.dispatch(FeedEventV2.Loaded(append = false, items = listOf(linkedRow("1"))))
+
+        store.dispatch(FeedEventV2.Share("discourse:1"))
+        runCurrent()
+
+        assertEquals(listOf("主题 1" to "https://linux.do/t/1"), dependencies.sharedLinks)
+        assertEquals("已分享", toast.toasts.singleOrNull()?.message)
+    }
+
+    @Test
+    fun aFailedShareReportsThePlatformMessageAndNeverClaimsSuccess() = runTest {
+        val toast = ThreadToastHostState()
+        val dependencies = FakeFeedPort(
+            shareResult = Result.failure(IllegalStateException("no share handler")),
+        )
+        val store = FeedStoreV2(dependencies, backgroundScope, toastHost = toast)
+        store.dispatch(FeedEventV2.Loaded(append = false, items = listOf(linkedRow("1"))))
+
+        store.dispatch(FeedEventV2.Share("discourse:1"))
+        runCurrent()
+
+        assertEquals("分享失败：no share handler", toast.toasts.singleOrNull()?.message)
+    }
+
     @Test
     fun aNewerEditSurvivesTheFailureOfAnOlderOne() {
         val card = FeedReducerV2.reduce(loadedState(), FeedEventV2.SelectViewMode(FeedViewModeV2.Card))
@@ -248,10 +318,14 @@ private class FakeFeedPort(
     private val onMarkAllRead: suspend (List<FeedItemV2>) -> Result<FeedMarkAllReadOutcomeV2> =
         { items -> Result.success(FeedMarkAllReadOutcomeV2(items.map { it.id }, emptyList())) },
     private val savePreferencesResult: Result<Unit> = Result.success(Unit),
+    private val copyResult: Result<Unit> = Result.success(Unit),
+    private val shareResult: Result<Unit> = Result.success(Unit),
 ) : FeedDependenciesV2 {
     var markAllReadCalls: Int = 0
         private set
     val savedPreferences: MutableList<FeedPreferencesV2> = mutableListOf()
+    val copiedLinks: MutableList<String> = mutableListOf()
+    val sharedLinks: MutableList<Pair<String, String>> = mutableListOf()
 
     override suspend fun sources(): List<FeedSourceV2> = emptyList()
 
@@ -266,5 +340,15 @@ private class FakeFeedPort(
     override suspend fun savePreferences(preferences: FeedPreferencesV2): Result<Unit> {
         savedPreferences += preferences
         return savePreferencesResult
+    }
+
+    override fun copyToClipboard(text: String): Result<Unit> {
+        copiedLinks += text
+        return copyResult
+    }
+
+    override fun share(title: String, link: String): Result<Unit> {
+        sharedLinks += title to link
+        return shareResult
     }
 }

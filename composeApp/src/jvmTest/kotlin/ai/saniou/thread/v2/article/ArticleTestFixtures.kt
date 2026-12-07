@@ -124,6 +124,11 @@ internal class FakeArticleDependencies(
     val openedLinks = mutableListOf<String>()
     val sharedLinks = mutableListOf<Pair<String, String>>()
     val copiedLinks = mutableListOf<String>()
+
+    /** Platform failures the store must report instead of claiming success. */
+    var openFailure: Throwable? = null
+    var shareFailure: Throwable? = null
+    var copyFailure: Throwable? = null
     var lastRelatedLimit: Int = -1
         private set
 
@@ -153,15 +158,21 @@ internal class FakeArticleDependencies(
         return related.filter { it.id != articleId }
     }
 
-    override fun openOriginal(link: String) {
+    override fun openOriginal(link: String): Result<Unit> {
         openedLinks += link
+        openFailure?.let { return Result.failure(it) }
+        return Result.success(Unit)
     }
 
-    override fun share(title: String, link: String) {
+    override fun share(title: String, link: String): Result<Unit> {
         sharedLinks += title to link
+        shareFailure?.let { return Result.failure(it) }
+        return Result.success(Unit)
     }
 
-    override fun copyLink(link: String) {
+    override fun copyLink(link: String): Result<Unit> {
         copiedLinks += link
+        copyFailure?.let { return Result.failure(it) }
+        return Result.success(Unit)
     }
 }

@@ -277,8 +277,13 @@ class DomainSettingsDependenciesV2(
         fileService?.importText()
             ?: Result.failure(IllegalStateException("当前宿主没有读取文件的入口"))
 
-    override fun copyText(text: String) {
-        onCopyText?.invoke(text)
+    // A throwing or missing clipboard is a reported failure; `canCopyText` stays only as
+    // the capability flag the page uses to enable the button.
+    override fun copyText(text: String): Result<Unit> {
+        if (text.isBlank()) return Result.failure(IllegalArgumentException("没有可复制的内容"))
+        val copy = onCopyText
+            ?: return Result.failure(UnsupportedOperationException("当前宿主没有接入剪贴板"))
+        return runCatching { copy(text) }
     }
 
     override val canCopyText: Boolean get() = onCopyText != null

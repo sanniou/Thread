@@ -175,14 +175,14 @@ internal fun onUndoNotInterested(state: FeedStateV2, id: String): FeedReductionV
     ).reduction(FeedEffectV2.Notify("已恢复"))
 }
 
-internal fun onCopyLink(state: FeedStateV2, id: String): FeedReductionV2 {
-    val item = state.item(id) ?: return state.reduction()
-    if (item.link.isBlank()) return state.reduction()
-    return state.copy(menuItemId = null).reduction(
-        FeedEffectV2.CopyToClipboard(item.link),
-        FeedEffectV2.Notify("链接已复制"),
-    )
-}
+    internal fun onCopyLink(state: FeedStateV2, id: String): FeedReductionV2 {
+        val item = state.item(id) ?: return state.reduction()
+        if (item.link.isBlank()) return state.reduction()
+        // No success notice here: the clipboard may refuse the text, and the store is the
+        // only place that knows. It reports 「链接已复制」 or the platform's failure.
+        return state.copy(menuItemId = null)
+            .reduction(FeedEffectV2.CopyToClipboard(item.link))
+    }
 
 internal fun onShare(state: FeedStateV2, id: String): FeedReductionV2 {
     val item = state.item(id) ?: return state.reduction()

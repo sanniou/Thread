@@ -408,4 +408,95 @@ class ChatConversationStoreV2Test {
         store.stop()
     }
 
+    /**
+     * The banner is the verdict of the clipboard, not of the click: 「已复制消息」 only
+     * after the port accepted the text, and the platform's own message otherwise.
+     */
+    @Test
+    fun copyingAMessageIsClaimedOnlyAfterTheClipboardTookIt() = runTest {
+        val dependencies = FakeChatConversationDependencies()
+        val store = createStore(dependencies, this)
+        store.start()
+        advanceUntilIdle()
+
+        store.dispatch(ChatConversationEventV2.CopyMessage("m1"))
+        advanceUntilIdle()
+
+        assertEquals(listOf("早上好"), dependencies.copied)
+        assertEquals("已复制消息", store.state.value.bannerMessage)
+        assertFalse(store.state.value.bannerIsError)
+        store.stop()
+    }
+
+    @Test
+    fun aFailedCopyReportsThePlatformMessageAndNeverClaimsSuccess() = runTest {
+        val dependencies = FakeChatConversationDependencies(
+            copyResult = Result.failure(IllegalStateException("剪贴板被占用")),
+        )
+        val store = createStore(dependencies, this)
+        store.start()
+        advanceUntilIdle()
+
+        store.dispatch(ChatConversationEventV2.CopyMessage("m1"))
+        advanceUntilIdle()
+
+        assertEquals("复制失败：剪贴板被占用", store.state.value.bannerMessage)
+        assertTrue(store.state.value.bannerIsError)
+        store.stop()
+    }
+
+    @Test
+    fun copyingTheSummaryUsesItsOwnVerdictBanner() = runTest {
+        val dependencies = FakeChatConversationDependencies(
+            supportsAiSummary = true,
+            summaryResult = Result.success("总结正文"),
+        )
+        val store = ChatConversationStoreV2(
+            dependencies = dependencies,
+            scope = this,
+            initialState = ChatConversationStateV2(
+                sourceId = "discourse",
+                channelId = "general",
+                sourceName = "Discourse",
+                aiSummarySupported = true,
+            ),
+        )
+        store.dispatch(ChatConversationEventV2.GenerateSummary)
+        advanceUntilIdle()
+
+        store.dispatch(ChatConversationEventV2.CopySummary)
+        advanceUntilIdle()
+
+        assertEquals(listOf("总结正文"), dependencies.copied)
+        assertEquals("已复制总结", store.state.value.bannerMessage)
+        store.stop()
+    }
+
+    @Test
+    fun aFailedSummaryCopyNeverClaimsItWasCopied() = runTest {
+        val dependencies = FakeChatConversationDependencies(
+            supportsAiSummary = true,
+            summaryResult = Result.success("总结正文"),
+            copyResult = Result.failure(IllegalStateException("剪贴板被占用")),
+        )
+        val store = ChatConversationStoreV2(
+            dependencies = dependencies,
+            scope = this,
+            initialState = ChatConversationStateV2(
+                sourceId = "discourse",
+                channelId = "general",
+                sourceName = "Discourse",
+                aiSummarySupported = true,
+            ),
+        )
+        store.dispatch(ChatConversationEventV2.GenerateSummary)
+        advanceUntilIdle()
+
+        store.dispatch(ChatConversationEventV2.CopySummary)
+        advanceUntilIdle()
+
+        assertEquals("复制失败：剪贴板被占用", store.state.value.bannerMessage)
+        assertTrue(store.state.value.bannerIsError)
+        store.stop()
+    }
 }

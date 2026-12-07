@@ -209,6 +209,11 @@ object ChatConversationReducerV2 {
             bannerIsError = false,
         ).reduction()
 
+        is ChatConversationEventV2.CopyFailed -> state.copy(
+            bannerMessage = event.message?.let { "复制失败：$it" } ?: "复制失败",
+            bannerIsError = true,
+        ).reduction()
+
         ChatConversationEventV2.ToggleSummary -> onToggleSummary(state)
         is ChatConversationEventV2.SummarySinceChanged -> onSummarySinceChanged(state, event)
         ChatConversationEventV2.GenerateSummary -> onGenerateSummary(state)

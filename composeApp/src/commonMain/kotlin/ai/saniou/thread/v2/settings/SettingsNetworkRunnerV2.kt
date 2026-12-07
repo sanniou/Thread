@@ -162,8 +162,15 @@ internal class SettingsNetworkRunnerV2(
             dispatch(DiagnosticsEventV2.DiagnosticsNotice("当前宿主没有剪贴板"))
             return
         }
-        dependencies.copyText(text)
-        dispatch(DiagnosticsEventV2.DiagnosticsNotice("已复制到剪贴板"))
+        // The flag only says a clipboard was wired; the write still owns the verdict.
+        dependencies.copyText(text).fold(
+            onSuccess = { dispatch(DiagnosticsEventV2.DiagnosticsNotice("已复制到剪贴板")) },
+            onFailure = {
+                dispatch(
+                    DiagnosticsEventV2.DiagnosticsNotice(it.message ?: "复制到剪贴板失败"),
+                )
+            },
+        )
     }
 
     private fun refreshSource(

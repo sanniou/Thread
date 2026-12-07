@@ -1,6 +1,8 @@
 package ai.saniou.thread.v2.inbox
 
 import ai.saniou.coreui.v2.primitives.ThreadToastHostState
+import ai.saniou.thread.domain.model.content.ContentReference
+import ai.saniou.thread.domain.model.content.ContentReferenceKind
 import ai.saniou.thread.domain.model.inbox.InboxEvent
 import ai.saniou.thread.domain.model.inbox.InboxFilterCounts
 import ai.saniou.thread.domain.model.inbox.InboxKind
@@ -161,16 +163,63 @@ class InboxStoreV2ReadTest {
         assertNull(store.state.value.visibleNotice)
         store.stop()
     }
+
+    /**
+     * 「已复制链接」 is the clipboard's verdict, not the click's.
+     *
+     * The reducer used to emit CopyLink and the success notice together, so the toast
+     * appeared even when the platform clipboard refused the text. The store now owns
+     * that message and reports the platform's own failure instead.
+     */
+    @Test
+    fun aLandedCopyTellsTheReaderTheLinkIsCopied() = runTest {
+        val toast = ThreadToastHostState()
+        val dependencies = FakeReadDependencies()
+        val store = InboxStoreV2(dependencies, backgroundScope, toastHost = toast)
+
+        store.start()
+        runCurrent()
+        store.dispatch(InboxEventV2.ItemClicked("n1"))
+        store.dispatch(InboxEventV2.CopyLink)
+        runCurrent()
+
+        assertEquals(listOf("https://nmb.example/t/42"), dependencies.copiedLinks)
+        assertEquals("已复制链接", toast.toasts.singleOrNull()?.message)
+        store.stop()
+    }
+
+    @Test
+    fun aFailedCopyReportsThePlatformMessageAndNeverClaimsSuccess() = runTest {
+        val toast = ThreadToastHostState()
+        val dependencies = FakeReadDependencies(
+            copyResult = Result.failure(IllegalStateException("剪贴板被占用")),
+        )
+        val store = InboxStoreV2(dependencies, backgroundScope, toastHost = toast)
+
+        store.start()
+        runCurrent()
+        store.dispatch(InboxEventV2.ItemClicked("n1"))
+        store.dispatch(InboxEventV2.CopyLink)
+        runCurrent()
+
+        assertTrue(toast.toasts.none { it.message == "已复制链接" })
+        val message = toast.toasts.singleOrNull()?.message
+        assertNotNull(message, "the failure must reach the reader")
+        assertTrue(message.contains("剪贴板被占用"), message)
+        store.stop()
+    }
 }
 
 private class FakeReadDependencies(
     var markReadFailure: Throwable? = null,
     var markAllReadFailure: Throwable? = null,
+    var copyResult: Result<Unit> = Result.success(Unit),
     notice: InboxNoticeV2? = null,
 ) : InboxDependenciesV2 {
     val markReadCalls = mutableListOf<Pair<String, String>>()
     val retriedFailures = mutableListOf<InboxServerReadFailureV2>()
     val noticeReadIds = mutableListOf<String>()
+    val copiedLinks = mutableListOf<String>()
     private val noticeState = MutableStateFlow(notice)
 
     override val notice: InboxNoticePortV2? = object : InboxNoticePortV2 {
@@ -195,6 +244,12 @@ private class FakeReadDependencies(
                     kind = InboxKind.REPLY,
                     title = "回复",
                     timeLabel = "刚刚",
+                    reference = ContentReference(
+                        kind = ContentReferenceKind.TOPIC,
+                        id = "42",
+                        sourceId = "nmb",
+                        canonicalUrl = "https://nmb.example/t/42",
+                    ),
                     dayBucket = InboxDayBucketV2.Today,
                 ),
             ),
@@ -227,6 +282,11 @@ private class FakeReadDependencies(
 
     override suspend fun muteSources(): Result<List<InboxMuteSourceV2>> =
         Result.success(emptyList())
+
+    override fun copyText(text: String): Result<Unit> {
+        copiedLinks += text
+        return copyResult
+    }
 
     override suspend fun setSourceMuted(sourceId: String, muted: Boolean): Result<Unit> =
         Result.success(Unit)

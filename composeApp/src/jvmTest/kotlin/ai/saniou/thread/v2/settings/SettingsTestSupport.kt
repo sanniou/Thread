@@ -102,6 +102,9 @@ class FakeSettingsDependenciesV2(
         private set
     /** Clipboard stand-in: the diagnostics copy action must land here. */
     var copyEnabled: Boolean = false
+
+    /** A throwing/failed clipboard write must reach the page as a failure, not a copy. */
+    var copyResult: Result<Unit> = Result.success(Unit)
     val copiedTexts: MutableList<String> = mutableListOf()
 
     /** Every block write the port accepted, so a smoke test can prove the affordance is wired. */
@@ -327,8 +330,9 @@ class FakeSettingsDependenciesV2(
 
     override val canCopyText: Boolean get() = copyEnabled
 
-    override fun copyText(text: String) {
+    override fun copyText(text: String): Result<Unit> {
         copiedTexts += text
+        return copyResult
     }
 
     override fun close() {

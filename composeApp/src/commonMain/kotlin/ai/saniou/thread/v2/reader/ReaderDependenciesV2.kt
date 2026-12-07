@@ -63,11 +63,17 @@ interface ReaderDependenciesV2 {
     /** Navigation belongs to the shell, so the port only names the article. */
     fun openArticle(articleId: String)
 
-    fun copyArticleLink(link: String)
+    /** Clipboard write for an article link; failure is reported, not swallowed. */
+    fun copyArticleLink(link: String): Result<Unit> =
+        Result.failure(UnsupportedOperationException("当前宿主没有接入剪贴板"))
 
-    fun shareArticle(title: String, link: String)
+    /** Platform share surface; a failure is reported to the page. */
+    fun shareArticle(title: String, link: String): Result<Unit> =
+        Result.failure(UnsupportedOperationException("当前宿主没有接入分享"))
 
-    fun copyText(text: String)
+    /** Clipboard write for an exported payload; failure is reported, not swallowed. */
+    fun copyText(text: String): Result<Unit> =
+        Result.failure(UnsupportedOperationException("当前宿主没有接入剪贴板"))
 
     /**
      * Honest no-op port used by shell tests that never open the Reader route.
@@ -133,11 +139,14 @@ interface ReaderDependenciesV2 {
 
             override fun openArticle(articleId: String) = Unit
 
-            override fun copyArticleLink(link: String) = Unit
+            override fun copyArticleLink(link: String): Result<Unit> =
+                Result.failure(UnsupportedOperationException("剪贴板尚未接入"))
 
-            override fun shareArticle(title: String, link: String) = Unit
+            override fun shareArticle(title: String, link: String): Result<Unit> =
+                Result.failure(UnsupportedOperationException("分享尚未接入"))
 
-            override fun copyText(text: String) = Unit
+            override fun copyText(text: String): Result<Unit> =
+                Result.failure(UnsupportedOperationException("剪贴板尚未接入"))
         }
     }
 }

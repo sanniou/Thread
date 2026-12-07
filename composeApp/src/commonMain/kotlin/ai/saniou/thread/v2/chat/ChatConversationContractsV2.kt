@@ -188,7 +188,12 @@ sealed interface ChatConversationEventV2 {
     data class RestoreFailed(val message: String) : ChatConversationEventV2
 
     data class CopyMessage(val messageId: String) : ChatConversationEventV2
+
+    /** The clipboard accepted the text; the store emits it only after the port says so. */
     data object Copied : ChatConversationEventV2
+
+    /** The clipboard did not take the text; [message] is the platform's own reason. */
+    data class CopyFailed(val message: String? = null) : ChatConversationEventV2
 
     /** Open/close the AI-summary sheet; closing keeps the last summary for this window. */
     data object ToggleSummary : ChatConversationEventV2

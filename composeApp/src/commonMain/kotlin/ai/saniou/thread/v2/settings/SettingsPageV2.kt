@@ -120,6 +120,13 @@ fun SettingsPageV2(
     val colors = ThreadThemeV2.colors
     val spacing = ThreadThemeV2.spacing
     val uriHandler = LocalUriHandler.current
+    // A host without a browser is a real failure: route the platform's own message to the
+    // inline banner instead of wrapping the open in a `runCatching` nobody reads.
+    val openExternal: (String) -> Unit = { url ->
+        runCatching { uriHandler.openUri(url) }.onFailure { error ->
+            onEvent(SettingsEventV2.ExternalOpenFailed(error.message))
+        }
+    }
     val enabled = state.controlsEnabled
     // Only a source that really exposes invites gets the account entry; a
     // signed-out source is resolved by the host before it passes the id.
@@ -189,7 +196,7 @@ fun SettingsPageV2(
                             about = about,
                             invites = invites,
                             inviteSourceId = inviteSource,
-                            onOpenUrl = { url -> runCatching { uriHandler.openUri(url) } },
+                            onOpenUrl = openExternal,
                             onOpenInvites = { invitesOpen = true },
                             onOpenShortcuts = { shortcutsOpen = true },
                             onOpenLicenses = { licensesOpen = true },
@@ -217,7 +224,7 @@ fun SettingsPageV2(
 
         if (licensesOpen) {
             SettingsLicensesSheetV2(
-                onOpen = { url -> runCatching { uriHandler.openUri(url) } },
+                onOpen = openExternal,
                 onDismiss = { licensesOpen = false },
             )
         }
@@ -238,7 +245,7 @@ fun SettingsPageV2(
                 currentVersion = about.version,
                 open = updateOpen,
                 onDismiss = { updateOpen = false },
-                onOpenReleasePage = { url -> runCatching { uriHandler.openUri(url) } },
+                onOpenReleasePage = openExternal,
             )
         }
 

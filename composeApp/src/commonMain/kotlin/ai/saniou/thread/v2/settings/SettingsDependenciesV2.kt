@@ -218,8 +218,15 @@ interface SettingsDependenciesV2 {
     suspend fun readImportFile(): Result<String> =
         Result.failure(IllegalStateException("当前宿主没有读取文件的入口"))
 
-    /** Clipboard write for the "复制 JSON" fallback; no-op unless [canCopyText]. */
-    fun copyText(text: String) {}
+    /**
+     * Clipboard write for the "复制 JSON" fallback; no-op unless [canCopyText].
+     *
+     * A `Result` on purpose: [canCopyText] is only a capability flag, and a write that
+     * throws must not be reported as a saved backup. Failure is reported; success means
+     * the platform clipboard accepted the text. The default fails.
+     */
+    fun copyText(text: String): Result<Unit> =
+        Result.failure(UnsupportedOperationException("当前宿主没有接入剪贴板"))
 
     val canCopyText: Boolean get() = false
 

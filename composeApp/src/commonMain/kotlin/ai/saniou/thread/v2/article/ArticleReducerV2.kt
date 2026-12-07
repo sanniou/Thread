@@ -30,8 +30,26 @@ object ArticleReducerV2 {
             bannerMessage = event.message ?: "已读状态未能保存",
         ).reduction()
         ArticleEventV2.OpenOriginal -> onOpenOriginal(state)
+        ArticleEventV2.OriginalOpened -> state.copy(
+            bannerMessage = "已打开原文",
+        ).reduction()
+        is ArticleEventV2.OpenOriginalFailed -> state.copy(
+            bannerMessage = event.message ?: "无法打开原文",
+        ).reduction()
         ArticleEventV2.Share -> onShare(state)
+        ArticleEventV2.Shared -> state.copy(
+            bannerMessage = "已分享",
+        ).reduction()
+        is ArticleEventV2.ShareFailed -> state.copy(
+            bannerMessage = event.message?.let { "分享失败：$it" } ?: "分享失败",
+        ).reduction()
         ArticleEventV2.CopyLink -> onCopyLink(state)
+        ArticleEventV2.LinkCopied -> state.copy(
+            bannerMessage = "已复制链接",
+        ).reduction()
+        is ArticleEventV2.CopyLinkFailed -> state.copy(
+            bannerMessage = event.message?.let { "复制失败：$it" } ?: "复制失败",
+        ).reduction()
     }
 
     private fun onLoad(state: ArticleStateV2): ArticleReductionV2 = state.copy(

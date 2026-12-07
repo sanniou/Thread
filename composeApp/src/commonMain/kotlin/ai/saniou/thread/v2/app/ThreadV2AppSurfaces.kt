@@ -260,7 +260,9 @@ internal fun rememberThreadV2SurfaceDependencies(
                         core.repositories.bookmarkRepository,
                     )(articleId, bookmarked)
                 },
-                onOpenOriginal = { link -> runCatching { host.uriHandler.openUri(link) } },
+                // No `runCatching` here: the adapter folds the throw into a reported failure,
+                // and swallowing it here would make a browser that never opened look opened.
+                onOpenOriginal = { link -> host.uriHandler.openUri(link) },
                 onShare = { title, link -> host.shareService.shareLink(title, link) },
                 onCopy = host.clipboard::copyText,
             )

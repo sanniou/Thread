@@ -68,7 +68,7 @@ class DomainInboxDependenciesV2(
     override val notice: InboxNoticePortV2? = null,
     private val nowMs: () -> Long = { currentTimeMs() },
     private val onOpenItem: (InboxItemV2) -> Unit = {},
-    private val onCopy: (String) -> Unit = {},
+    private val onCopy: ((String) -> Unit)? = null,
     /** The reader's own block rules; the same matcher the reader and the feed use. */
     private val blockFilter: DomainContentBlockFilterV2 = DomainContentBlockFilterV2.Unsupported,
 ) : InboxDependenciesV2 {
@@ -237,8 +237,11 @@ class DomainInboxDependenciesV2(
                 .firstOrNull { it.id == sourceId }?.name
             ?: sourceId
 
-    override fun copyText(text: String) {
-        if (text.isNotBlank()) onCopy(text)
+    override fun copyText(text: String): Result<Unit> {
+        if (text.isBlank()) return Result.failure(IllegalArgumentException("没有可复制的链接"))
+        val copy = onCopy
+            ?: return Result.failure(UnsupportedOperationException("当前宿主没有接入剪贴板"))
+        return runCatching { copy(text) }
     }
 
     private suspend fun sourceNames(): Map<String, String> =

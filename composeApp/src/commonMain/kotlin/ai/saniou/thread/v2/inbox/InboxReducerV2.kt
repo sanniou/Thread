@@ -290,10 +290,9 @@ object InboxReducerV2 {
 
     private fun onCopyLink(state: InboxStateV2): InboxReductionV2 {
         val link = state.detailItem?.canonicalUrl ?: return state.reduction()
-        return state.reduction(
-            InboxEffectV2.CopyLink(link),
-            InboxEffectV2.Notify("已复制链接"),
-        )
+        // No success notice here: the clipboard may refuse the text, and the store is the
+        // only place that knows. It reports 「已复制链接」 or the platform's failure.
+        return state.reduction(InboxEffectV2.CopyLink(link))
     }
 
     private fun onMarkRead(state: InboxStateV2, id: String): InboxReductionV2 {

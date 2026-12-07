@@ -164,7 +164,17 @@ interface ChatConversationDependenciesV2 {
         bookmarkId: String?,
     ): Result<Unit> = Result.failure(UnsupportedOperationException("取消收藏尚未接入"))
 
-    fun copyText(text: String) = Unit
+    /**
+     * Clipboard write for a message body or a summary.
+     *
+     * A `Result` on purpose: the reducer cannot know whether the platform clipboard
+     * accepted the text, and a page that says 「已复制」 while nothing was written is a
+     * silent lie. The default fails so a host that never wired a clipboard says so.
+     *
+     * Failure is reported; success means the platform surface accepted the text.
+     */
+    fun copyText(text: String): Result<Unit> =
+        Result.failure(UnsupportedOperationException("当前宿主没有接入剪贴板"))
 
     /** Honest no-op port used by shell tests that never open a chat route. */
     companion object {
