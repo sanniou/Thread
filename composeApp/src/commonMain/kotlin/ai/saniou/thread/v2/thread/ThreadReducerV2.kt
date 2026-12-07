@@ -400,12 +400,12 @@ object ThreadReducerV2 {
         if (replies.size <= 1) return originals + replies
         val ordered = if (reverse) {
             replies.sortedWith(
-                compareByDescending<ThreadPostV2> { it.floor ?: Long.MIN_VALUE }
+                compareByDescending<ThreadPostV2> { it.floor?.takeIf { floor -> floor > 0 } ?: Long.MIN_VALUE }
                     .thenByDescending { it.id },
             )
         } else {
             replies.sortedWith(
-                compareBy<ThreadPostV2> { it.floor ?: Long.MAX_VALUE }
+                compareBy<ThreadPostV2> { it.floor?.takeIf { floor -> floor > 0 } ?: Long.MAX_VALUE }
                     .thenBy { it.id },
             )
         }

@@ -10,6 +10,22 @@ real effect; **partial** = real core path but no/narrower v2 affordance, or lega
 **missing** = no production implementation. Test fakes, previews and default
 `Result.success(Unit)` lambdas do not count.
 
+## What `done` means here (and what it does not)
+
+`done` is a **wiring** verdict: the connector exists, the repository path exists, the v2
+affordance is rendered and its handler reaches that production path. It is **not** a
+correctness verdict: the audit did not replay real server payloads through the mappers, so a
+`done` row can still render wrong data.
+
+That is not hypothetical. NMB `thread` was `done` while a mapper sentinel (`floor = 1` on every
+reply) made the reader filter every reply out as "the OP": a 990-reply topic rendered zero
+replies and paged forever (fixed in `3ed62ca3`). The API audit below compared **request
+shapes**, not response-field semantics, so it missed the same value.
+
+Read the totals as **"wired %"**, not "works %". A separate correctness pass — replaying a real
+payload per source through the mappers and diffing the rendered fields — is the missing
+dimension; until it runs, every `done` row that depends on a mapper is `wired, unverified`.
+
 ## Capability rows (304)
 
 | Range | Rows | done | partial | missing | non-goal | unverified |

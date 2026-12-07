@@ -296,7 +296,9 @@ data class ThreadStateV2(
 
     /** `#12` / `No.12` / `12 楼` chip for a post, or null for the OP on floor sources. */
     fun identityLabel(post: ThreadPostV2): String? {
-        val floor = post.floor ?: return null
+        // 0 is the mappers' "server did not send a floor" sentinel. Printing "#0" would be a
+        // fabricated number; a source that cannot address the post shows no chip instead.
+        val floor = post.floor?.takeIf { it > 0 } ?: return null
         return when (dialect.identity) {
             // The OP already carries the `楼主` badge; a second identity chip would duplicate it.
             PostIdentityV2.Floor -> if (post.kind == PostKindV2.Original) null else "#$floor"
