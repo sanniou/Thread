@@ -16,6 +16,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.dp
@@ -64,7 +65,7 @@ class ComposePageV2SmokeTest {
 
         onNodeWithTag(COMPOSE_BODY_FIELD_TAG).performTextInput("这是要发布的正文。")
         waitForIdle()
-        onNodeWithText("9 / 20000").assertExists()
+        onNodeWithText("9 字").assertExists()
 
         writePng(onNodeWithTag("v2-compose-page").captureToImage(), "compose-desktop.png")
     }
@@ -99,7 +100,7 @@ class ComposePageV2SmokeTest {
             .performTextInput("**加粗** 和 [链接](https://example.com)")
         waitForIdle()
 
-        onNodeWithText("预览").performClick()
+        onNodeWithText("预览").performScrollTo().performClick()
         waitForIdle()
 
         onNodeWithTag(COMPOSE_PREVIEW_TAG).assertExists()

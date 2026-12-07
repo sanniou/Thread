@@ -1,6 +1,7 @@
 package ai.saniou.thread.v2.dialect
 
 import ai.saniou.coreui.v2.theme.ThreadSourceV2
+import ai.saniou.thread.domain.model.ComposerMarkup
 import ai.saniou.thread.domain.model.SourceCapabilities
 import ai.saniou.thread.domain.model.forum.FeedFilter
 
@@ -131,6 +132,24 @@ data class ThreadDialectV2(
     val supportsDelete: Boolean,
     val supportsComposer: Boolean,
     val supportsEmoticonTokens: Boolean,
+    /** Per-post watermark toggle (Tieba `pic_water_type`, NMB `water`). */
+    val supportsWatermark: Boolean = false,
+    /** Optional anonymous display name (`name_show` / NMB `name`). */
+    val supportsAnonymousAuthor: Boolean = false,
+    /** `[a,b]` dice grammar the source's own parser understands. */
+    val supportsDice: Boolean = false,
+    /** Grammar the source's parser accepts; only Markdown gets the formatting toolbar. */
+    val composerMarkup: ComposerMarkup = ComposerMarkup.Plain,
+    /** `@` autocomplete backed by the search connector's user promise. */
+    val supportsMentions: Boolean = false,
+    /** `#` autocomplete backed by the search connector's tag promise. */
+    val supportsHashtags: Boolean = false,
+    /** The picker may return audio/video next to images. */
+    val supportsMediaAttachments: Boolean = false,
+    /** A one-time third-party-client notice before the first send (Tieba). */
+    val requiresPostWarning: Boolean = false,
+    /** Source-declared body length bounds; null means the source declares none. */
+    val minPostLength: Int? = null,
     /**
      * The source can create/delete/flag Boosts (`discourse-boosts`).
      *
@@ -245,6 +264,16 @@ fun threadDialectV2(capabilities: SourceCapabilities): ThreadDialectV2 {
         // Tieba's own inline-emoticon grammar (`#(name)`); every other source posts
         // Markdown/HTML and would store the token as literal text.
         supportsEmoticonTokens = capabilities.supportsEmoticonTokens,
+        supportsWatermark = capabilities.supportsWatermark,
+        supportsAnonymousAuthor = capabilities.supportsAnonymousAuthor,
+        supportsDice = capabilities.supportsDice,
+        composerMarkup = capabilities.composerMarkup,
+        supportsMentions = capabilities.search.remote &&
+            (capabilities.search.mentionValidation || capabilities.search.userResults),
+        supportsHashtags = capabilities.search.tagAutocomplete,
+        supportsMediaAttachments = capabilities.supportsMediaAttachments,
+        requiresPostWarning = capabilities.requiresPostWarning,
+        minPostLength = capabilities.minPostLength,
         supportsBoost = capabilities.supportsBoost,
         supportsPostVoting = capabilities.supportsPostVoting,
         supportsTopicVote = capabilities.supportsTopicVote,
@@ -253,11 +282,24 @@ fun threadDialectV2(capabilities: SourceCapabilities): ThreadDialectV2 {
         supportsTopicSearch = capabilities.supportsTopicSearch,
         supportsTopicViewFilters = capabilities.supportsTopicViewFilters,
         supportsTracking = capabilities.supportsTopicTracking,
-        maxAttachments = if (capabilities.supportsAttachments) 9 else 0,
+        // Single-file sources cannot be given a longer list: the dock must refuse the second
+        // pick locally instead of letting the connector drop or reject files later.
+        maxAttachments = when {
+            !capabilities.supportsAttachments -> 0
+            capabilities.supportsMultipleAttachments ->
+                capabilities.maxAttachmentsPerPost.coerceIn(2, MAX_MULTI_ATTACHMENTS)
+            else -> 1
+        },
         commentPageSize = capabilities.commentPageSize ?: 20,
-        maxPostLength = if (capabilities.supportsReplies) 2_000 else null,
+        // No source in the connector set publishes a body-length contract; the previous
+        // 2000 was a page constant applied to every source. The composer counts characters
+        // and lets the server's own refusal (surfaced verbatim) enforce an unknown limit.
+        maxPostLength = capabilities.maxPostLength,
     )
 }
+
+/** Client ceiling for one post, matching the connector's own multi-file guard. */
+private const val MAX_MULTI_ATTACHMENTS = 10
 
 /**
  * Source identity table: accent for dots and chips (spec §2.5).

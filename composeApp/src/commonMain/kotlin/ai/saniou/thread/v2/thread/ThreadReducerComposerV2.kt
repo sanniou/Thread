@@ -1,5 +1,8 @@
 package ai.saniou.thread.v2.thread
 
+import ai.saniou.thread.domain.model.forum.isSameFileAs
+import ai.saniou.thread.v2.compose.ComposeAttachmentV2
+
 /**
  * Composer and draft transitions: reply targets, attachments, debounced draft status, send
  * and in-place editing.
@@ -25,6 +28,7 @@ internal object ThreadReducerComposerV2 {
             composer = state.composer.copy(expanded = false, emojiOpen = false),
         ).reduction()
         ThreadEventV2.OpenAttachments -> onOpenAttachments(state)
+        ThreadEventV2.OpenMedia -> onOpenMedia(state)
         ThreadEventV2.ToggleEmojiPicker -> onToggleEmoji(state)
         ThreadEventV2.CancelEdit -> onCancelEdit(state)
         ThreadEventV2.ClearComposerTarget -> state.copy(
@@ -44,17 +48,38 @@ internal object ThreadReducerComposerV2 {
         ThreadEventV2.DraftSaveFailed -> state.copy(
             composer = state.composer.copy(draftStatus = DraftStatusV2.Failed),
         ).reduction()
-        is ThreadEventV2.AttachmentPicked -> state.copy(
-            composer = state.composer.copy(attachment = event.attachment, error = null),
+        is ThreadEventV2.AttachmentPicked -> onAttachmentPicked(state, event)
+        is ThreadEventV2.AttachmentRemoved -> onAttachmentRemoved(state, event.index)
+        is ThreadEventV2.AttachmentRetried -> onAttachmentRetried(state, event.index)
+        is ThreadEventV2.ComposerWaterChanged ->
+            ThreadReducerComposerExtrasV2.onWaterChanged(state, event.water)
+        is ThreadEventV2.ComposerAuthorChanged ->
+            ThreadReducerComposerExtrasV2.onAuthorChanged(state, event.name)
+        is ThreadEventV2.ComposerPollChanged ->
+            ThreadReducerComposerExtrasV2.onPollChanged(state, event)
+        ThreadEventV2.ToggleComposerPreview -> ThreadReducerComposerExtrasV2.onTogglePreview(state)
+        ThreadEventV2.ToggleComposerFullscreen -> ThreadReducerComposerExtrasV2.onToggleFullscreen(state)
+        ThreadEventV2.ComposerWarningConfirmed -> onWarningConfirmed(state)
+        ThreadEventV2.ComposerWarningDismissed -> state.copy(
+            composer = state.composer.copy(warningOpen = false),
         ).reduction()
-        ThreadEventV2.AttachmentRemoved -> state.copy(
-            composer = state.composer.copy(attachment = null),
+        is ThreadEventV2.ComposerPhrasesLoaded -> state.copy(
+            composer = state.composer.copy(phrases = event.library),
         ).reduction()
+        is ThreadEventV2.ComposerPhrasesChanged -> state.copy(
+            composer = state.composer.copy(phrases = event.library),
+        ).reduction(ThreadEffectV2.SaveComposerPhrases(event.library))
+        is ThreadEventV2.ComposerPeopleQueryChanged ->
+            ThreadReducerComposerExtrasV2.onPeopleQueryChanged(state, event.query)
+        is ThreadEventV2.ComposerPeopleLoaded ->
+            ThreadReducerComposerExtrasV2.onPeopleLoaded(state, event)
+        is ThreadEventV2.ComposerTagQueryChanged ->
+            ThreadReducerComposerExtrasV2.onTagQueryChanged(state, event.query)
+        is ThreadEventV2.ComposerTagSuggestionsLoaded ->
+            ThreadReducerComposerExtrasV2.onTagsLoaded(state, event)
         ThreadEventV2.SendReply -> onSend(state)
         is ThreadEventV2.SendSucceeded -> onSendSucceeded(state, event.post)
-        is ThreadEventV2.SendFailed -> state.copy(
-            composer = state.composer.copy(sending = false, error = event.message),
-        ).reduction()
+        is ThreadEventV2.SendFailed -> onSendFailed(state, event.message)
         is ThreadEventV2.EditSucceeded -> onEditSucceeded(state, event)
         is ThreadEventV2.EditFailed -> state.copy(
             composer = state.composer.copy(sending = false, error = event.message),
@@ -131,7 +156,29 @@ internal object ThreadReducerComposerV2 {
 
     private fun onOpenAttachments(state: ThreadStateV2): ThreadReductionV2 {
         if (!state.canCompose || state.dialect.maxAttachments <= 0) return state.reduction()
+        if (!state.composer.canAddAttachment(state.dialect)) {
+            return state.copy(
+                composer = state.composer.copy(
+                    error = "最多附加 ${state.dialect.maxAttachments} 个文件",
+                ),
+            ).reduction()
+        }
         return state.reduction(ThreadEffectV2.PickAttachment)
+    }
+
+    /** Audio/video is a separate picker; a source that only takes images keeps the image one. */
+    private fun onOpenMedia(state: ThreadStateV2): ThreadReductionV2 {
+        if (!state.canCompose || !state.dialect.supportsMediaAttachments) {
+            return state.reduction()
+        }
+        if (!state.composer.canAddAttachment(state.dialect)) {
+            return state.copy(
+                composer = state.composer.copy(
+                    error = "最多附加 ${state.dialect.maxAttachments} 个文件",
+                ),
+            ).reduction()
+        }
+        return state.reduction(ThreadEffectV2.PickMedia)
     }
 
     /**
@@ -193,12 +240,87 @@ internal object ThreadReducerComposerV2 {
         ).reduction()
     }
 
+    /**
+     * A pick appends until the dialect's real limit; a byte-identical duplicate is refused
+     * with a visible reason instead of uploading the same file twice.
+     */
+    private fun onAttachmentPicked(
+        state: ThreadStateV2,
+        event: ThreadEventV2.AttachmentPicked,
+    ): ThreadReductionV2 {
+        val composer = state.composer
+        if (state.dialect.maxAttachments <= 0) return state.reduction()
+        if (!composer.canAddAttachment(state.dialect)) {
+            return state.copy(
+                composer = composer.copy(
+                    error = "最多附加 ${state.dialect.maxAttachments} 个文件",
+                ),
+            ).reduction()
+        }
+        if (composer.attachments.any { it.attachment.isSameFileAs(event.attachment) }) {
+            return state.copy(
+                composer = composer.copy(error = "「${event.attachment.fileName}」已在附件列表里"),
+            ).reduction()
+        }
+        return state.copy(
+            composer = composer.copy(
+                attachments = composer.attachments + ComposeAttachmentV2(event.attachment),
+                error = null,
+            ),
+        ).reduction()
+    }
+
+    private fun onAttachmentRemoved(state: ThreadStateV2, index: Int): ThreadReductionV2 {
+        val composer = state.composer
+        if (composer.sending || index !in composer.attachments.indices) return state.reduction()
+        return state.copy(
+            composer = composer.copy(
+                attachments = composer.attachments.filterIndexed { position, _ ->
+                    position != index
+                },
+            ),
+        ).reduction()
+    }
+
+    private fun onAttachmentRetried(state: ThreadStateV2, index: Int): ThreadReductionV2 {
+        val composer = state.composer
+        if (composer.sending || index !in composer.attachments.indices) return state.reduction()
+        return state.copy(
+            composer = composer.copy(
+                attachments = composer.attachments.mapIndexed { position, chip ->
+                    if (position == index) chip.copy(failed = false) else chip
+                },
+                error = null,
+            ),
+        ).reduction()
+    }
+
+    private fun onWarningConfirmed(state: ThreadStateV2): ThreadReductionV2 {
+        if (!state.composer.warningOpen) return state.reduction()
+        return onSend(state.copy(composer = state.composer.copy(warningAcknowledged = true)))
+            .let { reduction ->
+                reduction.copy(
+                    state = reduction.state.copy(
+                        composer = reduction.state.composer.copy(warningOpen = false),
+                    ),
+                )
+            }
+    }
+
     private fun onSend(state: ThreadStateV2): ThreadReductionV2 {
         val composer = state.composer
         val header = state.header ?: return state.reduction()
         val editingPostId = composer.editingPostId
         if (editingPostId != null) return onSaveEdit(state, header.topicId, editingPostId, composer)
+        // Preview is a read-only render: the dock hides send and the keyboard path is
+        // refused here too, so Ctrl+Enter can never post from preview.
+        if (composer.previewOpen) return state.reduction()
         if (!composer.canSend(state.dialect, state.isLocked)) return state.reduction()
+        if (state.dialect.requiresPostWarning && !composer.warningAcknowledged) {
+            return state.copy(
+                composer = composer.copy(warningOpen = true, error = null),
+            ).reduction()
+        }
         val next = state.copy(
             composer = composer.copy(sending = true, error = null, emojiOpen = false),
         )
@@ -210,7 +332,10 @@ internal object ThreadReducerComposerV2 {
                     text = composer.text,
                     replyToPostId = composer.replyToPostId,
                     quotePostId = composer.quotePostId,
-                    attachment = composer.attachment,
+                    attachments = composer.attachments.map { it.attachment },
+                    water = composer.water,
+                    authorName = composer.authorName.trim(),
+                    poll = composer.poll?.toDraft(),
                 ),
             ),
         )
@@ -248,7 +373,8 @@ internal object ThreadReducerComposerV2 {
         val topicId = state.header?.topicId
         val next = state.copy(
             posts = posts,
-            composer = ComposerStateV2(),
+            // Keep the phrase library: it belongs to the reader, not to this one reply.
+            composer = ComposerStateV2(phrases = state.composer.phrases),
             phase = ThreadPhaseV2.Ready,
         )
         // The reply is committed: its local draft must not reappear on the next open.
@@ -260,6 +386,22 @@ internal object ThreadReducerComposerV2 {
         } else {
             next.reduction(ThreadEffectV2.Notify("回复成功"))
         }
+    }
+
+    /**
+     * A failed send keeps every character and file. The chips are marked failed because the
+     * connector uploads inside the post and cannot attribute a byte offset after the fact;
+     * the error line carries the server's own reason.
+     */
+    private fun onSendFailed(state: ThreadStateV2, message: String): ThreadReductionV2 {
+        val composer = state.composer
+        return state.copy(
+            composer = composer.copy(
+                sending = false,
+                error = message,
+                attachments = composer.attachments.map { it.copy(failed = true) },
+            ),
+        ).reduction()
     }
 
     /**
@@ -280,7 +422,7 @@ internal object ThreadReducerComposerV2 {
         val topicId = state.header?.topicId
         val next = state.copy(
             posts = posts,
-            composer = ComposerStateV2(),
+            composer = ComposerStateV2(phrases = state.composer.phrases),
         )
         return if (topicId != null) {
             next.reduction(

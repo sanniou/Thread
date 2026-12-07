@@ -97,7 +97,14 @@ class TiebaPostingConnector internal constructor(
             draft.title?.trim()?.takeIf(String::isNotBlank)?.let(::add)
             draft.content.trim().takeIf(String::isNotBlank)?.let(::add)
             files.singleOrNull()?.let { attachment ->
-                add(imageUploader.upload(attachment, channel.name, onUploadProgress).markup)
+                add(
+                    imageUploader.upload(
+                        attachment = attachment,
+                        forumName = channel.name,
+                        onProgress = onUploadProgress,
+                        watermark = draft.water,
+                    ).markup,
+                )
             }
         }.joinToString("\n")
         return submitAddPost(
@@ -129,7 +136,14 @@ class TiebaPostingConnector internal constructor(
         val content = buildList {
             draft.content.trim().takeIf(String::isNotBlank)?.let(::add)
             files.singleOrNull()?.let { attachment ->
-                add(imageUploader.upload(attachment, channel.name, onUploadProgress).markup)
+                add(
+                    imageUploader.upload(
+                        attachment = attachment,
+                        forumName = channel.name,
+                        onProgress = onUploadProgress,
+                        watermark = draft.water,
+                    ).markup,
+                )
             }
         }.joinToString("\n")
         val quoteId = draft.quotePostId?.takeIf(String::isNotBlank)

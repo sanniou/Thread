@@ -242,7 +242,7 @@ internal object ThreadReducerPostV2 {
                 replyToName = null,
                 quotePostId = null,
                 quoteLabel = null,
-                attachment = null,
+                attachments = emptyList(),
                 emojiOpen = false,
                 error = null,
                 draftStatus = DraftStatusV2.Idle,

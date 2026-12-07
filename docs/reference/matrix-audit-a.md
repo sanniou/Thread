@@ -17,10 +17,10 @@ The brief says 127 rows; the §1.1–1.7 tables in `feature-matrix.md:69-267` ac
 | 1.2 Feed/discovery | 20 | 20 | 0 | 0 | 0 | 0 |
 | 1.3 Forum/category/tag | 14 | 12 | 0 | 0 | 2 | 0 |
 | 1.4 Thread/floors/nested | 30 | 30 | 0 | 0 | 0 | 0 |
-| 1.5 Composer | 35 | 10 | 10 | 15 | 0 | 0 |
+| 1.5 Composer | 35 | 29 | 0 | 0 | 6 | 0 |
 | 1.6 Media | 15 | 15 | 0 | 0 | 0 | 0 |
 | 1.7 Reactions/votes/polls | 10 | 10 | 0 | 0 | 0 | 0 |
-| **TOTAL** | **135** | **108** | **10** | **15** | **2** | **0** |
+| **TOTAL** | **135** | **127** | **0** | **0** | **8** | **0** |
 
 `non-goal` = proven absent with a citation (same convention as `matrix-audit-b.md`); it is not
 work that was skipped. A row only counts as `done` when a registered connector has a real
@@ -135,43 +135,54 @@ on a source id, and every read is a real endpoint; the two non-goals are cited b
 | thread.revisions | Edit history | done | `GET /posts/{id}/revisions/{version}.json` `core/discourse/DiscoursePostRevisionConnector.kt:22-60`; `version`/`can_view_edit_history` mapped `core/discourse/remote/dto/DiscourseMapper.kt:201`; sheet with prev/next/diff `comp/thread/ThreadRevisionSheetV2.kt:36`; menu entry `comp/thread/ThreadPostActionBarV2.kt:235-236`; server post id `comp/thread/ThreadPostV2.kt` (`serverPostId`); tests `ThreadReadingStoreV2Test.revisionsOpenAtTheLatestAndStepByVersion`, contract test (path/neighbour chain/meta changes/version 0) | — |
 
 ### 1.5
+Paths are abbreviated in this table: `comp/` = `composeApp/src/commonMain/kotlin/ai/saniou/thread/v2/`,
+`dom/` = `core-domain/src/commonMain/kotlin/ai/saniou/thread/domain/`, `core-data/.../` =
+`core-data/src/commonMain/kotlin/ai/saniou/thread/data/source/`. Tests live under
+`composeApp/src/jvmTest/kotlin/ai/saniou/thread/v2/` unless the row says otherwise.
+
+Re-derived after the composer implementation pass. Both surfaces (new topic and reply dock)
+share one selection-aware text kernel (`ComposerTextV2.kt`), one tool model
+(`ComposerToolsV2.kt`), one rail/palette (`ComposerToolRailV2.kt`) and one poll editor
+(`ComposerPollEditorV2.kt`); a toolbar button therefore acts on the real field, not a copy.
+Non-goals carry the reference citation that proves the missing client-side machinery.
+
 | ID | Capability | Verdict | Thread evidence | What remains |
 |---|---|---|---|---|
-| composer.reply | Reply to topic | done | Dock `comp/thread/ThreadPageV2.kt:132`; `DomainThreadDependenciesV2.kt:508-524` | — |
-| composer.newThread | Create topic | done | `comp/wiring/DomainComposeDependenciesV2.kt:118-170` real `createThread`; page `comp/compose/ComposePageV2.kt` | — |
-| composer.quoteReply | Quote a floor | done | `ThreadPostV2.kt:342-350`; quote id carried `DomainThreadDependenciesV2.kt:511-514` | — |
-| composer.mention | @ mention picker | partial | User search exists `core/discourse/DiscourseSource.kt:448-458`; no picker in `ComposerDockV2.kt` | picker + validation |
-| composer.hashtag | # hashtag autocomplete | missing | No hashtag client/UI in v2 (grep = 0) | whole flow |
-| composer.emoji | Emoji panel | partial | Panel `comp/thread/ComposerEmojiPanelV2.kt:75-130`; insertion appends to end (`:228-235`), not at caret | caret insertion |
-| composer.phrases | Text snippets | missing | No phrase store/grid in v2 (grep = 0) | phrases |
-| composer.dice | Dice syntax | missing | No dice dialog in v2 (grep = 0) | dice |
-| composer.image | Attach image | done | Picker `DomainThreadDependenciesV2.kt:765`; upload through createReply (`:508-524`) | — |
-| composer.multiImage | Multiple attachments | partial | New topic keeps a list (`comp/compose/ComposeStateV2.kt:57-70`); reply dock is one attachment (`ComposerDockV2.kt:132-150`) | reply multi-file |
-| composer.upload | Upload pipeline | done | `DomainComposeDependenciesV2.kt:153-178` progress overload; `CompStateV2.kt:200-240` aggregate bytes | — |
-| composer.uploadRetry | Per-file retry | partial | Retry/remove chips for new-topic attachments (`comp/compose/ComposeAttachmentSectionV2.kt:28-80`); none in reply dock | reply retry UI |
-| composer.watermark | Watermark toggle | partial | `PostDraft.water` (`dom/model/forum/PostDraft.kt:13`) is sent by NMB `core/nmb/NmbCapabilityConnectors.kt:105`; no v2 control | toggle |
-| composer.voice | Voice message | missing | No recorder in v2 (grep = 0) | recorder |
-| composer.media | Video/audio attach | missing | Toolbar has attachment + emoji only (`ComposerDockV2.kt:196-224`) | media attach |
-| composer.draw | Draw on image | missing | No drawing board in v2 (grep = 0) | draw editor |
-| composer.titleField | Optional title | done | `comp/compose/ComposeStateV2.kt:174-176`; field rendered `ComposePageV2.kt` | — |
-| composer.authorField | Anonymous author | partial | `PostDraft.name` (`dom/model/forum/PostDraft.kt:11`) sent by NMB `core/nmb/NmbCapabilityConnectors.kt:103`; no v2 field | author field |
-| composer.accountPicker | Per-post account | missing | No identity picker in either composer (grep = 0) | account chip |
-| composer.boardPicker | Per-post board | done | Channel tabs `comp/compose/ComposeSectionsV2.kt:83-92`; catalog `DomainComposeDependenciesV2.kt:70-100` | — |
-| composer.draft | Autosave | done | Debounce `comp/thread/ThreadStoreV2.kt:383-391`; new-topic `DomainComposeDependenciesV2.kt:179-200` | — |
-| composer.draftList | Draft manager | partial | `PostDraftRepository.observeAll` (`dom/repository/PostDraftRepository.kt:8`, impl `core/repository/PostDraftRepositoryImpl.kt`); no v2 screen | draft list |
-| composer.preview | Render preview | partial | New topic: `comp/compose/ComposePageV2.kt:235-281`; reply dock has no preview | reply preview |
-| composer.richText | Formatting toolbar | missing | No B/I/S/code toolbar in `ComposerDockV2.kt` (grep = 0) | toolbar |
-| composer.richEditor | WYSIWYG mode | missing | No rich editor kernel in v2 (grep = 0) | editor |
-| composer.charCount | Counter / limit | partial | Local 20k (`CompStateV2.kt:110-113`) and dialect cap (`ComposerDockV2.kt:236-250`); no server plugin rules | server rules |
-| composer.warning | Risk/rules gate | missing | No pre-send warning in v2 composer (grep = 0) | gate |
-| composer.discardConfirm | Discard guard | done | `CompStateV2.kt:157-160`; dialog `ComposePageV2.kt:235` | — |
-| composer.fullscreen | Expand composer | missing | Dock animates 64↔220 dp only (`ComposerDockV2.kt:70-80`); no full-height mode | fullscreen |
-| composer.imeSend | Send from keyboard | done | Ctrl/⌘+Enter `ComposerDockV2.kt:88-96`; Enter newline | — |
-| composer.pollBuilder | Poll builder | partial | `CompStateV2.kt:94-108`; `comp/compose/ComposePollBuilderV2.kt`; no min/max/chart/close and new-topic only | min/max/chart/close, replies |
-| composer.template | Topic template | missing | No template picker (grep = 0) | templates |
-| composer.encrypt | Encrypted block | missing | No crypto sheet (grep = 0) | encrypt/decrypt |
-| composer.blocks | Block inserters | missing | No table/callout/date insert (grep = 0) | blocks |
-| composer.quickPanel | Tool palette | missing | Only the global shell palette (`comp/shell/WorkbenchShell.kt:1504`); no composer tool palette | tool palette |
+| composer.reply | Reply to topic | done | Dock `comp/thread/ComposerDockV2.kt:92`; send adapter `comp/wiring/DomainThreadDependenciesV2.kt:792`; draft/send/un-send lifecycle `comp/thread/ThreadReducerComposerV2.kt:310`; tests `ThreadComposerReducerV2Test` (send carries files/water/name/poll) | — |
+| composer.newThread | Create topic | done | Real `createThread` `comp/wiring/DomainComposeDependenciesV2.kt:166-225`; page `comp/compose/ComposePageV2.kt:179`; channel catalog `comp/wiring/DomainComposeDependenciesV2.kt:70-117` | — |
+| composer.quoteReply | Quote a floor | done | Floor action `comp/thread/ThreadPostBlocksV2.kt:276` (only when the dialect allows quoting) → `ThreadEventV2.Quote` (`comp/thread/ThreadReducerComposerV2.kt:23`); quote id carried `comp/thread/ReplyDraftV2.kt:6-26` → `comp/wiring/DomainThreadDependenciesV2.kt:806-808` (quote floor + sub-post id) | — |
+| composer.mention | @ mention picker | done | Autocomplete bar `comp/thread/ComposerDockV2.kt:294-330` (page equivalent `comp/compose/ComposeEditorV2.kt:75`); search `comp/thread/ThreadReducerComposerExtrasV2.kt:45`; users via grouped search `comp/wiring/DomainComposeDependenciesV2.kt:289-307`; pre-send validation `:347-370`; tests `ComposeReducerExtrasV2Test.peopleAndTagsOnlyQueryWhenTheCatalogPushSaysSo`, `DomainComposeDependenciesV2ComposerTest.theDirectoryAsksGroupedSearchForUsersAndTheTagEndpointForTags` (plus the existing mention-validation tests) | — |
+| composer.hashtag | # hashtag autocomplete | done | Tool `comp/compose/ComposerToolsV2.kt:41`; picker bar `comp/thread/ComposerDockV2.kt:294-330`; tag endpoint `comp/wiring/DomainComposeDependenciesV2.kt:309-327`; reducer `comp/thread/ThreadReducerComposerExtrasV2.kt:70`; test same directory test + `ThreadComposerReducerV2Test.peopleAndTagsQueryOnlyWhereTheDialectDeclaresThem` | — |
+| composer.emoji | Emoji panel | done | Inline strip `comp/compose/ComposerEmojiSheetV2.kt:101` (Tieba `#(name)` tab + kaomoji tab), mounted `comp/thread/ComposerDockV2.kt:332`; insertion goes through the shared caret rule `comp/compose/ComposerTextV2.kt:47`; tests `ComposerTextV2Test.insertAtTheCaretLandsInTheMiddleNotAtTheEnd`, `ComposerEmojiPanelV2SmokeTest` | — |
+| composer.phrases | Text snippets | done | Library + drag reorder + add/edit/delete/reset `comp/compose/ComposerPhrasesV2.kt:40-68`; panel `comp/compose/ComposerToolSheetsV2.kt:126` (long-press drag, lightdao `util_funtions.dart:309-520`); desktop file store `comp/compose/ComposerPhrasesV2.kt:95-120` + `DesktopComposerPhraseFileV2`; tests `ComposerPhrasesV2Test` (6) | — |
+| composer.dice | Dice syntax | done | Dialog `comp/compose/ComposerToolSheetsV2.kt:42`; `[a,b]` snippet `comp/compose/ComposerToolsV2.kt:211-215`; reducer gate `supportsDice` (`comp/dialect/SourceDialectV2.kt:140,269`), NMB advertises it (`core-data/.../nmb/NmbSource.kt:97`); test `ComposerTextV2Test.diceSnippetsMatchTheReferenceDialog` | — |
+| composer.image | Attach image | done | Picker `comp/wiring/DomainThreadDependenciesV2.kt:1140` / `comp/wiring/DomainComposeDependenciesV2.kt:271`; upload through `createReply`/`createThread`; chips `comp/thread/ComposerDockChromeV2.kt:30-74` | — |
+| composer.multiImage | Multiple attachments | done | Reply list `comp/thread/ComposerStateV2.kt:44` (legacy `attachment` getter `:75-76`), chips + retry `comp/thread/ComposerDockChromeV2.kt:30-74`; source-declared ceiling `comp/dialect/SourceDialectV2.kt:287-295` (single-file sources refuse the 2nd pick); tests `ThreadComposerReducerV2Test.aMultiFileSourceAppendsAndRefusesAByteIdenticalDuplicate`, `aSingleFileSourceRefusesTheSecondPickWithTheRealLimit` | — |
+| composer.upload | Upload pipeline | done | Post-wide progress `comp/wiring/DomainComposeDependenciesV2.kt:145-228`; aggregate bytes + per-file status `comp/compose/ComposeStateV2.kt:250-300`; state pinned by `ComposePageV2SmokeTest.uploadingShowsRealProgressAndDisablesSubmit` | — |
+| composer.uploadRetry | Per-file retry | done | Retry clears only its chip `comp/thread/ThreadReducerComposerV2.kt:285-296`, send failure marks all `:396-410`; chips render per-file status/retry `comp/thread/ComposerDockChromeV2.kt:30-74`; test `ThreadComposerReducerV2Test.aRetryClearsOnlyItsOwnChipAndAFailedSendMarksThemAll` | — |
+| composer.watermark | Watermark toggle | done | Toggle `comp/thread/ComposerDockChromeV2.kt:76-116` + `comp/compose/ComposeExtrasV2.kt:44-95`; gated by `SourceCapabilities.supportsWatermark` (`dom/model/SourceCapabilities.kt:134`) in both adapters (`comp/wiring/DomainComposeDependenciesV2.kt:209`, `comp/wiring/DomainThreadDependenciesV2.kt:805`); Tieba multipart `core-data/.../TiebaImageUploader.kt:67` (`2` default / `0` off), NMB `core-data/.../nmb/NmbCapabilityConnectors.kt:103-106`; tests `TiebaImageUploaderTest.theMultipartCarriesTheForumDefaultWatermarkUnlessThePostTurnsItOff`, `NmbPostingConnectorTest` | — |
+| composer.voice | Voice message | non-goal | The reference records through a platform audio plugin + transcoder (`CFluxDo/lib/widgets/markdown_editor/voice_recorder_sheet.dart:1-24`, `webm_opus_to_caf.dart:5`). Thread v2 is desktop-first and has no microphone-capture port in `core-domain`/`core-data`; shipping a recorder actual only on one target would show a dead button on the others, which the brief forbids | recorder port (mobile-first), not this family |
+| composer.media | Video/audio attach | done | Tool `comp/compose/ComposerToolsV2.kt:51`; separate picker `AttachmentPicker.pickMedia` (`feature-forum/.../AttachmentPicker.kt:17`) with desktop content types `composeApp/src/jvmMain/kotlin/ai/saniou/thread/DesktopAttachmentPicker.kt:26,60-70`; Discourse embeds each upload with its video/audio marker (`core-data/.../DiscourseCapabilityConnectors.kt:110-119`); test `DiscoursePostingConnectorTest.videoAndAudioUploadsUseDiscourseMediaMarkers` | — |
+| composer.draw | Draw on image | non-goal | The reference is a Flutter canvas editor that rasterizes and saves a composited image (`lightdao/lib/ui/page/drawing_board_page.dart:13-77`). Thread has no common raster decode/compose/save port (only dimension readers, `core-data/.../TiebaImageUploader.kt` `ImageDimensions`), so a drawing surface cannot produce a real upload on every target | image raster toolchain, not this family |
+| composer.titleField | Optional title | done | `comp/compose/ComposeStateV2.kt:189-194` visibility from `requiresTitle`; field `comp/compose/ComposeEditorV2.kt:21-36`, mounted only when shown `comp/compose/ComposePageV2.kt:291-293`; render smoke `ComposePageV2SmokeTest.phoneComposeHidesTheTitleForFloorSourcesAndScreenshots` | — |
+| composer.authorField | Anonymous author | done | Optional field `comp/thread/ComposerDockChromeV2.kt:76-116` / page `comp/compose/ComposeExtrasV2.kt:44-95`; gated by `supportsAnonymousAuthor` (`dom/model/SourceCapabilities.kt:141`); Tieba `name_show` in the add-post form `core-data/.../tieba/TiebaCapabilityConnectors.kt:164-199`, NMB `name` `core-data/.../nmb/NmbCapabilityConnectors.kt:103-106`; tests `DomainComposeDependenciesV2ComposerTest.submitCarriesWaterAuthorPollAndTheOrderedAttachments`, `DomainThreadComposerDependenciesV2Test.sendReplyForwardsWaterAuthorAndPollOnlyWhenTheSourceDeclaresThem` | — |
+| composer.accountPicker | Per-post account | non-goal | The reference switches a client-held cookie list inside the composer (`lightdao/lib/ui/widget/util_funtions.dart:720-775`). Thread has exactly one signed-in credential per source; switching lives in the account surface (`v2/account/**`, outside this family). A per-post picker would duplicate auth state or list one item | multi-profile auth port, not this family |
+| composer.boardPicker | Per-post board | done | Channel tabs `comp/compose/ComposeSectionsV2.kt:105-209`; catalog `comp/wiring/DomainComposeDependenciesV2.kt:70-117`; the single-source chip is a real control, not a dead hit target (`:76-81`, `ComposeSourceSectionV2Test.aSingleSourceChipStillEmitsSelectSource`), and a switch reloads the new source's channels (`ComposeSourceSectionV2Test.tappingAnotherSourceEmitsItsIdAndReloadsChannels`); read-only sub-channel gate `DomainComposeDependenciesV2Test` | — |
+| composer.draft | Autosave | done | Debounce `comp/thread/ThreadStoreV2.kt:647` (`DRAFT_DEBOUNCE_MS = 800L` at `:882`); new-topic `comp/wiring/DomainComposeDependenciesV2.kt:230-269`; draft restore only into a blank form `ComposeReducerExtrasV2/DraftReducer` tests | — |
+| composer.draftList | Draft manager | done | Sheet `comp/compose/ComposeExtrasV2.kt:139-215`, mounted `comp/compose/ComposePageSheetsV2.kt:60-62`; channel-only records + channel names `comp/wiring/ComposeDraftListV2.kt:20-77`; open/restore/delete reducer `comp/compose/ComposeReducerExtrasV2.kt:69-131`; tests `ComposeReducerExtrasV2Test.theDraftManagerLoadsRestoresAndDeletesThroughEffects`, `DomainComposeDependenciesV2ComposerTest.theDraftManagerListsOnlyChannelDraftsNewestFirstAndDeletesTheChosenKey` | — |
+| composer.preview | Render preview | done | New topic renders the shared parser `comp/compose/ComposePreviewV2.kt:31` (page `comp/compose/ComposePageV2.kt:286`), replacing the editor rather than shadowing it; reply dock has its own preview `comp/thread/ComposerDockV2.kt:263` (`COMPOSER_PREVIEW_TAG`); no submit in preview; tests `ComposePageV2SmokeTest.previewRendersTheSharedBodyMarkupAndOffersNoSubmit` | — |
+| composer.richText | Formatting toolbar | done | Rail `comp/compose/ComposerToolRailV2.kt:47-100`, grid groups + quick palette `:106-130,191-250`; selection-aware actions on the real `TextFieldValue` `comp/compose/ComposerTextV2.kt:47-227` + `comp/compose/ComposerToolsV2.kt:164-207`; mounted in both surfaces (`comp/thread/ComposerDockV2.kt:339-345`, `comp/compose/ComposeEditorV2.kt:44-120` body section); shortcuts Ctrl+B/I/E/K/Q, Ctrl+Shift+X/D; the field remembers the real selection across the focus hand-off to a sheet/button (`comp/compose/ComposerFieldV2.kt:53-140` `ComposerTextStateV2.lastRange`), which is what makes "select a word, press 加粗" wrap the word instead of the caret; tests `ComposerTextV2Test` (14), `ComposerTextStateV2Test` (3), `ComposerDockToolbarV2Test` (2 composition-level) | — |
+| composer.richEditor | WYSIWYG mode | non-goal | The reference's WYSIWYG is a self-built Flutter editor kernel (`CFluxDo/lib/widgets/markdown_editor/rich_composer/rich_composer_editor.dart:1-6`, a 2.6k-line semantic session that mirrors back into `controller.text`). Thread's editor is a single source-mode `TextFieldValue` kernel; a second document model would duplicate draft/char-count/submit paths | a second editor kernel, not this family |
+| composer.charCount | Counter / limit | done | Counter + source-declared bounds `comp/compose/ComposeStateV2.kt:215,346-350` (label rendered `comp/compose/ComposeEditorV2.kt:100-106`, fullscreen `comp/compose/ComposeExtrasV2.kt:270-280`); capability fields `dom/model/SourceCapabilities.kt:172-179` (no hard-coded 20k any more); dialect `dialect/SourceDialectV2.kt:276,297`; server refusal surfaced verbatim in `comp/compose/ComposeReducerExtrasV2.kt:157`; tests `ComposeReducerV2Test` (source limit + minimum + no-ceiling). The reference's extra per-plugin rules are client-side (`CFluxDo` inventory `cfluxdo-inventory.md:999`); no connector exposes a rules endpoint | — |
+| composer.warning | Risk/rules gate | done | Gate in both reducers (`comp/compose/ComposeReducerV2.kt:282-284`, `comp/thread/ThreadReducerComposerV2.kt:298-310`) with one-time confirm; sheet `comp/compose/ComposeExtrasV2.kt:97-137`, mounted `comp/compose/ComposePageSheetsV2.kt:63-68` and `comp/thread/ComposerDockV2.kt:398-403`; tests `ComposeReducerExtrasV2Test.theWarningGateOpensTheNoticeOnTheFirstSendAndOnlySendsAfterConfirming`, `ThreadComposerReducerV2Test.theWarningGateStopsTheReplyAndConfirmingSendsItOnce` | — |
+| composer.discardConfirm | Discard guard | done | `comp/compose/ComposeStateV2.kt:357-360` `hasUnsavedInput`; dialog `comp/compose/ComposePageSheetsV2.kt:78-84` (moved out of `ComposePageV2.kt`); back guard `comp/compose/ComposePageV2.kt:80` `ComposeBackGuardV2`; `ComposeShellIntegrationTest.aDirtyBackRequestIsInterceptedByTheDiscardConfirm` | — |
+| composer.fullscreen | Expand composer | done | Dock mode `comp/thread/ComposerDockV2.kt:186,404-415` → `comp/thread/ThreadComposerEditorsV2.kt:96` `ThreadComposerFullscreenV2` (real Dialog, same buffer/rail); page overlay `comp/compose/ComposeExtrasV2.kt:220-320`, mounted `comp/compose/ComposePageSheetsV2.kt:69-75`; test `ThreadComposerReducerV2Test.previewAndFullscreenAreDisplayOnlyAndFrozenWhileSending` | — |
+| composer.imeSend | Send from keyboard | done | Ctrl/⌘+Enter `comp/thread/ComposerDockV2.kt:164-190`, page `comp/compose/ComposePageV2.kt:238-255`; Enter inserts a newline (`comp/compose/ComposerFieldV2.kt` field is `singleLine` only while collapsed); `ThreadPageV2SmokeTest.composerExpandsOnTypingAndEnterInsertsNewline` | — |
+| composer.pollBuilder | Poll builder | done | Shared builder `comp/compose/ComposerPollEditorV2.kt:34` (question/options/duration/multiple/min/max/chart); mounted page `comp/compose/ComposePageV2.kt:302` and reply dock `comp/thread/ComposerDockV2.kt:238` via `comp/thread/ComposerDockChromeV2.kt:118`; markup `core-data/.../DiscoursePollMarkup.kt:27-45` (`min`/`max`/`chartType`/`close`); replies allowed by the connector (`DiscourseCapabilityConnectors`, `comp/wiring/DomainThreadDependenciesV2.kt:812`); tests `ComposeReducerExtrasV2Test.pollBoundsAndChartFlowIntoTheDraft`, `ThreadComposerReducerV2Test.aReplyPollIsForwardedOnlyWhereTheDialectAllowsIt`, `DiscoursePostingConnectorTest.aBoundedPollEmitsMinMaxChartAndTheComputedCloseDate`, `repliesCarryThePollBlockInTheSameRawPost` | — |
+| composer.template | Topic template | non-goal | The reference's templates are a Discourse **plugin** endpoint pair (`CFluxDo/lib/services/discourse/_templates.dart:8` GET `/discourse_templates`, `:30` POST `/discourse_templates/{id}/use`). No connector in `core-domain/.../source` registers a template route, so the picker would list nothing | a template connector, not this family |
+| composer.encrypt | Encrypted block | non-goal | The reference encrypts selected text into an ```enc block through a key store + decryptor (`CFluxDo/lib/widgets/markdown_editor/markdown_toolbar.dart:618`, `crypto_encrypt_sheet.dart`). Thread has no read-side decryptor/key store; posting text no reader (including the author after a reinstall) can decrypt is worse than omitting the button | crypto key store + reader decryptor, not this family |
+| composer.blocks | Block inserters | done | Table/Callout/Details/Date/Math/Toc in `comp/compose/ComposerToolsV2.kt:164-207`, inserted on their own paragraph with caret inside (`comp/compose/ComposerTextV2.kt:124` `composerInsertBlockV2`); tests `ComposerTextV2Test.blockToolsLandOnTheirOwnParagraphAndPlaceTheCaretInside`, `insertBlockAddsNoBlankLinesWhenTheBufferAlreadyEndsInParagraphs` | — |
+| composer.quickPanel | Tool palette | done | Searchable palette `comp/compose/ComposerToolRailV2.kt:106-130,191-243`; Ctrl/⌘+Shift+P opens it from both surfaces (`comp/compose/ComposePageV2.kt:247-250` maps the chord, `comp/thread/ComposerDockV2.kt:164-190`, `quickPanelNonce`); same rail/actions as the visible buttons | — |
 
 ### 1.6
 Re-derived a second time after the 1.6 implementation pass (peek, share, Tieba voice,
@@ -291,30 +302,30 @@ Covered: §3.1 account/shell rows only (profile-editor and theme-editor rows bel
 | quote | 3.3 | done | `ThreadPostV2.kt:342-350` | — |
 | copy | 3.3 | partial | copy-link only (`ThreadPostV2.kt:409`) | no copy content |
 | report / flag | 3.3 | done | `ThreadPostV2.kt:419-424`; sheet `ThreadPageSheetsV2.kt:107` | — |
-| send icon → spinner | 3.4 | done | `ComposerDockV2.kt:180-200`; `CompStateV2.kt:143-148` | — |
-| 表情 (emoji) | 3.4 | done | `ComposerDockV2.kt:210-224`; panel `ComposerEmojiPanelV2.kt:75` | appends at end, not caret |
-| 图片 (AddPhotoAlternate) | 3.4 | done | `ComposerDockV2.kt:199-208`; picker `DomainThreadDependenciesV2.kt:765` | single file in reply |
+| send icon → spinner | 3.4 | done | `comp/thread/ComposerDockV2.kt:164-190,296-310`; `comp/compose/ComposeStateV2.kt:380-395` | — |
+| 表情 (emoji) | 3.4 | done | `comp/thread/ComposerDockV2.kt:332-338`; strip `comp/compose/ComposerEmojiSheetV2.kt:101`; caret insertion `comp/compose/ComposerTextV2.kt:47` | — |
+| 图片 (AddPhotoAlternate) | 3.4 | done | chips `comp/thread/ComposerDockChromeV2.kt:30-74`; picker `comp/wiring/DomainThreadDependenciesV2.kt:1140`; ceiling `comp/dialect/SourceDialectV2.kt:287-295` | — |
 | 原图 checkbox | 3.4 | missing | no original-upload toggle (grep = 0) | — |
-| 添加水印 | 3.4 | missing | no watermark toggle (grep = 0) | — |
-| 标题 / 作者 | 3.4 | partial | title only on new topic (`CompStateV2.kt:174-176`); no author field | author absent |
+| 添加水印 | 3.4 | done | toggle `comp/thread/ComposerDockChromeV2.kt:76-116`; multipart `core-data/.../tieba/TiebaImageUploader.kt:67`, `core-data/.../nmb/NmbCapabilityConnectors.kt:103-106` | — |
+| 标题 / 作者 | 3.4 | done | title `comp/compose/ComposeEditorV2.kt:21-36` (shown `comp/compose/ComposePageV2.kt:291-293`); author `comp/thread/ComposerDockChromeV2.kt:76-116` + `comp/compose/ComposeExtrasV2.kt:44-95`, gated by `dom/model/SourceCapabilities.kt:141` | — |
 | 更多编辑项 | 3.4 | missing | no options toggle | — |
-| 本串记住当选饼干 | 3.4 | missing | no per-thread identity memory | — |
-| fullscreen / fullscreen_exit | 3.4 | partial | dock expands to fixed 220 dp (`ComposerDockV2.kt:70-80`), not fullscreen | — |
-| 骰子 (casino) | 3.4 | missing | no dice tool | — |
-| 短语 (emoji_emotions) | 3.4 | missing | no phrase grid | — |
-| 添加 / 结束 / 自定义 (phrases) | 3.4 | missing | no phrase manager | — |
-| 画板 (draw) | 3.4 | missing | no drawing board | — |
-| 版面 picker / 饼干 picker | 3.4 | partial | channel tabs `ComposeSectionsV2.kt:83-92`; no account picker | — |
-| + (options toggle) | 3.4 | missing | no options menu | — |
-| B / I / S / code / link / quote / list / H | 3.4 | missing | no formatting toolbar | — |
-| image / attachment / media | 3.4 | partial | attachment only (`ComposerDockV2.kt:199`); no media attach | — |
-| poll / table / callout / details / template / encrypt / TOC / grid | 3.4 | partial | poll builder only for new topic (`CompStateV2.kt:94`) | rest absent |
-| 预览 (eye) | 3.4 | partial | new topic `ComposePageV2.kt:235-281`; no reply preview | — |
-| rich/source mode switch | 3.4 | missing | no editor kernel | — |
+| 本串记住当选饼干 | 3.4 | non-goal | per-thread identity is the account-picker non-goal in §1.5 (one credential per source; switching belongs to `v2/account/**`) | — |
+| fullscreen / fullscreen_exit | 3.4 | done | dock `comp/thread/ComposerDockV2.kt:186,404-415` → `comp/thread/ThreadComposerEditorsV2.kt:96` Dialog; page `comp/compose/ComposeExtrasV2.kt:220` | — |
+| 骰子 (casino) | 3.4 | done | sheet `comp/compose/ComposerToolSheetsV2.kt:42`; `[a,b]` `comp/compose/ComposerToolsV2.kt:211-215` | — |
+| 短语 (emoji_emotions) | 3.4 | done | grid + drag `comp/compose/ComposerToolSheetsV2.kt:126-260`; library `comp/compose/ComposerPhrasesV2.kt:40-68` | — |
+| 添加 / 结束 / 自定义 (phrases) | 3.4 | done | same panel (add/edit/delete/reset); desktop store `comp/compose/ComposerPhrasesV2.kt:95-124`; `ComposerPhrasesV2Test` | — |
+| 画板 (draw) | 3.4 | non-goal | reference rasterizes a Flutter canvas (`lightdao/lib/ui/page/drawing_board_page.dart:13-77`); no common raster compose/save port | see §1.5 |
+| 版面 picker / 饼干 picker | 3.4 | partial | board tabs `comp/compose/ComposeSectionsV2.kt:105-209` (single-source chip is a real control, `ComposeSourceSectionV2Test`); account picker is a §1.5 non-goal (one credential per source) | — |
+| + (options toggle) | 3.4 | partial | inline options row (`comp/thread/ComposerDockChromeV2.kt:76-116`) instead of a popup menu | popup form not needed |
+| B / I / S / code / link / quote / list / H | 3.4 | done | rail `comp/compose/ComposerToolRailV2.kt:47-100`; real-field writes `comp/compose/ComposerToolsV2.kt:164-207`; `ComposerTextV2Test` | — |
+| image / attachment / media | 3.4 | done | attachment + media tools `comp/compose/ComposerToolsV2.kt:50-52`; `pickMedia` `feature-forum/.../AttachmentPicker.kt:17`; Discourse markers `core-data/.../discourse/DiscourseCapabilityConnectors.kt:110-119` | — |
+| poll / table / callout / details / template / encrypt / TOC / grid | 3.4 | partial | poll `comp/compose/ComposerPollEditorV2.kt:34` (both surfaces); table/callout/details/TOC `comp/compose/ComposerToolsV2.kt:164-207`; template+encrypt are §1.5 non-goals | grid not implemented |
+| 预览 (eye) | 3.4 | done | new topic `comp/compose/ComposePageV2.kt:286`; reply dock `comp/thread/ComposerDockV2.kt:263-292` | — |
+| rich/source mode switch | 3.4 | non-goal | reference's WYSIWYG is its own kernel (`CFluxDo/.../rich_composer_editor.dart:1-6`); Thread has one source kernel | see §1.5 |
 | undo / redo / cut / copy / paste | 3.4 | missing | native field only, no toolbar | — |
 | cursor pad arrows | 3.4 | missing | no arrow pad | — |
-| submit (circular send) | 3.4 | done | `ComposerDockV2.kt:183-200` | — |
-| draft status (saved/unsaved) | 3.4 | done | `ComposerDockV2.kt:226-234` | — |
+| submit (circular send) | 3.4 | done | `comp/thread/ComposerDockV2.kt:296-310` | — |
+| draft status (saved/unsaved) | 3.4 | done | `comp/thread/ComposerDockV2.kt:339-360` | — |
 | 发送 / 取消 (dialog) | 3.4 | missing | send is immediate, no confirm dialog | — |
 
 ## Gestures (§4.x)
@@ -415,6 +426,12 @@ Covered: §4.1 all rows; §4.2 all rows except the chat-composer row (family 1.1
 - **Fixed in the 1.2 pass — the hidden-by-filter count was a dead label.** The bar printed 已隐藏 N 条 and nothing could open a manager. It is now a chip into the rule editor (`comp/feed/FeedFilterBarV2.kt:151-158`).
 - **Fixed in the 1.2 pass — `FeedStateV2.cached` could never be true.** The state and the banner existed, but the adapter only ever returned `cached=false`, so the stale strip was unreachable. A failed full read now serves the session's last good page with `cached=true` (`comp/wiring/DomainFeedDependenciesV2.kt:311-340`).
 - **Fixed in the 1.2 pass — `FeedFilterKindV2.Following` was unreachable vocabulary.** It mapped to `null`, so it could never be advertised. 关注 is Tieba's own trend tab and is offered as a scope chip; the enum now maps 1:1 onto `FeedFilter` (`comp/dialect/SourceDialectV2.kt:34-52`).
+- **Fixed in the 1.5 pass — the reply preview could still send.** The dock hid the submit button in preview but `ThreadReducerComposerV2.onSend` had no guard, so Ctrl+Enter (or a queued submit) posted the unrendered text. `onSend` now returns unchanged state while `composer.previewOpen`, and `ThreadComposerReducerV2Test.previewAndFullscreenAreDisplayOnlyAndFrozenWhileSending` pins it.
+- **Fixed in the 1.5 pass — a toolbar button wrapped the caret, not the selection.** Pressing 加粗 (or any rail/sheet action) moved focus out of the field, so `TextFieldValue.selection` had already collapsed and the tool wrapped an empty span at the caret. `ComposerTextStateV2` now remembers the last non-collapsed range (`comp/compose/ComposerFieldV2.kt:53-140`) and tools read it; `ComposerDockToolbarV2Test.boldWrapsTheSelectedTextInTheRealField` asserts `**ab**` in the real field, not a copy.
+- **Fixed in the 1.5 pass — the emoji sheet was hard-coded to plain text.** The page passed `supportsTokens = false`, so a Tieba/NMB source that parses `#(name)` could only insert unicode emoji. It now reads `supportsEmoticonTokens` off the source row (`comp/compose/ComposePageSheetsV2.kt:34`, `comp/compose/ComposeCatalogV2.kt:34`).
+- **Fixed in the 1.5 pass — phrase/dice picks left the sheet open over the field.** Both surfaces inserted the snippet but kept the modal sheet, so the caret was not visible; they now close the sheet after the insertion (`comp/compose/ComposePageSheetsV2.kt:41-53`, `comp/thread/ComposerDockV2.kt:380-394`).
+- **Fixed in the 1.5 pass — the source chip was a dead button when a single source was installed.** `ComposeSectionsV2` rendered the forced choice with `onClick = {}`, so the only source row was focusable and announced as a button but did nothing. It now emits `ComposeEventV2.SelectSource(id)` (the reducer returns unchanged state for the current id, so no channel reload), pinned by `ComposeSourceSectionV2Test`.
+- **Fixed in the 1.5 pass — Tieba/NMB watermarks were never opt-out.** The multipart always sent the forum default; the toggle had no wire effect. `TiebaImageUploader` now takes the flag and writes `pic_water_type` `2`/`0`, asserted by serializing the real multipart body in `TiebaImageUploaderTest.theMultipartCarriesTheForumDefaultWatermarkUnlessThePostTurnsItOff`.
 
 ## Notes / limits
 - The 1.7 rows were re-derived and implemented after the original read-only pass; the evidence above is the post-change HEAD. The full JVM suite was run for this family (see the delivery report), unlike the original audit note.
@@ -431,3 +448,12 @@ Covered: §4.1 all rows; §4.2 all rows except the chat-composer row (family 1.1
   not observed; the QR payload contract is the reference app's JSON shape, tested locally, with no
   decoder dependency in this repo; onboarding is not composed anywhere until the shell hunk lands;
   session-expiry banner is reachable through the account overlay, not as an always-visible strip.
+- 1.5 was verified with `:composeApp:jvmTest` (2634 executed), `:core-data:jvmTest` (847) and
+  `:core-domain:jvmTest` (296), all green in one serial run. The 1.5 rows claim no live-server
+  behaviour: the Tieba watermark and the Discourse poll/media markers are asserted against the
+  serialized multipart/body (`TiebaImageUploaderTest`, `DiscoursePostingConnectorTest`), and the
+  directory/mention paths through fake connectors (the connector's own HTTP contract is covered
+  elsewhere). What is **not** verified: a real Discourse
+  instance's `min`/`max`/`chartType` acceptance, Tieba's server-side reaction to `pic_water_type=0`
+  for a non-VIP account, and the phrase file store's behaviour when the config directory is
+  read-only (it falls back to the built-ins silently).

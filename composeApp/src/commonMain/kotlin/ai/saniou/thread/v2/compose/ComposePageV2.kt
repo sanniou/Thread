@@ -21,9 +21,12 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -32,6 +35,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
@@ -61,6 +65,9 @@ internal fun composeChannelTagV2(channelId: String): String = "v2-compose-channe
 
 /** Stable tag for one poll option row. */
 internal fun composePollOptionTagV2(index: Int): String = "v2-compose-poll-option-$index"
+
+/** Which modal tool editor the page currently shows. */
+internal enum class ComposeSheetV2 { Emoji, Phrases, Dice, Date }
 
 /**
  * Host bridge for shell-owned back intents (phone header back, Esc, platform back).
@@ -146,14 +153,7 @@ fun ComposeScreenV2(
                     latestOnClose(null)
                 }
 
-                is ComposeEffectV2.LoadSources,
-                is ComposeEffectV2.LoadChannels,
-                is ComposeEffectV2.RefreshChannels,
-                is ComposeEffectV2.Submit,
-                is ComposeEffectV2.PersistDraft,
-                is ComposeEffectV2.DiscardDraft,
-                ComposeEffectV2.PickAttachment,
-                -> Unit
+                else -> Unit
             }
         }
     }
@@ -185,8 +185,48 @@ fun ComposePageV2(
     val spacing = ThreadThemeV2.spacing
     val typography = ThreadThemeV2.typography
     val focusRequester = remember { FocusRequester() }
+    val textState = rememberComposerTextStateV2(state.body)
+    var sheet by remember { mutableStateOf<ComposeSheetV2?>(null) }
+    var quickNonce by remember { mutableIntStateOf(0) }
+    val availability = state.toolAvailability
 
     LaunchedEffect(Unit) { runCatching { focusRequester.requestFocus() } }
+
+    fun applyEdit(edit: ComposerTextEditV2?) {
+        if (edit == null) return
+        textState.apply(edit)
+        onEvent(ComposeEventV2.BodyChanged(edit.text))
+    }
+
+    fun applyTool(tool: ComposerToolV2) {
+        when (tool) {
+            ComposerToolV2.Emoji, ComposerToolV2.Phrase, ComposerToolV2.Dice ->
+                sheet = when (tool) {
+                    ComposerToolV2.Emoji -> ComposeSheetV2.Emoji
+                    ComposerToolV2.Phrase -> ComposeSheetV2.Phrases
+                    else -> ComposeSheetV2.Dice
+                }
+
+            ComposerToolV2.LocalDate -> sheet = ComposeSheetV2.Date
+            ComposerToolV2.Attachment -> onEvent(ComposeEventV2.PickAttachment)
+            ComposerToolV2.Media -> onEvent(ComposeEventV2.PickMedia)
+            ComposerToolV2.Poll -> onEvent(ComposeEventV2.TogglePoll)
+            ComposerToolV2.Preview -> onEvent(ComposeEventV2.TogglePreview)
+            ComposerToolV2.Fullscreen -> onEvent(ComposeEventV2.ToggleFullscreen)
+            ComposerToolV2.Mention -> applyEdit(
+                composerInsertV2(textState.text, textState.selection, "@"),
+            )
+
+            ComposerToolV2.Hashtag -> applyEdit(
+                composerInsertV2(textState.text, textState.selection, "#"),
+            )
+
+            ComposerToolV2.QuickPanel -> quickNonce += 1
+            else -> applyEdit(
+                composerApplyToolV2(tool, textState.text, textState.selection),
+            )
+        }
+    }
 
     Box(
         modifier = modifier
@@ -198,20 +238,30 @@ fun ComposePageV2(
             .onPreviewKeyEvent { event ->
                 if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 val command = event.isCtrlPressed || event.isMetaPressed
+                val format = composerFormatShortcutV2(event.key, command, event.isShiftPressed)
                 when {
+                    format != null && availability.markdown -> {
+                        applyEdit(composerApplyToolV2(format, textState.text, textState.selection))
+                        true
+                    }
+
+                    command && event.isShiftPressed && event.key == Key.P -> {
+                        quickNonce += 1
+                        true
+                    }
+
                     command && (event.key == Key.Enter || event.key == Key.NumPadEnter) -> {
                         if (!state.previewMode) onEvent(ComposeEventV2.Submit)
                         true
                     }
 
                     event.key == Key.Escape -> {
-                        onEvent(
-                            if (state.confirmDiscard) {
-                                ComposeEventV2.DiscardDismissed
-                            } else {
-                                ComposeEventV2.CancelRequested
-                            },
-                        )
+                        when {
+                            sheet != null -> sheet = null
+                            state.fullscreen -> onEvent(ComposeEventV2.ToggleFullscreen)
+                            state.confirmDiscard -> onEvent(ComposeEventV2.DiscardDismissed)
+                            else -> onEvent(ComposeEventV2.CancelRequested)
+                        }
                         true
                     }
 
@@ -241,7 +291,14 @@ fun ComposePageV2(
                     if (state.showsTitleField) {
                         ComposeTitleFieldV2(state = state, onEvent = onEvent)
                     }
-                    ComposeBodyEditorV2(state = state, onEvent = onEvent)
+                    ComposeBodySectionV2(
+                        state = state,
+                        onEvent = onEvent,
+                        textState = textState,
+                        onTool = ::applyTool,
+                        quickPanelNonce = quickNonce,
+                    )
+                    ComposeOptionsSectionV2(state = state, onEvent = onEvent)
                     ComposePollSectionV2(state = state, onEvent = onEvent)
                 }
 
@@ -260,6 +317,13 @@ fun ComposePageV2(
                     horizontalArrangement = Arrangement.spacedBy(spacing.s3, Alignment.End),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    ThreadButton(
+                        onClick = { onEvent(ComposeEventV2.OpenDraftList) },
+                        text = "草稿",
+                        variant = ThreadButtonVariant.Quiet,
+                        size = ThreadButtonSize.Large,
+                        enabled = !state.submitting,
+                    )
                     ThreadButton(
                         onClick = { onEvent(ComposeEventV2.CancelRequested) },
                         text = "取消",
@@ -289,20 +353,59 @@ fun ComposePageV2(
                     text = if (state.previewMode) {
                         "预览模式 · 不会发布 · Esc 取消"
                     } else {
-                        "Ctrl/⌘ + Enter 发布 · Esc 取消"
+                        "Ctrl/⌘ + Enter 发布 · Ctrl/⌘ + Shift + P 工具面板 · Esc 取消"
                     },
                     style = typography.meta,
                     color = colors.inkMuted,
                 )
             }
         }
+        ComposePageSheetsV2(
+            sheet = sheet,
+            state = state,
+            textState = textState,
+            onEvent = onEvent,
+            onSheetDismiss = { sheet = null },
+            onInsert = { snippet ->
+                applyEdit(composerInsertV2(textState.text, textState.selection, snippet))
+            },
+            onInsertDate = { date ->
+                applyEdit(
+                    composerApplyToolV2(
+                        ComposerToolV2.LocalDate,
+                        textState.text,
+                        textState.selection,
+                        date,
+                    ),
+                )
+                sheet = null
+            },
+            onTool = ::applyTool,
+        )
+    }
+}
 
-        if (state.confirmDiscard) {
-            DiscardConfirmV2(
-                onDismiss = { onEvent(ComposeEventV2.DiscardDismissed) },
-                onConfirm = { onEvent(ComposeEventV2.DiscardConfirmed) },
-            )
+/** Ctrl/⌘ shortcuts the Markdown toolbar honours (CFluxDo's editor shortcuts). */
+internal fun composerFormatShortcutV2(
+    key: Key,
+    command: Boolean,
+    shift: Boolean,
+): ComposerToolV2? {
+    if (!command) return null
+    if (shift) {
+        return when (key) {
+            Key.X -> ComposerToolV2.Strike
+            Key.D -> ComposerToolV2.Details
+            else -> null
         }
+    }
+    return when (key) {
+        Key.B -> ComposerToolV2.Bold
+        Key.I -> ComposerToolV2.Italic
+        Key.E -> ComposerToolV2.InlineCode
+        Key.K -> ComposerToolV2.Link
+        Key.Q -> ComposerToolV2.Quote
+        else -> null
     }
 }
 

@@ -17,8 +17,9 @@ import kotlin.time.Instant
  * [/poll]
  * ```
  *
- * `type=multiple` is the only structural switch; `close` is omitted for a poll that
- * never expires. [now] is injected so the rendered close date is deterministic in
+ * `type=multiple` switches the choice model and carries the real `min`/`max` bounds;
+ * `chartType` follows the builder (`bar` by default) and `close` is omitted for a poll
+ * that never expires. [now] is injected so the rendered close date is deterministic in
  * tests instead of depending on the wall clock.
  */
 internal object DiscoursePollMarkup {
@@ -28,9 +29,15 @@ internal object DiscoursePollMarkup {
         val options = poll.normalizedOptions
         val attributes = buildList {
             add("type=${if (poll.multiple) "multiple" else "regular"}")
+            if (poll.multiple) {
+                // `min`/`max` are choice counts, not option ids; Discourse ignores them on a
+                // regular poll, so they are only emitted for the multiple-choice form.
+                poll.minSelections?.let { add("min=$it") }
+                poll.maxSelections?.let { add("max=$it") }
+            }
             add("results=always")
             add("public=true")
-            add("chartType=bar")
+            add("chartType=${poll.chartType?.wire ?: "bar"}")
             poll.durationDays?.let { days -> add("close=${(now + days.days)}") }
         }
         return buildString {

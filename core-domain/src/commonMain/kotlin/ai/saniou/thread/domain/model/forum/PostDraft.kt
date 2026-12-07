@@ -65,6 +65,18 @@ data class PostDraft(
 }
 
 /**
+ * Server-side poll chart style (Discourse `chartType`).
+ *
+ * The wire value is the source's own keyword; a source that draws polls differently maps this
+ * itself and never sees the string.
+ */
+enum class PollChartType(val wire: String) {
+    Bar("bar"),
+    Pie("pie"),
+    Donut("donut"),
+}
+
+/**
  * Platform-neutral poll draft.
  *
  * Connectors that advertise `SourceCapabilities.supportsPollCreation` translate this
@@ -75,12 +87,21 @@ data class PostDraft(
  * @param options 2–20 non-blank, unique labels
  * @param multiple whether a voter may pick more than one option
  * @param durationDays poll lifetime in days; null keeps it open until closed manually
+ * @param minSelections fewest choices accepted (multiple-choice only)
+ * @param maxSelections most choices accepted (multiple-choice only)
+ * @param chartType server-side chart style; null keeps the source's default
  */
 data class PostPollDraft(
     val question: String,
     val options: List<String>,
     val multiple: Boolean = false,
     val durationDays: Int? = null,
+    /** Minimum choices a voter must make; only meaningful on a multiple-choice poll. */
+    val minSelections: Int? = null,
+    /** Maximum choices a voter may make; only meaningful on a multiple-choice poll. */
+    val maxSelections: Int? = null,
+    /** Chart style the server should draw; null keeps the source's default. */
+    val chartType: PollChartType? = null,
 ) {
     companion object {
         const val MIN_OPTIONS: Int = 2
@@ -94,15 +115,32 @@ data class PostPollDraft(
         get() = options.map(String::trim).filter(String::isNotBlank)
 
     /**
-     * Structurally valid poll: a question, 2–20 non-blank unique options and an
-     * in-range duration when one is set. Connectors may still reject server-side.
+     * Structurally valid poll: a question, 2–20 non-blank unique options, an in-range duration
+     * and a consistent selection range. Connectors may still reject server-side.
      */
     val isValid: Boolean
         get() = question.isNotBlank() &&
             normalizedOptions.size in MIN_OPTIONS..MAX_OPTIONS &&
             normalizedOptions.size == options.size &&
             normalizedOptions.distinct().size == normalizedOptions.size &&
-            (durationDays == null || durationDays in MIN_DURATION_DAYS..MAX_DURATION_DAYS)
+            (durationDays == null || durationDays in MIN_DURATION_DAYS..MAX_DURATION_DAYS) &&
+            validSelectionRange
+
+    /**
+     * `min`/`max` describe a *number of choices*; a single-choice poll ignores them.
+     *
+     * The server would silently drop an out-of-range value, so the composer refuses it first.
+     */
+    val validSelectionRange: Boolean
+        get() {
+            if (!multiple) return minSelections == null && maxSelections == null
+            val min = minSelections
+            val max = maxSelections
+            if (min != null && min !in 1..normalizedOptions.size) return false
+            if (max != null && max !in 1..normalizedOptions.size) return false
+            if (min != null && max != null && min > max) return false
+            return true
+        }
 }
 
 class PostAttachment(

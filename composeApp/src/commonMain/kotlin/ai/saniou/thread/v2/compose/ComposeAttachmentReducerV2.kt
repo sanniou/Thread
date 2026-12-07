@@ -66,6 +66,13 @@ internal object ComposeAttachmentReducerV2 {
         if (state.selectedSource?.supportsAttachments != true) return state.reduction()
         return state.reduction(ComposeEffectV2.PickAttachment)
     }
+
+    /** Media picker; a source that only accepts images keeps the image picker. */
+    fun pickMedia(state: ComposeStateV2): ComposeReductionV2 {
+        if (state.submitting || state.success != null) return state.reduction()
+        if (state.selectedSource?.supportsMedia != true) return state.reduction()
+        return state.reduction(ComposeEffectV2.PickMedia)
+    }
 }
 
 /** The file the aggregate byte counter stopped inside, or -1 when it cannot be known. */

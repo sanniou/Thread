@@ -140,6 +140,9 @@ class DomainThreadDependenciesV2(
     private val saveDraft: (suspend (topicId: String, text: String) -> Unit)? = null,
     private val postDraftRepository: PostDraftRepository? = null,
     private val attachmentPicker: AttachmentPicker? = null,
+    /** Local composer phrase file; desktop persists, mobile honestly keeps a session copy. */
+    private val phraseStore: ai.saniou.thread.v2.compose.FileComposerPhraseStoreV2 =
+        ai.saniou.thread.v2.compose.FileComposerPhraseStoreV2(),
     private val onCopy: (String) -> Unit = {},
     private val onShare: (title: String, link: String) -> Unit = { _, _ -> },
     private val onOpenExternal: (String) -> Unit = {},
@@ -790,15 +793,25 @@ class DomainThreadDependenciesV2(
         val repository = postRepository ?: return Result.failure(
             UnsupportedOperationException("该来源未接入回复发送"),
         )
+        val source = sourceRepository.getSource(draft.sourceId)
         val result = repository.createReply(
             sourceId = draft.sourceId,
             topicId = draft.topicId,
             draft = PostDraft(
                 content = draft.text,
+                name = draft.authorName.trim().takeIf {
+                    it.isNotBlank() && source?.capabilities?.supportsAnonymousAuthor == true
+                },
+                water = draft.water && source?.capabilities?.supportsWatermark == true,
                 quotePostId = draft.quotePostId,
                 quotePostFloor = floorOf(draft.topicId, draft.quotePostId),
                 subPostId = draft.replyToPostId,
-                attachment = draft.attachment,
+                attachments = draft.attachments,
+                // Same capability gate as the new-topic composer: a reply poll only exists
+                // where the connector can render one.
+                poll = draft.poll?.takeIf {
+                    source?.capabilities?.supportsPollCreation == true
+                },
             ),
         )
         // Record the reply locally for the History 发言 filter. The id is stable per
@@ -1125,6 +1138,56 @@ class DomainThreadDependenciesV2(
     override suspend fun discardDraft(topicId: String) = drafts.discard(topicId)
 
     override suspend fun pickAttachment(): PostAttachment? = attachmentPicker?.pickImage()
+
+    override suspend fun pickMedia(): PostAttachment? = attachmentPicker?.pickMedia()
+
+    override suspend fun loadComposerPhrases() = phraseStore.load()
+
+    override suspend fun saveComposerPhrases(
+        library: ai.saniou.thread.v2.compose.ComposerPhraseLibraryV2,
+    ) {
+        phraseStore.save(library)
+    }
+
+    /**
+     * `@` suggestions from the same grouped search the Search page uses
+     * (`type_filter=user`); a source without a search connector answers empty, and the dock
+     * only calls this where the dialect declares the mention promise.
+     */
+    override suspend fun searchComposerPeople(
+        sourceId: String,
+        query: String,
+    ): Result<List<ai.saniou.thread.v2.compose.ComposerPersonV2>> {
+        val connector = registry?.search(sourceId) ?: return Result.success(emptyList())
+        if (query.isBlank()) return Result.success(emptyList())
+        return connector.search(
+            ai.saniou.thread.domain.model.search.ForumSearchRequest(
+                query = query,
+                typeFilter = ai.saniou.thread.domain.model.search.SearchTypeFilter.USER,
+            ),
+        ).map { result ->
+            result.users
+                .map {
+                    ai.saniou.thread.v2.compose.ComposerPersonV2(username = it.name)
+                }
+                .filter { it.username.isNotBlank() }
+                .distinctBy { it.username.lowercase() }
+                .take(ai.saniou.thread.v2.compose.ComposerDirectoryV2.SUGGESTION_LIMIT)
+        }
+    }
+
+    override suspend fun searchComposerTags(sourceId: String, query: String): Result<List<String>> {
+        val connector = registry?.search(sourceId) ?: return Result.success(emptyList())
+        if (query.isBlank()) return Result.success(emptyList())
+        return connector.searchTags(
+            query = query,
+            limit = ai.saniou.thread.v2.compose.ComposerDirectoryV2.SUGGESTION_LIMIT,
+        ).map { tags ->
+            tags.filter(String::isNotBlank)
+                .distinctBy { it.lowercase() }
+                .take(ai.saniou.thread.v2.compose.ComposerDirectoryV2.SUGGESTION_LIMIT)
+        }
+    }
 
     override fun copyText(text: String) = onCopy(text)
 

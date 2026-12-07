@@ -36,6 +36,8 @@ interface ComposeDependenciesV2 {
         body: String,
         attachments: List<PostAttachment> = emptyList(),
         poll: PostPollDraft? = null,
+        water: Boolean = false,
+        authorName: String = "",
     ): Result<ComposeResultV2>
 
     /**
@@ -51,8 +53,19 @@ interface ComposeDependenciesV2 {
         body: String,
         attachments: List<PostAttachment> = emptyList(),
         poll: PostPollDraft? = null,
+        water: Boolean = false,
+        authorName: String = "",
         onUploadProgress: (UploadProgress) -> Unit,
-    ): Result<ComposeResultV2> = submit(sourceId, channelId, title, body, attachments, poll)
+    ): Result<ComposeResultV2> = submit(
+        sourceId = sourceId,
+        channelId = channelId,
+        title = title,
+        body = body,
+        attachments = attachments,
+        poll = poll,
+        water = water,
+        authorName = authorName,
+    )
 
     /**
      * Validates the `@mentions` in [body] against the source's own endpoint.
@@ -74,6 +87,22 @@ interface ComposeDependenciesV2 {
     /** Platform file picker; null when unavailable or cancelled. */
     suspend fun pickAttachment(): PostAttachment? = null
 
+    /** Audio/video picker used by the media tool; defaults to the image picker. */
+    suspend fun pickMedia(): PostAttachment? = pickAttachment()
+
+    /** Local phrase library; an empty result keeps the built-ins only. */
+    suspend fun loadPhrases(): ComposerPhraseLibraryV2 = ComposerPhraseLibraryV2.Default
+
+    suspend fun savePhrases(library: ComposerPhraseLibraryV2) = Unit
+
+    /** `@`/`#` autocomplete; the default has no directory and opens no picker. */
+    val directory: ComposerDirectoryV2 get() = ComposerDirectoryV2.Empty
+
+    /** Stored channel drafts for the manager; empty when no repository is wired. */
+    suspend fun drafts(): List<ComposeDraftRecordV2> = emptyList()
+
+    suspend fun deleteDraftRecord(sourceId: String, channelId: String) = Unit
+
     /** Honest empty port for previews/tests that do not exercise Compose. */
     object Empty : ComposeDependenciesV2 {
         override suspend fun sources(): List<ComposeSourceV2> = emptyList()
@@ -91,6 +120,8 @@ interface ComposeDependenciesV2 {
             body: String,
             attachments: List<PostAttachment>,
             poll: PostPollDraft?,
+            water: Boolean,
+            authorName: String,
         ): Result<ComposeResultV2> = Result.failure(
             UnsupportedOperationException("Compose is not wired for source '$sourceId'"),
         )

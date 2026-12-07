@@ -65,6 +65,8 @@ data class ComposeSubmitCall(
     val body: String,
     val attachments: List<PostAttachment> = emptyList(),
     val poll: PostPollDraft? = null,
+    val water: Boolean = false,
+    val authorName: String = "",
 )
 
 data class ComposeDraftSaveCall(
@@ -141,6 +143,8 @@ class FakeComposeDependencies(
         body: String,
         attachments: List<PostAttachment>,
         poll: PostPollDraft?,
+        water: Boolean,
+        authorName: String,
     ): Result<ComposeResultV2> = submitWithProgress(
         sourceId = sourceId,
         channelId = channelId,
@@ -148,6 +152,8 @@ class FakeComposeDependencies(
         body = body,
         attachments = attachments,
         poll = poll,
+        water = water,
+        authorName = authorName,
         onUploadProgress = {},
     )
 
@@ -158,9 +164,20 @@ class FakeComposeDependencies(
         body: String,
         attachments: List<PostAttachment>,
         poll: PostPollDraft?,
+        water: Boolean,
+        authorName: String,
         onUploadProgress: (UploadProgress) -> Unit,
     ): Result<ComposeResultV2> {
-        submitCalls += ComposeSubmitCall(sourceId, channelId, title, body, attachments, poll)
+        submitCalls += ComposeSubmitCall(
+            sourceId = sourceId,
+            channelId = channelId,
+            title = title,
+            body = body,
+            attachments = attachments,
+            poll = poll,
+            water = water,
+            authorName = authorName,
+        )
         uploadProgress.forEach(onUploadProgress)
         submitGate?.await()
         return submitResult
@@ -193,3 +210,43 @@ class FakeComposeDependencies(
         return if (pickerQueue.isNotEmpty()) pickerQueue.removeAt(0) else pickerResult
     }
 }
+
+/** A copy of the fake catalog with the capability flags a single test needs. */
+internal fun composeSourcesWith(
+    sourceId: String,
+    configure: ComposeSourceV2.() -> ComposeSourceV2,
+): List<ComposeSourceV2> = testComposeSources.map {
+    if (it.id == sourceId) it.configure() else it
+}
+
+/** Loads the catalog and one channel list, the state every submit test starts from. */
+internal fun composeReadyWith(
+    sources: List<ComposeSourceV2>,
+    sourceId: String = "tieba",
+    channelId: String = "1",
+): ComposeStateV2 {
+    val loaded = ComposeReducerV2.reduce(
+        ComposeStateV2(),
+        ComposeEventV2.SourcesLoaded(
+            sources = sources,
+            preferredSourceId = sourceId,
+            preferredChannelId = channelId,
+        ),
+    ).state
+    return ComposeReducerV2.reduce(
+        loaded,
+        ComposeEventV2.ChannelsLoaded(sourceId, testComposeChannelGroups),
+    ).state
+}
+
+internal fun composeBody(text: String, state: ComposeStateV2): ComposeStateV2 =
+    ComposeReducerV2.reduce(state, ComposeEventV2.BodyChanged(text)).state
+
+internal fun composeTitled(title: String, state: ComposeStateV2): ComposeStateV2 =
+    ComposeReducerV2.reduce(state, ComposeEventV2.TitleChanged(title)).state
+
+/** The default catalog loaded with one channel list. */
+internal fun composeReady(
+    sourceId: String = "tieba",
+    channelId: String = "1",
+): ComposeStateV2 = composeReadyWith(testComposeSources, sourceId, channelId)

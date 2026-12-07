@@ -2,6 +2,7 @@ package ai.saniou.thread.v2.thread
 
 import ai.saniou.coreui.v2.primitives.ThreadToastHostState
 import ai.saniou.thread.domain.paging.JumpRequest
+import ai.saniou.thread.v2.compose.ComposerPhraseLibraryV2
 import ai.saniou.thread.domain.paging.JumpTarget
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -32,6 +33,8 @@ class ThreadStoreV2(
     private var draftJob: Job? = null
     private var draftLoadJob: Job? = null
     private var pickJob: Job? = null
+    private var peopleJob: Job? = null
+    private var tagsJob: Job? = null
     private var nestedRootsJob: Job? = null
     private var nestedContextJob: Job? = null
     private var topicSearchJob: Job? = null
@@ -46,6 +49,7 @@ class ThreadStoreV2(
         if (started) return
         started = true
         loadDraft()
+        loadComposerPhrases()
         val initial = mutableState.value
         val floor = initial.initialFloor
         val postId = initial.initialPostId
@@ -80,6 +84,8 @@ class ThreadStoreV2(
         draftJob?.cancel()
         draftLoadJob?.cancel()
         pickJob?.cancel()
+        peopleJob?.cancel()
+        tagsJob?.cancel()
         nestedRootsJob?.cancel()
         nestedContextJob?.cancel()
         topicSearchJob?.cancel()
@@ -120,7 +126,12 @@ class ThreadStoreV2(
             is ThreadEffectV2.ScrollToPost -> Unit
             is ThreadEffectV2.SaveDraft -> saveDraft(effect)
             is ThreadEffectV2.DiscardDraft -> discardDraft(effect.topicId)
-            ThreadEffectV2.PickAttachment -> pickAttachment()
+            ThreadEffectV2.PickAttachment -> pickAttachment(media = false)
+            ThreadEffectV2.PickMedia -> pickAttachment(media = true)
+            ThreadEffectV2.LoadComposerPhrases -> loadComposerPhrases()
+            is ThreadEffectV2.SaveComposerPhrases -> saveComposerPhrases(effect.library)
+            is ThreadEffectV2.SearchComposerPeople -> searchComposerPeople(effect)
+            is ThreadEffectV2.SearchComposerTags -> searchComposerTags(effect)
             is ThreadEffectV2.SendReply -> send(effect)
             is ThreadEffectV2.SetLike -> scope.launch {
                 dependencies.setPostLiked(
@@ -660,14 +671,83 @@ class ThreadStoreV2(
         }
     }
 
-    private fun pickAttachment() {
+    private fun pickAttachment(media: Boolean) {
         pickJob?.cancel()
         pickJob = scope.launch {
-            runCatching { dependencies.pickAttachment() }.fold(
+            val picked = if (media) {
+                runCatching { dependencies.pickMedia() }
+            } else {
+                runCatching { dependencies.pickAttachment() }
+            }
+            picked.fold(
                 onSuccess = { attachment ->
                     if (attachment != null) emit(ThreadEventV2.AttachmentPicked(attachment))
                 },
                 onFailure = { notify(it.message ?: "附件读取失败") },
+            )
+        }
+    }
+
+    private fun loadComposerPhrases() {
+        scope.launch {
+            val library = runCatching { dependencies.loadComposerPhrases() }
+                .getOrDefault(ComposerPhraseLibraryV2.Default)
+            emit(ThreadEventV2.ComposerPhrasesLoaded(library))
+        }
+    }
+
+    private fun saveComposerPhrases(library: ComposerPhraseLibraryV2) {
+        scope.launch { runCatching { dependencies.saveComposerPhrases(library) } }
+    }
+
+    private fun searchComposerPeople(effect: ThreadEffectV2.SearchComposerPeople) {
+        peopleJob?.cancel()
+        peopleJob = scope.launch {
+            delay(SEARCH_DEBOUNCE_MS)
+            runCatching { dependencies.searchComposerPeople(effect.sourceId, effect.query) }.fold(
+                onSuccess = { people ->
+                    emit(
+                        ThreadEventV2.ComposerPeopleLoaded(
+                            query = effect.query,
+                            people = people.getOrDefault(emptyList()),
+                        ),
+                    )
+                },
+                onFailure = { error ->
+                    emit(
+                        ThreadEventV2.ComposerPeopleLoaded(
+                            query = effect.query,
+                            people = emptyList(),
+                            failure = "@用户搜索失败：${error.message ?: "未知错误"}",
+                        ),
+                    )
+                },
+            )
+        }
+    }
+
+    private fun searchComposerTags(effect: ThreadEffectV2.SearchComposerTags) {
+        tagsJob?.cancel()
+        tagsJob = scope.launch {
+            delay(SEARCH_DEBOUNCE_MS)
+            runCatching { dependencies.searchComposerTags(effect.sourceId, effect.query) }.fold(
+                onSuccess = { tags ->
+                    emit(
+                        ThreadEventV2.ComposerTagSuggestionsLoaded(
+                            query = effect.query,
+                            tags = tags.getOrDefault(emptyList()),
+                        ),
+                    )
+                },
+                onFailure = { error ->
+                    emit(
+                        ThreadEventV2.ComposerTagSuggestionsLoaded(
+                            query = effect.query,
+                            tags = emptyList(),
+                            failure = "标签搜索失败：${error.message ?: "未知错误"}",
+                        ),
+                    )
+                },
             )
         }
     }
@@ -800,5 +880,8 @@ class ThreadStoreV2(
 
     private companion object {
         const val DRAFT_DEBOUNCE_MS = 800L
+
+        /** Autocomplete latency: long enough to skip a burst of keystrokes, short enough to feel live. */
+        const val SEARCH_DEBOUNCE_MS = 250L
     }
 }

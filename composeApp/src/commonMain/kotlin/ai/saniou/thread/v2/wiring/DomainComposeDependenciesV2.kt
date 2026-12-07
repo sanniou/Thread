@@ -8,6 +8,8 @@ import ai.saniou.thread.domain.model.forum.PostDraftKey
 import ai.saniou.thread.domain.model.forum.PostDraftTargetKind
 import ai.saniou.thread.domain.model.forum.PostPollDraft
 import ai.saniou.thread.domain.model.forum.SavedPostDraft
+import ai.saniou.thread.domain.model.search.ForumSearchRequest
+import ai.saniou.thread.domain.model.search.SearchTypeFilter
 import ai.saniou.thread.domain.model.forum.UploadProgress
 import ai.saniou.thread.domain.repository.PostDraftRepository
 import ai.saniou.thread.domain.repository.PostRepository
@@ -20,8 +22,14 @@ import ai.saniou.thread.v2.compose.ComposeDependenciesV2
 import ai.saniou.thread.v2.compose.ComposeDraftV2
 import ai.saniou.thread.v2.compose.ComposeResultV2
 import ai.saniou.thread.v2.compose.ComposeSourceV2
+import ai.saniou.thread.v2.compose.ComposerDirectoryV2
+import ai.saniou.thread.v2.compose.ComposerPersonV2
+import ai.saniou.thread.v2.compose.ComposerPhraseLibraryV2
+import ai.saniou.thread.v2.compose.ComposeDraftRecordV2
+import ai.saniou.thread.v2.compose.FileComposerPhraseStoreV2
 import ai.saniou.thread.v2.compose.MentionValidationV2
 import ai.saniou.thread.v2.dialect.SourceIdentityTableV2
+import ai.saniou.thread.v2.format.relativeTimeLabelV2
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
 import kotlinx.coroutines.flow.first
@@ -55,6 +63,8 @@ class DomainComposeDependenciesV2(
     private val nowMs: () -> Long = { currentTimeMillisV2() },
     /** Mention validation goes through the search connectors' `checkMentions`. */
     private val searchConnectorRegistry: ConnectorRegistry? = null,
+    /** Local phrase file; the desktop port persists, mobile honestly keeps a session copy. */
+    private val phraseStore: FileComposerPhraseStoreV2 = FileComposerPhraseStoreV2(),
 ) : ComposeDependenciesV2 {
 
     override suspend fun sources(): List<ComposeSourceV2> = sourceRepository
@@ -70,6 +80,21 @@ class DomainComposeDependenciesV2(
                 supportsAttachments = source.capabilities.supportsAttachments,
                 maxAttachments = source.capabilities.attachmentLimit.takeIf { it > 0 } ?: 1,
                 supportsPollCreation = source.capabilities.supportsPollCreation,
+                supportsWatermark = source.capabilities.supportsWatermark,
+                supportsAnonymousAuthor = source.capabilities.supportsAnonymousAuthor,
+                supportsMedia = source.capabilities.supportsMediaAttachments,
+                supportsDice = source.capabilities.supportsDice,
+                supportsEmoticonTokens = source.capabilities.supportsEmoticonTokens,
+                markup = source.capabilities.composerMarkup,
+                supportsMentions = source.capabilities.search.remote &&
+                    (
+                        source.capabilities.search.mentionValidation ||
+                            source.capabilities.search.userResults
+                        ),
+                supportsHashtags = source.capabilities.search.tagAutocomplete,
+                requiresPostWarning = source.capabilities.requiresPostWarning,
+                minPostLength = source.capabilities.minPostLength,
+                maxPostLength = source.capabilities.maxPostLength,
             )
         }
 
@@ -103,6 +128,8 @@ class DomainComposeDependenciesV2(
         body: String,
         attachments: List<PostAttachment>,
         poll: PostPollDraft?,
+        water: Boolean,
+        authorName: String,
     ): Result<ComposeResultV2> = submitInternal(
         sourceId = sourceId,
         channelId = channelId,
@@ -110,6 +137,8 @@ class DomainComposeDependenciesV2(
         body = body,
         attachments = attachments,
         poll = poll,
+        water = water,
+        authorName = authorName,
         onUploadProgress = null,
     )
 
@@ -120,6 +149,8 @@ class DomainComposeDependenciesV2(
         body: String,
         attachments: List<PostAttachment>,
         poll: PostPollDraft?,
+        water: Boolean,
+        authorName: String,
         onUploadProgress: (UploadProgress) -> Unit,
     ): Result<ComposeResultV2> = submitInternal(
         sourceId = sourceId,
@@ -128,6 +159,8 @@ class DomainComposeDependenciesV2(
         body = body,
         attachments = attachments,
         poll = poll,
+        water = water,
+        authorName = authorName,
         onUploadProgress = onUploadProgress,
     )
 
@@ -138,6 +171,8 @@ class DomainComposeDependenciesV2(
         body: String,
         attachments: List<PostAttachment>,
         poll: PostPollDraft?,
+        water: Boolean,
+        authorName: String,
         onUploadProgress: ((UploadProgress) -> Unit)?,
     ): Result<ComposeResultV2> {
         val source = sourceRepository.getSource(sourceId)
@@ -165,7 +200,13 @@ class DomainComposeDependenciesV2(
         // seeing it; connectors upload `resolvedAttachments`, which dedupes the two fields.
         val draft = PostDraft(
             content = body.trim(),
+            // The anonymous name exists only on a source that declares the field; a stale
+            // value typed before a source switch must not leak into a source that has none.
+            name = authorName.trim().takeIf {
+                it.isNotBlank() && source.capabilities.supportsAnonymousAuthor
+            },
             title = title.trim().takeIf { it.isNotBlank() },
+            water = water && source.capabilities.supportsWatermark,
             attachment = attachments.singleOrNull(),
             attachments = attachments,
             poll = poll,
@@ -195,6 +236,8 @@ class DomainComposeDependenciesV2(
             body = saved.draft.content,
             attachments = saved.draft.resolvedAttachments,
             poll = saved.draft.poll,
+            water = saved.draft.water,
+            authorName = saved.draft.name.orEmpty(),
         )
     }
 
@@ -209,7 +252,9 @@ class DomainComposeDependenciesV2(
                 key = draftKey(sourceId, channelId),
                 draft = PostDraft(
                     content = draft.body,
+                    name = draft.authorName.ifBlank { null },
                     title = draft.title.ifBlank { null },
+                    water = draft.water,
                     attachment = draft.attachments.singleOrNull(),
                     attachments = draft.attachments,
                     poll = draft.poll,
@@ -224,6 +269,72 @@ class DomainComposeDependenciesV2(
     }
 
     override suspend fun pickAttachment(): PostAttachment? = attachmentPicker?.pickImage()
+
+    override suspend fun pickMedia(): PostAttachment? = attachmentPicker?.pickMedia()
+
+    override suspend fun loadPhrases(): ComposerPhraseLibraryV2 = phraseStore.load()
+
+    override suspend fun savePhrases(library: ComposerPhraseLibraryV2) {
+        phraseStore.save(library)
+    }
+
+    /**
+     * `@`/`#` suggestions through the same search connector the Search page uses.
+     *
+     * People come from the grouped search's user rows (`type_filter=user`), tags from the
+     * source's own autocomplete endpoint. A source without a connector answers an empty list
+     * (the picker is not offered there); a transport error is returned so the composer can
+     * say the lookup failed instead of rendering "no results".
+     */
+    override val directory: ComposerDirectoryV2 = object : ComposerDirectoryV2 {
+        override suspend fun people(
+            sourceId: String,
+            query: String,
+            limit: Int,
+        ): Result<List<ComposerPersonV2>> {
+            val connector = searchConnectorRegistry?.search(sourceId)
+                ?: return Result.success(emptyList())
+            if (query.isBlank()) return Result.success(emptyList())
+            return connector.search(
+                ForumSearchRequest(query = query, typeFilter = SearchTypeFilter.USER),
+            ).map { result ->
+                result.users
+                    .map { ComposerPersonV2(username = it.name, displayName = null) }
+                    .filter { it.username.isNotBlank() }
+                    .distinctBy { it.username.lowercase() }
+                    .take(limit)
+            }
+        }
+
+        override suspend fun tags(
+            sourceId: String,
+            query: String,
+            limit: Int,
+        ): Result<List<String>> {
+            val connector = searchConnectorRegistry?.search(sourceId)
+                ?: return Result.success(emptyList())
+            if (query.isBlank()) return Result.success(emptyList())
+            return connector.searchTags(query = query, limit = limit).map { tags ->
+                tags.filter(String::isNotBlank)
+                    .distinctBy { it.lowercase() }
+                    .take(limit)
+            }
+        }
+    }
+
+    /**
+     * Stored **channel** drafts only.
+     *
+     * A topic-keyed reply draft belongs to the thread's own composer and resuming it here
+     * would create a second copy; the manager lists what this page can reopen. Channel names
+     * come from the source's cached catalog and fall back to the id when it is not loaded.
+     */
+    override suspend fun drafts(): List<ComposeDraftRecordV2> =
+        composeDraftRecordsV2(draftRepository, sourceRepository, nowMs)
+
+    override suspend fun deleteDraftRecord(sourceId: String, channelId: String) {
+        deleteComposeDraftRecordV2(draftRepository, sourceId, channelId)
+    }
 
     /**
      * Real `@mention` validation through the source's own endpoint.

@@ -24,6 +24,7 @@ import ai.saniou.thread.data.source.discourse.remote.dto.toDomainWindow
 import ai.saniou.thread.db.Database
 import ai.saniou.thread.domain.model.PagedResult
 import ai.saniou.thread.domain.model.SearchCapabilities
+import ai.saniou.thread.domain.model.ComposerMarkup
 import ai.saniou.thread.domain.model.SourceCapabilities
 import ai.saniou.thread.domain.model.forum.Author
 import ai.saniou.thread.domain.model.forum.Channel
@@ -763,6 +764,11 @@ internal val discourseSourceCapabilities = SourceCapabilities(
     // limit; 10 is the client ceiling the connector enforces.
     supportsMultipleAttachments = true,
     maxAttachmentsPerPost = 10,
+    // `POST /uploads.json` accepts video/audio and the post embeds each with its own marker
+    // (`![name|video](upload://…)`); Tieba's uploader is image-only.
+    supportsMediaAttachments = true,
+    // `raw` is Markdown; the composer's formatting toolbar and block inserters emit it.
+    composerMarkup = ComposerMarkup.Markdown,
     supportsUserContent = true,
     supportsLogin = true,
     commentPageSize = 20,

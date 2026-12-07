@@ -110,6 +110,12 @@ class TiebaSource(
         // Tieba's own composer grammar renders `#(name)` as an inline emoticon image; no
         // other source parses that token, so only this one advertises it.
         supportsEmoticonTokens = true,
+        // Official `addPost` carries `name_show` (anonymous author) and the image upload
+        // carries `pic_water_type`; both are real multipart fields the connector sends.
+        supportsWatermark = true,
+        supportsAnonymousAuthor = true,
+        // The official client owns the account and warns before a third-party post.
+        requiresPostWarning = true,
         supportsNotInterested = true,
         // 贴吧搜索的真实形状：混合端点 `mo/q/search/thread` 可翻页（`pn`/`rn`/`data.has_more`），
         // 排序只有 `st` 三档，过滤只有 `tt` 两档；用户/吧命中是单页端点，只在首页附带。

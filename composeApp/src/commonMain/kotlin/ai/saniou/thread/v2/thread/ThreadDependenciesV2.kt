@@ -41,17 +41,6 @@ data class ThreadRequestV2(
     val filterTopLevelReplies: Boolean = false,
 )
 
-/** What the composer sends; quote/reply targets are ids, never UI models. */
-@Immutable
-data class ReplyDraftV2(
-    val topicId: String,
-    val sourceId: String,
-    val text: String,
-    val replyToPostId: String? = null,
-    val quotePostId: String? = null,
-    val attachment: PostAttachment? = null,
-)
-
 /**
  * One report reason the server offers, in presentation form.
  *
@@ -83,7 +72,7 @@ sealed interface ReportOutcomeV2 {
  * The narrow port the thread page needs. Wiring adapts `TopicRepository` /
  * `PostRepository` to this; previews and tests use fakes.
  */
-interface ThreadDependenciesV2 {
+interface ThreadDependenciesV2 : ComposerDependenciesV2 {
     suspend fun loadThread(request: ThreadRequestV2): Result<ThreadPageDataV2>
 
     /**
@@ -343,6 +332,8 @@ interface ThreadDependenciesV2 {
 
     /** Platform file picker; null when unavailable or cancelled. */
     suspend fun pickAttachment(): PostAttachment? = null
+
+    override suspend fun pickMedia(): PostAttachment? = pickAttachment()
 
     fun copyText(text: String) = Unit
 

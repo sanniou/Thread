@@ -10,9 +10,17 @@ data class ComposeDraftV2(
     val body: String = "",
     val attachments: List<PostAttachment> = emptyList(),
     val poll: PostPollDraft? = null,
+    /** Per-post watermark choice; restored with the draft, like the text. */
+    val water: Boolean = false,
+    /** Anonymous display name, if the source takes one. */
+    val authorName: String = "",
 ) {
     val isEmpty: Boolean
-        get() = title.isBlank() && body.isBlank() && attachments.isEmpty() && poll == null
+        get() = title.isBlank() &&
+            body.isBlank() &&
+            attachments.isEmpty() &&
+            poll == null &&
+            authorName.isBlank()
 }
 
 /** One picked file plus the sticky failure flag of the last submit attempt. */

@@ -1,6 +1,9 @@
 package ai.saniou.thread.v2.thread
 
 import ai.saniou.thread.domain.model.forum.PostAttachment
+import ai.saniou.thread.v2.compose.ComposePollV2
+import ai.saniou.thread.v2.compose.ComposerPersonV2
+import ai.saniou.thread.v2.compose.ComposerPhraseLibraryV2
 import ai.saniou.thread.domain.model.forum.PostVoting
 import ai.saniou.thread.domain.paging.PageToken
 
@@ -212,6 +215,9 @@ sealed interface ThreadEventV2 {
     data object CollapseComposer : ThreadEventV2
     data object OpenAttachments : ThreadEventV2
 
+    /** Audio/video picker; only offered where the source accepts media. */
+    data object OpenMedia : ThreadEventV2
+
     /** Open/close the in-dock emoji panel (page state, not a platform callback). */
     data object ToggleEmojiPicker : ThreadEventV2
 
@@ -230,7 +236,52 @@ sealed interface ThreadEventV2 {
 
     data class AttachmentPicked(val attachment: PostAttachment) : ThreadEventV2
 
-    data object AttachmentRemoved : ThreadEventV2
+    /** Removes one file; the index is the list position the chip was rendered at. */
+    data class AttachmentRemoved(val index: Int) : ThreadEventV2
+
+    /** Clears the sticky failure on one chip so the next send re-attempts the post. */
+    data class AttachmentRetried(val index: Int) : ThreadEventV2
+
+    /** Per-post watermark toggle. */
+    data class ComposerWaterChanged(val water: Boolean) : ThreadEventV2
+
+    /** Anonymous display name typed into the dock's author field. */
+    data class ComposerAuthorChanged(val name: String) : ThreadEventV2
+
+    /** Adds a poll, or replaces the current one (the builder sends the whole edited poll). */
+    data class ComposerPollChanged(val poll: ComposePollV2?) : ThreadEventV2
+
+    data object ToggleComposerPreview : ThreadEventV2
+
+    data object ToggleComposerFullscreen : ThreadEventV2
+
+    /** The risk notice was accepted for this composer session. */
+    data object ComposerWarningConfirmed : ThreadEventV2
+
+    data object ComposerWarningDismissed : ThreadEventV2
+
+    /** Local phrase library read on open / edited in the panel. */
+    data class ComposerPhrasesLoaded(val library: ComposerPhraseLibraryV2) : ThreadEventV2
+
+    data class ComposerPhrasesChanged(val library: ComposerPhraseLibraryV2) : ThreadEventV2
+
+    /** `@` token changed in the field. */
+    data class ComposerPeopleQueryChanged(val query: String) : ThreadEventV2
+
+    data class ComposerPeopleLoaded(
+        val query: String,
+        val people: List<ComposerPersonV2>,
+        val failure: String? = null,
+    ) : ThreadEventV2
+
+    /** `#` token changed in the field. */
+    data class ComposerTagQueryChanged(val query: String) : ThreadEventV2
+
+    data class ComposerTagSuggestionsLoaded(
+        val query: String,
+        val tags: List<String>,
+        val failure: String? = null,
+    ) : ThreadEventV2
     data object SendReply : ThreadEventV2
     data class SendSucceeded(val post: ThreadPostV2? = null) : ThreadEventV2
     data class SendFailed(val message: String) : ThreadEventV2
@@ -591,6 +642,16 @@ sealed interface ThreadEffectV2 {
         val text: String,
     ) : ThreadEffectV2
     data object PickAttachment : ThreadEffectV2
+
+    data object PickMedia : ThreadEffectV2
+
+    data object LoadComposerPhrases : ThreadEffectV2
+
+    data class SaveComposerPhrases(val library: ComposerPhraseLibraryV2) : ThreadEffectV2
+
+    data class SearchComposerPeople(val sourceId: String, val query: String) : ThreadEffectV2
+
+    data class SearchComposerTags(val sourceId: String, val query: String) : ThreadEffectV2
     data class MarkRead(
         val sourceId: String,
         val topicId: String,

@@ -29,10 +29,18 @@ internal class TiebaImageUploader(
     private val client: TiebaPictureUploadClient,
     private val chunkSize: Int = DEFAULT_CHUNK_SIZE,
 ) {
+    /**
+     * Uploads one image in 512 KB chunks.
+     *
+     * [watermark] maps to the official `pic_water_type` field: `2` stamps the forum name
+     * (the official client's default, TiebaLite `ImageUploader.kt:45-47`) and `0` turns the
+     * stamp off. It is a per-post choice, so the composer passes the draft's toggle through.
+     */
     suspend fun upload(
         attachment: PostAttachment,
         forumName: String,
         onProgress: (UploadProgress) -> Unit = {},
+        watermark: Boolean = true,
     ): TiebaUploadedImage {
         require(attachment.bytes.isNotEmpty()) { "图片不能为空" }
         require(attachment.bytes.size <= MAX_IMAGE_BYTES) { "贴吧图片不能超过 10 MB" }
@@ -56,7 +64,7 @@ internal class TiebaImageUploader(
                         append("height", dimensions.height.toString())
                         append("isFinish", (index == chunks.lastIndex).toString())
                         append("is_bjh", "0")
-                        append("pic_water_type", "2")
+                        append("pic_water_type", if (watermark) "2" else "0")
                         append("resourceId", resourceId)
                         append("saveOrigin", "false")
                         append("size", attachment.bytes.size.toString())

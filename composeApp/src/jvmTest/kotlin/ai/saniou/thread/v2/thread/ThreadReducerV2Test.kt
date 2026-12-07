@@ -1,12 +1,19 @@
 package ai.saniou.thread.v2.thread
 
+import ai.saniou.thread.domain.model.ComposerMarkup
+import ai.saniou.thread.domain.model.SearchCapabilities
 import ai.saniou.thread.domain.model.SourceCapabilities
+import ai.saniou.thread.domain.model.forum.PollChartType
 import ai.saniou.thread.domain.model.forum.PostAttachment
+import ai.saniou.thread.domain.model.forum.PostPollDraft
+import ai.saniou.thread.v2.compose.ComposePollV2
+import ai.saniou.thread.v2.compose.ComposerPhraseLibraryV2
 import ai.saniou.thread.domain.paging.JumpAccuracy
 import ai.saniou.thread.domain.paging.JumpCapability
 import ai.saniou.thread.domain.paging.JumpRequest
 import ai.saniou.thread.domain.paging.JumpTarget
 import ai.saniou.thread.domain.paging.PageToken
+import ai.saniou.thread.v2.compose.ComposeAttachmentV2
 import ai.saniou.thread.v2.dialect.PostIdentityV2
 import ai.saniou.thread.v2.dialect.ReplyNestingV2
 import ai.saniou.thread.v2.dialect.threadDialectV2
@@ -22,22 +29,6 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class ThreadReducerV2Test {
-
-    private fun state(
-        capabilities: SourceCapabilities = PreviewTiebaCapabilities,
-        posts: List<ThreadPostV2> = previewPosts(),
-    ): ThreadStateV2 = ThreadStateV2(
-        header = previewHeader(capabilities),
-        dialect = threadDialectV2(capabilities),
-        posts = posts,
-        phase = ThreadPhaseV2.Ready,
-        pageIndex = 1,
-        totalPages = 3,
-        totalItems = 200,
-        jumpCapability = JumpCapability(JumpTarget.POST_NUMBER, JumpAccuracy.NEAREST_PAGE),
-        hasNext = true,
-        firstUnreadPostId = posts.getOrNull(1)?.id,
-    )
 
     private fun page(
         posts: List<ThreadPostV2>,
@@ -76,12 +67,12 @@ class ThreadReducerV2Test {
 
     @Test
     fun poOnlyAndReverseAreCapabilityGatedAndReload() {
-        val plain = state(SourceCapabilities(supportsPagination = true, supportsReplies = true))
+        val plain = threadState(SourceCapabilities(supportsPagination = true, supportsReplies = true))
         val ignored = ThreadReducerV2.reduce(plain, ThreadEventV2.TogglePoOnly)
         assertFalse(ignored.state.poOnly)
         assertTrue(ignored.effects.isEmpty())
 
-        val tieba = state()
+        val tieba = threadState()
         val po = ThreadReducerV2.reduce(tieba, ThreadEventV2.TogglePoOnly)
         assertTrue(po.state.poOnly)
         assertTrue(po.state.posts.isEmpty())
@@ -97,7 +88,7 @@ class ThreadReducerV2Test {
 
     @Test
     fun firstUnreadJumpsWhenLoadedAndNotifiesOtherwise() {
-        val state = state()
+        val state = threadState()
         val target = state.firstUnreadPostId
         assertNotNull(target)
 
@@ -115,7 +106,7 @@ class ThreadReducerV2Test {
 
     @Test
     fun jumpToFloorValidatesInputAndScrollsToLoadedFloor() {
-        val state = state()
+        val state = threadState()
         val invalid = ThreadReducerV2.reduce(
             state.copy(jumpDialogOpen = true, jumpInput = "abc"),
             ThreadEventV2.SubmitJump,
@@ -143,7 +134,7 @@ class ThreadReducerV2Test {
 
     @Test
     fun jumpToUnloadedFloorRequestsTheComputedPageAndFocusesAfterLoad() {
-        val state = state().let { it.copy(header = it.header!!.copy(replyCount = 200)) }
+        val state = threadState().let { it.copy(header = it.header!!.copy(replyCount = 200)) }
         val reduction = ThreadReducerV2.reduce(
             state.copy(jumpDialogOpen = true, jumpInput = "90"),
             ThreadEventV2.SubmitJump,
@@ -173,7 +164,7 @@ class ThreadReducerV2Test {
 
     @Test
     fun exactJumpFocusesTheRowResolvedByTheSource() {
-        val state = state().copy(
+        val state = threadState().copy(
             jumpCapability = JumpCapability(JumpTarget.POST_NUMBER, JumpAccuracy.EXACT),
             jumpDialogOpen = true,
             jumpInput = "45",
@@ -205,7 +196,7 @@ class ThreadReducerV2Test {
 
     @Test
     fun nearestPageJumpSaysHonestlyWhenTheFloorIsNotOnTheLandingPage() {
-        val state = state().copy(
+        val state = threadState().copy(
             jumpCapability = JumpCapability(JumpTarget.POST_NUMBER, JumpAccuracy.NEAREST_PAGE),
             jumpDialogOpen = true,
             jumpInput = "45",
@@ -259,7 +250,7 @@ class ThreadReducerV2Test {
 
     @Test
     fun lastPageWithoutATokenDoesNotFabricateNext() {
-        val state = state().copy(
+        val state = threadState().copy(
             posts = listOf(previewPosts()[1]),
             pageIndex = 1,
             nextToken = PageToken("last"),
@@ -280,7 +271,7 @@ class ThreadReducerV2Test {
 
     @Test
     fun staleAppendTokenRestartsAtTheFirstPage() {
-        val state = state().copy(
+        val state = threadState().copy(
             posts = listOf(previewPosts()[1]),
             pageIndex = 2,
             nextToken = PageToken("stale"),
@@ -303,7 +294,7 @@ class ThreadReducerV2Test {
 
     @Test
     fun blockAuthorReportsWhetherTheLocalRuleWasWritten() {
-        val state = state()
+        val state = threadState()
         val post = state.posts[1]
 
         val requested = ThreadReducerV2.reduce(state, ThreadEventV2.BlockAuthor(post.id))
@@ -328,7 +319,7 @@ class ThreadReducerV2Test {
 
     @Test
     fun blockedRepliesAccumulateAcrossPagesButResetOnRefresh() {
-        val state = state()
+        val state = threadState()
         val first = ThreadReducerV2.reduce(
             state,
             ThreadEventV2.Loaded(page(blocked = 2), ThreadPageLoadV2.Next),
@@ -357,7 +348,7 @@ class ThreadReducerV2Test {
 
     @Test
     fun likeIsOptimisticAndRollsBackOnFailure() {
-        val state = state()
+        val state = threadState()
         val post = state.posts[1]
         val liked = ThreadReducerV2.reduce(state, ThreadEventV2.ToggleLike(post.id))
 
@@ -373,7 +364,7 @@ class ThreadReducerV2Test {
 
     @Test
     fun saveIsOptimisticAndRollsBackOnFailure() {
-        val state = state()
+        val state = threadState()
         val post = state.posts[2]
         val saved = ThreadReducerV2.reduce(state, ThreadEventV2.ToggleSaved(post.id))
         assertTrue(saved.state.post(post.id)!!.saved)
@@ -385,7 +376,7 @@ class ThreadReducerV2Test {
 
     @Test
     fun composerRequiresTextAndRespectsLockAndLimit() {
-        val state = state()
+        val state = threadState()
         val empty = ThreadReducerV2.reduce(state, ThreadEventV2.SendReply)
         assertTrue(empty.effects.isEmpty())
         assertFalse(empty.state.composer.sending)
@@ -408,7 +399,7 @@ class ThreadReducerV2Test {
 
     @Test
     fun sendSuccessAppendsTheNewPostAndClearsTheComposer() {
-        val state = state().copy(composer = ComposerStateV2(expanded = true, text = "hello"))
+        val state = threadState().copy(composer = ComposerStateV2(expanded = true, text = "hello"))
         val reply = ThreadPostV2(
             id = "r-new",
             topicId = "1001",
@@ -428,7 +419,7 @@ class ThreadReducerV2Test {
 
     @Test
     fun sendFailureKeepsTheDraftAndShowsTheError() {
-        val state = state().copy(composer = ComposerStateV2(expanded = true, text = "hello", sending = true))
+        val state = threadState().copy(composer = ComposerStateV2(expanded = true, text = "hello", sending = true))
         val reduction = ThreadReducerV2.reduce(state, ThreadEventV2.SendFailed("网络错误"))
 
         assertEquals("hello", reduction.state.composer.text)
@@ -453,7 +444,7 @@ class ThreadReducerV2Test {
                 ThreadNestedReplyV2("n5", "e", "5", depth = 4),
             ),
         )
-        val state = state(posts = listOf(deep))
+        val state = threadState(posts = listOf(deep))
 
         assertEquals(2, state.visibleNested(deep).size)
         assertTrue(state.hasMoreNested(deep))
@@ -465,7 +456,7 @@ class ThreadReducerV2Test {
         assertFalse(expanded.hasMoreNested(deep))
 
         val treeState = ThreadReducerV2.reduce(
-            state(capabilities = PreviewDiscourseCapabilities, posts = listOf(deep)),
+            threadState(capabilities = PreviewDiscourseCapabilities, posts = listOf(deep)),
             ThreadEventV2.ToggleNested(deep.id),
         ).state
         assertEquals(listOf("n1", "n2", "n3", "n4"), treeState.visibleNested(deep).map { it.id })
@@ -486,7 +477,7 @@ class ThreadReducerV2Test {
     @Test
     fun loadingNestedRepliesAsksTheServerForTheFirstPageWithoutACursor() {
         val post = nestedParent(total = 40)
-        val state = state(posts = listOf(post))
+        val state = threadState(posts = listOf(post))
 
         val reduction = ThreadReducerV2.reduce(state, ThreadEventV2.LoadNestedReplies(post.id))
 
@@ -502,7 +493,7 @@ class ThreadReducerV2Test {
     fun aSecondRequestWhileTheFirstIsInFlightIsIgnored() {
         val post = nestedParent(total = 40)
         val loading = ThreadReducerV2.reduce(
-            state(posts = listOf(post)),
+            threadState(posts = listOf(post)),
             ThreadEventV2.LoadNestedReplies(post.id),
         ).state
 
@@ -515,7 +506,7 @@ class ThreadReducerV2Test {
     fun theServerPageReplacesThePreviewInsteadOfStackingOnIt() {
         val post = nestedParent(total = 40)
         val reduction = ThreadReducerV2.reduce(
-            state(posts = listOf(post)),
+            threadState(posts = listOf(post)),
             ThreadEventV2.NestedRepliesLoaded(
                 postId = post.id,
                 page = NestedRepliesPageV2(
@@ -536,7 +527,7 @@ class ThreadReducerV2Test {
     fun appendingAServerPageKeepsTheEarlierRowsAndDropsRepeats() {
         val post = nestedParent(total = 40)
         val first = ThreadReducerV2.reduce(
-            state(posts = listOf(post)),
+            threadState(posts = listOf(post)),
             ThreadEventV2.NestedRepliesLoaded(
                 postId = post.id,
                 page = NestedRepliesPageV2(
@@ -568,7 +559,7 @@ class ThreadReducerV2Test {
     fun appendingAsksTheServerWithTheCursorItReported() {
         val post = nestedParent(total = 40)
         val loaded = ThreadReducerV2.reduce(
-            state(posts = listOf(post)),
+            threadState(posts = listOf(post)),
             ThreadEventV2.NestedRepliesLoaded(
                 postId = post.id,
                 page = NestedRepliesPageV2(
@@ -589,7 +580,7 @@ class ThreadReducerV2Test {
     fun aFailedNestedPageKeepsWhatWasAlreadyReadAndOffersRetry() {
         val post = nestedParent(total = 40)
         val loaded = ThreadReducerV2.reduce(
-            state(posts = listOf(post)),
+            threadState(posts = listOf(post)),
             ThreadEventV2.NestedRepliesLoaded(
                 postId = post.id,
                 page = NestedRepliesPageV2(
@@ -617,7 +608,7 @@ class ThreadReducerV2Test {
     fun aFailedFirstPageKeepsThePreviewReachable() {
         val post = nestedParent(total = 40)
         val failed = ThreadReducerV2.reduce(
-            state(posts = listOf(post)),
+            threadState(posts = listOf(post)),
             ThreadEventV2.NestedRepliesFailed(post.id, "该来源未接入楼中楼"),
         ).state
 
@@ -634,7 +625,7 @@ class ThreadReducerV2Test {
             ThreadNestedReplyV2("s2", "a", "two", depth = 2),
         )
         val state = ThreadReducerV2.reduce(
-            state(posts = listOf(post)),
+            threadState(posts = listOf(post)),
             ThreadEventV2.NestedRepliesLoaded(post.id, NestedRepliesPageV2(replies = deep)),
         ).state
 
@@ -644,7 +635,7 @@ class ThreadReducerV2Test {
 
     @Test
     fun previousPagePrependsDedupesAndKeepsTheAnchor() {
-        val state = state().copy(
+        val state = threadState().copy(
             anchorPostId = "r2",
             pageIndex = 2,
             previousToken = PageToken("previous"),
@@ -674,7 +665,7 @@ class ThreadReducerV2Test {
 
     @Test
     fun nextPageAppendDedupesAndStopsWhenNoMore() {
-        val state = state().copy(pageIndex = 1, nextToken = PageToken("next"), hasNext = true)
+        val state = threadState().copy(pageIndex = 1, nextToken = PageToken("next"), hasNext = true)
         val newer = state.posts.first().copy(id = "r4", floor = 4, kind = PostKindV2.Reply)
         val reduction = ThreadReducerV2.reduce(
             state,
@@ -703,7 +694,7 @@ class ThreadReducerV2Test {
         )
 
         val descending = ThreadReducerV2.reduce(
-            state().copy(posts = listOf(original, post("floor-37", 37), post("floor-36", 36)), reverse = true),
+            threadState().copy(posts = listOf(original, post("floor-37", 37), post("floor-36", 36)), reverse = true),
             ThreadEventV2.Loaded(page(outOfOrder, page = 2, hasNext = false), ThreadPageLoadV2.Next),
         )
         assertEquals(
@@ -712,7 +703,7 @@ class ThreadReducerV2Test {
         )
 
         val ascending = ThreadReducerV2.reduce(
-            state().copy(posts = listOf(original, post("floor-37", 37), post("floor-36", 36))),
+            threadState().copy(posts = listOf(original, post("floor-37", 37), post("floor-36", 36))),
             ThreadEventV2.Loaded(page(outOfOrder, page = 2, hasNext = false), ThreadPageLoadV2.Next),
         )
         assertEquals(
@@ -723,7 +714,7 @@ class ThreadReducerV2Test {
 
     @Test
     fun pageFailureIsInsertedAtItsPageAndCanBeRetried() {
-        val state = state().copy(pageIndex = 1, nextToken = PageToken("next"), hasNext = true)
+        val state = threadState().copy(pageIndex = 1, nextToken = PageToken("next"), hasNext = true)
         val failed = ThreadReducerV2.reduce(
             state,
             ThreadEventV2.LoadFailed("第 2 页失败", ThreadPageLoadV2.Next),
@@ -739,7 +730,7 @@ class ThreadReducerV2Test {
 
     @Test
     fun lockedThreadCannotStartReply() {
-        val locked = state().copy(header = state().header!!.copy(locked = true))
+        val locked = threadState().copy(header = threadState().header!!.copy(locked = true))
         val reduction = ThreadReducerV2.reduce(locked, ThreadEventV2.StartReply)
         assertFalse(reduction.state.composer.expanded)
         assertTrue(reduction.effects.isEmpty())
@@ -748,7 +739,7 @@ class ThreadReducerV2Test {
     @Test
     fun deleteRequiresPermissionThenConfirmation() {
         val post = previewPosts()[2].copy(canDelete = true)
-        val state = state(posts = listOf(post))
+        val state = threadState(posts = listOf(post))
         val requested = ThreadReducerV2.reduce(state, ThreadEventV2.RequestDeletePost(post.id))
         assertEquals(post.id, requested.state.deleteTargetPostId)
 
@@ -761,16 +752,16 @@ class ThreadReducerV2Test {
 
     @Test
     fun aStoredReplyDraftFillsOnlyABlankComposer() {
-        val topicId = state().header!!.topicId
+        val topicId = threadState().header!!.topicId
         val restored = ThreadReducerV2.reduce(
-            state(),
+            threadState(),
             ThreadEventV2.DraftLoaded(topicId, "上次没发出去"),
         ).state
 
         assertEquals("上次没发出去", restored.composer.text)
         assertEquals(DraftStatusV2.Saved, restored.composer.draftStatus)
 
-        val typed = state().copy(composer = ComposerStateV2(text = "我正在回复"))
+        val typed = threadState().copy(composer = ComposerStateV2(text = "我正在回复"))
         val untouched = ThreadReducerV2.reduce(
             typed,
             ThreadEventV2.DraftLoaded(topicId, "旧草稿"),
@@ -781,7 +772,7 @@ class ThreadReducerV2Test {
 
     @Test
     fun aDraftForAnotherTopicIsIgnored() {
-        val before = state()
+        val before = threadState()
         val reduction = ThreadReducerV2.reduce(
             before,
             ThreadEventV2.DraftLoaded("another-topic", "不属于这里"),
@@ -792,7 +783,7 @@ class ThreadReducerV2Test {
 
     @Test
     fun composerStatusReflectsSaveAndFailure() {
-        val typed = ThreadReducerV2.reduce(state(), ThreadEventV2.DraftChanged("hello")).state
+        val typed = ThreadReducerV2.reduce(threadState(), ThreadEventV2.DraftChanged("hello")).state
         assertEquals(DraftStatusV2.Saving, typed.composer.draftStatus)
 
         val saved = ThreadReducerV2.reduce(typed, ThreadEventV2.DraftPersisted).state
@@ -801,107 +792,5 @@ class ThreadReducerV2Test {
         val failed = ThreadReducerV2.reduce(saved, ThreadEventV2.DraftSaveFailed).state
         assertEquals(DraftStatusV2.Failed, failed.composer.draftStatus)
         assertEquals("hello", failed.composer.text)
-    }
-
-    @Test
-    fun anAttachmentIsPickedRemovedAndCarriedIntoTheReply() {
-        val attachment = PostAttachment("pic.png", byteArrayOf(1), "image/png")
-        val picked = ThreadReducerV2.reduce(
-            state().copy(composer = ComposerStateV2(expanded = true, text = "看图")),
-            ThreadEventV2.AttachmentPicked(attachment),
-        ).state
-        assertEquals(attachment, picked.composer.attachment)
-
-        val open = ThreadReducerV2.reduce(picked, ThreadEventV2.OpenAttachments)
-        assertEquals(listOf(ThreadEffectV2.PickAttachment), open.effects)
-
-        val sent = ThreadReducerV2.reduce(picked, ThreadEventV2.SendReply)
-        val draft = sent.effects.filterIsInstance<ThreadEffectV2.SendReply>().single()
-        assertEquals(attachment, draft.draft.attachment)
-
-        val removed = ThreadReducerV2.reduce(picked, ThreadEventV2.AttachmentRemoved).state
-        assertEquals(null, removed.composer.attachment)
-    }
-
-    @Test
-    fun anImageOnlyReplyIsSendable() {
-        val imageOnly = state().copy(
-            composer = ComposerStateV2(
-                expanded = true,
-                attachment = PostAttachment("pic.png", byteArrayOf(1), "image/png"),
-            ),
-        )
-
-        val reduction = ThreadReducerV2.reduce(imageOnly, ThreadEventV2.SendReply)
-
-        assertTrue(reduction.effects.any { it is ThreadEffectV2.SendReply })
-        assertTrue(reduction.state.composer.sending)
-    }
-
-    private fun deletedFloor() = ThreadPostV2(
-        id = "p9",
-        topicId = "1001",
-        kind = PostKindV2.Reply,
-        floor = 9,
-        authorName = "alice",
-        body = "gone",
-        isDeleted = true,
-        canRecover = true,
-    )
-
-    @Test
-    fun aDeletedFloorOffersRecoverAndClearsTheFlagWhenTheServerAccepts() {
-        val base = state(posts = previewPosts() + deletedFloor())
-        val requested = ThreadReducerV2.reduce(base, ThreadEventV2.RecoverPost("p9"))
-
-        assertEquals(setOf("p9"), requested.state.recoveringPostIds)
-        assertEquals(
-            ThreadEffectV2.RecoverPost("p9"),
-            requested.effects.filterIsInstance<ThreadEffectV2.RecoverPost>().single(),
-        )
-
-        val settled = ThreadReducerV2.reduce(
-            requested.state,
-            ThreadEventV2.RecoverSettled("p9"),
-        )
-        assertTrue(settled.state.recoveringPostIds.isEmpty())
-        val restored = settled.state.post("p9")
-        assertFalse(restored!!.isDeleted)
-        assertFalse(restored.canRecover, "a restored floor cannot be restored twice")
-    }
-
-    @Test
-    fun aFailedRecoverKeepsTheFloorDeleted() {
-        val base = state(posts = previewPosts() + deletedFloor())
-        val requested = ThreadReducerV2.reduce(base, ThreadEventV2.RecoverPost("p9"))
-        val failed = ThreadReducerV2.reduce(
-            requested.state,
-            ThreadEventV2.RecoverSettled("p9", "没有权限"),
-        )
-
-        assertTrue(failed.state.recoveringPostIds.isEmpty())
-        assertTrue(failed.state.post("p9")!!.isDeleted)
-        assertEquals("没有权限", failed.effects.filterIsInstance<ThreadEffectV2.Notify>().single().message)
-    }
-
-    @Test
-    fun recoverIsRefusedForAFloorTheServerDidNotMarkRecoverable() {
-        val plain = deletedFloor().copy(canRecover = false)
-        val reduction = ThreadReducerV2.reduce(
-            state(posts = previewPosts() + plain),
-            ThreadEventV2.RecoverPost("p9"),
-        )
-        assertTrue(reduction.effects.none { it is ThreadEffectV2.RecoverPost })
-        assertTrue(reduction.state.recoveringPostIds.isEmpty())
-    }
-
-    @Test
-    fun sendSuccessDiscardsTheStoredDraft() {
-        val state = state().copy(composer = ComposerStateV2(expanded = true, text = "hello"))
-        val reduction = ThreadReducerV2.reduce(state, ThreadEventV2.SendSucceeded(null))
-
-        assertEquals("", reduction.state.composer.text)
-        val discard = reduction.effects.filterIsInstance<ThreadEffectV2.DiscardDraft>().single()
-        assertEquals(state.header!!.topicId, discard.topicId)
     }
 }

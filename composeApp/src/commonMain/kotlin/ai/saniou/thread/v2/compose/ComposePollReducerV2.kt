@@ -1,5 +1,6 @@
 package ai.saniou.thread.v2.compose
 
+import ai.saniou.thread.domain.model.forum.PollChartType
 import ai.saniou.thread.domain.model.forum.PostPollDraft
 
 /**
@@ -47,8 +48,29 @@ internal object ComposePollReducerV2 {
         }
     }
 
+    /**
+     * Switching to single-choice clears `min`/`max`: the server ignores them there, and
+     * keeping stale values would re-apply them when the reader switches back.
+     */
     fun multipleChoiceChanged(state: ComposeStateV2, multiple: Boolean): ComposeReductionV2 =
-        edit(state) { poll -> poll.copy(multiple = multiple) }
+        edit(state) { poll ->
+            if (multiple) {
+                poll.copy(multiple = true)
+            } else {
+                poll.copy(multiple = false, minSelections = null, maxSelections = null)
+            }
+        }
+
+    fun minChanged(state: ComposeStateV2, min: Int?): ComposeReductionV2 = edit(state) { poll ->
+        if (!poll.multiple) poll else poll.copy(minSelections = min)
+    }
+
+    fun maxChanged(state: ComposeStateV2, max: Int?): ComposeReductionV2 = edit(state) { poll ->
+        if (!poll.multiple) poll else poll.copy(maxSelections = max)
+    }
+
+    fun chartChanged(state: ComposeStateV2, chart: PollChartType): ComposeReductionV2 =
+        edit(state) { poll -> poll.copy(chartType = chart) }
 
     fun durationChanged(state: ComposeStateV2, days: Int?): ComposeReductionV2 =
         edit(state) { poll -> poll.copy(durationDays = days) }
@@ -71,6 +93,8 @@ internal object ComposePollReducerV2 {
             draft.durationDays != null &&
                 draft.durationDays !in PostPollDraft.MIN_DURATION_DAYS..PostPollDraft.MAX_DURATION_DAYS ->
                 "投票天数需在 ${PostPollDraft.MIN_DURATION_DAYS}–${PostPollDraft.MAX_DURATION_DAYS} 天之间"
+
+            !draft.validSelectionRange -> "最少/最多选择数不合法"
 
             else -> null
         }

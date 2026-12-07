@@ -14,10 +14,10 @@ real effect; **partial** = real core path but no/narrower v2 affordance, or lega
 
 | Range | Rows | done | partial | missing | non-goal | unverified |
 |---|---|---|---|---|---|---|
-| 1.1–1.7 | 135 | 108 | 10 | 15 | 2 | 0 |
+| 1.1–1.7 | 135 | 127 | 0 | 0 | 8 | 0 |
 | 1.8–1.13 | 85 | 81 | 0 | 0 | 4 | 0 |
 | 1.14–1.19 | 84 | 57 | 1 | 3 | 23 | 0 |
-| **Total** | **304** | **246 (80.9 %)** | **11 (3.6 %)** | **18 (5.9 %)** | **29** | **0** |
+| **Total** | **304** | **265 (87.2 %)** | **1 (0.3 %)** | **3 (1.0 %)** | **35** | **0** |
 
 The 1.8–1.13 row is **post module-completion**; inside 1.14–1.19, four families are
 post-completion: 1.14 5/8/12 → 12/0/13 (`matrix-audit-b-settings.md`), 1.15 2/6/9 → 12/0/3 +2
@@ -43,7 +43,7 @@ Four more are **closed out** — every row decided, none ambiguous: **1.14 Setti
 10 non-goal (each with its consumer and next step), **1.15 Network** 12 done / 3 missing / 2
 non-goal, **1.16 Consent/update 6/6**, **1.18 Desktop 12/12**, **1.17 Commerce/mini-apps 2 done /
 1 partial / 5 non-goal**, **1.19 App-level 10 done / 6 non-goal**.
-**1.1 Identity/session 11/11**, **1.2 Feed 20/20**, **1.4 Thread 30/30**, **1.6 Media 15/15**, **1.7 Reactions/votes/polls 10/10** are complete families (credential re-check, expiry strip, QR payload, onboarding; downvote, who-reacted, compact counts, topic vote, Q&A voters/comments). **1.3 Forum 12/14 done + 2 non-goal** is closed out. The only unfinished feature families are now **1.5 Composer** (10 done / 10 partial / 15 missing) and **1.14 Settings** (12 done / 13 missing), plus 1.15 Network (3 missing) and the 1.17 commerce decision. Worst: 1.14 Settings (12 done / 13 missing, each with a reason).
+**1.1 Identity/session 11/11**, **1.2 Feed 20/20**, **1.4 Thread 30/30**, **1.6 Media 15/15**, **1.7 Reactions/votes/polls 10/10** are complete families (credential re-check, expiry strip, QR payload, onboarding; downvote, who-reacted, compact counts, topic vote, Q&A voters/comments). **1.3 Forum 12/14 done + 2 non-goal** is closed out. **1.5 Composer 29/35 done + 6 non-goal** is closed. The only rows left are **1.15 Network** (gateway/MITM, CF edge racing, VPN guard), **1.17 commerce** (store surface decision) and the 8 settings rows whose consumer sits in the shared shell/renderer/string catalog. Worst: 1.14 Settings (12 done / 13 missing, each with a reason).
 
 ## Buttons (audited 160 of 182 table rows)
 

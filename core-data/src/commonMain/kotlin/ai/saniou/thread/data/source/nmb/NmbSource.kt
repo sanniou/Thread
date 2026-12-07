@@ -18,6 +18,7 @@ import ai.saniou.thread.db.Database
 import ai.saniou.thread.db.table.forum.Image
 import ai.saniou.thread.domain.model.PagedResult
 import ai.saniou.thread.domain.model.SearchCapabilities
+import ai.saniou.thread.domain.model.ComposerMarkup
 import ai.saniou.thread.domain.model.SourceCapabilities
 import ai.saniou.thread.domain.model.source.SourceType
 import ai.saniou.thread.domain.paging.JumpRequest
@@ -89,6 +90,13 @@ class NmbSource(
         commentPageSize = 19,
         supportsPagination = true,
         hasPoOnly = true,
+        // The posting form sends the boolean `water` field and the optional `name` field.
+        supportsWatermark = true,
+        supportsAnonymousAuthor = true,
+        // A岛/lightdao 的正文支持 `[a,b]` 骰子语法，由服务端解析；贴吧/ Discourse 不解析。
+        supportsDice = true,
+        // 正文按 A岛 的方括号语法解析（`[h]…[/h]`、`[a,b]`），不是 Markdown。
+        composerMarkup = ComposerMarkup.Bbcode,
         // NMB has no bookmark or vote endpoint at all; saves are local-only, so the
         // reader shows 收藏 only because the composition root wires the local store.
         supportsBookmarks = true,

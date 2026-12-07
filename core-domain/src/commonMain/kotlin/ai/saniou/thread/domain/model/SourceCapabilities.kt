@@ -3,6 +3,17 @@ package ai.saniou.thread.domain.model
 import ai.saniou.thread.domain.model.forum.FeedCapabilities
 
 /**
+ * The markup grammar a source's own parser accepts in a post body.
+ *
+ * The composer's formatting toolbar and block inserters emit syntax, so they must know which
+ * grammar is understood: Discourse parses Markdown, A岛 (NMB) parses its BBCode-ish board
+ * grammar, and Tieba stores plain text plus `#(name)`/image markup. A tool that emits syntax
+ * the server does not parse would publish literal brackets, so the toolbar is derived from
+ * this declaration instead of a source id.
+ */
+enum class ComposerMarkup { Plain, Bbcode, Markdown }
+
+/**
  * 定义数据源的功能能力，用于 UI 层进行功能降级。
  */
 data class SourceCapabilities(
@@ -113,6 +124,59 @@ data class SourceCapabilities(
      * [supportsAttachments]: the two are different insertions with different grammars.
      */
     val supportsEmoticonTokens: Boolean = false,
+    /**
+     * The source stamps a watermark on uploaded images and the reader may turn it off per post.
+     *
+     * Tieba sends `pic_water_type` (`2` = forum name, the official client default, `0` = off);
+     * NMB sends the boolean `water`. A source without this flag has no watermark field on the
+     * wire, so the composer must not render a toggle that changes nothing.
+     */
+    val supportsWatermark: Boolean = false,
+    /**
+     * One post may carry an anonymous display name.
+     *
+     * Tieba's `name_show` and NMB's `name` are real multipart fields; Discourse has no such
+     * concept. The composer offers the field only where the connector actually sends it.
+     */
+    val supportsAnonymousAuthor: Boolean = false,
+    /**
+     * The source's own markup renders `[a,b]` dice syntax (A岛 / lightdao).
+     *
+     * This is a parser grammar, not a client feature: a source that does not parse the token
+     * would publish literal brackets, so the dice tool is gated on this declaration.
+     */
+    val supportsDice: Boolean = false,
+    /** Grammar the source's parser accepts; drives the formatting toolbar and block inserts. */
+    val composerMarkup: ComposerMarkup = ComposerMarkup.Plain,
+    /**
+     * The source accepts audio/video files next to images.
+     *
+     * Tieba's uploader only accepts images and enforces image dimensions; Discourse uploads a
+     * file and embeds it with its own media marker. A source without this flag keeps the
+     * picker image-only and never offers a control that its connector would reject.
+     */
+    val supportsMediaAttachments: Boolean = false,
+    /**
+     * Composing through a third-party client shows a one-time risk notice before the first send.
+     *
+     * Tieba's official client owns the account and its `postOrReplyWarning` (default on) is what
+     * TiebaLite mirrors. Informational only: the gate never blocks a confirmed send.
+     */
+    val requiresPostWarning: Boolean = false,
+    /**
+     * Server-declared floor for one post body, when the source publishes one.
+     *
+     * `null` means the source does not declare a minimum; the composer then validates only the
+     * declared maximum (or nothing) instead of inventing a rule.
+     */
+    val minPostLength: Int? = null,
+    /**
+     * Server-declared ceiling for one post body, when the source publishes one.
+     *
+     * The reply composer previously hard-coded 2000 for every source; this declaration replaces
+     * that constant so a source with a different limit is neither truncated nor over-promised.
+     */
+    val maxPostLength: Int? = null,
     /** Resolve upload short URLs back to real asset URLs. */
     val supportsUploadLookup: Boolean = false,
     /** Profile, card, summary, activity stream and created topics of a user. */

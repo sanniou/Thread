@@ -1,6 +1,8 @@
 package ai.saniou.thread.v2.compose
 
 import ai.saniou.coreui.v2.theme.ThreadSourceV2
+import ai.saniou.thread.domain.model.ComposerMarkup
+import ai.saniou.thread.domain.model.forum.PollChartType
 import ai.saniou.thread.domain.model.forum.PostPollDraft
 import androidx.compose.runtime.Immutable
 
@@ -11,47 +13,6 @@ import androidx.compose.runtime.Immutable
  * with a real title (Discourse) require one, floor/timeline connectors (Tieba/NMB)
  * prepend an optional title into the body. The page only reads the resolved flag.
  */
-@Immutable
-data class ComposeSourceV2(
-    val id: String,
-    val name: String,
-    val accent: ThreadSourceV2,
-    /** Real capability gate: a source without it can never submit a topic here. */
-    val supportsTopicCreation: Boolean = false,
-    val requiresTitle: Boolean = false,
-    val supportsAttachments: Boolean = false,
-    /**
-     * Client-side ceiling for one post. Sources that only take one file leave it at 1; the
-     * composer appends up to this many and never invents a server limit it cannot read.
-     */
-    val maxAttachments: Int = 1,
-    /** The source accepts a composer poll (Discourse `[poll]` block); replies never do. */
-    val supportsPollCreation: Boolean = false,
-) {
-    /** Real files one post may carry: 0 when the source takes none at all. */
-    val attachmentLimit: Int
-        get() = if (!supportsAttachments) 0 else maxAttachments.coerceAtLeast(1)
-}
-
-/** One selectable channel. [canCreateTopic] mirrors the connector flag when it exists. */
-@Immutable
-data class ComposeChannelV2(
-    val id: String,
-    val name: String,
-    val groupId: String = "",
-    val groupName: String = "",
-    val canCreateTopic: Boolean? = null,
-)
-
-/** One repository group (`Channel.groupName`) of selectable channels. */
-@Immutable
-data class ComposeChannelGroupV2(
-    val id: String,
-    val name: String,
-    val channels: List<ComposeChannelV2>,
-)
-
-/** Field-level validation. A null field is valid; the page renders these inline. */
 @Immutable
 data class ComposeValidationV2(
     val source: String? = null,
@@ -111,6 +72,11 @@ data class ComposePollV2(
     val options: List<String> = listOf("", ""),
     val multiple: Boolean = false,
     val durationDays: Int? = null,
+    /** Minimum choices (multiple-choice only); null leaves the server default. */
+    val minSelections: Int? = null,
+    /** Maximum choices (multiple-choice only); null leaves the server default. */
+    val maxSelections: Int? = null,
+    val chartType: PollChartType? = null,
 ) {
     val canAddOption: Boolean
         get() = options.size < PostPollDraft.MAX_OPTIONS
@@ -124,13 +90,27 @@ data class ComposePollV2(
         options = options.map(String::trim),
         multiple = multiple,
         durationDays = durationDays,
+        minSelections = minSelections.takeIf { multiple },
+        maxSelections = maxSelections.takeIf { multiple },
+        chartType = chartType,
     )
 }
 
-/** Limits are presentation-side because no domain capability declares them yet. */
+/** Restores the builder from a stored (or already sent) poll. */
+fun PostPollDraft.toComposerPollV2(): ComposePollV2 = ComposePollV2(
+    question = question,
+    options = options,
+    multiple = multiple,
+    durationDays = durationDays,
+    minSelections = minSelections,
+    maxSelections = maxSelections,
+    chartType = chartType,
+)
+
+/** Field limits the server does not publish: the title width and the poll option width. */
 object ComposeLimitsV2 {
+    /** A title is a heading, not a post; 120 is the presentation cap both surfaces share. */
     const val TITLE_MAX_LENGTH: Int = 120
-    const val BODY_MAX_LENGTH: Int = 20_000
 }
 
 /**
@@ -176,6 +156,29 @@ data class ComposeStateV2(
     val confirmDiscard: Boolean = false,
     /** One-shot preselection requested by the shell; consumed once channels load. */
     val preferredChannelId: String? = null,
+    /** Per-post watermark toggle; only rendered where the source declares one. */
+    val water: Boolean = false,
+    /** Optional anonymous display name; empty means "post as the signed-in account". */
+    val authorName: String = "",
+    /** Dock/page expanded to full height without losing the buffer. */
+    val fullscreen: Boolean = false,
+    /** The one-time risk notice is on screen (Tieba). */
+    val warningOpen: Boolean = false,
+    /** The reader confirmed the notice for this composer session. */
+    val warningAcknowledged: Boolean = false,
+    /** Phrase library loaded from the local store; built-ins are always present. */
+    val phrases: ComposerPhraseLibraryV2 = ComposerPhraseLibraryV2.Default,
+    /** `@` autocomplete results for the open token. */
+    val people: List<ComposerPersonV2> = emptyList(),
+    val peopleQuery: String = "",
+    /** `#` autocomplete results for the open token. */
+    val tagSuggestions: List<String> = emptyList(),
+    val tagQuery: String = "",
+    /** Stored channel drafts listed by the draft manager. */
+    val draftRecords: List<ComposeDraftRecordV2> = emptyList(),
+    val draftListOpen: Boolean = false,
+    val draftListLoading: Boolean = false,
+    val draftListError: String? = null,
 ) {
     val selectedSource: ComposeSourceV2?
         get() = selectedSourceId?.let { id -> sources.firstOrNull { it.id == id } }
@@ -192,6 +195,48 @@ data class ComposeStateV2(
 
     val channels: List<ComposeChannelV2>
         get() = channelGroups.flatMap { it.channels }
+
+    fun supportsAttachments(): Boolean =
+        selectedSource?.supportsAttachments == true && attachmentLimit > 0
+
+    fun supportsMedia(): Boolean = selectedSource?.supportsMedia == true
+
+    val supportsWatermark: Boolean get() = selectedSource?.supportsWatermark == true
+
+    val supportsAnonymousAuthor: Boolean get() = selectedSource?.supportsAnonymousAuthor == true
+
+    val supportsMedia: Boolean get() = selectedSource?.supportsMedia == true
+
+    val supportsDice: Boolean get() = selectedSource?.supportsDice == true
+
+    val requiresPostWarning: Boolean get() = selectedSource?.requiresPostWarning == true
+
+    /** Body ceiling the source declares; null means no client-enforced maximum. */
+    val bodyLimit: Int? get() = selectedSource?.maxPostLength
+
+    val bodyMinLength: Int get() = selectedSource?.minPostLength ?: 0
+
+    /** Every tool the current source may show; the rail and quick panel read this. */
+    val toolAvailability: ComposerToolAvailabilityV2
+        get() = selectedSource?.let { source ->
+            ComposerToolAvailabilityV2(
+                markdown = source.markup == ComposerMarkup.Markdown,
+                emoticonTokens = source.supportsEmoticonTokens,
+                mention = source.supportsMentions,
+                hashtag = source.supportsHashtags,
+                phrases = true,
+                dice = source.supportsDice,
+                attachment = source.attachmentLimit > 0,
+                media = source.supportsMedia,
+                poll = source.supportsPollCreation,
+                preview = true,
+                fullscreen = true,
+                drafts = true,
+                warning = source.requiresPostWarning,
+                watermark = source.supportsWatermark,
+                author = source.supportsAnonymousAuthor,
+            )
+        } ?: ComposerToolAvailabilityV2(phrases = false)
 
     /** Poll builder is a source capability, not a page preference. */
     val supportsPollCreation: Boolean
@@ -294,8 +339,15 @@ data class ComposeStateV2(
     val characterCount: Int
         get() = body.length
 
+    /**
+     * Counter text. A source that declares a limit shows `n / max`; one that does not shows
+     * the plain count instead of a page-invented denominator (`composer.charCount`).
+     */
     val characterCountLabel: String
-        get() = "$characterCount / ${ComposeLimitsV2.BODY_MAX_LENGTH}"
+        get() = bodyLimit?.let { "$characterCount / $it" } ?: "$characterCount 字"
+
+    val overLimit: Boolean
+        get() = bodyLimit?.let { characterCount > it } == true
 
     /** True when the form holds anything worth persisting or confirming. */
     val hasDraftContent: Boolean
@@ -332,8 +384,9 @@ data class ComposeStateV2(
             selectedSource?.supportsTopicCreation == true &&
             selectedChannelId != null &&
             body.isNotBlank() &&
+            body.length >= bodyMinLength &&
             (!requiresTitle || title.isNotBlank()) &&
-            body.length <= ComposeLimitsV2.BODY_MAX_LENGTH &&
+            (bodyLimit?.let { body.length <= it } ?: true) &&
             title.length <= ComposeLimitsV2.TITLE_MAX_LENGTH &&
             attachments.size <= attachmentLimit &&
             attachments.none { it.failed } &&

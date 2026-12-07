@@ -23,9 +23,7 @@ import kotlinx.coroutines.launch
  *   copy instead of writing an empty one;
  * - leaving the route (back/dispose) flushes the pending save before the host pops;
  * - a successful submit discards the stored copy before navigation.
- *
- * A submit is never retried automatically and never double-fired: the reducer refuses a
- * second [ComposeEventV2.Submit] while one is in flight.
+ * A submit is never retried or double-fired: the reducer refuses a second Submit.
  */
 class ComposeStoreV2(
     private val dependencies: ComposeDependenciesV2,
@@ -47,6 +45,8 @@ class ComposeStoreV2(
     private var draftSaveJob: Job? = null
     private var draftLoadJob: Job? = null
     private var pickJob: Job? = null
+    private var peopleJob: Job? = null
+    private var tagsJob: Job? = null
     private var loadedDraftKey: String? = null
     private var started: Boolean = false
 
@@ -54,6 +54,7 @@ class ComposeStoreV2(
         if (started) return
         started = true
         loadSources()
+        loadPhrases()
         maybeLoadDraft()
     }
 
@@ -83,6 +84,8 @@ class ComposeStoreV2(
         submitJob?.cancel()
         draftLoadJob?.cancel()
         pickJob?.cancel()
+        peopleJob?.cancel()
+        tagsJob?.cancel()
         draftSaveJob?.cancel()
         // Best-effort flush: the host's scope may already be cancelling, so the
         // debounced save remains the normal path and this only catches the tail.
@@ -109,7 +112,15 @@ class ComposeStoreV2(
             is ComposeEffectV2.Submit -> submit(effect)
             is ComposeEffectV2.PersistDraft -> scheduleDraftSave(effect)
             is ComposeEffectV2.DiscardDraft -> discardDraft(effect)
-            ComposeEffectV2.PickAttachment -> pickAttachment()
+            ComposeEffectV2.PickAttachment -> pickAttachment(media = false)
+            ComposeEffectV2.PickMedia -> pickAttachment(media = true)
+            ComposeEffectV2.LoadPhrases -> loadPhrases()
+            is ComposeEffectV2.SavePhrases -> savePhrases(effect.library)
+            is ComposeEffectV2.SearchPeople -> searchPeople(effect.sourceId, effect.query)
+            is ComposeEffectV2.SearchTags -> searchTags(effect.sourceId, effect.query)
+            ComposeEffectV2.LoadDraftList -> loadDraftList()
+            is ComposeEffectV2.DeleteDraftRecord ->
+                deleteDraftRecord(effect.sourceId, effect.channelId)
             is ComposeEffectV2.Finished -> {
                 // The draft is committed as a topic; keeping the stored copy would
                 // resurrect it the next time the composer opens on this channel.
@@ -204,6 +215,8 @@ class ComposeStoreV2(
                 body = effect.body,
                 attachments = effect.attachments,
                 poll = effect.poll,
+                water = effect.water,
+                authorName = effect.authorName,
                 onUploadProgress = { progress ->
                     dispatch(
                         ComposeEventV2.AttachmentUploadProgress(
@@ -311,6 +324,8 @@ class ComposeStoreV2(
             body = snapshot.body,
             attachments = snapshot.attachments.map { it.attachment },
             poll = snapshot.poll?.toDraft(),
+            water = snapshot.water,
+            authorName = snapshot.authorName,
         )
     }
 
@@ -321,10 +336,99 @@ class ComposeStoreV2(
         runCatching { dependencies.discardDraft(sourceId, channelId) }
     }
 
-    private fun pickAttachment() {
+    private fun loadPhrases() {
+        scope.launch {
+            val library = runCatching { dependencies.loadPhrases() }
+                .getOrDefault(ComposerPhraseLibraryV2.Default)
+            dispatch(ComposeEventV2.PhrasesLoaded(library))
+        }
+    }
+
+    private fun savePhrases(library: ComposerPhraseLibraryV2) {
+        scope.launch { runCatching { dependencies.savePhrases(library) } }
+    }
+
+    private fun searchPeople(sourceId: String, query: String) {
+        peopleJob?.cancel()
+        peopleJob = scope.launch {
+            val result = runCatching { dependencies.directory.people(sourceId, query) }
+            result.fold(
+                onSuccess = { people ->
+                    dispatch(
+                        ComposeEventV2.PeopleLoaded(
+                            query = query,
+                            people = people.getOrDefault(emptyList()),
+                        ),
+                    )
+                },
+                onFailure = { error ->
+                    dispatch(
+                        ComposeEventV2.PeopleLoaded(
+                            query = query,
+                            people = emptyList(),
+                            failure = "@用户搜索失败：${error.message ?: "未知错误"}",
+                        ),
+                    )
+                },
+            )
+        }
+    }
+
+    private fun searchTags(sourceId: String, query: String) {
+        tagsJob?.cancel()
+        tagsJob = scope.launch {
+            val result = runCatching { dependencies.directory.tags(sourceId, query) }
+            result.fold(
+                onSuccess = { tags ->
+                    dispatch(
+                        ComposeEventV2.TagSuggestionsLoaded(
+                            query = query,
+                            tags = tags.getOrDefault(emptyList()),
+                        ),
+                    )
+                },
+                onFailure = { error ->
+                    dispatch(
+                        ComposeEventV2.TagSuggestionsLoaded(
+                            query = query,
+                            tags = emptyList(),
+                            failure = "标签搜索失败：${error.message ?: "未知错误"}",
+                        ),
+                    )
+                },
+            )
+        }
+    }
+
+    private fun loadDraftList() {
+        scope.launch {
+            runCatching { dependencies.drafts() }.fold(
+                onSuccess = { dispatch(ComposeEventV2.DraftListLoaded(it)) },
+                onFailure = {
+                    dispatch(
+                        ComposeEventV2.DraftListFailed(it.message ?: "草稿读取失败"),
+                    )
+                },
+            )
+        }
+    }
+
+    private fun deleteDraftRecord(sourceId: String, channelId: String) {
+        scope.launch {
+            runCatching { dependencies.deleteDraftRecord(sourceId, channelId) }
+            loadDraftList()
+        }
+    }
+
+    private fun pickAttachment(media: Boolean) {
         pickJob?.cancel()
         pickJob = scope.launch {
-            runCatching { dependencies.pickAttachment() }.fold(
+            val result = if (media) {
+                runCatching { dependencies.pickMedia() }
+            } else {
+                runCatching { dependencies.pickAttachment() }
+            }
+            result.fold(
                 onSuccess = { attachment ->
                     if (attachment != null) {
                         dispatch(ComposeEventV2.AttachmentPicked(attachment))

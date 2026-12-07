@@ -4,12 +4,14 @@ import ai.saniou.forum.workflow.post.AttachmentPicker
 import ai.saniou.thread.domain.model.SearchCapabilities
 import ai.saniou.thread.domain.model.SourceCapabilities
 import ai.saniou.thread.domain.model.feed.AggregatedFeedPage
+import ai.saniou.thread.domain.model.forum.Author
 import ai.saniou.thread.domain.model.forum.Channel
 import ai.saniou.thread.domain.model.forum.PostAttachment
 import ai.saniou.thread.domain.model.forum.PostDraft
 import ai.saniou.thread.domain.model.forum.PostDraftKey
 import ai.saniou.thread.domain.model.forum.PostDraftTargetKind
 import ai.saniou.thread.domain.model.forum.PostPollDraft
+import ai.saniou.thread.domain.model.forum.SavedPostDraft
 import ai.saniou.thread.domain.model.forum.Topic
 import ai.saniou.thread.domain.model.forum.UploadProgress
 import ai.saniou.thread.domain.model.user.LoginStrategy
@@ -17,7 +19,11 @@ import ai.saniou.thread.domain.repository.PostRepository
 import ai.saniou.thread.domain.repository.PostResult
 import ai.saniou.thread.domain.repository.Source
 import ai.saniou.thread.domain.model.forum.Comment
+import ai.saniou.thread.domain.model.search.ForumSearchRequest
+import ai.saniou.thread.domain.model.search.ForumSearchResult
 import ai.saniou.thread.domain.model.search.MentionCheck
+import ai.saniou.thread.domain.model.search.SearchTypeFilter
+import ai.saniou.thread.domain.repository.PostDraftRepository
 import ai.saniou.thread.domain.repository.SourceRepository
 import ai.saniou.thread.v2.compose.ComposeDraftV2
 import kotlinx.coroutines.flow.Flow
@@ -416,237 +422,4 @@ class DomainComposeDependenciesV2Test {
         assertEquals(0, postRepository.progressCalls)
     }
 
-    @Test
-    fun pickAttachmentDelegatesToThePlatformPicker() = runTest {
-        val attachment = PostAttachment("photo.png", byteArrayOf(1), "image/png")
-        val picker = AttachmentPicker { attachment }
-        val dependencies = DomainComposeDependenciesV2(
-            FakeComposeSourceRepository(emptyList()),
-            FakePostRepository(),
-            attachmentPicker = picker,
-        )
-
-        assertEquals(attachment, dependencies.pickAttachment())
-        assertNull(
-            DomainComposeDependenciesV2(
-                FakeComposeSourceRepository(emptyList()),
-                FakePostRepository(),
-            ).pickAttachment(),
-        )
-    }
-
-    @Test
-    fun mentionValidationIsOnlyAskedOfASourceThatDeclaresIt() = runTest {
-        val tieba = fakeComposeSource("tieba", capabilities = posting(requiresTitle = false))
-        val discourse = fakeComposeSource(
-            "discourse",
-            capabilities = posting(requiresTitle = true).copy(
-                search = SearchCapabilities(remote = true, mentionValidation = true),
-            ),
-        )
-        val connector = FakeMentionConnector(
-            sourceId = "discourse",
-            result = Result.success(MentionCheck(valid = listOf("sam"), invalid = listOf("nobody"))),
-        )
-        val dependencies = DomainComposeDependenciesV2(
-            sourceRepository = FakeComposeSourceRepository(listOf(tieba, discourse)),
-            postRepository = FakePostRepository(),
-            searchConnectorRegistry = FakeSearchRegistry(listOf(connector)),
-        )
-
-        val unsupported = dependencies.validateMentions("tieba", "你好 @sam")
-        val checked = dependencies.validateMentions("discourse", "你好 @sam 再说一遍 @sam 还有 @nobody")
-
-        assertFalse(unsupported.getOrThrow().supported)
-        assertTrue(checked.getOrThrow().supported)
-        assertEquals(listOf("nobody"), checked.getOrThrow().invalid)
-        // Duplicates collapse before the request: one handle is validated once.
-        assertEquals(listOf("sam", "nobody"), connector.checkedNames)
-        assertTrue(connector.calls == 1)
-    }
-
-    @Test
-    fun aDeclaredMentionCapabilityWithoutAConnectorFailsInsteadOfPretending() = runTest {
-        val discourse = fakeComposeSource(
-            "discourse",
-            capabilities = posting(requiresTitle = true).copy(
-                search = SearchCapabilities(remote = true, mentionValidation = true),
-            ),
-        )
-        val dependencies = DomainComposeDependenciesV2(
-            sourceRepository = FakeComposeSourceRepository(listOf(discourse)),
-            postRepository = FakePostRepository(),
-            searchConnectorRegistry = FakeSearchRegistry(emptyList()),
-        )
-
-        val error = dependencies.validateMentions("discourse", "@sam").exceptionOrNull()
-
-        assertNotNull(error)
-        assertTrue(error.message.orEmpty().contains("没有搜索连接器"))
-    }
 }
-
-private fun posting(
-    requiresTitle: Boolean,
-    supportsPollCreation: Boolean = false,
-): SourceCapabilities = SourceCapabilities(
-    supportsTopicCreation = true,
-    supportsReplies = true,
-    // The adapter's default title policy reads this capability, matching Discourse.
-    supportsTopicWindow = requiresTitle,
-    supportsPollCreation = supportsPollCreation,
-)
-
-private fun composeChannel(
-    id: String,
-    name: String,
-    displayName: String? = null,
-    groupName: String = "综合",
-    canCreateTopic: Boolean? = null,
-    children: List<Channel> = emptyList(),
-): Channel = Channel(
-    id = id,
-    name = name,
-    displayName = displayName,
-    description = "",
-    descriptionText = null,
-    groupId = groupName,
-    groupName = groupName,
-    sourceName = "测试",
-    sort = null,
-    topicCount = 0,
-    postCount = 0,
-    autoDelete = null,
-    canCreateTopic = canCreateTopic,
-    children = children,
-)
-
-private fun fakeComposeSource(
-    id: String,
-    capabilities: SourceCapabilities,
-    channels: List<Channel> = emptyList(),
-) = FakeComposeSource(id, capabilities, channels)
-
-private class FakeComposeSource(
-    override val id: String,
-    override val capabilities: SourceCapabilities,
-    initialChannels: List<Channel>,
-) : Source {
-    override val name: String = id
-    override val isInitialized: Flow<Boolean> = flowOf(true)
-    override val loginStrategy: LoginStrategy = LoginStrategy.Api(title = "登录")
-
-    private val channels = MutableStateFlow(initialChannels)
-    var fetchCount: Int = 0
-        private set
-
-    override fun observeChannels(): Flow<List<Channel>> = channels
-
-    override suspend fun fetchChannels(): Result<Unit> {
-        fetchCount += 1
-        return Result.success(Unit)
-    }
-
-    override suspend fun getTopicDetail(threadId: String, page: Int): Result<Topic> =
-        Result.failure(UnsupportedOperationException("not used"))
-
-    override fun getChannel(channelId: String): Flow<Channel?> = flowOf(null)
-}
-
-private class FakeComposeSourceRepository(
-    private val sources: List<Source>,
-) : SourceRepository {
-    override suspend fun getAggregatedFeed(
-        page: Int,
-        sourceIds: Set<String>?,
-    ): Result<AggregatedFeedPage> =
-        Result.failure(UnsupportedOperationException("not used"))
-
-    override fun getAvailableSources(): List<Source> = sources
-
-    override fun observeAvailableSources(): Flow<List<Source>> = flowOf(sources)
-
-    override fun getSource(sourceId: String): Source? =
-        sources.firstOrNull { it.id == sourceId }
-}
-
-private data class PostCall(
-    val sourceId: String,
-    val channelId: String,
-    val draft: PostDraft,
-)
-
-private class FakePostRepository(
-    private val result: PostResult = PostResult(sourceId = "tieba", postId = "p1", topicId = "t1"),
-    private val failure: Throwable? = null,
-    private val progress: List<UploadProgress> = emptyList(),
-) : PostRepository {
-    val calls: MutableList<PostCall> = mutableListOf()
-    var progressCalls: Int = 0
-        private set
-
-    override suspend fun createThread(
-        sourceId: String,
-        channelId: String,
-        draft: PostDraft,
-    ): PostResult {
-        calls += PostCall(sourceId, channelId, draft)
-        failure?.let { throw it }
-        return result
-    }
-
-    override suspend fun createThread(
-        sourceId: String,
-        channelId: String,
-        draft: PostDraft,
-        onUploadProgress: (UploadProgress) -> Unit,
-    ): PostResult {
-        progressCalls += 1
-        calls += PostCall(sourceId, channelId, draft)
-        progress.forEach(onUploadProgress)
-        failure?.let { throw it }
-        return result
-    }
-
-    override suspend fun createReply(
-        sourceId: String,
-        topicId: String,
-        draft: PostDraft,
-    ): PostResult = PostResult(sourceId = sourceId)
-}
-
-
-/** Only `checkMentions` matters here; every other search method stays at its default. */
-private class FakeMentionConnector(
-    override val sourceId: String,
-    private val result: Result<MentionCheck>,
-) : ai.saniou.thread.domain.source.ForumSearchConnector {
-    var calls: Int = 0
-        private set
-    var checkedNames: List<String> = emptyList()
-        private set
-
-    override fun searchTopics(
-        query: String,
-    ): kotlinx.coroutines.flow.Flow<androidx.paging.PagingData<Topic>> =
-        flowOf(androidx.paging.PagingData.empty())
-
-    override fun searchComments(
-        query: String,
-    ): kotlinx.coroutines.flow.Flow<androidx.paging.PagingData<Comment>> =
-        flowOf(androidx.paging.PagingData.empty())
-
-    override suspend fun checkMentions(names: List<String>): Result<MentionCheck> {
-        calls += 1
-        checkedNames = names
-        return result
-    }
-}
-
-private class FakeSearchRegistry(
-    searchConnectors: List<ai.saniou.thread.domain.source.ForumSearchConnector>,
-) : ai.saniou.thread.domain.source.ConnectorRegistry by
-    ai.saniou.thread.domain.source.DefaultConnectorRegistry(
-        sources = emptySet(),
-        searchConnectors = searchConnectors.toSet(),
-    )

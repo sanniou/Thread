@@ -74,7 +74,9 @@ internal fun SourceSectionV2(
 
             state.sources.size == 1 -> ThreadChip(
                 label = state.sources.single().name,
-                onClick = {},
+                // One source means the choice is already made; re-selecting is idempotent but
+                // keeps the chip a real control instead of a dead hit target.
+                onClick = { onEvent(ComposeEventV2.SelectSource(state.sources.single().id)) },
                 selected = true,
             )
 

@@ -38,10 +38,13 @@ import ai.saniou.thread.v2.settings.NetworkDohProviderV2
 import ai.saniou.thread.v2.settings.NetworkSettingsV2
 import ai.saniou.thread.v2.settings.SettingsDependenciesV2
 import ai.saniou.thread.v2.settings.SourceSettingV2
+import ai.saniou.thread.v2.settings.SettingsExperimentalPreferencesV2
 import ai.saniou.thread.v2.settings.StoragePreferencesV2
+import ai.saniou.thread.v2.settings.SettingsThemeChannelV2
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.onEach
 
 /**
  * Production Settings port: appearance goes to `AppearanceRepository`, source
@@ -82,7 +85,15 @@ class DomainSettingsDependenciesV2(
     private val settingsRepository: SettingsRepository? = null,
 ) : SettingsDependenciesV2 {
 
-    override fun observe(): Flow<AppearancePreferences> = appearanceRepository.observe()
+    /**
+     * Every emission also (re)installs the font family and accent hue into the v2
+     * theme channel, so surface-level appearance options paint without the root
+     * forwarding extra parameters. The repository stays the single source of truth.
+     */
+    override fun observe(): Flow<AppearancePreferences> =
+        appearanceRepository.observe().onEach { preferences ->
+            SettingsThemeChannelV2.install(preferences)
+        }
 
     override suspend fun save(preferences: AppearancePreferences): Result<Unit> =
         runCatching { appearanceRepository.save(preferences) }
@@ -290,6 +301,45 @@ class DomainSettingsDependenciesV2(
             ?: return Result.failure(IllegalStateException("存储偏好未接线"))
         return runCatching {
             repository.saveValue(StoragePreferencesV2.CLEAR_ON_EXIT_KEY, prefs.clearImageCacheOnExit)
+        }
+    }
+
+    override suspend fun loadExperimentalPreferences(): Result<SettingsExperimentalPreferencesV2> {
+        val repository = settingsRepository
+            ?: return Result.failure(IllegalStateException("实验性设置未接线"))
+        return runCatching {
+            SettingsExperimentalPreferencesV2(
+                unlocked = repository.getValue<Boolean>(
+                    SettingsExperimentalPreferencesV2.UNLOCKED_KEY,
+                ) ?: false,
+                forceSplitIndex = repository.getValue<Boolean>(
+                    SettingsExperimentalPreferencesV2.FORCE_SPLIT_KEY,
+                ) ?: false,
+                verboseFeedback = repository.getValue<Boolean>(
+                    SettingsExperimentalPreferencesV2.VERBOSE_FEEDBACK_KEY,
+                ) ?: false,
+            )
+        }
+    }
+
+    override suspend fun saveExperimentalPreferences(
+        preferences: SettingsExperimentalPreferencesV2,
+    ): Result<Unit> {
+        val repository = settingsRepository
+            ?: return Result.failure(IllegalStateException("实验性设置未接线"))
+        return runCatching {
+            repository.saveValue(
+                SettingsExperimentalPreferencesV2.UNLOCKED_KEY,
+                preferences.unlocked,
+            )
+            repository.saveValue(
+                SettingsExperimentalPreferencesV2.FORCE_SPLIT_KEY,
+                preferences.forceSplitIndex,
+            )
+            repository.saveValue(
+                SettingsExperimentalPreferencesV2.VERBOSE_FEEDBACK_KEY,
+                preferences.verboseFeedback,
+            )
         }
     }
 

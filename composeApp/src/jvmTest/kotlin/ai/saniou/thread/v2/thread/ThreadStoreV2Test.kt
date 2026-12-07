@@ -239,7 +239,7 @@ class ThreadStoreV2Test {
 
         store.dispatch(ThreadEventV2.OpenAttachments)
         advanceUntilIdle()
-        store.dispatch(ThreadEventV2.AttachmentRemoved)
+        store.dispatch(ThreadEventV2.AttachmentRemoved(0))
         assertNull(store.state.value.composer.attachment)
         store.stop()
     }

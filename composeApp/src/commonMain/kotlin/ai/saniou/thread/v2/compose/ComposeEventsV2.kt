@@ -1,5 +1,6 @@
 package ai.saniou.thread.v2.compose
 
+import ai.saniou.thread.domain.model.forum.PollChartType
 import ai.saniou.thread.domain.model.forum.PostAttachment
 import ai.saniou.thread.domain.model.forum.PostPollDraft
 import androidx.compose.runtime.Immutable
@@ -31,6 +32,58 @@ sealed interface ComposeEventV2 {
 
     data class BodyChanged(val body: String) : ComposeEventV2
 
+    /** Per-post watermark toggle; the reducer refuses it for a source without the field. */
+    data class WaterChanged(val water: Boolean) : ComposeEventV2
+
+    /** Optional anonymous display name (`name_show` / NMB `name`). */
+    data class AuthorChanged(val name: String) : ComposeEventV2
+
+    /** Full-height editor without losing the buffer. */
+    data object ToggleFullscreen : ComposeEventV2
+
+    /** The one-time risk notice was accepted for this composer session. */
+    data object WarningConfirmed : ComposeEventV2
+
+    data object WarningDismissed : ComposeEventV2
+
+    /** Library read from the local phrase store on open. */
+    data class PhrasesLoaded(val library: ComposerPhraseLibraryV2) : ComposeEventV2
+
+    /** A local phrase edit; the store persists it and the grid re-renders immediately. */
+    data class PhrasesChanged(val library: ComposerPhraseLibraryV2) : ComposeEventV2
+
+    /** `@` token changed in the field; the store debounces one real user search. */
+    data class PeopleQueryChanged(val query: String) : ComposeEventV2
+
+    data class PeopleLoaded(
+        val query: String,
+        val people: List<ComposerPersonV2>,
+        val failure: String? = null,
+    ) : ComposeEventV2
+
+    /** `#` token changed in the field. */
+    data class TagQueryChanged(val query: String) : ComposeEventV2
+
+    data class TagSuggestionsLoaded(
+        val query: String,
+        val tags: List<String>,
+        val failure: String? = null,
+    ) : ComposeEventV2
+
+    data object OpenDraftList : ComposeEventV2
+
+    data object CloseDraftList : ComposeEventV2
+
+    data class DraftListLoaded(val records: List<ComposeDraftRecordV2>) : ComposeEventV2
+
+    data class DraftListFailed(val message: String) : ComposeEventV2
+
+    /** Resume one stored draft into this form (source/channel switch included when known). */
+    data class DraftRestored(val record: ComposeDraftRecordV2) : ComposeEventV2
+
+    /** Delete one stored draft from the manager. */
+    data class DraftDeleted(val sourceId: String, val channelId: String) : ComposeEventV2
+
     /** Rendered preview toggle; never mutates the draft text, attachment or poll. */
     data object TogglePreview : ComposeEventV2
 
@@ -49,6 +102,13 @@ sealed interface ComposeEventV2 {
 
     /** Days until close; null keeps the poll open indefinitely. */
     data class PollDurationChanged(val days: Int?) : ComposeEventV2
+
+    /** Minimum choices; ignored by the reducer unless the poll is multiple-choice. */
+    data class PollMinChanged(val min: Int?) : ComposeEventV2
+
+    data class PollMaxChanged(val max: Int?) : ComposeEventV2
+
+    data class PollChartChanged(val chartType: PollChartType) : ComposeEventV2
 
     /** A stored draft for the current source/channel; only applied while the form is blank. */
     data class DraftLoaded(
@@ -73,6 +133,9 @@ sealed interface ComposeEventV2 {
     data object ClearDraft : ComposeEventV2
 
     data object PickAttachment : ComposeEventV2
+
+    /** Audio/video picker; only offered where the source accepts media. */
+    data object PickMedia : ComposeEventV2
 
     data class AttachmentPicked(val attachment: PostAttachment) : ComposeEventV2
 
@@ -144,6 +207,10 @@ sealed interface ComposeEffectV2 {
         /** Ordered files; an empty list means a text-only post. */
         val attachments: List<PostAttachment> = emptyList(),
         val poll: PostPollDraft? = null,
+        /** Per-post watermark; forwarded to `PostDraft.water`. */
+        val water: Boolean = false,
+        /** Anonymous display name; blank means the signed-in account. */
+        val authorName: String = "",
     ) : ComposeEffectV2
 
     /** Debounced by the store (800 ms); an empty payload discards the stored copy. */
@@ -159,6 +226,21 @@ sealed interface ComposeEffectV2 {
     ) : ComposeEffectV2
 
     data object PickAttachment : ComposeEffectV2
+
+    /** Audio/video picker; the same list, with the media marker on the wire. */
+    data object PickMedia : ComposeEffectV2
+
+    data object LoadPhrases : ComposeEffectV2
+
+    data class SavePhrases(val library: ComposerPhraseLibraryV2) : ComposeEffectV2
+
+    data class SearchPeople(val sourceId: String, val query: String) : ComposeEffectV2
+
+    data class SearchTags(val sourceId: String, val query: String) : ComposeEffectV2
+
+    data object LoadDraftList : ComposeEffectV2
+
+    data class DeleteDraftRecord(val sourceId: String, val channelId: String) : ComposeEffectV2
 
     /** Success: the host opens the created topic (or goes back when [result] has no id). */
     data class Finished(val result: ComposeResultV2) : ComposeEffectV2

@@ -15,7 +15,6 @@ import ai.saniou.coreui.v2.primitives.ThreadButtonSize
 import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
 import ai.saniou.coreui.v2.primitives.ThreadProgressBar
 import ai.saniou.coreui.v2.primitives.ThreadTextField
-import ai.saniou.coreui.v2.primitives.ThreadTextFieldAppearanceV2
 import ai.saniou.coreui.v2.theme.ThreadThemeV2
 
 @Composable
@@ -35,27 +34,86 @@ internal fun ComposeTitleFieldV2(
     )
 }
 
+/**
+ * Body editor of the new-topic page.
+ *
+ * The input is a [ComposerTextStateV2] (real caret/selection) so the tool rail edits the field
+ * itself. Autocomplete is driven from the caret (`@`/`#` token), not from a second text copy.
+ */
 @Composable
-internal fun ComposeBodyEditorV2(
+internal fun ComposeBodySectionV2(
     state: ComposeStateV2,
     onEvent: (ComposeEventV2) -> Unit,
+    textState: ComposerTextStateV2,
+    onTool: (ComposerToolV2) -> Unit,
+    quickPanelNonce: Int = 0,
 ) {
     val colors = ThreadThemeV2.colors
     val spacing = ThreadThemeV2.spacing
     val typography = ThreadThemeV2.typography
 
     Column(verticalArrangement = Arrangement.spacedBy(spacing.s1)) {
-        ThreadTextField(
-            value = state.body,
-            onValueChange = { onEvent(ComposeEventV2.BodyChanged(it)) },
+        ComposerFieldV2(
+            state = textState,
+            onTextChange = { onEvent(ComposeEventV2.BodyChanged(it)) },
             label = "正文",
             placeholder = "写点什么…",
-            error = state.validation.body,
             enabled = !state.submitting,
-            singleLine = false,
-            appearance = ThreadTextFieldAppearanceV2.Boxed,
+            appearance = ComposerFieldAppearanceV2.Boxed,
+            error = state.validation.body,
+            minHeight = 120,
+            maxHeight = 320,
+            contentDescription = "正文",
             fieldModifier = Modifier.testTag(COMPOSE_BODY_FIELD_TAG),
+            onValueChange = { typed ->
+                syncComposerTriggerV2(typed, state, onEvent)
+            },
         )
+        if (state.people.isNotEmpty() || state.tagSuggestions.isNotEmpty() ||
+            state.peopleQuery.isNotBlank() || state.tagQuery.isNotBlank()
+        ) {
+            ComposerSuggestionBarV2(
+                people = state.people,
+                tags = state.tagSuggestions,
+                onPerson = { person ->
+                    applyComposerTriggerV2(
+                        textState = textState,
+                        replacement = "${person.insertText} ",
+                        state = state,
+                        onEvent = onEvent,
+                    )
+                },
+                onTag = { tag ->
+                    applyComposerTriggerV2(
+                        textState = textState,
+                        replacement = "#$tag ",
+                        state = state,
+                        onEvent = onEvent,
+                    )
+                },
+            )
+        }
+        ComposerToolRailV2(
+            availability = state.toolAvailability,
+            onTool = onTool,
+            quickPanelNonce = quickPanelNonce,
+        ) {
+            Text(
+                text = state.characterCountLabel,
+                style = typography.numeric,
+                color = if (state.overLimit) colors.danger else colors.inkMuted,
+            )
+        }
+        if (state.bodyMinLength > 0 && state.body.length < state.bodyMinLength &&
+            state.body.isNotEmpty()
+        ) {
+            Text(
+                text = "至少还需 ${state.bodyMinLength - state.body.length} 字",
+                style = typography.micro,
+                color = colors.inkMuted,
+            )
+        }
+        ComposeAttachmentAddButtonV2(state = state, onEvent = onEvent)
         ComposeAttachmentListV2(state = state, onEvent = onEvent)
         if (state.showsUploadProgress) {
             ComposeUploadProgressV2(state = state)
@@ -78,36 +136,6 @@ internal fun ComposeBodyEditorV2(
             } else {
                 Spacer(Modifier.weight(1f))
             }
-            Text(
-                text = state.characterCountLabel,
-                style = typography.numeric,
-                color = if (state.characterCount > ComposeLimitsV2.BODY_MAX_LENGTH) {
-                    colors.danger
-                } else {
-                    colors.inkMuted
-                },
-            )
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(spacing.s2),
-        ) {
-            if (state.selectedSource?.supportsAttachments == true) {
-                ThreadButton(
-                    onClick = { onEvent(ComposeEventV2.PickAttachment) },
-                    text = when {
-                        !state.canAddAttachment && state.attachments.isNotEmpty() ->
-                            "附件已达上限（${state.attachments.size}/${state.attachmentLimit}）"
-
-                        state.attachments.isEmpty() -> "添加附件"
-                        else -> "继续添加（${state.attachments.size}/${state.attachmentLimit}）"
-                    },
-                    variant = ThreadButtonVariant.Secondary,
-                    size = ThreadButtonSize.Compact,
-                    enabled = !state.submitting && state.canAddAttachment,
-                )
-            }
             if (state.hasDraftContent && !state.submitting) {
                 ThreadButton(
                     onClick = { onEvent(ComposeEventV2.ClearDraft) },
@@ -116,6 +144,93 @@ internal fun ComposeBodyEditorV2(
                     size = ThreadButtonSize.Compact,
                 )
             }
+        }
+    }
+}
+
+/**
+ * Schedules one autocomplete search from the caret's token.
+ *
+ * Called on every keystroke; the store cancels the previous job and debounces, so this only
+ * describes the intent. A null/blank token clears both result lists.
+ */
+internal fun syncComposerTriggerV2(
+    typed: ComposerTextStateV2,
+    state: ComposeStateV2,
+    onEvent: (ComposeEventV2) -> Unit,
+) {
+    val trigger = composerTriggerQueryV2(typed.text, typed.selection.end)
+    when {
+        trigger?.isMention == true && state.selectedSource?.supportsMentions == true ->
+            onEvent(ComposeEventV2.PeopleQueryChanged(trigger.query))
+
+        trigger?.isHashtag == true && state.selectedSource?.supportsHashtags == true ->
+            onEvent(ComposeEventV2.TagQueryChanged(trigger.query))
+
+        else -> {
+            if (state.peopleQuery.isNotEmpty()) onEvent(ComposeEventV2.PeopleQueryChanged(""))
+            if (state.tagQuery.isNotEmpty()) onEvent(ComposeEventV2.TagQueryChanged(""))
+        }
+    }
+}
+
+/** Replaces the open `@`/`#token` with a picked candidate and closes the suggestion row. */
+internal fun applyComposerTriggerV2(
+    textState: ComposerTextStateV2,
+    replacement: String,
+    state: ComposeStateV2,
+    onEvent: (ComposeEventV2) -> Unit,
+) {
+    val edit = composerReplaceTriggerV2(
+        text = textState.text,
+        caret = textState.selection.end,
+        replacement = replacement,
+    )
+    textState.apply(edit)
+    onEvent(ComposeEventV2.BodyChanged(edit.text))
+    if (state.peopleQuery.isNotEmpty()) onEvent(ComposeEventV2.PeopleQueryChanged(""))
+    if (state.tagQuery.isNotEmpty()) onEvent(ComposeEventV2.TagQueryChanged(""))
+}
+
+/**
+ * The visible add-file affordance of the new-topic form.
+ *
+ * The tool rail also has an attachment button, but the list must say what it does even
+ * while the rail is scrolled away: the label carries the real count and the source limit.
+ */
+@Composable
+private fun ComposeAttachmentAddButtonV2(
+    state: ComposeStateV2,
+    onEvent: (ComposeEventV2) -> Unit,
+) {
+    if (!state.supportsAttachments()) return
+    val spacing = ThreadThemeV2.spacing
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(spacing.s2),
+    ) {
+        ThreadButton(
+            onClick = { onEvent(ComposeEventV2.PickAttachment) },
+            text = when {
+                !state.canAddAttachment && state.attachments.isNotEmpty() ->
+                    "附件已达上限（${state.attachments.size}/${state.attachmentLimit}）"
+
+                state.attachments.isEmpty() -> "添加附件"
+                else -> "继续添加（${state.attachments.size}/${state.attachmentLimit}）"
+            },
+            variant = ThreadButtonVariant.Secondary,
+            size = ThreadButtonSize.Compact,
+            enabled = !state.submitting && state.canAddAttachment,
+        )
+        if (state.supportsMedia()) {
+            ThreadButton(
+                onClick = { onEvent(ComposeEventV2.PickMedia) },
+                text = "添加视频/音频",
+                variant = ThreadButtonVariant.Quiet,
+                size = ThreadButtonSize.Compact,
+                enabled = !state.submitting && state.canAddAttachment,
+            )
         }
     }
 }

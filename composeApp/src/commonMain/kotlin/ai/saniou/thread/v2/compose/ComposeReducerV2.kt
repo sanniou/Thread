@@ -33,9 +33,45 @@ object ComposeReducerV2 {
         is ComposeEventV2.ChannelsFailed -> onChannelsFailed(state, event)
         is ComposeEventV2.SelectChannel -> onSelectChannel(state, event.channelId)
         ComposeEventV2.RefreshChannels -> onRefreshChannels(state)
-        is ComposeEventV2.TitleChanged -> onTitleChanged(state, event.title)
-        is ComposeEventV2.BodyChanged -> onBodyChanged(state, event.body)
-        ComposeEventV2.TogglePreview -> onTogglePreview(state)
+        is ComposeEventV2.TitleChanged ->
+            ComposeReducerExtrasV2.onTitleChanged(state, event.title)
+        is ComposeEventV2.BodyChanged ->
+            ComposeReducerExtrasV2.onBodyChanged(state, event.body)
+        is ComposeEventV2.WaterChanged ->
+            ComposeReducerExtrasV2.onWaterChanged(state, event.water)
+        is ComposeEventV2.AuthorChanged ->
+            ComposeReducerExtrasV2.onAuthorChanged(state, event.name)
+        ComposeEventV2.ToggleFullscreen -> state.copy(fullscreen = !state.fullscreen).reduction()
+        ComposeEventV2.WarningConfirmed -> onWarningConfirmed(state)
+        ComposeEventV2.WarningDismissed -> state.copy(warningOpen = false).reduction()
+        is ComposeEventV2.PhrasesLoaded -> state.copy(phrases = event.library).reduction()
+        is ComposeEventV2.PhrasesChanged -> state.copy(phrases = event.library)
+            .reduction(ComposeEffectV2.SavePhrases(event.library))
+
+        is ComposeEventV2.PeopleQueryChanged ->
+            ComposeReducerExtrasV2.onPeopleQueryChanged(state, event.query)
+        is ComposeEventV2.PeopleLoaded -> ComposeReducerExtrasV2.onPeopleLoaded(state, event)
+        is ComposeEventV2.TagQueryChanged ->
+            ComposeReducerExtrasV2.onTagQueryChanged(state, event.query)
+        is ComposeEventV2.TagSuggestionsLoaded ->
+            ComposeReducerExtrasV2.onTagSuggestionsLoaded(state, event)
+        ComposeEventV2.OpenDraftList -> ComposeReducerExtrasV2.onOpenDraftList(state)
+        ComposeEventV2.CloseDraftList -> state.copy(draftListOpen = false).reduction()
+        is ComposeEventV2.DraftListLoaded -> state.copy(
+            draftRecords = event.records,
+            draftListLoading = false,
+            draftListError = null,
+        ).reduction()
+
+        is ComposeEventV2.DraftListFailed -> state.copy(
+            draftListLoading = false,
+            draftListError = event.message,
+        ).reduction()
+
+        is ComposeEventV2.DraftRestored ->
+            ComposeReducerExtrasV2.onDraftRestored(state, event.record)
+        is ComposeEventV2.DraftDeleted -> ComposeReducerExtrasV2.onDraftDeleted(state, event)
+        ComposeEventV2.TogglePreview -> ComposeReducerExtrasV2.onTogglePreview(state)
         ComposeEventV2.TogglePoll -> ComposePollReducerV2.toggle(state)
         is ComposeEventV2.PollQuestionChanged ->
             ComposePollReducerV2.questionChanged(state, event.question)
@@ -50,6 +86,11 @@ object ComposeReducerV2 {
 
         is ComposeEventV2.PollDurationChanged ->
             ComposePollReducerV2.durationChanged(state, event.days)
+
+        is ComposeEventV2.PollMinChanged -> ComposePollReducerV2.minChanged(state, event.min)
+        is ComposeEventV2.PollMaxChanged -> ComposePollReducerV2.maxChanged(state, event.max)
+        is ComposeEventV2.PollChartChanged ->
+            ComposePollReducerV2.chartChanged(state, event.chartType)
         is ComposeEventV2.DraftLoaded -> ComposeDraftReducerV2.loaded(state, event)
         ComposeEventV2.DraftSaveStarted -> ComposeDraftReducerV2.saveStarted(state)
         ComposeEventV2.DraftSaved -> ComposeDraftReducerV2.saved(state)
@@ -59,6 +100,7 @@ object ComposeReducerV2 {
         ComposeEventV2.DraftRestoreAccepted -> ComposeDraftReducerV2.restoreAccepted(state)
         ComposeEventV2.DraftRestoreDeclined -> ComposeDraftReducerV2.restoreDeclined(state)
         ComposeEventV2.PickAttachment -> ComposeAttachmentReducerV2.pick(state)
+        ComposeEventV2.PickMedia -> ComposeAttachmentReducerV2.pickMedia(state)
         is ComposeEventV2.AttachmentPicked ->
             ComposeAttachmentReducerV2.picked(state, event.attachment)
 
@@ -75,10 +117,12 @@ object ComposeReducerV2 {
         ComposeEventV2.Submit -> onSubmit(state)
         is ComposeEventV2.AttachmentUploadProgress -> onAttachmentUploadProgress(state, event)
         is ComposeEventV2.SubmitSucceeded -> onSubmitSucceeded(state, event)
-        is ComposeEventV2.SubmitFailed -> onSubmitFailed(state, event)
-        is ComposeEventV2.MentionsRejected -> onMentionsRejected(state, event)
+        is ComposeEventV2.SubmitFailed ->
+            ComposeReducerExtrasV2.onSubmitFailed(state, event)
+        is ComposeEventV2.MentionsRejected ->
+            ComposeReducerExtrasV2.onMentionsRejected(state, event)
 
-        ComposeEventV2.CancelRequested -> onCancelRequested(state)
+        ComposeEventV2.CancelRequested -> ComposeReducerExtrasV2.onCancelRequested(state)
         ComposeEventV2.DiscardConfirmed -> state.copy(
             confirmDiscard = false,
         ).reduction(ComposeEffectV2.Cancelled)
@@ -225,39 +269,20 @@ object ComposeReducerV2 {
         ).reduction(ComposeEffectV2.RefreshChannels(sourceId))
     }
 
-    private fun onTitleChanged(state: ComposeStateV2, title: String): ComposeReductionV2 {
-        val next = state.copy(
-            title = title,
-            error = null,
-            draftError = null,
-            validation = state.validation.copy(title = null),
-        )
-        return next.copy(draftStatus = next.draftStatusAfterEdit())
-            .reduction(next.persistEffects())
+    private fun onWarningConfirmed(state: ComposeStateV2): ComposeReductionV2 {
+        if (!state.warningOpen) return state.reduction()
+        return onSubmit(state.copy(warningOpen = false, warningAcknowledged = true))
     }
-
-    private fun onBodyChanged(state: ComposeStateV2, body: String): ComposeReductionV2 {
-        val next = state.copy(
-            body = body,
-            error = null,
-            draftError = null,
-            validation = state.validation.copy(body = null),
-        )
-        return next.copy(draftStatus = next.draftStatusAfterEdit())
-            .reduction(next.persistEffects())
-    }
-
-    private fun onTogglePreview(state: ComposeStateV2): ComposeReductionV2 {
-        if (state.submitting) return state.reduction()
-        return state.copy(previewMode = !state.previewMode).reduction()
-    }
-
 
     private fun onSubmit(state: ComposeStateV2): ComposeReductionV2 {
         if (state.submitting || state.success != null) return state.reduction()
         // Preview is a read-only render; the page hides the action and the reducer
         // refuses a keyboard submit so Ctrl+Enter can never post from preview.
         if (state.previewMode) return state.reduction()
+        // The risk notice is a gate, not a warning banner: nothing is sent until confirmed.
+        if (state.requiresPostWarning && !state.warningAcknowledged) {
+            return state.copy(warningOpen = true, validation = ComposeValidationV2()).reduction()
+        }
 
         val source = state.selectedSource
         val validation = validate(state)
@@ -289,6 +314,8 @@ object ComposeReducerV2 {
                 body = state.body,
                 attachments = files,
                 poll = state.poll?.toDraft(),
+                water = state.water,
+                authorName = state.authorName.trim(),
             ),
         )
     }
@@ -326,8 +353,9 @@ object ComposeReducerV2 {
             },
             body = when {
                 state.body.isBlank() -> "请输入正文"
-                state.body.length > ComposeLimitsV2.BODY_MAX_LENGTH ->
-                    "正文超出 ${ComposeLimitsV2.BODY_MAX_LENGTH} 字"
+                state.body.length < state.bodyMinLength -> "正文至少 ${state.bodyMinLength} 字"
+                state.bodyLimit?.let { state.body.length > it } == true ->
+                    "正文超出 ${state.bodyLimit} 字"
 
                 else -> null
             },
@@ -361,51 +389,6 @@ object ComposeReducerV2 {
      * Nothing was uploaded or posted, so the chips stay untouched; only the attempt is
      * rolled back and the unknown handles are named.
      */
-    private fun onMentionsRejected(
-        state: ComposeStateV2,
-        event: ComposeEventV2.MentionsRejected,
-    ): ComposeReductionV2 {
-        if (event.attemptId != 0L && event.attemptId != state.submitAttempt) {
-            return state.reduction()
-        }
-        return state.copy(
-            submitting = false,
-            uploading = false,
-            uploadedBytes = null,
-            uploadTotalBytes = null,
-            error = "以下 @用户 不存在：" + event.names.joinToString("、"),
-            draftStatus = ComposeDraftStatusV2.Unsaved,
-        ).reduction()
-    }
-
-    private fun onSubmitFailed(
-        state: ComposeStateV2,
-        event: ComposeEventV2.SubmitFailed,
-    ): ComposeReductionV2 {
-        if (event.attemptId != 0L && event.attemptId != state.submitAttempt) {
-            return state.reduction()
-        }
-        // The chip whose byte range contains the last reported offset is the file the
-        // attempt stopped in; when the transport reports no bytes the file cannot be
-        // attributed and no chip is blamed (the error line still names it).
-        val failedIndex = state.failedAttachmentIndex()
-        return state.copy(
-            submitting = false,
-            uploading = false,
-            uploadedBytes = null,
-            uploadTotalBytes = null,
-            attachments = if (failedIndex >= 0) {
-                state.attachments.mapIndexed { index, chip ->
-                    if (index == failedIndex) chip.copy(failed = true) else chip
-                }
-            } else {
-                state.attachments
-            },
-            error = event.message,
-            draftStatus = ComposeDraftStatusV2.Unsaved,
-        ).reduction()
-    }
-
     private fun onRetry(state: ComposeStateV2): ComposeReductionV2 {
         if (state.sources.isEmpty()) {
             return state.copy(error = null).reduction(ComposeEffectV2.LoadSources)
@@ -413,11 +396,7 @@ object ComposeReducerV2 {
         return onRefreshChannels(state.copy(channelsError = null))
     }
 
-    private fun onCancelRequested(state: ComposeStateV2): ComposeReductionV2 = when {
-        state.submitting -> state.reduction()
-        state.hasUnsavedInput -> state.copy(confirmDiscard = true).reduction()
-        else -> state.reduction(ComposeEffectV2.Cancelled)
-    }
+
 }
 
 internal fun ComposeStateV2.reduction(vararg effects: ComposeEffectV2): ComposeReductionV2 =
@@ -447,6 +426,8 @@ internal fun ComposeStateV2.persistEffects(): List<ComposeEffectV2> {
                 body = body,
                 attachments = attachments.map { it.attachment },
                 poll = poll?.toDraft(),
+                water = water,
+                authorName = authorName,
             ),
         ),
     )

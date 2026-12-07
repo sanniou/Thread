@@ -6,42 +6,87 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import ai.saniou.coreui.v2.content.ThreadRichBodyV2
 import ai.saniou.coreui.v2.primitives.ThreadAvatar
 import ai.saniou.coreui.v2.primitives.ThreadAvatarSizeV2
 import ai.saniou.coreui.v2.primitives.ThreadIconButton
 import ai.saniou.coreui.v2.primitives.ThreadIconButtonEmphasisV2
 import ai.saniou.coreui.v2.primitives.ThreadIconButtonSizeV2
-import ai.saniou.coreui.v2.primitives.ThreadTextField
 import ai.saniou.coreui.v2.primitives.ThreadTag
-import ai.saniou.coreui.v2.primitives.ThreadTextFieldAppearanceV2
 import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.thread.v2.compose.ComposeAttachmentStatusV2
+import ai.saniou.thread.v2.compose.ComposePollV2
+import ai.saniou.thread.v2.compose.ComposeWarningSheetV2
+import ai.saniou.thread.v2.compose.ComposerDiceSheetV2
+import ai.saniou.thread.v2.compose.ComposerEmojiStripV2
+import ai.saniou.thread.v2.compose.ComposerFieldAppearanceV2
+import ai.saniou.thread.v2.compose.ComposerFieldV2
+import ai.saniou.thread.v2.compose.ComposerFullscreenButtonV2
+import ai.saniou.thread.v2.compose.ComposerPersonV2
+import ai.saniou.thread.v2.compose.ComposerPhrasePanelV2
+import ai.saniou.thread.v2.compose.ComposerPollEditorV2
+import ai.saniou.thread.v2.compose.ComposerSuggestionBarV2
+import ai.saniou.thread.v2.compose.ComposerToolRailV2
+import ai.saniou.thread.v2.compose.ComposerToolV2
+import ai.saniou.thread.v2.compose.ComposerTextEditV2
+import ai.saniou.thread.v2.compose.labelV2
+import ai.saniou.thread.v2.compose.ComposerTextStateV2
+import ai.saniou.thread.v2.compose.composerApplyToolV2
+import ai.saniou.thread.v2.compose.composerFormatShortcutV2
+import ai.saniou.thread.v2.compose.composerInsertV2
+import ai.saniou.thread.v2.compose.composerReplaceTriggerV2
+import ai.saniou.thread.v2.compose.composerTriggerQueryV2
+import ai.saniou.thread.v2.compose.rememberComposerTextStateV2
+
+internal const val COMPOSER_DOCK_TAG = "v2-composer-dock"
+internal const val COMPOSER_PREVIEW_TAG = "v2-composer-preview"
+internal const val COMPOSER_FULLSCREEN_TAG = "v2-composer-fullscreen"
+internal const val COMPOSER_ATTACHMENTS_TAG = "v2-composer-attachments"
+
+/** Local modal state of the dock; the buffer itself lives in the reducer. */
+internal enum class ThreadComposerSheetV2 { Emoji, Phrases, Dice }
 
 /**
- * C36 ComposerDock: 64 collapsed / 220 expanded.
+ * C36 ComposerDock: 64 collapsed / 220 expanded, with a real caret-aware editor.
  *
  * Send is always visible and inside the IME-safe area (`imePadding()` on this
  * dock, never on the page). Enter inserts a newline; Ctrl/⌘+Enter sends. The
  * draft text survives collapse because it lives in [ThreadStateV2.composer].
+ *
+ * Every tool edits the live field through [ComposerTextStateV2], never a copy: the audit's
+ * `composer.emoji` defect ("insertion appends to end") is what the selection-aware insertion
+ * path replaces.
  */
 @Composable
 internal fun ComposerDockV2(
@@ -55,6 +100,10 @@ internal fun ComposerDockV2(
     val window = ThreadThemeV2.window
     val composer = state.composer
     val dialect = state.dialect
+    val textState = rememberComposerTextStateV2(composer.text)
+    var sheet by remember { mutableStateOf<ThreadComposerSheetV2?>(null) }
+    var quickNonce by remember { mutableIntStateOf(0) }
+    val availability = composer.toolAvailability(dialect)
     val sendLabel = when {
         composer.sending -> "正在保存"
         composer.isEditing -> "保存修改"
@@ -70,20 +119,75 @@ internal fun ComposerDockV2(
         label = "composer-dock-height",
     )
 
+    fun applyEdit(edit: ComposerTextEditV2?) {
+        if (edit == null) return
+        textState.apply(edit)
+        onEvent(ThreadEventV2.DraftChanged(edit.text))
+    }
+
+    fun applyTool(tool: ComposerToolV2) {
+        when (tool) {
+            ComposerToolV2.Emoji -> onEvent(ThreadEventV2.ToggleEmojiPicker)
+            ComposerToolV2.Phrase -> sheet = ThreadComposerSheetV2.Phrases
+            ComposerToolV2.Dice -> sheet = ThreadComposerSheetV2.Dice
+            ComposerToolV2.Attachment -> onEvent(ThreadEventV2.OpenAttachments)
+            ComposerToolV2.Media -> onEvent(ThreadEventV2.OpenMedia)
+            ComposerToolV2.Poll -> onEvent(
+                ThreadEventV2.ComposerPollChanged(
+                    if (composer.poll == null) ComposePollV2() else null,
+                ),
+            )
+
+            ComposerToolV2.Preview -> onEvent(ThreadEventV2.ToggleComposerPreview)
+            ComposerToolV2.Fullscreen -> onEvent(ThreadEventV2.ToggleComposerFullscreen)
+            ComposerToolV2.Mention -> applyEdit(
+                composerInsertV2(textState.text, textState.selection, "@"),
+            )
+
+            ComposerToolV2.Hashtag -> applyEdit(
+                composerInsertV2(textState.text, textState.selection, "#"),
+            )
+
+            ComposerToolV2.QuickPanel -> quickNonce += 1
+            else -> applyEdit(
+                composerApplyToolV2(tool, textState.text, textState.selection),
+            )
+        }
+    }
+
     Column(
         modifier = modifier
             .fillMaxWidth()
             .background(colors.surface)
             .imePadding()
+            .testTag(COMPOSER_DOCK_TAG)
             .onPreviewKeyEvent { event ->
-                val sendCombo = event.type == KeyEventType.KeyDown &&
-                    event.key == Key.Enter &&
-                    (event.isCtrlPressed || event.isMetaPressed)
-                if (sendCombo) {
-                    onEvent(ThreadEventV2.SendReply)
-                    true
-                } else {
-                    false
+                if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                val command = event.isCtrlPressed || event.isMetaPressed
+                val format = composerFormatShortcutV2(event.key, command, event.isShiftPressed)
+                when {
+                    format != null && availability.markdown && composer.expanded -> {
+                        applyEdit(composerApplyToolV2(format, textState.text, textState.selection))
+                        true
+                    }
+
+                    command && event.isShiftPressed && event.key == Key.P -> {
+                        quickNonce += 1
+                        true
+                    }
+
+                    command && (event.key == Key.Enter || event.key == Key.NumPadEnter) -> {
+                        onEvent(ThreadEventV2.SendReply)
+                        true
+                    }
+
+                    event.key == Key.Escape && (sheet != null || composer.fullscreen) -> {
+                        sheet = null
+                        if (composer.fullscreen) onEvent(ThreadEventV2.ToggleComposerFullscreen)
+                        true
+                    }
+
+                    else -> false
                 }
             },
     ) {
@@ -129,20 +233,16 @@ internal fun ComposerDockV2(
                     ) { Text("×", style = typography.label, color = colors.inkMuted) }
                 }
             }
-            composer.attachment?.let { attachment ->
-                Row(
-                    modifier = Modifier.heightIn(min = 28.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(spacing.s2),
-                ) {
-                    ThreadTag(text = composer.attachmentLabel ?: attachment.fileName)
-                    ThreadIconButton(
-                        contentDescription = "移除附件",
-                        onClick = { onEvent(ThreadEventV2.AttachmentRemoved) },
-                        enabled = !composer.sending,
-                        size = ThreadIconButtonSizeV2.Compact,
-                    ) { Text("×", style = typography.label, color = colors.inkMuted) }
-                }
+            ComposerAttachmentChipsV2(state = state, onEvent = onEvent)
+            if (composer.poll != null) {
+                ComposerDockPollV2(
+                    composer = composer,
+                    onEvent = onEvent,
+                    enabled = !composer.sending,
+                )
+            }
+            if (composer.expanded && (availability.watermark || availability.author)) {
+                ComposerOptionsRowV2(composer = composer, onEvent = onEvent)
             }
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -154,25 +254,50 @@ internal fun ComposerDockV2(
                     size = ThreadAvatarSizeV2.Sm,
                     contentDescription = null,
                 )
-                ThreadTextField(
-                    value = composer.text,
-                    onValueChange = { text ->
-                        if (!composer.expanded) onEvent(ThreadEventV2.ExpandComposer)
-                        onEvent(ThreadEventV2.DraftChanged(text))
-                    },
-                    modifier = Modifier.weight(1f),
-                    placeholder = when {
-                        composer.isEditing -> "编辑帖子内容…"
-                        composer.replyToName != null -> "回复 @${composer.replyToName}…"
-                        else -> "回复主题…"
-                    },
-                    appearance = ThreadTextFieldAppearanceV2.Composer,
-                    singleLine = !composer.expanded,
-                    error = composer.error,
-                    contentDescription = "回复内容",
-                    fieldModifier = Modifier.heightIn(min = 44.dp, max = 120.dp),
-                )
-                val submitEnabled = composer.canSubmit(dialect, state.isLocked)
+                if (composer.previewOpen) {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 44.dp, max = 160.dp)
+                            .verticalScroll(rememberScrollState())
+                            .testTag(COMPOSER_PREVIEW_TAG),
+                    ) {
+                        Text(
+                            text = "预览 · 不会发送",
+                            style = typography.micro,
+                            color = colors.inkMuted,
+                        )
+                        ThreadRichBodyV2(
+                            source = composer.text.ifBlank { "（还没有内容）" },
+                        )
+                    }
+                } else {
+                    ComposerFieldV2(
+                        state = textState,
+                        onTextChange = {
+                            if (!composer.expanded) onEvent(ThreadEventV2.ExpandComposer)
+                            onEvent(ThreadEventV2.DraftChanged(it))
+                        },
+                        modifier = Modifier.weight(1f),
+                        placeholder = when {
+                            composer.isEditing -> "编辑帖子内容…"
+                            composer.replyToName != null -> "回复 @${composer.replyToName}…"
+                            else -> "回复主题…"
+                        },
+                        enabled = !composer.sending,
+                        singleLine = !composer.expanded,
+                        appearance = ComposerFieldAppearanceV2.Composer,
+                        error = composer.error,
+                        minHeight = 44,
+                        maxHeight = 140,
+                        contentDescription = "回复内容",
+                        onValueChange = { typed ->
+                            syncThreadComposerTriggerV2(typed, state, onEvent)
+                        },
+                    )
+                }
+                val submitEnabled = !composer.previewOpen &&
+                    composer.canSubmit(dialect, state.isLocked)
                 ThreadIconButton(
                     contentDescription = sendLabel,
                     onClick = { onEvent(ThreadEventV2.SendReply) },
@@ -193,70 +318,98 @@ internal fun ComposerDockV2(
                 }
             }
             if (composer.expanded) {
-                if (composer.emojiOpen) {
-                    ComposerEmojiPanelV2(state = state, onEvent = onEvent)
+                if (composer.people.isNotEmpty() || composer.tagSuggestions.isNotEmpty() ||
+                    composer.peopleQuery.isNotBlank() || composer.tagQuery.isNotBlank()
+                ) {
+                    ComposerSuggestionBarV2(
+                        people = composer.people,
+                        tags = composer.tagSuggestions,
+                        onPerson = { person -> pickThreadPerson(textState, person, state, onEvent) },
+                        onTag = { tag -> pickThreadTag(textState, tag, state, onEvent) },
+                    )
                 }
-                ComposerToolbarV2(state = state, onEvent = onEvent)
+                if (composer.emojiOpen) {
+                    ComposerEmojiStripV2(
+                        supportsTokens = dialect.supportsEmoticonTokens,
+                        onInsert = { token ->
+                            applyEdit(composerInsertV2(textState.text, textState.selection, token))
+                        },
+                    )
+                }
+                ComposerToolRailV2(
+                    availability = availability,
+                    onTool = ::applyTool,
+                    quickPanelNonce = quickNonce,
+                    emojiOpen = composer.emojiOpen,
+                ) {
+                    Text(
+                        text = draftStatusLabel(composer.draftStatus),
+                        style = typography.micro,
+                        color = colors.inkMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    dialect.maxPostLength?.let { limit ->
+                        Spacer(Modifier.width(spacing.s3))
+                        Text(
+                            text = "${composer.text.length}/$limit",
+                            style = typography.numeric,
+                            color = if (composer.isOverLimit(dialect)) {
+                                colors.danger
+                            } else {
+                                colors.inkMuted
+                            },
+                        )
+                    }
+                }
             }
         }
     }
-}
 
-@Composable
-private fun ComposerToolbarV2(
-    state: ThreadStateV2,
-    onEvent: (ThreadEventV2) -> Unit,
-) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
-    val composer = state.composer
-    val dialect = state.dialect
-    val limit = dialect.maxPostLength
-    val overLimit = composer.isOverLimit(dialect)
-
-    Row(
-        modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(spacing.s1),
-    ) {
-        if (dialect.maxAttachments > 0) {
-            ThreadIconButton(
-                contentDescription = "添加附件",
-                onClick = { onEvent(ThreadEventV2.OpenAttachments) },
-                size = ThreadIconButtonSizeV2.Compact,
-            ) { Text("🖼", style = typography.label) }
-        }
-        // The picker is not gated on `supportsEmoticonTokens`: the 颜文字 tab is plain text
-        // and works on every source. Only the Tieba `#(name)` tab inside is gated.
-        ThreadIconButton(
-            contentDescription = if (composer.emojiOpen) "收起表情" else "表情",
-            onClick = { onEvent(ThreadEventV2.ToggleEmojiPicker) },
-            selected = composer.emojiOpen,
-            size = ThreadIconButtonSizeV2.Compact,
-        ) { Text("😀", style = typography.label) }
-        Spacer(Modifier.weight(1f))
-        Text(
-            text = draftStatusLabel(composer.draftStatus),
-            style = typography.micro,
-            color = colors.inkMuted,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+    when (sheet) {
+        ThreadComposerSheetV2.Emoji -> ai.saniou.thread.v2.compose.ComposerEmojiSheetV2(
+            supportsTokens = dialect.supportsEmoticonTokens,
+            onInsert = { token ->
+                applyEdit(composerInsertV2(textState.text, textState.selection, token))
+            },
+            onDismiss = { sheet = null },
         )
-        if (limit != null) {
-            Spacer(Modifier.width(spacing.s3))
-            Text(
-                text = "${composer.text.length}/$limit",
-                style = typography.numeric,
-                color = if (overLimit) colors.danger else colors.inkMuted,
-            )
-        }
-    }
-}
 
-private fun draftStatusLabel(status: DraftStatusV2): String = when (status) {
-    DraftStatusV2.Idle -> ""
-    DraftStatusV2.Saving -> "保存中…"
-    DraftStatusV2.Saved -> "已保存 · 刚刚"
-    DraftStatusV2.Failed -> "草稿保存失败"
+        ThreadComposerSheetV2.Phrases -> ComposerPhrasePanelV2(
+            library = composer.phrases,
+            onLibraryChange = { onEvent(ThreadEventV2.ComposerPhrasesChanged(it)) },
+            onInsert = { text ->
+                applyEdit(composerInsertV2(textState.text, textState.selection, text))
+                sheet = null
+            },
+            onDismiss = { sheet = null },
+        )
+
+        ThreadComposerSheetV2.Dice -> ComposerDiceSheetV2(
+            onInsert = { snippet ->
+                applyEdit(composerInsertV2(textState.text, textState.selection, snippet))
+                sheet = null
+            },
+            onDismiss = { sheet = null },
+        )
+
+        null -> Unit
+    }
+    if (composer.warningOpen) {
+        ComposeWarningSheetV2(
+            onDismiss = { onEvent(ThreadEventV2.ComposerWarningDismissed) },
+            onConfirm = { onEvent(ThreadEventV2.ComposerWarningConfirmed) },
+        )
+    }
+    if (composer.fullscreen) {
+        ThreadComposerFullscreenV2(
+            state = state,
+            textState = textState,
+            availability = availability,
+            quickNonce = quickNonce,
+            onTool = ::applyTool,
+            onEvent = onEvent,
+            onDismiss = { onEvent(ThreadEventV2.ToggleComposerFullscreen) },
+        )
+    }
 }

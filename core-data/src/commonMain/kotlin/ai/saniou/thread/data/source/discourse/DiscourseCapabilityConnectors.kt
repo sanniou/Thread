@@ -70,7 +70,8 @@ class DiscoursePostingConnector internal constructor(
         draft: PostDraft,
         onUploadProgress: (UploadProgress) -> Unit,
     ): PostResult {
-        require(draft.poll == null) { "回复不支持投票" }
+        // Discourse accepts `[poll]` in a reply as well; the capability is the source's,
+        // not the surface's. The composer only offers the builder where it is declared.
         val raw = prepareRaw(draft, onUploadProgress)
         require(raw.isNotBlank()) { "回复内容和附件不能同时为空" }
         return transport.createPost(
@@ -107,7 +108,15 @@ class DiscoursePostingConnector internal constructor(
             draft.poll?.let { poll -> add(renderPoll(poll)) }
             uploaded.forEach { (file, asset) ->
                 val label = asset.originalFilename.ifBlank { file.fileName }.replace("]", "\\]")
-                add("![$label](${asset.shortUrl ?: asset.url})")
+                // The upload endpoint accepts audio/video too; Discourse's composer embeds
+                // them with an explicit media marker so the server renders a player instead
+                // of a broken image. Images keep the plain image form.
+                val marker = when {
+                    file.contentType.startsWith("video/") -> "|video"
+                    file.contentType.startsWith("audio/") -> "|audio"
+                    else -> ""
+                }
+                add("![$label$marker](${asset.shortUrl ?: asset.url})")
             }
         }.joinToString("\n\n")
     }
