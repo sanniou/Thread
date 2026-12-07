@@ -28,27 +28,30 @@ exercised in a narrow (<840 dp) desktop window, not on a touch device in product
 | Family | Rows | done | partial | missing | unverified |
 |---|---|---|---|---|---|
 | 1.14 Settings / theme / reading / nav | 25 | 22 | 0 | 0 | 3 |
-| 1.15 Network | 17 | 12 | 0 | 3 | 2 non-goal |
+| 1.15 Network | 17 | 14 | 0 | 0 | 3 non-goal |
 | 1.16 Consent / update | 6 | 6 | 0 | 0 | 0 |
-| 1.17 Commerce / rewards / mini-apps | 8 | 2 | 1 | 0 | 5 non-goal |
+| 1.17 Commerce / rewards / mini-apps | 8 | 3 | 0 | 0 | 5 non-goal |
 | 1.18 Desktop | 12 | 12 | 0 | 0 | 0 |
 | 1.19 App-level / platform | 16 | 10 | 0 | 0 | 6 non-goal |
-| **TOTAL (capability rows)** | **84** | **64** | **1** | **3** | **16 non-goal** |
+| **TOTAL (capability rows)** | **84** | **67** | **0** | **0** | **17 non-goal** |
 | §4 Gesture/shortcut rows | 83 | 18 | 26 | 39 | 0 |
 | §3 button rows audited | 37 | 8 | 7 | 22 | 0 |
 
-Two 1.15 rows are **non-goal** (ECH, compat mode), five 1.17 rows are **non-goal**
+Three 1.15 rows are **non-goal** (ECH, compat mode, the bundled MITM gateway), five 1.17 rows are **non-goal**
 (checkout, orders, CDK, reward, Connect OAuth — all need a third-party account obtained through
 an OAuth flow hardened against scripted clients) and six 1.19 rows are **non-goal** (launcher
 shortcuts, QS tile, widget, predictive back, edge-to-edge, inbound share target — Android platform
 plumbing, each with the reference citation and its desktop equivalent), so
-`done + partial + missing` is 68 of 84.
+`done + partial + missing` is 67 of 84 (all 67 `done`) — **no capability row is `missing` any more**.
 
-1.15 and 1.16 are also **closed out**: 1.15 went 2/6/9 → 12 done / 3 missing / 2 non-goal
-(`matrix-audit-b-network.md`) and 1.16 went 0/0/6 → **6 done / 0 missing**
-(`matrix-audit-c-consent.md`). 1.15's three remaining rows (local gateway/MITM, Cloudflare edge
-racing, VPN-interface guard) exist in the references only as a bundled Rust proxy or a Windows
-adapter detector.
+1.15 and 1.16 are also **closed out**: 1.15 went 2/6/9 → 12/0/3 +2 non-goal → **14 done / 0 missing /
+3 non-goal** (`matrix-audit-b-network.md`) and 1.16 went 0/0/6 → **6 done / 0 missing**
+(`matrix-audit-c-consent.md`). 1.15's last three rows were decided in the final pass: Cloudflare edge
+racing became native **measured ordering** (`MeasuredEdgeSelector`), the VPN guard became a real
+classifier + pause (`VpnTunnelClassifier`/`VpnGuard`), and the bundled Rust MITM gateway is recorded
+as a non-goal with one line per capability it would have provided (DoH, edge race, VPN pause,
+HTTP/SOCKS5+407 — all native; WebView interception impossible through `compose-webview` 2.0.3's
+desktop `WebSettings`, which has no proxy hook).
 
 1.19 is also **closed out**: 0/6/10 → **10 done / 0 partial / 0 missing / 6 non-goal**
 (`matrix-audit-c-applevel.md`). Deep links, session-gated pending links, clipboard intake, the link
@@ -56,10 +59,13 @@ policy with risk tiers, the in-app browser, desktop notification categories, the
 background-refresh gate, resize-stable multi-window state, a real render-error boundary and a real
 frame-time overlay are all implemented and tested; the six non-goals are Android platform concepts.
 
-1.17 is also **closed out**: 0/0/8 → **2 done / 1 partial / 5 non-goal**
+1.17 is also **closed out**: 0/0/8 → **3 done / 0 partial / 5 non-goal**
 (`matrix-audit-c-commerce.md`). The two mini-app rows are real (connector + paging surface +
-v2 page + platform WebView runtime); `commerce.store` is partial because the port and its 18
-contract tests exist while no surface renders them.
+v2 page + platform WebView runtime), and `commerce.store` now has its surface: a
+`v2/store/` directory + detail page over the token-paged connector, an entry gated on
+capability + registered connector + a real `probe()` (`Hidden`/`Retry`/`Open`), restorable
+`store`/`store-product` routes, and a payment action that validates `credit.linux.do` at the
+moment of opening and states why when it refuses.
 
 1.14 is **closed out in two passes**. The first pass moved hub, theme, fontScale,
 shortcutHelp, storage, reset, about, dynamicColor (accent), font and experimental to
@@ -113,10 +119,10 @@ the current verdicts.
 | `network.cdnCustom` | Custom CDN host with https validation + test | partial | Custom Cloudflare-style base with absolute-https validation and immediate effect `SettingsNetworkSectionV2.kt:135-155`; `NetworkValidationV2.kt:100-135`; pipeline `ImageCdnPipelineV2.kt:15-51` | No presets, no speed test, single global base (not per source) |
 | `network.doh` | DoH presets + bootstrap IPs + cache | done | Off/Cloudflare/Google/DNSPod/AdGuard/Custom `NetworkSettingsV2.kt:12-27`; bootstrap IPs `core-network/.../doh/DohProvider.kt:45-63`; TTL cache `JsonDohResolver.kt:25-26`; real test `DomainNetworkSettingsV2.kt:95-130`; UI `SettingsNetworkSectionV2.kt:162-210` | 4 presets vs reference 7; no DNS cache viewer |
 | `network.ech` | ECH + TLS fingerprint | missing | Engine capability line states ECH cannot be configured `SettingsNetworkProxySectionV2.kt:160-180`; `NetworkEngineCapabilities.kt` has no ECH switch | Entire capability (honestly declared absent) |
-| `network.gateway` | Local gateway / MITM | missing | No gateway, CA, or MITM code in `core-network/` | Entire capability |
+| `network.gateway` | Local gateway / MITM | non-goal | No gateway, CA or MITM code in Thread, and none is added: a bundled local proxy + trusted CA would be a MITM surface without enabling a capability Thread lacks. DoH (`JsonDohResolver`/`PolicyDohDns`), the edge race (measured ordering), the VPN pause and HTTP/SOCKS5+407 are native; `compose-webview` 2.0.3 desktop `WebSettings` has no proxy field, so the gateway could not intercept the in-app browser either | Per-capability accounting in `matrix-audit-b-network.md` §Non-goals |
 | `network.upstreamProxy` | HTTP/SOCKS5/SS + test | partial | HTTP and SOCKS5 persisted `NetworkSettingsV2.kt:39-51`; applied per connection via `NetworkPolicy` / `HttpEngineFactory.kt:16`; UI `SettingsNetworkProxySectionV2.kt:38-125` | No Shadowsocks, no credentials, no 测试代理 button (only DoH test) |
-| `network.edgeSelect` | Cloudflare edge race/pin | missing | No edge probe/race code | Entire capability |
-| `network.vpnGuard` | VPN detection / pause | missing | No VPN detection | Entire capability |
+| `network.edgeSelect` | Cloudflare edge race/pin | done (measured ordering) | `MeasuredEdgeSelector` (`core-network/.../network/edge/MeasuredEdgeSelector.kt:68-227`): bounded TCP-443 probe (6 candidates, 6 concurrent, 600 ms each), per-host+policy+address-set TTL cache (5 min), falls back to the resolver list on timeout/zero results; engine hook `PolicyDohDns.order` (`jvmAndroidMain/.../HttpEngineFactory.kt:93-118`); off by default, persisted `network_edge_select`; row + per-host order lines `SettingsNetworkEdgeSectionV2.kt:44-205` | No Cloudflare-pool sampling (candidates are the addresses DoH returned for the host itself) |
+| `network.vpnGuard` | VPN detection / pause | done | Pure classifier `VpnTunnelClassifier` (`core-network/.../network/vpn/VpnTunnel.kt:58-104`) over `NetworkInterfaceInfo`; JVM enumeration `JvmTunnelDetector` (`jvmAndroidMain/.../vpn/JvmTunnelDetector.kt`); `VpnGuard` suspends measured ordering when both switches are on and names the adapter (`vpn/VpnGuard.kt:43-92`); persisted `network_vpn_guard`; row + status `SettingsNetworkEdgeSectionV2.kt:107-241` | Pause applies to measured ordering (Thread has no acceleration switch); on-demand throttled scans, no background monitor |
 | `network.compat` | WebView compatibility mode | missing | No session WebView adapter in `core-network/` | Entire capability |
 | `network.rateLimit` | Concurrency/window scheduler | missing | Only post-hoc backoff after a 429 (`PersistentRefreshHistoryRepository.kt:56-70`); no request scheduler/semaphore | Configurable concurrency/window |
 | `network.timeout` | Per-source timeout | missing | No `HttpTimeout` install anywhere; `SaniouKtorfit.kt:77-110` sets none; the chat connector documents “the app's default client sets no timeout at all” `DiscourseChatConnector.kt:357-358` | Entire capability; only ad-hoc `withTimeout` at call sites |
@@ -140,7 +146,7 @@ the current verdicts.
 
 | ID | Capability | Verdict | Thread evidence | What remains |
 |---|---|---|---|---|
-| `commerce.store` | Storefront | partial | `StoreConnector` port (`probe`/`categories`/`products`/`product`/`externalPaymentUrl`) + `StoreConnectorImpl` over the four anonymous `/api/shop` routes, gated on `supportsStore` **and** a registered connector **and** a live `probe()`. 18 MockEngine contract tests. No UI surface yet. | A storefront page; the protocol side is done and tested. |
+| `commerce.store` | Storefront | done | `StoreConnector` port (`probe`/`categories`/`products`/`product`/`externalPaymentUrl`) + `StoreConnectorImpl` over the four anonymous `/api/shop` routes, gated on `supportsStore` **and** a registered connector **and** a live `probe()`; `v2/store/` directory (categories, `StoreSort`, in-stock filter, debounced search, token-paged adaptive grid) + product detail with server price strings verbatim and an 打开支付页 action that refuses an untrusted host *with a stated reason*; entry is `Hidden`/`Retry`/`Open` from the probe, in both the command palette and the ⋯ menu; `store`/`store-product` routes restore across restarts. 19 contract + 4 host-rule + 59 page/store/wiring tests (82 store-related in total). | — |
 | `commerce.checkout` | Checkout | non-goal | Needs the shop's own `Authorization: Bearer` from a Connect OAuth handoff; the idempotency contract is a client-minted `submissionToken` reconciled through `/api/shop/order-submissions/{token}` (`ld_store_checkout.dart:143-202`). Inventing either would fake an order. | Blocked on `commerce.oauth`. |
 | `commerce.orders` | Orders / coupons | non-goal | `GET /api/shop/orders*` and `/my-coupons` answer **401** without the shop token (probed live 2026-12-07). | Blocked on `commerce.oauth`. |
 | `commerce.cdk` | CDK redemption | non-goal | Every claim needs a fresh one-shot hCaptcha token; the sitekey is scraped from the receive page and cached 7 days. A claim button without a token is a control that does nothing. | Full hCaptcha WebView handoff + CDK session OAuth. |

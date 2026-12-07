@@ -8,6 +8,10 @@ import ai.saniou.thread.data.source.discourse.remote.createDiscourseApi
 import ai.saniou.thread.data.source.discourse.remote.createDiscourseChatAiApi
 import ai.saniou.thread.data.source.runtime.RuntimeSourceFactory
 import ai.saniou.thread.data.source.runtime.RuntimeSourceRegistration
+import ai.saniou.thread.data.source.store.StoreConnectorImpl
+import ai.saniou.thread.data.source.store.StoreEndpoints
+import ai.saniou.thread.data.source.store.createStoreApi
+import ai.saniou.thread.data.source.store.isLinuxDoForumBase
 import ai.saniou.thread.db.Database
 import ai.saniou.thread.domain.model.source.SourceDescriptor
 import ai.saniou.thread.domain.model.source.SourceType
@@ -81,6 +85,24 @@ class DiscourseSourceFactory(
         // One MessageBus client per source: `presence/update` and the poll must share the id,
         // otherwise the reader appears twice in the typing roster.
         val live = DiscourseTopicLiveConnector(connectorContext)
+        // 商城是 linux.do 自己的站点：只有这一个 host 才建独立客户端与连接器。
+        // 它不带论坛 cookie / CSRF（商城有自己的 Bearer 会话，而这里只声明匿名可读部分）。
+        val storeClient = if (isLinuxDoForumBase(connection.baseUrl)) {
+            SaniouKtorfit(
+                baseUrl = StoreEndpoints.API_BASE,
+                networkPolicy = networkPolicy,
+                sourceId = connection.sourceId,
+            )
+        } else {
+            null
+        }
+        val store = storeClient?.let { client ->
+            StoreConnectorImpl(
+                api = client.createStoreApi(),
+                sourceId = connection.sourceId,
+                sourceType = descriptor.type,
+            )
+        }
         val source = DiscourseSource(
             api = api,
             cache = cache,
@@ -144,6 +166,7 @@ class DiscourseSourceFactory(
                 live = live,
             ),
             topicLive = live,
+            store = store,
             miniApps = DiscourseMiniAppConnector(
                 context = connectorContext,
                 sourceType = descriptor.type,
@@ -154,6 +177,7 @@ class DiscourseSourceFactory(
             dispose = {
                 credentials.close()
                 ktorfit.httpClient.close()
+                storeClient?.httpClient?.close()
             },
         )
     }

@@ -118,6 +118,73 @@ class WorkbenchNavCodecV2Test {
     }
 
     @Test
+    fun roundTripKeepsTheStoreAndOneProduct() {
+        var state = reduceWorkbenchNav(
+            WorkbenchNavState(),
+            WorkbenchAction.OpenRoute(
+                WorkbenchRoutes.store("discourse"),
+                WorkbenchDestination.Feed,
+            ),
+        )
+        state = reduceWorkbenchNav(
+            state,
+            WorkbenchAction.OpenRoute(
+                WorkbenchRoutes.storeProduct("discourse", "cc40d614-87fe-44a7-935f-b69eb732dea7"),
+            ),
+        )
+
+        val restored = roundTrip(state)
+
+        assertEquals(
+            listOf(
+                "feed",
+                "store:source=discourse",
+                "store-product:product=cc40d614-87fe-44a7-935f-b69eb732dea7:source=discourse",
+            ),
+            restored.stackFor(WorkbenchDestination.Feed).map { it.key },
+        )
+    }
+
+    @Test
+    fun aStoreProductRouteWithoutItsIdIsDropped() {
+        val restored = WorkbenchNavCodecV2.decode(
+            """
+            {"version":1,"destination":"feed","stacks":{
+              "feed":[
+                {"name":"feed"},
+                {"name":"store","arguments":{"source":"discourse"}},
+                {"name":"store-product","arguments":{"source":"discourse"}}
+              ]
+            }}
+            """.trimIndent(),
+        )
+
+        // 商品路由没有 id 就打不开：它结束可恢复的前缀，而不是恢复一个空详情页。
+        assertEquals(
+            listOf("feed", "store:source=discourse"),
+            restored.stackFor(WorkbenchDestination.Feed).map { it.key },
+        )
+    }
+
+    @Test
+    fun theStoreRouteWithoutASourceFallsBackToTheCurrentSource() {
+        val restored = WorkbenchNavCodecV2.decode(
+            """
+            {"version":1,"destination":"feed","sourceId":"discourse","stacks":{
+              "feed":[{"name":"feed"},{"name":"store"}]
+            }}
+            """.trimIndent(),
+        )
+
+        // 无参数的商城路由是合法状态：页面沿用当前来源。
+        assertEquals(
+            listOf("feed", "store"),
+            restored.stackFor(WorkbenchDestination.Feed).map { it.key },
+        )
+        assertEquals("discourse", restored.sourceId)
+    }
+
+    @Test
     fun paneWidthsRoundTripPerWidthClassAndStayClamped() {
         var panes = WorkbenchPaneState()
         panes = panes.withListWidth(ThreadWidthClassV2.Desktop, 420.dp)

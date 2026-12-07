@@ -16,16 +16,18 @@ real effect; **partial** = real core path but no/narrower v2 affordance, or lega
 |---|---|---|---|---|---|---|
 | 1.1–1.7 | 135 | 127 | 0 | 0 | 8 | 0 |
 | 1.8–1.13 | 85 | 81 | 0 | 0 | 4 | 0 |
-| 1.14–1.19 | 84 | 64 | 1 | 3 | 16 | 0 |
-| **Total** | **304** | **272 (89.5 %)** | **1 (0.3 %)** | **3 (1.0 %)** | **28** | **0** |
+| 1.14–1.19 | 84 | 67 | 0 | 0 | 17 | 0 |
+| **Total** | **304** | **275 (90.5 %)** | **0 (0 %)** | **0 (0 %)** | **29** | **0** |
 
 The 1.8–1.13 row is **post module-completion**; inside 1.14–1.19, six families are
-post-completion: 1.14 5/8/12 → **22 done / 0 partial / 0 missing / 3 non-goal** (`matrix-audit-b-settings.md`), 1.15 2/6/9 → 12/0/3 +2
-non-goal (`matrix-audit-b-network.md`), 1.16 0/0/6 → **6/0/0** (`matrix-audit-c-consent.md`) and
-1.18 4/5/3 → **12/0/0** (`matrix-audit-c-desktop.md`) and 1.17 0/0/8 → **2/1/0 + 5 non-goal**
-(`matrix-audit-c-commerce.md`: both mini-app rows real, the store port built and tested but
-not yet surfaced, and the five account-bound commerce rows recorded as non-goals because each
-needs a third-party OAuth handoff), and 1.19 0/6/10 → **10 done / 0 partial / 0 missing / 6 non-goal**
+post-completion: 1.14 5/8/12 → **22 done / 0 partial / 0 missing / 3 non-goal** (`matrix-audit-b-settings.md`), 1.15 2/6/9 → 14/0/0 +3
+non-goal (`matrix-audit-b-network.md`: measured edge ordering + VPN guard built, gateway a cited non-goal), 1.16 0/0/6 → **6/0/0** (`matrix-audit-c-consent.md`) and
+1.18 4/5/3 → **12/0/0** (`matrix-audit-c-desktop.md`) and 1.17 0/0/8 → **3/0/0 + 5 non-goal**
+(`matrix-audit-c-commerce.md`: both mini-app rows real, and `commerce.store` now has its v2
+surface — directory + detail over the token-paged connector, an entry gated on capability +
+connector + a live `probe()`, restorable `store`/`store-product` routes, and a payment action
+that validates `credit.linux.do` at open time and says why when it refuses; the five
+account-bound commerce rows stay non-goals because each needs a third-party OAuth handoff), and 1.19 0/6/10 → **10 done / 0 partial / 0 missing / 6 non-goal**
 (`matrix-audit-c-applevel.md`: deep links, session-gated pending links, clipboard intake, link
 policy + risk confirm, in-app browser, notification categories, persisted refresh gate,
 resize-stable multi-window state, render-error boundary, frame-time overlay; the six non-goals are
@@ -40,10 +42,10 @@ Six families are **complete**: **1.8 Search 16/16**, **1.9 Library 12/12**,
 **1.10 Notifications/inbox 11/12 done + 1 non-goal**, **1.11 PM/chat 19/19**,
 **1.12 Profile 13/15 done + 2 non-goal**, **1.13 Safety 10/11 done + 1 non-goal**.
 Six more are **closed out** — every row decided, none ambiguous: **1.14 Settings** 22 done /
-3 non-goal (icon / language / bottomBar, each with a product or platform citation), **1.15 Network** 12 done / 3 missing / 2
-non-goal, **1.16 Consent/update 6/6**, **1.18 Desktop 12/12**, **1.17 Commerce/mini-apps 2 done /
-1 partial / 5 non-goal**, **1.19 App-level 10 done / 6 non-goal**.
-**1.1 Identity/session 11/11**, **1.2 Feed 20/20**, **1.4 Thread 30/30**, **1.6 Media 15/15**, **1.7 Reactions/votes/polls 10/10** are complete families (credential re-check, expiry strip, QR payload, onboarding; downvote, who-reacted, compact counts, topic vote, Q&A voters/comments). **1.3 Forum 12/14 done + 2 non-goal** is closed out. **1.5 Composer 29/35 done + 6 non-goal** is closed. The only rows left are **1.15 Network** (gateway/MITM, CF edge racing, VPN guard), **1.17 commerce** (store surface decision) and the three cited settings non-goals (launcher icon, full locale catalog, mobile scroll-hide bar). Worst: 1.15 Network (three missing capabilities; the references ship them only as a bundled Rust proxy or a Windows adapter).
+3 non-goal (icon / language / bottomBar, each with a product or platform citation), **1.15 Network** 14 done / 0 missing / 3
+non-goal, **1.16 Consent/update 6/6**, **1.18 Desktop 12/12**, **1.17 Commerce/mini-apps 3 done /
+0 partial / 5 non-goal**, **1.19 App-level 10 done / 6 non-goal**.
+**1.1 Identity/session 11/11**, **1.2 Feed 20/20**, **1.4 Thread 30/30**, **1.6 Media 15/15**, **1.7 Reactions/votes/polls 10/10** are complete families (credential re-check, expiry strip, QR payload, onboarding; downvote, who-reacted, compact counts, topic vote, Q&A voters/comments). **1.3 Forum 12/14 done + 2 non-goal** is closed out. **1.5 Composer 29/35 done + 6 non-goal** is closed. The only rows left are the cited settings non-goals (launcher icon, full locale catalog, mobile scroll-hide bar). **1.15 Network is now fully decided**: 14 done + 3 non-goal — measured edge ordering (`MeasuredEdgeSelector`, TTL/policy/address-keyed cache, off by default) and the VPN tunnel guard (`VpnTunnelClassifier` + `VpnGuard`) are real, and the bundled Rust MITM gateway is a non-goal with per-capability citations (DoH, edge race, VPN pause, upstream proxy all exist natively; the desktop `compose-webview` 2.0.3 `WebSettings` has no proxy hook, so a gateway could not intercept the in-app browser either). No row is `missing` anymore.
 
 ## Buttons (audited 160 of 182 table rows)
 

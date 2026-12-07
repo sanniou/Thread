@@ -198,6 +198,11 @@ import ai.saniou.thread.v2.thread.ThreadVariantV2
 import ai.saniou.thread.v2.miniapp.MiniAppDependenciesV2
 import ai.saniou.thread.v2.wiring.DomainMiniAppDependenciesV2
 import ai.saniou.thread.v2.miniapp.MiniAppRoutePaneV2
+import ai.saniou.thread.v2.store.StoreDependenciesV2
+import ai.saniou.thread.v2.store.StoreEntryV2
+import ai.saniou.thread.v2.store.StoreRoutePaneV2
+import ai.saniou.thread.v2.store.rememberStoreEntryV2
+import ai.saniou.thread.v2.wiring.DomainStoreDependenciesV2
 import ai.saniou.thread.v2.topichub.TopicHubDependenciesV2
 import ai.saniou.thread.v2.threadInitialStateV2
 import ai.saniou.thread.v2.block.LocalBlockHideModeV2
@@ -910,6 +915,19 @@ fun ThreadV2App(
             onOpenInBrowser = { url -> runCatching { uriHandler.openUri(url) } },
         )
     }
+    // 商城（LD士多）：组合根只为 linux.do 注册了商城连接器，所以 `supported` 在别的
+    // 来源上直接为 false；入口还要过 `probe()`，那个由 shell 侧的状态持有者驱动。
+    // 支付地址只在打开的那一刻校验（`StorePaymentUrl.parse`），这里不做任何改写。
+    val storeDependencies = remember(
+        repositories.sourceRepository,
+        repositories.connectorRegistry,
+    ) {
+        DomainStoreDependenciesV2(
+            sourceRepository = repositories.sourceRepository,
+            registry = repositories.connectorRegistry,
+            onOpenInBrowser = { url -> runCatching { uriHandler.openUri(url) } },
+        )
+    }
 
     // Chat dependencies are per selected source; the factory is resolved by the
     // host from the current nav source so switching sources rebuilds both ports.
@@ -1033,6 +1051,7 @@ fun ThreadV2App(
                     channelDependencies = channelDependencies,
                     topicHubDependencies = topicHubDependencies,
                     miniAppDependencies = miniAppDependencies,
+                    storeDependencies = storeDependencies,
                     composeDependencies = composeDependencies,
                     libraryDependencies = libraryDependencies,
                     historyDependencies = historyDependencies,
@@ -1097,6 +1116,11 @@ fun ThreadV2ShellHost(
     topicHubDependencies: TopicHubDependenciesV2 = TopicHubDependenciesV2.Empty,
     /** 应用广场端口；[MiniAppDependenciesV2.Unavailable] 让入口完全消失。 */
     miniAppDependencies: MiniAppDependenciesV2 = MiniAppDependenciesV2.Unavailable,
+    /**
+     * 商城端口；[StoreDependenciesV2.Unavailable] 让入口完全消失。入口还要过运行时
+     * 探测：能力位 + 连接器 + `probe()` 三条都成立才渲染。
+     */
+    storeDependencies: StoreDependenciesV2 = StoreDependenciesV2.Unavailable,
     composeDependencies: ComposeDependenciesV2 = ComposeDependenciesV2.Empty,
     libraryDependencies: LibraryDependenciesV2,
     inboxDependencies: InboxDependenciesV2,
@@ -1435,6 +1459,22 @@ fun ThreadV2ShellHost(
             }
         }
 
+        // 商城：入口由探测驱动（能力位 + 连接器 + probe）。`Open` 与 `Retry` 都能进
+        // 页面，`Retry` 的页面自己会再探测并给出重试；`Hidden` 则完全不出现入口。
+        val storeEntry = rememberStoreEntryV2(nav.sourceId, storeDependencies)
+        // 商城行 → 商品详情路由。`product` 参数就是服务端返回的商品 id，页面不拼路径。
+        val openStoreProduct = rememberUpdatedState<(String, String) -> Unit> { sourceId, productId ->
+            dispatch(
+                WorkbenchAction.OpenRoute(
+                    WorkbenchRoutes.storeProduct(sourceId, productId),
+                    WorkbenchDestination.Feed,
+                ),
+            )
+        }
+        val wiredStore = remember(storeDependencies) {
+            object : StoreDependenciesV2 by storeDependencies {}
+        }
+
         val openLibraryItem = rememberUpdatedState<(LibraryItemV2) -> Unit> { item ->
             // Only a quote/article row has a real reading destination; a note or
             // link is fully described by its detail sheet (the link opens externally).
@@ -1628,13 +1668,21 @@ fun ThreadV2ShellHost(
             }
         }
 
-        val chrome = remember(nav, sources, strings, homeState.refreshing, accountState) {
+        val chrome = remember(
+            nav,
+            sources,
+            strings,
+            homeState.refreshing,
+            accountState,
+            storeEntry,
+        ) {
             buildChrome(
                 nav = nav,
                 sources = sources,
                 strings = strings,
                 refreshing = homeState.refreshing,
                 account = accountState?.workbenchAccount(nav.sourceId),
+                storeEntry = storeEntry,
             )
         }
 
@@ -1752,7 +1800,12 @@ fun ThreadV2ShellHost(
                     nav.topRoute.name != WorkbenchRoutes.SocialPost &&
                     nav.topRoute.name != WorkbenchRoutes.History &&
                     nav.topRoute.name != WorkbenchRoutes.ReadLater &&
-                    nav.topRoute.name != WorkbenchRoutes.TopicHub,
+                    nav.topRoute.name != WorkbenchRoutes.TopicHub &&
+                    nav.topRoute.name != WorkbenchRoutes.MiniApps &&
+                    nav.topRoute.name != WorkbenchRoutes.MiniApp &&
+                    // 商城页自带标题栏与返回，再套一层阅读头会出现两个返回按钮。
+                    nav.topRoute.name != WorkbenchRoutes.Store &&
+                    nav.topRoute.name != WorkbenchRoutes.StoreProduct,
                     list = {
                         when (nav.destination) {
                             WorkbenchDestination.Home -> WorkbenchHomePage(
@@ -2003,6 +2056,42 @@ fun ThreadV2ShellHost(
                                     )
                                 },
                             )
+
+                            // 应用广场 / 单个应用。之前只有命令面板入口与可恢复的路由，
+                            // 阅读窗格里却落到 `V2PendingPage` —— 一个打开后什么都不做的入口。
+                            WorkbenchRoutes.MiniApps, WorkbenchRoutes.MiniApp ->
+                                MiniAppRoutePaneV2(
+                                    sourceId = route.arguments["source"]
+                                        ?.takeIf { it.isNotBlank() }
+                                        ?: nav.sourceId.takeIf { it.isNotBlank() }
+                                        ?: firstSourceId.orEmpty(),
+                                    appId = route.arguments["app"],
+                                    dependencies = wiredMiniApps,
+                                    modifier = Modifier.fillMaxSize(),
+                                    onBack = { dispatch(WorkbenchAction.Back) },
+                                )
+
+                            // 商城：首页与商品详情共用一个宿主，因为它们是同一份数据的两种视图；
+                            // 拆开会让"返回"落在一个不存在的中转页上。入口在命令面板与⋯菜单里，
+                            // 但路由本身可被恢复，所以这里必须能直接渲染它。
+                            WorkbenchRoutes.Store, WorkbenchRoutes.StoreProduct ->
+                                StoreRoutePaneV2(
+                                    sourceId = route.arguments["source"]
+                                        ?.takeIf { it.isNotBlank() }
+                                        ?: nav.sourceId.takeIf { it.isNotBlank() }
+                                        ?: firstSourceId.orEmpty(),
+                                    productId = route.arguments[WorkbenchRoutes.PRODUCT_ARG],
+                                    dependencies = wiredStore,
+                                    onBack = { dispatch(WorkbenchAction.Back) },
+                                    onOpenProduct = { productId ->
+                                        openStoreProduct.value(
+                                            route.arguments["source"]
+                                                ?.takeIf { it.isNotBlank() }
+                                                ?: nav.sourceId,
+                                            productId,
+                                        )
+                                    },
+                                )
 
                             WorkbenchRoutes.Reader -> ReaderScreenV2(
                                 dependencies = wiredReader,
@@ -2565,6 +2654,7 @@ private fun buildChrome(
     strings: WorkbenchStrings,
     refreshing: Boolean,
     account: WorkbenchAccount? = null,
+    storeEntry: StoreEntryV2 = StoreEntryV2.Hidden,
 ): WorkbenchChrome {
     val selected = sources.firstOrNull { it.id == nav.sourceId } ?: sources.firstOrNull()
     val unreadTotal = sources.sumOf { it.unread }
@@ -2589,6 +2679,8 @@ private fun buildChrome(
         WorkbenchRoutes.Browser -> breadcrumbFor(selected, "内置浏览器")
         WorkbenchRoutes.MiniApps -> breadcrumbFor(selected, "应用广场")
         WorkbenchRoutes.MiniApp -> breadcrumbFor(selected, "应用")
+        WorkbenchRoutes.Store -> breadcrumbFor(selected, "商城")
+        WorkbenchRoutes.StoreProduct -> breadcrumbFor(selected, "商品")
         else -> emptyList()
     }
     return WorkbenchChrome(
@@ -2607,6 +2699,7 @@ private fun buildChrome(
         status = WorkbenchStatus(WorkbenchStatusKind.Ok),
         chatSupported = selected?.capabilities?.supportsChat == true,
         miniAppsSupported = selected?.capabilities?.supportsMiniApps == true,
+        storeEntry = storeEntry,
         listTitle = listTitle,
         breadcrumb = breadcrumb,
         unreadCounts = if (unreadTotal > 0) {

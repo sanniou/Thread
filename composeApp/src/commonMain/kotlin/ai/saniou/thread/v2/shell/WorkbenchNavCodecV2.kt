@@ -66,6 +66,7 @@ object WorkbenchNavCodecV2 {
     private const val ArgPost = "post"
     private const val ArgLink = "link"
     private const val ArgApp = "app"
+    private const val ArgProduct = "product"
     private const val ArgUrl = "url"
 
     /**
@@ -81,6 +82,10 @@ object WorkbenchNavCodecV2 {
         WorkbenchRoutes.Chat to setOf(ArgChannel),
         WorkbenchRoutes.SocialPost to setOf(ArgSource, ArgPost, ArgLink),
         WorkbenchRoutes.MiniApp to setOf(ArgSource, ArgApp),
+        // 商城：列表只需要 source，详情还需要商品 id。两者都可恢复，因为 id 来自
+        // 服务端返回的行，不来自用户输入。
+        WorkbenchRoutes.Store to setOf(ArgSource),
+        WorkbenchRoutes.StoreProduct to setOf(ArgSource, ArgProduct),
         // The browser route is restorable: its only argument is the address, which
         // is validated on construction (`BrowserStateV2` requires http(s)).
         WorkbenchRoutes.Browser to setOf(ArgUrl),
@@ -110,6 +115,7 @@ object WorkbenchNavCodecV2 {
         WorkbenchRoutes.User to listOf(ArgSource, ArgUser),
         WorkbenchRoutes.SocialPost to listOf(ArgSource, ArgPost),
         WorkbenchRoutes.MiniApp to listOf(ArgSource, ArgApp),
+        WorkbenchRoutes.StoreProduct to listOf(ArgSource, ArgProduct),
         WorkbenchRoutes.Browser to listOf(ArgUrl),
     )
 

@@ -62,6 +62,16 @@ object WorkbenchRoutes {
     /** 一个应用：广场里的行打开它，详情 + 运行时容器都在这条路由上。 */
     const val MiniApp = "mini-app"
 
+    /**
+     * 第三方商城（LD士多）。它不属于任何目的地的内容语义：不信息流、不书库、
+     * 也不是广场，但它是"当前来源自己的东西"，所以和广场一样挂在 Feed 目的地里，
+     * 而不是新增第六个主目的地。
+     */
+    const val Store = "store"
+
+    /** 一个商品：商城列表里的行打开它。 */
+    const val StoreProduct = "store-product"
+
     /** Social timeline route inside the Feed destination (spec §6.2 `[Social]`). */
     const val Social = "social"
 
@@ -220,6 +230,22 @@ object WorkbenchRoutes {
     /** 一个应用。[appId] 来自广场返回的行，不来自用户输入。 */
     fun miniApp(sourceId: String, appId: String): WorkbenchRoute =
         WorkbenchRoute(MiniApp, mapOf("source" to sourceId, "app" to appId))
+
+    /** 商城首页；没有 `source` 参数时沿用当前来源。 */
+    fun store(sourceId: String? = null): WorkbenchRoute = WorkbenchRoute(
+        Store,
+        sourceId?.trim()?.takeIf { it.isNotBlank() }?.let { mapOf("source" to it) }.orEmpty(),
+    )
+
+    /** 一个商品。[productId] 来自商城返回的行，不来自用户输入。 */
+    fun storeProduct(sourceId: String, productId: String): WorkbenchRoute =
+        WorkbenchRoute(
+            StoreProduct,
+            mapOf("source" to sourceId, "product" to productId),
+        )
+
+    /** Route argument: 商品 id。 */
+    const val PRODUCT_ARG = "product"
 
     /** Library 历史 tab; replacing the Library stack keeps `Back` on 收藏. */
     val history: WorkbenchRoute = WorkbenchRoute(History)

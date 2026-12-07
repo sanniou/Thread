@@ -70,6 +70,11 @@ class AppCompositionSmokeTest {
         assertNotNull(catalog.login("discourse"))
         assertNull(catalog.subComments("discourse"))
         assertNull(catalog.reactions("discourse"))
+        // 商城只挂在 linux.do 上（组合根为它建了独立客户端与连接器）。这条断言是
+        // "入口有可能出现"的证据；能不能真的打开仍由 probe() 决定。
+        assertTrue(discourse.capabilities.supportsStore)
+        assertNotNull(catalog.store("discourse"))
+        assertNull(catalog.store("tieba"))
         assertNotNull(di.direct.instance<SyncRepository>())
         assertNotNull(di.direct.instance<GlobalSearchRepository>())
         assertNotNull(di.direct.instance<OperationsRepository>())

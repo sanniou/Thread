@@ -47,6 +47,7 @@ import ai.saniou.coreui.v2.theme.ThreadWidthClassV2
 import ai.saniou.coreui.v2.theme.ThreadWindowGeometryV2
 import ai.saniou.coreui.v2.theme.classifyThreadWindowV2
 import ai.saniou.coreui.v2.theme.threadDefaultThemeModeV2
+import ai.saniou.thread.v2.store.StoreEntryV2
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
@@ -84,6 +85,7 @@ import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Speed
+import androidx.compose.material.icons.outlined.Storefront
 import androidx.compose.material.icons.outlined.Widgets
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -1144,6 +1146,8 @@ private fun ListPane(
                     strings = strings,
                     onAction = onAction,
                     diagnostics = diagnostics,
+                    storeEntry = chrome.storeEntry,
+                    storeSourceId = chrome.sourceId,
                 )
                 listHeaderActions?.invoke(this)
             },
@@ -1240,6 +1244,13 @@ private fun ListOverflowMenu(
     strings: WorkbenchStrings,
     onAction: (WorkbenchAction) -> Unit,
     diagnostics: ShellDiagnosticsMenuV2? = null,
+    /**
+     * 商城入口的三态。`Hidden` 不渲染菜单项 —— 一个点开才报"没有商城"的菜单项，
+     * 正是 brief 禁止的控件。
+     */
+    storeEntry: StoreEntryV2 = StoreEntryV2.Hidden,
+    /** 商城路由要带上当前来源，否则恢复后的入口会落在另一个站点上。 */
+    storeSourceId: String = "",
 ) {
     var open by remember { mutableStateOf(false) }
     val colors = ThreadThemeV2.colors
@@ -1265,6 +1276,25 @@ private fun ListOverflowMenu(
                     },
                 ),
             )
+            // 商城是第三方站点，不属于任何目的地；⋯菜单是它的指针入口，
+            // 命令面板是键盘入口，两者由同一个三态决定。
+            storeCommand(storeEntry)?.let { command ->
+                add(
+                    ThreadPopoverEntryV2.Item(
+                        label = command.label,
+                        icon = Icons.Outlined.Storefront,
+                        onClick = {
+                            open = false
+                            onAction(
+                                WorkbenchAction.OpenRoute(
+                                    route = WorkbenchRoutes.store(storeSourceId),
+                                    destination = WorkbenchDestination.Feed,
+                                ),
+                            )
+                        },
+                    ),
+                )
+            }
             add(ThreadPopoverEntryV2.Divider)
             add(
                 ThreadPopoverEntryV2.Item(
@@ -1535,6 +1565,28 @@ internal fun miniAppsCommand(supported: Boolean): ThreadCommandItemV2? =
         )
     }
 
+/**
+ * 命令面板里的商城入口。
+ *
+ * 三条门都要过（能力位 + 连接器 + 运行时探测），所以这里吃的是 [StoreEntryV2] 而不是
+ * 一个布尔值：`Hidden` 没有入口，`Retry` 有一个"暂时读不到"的入口（打开后可重试），
+ * `Open` 直接进商城。抽成纯函数才能直接断言，而不必渲染整个面板。
+ */
+internal fun storeCommand(entry: StoreEntryV2): ThreadCommandItemV2? =
+    when (entry) {
+        StoreEntryV2.Hidden -> null
+        StoreEntryV2.Retry -> ThreadCommandItemV2(
+            id = "route:store-retry",
+            label = "商城（暂时读不到，可重试）",
+            icon = Icons.Outlined.Storefront,
+        )
+        StoreEntryV2.Open -> ThreadCommandItemV2(
+            id = "route:store",
+            label = "商城",
+            icon = Icons.Outlined.Storefront,
+        )
+    }
+
 @Composable
 private fun CommandPaletteOverlay(
     state: WorkbenchNavState,
@@ -1623,6 +1675,18 @@ private fun CommandPaletteOverlay(
                 onAction(
                     WorkbenchAction.OpenRoute(
                         route = WorkbenchRoutes.miniApps,
+                        destination = WorkbenchDestination.Feed,
+                    ),
+                )
+            }
+        },
+        // 商城：只有"能力位 + 连接器 + 探测确认"三条都成立才有入口。`Retry` 仍然
+        // 给一个入口，因为一次网络抖动不能把商城永久藏起来。
+        storeCommand(chrome.storeEntry)?.also {
+            actions[it.id] = {
+                onAction(
+                    WorkbenchAction.OpenRoute(
+                        route = WorkbenchRoutes.store(chrome.sourceId),
                         destination = WorkbenchDestination.Feed,
                     ),
                 )

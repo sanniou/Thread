@@ -83,8 +83,11 @@ data class StoreProductDto(
     val id: String = "",
     val name: String = "",
     val description: String = "",
+    @Serializable(with = StorePriceSerializer::class)
     val price: String? = null,
+    @Serializable(with = StorePriceSerializer::class)
     val discount: String? = null,
+    @Serializable(with = StorePriceSerializer::class)
     @SerialName("final_price")
     val finalPrice: String? = null,
     @SerialName("image_url")
@@ -133,6 +136,34 @@ object StoreIdSerializer : KSerializer<String> {
     }
 
     override fun serialize(encoder: Encoder, value: String) = encoder.encodeString(value)
+}
+
+/**
+ * 价格字段：线上是 **JSON 数字**（`"price":100,"final_price":80`，2026-12-07 实测），
+ * 但同一个站点的其它端点也出现过字符串（`"99.00"`）。kotlinx 的 `isLenient` 不会把
+ * 数字塞进 `String` 字段 —— 只声明 `String?` 会让整个商品列表解码失败，页面只剩
+ * "读取商品失败"。
+ *
+ * 所以读的是 `JsonPrimitive.content`：数字 `100` 与字符串 `"99.00"` 都原样变成服务端的
+ * 那段文本，既不补零也不截断。这是"价格用服务端字符串"那条规则的前提 —— 解析成
+ * `Double` 再格式化会凭空造出一个小数位，而客户端的数字格式不是站点的事实。
+ */
+object StorePriceSerializer : KSerializer<String?> {
+    override val descriptor: SerialDescriptor =
+        PrimitiveSerialDescriptor("StorePrice", PrimitiveKind.STRING)
+
+    override fun deserialize(decoder: Decoder): String? {
+        val json = decoder as? JsonDecoder ?: return decoder.decodeString()
+        val element = json.decodeJsonElement()
+        if (element is JsonNull) return null
+        // `content` 对数字/字符串都是原文；布尔或对象不是价格，当作未提供。
+        val primitive = element as? JsonPrimitive ?: return null
+        return primitive.content.takeIf { it.isNotEmpty() && it != "null" }
+    }
+
+    override fun serialize(encoder: Encoder, value: String?) {
+        if (value == null) encoder.encodeNull() else encoder.encodeString(value)
+    }
 }
 
 /** 可空的同一套读法（分类 id）。 */

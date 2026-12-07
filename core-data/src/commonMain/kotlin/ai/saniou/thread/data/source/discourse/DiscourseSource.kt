@@ -21,6 +21,7 @@ import ai.saniou.thread.data.source.discourse.remote.dto.resolveDiscourseUrl
 import ai.saniou.thread.data.source.discourse.remote.dto.toDomainComment
 import ai.saniou.thread.data.source.discourse.remote.dto.toDomainTopic
 import ai.saniou.thread.data.source.discourse.remote.dto.toDomainWindow
+import ai.saniou.thread.data.source.store.isLinuxDoForumBase
 import ai.saniou.thread.db.Database
 import ai.saniou.thread.domain.model.PagedResult
 import ai.saniou.thread.domain.model.SearchCapabilities
@@ -76,7 +77,7 @@ class DiscourseSource(
     override val id: String = connection.sourceId
     override val sourceId: String = id
     override val name: String = connection.displayName
-    override val capabilities: SourceCapabilities = discourseSourceCapabilities
+    override val capabilities: SourceCapabilities = discourseCapabilitiesFor(connection.baseUrl)
     private val baseUrl: String = connection.baseUrl.trimEnd('/')
     private val pagingFamily: PagingFamily = PagingFamily.of(id, connection.sourceType)
 
@@ -879,6 +880,17 @@ internal val discourseSourceCapabilities = SourceCapabilities(
         pagedResults = true,
     ),
 )
+
+/**
+ * Capability bundle for one running Discourse instance.
+ *
+ * 商城是 linux.do 自己的第三方站点（LD士多），不是 Discourse 的能力：同一个
+ * `discourseSourceCapabilities` 被所有 Discourse 站点共用，所以 `supportsStore` 只能
+ * 按实例的 host 派生。其它站点的能力位保持 false，组合根也不为它们注册商城连接器；
+ * `SourceConformance` 仍然要求"声明了就要有连接器"，所以两份决定必须同时改。
+ */
+internal fun discourseCapabilitiesFor(forumBaseUrl: String?): SourceCapabilities =
+    discourseSourceCapabilities.copy(supportsStore = isLinuxDoForumBase(forumBaseUrl))
 
 /**
  * The probe query for `discourse-ai` semantic search.

@@ -2,6 +2,7 @@ package ai.saniou.thread.v2.shell
 
 import ai.saniou.coreui.v2.patterns.ThreadBreadcrumbSegmentV2
 import ai.saniou.coreui.v2.theme.ThreadSourceV2
+import ai.saniou.thread.v2.store.StoreEntryV2
 import androidx.compose.runtime.Immutable
 
 /** One switchable source in the rail/source column. */
@@ -60,6 +61,11 @@ data class WorkbenchChrome(
      * immediately says "this source has no plaza".
      */
     val miniAppsSupported: Boolean = false,
+    /**
+     * 商城入口的三态。由探测驱动，不是一个布尔值：`Hidden` 不渲染入口，
+     * `Retry` 渲染一个打开后可重试的入口，`Open` 才真的可进。见 `StoreEntryV2`。
+     */
+    val storeEntry: StoreEntryV2 = StoreEntryV2.Hidden,
     val listTitle: String = "",
     val listCount: String? = null,
     val breadcrumb: List<ThreadBreadcrumbSegmentV2> = emptyList(),

@@ -129,6 +129,44 @@ class StoreContractTest {
         }
     }
 
+    /**
+     * 线上价格是 JSON **数字**（2026-12-07 实测 `"price":100,"final_price":80`）。
+     *
+     * 这条夹具是真实响应体裁剪出来的：只声明 `String?` 会让 kotlinx 直接拒绝整页，
+     * 页面就只剩"读取商品失败" —— 一个把商城读成空白的缺陷。修法是把数字和字符串
+     * 都读成**原文**，仍然不做任何数值换算。
+     */
+    @Test
+    fun numericPricesOnTheWireAreReadAsTheirServerText() = runBlocking {
+        val numericBody = """
+            {"success":true,"data":{
+              "products":[
+                {"id":13376,"name":"公益Tailscale/Easytier中转站 100刀额度","price":100,
+                 "discount":0.8,"final_price":80,"category_id":2,"category_name":"公益站",
+                 "stock":7,"sold_count":93,"product_type":"cdk","seller_name":"DR.Cat"}
+              ],
+              "pagination":{"total":225,"page":1,"pageSize":20,"totalPages":12}
+            }}
+        """.trimIndent()
+        contract(FixtureExchange(HttpMethod.Get, "/api/shop/products", 200, body = numericBody))
+            .use { fixture ->
+                val connector = fixture.connector()
+                val page = connector.products(
+                    categoryId = null,
+                    search = "",
+                    sort = StoreSort.Default,
+                    inStockOnly = false,
+                    request = connector.tokens().firstPage(),
+                ).getOrThrow()
+
+                val product = page.items.single()
+                // 原文，不是 80.0 / 80.00 / ¥80：客户端的数字格式不是站点的事实。
+                assertEquals("80", product.finalPrice)
+                assertEquals("100", product.price)
+                assertEquals(225L, page.totalItems)
+            }
+    }
+
     @Test
     fun theProductListSendsOneBasedPageAndTheSortParameters() = runBlocking {
         contract(FixtureExchange(HttpMethod.Get, "/api/shop/products", 200, body = productsBody))
