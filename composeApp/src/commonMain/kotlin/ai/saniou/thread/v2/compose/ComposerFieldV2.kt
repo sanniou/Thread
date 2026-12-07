@@ -19,6 +19,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -33,6 +34,7 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
+import kotlin.time.TimeSource
 import ai.saniou.coreui.v2.primitives.ThreadMinTouchTargetV2
 import ai.saniou.coreui.v2.primitives.threadFocusRingV2
 import ai.saniou.coreui.v2.primitives.threadKeyboardFocusV2
@@ -50,9 +52,33 @@ enum class ComposerFieldAppearanceV2 { Composer, Boxed }
  * This holder keeps a [TextFieldValue] and offers [apply] for pure edits.
  */
 @Stable
-class ComposerTextStateV2(initialText: String = "") {
+class ComposerTextStateV2(
+    initialText: String = "",
+    historyLimit: Int = COMPOSER_HISTORY_LIMIT_V2,
+    /** Monotonic milliseconds; injected so the typing-burst rule is testable. */
+    private val nowMs: () -> Long = { ComposerMonotonicClockV2.elapsedMilliseconds() },
+) {
     var value by mutableStateOf(TextFieldValue(initialText))
         private set
+
+    private val history = ComposerHistoryV2(historyLimit)
+
+    /**
+     * Snapshot-state mirrors of the history stacks.
+     *
+     * The rail reads [canUndo]/[canRedo] during composition; a plain field would not
+     * invalidate those buttons when an edit lands. These are the only copies — the stacks
+     * stay the source of truth.
+     */
+    var undoDepth by mutableIntStateOf(0)
+        private set
+
+    var redoDepth by mutableIntStateOf(0)
+        private set
+
+    val canUndo: Boolean get() = undoDepth > 0
+
+    val canRedo: Boolean get() = redoDepth > 0
 
     /**
      * The selection a tool must act on.
@@ -75,19 +101,113 @@ class ComposerTextStateV2(initialText: String = "") {
         }
 
     fun onValueChange(next: TextFieldValue) {
-        if (next.text != value.text) lastRange = null
-        if (!next.selection.collapsed) lastRange = next.selection
+        // A selection-only change (drag, shift+arrow, "select all") is not an undo step: undoing
+        // it would visibly restore the same text and just move the caret back.
+        if (next.text != value.text) {
+            val before = snapshot()
+            val typing = isTypingStepV2(value, next)
+            lastRange = if (next.selection.collapsed) null else next.selection
+            record(before, snapshot(next), typing = typing)
+        } else if (!next.selection.collapsed) {
+            lastRange = next.selection
+        }
         value = next
     }
 
     /** Applies one pure edit and places the caret where the edit said it belongs. */
     fun apply(edit: ComposerTextEditV2) {
+        val before = snapshot()
         lastRange = null
         val selection = edit.selection.coerceIn(edit.text.length)
-        value = TextFieldValue(
+        val next = TextFieldValue(
             text = edit.text,
             selection = TextRange(selection.start, selection.end),
         )
+        record(
+            before = before,
+            after = ComposerSnapshotV2(next.text, ComposerSelectionV2(selection.start, selection.end)),
+            typing = false,
+        )
+        value = next
+    }
+
+    /**
+     * 撤销: restores the buffer and caret of the previous step.
+     *
+     * Returns false when there is nothing to undo, so the caller can skip the draft write and
+     * the button can be disabled on the same predicate.
+     */
+    fun undo(): Boolean {
+        val restored = history.undo(snapshot()) ?: return false
+        restore(restored)
+        return true
+    }
+
+    /** 重做: re-applies the step [undo] took back. False when the redo stack is empty. */
+    fun redo(): Boolean {
+        val restored = history.redo(snapshot()) ?: return false
+        restore(restored)
+        return true
+    }
+
+    /**
+     * The cursor pad: moves the *real* `TextFieldValue.selection`, never a re-rendered text.
+     *
+     * Not recorded as an edit — a caret move changes no characters and must not become an
+     * undo step. It does close the open typing burst, though: after the reader moves the
+     * caret, the next keystroke deserves its own step.
+     */
+    fun moveCaret(move: ComposerCaretMoveV2): Boolean {
+        val next = composerMoveCaretV2(value.text, selection, move)
+        history.closeBurst()
+        if (next == selection) return false
+        lastRange = null
+        value = TextFieldValue(
+            text = value.text,
+            selection = TextRange(next.start, next.end),
+        )
+        return true
+    }
+
+    /** 剪切: strips the selection, returning the removed text (null for a caret). */
+    fun cut(): String? {
+        val cut = composerCutV2(value.text, selection) ?: return null
+        apply(cut.edit)
+        return cut.removed
+    }
+
+    /**
+     * 粘贴: inserts [snippet] at the caret, replacing the selection.
+     *
+     * The same insertion rule every tool uses ([composerInsertV2]), so a paste lands where the
+     * caret is instead of at the end of the buffer.
+     */
+    fun paste(snippet: String) {
+        if (snippet.isEmpty()) return
+        apply(composerInsertV2(value.text, selection, snippet))
+    }
+
+    private fun snapshot(): ComposerSnapshotV2 =
+        ComposerSnapshotV2(value.text, ComposerSelectionV2(value.selection.start, value.selection.end))
+
+    private fun snapshot(next: TextFieldValue): ComposerSnapshotV2 =
+        ComposerSnapshotV2(next.text, ComposerSelectionV2(next.selection.start, next.selection.end))
+
+    private fun record(before: ComposerSnapshotV2, after: ComposerSnapshotV2, typing: Boolean) {
+        history.record(before, after, typing = typing, nowMs = nowMs())
+        undoDepth = history.undoDepth
+        redoDepth = history.redoDepth
+    }
+
+    private fun restore(snapshot: ComposerSnapshotV2) {
+        val range = snapshot.selection.coerceIn(snapshot.text.length)
+        lastRange = null
+        value = TextFieldValue(
+            text = snapshot.text,
+            selection = TextRange(range.start, range.end),
+        )
+        undoDepth = history.undoDepth
+        redoDepth = history.redoDepth
     }
 
     /**
@@ -99,6 +219,11 @@ class ComposerTextStateV2(initialText: String = "") {
     fun sync(text: String) {
         if (text == value.text) return
         lastRange = null
+        // An external replacement (the 编辑 prefill, a restored draft, the reducer clearing the
+        // buffer) is not something the reader typed: undo must not resurrect it.
+        history.clear()
+        undoDepth = 0
+        redoDepth = 0
         val start = value.selection.start.coerceIn(0, text.length)
         val end = value.selection.end.coerceIn(0, text.length)
         value = TextFieldValue(text = text, selection = TextRange(start, end))
@@ -235,4 +360,24 @@ fun ComposerFieldV2(
             )
         }
     }
+}
+
+/**
+ * True when [from] → [to] is a character-level typing step.
+ *
+ * One character inserted or removed with a collapsed caret is what a burst is made of. A
+ * selection replacement, a paste, an IME composition commit and a tool edit all fail this
+ * test, so they close the burst and each keeps its own undo step.
+ */
+private fun isTypingStepV2(from: TextFieldValue, to: TextFieldValue): Boolean {
+    if (!to.selection.collapsed) return false
+    val delta = to.text.length - from.text.length
+    return delta == 1 || delta == -1
+}
+
+/** Monotonic clock for the undo burst window; no wall-clock dependency. */
+private object ComposerMonotonicClockV2 {
+    private val origin = TimeSource.Monotonic.markNow()
+
+    fun elapsedMilliseconds(): Long = origin.elapsedNow().inWholeMilliseconds
 }

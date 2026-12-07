@@ -34,6 +34,7 @@ enum class ComposerToolV2(
     Link("link", "链接", "🔗", ComposerToolGroupV2.Format, "link url 链接", ComposerMarkup.Markdown),
     Quote("quote", "引用", "❝", ComposerToolGroupV2.Format, "quote 引用", ComposerMarkup.Markdown),
     BulletList("list", "列表", "•", ComposerToolGroupV2.Format, "list 列表", ComposerMarkup.Markdown),
+    OrderedList("orderedList", "有序列表", "1.", ComposerToolGroupV2.Format, "ordered list 有序 编号", ComposerMarkup.Markdown),
     Heading("heading", "标题", "H", ComposerToolGroupV2.Format, "heading 标题", ComposerMarkup.Markdown),
     Spoiler("spoiler", "折叠", "▮", ComposerToolGroupV2.Format, "spoiler 折叠 隐藏", ComposerMarkup.Markdown),
     Emoji("emoji", "表情", "😀", ComposerToolGroupV2.Insert, "emoji 表情 颜文字"),
@@ -96,6 +97,7 @@ data class ComposerToolAvailabilityV2(
         ComposerToolV2.Link,
         ComposerToolV2.Quote,
         ComposerToolV2.BulletList,
+        ComposerToolV2.OrderedList,
         ComposerToolV2.Heading,
         ComposerToolV2.Spoiler,
         ComposerToolV2.Table,
@@ -166,6 +168,13 @@ fun composerApplyToolV2(
     text: String,
     selection: ComposerSelectionV2,
     dateLabel: String = "",
+    /**
+     * Level the H button and the `Ctrl/Cmd+Alt+1..4` chords set.
+     *
+     * Both enter through [composerSetHeadingV2], so the chord and the button cannot drift into
+     * two heading grammars.
+     */
+    headingLevel: Int = DEFAULT_HEADING_LEVEL_V2,
 ): ComposerTextEditV2? = when (tool) {
     ComposerToolV2.Bold -> composerWrapV2(text, selection, "**", "**", "加粗")
     ComposerToolV2.Italic -> composerWrapV2(text, selection, "*", "*", "斜体")
@@ -175,7 +184,8 @@ fun composerApplyToolV2(
     ComposerToolV2.Link -> composerWrapV2(text, selection, "[", "](https://)", "链接文字")
     ComposerToolV2.Quote -> composerPrefixLinesV2(text, selection, "> ")
     ComposerToolV2.BulletList -> composerPrefixLinesV2(text, selection, "- ")
-    ComposerToolV2.Heading -> composerPrefixLinesV2(text, selection, "## ", skipWhenPrefixed = false)
+    ComposerToolV2.OrderedList -> composerPrefixLinesV2(text, selection, "1. ")
+    ComposerToolV2.Heading -> composerSetHeadingV2(text, selection, headingLevel)
     ComposerToolV2.Spoiler -> composerWrapV2(text, selection, "[spoiler]", "[/spoiler]", "隐藏内容")
     ComposerToolV2.Table -> composerInsertBlockV2(
         text,
@@ -206,6 +216,27 @@ fun composerApplyToolV2(
     ComposerToolV2.Dice -> null
     else -> null
 }
+
+/**
+ * Applies one keyboard chord through the same tool registry the rail buttons use.
+ *
+ * The 标题 chords carry a level; every other chord is a plain tool. Nothing here knows how a
+ * tool is implemented — it calls [composerApplyToolV2], which is why the existing
+ * `Ctrl/Cmd+B` and the new `Ctrl/Cmd+Shift+7/8/9` cannot diverge.
+ */
+internal fun composerApplyShortcutV2(
+    chord: ComposerShortcutV2,
+    text: String,
+    selection: ComposerSelectionV2,
+): ComposerTextEditV2? = composerApplyToolV2(
+    tool = chord.tool,
+    text = text,
+    selection = selection,
+    headingLevel = chord.headingLevel ?: DEFAULT_HEADING_LEVEL_V2,
+)
+
+/** What the H button sets when no chord named a level (the toolbar's historical `## `). */
+const val DEFAULT_HEADING_LEVEL_V2: Int = 2
 
 /** `[2,12]`-style dice snippet; one side 0 collapses to `[n]` like the reference dialog. */
 fun composerDiceSnippetV2(start: Int, end: Int): String {

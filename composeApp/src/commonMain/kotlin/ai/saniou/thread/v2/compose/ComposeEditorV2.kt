@@ -47,6 +47,10 @@ internal fun ComposeBodySectionV2(
     textState: ComposerTextStateV2,
     onTool: (ComposerToolV2) -> Unit,
     quickPanelNonce: Int = 0,
+    /** 撤销/重做/剪切/复制/粘贴 + 光标方向键盘 over [textState]. */
+    editControls: ComposerEditControlsV2? = null,
+    /** The platform's clipboard refusal, shown under the rail instead of being swallowed. */
+    clipboardError: String? = null,
 ) {
     val colors = ThreadThemeV2.colors
     val spacing = ThreadThemeV2.spacing
@@ -97,11 +101,19 @@ internal fun ComposeBodySectionV2(
             availability = state.toolAvailability,
             onTool = onTool,
             quickPanelNonce = quickPanelNonce,
+            editControls = editControls,
         ) {
             Text(
                 text = state.characterCountLabel,
                 style = typography.numeric,
                 color = if (state.overLimit) colors.danger else colors.inkMuted,
+            )
+        }
+        if (clipboardError != null) {
+            Text(
+                text = clipboardError,
+                style = typography.meta,
+                color = colors.danger,
             )
         }
         if (state.bodyMinLength > 0 && state.body.length < state.bodyMinLength &&

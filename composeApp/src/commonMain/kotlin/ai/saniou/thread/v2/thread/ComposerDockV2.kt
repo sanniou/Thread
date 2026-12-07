@@ -26,6 +26,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
 import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.key.isShiftPressed
@@ -59,14 +60,18 @@ import ai.saniou.thread.v2.compose.ComposerPollEditorV2
 import ai.saniou.thread.v2.compose.ComposerSuggestionBarV2
 import ai.saniou.thread.v2.compose.ComposerToolRailV2
 import ai.saniou.thread.v2.compose.ComposerToolV2
+import ai.saniou.thread.v2.compose.ComposerClipboardV2
 import ai.saniou.thread.v2.compose.ComposerTextEditV2
 import ai.saniou.thread.v2.compose.labelV2
 import ai.saniou.thread.v2.compose.ComposerTextStateV2
+import ai.saniou.thread.v2.compose.composerApplyShortcutV2
 import ai.saniou.thread.v2.compose.composerApplyToolV2
-import ai.saniou.thread.v2.compose.composerFormatShortcutV2
+import ai.saniou.thread.v2.compose.composerShortcutV2
 import ai.saniou.thread.v2.compose.composerInsertV2
 import ai.saniou.thread.v2.compose.composerReplaceTriggerV2
 import ai.saniou.thread.v2.compose.composerTriggerQueryV2
+import ai.saniou.thread.v2.compose.rememberComposerClipboardV2
+import ai.saniou.thread.v2.compose.rememberComposerEditControlsV2
 import ai.saniou.thread.v2.compose.rememberComposerTextStateV2
 
 internal const val COMPOSER_DOCK_TAG = "v2-composer-dock"
@@ -93,6 +98,8 @@ internal fun ComposerDockV2(
     state: ThreadStateV2,
     onEvent: (ThreadEventV2) -> Unit,
     modifier: Modifier = Modifier,
+    /** Clipboard the 剪切/复制/粘贴 row writes and reads; tests inject a refusing fake. */
+    clipboard: ComposerClipboardV2 = rememberComposerClipboardV2(),
 ) {
     val colors = ThreadThemeV2.colors
     val spacing = ThreadThemeV2.spacing
@@ -104,6 +111,14 @@ internal fun ComposerDockV2(
     var sheet by remember { mutableStateOf<ThreadComposerSheetV2?>(null) }
     var quickNonce by remember { mutableIntStateOf(0) }
     val availability = composer.toolAvailability(dialect)
+    /** The platform's own reason when the clipboard refused; the next attempt clears it. */
+    var clipboardError by remember { mutableStateOf<String?>(null) }
+    val editControls = rememberComposerEditControlsV2(
+        textState = textState,
+        clipboard = clipboard,
+        onTextChange = { onEvent(ThreadEventV2.DraftChanged(it)) },
+        onClipboardFeedback = { clipboardError = it },
+    )
     val sendLabel = when {
         composer.sending -> "正在保存"
         composer.isEditing -> "保存修改"
@@ -164,10 +179,15 @@ internal fun ComposerDockV2(
             .onPreviewKeyEvent { event ->
                 if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 val command = event.isCtrlPressed || event.isMetaPressed
-                val format = composerFormatShortcutV2(event.key, command, event.isShiftPressed)
+                val chord = composerShortcutV2(
+                    key = event.key,
+                    command = command,
+                    shift = event.isShiftPressed,
+                    alt = event.isAltPressed,
+                )
                 when {
-                    format != null && availability.markdown && composer.expanded -> {
-                        applyEdit(composerApplyToolV2(format, textState.text, textState.selection))
+                    chord != null && availability.markdown && composer.expanded -> {
+                        applyEdit(composerApplyShortcutV2(chord, textState.text, textState.selection))
                         true
                     }
 
@@ -341,6 +361,7 @@ internal fun ComposerDockV2(
                     onTool = ::applyTool,
                     quickPanelNonce = quickNonce,
                     emojiOpen = composer.emojiOpen,
+                    editControls = editControls,
                 ) {
                     Text(
                         text = draftStatusLabel(composer.draftStatus),
@@ -361,6 +382,13 @@ internal fun ComposerDockV2(
                             },
                         )
                     }
+                }
+                if (clipboardError != null) {
+                    Text(
+                        text = clipboardError.orEmpty(),
+                        style = typography.meta,
+                        color = colors.danger,
+                    )
                 }
             }
         }
@@ -407,6 +435,8 @@ internal fun ComposerDockV2(
             textState = textState,
             availability = availability,
             quickNonce = quickNonce,
+            editControls = editControls,
+            clipboardError = clipboardError,
             onTool = ::applyTool,
             onEvent = onEvent,
             onDismiss = { onEvent(ThreadEventV2.ToggleComposerFullscreen) },

@@ -35,6 +35,8 @@ import ai.saniou.coreui.v2.theme.ThreadThemeV2
 internal const val COMPOSER_TOOLS_TAG = "v2-composer-tools"
 internal const val COMPOSER_QUICK_PANEL_TAG = "v2-composer-quick-panel"
 internal const val COMPOSER_SUGGESTIONS_TAG = "v2-composer-suggestions"
+internal const val COMPOSER_EDIT_SHEET_TAG = "v2-composer-edit-sheet"
+internal const val COMPOSER_CARET_PAD_TAG = "v2-composer-caret-pad"
 
 /**
  * The composer tool rail: the buttons that stay one click away.
@@ -52,6 +54,14 @@ fun ComposerToolRailV2(
     quickPanelNonce: Int = 0,
     /** True while the inline emoji strip is open; the button then reads 收起表情. */
     emojiOpen: Boolean = false,
+    /**
+     * 撤销/重做/剪切/复制/粘贴 + 光标方向键盘, on their own row under the tools.
+     *
+     * Null (previews, tests that only exercise the tool list) hides the whole row instead of
+     * rendering disabled placeholders. The dock and the full compose page both pass the
+     * controls built over their own `ComposerTextStateV2`.
+     */
+    editControls: ComposerEditControlsV2? = null,
     trailing: @Composable () -> Unit = {},
 ) {
     val spacing = ThreadThemeV2.spacing
@@ -59,6 +69,7 @@ fun ComposerToolRailV2(
     val typography = ThreadThemeV2.typography
     var gridOpen by remember { mutableStateOf(false) }
     var quickOpen by remember { mutableStateOf(false) }
+    var editOpen by remember { mutableStateOf(false) }
     LaunchedEffect(quickPanelNonce) {
         if (quickPanelNonce > 0) quickOpen = true
     }
@@ -88,6 +99,30 @@ fun ComposerToolRailV2(
             onClick = { quickOpen = true },
             size = ThreadIconButtonSizeV2.Compact,
         ) { Text("⌘", style = typography.label, color = colors.inkMuted) }
+        if (editControls != null) {
+            // 撤销/重做 stay one click away (they are the two the reader reaches for while
+            // typing); the rest of the 内容操作 group is the reference's single menu button,
+            // which is why adding it costs a button, not a second toolbar row.
+            ComposerEditButtonV2(
+                glyph = "↶",
+                label = "撤销",
+                disabledReason = "没有可撤销的修改",
+                enabled = editControls.canUndo,
+                onClick = editControls::undo,
+            )
+            ComposerEditButtonV2(
+                glyph = "↷",
+                label = "重做",
+                disabledReason = "没有可重做的修改",
+                enabled = editControls.canRedo,
+                onClick = editControls::redo,
+            )
+            ThreadIconButton(
+                contentDescription = "内容操作",
+                onClick = { editOpen = true },
+                size = ThreadIconButtonSizeV2.Compact,
+            ) { Text("✎", style = typography.label, color = colors.inkMuted) }
+        }
         Spacer(Modifier.weight(1f))
         trailing()
     }
@@ -100,6 +135,12 @@ fun ComposerToolRailV2(
                 onTool(tool)
             },
             onDismiss = { gridOpen = false },
+        )
+    }
+    if (editOpen && editControls != null) {
+        ComposerEditSheetV2(
+            controls = editControls,
+            onDismiss = { editOpen = false },
         )
     }
     if (quickOpen) {
@@ -297,6 +338,166 @@ fun ComposerSuggestionBarV2(
                 onClick = { onTag(tag) },
             )
         }
+    }
+}
+
+/**
+ * 内容操作: the reference's single 「内容操作」 button, opened as a sheet.
+ *
+ * `CFluxDo` collects 全选/撤销/恢复/复制/粘贴/剪切 into one toolbar entry precisely because six
+ * permanent slots squeezed the formatting buttons off a narrow screen
+ * (`CFluxDo/lib/widgets/markdown_editor/content_actions_button.dart:4-13`). This sheet is that
+ * menu: every item is disabled on the state that would make it a no-op and states the reason,
+ * and the cursor pad sits next to them because it edits the same caret.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ComposerEditSheetV2(
+    controls: ComposerEditControlsV2,
+    onDismiss: () -> Unit,
+) {
+    val spacing = ThreadThemeV2.spacing
+    val typography = ThreadThemeV2.typography
+    val colors = ThreadThemeV2.colors
+    ThreadSheetScaffold(
+        title = "内容操作",
+        subtitle = "撤销 / 重做 / 剪切 / 复制 / 粘贴 / 光标",
+        onDismiss = onDismiss,
+        modifier = Modifier.testTag(COMPOSER_EDIT_SHEET_TAG),
+    ) {
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(spacing.s2),
+            verticalArrangement = Arrangement.spacedBy(spacing.s2),
+        ) {
+            ThreadButton(
+                onClick = {
+                    controls.undo()
+                    onDismiss()
+                },
+                text = "↶ 撤销",
+                variant = ThreadButtonVariant.Quiet,
+                size = ThreadButtonSize.Compact,
+                enabled = controls.canUndo,
+            )
+            ThreadButton(
+                onClick = {
+                    controls.redo()
+                    onDismiss()
+                },
+                text = "↷ 重做",
+                variant = ThreadButtonVariant.Quiet,
+                size = ThreadButtonSize.Compact,
+                enabled = controls.canRedo,
+            )
+            ThreadButton(
+                onClick = {
+                    controls.cut()
+                    onDismiss()
+                },
+                text = "✂ 剪切",
+                variant = ThreadButtonVariant.Quiet,
+                size = ThreadButtonSize.Compact,
+                enabled = controls.canCut,
+            )
+            ThreadButton(
+                onClick = {
+                    controls.copy()
+                    onDismiss()
+                },
+                text = "⧉ 复制",
+                variant = ThreadButtonVariant.Quiet,
+                size = ThreadButtonSize.Compact,
+                enabled = controls.canCopy,
+            )
+            ThreadButton(
+                onClick = {
+                    controls.paste()
+                    onDismiss()
+                },
+                text = "⎘ 粘贴",
+                variant = ThreadButtonVariant.Quiet,
+                size = ThreadButtonSize.Compact,
+            )
+        }
+        Text(
+            text = if (controls.hasSelection) {
+                "已选中 ${controls.selectionLength} 字 · 剪切/复制作用于选中内容"
+            } else {
+                "未选中文字 · 剪切/复制需要先选中（粘贴按光标位置插入）"
+            },
+            style = typography.meta,
+            color = colors.inkMuted,
+        )
+        Text(
+            text = "光标",
+            style = typography.meta,
+            color = colors.inkMuted,
+        )
+        ComposerCaretPadV2(
+            onMove = { move ->
+                controls.moveCaret(move)
+                onDismiss()
+            },
+        )
+    }
+}
+
+/** One glyph button of the edit group; the disabled reason is folded into its description. */
+@Composable
+private fun ComposerEditButtonV2(
+    glyph: String,
+    label: String,
+    disabledReason: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    val colors = ThreadThemeV2.colors
+    val typography = ThreadThemeV2.typography
+    ThreadIconButton(
+        contentDescription = if (enabled || disabledReason.isEmpty()) label else "$label（$disabledReason）",
+        onClick = onClick,
+        enabled = enabled,
+        size = ThreadIconButtonSizeV2.Compact,
+    ) {
+        Text(
+            text = glyph,
+            style = typography.label,
+            color = if (enabled) colors.ink else colors.inkDisabled,
+        )
+    }
+}
+
+/** 光标方向键盘: four arrows over the real caret. */
+@Composable
+internal fun ComposerCaretPadV2(onMove: (ComposerCaretMoveV2) -> Unit) {
+    val spacing = ThreadThemeV2.spacing
+    Row(
+        modifier = Modifier.testTag(COMPOSER_CARET_PAD_TAG),
+        horizontalArrangement = Arrangement.spacedBy(spacing.s1),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ComposerCaretArrowV2("←", "光标左移一个字符") { onMove(ComposerCaretMoveV2.Left) }
+        ComposerCaretArrowV2("↑", "光标上移一行") { onMove(ComposerCaretMoveV2.Up) }
+        ComposerCaretArrowV2("↓", "光标下移一行") { onMove(ComposerCaretMoveV2.Down) }
+        ComposerCaretArrowV2("→", "光标右移一个字符") { onMove(ComposerCaretMoveV2.Right) }
+    }
+}
+
+@Composable
+private fun ComposerCaretArrowV2(
+    glyph: String,
+    label: String,
+    onClick: () -> Unit,
+) {
+    val colors = ThreadThemeV2.colors
+    val typography = ThreadThemeV2.typography
+    ThreadIconButton(
+        contentDescription = label,
+        onClick = onClick,
+        size = ThreadIconButtonSizeV2.Compact,
+    ) {
+        Text(text = glyph, style = typography.label, color = colors.ink)
     }
 }
 

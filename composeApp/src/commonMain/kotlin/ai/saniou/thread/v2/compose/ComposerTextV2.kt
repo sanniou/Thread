@@ -226,4 +226,149 @@ fun composerReplaceTriggerV2(
     return ComposerTextEditV2(next, ComposerSelectionV2.caret(start + replacement.length))
 }
 
+
+/**
+ * The four carets the composer's cursor pad moves.
+ *
+ * [Left]/[Right] step one *character* (a surrogate pair such as an emoji is one character),
+ * [Up]/[Down] step one line and keep the column, which is what a keyboard's arrow keys do.
+ * A non-collapsed selection collapses to its own edge before the step.
+ */
+enum class ComposerCaretMoveV2 { Left, Right, Up, Down }
+
+/**
+ * Applies one cursor-pad step to the real caret.
+ *
+ * Pure so the button can be proven to move `TextFieldValue.selection` itself: a surface that
+ * re-rendered the text instead of moving the caret would fail these cases.
+ */
+fun composerMoveCaretV2(
+    text: String,
+    selection: ComposerSelectionV2,
+    move: ComposerCaretMoveV2,
+): ComposerSelectionV2 {
+    val range = selection.coerceIn(text.length)
+    return when (move) {
+        ComposerCaretMoveV2.Left -> ComposerSelectionV2.caret(
+            if (range.isCollapsed) composerStepLeftV2(text, range.normalizedStart) else range.normalizedStart,
+        )
+
+        ComposerCaretMoveV2.Right -> ComposerSelectionV2.caret(
+            if (range.isCollapsed) composerStepRightV2(text, range.normalizedEnd) else range.normalizedEnd,
+        )
+
+        ComposerCaretMoveV2.Up -> ComposerSelectionV2.caret(
+            composerCaretVerticalV2(text, range.normalizedStart, -1),
+        )
+
+        ComposerCaretMoveV2.Down -> ComposerSelectionV2.caret(
+            composerCaretVerticalV2(text, range.normalizedStart, +1),
+        )
+    }
+}
+
+/** Text inside the selection; empty for a caret. */
+fun composerSelectedTextV2(text: String, selection: ComposerSelectionV2): String {
+    val range = selection.coerceIn(text.length)
+    return if (range.isCollapsed) "" else text.substring(range.normalizedStart, range.normalizedEnd)
+}
+
+/**
+ * 剪切: the removed text plus the buffer that results from deleting it.
+ *
+ * Returns null for a caret, because cutting "nothing" would copy the whole word or the whole
+ * body — the reference deliberately disables 剪切/复制 without a selection
+ * (`CFluxDo/lib/widgets/markdown_editor/content_actions_button.dart:13,35`).
+ */
+@Immutable
+data class ComposerCutV2(val removed: String, val edit: ComposerTextEditV2)
+
+fun composerCutV2(text: String, selection: ComposerSelectionV2): ComposerCutV2? {
+    val range = selection.coerceIn(text.length)
+    if (range.isCollapsed) return null
+    return ComposerCutV2(
+        removed = text.substring(range.normalizedStart, range.normalizedEnd),
+        edit = composerInsertV2(text, range, ""),
+    )
+}
+
+/**
+ * 标题 1–4: sets the heading level of every line the selection touches.
+ *
+ * The existing marker is replaced instead of stacked, so 标题 1 → 标题 3 is one line with
+ * `### ` and not `## # ### `. The chord and the H button share this function — there is no
+ * second heading path.
+ */
+fun composerSetHeadingV2(
+    text: String,
+    selection: ComposerSelectionV2,
+    level: Int,
+): ComposerTextEditV2 {
+    val clamped = level.coerceIn(1, 6)
+    val range = selection.coerceIn(text.length)
+    val lineStart = composerLineStartV2(text, range.normalizedStart)
+    val lineEnd = composerLineEndV2(text, range.normalizedEnd)
+    val marker = "#".repeat(clamped) + " "
+    val rewritten = text.substring(lineStart, lineEnd).split('\n').joinToString("\n") { line ->
+        marker + composerStripHeadingV2(line)
+    }
+    return ComposerTextEditV2(
+        text = text.substring(0, lineStart) + rewritten + text.substring(lineEnd),
+        selection = ComposerSelectionV2(lineStart, lineStart + rewritten.length),
+    )
+}
+
+/** A line without its existing `#… # ` marker; a `#标签` without the space is left alone. */
+private fun composerStripHeadingV2(line: String): String {
+    val body = line.trimStart()
+    var index = 0
+    while (index < body.length && body[index] == '#') index += 1
+    if (index !in 1..6 || index >= body.length || body[index] != ' ') return body
+    return body.substring(index + 1).trimStart()
+}
+
+/** One character to the left; a surrogate pair moves as one character. */
+private fun composerStepLeftV2(text: String, offset: Int): Int {
+    if (offset <= 0) return 0
+    val low = text[offset - 1]
+    return if (low.isLowSurrogate() && offset >= 2 && text[offset - 2].isHighSurrogate()) {
+        offset - 2
+    } else {
+        offset - 1
+    }
+}
+
+/** One character to the right; a surrogate pair moves as one character. */
+private fun composerStepRightV2(text: String, offset: Int): Int {
+    if (offset >= text.length) return text.length
+    val high = text[offset]
+    return if (high.isHighSurrogate() && offset + 1 < text.length && text[offset + 1].isLowSurrogate()) {
+        offset + 2
+    } else {
+        offset + 1
+    }
+}
+
+/**
+ * One line up ([delta] < 0) or down, keeping the column where the next line is long enough.
+ *
+ * At the first/last line the caret does not move at all instead of jumping to the buffer end —
+ * a pad that teleports would be worse than a pad that refuses.
+ */
+private fun composerCaretVerticalV2(text: String, caret: Int, delta: Int): Int {
+    val lineStart = composerLineStartV2(text, caret)
+    val column = caret - lineStart
+    if (delta < 0) {
+        if (lineStart == 0) return caret
+        val previousEnd = lineStart - 1
+        val previousStart = composerLineStartV2(text, previousEnd)
+        return previousStart + column.coerceAtMost(previousEnd - previousStart)
+    }
+    val lineEnd = composerLineEndV2(text, caret)
+    if (lineEnd >= text.length) return caret
+    val nextStart = lineEnd + 1
+    val nextEnd = composerLineEndV2(text, nextStart)
+    return nextStart + column.coerceAtMost(nextEnd - nextStart)
+}
+
 private const val CARET_MARKER = "\u0000"

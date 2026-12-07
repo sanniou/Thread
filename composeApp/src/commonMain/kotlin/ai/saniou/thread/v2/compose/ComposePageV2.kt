@@ -33,6 +33,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
 import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.key.isShiftPressed
@@ -180,6 +181,8 @@ fun ComposePageV2(
     state: ComposeStateV2,
     onEvent: (ComposeEventV2) -> Unit,
     modifier: Modifier = Modifier,
+    /** Clipboard the 剪切/复制/粘贴 row writes and reads; tests inject a refusing fake. */
+    clipboard: ComposerClipboardV2 = rememberComposerClipboardV2(),
 ) {
     val colors = ThreadThemeV2.colors
     val spacing = ThreadThemeV2.spacing
@@ -188,7 +191,15 @@ fun ComposePageV2(
     val textState = rememberComposerTextStateV2(state.body)
     var sheet by remember { mutableStateOf<ComposeSheetV2?>(null) }
     var quickNonce by remember { mutableIntStateOf(0) }
+    /** The platform's own reason when the clipboard refused; cleared by the next attempt. */
+    var clipboardError by remember { mutableStateOf<String?>(null) }
     val availability = state.toolAvailability
+    val editControls = rememberComposerEditControlsV2(
+        textState = textState,
+        clipboard = clipboard,
+        onTextChange = { onEvent(ComposeEventV2.BodyChanged(it)) },
+        onClipboardFeedback = { clipboardError = it },
+    )
 
     LaunchedEffect(Unit) { runCatching { focusRequester.requestFocus() } }
 
@@ -238,10 +249,15 @@ fun ComposePageV2(
             .onPreviewKeyEvent { event ->
                 if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 val command = event.isCtrlPressed || event.isMetaPressed
-                val format = composerFormatShortcutV2(event.key, command, event.isShiftPressed)
+                val chord = composerShortcutV2(
+                    key = event.key,
+                    command = command,
+                    shift = event.isShiftPressed,
+                    alt = event.isAltPressed,
+                )
                 when {
-                    format != null && availability.markdown -> {
-                        applyEdit(composerApplyToolV2(format, textState.text, textState.selection))
+                    chord != null && availability.markdown -> {
+                        applyEdit(composerApplyShortcutV2(chord, textState.text, textState.selection))
                         true
                     }
 
@@ -297,6 +313,8 @@ fun ComposePageV2(
                         textState = textState,
                         onTool = ::applyTool,
                         quickPanelNonce = quickNonce,
+                        editControls = editControls,
+                        clipboardError = clipboardError,
                     )
                     ComposeOptionsSectionV2(state = state, onEvent = onEvent)
                     ComposePollSectionV2(state = state, onEvent = onEvent)
@@ -349,11 +367,20 @@ fun ComposePageV2(
                     }
                 }
 
+                if (clipboardError != null) {
+                    Text(
+                        text = clipboardError.orEmpty(),
+                        style = typography.meta,
+                        color = colors.danger,
+                    )
+                }
+
                 Text(
                     text = if (state.previewMode) {
                         "预览模式 · 不会发布 · Esc 取消"
                     } else {
-                        "Ctrl/⌘ + Enter 发布 · Ctrl/⌘ + Shift + P 工具面板 · Esc 取消"
+                        "Ctrl/⌘ + Enter 发布 · Ctrl/⌘ + Shift + P 工具面板 · " +
+                            "Ctrl/⌘ + Shift + 7/8/9 列表/引用 · Ctrl/⌘ + Alt + 1-4 标题 · Esc 取消"
                     },
                     style = typography.meta,
                     color = colors.inkMuted,
@@ -385,26 +412,58 @@ fun ComposePageV2(
     }
 }
 
-/** Ctrl/⌘ shortcuts the Markdown toolbar honours (CFluxDo's editor shortcuts). */
-internal fun composerFormatShortcutV2(
+/**
+ * One composer chord: the tool it aliases, plus the heading level for `Ctrl/Cmd+Alt+1..4`.
+ *
+ * A value type instead of an enum so the level rides along without inventing a second
+ * "heading" tool — the registry stays the only tool list.
+ */
+internal data class ComposerShortcutV2(
+    val tool: ComposerToolV2,
+    val headingLevel: Int? = null,
+)
+
+/**
+ * Ctrl/⌘ shortcuts the Markdown toolbar honours (CFluxDo's editor shortcuts).
+ *
+ * Every chord is an alias onto [ComposerToolV2] — the same registry the rail and the palette
+ * read — never a private formatting path:
+ * - `Ctrl/Cmd+B/I/E/K/Q`, `Shift+X/D`: the historical rich-text chords;
+ * - `Ctrl/Cmd+Shift+7/8/9`: 无序列表 / 有序列表 / 引用 (`CFluxDo`'s list/quote chords);
+ * - `Ctrl/Cmd+Alt+1..4`: 标题 1–4, carried as [ComposerShortcutV2.headingLevel].
+ */
+internal fun composerShortcutV2(
     key: Key,
     command: Boolean,
     shift: Boolean,
-): ComposerToolV2? {
+    alt: Boolean = false,
+): ComposerShortcutV2? {
     if (!command) return null
+    if (alt) {
+        return when (key) {
+            Key.One -> ComposerShortcutV2(ComposerToolV2.Heading, headingLevel = 1)
+            Key.Two -> ComposerShortcutV2(ComposerToolV2.Heading, headingLevel = 2)
+            Key.Three -> ComposerShortcutV2(ComposerToolV2.Heading, headingLevel = 3)
+            Key.Four -> ComposerShortcutV2(ComposerToolV2.Heading, headingLevel = 4)
+            else -> null
+        }
+    }
     if (shift) {
         return when (key) {
-            Key.X -> ComposerToolV2.Strike
-            Key.D -> ComposerToolV2.Details
+            Key.X -> ComposerShortcutV2(ComposerToolV2.Strike)
+            Key.D -> ComposerShortcutV2(ComposerToolV2.Details)
+            Key.Seven -> ComposerShortcutV2(ComposerToolV2.BulletList)
+            Key.Eight -> ComposerShortcutV2(ComposerToolV2.OrderedList)
+            Key.Nine -> ComposerShortcutV2(ComposerToolV2.Quote)
             else -> null
         }
     }
     return when (key) {
-        Key.B -> ComposerToolV2.Bold
-        Key.I -> ComposerToolV2.Italic
-        Key.E -> ComposerToolV2.InlineCode
-        Key.K -> ComposerToolV2.Link
-        Key.Q -> ComposerToolV2.Quote
+        Key.B -> ComposerShortcutV2(ComposerToolV2.Bold)
+        Key.I -> ComposerShortcutV2(ComposerToolV2.Italic)
+        Key.E -> ComposerShortcutV2(ComposerToolV2.InlineCode)
+        Key.K -> ComposerShortcutV2(ComposerToolV2.Link)
+        Key.Q -> ComposerShortcutV2(ComposerToolV2.Quote)
         else -> null
     }
 }

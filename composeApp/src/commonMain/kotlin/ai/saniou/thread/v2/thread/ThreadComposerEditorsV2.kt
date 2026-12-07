@@ -18,6 +18,7 @@ import ai.saniou.coreui.v2.primitives.ThreadIconButton
 import ai.saniou.coreui.v2.primitives.ThreadIconButtonEmphasisV2
 import ai.saniou.coreui.v2.primitives.ThreadIconButtonSizeV2
 import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.thread.v2.compose.ComposerEditControlsV2
 import ai.saniou.thread.v2.compose.ComposerFieldAppearanceV2
 import ai.saniou.thread.v2.compose.ComposerFieldV2
 import ai.saniou.thread.v2.compose.ComposerFullscreenButtonV2
@@ -98,6 +99,10 @@ internal fun ThreadComposerFullscreenV2(
     textState: ComposerTextStateV2,
     availability: ai.saniou.thread.v2.compose.ComposerToolAvailabilityV2,
     quickNonce: Int,
+    /** The dock's 内容操作 controls; the pad and the history act on the shared buffer. */
+    editControls: ComposerEditControlsV2? = null,
+    /** The platform's clipboard refusal, surfaced from the dock's row. */
+    clipboardError: String? = null,
     onTool: (ComposerToolV2) -> Unit,
     onEvent: (ThreadEventV2) -> Unit,
     onDismiss: () -> Unit,
@@ -142,10 +147,18 @@ internal fun ThreadComposerFullscreenV2(
                     syncThreadComposerTriggerV2(typed, state, onEvent)
                 },
             )
+            if (clipboardError != null) {
+                Text(
+                    text = clipboardError,
+                    style = ThreadThemeV2.typography.meta,
+                    color = colors.danger,
+                )
+            }
             ComposerToolRailV2(
                 availability = availability,
                 onTool = onTool,
                 quickPanelNonce = quickNonce,
+                editControls = editControls,
             ) {
                 ThreadIconButton(
                     contentDescription = "发送回复",
