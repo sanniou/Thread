@@ -17,14 +17,21 @@ Every `done` row was also checked for a visible failure path; the defects are li
 
 | Verdict | Rows | Share |
 |---|---|---|
-| done | 123 | 77% |
-| partial | 19 | 12% |
-| missing | 14 | 9% |
-| non-goal | 4 | 2% |
+| done | 128 | 80% |
+| partial | 18 | 11% |
+| missing | 7 | 4% |
+| non-goal | 7 | 4% |
 | **total** | **160** | |
 
 The closing pass fixed D1–D7 and flipped the rows those fixes actually closed; the
-`was:` note on each row shows the earlier verdict.
+`was:` note on each row shows the earlier verdict. A later pass bound the composer
+tool chords, added 复制下载链接, gave the shell `⌘N`/`⌘⇧N`/`` ` ``/`⇧3`, and recorded
+重置自带表情 + 刷新时间线/板块缓存 as cited non-goals (no separate pack; no stored
+timeline or channel cache).
+
+A second pass closed the composer content-operation rows (§3.4 #21 undo/redo/cut/copy/paste,
+#22 cursor pad), added 有序列表 to the tool registry (closing #18) and recorded #4 原图 and
+`[grid]` as cited non-goals; the same pass bound the list/heading chords in §4.2.
 
 ## Per-family breakdown
 
@@ -33,22 +40,22 @@ The closing pass fixed D1–D7 and flipped the rows those fixes actually closed;
 | §3.1 shell / account | 9 | 8 | 1 | 0 | 0 |
 | §3.2 feed / forum / board | 28 | 19 | 5 | 3 | 1 |
 | §3.3 thread reading | 43 | 35 | 5 | 3 | 0 |
-| §3.4 composer | 25 | 16 | 3 | 3 | 3 |
+| §3.4 composer | 25 | 19 | 2 | 0 | 4 |
 | §3.5 search | 8 | 8 | 0 | 0 | 0 |
 | §3.6 inbox / library / history | 19 | 16 | 3 | 0 | 0 |
-| §1.19 app-level / settings / network / consent / update | 28 | 21 | 2 | 5 | 0 |
-| **total** | **160** | **123** | **19** | **14** | **4** |
+| §1.19 app-level / settings / network / consent / update | 28 | 23 | 2 | 1 | 2 |
+| **total** | **160** | **128** | **18** | **7** | **7** |
 
 ## Drift summary
 
-61 of 160 verdicts changed against the old ledgers.
+65 of 160 verdicts changed against the old ledgers.
 
 | Old → New | Count |
 |---|---|
-| missing → done | 33 |
-| partial → done | 19 |
+| missing → done | 35 |
+| partial → done | 20 |
 | missing → partial | 7 |
-| missing → non-goal | 1 |
+| missing → non-goal | 2 |
 | done → partial | 1 |
 
 ## §3.1 shell / account (9 rows)
@@ -153,7 +160,7 @@ The closing pass fixed D1–D7 and flipped the rows those fixes actually closed;
 | 1 | send icon → spinner | a | done | **done** | `comp/thread/ComposerDockV2.kt:296-310` | `SendReply`; `SendFailed` → `comp/thread/ThreadReducerComposerV2.kt:396-406` (error + failed attachments) | — |
 | 2 | 表情 (emoji) | a | done | **done** | `comp/thread/ComposerDockV2.kt:332-338` | emoji sheet insert (`comp/compose/ComposerEmojiSheetV2.kt`) | — |
 | 3 | 图片 (AddPhotoAlternate) | a | done | **done** | `comp/thread/ComposerDockChromeV2.kt:30-74` | `pickMedia` → `comp/wiring/DomainThreadDependenciesV2.kt:1140` | — |
-| 4 | 原图 checkbox | a | missing | **missing** | grep `原图` in `comp/compose/` = 0 (only the viewer policy) | — | next: 原图 checkbox in the `ComposerDockChromeV2` upload row |
+| 4 | 原图 checkbox | a | missing | **non-goal** | — (no composer control in any reference) | — | was: missing → non-goal; 原图 is a **viewer/download** affordance, not an upload choice: `CFluxDo/lib/pages/image_viewer_page.dart:44,1675` (viewer decodes the full-size URL) and `CFluxDo/lib/utils/fluxdo_render_callbacks.dart:1455` (menu copies the 原图 URL); `grep 原图 CFluxDo/lib` finds no composer hit. Wire evidence that a checkbox would change nothing: Discourse `uploads.json` takes `upload_type`/`synchronous`/`file` only (`comp/discourse/remote` ← `core-data/.../discourse/remote/DiscourseApi.kt:1156-1162`; `CFluxDo/lib/services/discourse/_uploads.dart:333-345`), NMB posts images by URL (`core-data/.../nmb/NmbSource.kt:93` — the form sends `water`/`name`), and only Tieba has a `saveOrigin` field (`TiebaLite-4.0-dev/.../components/ImageUploader.kt:152`) whose skip-compression half is client-side (`:64-97`); Thread already sends the picked bytes unmodified and its uploader pins `saveOrigin=false` (`core-data/.../tieba/TiebaImageUploader.kt:69`). A per-post toggle would need core-data + `comp/wiring/` (owned elsewhere) — reported, not added |
 | 5 | 添加水印 | a | done | **done** | `comp/thread/ComposerDockChromeV2.kt:76-116` 添加水印 | `ComposerWaterChanged` → multipart uploader | — |
 | 6 | 标题 / 作者 | a | done | **done** | `comp/compose/ComposeEditorV2.kt:21-34` 标题; `comp/compose/ComposeExtrasV2.kt:76-89` 作者（可选） | `TitleChanged` / `AuthorChanged` | — |
 | 7 | 更多编辑项 | a | missing | **done** | `comp/compose/ComposerToolsV2.kt:55` 工具面板 + `comp/compose/ComposerToolRailV2.kt:191-215` | `ComposerToolV2.QuickPanel` → quickNonce (`comp/thread/ComposerDockV2.kt:174`) | was: missing → done |
@@ -167,11 +174,11 @@ The closing pass fixed D1–D7 and flipped the rows those fixes actually closed;
 | 15 | + (options toggle) | a | partial | **done** | inline options row `comp/thread/ComposerDockChromeV2.kt:76-116` + 工具面板 | `ComposerWaterChanged` / `ComposerToolV2.QuickPanel` | was: partial → done (the popup form is 工具面板) |
 | 16 | B / I / S / code / link / quote / list / H | a | done | **done** | `comp/compose/ComposerToolsV2.kt:28-38`; rail `comp/compose/ComposerToolRailV2.kt:47-100` | `composerApplyToolV2` on the real field | — |
 | 17 | image / attachment / media | a | done | **done** | `comp/compose/ComposerToolsV2.kt:50-52` | `pickMedia` / `pickFile` | — |
-| 18 | poll / table / callout / details / template / encrypt / TOC / grid | a | partial | **partial** | poll `comp/compose/ComposerPollEditorV2.kt:34`; table/callout/details/TOC `comp/compose/ComposerToolsV2.kt:44-49` | insert block into the field | grid absent, template/encrypt non-goal; next: grid block in `ComposerToolsV2` |
+| 18 | poll / table / callout / details / template / encrypt / TOC / grid | a | partial | **done** | poll `comp/compose/ComposerPollEditorV2.kt:34`; table/callout/details/TOC `comp/compose/ComposerToolsV2.kt:44-49`; 有序列表 `comp/compose/ComposerToolsV2.kt:37,187` | insert block into the field | was: partial → done; template/encrypt stay non-goals (no connector grammar), grid stays out as a cited non-goal — `[grid]` is CFluxDo's own render grammar (`CFluxDo/lib/widgets/markdown_editor/markdown_toolbar.dart:711,805` inserts it, `CFluxDo/lib/widgets/markdown_editor/markdown_renderer.dart:212,354` pre-parses it **client-side** before Markdown), no source family cooks it (grep `\[grid\]` over `core-domain`, `core-data`, `core-network`, `core-ui/src`, `comp/` = 0) and Thread's reading surface has no rule for it (`ui/content/BodyMarkupV2.kt`, `ui/content/BodyMarkdownV2.kt`), so an insert would publish literal text |
 | 19 | 预览 (eye) | a | done | **done** | `comp/compose/ComposePageV2.kt:335` 预览 / 返回编辑 | `TogglePreview` | — |
 | 20 | rich/source mode switch | a | non-goal | **non-goal** | Thread has one source kernel; the reference WYSIWYG is its own editor (`CFluxDo/.../rich_composer_editor.dart`) | — | — |
-| 21 | undo / redo / cut / copy / paste | a | missing | **missing** | grep `Undo|撤销` in `comp/compose/` = 0 | — | next: undo/redo in `ComposerTextStateV2` + rail buttons |
-| 22 | cursor pad arrows | a | missing | **missing** | grep `cursorPad|光标` in `comp/compose/` = 0 | — | next: arrow pad in `comp/compose/ComposerToolRailV2.kt` |
+| 21 | undo / redo / cut / copy / paste | a | missing | **done** | rail `comp/compose/ComposerToolRailV2.kt:106-126` (撤销/重做 inline, 内容操作 `:121` → sheet `:355`) → `comp/compose/ComposerEditControlsV2.kt:46,50,60,72,86` → `comp/compose/ComposerFieldV2.kt:140,147,173,185` + `comp/compose/ComposerHistoryV2.kt:55` | real edits on the live `TextFieldValue`: bounded 100-step history with 700 ms typing-burst coalescing, cleared by `sync()` on external replacement (`ComposerFieldV2.kt:219`); clipboard via `comp/compose/ComposerClipboardV2.kt` (`Result`, so a refusal is visible) | was: missing → done; 复制/剪切 disabled without a selection (reference rule: `CFluxDo/lib/widgets/markdown_editor/content_actions_button.dart:13,35`), 剪切 copies first and keeps the text when the clipboard refuses, 粘贴 inserts at the caret replacing the selection |
+| 22 | cursor pad arrows | a | missing | **done** | `comp/compose/ComposerToolRailV2.kt:473-500` (four arrows in the 内容操作 sheet) → `comp/compose/ComposerEditControlsV2.kt:94` → `comp/compose/ComposerFieldV2.kt:160` → `comp/compose/ComposerTextV2.kt:245` | moves the real `TextFieldValue.selection`: one character (surrogate pairs count as one) or one line keeping the column; a selection collapses to its edge | was: missing → done; mounted in both surfaces — dock `comp/thread/ComposerDockV2.kt:364` and full-screen editor `comp/thread/ThreadComposerEditorsV2.kt:161` share the dock's controls, page `comp/compose/ComposeEditorV2.kt:104` |
 | 23 | submit (circular send) | a | done | **done** | `comp/thread/ComposerDockV2.kt:296-310`; page `comp/compose/ComposePageV2.kt:343` | `SendReply` / `ComposeEventV2.Submit` | — |
 | 24 | draft status (saved/unsaved) | a | done | **done** | `comp/thread/ComposerDockV2.kt:346` + `comp/thread/ComposerDockChromeV2.kt:109-114` | `DraftSaveFailed` → 草稿保存失败 (visible) | — |
 | 25 | 发送 / 取消 (dialog) | a | missing | **partial** | risk gate 继续发送 / 取消 `comp/compose/ComposeExtrasV2.kt:95-130`; discard confirm `comp/compose/ComposePageSheetsV2.kt:96-110` | `ConfirmSend` / `CancelSend` | was: missing → partial; no universal pre-send confirm; next: reuse the risk gate for sources that need it |
@@ -229,18 +236,18 @@ The closing pass fixed D1–D7 and flipped the rows those fixes actually closed;
 | 10 | 清除图片缓存 (size) | c | done | **done** | `comp/settings/SettingsStorageSectionV2.kt:59-74` (measured bytes) | `ClearImageCache`; failure → `comp/settings/SettingsStorageReducerV2.kt:169` | — |
 | 11 | 检查更新 / 下载 / 下次再说 | c | missing | **done** | `comp/update/UpdateSheetV2.kt:84-115` 下载 / 取消下载 / 打开安装包 / 重新检查 / 打开发布页 | `UpdateStoreV2` download; `downloadError` `:202`; 下次再说 = 检查策略 永不检查 `:223-265` | was: missing → done |
 | 12 | 打开 | c | missing | **done** | `comp/update/UpdateSheetV2.kt:91-93` 打开安装包 | `onOpenPackage` → `PlatformOpenFileV2` | was: missing → done |
-| 13 | 复制下载链接 | c | missing | **missing** | `comp/update/UpdateSheetV2.kt` has no copy-link action | — | next: 复制下载链接 item in `UpdateSheetV2` |
+| 13 | 复制下载链接 | c | missing | **done** | `comp/update/UpdateSheetV2.kt:112-119` (only when the release publishes an asset) → `UpdateEventV2.CopyDownloadLinkRequested` → `UpdateReducerV2.kt:178-190` → `UpdateStoreV2.kt:127-132` folds `UpdateDependenciesV2.copyText`; the verdict renders at `UpdateSheetV2.kt:138-145` | `UpdateEffectV2.CopyDownloadLink(downloadUrl)`; a release without an asset explains itself instead of copying an empty string | was: missing → done |
 | 14 | 7-tap version | c | missing | **done** | `comp/settings/SettingsAboutSectionV2.kt:54` `VersionTapped` | `comp/settings/SettingsExperimentalV2.kt:92,141-144` (REQUIRED_TAPS = 7) | was: missing → done |
 | 15 | 源代码 / GitHub | c | done | **done** | `comp/settings/SettingsAboutSectionV2.kt:132` 源代码 | `LocalUriHandler.openUri` | — |
 | 16 | 重置 App 配置 (long-press) | c | partial | **done** | `comp/settings/SettingsAppearanceSectionV2.kt:143-158` 恢复默认配置 + confirm | `SettingsEventV2.RequestReset` → SettingsStoreV2 | was: partial → done (an explicit destructive button, not a long-press) |
-| 17 | 重置自带表情 | c | missing | **missing** | grep `表情` in `comp/settings/` = 表情大小 only | — | next: 重置自带表情 in `comp/settings/SettingsStorageSectionV2.kt` |
-| 18 | 刷新时间线和板块缓存 | c | missing | **missing** | `comp/settings/SettingsStorageSectionV2.kt:52-100` clears images / history / drafts only | — | next: cache-clear action in `comp/settings/SettingsStorageV2.kt` |
+| 17 | 重置自带表情 | c | missing | **non-goal** | Thread has no separate emoticon pack to reset: `ThreadEmoticonDataV2.kt:81-106` is a compiled name→id table whose sprites load from `static.tieba.baidu.com` through the shared image cache, and 清除图片缓存 (`SettingsStorageSectionV2.kt:57-74`) already deletes those files. TiebaLite needs a dedicated reset because it downloads a whole pack (`SRC/utils/EmoticonManager.kt:303`) | — | was: missing → non-goal (subset of 清除图片缓存) |
+| 18 | 刷新时间线和板块缓存 | c | missing | **non-goal** | Thread stores no timeline snapshot and no channel list: the feed is rebuilt per source read and channels are read live (`TopicListing.sq` holds topic rows, not a feed or a channel catalog), so there is nothing a "clear" action could delete. The reference clears a persisted cache it keeps for offline starts | — | was: missing → non-goal (no stored surface) |
 | 19 | 第三方服务 | c | missing | **done** | `comp/settings/SettingsConsentSectionV2.kt` 第三方服务 section under 网络 (mounted `comp/settings/SettingsNetworkSectionV2.kt:166-171`, searched as a 第三方服务 index row in `comp/settings/SettingsHubV2.kt:98`) | `ConsentEventV2.ConsentAnswerChanged` → `comp/settings/SettingsConsentV2.kt` → `comp/settings/SettingsConsentRunnerV2.kt:62-105` → `SettingsDependenciesV2.answerConsent` → `core-data/.../consent/SettingsConsentRepository.kt` (the same object `ConsentTransportGate` reads) | was: missing → done; every `ThreadThirdPartyServices` entry renders with 已同意 / 已拒绝 / 尚未询问 and a real 同意 / 撤销同意 control; declining a consented service revokes it on the next request |
 | 20 | 网络设置 (DoH/网关/MITM/代理) | c | partial | **done** | DoH `comp/settings/SettingsNetworkSectionV2.kt:104-123`; 代理 `comp/settings/SettingsNetworkProxySectionV2.kt:65-175`; 边缘/VPN `comp/settings/SettingsNetworkEdgeSectionV2.kt:61-90` | save + test effects | was: partial → done (MITM is the §1.15 non-goal) |
 | 21 | 自定义节点 add/edit/delete | c | missing | **partial** | `comp/settings/SettingsNetworkSectionV2.kt:104` single 自定义 DoH 地址 field | save custom DoH | was: missing → partial; no node list; next: node model in `comp/settings/SettingsNetworkV2.kt` |
 | 22 | 测试 (proxy) | c | missing | **done** | `comp/settings/SettingsNetworkProxySectionV2.kt:145-161` 测试代理 | `SettingsEventV2.ProxyTestRequested` → `ProxyTestPhaseV2` | was: missing → done |
 | 23 | Notification bell + badge | c | missing | **done** | `comp/inbox/InboxQuickPanelV2.kt:58-84` + `comp/app/ThreadV2App.kt:1752` | unread count from `chrome.unreadCounts` | was: missing → done |
-| 24 | `Ctrl/Cmd+Shift+N` | c | missing | **missing** | not in `comp/shell/WorkbenchShortcutsV2.kt:105-190` | — | next: bind to the quick panel |
+| 24 | `Ctrl/Cmd+Shift+N` | c | missing | **done** | chord `comp/shell/WorkbenchShortcutsV2.kt:146-151` → `comp/shell/WorkbenchPaletteV2.kt:354-360`; passes the bell's own toggle `comp/app/ThreadV2AppFrame.kt:147` | `onToggleInboxQuickPanel()` — the same lambda the bell calls (`comp/app/ThreadV2AppFrame.kt:168`, host state `comp/app/ThreadV2ShellHost.kt:513`); panel `comp/inbox/InboxQuickPanelV2.kt:92` | was: missing → done; one toggle, so the chord and the bell cannot drift |
 | 25 | Back arrow | c | done | **done** | `comp/shell/WorkbenchShell.kt:1172-1219` | `WorkbenchAction.Back` | — |
 | 26 | Overflow `⋮` | c | done | **done** | `comp/shell/WorkbenchShell.kt:1121-1170` | menu entries dispatch | — |
 | 27 | Site logo / SourceSwitchButton | c | partial | **done** | `comp/shell/WorkbenchShell.kt:753-820` `SourceSwitcherChip` | `WorkbenchAction.SelectSource` | was: partial → done |
@@ -273,4 +280,4 @@ D1, D2, D3, D6 and D7 are **fixed** in this tree; D4 and D5 were out of scope (t
 7. **Comment action on feed cards** — 分享/收藏 exist, 评论 does not (`comp/feed/FeedRowV2.kt:319-357`).
 8. **Quote-block actions** — closed (§1.19 #5): quote ⋯ carries all four actions.
 9. **Composer editing aids** — undo/redo/cut/copy/paste, cursor pad, 原图 checkbox, grid block (`comp/compose/`).
-10. **Settings tail** — 自定义节点 list, 重置自带表情, 刷新时间线和板块缓存, 复制下载链接, `Ctrl/Cmd+Shift+N` (`comp/settings/`, `comp/update/`).
+10. **Settings tail** — 自定义节点 list (`comp/settings/`); `Ctrl/Cmd+Shift+N` is bound now (row 24 above); 复制下载链接 is done, 重置自带表情 and 刷新时间线/板块缓存 are cited non-goals (no separate pack, no stored timeline/channel cache).

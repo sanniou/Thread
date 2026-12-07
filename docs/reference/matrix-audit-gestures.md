@@ -1,6 +1,6 @@
 # Matrix audit — §4 gestures & shortcuts (true ledger)
 
-HEAD: `ac111cc5` · Date: 2026-12-07 · re-audit, then the fixes it found (floor chords, long-press, sheet drag, toast swipe, viewer chrome, bubble drag).
+HEAD: `ac111cc5` · Date: 2026-12-07 · re-audit, then the fixes it found (floor chords, long-press, sheet drag, toast swipe, viewer chrome, bubble drag), then the §4.2 keyboard pass (⌘N, ⌘⇧N, `` ` `` pane focus, ⇧3).
 
 Supersedes the §4 verdicts in `matrix-audit-a.md`, `matrix-audit-b.md` and `matrix-audit-c.md`. Row labels keep the
 original numbering (`c` rows) and wording so the ledgers diff cleanly.
@@ -18,32 +18,42 @@ the citation is stated.
 
 | Verdict | Rows | Share |
 |---|---|---|
-| done | 100 | 56% |
-| partial | 35 | 20% |
-| missing | 38 | 21% |
+| done | 108 | 60% |
+| partial | 37 | 21% |
+| missing | 28 | 16% |
 | non-goal | 6 | 3% |
 | **total** | **179** | |
 
 The closing pass implemented floor chords, long-press floors, sheet drag-dismiss,
 toast swipe, viewer chrome toggle and the read-later bubble drag; the `was:` note on
-each row shows the earlier verdict.
+each row shows the earlier verdict. A second pass bound the two composer chord families
+(`Ctrl/Cmd+Shift+7/8/9` → 无序/有序列表/引用, `Ctrl/Cmd+Alt+1..4` → 标题 1–4) onto the
+existing `composerApplyToolV2` registry.
+
+The §4.2 keyboard pass went further: `⌘N` new topic, `⌘⇧N` notification quick panel,
+`` ` `` pane focus with a real `focusRing` indicator and Tab trapped inside the focused
+pane, and `⇧3` as the jump alias next to `G`. `Alt+[`/`Alt+]` stayed unbound and became
+`partial` (the category strip is page content, see the row note). Ten further verdicts
+moved: missing → done 7 (rows 11, 12, 13, 16 and their c-twins 44, 45, 46), partial →
+done 1 (row 49), missing → partial 2 (rows 14, 47). The drift table below still counts
+the earlier re-audit only; the rollup and per-family tables include these ten.
 
 ## Per-family breakdown
 
 | Family | Rows | done | partial | missing | non-goal |
 |---|---|---|---|---|---|
 | §4.1 touch / pointer | 98 | 57 | 17 | 22 | 2 |
-| §4.2 keyboard | 63 | 34 | 13 | 12 | 4 |
+| §4.2 keyboard | 63 | 42 | 15 | 2 | 4 |
 | §4.3 focus / hover / selection | 18 | 9 | 5 | 4 | 0 |
-| **total** | **179** | **100** | **35** | **38** | **6** |
+| **total** | **179** | **108** | **37** | **28** | **6** |
 
 ## Drift summary
 
-68 of 179 verdicts changed against the old ledgers.
+72 of 179 verdicts changed against the old ledgers.
 
 | Old → New | Count |
 |---|---|
-| missing → done | 22 |
+| missing → done | 26 |
 | missing → partial | 20 |
 | partial → done | 17 |
 | missing → non-goal | 5 |
@@ -168,19 +178,19 @@ each row shows the earlier verdict.
 | 8 | `F5` / `Ctrl/Cmd+R` refresh | a | done | **done** | `comp/shell/WorkbenchShortcutsV2.kt:166-172` | `comp/shell/WorkbenchShell.kt:1852-1855` `refreshBus.request()` → `comp/shell/WorkbenchRefreshV2.kt:42-55` | refreshes the mounted page (not Home only — the old note was stale) |
 | 9 | `J` / `K` next/prev | a | missing | **done** | `comp/thread/ThreadPageV2.kt:390-400`; feed `comp/feed/FeedPageV2.kt:333-360`; library `comp/library/LibraryPageV2.kt:98-110`; inbox `comp/inbox/InboxPageV2.kt:86-98`; channels `comp/channels/ChannelPageV2.kt:118-140` | `FocusAdjacentPost` / `MoveFocus` | was: missing → done (search page uses arrows only) |
 | 10 | `Enter` open focused item | a | partial | **done** | explicit Enter handlers: feed `comp/feed/FeedPageV2.kt:370-380`, library `comp/library/LibraryPageV2.kt:132`, inbox `comp/inbox/InboxPageV2.kt:120-124`, channels `comp/channels/ChannelPageV2.kt:150-160`, thread `comp/thread/ThreadPageV2.kt:406-412` | `OpenFocused` / `ToggleBodyExpanded` | was: partial → done |
-| 11 | `` ` `` pane focus | a | missing | **missing** | no pane-focus concept in `comp/shell/` | — | next: none planned |
-| 12 | `Ctrl/Cmd+N` new topic | a | missing | **missing** | not in `comp/shell/WorkbenchShortcutsV2.kt:105-190` | — | next: bind to `OpenRoute(compose)` |
-| 13 | `Ctrl/Cmd+Shift+N` panel | a | missing | **missing** | not in the registry | — | next: bind to the notification panel |
-| 14 | `Alt+[` / `Alt+]` tabs | a | missing | **missing** | no category tabs in the shell | — | next: none planned |
+| 11 | `` ` `` pane focus | a | missing | **done** | chord `comp/shell/WorkbenchShortcutsV2.kt:132-138` (Grave, exact) → `comp/shell/WorkbenchPaletteV2.kt:338-345` `TogglePaneFocus`; state `comp/shell/WorkbenchState.kt:340-347,377-390,582-593`; indicator + Tab trap `comp/shell/WorkbenchPaneFocusFrameV2.kt:50-134` | `WorkbenchAction.TogglePaneFocus` → `focusedPane` flips, focus enters that pane (`FocusDirection.Enter`), 1dp `colors.focusRing` border (`:97`), and a Tab/Shift+Tab step that walks back when the search left the pane (`tabTrapV2`, `:118-134`) | was: missing → done; `Alt+1`/`Alt+2` keep their list-only / list+pane meaning and `Alt+1` parks the focus back on the list (`comp/shell/WorkbenchState.kt:574-580`); phone geometry and a collapsed reading pane leave the chord bubbling (`comp/shell/WorkbenchShell.kt:180`) |
+| 12 | `Ctrl/Cmd+N` new topic | a | missing | **done** | chord `comp/shell/WorkbenchShortcutsV2.kt:140-145` → `comp/shell/WorkbenchPaletteV2.kt:347-354` `onCompose()`; the shell already routes the palette's 发帖 through it (`comp/shell/WorkbenchPaletteV2.kt:199`) | `onCompose` = `comp/app/ThreadV2AppFrame.kt:145` → `openCompose()` `comp/app/ThreadV2ShellHost.kt:315-323` → `OpenRoute(WorkbenchRoutes.compose(channelId))` | was: missing → done; inert (bubbles) while a text field has focus, same rule as the unmodified chords |
+| 13 | `Ctrl/Cmd+Shift+N` panel | a | missing | **done** | chord `comp/shell/WorkbenchShortcutsV2.kt:146-151` → `comp/shell/WorkbenchPaletteV2.kt:355-361` `onToggleInboxQuickPanel()` | the bell's own lambda: `comp/app/ThreadV2AppFrame.kt:168` bell onClick and `:147` chord callback are the same `onToggleInboxQuickPanel` (`comp/app/ThreadV2ShellHost.kt:513`); panel `comp/inbox/InboxQuickPanelV2.kt:92` | was: missing → done; one toggle, no second open flag, so chord and bell cannot drift |
+| 14 | `Alt+[` / `Alt+]` tabs | a | missing | **partial** | no shell-owned tab strip; the real one is feed-page content `comp/feed/FeedCategoryTabsV2.kt:29-71` driven by `FeedEventV2.SelectCategory` from `comp/feed/FeedPageV2.kt:94` | clicks on the chips | was: missing → partial; the strip exists and is clickable, so the action is reachable, but a *global* chord would change nothing on every other page and the page's own key handler (`comp/feed/FeedPageV2.kt` `feedShortcutsV2`) is outside this shell pass; the reference marks the chord optional (`docs/reference/feature-matrix.md:1140`) and the tab feature itself ✗/P2 (`:483`) |
 | 15 | `Ctrl/Cmd+L` AI panel | a | missing | **done** | chord `comp/thread/ThreadPageV2.kt:344-358` + ⋯ entry `comp/thread/ThreadPageHeaderV2.kt:175-187`, gated on `dialect.supportsTopicSummary` | `openSummary()` `comp/thread/ThreadReadingSheetsV2.kt:22-36` (port failure shown in the sheet) | was: missing → done |
-| 16 | `Shift+3` jump | a | missing | **partial** | `comp/thread/ThreadPageV2.kt:415-420` binds `G` | `OpenJumpDialog` | was: missing → partial; no Shift+3; next: alias the chord |
+| 16 | `Shift+3` jump | a | missing | **done** | `comp/thread/ThreadPageV2.kt:388-395` binds `G` **and** `⇧3` to the same branch | `ThreadEventV2.OpenJumpDialog` | was: missing → partial → done; both chords gated on `dialect.supportsJump` and inert while a field has focus; the ⋯ menu now prints `G / ⇧3` (`comp/thread/ThreadPageHeaderV2.kt:157-162`) |
 | 17 | `Shift+L` first unread | a | missing | **done** | `comp/thread/ThreadPageV2.kt:419-423` | `JumpToFirstUnread` | was: missing → done (the menu label is no longer dead) |
 | 18 | `Shift+R` / `Shift+S` / `F` | a | missing | **done** | `comp/thread/ThreadFloorChordsV2.kt:18-48` on the focused floor: `F`/`Shift+R` share, `Shift+S` copy link; inert without a URL | `SharePost` / `CopyPostLink` | was: missing → done; the reference's bookmark mapping stays on `S` (plain) |
 | 19 | post `R/Q/L/S/B/E/Shift+1/D` | a | missing | **done** | `comp/thread/ThreadFloorChordsV2.kt:18-48` on `focusPostId` (J/K model, `comp/thread/ThreadPageV2.kt:359-418`); each chord gated like its button, never while `ThreadTextInputFocusTrackerV2.isFocused` | `ReplyTo` / `Quote` / `ToggleLike` / `ToggleSaved` / `OpenBoostComposer` / `EditPost` / `RequestDeletePost` | was: missing → done |
 | 20 | `Ctrl/Cmd+Enter` submit | a | done | **done** | `comp/thread/ComposerDockV2.kt:179-183`; page `comp/compose/ComposePageV2.kt:253-257` | `SendReply` / `Submit` | — |
 | 21 | `Ctrl/Cmd+B/I/E/K/Shift+X` | a | missing | **done** | `comp/compose/ComposePageV2.kt:389-410` (B/I/E/K/Q, Shift+X strike, Shift+D details); dock `comp/thread/ComposerDockV2.kt:165-172` | `composerApplyToolV2` | was: missing → done |
-| 22 | `Ctrl/Cmd+Shift+7/8/9` | a | missing | **missing** | no list/quote chords | — | next: alias to BulletList/Quote |
-| 23 | `Ctrl/Cmd+Alt+1..4` | a | missing | **missing** | no heading chords | — | next: alias to Heading |
+| 22 | `Ctrl/Cmd+Shift+7/8/9` | a | missing | **done** | `comp/compose/ComposePageV2.kt:435-470` (page) + `comp/thread/ComposerDockV2.kt:182-199` (dock) → `comp/compose/ComposerToolsV2.kt:227` `composerApplyShortcutV2` | `composerApplyToolV2` on the real field: 7 → `BulletList`, 8 → `OrderedList` (`ComposerToolsV2.kt:37,187`), 9 → `Quote` | was: missing → done; gated on `availability.markdown` like the existing rich-text chords |
+| 23 | `Ctrl/Cmd+Alt+1..4` | a | missing | **done** | same registry: `comp/compose/ComposePageV2.kt:441-448` carries `headingLevel` 1–4 on `ComposerShortcutV2` → `comp/compose/ComposerToolsV2.kt:188` `composerSetHeadingV2` | sets the level of every touched line (`# ` … `#### `), replacing an existing marker instead of stacking | was: missing → done; the H button and the chord share one function, so there is no second heading path |
 | 24 | `Enter` single-line fields | a | partial | **partial** | title field `comp/compose/ComposeEditorV2.kt:21-34` (`singleLine`), no `onImeAction` chain | — | next: Enter → next field |
 | 25 | `Enter` search box | a | done | **done** | `comp/search/SearchControlsV2.kt:86`; shell `comp/shell/WorkbenchShell.kt:1331` | `SearchEventV2.Submit` | — |
 | 26 | Numeric keypad for jump/dice | a | missing | **partial** | jump field is a plain text field `comp/thread/ThreadPageSheetsV2.kt:30-58`; dice has no keypad | — | was: missing → partial; next: `KeyboardType.Number` on the jump field |
@@ -201,19 +211,19 @@ each row shows the earlier verdict.
 | 41 | 08 `F5` / `Ctrl/Cmd+R` → refresh current surface | c | partial | **done** | `comp/shell/WorkbenchShortcutsV2.kt:166-172`; `comp/shell/WorkbenchShell.kt:1852-1855`; bus `comp/shell/WorkbenchRefreshV2.kt:42-55` | `refreshBus.request()` + host refresh | was: partial → done |
 | 42 | 09 `J` / `K` → next/prev row | c | missing | **done** | thread `comp/thread/ThreadPageV2.kt:390-400`; feed / library / inbox / channels | `FocusAdjacentPost` / `MoveFocus` | was: missing → done |
 | 43 | 10 `Enter` → open focused item | c | partial | **done** | explicit Enter handlers in feed, library, inbox, channels, thread | `OpenFocused` / `ToggleBodyExpanded` | was: partial → done |
-| 44 | 11 `` ` `` → switch pane focus | c | missing | **missing** | no pane-focus concept | — | next: none planned |
-| 45 | 12 `Ctrl/Cmd+N` → new topic | c | missing | **missing** | not in the registry | — | next: bind to `OpenRoute(compose)` |
-| 46 | 13 `Ctrl/Cmd+Shift+N` → notification panel | c | missing | **missing** | not in the registry | — | next: bind to the quick panel |
-| 47 | 14 `Alt+[` / `Alt+]` → prev/next category | c | missing | **missing** | no category tabs | — | next: none planned |
+| 44 | 11 `` ` `` → switch pane focus | c | missing | **done** | `comp/shell/WorkbenchShortcutsV2.kt:132-138`; `comp/shell/WorkbenchPaneFocusFrameV2.kt:50-134`; `comp/shell/WorkbenchState.kt:340-347` | `WorkbenchAction.TogglePaneFocus` + `colors.focusRing` indicator + Tab trap | was: missing → done (see row 11 for the full model) |
+| 45 | 12 `Ctrl/Cmd+N` → new topic | c | missing | **done** | `comp/shell/WorkbenchShortcutsV2.kt:140-145`; `comp/shell/WorkbenchPaletteV2.kt:347-354` | `onCompose()` → `OpenRoute(compose)` | was: missing → done; inert while a field has focus |
+| 46 | 13 `Ctrl/Cmd+Shift+N` → notification panel | c | missing | **done** | `comp/shell/WorkbenchShortcutsV2.kt:146-151`; `comp/shell/WorkbenchPaletteV2.kt:355-361` | `onToggleInboxQuickPanel()` — the bell's own toggle | was: missing → done |
+| 47 | 14 `Alt+[` / `Alt+]` → prev/next category | c | missing | **partial** | strip is page-owned: `comp/feed/FeedCategoryTabsV2.kt:29-71` + `comp/feed/FeedPageV2.kt:94` | chip click → `FeedEventV2.SelectCategory` | was: missing → partial; not bound in the shell registry on purpose (a global chord would be dead on every other page and the feed's key handler is outside this pass); reference marks the chord optional (`docs/reference/feature-matrix.md:1140`) |
 | 48 | 15 `Ctrl/Cmd+L` → AI panel | c | missing | **done** | `comp/thread/ThreadPageV2.kt:344-358`; ⋯ entry `comp/thread/ThreadPageHeaderV2.kt:175-187` | `openSummary()` | was: missing → done |
-| 49 | 16 `Shift+3` → jump to floor | c | partial | **partial** | `G` is bound `comp/thread/ThreadPageV2.kt:415-420` | `OpenJumpDialog` | no Shift+3 |
+| 49 | 16 `Shift+3` → jump to floor | c | partial | **done** | `comp/thread/ThreadPageV2.kt:388-395` binds `⇧3` next to `G` | `OpenJumpDialog` | was: partial → done |
 | 50 | 17 `Shift+L` → first unread | c | missing | **done** | `comp/thread/ThreadPageV2.kt:419-423` | `JumpToFirstUnread` | was: missing → done |
 | 51 | 18 `Shift+R` / `Shift+S` / `F` → reply/share/bookmark | c | missing | **done** | `comp/thread/ThreadFloorChordsV2.kt:18-48`; `Shift+R`/`F` share, `Shift+S` copy link | `SharePost` / `CopyPostLink` | was: missing → done |
 | 52 | 19 Post keys `R/Q/L/S/B/E/Shift+1/D` | c | partial | **done** | `comp/thread/ThreadFloorChordsV2.kt:18-48` on the focused floor; unavailable chords return null (inert) | `ReplyTo` / `Quote` / `ToggleLike` / `ToggleSaved` / `OpenBoostComposer` / `EditPost` / `RequestDeletePost` | was: missing → done; per-post focus model existed (J/K) |
 | 53 | 20 `Ctrl/Cmd+Enter` → submit | c | done | **done** | `comp/thread/ComposerDockV2.kt:179-183`; `comp/compose/ComposePageV2.kt:253-257` | `SendReply` / `Submit` | — |
 | 54 | 21 `Ctrl/Cmd+B/I/E/K/Shift+X` → rich text | c | missing | **done** | `comp/compose/ComposePageV2.kt:389-410`; dock `comp/thread/ComposerDockV2.kt:165-172` | `composerApplyToolV2` | was: missing → done |
-| 55 | 22 `Ctrl/Cmd+Shift+7/8/9` → list/quote | c | missing | **missing** | no such chords | — | next: alias to BulletList/Quote |
-| 56 | 23 `Ctrl/Cmd+Alt+1..4` → heading | c | missing | **missing** | no heading chords | — | next: alias to Heading |
+| 55 | 22 `Ctrl/Cmd+Shift+7/8/9` → list/quote | c | missing | **done** | `comp/compose/ComposePageV2.kt:435-470`; dock `comp/thread/ComposerDockV2.kt:182-199` | `composerApplyToolV2` (BulletList / OrderedList / Quote) | was: missing → done |
+| 56 | 23 `Ctrl/Cmd+Alt+1..4` → heading | c | missing | **done** | `comp/compose/ComposePageV2.kt:441-448` → `comp/compose/ComposerToolsV2.kt:188` | `composerSetHeadingV2` with level 1–4 | was: missing → done |
 | 57 | 24 `Enter` in single-line composer fields | c | partial | **partial** | `comp/compose/ComposeEditorV2.kt:21-34` | — | no next-field chain |
 | 58 | 25 `Enter` in search box → run search | c | done | **done** | `comp/search/SearchControlsV2.kt:86`; shell `comp/shell/WorkbenchShell.kt:1331` | `Submit` | — |
 | 59 | 26 `Enter` in chat → send, `Shift+Enter` newline | c | partial | **partial** | `comp/chat/ChatComposerV2.kt:94-103` (Ctrl/Cmd+Enter sends) | `Send` | Enter alone inserts a newline |
