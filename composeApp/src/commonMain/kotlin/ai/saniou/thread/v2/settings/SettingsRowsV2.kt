@@ -189,11 +189,12 @@ internal fun SettingsActionRowV2(
     title: String,
     summary: String,
     enabled: Boolean,
+    modifier: Modifier = Modifier,
     action: @Composable () -> Unit,
 ) {
     val spacing = ThreadThemeV2.spacing
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = spacing.s5, vertical = spacing.s4),
         verticalAlignment = Alignment.CenterVertically,

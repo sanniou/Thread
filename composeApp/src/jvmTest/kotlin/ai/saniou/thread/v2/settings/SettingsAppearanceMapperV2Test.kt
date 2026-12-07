@@ -1,14 +1,19 @@
 package ai.saniou.thread.v2.settings
 
+import ai.saniou.coreui.v2.content.BodyEmojiSizeV2
 import ai.saniou.coreui.v2.theme.ThreadAccentV2
 import ai.saniou.coreui.v2.theme.ThreadDensityV2
 import ai.saniou.coreui.v2.theme.ThreadFontFamilyV2
+import ai.saniou.coreui.v2.theme.ThreadNavLayoutV2
 import ai.saniou.coreui.v2.theme.ThreadThemeModeV2
 import ai.saniou.thread.domain.model.settings.AccentScheme
 import ai.saniou.thread.domain.model.settings.AppearancePreferences
 import ai.saniou.thread.domain.model.settings.InterfaceDensity
 import ai.saniou.thread.domain.model.settings.InterfaceFont
 import ai.saniou.thread.domain.model.settings.MotionMode
+import ai.saniou.thread.domain.model.settings.NavigationLayout
+import ai.saniou.thread.domain.model.settings.NestedTreeDefault
+import ai.saniou.thread.domain.model.settings.PostEmojiSize
 import ai.saniou.thread.domain.model.settings.ThemeMode
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -249,5 +254,77 @@ class SettingsAppearanceMapperV2Test {
         )
         assertEquals(ThreadAccentV2.Teal, SettingsAppearanceMapperV2.appearance(teal).accent)
         assertEquals(ThreadAccentV2.Default, SettingsAppearanceMapperV2.accent(AccentScheme.INDIGO))
+    }
+
+    @Test
+    fun everyNavigationAndContentChoiceRoundTripsToThePresentationValue() {
+        for (layout in NavigationLayout.entries) {
+            assertEquals(
+                layout,
+                SettingsAppearanceMapperV2.navLayout(
+                    SettingsAppearanceMapperV2.navLayout(layout),
+                ),
+            )
+        }
+        assertEquals(ThreadNavLayoutV2.BottomBar, SettingsAppearanceMapperV2.navLayout(NavigationLayout.BOTTOM_BAR))
+        for (size in PostEmojiSize.entries) {
+            assertEquals(
+                size,
+                SettingsAppearanceMapperV2.emojiSize(SettingsAppearanceMapperV2.emojiSize(size)),
+            )
+        }
+        assertEquals(BodyEmojiSizeV2.Large, SettingsAppearanceMapperV2.emojiSize(PostEmojiSize.LARGE))
+
+        val preferences = SettingsAppearanceMapperV2.withNestedTreeDefaultExpanded(
+            AppearancePreferences(),
+            expanded = true,
+        )
+        assertEquals(NestedTreeDefault.EXPANDED, preferences.nestedTreeDefault)
+        assertTrue(SettingsAppearanceMapperV2.appearance(preferences).nestedTreeDefaultExpanded)
+    }
+
+    @Test
+    fun appearanceCarriesEveryReadingAndShellField() {
+        val preferences = AppearancePreferences(
+            navLayout = NavigationLayout.RAIL,
+            navOrder = listOf("feed", "home"),
+            showPostImages = false,
+            showPostVideo = false,
+            showLinkPreviews = false,
+            postEmojiSize = PostEmojiSize.SMALL,
+            panguSpacing = true,
+            nestedTreeDefault = NestedTreeDefault.EXPANDED,
+            nestedTreeAutoLoad = false,
+            shortcutOverrides = mapOf("palette" to "none+Q"),
+            windowOpacityPercent = 80,
+        )
+        val appearance = SettingsAppearanceMapperV2.appearance(preferences)
+        assertEquals(ThreadNavLayoutV2.Rail, appearance.navLayout)
+        assertEquals(listOf("feed", "home"), appearance.navOrder)
+        assertFalse(appearance.showImages)
+        assertFalse(appearance.showVideo)
+        assertFalse(appearance.showLinkPreviews)
+        assertEquals(BodyEmojiSizeV2.Small, appearance.emojiSize)
+        assertTrue(appearance.panguSpacing)
+        assertTrue(appearance.nestedTreeDefaultExpanded)
+        assertFalse(appearance.nestedTreeAutoLoad)
+        assertEquals(mapOf("palette" to "none+Q"), appearance.shortcutOverrides)
+        assertEquals(0.8f, appearance.windowOpacity)
+    }
+
+    @Test
+    fun sanitizeClampsTheNewContractWithoutDroppingValidEntries() {
+        val sanitized = SettingsAppearanceMapperV2.sanitize(
+            AppearancePreferences(
+                navOrder = listOf("home", "home", " ", "feed"),
+                shortcutOverrides = mapOf("palette" to "none+Q", " " to "none+W", "rail" to ""),
+                windowOpacityPercent = 70,
+            ),
+        )
+        assertEquals(listOf("home", "feed"), sanitized.navOrder)
+        assertEquals(mapOf("palette" to "none+Q"), sanitized.shortcutOverrides)
+        assertEquals(70, sanitized.windowOpacityPercent)
+        assertEquals(1f, SettingsAppearanceMapperV2.windowOpacity(100))
+        assertEquals(0.7f, SettingsAppearanceMapperV2.windowOpacity(50))
     }
 }

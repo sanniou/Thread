@@ -39,7 +39,8 @@ import androidx.compose.ui.unit.dp
  */
 enum class SettingsSectionIdV2(val title: String, val summary: String) {
     Appearance("外观", "主题、密度、字号与动效"),
-    Reading("阅读", "阅读宽度与行高"),
+    Navigation("导航", "布局、顺序与快捷键"),
+    Reading("阅读", "阅读宽度、正文与楼中楼"),
     Blocks("屏蔽规则", "关键词、用户与显示方式"),
     Storage("存储", "占用测量与清理"),
     Backup("备份与恢复", "导出、导入与 WebDAV"),
@@ -66,9 +67,20 @@ object SettingsCatalogV2 {
         SettingsIndexRowV2(SettingsSectionIdV2.Appearance, "密度", listOf("density", "紧凑", "宽松")),
         SettingsIndexRowV2(SettingsSectionIdV2.Appearance, "字号", listOf("字体大小", "font", "缩放")),
         SettingsIndexRowV2(SettingsSectionIdV2.Appearance, "减少动效", listOf("动画", "motion")),
+        SettingsIndexRowV2(SettingsSectionIdV2.Appearance, "窗口不透明度", listOf("透明", "translucent", "opacity")),
         SettingsIndexRowV2(SettingsSectionIdV2.Appearance, "恢复默认外观", listOf("重置")),
+        SettingsIndexRowV2(SettingsSectionIdV2.Navigation, "导航布局", listOf("侧栏", "底部栏", "nav", "layout")),
+        SettingsIndexRowV2(SettingsSectionIdV2.Navigation, "导航顺序", listOf("排序", "reorder", "目的地")),
+        SettingsIndexRowV2(SettingsSectionIdV2.Navigation, "键盘快捷键", listOf("shortcut", "rebind", "按键")),
         SettingsIndexRowV2(SettingsSectionIdV2.Reading, "阅读宽度", listOf("measure", "行宽")),
         SettingsIndexRowV2(SettingsSectionIdV2.Reading, "行高", listOf("line height")),
+        SettingsIndexRowV2(SettingsSectionIdV2.Reading, "图片", listOf("图片", "image", "媒体")),
+        SettingsIndexRowV2(SettingsSectionIdV2.Reading, "视频", listOf("视频", "video", "音频")),
+        SettingsIndexRowV2(SettingsSectionIdV2.Reading, "链接预览", listOf("onebox", "link")),
+        SettingsIndexRowV2(SettingsSectionIdV2.Reading, "表情大小", listOf("emoji", "表情")),
+        SettingsIndexRowV2(SettingsSectionIdV2.Reading, "中英文空格", listOf("pangu", "混排")),
+        SettingsIndexRowV2(SettingsSectionIdV2.Reading, "树形话题默认状态", listOf("楼中楼", "展开", "tree")),
+        SettingsIndexRowV2(SettingsSectionIdV2.Reading, "回复自动加载", listOf("楼中楼", "自动", "auto")),
         SettingsIndexRowV2(SettingsSectionIdV2.Blocks, "屏蔽规则", listOf("block", "关键词", "用户")),
         SettingsIndexRowV2(SettingsSectionIdV2.Blocks, "屏蔽显示方式", listOf("提示", "隐藏")),
         SettingsIndexRowV2(SettingsSectionIdV2.Storage, "数据库文件", listOf("占用", "大小")),
@@ -263,6 +275,12 @@ internal fun SettingsSectionContentV2(
         ) {
             when (section) {
                 SettingsSectionIdV2.Appearance -> AppearanceSectionV2(state, onEvent, enabled)
+                SettingsSectionIdV2.Navigation -> SettingsNavigationSectionV2(
+                    state = state,
+                    onEvent = onEvent,
+                    enabled = enabled,
+                )
+
                 SettingsSectionIdV2.Reading -> ReadingSectionV2(state, onEvent, enabled)
                 SettingsSectionIdV2.Blocks -> Column {
                     SettingsBlockSectionV2(

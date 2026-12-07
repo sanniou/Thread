@@ -35,9 +35,14 @@ private const val SHORTCUT_SHEET_TAG = "settings-shortcuts-sheet"
  * says so instead of implying they are global.
  */
 @Composable
-internal fun SettingsShortcutsSheetV2(onDismiss: () -> Unit) {
+internal fun SettingsShortcutsSheetV2(
+    onDismiss: () -> Unit,
+    /** Persisted rebinds; the sheet renders the same effective table the shell matches. */
+    overrides: Map<String, String> = emptyMap(),
+) {
     val colors = ThreadThemeV2.colors
     val typography = ThreadThemeV2.typography
+    val entries = WorkbenchShortcutsV2.effectiveEntries(overrides)
     ThreadSheetScaffold(
         title = "快捷键",
         subtitle = "由 WorkbenchShell 注册的全局按键；按 ? 可随时打开",
@@ -47,10 +52,10 @@ internal fun SettingsShortcutsSheetV2(onDismiss: () -> Unit) {
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             WorkbenchShortcutCategoryV2.entries.forEach { category ->
-                val entries = WorkbenchShortcutsV2.entries.filter { it.category == category }
-                if (entries.isEmpty()) return@forEach
+                val categoryEntries = entries.filter { it.category == category }
+                if (categoryEntries.isEmpty()) return@forEach
                 ThreadSectionHeader(title = category.label)
-                entries.forEachIndexed { index, entry ->
+                categoryEntries.forEachIndexed { index, entry ->
                     if (index > 0) ThreadDivider(inset = ThreadDividerInset.Start16)
                     Row(
                         modifier = Modifier

@@ -1,8 +1,10 @@
 package ai.saniou.thread.v2.settings
 
+import ai.saniou.coreui.v2.content.BodyEmojiSizeV2
 import ai.saniou.coreui.v2.theme.ThreadAccentV2
 import ai.saniou.coreui.v2.theme.ThreadDensityV2
 import ai.saniou.coreui.v2.theme.ThreadFontFamilyV2
+import ai.saniou.coreui.v2.theme.ThreadNavLayoutV2
 import ai.saniou.coreui.v2.theme.ThreadThemeModeV2
 import ai.saniou.coreui.v2.theme.ThreadThemeStyleV2
 import ai.saniou.thread.domain.model.settings.AccentScheme
@@ -10,6 +12,9 @@ import ai.saniou.thread.domain.model.settings.AppearancePreferences
 import ai.saniou.thread.domain.model.settings.InterfaceDensity
 import ai.saniou.thread.domain.model.settings.InterfaceFont
 import ai.saniou.thread.domain.model.settings.MotionMode
+import ai.saniou.thread.domain.model.settings.NavigationLayout
+import ai.saniou.thread.domain.model.settings.NestedTreeDefault
+import ai.saniou.thread.domain.model.settings.PostEmojiSize
 import ai.saniou.thread.domain.model.settings.ThemeMode
 import kotlin.math.roundToInt
 
@@ -37,6 +42,10 @@ object SettingsAppearanceMapperV2 {
     const val READER_LINE_HEIGHT_MIN_PERCENT: Int = 120
     const val READER_LINE_HEIGHT_MAX_PERCENT: Int = 220
     const val READER_LINE_HEIGHT_STEP_PERCENT: Int = 5
+
+    const val WINDOW_OPACITY_MIN_PERCENT: Int = 70
+    const val WINDOW_OPACITY_MAX_PERCENT: Int = 100
+    const val WINDOW_OPACITY_STEP_PERCENT: Int = 5
 
     fun themeChoice(mode: ThemeMode): ThemeChoiceV2 = ThemeChoiceV2.of(mode)
 
@@ -79,6 +88,30 @@ object SettingsAppearanceMapperV2 {
         AccentScheme.VIOLET -> ThreadAccentV2.Violet
     }
 
+    fun navLayout(layout: NavigationLayout): ThreadNavLayoutV2 = when (layout) {
+        NavigationLayout.AUTO -> ThreadNavLayoutV2.Auto
+        NavigationLayout.RAIL -> ThreadNavLayoutV2.Rail
+        NavigationLayout.BOTTOM_BAR -> ThreadNavLayoutV2.BottomBar
+    }
+
+    fun navLayout(layout: ThreadNavLayoutV2): NavigationLayout = when (layout) {
+        ThreadNavLayoutV2.Auto -> NavigationLayout.AUTO
+        ThreadNavLayoutV2.Rail -> NavigationLayout.RAIL
+        ThreadNavLayoutV2.BottomBar -> NavigationLayout.BOTTOM_BAR
+    }
+
+    fun emojiSize(size: PostEmojiSize): BodyEmojiSizeV2 = when (size) {
+        PostEmojiSize.SMALL -> BodyEmojiSizeV2.Small
+        PostEmojiSize.NORMAL -> BodyEmojiSizeV2.Normal
+        PostEmojiSize.LARGE -> BodyEmojiSizeV2.Large
+    }
+
+    fun emojiSize(size: BodyEmojiSizeV2): PostEmojiSize = when (size) {
+        BodyEmojiSizeV2.Small -> PostEmojiSize.SMALL
+        BodyEmojiSizeV2.Normal -> PostEmojiSize.NORMAL
+        BodyEmojiSizeV2.Large -> PostEmojiSize.LARGE
+    }
+
     fun accent(accent: ThreadAccentV2): AccentScheme = when (accent) {
         ThreadAccentV2.Default -> AccentScheme.INDIGO
         ThreadAccentV2.Teal -> AccentScheme.TEAL
@@ -112,6 +145,18 @@ object SettingsAppearanceMapperV2 {
             readerLineHeight = clampReaderLineHeight(preferences.readerLineHeight),
             fontFamily = fontFamily(preferences.fontFamily),
             accent = accent(preferences.accent),
+            navLayout = navLayout(preferences.navLayout),
+            navOrder = preferences.navOrder,
+            showImages = preferences.showPostImages,
+            showVideo = preferences.showPostVideo,
+            showLinkPreviews = preferences.showLinkPreviews,
+            emojiSize = emojiSize(preferences.postEmojiSize),
+            panguSpacing = preferences.panguSpacing,
+            nestedTreeDefaultExpanded =
+                preferences.nestedTreeDefault == NestedTreeDefault.EXPANDED,
+            nestedTreeAutoLoad = preferences.nestedTreeAutoLoad,
+            shortcutOverrides = preferences.shortcutOverrides,
+            windowOpacity = windowOpacity(preferences.windowOpacityPercent),
         )
 
     fun withTheme(
@@ -150,12 +195,129 @@ object SettingsAppearanceMapperV2 {
         accent: ThreadAccentV2,
     ): AppearancePreferences = preferences.copy(accent = accent(accent))
 
-    /** Coerces every numeric field into the range [AppearancePreferences] requires. */
+    fun withNavLayout(
+        preferences: AppearancePreferences,
+        layout: ThreadNavLayoutV2,
+    ): AppearancePreferences = preferences.copy(navLayout = navLayout(layout))
+
+    /** Persists the reader's order; the shell expands/validates it on read. */
+    fun withNavOrder(
+        preferences: AppearancePreferences,
+        order: List<String>,
+    ): AppearancePreferences = preferences.copy(navOrder = sanitizeOrderV2(order))
+
+    fun withShowImages(preferences: AppearancePreferences, show: Boolean): AppearancePreferences =
+        preferences.copy(showPostImages = show)
+
+    fun withShowVideo(preferences: AppearancePreferences, show: Boolean): AppearancePreferences =
+        preferences.copy(showPostVideo = show)
+
+    fun withLinkPreviews(preferences: AppearancePreferences, show: Boolean): AppearancePreferences =
+        preferences.copy(showLinkPreviews = show)
+
+    fun withEmojiSize(
+        preferences: AppearancePreferences,
+        size: BodyEmojiSizeV2,
+    ): AppearancePreferences = preferences.copy(postEmojiSize = emojiSize(size))
+
+    fun withPanguSpacing(
+        preferences: AppearancePreferences,
+        enabled: Boolean,
+    ): AppearancePreferences = preferences.copy(panguSpacing = enabled)
+
+    fun withNestedTreeDefaultExpanded(
+        preferences: AppearancePreferences,
+        expanded: Boolean,
+    ): AppearancePreferences = preferences.copy(
+        nestedTreeDefault = if (expanded) NestedTreeDefault.EXPANDED else NestedTreeDefault.COLLAPSED,
+    )
+
+    fun withNestedTreeAutoLoad(
+        preferences: AppearancePreferences,
+        enabled: Boolean,
+    ): AppearancePreferences = preferences.copy(nestedTreeAutoLoad = enabled)
+
+    /**
+     * Replaces one rebind row. A null [slot] means the whole action (its chord list
+     * becomes this one chord); a slot replaces one entry of the chord list, which is
+     * how the five destination chords stay independently rebindable.
+     */
+    fun withShortcutOverride(
+        preferences: AppearancePreferences,
+        key: String,
+        chordSpec: String,
+    ): AppearancePreferences = preferences.copy(
+        shortcutOverrides = (preferences.shortcutOverrides + (key to chordSpec))
+            .filterValues { it.isNotBlank() }
+            .entries
+            .take(64)
+            .associate { it.toPair() },
+    )
+
+    /**
+     * Removes one action's overrides (all slots), one slot, or every override when
+     * [actionId] is null. A destination slot reset leaves the other four intact.
+     */
+    fun withoutShortcutOverrides(
+        preferences: AppearancePreferences,
+        actionId: String? = null,
+        slot: Int? = null,
+    ): AppearancePreferences = preferences.copy(
+        shortcutOverrides = when {
+            actionId == null -> emptyMap()
+            slot != null -> preferences.shortcutOverrides - "$actionId#$slot"
+            else -> preferences.shortcutOverrides.filterKeys { key ->
+                key != actionId && !key.startsWith("$actionId#")
+            }
+        },
+    )
+
+    fun windowOpacityPercent(preferences: AppearancePreferences): Int =
+        preferences.windowOpacityPercent.coerceIn(
+            WINDOW_OPACITY_MIN_PERCENT,
+            WINDOW_OPACITY_MAX_PERCENT,
+        )
+
+    fun withWindowOpacityPercent(
+        preferences: AppearancePreferences,
+        percent: Int,
+    ): AppearancePreferences = preferences.copy(
+        windowOpacityPercent = percent.coerceIn(
+            WINDOW_OPACITY_MIN_PERCENT,
+            WINDOW_OPACITY_MAX_PERCENT,
+        ),
+    )
+
+    fun stepWindowOpacityPercent(percent: Int, direction: Int): Int {
+        if (direction == 0) return percent
+        val next = percent + (if (direction > 0) 1 else -1) * WINDOW_OPACITY_STEP_PERCENT
+        return next.coerceIn(WINDOW_OPACITY_MIN_PERCENT, WINDOW_OPACITY_MAX_PERCENT)
+    }
+
+    /** 0.70..1.0, the value the window port applies. */
+    fun windowOpacity(percent: Int): Float =
+        percent.coerceIn(WINDOW_OPACITY_MIN_PERCENT, WINDOW_OPACITY_MAX_PERCENT) / 100f
+
+    /** Coerces every field into the contract [AppearancePreferences] requires. */
     fun sanitize(preferences: AppearancePreferences): AppearancePreferences = preferences.copy(
         fontScale = clampFontScale(preferences.fontScale),
         readerWidthDp = snapReaderWidthDp(preferences.readerWidthDp),
         readerLineHeight = snapReaderLineHeight(preferences.readerLineHeight),
+        navOrder = sanitizeOrderV2(preferences.navOrder),
+        shortcutOverrides = preferences.shortcutOverrides
+            .filterKeys { it.isNotBlank() }
+            .filterValues { it.isNotBlank() }
+            .entries
+            .take(64)
+            .associate { it.toPair() },
+        windowOpacityPercent = windowOpacityPercent(preferences),
     )
+
+    fun sanitizeOrderV2(order: List<String>): List<String> =
+        order.map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+            .take(8)
 
     fun fontScalePercent(value: Float): Int =
         (value * 100).roundToInt().coerceIn(FONT_SCALE_MIN_PERCENT, FONT_SCALE_MAX_PERCENT)

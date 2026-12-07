@@ -79,14 +79,21 @@ fun ThreadRichBodyV2(
 ) {
     val accent = ThreadThemeV2.colors.accent
     val marker = ThreadThemeV2.colors.accentSoft
+    val display = LocalBodyDisplayV2.current
     val prepared = remember(source, baseUrl) { BodyRichContentV2.prepare(source, baseUrl) }
-    val segments = remember(prepared.source) { splitBodySegmentsV2(prepared.source) }
+    // 中英混排: the transform runs on the cleaned source (rich blocks already lifted
+    // out), before markup parsing. Code/URLs/tags are copied verbatim by the transform.
+    val bodySource = remember(prepared.source, display.panguSpacing) {
+        if (display.panguSpacing) insertCjkLatinSpacingV2(prepared.source) else prepared.source
+    }
+    val blocks = prepared.blocks
+    val segments = remember(bodySource) { splitBodySegmentsV2(bodySource) }
     // A feed preview passes maxLines: a card or a diagram under truncated text would
     // outlive the text it belongs to, so blocks only render on the full reading surface.
     val showBlocks = maxLines == Int.MAX_VALUE
     if (segments.size == 1 && segments.single() is BodySegmentV2.Text) {
         val text = remember(
-            prepared.source,
+            bodySource,
             prepared.emoji,
             highlightStyle,
             highlightTerms,
@@ -95,7 +102,7 @@ fun ThreadRichBodyV2(
             focusNonce,
         ) {
             decoratedBodyV2(
-                source = prepared.source,
+                source = bodySource,
                 emoji = prepared.emoji,
                 highlightStyle = highlightStyle,
                 highlightTerms = highlightTerms,
@@ -113,9 +120,10 @@ fun ThreadRichBodyV2(
                 color = color,
                 maxLines = maxLines,
                 overflow = overflow,
+                emojiSize = display.emojiSize,
             )
             if (showBlocks) {
-                prepared.blocks.forEach { ThreadRichBlockV2(it) }
+                blocks.forEach { ThreadRichBlockV2(it, linkPreviews = display.showLinkPreviews) }
             }
         }
         return
@@ -146,6 +154,7 @@ fun ThreadRichBodyV2(
                         color = color,
                         maxLines = maxLines,
                         overflow = overflow,
+                        emojiSize = display.emojiSize,
                     )
                 }
 
@@ -155,6 +164,7 @@ fun ThreadRichBodyV2(
                     style = style,
                     color = color,
                     baseUrl = baseUrl,
+                    emojiSize = display.emojiSize,
                 )
 
                 is BodySegmentV2.UntitledSpoiler -> SpoilerBlockV2(
@@ -163,11 +173,12 @@ fun ThreadRichBodyV2(
                     style = style,
                     color = color,
                     baseUrl = baseUrl,
+                    emojiSize = display.emojiSize,
                 )
             }
         }
         if (showBlocks) {
-            prepared.blocks.forEach { ThreadRichBlockV2(it) }
+            blocks.forEach { ThreadRichBlockV2(it, linkPreviews = display.showLinkPreviews) }
         }
     }
 }
@@ -220,8 +231,9 @@ private fun EmojiTextV2(
     color: Color,
     maxLines: Int,
     overflow: TextOverflow,
+    emojiSize: BodyEmojiSizeV2,
 ) {
-    val inlineContent = inlineEmojiV2(emoji)
+    val inlineContent = inlineEmojiV2(emoji, emojiSize)
     if (inlineContent.isEmpty()) {
         Text(
             text = text,
@@ -243,16 +255,15 @@ private fun EmojiTextV2(
 }
 
 @Composable
-private fun inlineEmojiV2(emoji: List<BodyInlineEmojiV2>): Map<String, InlineTextContent> {
+private fun inlineEmojiV2(
+    emoji: List<BodyInlineEmojiV2>,
+    emojiSize: BodyEmojiSizeV2,
+): Map<String, InlineTextContent> {
     if (emoji.isEmpty()) return emptyMap()
-    return remember(emoji) {
+    return remember(emoji, emojiSize) {
         emoji.associate { inline ->
             inline.id to InlineTextContent(
-                placeholder = Placeholder(
-                    width = 18.sp,
-                    height = 18.sp,
-                    placeholderVerticalAlign = PlaceholderVerticalAlign.TextCenter,
-                ),
+                placeholder = inlineEmojiPlaceholderV2(emojiSize),
                 children = { _ ->
                     ThreadImageV2(
                         url = inline.url,
@@ -265,6 +276,13 @@ private fun inlineEmojiV2(emoji: List<BodyInlineEmojiV2>): Map<String, InlineTex
         }
     }
 }
+
+/** The inline placeholder a body emoji occupies at the reader's chosen size. */
+internal fun inlineEmojiPlaceholderV2(size: BodyEmojiSizeV2): Placeholder = Placeholder(
+    width = size.sizeSp.sp,
+    height = size.sizeSp.sp,
+    placeholderVerticalAlign = PlaceholderVerticalAlign.TextCenter,
+)
 
 /**
  * One collapsed spoiler block.
@@ -280,6 +298,7 @@ private fun SpoilerBlockV2(
     style: TextStyle,
     color: Color,
     baseUrl: String?,
+    emojiSize: BodyEmojiSizeV2,
 ) {
     val colors = ThreadThemeV2.colors
     val spacing = ThreadThemeV2.spacing
@@ -352,6 +371,7 @@ private fun SpoilerBlockV2(
                                 color = color,
                                 maxLines = Int.MAX_VALUE,
                                 overflow = TextOverflow.Clip,
+                                emojiSize = emojiSize,
                             )
                         }
 
@@ -361,6 +381,7 @@ private fun SpoilerBlockV2(
                             style = style,
                             color = color,
                             baseUrl = baseUrl,
+                            emojiSize = emojiSize,
                         )
 
                         is BodySegmentV2.UntitledSpoiler -> SpoilerBlockV2(
@@ -369,6 +390,7 @@ private fun SpoilerBlockV2(
                             style = style,
                             color = color,
                             baseUrl = baseUrl,
+                            emojiSize = emojiSize,
                         )
                     }
                 }

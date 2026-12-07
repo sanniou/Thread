@@ -17,7 +17,7 @@ object ThreadReducerTreeV2 {
         ThreadEventV2.RetryNestedRoots -> retryRoots(state)
         is ThreadEventV2.NestedRootsLoaded -> onRootsLoaded(state, event)
         is ThreadEventV2.NestedRootsFailed -> onRootsFailed(state, event)
-        is ThreadEventV2.ExpandNestedNode -> expand(state, event.postId)
+        is ThreadEventV2.ExpandNestedNode -> expand(state, event.postId, event.loadChildren)
         is ThreadEventV2.CollapseNestedNode -> collapse(state, event.postId)
         is ThreadEventV2.LoadMoreNestedChildren -> loadMoreChildren(state, event.postId)
         is ThreadEventV2.RetryNestedChildren -> retryChildren(state, event.postId)
@@ -172,14 +172,30 @@ object ThreadReducerTreeV2 {
      * "no children" answer, so no request is issued; a `null` child count is unknown and still
      * expands (the server may have children it did not count).
      */
-    private fun expand(state: ThreadStateV2, postId: String): ThreadReductionV2 {
+    private fun expand(
+        state: ThreadStateV2,
+        postId: String,
+        loadChildren: Boolean,
+    ): ThreadReductionV2 {
         if (!treeEnabled(state)) return state.reduction()
         val tree = state.nestedTree
         val node = tree.node(postId) ?: return state.reduction()
-        if (postId in tree.expanded) return state.reduction()
+        // `childCount == 0` is a verified "no children" answer; never expand into nothing.
         if (node.childCount == 0) return state.reduction()
         val current = tree.children[postId]
         if (current?.loading == true) return state.reduction()
+        val alreadyExpanded = postId in tree.expanded
+        if (!loadChildren) {
+            // 默认展开 without auto-load: mark the node open, leave the page for the
+            // explicit 「读取回复」 row. A second expand click is a no-op.
+            if (alreadyExpanded) return state.reduction()
+            return state.copy(
+                nestedTree = tree.copy(expanded = tree.expanded + postId),
+            ).reduction()
+        }
+        // Already expanded with a page (loaded or failed): the visible control is 收起.
+        // With no entry yet this is the 「读取回复」 request, so loading still runs.
+        if (alreadyExpanded && current != null) return state.reduction()
         val topicId = state.header?.topicId ?: return state.reduction()
         val entry = (current ?: NestedChildrenStateV2()).copy(loading = true, error = null)
         val next = state.copy(

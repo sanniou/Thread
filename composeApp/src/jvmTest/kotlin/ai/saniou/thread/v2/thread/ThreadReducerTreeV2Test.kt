@@ -411,6 +411,52 @@ class ThreadReducerTreeV2Test {
     }
 
     @Test
+    fun expandingWithoutAutoLoadMarksTheNodeOpenWithoutARequest() {
+        val state = discourse(roots = listOf(node("n1", 2, childCount = 3)))
+
+        val reduction = ThreadReducerV2.reduce(
+            state,
+            ThreadEventV2.ExpandNestedNode("n1", loadChildren = false),
+        )
+
+        assertTrue("n1" in reduction.state.nestedTree.expanded)
+        assertNull(reduction.state.nestedTree.children["n1"])
+        assertTrue(reduction.effects.isEmpty())
+    }
+
+    @Test
+    fun readingRepliesAfterAManualExpandRequestsTheFirstPage() {
+        val expanded = ThreadReducerV2.reduce(
+            discourse(roots = listOf(node("n1", 2, childCount = 3))),
+            ThreadEventV2.ExpandNestedNode("n1", loadChildren = false),
+        ).state
+
+        val reduction = ThreadReducerV2.reduce(
+            expanded,
+            ThreadEventV2.ExpandNestedNode("n1", loadChildren = true),
+        )
+
+        val effect = reduction.effects.filterIsInstance<ThreadEffectV2.LoadNestedChildren>().single()
+        assertEquals("n1", effect.postId)
+        assertNull(effect.token)
+        assertFalse(effect.append)
+        assertTrue(reduction.state.nestedTree.children["n1"]?.loading == true)
+    }
+
+    @Test
+    fun autoLoadStillRequestsOnExpand() {
+        val reduction = ThreadReducerV2.reduce(
+            discourse(roots = listOf(node("n1", 2, childCount = 3))),
+            ThreadEventV2.ExpandNestedNode("n1"),
+        )
+
+        assertTrue(
+            reduction.effects.filterIsInstance<ThreadEffectV2.LoadNestedChildren>().isNotEmpty(),
+        )
+        assertTrue("n1" in reduction.state.nestedTree.expanded)
+    }
+
+    @Test
     fun anUnsupportedSourceNeverGetsATree() {
         // A capability alone is not enough: `threadDialectV2` must carry it into the page.
         val withoutPlugin = SourceCapabilities(supportsTopicWindow = true, hasSubComments = true)

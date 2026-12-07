@@ -147,6 +147,14 @@ fun runThreadV2DesktopWindow(
         // exception that escapes the composition into the same holder the shell
         // boundary reads, so a crash shows the fallback instead of a blank window.
         DesktopCrashHandlerV2(holder = crashHolder) {
+            // The Settings -> 窗口不透明度 backend. Attachment happens in the same
+            // composition that renders the app, so the first preference emission is
+            // applied to the live frame rather than to a window that does not exist.
+            val windowTranslucency = remember { DesktopWindowTranslucencyV2() }
+            DisposableEffect(window) {
+                windowTranslucency.attach(window)
+                onDispose { windowTranslucency.detach() }
+            }
             ThreadV2App(
                 di = di,
                 attachmentPicker = attachmentPicker,
@@ -155,6 +163,7 @@ fun runThreadV2DesktopWindow(
                 backgroundRefreshBridge = backgroundRefreshBridge,
                 appEntryController = appEntryController,
                 crashHolder = crashHolder,
+                windowTranslucency = windowTranslucency,
             )
         }
     }

@@ -65,6 +65,10 @@ fun WorkbenchPreviewHost(
     initialNavState: WorkbenchNavState = previewNavState(),
     homeState: WorkbenchHomeUiState = previewHomeState(),
     strings: WorkbenchStrings = WorkbenchStrings.Default,
+    navLayout: ai.saniou.coreui.v2.theme.ThreadNavLayoutV2 =
+        ai.saniou.coreui.v2.theme.ThreadNavLayoutV2.Auto,
+    navOrder: List<String> = emptyList(),
+    shortcutOverrides: Map<String, String> = emptyMap(),
 ) {
     var nav by remember(initialNavState) { mutableStateOf(initialNavState) }
     val widthClass = workbenchWidthClass(width)
@@ -73,6 +77,9 @@ fun WorkbenchPreviewHost(
             state = nav,
             chrome = previewChrome(nav, strings),
             strings = strings,
+            navLayout = navLayout,
+            navOrder = navOrder,
+            shortcutOverrides = shortcutOverrides,
             themeMode = mode,
             density = density,
             onAction = { action -> nav = reduceWorkbenchNav(nav, action, widthClass) },

@@ -32,6 +32,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import ai.saniou.coreui.v2.content.LocalBodyDisplayV2
 import ai.saniou.coreui.v2.content.ThreadRichBodyV2
 import ai.saniou.coreui.v2.patterns.ThreadPopoverEntryV2
 import ai.saniou.coreui.v2.patterns.ThreadPopoverMenu
@@ -73,6 +74,12 @@ internal fun ThreadPostItemV2(
     val typography = ThreadThemeV2.typography
     val dialect = state.dialect
     val reading = LocalThreadReadingV2.current
+    val display = LocalBodyDisplayV2.current
+    // Per-floor reveal for a body whose media is hidden by the reader's preference.
+    // The preference stays the default; this only avoids forcing a trip to Settings.
+    var mediaRevealed by remember(post.id) { mutableStateOf(false) }
+    val showImages = display.showImages || mediaRevealed
+    val showMedia = display.showVideo || mediaRevealed
     val longBody = post.body.length > ThreadStateV2.LONG_POST_CHAR_LIMIT
     val expanded = state.isBodyExpanded(post.id)
 
@@ -178,11 +185,27 @@ internal fun ThreadPostItemV2(
         }
         if (post.images.isNotEmpty()) {
             Spacer(Modifier.height(spacing.s3))
-            PostMediaGridV2(images = post.images)
+            if (showImages) {
+                PostMediaGridV2(images = post.images)
+            } else {
+                HiddenMediaRowV2(
+                    label = "${post.images.size} 张图片已隐藏",
+                    testTag = "thread-post-images-hidden-${post.id}",
+                    onReveal = { mediaRevealed = true },
+                )
+            }
         }
         if (post.media.isNotEmpty()) {
             Spacer(Modifier.height(spacing.s3))
-            PostMediaClipsV2(clips = post.media)
+            if (showMedia) {
+                PostMediaClipsV2(clips = post.media)
+            } else {
+                HiddenMediaRowV2(
+                    label = "${post.media.size} 个视频/音频已隐藏",
+                    testTag = "thread-post-media-hidden-${post.id}",
+                    onReveal = { mediaRevealed = true },
+                )
+            }
         }
         if (dialect.supportsPoll && post.poll != null) {
             Spacer(Modifier.height(spacing.s3))
@@ -241,3 +264,40 @@ internal fun ThreadPostItemV2(
 
 
 private const val HIGHLIGHT_MS = 1_400L
+
+/**
+ * 图片/视频隐藏时的占位行：数量仍然真实，读者可以只为这一楼展开，而不是被
+ * 迫打开全局设置。偏好本身不变，下一楼仍按偏好决定。
+ */
+@Composable
+private fun HiddenMediaRowV2(
+    label: String,
+    testTag: String,
+    onReveal: () -> Unit,
+) {
+    val colors = ThreadThemeV2.colors
+    val typography = ThreadThemeV2.typography
+    val spacing = ThreadThemeV2.spacing
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(colors.surfaceSunken)
+            .padding(horizontal = spacing.s3, vertical = spacing.s2)
+            .testTag(testTag),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(spacing.s3),
+    ) {
+        Text(
+            text = label,
+            style = typography.meta,
+            color = colors.inkMuted,
+            modifier = Modifier.weight(1f),
+        )
+        ThreadButton(
+            onClick = onReveal,
+            text = "显示",
+            variant = ThreadButtonVariant.Quiet,
+            size = ThreadButtonSize.Compact,
+        )
+    }
+}

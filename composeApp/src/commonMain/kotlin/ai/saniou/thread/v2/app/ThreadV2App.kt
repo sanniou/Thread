@@ -187,7 +187,9 @@ import ai.saniou.thread.v2.social.SocialDependenciesV2
 import ai.saniou.thread.v2.social.SocialInteractionBusV2
 import ai.saniou.thread.v2.social.SocialPostV2
 import ai.saniou.thread.v2.search.SearchScreenV2
+import ai.saniou.thread.v2.settings.LocalWindowTranslucencyV2
 import ai.saniou.thread.v2.settings.SettingsStoreV2
+import ai.saniou.thread.v2.settings.WindowTranslucencyV2
 import ai.saniou.thread.v2.shell.WorkbenchStrings
 import ai.saniou.thread.v2.shell.reduceWorkbenchNav
 import ai.saniou.thread.v2.shell.workbenchWidthClass
@@ -418,6 +420,8 @@ fun ThreadV2App(
      * the shell boundary renders from; null keeps the app boundary-free.
      */
     crashHolder: CrashStateHolderV2? = null,
+    /** Real desktop window backend for 外观 -> 窗口不透明度; null keeps the content opaque. */
+    windowTranslucency: WindowTranslucencyV2? = null,
 ) {
     val repositories = remember(di) { resolveThreadV2Repositories(di) }
     val drafts = remember(di, postDraftRepository) {
@@ -1006,6 +1010,7 @@ fun ThreadV2App(
     // of showing a control that cannot work.
     val mediaPlayback = rememberPlatformMediaPlaybackV2()
     val mediaFileService = rememberPlatformMediaFileServiceV2(repositories.networkPolicy)
+    val appearance = settingsState.appearanceFor(systemDark = systemInDarkTheme)
 
     CompositionLocalProvider(
         LocalThreadImageUrlTransformer provides imageUrlTransformer,
@@ -1013,54 +1018,61 @@ fun ThreadV2App(
         LocalMediaFileService provides mediaFileService,
         // 屏蔽规则 -> 提示条 / 完全隐藏. Provided once, obeyed by every surface.
         LocalBlockHideModeV2 provides blockPreferences.hideMode,
+        // 窗口不透明度: the desktop window implements the port; a host without one
+        // renders no opacity row and paints the content opaque.
+        LocalWindowTranslucencyV2 provides windowTranslucency,
     ) {
-        ThreadV2ShellHost(
-            homeState = homeState,
-            sources = sources,
-            feedDependencies = feedDependencies,
-            socialDependencies = socialDependencies,
-            threadDependencies = threadDependencies,
-            channelDependencies = channelDependencies,
-            topicHubDependencies = topicHubDependencies,
-            miniAppDependencies = miniAppDependencies,
-            composeDependencies = composeDependencies,
-            libraryDependencies = libraryDependencies,
-            historyDependencies = historyDependencies,
-            readLaterDependencies = readLaterDependencies,
-            readLaterCount = readLaterCount,
-            inboxDependencies = inboxDependencies,
-            productActionExecutor = repositories.productActionExecutor,
-            clearCompletedActivities = repositories.activityCenterRepository?.let { center ->
-                { center.clearCompletedActions() }
-            },
-            articleDependencies = articleDependencies,
-            readerDependencies = readerDependencies,
-            searchDependencies = searchDependencies,
-            profileDependencies = profileDependencies,
-            appearance = settingsState.appearanceFor(systemDark = systemInDarkTheme),
-            settingsDependencies = settingsDependencies,
-            settingsStore = settingsStore,
-            updateDependencies = updateDependencies,
-            accountDependencies = accountDependencies,
-            authOnboarding = authOnboardingDependencies,
-            invitesDependencies = invitesDependencies,
-            chatPortsFor = chatPortsFor,
-            onHomeRefresh = homeHolder::refresh,
-            initialNavState = navSession.initialState,
-            onNavChange = navSession.onNavChange,
-            appEntryController = appEntryController,
-            contentLinks = contentLinks,
-            onOpenExternal = { url -> runCatching { uriHandler.openUri(url) } },
-            // The production graph always installs all four host-level stores; a
-            // test/preview host passes them explicitly or gets the old behaviour.
-            linkPolicy = linkPolicy,
-            clipboardIntake = clipboardIntake,
-            diagnostics = diagnostics,
-            crashHolder = resolvedCrashHolder,
-            challenge = challengeState,
-            onDismissChallenge = { challengeHolder?.dismiss() },
-            onChallengeSuccess = { cookies -> challengeHolder?.complete(cookies) },
-        )
+        ThreadV2AppReadingEnvironmentV2(appearance) {
+            WindowOpacityHostV2(opacity = appearance.windowOpacity) {
+                ThreadV2ShellHost(
+                    homeState = homeState,
+                    sources = sources,
+                    feedDependencies = feedDependencies,
+                    socialDependencies = socialDependencies,
+                    threadDependencies = threadDependencies,
+                    channelDependencies = channelDependencies,
+                    topicHubDependencies = topicHubDependencies,
+                    miniAppDependencies = miniAppDependencies,
+                    composeDependencies = composeDependencies,
+                    libraryDependencies = libraryDependencies,
+                    historyDependencies = historyDependencies,
+                    readLaterDependencies = readLaterDependencies,
+                    readLaterCount = readLaterCount,
+                    inboxDependencies = inboxDependencies,
+                    productActionExecutor = repositories.productActionExecutor,
+                    clearCompletedActivities = repositories.activityCenterRepository?.let { center ->
+                        { center.clearCompletedActions() }
+                    },
+                    articleDependencies = articleDependencies,
+                    readerDependencies = readerDependencies,
+                    searchDependencies = searchDependencies,
+                    profileDependencies = profileDependencies,
+                    appearance = appearance,
+                    settingsDependencies = settingsDependencies,
+                    settingsStore = settingsStore,
+                    updateDependencies = updateDependencies,
+                    accountDependencies = accountDependencies,
+                    authOnboarding = authOnboardingDependencies,
+                    invitesDependencies = invitesDependencies,
+                    chatPortsFor = chatPortsFor,
+                    onHomeRefresh = homeHolder::refresh,
+                    initialNavState = navSession.initialState,
+                    onNavChange = navSession.onNavChange,
+                    appEntryController = appEntryController,
+                    contentLinks = contentLinks,
+                    onOpenExternal = { url -> runCatching { uriHandler.openUri(url) } },
+                    // The production graph always installs all four host-level stores; a
+                    // test/preview host passes them explicitly or gets the old behaviour.
+                    linkPolicy = linkPolicy,
+                    clipboardIntake = clipboardIntake,
+                    diagnostics = diagnostics,
+                    crashHolder = resolvedCrashHolder,
+                    challenge = challengeState,
+                    onDismissChallenge = { challengeHolder?.dismiss() },
+                    onChallengeSuccess = { cookies -> challengeHolder?.complete(cookies) },
+                )
+            }
+        }
     }
 }
 
@@ -1246,6 +1258,7 @@ fun ThreadV2ShellHost(
     DisposableEffect(inboxQuickStore) { onDispose { inboxQuickStore.stop() } }
     val inboxQuickState by inboxQuickStore.state.collectAsState()
 
+    ThreadV2AppReadingEnvironmentV2(appearance) {
     BoxWithConstraints(modifier.fillMaxSize()) {
         val widthClass = workbenchWidthClass(maxWidth)
 
@@ -1651,6 +1664,12 @@ fun ThreadV2ShellHost(
                     state = nav,
                     chrome = chrome,
                     strings = strings,
+                    // 导航布局 / 顺序 / 快捷键: the same persisted object the Settings
+                    // page writes, read on every composition so the rail, bottom bar,
+                    // palette and dispatcher change together.
+                    navLayout = appearance.navLayout,
+                    navOrder = appearance.navOrder,
+                    shortcutOverrides = appearance.shortcutOverrides,
                     themeMode = appearance.themeMode,
                     density = appearance.density,
                     // The one store drives the whole shell, so a font-scale step repaints
@@ -2057,7 +2076,7 @@ fun ThreadV2ShellHost(
             accountSnapshot != null &&
             accountSnapshot.mode != AccountSheetModeV2.Closed
         ) {
-            val geometry = classifyThreadWindowV2(maxWidth, maxHeight)
+            val geometry = classifyThreadWindowV2(maxWidth, maxHeight, appearance.navLayout)
             CompositionLocalProvider(LocalThreadWindowGeometry provides geometry) {
                 ThreadThemeV2(
                     mode = appearance.themeMode,
@@ -2084,7 +2103,7 @@ fun ThreadV2ShellHost(
 
         // First run: blocking until guest/login is chosen; the shell keeps composing underneath.
         if (onboardingStore != null && onboardingState?.visible == true) {
-            val geometry = classifyThreadWindowV2(maxWidth, maxHeight)
+            val geometry = classifyThreadWindowV2(maxWidth, maxHeight, appearance.navLayout)
             CompositionLocalProvider(LocalThreadWindowGeometry provides geometry) {
                 ThreadThemeV2(
                     mode = appearance.themeMode,
@@ -2108,7 +2127,7 @@ fun ThreadV2ShellHost(
             onboardingAccountState.mode == AccountSheetModeV2.Closed &&
             onboardingAccountState.expiredAccounts.isNotEmpty()
         ) {
-            val geometry = classifyThreadWindowV2(maxWidth, maxHeight)
+            val geometry = classifyThreadWindowV2(maxWidth, maxHeight, appearance.navLayout)
             CompositionLocalProvider(LocalThreadWindowGeometry provides geometry) {
                 ThreadThemeV2(
                     mode = appearance.themeMode,
@@ -2144,7 +2163,7 @@ fun ThreadV2ShellHost(
         // The quick panel is an app-level overlay with its own focus and Esc handler,
         // so the shell never sees Esc while it is open.
         if (inboxQuickPanelOpen) {
-            val geometry = classifyThreadWindowV2(maxWidth, maxHeight)
+            val geometry = classifyThreadWindowV2(maxWidth, maxHeight, appearance.navLayout)
             CompositionLocalProvider(LocalThreadWindowGeometry provides geometry) {
                 ThreadThemeV2(
                     mode = appearance.themeMode,
@@ -2180,6 +2199,7 @@ fun ThreadV2ShellHost(
                 }
             }
         }
+    }
     }
 }
 

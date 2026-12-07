@@ -1,13 +1,18 @@
 package ai.saniou.thread.v2.settings
 
+import ai.saniou.coreui.v2.content.BodyEmojiSizeV2
 import ai.saniou.coreui.v2.theme.ThreadAccentV2
 import ai.saniou.coreui.v2.theme.ThreadDensityV2
 import ai.saniou.coreui.v2.theme.ThreadFontFamilyV2
+import ai.saniou.coreui.v2.theme.ThreadNavLayoutV2
 import ai.saniou.thread.domain.model.settings.AccentScheme
 import ai.saniou.thread.domain.model.settings.AppearancePreferences
 import ai.saniou.thread.domain.model.settings.InterfaceFont
 import ai.saniou.thread.domain.model.settings.InterfaceDensity
 import ai.saniou.thread.domain.model.settings.MotionMode
+import ai.saniou.thread.domain.model.settings.NavigationLayout
+import ai.saniou.thread.domain.model.settings.NestedTreeDefault
+import ai.saniou.thread.domain.model.settings.PostEmojiSize
 import ai.saniou.thread.domain.model.settings.ThemeMode
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.runCurrent
@@ -452,5 +457,128 @@ class SettingsReducerV2Test {
         assertEquals(NetworkSettingsV2.Default, networkReset.network.settings)
         assertEquals(NetworkSettingsV2.Default, networkReset.network.lastSaved)
         assertEquals(SettingsFeedbackV2.Reset, networkReset.feedback)
+    }
+
+    @Test
+    fun readingAndTreeChoicesPersistEveryFieldWithOneSave() {
+        val content = reduce(
+            loadedSettingsState(),
+            SettingsEventV2.ShowImagesChanged(false),
+        ).let { assertIs<SettingsEffectV2.Save>(it.effects.single()).preferences }
+        assertEquals(false, content.showPostImages)
+
+        val video = reduce(
+            loadedSettingsState(),
+            SettingsEventV2.ShowVideoChanged(false),
+        ).let { assertIs<SettingsEffectV2.Save>(it.effects.single()).preferences }
+        assertEquals(false, video.showPostVideo)
+
+        val links = reduce(
+            loadedSettingsState(),
+            SettingsEventV2.LinkPreviewsChanged(false),
+        ).let { assertIs<SettingsEffectV2.Save>(it.effects.single()).preferences }
+        assertEquals(false, links.showLinkPreviews)
+
+        val emoji = reduce(
+            loadedSettingsState(),
+            SettingsEventV2.EmojiSizeSelected(BodyEmojiSizeV2.Large),
+        ).let { assertIs<SettingsEffectV2.Save>(it.effects.single()).preferences }
+        assertEquals(PostEmojiSize.LARGE, emoji.postEmojiSize)
+
+        val pangu = reduce(
+            loadedSettingsState(),
+            SettingsEventV2.PanguSpacingChanged(true),
+        ).let { assertIs<SettingsEffectV2.Save>(it.effects.single()).preferences }
+        assertTrue(pangu.panguSpacing)
+
+        val tree = reduce(
+            loadedSettingsState(),
+            SettingsEventV2.NestedTreeDefaultChanged(true),
+        ).let { assertIs<SettingsEffectV2.Save>(it.effects.single()).preferences }
+        assertEquals(NestedTreeDefault.EXPANDED, tree.nestedTreeDefault)
+
+        val auto = reduce(
+            loadedSettingsState(),
+            SettingsEventV2.NestedTreeAutoLoadChanged(false),
+        ).let { assertIs<SettingsEffectV2.Save>(it.effects.single()).preferences }
+        assertFalse(auto.nestedTreeAutoLoad)
+    }
+
+    @Test
+    fun navigationLayoutAndOrderPersistAsDomainValues() {
+        val layout = reduce(
+            loadedSettingsState(),
+            SettingsEventV2.NavLayoutSelected(ThreadNavLayoutV2.Rail),
+        ).let { assertIs<SettingsEffectV2.Save>(it.effects.single()).preferences }
+        assertEquals(NavigationLayout.RAIL, layout.navLayout)
+
+        val moved = reduce(
+            loadedSettingsState(),
+            SettingsEventV2.NavOrderMoved("home", direction = 1),
+        ).let { assertIs<SettingsEffectV2.Save>(it.effects.single()).preferences }
+        assertEquals(listOf("channels", "home", "feed", "library", "inbox"), moved.navOrder)
+
+        // Moving the last row down is a no-op, not a write.
+        val atEnd = reduce(
+            loadedSettingsState(AppearancePreferences(navOrder = moved.navOrder)),
+            SettingsEventV2.NavOrderMoved("inbox", direction = 1),
+        )
+        assertTrue(atEnd.effects.isEmpty())
+    }
+
+    @Test
+    fun windowOpacityStepsWithinTheSupportedRangeAndPersists() {
+        val lowered = reduce(
+            loadedSettingsState(),
+            SettingsEventV2.WindowOpacityStep(-1),
+        )
+        val loweredEffect = assertIs<SettingsEffectV2.Save>(lowered.effects.single())
+        assertEquals(95, loweredEffect.preferences.windowOpacityPercent)
+
+        val floor = reduce(
+            loadedSettingsState(AppearancePreferences(windowOpacityPercent = 70)),
+            SettingsEventV2.WindowOpacityStep(-1),
+        )
+        // Already at the 70% floor: no write, no overflow below the contract.
+        assertTrue(floor.effects.isEmpty())
+    }
+
+    @Test
+    fun aConflictingShortcutIsExplainedAndNeverSaved() {
+        val reduction = reduce(
+            loadedSettingsState(),
+            SettingsEventV2.ShortcutRebindRequested(
+                actionId = "search",
+                slot = null,
+                chordSpec = "pm+R",
+            ),
+        )
+        assertTrue(reduction.effects.isEmpty())
+        assertIs<SettingsFeedbackV2.Failed>(reduction.state.feedback)
+        assertTrue(
+            (reduction.state.feedback as SettingsFeedbackV2.Failed).message.contains("刷新"),
+        )
+    }
+
+    @Test
+    fun shortcutSlotResetOnlyDropsThatDestination() {
+        val state = loadedSettingsState(
+            AppearancePreferences(
+                shortcutOverrides = mapOf(
+                    "destination#0" to "alt+Q",
+                    "destination#1" to "alt+W",
+                    "palette" to "none+Q",
+                ),
+            ),
+        )
+        val reduction = reduce(
+            state,
+            SettingsEventV2.ShortcutResetRequested("destination", slot = 0),
+        )
+        val saved = assertIs<SettingsEffectV2.Save>(reduction.effects.single()).preferences
+        assertEquals(
+            mapOf("destination#1" to "alt+W", "palette" to "none+Q"),
+            saved.shortcutOverrides,
+        )
     }
 }

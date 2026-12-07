@@ -2,6 +2,9 @@ package ai.saniou.thread.v2.settings
 
 import ai.saniou.coreui.v2.theme.ThreadDensityV2
 import ai.saniou.thread.domain.model.settings.AppearancePreferences
+import ai.saniou.thread.v2.shell.WorkbenchDestination
+import ai.saniou.thread.v2.shell.WorkbenchShortcutIdV2
+import ai.saniou.thread.v2.shell.WorkbenchShortcutsV2
 
 /**
  * Pure Settings reducer.
@@ -128,6 +131,75 @@ object SettingsReducerV2 {
                 state.themeSelection,
             )
 
+            is SettingsEventV2.NavLayoutSelected -> save(
+                state,
+                SettingsAppearanceMapperV2.withNavLayout(state.preferences, event.layout),
+                state.themeSelection,
+            )
+
+            is SettingsEventV2.NavOrderMoved -> onNavOrderMoved(state, event)
+
+            is SettingsEventV2.ShowImagesChanged -> save(
+                state,
+                SettingsAppearanceMapperV2.withShowImages(state.preferences, event.show),
+                state.themeSelection,
+            )
+
+            is SettingsEventV2.ShowVideoChanged -> save(
+                state,
+                SettingsAppearanceMapperV2.withShowVideo(state.preferences, event.show),
+                state.themeSelection,
+            )
+
+            is SettingsEventV2.LinkPreviewsChanged -> save(
+                state,
+                SettingsAppearanceMapperV2.withLinkPreviews(state.preferences, event.show),
+                state.themeSelection,
+            )
+
+            is SettingsEventV2.EmojiSizeSelected -> save(
+                state,
+                SettingsAppearanceMapperV2.withEmojiSize(state.preferences, event.size),
+                state.themeSelection,
+            )
+
+            is SettingsEventV2.PanguSpacingChanged -> save(
+                state,
+                SettingsAppearanceMapperV2.withPanguSpacing(state.preferences, event.enabled),
+                state.themeSelection,
+            )
+
+            is SettingsEventV2.NestedTreeDefaultChanged -> save(
+                state,
+                SettingsAppearanceMapperV2.withNestedTreeDefaultExpanded(
+                    state.preferences,
+                    event.expanded,
+                ),
+                state.themeSelection,
+            )
+
+            is SettingsEventV2.NestedTreeAutoLoadChanged -> save(
+                state,
+                SettingsAppearanceMapperV2.withNestedTreeAutoLoad(state.preferences, event.enabled),
+                state.themeSelection,
+            )
+
+            is SettingsEventV2.ShortcutRebindRequested -> onShortcutRebind(state, event)
+
+            is SettingsEventV2.ShortcutResetRequested -> onShortcutReset(state, event)
+
+            is SettingsEventV2.WindowOpacityStep -> save(
+                state,
+                SettingsAppearanceMapperV2.withWindowOpacityPercent(
+                    state.preferences,
+                    SettingsAppearanceMapperV2.stepWindowOpacityPercent(
+                        state.preferences.windowOpacityPercent,
+                        event.direction,
+                    ),
+                ),
+                state.themeSelection,
+            )
+
             SettingsEventV2.SourcesRequested -> onSourcesRequested(state)
             is SettingsEventV2.SourcesLoaded -> state.copy(
                 sources = event.sources.distinctBy { it.id },
@@ -224,6 +296,84 @@ object SettingsReducerV2 {
             next,
             listOf(SettingsEffectV2.Save(sanitized, themeSelection, revision)),
         )
+    }
+
+    /**
+     * One row up/down in 导航顺序. The current effective order is the starting point,
+     * so the first move on an empty preference writes all five ids and later moves
+     * operate on what the reader sees.
+     */
+    private fun onNavOrderMoved(
+        state: SettingsStateV2,
+        event: SettingsEventV2.NavOrderMoved,
+    ): SettingsReductionV2 {
+        val order = WorkbenchDestination.orderedPrimary(state.preferences.navOrder).map { it.id }
+        val index = order.indexOf(event.destinationId)
+        if (index < 0 || event.direction == 0) return state.reduction()
+        val target = (index + if (event.direction > 0) 1 else -1).coerceIn(0, order.lastIndex)
+        if (target == index) return state.reduction()
+        val moved = order.toMutableList().apply { add(target, removeAt(index)) }
+        return save(
+            state,
+            SettingsAppearanceMapperV2.withNavOrder(state.preferences, moved),
+            state.themeSelection,
+        )
+    }
+
+    /**
+     * 快捷键 rebinding with conflict detection: two actions may not own one chord.
+     * A rejected candidate leaves the preference untouched and explains which action
+     * already owns the chord; it never saves a duplicate that the matcher would then
+     * resolve by table order.
+     */
+    private fun onShortcutRebind(
+        state: SettingsStateV2,
+        event: SettingsEventV2.ShortcutRebindRequested,
+    ): SettingsReductionV2 {
+        val id = WorkbenchShortcutIdV2.entries.firstOrNull { it.stableId == event.actionId }
+            ?: return state.reduction()
+        val chord = WorkbenchShortcutsV2.decodeChordV2(event.chordSpec)
+            ?: return state.copy(
+                feedback = SettingsFeedbackV2.Failed("无法识别这个按键"),
+            ).reduction()
+        val conflict = WorkbenchShortcutsV2.conflict(
+            overrides = state.preferences.shortcutOverrides,
+            actionId = id,
+            slot = event.slot,
+            candidate = chord,
+        )
+        if (conflict != null) {
+            return state.copy(
+                feedback = SettingsFeedbackV2.Failed(
+                    "${chord.label} 已被「${conflict.action}」使用",
+                ),
+            ).reduction()
+        }
+        val key = WorkbenchShortcutsV2.overrideKeyV2(id, event.slot)
+        return save(
+            state,
+            SettingsAppearanceMapperV2.withShortcutOverride(
+                state.preferences,
+                key,
+                event.chordSpec,
+            ),
+            state.themeSelection,
+        )
+    }
+
+    private fun onShortcutReset(
+        state: SettingsStateV2,
+        event: SettingsEventV2.ShortcutResetRequested,
+    ): SettingsReductionV2 {
+        val next = SettingsAppearanceMapperV2.withoutShortcutOverrides(
+            state.preferences,
+            event.actionId,
+            event.slot,
+        )
+        if (next.shortcutOverrides == state.preferences.shortcutOverrides) {
+            return state.reduction()
+        }
+        return save(state, next, state.themeSelection)
     }
 
     private fun onSourcesRequested(state: SettingsStateV2): SettingsReductionV2 {

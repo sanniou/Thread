@@ -77,7 +77,11 @@ sealed interface ThreadEventV2 {
     data class NestedRootsFailed(val message: String) : ThreadEventV2
 
     /** 展开一个节点：请求它的第一页直接子回复（插件 `depth = 1`）。 */
-    data class ExpandNestedNode(val postId: String) : ThreadEventV2
+    data class ExpandNestedNode(
+        val postId: String,
+        /** false leaves the node expanded with an explicit 「读取回复」 row. */
+        val loadChildren: Boolean = true,
+    ) : ThreadEventV2
 
     /** 折叠一个节点：丢弃它的整棵已加载子树，不保留旧行。 */
     data class CollapseNestedNode(val postId: String) : ThreadEventV2

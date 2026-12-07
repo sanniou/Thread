@@ -40,6 +40,7 @@ import ai.saniou.coreui.v2.theme.LocalReadingMeasureV2
 import ai.saniou.coreui.v2.theme.LocalThreadWindowGeometry
 import ai.saniou.coreui.v2.theme.ReadingMeasureV2
 import ai.saniou.coreui.v2.theme.ThreadDensityV2
+import ai.saniou.coreui.v2.theme.ThreadNavLayoutV2
 import ai.saniou.coreui.v2.theme.ThreadThemeModeV2
 import ai.saniou.coreui.v2.theme.ThreadThemeV2
 import ai.saniou.coreui.v2.theme.ThreadWidthClassV2
@@ -175,9 +176,15 @@ fun WorkbenchShell(
     showListHeader: Boolean = true,
     showReadingHeader: Boolean = true,
     diagnostics: ShellDiagnosticsMenuV2? = null,
+    /** Settings -> 导航: auto (width rule), rail or bottom bar. Never changes pane count. */
+    navLayout: ThreadNavLayoutV2 = ThreadNavLayoutV2.Auto,
+    /** Settings -> 导航 order, as persisted destination ids; empty = authored order. */
+    navOrder: List<String> = emptyList(),
+    /** Settings -> 快捷键: `action#slot -> chord spec`; empty = the table's defaults. */
+    shortcutOverrides: Map<String, String> = emptyMap(),
 ) {
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
-        val geometry = classifyThreadWindowV2(maxWidth, maxHeight)
+        val geometry = classifyThreadWindowV2(maxWidth, maxHeight, navLayout)
         CompositionLocalProvider(LocalThreadWindowGeometry provides geometry) {
             ThreadThemeV2(
                 mode = themeMode,
@@ -201,6 +208,8 @@ fun WorkbenchShell(
                         showListHeader = showListHeader,
                         showReadingHeader = showReadingHeader,
                         diagnostics = diagnostics,
+                        navOrder = navOrder,
+                        shortcutOverrides = shortcutOverrides,
                         list = list,
                         reading = reading,
                     )
@@ -226,6 +235,8 @@ private fun WorkbenchShellFrame(
     showListHeader: Boolean,
     showReadingHeader: Boolean,
     diagnostics: ShellDiagnosticsMenuV2?,
+    navOrder: List<String>,
+    shortcutOverrides: Map<String, String>,
     list: @Composable () -> Unit,
     reading: @Composable () -> Unit,
 ) {
@@ -274,11 +285,13 @@ private fun WorkbenchShellFrame(
                         onRefresh()
                     },
                     textInputFocus = textInputFocus,
+                    navOrder = navOrder,
+                    shortcutOverrides = shortcutOverrides,
                 )
             },
     ) {
         Row(modifier = Modifier.fillMaxSize()) {
-            if (!window.isPhone) {
+            if (window.showsRail) {
                 WorkbenchRail(
                     width = if (window.showsRailLabels && state.panes.railExpanded) {
                         window.panes.railExpanded
@@ -292,6 +305,7 @@ private fun WorkbenchShellFrame(
                     onAction = onAction,
                     onRefresh = onRefresh,
                     onAccount = onAccount,
+                    navOrder = navOrder,
                 )
             }
             Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
@@ -315,12 +329,13 @@ private fun WorkbenchShellFrame(
                         reading = reading,
                     )
                 }
-                if (window.isPhone) {
+                if (window.showsBottomBar) {
                     PhoneBottomBar(
                         state = state,
                         chrome = chrome,
                         strings = strings,
                         onAction = onAction,
+                        navOrder = navOrder,
                     )
                 }
             }
@@ -333,6 +348,7 @@ private fun WorkbenchShellFrame(
                 onAction = onAction,
                 onRefresh = onRefresh,
                 onCompose = onCompose,
+                navOrder = navOrder,
             )
         }
         // `?` opens the sheet rendered from [WorkbenchShortcutsV2.entries] — the same
@@ -340,6 +356,7 @@ private fun WorkbenchShellFrame(
         if (state.shortcutHelpOpen) {
             ai.saniou.thread.v2.settings.SettingsShortcutsSheetV2(
                 onDismiss = { onAction(WorkbenchAction.CloseShortcutHelp) },
+                overrides = shortcutOverrides,
             )
         }
         // Inside the shell theme: the toast host reads the same window spacing and
@@ -539,6 +556,7 @@ private fun WorkbenchRail(
     onAction: (WorkbenchAction) -> Unit,
     onRefresh: () -> Unit,
     onAccount: (WorkbenchAccountCommand) -> Unit,
+    navOrder: List<String>,
 ) {
     val colors = ThreadThemeV2.colors
     val spacing = ThreadThemeV2.spacing
@@ -565,7 +583,7 @@ private fun WorkbenchRail(
             modifier = Modifier.padding(horizontal = if (expanded) spacing.s3 else spacing.s3),
         )
         Spacer(Modifier.height(spacing.s3))
-        WorkbenchDestination.railDestinations(chrome.chatSupported).forEach { destination ->
+        WorkbenchDestination.railDestinations(chrome.chatSupported, navOrder).forEach { destination ->
             RailItem(
                 destination = destination,
                 label = strings.label(destination),
@@ -996,11 +1014,12 @@ private fun PhoneBottomBar(
     chrome: WorkbenchChrome,
     strings: WorkbenchStrings,
     onAction: (WorkbenchAction) -> Unit,
+    navOrder: List<String>,
 ) {
     val colors = ThreadThemeV2.colors
     val typography = ThreadThemeV2.typography
     val spacing = ThreadThemeV2.spacing
-    val stops = WorkbenchDestination.railDestinations(chrome.chatSupported)
+    val stops = WorkbenchDestination.railDestinations(chrome.chatSupported, navOrder)
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -1524,21 +1543,25 @@ private fun CommandPaletteOverlay(
     onAction: (WorkbenchAction) -> Unit,
     onRefresh: () -> Unit,
     onCompose: () -> Unit,
+    navOrder: List<String>,
 ) {
     val colors = ThreadThemeV2.colors
     val window = ThreadThemeV2.window
     val query = state.palette?.query.orEmpty()
     val actions = linkedMapOf<String, () -> Unit>()
-    val goTo = WorkbenchDestination.railDestinations(chrome.chatSupported).map { destination ->
-        val id = "destination:" + destination.id
-        actions[id] = { onAction(WorkbenchAction.SelectDestination(destination)) }
-        ThreadCommandItemV2(
-            id = id,
-            label = strings.label(destination),
-            shortcut = destination.shortcutOrdinal?.let { "Ctrl+" + it },
-            icon = destination.icon,
-        )
-    } + listOf(
+    val goTo = WorkbenchDestination.railDestinations(chrome.chatSupported, navOrder)
+        .mapIndexed { index, destination ->
+            val id = "destination:" + destination.id
+            actions[id] = { onAction(WorkbenchAction.SelectDestination(destination)) }
+            ThreadCommandItemV2(
+                id = id,
+                label = strings.label(destination),
+                // The primary slots follow the displayed order, so reordering the
+                // rail also renumbers Ctrl+1…5 in the palette.
+                shortcut = if (destination.shortcutOrdinal != null) "Ctrl+${index + 1}" else null,
+                icon = destination.icon,
+            )
+        } + listOf(
         ThreadCommandItemV2(
             id = "route:settings",
             label = strings.settings,
@@ -1692,6 +1715,8 @@ private fun handleWorkbenchKey(
     onAction: (WorkbenchAction) -> Unit,
     onRefresh: () -> Unit,
     textInputFocus: ThreadTextInputFocusTrackerV2,
+    navOrder: List<String>,
+    shortcutOverrides: Map<String, String>,
 ): Boolean {
     if (event.type != KeyEventType.KeyDown) return false
     // Typing owns the keyboard: `/`, digits and `?` are characters first. Modified
@@ -1714,11 +1739,12 @@ private fun handleWorkbenchKey(
         command = command,
         shift = event.isShiftPressed,
         alt = event.isAltPressed,
+        overrides = shortcutOverrides,
     ) ?: return false
     return when (match.id) {
         WorkbenchShortcutIdV2.Destination -> {
             val destination = match.destinationOrdinal
-                ?.let(WorkbenchDestination.primaryDestinations::getOrNull)
+                ?.let(WorkbenchDestination.orderedPrimary(navOrder)::getOrNull)
                 ?: return false
             onAction(WorkbenchAction.SelectDestination(destination))
             true
@@ -1799,14 +1825,21 @@ private fun statusLabel(status: WorkbenchStatus, strings: WorkbenchStrings): Str
     WorkbenchStatusKind.Syncing -> strings.statusSyncing
 }
 
-/** Name the destinations shown by the phone bar (used by tests and previews). */
-fun workbenchVisibleDestinations(chrome: WorkbenchChrome): List<WorkbenchDestination> =
-    WorkbenchDestination.railDestinations(chrome.chatSupported)
+/** Name the destinations shown by the rail/bottom bar (used by tests and previews). */
+fun workbenchVisibleDestinations(
+    chrome: WorkbenchChrome,
+    navOrder: List<String> = emptyList(),
+): List<WorkbenchDestination> =
+    WorkbenchDestination.railDestinations(chrome.chatSupported, navOrder)
 
 /** Exposed for previews/tests so the workbench can be classified without recomposition. */
 fun workbenchWidthClass(width: Dp): ThreadWidthClassV2 =
     ai.saniou.coreui.v2.theme.threadWidthClassV2(width)
 
 /** Geometry helper kept next to the shell so callers do not import theme internals. */
-fun workbenchGeometry(width: Dp, height: Dp): ThreadWindowGeometryV2 =
-    classifyThreadWindowV2(width, height)
+fun workbenchGeometry(
+    width: Dp,
+    height: Dp,
+    navLayout: ThreadNavLayoutV2 = ThreadNavLayoutV2.Auto,
+): ThreadWindowGeometryV2 =
+    classifyThreadWindowV2(width, height, navLayout)

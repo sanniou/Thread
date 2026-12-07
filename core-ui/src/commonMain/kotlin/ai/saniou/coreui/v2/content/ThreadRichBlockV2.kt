@@ -41,14 +41,57 @@ import kotlin.io.encoding.ExperimentalEncodingApi
  * render is still readable.
  */
 @Composable
-fun ThreadRichBlockV2(block: BodyRichBlockV2, modifier: Modifier = Modifier) {
+fun ThreadRichBlockV2(
+    block: BodyRichBlockV2,
+    modifier: Modifier = Modifier,
+    /** 链接预览: a card when true, one compact link row when the reader turned previews off. */
+    linkPreviews: Boolean = true,
+) {
     when (block) {
-        is BodyRichBlockV2.OneboxV2 -> OneboxCardV2(block, modifier)
+        is BodyRichBlockV2.OneboxV2 ->
+            if (linkPreviews) OneboxCardV2(block, modifier) else OneboxLinkRowV2(block, modifier)
         is BodyRichBlockV2.MermaidV2 -> MermaidBlockV2(block, modifier)
         is BodyRichBlockV2.MathV2 -> ThreadMathV2(
             tex = block.tex,
             display = block.display,
             modifier = modifier,
+        )
+    }
+}
+
+/**
+ * The same onebox with previews off: the host and title stay reachable as one
+ * accent link, so hiding the card never silently drops the URL the author posted.
+ */
+@Composable
+private fun OneboxLinkRowV2(block: BodyRichBlockV2.OneboxV2, modifier: Modifier = Modifier) {
+    val colors = ThreadThemeV2.colors
+    val uriHandler = LocalUriHandler.current
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clickable { uriHandler.openUri(block.url) }
+            .padding(vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(ThreadThemeV2.spacing.s2),
+    ) {
+        Text(
+            text = "↗",
+            style = ThreadThemeV2.typography.meta,
+            color = colors.accent,
+        )
+        Text(
+            text = block.title.ifBlank { block.host },
+            style = ThreadThemeV2.typography.uiBody,
+            color = colors.accent,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            text = block.host,
+            style = ThreadThemeV2.typography.meta,
+            color = colors.inkMuted,
+            maxLines = 1,
         )
     }
 }

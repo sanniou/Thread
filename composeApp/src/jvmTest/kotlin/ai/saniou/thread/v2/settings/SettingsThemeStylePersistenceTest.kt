@@ -12,6 +12,9 @@ import ai.saniou.thread.domain.model.feed.AggregatedFeedPage
 import ai.saniou.thread.domain.model.settings.AccentScheme
 import ai.saniou.thread.domain.model.settings.AppearancePreferences
 import ai.saniou.thread.domain.model.settings.InterfaceFont
+import ai.saniou.thread.domain.model.settings.NavigationLayout
+import ai.saniou.thread.domain.model.settings.NestedTreeDefault
+import ai.saniou.thread.domain.model.settings.PostEmojiSize
 import ai.saniou.thread.domain.model.settings.ThemeMode
 import ai.saniou.thread.domain.repository.Source
 import ai.saniou.thread.domain.repository.SourceRepository
@@ -72,6 +75,48 @@ class SettingsThemeStylePersistenceTest {
             .content
         assertTrue(raw.contains("\"SERIF\""), "font family is missing from $raw")
         assertTrue(raw.contains("\"TEAL\""), "accent is missing from $raw")
+    }
+
+    @Test
+    fun readingNavigationAndShortcutRowsSurviveTheSameAppearanceRow() = runBlocking {
+        val (writer, reader) = databasePair()
+        val repository = SettingsRepositoryImpl(writer)
+        val appearance = AppearanceRepositoryImpl(repository)
+
+        appearance.save(
+            AppearancePreferences(
+                navLayout = NavigationLayout.BOTTOM_BAR,
+                navOrder = listOf("library", "home", "channels", "feed", "inbox"),
+                showPostImages = false,
+                showPostVideo = false,
+                showLinkPreviews = false,
+                postEmojiSize = PostEmojiSize.LARGE,
+                panguSpacing = true,
+                nestedTreeDefault = NestedTreeDefault.EXPANDED,
+                nestedTreeAutoLoad = false,
+                shortcutOverrides = mapOf("palette" to "none+Q", "destination#0" to "alt+Q"),
+                windowOpacityPercent = 85,
+            ),
+        )
+
+        val stored = appearance.observe().first()
+        assertEquals(NavigationLayout.BOTTOM_BAR, stored.navLayout)
+        assertEquals(listOf("library", "home", "channels", "feed", "inbox"), stored.navOrder)
+        assertEquals(false, stored.showPostImages)
+        assertEquals(PostEmojiSize.LARGE, stored.postEmojiSize)
+        assertEquals(true, stored.panguSpacing)
+        assertEquals(NestedTreeDefault.EXPANDED, stored.nestedTreeDefault)
+        assertEquals(false, stored.nestedTreeAutoLoad)
+        assertEquals(mapOf("palette" to "none+Q", "destination#0" to "alt+Q"), stored.shortcutOverrides)
+        assertEquals(85, stored.windowOpacityPercent)
+
+        val raw = reader.keyValueQueries
+            .getKeyValue(AppearancePreferences.SETTINGS_KEY)
+            .executeAsOne()
+            .content
+        for (token in listOf("BOTTOM_BAR", "LARGE", "EXPANDED", "panguSpacing", "none+Q", "destination#0")) {
+            assertTrue(raw.contains(token), "$token is missing from $raw")
+        }
     }
 
     @Test

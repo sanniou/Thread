@@ -40,8 +40,27 @@ enum class WorkbenchDestination(
         fun fromId(id: String?): WorkbenchDestination =
             entries.firstOrNull { it.id == id } ?: Home
 
-        /** The rail list for a source: 5 primary entries plus Chat when the source supports it. */
-        fun railDestinations(chatSupported: Boolean): List<WorkbenchDestination> =
-            entries.filter { it.primary || (it == Chat && chatSupported) }
+        /**
+         * The five primary destinations in the reader's persisted order.
+         *
+         * Unknown ids are dropped and missing ones are appended in the authored
+         * order, so renaming or retiring a destination can never hide another one.
+         * An empty [order] is the authored order.
+         */
+        fun orderedPrimary(order: List<String> = emptyList()): List<WorkbenchDestination> {
+            val chosen = order.mapNotNull { id ->
+                primaryDestinations.firstOrNull { it.id == id }
+            }.distinct()
+            return chosen + primaryDestinations.filterNot { it in chosen }
+        }
+
+        /** The rail list for a source: ordered primary entries plus Chat when supported. */
+        fun railDestinations(
+            chatSupported: Boolean,
+            order: List<String> = emptyList(),
+        ): List<WorkbenchDestination> =
+            orderedPrimary(order).let { primary ->
+                if (chatSupported) primary + Chat else primary
+            }
     }
 }

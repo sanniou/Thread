@@ -8,6 +8,15 @@ import androidx.compose.ui.unit.dp
 /** Width classes from spec §3.1. Boundaries are inclusive lower bounds. */
 enum class ThreadWidthClassV2 { Phone, Tablet, Desktop, Studio }
 
+/**
+ * Which chrome carries the five destinations.
+ *
+ * [Auto] keeps the width rule (rail from tablet up, bottom bar on phone); [Rail] and
+ * [BottomBar] are explicit reader choices. Pane composition never follows this value:
+ * the three-pane desktop stays three panes even with a bottom bar.
+ */
+enum class ThreadNavLayoutV2 { Auto, Rail, BottomBar }
+
 /** Height classes from spec §3.1. [Short] hides the filter bar and sheet chrome. */
 enum class ThreadHeightClassV2 { Short, Tall }
 
@@ -68,6 +77,8 @@ data class ThreadWindowGeometryV2(
     val widthClass: ThreadWidthClassV2,
     val heightClass: ThreadHeightClassV2,
     val panes: ThreadPaneGeometryV2 = threadPaneGeometryV2(widthClass),
+    /** Reader override for the navigation chrome; [ThreadNavLayoutV2.Auto] by default. */
+    val navLayout: ThreadNavLayoutV2 = ThreadNavLayoutV2.Auto,
 ) {
     val isPhone: Boolean get() = widthClass == ThreadWidthClassV2.Phone
     val isTablet: Boolean get() = widthClass == ThreadWidthClassV2.Tablet
@@ -83,10 +94,26 @@ data class ThreadWindowGeometryV2(
         ThreadWidthClassV2.Studio -> 4
     }
 
-    val usesBottomBar: Boolean get() = isPhone
+    val usesBottomBar: Boolean get() = showsBottomBar
 
-    /** Rail labels only from desktop upward; phone uses bottom-bar labels. */
-    val showsRailLabels: Boolean get() = widthClass == ThreadWidthClassV2.Desktop || isStudio
+    /** Rail chrome: automatic on tablet+, or the reader's explicit rail choice. */
+    val showsRail: Boolean get() = when (navLayout) {
+        ThreadNavLayoutV2.Auto -> !isPhone
+        ThreadNavLayoutV2.Rail -> true
+        ThreadNavLayoutV2.BottomBar -> false
+    }
+
+    /** Bottom-bar chrome: automatic on phone, or the reader's explicit choice. */
+    val showsBottomBar: Boolean get() = when (navLayout) {
+        ThreadNavLayoutV2.Auto -> isPhone
+        ThreadNavLayoutV2.Rail -> false
+        ThreadNavLayoutV2.BottomBar -> true
+    }
+
+    /** Rail labels only from desktop upward; a phone rail stays icon-only. */
+    val showsRailLabels: Boolean
+        get() = showsRail &&
+            (widthClass == ThreadWidthClassV2.Desktop || isStudio)
 
     val showsSourceColumn: Boolean get() = isStudio
 
@@ -106,8 +133,9 @@ data class ThreadWindowGeometryV2(
 
     /** Reading pane width available after the rail and list pane. */
     val readingPaneWidth: Dp
-        get() = (width - if (showsRailLabels) panes.railExpanded else panes.railCollapsed -
-            panes.listDefault).coerceAtLeast(panes.readingMin)
+        get() = (width - (if (showsRailLabels) panes.railExpanded else {
+            if (showsRail) panes.railCollapsed else 0.dp
+        }) - panes.listDefault).coerceAtLeast(panes.readingMin)
 
     companion object {
         /** Preview/test default: the smallest desktop window. */
@@ -160,7 +188,11 @@ fun threadPaneGeometryV2(widthClass: ThreadWidthClassV2): ThreadPaneGeometryV2 =
     )
 }
 
-fun classifyThreadWindowV2(width: Dp, height: Dp): ThreadWindowGeometryV2 {
+fun classifyThreadWindowV2(
+    width: Dp,
+    height: Dp,
+    navLayout: ThreadNavLayoutV2 = ThreadNavLayoutV2.Auto,
+): ThreadWindowGeometryV2 {
     val widthClass = threadWidthClassV2(width)
     return ThreadWindowGeometryV2(
         width = width,
@@ -168,6 +200,7 @@ fun classifyThreadWindowV2(width: Dp, height: Dp): ThreadWindowGeometryV2 {
         widthClass = widthClass,
         heightClass = threadHeightClassV2(height),
         panes = threadPaneGeometryV2(widthClass),
+        navLayout = navLayout,
     )
 }
 

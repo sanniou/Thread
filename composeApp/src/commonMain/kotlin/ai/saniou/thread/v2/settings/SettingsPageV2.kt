@@ -209,7 +209,10 @@ fun SettingsPageV2(
         SettingsMaintenanceSheetsV2(state = state, onEvent = onEvent)
 
         if (shortcutsOpen) {
-            SettingsShortcutsSheetV2(onDismiss = { shortcutsOpen = false })
+            SettingsShortcutsSheetV2(
+                onDismiss = { shortcutsOpen = false },
+                overrides = state.preferences.shortcutOverrides,
+            )
         }
 
         if (licensesOpen) {

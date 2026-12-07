@@ -1,8 +1,10 @@
 package ai.saniou.thread.v2.settings
 
+import ai.saniou.coreui.v2.content.BodyEmojiSizeV2
 import ai.saniou.coreui.v2.theme.ThreadAccentV2
 import ai.saniou.coreui.v2.theme.ThreadDensityV2
 import ai.saniou.coreui.v2.theme.ThreadFontFamilyV2
+import ai.saniou.coreui.v2.theme.ThreadNavLayoutV2
 import ai.saniou.coreui.v2.theme.ThreadThemeModeV2
 import ai.saniou.thread.domain.model.settings.AppearancePreferences
 import ai.saniou.thread.network.doh.DohHealthSnapshot
@@ -44,6 +46,23 @@ data class SettingsAppearanceV2(
     val readerLineHeight: Float = 1.65f,
     val fontFamily: ThreadFontFamilyV2 = ThreadFontFamilyV2.System,
     val accent: ThreadAccentV2 = ThreadAccentV2.Default,
+    /** 导航布局: auto / rail / bottom bar; pane count never follows this. */
+    val navLayout: ThreadNavLayoutV2 = ThreadNavLayoutV2.Auto,
+    /** Persisted destination ids in the reader's order; empty means the authored order. */
+    val navOrder: List<String> = emptyList(),
+    /** 阅读 -> 图片 / 视频 / 链接预览 / 表情大小 / 中英空格. */
+    val showImages: Boolean = true,
+    val showVideo: Boolean = true,
+    val showLinkPreviews: Boolean = true,
+    val emojiSize: BodyEmojiSizeV2 = BodyEmojiSizeV2.Normal,
+    val panguSpacing: Boolean = false,
+    /** 行为 -> 树形话题默认展开 / 回复自动加载. */
+    val nestedTreeDefaultExpanded: Boolean = false,
+    val nestedTreeAutoLoad: Boolean = true,
+    /** 导航 -> 快捷键 overrides; empty means the shell table's defaults. */
+    val shortcutOverrides: Map<String, String> = emptyMap(),
+    /** 外观 -> 窗口不透明度 0.70..1.0; 1.0 paints the opaque window. */
+    val windowOpacity: Float = 1f,
 ) {
     companion object {
         val Default: SettingsAppearanceV2 = SettingsAppearanceV2()
@@ -173,6 +192,44 @@ sealed interface SettingsEventV2 {
     data class ReaderLineHeightStep(val direction: Int) : SettingsEventV2
     data class FontFamilySelected(val fontFamily: ThreadFontFamilyV2) : SettingsEventV2
     data class AccentSelected(val accent: ThreadAccentV2) : SettingsEventV2
+
+    /** 导航: layout, order and rebindable chords. */
+    data class NavLayoutSelected(val layout: ThreadNavLayoutV2) : SettingsEventV2
+    data class NavOrderMoved(val destinationId: String, val direction: Int) : SettingsEventV2
+
+    /** 阅读: post content display. */
+    data class ShowImagesChanged(val show: Boolean) : SettingsEventV2
+    data class ShowVideoChanged(val show: Boolean) : SettingsEventV2
+    data class LinkPreviewsChanged(val show: Boolean) : SettingsEventV2
+    data class EmojiSizeSelected(val size: BodyEmojiSizeV2) : SettingsEventV2
+    data class PanguSpacingChanged(val enabled: Boolean) : SettingsEventV2
+
+    /** 行为: nested-tree defaults. */
+    data class NestedTreeDefaultChanged(val expanded: Boolean) : SettingsEventV2
+    data class NestedTreeAutoLoadChanged(val enabled: Boolean) : SettingsEventV2
+
+    /**
+     * 快捷键: rebind one row. [actionId] is [ai.saniou.thread.v2.shell.WorkbenchShortcutIdV2.stableId];
+     * [slot] is the destination slot or null for a whole action; [chordSpec] is
+     * `WorkbenchShortcutsV2.encodeV2`. A conflicting chord is rejected by the reducer.
+     */
+    data class ShortcutRebindRequested(
+        val actionId: String,
+        val slot: Int?,
+        val chordSpec: String,
+    ) : SettingsEventV2
+
+    /**
+     * Removes overrides for one action (all its slots), one destination slot, or every
+     * override when [actionId] is null.
+     */
+    data class ShortcutResetRequested(
+        val actionId: String? = null,
+        val slot: Int? = null,
+    ) : SettingsEventV2
+
+    /** 外观 -> window opacity; [direction] is +1/-1. */
+    data class WindowOpacityStep(val direction: Int) : SettingsEventV2
 
     data object SourcesRequested : SettingsEventV2
     data class SourcesLoaded(val sources: List<SourceSettingV2>) : SettingsEventV2

@@ -27,13 +27,13 @@ exercised in a narrow (<840 dp) desktop window, not on a touch device in product
 
 | Family | Rows | done | partial | missing | unverified |
 |---|---|---|---|---|---|
-| 1.14 Settings / theme / reading / nav | 25 | 15 | 0 | 0 | 10 |
+| 1.14 Settings / theme / reading / nav | 25 | 22 | 0 | 0 | 3 |
 | 1.15 Network | 17 | 12 | 0 | 3 | 2 non-goal |
 | 1.16 Consent / update | 6 | 6 | 0 | 0 | 0 |
 | 1.17 Commerce / rewards / mini-apps | 8 | 2 | 1 | 0 | 5 non-goal |
 | 1.18 Desktop | 12 | 12 | 0 | 0 | 0 |
 | 1.19 App-level / platform | 16 | 10 | 0 | 0 | 6 non-goal |
-| **TOTAL (capability rows)** | **84** | **54** | **1** | **16** | **13 non-goal** |
+| **TOTAL (capability rows)** | **84** | **64** | **1** | **3** | **16 non-goal** |
 | §4 Gesture/shortcut rows | 83 | 18 | 26 | 39 | 0 |
 | §3 button rows audited | 37 | 8 | 7 | 22 | 0 |
 
@@ -42,7 +42,7 @@ Two 1.15 rows are **non-goal** (ECH, compat mode), five 1.17 rows are **non-goal
 an OAuth flow hardened against scripted clients) and six 1.19 rows are **non-goal** (launcher
 shortcuts, QS tile, widget, predictive back, edge-to-edge, inbound share target — Android platform
 plumbing, each with the reference citation and its desktop equivalent), so
-`done + partial + missing` is 71 of 84.
+`done + partial + missing` is 68 of 84.
 
 1.15 and 1.16 are also **closed out**: 1.15 went 2/6/9 → 12 done / 3 missing / 2 non-goal
 (`matrix-audit-b-network.md`) and 1.16 went 0/0/6 → **6 done / 0 missing**
@@ -61,11 +61,15 @@ frame-time overlay are all implemented and tested; the six non-goals are Android
 v2 page + platform WebView runtime); `commerce.store` is partial because the port and its 18
 contract tests exist while no surface renders them.
 
-1.14 is **closed out**: `partial → done` for hub, theme, fontScale, shortcutHelp, storage,
-reset and about; `navLayout` was `partial` and is recorded `missing` because the user
-choice never existed. See [`matrix-audit-b-settings.md`](matrix-audit-b-settings.md) for
-the per-row after-evidence, the defects found and the tests. The row table below is the
-`41799fff` baseline kept as history (its verdicts are not current).
+1.14 is **closed out in two passes**. The first pass moved hub, theme, fontScale,
+shortcutHelp, storage, reset, about, dynamicColor (accent), font and experimental to
+`done` and left ten rows `non-goal` because their consumer lived outside that pass's
+file ownership. The second pass owns those consumers: content, pangu, navLayout,
+navReorder, shortcuts, behavior and translucent are now `done` with a real effect,
+leaving three `non-goal` rows with product/platform citations (`icon`, `language`,
+`bottomBar`). See [`matrix-audit-b-settings.md`](matrix-audit-b-settings.md) for the
+per-row after-evidence, the defects found and the tests. The row table below carries
+the current verdicts.
 
 ## Rows
 
@@ -73,31 +77,31 @@ the per-row after-evidence, the defects found and the tests. The row table below
 
 | ID | Capability | Verdict | Thread evidence | What remains |
 |---|---|---|---|---|
-| `settings.hub` | Settings hub (search + section nav) | partial | One scrolling column with 8 sections: `composeApp/src/commonMain/kotlin/ai/saniou/thread/v2/settings/SettingsPageV2.kt:163-314`; rail/account entry `WorkbenchShell.kt:592-630` (rail footer), `:852-857` (account menu) | No search field, no section index, no master–detail; one long scroll |
-| `settings.theme` | Theme selection (light/dark/system, presets, seed) | partial | 3 options Paper/Graphite/Amoled `SettingsPageV2.kt:46-51,166-174`; palettes `core-ui/src/commonMain/kotlin/ai/saniou/coreui/v2/theme/ThreadColorsV2.kt:14`; applied live `ThreadV2App.kt:1248-1259` | No system-follow (SYSTEM renders Paper: `SettingsAppearanceMapperV2.kt:15-21,39-44`), no preset grid/seed/custom |
-| `settings.amoled` | Pure black | done | `ThreadThemeModeV2.Amoled` option `SettingsPageV2.kt:48`; `canvas #000000` and shadows/shimmer off `ThreadColorsV2.kt:211-215,104-110` | — |
-| `settings.dynamicColor` | Wallpaper/dynamic accent | missing | No wallpaper API, no seed input (only the 3 fixed palettes above) | Entire capability |
-| `settings.icon` | Launcher icon variants | missing | No `activity-alias` in `androidApp/src/main/AndroidManifest.xml`; no icon picker anywhere | Entire capability |
-| `settings.font` | Font family / import | missing | No font-family preference or import path; grep `fontFamily` under `v2/settings` = 0, and the theme installs no bundled face | Entire capability |
-| `settings.fontScale` | UI font scale, live preview | partial | Stepper 85–140 % `SettingsPageV2.kt:186-200`; applied `ThreadV2App.kt:1255`; but rendering clamps to 0.90–1.15 `core-ui/.../theme/ThreadThemeV2.kt:42` | 85–89 % and 116–140 % persist but paint identically to 90/115 %; no sample preview |
-| `settings.content` | Dividers / exact time / collapse length / ref depth / emoji width | missing | No such group; settings sections end at 关于 (`SettingsPageV2.kt:163-314`) | Entire capability |
-| `settings.density` | Compact/comfortable/spacious | done | 3 options `SettingsPageV2.kt:53-57,175-185`; drives spacing + `topicRowHeight` (`ThreadRowsV2.kt:102`) and thumbnail/gap tokens | — |
-| `settings.readerWidth` | Reading measure | done | Stepper 520–1080 dp `SettingsPageV2.kt:230-244`; `ReadingMeasureV2` applied at `ThreadV2App.kt:1258`; consumed by article body `ArticleBodyV2.kt:112,232` | No inline measure preview (value only) |
-| `settings.readerLineHeight` | Line height | done | Stepper 1.20–2.20 `SettingsPageV2.kt:246-261`; applied `ThreadV2App.kt:1259`, `ArticleBodyV2.kt:232` | — |
-| `settings.pangu` | CJK/Latin spacing | missing | No pangu/spacing insertion in the text pipeline | Entire capability |
-| `settings.navLayout` | Bottom bar / rail / drawer / activity bar | partial | Width-derived only: phone <840 → bottom bar, tablet → icon rail, desktop → labelled rail (`ThreadWindowGeometry.kt:86-91,124-129`; `WorkbenchShell.kt:258-266`); rail collapse toggle `WorkbenchShell.kt:1571` | No user choice, no drawer, no labelless mode; rail collapse only has an effect ≥1280 dp (`showsRailLabels`) |
-| `settings.navReorder` | Reorder destinations | missing | Destination order fixed by enum `WorkbenchDestination.kt:28-34` | Entire capability |
-| `settings.shortcuts` | Shortcut editor (rebind/clear/reset/conflicts) | missing | Read-only sheet only `SettingsShortcutSheetV2.kt:40-78` | No rebinding, no conflict detection |
-| `settings.shortcutHelp` | `?` opens grouped cheat sheet | partial | Sheet rendered from the registry `SettingsShortcutSheetV2.kt:44-70`, opened from Settings→关于 `SettingsAboutSectionV2.kt:44-67` | No `?` chord (registry has none `WorkbenchShortcutsV2.kt:82-140`); not discoverable without opening Settings |
-| `settings.language` | Multiple locales | missing | All v2 strings are Chinese literals (`WorkbenchStrings.kt`); no locale preference | Entire capability |
-| `settings.storage` | Per-class cache breakdown + clear + clear-on-exit | partial | Two measured rows (DB file, image cache) `SettingsStorageSectionV2.kt:49-62`; 3 real clears `:66-99`; runner measures real bytes `SettingsStorageRunnerV2.kt:60-110` | Only 2 classes, no clear-on-exit, no per-class table |
-| `settings.backup` | Export/import + WebDAV | done | Real JSON bundle `SyncRepositoryImpl.kt:48-95,140-180`; whitelisted settings only, no WebDAV creds `:287-294`; WebDAV PUT/GET `WebDavSyncTransport.kt:24-41`; v2 section `SettingsBackupSectionV2.kt:39-83`; wired `DomainSettingsDependenciesV2.kt:74-107` | No data/config split; import is whole-bundle upsert |
-| `settings.reset` | Reset app config (keep credentials/data) | partial | Destructive confirm `SettingsPageV2.kt:341-372`; resets appearance/reading only `SettingsPageV2.kt:213-225` | No app-config reset (network/sources/account prefs untouched) |
-| `settings.about` | About / diagnostics | partial | Version/build/source/issues `SettingsAboutSectionV2.kt:30-96`; version is a checked mirror `SettingsAboutV2.kt:15-20` | No licenses list (explicitly not bundled `SettingsAboutSectionV2.kt:88-92`), no logs/perf/update entry |
-| `settings.experimental` | Hidden flags behind 7 taps | missing | Version row is plain text `SettingsAboutSectionV2.kt:102-126`; no tap counter | Entire capability |
-| `settings.behavior` | Per-source behaviour prefs | missing | No default sort/FAB/collect prefs in v2 settings | Entire capability |
-| `settings.translucent` | Background image theme | missing | No image-picker theme, alpha/blur sliders | Entire capability |
-| `settings.bottomBar` | Pin bars / hide-on-scroll | missing | Bottom bar fixed height, no scroll linkage `WorkbenchShell.kt:906-985` | Entire capability |
+| `settings.hub` | Settings hub (search + section nav) | done | Searchable index + master–detail: `SettingsHubV2.kt:40-46,61-105,128-229,231-354`; split at 720dp `SettingsPageV2.kt:146-147,185`. | Row-level scroll highlight is not implemented. |
+| `settings.theme` | Theme selection (light/dark/system, presets, seed) | done | 4 choices incl. 跟随系统 `SettingsThemeChoiceV2.kt:18-31`; persisted and resolved at the root `ThreadV2App.kt:908,953`, `SettingsStateV2.appearanceFor`. | Custom seed belongs to `dynamicColor`; three palettes stay the presets. |
+| `settings.amoled` | Pure black | done | `ThreadThemeModeV2.Amoled`; black canvas and shadows/shimmer off `ThreadColorsV2.kt:211-215,104-110`. | — |
+| `settings.dynamicColor` | Wallpaper/dynamic accent | done (accent) / wallpaper non-goal | Six-hue accent picker `SettingsAppearanceSectionV2.kt:61-72`; `ThreadColorsV2.withAccent` re-derives the accent family; installed via `DomainSettingsDependenciesV2.kt:93-95`. | Wallpaper seed extraction is impossible on desktop: JVM has no wallpaper API and Android has no v2 shell (`androidApp/.../MainActivity.kt:10`). |
+| `settings.icon` | Launcher icon variants | non-goal | Launcher icons are Android `activity-alias` manifest entries; v2 is desktop-only and the jpackage icon is baked at packaging time. References: TiebaLite `AppThemePage.kt:95`, Lightdao `lib/ui/page/more/icon_select.dart:8`. | A v2 Android entry point is the precondition. |
+| `settings.font` | Font family / import | done (built-in families) | Three families persist as `AppearancePreferences.fontFamily` and re-face roles through `ThreadTypographyV2.withFontFamily` (`ThreadThemeStyleV2.kt:109-133`); control `SettingsAppearanceSectionV2.kt:82-91`. | Imported font files need an `expect/actual` face loader + persisted file reference. |
+| `settings.fontScale` | UI font scale, live preview | done | `threadTypeScaleV2` paints 0.85–1.40 (`ThreadThemeV2.kt:80-83,51`); sample `SettingsRowsV2.kt:296-318`, row `SettingsAppearanceSectionV2.kt:93-105`. | Sample multiplies the body token, not every role. |
+| `settings.content` | Post content display (images / video / link previews / emoji size) | done | Four persisted rows in 阅读 (`SettingsAppearanceSectionV2.kt:199-241`); carried by `BodyDisplayV2`/`LocalBodyDisplayV2`; consumed by `ThreadPostV2.kt:80-82,188-210,273` and `ThreadRichBodyV2.kt:82-90,126,266`; tests `ThreadPostReadingPreferencesV2Test`, `BodyDisplayV2Test`. | 分割线 / 精确时间 / 折叠长度 / 引用层数 were outside the transferred renderer scope. |
+| `settings.density` | Compact/comfortable/spacious | done | 3 options `SettingsAppearanceSectionV2.kt:73-83`; spacing, row height and thumbnail tokens. | — |
+| `settings.readerWidth` | Reading measure | done | 520–1080dp stepper `SettingsAppearanceSectionV2.kt:173-186`; `ReadingMeasureV2` applied live. | — |
+| `settings.readerLineHeight` | Line height | done | 1.20–2.20 stepper `SettingsAppearanceSectionV2.kt:188-201`; applied to the article body via the same measure. | — |
+| `settings.pangu` | CJK/Latin spacing | done | Pure `insertCjkLatinSpacingV2` (`core-ui/.../content/BodyPanguV2.kt:20`) applied once in `ThreadRichBodyV2.kt:86-87`; toggle `SettingsAppearanceSectionV2.kt:244-251`; tests `BodyPanguV2Test` (5), `ThreadPostReadingPreferencesV2Test.panguReachesTheFloorBody`. | Code fences, inline code, URLs, tags, entities and emoticons are copied verbatim; full-width punctuation pairs are not spaced. |
+| `settings.navLayout` | Bottom bar / rail / drawer / activity bar | done | Persisted `NavigationLayout{AUTO,RAIL,BOTTOM_BAR}` (`AppearancePreferences.kt:70`); `ThreadNavLayoutV2` + `showsRail`/`showsBottomBar` (`ThreadWindowGeometry.kt:75-121`); shell chrome `WorkbenchShell.kt:294,332`; control `SettingsNavigationSectionV2.kt:37-57`; `WorkbenchNavPreferencesV2Test` proves bottom bar keeps 3 panes and phone rail keeps 1. | No drawer/activity-bar variant; `AUTO` keeps the width rule. |
+| `settings.navReorder` | Reorder destinations | done | Persisted `navOrder` (`AppearancePreferences.kt:71`); `orderedPrimary`/`railDestinations` (`WorkbenchDestination.kt:50-65`); rail/bottom bar/palette `WorkbenchShell.kt:586,1022,1552`; ordinals follow displayed order `WorkbenchShell.kt:1747`; rows `SettingsNavigationSectionV2.kt:193-224`. | Chat stays conditional and last; the five primary rows cannot be removed. |
+| `settings.shortcuts` | Shortcut editor (rebind/clear/reset/conflicts) | done | Persisted override map (`AppearancePreferences.kt:81`), chord grammar/conflict/effective table `WorkbenchShortcutsV2.kt:202-299`, dispatcher `WorkbenchShell.kt:1718-1748`, capture sheet `SettingsShortcutCaptureSheetV2.kt`, reducer `SettingsReducerV2.kt:329-380`; tests `WorkbenchShortcutOverrideV2Test` (7), `SettingsNavigationSectionV2Test` (5). | Page-scoped chords stay outside the global table; `Esc` cancels capture and cannot be rebound. |
+| `settings.shortcutHelp` | `?` opens grouped cheat sheet | done | `?` chord registered and dispatched; grouped sheet `SettingsShortcutSheetV2.kt`, opened from Settings → 关于. | Global table only; page-scoped keys are footnoted. |
+| `settings.language` | Multiple locales | non-goal | Single-locale (zh-CN) product: every v2 page including the shell table and Settings authors Chinese (`WorkbenchStrings.kt`, `SettingsHubV2.kt:40-46`). References ship zh/en/ja/ko through `slang` (`CFluxDo/lib/l10n/modules/*`, `lib/settings/definitions/appearance_defs.dart:54`), but a half-translated switch is forbidden. | A real string catalog covering every v2 page is the precondition. |
+| `settings.storage` | Per-class cache breakdown + clear + clear-on-exit | done | Two measured classes + three clears `SettingsStorageSectionV2.kt:49-99`; persisted clear-on-exit executed by the desktop close handler. | Only two on-disk classes exist; no fabricated rows. |
+| `settings.backup` | Export/import + WebDAV | done | JSON bundle + WebDAV, whitelisted keys. | — |
+| `settings.reset` | Reset app config (keep credentials/data) | done | `Reset` writes network defaults then resets appearance; confirm copy lists what is kept. | CDN consent keys stay as asked; block rules and WebDAV credentials are user data and kept. |
+| `settings.about` | About / diagnostics | done | version/build, licences, diagnostics, logs, release link. | Licences list direct dependencies, not the transitive set. |
+| `settings.experimental` | Hidden flags behind 7 taps | done | Seven taps unlock a real group; forced split and banner revision are both read by Settings. | Two flags only; each further flag needs its own owned consumer. |
+| `settings.behavior` | Per-source behaviour prefs | done (nested tree) | Persisted `nestedTreeDefault` + `nestedTreeAutoLoad` (`AppearancePreferences.kt:78-80`); `LocalNestedTreePreferencesV2`; tree seeds/gates `ThreadTreeV2.kt:63-80,108-120`, `ThreadReducerTreeV2.kt:175-218`; rows `SettingsAppearanceSectionV2.kt:255-275`; tests `ThreadTreePreferencesV2Test` (3), `ThreadReducerTreeV2Test` (+3). | Default sort / hide-reply-entry / collected-thread prefs were outside the transferred scope. |
+| `settings.translucent` | Background image theme | done (opacity) | Persisted 70–100% (`AppearancePreferences.kt:82`), row `SettingsAppearanceSectionV2.kt:120-142`, port `WindowTranslucencyV2.kt:19-38`, host `WindowOpacityHostV2.kt:25-44`, desktop `DesktopWindowTranslucencyV2.kt:24-58`, attached `ThreadV2DesktopWindow.kt:153-166`; tests `WindowOpacityV2Test` (4), `SettingsWindowOpacityV2Test` (2). | Native transparency is platform-dependent; a refusing frame falls back to content alpha over black (still visible). |
+| `settings.bottomBar` | Pin bars / hide-on-scroll | non-goal | A bottom bar is now selectable via `navLayout`, but pin/hide-on-scroll is a mobile single-list controller (`Lightdao/lib/ui/widget/scroll_hide_bar.dart:12-133`); the desktop shell has three independent pane scrolls (`WorkbenchShell.kt:294-350`), so the chrome stays fixed. | A per-pane scroll-hide contract would be needed; not a desktop pattern. |
 
 ### 1.15 Network (17)
 

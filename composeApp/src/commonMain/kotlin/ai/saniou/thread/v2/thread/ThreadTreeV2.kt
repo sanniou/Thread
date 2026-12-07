@@ -22,6 +22,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -59,6 +60,26 @@ internal fun ThreadTreeV2(
     val spacing = ThreadThemeV2.spacing
     val tree = state.nestedTree
     val rows = remember(tree) { flattenTreeV2(tree) }
+    val preferences = LocalNestedTreePreferencesV2.current
+    // 默认展开: seed the first roots page once per topic. The set is local to the
+    // composition so a reader who collapses a root is not re-expanded by the next
+    // recomposition; a newly appended roots page can still seed its own new nodes.
+    val seeded = remember(state.header?.topicId) { mutableSetOf<String>() }
+    LaunchedEffect(tree.roots, preferences.defaultExpanded, preferences.autoLoadChildren) {
+        if (!preferences.defaultExpanded) return@LaunchedEffect
+        tree.roots.forEach { node ->
+            if (node.childCount == 0) return@forEach
+            if (!seeded.add(node.postId)) return@forEach
+            if (!tree.isExpanded(node.postId)) {
+                onEvent(
+                    ThreadEventV2.ExpandNestedNode(
+                        node.postId,
+                        loadChildren = preferences.autoLoadChildren,
+                    ),
+                )
+            }
+        }
+    }
 
     LazyColumn(
         state = listState,
@@ -83,6 +104,22 @@ internal fun ThreadTreeV2(
                         state = state,
                         onEvent = onEvent,
                     )
+
+                    is TreeRowV2.UnloadedChildren -> TreeChildNoteV2(level = row.level) {
+                        ThreadButton(
+                            onClick = {
+                                onEvent(
+                                    ThreadEventV2.ExpandNestedNode(
+                                        row.postId,
+                                        loadChildren = true,
+                                    ),
+                                )
+                            },
+                            text = "读取回复",
+                            variant = ThreadButtonVariant.Quiet,
+                            size = ThreadButtonSize.Compact,
+                        )
+                    }
 
                     is TreeRowV2.LoadingChildren -> TreeChildNoteV2(level = row.level) {
                         ThreadSpinner(size = 14.dp)
@@ -146,6 +183,10 @@ private sealed interface TreeRowV2 {
         override val key: String get() = "tree-node-${node.postId}"
     }
 
+    data class UnloadedChildren(val postId: String, val level: Int) : TreeRowV2 {
+        override val key: String get() = "tree-unloaded-$postId"
+    }
+
     data class LoadingChildren(val postId: String, val level: Int) : TreeRowV2 {
         override val key: String get() = "tree-loading-$postId"
     }
@@ -180,7 +221,9 @@ private fun flattenTreeV2(tree: NestedTreeStateV2): List<TreeRowV2> {
             if (!tree.isExpanded(node.postId)) return@forEach
             val entry = tree.childrenOf(node.postId)
             if (entry == null) {
-                rows += TreeRowV2.LoadingChildren(node.postId, level + 1)
+                // Expanded but never requested (默认展开 + 自动加载关闭): the row is an
+                // explicit request, not an endless spinner.
+                rows += TreeRowV2.UnloadedChildren(node.postId, level + 1)
                 return@forEach
             }
             emit(entry.nodes, level + 1)
@@ -209,6 +252,7 @@ private fun TreeNodeRowV2(
     val colors = ThreadThemeV2.colors
     val spacing = ThreadThemeV2.spacing
     val typography = ThreadThemeV2.typography
+    val preferences = LocalNestedTreePreferencesV2.current
     val expanded = state.nestedTree.isExpanded(node.postId)
     val cappedLevel = level.coerceAtMost(MAX_TREE_INDENT)
 
@@ -274,7 +318,10 @@ private fun TreeNodeRowV2(
                             if (expanded) {
                                 ThreadEventV2.CollapseNestedNode(node.postId)
                             } else {
-                                ThreadEventV2.ExpandNestedNode(node.postId)
+                                ThreadEventV2.ExpandNestedNode(
+                                    node.postId,
+                                    loadChildren = preferences.autoLoadChildren,
+                                )
                             },
                         )
                     },
@@ -289,7 +336,10 @@ private fun TreeNodeRowV2(
                             if (expanded) {
                                 ThreadEventV2.CollapseNestedNode(node.postId)
                             } else {
-                                ThreadEventV2.ExpandNestedNode(node.postId)
+                                ThreadEventV2.ExpandNestedNode(
+                                    node.postId,
+                                    loadChildren = preferences.autoLoadChildren,
+                                )
                             },
                         )
                     },

@@ -1,5 +1,6 @@
 package ai.saniou.thread.v2.settings
 
+import ai.saniou.coreui.v2.content.BodyEmojiSizeV2
 import ai.saniou.coreui.v2.patterns.ThreadSectionHeader
 import ai.saniou.coreui.v2.primitives.ThreadButton
 import ai.saniou.coreui.v2.primitives.ThreadButtonSize
@@ -31,6 +32,12 @@ internal val DensityOptionsV2 = listOf(
 )
 
 internal val MotionOptionsV2 = listOf(false, true)
+
+internal val VisibilityOptionsV2 = listOf(true, false)
+
+internal val EmojiSizeOptionsV2 = BodyEmojiSizeV2.entries
+
+internal val TreeDefaultOptionsV2 = listOf(false, true)
 
 @Composable
 internal fun AppearanceSectionV2(
@@ -110,6 +117,28 @@ internal fun AppearanceSectionV2(
             testTag = "settings-motion",
         )
         ThreadDivider(inset = ThreadDividerInset.Start16)
+        LocalWindowTranslucencyV2.current?.let { translucency ->
+            SettingsStepperRowV2(
+                title = "窗口不透明度",
+                summary = if (translucency.supported) {
+                    "70% – 100%，步进 5%；透明由窗口系统合成，文字随窗口一起变淡"
+                } else {
+                    "当前窗口拒绝了系统透明，回退为不透明底色混合（仍可看到明暗变化）"
+                },
+                valueText = "${state.preferences.windowOpacityPercent}%",
+                decreaseDescription = "降低窗口不透明度",
+                increaseDescription = "提高窗口不透明度",
+                canDecrease = state.preferences.windowOpacityPercent >
+                    SettingsAppearanceMapperV2.WINDOW_OPACITY_MIN_PERCENT,
+                canIncrease = state.preferences.windowOpacityPercent <
+                    SettingsAppearanceMapperV2.WINDOW_OPACITY_MAX_PERCENT,
+                onDecrease = { onEvent(SettingsEventV2.WindowOpacityStep(-1)) },
+                onIncrease = { onEvent(SettingsEventV2.WindowOpacityStep(1)) },
+                enabled = enabled,
+                testTag = "settings-window-opacity",
+            )
+        }
+        ThreadDivider(inset = ThreadDividerInset.Start16)
         SettingsActionRowV2(
             title = "恢复默认配置",
             summary = "外观、阅读与网络传输回到默认值；来源、账号、收藏、历史与草稿保留",
@@ -164,5 +193,90 @@ internal fun ReadingSectionV2(
             enabled = enabled,
             testTag = "settings-line-height",
         )
+        ThreadDivider(inset = ThreadDividerInset.Start16)
+        ThreadSectionHeader(title = "正文")
+        SettingsChoiceRowV2(
+            title = "图片",
+            summary = "隐藏后每层楼显示「N 张图片已隐藏」，仍可为单层展开",
+            options = VisibilityOptionsV2,
+            selected = state.preferences.showPostImages,
+            label = { show -> if (show) "显示" else "隐藏" },
+            onSelect = { onEvent(SettingsEventV2.ShowImagesChanged(it)) },
+            enabled = enabled,
+            testTag = "settings-show-images",
+        )
+        ThreadDivider(inset = ThreadDividerInset.Start16)
+        SettingsChoiceRowV2(
+            title = "视频与音频",
+            summary = "隐藏后媒体槽不挂载播放器，只留数量与单层展开入口",
+            options = VisibilityOptionsV2,
+            selected = state.preferences.showPostVideo,
+            label = { show -> if (show) "显示" else "隐藏" },
+            onSelect = { onEvent(SettingsEventV2.ShowVideoChanged(it)) },
+            enabled = enabled,
+            testTag = "settings-show-video",
+        )
+        ThreadDivider(inset = ThreadDividerInset.Start16)
+        SettingsChoiceRowV2(
+            title = "链接预览",
+            summary = "关闭 onebox 卡片后，标题与域名仍以一行链接保留",
+            options = VisibilityOptionsV2,
+            selected = state.preferences.showLinkPreviews,
+            label = { show -> if (show) "卡片" else "紧凑链接" },
+            onSelect = { onEvent(SettingsEventV2.LinkPreviewsChanged(it)) },
+            enabled = enabled,
+            testTag = "settings-link-previews",
+        )
+        ThreadDivider(inset = ThreadDividerInset.Start16)
+        SettingsChoiceRowV2(
+            title = "表情大小",
+            summary = "正文内联表情的尺寸；小 / 标准 / 大",
+            options = EmojiSizeOptionsV2,
+            selected = state.appearance.emojiSize,
+            label = ::emojiSizeLabelV2,
+            onSelect = { onEvent(SettingsEventV2.EmojiSizeSelected(it)) },
+            enabled = enabled,
+            testTag = "settings-emoji-size",
+        )
+        ThreadDivider(inset = ThreadDividerInset.Start16)
+        SettingsChoiceRowV2(
+            title = "中英文空格",
+            summary = "在中文与拉丁字母/数字之间插入一个空格；代码块、行内代码与链接保持原样",
+            options = VisibilityOptionsV2,
+            selected = state.preferences.panguSpacing,
+            label = { on -> if (on) "开启" else "关闭" },
+            onSelect = { onEvent(SettingsEventV2.PanguSpacingChanged(it)) },
+            enabled = enabled,
+            testTag = "settings-pangu",
+        )
+        ThreadDivider(inset = ThreadDividerInset.Start16)
+        ThreadSectionHeader(title = "楼中楼")
+        SettingsChoiceRowV2(
+            title = "树形话题默认状态",
+            summary = "打开树形话题时根节点默认展开或折叠；之后的手动展开/收起不受影响",
+            options = TreeDefaultOptionsV2,
+            selected = state.appearance.nestedTreeDefaultExpanded,
+            label = { expanded -> if (expanded) "展开" else "折叠" },
+            onSelect = { onEvent(SettingsEventV2.NestedTreeDefaultChanged(it)) },
+            enabled = enabled,
+            testTag = "settings-tree-default",
+        )
+        ThreadDivider(inset = ThreadDividerInset.Start16)
+        SettingsChoiceRowV2(
+            title = "回复自动加载",
+            summary = "展开节点时立即读取子回复；关闭后先显示「读取回复」，由读者决定何时请求",
+            options = VisibilityOptionsV2,
+            selected = state.preferences.nestedTreeAutoLoad,
+            label = { on -> if (on) "自动" else "手动" },
+            onSelect = { onEvent(SettingsEventV2.NestedTreeAutoLoadChanged(it)) },
+            enabled = enabled,
+            testTag = "settings-tree-autoload",
+        )
     }
+}
+
+private fun emojiSizeLabelV2(size: BodyEmojiSizeV2): String = when (size) {
+    BodyEmojiSizeV2.Small -> "小"
+    BodyEmojiSizeV2.Normal -> "标准"
+    BodyEmojiSizeV2.Large -> "大"
 }
