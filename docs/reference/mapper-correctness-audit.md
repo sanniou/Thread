@@ -259,6 +259,8 @@ sees it), or hide the page total while `isPoOnly`.
 
 ### F7 — NMB floor progress in v2
 
+> **FIXED 2026-12-08** — `ThreadStateV2.totalFloors` returns null for `PostIdentityV2.ThreadNo`, so the chip/rail/sheets never print a floor total for NMB; `totalPages` still shows. Pinned by `aThreadNoSourceDeclaresNoFloorTotalEvenWhenItKnowsTheReplyCount`.
+
 `ThreadStateV2.totalFloors` returns `totalItems + 1` when a source declares a total
 (`ThreadStateV2.kt:385-389`). For NMB `totalItems = 990` → `991`. NMB has no floor numbers; its
 floor is the post id (live `65471724` … `69903605`). Consequences on desktop:
@@ -274,6 +276,8 @@ contradicts it. Fix: only derive `totalFloors` when the dialect numbers floors
 
 ### F8 — Discourse search authors
 
+> **FIXED 2026-12-08** — `DiscourseSource.searchPageV2` maps `response.users` by id and passes it to `toDomainTopic`. Pinned by `topicsAreAuthoredByThePayloadUsersInsteadOfAnonymous` (author id `alice`, name `Alice`).
+
 `DiscourseSource.searchPageV2` maps `response.topics` with `toDomainTopic(emptyMap(), ...)`
 (`DiscourseSource.kt:370`) even though the same response carries `users`
 (`DiscourseGroupedSearchResponse.users`, mapped at `:384`). `toDomainTopic` falls back to
@@ -284,9 +288,13 @@ same grouped response (`CFluxDo/lib/models/search_result.dart:10,37-49`).
 
 Fix: `val usersMap = response.users.associateBy { it.id }` and pass it (one line).
 
-### F9 — fabricated `0 回复`
+### F9 — fabricated `0 回复` **FIXED 2026-12-08**
 
-`TopicCard` always renders the reply pill (`feature-forum/.../ui/components/ForumThreadCard.kt:101-104`).
+`Topic.commentCountKnown = false` is set by both producers, and `Topic.toFeedItem` copies it to
+`FeedItemV2.replyCountKnown`, so the row shows the heat label or time instead of `0 回复`.
+Pinned by `TiebaSearchConnectorTest` and `DomainTopicMappingV2Test`.
+
+Original finding: `TopicCard` always renders the reply pill (`feature-forum/.../ui/components/ForumThreadCard.kt:101-104`).
 Two producers set the sentinel:
 
 - Discourse user "topics" tab: `DiscourseUserAction.toDomainTopic` sets `commentCount = 0`
@@ -300,7 +308,9 @@ nullable/unknown (or add `commentCountKnown`) and hide the number when unknown; 
 `0` is worse than an absent badge (same rule the v2 feed already applies via `replyCountKnown`,
 `FeedModelsV2.kt:54-58`).
 
-### F10 — Tieba 吧务 badge dropped
+### F10 — Tieba 吧务 badge dropped **FIXED 2026-12-08**
+
+> `TiebaMapper` reads `User.is_bawu` for floors and sub-posts. Pinned by `aBawuAuthorIsMarkedAdminAndAnOrdinaryAuthorIsNot`.
 
 `TiebaMapper.mapPbPageResponseToComments` hardcodes `isAdmin = false` (`TiebaMapper.kt:808`,
 sub-posts at `:889`), although the protobuf user carries `is_bawu` / `bawu_type`

@@ -5,6 +5,7 @@ import ai.saniou.thread.data.source.tieba.model.SearchThreadBean
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class TiebaSearchConnectorTest {
@@ -39,6 +40,7 @@ class TiebaSearchConnectorTest {
         assertEquals("测试吧", topic.channelName)
         assertEquals("搜索正文", topic.content)
         assertEquals(9, topic.commentCount)
+        assertTrue(topic.commentCountKnown, "the thread payload carries a real reply count")
         assertEquals(4, topic.agreeCount)
         assertEquals("昵称", topic.author.name)
         assertTrue(topic.author.avatar.orEmpty().endsWith("p88"))
@@ -91,6 +93,8 @@ class TiebaSearchConnectorTest {
         assertEquals("吧内正文", topic.content)
         assertEquals("昵称", topic.author.name)
         assertEquals(TiebaMapper.SOURCE_ID, topic.sourceId)
+        // The post payload has no reply count. `0` must not be presented as `0 回复`.
+        assertFalse(topic.commentCountKnown)
     }
 
     @Test

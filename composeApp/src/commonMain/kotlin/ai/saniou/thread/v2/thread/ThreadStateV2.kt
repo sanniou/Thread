@@ -384,6 +384,10 @@ data class ThreadStateV2(
      */
     val totalFloors: Long?
         get() = when {
+            // A `No.<post id>` source numbers posts, not floors. Its total reply count says
+            // 990 replies, which is not a floor total; deriving 991 printed `#No.65471724 /
+            // 991` and offered floor jumps the source cannot honour.
+            dialect.identity == PostIdentityV2.ThreadNo -> null
             serverWindows -> highestFloor.takeIf { it > 0 }
             totalItems != null -> totalItems + 1
             else -> null

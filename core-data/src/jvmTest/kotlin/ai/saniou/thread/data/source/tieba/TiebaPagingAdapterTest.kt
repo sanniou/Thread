@@ -506,6 +506,43 @@ class TiebaPagingAdapterTest {
         ),
     )
 
+    @Test
+    fun aBawuAuthorIsMarkedAdminAndAnOrdinaryAuthorIsNot() {
+        // `User.is_bawu` (User.proto:25) is in the same `c/f/pb/page` payload, so a 吧务 badge
+        // is knowable on every floor. It used to be hardcoded false, which hid it forever.
+        val response = PbPageResponse(
+            error = Error(error_code = 0),
+            data_ = PbPageResponseData(
+                page = Page(page_size = 30, current_page = 1, total_page = 1),
+                post_list = listOf(
+                    Post(
+                        id = 1001,
+                        floor = 2,
+                        time = 1_700_000_000,
+                        author_id = 8L,
+                        content = listOf(PbContent(type = 0, text = "官方回复")),
+                    ),
+                    Post(
+                        id = 1002,
+                        floor = 3,
+                        time = 1_700_000_001,
+                        author_id = 9L,
+                        content = listOf(PbContent(type = 0, text = "路人回复")),
+                    ),
+                ),
+                user_list = listOf(
+                    User(id = 8, name = "bawu", nameShow = "吧务", is_bawu = 1),
+                    User(id = 9, name = "user", nameShow = "路人", is_bawu = 0),
+                ),
+            ),
+        )
+
+        val comments = TiebaMapper.mapPbPageResponseToComments(response, "42")
+
+        assertTrue(comments[0].isAdmin, "a 吧务 floor must carry the admin badge")
+        assertFalse(comments[1].isAdmin, "an ordinary floor must not")
+    }
+
     private fun pbPage(
         floors: List<Int>,
         totalPage: Int,

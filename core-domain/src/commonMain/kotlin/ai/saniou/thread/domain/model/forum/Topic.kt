@@ -77,4 +77,13 @@ data class Topic(
      * 只有 [TopicVoting.isQa] 为 true 时才允许出现"答案"排序与投票 UI。
      */
     val voting: TopicVoting? = null,
+
+    /**
+     * 回复数是否是来源真的给的。
+     *
+     * 用户动态、搜索这类负载只带主题 id/标题，不带回复数；把它们映射成 `0` 会在列表上
+     * 打印「0 回复」，这是一条编造的事实。`false` 表示“不知道”，列表渲染热度/时间而不是
+     * 一个数字。默认 `true`，因为绝大多数读取路径确实带了 `replyCount`。
+     */
+    val commentCountKnown: Boolean = true,
 )

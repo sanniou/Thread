@@ -22,6 +22,7 @@ internal fun Topic.toFeedItem(nowMs: Long): FeedItemV2 = FeedItemV2(
     excerpt = summary ?: content.replace('\n', ' ').take(120),
     authorName = author.name,
     replyCount = commentCount,
+    replyCountKnown = commentCountKnown,
     timeLabel = relativeTimeLabelV2(nowMs, createdAt.toEpochMilliseconds()),
     saved = isCollected == true,
     tags = tags.map { it.name },

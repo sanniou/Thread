@@ -805,7 +805,9 @@ object TiebaMapper {
                 title = post.title,
                 content = content,
                 images = images,
-                isAdmin = false,
+                // `User.is_bawu` is in the same `c/f/pb/page` payload; hardcoding false
+                // meant a 吧务 badge could never appear on any floor.
+                isAdmin = authorUser?.is_bawu == 1,
                 floor = post.floor.toLong(),
                 replyToId = null,
                 agreeCount = post.agree?.agreeNum,
@@ -847,7 +849,7 @@ object TiebaMapper {
                 title = "",
                 content = content,
                 images = images,
-                isAdmin = false,
+                isAdmin = authorUser?.is_bawu == 1,
                 floor = post.floor.toLong(),
                 replyToId = parentId,
                 agreeCount = post.agree?.agreeNum,
@@ -886,7 +888,7 @@ object TiebaMapper {
             title = sub.title.takeIf { it.isNotBlank() },
             content = mapPbContentsToHtml(sub.content),
             images = mapPbContentsToImages(sub.content),
-            isAdmin = false,
+            isAdmin = authorUser?.is_bawu == 1,
             floor = sub.floor.toLong(),
             replyToId = parentId,
             agreeCount = sub.agree?.agreeNum,

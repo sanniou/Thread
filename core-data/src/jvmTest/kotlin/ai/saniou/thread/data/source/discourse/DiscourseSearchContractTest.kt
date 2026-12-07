@@ -257,6 +257,30 @@ class DiscourseSearchContractTest {
         }
     }
 
+    @Test
+    fun topicsAreAuthoredByThePayloadUsersInsteadOfAnonymous() = runBlocking {
+        // `users[]` rides in the same response; an empty map made every row render
+        // `Anonymous` and its author id `Unknown`.
+        val body = """
+            {"topics":[{"id":11,"title":"Hit","slug":"hit","category_id":7,
+              "posters":[{"user_id":42,"description":"Original Poster"}]}],
+             "posts":[],"users":[{"id":42,"username":"alice","name":"Alice",
+              "avatar_template":"/u/{size}.png"}],
+             "categories":[],"tags":[],"posts_count":1,"more_full_page_results":false}
+        """.trimIndent()
+        contract(json("/search.json", body)).use { contract ->
+            val page = contract.source().searchPageV2(
+                query = "hit",
+                spec = SearchSpec(),
+                request = PageRequest(limit = 30, queryFingerprint = "hit"),
+            ).getOrThrow()
+
+            val topic = page.topics.items.single()
+            assertEquals("alice", topic.author.id)
+            assertEquals("Alice", topic.author.name)
+        }
+    }
+
     // ---- fixtures ----
 
     private fun contract(vararg exchanges: FixtureExchange): KtorfitContract =

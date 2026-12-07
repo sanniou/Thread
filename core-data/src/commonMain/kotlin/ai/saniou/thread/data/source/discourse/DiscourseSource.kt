@@ -368,7 +368,11 @@ class DiscourseSource(
                 "$name 没有本地搜索；本地模式由 GlobalSearchRepository 提供",
             )
         }
-        val topics = response.topics.map { it.toDomainTopic(emptyMap(), id, name, baseUrl) }
+        // The same payload carries `users[]`, and `toDomainTopic` reads the author from it.
+        // Passing an empty map made every result render `Anonymous` (author id `Unknown`),
+        // and tapping it opened a user page that does not exist.
+        val usersMap = response.users.associateBy { it.id }
+        val topics = response.topics.map { it.toDomainTopic(usersMap, id, name, baseUrl) }
         // 搜索没有 total；`more_full_page_results` / `more_posts` 是服务端明确信号，
         // 两者都缺失时才退回“满页”这个保守回退。语义搜索没有这些信号，只有一页。
         val hasMore = if (spec.mode == SearchMode.Semantic) {
@@ -695,7 +699,9 @@ private fun DiscourseUserAction.toDomainTopic(
 ): Topic = Topic(
     id = topicId.toString(),
     channelId = "0",
+    // The user-action payload carries no reply count; printing `0 回复` would invent one.
     commentCount = 0,
+    commentCountKnown = false,
     images = excerpt.extractDiscourseImages(sourceBaseUrl),
     createdAt = createdAt.parseInstant(),
     title = title,

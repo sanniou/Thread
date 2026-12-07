@@ -431,7 +431,9 @@ internal fun SearchPostBean.ThreadInfoBean.toTopic(
             sourceName = TiebaMapper.SOURCE_NAME,
         ),
         createdAt = parseSearchPostTime(time),
+        // The mini search payload has no reply count; a `0` here was rendered as `0 回复`.
         commentCount = 0,
+        commentCountKnown = false,
         sourceId = TiebaMapper.SOURCE_ID,
         sourceName = TiebaMapper.SOURCE_NAME,
         sourceUrl = "https://tieba.baidu.com/p/$tid",

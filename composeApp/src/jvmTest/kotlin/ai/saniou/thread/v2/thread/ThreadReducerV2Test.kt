@@ -293,6 +293,30 @@ class ThreadReducerV2Test {
     }
 
     @Test
+    fun aThreadNoSourceDeclaresNoFloorTotalEvenWhenItKnowsTheReplyCount() {
+        // NMB numbers posts by id (`No.65471724`), not floors. It does report a reply total,
+        // and deriving `total + 1` from it printed `#No.… / 991` and offered floor jumps the
+        // source cannot honour. The page count is a separate fact and still shows.
+        val state = ThreadStateV2(
+            dialect = threadDialectV2(
+                SourceCapabilities(
+                    commentPageSize = 19,
+                    supportsPagination = true,
+                    hasPageJump = true,
+                ),
+            ),
+            posts = emptyList(),
+            phase = ThreadPhaseV2.Ready,
+            pageIndex = 3,
+            totalPages = 52,
+            totalItems = 990,
+        )
+
+        assertNull(state.totalFloors)
+        assertEquals(52, state.totalPages)
+    }
+
+    @Test
     fun lastPageWithoutATokenDoesNotFabricateNext() {
         val state = threadState().copy(
             posts = listOf(previewPosts()[1]),
