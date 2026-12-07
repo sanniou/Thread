@@ -1,7 +1,11 @@
 package ai.saniou.thread.v2.settings
 
+import ai.saniou.coreui.v2.theme.ThreadAccentV2
 import ai.saniou.coreui.v2.theme.ThreadDensityV2
+import ai.saniou.coreui.v2.theme.ThreadFontFamilyV2
+import ai.saniou.thread.domain.model.settings.AccentScheme
 import ai.saniou.thread.domain.model.settings.AppearancePreferences
+import ai.saniou.thread.domain.model.settings.InterfaceFont
 import ai.saniou.thread.domain.model.settings.InterfaceDensity
 import ai.saniou.thread.domain.model.settings.MotionMode
 import ai.saniou.thread.domain.model.settings.ThemeMode
@@ -33,6 +37,40 @@ class SettingsReducerV2Test {
         val effect = assertIs<SettingsEffectV2.Save>(reduction.effects.single())
         assertEquals(ThemeMode.AMOLED, effect.preferences.themeMode)
         assertEquals(ThemeChoiceV2.Amoled, effect.themeSelection)
+    }
+
+    @Test
+    fun fontAndAccentSelectionsPersistTheDomainValue() {
+        val font = reduce(
+            loadedSettingsState(),
+            SettingsEventV2.FontFamilySelected(ThreadFontFamilyV2.Serif),
+        )
+        assertEquals(ThreadFontFamilyV2.Serif, font.state.appearance.fontFamily)
+        val fontSave = assertIs<SettingsEffectV2.Save>(font.effects.single())
+        assertEquals(InterfaceFont.SERIF, fontSave.preferences.fontFamily)
+
+        val accent = reduce(
+            font.state,
+            SettingsEventV2.AccentSelected(ThreadAccentV2.Teal),
+        )
+        assertEquals(ThreadAccentV2.Teal, accent.state.appearance.accent)
+        val accentSave = assertIs<SettingsEffectV2.Save>(accent.effects.single())
+        assertEquals(AccentScheme.TEAL, accentSave.preferences.accent)
+        // The appearance edit must not disturb the other persisted choices.
+        assertEquals(InterfaceFont.SERIF, accentSave.preferences.fontFamily)
+    }
+
+    @Test
+    fun reselectingTheCurrentFontOrAccentDoesNotWriteAgain() {
+        val state = loadedSettingsState()
+        assertTrue(
+            reduce(state, SettingsEventV2.FontFamilySelected(ThreadFontFamilyV2.System))
+                .effects.isEmpty(),
+        )
+        assertTrue(
+            reduce(state, SettingsEventV2.AccentSelected(ThreadAccentV2.Default))
+                .effects.isEmpty(),
+        )
     }
 
     @Test

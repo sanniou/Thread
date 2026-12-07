@@ -4,6 +4,8 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 
@@ -19,6 +21,11 @@ import androidx.compose.ui.unit.Density
  * @param density moves row heights, gaps and media sizes together (spec §2.10).
  * @param typeScale 0.85 / 1.00 / 1.15 … 1.40; scales sp only, never dp.
  * @param reducedMotion clamps every duration to <=120ms and disables shimmer.
+ *
+ * The accent hue and the text family come from [ThreadThemeStyleStoreV2], the
+ * process-wide channel the appearance repository installs from the persisted
+ * `AppearancePreferences`. Collecting it here means a font/accent change repaints
+ * without the composition root passing a new parameter.
  */
 @Composable
 fun ThreadThemeV2(
@@ -29,7 +36,9 @@ fun ThreadThemeV2(
     typography: ThreadTypographyV2 = ThreadTypographyV2.Default,
     content: @Composable () -> Unit,
 ) {
-    val colors = ThreadColorsV2.of(mode)
+    val style by ThreadThemeStyleStoreV2.state.collectAsState()
+    val colors = ThreadColorsV2.of(mode).withAccent(style.accent)
+    val effectiveTypography = typography.withFontFamily(style.fontFamily)
     val spacing = ThreadSpacingV2.Default.withDensity(density)
     val motion = ThreadMotionV2.Default.copy(reducedMotion = reducedMotion)
     val elevation = when (mode) {
@@ -44,7 +53,7 @@ fun ThreadThemeV2(
 
     CompositionLocalProvider(
         LocalThreadColorsV2 provides colors,
-        LocalThreadTypographyV2 provides typography,
+        LocalThreadTypographyV2 provides effectiveTypography,
         LocalThreadSpacingV2 provides spacing,
         LocalThreadRadiiV2 provides ThreadRadiiV2(),
         LocalThreadMotionV2 provides motion,

@@ -116,6 +116,18 @@ object SettingsReducerV2 {
                 state.themeSelection,
             )
 
+            is SettingsEventV2.FontFamilySelected -> save(
+                state,
+                SettingsAppearanceMapperV2.withFontFamily(state.preferences, event.fontFamily),
+                state.themeSelection,
+            )
+
+            is SettingsEventV2.AccentSelected -> save(
+                state,
+                SettingsAppearanceMapperV2.withAccent(state.preferences, event.accent),
+                state.themeSelection,
+            )
+
             SettingsEventV2.SourcesRequested -> onSourcesRequested(state)
             is SettingsEventV2.SourcesLoaded -> state.copy(
                 sources = event.sources.distinctBy { it.id },

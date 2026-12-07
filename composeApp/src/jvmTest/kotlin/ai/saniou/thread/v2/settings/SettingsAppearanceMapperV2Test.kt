@@ -1,9 +1,13 @@
 package ai.saniou.thread.v2.settings
 
+import ai.saniou.coreui.v2.theme.ThreadAccentV2
 import ai.saniou.coreui.v2.theme.ThreadDensityV2
+import ai.saniou.coreui.v2.theme.ThreadFontFamilyV2
 import ai.saniou.coreui.v2.theme.ThreadThemeModeV2
+import ai.saniou.thread.domain.model.settings.AccentScheme
 import ai.saniou.thread.domain.model.settings.AppearancePreferences
 import ai.saniou.thread.domain.model.settings.InterfaceDensity
+import ai.saniou.thread.domain.model.settings.InterfaceFont
 import ai.saniou.thread.domain.model.settings.MotionMode
 import ai.saniou.thread.domain.model.settings.ThemeMode
 import kotlin.test.Test
@@ -213,5 +217,37 @@ class SettingsAppearanceMapperV2Test {
         InterfaceDensity.COMPACT -> ThreadDensityV2.Compact
         InterfaceDensity.COMFORTABLE -> ThreadDensityV2.Comfortable
         InterfaceDensity.SPACIOUS -> ThreadDensityV2.Spacious
+    }
+
+    @Test
+    fun fontAndAccentChoicesRoundTripThroughTheDomain() {
+        for (font in InterfaceFont.entries) {
+            assertEquals(
+                font,
+                SettingsAppearanceMapperV2.fontFamily(SettingsAppearanceMapperV2.fontFamily(font)),
+                "$font",
+            )
+        }
+        for (accent in AccentScheme.entries) {
+            assertEquals(
+                accent,
+                SettingsAppearanceMapperV2.accent(SettingsAppearanceMapperV2.accent(accent)),
+                "$accent",
+            )
+        }
+        // The control writes the domain value, and the painted style is its mirror.
+        val serif = SettingsAppearanceMapperV2.withFontFamily(
+            AppearancePreferences(),
+            ThreadFontFamilyV2.Serif,
+        )
+        assertEquals(InterfaceFont.SERIF, serif.fontFamily)
+        val teal = SettingsAppearanceMapperV2.withAccent(serif, ThreadAccentV2.Teal)
+        assertEquals(AccentScheme.TEAL, teal.accent)
+        assertEquals(
+            ThreadFontFamilyV2.Serif,
+            SettingsAppearanceMapperV2.appearance(teal).fontFamily,
+        )
+        assertEquals(ThreadAccentV2.Teal, SettingsAppearanceMapperV2.appearance(teal).accent)
+        assertEquals(ThreadAccentV2.Default, SettingsAppearanceMapperV2.accent(AccentScheme.INDIGO))
     }
 }

@@ -3,7 +3,9 @@ package ai.saniou.thread.v2.settings
 import ai.saniou.coreui.v2.primitives.ThreadIconButton
 import ai.saniou.coreui.v2.primitives.ThreadIconButtonSizeV2
 import ai.saniou.coreui.v2.primitives.ThreadSegmentedTabs
+import ai.saniou.coreui.v2.theme.ThreadAccentV2
 import ai.saniou.coreui.v2.theme.ThreadDensityV2
+import ai.saniou.coreui.v2.theme.ThreadFontFamilyV2
 import ai.saniou.coreui.v2.theme.ThreadThemeV2
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -234,13 +236,16 @@ internal fun SettingsLabelV2(
 internal fun SettingsFeedbackBannerV2(
     feedback: SettingsFeedbackV2,
     onDismiss: () -> Unit,
+    /** 实验性：保存提示带修订号 — the confirmed revision appended to a success. */
+    revision: Long? = null,
     modifier: Modifier = Modifier,
 ) {
-    val message = when (feedback) {
+    val base = when (feedback) {
         SettingsFeedbackV2.Saved -> "设置已保存"
         SettingsFeedbackV2.Reset -> "已恢复默认配置"
         is SettingsFeedbackV2.Failed -> feedback.message
     }
+    val message = if (revision != null && !feedback.isError) "$base · r$revision" else base
     SettingsInlineBannerV2(
         message = message,
         isError = feedback.isError,
@@ -323,6 +328,21 @@ internal fun themeSummary(theme: ThemeChoiceV2): String = when (theme) {
     ThemeChoiceV2.Graphite -> "深灰暗色"
     ThemeChoiceV2.Amoled ->
         "纯黑省电；重启后仍保持 AMOLED"
+}
+
+internal fun fontFamilyLabel(font: ThreadFontFamilyV2): String = when (font) {
+    ThreadFontFamilyV2.System -> "系统"
+    ThreadFontFamilyV2.Serif -> "衬线"
+    ThreadFontFamilyV2.Mono -> "等宽"
+}
+
+internal fun accentLabel(accent: ThreadAccentV2): String = when (accent) {
+    ThreadAccentV2.Default -> "Lacquer"
+    ThreadAccentV2.Teal -> "青"
+    ThreadAccentV2.Green -> "绿"
+    ThreadAccentV2.Amber -> "琥珀"
+    ThreadAccentV2.Rose -> "玫红"
+    ThreadAccentV2.Violet -> "紫"
 }
 
 internal fun densityLabel(density: ThreadDensityV2): String = when (density) {

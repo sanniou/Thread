@@ -6,6 +6,7 @@ import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
 import ai.saniou.coreui.v2.primitives.ThreadDivider
 import ai.saniou.coreui.v2.primitives.ThreadDividerInset
 import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -38,13 +39,22 @@ internal fun SettingsAboutV2Content(
     onCheckUpdate: () -> Unit = {},
     /** False when the graph has no update port, so the row is not offered at all. */
     canCheckUpdate: Boolean = false,
+    /** Hidden 实验性 slice; seven taps on 版本 unlock the section below. */
+    experimental: SettingsExperimentalV2 = SettingsExperimentalV2(),
+    onExperimentalEvent: (SettingsExperimentalEventV2) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val colors = ThreadThemeV2.colors
     val typography = ThreadThemeV2.typography
     val spacing = ThreadThemeV2.spacing
     Column(modifier = modifier.fillMaxWidth()) {
-        SettingsAboutRowV2(label = "版本", value = about.version)
+        SettingsAboutRowV2(
+            label = "版本",
+            value = about.version,
+            onTap = { onExperimentalEvent(SettingsExperimentalEventV2.VersionTapped) },
+            testTag = "settings-version",
+        )
+        SettingsExperimentalHintV2(state = experimental)
         ThreadDivider(inset = ThreadDividerInset.Start16)
         SettingsAboutRowV2(label = "构建", value = about.build)
         ThreadDivider(inset = ThreadDividerInset.Start16)
@@ -138,6 +148,14 @@ internal fun SettingsAboutV2Content(
                 modifier = Modifier.testTag("settings-releases-open"),
             )
         }
+        if (experimental.unlocked) {
+            ThreadDivider(inset = ThreadDividerInset.Start16)
+            SettingsExperimentalSectionV2(
+                state = experimental,
+                onEvent = onExperimentalEvent,
+                modifier = Modifier.testTag("settings-experimental"),
+            )
+        }
         Text(
             text = "诊断快照只包含本机已读取的配置与计数，不包含账号凭据或消息正文。",
             style = typography.meta,
@@ -184,7 +202,12 @@ private fun SettingsAboutLinkRowV2(
 }
 
 @Composable
-private fun SettingsAboutRowV2(label: String, value: String) {
+private fun SettingsAboutRowV2(
+    label: String,
+    value: String,
+    onTap: (() -> Unit)? = null,
+    testTag: String? = null,
+) {
     val colors = ThreadThemeV2.colors
     val typography = ThreadThemeV2.typography
     val spacing = ThreadThemeV2.spacing
@@ -192,6 +215,8 @@ private fun SettingsAboutRowV2(label: String, value: String) {
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
+            .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
+            .then(if (onTap != null) Modifier.clickable(onClick = onTap) else Modifier)
             .padding(horizontal = spacing.s5, vertical = spacing.s3),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(spacing.s4),

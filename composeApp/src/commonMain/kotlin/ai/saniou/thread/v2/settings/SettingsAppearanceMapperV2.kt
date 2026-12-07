@@ -1,9 +1,14 @@
 package ai.saniou.thread.v2.settings
 
+import ai.saniou.coreui.v2.theme.ThreadAccentV2
 import ai.saniou.coreui.v2.theme.ThreadDensityV2
+import ai.saniou.coreui.v2.theme.ThreadFontFamilyV2
 import ai.saniou.coreui.v2.theme.ThreadThemeModeV2
+import ai.saniou.coreui.v2.theme.ThreadThemeStyleV2
+import ai.saniou.thread.domain.model.settings.AccentScheme
 import ai.saniou.thread.domain.model.settings.AppearancePreferences
 import ai.saniou.thread.domain.model.settings.InterfaceDensity
+import ai.saniou.thread.domain.model.settings.InterfaceFont
 import ai.saniou.thread.domain.model.settings.MotionMode
 import ai.saniou.thread.domain.model.settings.ThemeMode
 import kotlin.math.roundToInt
@@ -53,6 +58,46 @@ object SettingsAppearanceMapperV2 {
 
     fun reducedMotion(mode: MotionMode): Boolean = mode == MotionMode.REDUCED
 
+    fun fontFamily(font: InterfaceFont): ThreadFontFamilyV2 = when (font) {
+        InterfaceFont.SYSTEM -> ThreadFontFamilyV2.System
+        InterfaceFont.SERIF -> ThreadFontFamilyV2.Serif
+        InterfaceFont.MONO -> ThreadFontFamilyV2.Mono
+    }
+
+    fun fontFamily(font: ThreadFontFamilyV2): InterfaceFont = when (font) {
+        ThreadFontFamilyV2.System -> InterfaceFont.SYSTEM
+        ThreadFontFamilyV2.Serif -> InterfaceFont.SERIF
+        ThreadFontFamilyV2.Mono -> InterfaceFont.MONO
+    }
+
+    fun accent(accent: AccentScheme): ThreadAccentV2 = when (accent) {
+        AccentScheme.INDIGO -> ThreadAccentV2.Default
+        AccentScheme.TEAL -> ThreadAccentV2.Teal
+        AccentScheme.GREEN -> ThreadAccentV2.Green
+        AccentScheme.AMBER -> ThreadAccentV2.Amber
+        AccentScheme.ROSE -> ThreadAccentV2.Rose
+        AccentScheme.VIOLET -> ThreadAccentV2.Violet
+    }
+
+    fun accent(accent: ThreadAccentV2): AccentScheme = when (accent) {
+        ThreadAccentV2.Default -> AccentScheme.INDIGO
+        ThreadAccentV2.Teal -> AccentScheme.TEAL
+        ThreadAccentV2.Green -> AccentScheme.GREEN
+        ThreadAccentV2.Amber -> AccentScheme.AMBER
+        ThreadAccentV2.Rose -> AccentScheme.ROSE
+        ThreadAccentV2.Violet -> AccentScheme.VIOLET
+    }
+
+    /**
+     * The style the theme channel paints: an accent hue and a text family.
+     * Restarting the app re-derives it from the persisted preferences.
+     */
+    fun themeStyle(preferences: AppearancePreferences): ThreadThemeStyleV2 =
+        ThreadThemeStyleV2(
+            accent = accent(preferences.accent),
+            fontFamily = fontFamily(preferences.fontFamily),
+        )
+
     fun motionMode(reducedMotion: Boolean): MotionMode =
         if (reducedMotion) MotionMode.REDUCED else MotionMode.SYSTEM
 
@@ -65,6 +110,8 @@ object SettingsAppearanceMapperV2 {
             fontScale = clampFontScale(preferences.fontScale),
             readerWidthDp = clampReaderWidthDp(preferences.readerWidthDp),
             readerLineHeight = clampReaderLineHeight(preferences.readerLineHeight),
+            fontFamily = fontFamily(preferences.fontFamily),
+            accent = accent(preferences.accent),
         )
 
     fun withTheme(
@@ -92,6 +139,16 @@ object SettingsAppearanceMapperV2 {
         preferences: AppearancePreferences,
         lineHeight: Float,
     ): AppearancePreferences = preferences.copy(readerLineHeight = clampReaderLineHeight(lineHeight))
+
+    fun withFontFamily(
+        preferences: AppearancePreferences,
+        font: ThreadFontFamilyV2,
+    ): AppearancePreferences = preferences.copy(fontFamily = fontFamily(font))
+
+    fun withAccent(
+        preferences: AppearancePreferences,
+        accent: ThreadAccentV2,
+    ): AppearancePreferences = preferences.copy(accent = accent(accent))
 
     /** Coerces every numeric field into the range [AppearancePreferences] requires. */
     fun sanitize(preferences: AppearancePreferences): AppearancePreferences = preferences.copy(

@@ -63,9 +63,21 @@ fun SettingsScreenV2(
         onDispose { if (store == null) activeStore.stop() }
     }
     val state by activeStore.state.collectAsState()
+    // The experimental slice has its own small store: seven taps and two flags do
+    // not belong in the appearance store's revision/rollback path.
+    val experimentalStore = remember(dependencies, scope) {
+        SettingsExperimentalStoreV2(dependencies = dependencies, scope = scope)
+    }
+    LaunchedEffect(experimentalStore) { experimentalStore.start() }
+    DisposableEffect(experimentalStore) {
+        onDispose { experimentalStore.stop() }
+    }
+    val experimental by experimentalStore.state.collectAsState()
     SettingsPageV2(
         state = state,
         onEvent = activeStore::dispatch,
+        experimental = experimental,
+        onExperimentalEvent = experimentalStore::dispatch,
         modifier = modifier,
         about = about,
         invites = invites,
@@ -102,6 +114,8 @@ fun SettingsPageV2(
     invites: InvitesDependenciesV2? = null,
     inviteSourceId: String? = null,
     update: UpdateDependenciesV2? = null,
+    experimental: SettingsExperimentalV2 = SettingsExperimentalV2(),
+    onExperimentalEvent: (SettingsExperimentalEventV2) -> Unit = {},
 ) {
     val colors = ThreadThemeV2.colors
     val spacing = ThreadThemeV2.spacing
@@ -128,13 +142,17 @@ fun SettingsPageV2(
             .background(colors.canvas)
             .testTag(SETTINGS_PAGE_TAG),
     ) {
-        val wide = maxWidth >= 720.dp
+        // 实验性：窄窗口并排目录 forces the split below the design breakpoint.
+        val designWide = maxWidth >= 720.dp
+        val wide = designWide || experimental.forceSplitIndex
         val section = state.hub.detailSection(wide)
         Column(modifier = Modifier.fillMaxSize()) {
             state.feedback?.let { feedback ->
                 SettingsFeedbackBannerV2(
                     feedback = feedback,
                     onDismiss = { onEvent(SettingsEventV2.DismissFeedback) },
+                    // 实验性：保存提示带修订号.
+                    revision = if (experimental.verboseFeedback) state.revision else null,
                     modifier = Modifier.padding(vertical = spacing.s3),
                 )
             }
@@ -146,7 +164,7 @@ fun SettingsPageV2(
                         onEvent = onEvent,
                         wide = wide,
                         modifier = if (wide) {
-                            Modifier.width(300.dp).fillMaxHeight()
+                            Modifier.width(if (designWide) 300.dp else 220.dp).fillMaxHeight()
                         } else {
                             Modifier.weight(1f).fillMaxHeight()
                         },
@@ -178,6 +196,8 @@ fun SettingsPageV2(
                             onOpenDiagnostics = { diagnosticsOpen = true },
                             onCheckUpdate = { updateOpen = true },
                             canCheckUpdate = update != null,
+                            experimental = experimental,
+                            onExperimentalEvent = onExperimentalEvent,
                             modifier = Modifier.weight(1f),
                         )
                     }

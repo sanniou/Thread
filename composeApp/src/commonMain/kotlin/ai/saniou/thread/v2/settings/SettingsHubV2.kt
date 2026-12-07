@@ -61,6 +61,8 @@ data class SettingsIndexRowV2(
 object SettingsCatalogV2 {
     val rows: List<SettingsIndexRowV2> = listOf(
         SettingsIndexRowV2(SettingsSectionIdV2.Appearance, "主题", listOf("theme", "深色", "amoled", "跟随系统")),
+        SettingsIndexRowV2(SettingsSectionIdV2.Appearance, "强调色", listOf("accent", "取色", "dynamic color")),
+        SettingsIndexRowV2(SettingsSectionIdV2.Appearance, "字体", listOf("font", "字族", "衬线", "等宽")),
         SettingsIndexRowV2(SettingsSectionIdV2.Appearance, "密度", listOf("density", "紧凑", "宽松")),
         SettingsIndexRowV2(SettingsSectionIdV2.Appearance, "字号", listOf("字体大小", "font", "缩放")),
         SettingsIndexRowV2(SettingsSectionIdV2.Appearance, "减少动效", listOf("动画", "motion")),
@@ -240,6 +242,8 @@ internal fun SettingsSectionContentV2(
     onOpenDiagnostics: () -> Unit,
     onCheckUpdate: () -> Unit = {},
     canCheckUpdate: Boolean = false,
+    experimental: SettingsExperimentalV2 = SettingsExperimentalV2(),
+    onExperimentalEvent: (SettingsExperimentalEventV2) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val spacing = ThreadThemeV2.spacing
@@ -332,6 +336,8 @@ internal fun SettingsSectionContentV2(
                     },
                     onCheckUpdate = onCheckUpdate,
                     canCheckUpdate = canCheckUpdate,
+                    experimental = experimental,
+                    onExperimentalEvent = onExperimentalEvent,
                     modifier = Modifier.testTag("settings-about"),
                 )
             }

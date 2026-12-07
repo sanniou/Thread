@@ -63,6 +63,8 @@ class FakeSettingsDependenciesV2(
     initialOperations: ai.saniou.thread.domain.model.operations.OperationsSnapshot =
         ai.saniou.thread.domain.model.operations.OperationsSnapshot(),
     initialStoragePrefs: StoragePreferencesV2 = StoragePreferencesV2(),
+    initialExperimental: SettingsExperimentalPreferencesV2 = SettingsExperimentalPreferencesV2(),
+    var experimentalSaveResult: Result<Unit> = Result.success(Unit),
 ) : SettingsDependenciesV2 {
 
     private val preferences = MutableStateFlow(initial)
@@ -73,6 +75,7 @@ class FakeSettingsDependenciesV2(
     private val dohCache = MutableStateFlow(initialCache)
     private val operations = MutableStateFlow(initialOperations)
     private val storagePrefs = MutableStateFlow(initialStoragePrefs)
+    private val experimentalPrefs = MutableStateFlow(initialExperimental)
 
     /** Every CDN write the port accepted, and every probe it ran. */
     val savedCdn: MutableList<CdnSettingsV2> = mutableListOf()
@@ -97,6 +100,19 @@ class FakeSettingsDependenciesV2(
     val saved: MutableList<AppearancePreferences> = mutableListOf()
     var resetCount: Int = 0
         private set
+
+    /** Every experimental write (unlock + both flags) the port accepted. */
+    val savedExperimental: MutableList<SettingsExperimentalPreferencesV2> = mutableListOf()
+
+    override suspend fun loadExperimentalPreferences(): Result<SettingsExperimentalPreferencesV2> =
+        Result.success(experimentalPrefs.value)
+
+    override suspend fun saveExperimentalPreferences(
+        preferences: SettingsExperimentalPreferencesV2,
+    ): Result<Unit> {
+        savedExperimental += preferences
+        return experimentalSaveResult.onSuccess { experimentalPrefs.value = preferences }
+    }
 
     /** Every storage-preference write; the clear-on-exit toggle must land here. */
     val savedStoragePrefs: MutableList<StoragePreferencesV2> = mutableListOf()

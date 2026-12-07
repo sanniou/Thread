@@ -1,6 +1,8 @@
 package ai.saniou.thread.v2.settings
 
+import ai.saniou.coreui.v2.theme.ThreadAccentV2
 import ai.saniou.coreui.v2.theme.ThreadDensityV2
+import ai.saniou.coreui.v2.theme.ThreadFontFamilyV2
 import ai.saniou.coreui.v2.theme.ThreadThemeModeV2
 import ai.saniou.thread.domain.model.settings.AppearancePreferences
 import ai.saniou.thread.network.doh.DohHealthSnapshot
@@ -27,8 +29,10 @@ data class SourceSettingV2(
  * [themeMode], [density] and [reducedMotion] drive the shell theme;
  * [fontScale] is the persisted type scale handed to `ThreadThemeV2`;
  * [readerWidthDp]/[readerLineHeight] are the persisted reading measure handed to
- * article pages through `LocalReadingMeasureV2`. Defaults match the v2 page design
- * (720dp measure, 1.65 line height) so hosts without a store keep their old look.
+ * article pages through `LocalReadingMeasureV2`. [fontFamily] and [accent] are the
+ * token-set style the theme channel paints ([ThreadThemeStyleStoreV2]). Defaults
+ * match the v2 page design (720dp measure, 1.65 line height, stock stacks, indigo)
+ * so hosts without a store keep their old look.
  */
 @Immutable
 data class SettingsAppearanceV2(
@@ -38,6 +42,8 @@ data class SettingsAppearanceV2(
     val fontScale: Float = 1f,
     val readerWidthDp: Int = 720,
     val readerLineHeight: Float = 1.65f,
+    val fontFamily: ThreadFontFamilyV2 = ThreadFontFamilyV2.System,
+    val accent: ThreadAccentV2 = ThreadAccentV2.Default,
 ) {
     companion object {
         val Default: SettingsAppearanceV2 = SettingsAppearanceV2()
@@ -136,6 +142,8 @@ data class SettingsStateV2(
             readerWidthDp = SettingsAppearanceMapperV2.clampReaderWidthDp(preferences.readerWidthDp),
             readerLineHeight =
                 SettingsAppearanceMapperV2.clampReaderLineHeight(preferences.readerLineHeight),
+            fontFamily = SettingsAppearanceMapperV2.fontFamily(preferences.fontFamily),
+            accent = SettingsAppearanceMapperV2.accent(preferences.accent),
         )
 
     val fontScalePercent: Int
@@ -163,6 +171,8 @@ sealed interface SettingsEventV2 {
     data class FontScaleStep(val direction: Int) : SettingsEventV2
     data class ReaderWidthStep(val direction: Int) : SettingsEventV2
     data class ReaderLineHeightStep(val direction: Int) : SettingsEventV2
+    data class FontFamilySelected(val fontFamily: ThreadFontFamilyV2) : SettingsEventV2
+    data class AccentSelected(val accent: ThreadAccentV2) : SettingsEventV2
 
     data object SourcesRequested : SettingsEventV2
     data class SourcesLoaded(val sources: List<SourceSettingV2>) : SettingsEventV2

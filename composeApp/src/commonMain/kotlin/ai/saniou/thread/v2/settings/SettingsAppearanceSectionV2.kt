@@ -20,6 +20,10 @@ import androidx.compose.ui.platform.testTag
 
 internal val ThemeOptionsV2 = ThemeChoiceV2.entries
 
+internal val FontFamilyOptionsV2 = ai.saniou.coreui.v2.theme.ThreadFontFamilyV2.entries
+
+internal val AccentOptionsV2 = ai.saniou.coreui.v2.theme.ThreadAccentV2.entries
+
 internal val DensityOptionsV2 = listOf(
     ai.saniou.coreui.v2.theme.ThreadDensityV2.Comfortable,
     ai.saniou.coreui.v2.theme.ThreadDensityV2.Compact,
@@ -48,6 +52,17 @@ internal fun AppearanceSectionV2(
         )
         ThreadDivider(inset = ThreadDividerInset.Start16)
         SettingsChoiceRowV2(
+            title = "强调色",
+            summary = "强调、选中、焦点与未读颜色一起换色；桌面没有壁纸取色，这是动态取色的桌面替代",
+            options = AccentOptionsV2,
+            selected = state.appearance.accent,
+            label = ::accentLabel,
+            onSelect = { onEvent(SettingsEventV2.AccentSelected(it)) },
+            enabled = enabled,
+            testTag = "settings-accent",
+        )
+        ThreadDivider(inset = ThreadDividerInset.Start16)
+        SettingsChoiceRowV2(
             title = "密度",
             summary = "行高、间距与缩略图一起调整",
             options = DensityOptionsV2,
@@ -56,6 +71,17 @@ internal fun AppearanceSectionV2(
             onSelect = { onEvent(SettingsEventV2.DensitySelected(it)) },
             enabled = enabled,
             testTag = "settings-density",
+        )
+        ThreadDivider(inset = ThreadDividerInset.Start16)
+        SettingsChoiceRowV2(
+            title = "字体",
+            summary = "界面与正文统一换用所选字族；代码与数字保持等宽。导入本地字体文件需要额外的字形加载器，暂不提供",
+            options = FontFamilyOptionsV2,
+            selected = state.appearance.fontFamily,
+            label = ::fontFamilyLabel,
+            onSelect = { onEvent(SettingsEventV2.FontFamilySelected(it)) },
+            enabled = enabled,
+            testTag = "settings-font-family",
         )
         ThreadDivider(inset = ThreadDividerInset.Start16)
         SettingsStepperRowV2(

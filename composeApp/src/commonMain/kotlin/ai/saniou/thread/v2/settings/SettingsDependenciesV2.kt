@@ -204,6 +204,18 @@ interface SettingsDependenciesV2 {
         Result.failure(IllegalStateException("存储偏好未接线"))
 
     /* --------------------------------------------------------------------- */
+    /* 实验性                                                                */
+    /* --------------------------------------------------------------------- */
+
+    /** Stored unlock + the two experimental flags; absent keys read as defaults. */
+    suspend fun loadExperimentalPreferences(): Result<SettingsExperimentalPreferencesV2> =
+        Result.success(SettingsExperimentalPreferencesV2())
+
+    suspend fun saveExperimentalPreferences(
+        preferences: SettingsExperimentalPreferencesV2,
+    ): Result<Unit> = Result.failure(IllegalStateException("实验性设置未接线"))
+
+    /* --------------------------------------------------------------------- */
     /* 屏蔽规则                                                              */
     /* --------------------------------------------------------------------- */
 
