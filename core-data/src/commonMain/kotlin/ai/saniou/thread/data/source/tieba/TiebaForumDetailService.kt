@@ -140,8 +140,11 @@ internal fun mapGetForumDetailResponse(
                 replyCount = thread.reply_num.toLong(),
                 forumId = channelId,
                 forumName = name,
-                // SimpleThreadInfo only carries last-activity time; use it as the card timestamp.
-                createdAtEpochSec = thread.last_time_int.toLong(),
+                // `SimpleThreadInfo` only carries last-activity time. Presenting it as creation
+                // made a 2015 thread replied to a minute ago read「1 分钟前」.
+                createdAtEpochSec = 0,
+                createdAtKnown = false,
+                lastActivityEpochSec = thread.last_time_int.toLong().takeIf { it > 0 },
             )
         },
     )
@@ -160,6 +163,9 @@ internal fun mapSimpleThreadInfoToTopic(
     forumName: String,
     createdAtEpochSec: Long,
     authorId: String = "0",
+    /** The only time this payload carries: last activity, never creation. */
+    lastActivityEpochSec: Long? = null,
+    createdAtKnown: Boolean = createdAtEpochSec > 0,
 ): Topic {
     val body = abstractText.ifBlank { title }
     return Topic(
@@ -176,6 +182,8 @@ internal fun mapSimpleThreadInfoToTopic(
             sourceName = TiebaMapper.SOURCE_NAME,
         ),
         createdAt = Instant.fromEpochSeconds(createdAtEpochSec.coerceAtLeast(0)),
+        createdAtKnown = createdAtKnown,
+        lastReplyAt = lastActivityEpochSec,
         commentCount = replyCount.coerceAtLeast(0),
         sourceId = TiebaMapper.SOURCE_ID,
         sourceName = TiebaMapper.SOURCE_NAME,

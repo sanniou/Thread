@@ -86,4 +86,12 @@ data class Topic(
      * 一个数字。默认 `true`，因为绝大多数读取路径确实带了 `replyCount`。
      */
     val commentCountKnown: Boolean = true,
+
+    /**
+     * 创建时间是否是来源真的给的。
+     *
+     * 版块详情、关联串这类负载只带"最后回复时间"，把它当创建时间会让一条 2015 年的串
+     * 显示成"1 分钟前"。`false` 表示时间未知，列表不渲染时间标签。
+     */
+    val createdAtKnown: Boolean = true,
 )

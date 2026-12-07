@@ -196,7 +196,10 @@ fun Topic.toEntityNoLastKey(
         agreeCount = agreeCount,
         disagreeCount = disagreeCount,
         isCollected = isCollected,
-        lastReplyAt = lastReplyAt ?: 0L,
+        // 0 means "unknown" to the column, but every ORDER BY treats it as 1970 and sinks the
+        // row. Fall back to creation time so an unknown activity time is at worst as old as
+        // the topic itself, never older than everything else.
+        lastReplyAt = lastReplyAt ?: createdAt.toEpochMilliseconds(),
         lastVisitedAt = lastVisitedAt, // Preserved by upsert; null clears the read marker
         lastViewedCommentId = null, // Default value, will be preserved by upsert logic
     )

@@ -61,7 +61,9 @@ fun Feed.toTable(sourceId: String, topicQueries: TopicQueries): EntityTopic {
         agreeCount = topic?.agreeCount,
         disagreeCount = topic?.disagreeCount,
         isCollected = topic?.isCollected,
-        lastReplyAt = topic?.lastReplyAt ?: 0,
+        // An unknown activity time must not sort as 1970; the row is at least as new as its
+        // own creation time.
+        lastReplyAt = topic?.lastReplyAt ?: now.nowToEpochMilliseconds(),
         lastVisitedAt = topic?.lastVisitedAt,
         lastViewedCommentId = topic?.lastViewedCommentId,
     )

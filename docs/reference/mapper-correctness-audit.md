@@ -322,7 +322,7 @@ Reference: TiebaLite renders `author.bawuType` per post (`.../ui/page/thread/Thr
 Fix: `isAdmin = (authorUser ?: post.author)?.is_bawu == 1L` (TiebaLite also distinguishes
 `bawu_type`; the boolean is enough for the badge).
 
-### F11 — Tieba related-thread timestamp
+### F11 — Tieba related-thread timestamp **FIXED 2026-12-08**
 
 `TiebaForumDetailService.kt:135` feeds `thread.last_time_int` as `createdAtEpochSec` into
 `mapSimpleThreadInfoToTopic` (`:154-170`), so `Topic.createdAt` is the *last activity* time. The
@@ -332,7 +332,7 @@ ago reads `1 分钟前`. The payload has no creation time, so the value must not
 the smallest fix is to leave `createdAt` at the epoch sentinel and hide the time label, or add a
 "last activity" field and label it as such.
 
-### F12 — `lastReplyAt = 0` ordering sentinel
+### F12 — `lastReplyAt = 0` ordering sentinel **FIXED 2026-12-08**
 
 - `Feed.toTable` (`core-data/.../source/nmb/remote/dto/Feed.kt:79`) writes
   `lastReplyAt = topic?.lastReplyAt ?: 0` for NMB subscriptions.

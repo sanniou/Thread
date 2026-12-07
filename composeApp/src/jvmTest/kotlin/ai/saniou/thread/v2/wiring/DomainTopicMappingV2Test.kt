@@ -3,6 +3,7 @@ package ai.saniou.thread.v2.wiring
 import ai.saniou.thread.domain.model.forum.Author
 import ai.saniou.thread.domain.model.forum.Topic
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.time.Instant
@@ -20,7 +21,21 @@ class DomainTopicMappingV2Test {
         assertTrue(known.replyCountKnown, "a real zero is still a fact the row may print")
     }
 
-    private fun topic(commentCount: Long, commentCountKnown: Boolean): Topic = Topic(
+    @Test
+    fun aLastActivityTimeIsNotRenderedAsTheCreationTime() {
+        // Forum-detail payloads only carry `last_time_int`; presenting it as creation made a
+        // 2015 thread replied to a minute ago read 「1 分钟前」.
+        val item = topic(commentCount = 3, commentCountKnown = false, createdAtKnown = false)
+            .toFeedItem(nowMs = 1_700_000_000_000)
+        assertEquals("", item.timeLabel)
+        assertEquals(0L, item.createdMillis)
+    }
+
+    private fun topic(
+        commentCount: Long,
+        commentCountKnown: Boolean,
+        createdAtKnown: Boolean = true,
+    ): Topic = Topic(
         id = "1",
         channelId = "4",
         channelName = "",
@@ -34,5 +49,6 @@ class DomainTopicMappingV2Test {
         sourceName = "nmb",
         sourceUrl = "https://nmb.ai/thread/1",
         commentCountKnown = commentCountKnown,
+        createdAtKnown = createdAtKnown,
     )
 }

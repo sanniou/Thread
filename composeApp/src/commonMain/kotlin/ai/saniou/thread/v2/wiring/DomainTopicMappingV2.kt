@@ -23,11 +23,15 @@ internal fun Topic.toFeedItem(nowMs: Long): FeedItemV2 = FeedItemV2(
     authorName = author.name,
     replyCount = commentCount,
     replyCountKnown = commentCountKnown,
-    timeLabel = relativeTimeLabelV2(nowMs, createdAt.toEpochMilliseconds()),
+    timeLabel = if (createdAtKnown) {
+        relativeTimeLabelV2(nowMs, createdAt.toEpochMilliseconds())
+    } else {
+        ""
+    },
     saved = isCollected == true,
     tags = tags.map { it.name },
     link = sourceUrl,
-    createdMillis = createdAt.toEpochMilliseconds(),
+    createdMillis = if (createdAtKnown) createdAt.toEpochMilliseconds() else 0,
     lastActivityMillis = lastReplyAt ?: createdAt.toEpochMilliseconds(),
 )
 
