@@ -85,6 +85,11 @@ class TiebaSource(
         hasJumpPage = true,
         supportsChannelSign = true,
         supportsForumRules = true,
+        // `frsPage` takes the forum's own `sort_type` and essence `cid`/`is_good`; the first
+        // page returns `good_classify` and `sign_in_info` as a side payload.
+        supportsChannelSort = true,
+        // `getBawuInfo` (cmd=301007) returns the forum's real staff team.
+        supportsChannelRoster = true,
         // 投票只读：`thread.poll_info` / `origin_thread_info.poll_info` 是真实负载，
         // 但没有任何已验证的"投票"请求（TiebaLite 未实现，官方 addPollPost 也未在
         // 本仓库里验证过），所以 supportsPollVoting 保持 false。

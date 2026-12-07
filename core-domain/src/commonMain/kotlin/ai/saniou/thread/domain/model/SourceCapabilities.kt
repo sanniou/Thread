@@ -41,6 +41,12 @@ data class SourceCapabilities(
     val supportsChannelSign: Boolean = false,
     /** Read-only forum rules / 吧规. */
     val supportsForumRules: Boolean = false,
+    /** The forum's topic list accepts its own ordering (`ChannelTopicsConnector`). */
+    val supportsChannelSort: Boolean = false,
+    /** The forum has a real per-forum subscription level (Discourse category notifications). */
+    val supportsChannelNotifyLevel: Boolean = false,
+    /** The forum exposes a real staff/moderator roster (Tieba bawu list). */
+    val supportsChannelRoster: Boolean = false,
     /** Follow / unfollow other users (e.g. Tieba concern). */
     val supportsUserFollow: Boolean = false,
     /** Edit own profile (e.g. Tieba profileModify). */

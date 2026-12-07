@@ -23,6 +23,8 @@ class ChannelStoreV2(
 ) {
     private val startSourceId: String? = initialState.selectedSourceId
 
+    private val forumEffects = ChannelForumEffectsV2(dependencies, scope) { dispatch(it) }
+
     private val mutableState = MutableStateFlow(initialState)
     val state: StateFlow<ChannelStateV2> = mutableState.asStateFlow()
 
@@ -60,6 +62,9 @@ class ChannelStoreV2(
     }
 
     fun dispatch(event: ChannelEventV2) {
+        // Closing the one-key sheet is also the job's cancel gesture: a dismissed sheet must
+        // not keep firing server requests the reader can no longer see.
+        if (event == ChannelForumEventV2.CloseBatchSign) forumEffects.cancelBatch()
         val reduction = ChannelReducerV2.reduce(mutableState.value, event)
         if (reduction.state != mutableState.value) mutableState.value = reduction.state
         reduction.effects.forEach(::execute)
@@ -76,10 +81,14 @@ class ChannelStoreV2(
             is ChannelEffectV2.LoadTopicHubs -> loadTopicHubs(effect)
             is ChannelEffectV2.OpenTopicHub -> dependencies.openTopicHub(effect.hub)
             is ChannelEffectV2.SearchChannel -> searchChannel(effect)
+            is ChannelForumEffectV2 -> executeForum(effect)
         }
     }
 
+    private fun executeForum(effect: ChannelForumEffectV2) = forumEffects.execute(effect)
+
     private fun observe(sourceId: String) {
+        forumEffects.loadPreferences(sourceId)
         observeJob?.cancel()
         observeJob = scope.launch {
             dependencies.observeChannels(sourceId)
@@ -123,10 +132,13 @@ class ChannelStoreV2(
         }
         val token = topicsGeneration
         topicsJob = scope.launch {
+            val state = mutableState.value
             val result = dependencies.loadTopics(
                 sourceId = effect.sourceId,
                 channelId = effect.channelId,
                 token = effect.token,
+                sort = state.forums.sort,
+                classifyId = state.forums.classifyId,
             )
             if (!effect.append && token != topicsGeneration) return@launch
             result.fold(
@@ -140,6 +152,15 @@ class ChannelStoreV2(
                             page = page,
                         ),
                     )
+                    val meta = page.meta
+                    if (!effect.append && meta != null) {
+                        dispatch(
+                            ChannelForumEventV2.MetaLoaded(
+                                channelId = effect.channelId,
+                                meta = meta,
+                            ),
+                        )
+                    }
                 },
                 onFailure = { error ->
                     dispatch(

@@ -108,6 +108,7 @@ class DiscourseSourceFactory(
             solved = DiscourseSolvedConnector(connectorContext),
             topicTracking = DiscourseTopicTrackingConnector(connectorContext),
             notifications = DiscourseNotificationConnector(connectorContext),
+            channelNotifyLevel = DiscourseCategoryNotifyConnector(connectorContext),
             bookmarks = DiscourseBookmarkConnector(connectorContext),
             userProfile = DiscourseUserProfileConnector(
                 context = connectorContext,

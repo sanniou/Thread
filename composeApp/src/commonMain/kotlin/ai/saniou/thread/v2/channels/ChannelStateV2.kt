@@ -1,82 +1,9 @@
 package ai.saniou.thread.v2.channels
 
 import ai.saniou.coreui.v2.primitives.ThreadEmptyReasonV2
-import ai.saniou.coreui.v2.theme.ThreadSourceV2
-import ai.saniou.thread.domain.model.SourceCapabilities
 import ai.saniou.thread.domain.paging.PageToken
 import ai.saniou.thread.v2.feed.FeedItemV2
 import androidx.compose.runtime.Immutable
-
-/** One source as the channel browser sees it. Capabilities are never re-derived in the page. */
-@Immutable
-data class ChannelSourceV2(
-    val id: String,
-    val name: String,
-    val accent: ThreadSourceV2,
-    val capabilities: SourceCapabilities = SourceCapabilities.Default,
-    /**
-     * True when the wired connector registry actually has a `ForumDetailConnector`
-     * for this source. This is connector existence, not a declared capability, so
-     * the page never renders a detail action that would fail at the port.
-     */
-    val supportsForumDetail: Boolean = false,
-    /** True when the wired registry has a real `ChannelFollowConnector` for this source. */
-    val supportsChannelFollow: Boolean = false,
-    /** True when the wired registry has a real `TopicHubConnector` for this source. */
-    val supportsTopicHub: Boolean = false,
-    /**
-     * True when the wired registry holds a real in-forum search connector
-     * (`searchChannelPage`). The topics pane then offers 「吧内搜索」; without it the
-     * entry is absent rather than broken.
-     */
-    val supportsInChannelSearch: Boolean = false,
-)
-
-/**
- * One channel in the source catalog.
- *
- * [children] is the real sub-channel tree where the connector exposes one (Discourse
- * categories). Flat connectors keep [parentId] so the presentation tree can still nest
- * entries without inventing a hierarchy in the page.
- */
-@Immutable
-data class ChannelItemV2(
-    val id: String,
-    val name: String,
-    val displayName: String? = null,
-    val groupId: String = "",
-    val groupName: String = "",
-    val topicCount: Long? = null,
-    val postCount: Long? = null,
-    val description: String = "",
-    val tag: String? = null,
-    val parentId: String? = null,
-    val sort: Long? = null,
-    val canCreateTopic: Boolean? = null,
-    val children: List<ChannelItemV2> = emptyList(),
-    /** Catalog-provided follow state; `null` means the source did not report it. */
-    val isFollowed: Boolean? = null,
-) {
-    val title: String
-        get() = displayName?.takeIf { it.isNotBlank() } ?: name
-
-    val isTimeline: Boolean
-        get() = tag == "timeline"
-
-    val hasChildren: Boolean
-        get() = children.isNotEmpty()
-}
-
-/** One collapsible group of root channels (`Channel.groupName`). */
-@Immutable
-data class ChannelGroupV2(
-    val id: String,
-    val name: String,
-    val channels: List<ChannelItemV2>,
-) {
-    val channelCount: Int
-        get() = channels.sumOf { it.flattenedCount() }
-}
 
 /**
  * One topic row inside a channel.
@@ -104,6 +31,8 @@ data class ChannelTopicPageV2(
     val hasMore: Boolean = nextToken != null,
     val totalItems: Long? = null,
     val totalPages: Long? = null,
+    /** First-page side payload reported by the source's browse connector; null otherwise. */
+    val meta: ai.saniou.thread.domain.source.ChannelBrowseMeta? = null,
 )
 
 /** One real topic aggregation hub offered by the source's topic tab. */
@@ -194,6 +123,8 @@ data class ChannelStateV2(
     val searchError: String? = null,
     val searchToken: PageToken? = null,
     val searchHasMore: Boolean = false,
+    /** Forum-family state: browse axes, sign state, pins and the forum sheets. */
+    val forums: ChannelForumsStateV2 = ChannelForumsStateV2(),
 ) {
     val selectedSource: ChannelSourceV2?
         get() = sources.firstOrNull { it.id == selectedSourceId }
@@ -286,65 +217,6 @@ data class ChannelStateV2(
     val supportsSearch: Boolean
         get() = selectedSource?.supportsInChannelSearch == true
 }
-
-private const val UNGROUPED = "未分组"
-
-/**
- * Builds presentation groups from a source catalog. Flat connectors that only carry
- * `parentId` are nested here; connectors that already build a tree keep their children.
- * Group order follows repository order so the connector stays in charge of ranking.
- */
-internal fun List<ChannelItemV2>.toChannelGroupsV2(): List<ChannelGroupV2> =
-    nestChannelTreeV2()
-        .groupBy { it.groupName.ifBlank { UNGROUPED } }
-        .map { (name, channels) ->
-            ChannelGroupV2(id = name, name = name, channels = channels)
-        }
-
-private fun List<ChannelItemV2>.nestChannelTreeV2(): List<ChannelItemV2> {
-    val ids = mapTo(HashSet()) { it.id }
-    val childrenByParent = filter { channel ->
-        val parentId = channel.parentId
-        parentId != null && parentId in ids && parentId != channel.id
-    }.groupBy { it.parentId.orEmpty() }
-    if (childrenByParent.isEmpty()) return this
-
-    val childIds = childrenByParent.values.flatten().mapTo(HashSet()) { it.id }
-
-    fun attach(channel: ChannelItemV2, seen: Set<String>): ChannelItemV2 {
-        val nested = childrenByParent[channel.id].orEmpty()
-            .filterNot { it.id in seen }
-            .map { attach(it, seen + it.id) }
-        val existing = channel.children
-            .filterNot { it.id in seen }
-            .map { attach(it, seen + it.id) }
-        return channel.copy(children = (existing + nested).distinctBy { it.id })
-    }
-
-    return filter { it.id !in childIds }.map { attach(it, setOf(it.id)) }
-}
-
-private fun ChannelItemV2.filteredBy(query: String): ChannelItemV2? {
-    val selfMatches = title.contains(query, ignoreCase = true) ||
-        name.contains(query, ignoreCase = true) ||
-        description.contains(query, ignoreCase = true)
-    if (selfMatches) return this
-    val matchingChildren = children.mapNotNull { it.filteredBy(query) }
-    return if (matchingChildren.isEmpty()) null else copy(children = matchingChildren)
-}
-
-private fun ChannelItemV2.containsChannel(id: String): Boolean =
-    this.id == id || children.any { it.containsChannel(id) }
-
-private fun List<ChannelItemV2>.findChannel(id: String): ChannelItemV2? {
-    forEach { channel ->
-        if (channel.id == id) return channel
-        channel.children.findChannel(id)?.let { return it }
-    }
-    return null
-}
-
-private fun ChannelItemV2.flattenedCount(): Int = 1 + children.sumOf { it.flattenedCount() }
 
 /** Page events. Every mutation flows through [ChannelReducerV2]. */
 sealed interface ChannelEventV2 {

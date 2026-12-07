@@ -79,6 +79,8 @@ import ai.saniou.thread.data.source.tieba.TiebaChannelMembership
 import ai.saniou.thread.data.source.tieba.TiebaThreadStoreSync
 import ai.saniou.thread.data.source.tieba.TiebaInboxSync
 import ai.saniou.thread.data.source.tieba.TiebaUserLikeForumSync
+import ai.saniou.thread.data.source.tieba.TiebaChannelBrowse
+import ai.saniou.thread.data.source.tieba.TiebaChannelRoster
 import ai.saniou.thread.data.source.tieba.TiebaChannelSign
 import ai.saniou.thread.data.source.tieba.TiebaForumRuleService
 import ai.saniou.thread.data.source.tieba.TiebaForumDetailService
@@ -261,6 +263,20 @@ val dataModule = DI.Module("dataModule") {
         )
     }
     bindSingleton {
+        // `frsPage` 的 sort_type/cid/is_good 也只在 V12 上调用（MixedTiebaApiImpl.frsPage）。
+        TiebaChannelBrowse(
+            protobufApi = instance(tag = "V12"),
+            parameterProvider = instance(),
+        )
+    }
+    bindSingleton {
+        // getBawuInfo (cmd=301007) 同样是 V12 + `common` + stoken。
+        TiebaChannelRoster(
+            protobufApi = instance(tag = "V12"),
+            parameterProvider = instance(),
+        )
+    }
+    bindSingleton {
         TiebaForumDetailService(
             protobufApi = instance(tag = "V12"),
             parameterProvider = instance(),
@@ -331,6 +347,10 @@ val dataModule = DI.Module("dataModule") {
                     topicHub = instance<TiebaTopicHubService>(),
                     report = instance<TiebaReportService>(),
                     channelFollow = instance<TiebaChannelMembership>(),
+                    forumRules = instance<TiebaForumRuleService>(),
+                    channelTopics = instance<TiebaChannelBrowse>(),
+                    channelSign = instance<TiebaChannelSign>(),
+                    channelRoster = instance<TiebaChannelRoster>(),
                     postActions = instance<TiebaPostActionConnector>(),
                     // Tieba saves through the local store, which mirrors topic saves to the
                     // official addstore/rmstore endpoints.

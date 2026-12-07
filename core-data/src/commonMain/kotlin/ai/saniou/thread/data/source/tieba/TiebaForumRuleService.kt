@@ -5,6 +5,7 @@ import ai.saniou.thread.data.source.tieba.remote.OfficialProtobufTiebaApi
 import ai.saniou.thread.data.source.tieba.remote.TiebaProtoBuilder
 import ai.saniou.thread.domain.model.forum.ForumRuleDetail
 import ai.saniou.thread.domain.model.forum.ForumRuleItem
+import ai.saniou.thread.domain.source.ForumRuleConnector
 import com.huanchengfly.tieba.post.api.models.protos.forumRuleDetail.ForumRuleDetailRequest
 import com.huanchengfly.tieba.post.api.models.protos.forumRuleDetail.ForumRuleDetailRequestData
 
@@ -14,8 +15,11 @@ import com.huanchengfly.tieba.post.api.models.protos.forumRuleDetail.ForumRuleDe
 class TiebaForumRuleService(
     private val protobufApi: OfficialProtobufTiebaApi,
     private val parameterProvider: TiebaParameterProvider,
-) {
-    val sourceId: String = TiebaMapper.SOURCE_ID
+) : ForumRuleConnector {
+    override val sourceId: String = TiebaMapper.SOURCE_ID
+
+    override suspend fun getForumRules(channelId: String): Result<ForumRuleDetail> =
+        runCatching { load(channelId) }
 
     suspend fun load(channelId: String): ForumRuleDetail {
         val forumId = channelId.toLongOrNull()

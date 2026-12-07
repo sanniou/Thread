@@ -6,10 +6,15 @@ import ai.saniou.thread.domain.source.AssignConnector
 import ai.saniou.thread.domain.source.BoostConnector
 import ai.saniou.thread.domain.source.BookmarkConnector
 import ai.saniou.thread.domain.source.ChannelFollowConnector
+import ai.saniou.thread.domain.source.ChannelNotifyLevelConnector
+import ai.saniou.thread.domain.source.ChannelRosterConnector
+import ai.saniou.thread.domain.source.ChannelSignConnector
+import ai.saniou.thread.domain.source.ChannelTopicsConnector
 import ai.saniou.thread.domain.source.ChatConnector
 import ai.saniou.thread.domain.source.DraftConnector
 import ai.saniou.thread.domain.source.FeedConnector
 import ai.saniou.thread.domain.source.ForumDetailConnector
+import ai.saniou.thread.domain.source.ForumRuleConnector
 import ai.saniou.thread.domain.source.ForumSearchConnector
 import ai.saniou.thread.domain.source.InviteConnector
 import ai.saniou.thread.domain.source.LoginConnector
@@ -52,6 +57,11 @@ data class RuntimeSourceRegistration(
     val topicHub: TopicHubConnector? = null,
     val report: ReportConnector? = null,
     val channelFollow: ChannelFollowConnector? = null,
+    val forumRules: ForumRuleConnector? = null,
+    val channelTopics: ChannelTopicsConnector? = null,
+    val channelSign: ChannelSignConnector? = null,
+    val channelNotifyLevel: ChannelNotifyLevelConnector? = null,
+    val channelRoster: ChannelRosterConnector? = null,
     val feed: FeedConnector? = null,
     val topicStream: TopicStreamConnector? = null,
     val pollVoting: PollVotingConnector? = null,
@@ -102,6 +112,11 @@ data class RuntimeSourceRegistration(
             topicHub,
             report,
             channelFollow,
+            forumRules,
+            channelTopics,
+            channelSign,
+            channelNotifyLevel,
+            channelRoster,
             feed,
             topicStream,
             pollVoting,
@@ -144,6 +159,11 @@ data class RuntimeSourceRegistration(
             topicHub = topicHub,
             report = report,
             channelFollow = channelFollow,
+            forumRules = forumRules,
+            channelTopics = channelTopics,
+            channelSign = channelSign,
+            channelNotifyLevel = channelNotifyLevel,
+            channelRoster = channelRoster,
             feed = feed,
             topicStream = topicStream,
             pollVoting = pollVoting,

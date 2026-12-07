@@ -4,15 +4,26 @@ import ai.saniou.thread.domain.model.TrendParams
 import ai.saniou.thread.domain.model.forum.Channel
 import ai.saniou.thread.domain.model.forum.ForumDetail
 import ai.saniou.thread.domain.model.forum.ForumMember
+import ai.saniou.thread.domain.model.forum.ForumRuleDetail
 import ai.saniou.thread.domain.paging.PageAnchor
 import ai.saniou.thread.domain.paging.PageRequest
 import ai.saniou.thread.domain.paging.PageToken
+import ai.saniou.thread.domain.repository.SettingsRepository
 import ai.saniou.thread.domain.repository.SourceRepository
+import ai.saniou.thread.domain.repository.getValue
+import ai.saniou.thread.domain.repository.saveValue
+import ai.saniou.thread.domain.source.ChannelNotifyLevel
+import ai.saniou.thread.domain.source.ChannelRoster
+import ai.saniou.thread.domain.source.ChannelSignBatchResult
+import ai.saniou.thread.domain.source.ChannelSignProgress
+import ai.saniou.thread.domain.source.ChannelSignResult
+import ai.saniou.thread.domain.source.ChannelTopicSort
 import ai.saniou.thread.domain.source.ConnectorRegistry
 import ai.saniou.thread.v2.channels.ChannelDependenciesV2
 import ai.saniou.thread.v2.channels.ChannelDetailV2
 import ai.saniou.thread.v2.channels.ChannelItemV2
 import ai.saniou.thread.v2.channels.ChannelMemberV2
+import ai.saniou.thread.v2.channels.ChannelPreferencesV2
 import ai.saniou.thread.v2.channels.ChannelSourceV2
 import ai.saniou.thread.v2.channels.ChannelTopicHubV2
 import ai.saniou.thread.v2.channels.ChannelTopicPageV2
@@ -49,6 +60,13 @@ class DomainChannelDependenciesV2(
     private val registry: ConnectorRegistry? = null,
     private val onOpenThread: (ChannelTopicV2) -> Unit = {},
     private val onOpenTopicHub: (ChannelTopicHubV2) -> Unit = {},
+    /**
+     * Local preference store for pins and per-forum ordering.
+     *
+     * `null` keeps the page fully usable for a caller that has no store (tests/previews):
+     * pins and sorts then last for the session instead of falling back to a fake value.
+     */
+    private val settings: SettingsRepository? = null,
     private val nowMs: () -> Long = { currentTimeMs() },
 ) : ChannelDependenciesV2 {
 
@@ -66,6 +84,11 @@ class DomainChannelDependenciesV2(
                 supportsTopicHub = registry?.topicHub(source.id) != null,
                 supportsInChannelSearch = registry?.search(source.id) != null &&
                     source.capabilities.search.inChannelSearch,
+                supportsForumRules = registry?.forumRules(source.id) != null,
+                supportsChannelSign = registry?.channelSign(source.id) != null,
+                supportsChannelSort = registry?.channelTopics(source.id) != null,
+                supportsChannelRoster = registry?.channelRoster(source.id) != null,
+                supportsChannelNotifyLevel = registry?.channelNotifyLevel(source.id) != null,
             )
         }
 
@@ -86,6 +109,8 @@ class DomainChannelDependenciesV2(
         sourceId: String,
         channelId: String,
         token: PageToken?,
+        sort: ChannelTopicSort?,
+        classifyId: String?,
     ): Result<ChannelTopicPageV2> {
         val source = sourceRepository.getSource(sourceId)
             ?: return Result.failure(IllegalArgumentException("未知来源：$sourceId"))
@@ -93,12 +118,42 @@ class DomainChannelDependenciesV2(
             ?: return Result.failure(
                 UnsupportedOperationException("来源 $sourceId 未接入令牌分页"),
             )
-        val isTimeline = runCatching {
+        val channel = runCatching {
             source.observeChannels().first()
                 .flattenedChannels()
                 .firstOrNull { it.id == channelId }
-                ?.tag == "timeline"
-        }.getOrDefault(false)
+        }.getOrNull()
+        val isTimeline = channel?.tag == "timeline"
+        val browse = registry?.channelTopics(sourceId)
+        // A source with its own ordering/essence axes browses through the connector so the
+        // request carries `sort_type`/`cid`/`is_good` and the first page's side payload.
+        if (browse != null) {
+            val request = PageRequest(
+                anchor = token?.let(PageAnchor::After) ?: PageAnchor.Start,
+                limit = profile.pageSize,
+                queryFingerprint = pagingQueryFingerprint(
+                    "channel" to channelId,
+                    "sort" to (sort ?: ChannelTopicSort.ReplyTime).wireValue,
+                    "classify" to classifyId,
+                ),
+            )
+            return browse.browse(
+                channelId = channelId,
+                channelName = channel?.name ?: channelId,
+                sort = sort ?: ChannelTopicSort.ReplyTime,
+                classifyId = classifyId,
+                request = request,
+            ).map { browsePage ->
+                ChannelTopicPageV2(
+                    items = browsePage.page.items.map { it.toChannelTopicV2(nowMs()) },
+                    nextToken = browsePage.page.next,
+                    hasMore = browsePage.page.hasMore,
+                    totalItems = browsePage.page.totalItems,
+                    totalPages = browsePage.page.totalPages,
+                    meta = browsePage.meta,
+                )
+            }
+        }
         val request = PageRequest(
             anchor = token?.let(PageAnchor::After) ?: PageAnchor.Start,
             limit = profile.pageSize,
@@ -209,6 +264,123 @@ class DomainChannelDependenciesV2(
         }
     }
 
+    // ---- forum family: rules / sign / roster / notify level ----
+
+    override suspend fun forumRules(sourceId: String, channelId: String): Result<ForumRuleDetail> {
+        val connector = registry?.forumRules(sourceId)
+            ?: return Result.failure(
+                UnsupportedOperationException("来源 $sourceId 不支持吧规"),
+            )
+        return connector.getForumRules(channelId)
+    }
+
+    override suspend fun signChannel(
+        sourceId: String,
+        channelId: String,
+        channelName: String,
+    ): Result<ChannelSignResult> {
+        val connector = registry?.channelSign(sourceId)
+            ?: return Result.failure(
+                UnsupportedOperationException("来源 $sourceId 不支持签到"),
+            )
+        return connector.sign(channelId, channelName)
+    }
+
+    override suspend fun signAllChannels(
+        sourceId: String,
+        slowMode: Boolean,
+        onProgress: (ChannelSignProgress) -> Unit,
+    ): Result<ChannelSignBatchResult> {
+        val connector = registry?.channelSign(sourceId)
+            ?: return Result.failure(
+                UnsupportedOperationException("来源 $sourceId 不支持一键签到"),
+            )
+        return connector.signAll(slowMode = slowMode, onProgress = onProgress)
+    }
+
+    override suspend fun channelNotifyLevel(
+        sourceId: String,
+        channelId: String,
+    ): Result<ChannelNotifyLevel> {
+        val connector = registry?.channelNotifyLevel(sourceId)
+            ?: return Result.failure(
+                UnsupportedOperationException("来源 $sourceId 不支持订阅级别"),
+            )
+        return connector.read(channelId)
+    }
+
+    override suspend fun saveChannelNotifyLevel(
+        sourceId: String,
+        channelId: String,
+        levelId: Int,
+    ): Result<Unit> {
+        val connector = registry?.channelNotifyLevel(sourceId)
+            ?: return Result.failure(
+                UnsupportedOperationException("来源 $sourceId 不支持订阅级别"),
+            )
+        return connector.set(channelId, levelId)
+    }
+
+    override suspend fun channelRoster(
+        sourceId: String,
+        channelId: String,
+    ): Result<ChannelRoster> {
+        val connector = registry?.channelRoster(sourceId)
+            ?: return Result.failure(
+                UnsupportedOperationException("来源 $sourceId 不支持吧务名单"),
+            )
+        return connector.getRoster(channelId)
+    }
+
+    // ---- local preferences (pins + per-forum ordering) ----
+
+    override suspend fun channelPreferences(sourceId: String): ChannelPreferencesV2 {
+        val store = settings ?: return ChannelPreferencesV2()
+        val sorts = runCatching { store.getValue<String>(sortsKey(sourceId)) }.getOrNull()
+        val pins = runCatching { store.getValue<String>(pinsKey(sourceId)) }.getOrNull()
+        return ChannelPreferencesV2(
+            pinnedChannelIds = pins.decodeLines().filter(String::isNotBlank).toSet(),
+            sorts = sorts.decodeLines().mapNotNull { line ->
+                val separator = line.indexOf('\t')
+                if (separator <= 0) return@mapNotNull null
+                val channelId = line.substring(0, separator)
+                val name = line.substring(separator + 1)
+                val sort = ChannelTopicSort.entries.firstOrNull { it.name == name }
+                    ?: return@mapNotNull null
+                channelId to sort
+            }.toMap(),
+        )
+    }
+
+    override suspend fun saveChannelSort(
+        sourceId: String,
+        channelId: String,
+        sort: ChannelTopicSort,
+    ) {
+        val store = settings ?: return
+        val current = runCatching { store.getValue<String>(sortsKey(sourceId)) }
+            .getOrNull().decodeLines().filter(String::isNotBlank).toMutableList()
+        current.removeAll { it.substringBefore('\t') == channelId }
+        current.add("$channelId\t${sort.name}")
+        runCatching { store.saveValue(sortsKey(sourceId), current.joinToString("\n")) }
+    }
+
+    override suspend fun saveChannelPin(
+        sourceId: String,
+        channelId: String,
+        pinned: Boolean,
+    ) {
+        val store = settings ?: return
+        val current = runCatching { store.getValue<String>(pinsKey(sourceId)) }
+            .getOrNull().decodeLines().filter(String::isNotBlank).toMutableSet()
+        if (pinned) current.add(channelId) else current.remove(channelId)
+        runCatching { store.saveValue(pinsKey(sourceId), current.joinToString("\n")) }
+    }
+
+    private fun sortsKey(sourceId: String): String = "v2.channel.sorts.$sourceId"
+
+    private fun pinsKey(sourceId: String): String = "v2.channel.pinned.$sourceId"
+
     override suspend fun forumDetail(
         sourceId: String,
         channelId: String,
@@ -267,6 +439,9 @@ internal fun ForumMember.toChannelMemberV2(): ChannelMemberV2 = ChannelMemberV2(
     avatarUrl = avatarUrl?.takeIf { it.isNotBlank() },
     level = level,
 )
+
+private fun String?.decodeLines(): List<String> =
+    this?.takeIf(String::isNotBlank)?.split('\n') ?: emptyList()
 
 @OptIn(ExperimentalTime::class)
 private fun currentTimeMs(): Long = Clock.System.now().toEpochMilliseconds()

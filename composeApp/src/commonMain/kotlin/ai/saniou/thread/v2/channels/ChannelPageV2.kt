@@ -203,6 +203,18 @@ fun ChannelPageV2(
         if (state.isTopicHubPickerOpen) {
             ChannelTopicHubSheetV2(state = state, onEvent = onEvent)
         }
+        if (state.forums.isRulesOpen) {
+            ChannelRulesSheetV2(state = state, onEvent = onEvent)
+        }
+        if (state.forums.isRosterOpen) {
+            ChannelRosterSheetV2(state = state, onEvent = onEvent)
+        }
+        if (state.forums.isNotifyOpen) {
+            ChannelNotifySheetV2(state = state, onEvent = onEvent)
+        }
+        if (state.forums.isBatchSignOpen) {
+            ChannelBatchSignSheetV2(state = state, onEvent = onEvent)
+        }
     }
 }
 
@@ -323,6 +335,7 @@ private fun ChannelCatalogListV2(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = spacing.s5),
     ) {
+        val pinned = state.forums.pinnedChannelIds
         state.visibleGroups.forEach { group ->
             val expanded = state.hasActiveFilter || group.id in state.expandedGroupIds
             item(key = "group:${group.id}", contentType = "channel-group") {
@@ -353,7 +366,7 @@ private fun ChannelCatalogListV2(
             }
             if (expanded) {
                 channelRowsV2(
-                    channels = group.channels,
+                    channels = group.channels.pinnedFirstV2(pinned),
                     depth = 0,
                     state = state,
                     onEvent = onEvent,
@@ -369,7 +382,7 @@ private fun LazyListScope.channelRowsV2(
     state: ChannelStateV2,
     onEvent: (ChannelEventV2) -> Unit,
 ) {
-    channels.forEach { channel ->
+    channels.pinnedFirstV2(state.forums.pinnedChannelIds).forEach { channel ->
         item(key = "channel:${channel.id}", contentType = "channel") {
             ChannelRowV2(channel = channel, depth = depth, state = state, onEvent = onEvent)
         }
@@ -430,6 +443,12 @@ private fun ChannelRowV2(
                     onClick = { onEvent(ChannelEventV2.OpenChannelDetail(channel.id)) },
                 ),
             )
+            add(
+                ThreadPopoverEntryV2.Item(
+                    label = if (state.forums.isPinned(channel.id)) "取消置顶" else "置顶板块",
+                    onClick = { onEvent(ChannelForumEventV2.TogglePin(channel.id)) },
+                ),
+            )
             if (state.selectedSource?.supportsChannelFollow == true) {
                 add(ThreadPopoverEntryV2.Divider)
                 add(
@@ -449,6 +468,9 @@ private fun ChannelRowV2(
             )
             if (channel.isTimeline) {
                 ThreadBadge(text = "时间线", tone = ThreadBadgeTone.Neutral)
+            }
+            if (state.forums.isPinned(channel.id)) {
+                ThreadBadge(text = "置顶", tone = ThreadBadgeTone.Neutral)
             }
         },
         trailing = {
@@ -618,6 +640,7 @@ private fun ChannelTopicsHeaderV2(
             Text("↻", style = typography.sectionTitle)
         }
     }
+    ChannelForumFilterRowV2(state = state, onEvent = onEvent)
     if (state.supportsSearch) {
         ChannelSearchBarV2(state = state, onEvent = onEvent)
     }
@@ -690,7 +713,7 @@ internal fun ChannelTopicListV2(
 }
 
 @Composable
-private fun ChannelTopicRowV2(
+internal fun ChannelTopicRowV2(
     topic: ChannelTopicV2,
     state: ChannelStateV2,
     onClick: () -> Unit,
@@ -849,6 +872,11 @@ private fun ChannelTopicsEmptyV2(
     }
 }
 
+/** Pinned channels first, stable inside each part; children follow the same rule. */
+internal fun List<ChannelItemV2>.pinnedFirstV2(pinned: Set<String>): List<ChannelItemV2> =
+    if (pinned.isEmpty()) this
+    else sortedWith(compareByDescending<ChannelItemV2> { it.id in pinned })
+
 private fun channelMetaV2(channel: ChannelItemV2): String {
     val description = channel.description.replace('\n', ' ').trim()
     if (description.isNotBlank()) return description.take(72)
@@ -960,235 +988,6 @@ private fun ChannelDetailSheetV2(
                 detail = detail,
                 state = state,
                 onEvent = onEvent,
-            )
-        }
-    }
-}
-
-@Composable
-private fun ChannelDetailBodyV2(
-    detail: ChannelDetailV2,
-    state: ChannelStateV2,
-    onEvent: (ChannelEventV2) -> Unit,
-) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
-    val accent = state.selectedSource?.accent
-
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(spacing.s4),
-        verticalAlignment = Alignment.Top,
-    ) {
-        Box(Modifier.size(ThreadAvatarSizeV2.Xl.size)) {
-            ThreadAvatar(
-                name = detail.title,
-                size = ThreadAvatarSizeV2.Xl,
-                source = accent,
-            )
-            if (!detail.avatarUrl.isNullOrBlank()) {
-                ThreadImageV2(
-                    url = detail.avatarUrl,
-                    contentDescription = "${detail.title} 的吧头像",
-                    modifier = Modifier.matchParentSize().clip(CircleShape),
-                )
-            }
-        }
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(spacing.s2),
-        ) {
-            Text(
-                text = detail.title,
-                style = typography.sectionTitle,
-                color = colors.ink,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (detail.displayName != null && detail.displayName != detail.forumName) {
-                Text(
-                    text = detail.forumName,
-                    style = typography.meta,
-                    color = colors.inkMuted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(spacing.s2),
-                verticalArrangement = Arrangement.spacedBy(spacing.s2),
-            ) {
-                if (detail.isFollowed) {
-                    ThreadBadge(text = "已关注", tone = ThreadBadgeTone.Accent)
-                }
-                detail.level?.let { level ->
-                    ThreadBadge(
-                        text = detail.levelName?.takeIf { it.isNotBlank() }?.let { "$level · $it" }
-                            ?: "等级 $level",
-                        tone = ThreadBadgeTone.Neutral,
-                    )
-                }
-                accent?.let { source ->
-                    val sourceName = state.selectedSource?.name.orEmpty()
-                    if (sourceName.isNotBlank()) {
-                        ThreadBadge(
-                            text = sourceName,
-                            tone = ThreadBadgeTone.Source,
-                            source = source,
-                        )
-                    }
-                }
-            }
-        }
-    }
-
-    Spacer(Modifier.height(spacing.s3))
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(spacing.s3),
-    ) {
-        ChannelFollowButtonV2(
-            state = state,
-            channelId = detail.channelId,
-            onEvent = onEvent,
-        )
-    }
-    ChannelFollowErrorV2(state = state)
-
-    detail.intro?.let { intro ->
-        Spacer(Modifier.height(spacing.s4))
-        Text(
-            text = intro,
-            style = typography.uiBody,
-            color = colors.inkSecondary,
-        )
-    }
-
-    if (detail.stats.isNotEmpty()) {
-        Spacer(Modifier.height(spacing.s4))
-        FlowRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(spacing.s2),
-            verticalArrangement = Arrangement.spacedBy(spacing.s2),
-        ) {
-            detail.stats.forEach { (label, value) ->
-                ChannelDetailStatV2(label = label, value = value)
-            }
-        }
-    }
-
-    if (detail.members.isNotEmpty()) {
-        Spacer(Modifier.height(spacing.s5))
-        ThreadSectionHeader(
-            title = "成员",
-            count = detail.memberCount?.let { "${compactCountLabelV2(it)} 人" },
-        )
-        detail.members.forEach { member ->
-            ChannelMemberRowV2(member = member, accent = accent)
-        }
-    }
-
-    if (detail.threads.isNotEmpty()) {
-        Spacer(Modifier.height(spacing.s5))
-        ThreadSectionHeader(
-            title = "热门主题",
-            count = "${detail.threads.size} 个",
-        )
-        detail.threads.forEach { topic ->
-            ChannelTopicRowV2(
-                topic = topic,
-                state = state,
-                onClick = { onEvent(ChannelEventV2.OpenChannelDetailThread(topic.topicId)) },
-            )
-        }
-    }
-
-    if (detail.members.isEmpty() && detail.threads.isEmpty()) {
-        Spacer(Modifier.height(spacing.s4))
-        Text(
-            text = "来源没有提供成员或热门主题。",
-            style = typography.meta,
-            color = colors.inkMuted,
-        )
-    }
-}
-
-@Composable
-private fun ChannelDetailStatV2(label: String, value: Long) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
-    Row(
-        modifier = Modifier
-            .background(
-                colors.surfaceSunken,
-                RoundedCornerShape(ThreadThemeV2.radii.sm),
-            )
-            .padding(horizontal = spacing.s3, vertical = spacing.s2),
-        horizontalArrangement = Arrangement.spacedBy(spacing.s1),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = compactCountLabelV2(value),
-            style = typography.uiBody,
-            color = colors.ink,
-            maxLines = 1,
-        )
-        Text(
-            text = label,
-            style = typography.micro,
-            color = colors.inkMuted,
-            maxLines = 1,
-        )
-    }
-}
-
-@Composable
-private fun ChannelMemberRowV2(
-    member: ChannelMemberV2,
-    accent: ThreadSourceV2?,
-) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 48.dp)
-            .padding(horizontal = spacing.s5),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(spacing.s3),
-    ) {
-        Box(Modifier.size(ThreadAvatarSizeV2.Md.size)) {
-            ThreadAvatar(
-                name = member.name,
-                size = ThreadAvatarSizeV2.Md,
-                source = accent,
-            )
-            if (!member.avatarUrl.isNullOrBlank()) {
-                ThreadImageV2(
-                    url = member.avatarUrl,
-                    contentDescription = "${member.name} 的头像",
-                    modifier = Modifier.matchParentSize().clip(CircleShape),
-                )
-            }
-        }
-        Text(
-            text = member.name,
-            style = typography.uiBody,
-            color = colors.ink,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
-        member.level?.let { level ->
-            Text(
-                text = "等级 $level",
-                style = typography.micro,
-                color = colors.inkMuted,
-                maxLines = 1,
             )
         }
     }

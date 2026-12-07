@@ -763,6 +763,21 @@ interface ConnectorRegistry {
     /** Real forum follow/unfollow connector; default null keeps unsupported sources honest. */
     fun channelFollow(sourceId: String): ChannelFollowConnector? = null
 
+    /** Read-only forum rules; null hides the 版规 entry. */
+    fun forumRules(sourceId: String): ForumRuleConnector? = null
+
+    /** Forum topic list with the source's own sort/classify axes; null hides the chips. */
+    fun channelTopics(sourceId: String): ChannelTopicsConnector? = null
+
+    /** Per-forum check-in; null hides 签到 and 一键签到. */
+    fun channelSign(sourceId: String): ChannelSignConnector? = null
+
+    /** Per-forum subscription level; null hides the bell sheet. */
+    fun channelNotifyLevel(sourceId: String): ChannelNotifyLevelConnector? = null
+
+    /** Forum staff roster; null hides 吧务. */
+    fun channelRoster(sourceId: String): ChannelRosterConnector? = null
+
     // Optional capability lookups default to null so lightweight catalogs only implement what
     // they wire; SourceConformance still requires a connector for every advertised capability.
     fun feed(sourceId: String): FeedConnector? = null
@@ -818,6 +833,11 @@ class DefaultConnectorRegistry(
     topicHubConnectors: Set<TopicHubConnector> = emptySet(),
     reportConnectors: Set<ReportConnector> = emptySet(),
     channelFollowConnectors: Set<ChannelFollowConnector> = emptySet(),
+    forumRuleConnectors: Set<ForumRuleConnector> = emptySet(),
+    channelTopicsConnectors: Set<ChannelTopicsConnector> = emptySet(),
+    channelSignConnectors: Set<ChannelSignConnector> = emptySet(),
+    channelNotifyLevelConnectors: Set<ChannelNotifyLevelConnector> = emptySet(),
+    channelRosterConnectors: Set<ChannelRosterConnector> = emptySet(),
     feedConnectors: Set<FeedConnector> = emptySet(),
     topicStreamConnectors: Set<TopicStreamConnector> = emptySet(),
     topicTrackingConnectors: Set<TopicTrackingConnector> = emptySet(),
@@ -853,6 +873,16 @@ class DefaultConnectorRegistry(
     private val reports = reportConnectors.uniqueBySourceId("report") { it.sourceId }
     private val channelFollows =
         channelFollowConnectors.uniqueBySourceId("channel follow") { it.sourceId }
+    private val forumRules =
+        forumRuleConnectors.uniqueBySourceId("forum rules") { it.sourceId }
+    private val channelTopics =
+        channelTopicsConnectors.uniqueBySourceId("channel topics") { it.sourceId }
+    private val channelSigns =
+        channelSignConnectors.uniqueBySourceId("channel sign") { it.sourceId }
+    private val channelNotifyLevels =
+        channelNotifyLevelConnectors.uniqueBySourceId("channel notify level") { it.sourceId }
+    private val channelRosters =
+        channelRosterConnectors.uniqueBySourceId("channel roster") { it.sourceId }
     private val feeds = feedConnectors.uniqueBySourceId("feed") { it.sourceId }
     private val topicStreams = topicStreamConnectors.uniqueBySourceId("topic stream") { it.sourceId }
     private val topicTrackings = topicTrackingConnectors.uniqueBySourceId("topic tracking") { it.sourceId }
@@ -890,6 +920,12 @@ class DefaultConnectorRegistry(
     override fun topicHub(sourceId: String): TopicHubConnector? = topicHubs[sourceId]
     override fun report(sourceId: String): ReportConnector? = reports[sourceId]
     override fun channelFollow(sourceId: String): ChannelFollowConnector? = channelFollows[sourceId]
+    override fun forumRules(sourceId: String): ForumRuleConnector? = forumRules[sourceId]
+    override fun channelTopics(sourceId: String): ChannelTopicsConnector? = channelTopics[sourceId]
+    override fun channelSign(sourceId: String): ChannelSignConnector? = channelSigns[sourceId]
+    override fun channelNotifyLevel(sourceId: String): ChannelNotifyLevelConnector? =
+        channelNotifyLevels[sourceId]
+    override fun channelRoster(sourceId: String): ChannelRosterConnector? = channelRosters[sourceId]
     override fun feed(sourceId: String): FeedConnector? = feeds[sourceId]
     override fun topicStream(sourceId: String): TopicStreamConnector? = topicStreams[sourceId]
     override fun topicTracking(sourceId: String): TopicTrackingConnector? = topicTrackings[sourceId]

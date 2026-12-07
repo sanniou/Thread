@@ -1,5 +1,8 @@
 package ai.saniou.thread.v2.channels
 
+import ai.saniou.thread.domain.source.ChannelSignBatchResult
+import ai.saniou.thread.domain.source.ChannelSignProgress
+import ai.saniou.thread.domain.source.ChannelTopicSort
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -138,6 +141,131 @@ class ChannelStoreV2Test {
         assertTrue(store.state.value.isDetailOpen)
         store.stop()
     }
+
+    @Test
+    fun savedPreferencesLoadBeforeTheFirstTopicsRequest() = runTest {
+        val dependencies = FakeChannelDependencies(
+            source = testChannelSource.copy(supportsChannelSort = true),
+        )
+        dependencies.preferences = ChannelPreferencesV2(
+            pinnedChannelIds = setOf("1"),
+            sorts = mapOf("2" to ChannelTopicSort.SendTime),
+        )
+        val store = ChannelStoreV2(dependencies, this)
+        store.start()
+        advanceUntilIdle()
+
+        assertEquals(setOf("1"), store.state.value.forums.pinnedChannelIds)
+
+        store.dispatch(ChannelEventV2.SelectChannel("2"))
+        advanceUntilIdle()
+
+        assertEquals(ChannelTopicSort.SendTime, store.state.value.forums.sort)
+        assertEquals(
+            Triple("2", ChannelTopicSort.SendTime, null as String?),
+            dependencies.topicFilterRequests.last(),
+        )
+        store.stop()
+    }
+
+    @Test
+    fun changingTheSortPersistsItAndReloadsThroughTheBrowseAxis() = runTest {
+        val dependencies = FakeChannelDependencies(
+            source = testChannelSource.copy(supportsChannelSort = true),
+        )
+        val store = ChannelStoreV2(dependencies, this)
+        store.start()
+        advanceUntilIdle()
+        store.dispatch(ChannelEventV2.SelectChannel("2"))
+        advanceUntilIdle()
+
+        store.dispatch(ChannelForumEventV2.SetSort(ChannelTopicSort.SendTime))
+        advanceUntilIdle()
+
+        assertEquals(
+            listOf(Triple("nmb", "2", ChannelTopicSort.SendTime)),
+            dependencies.sortSaves,
+        )
+        assertEquals(
+            Triple("2", ChannelTopicSort.SendTime, null as String?),
+            dependencies.topicFilterRequests.last(),
+        )
+        store.stop()
+    }
+
+    @Test
+    fun signingReadsTheAckBackIntoTheChipState() = runTest {
+        val dependencies = FakeChannelDependencies(
+            source = testChannelSource.copy(supportsChannelSign = true),
+        )
+        val store = ChannelStoreV2(dependencies, this)
+        store.start()
+        advanceUntilIdle()
+        store.dispatch(ChannelEventV2.SelectChannel("2"))
+        advanceUntilIdle()
+
+        store.dispatch(ChannelForumEventV2.SignChannel)
+        advanceUntilIdle()
+
+        assertEquals(listOf(Triple("nmb", "2", "技术版")), dependencies.signRequests)
+        assertEquals(true, store.state.value.forums.signedIn)
+        assertEquals(6, store.state.value.forums.signStreakDays)
+        assertEquals(ChannelSignPhaseV2.Idle, store.state.value.forums.signPhase)
+        assertTrue(store.state.value.bannerMessage.orEmpty().startsWith("技术版 签到成功"))
+        store.stop()
+    }
+
+    @Test
+    fun batchSignProgressAndFinalCountsLandInTheSheet() = runTest {
+        val dependencies = FakeChannelDependencies(
+            source = testChannelSource.copy(supportsChannelSign = true),
+        )
+        dependencies.batchProgress = listOf(
+            ChannelSignProgress(done = 1, total = 3, channelName = "综合版", succeeded = true),
+        )
+        val store = ChannelStoreV2(dependencies, this)
+        store.start()
+        advanceUntilIdle()
+        store.dispatch(ChannelEventV2.SelectChannel("2"))
+        advanceUntilIdle()
+
+        store.dispatch(ChannelForumEventV2.OpenBatchSign)
+        store.dispatch(ChannelForumEventV2.StartBatchSign)
+        advanceUntilIdle()
+
+        assertEquals(listOf("nmb" to true), dependencies.batchRequests)
+        assertEquals(ChannelBatchSignPhaseV2.Done, store.state.value.forums.batchSign?.phase)
+        assertEquals(1, store.state.value.forums.batchSign?.result?.failed)
+        assertEquals(2, store.state.value.forums.batchSign?.result?.signed)
+        store.stop()
+    }
+
+    @Test
+    fun notifyLevelWriteIsConfirmedByASecondServerRead() = runTest {
+        val dependencies = FakeChannelDependencies(
+            source = testChannelSource.copy(supportsChannelNotifyLevel = true),
+        )
+        val store = ChannelStoreV2(dependencies, this)
+        store.start()
+        advanceUntilIdle()
+        store.dispatch(ChannelEventV2.SelectChannel("2"))
+        advanceUntilIdle()
+
+        store.dispatch(ChannelForumEventV2.OpenNotifyLevel)
+        advanceUntilIdle()
+        assertEquals(1, dependencies.notifyRequests.size)
+
+        dependencies.notifyResult = Result.success(testNotifyLevel.copy(currentId = 3))
+        store.dispatch(ChannelForumEventV2.SelectNotifyLevel(3))
+        advanceUntilIdle()
+
+        assertEquals(listOf(Triple("nmb", "2", 3)), dependencies.notifySaves)
+        assertEquals(2, dependencies.notifyRequests.size)
+        assertEquals(3, store.state.value.forums.notify?.level?.currentId)
+        assertNull(store.state.value.forums.notify?.pendingLevelId)
+        store.stop()
+    }
+
 }
 
 /** Wraps the fixture port so a test can hold a detail read open. */
@@ -152,5 +280,4 @@ private class GatedDetailDependencies(
     override suspend fun forumDetail(
         sourceId: String,
         channelId: String,
-    ): Result<ChannelDetailV2?> = gate(channelId).await()
-}
+    ): Result<ChannelDetailV2?> = gate(channelId).await()}

@@ -8,10 +8,15 @@ import ai.saniou.thread.domain.repository.Source
 import ai.saniou.thread.domain.source.BoostConnector
 import ai.saniou.thread.domain.source.BookmarkConnector
 import ai.saniou.thread.domain.source.ChannelFollowConnector
+import ai.saniou.thread.domain.source.ChannelNotifyLevelConnector
+import ai.saniou.thread.domain.source.ChannelRosterConnector
+import ai.saniou.thread.domain.source.ChannelSignConnector
+import ai.saniou.thread.domain.source.ChannelTopicsConnector
 import ai.saniou.thread.domain.source.ChatConnector
 import ai.saniou.thread.domain.source.DraftConnector
 import ai.saniou.thread.domain.source.FeedConnector
 import ai.saniou.thread.domain.source.ForumDetailConnector
+import ai.saniou.thread.domain.source.ForumRuleConnector
 import ai.saniou.thread.domain.source.ForumSearchConnector
 import ai.saniou.thread.domain.source.InviteConnector
 import ai.saniou.thread.domain.source.LoginConnector
@@ -106,6 +111,16 @@ class DefaultSourceCatalog(
     override fun report(sourceId: String): ReportConnector? = activeRegistrations[sourceId]?.report
     override fun channelFollow(sourceId: String): ChannelFollowConnector? =
         activeRegistrations[sourceId]?.channelFollow
+    override fun forumRules(sourceId: String): ForumRuleConnector? =
+        activeRegistrations[sourceId]?.forumRules
+    override fun channelTopics(sourceId: String): ChannelTopicsConnector? =
+        activeRegistrations[sourceId]?.channelTopics
+    override fun channelSign(sourceId: String): ChannelSignConnector? =
+        activeRegistrations[sourceId]?.channelSign
+    override fun channelNotifyLevel(sourceId: String): ChannelNotifyLevelConnector? =
+        activeRegistrations[sourceId]?.channelNotifyLevel
+    override fun channelRoster(sourceId: String): ChannelRosterConnector? =
+        activeRegistrations[sourceId]?.channelRoster
     override fun feed(sourceId: String): FeedConnector? = activeRegistrations[sourceId]?.feed
     override fun topicStream(sourceId: String): TopicStreamConnector? = activeRegistrations[sourceId]?.topicStream
     override fun pollVoting(sourceId: String): PollVotingConnector? =

@@ -754,10 +754,12 @@ fun ThreadV2App(
     val channelDependencies = remember(
         repositories.sourceRepository,
         repositories.connectorRegistry,
+        repositories.settingsRepository,
     ) {
         DomainChannelDependenciesV2(
             sourceRepository = repositories.sourceRepository,
             registry = repositories.connectorRegistry,
+            settings = repositories.settingsRepository,
         )
     }
     val topicHubDependencies = remember(

@@ -1,7 +1,17 @@
 package ai.saniou.thread.v2.channels
 
 import ai.saniou.coreui.v2.theme.ThreadSourceV2
+import ai.saniou.thread.domain.model.forum.ForumRuleDetail
+import ai.saniou.thread.domain.model.forum.ForumRuleItem
 import ai.saniou.thread.domain.paging.PageToken
+import ai.saniou.thread.domain.source.ChannelNotifyLevel
+import ai.saniou.thread.domain.source.ChannelNotifyLevelOption
+import ai.saniou.thread.domain.source.ChannelRoster
+import ai.saniou.thread.domain.source.ChannelRosterMember
+import ai.saniou.thread.domain.source.ChannelSignBatchResult
+import ai.saniou.thread.domain.source.ChannelSignProgress
+import ai.saniou.thread.domain.source.ChannelSignResult
+import ai.saniou.thread.domain.source.ChannelTopicSort
 import ai.saniou.thread.v2.feed.FeedItemV2
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
@@ -129,6 +139,32 @@ val testForumDetail = ChannelDetailV2(
     ),
 )
 
+val testForumRules = ForumRuleDetail(
+    channelId = "2",
+    title = "技术版吧规",
+    preface = "先看吧规再发帖。",
+    publishTime = "2026-01-02",
+    rules = listOf(ForumRuleItem(title = "禁止广告", content = "广告一律删除。")),
+)
+
+val testNotifyLevel = ChannelNotifyLevel(
+    currentId = 2,
+    options = listOf(
+        ChannelNotifyLevelOption(1, "常规", "只通知提及"),
+        ChannelNotifyLevelOption(2, "追踪", "新主题进未读"),
+        ChannelNotifyLevelOption(3, "关注", "主题和回复都通知"),
+        ChannelNotifyLevelOption(0, "静音", "不通知"),
+    ),
+)
+
+val testRoster = ChannelRoster(
+    members = listOf(
+        ChannelRosterMember(userId = "u1", name = "吧主甲", roleName = "吧主", level = 9),
+        ChannelRosterMember(userId = "u2", name = "小吧乙", roleName = "小吧主", level = 4),
+    ),
+    totalStaff = 2,
+)
+
 class FakeChannelDependencies(
     private val channels: List<ChannelItemV2> = testChannels,
     private val topicPages: Map<String, List<ChannelTopicPageV2>> = testTopicPages,
@@ -142,6 +178,26 @@ class FakeChannelDependencies(
     val openedTopicHubs = mutableListOf<ChannelTopicHubV2>()
     val followRequests = mutableListOf<Triple<String, String, Boolean>>()
     val searchRequests = mutableListOf<Pair<String, PageToken?>>()
+    val topicFilterRequests =
+        mutableListOf<Triple<String, ChannelTopicSort?, String?>>()
+    val sortSaves = mutableListOf<Triple<String, String, ChannelTopicSort>>()
+    val pinSaves = mutableListOf<Triple<String, String, Boolean>>()
+    val rulesRequests = mutableListOf<Pair<String, String>>()
+    val signRequests = mutableListOf<Triple<String, String, String>>()
+    val batchRequests = mutableListOf<Pair<String, Boolean>>()
+    val notifyRequests = mutableListOf<Pair<String, String>>()
+    val notifySaves = mutableListOf<Triple<String, String, Int>>()
+    val rosterRequests = mutableListOf<Pair<String, String>>()
+
+    var preferences: ChannelPreferencesV2 = ChannelPreferencesV2()
+    var rulesResult: Result<ForumRuleDetail> = Result.success(testForumRules)
+    var signResult: Result<ChannelSignResult> = Result.success(ChannelSignResult(streakDays = 6))
+    var batchResult: Result<ChannelSignBatchResult> =
+        Result.success(ChannelSignBatchResult(signed = 2, failed = 1, total = 3))
+    var batchProgress: List<ChannelSignProgress> = emptyList()
+    var notifyResult: Result<ChannelNotifyLevel> = Result.success(testNotifyLevel)
+    var notifySaveResult: Result<Unit> = Result.success(Unit)
+    var rosterResult: Result<ChannelRoster> = Result.success(testRoster)
 
     /** When set, [forumDetail] returns this instead of [forumDetails]. */
     var forumDetailResult: Result<ChannelDetailV2?>? = null
@@ -200,12 +256,93 @@ class FakeChannelDependencies(
     override suspend fun topicHubs(sourceId: String): Result<List<ChannelTopicHubV2>> =
         topicHubsResult
 
+    override suspend fun channelPreferences(sourceId: String): ChannelPreferencesV2 = preferences
+
+    override suspend fun saveChannelSort(
+        sourceId: String,
+        channelId: String,
+        sort: ChannelTopicSort,
+    ) {
+        sortSaves += Triple(sourceId, channelId, sort)
+        preferences = preferences.copy(sorts = preferences.sorts + (channelId to sort))
+    }
+
+    override suspend fun saveChannelPin(
+        sourceId: String,
+        channelId: String,
+        pinned: Boolean,
+    ) {
+        pinSaves += Triple(sourceId, channelId, pinned)
+        preferences = preferences.copy(
+            pinnedChannelIds = if (pinned) {
+                preferences.pinnedChannelIds + channelId
+            } else {
+                preferences.pinnedChannelIds - channelId
+            },
+        )
+    }
+
+    override suspend fun forumRules(
+        sourceId: String,
+        channelId: String,
+    ): Result<ForumRuleDetail> {
+        rulesRequests += sourceId to channelId
+        return rulesResult
+    }
+
+    override suspend fun signChannel(
+        sourceId: String,
+        channelId: String,
+        channelName: String,
+    ): Result<ChannelSignResult> {
+        signRequests += Triple(sourceId, channelId, channelName)
+        return signResult
+    }
+
+    override suspend fun signAllChannels(
+        sourceId: String,
+        slowMode: Boolean,
+        onProgress: (ChannelSignProgress) -> Unit,
+    ): Result<ChannelSignBatchResult> {
+        batchRequests += sourceId to slowMode
+        batchProgress.forEach(onProgress)
+        return batchResult
+    }
+
+    override suspend fun channelNotifyLevel(
+        sourceId: String,
+        channelId: String,
+    ): Result<ChannelNotifyLevel> {
+        notifyRequests += sourceId to channelId
+        return notifyResult
+    }
+
+    override suspend fun saveChannelNotifyLevel(
+        sourceId: String,
+        channelId: String,
+        levelId: Int,
+    ): Result<Unit> {
+        notifySaves += Triple(sourceId, channelId, levelId)
+        return notifySaveResult
+    }
+
+    override suspend fun channelRoster(
+        sourceId: String,
+        channelId: String,
+    ): Result<ChannelRoster> {
+        rosterRequests += sourceId to channelId
+        return rosterResult
+    }
+
     override suspend fun loadTopics(
         sourceId: String,
         channelId: String,
         token: PageToken?,
+        sort: ChannelTopicSort?,
+        classifyId: String?,
     ): Result<ChannelTopicPageV2> {
         topicRequests += Triple(sourceId, channelId, token)
+        topicFilterRequests += Triple(channelId, sort, classifyId)
         val pages = topicPages[channelId].orEmpty()
         val index = token?.value?.toIntOrNull()?.minus(1) ?: 0
         return Result.success(pages.getOrElse(index) { ChannelTopicPageV2(emptyList()) })

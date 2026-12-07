@@ -785,6 +785,9 @@ internal val discourseSourceCapabilities = SourceCapabilities(
     supportsTopicWindow = true,
     supportsTopicTracking = true,
     supportsNotifications = true,
+    // Per-category subscription level: `POST /category/{id}/notifications` plus the
+    // `notification_level` field the category payload already carries.
+    supportsChannelNotifyLevel = true,
     supportsServerBookmarks = true,
     supportsBookmarks = true,
     supportsServerDrafts = true,

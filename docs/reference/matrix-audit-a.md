@@ -1,5 +1,5 @@
 # Matrix audit A — families 1.1–1.7
-HEAD: 41799fff   Date: 2026-12-06
+HEAD: be2b4a8e   Date: 2026-12-07
 
 Re-derived from HEAD, not from the matrix's Thread column. Path abbreviations:
 `comp/` = `composeApp/src/commonMain/kotlin/ai/saniou/thread/v2/`;
@@ -11,16 +11,20 @@ Re-derived from HEAD, not from the matrix's Thread column. Path abbreviations:
 The brief says 127 rows; the §1.1–1.7 tables in `feature-matrix.md:69-267` actually contain 11+20+14+30+35+15+10 = **135** rows. Rollup uses 135.
 
 ## Rollup
-| Family | Rows | done | partial | missing | unverified |
-|---|---|---|---|---|---|
-| 1.1 Identity/session | 11 | 11 | 0 | 0 | 0 |
-| 1.2 Feed/discovery | 20 | 5 | 13 | 2 | 0 |
-| 1.3 Forum/category/tag | 14 | 3 | 5 | 6 | 0 |
-| 1.4 Thread/floors/nested | 30 | 18 | 6 | 6 | 0 |
-| 1.5 Composer | 35 | 10 | 10 | 15 | 0 |
-| 1.6 Media | 15 | 7 | 3 | 5 | 0 |
-| 1.7 Reactions/votes/polls | 10 | 10 | 0 | 0 | 0 |
-| **TOTAL** | **135** | **64** | **37** | **34** | **0** |
+| Family | Rows | done | partial | missing | non-goal | unverified |
+|---|---|---|---|---|---|---|
+| 1.1 Identity/session | 11 | 11 | 0 | 0 | 0 | 0 |
+| 1.2 Feed/discovery | 20 | 5 | 13 | 2 | 0 | 0 |
+| 1.3 Forum/category/tag | 14 | 12 | 0 | 0 | 2 | 0 |
+| 1.4 Thread/floors/nested | 30 | 18 | 6 | 6 | 0 | 0 |
+| 1.5 Composer | 35 | 10 | 10 | 15 | 0 | 0 |
+| 1.6 Media | 15 | 15 | 0 | 0 | 0 | 0 |
+| 1.7 Reactions/votes/polls | 10 | 10 | 0 | 0 | 0 | 0 |
+| **TOTAL** | **135** | **81** | **29** | **23** | **2** | **0** |
+
+`non-goal` = proven absent with a citation (same convention as `matrix-audit-b.md`); it is not
+work that was skipped. A row only counts as `done` when a registered connector has a real
+endpoint and the v2 surface renders the control for that connector.
 
 ## Rows
 
@@ -68,22 +72,26 @@ kept where nothing moved.
 | feed.offscreenRefresh | Offline/stale strip | partial | Banner text exists (`comp/feed/FeedPageStatesV2.kt:109`); DomainFeed never returns `cached=true` (`comp/wiring/DomainFeedDependenciesV2.kt:238-247`) | cached read path |
 
 ### 1.3
+Implemented in the 1.3 pass (HEAD `be2b4a8e`): rules / sign / batch sign / classify / sort /
+sub-forum / notify level / roster / pin. Each control is gated on a registered connector, not
+on a source id, and every read is a real endpoint; the two non-goals are cited below.
+
 | ID | Capability | Verdict | Thread evidence | What remains |
 |---|---|---|---|---|
-| forum.catalog | Channel catalog | done | `comp/wiring/DomainChannelDependenciesV2.kt:68-90`; page `comp/channels/ChannelPageV2.kt:400-460` | — |
-| forum.detail | Forum profile | done | Port `comp/wiring/DomainChannelDependenciesV2.kt:186-201`; sheet `comp/channels/ChannelPageV2.kt:759-830` | — |
-| forum.rules | Rules / 版规 | partial | No `ForumRule` in `comp/` or `dom/source` (grep = 0) | rules page/dialog |
-| forum.follow | Follow/unfollow | done | `comp/channels/ChannelFollowControlsV2.kt:46-58`; confirm `:60-104`; wiring `DomainChannelDependenciesV2.kt:120-140` | — |
-| forum.sign | Daily check-in | partial | No sign endpoint in v2; Tieba `TiebaChannelSign` is legacy-only (`feature-forum/.../topic/TopicActionStateHolder.kt:20`) | sign-in flow |
-| forum.batchSign | Batch sign | partial | No OKSign / batch service in v2 (grep = 0) | batch job |
-| forum.classify | Essence chips | missing | `cid` exists only in the wire call (`core/tieba/remote/MiniTiebaApi.kt:168`); no chip row | classify filter |
-| forum.sort | Default sort | missing | No sort control in `comp/channels/ChannelPageV2.kt` | forum/global sort |
-| forum.subforum | Sub-forum cid | missing | Only channel-tree selection; no `cid` filter | sub-forum chips |
-| forum.notifyLevel | Subscribe level | partial | Connector exists `dom/source/ConnectorRegistry.kt:210`; no v2 bell/level sheet | level sheet |
-| forum.sidebar | Custom sidebar | missing | No sidebar sections in `comp/` (grep = 0) | sidebar CRUD |
-| forum.members | Member roster | partial | Public member preview `comp/channels/ChannelPageV2.kt:952-977`; no bawu/level/mod actions | roster screen |
-| forum.pin | Pin forum | missing | `ChannelStateV2.kt:87` `pinned` is a read field; comment `comp/wiring/DomainChannelDependenciesV2.kt:37` says Topic has no pin, so always false; no action | pin/reorder |
-| forum.sendToDesktop | Launcher shortcut | missing | No `ShortcutManager` in v2 (grep = 0) | Android shortcut |
+| forum.catalog | Channel catalog | done | `comp/wiring/DomainChannelDependenciesV2.kt:73-104`; page `comp/channels/ChannelPageV2.kt:303-460` | — |
+| forum.detail | Forum profile | done | Port `comp/wiring/DomainChannelDependenciesV2.kt:384-394`; sheet `comp/channels/ChannelPageV2.kt:917` | — |
+| forum.rules | Rules / 版规 | done | `ForumRuleConnector` (`dom/source/ForumChannelConnectors.kt:21`); Tieba `forumRuleDetail` cmd=309690 (`core/tieba/TiebaForumRuleService.kt:21`, request shape `TiebaRequestShapeContractTest.forumRuleDetailRunsOnV12WithCommonRequest`); overflow entry `comp/channels/ChannelForumFiltersV2.kt:145`; selectable sheet `comp/channels/ChannelForumSheetsV2.kt:45`. Discourse has no rules payload (its reference column is the category *about topic*, a topic body, not a rules document), so that source registers no connector and shows no entry | — |
+| forum.follow | Follow/unfollow | done | `comp/channels/ChannelFollowControlsV2.kt:31-58`; confirm `:62-104`; wiring `wiring/DomainChannelDependenciesV2.kt:225-241` | — |
+| forum.sign | Daily check-in | done | `ChannelSignConnector` (`dom/source/ForumChannelConnectors.kt:106`); Tieba `POST c/c/forum/sign` via `TiebaChannelSign.sign` (`core/tieba/TiebaChannelSign.kt:36`), streak/bonus/rank read back from the ack; chip `comp/channels/ChannelForumFiltersV2.kt:119-129` (disabled/已签N天 when the first page's `sign_in_info` says signed); reducer `comp/channels/ChannelForumReducerV2.kt:297`; wire assert `TiebaChannelForumContractTest.signSendsForumNameAndTbsAndReadsServerStreak` | — |
+| forum.batchSign | Batch sign | done | `TiebaChannelSign.signAll` (`core/tieba/TiebaChannelSign.kt:56`): official `msign` first, then per-forum sign for the uncovered ids, one `onProgress` per finished forum and a real 1.2 s slow-mode delay; sheet `comp/channels/ChannelNotifyBatchSheetsV2.kt:144`; store `comp/channels/ChannelForumEffectsV2.kt:172`. **Background schedule / QS tile / boot receiver is a non-goal**: TiebaLite ships it as an Android foreground service (`OKSignService.kt:39-260`); Thread is desktop-first and the KMP graph has no background scheduler (same engine boundary as `matrix-audit-c-applevel.md:23`) | — |
+| forum.classify | Essence chips | done | `ChannelTopicsConnector` + first-page `good_classify`/`sign_in_info` (`core/tieba/TiebaChannelBrowse.kt:40,104,116`); chips `comp/channels/ChannelForumFiltersV2.kt:76-99`; request sends `is_good=1` + `cid=<class_id>` (`TiebaChannelBrowse.kt:73-79`), asserted by `TiebaChannelForumContractTest.browseSendsSortClassifyAndMapsClassifyAndSignMeta` | — |
+| forum.sort | Default sort | done | Real enum `ChannelTopicSort` = REPLY_TIME(0)/SEND_TIME(1) (`dom/source/ForumChannelConnectors.kt:33`, Tieba `Enums.kt:13`); `sort_type` on `frsPage` (`TiebaChannelBrowse.kt:73`); per-forum choice persisted under `v2.channel.sorts.<source>` (`wiring/DomainChannelDependenciesV2.kt:337-380`); chip + menu `comp/channels/ChannelForumFiltersV2.kt:100-113` | — |
+| forum.subforum | Sub-forum cid | done | Child-category chips come from the catalog's own tree and select that child channel (`comp/channels/ChannelForumFiltersV2.kt:66-72`; Discourse subcategories are real `children`). Tieba's web `cid`+`lm=4` has no id source in any payload (`frsPage.Group` carries only `group_count`/`hide_recommend_group`), so Tieba renders no chip instead of a guessed id | — |
+| forum.notifyLevel | Subscribe level | done | `ChannelNotifyLevelConnector` (`dom/source/ForumChannelConnectors.kt:135`); Discourse read `categories.json` (`core/discourse/DiscourseCategoryNotifyConnector.kt:22`) + `POST category/{id}/notifications` (`:33` → `DiscourseApi.kt:1110`; reference CFluxDo `_categories.dart:141-148`); sheet `comp/channels/ChannelNotifyBatchSheetsV2.kt:37`; write-then-re-read `comp/channels/ChannelForumEffectsV2.kt:121`; wire test `DiscourseCategoryNotifyContractTest` | — |
+| forum.sidebar | Custom sidebar | **non-goal** | CFluxDo has the server CRUD (`CFluxDo/lib/services/discourse/_sidebar_sections.dart:15-78`), but a sidebar section is a navigation container consumed by the shell sidebar. Thread's v2 shell has fixed destinations (`comp/shell/WorkbenchState.kt`) and no user-defined sidebar; the shell files are outside this family's ownership. A manager without a consumer would be a write-only dead surface, which rule 1 forbids | Build only together with a shell sidebar (not a forum-page capability) |
+| forum.members | Member roster | done | `ChannelRosterConnector` (`dom/source/ForumChannelConnectors.kt:156`); Tieba `getBawuInfo` cmd=301007 (`core/tieba/TiebaChannelRoster.kt:22,28`) maps the server's own role names; sheet `comp/channels/ChannelForumSheetsV2.kt:164`; request/mapping asserted by `TiebaChannelForumContractTest.rosterSendsForumIdOnV12AndMapsServerRoles` | — |
+| forum.pin | Pin forum | done | Local pin set persisted as `v2.channel.pinned.<source>` (`wiring/DomainChannelDependenciesV2.kt:355-377`); pinned-first ordering `comp/channels/ChannelPageV2.kt:876`; row badge + context item `comp/channels/ChannelPageV2.kt:369,472`; reducer `comp/channels/ChannelForumCoreReducerV2.kt:133`. The production shell must hand the settings store in (one-line hunk reported); without it the pin lives for the session only | one-line `ThreadV2App.kt` wiring hunk (reported, not applied) |
+| forum.sendToDesktop | Launcher shortcut | **non-goal** | Android launcher concept, already a documented app-level non-goal (`matrix-audit-c-applevel.md:23`: jpackage exposes no jump list, no Android surface ships v2); the Tieba implementation is `ShortcutManager` in `ForumPage.kt:1000-1040` | — |
 
 ### 1.4
 | ID | Capability | Verdict | Thread evidence | What remains |
@@ -159,23 +167,27 @@ kept where nothing moved.
 | composer.quickPanel | Tool palette | missing | Only the global shell palette (`comp/shell/WorkbenchShell.kt:1504`); no composer tool palette | tool palette |
 
 ### 1.6
+Re-derived a second time after the 1.6 implementation pass (peek, share, Tieba voice,
+reader-level display policy: 原图/无图/夜间压暗). Line numbers are the post-change HEAD;
+the rows that did not move keep their earlier evidence.
+
 | ID | Capability | Verdict | Thread evidence | What remains |
 |---|---|---|---|---|
-| media.viewer | Full-screen viewer | done | `ui/primitives/ThreadImageViewerV2.kt:108-280` | — |
-| media.zoom | Pinch/double-tap zoom | done | `ui/primitives/ThreadImageViewerPageV2.kt:137-148` zoomimage; double-tap at point | — |
-| media.pagerSwipe | Swipe between images | done | `ThreadImageViewerV2.kt:250` `userScrollEnabled = !zoomed` | — |
+| media.viewer | Full-screen viewer | done | overlay `ui/primitives/ThreadImageViewerV2.kt:124-378` (counter, pager, keyboard, HUD); host `ui/primitives/ThreadMediaViewerHostV2.kt:36-62` | — |
+| media.zoom | Pinch/double-tap zoom | done | `ui/primitives/ThreadImageViewerPageV2.kt:63-67` zoom state, `:137-148` zoomimage + double-tap at point | — |
+| media.pagerSwipe | Swipe between images | done | `ThreadImageViewerV2.kt:316` `userScrollEnabled = !zoomed` | — |
 | media.dismiss | Drag to dismiss | done | `ThreadImageViewerPageV2.kt:88-118`, 18 % threshold | — |
-| media.peek | Long-press peek | missing | No peek overlay in v2 (grep peek = 0) | peek |
-| media.save | Save to gallery | partial | Desktop real `comp/media/DesktopMediaFileService.kt:39-49`; Android/iOS null `PlatformMediaV2.android.kt:19-21`, `.ios.kt:16` | mobile save |
-| media.share | Share image | missing | Viewer HUD has save/copy/open/close only (`ui/primitives/ThreadImageViewerHudV2.kt:37-80`) | share action |
-| media.grid | Image grid | done | `comp/thread/ThreadPostMediaV2.kt:33-110` 1/2/3/4+ with `+N` | — |
-| media.video | Video playback | partial | Desktop JCEF `<video>` `comp/media/PlatformMediaV2.jvm.kt:26-90`; mobile returns null (`PlatformMediaV2.android.kt:20`) | mobile player |
-| media.voice | Voice playback | missing | `voice_md5` parsed (`core/tieba/model/ThreadContentBean.kt:184-185`) but never mapped/played; `MediaKindV2` has no voice | voice player |
-| media.rawMode | Original-image mode | partial | Viewer-wide toggle `ThreadImageViewerHudV2.kt:104-130`; no reader-level original mode | reader mode |
-| media.nightDim | Night dim | missing | No dim mask in `ui/primitives/ThreadImageV2.kt` (grep = 0) | dim |
-| media.loadPolicy | Loading policy | missing | No smart/never/always policy in v2 image widgets (grep = 0) | policy |
-| media.avatar | Avatar rendering | done | `ui/primitives/ThreadAvatar.kt`; fallback initials used by `ThreadPostV2.kt:190` | — |
-| media.cache | Image cache UI | done | `comp/settings/SettingsStorageSectionV2.kt:57-75` size + clear; `DomainSettingsDependenciesV2.kt:132` | — |
+| media.peek | Long-press peek | **done** | hold detector on the platform long-press budget `ui/primitives/ThreadImagePeekV2.kt:73-155` (catches `PointerEventTimeoutCancellationException`, so a scroll is never mistaken for a hold); non-focusable full-screen `Popup` overlay `:158-222`; popup sizing asserted in `core-ui/src/jvmTest/.../ThreadImagePeekV2Test.kt`; every cell is peekable (`ThreadImageThumbV2.kt:38-104`) and the grid delegates to it (`comp/thread/ThreadPostMediaV2.kt:95-130`); peek always requests the original (`previewable_image.dart:240`); the tap action stays a real semantics action | backdrop is the theme scrim, not a blur: Compose cannot blur already-drawn siblings (a fake blur would render the wrong pixels); peek+drag stays a no-op per `feature-matrix.md:1099` |
+| media.save | Save to gallery | done (desktop) | desktop real `comp/media/DesktopMediaFileService.kt:84-93` through the one save dialog; hidden — never disabled — where the port is absent | **mobile is a non-goal**: `comp/media/PlatformMediaV2.android.kt:19-22` and `.ios.kt:18-21` return null by design, and the reference's path is a mobile-only plugin (`gal`: lightdao `lib/ui/page/xdao_image_viewer.dart:6,347-360`, CFluxDo `lib/utils/image_save_utils.dart:72-86`) |
+| media.share | Share image | **done** | HUD action `ui/primitives/ThreadImageViewerHudV2.kt:83-95`; effect + status `ui/primitives/ThreadMediaViewerStateV2.kt:172-190,211-220`; performed by `ThreadImageViewerV2.kt:220-240` against the app's `ShareService` with the **plain original** URL (never the thumbnail); desktop provider is `DesktopShareService` (`comp/../../jvmMain/.../platform/DesktopSystemServices.kt:39-48`); outcome pill says what really happened ("已复制原图链接，可粘贴分享"); proofs `ThreadImageViewerActionsV2Test.shareHandsTheOriginalUrlToThePlatformAndSaysWhatHappened` | a system share sheet is mobile-only; desktop share is the link on the clipboard — the same port feed/article share already use |
+| media.grid | Image grid | done | `comp/thread/ThreadPostMediaV2.kt:31-93` 1/2/3/4+ with `+N`; cells delegate to the one primitive (`:95-130`) | — |
+| media.video | Video playback | done (desktop) | JCEF `<video>` `comp/media/PlatformMediaV2.jvm.kt:53-106` + `comp/media/MediaElementHtmlV2.kt:19-70`; element mounted only after play `coreui/v2/media/ThreadMediaSlotV2.kt:64-129`; codec failure surfaced, never a black box | **mobile is a non-goal**: `PlatformMediaV2.android.kt:16-17`, `.ios.kt:16-17` return null; reference uses mobile-only players (`video_player`/`chewie`), CFluxDo `lib/pages/topic_detail_page/...` |
+| media.voice | Voice playback | **done** | Tieba `voice_md5`/`during_time` → `<audio>` at `core-data/.../tieba/TiebaContentMarkup.kt:28-52` with the endpoint the official client uses (`TiebaLite-4.0-dev/.../PbContentRender.kt:157-166`); classified without guessing from the URL because the element is the kind hint (`core-ui/.../media/MediaUrlExtractorV2.kt:97-107,131-146`); played by the audio slot; wire proofs `core-data/src/jvmTest/.../TiebaMediaMappingTest.kt`, `core-ui/src/jvmTest/.../MediaUrlExtractorV2Test.kt:47-88` | mobile playback is the same non-goal as video; Chromium may reject Tieba's AMR, which the element reports (`MediaElementHtmlV2.kt:54-56`) |
+| media.rawMode | Original-image mode | **done (reader-level)** | policy `ui/primitives/ThreadImageDisplayV2.kt:29-121` provided by the reading surface (`ThreadMediaViewerHostV2.kt:36-62`), applied by the inline cell (`ThreadImageThumbV2.kt:50-51`, `:64-92`), claimable from any image via the 图片显示 sheet (`ThreadImageViewerDisplaySheetV2.kt:43-131`), and the viewer still always uses the original; end-to-end proof `composeApp/src/jvmTest/.../ThreadPostMediaDisplayV2Test.kt` (grid re-requests full size, survives the viewer closing) | the preference lives as long as the reading surface is composed; persisting it across app starts needs a Settings row + store (hunk reported, not applied — Settings is not owned by 1.6) |
+| media.nightDim | Night dim | **done** | mask drawn on the pixels `ui/primitives/ThreadImageV2.kt:49-85` (0.6 of `colors.scrim` ≈ the reference's `#99000000`, `Images.kt:239-244`), dark palette only and list images only (`ThreadImageDisplayV2.kt:41-51`), default on (`:41`), toggle in the same sheet `ThreadImageViewerDisplaySheetV2.kt:110-131` | — |
+| media.loadPolicy | Loading policy | **done (3 modes)** | `ThreadImageLoadPolicyV2` `ui/primitives/ThreadImageDisplayV2.kt:29` + `listUrlFor` `:117-121`: 智能省流 / 原图 / 不自动加载; 无图 issues **no request** and labels the box (`ThreadImageThumbV2.kt:64-78`), test `ThreadPostMediaDisplayV2Test.noImagePolicyRequestsNothingAndSaysSo` | reference's 4th mode gates on Wi-Fi (TiebaLite `Images.kt:43-54`, `NetworkUtil.isWifiConnected`) — **non-goal on desktop**, so it is not offered; "load while scrolling" has no desktop equivalent (lazy rows already only request when composed) |
+| media.avatar | Avatar rendering | done | `ui/primitives/ThreadAvatar.kt`; fallback initials used by `comp/thread/ThreadPostV2.kt:190` | — |
+| media.cache | Image cache UI | done | size + clear `comp/settings/SettingsStorageSectionV2.kt:57-75`; `DomainSettingsDependenciesV2.kt:132` | — |
 
 ### 1.7
 | ID | Capability | Verdict | Thread evidence | What remains |
@@ -210,7 +222,7 @@ Covered: §3.1 account/shell rows only (profile-editor and theme-editor rows bel
 | Search toolbar | 3.2 | done | `FeedPageV2.kt:149` | — |
 | oksign | 3.2 | missing | no sign tile/service in v2 (grep = 0) | batch sign absent |
 | ViewAgenda (grid↔single) | 3.2 | missing | no layout toggle in feed/channel (grep = 0) | card mode absent |
-| 置顶 / 取消置顶 | 3.2 | missing | no pin handler; `ChannelStateV2.kt:87` read-only | — |
+| 置顶 / 取消置顶 | 3.2 | missing | no pin handler; `ChannelForumsStateV2.kt:79` read-only | — |
 | 取消关注 | 3.2 | done | `ChannelFollowControlsV2.kt:46-58`; confirm `:60` | — |
 | 分享 forum | 3.2 | missing | channel header has detail/hub/refresh only (`ChannelPageV2.kt:496-510`) | — |
 | 发送到桌面 | 3.2 | missing | no ShortcutManager in v2 | Android-only |
@@ -247,7 +259,7 @@ Covered: §3.1 account/shell rows only (profile-editor and theme-editor rows bel
 | 查看原贴 (OpenInBrowser) | 3.3 | missing | no sub-post full-page/open-original action | — |
 | X close sub-posts sheet | 3.3 | missing | no sheet exists | — |
 | 分享 (thread) | 3.3 | done | `ThreadPageHeaderV2.kt:140`; `DomainThreadDependenciesV2.kt:150` | — |
-| 原图模式 ✓ | 3.3 | partial | viewer toggle only (`ThreadImageViewerHudV2.kt:104`) | no reader overflow toggle |
+| 原图模式 ✓ | 3.3 | done | reader-level policy `ThreadImageDisplayV2.kt:29-121` + sheet `ThreadImageViewerDisplaySheetV2.kt:43` (reachable from any image); viewer always original | no overflow-menu entry (hunk reported: header is not owned by 1.6) |
 | 仅看Po ✓ | 3.3 | done | `ThreadFilterBarV2.kt:74` | — |
 | 收藏 (favorite) | 3.3 | done | header `ThreadPageHeaderV2.kt:116-120` | — |
 | 页跳转 (move_down) | 3.3 | done | jump dialog `ThreadPageSheetsV2.kt:28` | — |
@@ -255,7 +267,7 @@ Covered: §3.1 account/shell rows only (profile-editor and theme-editor rows bel
 | 刷新试试？ | 3.3 | partial | footer retry banner `ThreadPageHeaderV2.kt:311-317`, no tail row | — |
 | 加载前页的回复 | 3.3 | done | `ThreadPageV2.kt:239-267` | — |
 | Filter chip | 3.3 | done | `ThreadFilterBarV2.kt:74-100` | — |
-| Share menu | 3.3 | partial | `ThreadPostV2.kt:383-390` + link copy `:409`; no share-as-image | image share absent |
+| Share menu | 3.3 | partial | `ThreadPostV2.kt:383-390` + link copy `:409`; image link share now in the viewer (`ThreadImageViewerHudV2.kt:83-95`) | no share-as-image-file |
 | 在浏览器打开 | 3.3 | missing | only media/report fallbacks open external | — |
 | Progress capsule (n/N) | 3.3 | missing | no pill/timeline (`ThreadPageV2.kt:100-110`) | — |
 | Long-press progress capsule | 3.3 | missing | no capsule | — |
@@ -323,14 +335,14 @@ Covered: §4.1 all rows; §4.2 all rows except the chat-composer row (family 1.1
 | Pull up / scroll to end | done | auto `LoadNextPage` `ThreadPageHeaderV2.kt:296-307`; feed `FeedPageStatesV2.kt:109` | — |
 | Scroll up → hide bar/FAB | missing | no hide-on-scroll in v2 shell | — |
 | Overscroll stretch | done | platform default; no custom glow (no glow code) | — |
-| Tap image → viewer at index | done | `ThreadPostMediaV2.kt:50-110` | — |
-| Long-press image → peek | missing | no peek (grep = 0) | — |
-| Peek + drag | missing | no peek | — |
+| Tap image → viewer at index | done | `ThreadPostMediaV2.kt:31-130` | — |
+| Long-press image → peek | done | `ThreadImagePeekV2.kt:73-222`; every grid cell `ThreadPostMediaV2.kt:95-130` | blur backdrop replaced by the theme scrim |
+| Peek + drag | no-op | peek exists, drag during peek is deliberately ignored (`feature-matrix.md:1099`) | — |
 | Double-tap image → zoom at point | done | `ThreadImageViewerPageV2.kt:137-148` zoomimage | — |
 | Pinch / pan zoom | done | same | — |
-| Swipe horizontal (viewer) | done | `ThreadImageViewerV2.kt:250` | disabled while zoomed |
+| Swipe horizontal (viewer) | done | `ThreadImageViewerV2.kt:316` | disabled while zoomed |
 | Drag down/up → dismiss | done | `ThreadImageViewerPageV2.kt:88-118` | 18 % |
-| Tap viewer → toggle chrome | missing | HUD always composed (`ThreadImageViewerV2.kt:280-310`) | — |
+| Tap viewer → toggle chrome | missing | HUD always composed (`ThreadImageViewerV2.kt:296-378`) | — |
 | Double-tap video play/pause | missing | JCEF native controls only (`PlatformMediaV2.jvm.kt:56-90`) | — |
 | Drag horizontal video scrub | missing | same | — |
 | Drag vertical video volume/brightness | missing | same | — |

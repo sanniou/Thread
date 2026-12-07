@@ -50,6 +50,9 @@ class DiscourseCapabilityConformanceTest {
             solved = DiscourseSolvedConnector(context),
             topicTracking = DiscourseTopicTrackingConnector(context),
             notifications = DiscourseNotificationConnector(context),
+            // Per-category subscription level; the connector reads `categories.json` and
+            // writes `POST /category/{id}/notifications`.
+            channelNotifyLevel = DiscourseCategoryNotifyConnector(context),
             bookmarks = DiscourseBookmarkConnector(context),
             userProfile = DiscourseUserProfileConnector(context),
             // Discourse follows are a real route (`PUT|DELETE /follow/{u}`), so the capability
@@ -84,6 +87,7 @@ class DiscourseCapabilityConformanceTest {
         report.requireValid()
         assertTrue(source.capabilities.supportsFeedFilters)
         assertTrue(source.capabilities.supportsNotifications)
+        assertTrue(source.capabilities.supportsChannelNotifyLevel)
         assertTrue(source.capabilities.supportsServerBookmarks)
         assertTrue(source.capabilities.supportsUserProfile)
         assertTrue(source.capabilities.supportsUserBadges)

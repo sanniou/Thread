@@ -1,6 +1,13 @@
 package ai.saniou.thread.v2.channels
 
+import ai.saniou.thread.domain.model.forum.ForumRuleDetail
 import ai.saniou.thread.domain.paging.PageToken
+import ai.saniou.thread.domain.source.ChannelNotifyLevel
+import ai.saniou.thread.domain.source.ChannelRoster
+import ai.saniou.thread.domain.source.ChannelSignBatchResult
+import ai.saniou.thread.domain.source.ChannelSignProgress
+import ai.saniou.thread.domain.source.ChannelSignResult
+import ai.saniou.thread.domain.source.ChannelTopicSort
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 
@@ -16,10 +23,19 @@ interface ChannelDependenciesV2 {
 
     suspend fun refreshChannels(sourceId: String): Result<Unit>
 
+    /**
+     * One token-paged channel topic page.
+     *
+     * [sort]/[classifyId] are only meaningful for a source that declared
+     * `supportsChannelSort`; a source without the connector ignores them and serves its own
+     * default order, so the page never sends a filter the endpoint does not accept.
+     */
     suspend fun loadTopics(
         sourceId: String,
         channelId: String,
         token: PageToken?,
+        sort: ChannelTopicSort? = null,
+        classifyId: String? = null,
     ): Result<ChannelTopicPageV2>
 
     /**
@@ -69,6 +85,60 @@ interface ChannelDependenciesV2 {
     suspend fun topicHubs(sourceId: String): Result<List<ChannelTopicHubV2>> =
         Result.success(emptyList())
 
+    /** Persisted local pin/sort preferences; empty when the app has no settings store. */
+    suspend fun channelPreferences(sourceId: String): ChannelPreferencesV2 =
+        ChannelPreferencesV2()
+
+    suspend fun saveChannelSort(sourceId: String, channelId: String, sort: ChannelTopicSort) = Unit
+
+    suspend fun saveChannelPin(sourceId: String, channelId: String, pinned: Boolean) = Unit
+
+    /** Read-only 版规; sources without a rules connector never reach this port. */
+    suspend fun forumRules(sourceId: String, channelId: String): Result<ForumRuleDetail> =
+        Result.failure(UnsupportedOperationException("来源 $sourceId 不支持吧规"))
+
+    /** One forum's check-in, read back from the server's ack. */
+    suspend fun signChannel(
+        sourceId: String,
+        channelId: String,
+        channelName: String,
+    ): Result<ChannelSignResult> = Result.failure(
+        UnsupportedOperationException("来源 $sourceId 不支持签到"),
+    )
+
+    /** One-key sign of every followed forum, with per-forum progress. */
+    suspend fun signAllChannels(
+        sourceId: String,
+        slowMode: Boolean,
+        onProgress: (ChannelSignProgress) -> Unit = {},
+    ): Result<ChannelSignBatchResult> = Result.failure(
+        UnsupportedOperationException("来源 $sourceId 不支持一键签到"),
+    )
+
+    /** Current per-forum subscription level plus the source's own level list. */
+    suspend fun channelNotifyLevel(
+        sourceId: String,
+        channelId: String,
+    ): Result<ChannelNotifyLevel> = Result.failure(
+        UnsupportedOperationException("来源 $sourceId 不支持订阅级别"),
+    )
+
+    suspend fun saveChannelNotifyLevel(
+        sourceId: String,
+        channelId: String,
+        levelId: Int,
+    ): Result<Unit> = Result.failure(
+        UnsupportedOperationException("来源 $sourceId 不支持订阅级别"),
+    )
+
+    /** Real staff roster (吧务), grouped by the server's own role names. */
+    suspend fun channelRoster(
+        sourceId: String,
+        channelId: String,
+    ): Result<ChannelRoster> = Result.failure(
+        UnsupportedOperationException("来源 $sourceId 不支持吧务名单"),
+    )
+
     fun openTopicHub(hub: ChannelTopicHubV2) = Unit
 
     /** Honest empty port for previews/tests that do not exercise Channels. */
@@ -83,6 +153,8 @@ interface ChannelDependenciesV2 {
             sourceId: String,
             channelId: String,
             token: PageToken?,
+            sort: ChannelTopicSort?,
+            classifyId: String?,
         ): Result<ChannelTopicPageV2> = Result.success(ChannelTopicPageV2(emptyList()))
     }
 }

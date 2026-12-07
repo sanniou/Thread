@@ -82,6 +82,8 @@ object ChannelReducerV2 {
         ChannelEventV2.LoadMoreSearch -> ChannelSearchReducerV2.onLoadMore(state)
         is ChannelEventV2.SearchLoaded -> ChannelSearchReducerV2.onLoaded(state, event)
         is ChannelEventV2.SearchFailed -> ChannelSearchReducerV2.onFailed(state, event)
+
+        is ChannelForumEventV2 -> ChannelForumReducerV2.reduce(state, event)
     }
 
     private fun onSourcesLoaded(
@@ -282,7 +284,11 @@ object ChannelReducerV2 {
         val shouldLoad = !same || (state.topics.isEmpty() && !alreadyLoading)
         // Moving the selection closes the previous channel's detail sheet; a
         // same-channel reload keeps it, because its payload still belongs here.
-        val base = if (same) state else state.withoutDetail()
+        val base = if (same) {
+            state
+        } else {
+            state.withoutDetail().copy(forums = state.forums.forChannelSelection(channelId))
+        }
         if (!shouldLoad) {
             return base.copy(
                 selectedChannelId = channel.id,
@@ -494,6 +500,7 @@ object ChannelReducerV2 {
             followConfirmChannelId = null,
             followError = null,
             topicHubPicker = null,
+            forums = ChannelForumsStateV2(),
         )
 }
 

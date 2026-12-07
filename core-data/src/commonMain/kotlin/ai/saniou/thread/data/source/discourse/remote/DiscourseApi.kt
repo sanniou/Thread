@@ -1099,6 +1099,20 @@ interface DiscourseApi {
     ): SaniouResult<DiscourseCategoriesResponse>
 
     /**
+     * Per-category subscription level (`POST /category/{id}/notifications`).
+     *
+     * Same route and form field the reference client sends (CFluxDo
+     * `lib/services/discourse/_categories.dart:141-148`). The level ids are Discourse's own
+     * 0 muted / 1 regular / 2 tracking / 3 watching / 4 watching-first-post.
+     */
+    @POST("category/{id}/notifications")
+    @FormUrlEncoded
+    suspend fun setCategoryNotificationLevel(
+        @Path("id") categoryId: String,
+        @Field("notification_level") notificationLevel: Int,
+    ): SaniouResult<Unit>
+
+    /**
      * Create a topic or a reply.
      *
      * - `reply_to_post_number` threads a reply under the quoted **floor**; without it every reply

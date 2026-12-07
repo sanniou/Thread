@@ -36,6 +36,11 @@ object SourceConformance {
         topicHub: TopicHubConnector? = null,
         report: ReportConnector? = null,
         channelFollow: ChannelFollowConnector? = null,
+        forumRules: ForumRuleConnector? = null,
+        channelTopics: ChannelTopicsConnector? = null,
+        channelSign: ChannelSignConnector? = null,
+        channelNotifyLevel: ChannelNotifyLevelConnector? = null,
+        channelRoster: ChannelRosterConnector? = null,
         feed: FeedConnector? = null,
         topicStream: TopicStreamConnector? = null,
         pollVoting: PollVotingConnector? = null,
@@ -94,6 +99,19 @@ object SourceConformance {
             checkExact("topic hub", capabilities.supportsTopicHub, topicHub != null)
             checkExact("report", capabilities.supportsReport, report != null)
             checkExact("channel follow", capabilities.supportsChannelFollow, channelFollow != null)
+            checkExact("forum rules", capabilities.supportsForumRules, forumRules != null)
+            checkExact("channel sort", capabilities.supportsChannelSort, channelTopics != null)
+            checkExact("channel sign", capabilities.supportsChannelSign, channelSign != null)
+            checkExact(
+                "channel notify level",
+                capabilities.supportsChannelNotifyLevel,
+                channelNotifyLevel != null,
+            )
+            checkExact(
+                "channel roster",
+                capabilities.supportsChannelRoster,
+                channelRoster != null,
+            )
             checkExact("feed filters", capabilities.supportsFeedFilters, feed != null)
             checkExact("topic window", capabilities.supportsTopicWindow, topicStream != null)
             checkExact("poll voting", capabilities.supportsPollVoting, pollVoting != null)
