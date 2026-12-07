@@ -21,4 +21,6 @@ actual val networkEngineCapabilities: NetworkEngineCapabilities = NetworkEngineC
     dohDns = false,
     proxy = false,
     ech = false,
+    edgeSelection = false,
+    vpnDetection = false,
 )

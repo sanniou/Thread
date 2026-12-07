@@ -27,6 +27,10 @@ import okhttp3.Dns
  *   When the proxy is off it delegates to the JVM's default selector, preserving the exact
  *   pre-policy behaviour (including a system-configured proxy).
  *
+ * Measured edge ordering sits on top of `Dns.lookup`: when the persisted setting is on,
+ * the resolved candidates are raced once (bounded) and handed back fastest-first. The
+ * selector is asked for on every lookup, so the switch applies without rebuilding clients.
+ *
  * ECH is not wired: OkHttp 4.12 exposes no Encrypted Client Hello setting. See
  * [NetworkEngineCapabilities].
  */
@@ -34,7 +38,10 @@ actual val HttpEngineFactory: HttpClientEngineFactory<*> = OkHttp
 
 actual fun createSaniouHttpEngine(policy: NetworkPolicyProvider): HttpClientEngine =
     OkHttp.create {
-        dns = PolicyDohDns(policy.dohLookup() ?: DohHostResolver(policy))
+        dns = PolicyDohDns(
+            resolver = policy.dohLookup() ?: DohHostResolver(policy),
+            policy = policy,
+        )
         config {
             proxySelector(PolicyProxySelector(policy))
             proxyAuthenticator(PolicyProxyAuthenticator(policy))
@@ -52,27 +59,60 @@ actual val networkEngineCapabilities: NetworkEngineCapabilities = NetworkEngineC
     dohDns = true,
     proxy = true,
     ech = false,
+    edgeSelection = true,
+    vpnDetection = true,
 )
 
 /**
  * OkHttp's `Dns` is blocking by contract (it runs on OkHttp's dispatcher threads), so the
  * suspend resolver is bridged with `runBlocking`. The DoH probe client is a separate
  * OkHttp engine with its own threads, so this cannot deadlock against itself.
+ *
+ * Ordering is applied after the final list is known (DoH answer or system answer), because
+ * both are addresses OkHttp would otherwise try in resolver order. When the policy says
+ * the feature is off, or the selector is absent, the list is returned untouched.
  */
 internal class PolicyDohDns(
     private val resolver: DohHostLookup,
+    private val policy: NetworkPolicyProvider? = null,
     private val system: Dns = Dns.SYSTEM,
 ) : Dns {
 
     override fun lookup(hostname: String): List<InetAddress> {
         val addresses = runCatching { runBlocking { resolver.resolve(hostname) } }
             .getOrNull()
-            ?: return system.lookup(hostname)
-        val parsed = addresses.mapNotNull { literal ->
-            // Literals never trigger a DNS query; a malformed one is simply dropped.
-            runCatching { InetAddress.getByName(literal) }.getOrNull()
-        }
-        return parsed.ifEmpty { system.lookup(hostname) }
+            ?.mapNotNull { literal ->
+                // Literals never trigger a DNS query; a malformed one is simply dropped.
+                runCatching { InetAddress.getByName(literal) }.getOrNull()
+            }
+            ?.takeIf { it.isNotEmpty() }
+            ?: system.lookup(hostname)
+        return order(hostname, addresses)
+    }
+
+    private fun order(hostname: String, addresses: List<InetAddress>): List<InetAddress> {
+        if (addresses.size < 2) return addresses
+        val provider = policy ?: return addresses
+        val current = provider.current()
+        if (!current.edgeSelection.enabled) return addresses
+        val selector = provider.edgeSelector() ?: return addresses
+        val policyKey = current.doh.providers
+            .joinToString("|") { it.endpoint }
+            .ifEmpty { "system" }
+        val ordered = runCatching {
+            runBlocking {
+                selector.order(
+                    host = hostname,
+                    addresses = addresses.map(InetAddress::getHostAddress),
+                    policyKey = policyKey,
+                )
+            }
+        }.getOrNull() ?: return addresses
+        if (ordered.size != addresses.size) return addresses
+        val byLiteral = addresses.associateBy(InetAddress::getHostAddress)
+        val mapped = ordered.mapNotNull(byLiteral::get)
+        // Duplicate literals would collapse the map; only a complete, lossless reorder wins.
+        return mapped.takeIf { it.size == addresses.size } ?: addresses
     }
 }
 

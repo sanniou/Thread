@@ -60,6 +60,10 @@ class FakeSettingsDependenciesV2(
     ),
     initialLog: List<ai.saniou.thread.network.NetworkRequestLogEntry> = emptyList(),
     initialCache: List<ai.saniou.thread.network.doh.DohCacheEntry> = emptyList(),
+    initialEdgeOrders: List<ai.saniou.thread.network.edge.EdgeOrderSnapshot> = emptyList(),
+    initialVpn: ai.saniou.thread.network.vpn.VpnGuardSnapshot? = null,
+    var edgeOrdersFailure: Throwable? = null,
+    var vpnRefreshFailure: Throwable? = null,
     initialOperations: ai.saniou.thread.domain.model.operations.OperationsSnapshot =
         ai.saniou.thread.domain.model.operations.OperationsSnapshot(),
     initialStoragePrefs: StoragePreferencesV2 = StoragePreferencesV2(),
@@ -73,6 +77,8 @@ class FakeSettingsDependenciesV2(
     private val cdn = MutableStateFlow(initialCdn)
     private val requestLog = MutableStateFlow(initialLog)
     private val dohCache = MutableStateFlow(initialCache)
+    private val edgeOrders = MutableStateFlow(initialEdgeOrders)
+    private val vpn = MutableStateFlow(initialVpn ?: ai.saniou.thread.network.vpn.VpnGuardSnapshot())
     private val operations = MutableStateFlow(initialOperations)
     private val storagePrefs = MutableStateFlow(initialStoragePrefs)
     private val experimentalPrefs = MutableStateFlow(initialExperimental)
@@ -86,6 +92,10 @@ class FakeSettingsDependenciesV2(
     var clearedLogCount: Int = 0
         private set
     var clearedDohCacheCount: Int = 0
+        private set
+    var clearedEdgeOrdersCount: Int = 0
+        private set
+    var vpnRefreshCount: Int = 0
         private set
     /** Clipboard stand-in: the diagnostics copy action must land here. */
     var copyEnabled: Boolean = false
@@ -224,6 +234,33 @@ class FakeSettingsDependenciesV2(
         clearedDohCacheCount += 1
         dohCache.value = emptyList()
         return Result.success(Unit)
+    }
+
+    override suspend fun edgeOrders(): Result<List<ai.saniou.thread.network.edge.EdgeOrderSnapshot>> {
+        edgeOrdersFailure?.let { return Result.failure(it) }
+        return Result.success(edgeOrders.value)
+    }
+
+    override suspend fun clearEdgeOrders(): Result<Unit> {
+        clearedEdgeOrdersCount += 1
+        edgeOrders.value = emptyList()
+        return Result.success(Unit)
+    }
+
+    override fun observeVpnGuard(): Flow<ai.saniou.thread.network.vpn.VpnGuardSnapshot> = vpn
+
+    override suspend fun refreshVpnGuard(): Result<ai.saniou.thread.network.vpn.VpnGuardSnapshot> {
+        vpnRefreshCount += 1
+        vpnRefreshFailure?.let { return Result.failure(it) }
+        return Result.success(vpn.value)
+    }
+
+    fun emitEdgeOrders(orders: List<ai.saniou.thread.network.edge.EdgeOrderSnapshot>) {
+        edgeOrders.value = orders
+    }
+
+    fun emitVpn(snapshot: ai.saniou.thread.network.vpn.VpnGuardSnapshot) {
+        vpn.value = snapshot
     }
 
     override fun observeOperations(): Flow<ai.saniou.thread.domain.model.operations.OperationsSnapshot> =

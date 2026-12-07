@@ -209,6 +209,21 @@ class DomainSettingsDependenciesV2(
     override suspend fun clearDohCache(): Result<Unit> =
         networkDiagnostics?.clearDohCache() ?: Result.failure(IllegalStateException("DNS 缓存尚未接线"))
 
+    override suspend fun edgeOrders(): Result<List<ai.saniou.thread.network.edge.EdgeOrderSnapshot>> =
+        networkDiagnostics?.edgeOrders()
+            ?: Result.failure(IllegalStateException("实测排序尚未接线"))
+
+    override suspend fun clearEdgeOrders(): Result<Unit> =
+        networkDiagnostics?.clearEdgeOrders()
+            ?: Result.failure(IllegalStateException("实测排序尚未接线"))
+
+    override fun observeVpnGuard(): Flow<ai.saniou.thread.network.vpn.VpnGuardSnapshot> =
+        networkDiagnostics?.observeVpnGuard() ?: emptyFlow()
+
+    override suspend fun refreshVpnGuard(): Result<ai.saniou.thread.network.vpn.VpnGuardSnapshot> =
+        networkDiagnostics?.refreshVpnGuard()
+            ?: Result.failure(IllegalStateException("VPN 检测尚未接线"))
+
     override fun observeOperations(): Flow<OperationsSnapshot> =
         networkDiagnostics?.observeOperations() ?: emptyFlow()
 

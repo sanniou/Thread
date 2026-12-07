@@ -3,6 +3,7 @@ package ai.saniou.thread.network
 import ai.saniou.thread.network.doh.DohHealthStore
 import ai.saniou.thread.network.doh.DohHostLookup
 import ai.saniou.thread.network.doh.DohProvider
+import ai.saniou.thread.network.edge.MeasuredEdgeSelector
 
 /**
  * Transport policy the HTTP engine reads for every request.
@@ -23,6 +24,7 @@ data class NetworkPolicy(
      */
     val sourceTimeouts: Map<String, NetworkTimeouts> = emptyMap(),
     val rateLimit: NetworkRateLimit = NetworkRateLimit.Default,
+    val edgeSelection: EdgeSelectionPolicy = EdgeSelectionPolicy.Off,
 ) {
     val dohEnabled: Boolean
         get() = doh.providers.isNotEmpty()
@@ -188,6 +190,23 @@ data class DohPolicy(val providers: List<DohProvider>) {
     }
 }
 
+/**
+ * Measured ordering of a host's resolved addresses (`network.edgeSelect`).
+ *
+ * [enabled] is the persisted switch and is `false` by default: a disabled policy must
+ * leave the resolver's list exactly as it was. [pauseOnVpn] is the independent
+ * `network.vpnGuard` switch; the engine never reads it directly, it only tells the VPN
+ * guard whether a tunnel should suspend [enabled].
+ */
+data class EdgeSelectionPolicy(
+    val enabled: Boolean = false,
+    val pauseOnVpn: Boolean = false,
+) {
+    companion object {
+        val Off: EdgeSelectionPolicy = EdgeSelectionPolicy()
+    }
+}
+
 enum class HttpProxyType {
     Http,
     Socks,
@@ -271,6 +290,13 @@ interface NetworkPolicyProvider {
      * which is correct for tests and for graphs that never surface a cache viewer.
      */
     fun dohLookup(): DohHostLookup? = null
+
+    /**
+     * The shared measured-ordering cache, or `null` when this target cannot probe
+     * (Darwin/browser). Settings renders the same instance, so the order it lists is the
+     * order the engine applied.
+     */
+    fun edgeSelector(): MeasuredEdgeSelector? = null
 
     companion object {
         val System: NetworkPolicyProvider = object : NetworkPolicyProvider {

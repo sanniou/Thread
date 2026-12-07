@@ -33,6 +33,15 @@ object NetworkSettingsKeys {
     const val RATE_WINDOW_REQUESTS: String = "network_rate_limit_window_requests"
 
     /**
+     * Measured edge ordering (`network.edgeSelect`). Off by default: a resolver answer is
+     * used in its own order until the user asks for a measurement.
+     */
+    const val EDGE_SELECT: String = "network_edge_select"
+
+    /** Pause measured ordering while a VPN/TUN adapter is up (`network.vpnGuard`). */
+    const val VPN_GUARD: String = "network_vpn_guard"
+
+    /**
      * Image-mirror consent, per source family. `CONSENT` absent means "never asked", which
      * the Settings section must distinguish from an explicit decline.
      */

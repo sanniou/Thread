@@ -119,6 +119,8 @@ class DomainNetworkSettingsV2Test {
             NetworkSettingsKeysV2.SOURCE_TIMEOUT_PREFIX + "discourse" to 0,
             NetworkSettingsKeysV2.RATE_CONCURRENCY to 4,
             NetworkSettingsKeysV2.RATE_WINDOW_REQUESTS to 0,
+            NetworkSettingsKeysV2.EDGE_SELECT to false,
+            NetworkSettingsKeysV2.VPN_GUARD to false,
         )
         assertNull(written.exceptionOrNull(), "save must succeed")
         assertEquals(expected, repository.writes)
@@ -433,26 +435,3 @@ private class FakeSettingsRepository(
         flowOf(values[key] as T?)
 }
 
-/**
- * Records which [DohProvider] the adapter resolved through, answers from a fixed
- * [Result], and counts resolver creations so "no cache reuse" is observable.
- */
-private class RecordingResolverFactory(
-    private val answers: Result<List<DohAnswer>>,
-) {
-    val providers: MutableList<DohProvider> = mutableListOf()
-    val queries: MutableList<Pair<String, DohRecordType>> = mutableListOf()
-
-    fun create(provider: DohProvider): DohResolver {
-        providers += provider
-        return object : DohResolver {
-            override suspend fun resolve(
-                hostname: String,
-                type: DohRecordType,
-            ): Result<List<DohAnswer>> {
-                queries += hostname to type
-                return answers
-            }
-        }
-    }
-}

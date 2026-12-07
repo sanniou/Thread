@@ -10,6 +10,8 @@ import ai.saniou.thread.domain.repository.ProductActionExecutor
 import ai.saniou.thread.network.NetworkRequestLog
 import ai.saniou.thread.network.NetworkRequestLogEntry
 import ai.saniou.thread.network.doh.DohCacheEntry
+import ai.saniou.thread.network.edge.EdgeOrderSnapshot
+import ai.saniou.thread.network.vpn.VpnGuardSnapshot
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 
@@ -40,6 +42,22 @@ class DomainNetworkDiagnosticsV2(
 
     suspend fun clearDohCache(): Result<Unit> = runCatching {
         policyStore?.clear()
+    }
+
+    /** Measured orders the engine holds; empty when the target cannot probe. */
+    suspend fun edgeOrders(): Result<List<EdgeOrderSnapshot>> = runCatching {
+        policyStore?.edgeOrders().orEmpty()
+    }
+
+    suspend fun clearEdgeOrders(): Result<Unit> = runCatching {
+        policyStore?.clearEdgeOrders()
+    }
+
+    fun observeVpnGuard(): Flow<VpnGuardSnapshot> = policyStore?.vpnSnapshot ?: emptyFlow()
+
+    suspend fun refreshVpnGuard(): Result<VpnGuardSnapshot> = runCatching {
+        policyStore?.refreshVpn()
+            ?: throw IllegalStateException("VPN 检测未接线")
     }
 
     fun observeOperations(): Flow<OperationsSnapshot> =

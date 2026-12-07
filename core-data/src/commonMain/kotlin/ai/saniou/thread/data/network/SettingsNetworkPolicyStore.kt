@@ -4,6 +4,7 @@ import ai.saniou.corecommon.coroutines.ioDispatcher
 import ai.saniou.thread.domain.repository.SettingsRepository
 import ai.saniou.thread.domain.repository.observeValue
 import ai.saniou.thread.network.DohPolicy
+import ai.saniou.thread.network.EdgeSelectionPolicy
 import ai.saniou.thread.network.HttpProxyConfig
 import ai.saniou.thread.network.HttpProxyType
 import ai.saniou.thread.network.NetworkPolicy
@@ -17,6 +18,12 @@ import ai.saniou.thread.network.doh.DohHostLookup
 import ai.saniou.thread.network.doh.DohHostResolver
 import ai.saniou.thread.network.doh.DohProvider
 import ai.saniou.thread.network.doh.DohProviderCatalog
+import ai.saniou.thread.network.edge.EdgeOrderSnapshot
+import ai.saniou.thread.network.edge.MeasuredEdgeSelector
+import ai.saniou.thread.network.edge.platformEdgeProber
+import ai.saniou.thread.network.vpn.VpnGuard
+import ai.saniou.thread.network.vpn.VpnGuardSnapshot
+import ai.saniou.thread.network.vpn.platformTunnelDetector
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
@@ -45,6 +52,12 @@ import kotlinx.coroutines.launch
  * [health] is shared with the engine's resolver so the Settings diagnostics can show the
  * real last-used provider and latency. [dohLookup] is a single shared resolver, so every
  * client feeds one cache and the cache viewer shows what is really answering lookups.
+ *
+ * [edgeSelector] is the one measured-ordering cache every engine reads; the diagnostics
+ * page lists that same instance, so the order it shows is the order OkHttp applied. The
+ * selector is only created when the platform can probe (JVM/Android). [vpnGuard] is the
+ * shared adapter scan; it is refreshed on demand before a measurement and by the
+ * diagnostics action, never by a background timer.
  */
 class SettingsNetworkPolicyStore(
     private val settingsRepository: SettingsRepository,
@@ -56,6 +69,25 @@ class SettingsNetworkPolicyStore(
 
     /** Latest applied policy; exposed for tests and diagnostics. */
     val policy: StateFlow<NetworkPolicy> = state.asStateFlow()
+
+    private val vpnGuard = VpnGuard(detector = platformTunnelDetector())
+
+    /** Adapter state the Settings row renders; updated by scans, never fabricated. */
+    val vpnSnapshot: StateFlow<VpnGuardSnapshot> = vpnGuard.snapshot
+
+    private val edgeSelector: MeasuredEdgeSelector? = platformEdgeProber()?.let { prober ->
+        MeasuredEdgeSelector(
+            prober = prober,
+            suppression = { vpnGuard.suppressionReason() },
+            beforeMeasure = {
+                val edge = state.value.edgeSelection
+                vpnGuard.refreshIfStale(
+                    guardEnabled = edge.pauseOnVpn,
+                    edgeSelectionEnabled = edge.enabled,
+                )
+            },
+        )
+    }
 
     private val resolver = DohHostResolver(
         policy = this,
@@ -89,7 +121,11 @@ class SettingsNetworkPolicyStore(
                 observeInt(NetworkSettingsKeys.RATE_WINDOW_REQUESTS),
             ) { concurrency, window -> RawRateLimit(concurrency, window) },
             observeSourceTimeouts(),
-        ) { raw, extra, rate, sourceTimeouts ->
+            combine(
+                observeBoolean(NetworkSettingsKeys.EDGE_SELECT),
+                observeBoolean(NetworkSettingsKeys.VPN_GUARD),
+            ) { edge, vpn -> RawEdge(edge, vpn) },
+        ) { raw, extra, rate, sourceTimeouts, edge ->
             raw.copy(
                 proxyUsername = extra.proxyUsername,
                 proxyPassword = extra.proxyPassword,
@@ -98,6 +134,8 @@ class SettingsNetworkPolicyStore(
                 rateConcurrency = rate.concurrency,
                 rateWindow = rate.window,
                 sourceTimeouts = sourceTimeouts,
+                edgeSelectionEnabled = edge.enabled ?: false,
+                vpnGuardEnabled = edge.vpnGuard ?: false,
             )
         }
             .map(::buildPolicy)
@@ -110,6 +148,28 @@ class SettingsNetworkPolicyStore(
     override fun dohHealth(): DohHealthStore = health
 
     override fun dohLookup(): DohHostLookup = resolver
+
+    override fun edgeSelector(): MeasuredEdgeSelector? = edgeSelector
+
+    /** Measured orders the engine currently holds; empty when the target cannot probe. */
+    suspend fun edgeOrders(): List<EdgeOrderSnapshot> = edgeSelector?.snapshot().orEmpty()
+
+    /** Drops every measured order; the next lookup measures again. */
+    suspend fun clearEdgeOrders() {
+        edgeSelector?.invalidate()
+    }
+
+    /**
+     * Scans adapters now. The persisted switches decide whether a tunnel suspends ordering,
+     * so the row can say "已暂停" with the same predicate the engine uses.
+     */
+    fun refreshVpn(): VpnGuardSnapshot {
+        val edge = state.value.edgeSelection
+        return vpnGuard.refresh(
+            guardEnabled = edge.pauseOnVpn,
+            edgeSelectionEnabled = edge.enabled,
+        )
+    }
 
     override suspend fun entries(): List<DohCacheEntry> = resolver.cacheEntries()
 
@@ -128,6 +188,10 @@ class SettingsNetworkPolicyStore(
 
     private fun observeInt(key: String): Flow<Int?> = settingsRepository
         .observeValue<Int>(key)
+        .catch { emit(null) }
+
+    private fun observeBoolean(key: String): Flow<Boolean?> = settingsRepository
+        .observeValue<Boolean>(key)
         .catch { emit(null) }
 
     private fun observeSourceTimeouts(): Flow<Map<String, Int>> {
@@ -153,6 +217,8 @@ class SettingsNetworkPolicyStore(
         val rateConcurrency: Int? = null,
         val rateWindow: Int? = null,
         val sourceTimeouts: Map<String, Int> = emptyMap(),
+        val edgeSelectionEnabled: Boolean = false,
+        val vpnGuardEnabled: Boolean = false,
     )
 
     private data class RawTimeouts(
@@ -163,6 +229,8 @@ class SettingsNetworkPolicyStore(
     )
 
     private data class RawRateLimit(val concurrency: Int?, val window: Int?)
+
+    private data class RawEdge(val enabled: Boolean?, val vpnGuard: Boolean?)
 
     companion object {
 
@@ -183,6 +251,10 @@ class SettingsNetworkPolicyStore(
                 NetworkTimeouts.ofSource(requestMillis)?.let { id to it }
             }.toMap(),
             rateLimit = rateLimit(raw.rateConcurrency, raw.rateWindow),
+            edgeSelection = EdgeSelectionPolicy(
+                enabled = raw.edgeSelectionEnabled,
+                pauseOnVpn = raw.vpnGuardEnabled,
+            ),
         )
 
         /** Pure mapping, unit-testable without a repository or a coroutine scope. */

@@ -153,6 +153,15 @@ internal fun SettingsNetworkSectionV2(
         )
 
         ThreadDivider(inset = ThreadDividerInset.Start16)
+        SettingsNetworkEdgeSectionV2(
+            network = network,
+            diagnostics = diagnostics,
+            enabled = enabled,
+            onEvent = onEvent,
+            modifier = Modifier.testTag("settings-network-edge"),
+        )
+
+        ThreadDivider(inset = ThreadDividerInset.Start16)
         SettingsNetworkDiagnosticsSectionV2(
             diagnostics = diagnostics,
             sources = sources,

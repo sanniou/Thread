@@ -92,6 +92,8 @@ class DomainNetworkSettingsV2(
                 ?: NetworkSettingsV2().rateConcurrency,
             rateWindowRequests = readInt(NetworkSettingsKeysV2.RATE_WINDOW_REQUESTS)
                 ?: NetworkSettingsV2().rateWindowRequests,
+            edgeSelectionEnabled = readBoolean(NetworkSettingsKeysV2.EDGE_SELECT) ?: false,
+            vpnGuardEnabled = readBoolean(NetworkSettingsKeysV2.VPN_GUARD) ?: false,
         )
     }
 
@@ -133,6 +135,14 @@ class DomainNetworkSettingsV2(
         settingsRepository.saveValue(
             NetworkSettingsKeysV2.RATE_WINDOW_REQUESTS,
             settings.rateWindowRequests,
+        )
+        settingsRepository.saveValue(
+            NetworkSettingsKeysV2.EDGE_SELECT,
+            settings.edgeSelectionEnabled,
+        )
+        settingsRepository.saveValue(
+            NetworkSettingsKeysV2.VPN_GUARD,
+            settings.vpnGuardEnabled,
         )
     }
 

@@ -377,7 +377,8 @@ internal object SettingsNetworkReducerV2 {
         }
     }
 
-    private fun save(
+    /** Shared optimistic-save path; the edge slice reuses it so there is one write contract. */
+    internal fun save(
         state: SettingsStateV2,
         next: NetworkSettingsV2,
         resetTest: Boolean = false,

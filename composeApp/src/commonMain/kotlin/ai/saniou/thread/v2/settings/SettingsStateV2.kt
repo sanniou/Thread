@@ -349,6 +349,11 @@ sealed interface SettingsEffectV2 {
 
     data object ClearDohCache : SettingsEffectV2
 
+    /** Measured edge ordering: read the live cache, drop it, or scan adapters for the VPN guard. */
+    data object LoadEdgeOrders : SettingsEffectV2
+    data object ClearEdgeOrders : SettingsEffectV2
+    data object RefreshVpnGuard : SettingsEffectV2
+
     data object ClearRequestLog : SettingsEffectV2
 
     data class CopyText(val text: String) : SettingsEffectV2

@@ -85,6 +85,8 @@ object NetworkSettingsKeysV2 {
     const val SOURCE_TIMEOUT_PREFIX: String = NetworkSettingsKeys.SOURCE_TIMEOUT_PREFIX
     const val RATE_CONCURRENCY: String = NetworkSettingsKeys.RATE_CONCURRENCY
     const val RATE_WINDOW_REQUESTS: String = NetworkSettingsKeys.RATE_WINDOW_REQUESTS
+    const val EDGE_SELECT: String = NetworkSettingsKeys.EDGE_SELECT
+    const val VPN_GUARD: String = NetworkSettingsKeys.VPN_GUARD
 }
 
 /**
@@ -225,6 +227,10 @@ data class NetworkSettingsV2(
     val sourceTimeoutMillis: Map<String, Long> = emptyMap(),
     val rateConcurrency: Int = 4,
     val rateWindowRequests: Int = 0,
+    /** Measured edge ordering (`network.edgeSelect`); off by default. */
+    val edgeSelectionEnabled: Boolean = false,
+    /** Pause measured ordering while a VPN/TUN adapter is up (`network.vpnGuard`). */
+    val vpnGuardEnabled: Boolean = false,
 ) {
     val customUrlError: String?
         get() = if (provider == NetworkDohProviderV2.Custom) {

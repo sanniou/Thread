@@ -20,6 +20,10 @@ data class NetworkEngineCapabilities(
     val dohDns: Boolean,
     val proxy: Boolean,
     val ech: Boolean,
+    /** The engine exposes a resolved address list Thread can reorder (`Dns.lookup`). */
+    val edgeSelection: Boolean = false,
+    /** The host's network adapters can be enumerated for the VPN guard. */
+    val vpnDetection: Boolean = false,
 )
 
 /** Platform answer Settings renders; never inferred from the settings values. */

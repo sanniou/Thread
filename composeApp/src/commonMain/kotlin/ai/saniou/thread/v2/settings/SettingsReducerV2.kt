@@ -25,46 +25,33 @@ object SettingsReducerV2 {
             // The network slice owns its own revision/rollback logic; see
             // SettingsNetworkReducerV2. Grouped so this `when` stays exhaustive.
             SettingsEventV2.NetworkRequested,
-            is SettingsEventV2.NetworkLoaded,
-            is SettingsEventV2.NetworkLoadFailed,
-            is SettingsEventV2.DohProviderSelected,
-            is SettingsEventV2.DohCustomUrlChanged,
+            is SettingsEventV2.NetworkLoaded, is SettingsEventV2.NetworkLoadFailed,
+            is SettingsEventV2.DohProviderSelected, is SettingsEventV2.DohCustomUrlChanged,
             SettingsEventV2.DohCustomUrlCommitted,
-            is SettingsEventV2.ImageCdnToggled,
-            is SettingsEventV2.ImageCdnBaseChanged,
+            is SettingsEventV2.ImageCdnToggled, is SettingsEventV2.ImageCdnBaseChanged,
             SettingsEventV2.ImageCdnBaseCommitted,
-            is SettingsEventV2.ProxyTypeSelected,
-            is SettingsEventV2.ProxyHostChanged,
-            is SettingsEventV2.ProxyPortChanged,
-            is SettingsEventV2.ProxyUsernameChanged,
-            is SettingsEventV2.ProxyPasswordChanged,
-            SettingsEventV2.ProxyCommitted,
-            SettingsEventV2.ProxyTestRequested,
-            is SettingsEventV2.ProxyTestSucceeded,
+            is SettingsEventV2.ProxyTypeSelected, is SettingsEventV2.ProxyHostChanged,
+            is SettingsEventV2.ProxyPortChanged, is SettingsEventV2.ProxyUsernameChanged,
+            is SettingsEventV2.ProxyPasswordChanged, SettingsEventV2.ProxyCommitted,
+            SettingsEventV2.ProxyTestRequested, is SettingsEventV2.ProxyTestSucceeded,
             is SettingsEventV2.ProxyTestFailed,
-            is SettingsEventV2.ConnectTimeoutSelected,
-            is SettingsEventV2.RequestTimeoutSelected,
+            is SettingsEventV2.ConnectTimeoutSelected, is SettingsEventV2.RequestTimeoutSelected,
             is SettingsEventV2.SourceTimeoutSelected,
-            is SettingsEventV2.RateConcurrencySelected,
-            is SettingsEventV2.RateWindowSelected,
+            is SettingsEventV2.RateConcurrencySelected, is SettingsEventV2.RateWindowSelected,
             is SettingsEventV2.EngineHealthChanged,
-            SettingsEventV2.TestDohRequested,
-            is SettingsEventV2.TestDohSucceeded,
+            SettingsEventV2.TestDohRequested, is SettingsEventV2.TestDohSucceeded,
             is SettingsEventV2.TestDohFailed,
-            is SettingsEventV2.NetworkSaveSucceeded,
-            is SettingsEventV2.NetworkSaveFailed,
+            is SettingsEventV2.NetworkSaveSucceeded, is SettingsEventV2.NetworkSaveFailed,
             SettingsEventV2.DismissNetworkFeedback -> SettingsNetworkReducerV2.reduce(state, event)
             // 图片来源 (CDN) and 网络诊断 are sealed sub-families with their own reducers.
             is CdnEventV2 -> SettingsNetworkCdnReducerV2.reduce(state, event)
             is DiagnosticsEventV2 -> SettingsNetworkDiagnosticsReducerV2.reduce(state, event)
-            // The backup and storage slices are sealed sub-families of SettingsEventV2;
-            // each owns its own reducer, revision and banner (SettingsBackupV2.kt,
-            // SettingsStorageV2.kt), so this `when` stays exhaustive with one branch each.
+            // 边缘排序 + VPN 隧道保护: two persisted switches plus their diagnostics.
+            is EdgeEventV2 -> SettingsNetworkEdgeReducerV2.reduce(state, event)
+            // Backup/storage/block/hub are sealed sub-families with their own reducers.
             is SettingsBackupEventV2 -> SettingsBackupReducerV2.reduce(state, event)
             is SettingsStorageEventV2 -> SettingsStorageReducerV2.reduce(state, event)
-            // 屏蔽规则 slice: rules, new-rule drafts and the hide mode.
             is SettingsBlockEventV2 -> SettingsBlockReducerV2.reduce(state, event)
-            // Hub navigation (search query + selected section) is page state too.
             is SettingsHubEventV2 -> SettingsHubReducerV2.reduce(state, event)
             is SettingsEventV2.ThemeSelected -> save(
                 state,

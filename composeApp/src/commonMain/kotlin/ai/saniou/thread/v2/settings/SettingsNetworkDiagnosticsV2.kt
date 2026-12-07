@@ -4,6 +4,8 @@ import ai.saniou.thread.domain.model.operations.OperationsSnapshot
 import ai.saniou.thread.domain.model.operations.SourceHealth
 import ai.saniou.thread.network.NetworkRequestLogEntry
 import ai.saniou.thread.network.doh.DohCacheEntry
+import ai.saniou.thread.network.edge.EdgeOrderSnapshot
+import ai.saniou.thread.network.vpn.VpnGuardSnapshot
 import androidx.compose.runtime.Immutable
 
 /**
@@ -22,6 +24,14 @@ data class NetworkDiagnosticsV2(
     val operations: OperationsSnapshot = OperationsSnapshot(),
     val busySourceId: String? = null,
     val notice: String? = null,
+    /** Measured orders the engine holds (`network.edgeSelect`); empty when none/unsupported. */
+    val edgeOrders: List<EdgeOrderSnapshot> = emptyList(),
+    val edgeOrdersLoading: Boolean = false,
+    /** Last adapter scan (`network.vpnGuard`); `null` until the first scan answers. */
+    val vpn: VpnGuardSnapshot? = null,
+    val vpnChecking: Boolean = false,
+    /** Result of an edge/VPN action whose effect is not visible in the lists above. */
+    val edgeNotice: String? = null,
 ) {
     /** Newest-first log lines already rendered by the transport layer (redacted). */
     val logLines: List<String>

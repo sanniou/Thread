@@ -1,6 +1,7 @@
 package ai.saniou.thread.data.network
 
 import ai.saniou.thread.domain.repository.SettingsRepository
+import ai.saniou.thread.network.EdgeSelectionPolicy
 import ai.saniou.thread.network.HttpProxyType
 import ai.saniou.thread.network.NetworkPolicy
 import ai.saniou.thread.network.doh.DohProvider
@@ -13,6 +14,7 @@ import kotlinx.coroutines.test.runTest
 import kotlin.reflect.KType
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -89,6 +91,67 @@ class SettingsNetworkPolicyStoreTest {
         assertNull(SettingsNetworkPolicyStore.buildPolicy("off", "", "http", "127.0.0.1", 0).proxy)
         assertNull(SettingsNetworkPolicyStore.buildPolicy("off", "", "http", "http://x", 80).proxy)
         assertNull(SettingsNetworkPolicyStore.buildPolicy("off", "", "unknown", "x", 80).proxy)
+    }
+
+    @Test
+    fun measuredOrderingAndTheVpnGuardDefaultOff() {
+        val policy = SettingsNetworkPolicyStore.buildPolicy(null, null, null, null, null)
+
+        assertEquals(EdgeSelectionPolicy.Off, policy.edgeSelection)
+        assertFalse(policy.edgeSelection.enabled)
+        assertFalse(policy.edgeSelection.pauseOnVpn)
+    }
+
+    @Test
+    fun theEdgeSwitchesComeFromTheirOwnKeys() {
+        val policy = SettingsNetworkPolicyStore.buildPolicy(
+            SettingsNetworkPolicyStore.RawPolicy(
+                providerKey = null,
+                customUrl = null,
+                proxyType = null,
+                proxyHost = null,
+                proxyPort = null,
+                edgeSelectionEnabled = true,
+                vpnGuardEnabled = true,
+            ),
+        )
+
+        assertEquals(EdgeSelectionPolicy(enabled = true, pauseOnVpn = true), policy.edgeSelection)
+    }
+
+    @Test
+    fun theStoreAppliesTheEdgeSwitchesFromPersistedKeys() = runTest {
+        val repository = FakeNetworkSettingsRepository()
+        val store = SettingsNetworkPolicyStore(
+            settingsRepository = repository,
+            scope = CoroutineScope(coroutineContext + SupervisorJob()),
+        )
+
+        repository.put(NetworkSettingsKeys.EDGE_SELECT, true)
+        repository.put(NetworkSettingsKeys.VPN_GUARD, true)
+        repository.flush()
+        advanceUntilIdle()
+
+        assertEquals(EdgeSelectionPolicy(enabled = true, pauseOnVpn = true), store.current().edgeSelection)
+        // The live cache starts empty, and clearing it must not throw.
+        assertTrue(store.edgeOrders().isEmpty())
+        store.clearEdgeOrders()
+    }
+
+    @Test
+    fun aVpnScanIsRealAndStamped() = runTest {
+        val store = SettingsNetworkPolicyStore(
+            settingsRepository = FakeNetworkSettingsRepository(),
+            scope = CoroutineScope(coroutineContext + SupervisorJob()),
+        )
+
+        val snapshot = store.refreshVpn()
+
+        // The JVM detector exists, so the scan must report itself as supported and stamped;
+        // whether this host has a tunnel is left to the classifier test.
+        assertTrue(snapshot.supported)
+        assertTrue(snapshot.checkedAtMillis != null)
+        store.close()
     }
 
     @Test

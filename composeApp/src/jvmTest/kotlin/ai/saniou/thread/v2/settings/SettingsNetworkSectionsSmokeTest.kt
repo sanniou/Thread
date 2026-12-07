@@ -158,6 +158,92 @@ class SettingsNetworkSectionsSmokeTest {
     }
 
     @Test
+    fun theEdgeAndVpnRowsReachThePort() = runComposeUiTest {
+        val dependencies = FakeSettingsDependenciesV2()
+        setContent {
+            V2TestTheme(width = 1280.dp, height = 2400.dp) {
+                SettingsScreenV2(dependencies = dependencies)
+            }
+        }
+        waitForIdle()
+        openNetwork()
+
+        onNodeWithText("开启排序").performScrollTo().performClick()
+        waitForIdle()
+        assertTrue(
+            dependencies.savedNetwork.last().edgeSelectionEnabled,
+            "turning measured ordering on must reach the repository",
+        )
+
+        onNodeWithText("开启保护").performScrollTo().performClick()
+        waitForIdle()
+        assertTrue(
+            dependencies.savedNetwork.last().vpnGuardEnabled,
+            "turning the VPN guard on must reach the repository",
+        )
+    }
+
+    @Test
+    fun theEdgeOrderListShowsMeasurementsAndSaysWhenNothingWasMeasured() = runComposeUiTest {
+        val dependencies = FakeSettingsDependenciesV2(
+            initialEdgeOrders = listOf(
+                ai.saniou.thread.network.edge.EdgeOrderSnapshot(
+                    host = "linux.do",
+                    entries = listOf(
+                        ai.saniou.thread.network.edge.EdgeOrderEntry("10.0.0.2", 12),
+                        ai.saniou.thread.network.edge.EdgeOrderEntry("10.0.0.1", null),
+                    ),
+                    measuredAtMillis = 1_000,
+                    expiresAtMillis = 61_000,
+                ),
+            ),
+        )
+        setContent {
+            V2TestTheme(width = 1280.dp, height = 2400.dp) {
+                SettingsScreenV2(dependencies = dependencies)
+            }
+        }
+        waitForIdle()
+        openNetwork()
+
+        onNodeWithTag("settings-edge-order-linux.do").performScrollTo().assertExists()
+        onNodeWithText("linux.do: 10.0.0.2 12ms → 10.0.0.1 未测量").assertExists()
+    }
+
+    @Test
+    fun theVpnRowReportsTheAdaptersTheDetectorFound() = runComposeUiTest {
+        val dependencies = FakeSettingsDependenciesV2(
+            initialVpn = ai.saniou.thread.network.vpn.VpnGuardSnapshot(
+                guardEnabled = true,
+                edgeSelectionEnabled = true,
+                checkedAtMillis = 1_000,
+                tunnels = listOf(
+                    ai.saniou.thread.network.vpn.TunnelAdapter(
+                        name = "utun3",
+                        displayName = null,
+                        kind = ai.saniou.thread.network.vpn.TunnelKind.Utun,
+                    ),
+                ),
+            ),
+        )
+        setContent {
+            V2TestTheme(width = 1280.dp, height = 2400.dp) {
+                SettingsScreenV2(dependencies = dependencies)
+            }
+        }
+        waitForIdle()
+        openNetwork()
+
+        // Opening the section already scans once; the button must add exactly one more.
+        val beforeClick = dependencies.vpnRefreshCount
+        onNodeWithTag("settings-vpn-check").performScrollTo().performClick()
+        waitForIdle()
+
+        assertEquals(beforeClick + 1, dependencies.vpnRefreshCount)
+        onNodeWithText("检测到 utun3（utun）。").performScrollTo().assertExists()
+    }
+
+    @Test
     fun theRequestLogCanBeCopiedFromTheDiagnosticsSection() = runComposeUiTest {
         val dependencies = FakeSettingsDependenciesV2(
             initialLog = listOf(

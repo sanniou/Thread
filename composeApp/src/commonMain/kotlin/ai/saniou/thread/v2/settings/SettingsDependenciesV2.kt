@@ -118,6 +118,23 @@ interface SettingsDependenciesV2 {
     suspend fun clearDohCache(): Result<Unit> =
         Result.failure(IllegalStateException("DNS 缓存未接线"))
 
+    /**
+     * Measured orders the engine currently holds (`network.edgeSelect`). Empty is a real
+     * answer: nothing has been measured yet, or this target cannot race addresses.
+     */
+    suspend fun edgeOrders(): Result<List<ai.saniou.thread.network.edge.EdgeOrderSnapshot>> =
+        Result.success(emptyList())
+
+    /** Drops the measured orders so the next resolution measures again. */
+    suspend fun clearEdgeOrders(): Result<Unit> = Result.success(Unit)
+
+    /** Last adapter scan (`network.vpnGuard`); `emptyFlow` when the platform cannot enumerate. */
+    fun observeVpnGuard(): Flow<ai.saniou.thread.network.vpn.VpnGuardSnapshot> = emptyFlow()
+
+    /** Runs one adapter scan now; fails with a reason when the platform has no detector. */
+    suspend fun refreshVpnGuard(): Result<ai.saniou.thread.network.vpn.VpnGuardSnapshot> =
+        Result.failure(IllegalStateException("VPN 检测未接线"))
+
     /** Per-source health, computed by `OperationsRepository`. */
     fun observeOperations(): Flow<OperationsSnapshot> = emptyFlow()
 
