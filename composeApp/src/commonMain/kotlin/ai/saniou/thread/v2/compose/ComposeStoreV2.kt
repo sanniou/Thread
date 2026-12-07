@@ -216,6 +216,7 @@ class ComposeStoreV2(
                 attachments = effect.attachments,
                 poll = effect.poll,
                 water = effect.water,
+                original = effect.original,
                 authorName = effect.authorName,
                 onUploadProgress = { progress ->
                     dispatch(
@@ -325,6 +326,7 @@ class ComposeStoreV2(
             attachments = snapshot.attachments.map { it.attachment },
             poll = snapshot.poll?.toDraft(),
             water = snapshot.water,
+            original = snapshot.original,
             authorName = snapshot.authorName,
         )
     }

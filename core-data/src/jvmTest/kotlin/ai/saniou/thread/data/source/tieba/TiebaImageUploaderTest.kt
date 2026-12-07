@@ -77,6 +77,29 @@ class TiebaImageUploaderTest {
         assertEquals("0", requests.first().bodyText().formValue("pic_water_type"))
     }
 
+    @Test
+    fun saveOriginFollowsThePerPostChoice() = runBlocking {
+        val requests = mutableListOf<MultiPartFormDataContent>()
+        val uploader = TiebaImageUploader(
+            client = TiebaPictureUploadClient { body ->
+                requests += body
+                response("pic-7", 1, 1)
+            },
+            chunkSize = 10_000,
+        )
+        val image = PostAttachment("tiny.png", png(width = 3, height = 5), "image/png")
+
+        uploader.upload(image, forumName = "测试吧")
+        // Off by default: the server compresses unless the reader asks for 原图.
+        assertEquals("false", requests.first().bodyText().formValue("saveOrigin"))
+
+        requests.clear()
+        uploader.upload(image, forumName = "测试吧", saveOriginal = true)
+        // The reference's 原图 value (TiebaLite `ImageUploader.kt:152`) must reach the wire,
+        // otherwise the toggle would be a decoration.
+        assertEquals("true", requests.first().bodyText().formValue("saveOrigin"))
+    }
+
     /** Serializes the real multipart body the client would send, without Ktor internals. */
     private suspend fun MultiPartFormDataContent.bodyText(): String = coroutineScope {
         val channel = ByteChannel()

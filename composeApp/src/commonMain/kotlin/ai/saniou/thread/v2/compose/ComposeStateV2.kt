@@ -158,6 +158,8 @@ data class ComposeStateV2(
     val preferredChannelId: String? = null,
     /** Per-post watermark toggle; only rendered where the source declares one. */
     val water: Boolean = false,
+    /** Per-post 原图 choice; only rendered where the source's upload form has `saveOrigin`. */
+    val original: Boolean = false,
     /** Optional anonymous display name; empty means "post as the signed-in account". */
     val authorName: String = "",
     /** Dock/page expanded to full height without losing the buffer. */
@@ -203,6 +205,9 @@ data class ComposeStateV2(
 
     val supportsWatermark: Boolean get() = selectedSource?.supportsWatermark == true
 
+    /** 原图 exists only where the upload form carries the field. */
+    val supportsOriginalImage: Boolean get() = selectedSource?.supportsOriginalImage == true
+
     val supportsAnonymousAuthor: Boolean get() = selectedSource?.supportsAnonymousAuthor == true
 
     val supportsMedia: Boolean get() = selectedSource?.supportsMedia == true
@@ -234,6 +239,7 @@ data class ComposeStateV2(
                 drafts = true,
                 warning = source.requiresPostWarning,
                 watermark = source.supportsWatermark,
+                originalImage = source.supportsOriginalImage,
                 author = source.supportsAnonymousAuthor,
             )
         } ?: ComposerToolAvailabilityV2(phrases = false)

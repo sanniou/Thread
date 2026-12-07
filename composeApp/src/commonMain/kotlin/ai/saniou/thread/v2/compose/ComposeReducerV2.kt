@@ -37,6 +37,9 @@ object ComposeReducerV2 {
             ComposeReducerExtrasV2.onTitleChanged(state, event.title)
         is ComposeEventV2.BodyChanged ->
             ComposeReducerExtrasV2.onBodyChanged(state, event.body)
+        is ComposeEventV2.OriginalChanged ->
+            ComposeReducerExtrasV2.onOriginalChanged(state, event.original)
+
         is ComposeEventV2.WaterChanged ->
             ComposeReducerExtrasV2.onWaterChanged(state, event.water)
         is ComposeEventV2.AuthorChanged ->
@@ -315,6 +318,7 @@ object ComposeReducerV2 {
                 attachments = files,
                 poll = state.poll?.toDraft(),
                 water = state.water,
+                original = state.original,
                 authorName = state.authorName.trim(),
             ),
         )
@@ -427,6 +431,7 @@ internal fun ComposeStateV2.persistEffects(): List<ComposeEffectV2> {
                 attachments = attachments.map { it.attachment },
                 poll = poll?.toDraft(),
                 water = water,
+                original = original,
                 authorName = authorName,
             ),
         ),

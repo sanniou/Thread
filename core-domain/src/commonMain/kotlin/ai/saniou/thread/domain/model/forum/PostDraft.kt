@@ -12,6 +12,13 @@ data class PostDraft(
     val title: String? = null,
     val water: Boolean = false,
     /**
+     * Upload the original image rather than a re-compressed copy.
+     *
+     * Only a source that declares [ai.saniou.thread.domain.model.SourceCapabilities.supportsOriginalImage]
+     * reads it; the composer keeps the toggle off where the wire has no such field.
+     */
+    val original: Boolean = false,
+    /**
      * The legacy single attachment. Kept so existing callers (and older drafts) keep working;
      * connectors read [resolvedAttachments], never this field alone.
      */

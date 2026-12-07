@@ -133,6 +133,16 @@ data class SourceCapabilities(
      */
     val supportsWatermark: Boolean = false,
     /**
+     * The source can be told to upload the original image instead of a re-compressed copy.
+     *
+     * Tieba's upload form carries `saveOrigin` (TiebaLite `ImageUploader.kt:152`, the official
+     * client sends it), and it is a per-post choice. Discourse's `uploads.json` has no such
+     * field and NMB's image upload re-encodes server-side with no knob, so only Tieba declares
+     * it. A composer that rendered 原图 for a source without the field would be a switch that
+     * changes nothing.
+     */
+    val supportsOriginalImage: Boolean = false,
+    /**
      * One post may carry an anonymous display name.
      *
      * Tieba's `name_show` and NMB's `name` are real multipart fields; Discourse has no such

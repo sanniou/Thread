@@ -37,6 +37,8 @@ interface ComposeDependenciesV2 {
         attachments: List<PostAttachment> = emptyList(),
         poll: PostPollDraft? = null,
         water: Boolean = false,
+        /** 原图 for sources whose upload form carries it; ignored elsewhere. */
+        original: Boolean = false,
         authorName: String = "",
     ): Result<ComposeResultV2>
 
@@ -54,6 +56,7 @@ interface ComposeDependenciesV2 {
         attachments: List<PostAttachment> = emptyList(),
         poll: PostPollDraft? = null,
         water: Boolean = false,
+        original: Boolean = false,
         authorName: String = "",
         onUploadProgress: (UploadProgress) -> Unit,
     ): Result<ComposeResultV2> = submit(
@@ -64,6 +67,7 @@ interface ComposeDependenciesV2 {
         attachments = attachments,
         poll = poll,
         water = water,
+        original = original,
         authorName = authorName,
     )
 
@@ -121,6 +125,7 @@ interface ComposeDependenciesV2 {
             attachments: List<PostAttachment>,
             poll: PostPollDraft?,
             water: Boolean,
+            original: Boolean,
             authorName: String,
         ): Result<ComposeResultV2> = Result.failure(
             UnsupportedOperationException("Compose is not wired for source '$sourceId'"),

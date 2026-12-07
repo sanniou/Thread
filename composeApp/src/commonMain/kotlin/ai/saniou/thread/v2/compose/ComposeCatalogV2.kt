@@ -24,6 +24,8 @@ data class ComposeSourceV2(
     val supportsPollCreation: Boolean = false,
     /** The connector stamps a watermark the reader may turn off per post. */
     val supportsWatermark: Boolean = false,
+    /** The source uploads the original image when asked (Tieba `saveOrigin`). */
+    val supportsOriginalImage: Boolean = false,
     /** An optional anonymous display name is a real field on this source. */
     val supportsAnonymousAuthor: Boolean = false,
     /** The picker may return audio/video next to images. */

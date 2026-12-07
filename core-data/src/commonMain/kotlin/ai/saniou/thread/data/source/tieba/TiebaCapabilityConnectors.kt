@@ -103,6 +103,7 @@ class TiebaPostingConnector internal constructor(
                         forumName = channel.name,
                         onProgress = onUploadProgress,
                         watermark = draft.water,
+                        saveOriginal = draft.original,
                     ).markup,
                 )
             }
@@ -142,6 +143,7 @@ class TiebaPostingConnector internal constructor(
                         forumName = channel.name,
                         onProgress = onUploadProgress,
                         watermark = draft.water,
+                        saveOriginal = draft.original,
                     ).markup,
                 )
             }

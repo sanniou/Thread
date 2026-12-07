@@ -12,6 +12,8 @@ data class ComposeDraftV2(
     val poll: PostPollDraft? = null,
     /** Per-post watermark choice; restored with the draft, like the text. */
     val water: Boolean = false,
+    /** Per-post 原图 choice; restored with the draft, like the text. */
+    val original: Boolean = false,
     /** Anonymous display name, if the source takes one. */
     val authorName: String = "",
 ) {

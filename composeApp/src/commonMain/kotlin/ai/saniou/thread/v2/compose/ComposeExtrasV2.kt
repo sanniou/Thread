@@ -33,6 +33,9 @@ internal const val COMPOSE_WARNING_TAG = "v2-compose-warning"
 internal const val COMPOSE_DRAFTS_TAG = "v2-compose-drafts"
 internal const val COMPOSE_FULLSCREEN_TAG = "v2-compose-fullscreen"
 
+/** Test tag for the 原图 row, so a smoke test can press it without matching the label. */
+internal const val COMPOSE_ORIGINAL_TAG: String = "compose-original"
+
 /**
  * Per-post options the source really has fields for.
  *
@@ -48,7 +51,11 @@ internal fun ComposeOptionsSectionV2(
     val spacing = ThreadThemeV2.spacing
     val typography = ThreadThemeV2.typography
     val colors = ThreadThemeV2.colors
-    if (!state.supportsWatermark && !state.supportsAnonymousAuthor) return
+    if (!state.supportsWatermark && !state.supportsOriginalImage &&
+        !state.supportsAnonymousAuthor
+    ) {
+        return
+    }
 
     Column(
         modifier = Modifier.fillMaxWidth().testTag(COMPOSE_OPTIONS_TAG),
@@ -68,6 +75,29 @@ internal fun ComposeOptionsSectionV2(
                 )
                 Text(
                     text = if (state.water) "图片会带站点水印" else "图片不带水印",
+                    style = typography.meta,
+                    color = colors.inkMuted,
+                )
+            }
+        }
+        if (state.supportsOriginalImage) {
+            Row(
+                modifier = Modifier.fillMaxWidth().testTag(COMPOSE_ORIGINAL_TAG),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(spacing.s2),
+            ) {
+                ThreadChip(
+                    label = "原图",
+                    selected = state.original,
+                    onClick = { onEvent(ComposeEventV2.OriginalChanged(!state.original)) },
+                    enabled = !state.submitting,
+                )
+                Text(
+                    text = if (state.original) {
+                        "上传原图，不重新压缩"
+                    } else {
+                        "服务端会压缩图片"
+                    },
                     style = typography.meta,
                     color = colors.inkMuted,
                 )

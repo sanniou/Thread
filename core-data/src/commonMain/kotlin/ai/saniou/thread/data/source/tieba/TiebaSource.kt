@@ -113,6 +113,8 @@ class TiebaSource(
         // Official `addPost` carries `name_show` (anonymous author) and the image upload
         // carries `pic_water_type`; both are real multipart fields the connector sends.
         supportsWatermark = true,
+        // The same upload form carries `saveOrigin`; TiebaLite exposes it as 原图 per post.
+        supportsOriginalImage = true,
         supportsAnonymousAuthor = true,
         // The official client owns the account and warns before a third-party post.
         requiresPostWarning = true,

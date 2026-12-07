@@ -84,6 +84,28 @@ class ComposeReducerExtrasV2Test {
     }
 
     @Test
+    fun originalImageRidesTheSubmitOnlyWhereTheUploadFormCarriesIt() {
+        val capable = composeReadyWith(
+            composeSourcesWith("tieba") { copy(supportsOriginalImage = true) },
+            sourceId = "tieba",
+        )
+        val withOriginal = ComposeReducerV2.reduce(
+            composeBody("正文", composeTitled("标题", capable)),
+            ComposeEventV2.OriginalChanged(true),
+        ).state
+        assertTrue(withOriginal.original)
+        val effect = ComposeReducerV2.reduce(withOriginal, ComposeEventV2.Submit)
+            .effects.filterIsInstance<ComposeEffectV2.Submit>().single()
+        assertTrue(effect.original)
+
+        // A source without `saveOrigin` must not store the flag: the submit path would drop
+        // it and the toggle would be a decoration.
+        val plain = composeReadyWith(testComposeSources, sourceId = "discourse")
+        val ignored = ComposeReducerV2.reduce(plain, ComposeEventV2.OriginalChanged(true)).state
+        assertFalse(ignored.original)
+    }
+
+    @Test
     fun peopleAndTagsOnlyQueryWhenTheCatalogPushSaysSo() {
         val capable = composeReadyWith(
             composeSourcesWith("discourse") {

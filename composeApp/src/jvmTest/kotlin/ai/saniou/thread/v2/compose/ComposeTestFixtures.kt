@@ -144,6 +144,7 @@ class FakeComposeDependencies(
         attachments: List<PostAttachment>,
         poll: PostPollDraft?,
         water: Boolean,
+        original: Boolean,
         authorName: String,
     ): Result<ComposeResultV2> = submitWithProgress(
         sourceId = sourceId,
@@ -165,6 +166,7 @@ class FakeComposeDependencies(
         attachments: List<PostAttachment>,
         poll: PostPollDraft?,
         water: Boolean,
+        original: Boolean,
         authorName: String,
         onUploadProgress: (UploadProgress) -> Unit,
     ): Result<ComposeResultV2> {

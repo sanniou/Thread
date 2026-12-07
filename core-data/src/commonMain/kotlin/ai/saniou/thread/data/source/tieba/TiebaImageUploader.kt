@@ -34,13 +34,15 @@ internal class TiebaImageUploader(
      *
      * [watermark] maps to the official `pic_water_type` field: `2` stamps the forum name
      * (the official client's default, TiebaLite `ImageUploader.kt:45-47`) and `0` turns the
-     * stamp off. It is a per-post choice, so the composer passes the draft's toggle through.
+     * stamp off. [saveOriginal] maps to `saveOrigin`, the reference's 原图 choice. Both are
+     * per-post, so the composer passes the draft's toggles through.
      */
     suspend fun upload(
         attachment: PostAttachment,
         forumName: String,
         onProgress: (UploadProgress) -> Unit = {},
         watermark: Boolean = true,
+        saveOriginal: Boolean = false,
     ): TiebaUploadedImage {
         require(attachment.bytes.isNotEmpty()) { "图片不能为空" }
         require(attachment.bytes.size <= MAX_IMAGE_BYTES) { "贴吧图片不能超过 10 MB" }
@@ -66,7 +68,10 @@ internal class TiebaImageUploader(
                         append("is_bjh", "0")
                         append("pic_water_type", if (watermark) "2" else "0")
                         append("resourceId", resourceId)
-                        append("saveOrigin", "false")
+                        // 原图: TiebaLite's `ImageUploader.kt:152` sends the same field. The
+                        // server re-compresses when it is false, so this is the reader's real
+                        // choice and not a cosmetic toggle.
+                        append("saveOrigin", if (saveOriginal) "true" else "false")
                         append("size", attachment.bytes.size.toString())
                         if (forumName.isNotBlank()) append("small_flow_fname", forumName)
                         append("width", dimensions.width.toString())

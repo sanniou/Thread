@@ -8,6 +8,16 @@ package ai.saniou.thread.v2.compose
  */
 internal object ComposeReducerExtrasV2 {
 
+    internal fun onOriginalChanged(
+        state: ComposeStateV2,
+        original: Boolean,
+    ): ComposeReductionV2 {
+        // A source without the field cannot honour the choice, so the event is inert instead
+        // of storing a flag the submit path would silently drop.
+        if (!state.supportsOriginalImage) return state.reduction()
+        return state.copy(original = original).reduction()
+    }
+
     internal fun onWaterChanged(state: ComposeStateV2, water: Boolean): ComposeReductionV2 {
         if (!state.supportsWatermark) return state.reduction()
         val next = state.copy(water = water, error = null, draftError = null)

@@ -129,6 +129,7 @@ class DomainComposeDependenciesV2(
         attachments: List<PostAttachment>,
         poll: PostPollDraft?,
         water: Boolean,
+        original: Boolean,
         authorName: String,
     ): Result<ComposeResultV2> = submitInternal(
         sourceId = sourceId,
@@ -138,6 +139,7 @@ class DomainComposeDependenciesV2(
         attachments = attachments,
         poll = poll,
         water = water,
+        original = original,
         authorName = authorName,
         onUploadProgress = null,
     )
@@ -150,6 +152,7 @@ class DomainComposeDependenciesV2(
         attachments: List<PostAttachment>,
         poll: PostPollDraft?,
         water: Boolean,
+        original: Boolean,
         authorName: String,
         onUploadProgress: (UploadProgress) -> Unit,
     ): Result<ComposeResultV2> = submitInternal(
@@ -160,6 +163,7 @@ class DomainComposeDependenciesV2(
         attachments = attachments,
         poll = poll,
         water = water,
+        original = original,
         authorName = authorName,
         onUploadProgress = onUploadProgress,
     )
@@ -172,6 +176,7 @@ class DomainComposeDependenciesV2(
         attachments: List<PostAttachment>,
         poll: PostPollDraft?,
         water: Boolean,
+        original: Boolean,
         authorName: String,
         onUploadProgress: ((UploadProgress) -> Unit)?,
     ): Result<ComposeResultV2> {
@@ -207,6 +212,9 @@ class DomainComposeDependenciesV2(
             },
             title = title.trim().takeIf { it.isNotBlank() },
             water = water && source.capabilities.supportsWatermark,
+            // Same rule as the watermark: a stale toggle from another source must not reach a
+            // wire that has no `saveOrigin`.
+            original = original && source.capabilities.supportsOriginalImage,
             attachment = attachments.singleOrNull(),
             attachments = attachments,
             poll = poll,

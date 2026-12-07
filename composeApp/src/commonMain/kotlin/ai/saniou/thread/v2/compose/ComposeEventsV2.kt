@@ -35,6 +35,9 @@ sealed interface ComposeEventV2 {
     /** Per-post watermark toggle; the reducer refuses it for a source without the field. */
     data class WaterChanged(val water: Boolean) : ComposeEventV2
 
+    /** 原图: upload the original instead of a re-compressed copy. */
+    data class OriginalChanged(val original: Boolean) : ComposeEventV2
+
     /** Optional anonymous display name (`name_show` / NMB `name`). */
     data class AuthorChanged(val name: String) : ComposeEventV2
 
@@ -209,6 +212,8 @@ sealed interface ComposeEffectV2 {
         val poll: PostPollDraft? = null,
         /** Per-post watermark; forwarded to `PostDraft.water`. */
         val water: Boolean = false,
+        /** Per-post 原图; forwarded to `PostDraft.original` (Tieba `saveOrigin`). */
+        val original: Boolean = false,
         /** Anonymous display name; blank means the signed-in account. */
         val authorName: String = "",
     ) : ComposeEffectV2

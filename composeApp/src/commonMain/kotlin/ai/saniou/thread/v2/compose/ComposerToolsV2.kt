@@ -86,6 +86,7 @@ data class ComposerToolAvailabilityV2(
     val drafts: Boolean = false,
     val warning: Boolean = false,
     val watermark: Boolean = false,
+    val originalImage: Boolean = false,
     val author: Boolean = false,
 ) {
     fun shows(tool: ComposerToolV2): Boolean = when (tool) {
