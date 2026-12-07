@@ -7,6 +7,12 @@ import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
 import ai.saniou.coreui.v2.primitives.ThreadSpinner
 import ai.saniou.coreui.v2.primitives.ThreadTag
 import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -188,6 +194,9 @@ internal fun ThreadTitleBlockV2(state: ThreadStateV2) {
     }
 }
 
+/** LazyColumn key of [ThreadFooterV2], so the footer can test its own visibility. */
+internal const val THREAD_FOOTER_KEY: String = "thread-footer"
+
 /**
  * Stream footer: the only place that asks for the next window.
  *
@@ -195,15 +204,33 @@ internal fun ThreadTitleBlockV2(state: ThreadStateV2) {
  * simply gates when it fires. A failed later window is a retry row, not a replaced list.
  */
 @Composable
-internal fun ThreadFooterV2(state: ThreadStateV2, onEvent: (ThreadEventV2) -> Unit) {
+internal fun ThreadFooterV2(
+    state: ThreadStateV2,
+    listState: LazyListState,
+    onEvent: (ThreadEventV2) -> Unit,
+) {
     val colors = ThreadThemeV2.colors
     val typography = ThreadThemeV2.typography
     val spacing = ThreadThemeV2.spacing
 
-    LaunchedEffect(state.hasNext, state.loadingPage, state.pageErrors.size, state.windowError) {
+    // Only ask for the next page when this footer is actually on screen. The old effect fired
+    // on every load regardless of scroll position, so a long topic paged itself to the end in
+    // the background (an NMB thread with 990 replies walked pages 2…11 in a few seconds).
+    val footerVisible by remember(listState) {
+        derivedStateOf {
+            listState.layoutInfo.visibleItemsInfo.any { it.key == THREAD_FOOTER_KEY }
+        }
+    }
+    LaunchedEffect(
+        state.hasNext,
+        state.loadingPage,
+        state.pageErrors.size,
+        state.windowError,
+        footerVisible,
+    ) {
         val blocked = state.windowError?.earlier == false ||
             state.pageErrors.any { it.page > (state.pageIndex ?: 0) }
-        if (state.hasNext && state.loadingPage == null && !blocked) {
+        if (footerVisible && state.hasNext && state.loadingPage == null && !blocked) {
             delay(LOAD_MORE_DWELL_MS)
             onEvent(ThreadEventV2.LoadNextPage)
         }

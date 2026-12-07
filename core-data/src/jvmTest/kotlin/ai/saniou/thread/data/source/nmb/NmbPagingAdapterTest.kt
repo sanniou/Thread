@@ -121,6 +121,28 @@ class NmbPagingAdapterTest {
     }
 
     @Test
+    fun poPagesNumberTheirOwnRowsBecauseThePayloadHasNoFloor() = runBlocking {
+        TestDb().use { db ->
+            ktorfitContract(
+                json("/po", thread(replyCount = 25, replies = 1..19)),
+            ).use { contract ->
+                val source = contract.source(db)
+                val page = source.getTopicCommentsPage(
+                    threadId = "1001",
+                    isPoOnly = true,
+                    isReverse = false,
+                    request = PageRequest(limit = 19, queryFingerprint = "po:1;rev:0"),
+                ).getOrThrow()
+
+                // `po` 是服务端过滤后的列表，没有真实楼层可比；页面显示的序号必须是连续
+                // 且不与主楼混淆的，而不是每条都写 1。
+                assertEquals((2L..20L).toList(), page.items.map { it.floor })
+                assertTrue(page.items.none { it.floor == 1L })
+            }
+        }
+    }
+
+    @Test
     fun commentPagesAreOneBasedAndTokenCarriesTheNextPage() = runBlocking {
         TestDb().use { db ->
             ktorfitContract(
@@ -136,8 +158,12 @@ class NmbPagingAdapterTest {
                     request = PageRequest(limit = 19, queryFingerprint = "po:0;rev:0"),
                 ).getOrThrow()
                 assertEquals(1, first.pageIndex)
-                // 第一页包含主楼（1 条）+ 19 条回复。
-                assertEquals(20, first.items.size)
+                // 主楼由主题头部渲染，评论页只返回回复：第一页就是 19 条，与 profile 的
+                // 页大小一致（旧行为是 PO + 19 = 20 行，导致后续每页的楼层算术错一位）。
+                assertEquals(19, first.items.size)
+                assertTrue(first.items.none { it.floor == 1L }, "回复不能带主楼的楼层号")
+                // 楼层由页码推导：第 1 页是 #2..#20（站点把主楼编为 #1）。
+                assertEquals((2L..20L).toList(), first.items.map { it.floor })
                 // `ReplyCount` 是服务端声明的回复条数（不含主楼）。
                 assertEquals(25L, first.totalItems)
                 assertNull(first.totalPages, "NMB has no server page count")
@@ -154,8 +180,9 @@ class NmbPagingAdapterTest {
                     ),
                 ).getOrThrow()
                 assertEquals(2, second.pageIndex)
-                // 第二页没有主楼，只有剩余的 6 条回复，且是最后一页。
+                // 第二页只有剩余的 6 条回复，且是最后一页；楼层接着第 1 页。
                 assertEquals(6, second.items.size)
+                assertEquals((21L..26L).toList(), second.items.map { it.floor })
                 assertFalse(second.hasMore, "第 2 页已经覆盖全部 25 条回复")
                 assertNull(second.next)
                 assertTrue(first.items.none { it.id in second.items.map { other -> other.id } })
@@ -198,7 +225,9 @@ class NmbPagingAdapterTest {
                     isReverse = false,
                     request = PageRequest(limit = 19, queryFingerprint = "all"),
                 ).getOrThrow()
-                assertEquals(2, first.items.size, "主楼 + 1 条回复")
+                // 评论页只返回回复；主楼来自主题头部，不再算进页行数。
+                assertEquals(1, first.items.size, "1 条回复")
+                assertEquals(listOf(2L), first.items.map { it.floor })
                 assertFalse(first.hasMore, "1 条回复只有 1 页")
                 assertNull(first.next)
             }
@@ -220,7 +249,7 @@ class NmbPagingAdapterTest {
                     isReverse = false,
                     request = PageRequest(limit = 19, queryFingerprint = "all"),
                 ).getOrThrow()
-                assertEquals(1, page.items.size, "只有主楼")
+                assertTrue(page.items.isEmpty(), "没有回复就是空页；主楼不占评论页行")
                 assertFalse(page.hasMore)
 
                 val metadata = source.getTopicMetadata("1001", page = 1).getOrThrow()

@@ -111,7 +111,9 @@ fun Thread.toDomain(cdnUrl: String): Topic = Topic(
     commentCount = replyCount,
     images = createImageList(img, ext, cdnUrl),
     isLocal = false,
-    comments = replies.filter { it.id != 9999999L }.map { it.toDomain(id.toString(), cdnUrl) },
+    comments = replies
+        .filter { it.id != 9999999L }
+        .mapIndexed { index, reply -> reply.toDomain(id.toString(), cdnUrl, floor = index + 2L) },
     summary = null,
     tags = mutableListOf<Tag>().apply {
         // 回复的 `sage` 在参考实现里驱动每条回复的「已SAGE」标记（lightdao
@@ -126,8 +128,16 @@ fun Thread.toDomain(cdnUrl: String): Topic = Topic(
     },
 )
 
+/**
+ * One NMB reply as a [Comment].
+ *
+ * [floor] has to come from the caller: the payload carries no floor at all (see the comment on
+ * the field below), and a hardcoded 1 made every reply indistinguishable from the OP — the
+ * reader filters `floor == 1` out as the pinned original, so a 990-reply thread rendered zero
+ * replies while the footer kept paging.
+ */
 @OptIn(ExperimentalTime::class)
-fun ThreadReply.toDomain(topicId: String, cdnUrl: String): Comment {
+fun ThreadReply.toDomain(topicId: String, cdnUrl: String, floor: Long): Comment {
     return Comment(
         id = id.toString(),
         topicId = topicId,
@@ -137,7 +147,8 @@ fun ThreadReply.toDomain(topicId: String, cdnUrl: String): Comment {
         content = content,
         images = createImageList(img, ext, cdnUrl),
         isAdmin = admin > 0,
-        floor = 1, // API might not provide floor todo get by page
+        // `page`-derived at the call site; the payload itself carries no floor.
+        floor = floor,
         replyToId = null,
         sourceId = "nmb",
     )
@@ -194,6 +205,10 @@ fun ForumThread.toDomain(cdnUrl: String): Topic {
         },
         lastReplyAt = (replies.maxOfOrNull { it.now.nowToEpochMilliseconds() }
             ?: now.nowToEpochMilliseconds()),
-        comments = replies.map { it.toDomain(id.toString(), cdnUrl) },
+        comments = replies.mapIndexed { index, reply ->
+            // A forum listing has no reliable page context here; the reply's position after the
+            // OP is the only number the payload supports.
+            reply.toDomain(id.toString(), cdnUrl, floor = index + 2L)
+        },
     )
 }

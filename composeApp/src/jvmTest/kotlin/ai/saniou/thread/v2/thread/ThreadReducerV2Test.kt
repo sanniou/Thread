@@ -270,6 +270,27 @@ class ThreadReducerV2Test {
     }
 
     @Test
+    fun aNextPageThatAddsNothingEndsTheWalkEvenIfTheAdapterStillClaimsMore() {
+        // NMB's `ReplyCount` can outlive the rows it promised. Without this guard the footer
+        // asked for page after page forever (a live 990-reply thread walked 2…11 in seconds).
+        val state = threadState().copy(
+            posts = listOf(previewPosts()[1]),
+            pageIndex = 1,
+            nextToken = PageToken("next-1"),
+            hasNext = true,
+        )
+        // Page 2 repeats a post already loaded: nothing new was appended.
+        val repeated = page(listOf(previewPosts()[1]), page = 2, hasNext = true)
+
+        val loaded = ThreadReducerV2.reduce(
+            state,
+            ThreadEventV2.Loaded(repeated, ThreadPageLoadV2.Next),
+        )
+
+        assertFalse(loaded.state.hasNext, "没有新增楼层就没有下一页")
+    }
+
+    @Test
     fun staleAppendTokenRestartsAtTheFirstPage() {
         val state = threadState().copy(
             posts = listOf(previewPosts()[1]),

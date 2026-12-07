@@ -160,9 +160,9 @@ internal fun ThreadStreamV2(
                     }
                 }
             }
-            item(key = "thread-footer") {
+            item(key = THREAD_FOOTER_KEY) {
                 ReadingColumnV2(state = state) {
-                    ThreadFooterV2(state = state, onEvent = onEvent)
+                    ThreadFooterV2(state = state, listState = listState, onEvent = onEvent)
                     if (onOpenTopic != null) {
                         ThreadSuggestedTopicsV2(
                             topics = state.suggestedTopics,

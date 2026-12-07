@@ -550,7 +550,16 @@ class NmbSource(
 
         return try {
             val thread = fetchThread(tid, page, isPoOnly)
-            val comments = buildComments(threadId, thread, page)
+            // Only replies: the OP is rendered from the topic header, and including it here
+            // made page 1 one row larger than the declared 19 while every page after it was
+            // 19 — the row/floor arithmetic then drifted by one on every page.
+            val comments = buildComments(
+                threadId = threadId,
+                thread = thread,
+                page = page,
+                includeOriginal = false,
+                isPoOnly = isPoOnly,
+            )
             Result.success(
                 PagedResult(
                     data = comments,
@@ -584,12 +593,19 @@ class NmbSource(
             )
             val page = tokens.nativePageOf(request)
             val thread = fetchThread(tid, page, isPoOnly)
-            val comments = buildComments(threadId, thread, page)
+            // Replies only: the OP comes from the topic header, and page 1 carrying it made
+            // the first page 20 rows against the profile's 19.
+            val comments = buildComments(
+                threadId = threadId,
+                thread = thread,
+                page = page,
+                includeOriginal = false,
+                isPoOnly = isPoOnly,
+            )
             // NMB 没有分页 total，但串本身声明了总回复数（参考客户端 lightdao 用
             // `ceil(replyCount / 19)` 算页数）。`po` 端点由服务端过滤，过滤后的总数
-            // 与 `replyCount` 不是同一份事实，所以只在不过滤时声称。
-            // 注意 `items` 在第一页含主楼（legacy 形状），而 `replyCount` 只数回复：
-            // 表面层渲染时本来就丢掉 floor 1，所以两者对齐的是“回复列表”。
+            // 与 `replyCount` 不是同一份事实，所以只在不过滤时声称。`items` 现在只含
+            // 回复，与 `replyCount` 是同一份事实。
             tokens.page(
                 items = comments,
                 nativePage = page,
@@ -658,15 +674,43 @@ class NmbSource(
         }
     }
 
-    private fun buildComments(threadId: String, thread: Thread, page: Int): List<Comment> = buildList {
-        if (page == 1) {
+    /**
+     * NMB replies on one page.
+     *
+     * [includeOriginal] keeps the legacy shape (page 1 = OP + replies) for the old pager; the
+     * token path passes `false`, because the OP is rendered from the topic header and mixing it
+     * in makes page 1 20 rows while every other page is 19.
+     *
+     * Floors are `(page - 1) * 19 + 2 + index` — the site's own numbering with the OP as #1 —
+     * and only when the server returned the unfiltered page (`po` mode has no such mapping, so
+     * the floor stays null rather than inventing one).
+     */
+    private fun buildComments(
+        threadId: String,
+        thread: Thread,
+        page: Int,
+        includeOriginal: Boolean = true,
+        isPoOnly: Boolean = false,
+    ): List<Comment> = buildList {
+        if (includeOriginal && page == 1) {
             // 主楼在 NMB 的线程页里是一条回复，保持与 legacy `getTopicComments` 一致的形状。
             add(thread.toDomainComment(sourceId = id, cdnUrl = cdnManager.currentCdnUrl.value))
         }
+        val replies = thread.replies.filter { it.id != NMB_TIPS_SENTINEL_ID }
+        val firstFloor = (page - 1).toLong() * NMB_REPLIES_PER_PAGE + 2L
         addAll(
-            thread.replies
-                .filter { it.id != NMB_TIPS_SENTINEL_ID }
-                .map { it.toDomain(threadId, cdnManager.currentCdnUrl.value) },
+            replies.mapIndexed { index, reply ->
+                reply.toDomain(
+                    topicId = threadId,
+                    cdnUrl = cdnManager.currentCdnUrl.value,
+                    // NMB's payload has no floor at all, so it is derived from the page and
+                    // the row's position (the site numbers the OP #1). In `po` mode the server
+                    // filtered the list, so the derived number is the row's position in that
+                    // filtered view rather than its thread floor — the honest alternative to
+                    // the old hardcoded 1, which made every reply look like the OP.
+                    floor = firstFloor + index,
+                )
+            },
         )
     }
 

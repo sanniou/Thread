@@ -296,6 +296,12 @@ object ThreadReducerV2 {
         val keepAnchor = event.mode == ThreadPageLoadV2.Previous && anchor != null
 
         val bounds = if (windowMode) windowBounds(state, data, posts) else null
+        // A next page that added nothing is the end of the list, whatever the adapter's
+        // count arithmetic still claims. Without this the footer would ask for the next page
+        // forever (a real NMB thread with a stale replyCount did exactly that).
+        val appendedNothing = event.mode == ThreadPageLoadV2.Next &&
+            !windowMode &&
+            event.data.posts.none { incoming -> state.posts.none { it.id == incoming.id } }
         val next = state.copy(
             header = data.header,
             dialect = data.dialect,
@@ -309,7 +315,10 @@ object ThreadReducerV2 {
             totalPages = if (windowMode) null else data.totalPages,
             pageIndex = if (windowMode) null else data.pageIndex,
             jumpCapability = data.jumpCapability ?: state.jumpCapability,
-            hasNext = bounds?.second ?: data.hasNext,
+            hasNext = when {
+                appendedNothing -> false
+                else -> bounds?.second ?: data.hasNext
+            },
             hasPrevious = bounds?.first ?: data.hasPrevious,
             loadingPage = null,
             pageErrors = data.pageIndex?.let { index ->
