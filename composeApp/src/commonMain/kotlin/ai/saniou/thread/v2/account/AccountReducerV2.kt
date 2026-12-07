@@ -6,7 +6,8 @@ package ai.saniou.thread.v2.account
  * Every repository call is returned as an [AccountEffectV2], so tests assert the
  * state transition and the requested I/O separately. Account observation is the
  * source of truth: [AccountEventV2.AccountsLoaded] replaces the grouped map, and
- * optimistic switch/sign-out keep a rollback record until the effect settles.
+ * optimistic switch/sign-out keep a rollback record until the effect settles. Verification,
+ * copy, revoke and QR transitions live in `AccountReducerCredentialV2.kt`.
  */
 object AccountReducerV2 {
 
@@ -27,6 +28,7 @@ object AccountReducerV2 {
             mode = AccountSheetModeV2.List,
             submitting = false,
             errorMessage = null,
+            reauthFor = null,
         ).reduction()
 
         is AccountEventV2.SubmitLogin -> submitLogin(state, event)
@@ -38,11 +40,7 @@ object AccountReducerV2 {
 
         is AccountEventV2.RequestSwitch -> requestSwitch(state, event.accountId)
         AccountEventV2.ConfirmSwitch -> confirmSwitch(state)
-        is AccountEventV2.SwitchSucceeded -> state.copy(
-            lastSwitch = null,
-            errorMessage = null,
-        ).reduction()
-
+        is AccountEventV2.SwitchSucceeded -> switchSucceeded(state, event.accountId)
         is AccountEventV2.SwitchFailed -> switchFailed(state, event.message)
 
         is AccountEventV2.RequestSignOut -> requestSignOut(state, event.accountId)
@@ -54,9 +52,53 @@ object AccountReducerV2 {
 
         is AccountEventV2.SignOutFailed -> signOutFailed(state, event.message)
 
+        is AccountEventV2.VerificationFinished -> verificationFinished(state, event)
+        is AccountEventV2.RequestReauthenticate -> requestReauthenticate(state, event.accountId)
+        is AccountEventV2.RequestRevoke -> requestRevoke(state, event.accountId)
+        AccountEventV2.ConfirmRevoke -> confirmRevoke(state)
+        AccountEventV2.CancelRevoke -> state.copy(revokeTarget = null).reduction()
+        is AccountEventV2.RevokeSucceeded -> state.copy(
+            revokeTarget = null,
+            notice = "已在站点注销该凭据；本机记录仍保留，可点「退出」删除。",
+        ).reduction()
+
+        is AccountEventV2.RevokeFailed -> state.copy(
+            revokeTarget = null,
+            errorMessage = event.message,
+        ).reduction()
+
+        is AccountEventV2.RequestCredentialCopy -> requestCredentialCopy(state, event.accountId)
+        AccountEventV2.ConfirmCredentialCopy -> confirmCredentialCopy(state)
+        AccountEventV2.CancelCredentialCopy -> state.copy(copyTarget = null).reduction()
+        is AccountEventV2.CredentialLoaded -> credentialLoaded(state, event)
+        AccountEventV2.CopyHandled -> state.copy(
+            pendingCopy = null,
+            notice = COPY_NOTICE,
+        ).reduction()
+
+        is AccountEventV2.CopyFailed -> state.copy(
+            pendingCopy = null,
+            errorMessage = event.message,
+        ).reduction()
+
+        AccountEventV2.StartQrImport -> startQrImport(state)
+        is AccountEventV2.QrDraftChanged -> state.qrImport?.let { qr ->
+            state.copy(qrImport = qr.copy(draft = event.text, error = null)).reduction()
+        } ?: state.reduction()
+
+        AccountEventV2.SubmitQrImport -> submitQrImport(state)
+        is AccountEventV2.QrImportRejected -> state.qrImport?.let { qr ->
+            state.copy(qrImport = qr.copy(submitting = false, error = event.message)).reduction()
+        } ?: state.reduction()
+
+        AccountEventV2.CancelQrImport -> state.copy(qrImport = null).reduction()
+        AccountEventV2.DismissNotice -> state.copy(notice = null).reduction()
+
         AccountEventV2.CancelConfirm -> state.copy(
             pendingSignOut = null,
             pendingSwitch = null,
+            copyTarget = null,
+            revokeTarget = null,
         ).reduction()
 
         AccountEventV2.DismissError -> state.copy(errorMessage = null).reduction()
@@ -70,6 +112,14 @@ object AccountReducerV2 {
             pendingSwitch = null,
             lastRemoved = null,
             lastSwitch = null,
+            verifying = emptySet(),
+            verifyOnLoad = false,
+            copyTarget = null,
+            pendingCopy = null,
+            notice = null,
+            qrImport = null,
+            reauthFor = null,
+            revokeTarget = null,
         ).reduction()
     }
 
@@ -88,6 +138,15 @@ object AccountReducerV2 {
             pendingSwitch = null,
             lastRemoved = null,
             lastSwitch = null,
+            // One probe per open: the first account emission verifies the current accounts,
+            // so a credential revoked on the server shows up as an expiry banner on arrival.
+            verifyOnLoad = true,
+            copyTarget = null,
+            pendingCopy = null,
+            notice = null,
+            qrImport = null,
+            reauthFor = null,
+            revokeTarget = null,
         )
         val withConfirm = if (event.focus == AccountFocusV2.SignOut) {
             next.copy(pendingSignOut = next.currentAccountFor(sourceId))
@@ -136,10 +195,23 @@ object AccountReducerV2 {
         val grouped = accounts
             .filter { it.sourceId.isNotBlank() }
             .groupBy { it.sourceId }
-        return state.copy(
+        val liveIds = accounts.mapTo(HashSet()) { it.id }
+        val next = state.copy(
             accountsBySource = grouped,
             loaded = true,
-        ).reduction()
+            // A row that no longer exists cannot be expired.
+            expired = state.expired.filterKeys { it in liveIds },
+            verifying = state.verifying.filterTo(HashSet()) { it in liveIds },
+            verifyOnLoad = false,
+        )
+        val toVerify = if (state.verifyOnLoad) {
+            next.currentAccounts.filterNot { it.id in next.verifying }
+        } else {
+            emptyList()
+        }
+        return next.copy(
+            verifying = next.verifying + toVerify.map { it.id },
+        ).reduction(toVerify.map { AccountEffectV2.Verify(it) })
     }
 
     private fun selectSource(state: AccountStateV2, sourceId: String): AccountReductionV2 {
@@ -153,6 +225,8 @@ object AccountReducerV2 {
             errorMessage = null,
             pendingSignOut = null,
             pendingSwitch = null,
+            qrImport = null,
+            notice = null,
         )
         return next.reduction(AccountEffectV2.ResolveStrategy(sourceId))
     }
@@ -179,6 +253,8 @@ object AccountReducerV2 {
             errorMessage = null,
             pendingSignOut = null,
             pendingSwitch = null,
+            qrImport = null,
+            notice = null,
         )
         val effects = if (state.loginStrategy == null) {
             listOf(AccountEffectV2.ResolveStrategy(source.id))
@@ -205,7 +281,12 @@ object AccountReducerV2 {
     ): AccountReductionV2 {
         val sourceId = event.account.sourceId.takeIf { it.isNotBlank() }
             ?: state.selectedSourceId
-        return state.copy(
+        // A re-login replaces the row it was started from: the new credential is stored first,
+        // then the stale one is deleted, so a failed delete can never lose the working account.
+        val stale = state.reauthFor?.takeIf {
+            it.sourceId == event.account.sourceId && it.id != event.account.id
+        }
+        val next = state.copy(
             mode = AccountSheetModeV2.Closed,
             focus = AccountFocusV2.Accounts,
             selectedSourceId = sourceId,
@@ -216,7 +297,15 @@ object AccountReducerV2 {
             pendingSwitch = null,
             lastRemoved = null,
             lastSwitch = null,
-        ).reduction(AccountEffectV2.RefreshAccounts)
+            expired = state.expired - setOfNotNull(event.account.id, state.reauthFor?.id),
+            qrImport = null,
+            reauthFor = null,
+        )
+        val effects = buildList {
+            add(AccountEffectV2.RefreshAccounts)
+            stale?.let { add(AccountEffectV2.SignOut(it)) }
+        }
+        return next.reduction(effects)
     }
 
     private fun requestSwitch(state: AccountStateV2, accountId: String): AccountReductionV2 {
@@ -257,8 +346,23 @@ object AccountReducerV2 {
             pendingSignOut = null,
             lastSwitch = rollback,
             errorMessage = null,
+            verifying = state.verifying + account.id,
         )
         return next.reduction(AccountEffectV2.Switch(account))
+    }
+
+    /**
+     * A switch is not finished when the marker moves: the account has to answer for itself.
+     * The verification effect is emitted here so the first authenticated request after a switch
+     * is a probe of the account that was just selected.
+     */
+    private fun switchSucceeded(state: AccountStateV2, accountId: String): AccountReductionV2 {
+        val account = state.account(accountId)
+            ?: return state.copy(lastSwitch = null, errorMessage = null).reduction()
+        return state.copy(
+            lastSwitch = null,
+            errorMessage = null,
+        ).reduction(AccountEffectV2.Verify(account))
     }
 
     private fun switchFailed(state: AccountStateV2, message: String): AccountReductionV2 {
@@ -280,6 +384,7 @@ object AccountReducerV2 {
             },
             lastSwitch = null,
             pendingSwitch = null,
+            verifying = state.verifying - rollback?.targetId.orEmpty(),
             errorMessage = message,
         ).reduction()
     }
@@ -334,10 +439,10 @@ object AccountReducerV2 {
     }
 }
 
-private fun AccountStateV2.reduction(
+internal fun AccountStateV2.reduction(
     vararg effects: AccountEffectV2,
 ): AccountReductionV2 = AccountReductionV2(this, effects.toList())
 
-private fun AccountStateV2.reduction(
+internal fun AccountStateV2.reduction(
     effects: List<AccountEffectV2>,
 ): AccountReductionV2 = AccountReductionV2(this, effects)

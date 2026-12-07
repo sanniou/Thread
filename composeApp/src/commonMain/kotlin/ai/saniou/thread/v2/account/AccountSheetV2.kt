@@ -1,6 +1,8 @@
 package ai.saniou.thread.v2.account
 
+import ai.saniou.coreui.interaction.rememberThreadClipboard
 import ai.saniou.coreui.v2.patterns.ThreadListRow
+import ai.saniou.coreui.v2.patterns.ThreadPopoverEntryV2
 import ai.saniou.coreui.v2.patterns.ThreadSheetScaffold
 import ai.saniou.coreui.v2.primitives.ThreadBadge
 import ai.saniou.coreui.v2.primitives.ThreadBadgeTone
@@ -12,6 +14,8 @@ import ai.saniou.coreui.v2.primitives.ThreadEmptyReasonV2
 import ai.saniou.coreui.v2.primitives.ThreadEmptyState
 import ai.saniou.coreui.v2.primitives.ThreadSpinner
 import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.thread.v2.auth.AuthSessionExpiryBannerV2
+import ai.saniou.thread.v2.auth.AuthSessionExpiryV2
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.horizontalScroll
@@ -62,6 +66,17 @@ fun AccountSheetV2(
 ) {
     val focusRequester = remember { FocusRequester() }
     LaunchedEffect(Unit) { focusRequester.requestFocus() }
+    // The raw credential is handed to the clipboard from here — outside any text node — and
+    // the state drops it again immediately (CopyHandled). A failed write is reported, never
+    // swallowed: a silent failure would look like a successful copy.
+    val clipboard = rememberThreadClipboard()
+    LaunchedEffect(state.pendingCopy) {
+        val secret = state.pendingCopy ?: return@LaunchedEffect
+        runCatching { clipboard.copyText(secret) }.fold(
+            onSuccess = { onEvent(AccountEventV2.CopyHandled) },
+            onFailure = { onEvent(AccountEventV2.CopyFailed("无法写入剪贴板")) },
+        )
+    }
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -73,9 +88,13 @@ fun AccountSheetV2(
                     return@onPreviewKeyEvent false
                 }
                 when {
-                    state.pendingSignOut != null || state.pendingSwitch != null ->
+                    // Esc dismisses the innermost surface only: a sub-sheet or confirm must not
+                    // close the whole overlay and discard the draft the reader was typing.
+                    state.pendingSignOut != null || state.pendingSwitch != null ||
+                        state.copyTarget != null || state.revokeTarget != null ->
                         onEvent(AccountEventV2.CancelConfirm)
 
+                    state.qrImport != null -> onEvent(AccountEventV2.CancelQrImport)
                     else -> onEvent(AccountEventV2.Close)
                 }
                 true
@@ -83,9 +102,24 @@ fun AccountSheetV2(
     ) {
         val signOut = state.pendingSignOut
         val switch = state.pendingSwitch
+        val copyTarget = state.copyTarget
+        val qr = state.qrImport
+        val revokeTarget = state.revokeTarget
         when {
             signOut != null -> SignOutConfirmV2(state, signOut, onEvent)
             switch != null -> SwitchConfirmV2(state, switch, onEvent)
+            copyTarget != null -> AccountCredentialCopySheetV2(
+                account = copyTarget,
+                sourceName = state.source(copyTarget.sourceId)?.name ?: copyTarget.sourceId,
+                onEvent = onEvent,
+            )
+
+            qr != null -> AccountQrImportSheetV2(state = state, qr = qr, onEvent = onEvent)
+            revokeTarget != null -> AccountRevokeSheetV2(
+                account = revokeTarget,
+                sourceName = state.source(revokeTarget.sourceId)?.name ?: revokeTarget.sourceId,
+                onEvent = onEvent,
+            )
             else -> AccountListSheetV2(state, onEvent)
         }
     }
@@ -146,6 +180,51 @@ private fun AccountListSheetV2(
             Spacer(Modifier.height(spacing.s4))
         }
 
+        // Server-confirmed expiry is shown above the rows: the banner explains the state and
+        // every entry carries a 重新登录 button that starts the source's real login flow.
+        val expiries = state.expiredAccounts.mapNotNull { account ->
+            val owner = state.source(account.sourceId) ?: return@mapNotNull null
+            AuthSessionExpiryV2(
+                accountId = account.id,
+                sourceId = account.sourceId,
+                sourceName = owner.name,
+                accountName = account.displayName,
+                message = state.expiryMessage(account.id),
+            )
+        }
+        if (expiries.isNotEmpty()) {
+            AuthSessionExpiryBannerV2(
+                expiries = expiries,
+                onReauthenticate = {
+                    onEvent(AccountEventV2.RequestReauthenticate(it.accountId))
+                },
+            )
+            Spacer(Modifier.height(spacing.s4))
+        }
+
+        val notice = state.notice
+        if (notice != null) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(spacing.s2),
+            ) {
+                Text(
+                    text = notice,
+                    style = typography.meta,
+                    color = colors.inkSecondary,
+                    modifier = Modifier.weight(1f).testTag("account-notice"),
+                )
+                ThreadButton(
+                    onClick = { onEvent(AccountEventV2.DismissNotice) },
+                    text = "知道了",
+                    variant = ThreadButtonVariant.Quiet,
+                    size = ThreadButtonSize.Compact,
+                )
+            }
+            Spacer(Modifier.height(spacing.s3))
+        }
+
         when {
             !state.loaded -> Box(
                 modifier = Modifier
@@ -183,8 +262,17 @@ private fun AccountListSheetV2(
                     AccountRowV2(
                         account = account,
                         source = source,
+                        expired = state.isExpired(account.id),
+                        expiryMessage = state.expiryMessage(account.id),
+                        verifying = account.id in state.verifying,
                         onSwitch = { onEvent(AccountEventV2.RequestSwitch(account.id)) },
                         onSignOut = { onEvent(AccountEventV2.RequestSignOut(account.id)) },
+                        supportsRevoke = source?.supportsRevoke == true,
+                        onCopy = { onEvent(AccountEventV2.RequestCredentialCopy(account.id)) },
+                        onRevoke = { onEvent(AccountEventV2.RequestRevoke(account.id)) },
+                        onReauth = {
+                            onEvent(AccountEventV2.RequestReauthenticate(account.id))
+                        },
                     )
                 }
             }
@@ -192,15 +280,33 @@ private fun AccountListSheetV2(
 
         if (state.canLogin) {
             Spacer(Modifier.height(spacing.s4))
-            ThreadButton(
-                onClick = { onEvent(AccountEventV2.StartLogin) },
-                text = if (count == 0) "登录" else "添加账户",
-                variant = ThreadButtonVariant.Secondary,
-                size = ThreadButtonSize.Regular,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("account-add"),
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(spacing.s2),
+            ) {
+                ThreadButton(
+                    onClick = { onEvent(AccountEventV2.StartLogin) },
+                    text = if (count == 0) "登录" else "添加账户",
+                    variant = ThreadButtonVariant.Secondary,
+                    size = ThreadButtonSize.Regular,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("account-add"),
+                )
+                // Only cookie-import sources get this: Tieba uses a WebView and Discourse an
+                // API key, so a QR entry there would decode a payload nothing could apply.
+                if (state.canImportCookiePayload) {
+                    ThreadButton(
+                        onClick = { onEvent(AccountEventV2.StartQrImport) },
+                        text = "导入二维码",
+                        variant = ThreadButtonVariant.Secondary,
+                        size = ThreadButtonSize.Regular,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("account-qr-import-open"),
+                    )
+                }
+            }
         }
 
         if (source != null && !state.canLogin) {
@@ -218,13 +324,20 @@ private fun AccountListSheetV2(
 private fun AccountRowV2(
     account: AccountV2,
     source: AccountSourceV2?,
+    expired: Boolean,
+    expiryMessage: String?,
+    verifying: Boolean,
+    supportsRevoke: Boolean,
     onSwitch: () -> Unit,
     onSignOut: () -> Unit,
+    onCopy: () -> Unit,
+    onReauth: () -> Unit,
+    onRevoke: () -> Unit,
 ) {
     val sourceName = source?.name ?: account.sourceId
     ThreadListRow(
         title = account.displayName,
-        meta = account.detail ?: sourceName,
+        meta = expiryMessage ?: account.detail ?: sourceName,
         onClick = { if (!account.isCurrent) onSwitch() },
         modifier = Modifier.testTag("account-row-${account.id}"),
         avatarName = account.displayName,
@@ -238,10 +351,57 @@ private fun AccountRowV2(
             if (account.isCurrent) {
                 ThreadBadge(text = "当前", tone = ThreadBadgeTone.Accent)
             }
+            if (expired) {
+                ThreadBadge(text = "登录失效", tone = ThreadBadgeTone.Danger)
+            }
+        },
+        // Copy and re-auth stay reachable from the row itself on both pointer models: hover
+        // actions on desktop, the same commands in the context menu (right click / long press).
+        contextMenuItems = buildList {
+            add(ThreadPopoverEntryV2.Item(label = "复制登录凭据", onClick = onCopy))
+            if (expired) {
+                add(ThreadPopoverEntryV2.Item(label = "重新登录", onClick = onReauth))
+            }
+            if (supportsRevoke) {
+                add(
+                    ThreadPopoverEntryV2.Item(
+                        label = "在本站注销凭据",
+                        onClick = onRevoke,
+                        destructive = true,
+                    ),
+                )
+            }
+            add(ThreadPopoverEntryV2.Divider)
+            add(
+                ThreadPopoverEntryV2.Item(
+                    label = "退出登录",
+                    onClick = onSignOut,
+                    destructive = true,
+                ),
+            )
+        },
+        hoverActions = {
+            ThreadButton(
+                onClick = onCopy,
+                text = "复制凭据",
+                variant = ThreadButtonVariant.Quiet,
+                size = ThreadButtonSize.Compact,
+            )
         },
         trailing = {
-            if (!account.isCurrent) {
-                ThreadButton(
+            if (verifying) {
+                ThreadSpinner(size = 16.dp)
+            }
+            when {
+                expired -> ThreadButton(
+                    onClick = onReauth,
+                    text = "重新登录",
+                    variant = ThreadButtonVariant.Primary,
+                    size = ThreadButtonSize.Compact,
+                    modifier = Modifier.testTag("account-reauth-${account.id}"),
+                )
+
+                !account.isCurrent -> ThreadButton(
                     onClick = onSwitch,
                     text = "切换",
                     variant = ThreadButtonVariant.Secondary,
@@ -255,121 +415,10 @@ private fun AccountRowV2(
                 size = ThreadButtonSize.Compact,
             )
         },
-        contentDescription = if (account.isCurrent) {
-            "当前账户：${account.displayName}"
-        } else {
-            "账户：${account.displayName}"
+        contentDescription = when {
+            expired -> "登录已失效的账户：${account.displayName}"
+            account.isCurrent -> "当前账户：${account.displayName}"
+            else -> "账户：${account.displayName}"
         },
     )
-}
-
-@Composable
-private fun SignOutConfirmV2(
-    state: AccountStateV2,
-    account: AccountV2,
-    onEvent: (AccountEventV2) -> Unit,
-) {
-    val source = state.source(account.sourceId)
-    ThreadSheetScaffold(
-        title = "退出登录？",
-        subtitle = account.displayName,
-        onDismiss = { onEvent(AccountEventV2.CancelConfirm) },
-        dismissContentDescription = "取消退出登录",
-        actions = {
-            ThreadButton(
-                onClick = { onEvent(AccountEventV2.CancelConfirm) },
-                text = "取消",
-                variant = ThreadButtonVariant.Quiet,
-                size = ThreadButtonSize.Compact,
-            )
-            ThreadButton(
-                onClick = { onEvent(AccountEventV2.ConfirmSignOut) },
-                text = "退出登录",
-                variant = ThreadButtonVariant.Destructive,
-                size = ThreadButtonSize.Compact,
-                modifier = Modifier.testTag("account-sign-out-confirm"),
-            )
-        },
-    ) {
-        Text(
-            text = "这会删除${source?.let { "「${it.name}」" } ?: ""}在本机保存的登录凭据。" +
-                "服务器上的帖子不会被删除。",
-            style = ThreadThemeV2.typography.uiBody,
-            color = ThreadThemeV2.colors.inkSecondary,
-            modifier = Modifier.padding(horizontal = ThreadThemeV2.spacing.s6),
-        )
-    }
-}
-
-@Composable
-private fun SwitchConfirmV2(
-    state: AccountStateV2,
-    account: AccountV2,
-    onEvent: (AccountEventV2) -> Unit,
-) {
-    val source = state.source(account.sourceId)
-    ThreadSheetScaffold(
-        title = "切换账户？",
-        subtitle = account.displayName,
-        onDismiss = { onEvent(AccountEventV2.CancelConfirm) },
-        dismissContentDescription = "取消切换账户",
-        actions = {
-            ThreadButton(
-                onClick = { onEvent(AccountEventV2.CancelConfirm) },
-                text = "取消",
-                variant = ThreadButtonVariant.Quiet,
-                size = ThreadButtonSize.Compact,
-            )
-            ThreadButton(
-                onClick = { onEvent(AccountEventV2.ConfirmSwitch) },
-                text = "切换",
-                variant = ThreadButtonVariant.Primary,
-                size = ThreadButtonSize.Compact,
-                modifier = Modifier.testTag("account-switch-confirm"),
-            )
-        },
-    ) {
-        Text(
-            text = (source?.let { "「${it.name}」" } ?: "") +
-                "将使用该账户发帖、回复和读取需要登录的内容。",
-            style = ThreadThemeV2.typography.uiBody,
-            color = ThreadThemeV2.colors.inkSecondary,
-            modifier = Modifier.padding(horizontal = ThreadThemeV2.spacing.s6),
-        )
-    }
-}
-
-@Composable
-private fun AccountErrorBannerV2(
-    message: String,
-    onDismiss: () -> Unit,
-) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(
-                colors.dangerSoft,
-                RoundedCornerShape(ThreadThemeV2.radii.sm),
-            )
-            .padding(start = spacing.s4, end = spacing.s2, top = spacing.s2, bottom = spacing.s2),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(spacing.s2),
-    ) {
-        Text(
-            text = message,
-            style = ThreadThemeV2.typography.meta,
-            color = colors.danger,
-            maxLines = 3,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
-        ThreadButton(
-            onClick = onDismiss,
-            text = "关闭",
-            variant = ThreadButtonVariant.Quiet,
-            size = ThreadButtonSize.Compact,
-        )
-    }
 }

@@ -11,6 +11,8 @@ import ai.saniou.thread.domain.model.forum.Topic
 import ai.saniou.thread.domain.model.user.LoginStrategy
 import ai.saniou.thread.domain.repository.AccountRepository
 import ai.saniou.thread.domain.repository.LoginRepository
+import ai.saniou.thread.domain.source.CredentialRejectedException
+import ai.saniou.thread.v2.account.AccountVerificationV2
 import ai.saniou.thread.domain.repository.Source
 import ai.saniou.thread.domain.repository.SourceRepository
 import kotlinx.coroutines.CoroutineScope
@@ -60,9 +62,9 @@ class DomainAccountDependenciesV2Test {
 
     private fun dependencies(
         accountRepository: AccountRepository = FakeAccountRepository(),
-        loginRepository: LoginRepository = FakeLoginRepository { _, _ ->
-            error("login is not part of this test")
-        },
+        loginRepository: LoginRepository = FakeLoginRepository(
+            result = { _, _ -> error("login is not part of this test") },
+        ),
     ) = DomainAccountDependenciesV2(
         accountRepository = accountRepository,
         loginRepository = loginRepository,
@@ -172,10 +174,12 @@ class DomainAccountDependenciesV2Test {
     @Test
     fun loginDelegatesAndMapsThePersistedAccount() = runTest {
         val created = account("c", "nmb", alias = "新昵称", uid = "9", isCurrent = true)
-        val loginRepository = FakeLoginRepository { sourceId, _ ->
-            assertEquals("nmb", sourceId)
-            created
-        }
+        val loginRepository = FakeLoginRepository(
+            result = { sourceId, _ ->
+                assertEquals("nmb", sourceId)
+                created
+            },
+        )
         val dependencies = dependencies(loginRepository = loginRepository)
 
         val result = dependencies.login("nmb", mapOf("cookie" to "abc"))
@@ -188,9 +192,9 @@ class DomainAccountDependenciesV2Test {
     @Test
     fun loginFailureIsAResultFailure() = runTest {
         val dependencies = dependencies(
-            loginRepository = FakeLoginRepository { _, _ ->
-                throw IllegalArgumentException("饼干无效")
-            },
+            loginRepository = FakeLoginRepository(
+                result = { _, _ -> throw IllegalArgumentException("饼干无效") },
+            ),
         )
 
         val result = dependencies.login("nmb", emptyMap())
@@ -198,6 +202,142 @@ class DomainAccountDependenciesV2Test {
         assertTrue(result.isFailure)
         assertEquals("饼干无效", result.exceptionOrNull()?.message)
     }
+
+    @Test
+    fun verifyReadsTheStoredAccountAndMapsEachConnectorAnswerToItsOwnOutcome() = runTest {
+        val repository = FakeAccountRepository(
+            initial = mapOf("nmb" to listOf(account("b", "nmb", value = "stored-cookie"))),
+        )
+
+        val valid = dependencies(
+            accountRepository = repository,
+            loginRepository = FakeLoginRepository(
+                ::unexpectedLogin,
+                verifyResult = { Result.success(Unit) },
+            ),
+        ).verifyAccount("nmb", "b")
+        assertEquals(AccountVerificationV2.Valid, valid)
+
+        val expired = dependencies(
+            accountRepository = repository,
+            loginRepository = FakeLoginRepository(
+                ::unexpectedLogin,
+                verifyResult = {
+                    Result.failure(CredentialRejectedException(it.sourceId, "饼干已失效"))
+                },
+            ),
+        ).verifyAccount("nmb", "b")
+        assertEquals(AccountVerificationV2.Expired("饼干已失效"), expired)
+
+        val unsupported = dependencies(
+            accountRepository = repository,
+            loginRepository = FakeLoginRepository(
+                ::unexpectedLogin,
+                verifyResult = {
+                    Result.failure(UnsupportedOperationException("该来源无法校验登录状态"))
+                },
+            ),
+        ).verifyAccount("nmb", "b")
+        assertIs<AccountVerificationV2.Unsupported>(unsupported)
+
+        val failed = dependencies(
+            accountRepository = repository,
+            loginRepository = FakeLoginRepository(
+                ::unexpectedLogin,
+                verifyResult = { Result.failure(IllegalStateException("连接超时")) },
+            ),
+        ).verifyAccount("nmb", "b")
+        assertEquals(AccountVerificationV2.Failed("连接超时"), failed)
+    }
+
+    @Test
+    fun verifyUsesTheAccountThatIsStoredRightNow() = runTest {
+        val repository = FakeAccountRepository(
+            initial = mapOf("nmb" to listOf(account("b", "nmb", value = "first-cookie"))),
+        )
+        val seen = mutableListOf<String>()
+        val loginRepository = FakeLoginRepository(
+            ::unexpectedLogin,
+            verifyResult = { account ->
+                seen += account.value
+                Result.success(Unit)
+            },
+        )
+        val dependencies = dependencies(accountRepository = repository, loginRepository = loginRepository)
+
+        dependencies.verifyAccount("nmb", "b")
+        repository.add(account("c", "nmb", value = "second-cookie"))
+        dependencies.verifyAccount("nmb", "c")
+
+        assertEquals(listOf("first-cookie", "second-cookie"), seen)
+    }
+
+    @Test
+    fun verifyForAMissingAccountNeverCallsTheConnector() = runTest {
+        val loginRepository = FakeLoginRepository(::unexpectedLogin)
+        val dependencies = dependencies(loginRepository = loginRepository)
+
+        val result = dependencies.verifyAccount("nmb", "gone")
+
+        assertEquals(AccountVerificationV2.Failed("账户不存在"), result)
+        assertTrue(loginRepository.verified.isEmpty())
+    }
+
+    @Test
+    fun credentialReturnsTheStoredValueAndFailsForAMissingRow() = runTest {
+        val repository = FakeAccountRepository(
+            initial = mapOf("nmb" to listOf(account("b", "nmb", value = "raw-cookie"))),
+        )
+        val dependencies = dependencies(accountRepository = repository)
+
+        assertEquals("raw-cookie", dependencies.credential("nmb", "b").getOrNull())
+
+        val missing = dependencies.credential("nmb", "gone")
+        assertTrue(missing.isFailure)
+        assertEquals("该账户没有可复制的凭据", missing.exceptionOrNull()?.message)
+    }
+
+    @Test
+    fun revokeDelegatesAndSupportIsAdvertisedPerSource() = runTest {
+        val repository = FakeAccountRepository(
+            initial = mapOf("discourse" to listOf(account("d", "discourse"))),
+        )
+        val loginRepository = FakeLoginRepository(
+            ::unexpectedLogin,
+            revokeSupport = setOf("discourse"),
+        )
+        val sources = listOf(
+            FakeLoginSource(
+                id = "discourse",
+                name = "Discourse",
+                loginStrategy = LoginStrategy.Api(title = "API"),
+            ),
+            FakeLoginSource(
+                id = "nmb",
+                name = "A岛",
+                loginStrategy = LoginStrategy.Manual("", "", emptyList()),
+            ),
+        )
+        val dependencies = DomainAccountDependenciesV2(
+            accountRepository = repository,
+            loginRepository = loginRepository,
+            sourceRepository = FakeAccountSourceRepository(sources),
+        )
+
+        assertEquals(
+            listOf(true, false),
+            dependencies.sources().map { it.supportsRevoke },
+        )
+        assertTrue(dependencies.revoke("discourse", "d").isSuccess)
+        assertEquals(listOf("d"), loginRepository.revoked)
+
+        val missing = dependencies.revoke("discourse", "gone")
+        assertTrue(missing.isFailure)
+        assertEquals("账户不存在", missing.exceptionOrNull()?.message)
+    }
+
+    private suspend fun unexpectedLogin(sourceId: String, inputs: Map<String, String>): Account =
+        error("login is not part of this test ($sourceId, $inputs)")
 }
 
 private class FakeLoginSource(
@@ -297,12 +437,29 @@ private class FakeAccountRepository(
 
 private class FakeLoginRepository(
     private val result: suspend (String, Map<String, String>) -> Account,
+    private val verifyResult: (Account) -> Result<Unit> = { Result.success(Unit) },
+    private val revokeResult: (Account) -> Result<Unit> = { Result.success(Unit) },
+    private val revokeSupport: Set<String> = emptySet(),
 ) : LoginRepository {
     val calls: MutableList<Pair<String, Map<String, String>>> = mutableListOf()
+    val verified: MutableList<String> = mutableListOf()
+    val revoked: MutableList<String> = mutableListOf()
 
     override suspend fun login(sourceId: String, inputs: Map<String, String>): Account {
         calls += sourceId to inputs
         return result(sourceId, inputs)
+    }
+
+    override suspend fun verify(account: Account): Result<Unit> {
+        verified += account.id
+        return verifyResult(account)
+    }
+
+    override fun supportsRevoke(sourceId: String): Boolean = sourceId in revokeSupport
+
+    override suspend fun revoke(account: Account): Result<Unit> {
+        revoked += account.id
+        return revokeResult(account)
     }
 }
 

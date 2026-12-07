@@ -99,6 +99,9 @@ class FakeAccountDependenciesV2(
     var loginResult: Result<AccountV2> = Result.success(
         testAccount("new", "nmb", "新账户"),
     ),
+    var verification: AccountVerificationV2 = AccountVerificationV2.Valid,
+    var credentialResult: Result<String> = Result.success("stored-credential"),
+    var revokeResult: Result<Unit> = Result.success(Unit),
 ) : AccountDependenciesV2 {
 
     private val accountState = MutableStateFlow(accounts)
@@ -109,6 +112,9 @@ class FakeAccountDependenciesV2(
     val switchCalls: MutableList<Pair<String, String>> = mutableListOf()
     val signOutCalls: MutableList<Pair<String, String>> = mutableListOf()
     val loginCalls: MutableList<Pair<String, Map<String, String>>> = mutableListOf()
+    val verifyCalls: MutableList<Pair<String, String>> = mutableListOf()
+    val credentialCalls: MutableList<Pair<String, String>> = mutableListOf()
+    val revokeCalls: MutableList<Pair<String, String>> = mutableListOf()
     var accountSubscriptions: Int = 0
         private set
 
@@ -143,6 +149,24 @@ class FakeAccountDependenciesV2(
     ): Result<AccountV2> {
         loginCalls += sourceId to inputs
         return loginResult
+    }
+
+    override suspend fun verifyAccount(
+        sourceId: String,
+        accountId: String,
+    ): AccountVerificationV2 {
+        verifyCalls += sourceId to accountId
+        return verification
+    }
+
+    override suspend fun credential(sourceId: String, accountId: String): Result<String> {
+        credentialCalls += sourceId to accountId
+        return credentialResult
+    }
+
+    override suspend fun revoke(sourceId: String, accountId: String): Result<Unit> {
+        revokeCalls += sourceId to accountId
+        return revokeResult
     }
 
     /** Replaces the observed list, like a DB write re-emitting the repository flow. */

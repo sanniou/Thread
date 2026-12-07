@@ -665,9 +665,52 @@ interface ProgressAwarePostingConnector : PostingConnector {
     ): PostResult = createReply(topicId, draft)
 }
 
+/**
+ * Outcome of re-checking a stored credential against the server that issued it.
+ *
+ * [Unsupported] is deliberately distinct from [Rejected]: only a source that can answer
+ * "who is this credential" may declare a credential dead. A source without such a probe
+ * leaves the account untouched instead of accusing it of expiry.
+ */
+sealed interface CredentialCheck {
+    data object Valid : CredentialCheck
+    data class Rejected(val message: String) : CredentialCheck
+    data object Unsupported : CredentialCheck
+}
+
 interface LoginConnector : SourceConnector {
     val strategy: LoginStrategy
     suspend fun login(inputs: Map<String, String>): Account
+
+    /**
+     * Declares that [revoke] really calls the server.
+     *
+     * The account sheet renders 在本站注销 only for sources that set this, so a source without a
+     * revoke route never shows a button that could only fail.
+     */
+    val supportsRevoke: Boolean get() = false
+
+    /**
+     * Invalidates the credential on the server (not just on this device).
+     *
+     * The default fails loudly: a sign-out path must never report "revoked on the site" without a
+     * request that the site answered. Implementations throw on transport errors and return
+     * success only for the server's own confirmation.
+     */
+    suspend fun revoke(account: Account): Result<Unit> = Result.failure(
+        UnsupportedOperationException("Source '$sourceId' cannot revoke a credential"),
+    )
+
+    /**
+     * Confirms that [account]'s stored credential still resolves to somebody.
+     *
+     * A network failure is **not** a rejection: implementations let the HTTP layer throw and the
+     * caller turns that into a plain failure, so a dead tunnel never marks a working account
+     * expired. [CredentialCheck.Unsupported] is the honest default; the three real connectors
+     * override it with their documented "who am I" call (NMB
+     * `Member/User/Cookie/index.html`, Discourse `session/current.json`, Tieba `mo/q/newmoindex`).
+     */
+    suspend fun verify(account: Account): CredentialCheck = CredentialCheck.Unsupported
 }
 
 /**

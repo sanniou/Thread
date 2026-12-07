@@ -1319,4 +1319,15 @@ interface DiscourseApi {
     /** Current session; used for `current_user.username` and `current_user.chat_drafts`. */
     @GET("session/current.json")
     suspend fun getCurrentSession(): SaniouResult<DiscourseCurrentSessionResponse>
+
+    /**
+     * Revoke the API key this request is authenticated with (`POST /user-api-key/revoke`).
+     *
+     * Discourse's `user-api-key` routes are authenticated by the key itself in the
+     * `User-Api-Key` header (installed once by `DiscourseSourceFactory.kt`), so the key is never
+     * duplicated into the body. Route follows the reference client
+     * (`docs/reference/cfluxdo-inventory.md:164`: `POST /user-api-key/revoke`).
+     */
+    @POST("user-api-key/revoke")
+    suspend fun revokeUserApiKey(): SaniouResult<Unit>
 }

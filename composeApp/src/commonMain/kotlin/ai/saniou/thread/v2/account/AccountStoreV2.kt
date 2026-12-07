@@ -14,8 +14,11 @@ import kotlinx.coroutines.launch
  * [start] is idempotent: it loads the source catalog once and keeps one account
  * subscription alive until the store leaves composition. Opening the sheet asks
  * for a fresh subscription so a catalog that finished initializing after the
- * first frame is still picked up. Login/switch/sign-out run in [scope]; the
+ * first frame is still picked up. Login/switch/sign-out/verify run in [scope]; the
  * reducer applies optimistic changes and rolls them back on failure.
+ *
+ * Verification and credential reads are launched per account and never share a job: a slow
+ * probe for one account must not cancel the probe of another.
  */
 class AccountStoreV2(
     private val dependencies: AccountDependenciesV2,
@@ -85,6 +88,45 @@ class AccountStoreV2(
             }
 
             is AccountEffectV2.Login -> submitLogin(effect)
+            is AccountEffectV2.QrImport -> submitQrImport(effect)
+            is AccountEffectV2.Verify -> verify(effect.account)
+            is AccountEffectV2.LoadCredential -> loadCredential(effect.account)
+            is AccountEffectV2.Revoke -> revoke(effect.account)
+        }
+    }
+
+    private fun verify(account: AccountV2) {
+        scope.launch {
+            val result = runCatching {
+                dependencies.verifyAccount(account.sourceId, account.id)
+            }.getOrElse { error ->
+                AccountVerificationV2.Failed(error.message ?: "网络错误")
+            }
+            dispatch(AccountEventV2.VerificationFinished(account.id, result))
+        }
+    }
+
+    private fun loadCredential(account: AccountV2) {
+        scope.launch {
+            dependencies.credential(account.sourceId, account.id).fold(
+                onSuccess = { value ->
+                    dispatch(AccountEventV2.CredentialLoaded(account.id, value))
+                },
+                onFailure = {
+                    dispatch(AccountEventV2.CopyFailed(it.message ?: "无法读取登录凭据"))
+                },
+            )
+        }
+    }
+
+    private fun revoke(account: AccountV2) {
+        scope.launch {
+            dependencies.revoke(account.sourceId, account.id).fold(
+                onSuccess = { dispatch(AccountEventV2.RevokeSucceeded(account.id)) },
+                onFailure = {
+                    dispatch(AccountEventV2.RevokeFailed(it.message ?: "站点未确认注销"))
+                },
+            )
         }
     }
 
@@ -117,6 +159,27 @@ class AccountStoreV2(
                 onSuccess = { dispatch(AccountEventV2.LoginSucceeded(it)) },
                 onFailure = {
                     dispatch(AccountEventV2.LoginFailed(it.message ?: "登录失败"))
+                },
+            )
+        }
+    }
+
+    /**
+     * QR/paste import runs through the same login port (and therefore the same server probe),
+     * but it must report into the QR sub-sheet: a rejection keeps the payload editable instead
+     * of closing the account overlay.
+     */
+    private fun submitQrImport(effect: AccountEffectV2.QrImport) {
+        loginJob?.cancel()
+        loginGeneration += 1
+        val generation = loginGeneration
+        loginJob = scope.launch {
+            val result = dependencies.login(effect.sourceId, effect.inputs)
+            if (generation != loginGeneration) return@launch
+            result.fold(
+                onSuccess = { dispatch(AccountEventV2.LoginSucceeded(it)) },
+                onFailure = {
+                    dispatch(AccountEventV2.QrImportRejected(it.message ?: "导入失败"))
                 },
             )
         }

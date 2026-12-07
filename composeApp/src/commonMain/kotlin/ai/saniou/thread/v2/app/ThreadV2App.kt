@@ -90,6 +90,14 @@ import ai.saniou.thread.v2.account.AccountSheetV2
 import ai.saniou.thread.v2.account.AccountStateV2
 import ai.saniou.thread.v2.account.AccountStoreV2
 import ai.saniou.thread.v2.account.AccountV2
+import ai.saniou.thread.v2.auth.AuthOnboardingDependenciesV2
+import ai.saniou.thread.v2.auth.AuthOnboardingEventV2
+import ai.saniou.thread.v2.auth.AuthOnboardingSheetV2
+import ai.saniou.thread.v2.auth.AuthOnboardingStateV2
+import ai.saniou.thread.v2.auth.AuthOnboardingStoreV2
+import ai.saniou.thread.v2.auth.AuthSessionExpiryBannerV2
+import ai.saniou.thread.v2.auth.AuthSessionExpiryV2
+import ai.saniou.thread.v2.wiring.DomainAuthOnboardingDependenciesV2
 import ai.saniou.thread.v2.article.ArticleDependenciesV2
 import ai.saniou.thread.v2.article.ArticleScreenV2
 import ai.saniou.thread.v2.article.ArticleStateV2
@@ -245,6 +253,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
@@ -854,6 +863,18 @@ fun ThreadV2App(
             sourceRepository = repositories.sourceRepository,
         )
     }
+    // First run: real catalog + one persisted boolean. Null would keep the overlay away.
+    val authOnboardingDependencies = remember(
+        repositories.settingsRepository,
+        repositories.sourceRepository,
+        repositories.accountRepository,
+    ) {
+        DomainAuthOnboardingDependenciesV2(
+            settingsRepository = repositories.settingsRepository,
+            sourceRepository = repositories.sourceRepository,
+            accountRepository = repositories.accountRepository,
+        )
+    }
     val invitesDependencies = remember(
         repositories.sourceRepository,
         repositories.connectorRegistry,
@@ -1015,6 +1036,7 @@ fun ThreadV2App(
             settingsStore = settingsStore,
             updateDependencies = updateDependencies,
             accountDependencies = accountDependencies,
+            authOnboarding = authOnboardingDependencies,
             invitesDependencies = invitesDependencies,
             chatPortsFor = chatPortsFor,
             onHomeRefresh = homeHolder::refresh,
@@ -1084,6 +1106,8 @@ fun ThreadV2ShellHost(
     updateDependencies: ai.saniou.thread.v2.update.UpdateDependenciesV2? = null,
     accountDependencies: AccountDependenciesV2? = null,
     accountStore: AccountStoreV2? = null,
+    /** First-run decision port; null keeps the overlay from ever appearing. */
+    authOnboarding: AuthOnboardingDependenciesV2? = null,
     invitesDependencies: InvitesDependenciesV2? = null,
     /**
      * Outbound-link policy: risk tiers, the confirm sheet and the remembered
@@ -1161,6 +1185,20 @@ fun ThreadV2ShellHost(
     val accountState: AccountStateV2? = resolvedAccountStore?.let { store ->
         val current by store.state.collectAsState()
         current
+    }
+    val onboardingStore = remember(authOnboarding, accountScope) {
+        authOnboarding?.let { AuthOnboardingStoreV2(it, accountScope) }
+    }
+    LaunchedEffect(onboardingStore) { onboardingStore?.start() }
+    val onboardingState: AuthOnboardingStateV2? = onboardingStore?.let { store ->
+        val current by store.state.collectAsState()
+        current
+    }
+    // 登录账户 only opens the account overlay; the overlay owns the credential.
+    LaunchedEffect(onboardingState?.pendingLoginSourceId) {
+        val sourceId = onboardingState?.pendingLoginSourceId ?: return@LaunchedEffect
+        resolvedAccountStore?.dispatch(AccountEventV2.Open(sourceId = sourceId))
+        onboardingStore?.dispatch(AuthOnboardingEventV2.LoginHandled)
     }
 
     // Quick panel: one InboxStoreV2 over the same repository, started only while the
@@ -2033,6 +2071,65 @@ fun ThreadV2ShellHost(
                         )
 
                         AccountSheetModeV2.Closed -> Unit
+                    }
+                }
+            }
+        }
+
+        // First run: blocking until guest/login is chosen; the shell keeps composing underneath.
+        if (onboardingStore != null && onboardingState?.visible == true) {
+            val geometry = classifyThreadWindowV2(maxWidth, maxHeight)
+            CompositionLocalProvider(LocalThreadWindowGeometry provides geometry) {
+                ThreadThemeV2(
+                    mode = appearance.themeMode,
+                    density = appearance.density,
+                    typeScale = appearance.fontScale,
+                    reducedMotion = appearance.reducedMotion,
+                ) {
+                    AuthOnboardingSheetV2(
+                        state = onboardingState,
+                        onEvent = onboardingStore::dispatch,
+                    )
+                }
+            }
+        }
+
+        // Credentials the server refused, visible without opening the overlay.
+        val onboardingAccountStore = resolvedAccountStore
+        val onboardingAccountState = accountState
+        if (onboardingAccountStore != null &&
+            onboardingAccountState != null &&
+            onboardingAccountState.mode == AccountSheetModeV2.Closed &&
+            onboardingAccountState.expiredAccounts.isNotEmpty()
+        ) {
+            val geometry = classifyThreadWindowV2(maxWidth, maxHeight)
+            CompositionLocalProvider(LocalThreadWindowGeometry provides geometry) {
+                ThreadThemeV2(
+                    mode = appearance.themeMode,
+                    density = appearance.density,
+                    typeScale = appearance.fontScale,
+                    reducedMotion = appearance.reducedMotion,
+                ) {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                        AuthSessionExpiryBannerV2(
+                            expiries = onboardingAccountState.expiredAccounts.mapNotNull { account ->
+                                val owner = onboardingAccountState.source(account.sourceId)
+                                    ?: return@mapNotNull null
+                                AuthSessionExpiryV2(
+                                    accountId = account.id,
+                                    sourceId = account.sourceId,
+                                    sourceName = owner.name,
+                                    accountName = account.displayName,
+                                    message = onboardingAccountState.expiryMessage(account.id),
+                                )
+                            },
+                            onReauthenticate = {
+                                onboardingAccountStore.dispatch(
+                                    AccountEventV2.RequestReauthenticate(it.accountId),
+                                )
+                            },
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                        )
                     }
                 }
             }

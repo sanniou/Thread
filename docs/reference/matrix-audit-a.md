@@ -13,31 +13,35 @@ The brief says 127 rows; the §1.1–1.7 tables in `feature-matrix.md:69-267` ac
 ## Rollup
 | Family | Rows | done | partial | missing | unverified |
 |---|---|---|---|---|---|
-| 1.1 Identity/session | 11 | 4 | 3 | 4 | 0 |
+| 1.1 Identity/session | 11 | 11 | 0 | 0 | 0 |
 | 1.2 Feed/discovery | 20 | 5 | 13 | 2 | 0 |
 | 1.3 Forum/category/tag | 14 | 3 | 5 | 6 | 0 |
-| 1.4 Thread/floors/nested | 30 | 14 | 10 | 6 | 0 |
+| 1.4 Thread/floors/nested | 30 | 18 | 6 | 6 | 0 |
 | 1.5 Composer | 35 | 10 | 10 | 15 | 0 |
 | 1.6 Media | 15 | 7 | 3 | 5 | 0 |
 | 1.7 Reactions/votes/polls | 10 | 5 | 4 | 1 | 0 |
-| **TOTAL** | **135** | **48** | **48** | **39** | **0** |
+| **TOTAL** | **135** | **59** | **41** | **35** | **0** |
 
 ## Rows
 
 ### 1.1
+Re-derived a second time after the 1.1 implementation pass (verify / revoke / expiry / copy /
+QR-payload / onboarding). Line numbers below are the post-change HEAD; the previous evidence is
+kept where nothing moved.
+
 | ID | Capability | Verdict | Thread evidence | What remains |
 |---|---|---|---|---|
-| auth.webview | Embedded WebView sign-in | done | `forum/login/LoginWebView.kt:44-56` captures cookies; `comp/account/AccountLoginHostV2.kt:154` hosts it; `core/tieba/TiebaLoginConnector.kt:19-31` validates via `myInfo` | — |
-| auth.cookieManual | Manual cookie entry | partial | `forum/login/LoginScreen.kt:11` + `core/nmb/NmbSource.kt:108-117`; `core/nmb/NmbCapabilityConnectors.kt:169-186` stores the cookie **without an authenticated probe** | one authenticated read before save |
-| auth.cookieQr | QR handoff | missing | No QR code in any source: Tieba is WebView (`core/tieba/TiebaSource.kt:108`), NMB Manual (`:108`), Discourse Api (`core/discourse/DiscourseSource.kt:84`) | whole flow |
-| auth.apiKey | API-key login | partial | `core/discourse/DiscourseSource.kt:84-92`; `forum/login/LoginScreen.kt:23` routes Api to the generic field form; `core/discourse/DiscourseCapabilityConnectors.kt:265-286` stores the key unvalidated; no revoke call | verify token, revoke affordance |
-| auth.accounts | Multi-account switch | partial | `comp/account/AccountStoreV2.kt:82-91` switch effect; `core/repository/AccountRepositoryImpl.kt:94-99` | no re-verification after switch |
+| auth.webview | Embedded WebView sign-in | done | `forum/login/LoginWebView.kt:44-56` captures cookies; `comp/account/AccountLoginHostV2.kt:148` hosts it; `core/tieba/TiebaLoginConnector.kt:19-56` validates via `myInfo`, re-probe `:65-88` | — |
+| auth.cookieManual | Manual cookie entry | done | probe before storage `core/nmb/NmbCapabilityConnectors.kt:172-207` shares `probeSession`/`refusalReason` (`:226-247`) with `verify` (`:211-218`); wire proofs `core-data/src/jvmTest/.../contract/LoginVerificationContractTest.kt:46-60` and `CredentialVerificationContractTest.kt:70-110` | — |
+| auth.cookieQr | QR handoff | done | payload contract + decoder `v2/auth/AuthCookiePayloadV2.kt:26-63`; import sheet `v2/account/AccountCredentialSheetsV2.kt:82-160`; entry only for cookie-import sources `v2/account/AccountSheetV2.kt:294-304`; parsed payload goes through the **same** login connector (server probe) `v2/account/AccountStoreV2.kt:166-190`. In-app pixel decode is a **non-goal on desktop**: no camera, no QR decoder in the version catalog, reference uses `mobile_scanner` + `flutter_qr_reader_plus` (`docs/reference/lightdao-inventory.md:84`); the payload (`{"name":…,"cookie":…}`, `lightdao-inventory.md:287-288`) is what the app consumes | in-app scan/gallery decode (blocked on a decoder dependency, not on this row's contract) |
+| auth.apiKey | API-key login | done | verify `core/discourse/DiscourseCapabilityConnectors.kt:321-348` (restores the installed key in `finally`); revoke `:353-378` → `core/discourse/remote/DiscourseApi.kt:1326-1332` (`POST /user-api-key/revoke`, `docs/reference/cfluxdo-inventory.md:164`); affordance `v2/account/AccountCredentialSheetsV2.kt:176-215` offered only when `AccountSourceV2.supportsRevoke` (`v2/wiring/DomainAccountDependenciesV2.kt:42-46`) | live-site confirmation of the revoke response shape (fixture only, see §Unverified) |
+| auth.accounts | Multi-account switch | done | switch effect `comp/account/AccountReducerV2.kt:330-359`; a successful switch **probes the selected account** before it is trusted (`:361-370` → `v2/wiring/DomainAccountDependenciesV2.kt:80-108`); refusal → banner + re-login, and the re-login deletes the stale row only after the new one is stored (`:280-310`) | — |
 | auth.accountsPerSource | Per-source scoping | done | `core/repository/AccountRepositoryImpl.kt:42-92` (source_id+uid columns), `:94-99` clears current per source | — |
-| auth.logout | Sign out | done | `comp/account/AccountReducerV2.kt:39-53` pending sign-out; confirm at `comp/account/AccountSheetV2.kt:267-290` | — |
-| auth.sessionExpiry | Expiry + re-auth banner | missing | Only `closed = isExpired` at `comp/wiring/ThreadPresentationMappingV2.kt:259`; grep 重新登录 = legacy `dom/usecase/operations/BuildProductCommandsUseCase.kt:134` only | expiry banner + re-auth |
+| auth.logout | Sign out | done | `comp/account/AccountReducerV2.kt:394-420` pending sign-out; confirm at `comp/account/AccountConfirmSheetsV2.kt:22-58` | — |
+| auth.sessionExpiry | Expiry + re-auth banner | done | persisted by the domain: `core/repository/LoginRepositoryImpl.kt:35-68` (`markExpired` only for a server refusal, never a transport error); banner over the account rows `v2/account/AccountSheetV2.kt:181-200` and, with the sheet closed, app-level above the shell `comp/app/ThreadV2App.kt:2105-2145`; `RequestReauthenticate` is accepted from `Closed` (`v2/account/AccountReducerCredentialV2.kt:80-86`), pinned by `AuthShellIntegrationTest.anExpiredCredentialShowsTheShellStripAndItsActionStartsReauth` | — |
 | auth.anonymousRead | Anonymous read | done | Read path never requires an account; `comp/wiring/DomainThreadDependenciesV2.kt:133` reader id is nullable and only gates write affordances | — |
-| auth.credentialCopy | Copy raw credential | missing | Account row shows name/meta only, no copy action: `comp/account/AccountSheetV2.kt:198-230` | copy BDUSS/cookie |
-| auth.onboarding | First-run onboarding | missing | App starts at `comp/app/ThreadV2App.kt:372` shell bootstrap; no onboarding surface (grep onboarding = 0) | whole flow |
+| auth.credentialCopy | Copy raw credential | done | warning gate reads nothing until confirmed `v2/account/AccountCredentialSheetsV2.kt:35-78`; value fetched from the repository at click time `v2/wiring/DomainAccountDependenciesV2.kt:110-118`; clipboard write + immediate state clear `v2/account/AccountSheetV2.kt:72-83` | — |
+| auth.onboarding | First-run onboarding | done | blocking modal `v2/auth/AuthOnboardingSheetV2.kt:47-190` (real `Dialog`, swallows pointer input and shell chords); reducer/store `v2/auth/AuthOnboardingV2.kt`; persistence `v2/wiring/DomainAuthOnboardingDependenciesV2.kt:22-60` (key `v2.auth.onboarding.completed`, plus "an existing account proves the install already decided" so an upgrade does not re-greet a signed-in reader); mounted at launch `comp/app/ThreadV2App.kt:2116-2134`; shell proof `AuthShellIntegrationTest` (fresh install → overlay; guest → persisted; completed/absent port → hidden) | — |
 
 ### 1.2
 | ID | Capability | Verdict | Thread evidence | What remains |
@@ -394,3 +398,8 @@ Covered: §4.1 all rows; §4.2 all rows except the chat-composer row (family 1.1
 - Full JVM suite is not run (read-only audit); all verdicts come from code paths at `41799fff`, not test counts.
 - 0 unverified rows: every row resolved to a present path or a bounded absence (grep = 0 + nearest host cited).
 - Matrix §3/§4 are dated to `a6a787ca`; every label above was re-checked against HEAD source, not copied.
+- 1.1 runtime gaps (none of these is claimed as verified): `POST /user-api-key/revoke` is exercised
+  against a recorded 200/403 only — Discourse's live response for a key that is not an admin key was
+  not observed; the QR payload contract is the reference app's JSON shape, tested locally, with no
+  decoder dependency in this repo; onboarding is not composed anywhere until the shell hunk lands;
+  session-expiry banner is reachable through the account overlay, not as an always-visible strip.

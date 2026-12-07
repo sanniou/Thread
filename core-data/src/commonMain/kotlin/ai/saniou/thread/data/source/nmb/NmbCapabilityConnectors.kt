@@ -2,11 +2,13 @@ package ai.saniou.thread.data.source.nmb
 
 import ai.saniou.thread.data.source.requireAttachmentsWithinLimit
 import ai.saniou.thread.data.source.nmb.remote.NmbXdApi
+import ai.saniou.thread.data.source.nmb.remote.dto.UserSessionResponse
 import ai.saniou.thread.domain.model.forum.Account
 import ai.saniou.thread.domain.model.forum.PostAttachment
 import ai.saniou.thread.domain.model.forum.PostDraft
 import ai.saniou.thread.domain.model.user.LoginStrategy
 import ai.saniou.thread.domain.repository.PostResult
+import ai.saniou.thread.domain.source.CredentialCheck
 import ai.saniou.thread.domain.source.LoginConnector
 import ai.saniou.thread.domain.source.PostingConnector
 import ai.saniou.thread.network.SaniouResult
@@ -174,22 +176,12 @@ class NmbLoginConnector(
         // 饼干本身就是凭据，所以先拿它去问站点“这是谁”。
         // 站点唯一会校验饼干的路由是会员中心（XHR 头得到 JSON）：无效时 `status = 0`。
         // 不探测就等于把任意字符串存成登录态，登录成功提示会骗用户到下一次操作才失败。
-        val session = when (val probe = api.getSessionProbe(cookie = "userhash=$cookie")) {
-            is SaniouResult.Success -> probe.data
-            is SaniouResult.Error -> throw IllegalStateException(
-                "无法校验饼干：${probe.ex.message ?: "站点未返回内容"}",
-                probe.ex,
-            )
-        }
+        val session = api.probeSession(cookie)
         // ThinkPHP answers a refusal with status 0 plus a login redirect. Anything else — a
         // status of 1, or a success shape this DTO does not enumerate — is not a refusal, so it
         // must not block a valid cookie (a strict `status == 1` gate would lock users out the day
         // the site changes its success shape). The refusal branch is the one verified live.
-        val refused = session.status == 0 && session.user?.user_hash.isNullOrBlank()
-        if (refused) {
-            val reason = session.info?.trim()?.takeIf { it.isNotEmpty() }
-            throw IllegalArgumentException(reason ?: "饼干无效或已失效，请重新获取")
-        }
+        refusalReason(session)?.let { reason -> throw IllegalArgumentException(reason) }
         val now = Clock.System.now()
         val userHash = session.user?.user_hash?.trim()?.takeIf { it.isNotEmpty() }
         return Account(
@@ -207,6 +199,49 @@ class NmbLoginConnector(
             createdAt = now,
         )
     }
+
+    /**
+     * Re-checks the stored hash through the same member-centre probe the login uses.
+     *
+     * The probe is the only NMB route that answers "whose cookie is this"; every content route
+     * skips cookie validation, so a stale cookie would otherwise surface as an empty feed much
+     * later. A transport/parse error is thrown, not reported as [CredentialCheck.Rejected] — the
+     * caller must not mark a working account expired because the network was down.
+     */
+    override suspend fun verify(account: Account): CredentialCheck {
+        if (account.sourceId != sourceId) {
+            return CredentialCheck.Rejected("该凭据不属于 $sourceId")
+        }
+        val session = api.probeSession(account.value)
+        return refusalReason(session)?.let(CredentialCheck::Rejected) ?: CredentialCheck.Valid
+    }
+}
+
+/**
+ * `Member/User/Cookie/index.html` with the XHR headers, i.e. the JSON shape of the probe.
+ *
+ * A `SaniouResult.Error` (network, non-2xx) is rethrown as [IllegalStateException] so callers
+ * can tell "the server said no" from "the request never landed".
+ */
+private suspend fun NmbXdApi.probeSession(cookie: String): UserSessionResponse =
+    when (val probe = getSessionProbe(cookie = "userhash=$cookie")) {
+        is SaniouResult.Success -> probe.data
+        is SaniouResult.Error -> throw IllegalStateException(
+            "无法校验饼干：${probe.ex.message ?: "站点未返回内容"}",
+            probe.ex,
+        )
+    }
+
+/**
+ * The server's refusal of a cookie, or null when it accepted it.
+ *
+ * Only the refusal branch is treated as rejection (see the login comment): a status of 1 with
+ * an unenumerated user shape must keep working.
+ */
+private fun refusalReason(session: UserSessionResponse): String? {
+    val refused = session.status == 0 && session.user?.user_hash.isNullOrBlank()
+    if (!refused) return null
+    return session.info?.trim()?.takeIf { it.isNotEmpty() } ?: "饼干无效或已失效，请重新获取"
 }
 
 internal fun Map<String, String>.required(key: String): String =

@@ -12,6 +12,7 @@ import ai.saniou.thread.domain.model.forum.PostPollDraft
 import ai.saniou.thread.domain.model.forum.UploadProgress
 import ai.saniou.thread.domain.model.user.LoginStrategy
 import ai.saniou.thread.domain.repository.PostResult
+import ai.saniou.thread.domain.source.CredentialCheck
 import ai.saniou.thread.domain.source.LoginConnector
 import ai.saniou.thread.domain.source.ProgressAwarePostingConnector
 import ai.saniou.thread.network.SaniouResult
@@ -307,5 +308,72 @@ class DiscourseLoginConnector(
             lastUsedAt = now,
             createdAt = now,
         )
+    }
+
+    /**
+     * Re-checks the stored key through `session/current.json` without changing what is stored.
+     *
+     * The key has to be presented for the probe, so the provider is swapped for the duration of
+     * one request and put back in a `finally`: verification must never leave a different key
+     * installed than the one the account holds. A `null current_user` is the server's refusal;
+     * a transport error is rethrown so the caller does not mark a working account expired.
+     */
+    override suspend fun verify(account: Account): CredentialCheck {
+        if (account.sourceId != sourceId) {
+            return CredentialCheck.Rejected("该凭据不属于 $sourceId")
+        }
+        if (account.value.isBlank()) {
+            return CredentialCheck.Rejected("API Key 为空，请重新生成")
+        }
+        val previous = credentialProvider.apiKey
+        credentialProvider.update(account.value)
+        val session = try {
+            when (val probe = api.getCurrentSession()) {
+                is SaniouResult.Success -> probe.data
+                is SaniouResult.Error -> throw IllegalStateException(
+                    "无法校验 API Key：${probe.ex.message ?: "站点未返回内容"}",
+                    probe.ex,
+                )
+            }
+        } finally {
+            credentialProvider.restore(previous)
+        }
+        val user = session.currentUser?.takeIf { it.username.isNotBlank() }
+            ?: return CredentialCheck.Rejected("API Key 无效或已失效，请重新生成")
+        return CredentialCheck.Valid
+    }
+
+    /** The route exists and is authenticated by the key itself, so revoke is always available. */
+    override val supportsRevoke: Boolean = true
+
+    /**
+     * Revokes the stored key on the site (`POST /user-api-key/revoke`).
+     *
+     * Presented for the account being revoked, like [verify]: the key is installed for one
+     * request and the previous value is restored in a `finally`, so a failed revoke cannot leave
+     * the app authenticating with a key it does not store.
+     */
+    override suspend fun revoke(account: Account): Result<Unit> {
+        if (account.sourceId != sourceId) {
+            return Result.failure(IllegalArgumentException("该凭据不属于 $sourceId"))
+        }
+        if (!supportsRevoke) {
+            return Result.failure(UnsupportedOperationException("该来源不支持注销凭据"))
+        }
+        val previous = credentialProvider.apiKey
+        credentialProvider.update(account.value)
+        return try {
+            when (val response = api.revokeUserApiKey()) {
+                is SaniouResult.Success -> Result.success(Unit)
+                is SaniouResult.Error -> Result.failure(
+                    IllegalStateException(
+                        "站点未确认注销：${response.ex.message ?: "未返回内容"}",
+                        response.ex,
+                    ),
+                )
+            }
+        } finally {
+            credentialProvider.restore(previous)
+        }
     }
 }

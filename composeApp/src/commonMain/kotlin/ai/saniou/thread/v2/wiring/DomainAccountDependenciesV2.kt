@@ -6,13 +6,16 @@ import ai.saniou.thread.domain.repository.AccountRepository
 import ai.saniou.thread.domain.repository.LoginRepository
 import ai.saniou.thread.domain.repository.Source
 import ai.saniou.thread.domain.repository.SourceRepository
+import ai.saniou.thread.domain.source.CredentialRejectedException
 import ai.saniou.thread.v2.account.AccountDependenciesV2
 import ai.saniou.thread.v2.account.AccountSourceV2
 import ai.saniou.thread.v2.account.AccountV2
+import ai.saniou.thread.v2.account.AccountVerificationV2
 import ai.saniou.thread.v2.dialect.SourceIdentityTableV2
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 
@@ -23,7 +26,9 @@ import kotlinx.coroutines.flow.flowOf
  *   accents (spec §2.5);
  * - accounts are the union of every source's [AccountRepository.getAccounts]
  *   flow, so a DB write (login/sign-out/switch) re-emits without a manual refresh;
- * - login delegates to [LoginRepository], which persists the returned account.
+ * - login delegates to [LoginRepository], which persists the returned account;
+ * - verification and credential reads are resolved per account at call time, so the
+ *   probe/copy always uses what is stored right now.
  *
  * No account is synthesized here: an empty repository emits an empty list and the
  * sheet renders its login empty state.
@@ -35,7 +40,9 @@ class DomainAccountDependenciesV2(
 ) : AccountDependenciesV2 {
 
     override fun sources(): List<AccountSourceV2> =
-        sourceRepository.getAvailableSources().map(Source::toAccountSourceV2)
+        sourceRepository.getAvailableSources().map { source ->
+            source.toAccountSourceV2(supportsRevoke = loginRepository.supportsRevoke(source.id))
+        }
 
     override fun strategy(sourceId: String): LoginStrategy? =
         sourceRepository.getSource(sourceId)?.loginStrategy
@@ -60,14 +67,75 @@ class DomainAccountDependenciesV2(
 
     override suspend fun login(sourceId: String, inputs: Map<String, String>): Result<AccountV2> =
         runCatching { loginRepository.login(sourceId, inputs).toAccountV2() }
+
+    /**
+     * Re-checks the stored credential through the source's own login connector.
+     *
+     * The account is read from the repository at call time rather than carried in the UI state,
+     * so the probe presents exactly what is stored. The three outcomes stay distinct: a server
+     * refusal is [AccountVerificationV2.Expired] (banner + re-login), a connector without a probe
+     * is [AccountVerificationV2.Unsupported] (silence), and anything else is a transport failure
+     * that must not be mistaken for an expired login.
+     */
+    override suspend fun verifyAccount(
+        sourceId: String,
+        accountId: String,
+    ): AccountVerificationV2 {
+        val account = storedAccount(sourceId, accountId)
+            ?: return AccountVerificationV2.Failed("账户不存在")
+        return loginRepository.verify(account).fold(
+            onSuccess = { AccountVerificationV2.Valid },
+            onFailure = { error ->
+                when (error) {
+                    is CredentialRejectedException -> AccountVerificationV2.Expired(
+                        error.message ?: "登录已失效，请重新登录",
+                    )
+
+                    is UnsupportedOperationException -> AccountVerificationV2.Unsupported(
+                        error.message ?: "该来源无法校验登录状态",
+                    )
+
+                    else -> AccountVerificationV2.Failed(error.message ?: "网络错误")
+                }
+            },
+        )
+    }
+
+    /**
+     * The stored raw credential, for the explicit copy action only.
+     *
+     * Read straight from the repository (not from the sheet's state) so the UI never holds it
+     * and a stale row cannot hand out a credential that was replaced in the meantime.
+     */
+    override suspend fun credential(sourceId: String, accountId: String): Result<String> =
+        runCatching {
+            val value = storedAccount(sourceId, accountId)?.value.orEmpty()
+            require(value.isNotBlank()) { "该账户没有可复制的凭据" }
+            value
+        }
+
+    /**
+     * Invalidates the stored credential on the source's server. The local row is untouched: that
+     * is [signOut]'s job, and conflating the two would make an unconfirmed revoke look like a
+     * successful sign-out.
+     */
+    override suspend fun revoke(sourceId: String, accountId: String): Result<Unit> {
+        val account = storedAccount(sourceId, accountId)
+            ?: return Result.failure(IllegalStateException("账户不存在"))
+        return loginRepository.revoke(account)
+    }
+
+    private suspend fun storedAccount(sourceId: String, accountId: String): Account? =
+        accountRepository.getAccounts(sourceId).first().firstOrNull { it.id == accountId }
 }
 
 /** Source identity for the account sheet; the accent table owns the color mapping. */
-fun Source.toAccountSourceV2(): AccountSourceV2 = AccountSourceV2(
+fun Source.toAccountSourceV2(supportsRevoke: Boolean = false): AccountSourceV2 = AccountSourceV2(
     id = id,
     name = name,
     accent = SourceIdentityTableV2.accentFor(id),
     supportsLogin = capabilities.supportsLogin,
+    supportsRevoke = supportsRevoke,
 )
 
 /**
