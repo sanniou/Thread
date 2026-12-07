@@ -31,8 +31,19 @@ Kover line **60.50%** / branch **33.64%** (gate 60/33); desktop `--smoke-check` 
 - `PostReducer/PostUiState` are Compose-free (`ComposerText`); Post/ImagePreview ScreenModel
   keys include reply target / stable image fields.
 - `ThreadTextField.readOnly` + `textStyle`; all raw product `OutlinedTextField` removed.
-- All first-party product files <450 lines (vendored palette ports remain 744/494 by design).
+- File size is a **diagnostic, not a gate** (see §Note below): the 450-line target was a
+  self-imposed rule of thumb from the God-VM split, not a project requirement. The vendored
+  palette ports (744/494) stay as-is.
 - 16 stale raw-control imports removed.
+
+### Note on the 450-line budget
+
+The 450-line number was invented during the presentation refactor as a proxy for "this file
+probably mixes unrelated responsibilities". It was useful then (the God VMs really did hide
+coupling), but as a blanket rule it costs more than it returns and is **not a priority**.
+Current standing: split a file when it genuinely mixes responsibilities or is hard to navigate
+(e.g. the 1500-line thread wiring, the 2800-line composition root); do not split a cohesive
+400–900-line file just to cross a number, and never let the number shape feature work.
 
 ## 9F/9H — Test isolation — DONE
 - Leak-guarded Main dispatcher in forum/reader/feed/composeApp tests; no cross-test

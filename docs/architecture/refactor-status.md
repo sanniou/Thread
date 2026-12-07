@@ -276,8 +276,9 @@ Updated after Themes 9A-9I2.
 7. **`AppStateHolder`**: split into 4 holders with 32 tests; not reducer-based.
 8. **DI seams**: page-level `localDI()` is 0; one helper in core-common. Wide VM constructors
    remain (TopicDetail 21, Channel 16, SyncSettings 13) because adapters are the DI seam.
-9. **Core-ui size**: `Palette.kt` 744 / `ColorCutQuantizer.kt` 494 are vendored ports; all
-   first-party product files are <450.
+9. **Core-ui size**: `Palette.kt` 744 / `ColorCutQuantizer.kt` 494 are vendored ports. The
+   "<450 lines for first-party files" target was a self-imposed heuristic from this refactor,
+   not a project rule; it is now a diagnostic only (see `remaining-work.md` §Note).
 
 ## 8. Reproduction
 
