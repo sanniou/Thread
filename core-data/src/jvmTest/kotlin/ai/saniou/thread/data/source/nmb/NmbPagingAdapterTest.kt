@@ -134,10 +134,8 @@ class NmbPagingAdapterTest {
                     request = PageRequest(limit = 19, queryFingerprint = "po:1;rev:0"),
                 ).getOrThrow()
 
-                // `po` 是服务端过滤后的列表，没有真实楼层可比；页面显示的序号必须是连续
-                // 且不与主楼混淆的，而不是每条都写 1。
-                assertEquals((2L..20L).toList(), page.items.map { it.floor })
-                assertTrue(page.items.none { it.floor == 1L })
+                // `po` 是服务端过滤后的列表，参考客户端同样显示 `No.<id>`。
+                assertEquals((1L..19L).toList(), page.items.map { it.floor })
             }
         }
     }
@@ -161,9 +159,9 @@ class NmbPagingAdapterTest {
                 // 主楼由主题头部渲染，评论页只返回回复：第一页就是 19 条，与 profile 的
                 // 页大小一致（旧行为是 PO + 19 = 20 行，导致后续每页的楼层算术错一位）。
                 assertEquals(19, first.items.size)
-                assertTrue(first.items.none { it.floor == 1L }, "回复不能带主楼的楼层号")
-                // 楼层由页码推导：第 1 页是 #2..#20（站点把主楼编为 #1）。
-                assertEquals((2L..20L).toList(), first.items.map { it.floor })
+                assertTrue(first.items.none { it.id == "1001" }, "主楼不在评论页里")
+                // NMB 没有楼层号：参考客户端显示的是回复 id（`No.<id>`），所以 floor 就是 id。
+                assertEquals((1L..19L).toList(), first.items.map { it.floor })
                 // `ReplyCount` 是服务端声明的回复条数（不含主楼）。
                 assertEquals(25L, first.totalItems)
                 assertNull(first.totalPages, "NMB has no server page count")
@@ -182,7 +180,7 @@ class NmbPagingAdapterTest {
                 assertEquals(2, second.pageIndex)
                 // 第二页只有剩余的 6 条回复，且是最后一页；楼层接着第 1 页。
                 assertEquals(6, second.items.size)
-                assertEquals((21L..26L).toList(), second.items.map { it.floor })
+                assertEquals((20L..25L).toList(), second.items.map { it.floor })
                 assertFalse(second.hasMore, "第 2 页已经覆盖全部 25 条回复")
                 assertNull(second.next)
                 assertTrue(first.items.none { it.id in second.items.map { other -> other.id } })
@@ -227,7 +225,7 @@ class NmbPagingAdapterTest {
                 ).getOrThrow()
                 // 评论页只返回回复；主楼来自主题头部，不再算进页行数。
                 assertEquals(1, first.items.size, "1 条回复")
-                assertEquals(listOf(2L), first.items.map { it.floor })
+                assertEquals(listOf(1L), first.items.map { it.floor })
                 assertFalse(first.hasMore, "1 条回复只有 1 页")
                 assertNull(first.next)
             }

@@ -558,7 +558,6 @@ class NmbSource(
                 thread = thread,
                 page = page,
                 includeOriginal = false,
-                isPoOnly = isPoOnly,
             )
             Result.success(
                 PagedResult(
@@ -600,7 +599,6 @@ class NmbSource(
                 thread = thread,
                 page = page,
                 includeOriginal = false,
-                isPoOnly = isPoOnly,
             )
             // NMB 没有分页 total，但串本身声明了总回复数（参考客户端 lightdao 用
             // `ceil(replyCount / 19)` 算页数）。`po` 端点由服务端过滤，过滤后的总数
@@ -681,36 +679,34 @@ class NmbSource(
      * token path passes `false`, because the OP is rendered from the topic header and mixing it
      * in makes page 1 20 rows while every other page is 19.
      *
-     * Floors are `(page - 1) * 19 + 2 + index` — the site's own numbering with the OP as #1 —
-     * and only when the server returned the unfiltered page (`po` mode has no such mapping, so
-     * the floor stays null rather than inventing one).
+     * NMB has **no floor**. Its own client labels a reply with its post id (`No.<id>`,
+     * lightdao `reply_item.dart:165`, `thread.dart:782`), and `ThreadDialectV2` renders
+     * `No.<floor>` for this source, so [Comment.floor] carries the reply id. That also keeps
+     * the reply order chronological: NMB ids increase over time.
      */
     private fun buildComments(
         threadId: String,
         thread: Thread,
         page: Int,
         includeOriginal: Boolean = true,
-        isPoOnly: Boolean = false,
     ): List<Comment> = buildList {
         if (includeOriginal && page == 1) {
             // 主楼在 NMB 的线程页里是一条回复，保持与 legacy `getTopicComments` 一致的形状。
             add(thread.toDomainComment(sourceId = id, cdnUrl = cdnManager.currentCdnUrl.value))
         }
-        val replies = thread.replies.filter { it.id != NMB_TIPS_SENTINEL_ID }
-        val firstFloor = (page - 1).toLong() * NMB_REPLIES_PER_PAGE + 2L
         addAll(
-            replies.mapIndexed { index, reply ->
-                reply.toDomain(
-                    topicId = threadId,
-                    cdnUrl = cdnManager.currentCdnUrl.value,
-                    // NMB's payload has no floor at all, so it is derived from the page and
-                    // the row's position (the site numbers the OP #1). In `po` mode the server
-                    // filtered the list, so the derived number is the row's position in that
-                    // filtered view rather than its thread floor — the honest alternative to
-                    // the old hardcoded 1, which made every reply look like the OP.
-                    floor = firstFloor + index,
-                )
-            },
+            thread.replies
+                .filter { it.id != NMB_TIPS_SENTINEL_ID }
+                .map { reply ->
+                    reply.toDomain(
+                        topicId = threadId,
+                        cdnUrl = cdnManager.currentCdnUrl.value,
+                        // The id is the only identity the payload carries, and the reference
+                        // prints exactly this number. A page-derived sequence would disagree
+                        // with the site the moment a reply is deleted or a `po` page is used.
+                        floor = reply.id,
+                    )
+                },
         )
     }
 

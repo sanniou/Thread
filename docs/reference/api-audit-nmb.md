@@ -167,9 +167,10 @@ the PO counts as a row (if yes, page 1's `totalItems` must be `replyCount + 1`).
 - **Every reply was treated as the OP.** `ThreadReply.toDomain` hardcoded `floor = 1`; the
   reader drops `floor == 1` as the pinned original, so an NMB thread with 990 replies rendered
   zero of them, the list stayed one row tall, and the footer kept asking for the next page.
-  `NmbSource.buildComments` now derives `(page-1)*19 + 2 + index` and keeps the OP out of the
-  comment page (page 1 used to be 20 rows against the declared 19, shifting every later page).
-  `po` pages are numbered by their own filtered position because the payload has no floor.
+  NMB has **no floor**: lightdao labels a reply with its id (`No.<id>`, `reply_item.dart:165`,
+  `thread.dart:782`) and Thread's `ThreadDialectV2` renders `No.<floor>` for this source, so
+  `Comment.floor` now carries the reply id. The OP is no longer mixed into the comment page
+  (page 1 used to be 20 rows against the declared 19, shifting later pages).
 - **The next page fired without being visible.** `ThreadFooterV2` asked on every load instead
   of when the footer reached the viewport; it now gates on the footer's visibility.
 - **A page that appended nothing still claimed a next page.** The reducer now ends the walk,
