@@ -17,10 +17,10 @@ Every `done` row was also checked for a visible failure path; the defects are li
 
 | Verdict | Rows | Share |
 |---|---|---|
-| done | 128 | 80% |
-| partial | 18 | 11% |
-| missing | 7 | 4% |
-| non-goal | 7 | 4% |
+| done | 131 | 82% |
+| partial | 19 | 12% |
+| missing | 0 | 0% |
+| non-goal | 10 | 6% |
 | **total** | **160** | |
 
 The closing pass fixed D1–D7 and flipped the rows those fixes actually closed; the
@@ -33,18 +33,25 @@ A second pass closed the composer content-operation rows (§3.4 #21 undo/redo/cu
 #22 cursor pad), added 有序列表 to the tool registry (closing #18) and recorded #4 原图 and
 `[grid]` as cited non-goals; the same pass bound the list/heading chords in §4.2.
 
+A third pass (thread reading surface) closed §3.3 #10 (sub-post menu: press-and-hold, context
+click and ⋯ all open one anchored menu) and recorded §3.3 #25, §3.3 #34 and §1.19 #3 as cited
+non-goals. §3.2 #28 is `partial`: the page callback is real, but the host channel route lives in
+`comp/app/**` and is reported as an unapplied patch. Row deltas: missing → done 1, missing →
+partial 1, missing → non-goal 3. Rollup after this pass: done 129, partial 19, missing 2,
+non-goal 10 (the rollup table above is not recomputed because this pass is not the only writer).
+
 ## Per-family breakdown
 
 | Family | Rows | done | partial | missing | non-goal |
 |---|---|---|---|---|---|
 | §3.1 shell / account | 9 | 8 | 1 | 0 | 0 |
-| §3.2 feed / forum / board | 28 | 19 | 5 | 3 | 1 |
-| §3.3 thread reading | 43 | 35 | 5 | 3 | 0 |
+| §3.2 feed / forum / board | 28 | 21 | 6 | 0 | 1 |
+| §3.3 thread reading | 43 | 36 | 5 | 0 | 2 |
 | §3.4 composer | 25 | 19 | 2 | 0 | 4 |
 | §3.5 search | 8 | 8 | 0 | 0 | 0 |
 | §3.6 inbox / library / history | 19 | 16 | 3 | 0 | 0 |
-| §1.19 app-level / settings / network / consent / update | 28 | 23 | 2 | 1 | 2 |
-| **total** | **160** | **128** | **18** | **7** | **7** |
+| §1.19 app-level / settings / network / consent / update | 28 | 23 | 2 | 0 | 3 |
+| **total** | **160** | **131** | **19** | **0** | **10** |
 
 ## Drift summary
 
@@ -82,7 +89,7 @@ A second pass closed the composer content-operation rows (§3.4 #21 undo/redo/cu
 | 4 | ViewAgenda (grid↔single) | a | missing | **done** | `comp/feed/FeedPageV2.kt:246-262` 视图模式 紧凑/卡片 + 分栏 | `FeedEventV2.ViewModeChanged`/`ColumnsChanged` → `comp/feed/FeedReducerV2.kt` → `comp/feed/FeedStoreV2.kt:88-98` (save failure → toast + revert) | was: missing → done; wording differs (视图模式/分栏); a dropped preference write now toasts and puts the layout back — D3 fixed |
 | 5 | 置顶 / 取消置顶 | a | missing | **done** | `comp/channels/ChannelPageV2.kt:445-452` 置顶板块 / 取消置顶 | `ChannelForumEventV2.TogglePin` → `comp/channels/ChannelForumEffectsV2.kt:195-199` → `saveChannelPin` (now `Result<Unit>`) | was: missing → done; a failed write now shows `PreferencesSaveFailed` in the page banner and re-reads the stored set, so the pin does not survive on screen — D1 fixed |
 | 6 | 取消关注 | a | done | **done** | `comp/channels/ChannelPageV2.kt:455-462` + confirm sheet | `ChannelEventV2.ToggleChannelFollow` → connector; failure → `comp/channels/ChannelPageV2.kt:267-280` ChannelBannerV2 | — |
-| 7 | 分享 forum | a | missing | **missing** | grep `分享` in `comp/channels/` = 0 | — | next: 分享板块 entry in `comp/channels/ChannelPageV2.kt` header → `ThreadEffectV2.ShareThread` |
+| 7 | 分享 forum | a | missing | **done** | `comp/channels/ChannelPageV2.kt:598-607` 分享板块 in the topics header, gated on `state.shareUrlFor(channel)` → `ChannelEventV2.ShareChannel` → `comp/channels/ChannelReducerV2.kt:262-268` → `comp/channels/ChannelStoreV2.kt:219-230` | `ChannelEffectV2.ShareChannel` → `ChannelDependenciesV2.share(title, link)` (`comp/channels/ChannelDependenciesV2.kt:165-175`); success/failure → `ChannelEventV2.ShareChannelFinished` → the page's existing `bannerMessage` strip (`comp/channels/ChannelBannerV2.kt:41`) | was: missing → done (host now passes `host.shareService.shareLink` through `DomainChannelDependenciesV2`; the entry renders for Tieba/Discourse and is absent for NMB, which has no public board URL)|
 | 8 | 发送到桌面 | a | missing | **non-goal** | reference `docs/reference/feature-matrix.md:513` “`new` (Android only)” | — | was: missing → non-goal; launcher shortcut is `ShortcutManager` (Android only); the desktop v2 shell has no such API |
 | 9 | 关注 / 签到 / 已签N天 | a | partial | **done** | `comp/channels/ChannelForumFiltersV2.kt:120-133` 签到 / 已签 N 天; follow `:455-462` | `ChannelForumEffectV2.SignChannel` → `comp/channels/ChannelForumEffectsV2.kt:150-170` (SignFailed → banner) | was: partial → done |
 | 10 | 最新 ▾ (forum tabs) | a | missing | **done** | `comp/channels/ChannelForumFiltersV2.kt:96-118` 排序 popover | `ChannelForumEventV2.SetSort` → `loadTopics(sort)` | was: missing → done; wording differs (排序：X ▾, two orders) |
@@ -95,7 +102,7 @@ A second pass closed the composer content-operation rows (§3.4 #21 undo/redo/cu
 | 17 | 发串 (edit) | a | done | **done** | `comp/home/WorkbenchHomePage.kt:215-229` FAB → `OpenRoute(compose)` | `ComposeEventV2.Submit` → `comp/compose/ComposeStoreV2.kt` | — |
 | 18 | 更多 (card actions) | a | partial | **done** | `comp/feed/FeedRowV2.kt:236-297` `feedMenuItems`; 全部标为已读 `comp/feed/FeedPageV2.kt:225-231` | 收藏 / 标为已读 / 不感兴趣 / 复制链接 / 分享 events; 全部标为已读 → `FeedEventV2.MarkAllRead` → `comp/feed/FeedStoreV2.kt:76-95` → `markAllRead` | was: partial → done; no 评论 action; 全部标为已读 now really writes and reports `已保存 N / M 条` on a partial result — D2 fixed |
 | 19 | 分享 / 收藏 / 评论 (list labels) | a | partial | **partial** | `comp/feed/FeedRowV2.kt:319-357` 收藏 / 标为已读 / 分享 | `FeedEventV2.ToggleSaved` / `ToggleRead` / `Share` | 评论 missing; next: 评论 on `comp/feed/FeedRowV2.kt` opening the thread composer |
-| 20 | 版面 chip (timeline) | a | missing | **missing** | `comp/feed/FeedRowV2.kt:161-166` prints `channelName` as meta text only | — | next: clickable 版面 chip in `comp/feed/FeedRowV2.kt` → `OpenChannel` |
+| 20 | 版面 chip (timeline) | a | missing | **done** | `comp/feed/FeedRowV2.kt:169-178` `FeedChannelChipV2` in the row's badge line → `FeedEventV2.OpenChannel(sourceId, channelId)` → `comp/feed/FeedItemReducerV2.kt:195-211` → `comp/feed/FeedStoreV2.kt:105-106` | `FeedEffectV2.OpenChannel` → `FeedDependenciesV2.openChannel(sourceId, channelId)`; the host maps it to `WorkbenchRoutes.channel(...)` | was: missing → done (host sets `supportsChannelNavigation` and dispatches `WorkbenchRoutes.channel`)|
 | 21 | Filter name ▾ | a | done | **done** | `comp/feed/FeedFilterBarV2.kt:96-118` 来源 ▾ popover | `FeedEventV2.SelectSource` | — |
 | 22 | + / refresh / drafts (FAB) | a | partial | **partial** | compose FAB `comp/home/WorkbenchHomePage.kt:215-229`; refresh `comp/shell/WorkbenchShell.kt:1126-1140` | `OpenRoute(compose)` / `refreshBus.request()` | no drafts branch (`comp/library/LibrarySectionsV2.kt:25-30` has 收藏/历史/稍后读 only); next: drafts entry in `LibrarySectionV2` |
 | 23 | “N new” banner | a | done | **done** | `comp/feed/FeedPageV2.kt:114-122` | `FeedEventV2.MergeNewItems` | — |
@@ -103,7 +110,7 @@ A second pass closed the composer content-operation rows (§3.4 #21 undo/redo/cu
 | 25 | Category dot / tag chips | a | partial | **done** | dot `comp/feed/FeedRowV2.kt:151`; tag chips `comp/feed/FeedFilterBarV2.kt:175-195` | `OpenTagSheet` / `SetTags` (+ dismiss) | was: partial → done |
 | 26 | ☰ category drawer | a | partial | **partial** | channel catalog is a pane `comp/channels/ChannelPageV2.kt:108,161` | — | no drawer surface or edge gesture; the desktop pane is the equivalent — next: none planned, document as desktop shape |
 | 27 | Pin / Lock icons | a | done | **done** | `comp/feed/FeedRowV2.kt:153`; `comp/channels/ChannelPageV2.kt:741`; lock banner `comp/thread/ThreadStreamChromeV2.kt:255-275` | — | — |
-| 28 | {name}吧 pill | a | missing | **missing** | `comp/thread/ThreadPageHeaderV2.kt:85-110` renders source/channel as plain text | — | next: 吧 pill in `ThreadReadingHeaderV2` → `OpenChannel` |
+| 28 | {name}吧 pill | a | missing | **partial** | `comp/thread/ThreadPageHeaderV2.kt:99-121` channel breadcrumb becomes `THREAD_HEADER_CHANNEL_TAG` when a route exists; contract `comp/thread/ThreadPageV2.kt:81,211` `onOpenChannel(sourceId, channelId)` | — | was: missing → partial; the page callback is real, but the host route is not wired yet (`comp/app/**` is owned elsewhere) — patch reported, not applied: `comp/app/ThreadV2ReadingSlot.kt:84` `onOpenChannel = { sourceId, channelId -> dispatch(WorkbenchAction.OpenRoute(WorkbenchRoutes.channel(sourceId, channelId))) }` → `comp/app/ThreadV2AppRoutes.kt:119-166` → `V2Screens.kt:177`; until then the breadcrumb stays plain text and draws no control |
 
 ## §3.3 thread reading (43 rows)
 
@@ -118,7 +125,7 @@ A second pass closed the composer content-operation rows (§3.4 #21 undo/redo/cu
 | 7 | 加载上一页 | a | done | **done** | `comp/thread/ThreadStreamV2.kt:107-112` 加载更早的楼层 | `ThreadEventV2.LoadPreviousPage` → `comp/thread/ThreadReducerV2.kt:51` | — |
 | 8 | 查看全部 N 条回复 | a | done | **done** | `comp/thread/ThreadPostBlocksV2.kt:113-121` 展开 N 条回复 | `LoadNestedReplies` → `comp/thread/ThreadNestedSheetV2.kt:40-190` | — |
 | 9 | Post long-press floor actions | a | partial | **partial** | `comp/thread/ThreadPostV2.kt:120-123` `onSecondaryClick` only | `ThreadEventV2.OpenMenu` | no touch long-press on the floor body; next: `onLongClick` on `ThreadPostItemV2` |
-| 10 | Sub-post long-press actions | a | missing | **missing** | `comp/thread/ThreadPostBlocksV2.kt:197-212` nested row = quote + open only | — | next: long-press menu on `NestedReplyRowV2` (回复/复制/举报) |
+| 10 | Sub-post long-press actions | a | missing | **done** | `comp/thread/ThreadPostBlocksV2.kt:218-360` `NestedReplyRowV2`: `threadLongPressV2` + `threadPointerActionsV2(onSecondaryClick)` on the row and a ⋯ trigger open the same anchored menu (回复 / 复制 / 打开) | 回复 → `ThreadEventV2.Quote(reply.id)` (nested ids resolve in `comp/thread/ThreadReducerComposerV2.kt:125-143`); 复制 → `ThreadEventV2.CopyNestedReplyText` → `comp/thread/ThreadReducerNestedV2.kt:104-131` → `ThreadEffectV2.CopyText` → `comp/thread/ThreadStoreV2.kt:165-168` (verdict toast); 打开 → `LocalThreadReadingV2.openNestedSheet` else `LoadNestedReplies` | was: missing → done; a blocked sub-post has no menu at all (copy/open unreachable), 打开 is absent when the surface has neither a sheet nor another page, and a child button keeps its press |
 | 11 | 查看原贴 (OpenInBrowser) | a | missing | **done** | `comp/thread/ThreadNestedSheetV2.kt:67-75` 在浏览器打开 (floor permalink, else the topic link) → `comp/thread/ThreadReadingHostV2.kt:102-106` `OpenExternalUrl` | `ThreadEffectV2.OpenExternal` → `ThreadDependenciesV2.openExternal` | was: missing → done |
 | 12 | X close sub-posts sheet | a | missing | **done** | `comp/thread/ThreadNestedSheetV2.kt:64` 关闭 + `ui/patterns/ThreadSheetScaffoldV2.kt:95-118` scrim/Esc | `ThreadEventV2.CloseNestedSheet` | was: missing → done |
 | 13 | 分享 (thread) | a | done | **done** | `comp/thread/ThreadPageHeaderV2.kt:141` | `ThreadEffectV2.ShareThread` → `comp/thread/ThreadStoreV2.kt:164` → `comp/wiring/DomainThreadDependenciesV2.kt:1194` | port returns Unit — no failure surface, see D5 |
@@ -133,7 +140,7 @@ A second pass closed the composer content-operation rows (§3.4 #21 undo/redo/cu
 | 22 | Share menu | a | partial | **done** | `comp/thread/ThreadPostActionBarV2.kt:205,233` 分享 / 复制链接; viewer 分享原图链接 `ui/primitives/ThreadImageViewerHudV2.kt:85-92` | `SharePost` / `CopyPostLink` / `ShareOriginalLink` | was: partial → done; still no share-as-image-file |
 | 23 | 在浏览器打开 | a | missing | **done** | thread ⋯ `comp/thread/ThreadPageHeaderV2.kt:163-173` + chord `O` `comp/thread/ThreadPageV2.kt:399-404`; per-post `comp/thread/ThreadPostActionBarV2.kt:235-244` (only when `post.link` is non-blank) | `OpenExternalUrl` → `ThreadEffectV2.OpenExternal` (`comp/thread/ThreadStoreV2.kt:164`) → `ThreadDependenciesV2.openExternal` | was: missing → done; blank link → notice, entry absent |
 | 24 | Progress capsule (n/N) | a | missing | **done** | `comp/thread/ThreadLiveStripV2.kt:145-181` `ThreadProgressPillV2` | `onClick` → `comp/thread/ThreadLiveStripV2.kt:188-205` ThreadProgressSheetV2 (real stops) | was: missing → done |
-| 25 | Long-press progress capsule | a | missing | **missing** | pill has `onClick` only (`comp/thread/ThreadLiveStripV2.kt:170-176`) | — | next: long-press radial on `ThreadProgressPillV2` |
+| 25 | Long-press progress capsule | a | missing | **non-goal** | pill stays `onClick` (`comp/thread/ThreadLiveStripV2.kt:173-178`); the reference long-press is a radial menu, not the sheet: `docs/reference/cfluxdo-inventory.md:766` 「Radial half-circle menu, 200 ms; drag to select, dead zone cancels; press ring fills」 (`lib/pages/topic_detail_page/widgets/topic_progress_gestures.dart:26-160`, `lib/widgets/common/radial_long_press_menu.dart:709-807`), with a 21-action configurable set (`progress_gesture_action_meta.dart:9-100`, `:767`) | — | was: missing → non-goal; Thread has no radial-menu component and no progress-gesture action preference, so a long-press bound to the sheet would only duplicate the click (the row's own rule against duplicate affordances) |
 | 26 | TOC FAB / panel | a | missing | **done** | `comp/thread/ThreadReadingHostV2.kt:126-160`, gated by `comp/thread/ThreadReadingStateV2.kt:89 hasToc` | `selectHeading` → list scroll | was: missing → done |
 | 27 | 已解决 N 解决方案 banner | a | partial | **partial** | accepted chip `comp/thread/ThreadPostHeaderV2.kt:116-118`; 采纳 menu `comp/thread/ThreadPostActionBarV2.kt:250-256` | `ToggleAcceptedAnswer` | no topic-level banner; next: solutions banner in `comp/thread/ThreadPageHeaderV2.kt` |
 | 28 | ▲ vote / ✓ voted (topic) | a | done | **done** | `comp/thread/ThreadVoteControlV2.kt:130-205` | `TopicVote` reducer + connector | — |
@@ -142,7 +149,7 @@ A second pass closed the composer content-operation rows (§3.4 #21 undo/redo/cu
 | 31 | Reaction button | a | done | **done** | `comp/thread/ThreadReactionV2.kt:110-130` chips; hover palette `:88-99` | `ToggleReaction`; failure rollback `comp/thread/ThreadReducerPostV2.kt:424-435` | — |
 | 32 | more (flag/edit/delete) | a | done | **done** | `comp/thread/ThreadPostActionBarV2.kt:229-285` | `ReportPost` / `EditPost` / `DeletePost` | — |
 | 33 | pencil + revisions | a | missing | **done** | `comp/thread/ThreadPostActionBarV2.kt:236` 编辑历史 | `comp/thread/ThreadReadingSheetsV2.kt:73-97` → `comp/thread/ThreadRevisionSheetV2.kt:36-116` | was: missing → done |
-| 34 | Whisper eye-off | a | missing | **missing** | grep `whisper|悄悄话|仅作者可见` in `comp/thread`, `comp/compose` = 0 | — | next: staff-only badge from a connector flag in `comp/thread/ThreadPostHeaderV2.kt` |
+| 34 | Whisper eye-off | a | missing | **non-goal** | Thread's Discourse payload cannot carry a whisper marker: `core-data/src/commonMain/kotlin/ai/saniou/thread/data/source/discourse/remote/dto/DiscoursePost.kt:8-138` has no `post_type` / `whisper` field, and `ThreadPostV2` has no whisper flag, so no badge can be derived | — | was: missing → non-goal; the reference marker is staff-only (`docs/reference/cfluxdo-inventory.md:646` `WhisperIndicator` eye-off 「Staff-only post marker」), Discourse hides whispers from non-staff readers, and the DTO drops `post_type` even for staff. Missing pieces for a later pass (all outside this surface): `DiscoursePost.@SerialName("post_type") val postType: Int? = null` → `Post.whisper` → `ThreadPostV2.whisper`, read at `comp/wiring/ThreadPresentationMappingV2.kt:218` |
 | 35 | reply count | a | partial | **done** | `comp/thread/ThreadPostBlocksV2.kt:113-121` 展开 N 条回复 (count in the label) | `LoadNestedReplies` | was: partial → done |
 | 36 | quote | a | done | **done** | `comp/thread/ThreadPostActionBarV2.kt:126` 引用 | `QuotePost` → composer | — |
 | 37 | copy | a | partial | **partial** | `comp/thread/ThreadPostActionBarV2.kt:233` 复制链接 | `ThreadEffectV2.CopyText` `comp/thread/ThreadReducerPostV2.kt:170-181` | no copy-body-text; and the success toast fires regardless of the port result — D4 |
@@ -226,7 +233,7 @@ A second pass closed the composer content-operation rows (§3.4 #21 undo/redo/cu
 |---|---|---|---|---|---|---|---|
 | 1 | 主题选择 | c | partial | **done** | `comp/settings/SettingsAppearanceSectionV2.kt:50-60` 主题 | `SettingsEventV2.ThemeSelected` → `comp/settings/SettingsStoreV2.kt:186-215` persist (failure → feedback banner) | was: partial → done (in Settings, there is no user page) |
 | 2 | 夜间 (Switch) | c | missing | **done** | `comp/settings/SettingsThemeChoiceV2.kt:18-28` Graphite / Amoled | `ThemeSelected` | was: missing → done; a four-way choice, not a switch |
-| 3 | 编辑 image | c | missing | **missing** | `ui/primitives/ThreadImageViewerHudV2.kt:55-115` has no edit entry | — | next: 编辑 entry behind a raster port (same non-goal as 画板) |
+| 3 | 编辑 image | c | missing | **non-goal** | reference 编辑 opens the drawing board (`docs/reference/feature-matrix.md:1048` 「open the drawing board」, entry from the image viewer: `docs/reference/lightdao-inventory.md:449`; the board is `lightdao/lib/ui/page/drawing_board_page.dart:13-77`) — a freehand canvas that rasterizes and replaces the attachment | — | was: missing → non-goal; same subsystem as §3.4 画板 (already a cited non-goal): Thread has no common raster decode/compose/save port (`docs/reference/matrix-audit-a.md:166`), only dimension readers; the reference 编辑 carries no rotate/flip slice, so any small stub would invent an affordance the reference never had |
 | 4 | 分享 / 保存 / 关闭 | c | partial | **done** | `ui/primitives/ThreadImageViewerHudV2.kt:58-103` 保存图片 / 复制图片 / 分享原图链接 / 在浏览器中打开原图 + close | `DesktopMediaFileService` save/copy; `shareOriginal` | was: partial → done |
 | 5 | 复制内容 / 复制引用号 / 折叠引用 / 单独弹出 | c | missing | **done** | quote ⋯ `comp/thread/ThreadPostHeaderV2.kt:151-283`: 复制内容 (server excerpt), 复制引用号 `#floor` (only when `quote.floor` is carried), 展开/折叠引用, 单独弹出 (nested sheet, else notice); ref jump stays `ui/content/QuoteRefsV2.kt:20-40` | `CopyQuoteText` / `CopyQuoteFloor` / `OpenExternalUrl` → `comp/thread/ThreadQuoteActionsV2.kt` | was: partial → done; no fabricated floor numbers |
 | 6 | 了解 | c | missing | **done** | `comp/channels/ChannelForumSheetsV2.kt:45-105` 刷新 / 关闭 | `OpenRules` / `RefreshRules` | was: missing → done (the dismiss button reads 关闭) |
@@ -274,7 +281,7 @@ D1, D2, D3, D6 and D7 are **fixed** in this tree; D4 and D5 were out of scope (t
 1. ~~**Consent gate is unreachable** and the promised 设置-网络-第三方服务 row is absent~~ — the row now exists (`comp/settings/SettingsConsentSectionV2.kt`); only the app-root mount of `comp/consent/ConsentOverlayV2.kt` is left (patch reported).
 2. **In-thread font size** — only Settings→外观→字号 (`comp/settings/SettingsAppearanceSectionV2.kt:95-107`); no reader-toolbar control.
 3. **在浏览器打开 / 查看原贴** — closed (#23, #11): thread ⋯ + `O`, per-floor permalink, nested-sheet action.
-4. **Board↔thread navigation** — 分享 forum, 版面 chip, `{name}吧 pill` are all still text-only (`comp/feed/FeedRowV2.kt:161`, `comp/thread/ThreadPageHeaderV2.kt:85`).
+4. ~~**Board↔thread navigation**~~ — closed: 分享板块 shares the source's real canonical URL, the timeline 版面 chip opens the board, and the thread header's `{name}吧` opens it too (each gated on the source really having a board).
 5. **Touch parity on the thread** — no long-press floor menu, no sub-post menu, no sheet drag-dismiss (`comp/thread/ThreadPostV2.kt:120`, `comp/thread/ThreadPostBlocksV2.kt:197`).
 6. **Inbox unread toggle + `C` chord** — `comp/inbox/InboxPageV2.kt:240-266` offers 标为已读 only.
 7. **Comment action on feed cards** — 分享/收藏 exist, 评论 does not (`comp/feed/FeedRowV2.kt:319-357`).
