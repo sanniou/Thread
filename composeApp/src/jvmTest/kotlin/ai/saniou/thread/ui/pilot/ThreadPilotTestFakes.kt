@@ -9,8 +9,11 @@ import ai.saniou.thread.domain.model.inbox.InboxSummary
 import ai.saniou.thread.domain.model.readlater.ReadLaterItem
 import ai.saniou.thread.domain.paging.Page
 import ai.saniou.thread.domain.paging.PageRequest
+import ai.saniou.thread.domain.model.forum.Account
 import ai.saniou.thread.domain.model.settings.AppearancePreferences
+import ai.saniou.thread.domain.repository.AccountRepository
 import ai.saniou.thread.domain.repository.AppearanceRepository
+import ai.saniou.thread.domain.repository.SettingsRepository
 import ai.saniou.thread.domain.repository.HistoryRepository
 import ai.saniou.thread.domain.repository.InboxPagingRepository
 import ai.saniou.thread.domain.repository.InboxRepository
@@ -19,6 +22,7 @@ import androidx.paging.PagingData
 import androidx.paging.PagingSource
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 
 import ai.saniou.coreui.v2.theme.ThreadSourceV2
 import ai.saniou.thread.domain.model.SourceCapabilities
@@ -51,6 +55,7 @@ import ai.saniou.thread.v2.thread.ThreadRequestV2
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 
 /** One real-shaped source for the pilot tests. */
 internal val threadTestSource = ChannelSourceV2(
@@ -446,4 +451,40 @@ internal class WorkspaceInboxPagingRepository : InboxPagingRepository {
     override suspend fun getInboxEvent(id: String): InboxEvent? = null
 
     override fun observeMutedSourceIds() = flowOf(emptySet<String>())
+}
+
+
+/** In-memory settings document, typed by key, for the settings page tests. */
+internal class WorkspaceSettingsRepository : SettingsRepository {
+    private val values = MutableStateFlow<Map<String, Any>>(emptyMap())
+
+    @Suppress("UNCHECKED_CAST")
+    override suspend fun <T : Any> saveValue(key: String, value: T?, type: kotlin.reflect.KType) {
+        values.value = if (value == null) values.value - key else values.value + (key to value)
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    override suspend fun <T : Any> getValue(key: String, type: kotlin.reflect.KType): T? =
+        values.value[key] as? T
+
+    @Suppress("UNCHECKED_CAST")
+    override fun <T : Any> observeValue(key: String, type: kotlin.reflect.KType) =
+        values.map { it[key] as? T }
+}
+
+/** No signed-in accounts; the account panel then shows its login action. */
+internal class WorkspaceAccountRepository : AccountRepository {
+    override fun getCurrentAccounts() = flowOf(emptyList<Account>())
+
+    override fun getAccounts(sourceId: String) = flowOf(emptyList<Account>())
+
+    override fun getCurrentAccount(sourceId: String) = flowOf(null)
+
+    override suspend fun addAccount(account: Account) = Unit
+
+    override suspend fun updateAccount(account: Account) = Unit
+
+    override suspend fun deleteAccount(id: String) = Unit
+
+    override suspend fun switchAccount(sourceId: String, id: String) = Unit
 }

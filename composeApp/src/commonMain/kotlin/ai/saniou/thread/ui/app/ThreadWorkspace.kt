@@ -14,6 +14,8 @@ import ai.saniou.thread.v2.thread.ThreadDependenciesV2
 import ai.saniou.thread.ui.pages.channels.ThreadChannelsPage
 import ai.saniou.thread.ui.pages.chat.SourceChatConnector
 import ai.saniou.thread.ui.pages.chat.ThreadChatDependencies
+import ai.saniou.thread.ui.pages.account.ThreadLoginDependencies
+import ai.saniou.thread.ui.pages.account.ThreadLoginPage
 import ai.saniou.thread.ui.pages.chat.ThreadChatPage
 import ai.saniou.thread.ui.pages.feed.ThreadFeedPage
 import ai.saniou.thread.ui.pages.home.ThreadHomeDependencies
@@ -23,9 +25,16 @@ import ai.saniou.thread.ui.pages.inbox.ThreadInboxDependencies
 import ai.saniou.thread.ui.pages.inbox.ThreadInboxPage
 import ai.saniou.thread.ui.pages.library.ThreadLibraryPage
 import ai.saniou.thread.ui.pages.settings.ThreadSettingsDependencies
+import ai.saniou.thread.ui.pages.search.ThreadSearchDependencies
+import ai.saniou.thread.ui.pages.search.ThreadSearchPage
 import ai.saniou.thread.ui.pages.settings.ThreadSettingsPage
+import ai.saniou.thread.ui.pages.sources.ThreadSourcesDependencies
+import ai.saniou.thread.ui.pages.sources.ThreadSourcesPage
 import ai.saniou.thread.ui.shell.ThreadDestination
 import ai.saniou.thread.ui.shell.ThreadShell
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
@@ -53,6 +62,9 @@ fun ThreadWorkspace(
     threadDependencies: ThreadDependenciesV2,
     feedDependencies: FeedDependenciesV2,
     settingsDependencies: ThreadSettingsDependencies,
+    loginDependencies: ThreadLoginDependencies? = null,
+    sourcesDependencies: ThreadSourcesDependencies? = null,
+    searchDependencies: ThreadSearchDependencies? = null,
     historyRepository: HistoryRepository,
     inboxRepository: InboxRepository,
     inboxPagingRepository: InboxPagingRepository,
@@ -68,6 +80,42 @@ fun ThreadWorkspace(
     windowControls: (@Composable RowScope.() -> Unit)? = null,
 ) {
     var destination by remember { mutableStateOf(initialDestination) }
+    var surface by remember { mutableStateOf<WorkspaceSurface?>(null) }
+    val search = remember(searchDependencies) {
+        searchDependencies?.let { deps ->
+            ThreadSearchDependencies(
+                connectors = deps.connectors,
+                sourceLabel = deps.sourceLabel,
+                onOpenTopic = { _, _ -> surface = null; destination = ThreadDestination.Channels },
+                onOpenComment = { _, _ -> surface = null; destination = ThreadDestination.Channels },
+                onOpenUser = { _, _ -> surface = null },
+                onOpenChannel = { _, _ -> surface = null; destination = ThreadDestination.Channels },
+                onCancel = { surface = null },
+            )
+        }
+    }
+    val settings = remember(settingsDependencies, loginDependencies, sourcesDependencies, search) {
+        ThreadSettingsDependencies(
+            appearanceRepository = settingsDependencies.appearanceRepository,
+            settingsRepository = settingsDependencies.settingsRepository,
+            accountRepository = settingsDependencies.accountRepository,
+            onOpenLogin = if (loginDependencies != null) {
+                { surface = WorkspaceSurface.Login }
+            } else {
+                null
+            },
+            onOpenSources = if (sourcesDependencies != null) {
+                { surface = WorkspaceSurface.Sources }
+            } else {
+                null
+            },
+            onOpenSearch = if (search != null) {
+                { surface = WorkspaceSurface.Search }
+            } else {
+                null
+            },
+        )
+    }
     val chatDependencies = remember(chatConnectors) {
         ThreadChatDependencies(connectors = chatConnectors)
     }
@@ -120,9 +168,7 @@ fun ThreadWorkspace(
 
                 ThreadDestination.Chat -> ThreadChatPage(dependencies = chatDependencies)
 
-                ThreadDestination.Settings -> ThreadSettingsPage(
-                    dependencies = settingsDependencies,
-                )
+                ThreadDestination.Settings -> ThreadSettingsPage(dependencies = settings)
 
                 // Not built yet: say so instead of painting rows that do not exist.
                 else -> Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -135,5 +181,44 @@ fun ThreadWorkspace(
                 }
             }
         }
+        surface?.let { open ->
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(ThreadTheme.colors.scrim.copy(alpha = 0.55f))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = { surface = null },
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = {},
+                        ),
+                ) {
+                    when (open) {
+                        WorkspaceSurface.Login -> loginDependencies?.let {
+                            ThreadLoginPage(dependencies = it)
+                        }
+
+                        WorkspaceSurface.Sources -> sourcesDependencies?.let {
+                            ThreadSourcesPage(dependencies = it)
+                        }
+
+                        WorkspaceSurface.Search -> search?.let {
+                            ThreadSearchPage(dependencies = it)
+                        }
+                    }
+                }
+            }
+        }
     }
 }
+
+private enum class WorkspaceSurface { Login, Sources, Search }

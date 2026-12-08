@@ -1,0 +1,288 @@
+package ai.saniou.thread.ui.pages.search
+
+import ai.saniou.coreui.design.primitives.ThreadButton
+import ai.saniou.coreui.design.primitives.ThreadButtonSize
+import ai.saniou.coreui.design.primitives.ThreadButtonVariant
+import ai.saniou.coreui.design.primitives.ThreadEmpty
+import ai.saniou.coreui.design.primitives.ThreadField
+import ai.saniou.coreui.design.primitives.ThreadFieldType
+import ai.saniou.coreui.design.primitives.ThreadIcon
+import ai.saniou.coreui.design.primitives.ThreadIconButton
+import ai.saniou.coreui.design.primitives.ThreadIconButtonSize
+import ai.saniou.coreui.design.primitives.ThreadIconButtonVariant
+import ai.saniou.coreui.design.primitives.ThreadIconName
+import ai.saniou.coreui.design.primitives.ThreadSkeletonRow
+import ai.saniou.coreui.design.primitives.ThreadTabs
+import ai.saniou.coreui.design.primitives.ThreadTabItem
+import ai.saniou.coreui.design.tokens.ThreadLayout
+import ai.saniou.coreui.design.tokens.ThreadTheme
+import ai.saniou.thread.domain.model.forum.Author
+import ai.saniou.thread.domain.model.forum.Channel
+import ai.saniou.thread.domain.model.forum.Comment
+import ai.saniou.thread.domain.model.forum.Topic
+import ai.saniou.thread.domain.model.search.SearchTypeFilter
+import ai.saniou.thread.domain.source.ForumSearchConnector
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import kotlin.time.Clock
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.supervisorScope
+
+/** A search connector paired with the source id it was registered under. */
+class SourceSearchConnector(
+    val sourceId: String,
+    val connector: ForumSearchConnector,
+)
+
+/**
+ * What the search page needs. Every member is plain data or a plain callback: the page
+ * owns the coroutine that fans out to the connectors on submit.
+ *
+ * [sourceLabel] is the host's user-facing name for a source id (`discourse` → `Discourse`);
+ * connectors stay label-free so no UI text leaks into the data layer.
+ */
+class ThreadSearchDependencies(
+    val connectors: List<SourceSearchConnector> = emptyList(),
+    val sourceLabel: (String) -> String = { it },
+    val onOpenTopic: (sourceId: String, topic: Topic) -> Unit = { _, _ -> },
+    val onOpenComment: (sourceId: String, comment: Comment) -> Unit = { _, _ -> },
+    val onOpenUser: (sourceId: String, author: Author) -> Unit = { _, _ -> },
+    val onOpenChannel: (sourceId: String, channel: Channel) -> Unit = { _, _ -> },
+    /** Leaves the search surface; null clears the query in place instead. */
+    val onCancel: (() -> Unit)? = null,
+)
+
+internal enum class SearchTab(
+    val id: String,
+    val label: String,
+    val typeFilter: SearchTypeFilter?,
+) {
+    All("all", "全部", null),
+    Topics("topics", "帖子", SearchTypeFilter.TOPIC),
+    Users("users", "用户", SearchTypeFilter.USER),
+    Channels("channels", "板块", SearchTypeFilter.CATEGORY),
+}
+
+/**
+ * 搜索：顶部搜索框 + 全部 / 帖子 / 用户 / 板块，结果来自每个已配置来源的真实
+ * [ForumSearchConnector]。
+ *
+ * A source is queried with its rich token page first (`searchPage`) and falls back to the
+ * grouped first page (`search`) only when the rich route reports "unsupported". Any other
+ * failure is printed under that source's own name, so a dead tunnel never looks like
+ * "no results". Results from every source are merged and de-duplicated by source + id.
+ *
+ * Search runs on submit and on a tab change; typing alone never fires a request.
+ */
+@Composable
+fun ThreadSearchPage(
+    dependencies: ThreadSearchDependencies,
+    modifier: Modifier = Modifier,
+) {
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val scope = rememberCoroutineScope()
+    var query by remember { mutableStateOf("") }
+    var submitted by remember { mutableStateOf("") }
+    var tab by remember { mutableStateOf(SearchTab.All) }
+    var rows by remember { mutableStateOf(emptyList<SearchRow>()) }
+    var failures by remember { mutableStateOf(emptyList<SourceFailure>()) }
+    var loading by remember { mutableStateOf(false) }
+    var searched by remember { mutableStateOf(false) }
+    var requestSeq by remember { mutableStateOf(0) }
+
+    fun clearResults() {
+        requestSeq += 1
+        rows = emptyList()
+        failures = emptyList()
+        searched = false
+        loading = false
+    }
+
+    suspend fun performSearch(term: String, targetTab: SearchTab) {
+        val normalized = term.trim()
+        if (normalized.isEmpty()) return
+        val seq = requestSeq + 1
+        requestSeq = seq
+        submitted = normalized
+        loading = true
+        searched = true
+        val nowMs = Clock.System.now().toEpochMilliseconds()
+        val outcomes = supervisorScope {
+            dependencies.connectors.map { entry ->
+                async {
+                    entry to searchSource(
+                        entry = entry,
+                        sourceName = dependencies.sourceLabel(entry.sourceId),
+                        query = normalized,
+                        tab = targetTab,
+                        nowMs = nowMs,
+                    )
+                }
+            }.awaitAll()
+        }
+        if (seq != requestSeq) return
+        val merged = mutableListOf<SearchRow>()
+        val failed = mutableListOf<SourceFailure>()
+        outcomes.forEach { (entry, result) ->
+            result.fold(
+                onSuccess = { hits -> merged += hits },
+                onFailure = { error ->
+                    failed += SourceFailure(
+                        sourceId = entry.sourceId,
+                        sourceName = dependencies.sourceLabel(entry.sourceId),
+                        message = searchFailureText(error),
+                    )
+                },
+            )
+        }
+        rows = merged.distinctBy { it.key }
+        failures = failed
+        loading = false
+    }
+
+    fun submit() {
+        if (query.isNotBlank()) scope.launch { performSearch(query, tab) }
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(horizontal = spacing.s24),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = spacing.s16),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(spacing.s8),
+        ) {
+            ThreadField(
+                value = query,
+                onValueChange = { query = it },
+                modifier = Modifier.weight(1f),
+                type = ThreadFieldType.Search,
+                placeholder = "搜索帖子、用户或板块…",
+                onClear = {
+                    query = ""
+                    clearResults()
+                },
+                fieldContentDescription = "搜索关键词",
+            )
+            ThreadIconButton(
+                contentDescription = "搜索",
+                onClick = { submit() },
+                variant = ThreadIconButtonVariant.Tonal,
+                size = ThreadIconButtonSize.Medium,
+                enabled = query.isNotBlank(),
+                loading = loading,
+            ) {
+                ThreadIcon(
+                    name = ThreadIconName.Search,
+                    size = ThreadLayout.iconSmall,
+                    tint = colors.inkSecondary,
+                )
+            }
+            ThreadButton(
+                text = "取消",
+                onClick = {
+                    val onCancel = dependencies.onCancel
+                    if (onCancel != null) {
+                        onCancel()
+                    } else {
+                        query = ""
+                        clearResults()
+                    }
+                },
+                variant = ThreadButtonVariant.Ghost,
+                size = ThreadButtonSize.Small,
+            )
+        }
+
+        ThreadTabs(
+            items = SearchTab.entries.map { ThreadTabItem(it.id, it.label) },
+            selectedId = tab.id,
+            onSelect = { id ->
+                val next = SearchTab.entries.first { it.id == id }
+                if (next != tab) {
+                    tab = next
+                    if (submitted.isNotBlank()) {
+                        scope.launch { performSearch(submitted, next) }
+                    }
+                }
+            },
+            stretch = false,
+        )
+
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(vertical = spacing.s16),
+            verticalArrangement = Arrangement.spacedBy(spacing.s4),
+        ) {
+            items(failures, key = { "failure:${it.sourceId}" }) { failure ->
+                SourceFailureRow(failure)
+            }
+
+            if (loading) {
+                items(3) { ThreadSkeletonRow() }
+            }
+
+            if (!loading && !searched) {
+                item {
+                    SearchPrompt(
+                        sources = dependencies.connectors
+                            .map { dependencies.sourceLabel(it.sourceId) }
+                            .distinct(),
+                    )
+                }
+            }
+
+            items(rows, key = { it.key }) { row ->
+                SearchResultRow(row = row, onClick = { openRow(row, dependencies) })
+            }
+
+            if (!loading && searched && rows.isEmpty()) {
+                item {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = spacing.s24),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        ThreadEmpty(
+                            title = "没有找到结果",
+                            message = if (failures.isEmpty()) {
+                                "「${submitted}」在已配置的来源里没有匹配。换个关键词，或切换 tab 再试。"
+                            } else {
+                                "「${submitted}」没有可用结果；失败来源的原因见上方。"
+                            },
+                            actionLabel = "清空搜索",
+                            onAction = {
+                                query = ""
+                                clearResults()
+                            },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}

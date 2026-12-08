@@ -4,7 +4,11 @@ import ai.saniou.coreui.design.tokens.ThreadThemeMode
 import ai.saniou.coreui.interaction.rememberThreadClipboard
 import ai.saniou.thread.domain.model.settings.MotionMode
 import ai.saniou.thread.domain.model.settings.ThemeMode
+import ai.saniou.thread.ui.pages.account.ThreadLoginDependencies
 import ai.saniou.thread.ui.pages.chat.SourceChatConnector
+import ai.saniou.thread.ui.pages.search.SourceSearchConnector
+import ai.saniou.thread.ui.pages.search.ThreadSearchDependencies
+import ai.saniou.thread.ui.pages.sources.ThreadSourcesDependencies
 import ai.saniou.thread.ui.pages.settings.ThreadSettingsDependencies
 import ai.saniou.coreui.platform.AttachmentPicker
 import ai.saniou.thread.domain.repository.InboxPagingRepository
@@ -55,6 +59,12 @@ fun ThreadApp(
     val inboxPagingRepository = remember(di) { di.direct.instance<InboxPagingRepository>() }
     // Chat exists only where a source registers a connector; the list is discovered
     // from the same registry the forum pages use, never from a hard-coded capability.
+    val searchConnectors = remember(repositories) {
+        listOf("discourse", "nmb", "tieba").mapNotNull { sourceId ->
+            repositories.connectorRegistry.search(sourceId)
+                ?.let { connector -> SourceSearchConnector(sourceId, connector) }
+        }
+    }
     val chatConnectors = remember(repositories) {
         listOf("discourse", "nmb", "tieba").mapNotNull { sourceId ->
             repositories.connectorRegistry.chat(sourceId)
@@ -142,7 +152,23 @@ fun ThreadApp(
         channelDependencies = channelDependencies,
         threadDependencies = threadDependencies,
         feedDependencies = feedDependencies,
-        settingsDependencies = ThreadSettingsDependencies(repositories.appearanceRepository),
+        settingsDependencies = ThreadSettingsDependencies(
+            appearanceRepository = repositories.appearanceRepository,
+            settingsRepository = repositories.settingsRepository,
+            accountRepository = repositories.accountRepository,
+        ),
+        loginDependencies = ThreadLoginDependencies(
+            loginRepository = repositories.loginRepository,
+            accountRepository = repositories.accountRepository,
+            connectorRegistry = repositories.connectorRegistry,
+            sourceRepository = repositories.sourceRepository,
+        ),
+        searchDependencies = ThreadSearchDependencies(connectors = searchConnectors),
+        sourcesDependencies = ThreadSourcesDependencies(
+            sourceRepository = repositories.sourceRepository,
+            accountRepository = repositories.accountRepository,
+            connectorRegistry = repositories.connectorRegistry,
+        ),
         historyRepository = repositories.historyRepository,
         inboxRepository = repositories.inboxRepository,
         inboxPagingRepository = inboxPagingRepository,

@@ -148,7 +148,11 @@ class WorkspaceSmokeTest {
         setContent {
             WorkspaceTestHost(
                 channelDependencies = WorkspaceChannelDependencies(),
-                settingsDependencies = ThreadSettingsDependencies(appearance),
+                settingsDependencies = ThreadSettingsDependencies(
+                    appearanceRepository = appearance,
+                    settingsRepository = WorkspaceSettingsRepository(),
+                    accountRepository = WorkspaceAccountRepository(),
+                ),
             )
         }
         waitForIdle()

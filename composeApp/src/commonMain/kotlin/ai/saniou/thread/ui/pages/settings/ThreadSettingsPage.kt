@@ -5,6 +5,7 @@ import ai.saniou.coreui.design.primitives.ThreadButtonSize
 import ai.saniou.coreui.design.primitives.ThreadButtonVariant
 import ai.saniou.coreui.design.primitives.ThreadIcon
 import ai.saniou.coreui.design.primitives.ThreadIconName
+import ai.saniou.coreui.design.primitives.ThreadRow
 import ai.saniou.coreui.design.primitives.ThreadSurface
 import ai.saniou.coreui.design.primitives.ThreadTabs
 import ai.saniou.coreui.design.primitives.ThreadTabItem
@@ -13,7 +14,12 @@ import ai.saniou.thread.domain.model.settings.AppearancePreferences
 import ai.saniou.thread.domain.model.settings.InterfaceDensity
 import ai.saniou.thread.domain.model.settings.MotionMode
 import ai.saniou.thread.domain.model.settings.ThemeMode
+import ai.saniou.thread.domain.model.forum.Account
+import ai.saniou.thread.domain.repository.AccountRepository
 import ai.saniou.thread.domain.repository.AppearanceRepository
+import ai.saniou.thread.domain.repository.SettingsRepository
+import ai.saniou.thread.domain.repository.observeValue
+import ai.saniou.thread.domain.repository.saveValue
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -52,6 +58,13 @@ import kotlinx.coroutines.launch
 /** What the settings page needs; one repository, because appearance is one document. */
 class ThreadSettingsDependencies(
     val appearanceRepository: AppearanceRepository,
+    val settingsRepository: SettingsRepository,
+    val accountRepository: AccountRepository,
+    /** Null keeps the action hidden on hosts that do not own that surface. */
+    val onOpenLogin: (() -> Unit)? = null,
+    val onOpenSources: (() -> Unit)? = null,
+    val onOpenProfile: (() -> Unit)? = null,
+    val onOpenSearch: (() -> Unit)? = null,
 )
 
 private enum class SettingsSection(val label: String, val icon: ThreadIconName) {
@@ -125,9 +138,9 @@ fun ThreadSettingsPage(
                     SettingsSection.Appearance -> AppearancePanel(stored, ::save)
                     SettingsSection.General -> GeneralPanel(stored, ::save)
                     SettingsSection.Reading -> ReadingPanel(stored, ::save)
-                    SettingsSection.Notifications -> NoticePanel()
+                    SettingsSection.Notifications -> NoticePanel(dependencies)
                     SettingsSection.Shortcuts -> ShortcutPanel()
-                    SettingsSection.Account -> AccountPanel()
+                    SettingsSection.Account -> AccountPanel(dependencies)
                     SettingsSection.About -> AboutPanel()
                 }
             }
@@ -280,27 +293,114 @@ private fun ReadingPanel(prefs: AppearancePreferences, save: (AppearancePreferen
 }
 
 @Composable
-private fun NoticePanel() {
-    PanelTitle("通知", "提醒与免打扰")
-    EmptyHint("通知分类与免打扰规则还没接到这套版式，先在消息页读取真实事件。")
+private fun NoticePanel(dependencies: ThreadSettingsDependencies) {
+    PanelTitle("通知", "选择你希望收到的提醒")
+    NoticeToggle(dependencies, "notify_reply", "回复我的帖子", "别人回复你发布或参与的主题时提醒", true)
+    NoticeToggle(dependencies, "notify_mention", "提及我", "帖子里出现 @我 时提醒", true)
+    NoticeToggle(dependencies, "notify_reaction", "收到赞与收藏", "你的帖子被点赞或收藏时提醒", true)
+    NoticeToggle(dependencies, "notify_system", "系统通知", "站点公告与账号安全提醒", true)
+    NoticeToggle(dependencies, "notify_activity", "活动与提醒", "关注的人发帖、活动开始等", false)
+}
+
+@Composable
+private fun NoticeToggle(
+    dependencies: ThreadSettingsDependencies,
+    key: String,
+    title: String,
+    description: String,
+    defaultValue: Boolean,
+) {
+    val scope = rememberCoroutineScope()
+    val stored by dependencies.settingsRepository.observeValue<Boolean>(key)
+        .collectAsState(initial = defaultValue)
+    ToggleRow(
+        title = title,
+        description = description,
+        checked = stored ?: defaultValue,
+        onCheckedChange = { on ->
+            scope.launch { dependencies.settingsRepository.saveValue(key, on) }
+        },
+    )
 }
 
 @Composable
 private fun ShortcutPanel() {
-    PanelTitle("快捷键", "键盘操作")
-    EmptyHint("快捷键改键还没做；当前使用固定键位（? 查看帮助）。")
+    PanelTitle("快捷键", "当前生效的固定键位")
+    val shortcuts = listOf(
+        "Ctrl/⌘ + K" to "打开搜索",
+        "Ctrl/⌘ + N" to "新建帖子",
+        "Ctrl/⌘ + R" to "刷新当前页面",
+        "Ctrl + Enter" to "发送回复",
+        "?" to "显示快捷键帮助",
+    )
+    Column(verticalArrangement = Arrangement.spacedBy(ThreadTheme.spacing.s8)) {
+        shortcuts.forEach { (keys, action) ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                BasicText(
+                    action,
+                    style = ThreadTheme.typography.body.copy(color = ThreadTheme.colors.ink),
+                    modifier = Modifier.weight(1f),
+                )
+                BasicText(
+                    keys,
+                    style = ThreadTheme.typography.meta.copy(color = ThreadTheme.colors.inkMuted),
+                )
+            }
+        }
+    }
 }
 
 @Composable
-private fun AccountPanel() {
-    PanelTitle("账号", "登录与来源")
-    EmptyHint("账号管理仍由来源连接器处理，这里还没做统一的登录面板。")
+private fun AccountPanel(dependencies: ThreadSettingsDependencies) {
+    PanelTitle("账号", "已登录的来源账号")
+    val accounts by dependencies.accountRepository.getCurrentAccounts()
+        .collectAsState(initial = emptyList<Account>())
+    if (accounts.isEmpty()) {
+        EmptyHint("还没有登录任何来源。选择一个来源登录后，这里会列出账号。")
+        dependencies.onOpenLogin?.let { openLogin ->
+            ThreadButton(
+                text = "登录账号",
+                onClick = openLogin,
+                variant = ThreadButtonVariant.Primary,
+                size = ThreadButtonSize.Small,
+            )
+        }
+    } else {
+        Column(verticalArrangement = Arrangement.spacedBy(ThreadTheme.spacing.s4)) {
+            accounts.forEach { account ->
+                ThreadRow(
+                    title = account.alias ?: "账号 ${account.id.take(6)}",
+                    meta = "${account.sourceId} · UID ${account.uid ?: "未返回"}",
+                    onClick = dependencies.onOpenProfile,
+                )
+            }
+        }
+    }
+    if (dependencies.onOpenSearch != null) {
+        ThreadButton(
+            text = "搜索",
+            onClick = dependencies.onOpenSearch,
+            variant = ThreadButtonVariant.Secondary,
+            size = ThreadButtonSize.Small,
+        )
+    }
+    if (dependencies.onOpenSources != null) {
+        ThreadButton(
+            text = "管理数据源",
+            onClick = dependencies.onOpenSources,
+            variant = ThreadButtonVariant.Secondary,
+            size = ThreadButtonSize.Small,
+        )
+    }
 }
 
 @Composable
 private fun AboutPanel() {
     PanelTitle("关于 Thread", "桌面优先的论坛与阅读工作台")
-    EmptyHint("版本与更新入口还没接到这套版式。")
+    EmptyHint("Thread · 草稿预览版。参考项目：TiebaLite（GPLv3）、lightdao、CFluxDo；感谢原作者。")
 }
 
 @Composable

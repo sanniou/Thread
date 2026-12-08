@@ -42,7 +42,13 @@ internal fun WorkspaceTestHost(
 ) {
     val feeds = feedDependencies ?: remember { WorkspaceFeedDependencies() }
     val settings = settingsDependencies
-        ?: remember { ThreadSettingsDependencies(WorkspaceAppearanceRepository()) }
+        ?: remember {
+            ThreadSettingsDependencies(
+                appearanceRepository = WorkspaceAppearanceRepository(),
+                settingsRepository = WorkspaceSettingsRepository(),
+                accountRepository = WorkspaceAccountRepository(),
+            )
+        }
     Box(modifier = Modifier.fillMaxSize()) {
         ThreadWorkspace(
             channelDependencies = channelDependencies,
