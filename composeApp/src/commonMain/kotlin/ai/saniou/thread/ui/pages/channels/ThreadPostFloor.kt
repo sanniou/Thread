@@ -119,13 +119,22 @@ internal fun PostFloor(
                     )
                 }
             }
-            BasicText(
-                text = if (post.isDeleted) "该楼层已被删除。" else post.body.ifBlank { "（空内容）" },
-                style = typography.body.copy(
-                    color = if (post.isDeleted) colors.inkMuted else colors.ink,
-                ),
-                modifier = Modifier.widthIn(max = measure),
-            )
+            when {
+                post.isDeleted -> BasicText(
+                    text = "该楼层已被删除。",
+                    style = typography.body.copy(color = colors.inkMuted),
+                    modifier = Modifier.widthIn(max = measure),
+                )
+
+                post.body.isBlank() -> BasicText(
+                    text = "（空内容）",
+                    style = typography.body.copy(color = colors.inkMuted),
+                    modifier = Modifier.widthIn(max = measure),
+                )
+
+                // HTML/Markdown stays inline-formatted instead of leaking tags and `**`.
+                else -> ThreadRichBody(source = post.body)
+            }
             // Real payload blocks (quote / images / poll / attachments). A floor without any
             // draws nothing, which is why this is not gated on a "has media" flag.
             PostContent(post = post, onEvent = onEvent)

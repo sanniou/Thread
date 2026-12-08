@@ -1,0 +1,36 @@
+package ai.saniou.thread.ui.pages.channels
+
+import ai.saniou.coreui.design.tokens.ThreadTheme
+import ai.saniou.coreui.design.tokens.threadReadingMeasure
+import ai.saniou.coreui.v2.content.BodyMarkupV2
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.AnnotatedString
+
+/**
+ * 楼层正文：走真实的 BodyMarkupV2 解析（HTML/Markdown、粗斜体、代码、标题、引用），
+ * 再用设计栈的 token 排版。
+ *
+ * The parser is the same one the old reading surface used, so a Tieba HTML payload and a
+ * Discourse Markdown payload produce the same inline styles; only the type scale differs.
+ * Spoiler bodies are not rendered here yet — the parser's summary projection is shown
+ * instead of leaking `<details>` markup into the text.
+ */
+@Composable
+internal fun ThreadRichBody(
+    source: String,
+    modifier: Modifier = Modifier,
+) {
+    val colors = ThreadTheme.colors
+    val typography = ThreadTheme.typography
+    val annotated: AnnotatedString = remember(source) { BodyMarkupV2.parse(source) }
+    BasicText(
+        text = annotated,
+        style = typography.body.copy(color = colors.ink),
+        modifier = modifier.fillMaxWidth().widthIn(max = threadReadingMeasure()),
+    )
+}
