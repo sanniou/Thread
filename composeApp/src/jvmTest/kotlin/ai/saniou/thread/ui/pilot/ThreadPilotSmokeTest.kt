@@ -133,6 +133,10 @@ class WorkspaceSmokeTest {
         onNodeWithText("未读").assertExists()
         onNodeWithText("消息箱是空的。").assertExists()
 
+        onNodeWithTag(ThreadShellTestTags.railItem(ThreadDestination.Chat)).performClick()
+        waitForIdle()
+        onNodeWithText("当前来源没有可用的聊天连接器。").assertExists()
+
         onNodeWithTag(ThreadShellTestTags.railItem(ThreadDestination.Channels)).performClick()
         waitForIdle()
         onNodeWithText("综合版").assertExists()

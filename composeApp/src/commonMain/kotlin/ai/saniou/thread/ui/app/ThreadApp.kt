@@ -4,6 +4,7 @@ import ai.saniou.coreui.design.tokens.ThreadThemeMode
 import ai.saniou.coreui.interaction.rememberThreadClipboard
 import ai.saniou.thread.domain.model.settings.MotionMode
 import ai.saniou.thread.domain.model.settings.ThemeMode
+import ai.saniou.thread.ui.pages.chat.SourceChatConnector
 import ai.saniou.thread.ui.pages.settings.ThreadSettingsDependencies
 import ai.saniou.coreui.platform.AttachmentPicker
 import ai.saniou.thread.domain.repository.InboxPagingRepository
@@ -52,6 +53,14 @@ fun ThreadApp(
     val repositories = remember(di) { resolveThreadV2Repositories(di) }
     val clipboard = rememberThreadClipboard()
     val inboxPagingRepository = remember(di) { di.direct.instance<InboxPagingRepository>() }
+    // Chat exists only where a source registers a connector; the list is discovered
+    // from the same registry the forum pages use, never from a hard-coded capability.
+    val chatConnectors = remember(repositories) {
+        listOf("discourse", "nmb", "tieba").mapNotNull { sourceId ->
+            repositories.connectorRegistry.chat(sourceId)
+                ?.let { connector -> SourceChatConnector(sourceId, connector) }
+        }
+    }
     // The settings document is the only theme source. A stored 深色 must paint the
     // first frame dark, not flash Paper until the page is opened.
     val preferences by repositories.appearanceRepository.observe()
@@ -138,6 +147,7 @@ fun ThreadApp(
         inboxRepository = repositories.inboxRepository,
         inboxPagingRepository = inboxPagingRepository,
         readLaterRepository = repositories.readLaterRepository,
+        chatConnectors = chatConnectors,
         modifier = modifier,
         mode = effectiveMode,
         reducedMotion = reducedMotion,

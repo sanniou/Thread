@@ -36,6 +36,7 @@ internal fun WorkspaceTestHost(
         remember { WorkspaceInboxPagingRepository() }.let { it },
     readLaterRepository: ai.saniou.thread.domain.repository.ReadLaterRepository =
         remember { WorkspaceReadLaterRepository() }.let { it },
+    chatConnectors: List<ai.saniou.thread.ui.pages.chat.SourceChatConnector> = emptyList(),
     unreadBadges: Map<ThreadDestination, Int> = emptyMap(),
     initialDestination: ThreadDestination = ThreadDestination.Channels,
 ) {
@@ -52,6 +53,7 @@ internal fun WorkspaceTestHost(
             inboxRepository = inboxRepository,
             inboxPagingRepository = inboxPagingRepository,
             readLaterRepository = readLaterRepository,
+            chatConnectors = chatConnectors,
             initialDestination = initialDestination,
             mode = mode,
             reducedMotion = true,

@@ -12,6 +12,9 @@ import ai.saniou.thread.v2.channels.ChannelDependenciesV2
 import ai.saniou.thread.v2.feed.FeedDependenciesV2
 import ai.saniou.thread.v2.thread.ThreadDependenciesV2
 import ai.saniou.thread.ui.pages.channels.ThreadChannelsPage
+import ai.saniou.thread.ui.pages.chat.SourceChatConnector
+import ai.saniou.thread.ui.pages.chat.ThreadChatDependencies
+import ai.saniou.thread.ui.pages.chat.ThreadChatPage
 import ai.saniou.thread.ui.pages.feed.ThreadFeedPage
 import ai.saniou.thread.ui.pages.home.ThreadHomeDependencies
 import ai.saniou.thread.ui.pages.home.ThreadHomePage
@@ -54,6 +57,7 @@ fun ThreadWorkspace(
     inboxRepository: InboxRepository,
     inboxPagingRepository: InboxPagingRepository,
     readLaterRepository: ReadLaterRepository,
+    chatConnectors: List<SourceChatConnector>,
     initialDestination: ThreadDestination = ThreadDestination.Home,
     modifier: Modifier = Modifier,
     mode: ThreadThemeMode = ThreadThemeMode.Paper,
@@ -64,6 +68,9 @@ fun ThreadWorkspace(
     windowControls: (@Composable RowScope.() -> Unit)? = null,
 ) {
     var destination by remember { mutableStateOf(initialDestination) }
+    val chatDependencies = remember(chatConnectors) {
+        ThreadChatDependencies(connectors = chatConnectors)
+    }
     val inboxDependencies = remember(inboxRepository, inboxPagingRepository) {
         ThreadInboxDependencies(
             inboxRepository = inboxRepository,
@@ -110,6 +117,8 @@ fun ThreadWorkspace(
                 ThreadDestination.Library -> ThreadLibraryPage(dependencies = libraryDependencies)
 
                 ThreadDestination.Inbox -> ThreadInboxPage(dependencies = inboxDependencies)
+
+                ThreadDestination.Chat -> ThreadChatPage(dependencies = chatDependencies)
 
                 ThreadDestination.Settings -> ThreadSettingsPage(
                     dependencies = settingsDependencies,
