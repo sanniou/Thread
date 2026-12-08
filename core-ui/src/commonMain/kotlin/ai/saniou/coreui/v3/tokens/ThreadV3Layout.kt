@@ -74,6 +74,15 @@ object ThreadV3Layout {
     val topicListWidth: Dp = 300.dp
     val topicListWidthWide: Dp = 320.dp
 
+    /**
+     * Feed workspace columns: the list flexes with the window but stops growing at 720, so a
+     * wide screen gives the extra width to the reader instead of a 1200dp row of text.
+     */
+    val feedListMaxWidth: Dp = 720.dp
+
+    /** Below this a feed row can no longer hold two lines of title plus its meta line. */
+    val feedListMinWidth: Dp = 320.dp
+
     /** Shell breakpoints, measured on the window width (contract §1). */
     val breakpointTwoPane: Dp = 720.dp
     val breakpointThreePane: Dp = 1024.dp

@@ -13,7 +13,10 @@ import ai.saniou.thread.v2.app.resolveThreadV2Repositories
 import ai.saniou.thread.v2.app.shareLink
 import ai.saniou.thread.v2.desktop.runExitStorageCleanupV2
 import ai.saniou.thread.v2.wiring.DomainChannelDependenciesV2
+import ai.saniou.thread.v2.wiring.DomainContentBlockFilterV2
+import ai.saniou.thread.v2.wiring.DomainFeedDependenciesV2
 import ai.saniou.thread.v2.wiring.DomainThreadDependenciesV2
+import ai.saniou.thread.v2.wiring.PostBookmarkWriterV2
 import ai.saniou.thread.v3.app.ThreadV3Pilot
 import ai.saniou.thread.v3.shell.ThreadV3Destination
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -92,6 +95,33 @@ fun runThreadV3PilotWindow() = application {
                 },
             )
         }
+        // The same adapter the v2 feed page builds: the aggregate read, per-source
+        // bookmarks, the local visit marker and the reader's block rules. `onOpen` is
+        // left at its default because v3 opens the reader inline instead of routing.
+        val feedDependencies = remember(repositories, shareService, clipboard) {
+            DomainFeedDependenciesV2(
+                sourceRepository = repositories.sourceRepository,
+                onCopy = clipboard::copyText,
+                onShare = { title, link -> shareService.shareLink(title, link) },
+                // 「不感兴趣」 is the server-side dislike: a source without a reaction
+                // connector fails instead of hiding the row locally.
+                onNotInterested = { item ->
+                    repositories.reactionRepository.submitNotInterested(
+                        sourceId = item.sourceId,
+                        topicId = item.id.substringAfter(':'),
+                        channelId = null,
+                    ).map { }
+                },
+                bookmarkWriter = PostBookmarkWriterV2(
+                    bookmarkRepository = repositories.bookmarkRepository,
+                    registry = repositories.connectorRegistry,
+                ),
+                topicRepository = repositories.topicRepository,
+                registry = repositories.connectorRegistry,
+                blockFilter = DomainContentBlockFilterV2(repositories.contentBlockRepository),
+                settings = repositories.settingsRepository,
+            )
+        }
         // Real unread total for the rail badge; an inbox that is empty paints no badge.
         val unread by produceState(initialValue = 0) {
             runCatching {
@@ -107,6 +137,7 @@ fun runThreadV3PilotWindow() = application {
         ThreadV3Pilot(
             channelDependencies = channelDependencies,
             threadDependencies = threadDependencies,
+            feedDependencies = feedDependencies,
             unreadBadges = badges,
             titleBarModifier = Modifier.v3PilotWindowDrag(window),
             windowControls = {

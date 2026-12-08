@@ -2,6 +2,7 @@ package ai.saniou.thread.v3.pilot
 
 import ai.saniou.coreui.v3.tokens.ThreadV3ThemeMode
 import ai.saniou.thread.v3.pages.channels.V3ChannelsTestTags
+import ai.saniou.thread.v3.pages.feed.V3FeedTestTags
 import ai.saniou.thread.v3.shell.ThreadV3ShellTestTags
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toArgb
@@ -31,6 +32,41 @@ class V3PilotScreenshotTest {
 
     @Test
     fun graphiteWorkspaceScreenshot() = shoot(ThreadV3ThemeMode.Graphite, "v3-pilot-graphite.png")
+
+    @Test
+    fun paperFeedScreenshot() = shootFeed(ThreadV3ThemeMode.Paper, "v3-pilot-feed-paper.png")
+
+    @Test
+    fun graphiteFeedScreenshot() = shootFeed(ThreadV3ThemeMode.Graphite, "v3-pilot-feed-graphite.png")
+
+    /**
+     * The Feed destination with a row really open: list on the left, the shared reader on the
+     * right. The rows carry all three states the contract asks for (unread, saved, no count).
+     */
+    private fun shootFeed(mode: ThreadV3ThemeMode, fileName: String) =
+        runDesktopComposeUiTest(width = 1440, height = 900) {
+            val feeds = V3PilotFeedDependencies(
+                page = { _, _ -> Result.success(v3TestFeedPage(items = v3TestFeedRows())) },
+            )
+            setContent {
+                V3PilotTestHost(
+                    channelDependencies = V3PilotChannelDependencies(),
+                    feedDependencies = feeds,
+                    mode = mode,
+                )
+            }
+            waitForIdle()
+            onNodeWithText("信息流").performClick()
+            waitForIdle()
+            onNodeWithTag(V3FeedTestTags.row("nmb:t1")).performClick()
+            waitForIdle()
+
+            onNodeWithTag(V3FeedTestTags.List).assertExists()
+            onNodeWithTag(V3FeedTestTags.Reader).assertExists()
+
+            val image = onNodeWithTag(ThreadV3ShellTestTags.Shell).captureToImage()
+            writePng(image, fileName)
+        }
 
     private fun shoot(mode: ThreadV3ThemeMode, fileName: String) = runDesktopComposeUiTest(width = 1440, height = 900) {
         val channels = V3PilotChannelDependencies()

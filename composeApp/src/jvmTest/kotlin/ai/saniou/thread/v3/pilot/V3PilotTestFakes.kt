@@ -2,6 +2,8 @@ package ai.saniou.thread.v3.pilot
 
 import ai.saniou.coreui.v2.theme.ThreadSourceV2
 import ai.saniou.thread.domain.model.SourceCapabilities
+import ai.saniou.thread.domain.model.forum.FeedCapabilities
+import ai.saniou.thread.domain.model.forum.FeedFilter
 import ai.saniou.thread.domain.paging.PageToken
 import ai.saniou.thread.domain.source.ChannelTopicSort
 import ai.saniou.thread.v2.channels.ChannelDependenciesV2
@@ -9,7 +11,12 @@ import ai.saniou.thread.v2.channels.ChannelItemV2
 import ai.saniou.thread.v2.channels.ChannelSourceV2
 import ai.saniou.thread.v2.channels.ChannelTopicPageV2
 import ai.saniou.thread.v2.channels.ChannelTopicV2
+import ai.saniou.thread.v2.feed.FeedDependenciesV2
 import ai.saniou.thread.v2.feed.FeedItemV2
+import ai.saniou.thread.v2.feed.FeedPageDataV2
+import ai.saniou.thread.v2.feed.FeedQueryV2
+import ai.saniou.thread.v2.feed.FeedSourceFailureV2
+import ai.saniou.thread.v2.feed.FeedSourceV2
 import ai.saniou.thread.v2.thread.PostKindV2
 import ai.saniou.thread.v2.thread.ReplyDraftV2
 import ai.saniou.thread.v2.thread.SetLikeV2
@@ -18,6 +25,7 @@ import ai.saniou.thread.v2.thread.ThreadHeaderV2
 import ai.saniou.thread.v2.thread.ThreadPageDataV2
 import ai.saniou.thread.v2.thread.ThreadPostV2
 import ai.saniou.thread.v2.thread.ThreadRequestV2
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 
@@ -165,11 +173,105 @@ internal fun v3TestFloors(topicId: String = "t1", postCount: Int = 2): List<Thre
 }
 
 /**
+ * Feed port double: records the real aggregate reads and read writes.
+ *
+ * [loadGate] keeps the initial read suspended, which is the only way to assert the skeleton
+ * state without inventing a delay in production code.
+ */
+internal class V3PilotFeedDependencies(
+    var sources: List<FeedSourceV2> = listOf(v3TestFeedSource),
+    var page: (FeedQueryV2, Boolean) -> Result<FeedPageDataV2> = { _, _ ->
+        Result.success(v3TestFeedPage())
+    },
+) : FeedDependenciesV2 {
+    val loads = mutableListOf<V3FeedLoadCall>()
+    val reads = mutableListOf<Pair<String, Boolean>>()
+    var loadGate: CompletableDeferred<Unit>? = null
+
+    override suspend fun sources(): List<FeedSourceV2> = sources
+
+    override suspend fun load(query: FeedQueryV2): Result<FeedPageDataV2> =
+        load(query, append = false)
+
+    override suspend fun load(query: FeedQueryV2, append: Boolean): Result<FeedPageDataV2> {
+        loads += V3FeedLoadCall(query = query, append = append)
+        loadGate?.await()
+        return page(query, append)
+    }
+
+    override suspend fun setRead(item: FeedItemV2, read: Boolean): Result<Unit> {
+        reads += item.id to read
+        return Result.success(Unit)
+    }
+}
+
+/** One recorded `FeedDependenciesV2.load` call, query and paging direction included. */
+internal data class V3FeedLoadCall(val query: FeedQueryV2, val append: Boolean)
+
+internal val v3TestFeedSource = FeedSourceV2(
+    id = "nmb",
+    name = "A岛",
+    accent = ThreadSourceV2.Nmbxd,
+    capabilities = SourceCapabilities(
+        feed = FeedCapabilities(
+            filters = setOf(FeedFilter.LATEST, FeedFilter.NEW, FeedFilter.HOT),
+        ),
+    ),
+)
+
+/** A second source that declares fewer filters, so an aggregate read has a real restriction. */
+internal val v3TestFeedSecondSource = FeedSourceV2(
+    id = "tieba",
+    name = "贴吧",
+    accent = ThreadSourceV2.Tieba,
+    capabilities = SourceCapabilities(
+        feed = FeedCapabilities(filters = setOf(FeedFilter.LATEST, FeedFilter.NEW)),
+    ),
+)
+
+internal fun v3TestFeedItem(
+    id: String = "t1",
+    title: String = "信息流里的真实主题",
+    unread: Boolean = true,
+    saved: Boolean = false,
+    replyCountKnown: Boolean = true,
+) = FeedItemV2(
+    id = "nmb:$id",
+    sourceId = "nmb",
+    sourceName = "A岛",
+    channelName = "综合版",
+    title = title,
+    excerpt = "摘要：$title",
+    authorName = "阿岛",
+    replyCount = 12,
+    replyCountKnown = replyCountKnown,
+    // A trend row carries heat instead of a count; the row must print this, not “0 回复”.
+    hotLabel = if (replyCountKnown) null else "热度 8",
+    timeLabel = "2 小时前",
+    unread = unread,
+    saved = saved,
+)
+
+internal fun v3TestFeedPage(
+    items: List<FeedItemV2> = listOf(v3TestFeedItem()),
+    hasMore: Boolean = false,
+    failures: List<FeedSourceFailureV2> = emptyList(),
+) = FeedPageDataV2(items = items, hasMore = hasMore, failures = failures)
+
+/** A five-row list with every row state the screenshot and smoke tests need. */
+internal fun v3TestFeedRows(): List<FeedItemV2> = listOf(
+    v3TestFeedItem("t1", "信息流里的真实主题"),
+    v3TestFeedItem("t2", "第二个主题：已读并收藏", unread = false, saved = true),
+    v3TestFeedItem("t3", "没有回复数的榜单条目", replyCountKnown = false),
+    v3TestFeedItem("t4", "第四个主题：也读数过", unread = false),
+    v3TestFeedItem("t5", "第五个主题：刚发布"),
+)
+
+/**
  * Thread port double: records the real `loadThread` request, the posted reply and the
  * like call, so the test asserts on dependencies rather than pixels.
  */
-internal class V3PilotThreadDependencies(
-    var page: (ThreadRequestV2) -> Result<ThreadPageDataV2> = { request ->
+internal class V3PilotThreadDependencies(    var page: (ThreadRequestV2) -> Result<ThreadPageDataV2> = { request ->
         Result.success(v3TestThreadPage(request.topicId))
     },
 ) : ThreadDependenciesV2 {

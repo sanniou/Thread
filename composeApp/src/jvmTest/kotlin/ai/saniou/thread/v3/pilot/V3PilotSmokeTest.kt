@@ -100,7 +100,13 @@ class V3PilotSmokeTest {
         setContent { V3PilotTestHost(channelDependencies = V3PilotChannelDependencies()) }
         waitForIdle()
 
+        // The second pilot page is wired: 信息流 renders the real feed, not the placeholder.
         onNodeWithText(ThreadV3Destination.Feed.label).performClick()
+        waitForIdle()
+        onNodeWithTag(ai.saniou.thread.v3.pages.feed.V3FeedTestTags.List).assertExists()
+
+        // A destination that is still v2-only says so instead of painting placeholder rows.
+        onNodeWithText(ThreadV3Destination.Library.label).performClick()
         waitForIdle()
         onNodeWithText("还没迁移到 v3").assertExists()
 

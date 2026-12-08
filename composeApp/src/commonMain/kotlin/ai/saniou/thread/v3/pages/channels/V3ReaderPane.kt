@@ -81,6 +81,9 @@ fun ThreadV3ReaderHost(
     dependencies: ThreadDependenciesV2,
     modifier: Modifier = Modifier,
     onBack: (() -> Unit)? = null,
+    /** Pane tag; a page that composes the reader in its own workspace names it locally. */
+    testTag: String = V3ChannelsTestTags.Reader,
+    backContentDescription: String = "返回主题列表",
 ) {
     val scope = rememberCoroutineScope()
     val initialState = remember(topicId, sourceId, channelName, capabilities) {
@@ -105,6 +108,8 @@ fun ThreadV3ReaderHost(
         onEvent = store::dispatch,
         modifier = modifier,
         onBack = onBack,
+        testTag = testTag,
+        backContentDescription = backContentDescription,
     )
 }
 
@@ -121,6 +126,8 @@ fun V3ReaderPane(
     onEvent: (ThreadEventV2) -> Unit,
     modifier: Modifier = Modifier,
     onBack: (() -> Unit)? = null,
+    testTag: String = V3ChannelsTestTags.Reader,
+    backContentDescription: String = "返回主题列表",
 ) {
     val colors = ThreadV3Theme.colors
     val motion = ThreadV3Theme.motion
@@ -130,7 +137,7 @@ fun V3ReaderPane(
         modifier = modifier
             .fillMaxHeight()
             .background(colors.surface)
-            .testTag(V3ChannelsTestTags.Reader),
+            .testTag(testTag),
     ) {
         ReaderToolbar(
             title = header?.channelName?.takeIf { it.isNotBlank() }
@@ -139,6 +146,7 @@ fun V3ReaderPane(
             subtitle = header?.sourceName?.takeIf { it.isNotBlank() && it != header.channelName },
             onBack = onBack,
             onRefresh = { onEvent(ThreadEventV2.Refresh) },
+            backContentDescription = backContentDescription,
         )
         AnimatedContent(
             targetState = state,
@@ -263,13 +271,14 @@ internal fun ReaderToolbar(
     subtitle: String?,
     onBack: (() -> Unit)?,
     onRefresh: (() -> Unit)?,
+    backContentDescription: String = "返回主题列表",
 ) {
     val colors = ThreadV3Theme.colors
     V3Toolbar(
         title = title,
         subtitle = subtitle,
         onBack = onBack,
-        backContentDescription = "返回主题列表",
+        backContentDescription = backContentDescription,
         actions = if (onRefresh == null) {
             null
         } else {
