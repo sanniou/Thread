@@ -7,6 +7,7 @@ import ai.saniou.coreui.design.tokens.ThreadThemeMode
 import ai.saniou.thread.domain.repository.HistoryRepository
 import ai.saniou.thread.domain.repository.InboxPagingRepository
 import ai.saniou.thread.domain.repository.InboxRepository
+import ai.saniou.thread.domain.repository.PostDraftRepository
 import ai.saniou.thread.domain.repository.ReadLaterRepository
 import ai.saniou.thread.v2.channels.ChannelDependenciesV2
 import ai.saniou.thread.v2.feed.FeedDependenciesV2
@@ -78,6 +79,7 @@ fun ThreadWorkspace(
     inboxRepository: InboxRepository,
     inboxPagingRepository: InboxPagingRepository,
     readLaterRepository: ReadLaterRepository,
+    postDraftRepository: PostDraftRepository? = null,
     chatConnectors: List<SourceChatConnector>,
     initialDestination: ThreadDestination = ThreadDestination.Home,
     modifier: Modifier = Modifier,
@@ -141,10 +143,11 @@ fun ThreadWorkspace(
             inboxPagingRepository = inboxPagingRepository,
         )
     }
-    val libraryDependencies = remember(historyRepository, readLaterRepository) {
+    val libraryDependencies = remember(historyRepository, readLaterRepository, postDraftRepository) {
         ThreadLibraryDependencies(
             historyRepository = historyRepository,
             readLaterRepository = readLaterRepository,
+            postDraftRepository = postDraftRepository,
         )
     }
     val homeDependencies = remember(historyRepository, inboxRepository) {

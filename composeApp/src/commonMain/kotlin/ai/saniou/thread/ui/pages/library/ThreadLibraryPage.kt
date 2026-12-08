@@ -14,11 +14,13 @@ import ai.saniou.thread.domain.model.history.HistoryArticle
 import ai.saniou.thread.domain.model.history.HistoryItem
 import ai.saniou.thread.domain.model.history.HistoryPost
 import ai.saniou.thread.domain.model.history.HistoryReply
+import ai.saniou.thread.domain.model.forum.SavedPostDraft
 import ai.saniou.thread.domain.model.readlater.ReadLaterItem
 import ai.saniou.thread.domain.paging.PageAnchor
 import ai.saniou.thread.domain.paging.PageRequest
 import ai.saniou.thread.domain.paging.PageToken
 import ai.saniou.thread.domain.repository.HistoryRepository
+import ai.saniou.thread.domain.repository.PostDraftRepository
 import ai.saniou.thread.domain.repository.ReadLaterRepository
 import ai.saniou.thread.v2.format.relativeTimeLabelV2
 import androidx.compose.foundation.layout.Arrangement
@@ -32,6 +34,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -48,11 +51,13 @@ import kotlinx.coroutines.launch
 class ThreadLibraryDependencies(
     val historyRepository: HistoryRepository,
     val readLaterRepository: ReadLaterRepository,
+    val postDraftRepository: PostDraftRepository? = null,
 )
 
 private enum class LibraryTab(val label: String, val id: String) {
     History("历史", "history"),
     ReadLater("稍后读", "read-later"),
+    Drafts("草稿箱", "drafts"),
 }
 
 private sealed interface LibraryRow {
@@ -80,6 +85,9 @@ fun ThreadLibraryPage(
     var next by remember { mutableStateOf<PageToken?>(null) }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    val drafts by (dependencies.postDraftRepository?.observeAll()
+        ?: kotlinx.coroutines.flow.flowOf(emptyList()))
+        .collectAsState(initial = emptyList<SavedPostDraft>())
 
     suspend fun load(append: Boolean) {
         if (loading) return
@@ -98,6 +106,7 @@ fun ThreadLibraryPage(
             LibraryTab.ReadLater -> dependencies.readLaterRepository
                 .getPage(request)
                 .map { page -> page.items.map { LibraryRow.Saved(it) } to page.next }
+            LibraryTab.Drafts -> return
         }
         result.fold(
             onSuccess = { (pageRows, token) ->
@@ -112,7 +121,7 @@ fun ThreadLibraryPage(
     LaunchedEffect(tab) {
         rows = emptyList()
         next = null
-        load(append = false)
+        if (tab != LibraryTab.Drafts) load(append = false)
     }
 
     Column(modifier = modifier.fillMaxSize().padding(horizontal = spacing.s24)) {
@@ -132,7 +141,21 @@ fun ThreadLibraryPage(
             contentPadding = PaddingValues(vertical = spacing.s16),
             verticalArrangement = Arrangement.spacedBy(spacing.s4),
         ) {
-            if (rows.isEmpty() && !loading && error == null) {
+            if (tab == LibraryTab.Drafts) {
+                if (drafts.isEmpty()) {
+                    item {
+                        ThreadSurface(level = ThreadSurfaceLevel.Sunken) {
+                            BasicText(
+                                "草稿箱是空的。发帖时写了一半的内容会自动保存在这里。",
+                                style = typography.body.copy(color = colors.inkSecondary),
+                            )
+                        }
+                    }
+                } else {
+                    items(drafts.size) { index -> DraftRow(drafts[index]) }
+                }
+                item { }
+            } else if (rows.isEmpty() && !loading && error == null) {
                 item {
                     ThreadSurface(level = ThreadSurfaceLevel.Sunken) {
                         BasicText(
@@ -146,6 +169,7 @@ fun ThreadLibraryPage(
                     }
                 }
             }
+            if (tab != LibraryTab.Drafts) {
             items(rows.size) { index ->
                 when (val row = rows[index]) {
                     is LibraryRow.History -> HistoryRow(row.item)
@@ -182,8 +206,32 @@ fun ThreadLibraryPage(
                     )
                 }
             }
+            }
         }
     }
+}
+
+@Composable
+private fun DraftRow(draft: SavedPostDraft) {
+    val title = draft.draft.title?.takeIf { it.isNotBlank() }
+        ?: draft.draft.content.lineSequence().firstOrNull()?.take(40)?.takeIf { it.isNotBlank() }
+        ?: "未命名草稿"
+    val meta = buildString {
+        append(draft.key.sourceId)
+        append(" · ")
+        append(
+            relativeTimeLabelV2(
+                nowEpochMs = Clock.System.now().toEpochMilliseconds(),
+                thenEpochMs = draft.updatedAtEpochMillis,
+            ) ?: "",
+        )
+    }
+    ThreadRow(
+        title = title,
+        meta = meta,
+        description = draft.draft.content.take(80).ifBlank { null },
+        onClick = null,
+    )
 }
 
 @Composable

@@ -125,6 +125,7 @@ class WorkspaceSmokeTest {
         onNodeWithTag(ThreadShellTestTags.railItem(ThreadDestination.Library)).performClick()
         waitForIdle()
         onNodeWithText("稍后读").assertExists()
+        onNodeWithText("草稿箱").assertExists()
         onNodeWithText("还没有阅读记录。打开帖子或文章后会出现在这里。").assertExists()
 
         // 消息 reads the real inbox store and starts on 全部.

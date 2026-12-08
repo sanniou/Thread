@@ -10,12 +10,15 @@ import ai.saniou.thread.domain.model.readlater.ReadLaterItem
 import ai.saniou.thread.domain.paging.Page
 import ai.saniou.thread.domain.paging.PageRequest
 import ai.saniou.thread.domain.model.forum.Account
+import ai.saniou.thread.domain.model.forum.PostDraftKey
+import ai.saniou.thread.domain.model.forum.SavedPostDraft
 import ai.saniou.thread.domain.model.settings.AppearancePreferences
 import ai.saniou.thread.domain.repository.AccountRepository
 import ai.saniou.thread.domain.repository.AppearanceRepository
 import ai.saniou.thread.domain.repository.SettingsRepository
 import ai.saniou.thread.domain.repository.HistoryRepository
 import ai.saniou.thread.domain.repository.InboxPagingRepository
+import ai.saniou.thread.domain.repository.PostDraftRepository
 import ai.saniou.thread.domain.repository.InboxRepository
 import ai.saniou.thread.domain.repository.ReadLaterRepository
 import androidx.paging.PagingData
@@ -487,4 +490,16 @@ internal class WorkspaceAccountRepository : AccountRepository {
     override suspend fun deleteAccount(id: String) = Unit
 
     override suspend fun switchAccount(sourceId: String, id: String) = Unit
+}
+
+
+/** Empty draft box; the shelf then paints its "no drafts" state. */
+internal class WorkspaceDraftRepository : PostDraftRepository {
+    override fun observeAll() = flowOf(emptyList<SavedPostDraft>())
+
+    override suspend fun get(key: PostDraftKey): SavedPostDraft? = null
+
+    override suspend fun save(draft: SavedPostDraft) = Unit
+
+    override suspend fun discard(key: PostDraftKey) = Unit
 }

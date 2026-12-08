@@ -181,6 +181,7 @@ fun ThreadApp(
         inboxRepository = repositories.inboxRepository,
         inboxPagingRepository = inboxPagingRepository,
         readLaterRepository = repositories.readLaterRepository,
+        postDraftRepository = runCatching { di.direct.instance<PostDraftRepository>() }.getOrNull(),
         chatConnectors = chatConnectors,
         modifier = modifier,
         mode = effectiveMode,

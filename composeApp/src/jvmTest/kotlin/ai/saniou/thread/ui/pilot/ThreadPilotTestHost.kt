@@ -59,6 +59,7 @@ internal fun WorkspaceTestHost(
             inboxRepository = inboxRepository,
             inboxPagingRepository = inboxPagingRepository,
             readLaterRepository = readLaterRepository,
+            postDraftRepository = remember { WorkspaceDraftRepository() },
             chatConnectors = chatConnectors,
             initialDestination = initialDestination,
             mode = mode,
