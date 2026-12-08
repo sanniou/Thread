@@ -229,10 +229,6 @@ private fun TitleBar(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-        BasicText(
-            text = "3.0",
-            style = typography.label.copy(color = colors.inkMuted),
-        )
         Box(modifier = Modifier.weight(1f))
         if (windowControls != null) {
             Row(

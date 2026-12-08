@@ -111,7 +111,6 @@ class WorkspaceReaderChromeTest {
             openTopic(WorkspaceThreadDependencies())
 
             onNodeWithText("0/500").assertExists()
-            onNodeWithText("Ctrl+Enter 发送").assertExists()
 
             onNodeWithContentDescription("回复内容").performTextInput("你好")
             waitForIdle()

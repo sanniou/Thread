@@ -87,8 +87,8 @@ internal fun ComposerDock(state: ThreadStateV2, onEvent: (ThreadEventV2) -> Unit
     ) {
         ThreadHairline()
         Column(
-            modifier = Modifier.fillMaxWidth().padding(spacing.s16),
-            verticalArrangement = Arrangement.spacedBy(spacing.s8),
+            modifier = Modifier.fillMaxWidth().padding(spacing.s12),
+            verticalArrangement = Arrangement.spacedBy(spacing.s6),
         ) {
             if (composer.replyToName != null) {
                 Row(
@@ -156,7 +156,7 @@ internal fun ComposerDock(state: ThreadStateV2, onEvent: (ThreadEventV2) -> Unit
                     value = composer.text,
                     onValueChange = { text -> onEvent(ThreadEventV2.DraftChanged(text)) },
                     modifier = Modifier.weight(1f),
-                    type = ThreadFieldType.Multiline,
+                    type = ThreadFieldType.SingleLine,
                     placeholder = "写一条回复…",
                     errorMessage = composer.error,
                     enabled = !composer.sending,
@@ -176,25 +176,6 @@ internal fun ComposerDock(state: ThreadStateV2, onEvent: (ThreadEventV2) -> Unit
                     enabled = canSend,
                     sending = composer.sending,
                     onClick = { onEvent(ThreadEventV2.SendReply) },
-                )
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(spacing.s8),
-            ) {
-                if (composer.attachments.isNotEmpty()) {
-                    BasicText(
-                        text = "${composer.attachments.size} 个附件",
-                        style = typography.meta.copy(color = colors.inkSecondary),
-                        maxLines = 1,
-                    )
-                }
-                Spacer(modifier = Modifier.weight(1f))
-                BasicText(
-                    text = "Ctrl+Enter 发送",
-                    style = typography.meta.copy(color = colors.inkMuted),
-                    maxLines = 1,
                 )
             }
         }
