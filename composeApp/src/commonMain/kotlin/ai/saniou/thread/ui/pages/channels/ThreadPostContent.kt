@@ -14,6 +14,7 @@ import ai.saniou.thread.v2.thread.ThreadEventV2
 import ai.saniou.thread.v2.thread.ThreadPollV2
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -115,6 +116,8 @@ private fun PostImages(images: List<PostMediaV2>) {
     val radii = ThreadTheme.radius
     val shape = RoundedCornerShape(radii.md)
     val visible = images.take(4)
+    val opener = LocalThreadImageOpener.current
+    val urls = images.map { it.url }
     if (visible.size == 1) {
         val single = visible.first()
         val ratio = single.aspectRatio()
@@ -124,7 +127,8 @@ private fun PostImages(images: List<PostMediaV2>) {
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(ratio)
-                .clip(shape),
+                .clip(shape)
+                .clickable { opener?.open(urls, 0) },
         )
         return
     }
@@ -138,7 +142,8 @@ private fun PostImages(images: List<PostMediaV2>) {
                         modifier = Modifier
                             .weight(1f)
                             .aspectRatio(4f / 3f)
-                            .clip(shape),
+                            .clip(shape)
+                            .clickable { opener?.open(urls, images.indexOf(image)) },
                         contentScale = ContentScale.Crop,
                     )
                 }

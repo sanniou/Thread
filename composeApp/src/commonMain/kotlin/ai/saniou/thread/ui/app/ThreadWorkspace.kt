@@ -11,7 +11,11 @@ import ai.saniou.thread.domain.repository.ReadLaterRepository
 import ai.saniou.thread.v2.channels.ChannelDependenciesV2
 import ai.saniou.thread.v2.feed.FeedDependenciesV2
 import ai.saniou.thread.v2.thread.ThreadDependenciesV2
+import ai.saniou.thread.ui.pages.channels.LocalThreadImageOpener
 import ai.saniou.thread.ui.pages.channels.ThreadChannelsPage
+import ai.saniou.thread.ui.pages.channels.ThreadImageOpener
+import ai.saniou.thread.ui.pages.channels.ThreadImageViewerHost
+import ai.saniou.thread.ui.pages.channels.ThreadImageViewerState
 import ai.saniou.thread.ui.pages.chat.SourceChatConnector
 import ai.saniou.thread.ui.pages.chat.ThreadChatDependencies
 import ai.saniou.thread.ui.pages.account.ThreadLoginDependencies
@@ -42,6 +46,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -85,6 +90,8 @@ fun ThreadWorkspace(
 ) {
     var destination by remember { mutableStateOf(initialDestination) }
     var surface by remember { mutableStateOf<WorkspaceSurface?>(null) }
+    val imageViewer = remember { ThreadImageViewerState() }
+    val imageOpener = remember(imageViewer) { ThreadImageOpener(imageViewer::open) }
     val search = remember(searchDependencies) {
         searchDependencies?.let { deps ->
             ThreadSearchDependencies(
@@ -148,6 +155,7 @@ fun ThreadWorkspace(
         )
     }
     ThreadTheme(mode = mode, accent = accent, reducedMotion = reducedMotion) {
+        CompositionLocalProvider(LocalThreadImageOpener provides imageOpener) {
         ThreadShell(
             destination = destination,
             onDestinationChange = { next -> destination = next },
@@ -190,6 +198,7 @@ fun ThreadWorkspace(
                 }
             }
         }
+        ThreadImageViewerHost(state = imageViewer)
         surface?.let { open ->
             Box(
                 modifier = Modifier
@@ -230,6 +239,7 @@ fun ThreadWorkspace(
                     }
                 }
             }
+        }
         }
     }
 }
