@@ -22,6 +22,7 @@ import ai.saniou.thread.v2.desktop.DesktopNavTextStoreV2
 import ai.saniou.thread.v2.desktop.DesktopWindowStateStoreV2
 import ai.saniou.thread.v2.desktop.runThreadV2DesktopWindow
 import ai.saniou.thread.v3.runThreadV3KitchenWindow
+import ai.saniou.thread.v3.runThreadV3PilotWindow
 import app.cash.sqldelight.async.coroutines.synchronous
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import java.io.File
@@ -35,6 +36,12 @@ fun main(args: Array<String>) {
     // Checked before the v2 entry so the default window is not built at all.
     if (args.any { it == "--ui=v3-kitchen" }) {
         runThreadV3KitchenWindow()
+        return
+    }
+    // v3 Stage 1 pilot: the real forum workspace on the real DI graph. Same rule as
+    // the kitchen sink — the default v2 window is never built on this path.
+    if (args.any { it == "--ui=v3" }) {
+        runThreadV3PilotWindow()
         return
     }
     if ("--smoke-check" in args) {

@@ -1,0 +1,178 @@
+package ai.saniou.thread.v3.pilot
+
+import ai.saniou.coreui.v2.theme.ThreadSourceV2
+import ai.saniou.thread.domain.model.SourceCapabilities
+import ai.saniou.thread.domain.paging.PageToken
+import ai.saniou.thread.v2.channels.ChannelDependenciesV2
+import ai.saniou.thread.v2.channels.ChannelItemV2
+import ai.saniou.thread.v2.channels.ChannelSourceV2
+import ai.saniou.thread.v2.channels.ChannelTopicPageV2
+import ai.saniou.thread.v2.channels.ChannelTopicV2
+import ai.saniou.thread.v2.feed.FeedItemV2
+import ai.saniou.thread.v2.thread.PostKindV2
+import ai.saniou.thread.v2.thread.ReplyDraftV2
+import ai.saniou.thread.v2.thread.SetLikeV2
+import ai.saniou.thread.v2.thread.ThreadDependenciesV2
+import ai.saniou.thread.v2.thread.ThreadHeaderV2
+import ai.saniou.thread.v2.thread.ThreadPageDataV2
+import ai.saniou.thread.v2.thread.ThreadPostV2
+import ai.saniou.thread.v2.thread.ThreadRequestV2
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
+
+/** One real-shaped source for the pilot tests. */
+internal val v3TestSource = ChannelSourceV2(
+    id = "nmb",
+    name = "A岛",
+    accent = ThreadSourceV2.Nmbxd,
+    capabilities = SourceCapabilities(supportsChannelCatalog = true),
+)
+
+internal val v3TestChannel = ChannelItemV2(
+    id = "c1",
+    name = "综合版",
+    groupId = "g1",
+    groupName = "综合",
+    description = "闲聊与日常",
+    topicCount = 120,
+    postCount = 860,
+)
+
+internal fun v3TestTopic(id: String, title: String) = ChannelTopicV2(
+    topicId = id,
+    feed = FeedItemV2(
+        id = "nmb:$id",
+        sourceId = "nmb",
+        sourceName = "A岛",
+        channelName = "综合版",
+        title = title,
+        excerpt = "摘要：$title",
+        authorName = "阿岛",
+        replyCount = 2,
+        timeLabel = "2 小时前",
+        tags = listOf("讨论"),
+    ),
+)
+
+internal fun v3TestTopicPage(
+    topics: List<ChannelTopicV2> = listOf(v3TestTopic("t1", "真实主题标题")),
+    nextToken: PageToken? = null,
+) = ChannelTopicPageV2(items = topics, nextToken = nextToken, totalItems = topics.size.toLong())
+
+/**
+ * Channel port double. It records every topic read so a test can assert that selecting a
+ * channel reached the real loader, and it can fail either read on demand.
+ */
+internal class V3PilotChannelDependencies(
+    private val channels: List<ChannelItemV2> = listOf(v3TestChannel),
+    private val pages: Map<String, List<ChannelTopicPageV2>> = mapOf("c1" to listOf(v3TestTopicPage())),
+    private val source: ChannelSourceV2 = v3TestSource,
+    var catalogError: String? = null,
+    var topicsError: String? = null,
+) : ChannelDependenciesV2 {
+    val topicRequests = mutableListOf<Triple<String, String, PageToken?>>()
+
+    override suspend fun sources(): List<ChannelSourceV2> = listOf(source)
+
+    override fun observeChannels(sourceId: String): Flow<List<ChannelItemV2>> = flowOf(channels)
+
+    override suspend fun refreshChannels(sourceId: String): Result<Unit> =
+        catalogError?.let { Result.failure(IllegalStateException(it)) } ?: Result.success(Unit)
+
+    override suspend fun loadTopics(
+        sourceId: String,
+        channelId: String,
+        token: PageToken?,
+        sort: ai.saniou.thread.domain.source.ChannelTopicSort?,
+        classifyId: String?,
+    ): Result<ChannelTopicPageV2> {
+        topicRequests += Triple(sourceId, channelId, token)
+        topicsError?.let { return Result.failure(IllegalStateException(it)) }
+        val channelPages = pages[channelId].orEmpty()
+        val index = token?.value?.toIntOrNull()?.minus(1) ?: 0
+        return Result.success(channelPages.getOrElse(index) { ChannelTopicPageV2(emptyList()) })
+    }
+}
+
+/** A page with a real original floor and one reply, in the shape the v2 reader expects. */
+internal fun v3TestThreadPage(topicId: String = "t1"): ThreadPageDataV2 = ThreadPageDataV2(
+    header = ThreadHeaderV2(
+        topicId = topicId,
+        sourceId = "nmb",
+        sourceName = "A岛",
+        accent = ThreadSourceV2.Nmbxd,
+        channelId = "c1",
+        channelName = "综合版",
+        title = "真实主题标题",
+        authorName = "阿岛",
+        replyCount = 1,
+        lastReplyLabel = "1 小时前",
+        tags = listOf("讨论"),
+    ),
+    capabilities = SourceCapabilities(
+        supportsReplies = true,
+        hasUpvote = true,
+        hasJumpPage = true,
+    ),
+    posts = listOf(
+        ThreadPostV2(
+            id = "op-$topicId",
+            topicId = topicId,
+            kind = PostKindV2.Original,
+            floor = 1,
+            authorName = "阿岛",
+            timeLabel = "3 小时前",
+            body = "这是楼主的第一层正文，长度足够验证 68 字符的阅读行宽。",
+            likeCount = 2,
+        ),
+        ThreadPostV2(
+            id = "$topicId-r1",
+            topicId = topicId,
+            kind = PostKindV2.Reply,
+            floor = 2,
+            authorName = "岛友",
+            timeLabel = "1 小时前",
+            body = "这是第一层回复。",
+        ),
+    ),
+)
+
+/**
+ * Thread port double: records the real `loadThread` request, the posted reply and the
+ * like call, so the test asserts on dependencies rather than pixels.
+ */
+internal class V3PilotThreadDependencies(
+    var page: (ThreadRequestV2) -> Result<ThreadPageDataV2> = { request ->
+        Result.success(v3TestThreadPage(request.topicId))
+    },
+) : ThreadDependenciesV2 {
+    val requests = mutableListOf<ThreadRequestV2>()
+    val replies = mutableListOf<ReplyDraftV2>()
+    val likes = mutableListOf<SetLikeV2>()
+
+    override suspend fun loadThread(request: ThreadRequestV2): Result<ThreadPageDataV2> {
+        requests += request
+        return page(request)
+    }
+
+    override suspend fun sendReply(draft: ReplyDraftV2): Result<ThreadPostV2?> {
+        replies += draft
+        return Result.success(
+            ThreadPostV2(
+                id = "sent-${replies.size}",
+                topicId = draft.topicId,
+                kind = PostKindV2.Reply,
+                floor = 3,
+                authorName = "我",
+                body = draft.text,
+            ),
+        )
+    }
+
+    override suspend fun setPostLiked(request: SetLikeV2): Result<Long?> {
+        likes += request
+        return Result.success(3)
+    }
+
+    override suspend fun loadDraft(topicId: String): String? = null
+}
