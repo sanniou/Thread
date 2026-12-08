@@ -20,6 +20,7 @@ data class DiscourseTopicDetailResponse(
     val postStream: DiscoursePostStream = DiscoursePostStream(),
     @SerialName("category_id")
     val categoryId: Long = 0,
+    @Serializable(with = DiscourseTagNamesSerializer::class)
     val tags: List<String> = emptyList(),
     val archetype: String = "regular",
     val closed: Boolean = false,

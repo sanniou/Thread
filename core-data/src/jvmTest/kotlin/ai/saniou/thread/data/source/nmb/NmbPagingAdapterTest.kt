@@ -1,6 +1,7 @@
 package ai.saniou.thread.data.source.nmb
 
 import ai.saniou.thread.data.contract.FixtureExchange
+import ai.saniou.thread.data.mapper.toEntity
 import ai.saniou.thread.data.contract.KtorfitContract
 import ai.saniou.thread.data.contract.ktorfitContract
 import ai.saniou.thread.data.contract.queryParameters
@@ -504,6 +505,39 @@ class NmbPagingAdapterTest {
 
                 assertTrue(page.items.first { it.id == "11" }.isPo)
                 assertFalse(page.items.first { it.id == "12" }.isPo)
+            }
+        }
+    }
+
+    @Test
+    fun aTopicCarriesTheBoardNameFromTheCatalogInsteadOfAnEmptyString() = runBlocking {
+        // NMB payloads carry `fid` but no name; the catalog does. Without this join every
+        // subscription/search card rendered a dangling `nmb · `.
+        TestDb().use { db ->
+            db.database.channelQueries.insertChannel(
+                ai.saniou.thread.domain.model.forum.Channel(
+                    id = "4",
+                    name = "综合版1",
+                    displayName = "综合版1",
+                    description = "",
+                    descriptionText = null,
+                    groupId = "1",
+                    groupName = "综合",
+                    sourceName = "nmb",
+                    sourceId = "nmb",
+                    sort = 0,
+                    topicCount = null,
+                    postCount = null,
+                    autoDelete = null,
+                ).toEntity(),
+            )
+            ktorfitContract(json("/showf", forumThreads(1..19))).use { contract ->
+                val page = contract.source(db).getChannelTopicsPage(
+                    channelId = "4",
+                    request = PageRequest(limit = 19, queryFingerprint = "all"),
+                ).getOrThrow()
+
+                assertEquals("综合版1", page.items.first().channelName)
             }
         }
     }

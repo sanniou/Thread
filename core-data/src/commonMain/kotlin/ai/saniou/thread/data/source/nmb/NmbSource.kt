@@ -387,11 +387,12 @@ class NmbSource(
         } else {
             nmbXdApi.showf(fid, page.toLong())
         }
+        val channelName = channelNameOf(channelId)
         return when (response) {
             is SaniouResult.Success -> response.data.map {
                 // Keep the catalog id the page was read through, so a topic opened from a
                 // timeline points back at the timeline and not the same-numbered board.
-                it.toDomain(cdnManager.currentCdnUrl.value, channelId)
+                it.toDomain(cdnManager.currentCdnUrl.value, channelId, channelName)
             }
 
             is SaniouResult.Error -> throw response.ex as? Exception
@@ -406,7 +407,8 @@ class NmbSource(
 
             val response = nmbXdApi.thread(tid, page.toLong())
             if (response is SaniouResult.Success) {
-                Result.success(response.data.toDomain(cdnManager.currentCdnUrl.value))
+                val topic = response.data.toDomain(cdnManager.currentCdnUrl.value)
+                Result.success(topic.copy(channelName = channelNameOf(topic.channelId)))
             } else {
                 Result.failure((response as SaniouResult.Error).ex)
             }
@@ -420,6 +422,24 @@ class NmbSource(
             topic.toMetadata().copy(
                 totalPages = nmbThreadPageCount(topic.commentCount)
             )
+        }
+    }
+
+    /**
+     * The board/timeline name for a catalog id, read from the same tables the catalog uses.
+     *
+     * NMB topic payloads carry `fid` but no name; leaving `channelName` empty made every
+     * subscription/search card render a dangling `nmb · `.
+     */
+    private suspend fun channelNameOf(channelId: String): String {
+        val (fid, timeline) = parseNmbChannelId(channelId) ?: return ""
+        return if (timeline) {
+            db.timeLineQueries.getTimeLineById(fid).executeAsOneOrNull()
+                ?.displayName?.takeIf(String::isNotBlank)
+                ?: db.timeLineQueries.getTimeLineById(fid).executeAsOneOrNull()?.name.orEmpty()
+        } else {
+            db.channelQueries.getChannel(id = fid.toString(), sourceId = id)
+                .executeAsOneOrNull()?.name.orEmpty()
         }
     }
 

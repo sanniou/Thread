@@ -101,6 +101,13 @@ class DomainArticleDependenciesV2(
     }
 }
 
+/**
+ * An undated item (epoch 0 sentinel from the feed parser) has no label. Rendering
+ * `relativeTimeLabelV2(now, 0)` printed 「N 个月前」, a date the feed never sent.
+ */
+internal fun articlePublishedLabelV2(nowMs: Long, publishedAtMillis: Long): String =
+    if (publishedAtMillis <= 0L) "" else relativeTimeLabelV2(nowMs, publishedAtMillis)
+
 internal fun Article.toArticleV2(sourceName: String, nowMs: Long): ArticleV2 {
     val body = content.ifBlank { rawContent.orEmpty() }.ifBlank { description }
     val blocks = ArticleHtmlParserV2.parse(body)
@@ -110,7 +117,7 @@ internal fun Article.toArticleV2(sourceName: String, nowMs: Long): ArticleV2 {
         sourceName = sourceName,
         title = title,
         author = author?.takeIf { it.isNotBlank() },
-        publishedLabel = relativeTimeLabelV2(nowMs, publishDate.toEpochMilliseconds()),
+        publishedLabel = articlePublishedLabelV2(nowMs, publishDate.toEpochMilliseconds()),
         readingMinutes = readingMinutesV2(blocks.map { it.text }, description),
         excerpt = description,
         blocks = blocks,
@@ -124,13 +131,14 @@ internal fun Article.toArticleV2(sourceName: String, nowMs: Long): ArticleV2 {
 }
 
 internal fun ArticleWithSource.toSummaryV2(nowMs: Long): ArticleSummaryV2 {
-    val label = relativeTimeLabelV2(nowMs, article.publishDate.toEpochMilliseconds())
+    val label = articlePublishedLabelV2(nowMs, article.publishDate.toEpochMilliseconds())
     return ArticleSummaryV2(
         id = article.id,
         sourceId = article.feedSourceId,
         sourceName = sourceName,
         title = article.title,
-        meta = if (sourceName.isBlank()) label else "$sourceName · $label",
+        meta = listOfNotNull(sourceName.takeIf { it.isNotBlank() }, label.takeIf { it.isNotBlank() })
+            .joinToString(" · "),
         accent = SourceIdentityTableV2.accentFor(article.feedSourceId),
     )
 }

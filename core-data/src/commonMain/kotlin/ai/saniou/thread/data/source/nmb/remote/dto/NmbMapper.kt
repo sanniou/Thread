@@ -120,6 +120,7 @@ fun Thread.toDomain(
      * same-numbered board instead.
      */
     channelId: String = fid.toString(),
+    channelName: String = "",
 ): Topic = Topic(
     id = id.toString(),
     sourceName = "nmb",
@@ -130,7 +131,7 @@ fun Thread.toDomain(
     author = createAuthor(userHash, name),
     createdAt = now.toTime(), // DTO uses 'now' string
     channelId = channelId,
-    channelName = "",
+    channelName = channelName,
     commentCount = replyCount,
     images = createImageList(img, ext, cdnUrl),
     isLocal = false,
@@ -208,6 +209,7 @@ fun Thread.toDomainComment(sourceId: String, cdnUrl: String): Comment {
 fun ForumThread.toDomain(
     cdnUrl: String,
     channelId: String = fid.toString(),
+    channelName: String = "",
 ): Topic {
     val author = Author(
         id = userHash,
@@ -227,7 +229,7 @@ fun ForumThread.toDomain(
         author = author,
         createdAt = now.toTime(),
         channelId = channelId, // channelId
-        channelName = "",
+        channelName = channelName,
         commentCount = replyCount, // commentCount
         images = images,
         isLocal = false,

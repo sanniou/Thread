@@ -368,13 +368,15 @@ unconditionally (`:157`). `RelatedContentSection.kt:73` prints
 Fix: keep `publishedAt` nullable and hide the label at 0 (the card is shown from the topic detail
 "related" section, both shells' shared widget).
 
-### F15 — Reader date/title placeholders
+### F15 — Reader date/title placeholders **FIXED 2026-12-08**
 
 `RssParser.kt:26` defaults a missing item title to `"No Title"`; `:39` and `:68` default a missing
 `pubDate`/`published` to `Clock.System.now()`. An undated item therefore reads `刚刚` and sorts
 first (`ArticleItem.kt:119` renders `publishDate`). The reference feed parser keeps the server's
-value and a missing date is absent, not "now". Fix: `publishDate` nullable (or the feed's fetch
-time labelled as such) and omit the label when unknown.
+value and a missing date is absent, not "now". Fix applied: a missing title falls back to the item link, a missing date becomes an explicit
+epoch-0 sentinel (sorts last) and `articlePublishedLabelV2` omits the label at 0. No schema change:
+`0` means unknown at the one place that renders it. Pinned by `RssParserPlaceholdersTest` and
+`aLastActivityTimeIsNotRenderedAsTheCreationTime`.
 
 ### F16 — NMB 楼主 badge missing on desktop **FIXED 2026-12-08**
 
@@ -401,7 +403,7 @@ consistent with the boost mapper.
 
 Fix applied: both mappers use `?: 0`, and the reaction URL omits the post number when it is unknown.
 
-### F18 — NMB board name never mapped
+### F18 — NMB board name never mapped **FIXED 2026-12-08**
 
 `NmbMapper` sets `channelName = ""` in every NMB `Topic` (`NmbMapper.kt:110,195`) and
 `TopicMapper.kt:50,100,142` does the same for cached rows, although the board name exists in the
@@ -409,8 +411,9 @@ Fix applied: both mappers use `?: 0`, and the reaction URL omits the post number
 non-blank (`ForumThreadCard.kt:197-199`), so NMB subscription/user/search cards show `nmb · ` with a
 dangling separator, and the feed's `TimelinePostCard` renders an empty channel `Text`
 (`feature-feed/.../FeedSections.kt:192-198`). The reference resolves the board name from the
-catalog. Fix: join the `Channel` row (or store the name on the topic row) and render nothing when
-it is empty instead of a bare separator.
+catalog. Fix applied: `NmbSource.channelNameOf` reads the board or timeline name from the catalog tables
+and the page/detail mappers carry it, so the field is no longer empty. v2 already suppressed a
+blank name. Pinned by `aTopicCarriesTheBoardNameFromTheCatalogInsteadOfAnEmptyString`.
 
 ### F19 — Tieba reply count is +1
 

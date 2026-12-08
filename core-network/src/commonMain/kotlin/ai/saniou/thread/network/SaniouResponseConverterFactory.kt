@@ -47,12 +47,22 @@ class SaniouResponseConverterFactory : Converter.Factory {
                                 ) {
                                     return SaniouResult.success(emptyList<Any>())
                                 }
-                                if (rawBody != null) {
-                                    return SaniouResult.error(
-                                        RuntimeException(rawBody.split(":").last().trim())
-                                    )
-                                }
-                                SaniouResult.error(ex)
+                                // Report what actually failed. The old `rawBody.split(":").last()`
+                                // threw away the decoder's message (the missing field and its
+                                // path) and surfaced a JSON fragment like `null}]}]}}`, which hid
+                                // every server-shape change behind a meaningless string.
+                                val detail = ex.message
+                                    ?.lineSequence()
+                                    ?.firstOrNull()
+                                    ?.takeIf(String::isNotBlank)
+                                val excerpt = rawBody
+                                    ?.replace(WHITESPACE, " ")
+                                    ?.trim()
+                                    ?.take(240)
+                                    ?.takeIf(String::isNotBlank)
+                                SaniouResult.error(
+                                    RuntimeException(decodeFailureMessage(detail, excerpt), ex),
+                                )
                             }
                         }
 
@@ -121,4 +131,21 @@ fun ByteArray.decodeUnicodeEscapes(): String {
         i++
     }
     return result.toString()
+
+}
+
+private val WHITESPACE = Regex("\\s+")
+
+/**
+ * Message for a response that decoded to the wrong shape.
+ *
+ * Keeps the decoder's own detail (the missing field and its JSON path) and appends a short
+ * body excerpt. The previous `rawBody.split(":").last()` reported a JSON fragment such as
+ * `null}]}]}}`, which hid every server-shape change behind a meaningless string.
+ */
+internal fun decodeFailureMessage(detail: String?, excerpt: String?): String = when {
+    detail != null && excerpt != null -> "$detail (body: $excerpt)"
+    detail != null -> detail
+    excerpt != null -> "响应无法解析：$excerpt"
+    else -> "响应无法解析"
 }

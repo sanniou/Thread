@@ -330,10 +330,7 @@ internal fun ai.saniou.thread.domain.model.reader.ArticleWithSource.toReaderArti
     sourceName = sourceName.ifBlank { article.feedSourceId },
     title = article.title.ifBlank { "无标题文章" },
     excerpt = article.description.replace('\n', ' ').replace('\r', ' ').trim().take(180),
-    publishedLabel = relativeTimeLabelV2(
-        nowMs,
-        article.publishDate.toEpochMilliseconds(),
-    ),
+    publishedLabel = articlePublishedLabelV2(nowMs, article.publishDate.toEpochMilliseconds()),
     read = article.isRead,
     bookmarked = article.isBookmarked,
     accent = SourceIdentityTableV2.accentFor(article.feedSourceId),

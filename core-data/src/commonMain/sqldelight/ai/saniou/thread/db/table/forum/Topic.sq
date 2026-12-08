@@ -157,7 +157,7 @@ SELECT Topic.*
 FROM Topic
 JOIN TopicListing ON Topic.sourceId = TopicListing.sourceId AND Topic.id = TopicListing.topicId
 WHERE TopicListing.sourceId = :sourceId AND TopicListing.listType = 'channel' AND TopicListing.listId = :channelId AND TopicListing.page = :page
-ORDER BY Topic.lastReplyAt DESC;
+ORDER BY MAX(Topic.lastReplyAt, Topic.createdAt) DESC;
 
 getTopicsByChannel:
 SELECT Topic.*
@@ -170,7 +170,7 @@ SELECT Topic.*
 FROM Topic
 JOIN TopicListing ON Topic.sourceId = TopicListing.sourceId AND Topic.id = TopicListing.topicId
 WHERE TopicListing.sourceId = :sourceId AND TopicListing.listType = 'channel' AND TopicListing.listId = :channelId
-ORDER BY Topic.lastReplyAt DESC
+ORDER BY MAX(Topic.lastReplyAt, Topic.createdAt) DESC
 LIMIT :limit OFFSET :offset;
 
 getTopicsInChannelKeyset:
@@ -197,7 +197,7 @@ UPDATE Topic SET lastViewedCommentId = :last_read_comment_id WHERE sourceId = :s
 searchTopics:
 SELECT * FROM Topic
 WHERE (CAST(id AS TEXT) LIKE ('%' || :query || '%') OR title LIKE ('%' || :query || '%') OR content LIKE ('%' || :query || '%'))
-ORDER BY lastReplyAt DESC
+ORDER BY MAX(lastReplyAt, createdAt) DESC
 LIMIT :limit OFFSET :offset;
 
 countSearchTopics:
@@ -206,7 +206,7 @@ WHERE (CAST(id AS TEXT) LIKE ('%' || :query || '%') OR title LIKE ('%' || :query
 
 getRecentTopicsForCollection:
 SELECT * FROM Topic
-ORDER BY lastReplyAt DESC, createdAt DESC
+ORDER BY MAX(lastReplyAt, createdAt) DESC
 LIMIT :limit OFFSET :offset;
 
 getForumTopicCacheStats:
@@ -220,7 +220,7 @@ GROUP BY sourceId;
 getTopicsByUserHashOffset:
 SELECT * FROM Topic
 WHERE sourceId = :sourceId AND authorId = :authorId
-ORDER BY lastReplyAt DESC
+ORDER BY MAX(lastReplyAt, createdAt) DESC
 LIMIT :limit OFFSET :offset;
 
 countTopicsByUserHash:

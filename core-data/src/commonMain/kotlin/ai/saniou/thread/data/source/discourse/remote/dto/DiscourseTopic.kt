@@ -50,6 +50,7 @@ data class DiscourseTopic(
     val views: Int? = null,
     @SerialName("like_count")
     val likeCount: Int? = null,
+    @Serializable(with = DiscourseTagNamesSerializer::class)
     val tags: List<String>? = null,
     @SerialName("category_id")
     val categoryId: Long = 0,

@@ -23,7 +23,7 @@ class RssParser : FeedParser {
             val rss = xml.decodeFromString(Rss.serializer(), content)
             rss.channel.items.mapNotNull { item ->
                 val link = item.link ?: return@mapNotNull null
-                val title = item.title ?: "No Title"
+                val title = item.title?.takeIf { it.isNotBlank() } ?: link
 
                 val rawHtml = item.contentEncoded?.takeIf { it.isNotBlank() } ?: item.description ?: ""
 
@@ -36,7 +36,7 @@ class RssParser : FeedParser {
                     rawContent = rawHtml,
                     link = link,
                     author = item.creator,
-                    publishDate = item.pubDate?.let { parseRssDate(it) } ?: Clock.System.now(),
+                    publishDate = item.pubDate?.let { parseRssDate(it) } ?: UNKNOWN_PUBLISH_DATE,
                     isRead = false,
                     isBookmarked = false
                 )
@@ -66,7 +66,7 @@ class RssParser : FeedParser {
                 link = link,
                 author = entry.select("author > name").first()?.text(),
                 publishDate = date?.let { runCatching { Instant.parse(it) }.getOrNull() }
-                    ?: Clock.System.now(),
+                    ?: UNKNOWN_PUBLISH_DATE,
                 isRead = false,
                 isBookmarked = false,
             )
@@ -92,12 +92,12 @@ class RssParser : FeedParser {
         try {
             val parts = date.trim().split(' ').filter { it.isNotBlank() }
             // 预期至少有5个部分: Day, DD, MMM, YYYY, HH:MM:SS, [TZ]
-            if (parts.size < 5) return Clock.System.now()
+            if (parts.size < 5) return UNKNOWN_PUBLISH_DATE
 
             // 星期几被忽略 (parts[0])
-            val day = parts[1].toIntOrNull() ?: return Clock.System.now()
-            val month = monthMap[parts[2]] ?: return Clock.System.now()
-            val year = parts[3].toIntOrNull() ?: return Clock.System.now()
+            val day = parts[1].toIntOrNull() ?: return UNKNOWN_PUBLISH_DATE
+            val month = monthMap[parts[2]] ?: return UNKNOWN_PUBLISH_DATE
+            val year = parts[3].toIntOrNull() ?: return UNKNOWN_PUBLISH_DATE
 
             val timeParts = parts[4].split(':')
             val hour = timeParts[0].toIntOrNull() ?: 0
@@ -130,7 +130,16 @@ class RssParser : FeedParser {
             return localDateTime.toInstant(offset)
 
         } catch (_: Exception) {
-            return Clock.System.now()
+            return UNKNOWN_PUBLISH_DATE
         }
+    }
+
+    private companion object {
+        /**
+         * An item with no date is not "published now". The sentinel sorts last and the row
+         * hides the label; the old `now()` fallback made undated items look brand new and
+         * rank above everything.
+         */
+        val UNKNOWN_PUBLISH_DATE: Instant = Instant.fromEpochMilliseconds(0)
     }
 }

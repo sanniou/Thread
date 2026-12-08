@@ -14,10 +14,15 @@ import kotlin.time.Clock
 class TiebaParameterProvider(
     private val accountRepository: AccountRepository
 ) {
-    // Cache for synchronous access required by Ktor interceptors
-    private var cachedBduss: String = "lpNRTJpc055fjFpfm90Um5xeURVNnBsU3hoWWQ1S01QdENPWDdERFdtMHFES3RrRVFBQUFBJCQAAAAAAAAAAAEAAABo7csqxM-52LK7zcsAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACp~g2Qqf4Nkd"
-    private var cachedSToken: String = "6d39212131010612a58545d887d7a798c9f155cbc8baec65a3878dd5f7e3aaf1"
-    private var cachedUid: String = "718007656"
+    // Cache for synchronous access required by Ktor interceptors.
+    //
+    // These start empty and are filled from the account repository in `init`. They must never
+    // carry a baked-in session: a committed BDUSS/stoken is a live credential (it was, and it
+    // had to be rotated). Public reads work anonymously; anything that needs a login fails
+    // until the reader signs in.
+    private var cachedBduss: String = ""
+    private var cachedSToken: String = ""
+    private var cachedUid: String = ""
     private var cachedTbs: String = ""
     private var cachedZid: String = ""
 
