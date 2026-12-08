@@ -1,0 +1,42 @@
+package ai.saniou.thread.ui.pilot
+
+import ai.saniou.coreui.design.tokens.ThreadThemeMode
+import ai.saniou.thread.v2.channels.ChannelDependenciesV2
+import ai.saniou.thread.v2.feed.FeedDependenciesV2
+import ai.saniou.thread.v2.thread.ThreadDependenciesV2
+import ai.saniou.thread.ui.app.ThreadWorkspace
+import ai.saniou.thread.ui.shell.ThreadDestination
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+
+/**
+ * Test host: the real pilot filling the test window. Motion is reduced so the skeleton
+ * shimmer never keeps the test clock busy; the window size is set by the harness
+ * (`runDesktopComposeUiTest(width = 1440, height = 900)` resolves the wide shell class).
+ *
+ * [feedDependencies] defaults to a fresh port double, remembered so the feed store is not
+ * rebuilt when the host recomposes; a test that asserts on feed calls passes its own instance.
+ */
+@Composable
+internal fun WorkspaceTestHost(
+    channelDependencies: ChannelDependenciesV2,
+    threadDependencies: ThreadDependenciesV2 = WorkspaceThreadDependencies(),
+    feedDependencies: FeedDependenciesV2? = null,
+    mode: ThreadThemeMode = ThreadThemeMode.Paper,
+    unreadBadges: Map<ThreadDestination, Int> = emptyMap(),
+) {
+    val feeds = feedDependencies ?: remember { WorkspaceFeedDependencies() }
+    Box(modifier = Modifier.fillMaxSize()) {
+        ThreadWorkspace(
+            channelDependencies = channelDependencies,
+            threadDependencies = threadDependencies,
+            feedDependencies = feeds,
+            mode = mode,
+            reducedMotion = true,
+            unreadBadges = unreadBadges,
+        )
+    }
+}

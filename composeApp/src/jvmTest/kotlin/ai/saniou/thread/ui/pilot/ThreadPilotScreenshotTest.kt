@@ -1,0 +1,118 @@
+package ai.saniou.thread.ui.pilot
+
+import ai.saniou.coreui.design.tokens.ThreadThemeMode
+import ai.saniou.thread.ui.pages.channels.ThreadChannelsTestTags
+import ai.saniou.thread.ui.pages.feed.ThreadFeedTestTags
+import ai.saniou.thread.ui.shell.ThreadShellTestTags
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.toAwtImage
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.v2.runDesktopComposeUiTest
+import java.io.File
+import javax.imageio.ImageIO
+import kotlin.test.Test
+import kotlin.test.assertTrue
+
+/**
+ * Render proof of the pilot in the two required themes (contract §6: Paper + Graphite).
+ * PNGs land in `build/reports/workspace/`; assertions only check that a real, multi-colour
+ * bitmap was produced, never pixel goldens.
+ */
+@OptIn(ExperimentalTestApi::class)
+class WorkspaceScreenshotTest {
+
+    @Test
+    fun paperWorkspaceScreenshot() = shoot(ThreadThemeMode.Paper, "workspace-paper.png")
+
+    @Test
+    fun graphiteWorkspaceScreenshot() = shoot(ThreadThemeMode.Graphite, "workspace-graphite.png")
+
+    @Test
+    fun paperFeedScreenshot() = shootFeed(ThreadThemeMode.Paper, "workspace-feed-paper.png")
+
+    @Test
+    fun graphiteFeedScreenshot() = shootFeed(ThreadThemeMode.Graphite, "workspace-feed-graphite.png")
+
+    /**
+     * The Feed destination with a row really open: list on the left, the shared reader on the
+     * right. The rows carry all three states the contract asks for (unread, saved, no count).
+     */
+    private fun shootFeed(mode: ThreadThemeMode, fileName: String) =
+        runDesktopComposeUiTest(width = 1440, height = 900) {
+            val feeds = WorkspaceFeedDependencies(
+                page = { _, _ -> Result.success(threadTestFeedPage(items = threadTestFeedRows())) },
+            )
+            setContent {
+                WorkspaceTestHost(
+                    channelDependencies = WorkspaceChannelDependencies(),
+                    feedDependencies = feeds,
+                    mode = mode,
+                )
+            }
+            waitForIdle()
+            onNodeWithText("信息流").performClick()
+            waitForIdle()
+            onNodeWithTag(ThreadFeedTestTags.row("nmb:t1")).performClick()
+            waitForIdle()
+
+            onNodeWithTag(ThreadFeedTestTags.List).assertExists()
+            onNodeWithTag(ThreadFeedTestTags.Reader).assertExists()
+
+            val image = onNodeWithTag(ThreadShellTestTags.Shell).captureToImage()
+            writePng(image, fileName)
+        }
+
+    private fun shoot(mode: ThreadThemeMode, fileName: String) = runDesktopComposeUiTest(width = 1440, height = 900) {
+        val channels = WorkspaceChannelDependencies()
+        val threads = WorkspaceThreadDependencies()
+        setContent {
+            WorkspaceTestHost(
+                channelDependencies = channels,
+                threadDependencies = threads,
+                mode = mode,
+            )
+        }
+        waitForIdle()
+        onNodeWithText("综合版").performClick()
+        waitForIdle()
+        // The channel header prints the catalog's own counters and a sort row the source honours.
+        onNodeWithText("120 主题 · 860 回复").assertExists()
+        onNodeWithText("发贴时间").assertExists()
+        onNodeWithText("真实主题标题").performClick()
+        waitForIdle()
+        // The reader draws the floor rail instead of a duplicate 12/38 pill (contract §8.3).
+        onNodeWithTag(ThreadChannelsTestTags.FloorRail).assertExists()
+
+        val image = onNodeWithTag(ThreadShellTestTags.Shell).captureToImage()
+        writePng(image, fileName)
+        val reader = onNodeWithTag(ThreadChannelsTestTags.Reader).captureToImage()
+        writePng(reader, fileName.replace(".png", "-reader.png"))
+    }
+
+    private fun writePng(image: ImageBitmap, name: String) {
+        val pixels = image.toPixelMap()
+        val colors = HashSet<Int>()
+        var opaque = 0
+        for (y in 0 until pixels.height) {
+            for (x in 0 until pixels.width) {
+                val argb = pixels[x, y].toArgb()
+                colors += argb
+                if (argb ushr 24 != 0) opaque++
+            }
+        }
+        assertTrue(opaque > 0, "$name is fully transparent")
+        assertTrue(colors.size > 1, "$name is a flat fill; the pilot did not render")
+
+        val directory = File("build/reports/workspace")
+        directory.mkdirs()
+        val file = File(directory, name)
+        ImageIO.write(image.toAwtImage(), "png", file)
+        assertTrue(file.length() > 0, "$name was not written")
+    }
+}

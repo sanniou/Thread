@@ -1,0 +1,124 @@
+package ai.saniou.thread.ui.app
+
+import ai.saniou.coreui.design.tokens.ThreadThemeMode
+import ai.saniou.coreui.interaction.rememberThreadClipboard
+import ai.saniou.coreui.platform.AttachmentPicker
+import ai.saniou.thread.domain.repository.PostDraftRepository
+import ai.saniou.thread.ui.shell.ThreadDestination
+import ai.saniou.thread.v2.app.resolveThreadV2Repositories
+import ai.saniou.thread.v2.wiring.DomainChannelDependenciesV2
+import ai.saniou.thread.v2.wiring.DomainContentBlockFilterV2
+import ai.saniou.thread.v2.wiring.DomainFeedDependenciesV2
+import ai.saniou.thread.v2.wiring.DomainThreadDependenciesV2
+import ai.saniou.thread.v2.wiring.PostBookmarkWriterV2
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.first
+import org.kodein.di.DI
+import org.kodein.di.direct
+import org.kodein.di.instance
+
+/**
+ * The application: one shell, one set of destinations, one data graph.
+ *
+ * Every platform entry (desktop, Android, iOS) composes this and nothing else; a platform
+ * supplies only what the graph cannot know (attachment picker, share sheet, window
+ * controls). Destinations are filled in one at a time — see [ThreadWorkspace] — but there
+ * is no second app to fall back to.
+ *
+ * @param onShare platform share sheet; null keeps the action local (copy) instead of
+ * pretending something was shared.
+ */
+@Composable
+fun ThreadApp(
+    di: DI,
+    modifier: Modifier = Modifier,
+    attachmentPicker: AttachmentPicker? = null,
+    onShare: ((title: String, link: String) -> Unit)? = null,
+    mode: ThreadThemeMode = ThreadThemeMode.Paper,
+    titleBarModifier: Modifier = Modifier,
+    windowControls: (@Composable RowScope.() -> Unit)? = null,
+) {
+    val repositories = remember(di) { resolveThreadV2Repositories(di) }
+    val clipboard = rememberThreadClipboard()
+    val share: (String, String) -> Unit = onShare ?: { _, _ -> }
+    val channelDependencies = remember(repositories, onShare) {
+        DomainChannelDependenciesV2(
+            sourceRepository = repositories.sourceRepository,
+            registry = repositories.connectorRegistry,
+            settings = repositories.settingsRepository,
+            onShare = share,
+        )
+    }
+    val threadDependencies = remember(repositories, attachmentPicker, onShare) {
+        DomainThreadDependenciesV2(
+            topicRepository = repositories.topicRepository,
+            sourceRepository = repositories.sourceRepository,
+            postRepository = repositories.postRepository,
+            historyRepository = repositories.historyRepository,
+            registry = repositories.connectorRegistry,
+            bookmarkRepository = repositories.bookmarkRepository,
+            contentBlockRepository = repositories.contentBlockRepository,
+            postDraftRepository = runCatching {
+                di.direct.instance<PostDraftRepository>()
+            }.getOrNull(),
+            attachmentPicker = attachmentPicker,
+            onCopy = clipboard::copyText,
+            onShare = share,
+            // The reader asks the same account store the old shell asked, so "my floor"
+            // stays true instead of silently turning every own post into someone else's.
+            currentUserIdFor = { sourceId ->
+                repositories.accountRepository.getCurrentAccount(sourceId).first()
+                    ?.let { account -> account.uid ?: account.id }
+            },
+        )
+    }
+    val feedDependencies = remember(repositories, onShare) {
+        DomainFeedDependenciesV2(
+            sourceRepository = repositories.sourceRepository,
+            onCopy = clipboard::copyText,
+            onShare = share,
+            // 「不感兴趣」 is the server-side dislike: a source without a reaction
+            // connector fails instead of hiding the row locally.
+            onNotInterested = { item ->
+                repositories.reactionRepository.submitNotInterested(
+                    sourceId = item.sourceId,
+                    topicId = item.id.substringAfter(':'),
+                    channelId = null,
+                ).map { }
+            },
+            bookmarkWriter = PostBookmarkWriterV2(
+                bookmarkRepository = repositories.bookmarkRepository,
+                registry = repositories.connectorRegistry,
+            ),
+            topicRepository = repositories.topicRepository,
+            registry = repositories.connectorRegistry,
+            blockFilter = DomainContentBlockFilterV2(repositories.contentBlockRepository),
+            settings = repositories.settingsRepository,
+        )
+    }
+    // Real unread total for the rail badge; an empty inbox paints no badge.
+    val unread by produceState(initialValue = 0) {
+        runCatching {
+            repositories.inboxRepository.observeSummary().collect { summary ->
+                value = summary.unread
+            }
+        }
+    }
+
+    ThreadWorkspace(
+        channelDependencies = channelDependencies,
+        threadDependencies = threadDependencies,
+        feedDependencies = feedDependencies,
+        modifier = modifier,
+        mode = mode,
+        unreadBadges = if (unread > 0) mapOf(ThreadDestination.Inbox to unread) else emptyMap(),
+        titleBarModifier = titleBarModifier,
+        windowControls = windowControls,
+    )
+}
