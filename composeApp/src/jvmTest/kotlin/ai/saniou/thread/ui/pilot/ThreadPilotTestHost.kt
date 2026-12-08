@@ -32,6 +32,10 @@ internal fun WorkspaceTestHost(
         remember { WorkspaceHistoryRepository() }.let { it },
     inboxRepository: ai.saniou.thread.domain.repository.InboxRepository =
         remember { WorkspaceInboxRepository() }.let { it },
+    inboxPagingRepository: ai.saniou.thread.domain.repository.InboxPagingRepository =
+        remember { WorkspaceInboxPagingRepository() }.let { it },
+    readLaterRepository: ai.saniou.thread.domain.repository.ReadLaterRepository =
+        remember { WorkspaceReadLaterRepository() }.let { it },
     unreadBadges: Map<ThreadDestination, Int> = emptyMap(),
     initialDestination: ThreadDestination = ThreadDestination.Channels,
 ) {
@@ -46,6 +50,8 @@ internal fun WorkspaceTestHost(
             settingsDependencies = settings,
             historyRepository = historyRepository,
             inboxRepository = inboxRepository,
+            inboxPagingRepository = inboxPagingRepository,
+            readLaterRepository = readLaterRepository,
             initialDestination = initialDestination,
             mode = mode,
             reducedMotion = true,

@@ -6,6 +6,7 @@ import ai.saniou.thread.domain.model.settings.MotionMode
 import ai.saniou.thread.domain.model.settings.ThemeMode
 import ai.saniou.thread.ui.pages.settings.ThreadSettingsDependencies
 import ai.saniou.coreui.platform.AttachmentPicker
+import ai.saniou.thread.domain.repository.InboxPagingRepository
 import ai.saniou.thread.domain.repository.PostDraftRepository
 import ai.saniou.thread.ui.shell.ThreadDestination
 import ai.saniou.thread.v2.app.resolveThreadV2Repositories
@@ -50,6 +51,7 @@ fun ThreadApp(
 ) {
     val repositories = remember(di) { resolveThreadV2Repositories(di) }
     val clipboard = rememberThreadClipboard()
+    val inboxPagingRepository = remember(di) { di.direct.instance<InboxPagingRepository>() }
     // The settings document is the only theme source. A stored 深色 must paint the
     // first frame dark, not flash Paper until the page is opened.
     val preferences by repositories.appearanceRepository.observe()
@@ -134,6 +136,8 @@ fun ThreadApp(
         settingsDependencies = ThreadSettingsDependencies(repositories.appearanceRepository),
         historyRepository = repositories.historyRepository,
         inboxRepository = repositories.inboxRepository,
+        inboxPagingRepository = inboxPagingRepository,
+        readLaterRepository = repositories.readLaterRepository,
         modifier = modifier,
         mode = effectiveMode,
         reducedMotion = reducedMotion,

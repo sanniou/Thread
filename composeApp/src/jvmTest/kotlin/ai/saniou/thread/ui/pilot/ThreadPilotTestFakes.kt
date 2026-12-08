@@ -3,11 +3,18 @@ package ai.saniou.thread.ui.pilot
 import ai.saniou.thread.domain.model.history.HistoryItem
 import ai.saniou.thread.domain.model.inbox.InboxEvent
 import ai.saniou.thread.domain.model.inbox.InboxFilter
+import ai.saniou.thread.domain.model.inbox.InboxFilterCounts
+import ai.saniou.thread.domain.model.inbox.InboxPage
 import ai.saniou.thread.domain.model.inbox.InboxSummary
+import ai.saniou.thread.domain.model.readlater.ReadLaterItem
+import ai.saniou.thread.domain.paging.Page
+import ai.saniou.thread.domain.paging.PageRequest
 import ai.saniou.thread.domain.model.settings.AppearancePreferences
 import ai.saniou.thread.domain.repository.AppearanceRepository
 import ai.saniou.thread.domain.repository.HistoryRepository
+import ai.saniou.thread.domain.repository.InboxPagingRepository
 import ai.saniou.thread.domain.repository.InboxRepository
+import ai.saniou.thread.domain.repository.ReadLaterRepository
 import androidx.paging.PagingData
 import androidx.paging.PagingSource
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -376,6 +383,11 @@ internal class WorkspaceHistoryRepository : HistoryRepository {
 
     override fun observeRecent(limit: Int) = flowOf(emptyList<HistoryItem>())
 
+    override suspend fun getHistoryPage(
+        typeFilter: String?,
+        request: PageRequest,
+    ): Result<Page<HistoryItem>> = Result.success(Page(items = emptyList()))
+
     override suspend fun addToHistory(item: HistoryItem) = Unit
 
     override suspend fun clearHistory() = Unit
@@ -398,4 +410,40 @@ internal class WorkspaceInboxRepository : InboxRepository {
     override suspend fun setSourceMuted(sourceId: String, muted: Boolean) = Unit
 
     override suspend fun delete(id: String) = Unit
+}
+
+
+/** Empty read-later store: the shelf then paints its own empty state. */
+internal class WorkspaceReadLaterRepository : ReadLaterRepository {
+    override suspend fun add(item: ReadLaterItem): Result<ReadLaterItem> = Result.success(item)
+
+    override suspend fun remove(id: String): Result<Unit> = Result.success(Unit)
+
+    override fun isSaved(sourceId: String, sourceType: String, targetId: String) = flowOf(false)
+
+    override fun observeCount() = flowOf(0L)
+
+    override suspend fun getPage(request: PageRequest): Result<Page<ReadLaterItem>> =
+        Result.success(Page(items = emptyList()))
+
+    override suspend fun clear(): Result<Unit> = Result.success(Unit)
+}
+
+
+/** Empty paged inbox; the keyset read answers a valid empty page. */
+internal class WorkspaceInboxPagingRepository : InboxPagingRepository {
+    override suspend fun getInboxPage(filter: InboxFilter, limit: Int, offset: Int) = InboxPage()
+
+    override suspend fun getInboxPage(
+        filter: InboxFilter,
+        request: PageRequest,
+    ): Result<Page<InboxEvent>> = Result.success(Page(items = emptyList()))
+
+    override suspend fun getInboxFilterCounts() = InboxFilterCounts()
+
+    override suspend fun getUnreadSourceIds(filter: InboxFilter) = emptyList<String>()
+
+    override suspend fun getInboxEvent(id: String): InboxEvent? = null
+
+    override fun observeMutedSourceIds() = flowOf(emptySet<String>())
 }

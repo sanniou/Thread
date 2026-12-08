@@ -5,7 +5,9 @@ import ai.saniou.coreui.design.tokens.ThreadAccent
 import ai.saniou.coreui.design.tokens.ThreadTheme
 import ai.saniou.coreui.design.tokens.ThreadThemeMode
 import ai.saniou.thread.domain.repository.HistoryRepository
+import ai.saniou.thread.domain.repository.InboxPagingRepository
 import ai.saniou.thread.domain.repository.InboxRepository
+import ai.saniou.thread.domain.repository.ReadLaterRepository
 import ai.saniou.thread.v2.channels.ChannelDependenciesV2
 import ai.saniou.thread.v2.feed.FeedDependenciesV2
 import ai.saniou.thread.v2.thread.ThreadDependenciesV2
@@ -13,6 +15,10 @@ import ai.saniou.thread.ui.pages.channels.ThreadChannelsPage
 import ai.saniou.thread.ui.pages.feed.ThreadFeedPage
 import ai.saniou.thread.ui.pages.home.ThreadHomeDependencies
 import ai.saniou.thread.ui.pages.home.ThreadHomePage
+import ai.saniou.thread.ui.pages.library.ThreadLibraryDependencies
+import ai.saniou.thread.ui.pages.inbox.ThreadInboxDependencies
+import ai.saniou.thread.ui.pages.inbox.ThreadInboxPage
+import ai.saniou.thread.ui.pages.library.ThreadLibraryPage
 import ai.saniou.thread.ui.pages.settings.ThreadSettingsDependencies
 import ai.saniou.thread.ui.pages.settings.ThreadSettingsPage
 import ai.saniou.thread.ui.shell.ThreadDestination
@@ -46,6 +52,8 @@ fun ThreadWorkspace(
     settingsDependencies: ThreadSettingsDependencies,
     historyRepository: HistoryRepository,
     inboxRepository: InboxRepository,
+    inboxPagingRepository: InboxPagingRepository,
+    readLaterRepository: ReadLaterRepository,
     initialDestination: ThreadDestination = ThreadDestination.Home,
     modifier: Modifier = Modifier,
     mode: ThreadThemeMode = ThreadThemeMode.Paper,
@@ -56,6 +64,18 @@ fun ThreadWorkspace(
     windowControls: (@Composable RowScope.() -> Unit)? = null,
 ) {
     var destination by remember { mutableStateOf(initialDestination) }
+    val inboxDependencies = remember(inboxRepository, inboxPagingRepository) {
+        ThreadInboxDependencies(
+            inboxRepository = inboxRepository,
+            inboxPagingRepository = inboxPagingRepository,
+        )
+    }
+    val libraryDependencies = remember(historyRepository, readLaterRepository) {
+        ThreadLibraryDependencies(
+            historyRepository = historyRepository,
+            readLaterRepository = readLaterRepository,
+        )
+    }
     val homeDependencies = remember(historyRepository, inboxRepository) {
         ThreadHomeDependencies(
             historyRepository = historyRepository,
@@ -86,6 +106,10 @@ fun ThreadWorkspace(
                     threadDependencies = threadDependencies,
                     shellClass = shellClass,
                 )
+
+                ThreadDestination.Library -> ThreadLibraryPage(dependencies = libraryDependencies)
+
+                ThreadDestination.Inbox -> ThreadInboxPage(dependencies = inboxDependencies)
 
                 ThreadDestination.Settings -> ThreadSettingsPage(
                     dependencies = settingsDependencies,

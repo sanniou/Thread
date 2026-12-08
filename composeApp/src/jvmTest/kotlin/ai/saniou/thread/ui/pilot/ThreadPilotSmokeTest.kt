@@ -121,12 +121,19 @@ class WorkspaceSmokeTest {
         waitForIdle()
         onNodeWithTag(ai.saniou.thread.ui.pages.feed.ThreadFeedTestTags.List).assertExists()
 
-        // A destination that is not built yet says so instead of painting placeholder rows.
+        // 书架 reads the real history/read-later stores and starts on 历史.
         onNodeWithTag(ThreadShellTestTags.railItem(ThreadDestination.Library)).performClick()
         waitForIdle()
-        onNodeWithText("书架还没做完").assertExists()
+        onNodeWithText("稍后读").assertExists()
+        onNodeWithText("还没有阅读记录。打开帖子或文章后会出现在这里。").assertExists()
 
-        onNodeWithText("回到板块").performClick()
+        // 消息 reads the real inbox store and starts on 全部.
+        onNodeWithTag(ThreadShellTestTags.railItem(ThreadDestination.Inbox)).performClick()
+        waitForIdle()
+        onNodeWithText("未读").assertExists()
+        onNodeWithText("消息箱是空的。").assertExists()
+
+        onNodeWithTag(ThreadShellTestTags.railItem(ThreadDestination.Channels)).performClick()
         waitForIdle()
         onNodeWithText("综合版").assertExists()
     }
