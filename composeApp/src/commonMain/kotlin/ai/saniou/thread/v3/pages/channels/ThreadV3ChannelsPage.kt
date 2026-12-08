@@ -36,6 +36,7 @@ object V3ChannelsTestTags {
     const val TopicList: String = "v3-channels-topics"
     const val Reader: String = "v3-channels-reader"
     const val ComposerDock: String = "v3-composer-dock"
+    const val FloorRail: String = "v3-floor-rail"
 }
 
 /**

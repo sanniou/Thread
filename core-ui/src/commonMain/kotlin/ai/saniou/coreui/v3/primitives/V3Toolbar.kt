@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -50,7 +51,9 @@ fun V3Toolbar(
                 val stroke = 1.dp.toPx()
                 val y = size.height - stroke / 2f
                 drawLine(colors.hairline, Offset(0f, y), Offset(size.width, y), stroke)
-            },
+            }
+            // Padding goes after the hairline so the rule still spans the pane edge.
+            .padding(horizontal = spacing.s16),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(spacing.s8),
     ) {

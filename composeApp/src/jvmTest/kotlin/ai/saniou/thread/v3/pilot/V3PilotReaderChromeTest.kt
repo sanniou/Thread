@@ -1,0 +1,140 @@
+package ai.saniou.thread.v3.pilot
+
+import ai.saniou.thread.domain.source.ChannelTopicSort
+import ai.saniou.thread.v2.thread.ThreadRequestV2
+import ai.saniou.thread.v3.pages.channels.V3ChannelsTestTags
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.ComposeUiTest
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.v2.runDesktopComposeUiTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+
+/**
+ * Reader-chrome rules that are not wiring: the floor rail really scrolls, the dock's primary
+ * button follows the store's own `canSend`, the character count exists only because the source
+ * declares a ceiling, and `Ctrl+Enter` goes through the same send port as the button.
+ */
+@OptIn(ExperimentalTestApi::class)
+class V3PilotReaderChromeTest {
+
+    private fun ComposeUiTest.openTopic(threads: V3PilotThreadDependencies) {
+        setContent {
+            V3PilotTestHost(
+                channelDependencies = V3PilotChannelDependencies(),
+                threadDependencies = threads,
+            )
+        }
+        waitForIdle()
+        onNodeWithText("综合版").performClick()
+        waitForIdle()
+        onNodeWithText("真实主题标题").performClick()
+        waitForIdle()
+    }
+
+    @Test
+    fun theChannelHeaderPrintsTheCatalogCountersAndNoInventedToday() =
+        runDesktopComposeUiTest(width = 1440, height = 900) {
+            setContent { V3PilotTestHost(channelDependencies = V3PilotChannelDependencies()) }
+            waitForIdle()
+            onNodeWithText("综合版").performClick()
+            waitForIdle()
+
+            // topicCount / postCount of the catalog row, nothing else.
+            onNodeWithText("120 主题 · 860 回复").assertExists()
+            // The description is printed by the header (and by the catalog row's own meta).
+            onAllNodesWithText("闲聊与日常").assertCountEquals(2)
+            onNodeWithText("今日", substring = true).assertDoesNotExist()
+        }
+
+    @Test
+    fun theSortRowAsksTheSourceForTheOrderTheReaderChose() =
+        runDesktopComposeUiTest(width = 1440, height = 900) {
+            val channels = V3PilotChannelDependencies()
+            setContent { V3PilotTestHost(channelDependencies = channels) }
+            waitForIdle()
+            onNodeWithText("综合版").performClick()
+            waitForIdle()
+
+            onNodeWithText("发贴时间").performClick()
+            waitForIdle()
+
+            assertEquals(ChannelTopicSort.SendTime, channels.sortRequests.last())
+            assertEquals("c1", channels.topicRequests.last().second)
+        }
+
+    @Test
+    fun theFloorRailJumpsToTheClickedFloor() = runDesktopComposeUiTest(width = 1440, height = 900) {
+        val threads = V3PilotThreadDependencies(
+            page = { request: ThreadRequestV2 ->
+                Result.success(v3TestThreadPage(request.topicId, postCount = 30))
+            },
+        )
+        openTopic(threads)
+
+        onNodeWithTag(V3ChannelsTestTags.FloorRail).assertExists()
+        // Floor 30 is far below the fold, so the lazy list has not composed it yet.
+        onNodeWithText("第 30 楼正文。").assertDoesNotExist()
+
+        onNodeWithContentDescription("跳到第 30 楼").performClick()
+        waitForIdle()
+
+        onNodeWithText("第 30 楼正文。").assertExists()
+    }
+
+    @Test
+    fun theComposerEnablesSendOnlyWhenTheDraftCarriesText() =
+        runDesktopComposeUiTest(width = 1440, height = 900) {
+            openTopic(V3PilotThreadDependencies())
+
+            onNodeWithText("发送").assertIsNotEnabled()
+
+            onNodeWithContentDescription("回复内容").performTextInput("好")
+            waitForIdle()
+
+            onNodeWithText("发送").assertIsEnabled()
+        }
+
+    @Test
+    fun theCharacterCountExistsOnlyBecauseTheSourceDeclaresALimit() =
+        runDesktopComposeUiTest(width = 1440, height = 900) {
+            openTopic(V3PilotThreadDependencies())
+
+            onNodeWithText("0 / 500").assertExists()
+            onNodeWithText("Ctrl+Enter 发送").assertExists()
+
+            onNodeWithContentDescription("回复内容").performTextInput("你好")
+            waitForIdle()
+
+            onNodeWithText("2 / 500").assertExists()
+        }
+
+    @Test
+    fun ctrlEnterSendsThroughTheSamePortAsTheButton() =
+        runDesktopComposeUiTest(width = 1440, height = 900) {
+            val threads = V3PilotThreadDependencies()
+            openTopic(threads)
+
+            onNodeWithContentDescription("回复内容").performTextInput("键盘发送")
+            onNodeWithContentDescription("回复内容").performKeyInput {
+                keyDown(Key.CtrlLeft)
+                keyDown(Key.Enter)
+                keyUp(Key.Enter)
+                keyUp(Key.CtrlLeft)
+            }
+            waitForIdle()
+
+            assertEquals("键盘发送", threads.replies.single().text)
+            assertEquals("t1", threads.replies.single().topicId)
+        }
+}

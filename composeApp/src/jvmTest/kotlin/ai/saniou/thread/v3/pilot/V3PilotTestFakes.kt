@@ -3,6 +3,7 @@ package ai.saniou.thread.v3.pilot
 import ai.saniou.coreui.v2.theme.ThreadSourceV2
 import ai.saniou.thread.domain.model.SourceCapabilities
 import ai.saniou.thread.domain.paging.PageToken
+import ai.saniou.thread.domain.source.ChannelTopicSort
 import ai.saniou.thread.v2.channels.ChannelDependenciesV2
 import ai.saniou.thread.v2.channels.ChannelItemV2
 import ai.saniou.thread.v2.channels.ChannelSourceV2
@@ -26,6 +27,8 @@ internal val v3TestSource = ChannelSourceV2(
     name = "A岛",
     accent = ThreadSourceV2.Nmbxd,
     capabilities = SourceCapabilities(supportsChannelCatalog = true),
+    // The sort row only renders for a source whose connector honours a topic order.
+    supportsChannelSort = true,
 )
 
 internal val v3TestChannel = ChannelItemV2(
@@ -71,6 +74,14 @@ internal class V3PilotChannelDependencies(
     var topicsError: String? = null,
 ) : ChannelDependenciesV2 {
     val topicRequests = mutableListOf<Triple<String, String, PageToken?>>()
+    val sortRequests = mutableListOf<ChannelTopicSort?>()
+
+    /** The sort chip is optimistic, so the save must succeed or the page re-reads the default. */
+    override suspend fun saveChannelSort(
+        sourceId: String,
+        channelId: String,
+        sort: ChannelTopicSort,
+    ): Result<Unit> = Result.success(Unit)
 
     override suspend fun sources(): List<ChannelSourceV2> = listOf(source)
 
@@ -87,6 +98,7 @@ internal class V3PilotChannelDependencies(
         classifyId: String?,
     ): Result<ChannelTopicPageV2> {
         topicRequests += Triple(sourceId, channelId, token)
+        sortRequests += sort
         topicsError?.let { return Result.failure(IllegalStateException(it)) }
         val channelPages = pages[channelId].orEmpty()
         val index = token?.value?.toIntOrNull()?.minus(1) ?: 0
@@ -95,7 +107,7 @@ internal class V3PilotChannelDependencies(
 }
 
 /** A page with a real original floor and one reply, in the shape the v2 reader expects. */
-internal fun v3TestThreadPage(topicId: String = "t1"): ThreadPageDataV2 = ThreadPageDataV2(
+internal fun v3TestThreadPage(topicId: String = "t1", postCount: Int = 2): ThreadPageDataV2 = ThreadPageDataV2(
     header = ThreadHeaderV2(
         topicId = topicId,
         sourceId = "nmb",
@@ -105,7 +117,7 @@ internal fun v3TestThreadPage(topicId: String = "t1"): ThreadPageDataV2 = Thread
         channelName = "综合版",
         title = "真实主题标题",
         authorName = "阿岛",
-        replyCount = 1,
+        replyCount = (postCount - 1).toLong(),
         lastReplyLabel = "1 小时前",
         tags = listOf("讨论"),
     ),
@@ -113,29 +125,44 @@ internal fun v3TestThreadPage(topicId: String = "t1"): ThreadPageDataV2 = Thread
         supportsReplies = true,
         hasUpvote = true,
         hasJumpPage = true,
+        // A declared ceiling is what makes the dock print a character count.
+        maxPostLength = 500,
     ),
-    posts = listOf(
-        ThreadPostV2(
-            id = "op-$topicId",
-            topicId = topicId,
-            kind = PostKindV2.Original,
-            floor = 1,
-            authorName = "阿岛",
-            timeLabel = "3 小时前",
-            body = "这是楼主的第一层正文，长度足够验证 68 字符的阅读行宽。",
-            likeCount = 2,
-        ),
-        ThreadPostV2(
-            id = "$topicId-r1",
-            topicId = topicId,
-            kind = PostKindV2.Reply,
-            floor = 2,
-            authorName = "岛友",
-            timeLabel = "1 小时前",
-            body = "这是第一层回复。",
-        ),
-    ),
+    posts = v3TestFloors(topicId = topicId, postCount = postCount),
+    totalItems = postCount.toLong(),
 )
+
+/** Floors 1..[postCount]: a real original plus replies with their own bodies and times. */
+internal fun v3TestFloors(topicId: String = "t1", postCount: Int = 2): List<ThreadPostV2> {
+    val floors = buildList {
+        add(
+            ThreadPostV2(
+                id = "op-$topicId",
+                topicId = topicId,
+                kind = PostKindV2.Original,
+                floor = 1,
+                authorName = "阿岛",
+                timeLabel = "3 小时前",
+                body = "这是楼主的第一层正文，长度足够验证 68 字符的阅读行宽。",
+                likeCount = 2,
+            ),
+        )
+        for (floor in 2..postCount) {
+            add(
+                ThreadPostV2(
+                    id = "$topicId-r$floor",
+                    topicId = topicId,
+                    kind = PostKindV2.Reply,
+                    floor = floor.toLong(),
+                    authorName = "岛友",
+                    timeLabel = "1 小时前",
+                    body = if (floor == 2) "这是第一层回复。" else "第 $floor 楼正文。",
+                ),
+            )
+        }
+    }
+    return floors
+}
 
 /**
  * Thread port double: records the real `loadThread` request, the posted reply and the

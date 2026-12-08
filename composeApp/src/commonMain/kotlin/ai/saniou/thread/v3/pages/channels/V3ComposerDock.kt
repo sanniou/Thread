@@ -16,12 +16,19 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 
@@ -30,20 +37,40 @@ import androidx.compose.ui.text.style.TextOverflow
  *
  * It edits the v2 store's own composer buffer and sends through `ThreadEventV2.SendReply`,
  * which is the same `sendReply` port (`TopicRepository`/`PostActionConnector`) the v2 dock
- * uses. The primary button is the only accent-filled control on the surface.
+ * uses. The send button's enabled state is the store's own `canSend` rule (blank draft,
+ * over-limit draft, failed attachment, locked topic, in-flight send), so it is never a
+ * decorative disabled button. The character count appears only when the source declares a
+ * `maxPostLength`; `Ctrl+Enter` sends from inside the field.
+ *
+ * The field draws its own 2dp focus ring (`V3Field` → `v3FocusRing`); the dock's only chrome
+ * is the hairline on top, because the reader body scrolls under it.
  */
 @Composable
 internal fun ComposerDock(state: ThreadStateV2, onEvent: (ThreadEventV2) -> Unit) {
-
     val colors = ThreadV3Theme.colors
     val typography = ThreadV3Theme.typography
     val spacing = ThreadV3Theme.spacing
     val composer = state.composer
+    val dialect = state.dialect
+    val canSend = composer.canSend(dialect, state.isLocked)
+    val limit = dialect.maxPostLength
+    val overLimit = composer.isOverLimit(dialect)
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .background(colors.surfaceRaised)
-            .testTag(V3ChannelsTestTags.ComposerDock),
+            .testTag(V3ChannelsTestTags.ComposerDock)
+            .onPreviewKeyEvent { event ->
+                val sends = event.type == KeyEventType.KeyDown &&
+                    event.isCtrlPressed &&
+                    event.key == Key.Enter
+                if (!sends) {
+                    false
+                } else {
+                    if (canSend) onEvent(ThreadEventV2.SendReply)
+                    true
+                }
+            },
     ) {
         V3Hairline()
         Column(
@@ -95,9 +122,31 @@ internal fun ComposerDock(state: ThreadStateV2, onEvent: (ThreadEventV2) -> Unit
                     onClick = { onEvent(ThreadEventV2.SendReply) },
                     variant = V3ButtonVariant.Primary,
                     size = V3ButtonSize.Medium,
-                    enabled = composer.canSend(state.dialect, state.isLocked),
+                    enabled = canSend,
                     loading = composer.sending,
                 )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(spacing.s8),
+            ) {
+                BasicText(
+                    text = "Ctrl+Enter 发送",
+                    style = typography.meta.copy(color = colors.inkMuted),
+                    maxLines = 1,
+                )
+                Spacer(modifier = Modifier.weight(1f))
+                if (limit != null) {
+                    BasicText(
+                        text = "${composer.text.length} / $limit",
+                        style = typography.meta.copy(
+                            color = if (overLimit) colors.danger else colors.inkMuted,
+                            fontFeatureSettings = "tnum",
+                        ),
+                        maxLines = 1,
+                    )
+                }
             }
         }
     }

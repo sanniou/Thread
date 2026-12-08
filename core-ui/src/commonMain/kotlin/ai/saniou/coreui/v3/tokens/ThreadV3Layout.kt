@@ -1,5 +1,9 @@
 package ai.saniou.coreui.v3.tokens
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
@@ -36,6 +40,17 @@ object ThreadV3Layout {
     /** Member/notification avatar inside a row. */
     val rowAvatar: Dp = 32.dp
 
+    /** Compact avatar of a topic row and a reader byline. */
+    val avatarSmall: Dp = 28.dp
+
+    /** Right-edge floor rail: 16dp hit strip around a 2dp track (contract §8.3). */
+    val floorRailWidth: Dp = 16.dp
+    val floorRailTrack: Dp = 2.dp
+    val floorRailTick: Dp = 10.dp
+
+    /** Vertical travel of the 180ms reader topic swap (contract §5). */
+    val readerSwapShift: Dp = 6.dp
+
     /** Skeleton block that matches a two-line list row. */
     val skeletonBlock: Dp = 88.dp
 
@@ -59,17 +74,30 @@ object ThreadV3Layout {
     val topicListWidth: Dp = 300.dp
     val topicListWidthWide: Dp = 320.dp
 
-    /**
-     * Reader measure of contract §2: at most 68 characters of body text.
-     *
-     * The body step is 14sp; a CJK glyph is one em and a Latin glyph averages ~0.52em,
-     * so 68 characters stop at 68 × 0.52 × 14sp ≈ 496dp. The measure is a ceiling, not a
-     * width: a narrower pane keeps its own width and only the excess becomes whitespace.
-     */
-    val readingMeasure: Dp = 496.dp
-
     /** Shell breakpoints, measured on the window width (contract §1). */
     val breakpointTwoPane: Dp = 720.dp
     val breakpointThreePane: Dp = 1024.dp
     val breakpointWideRail: Dp = 1440.dp
 }
+
+/**
+ * Reader measure of contract §2: at most 68 characters of body text.
+ *
+ * The ceiling is derived from the *body step itself* instead of a frozen dp literal: a
+ * Latin glyph averages ~0.52em, so 68 characters stop at 68 × 0.52 × fontSize. At the
+ * default 14sp body that is ≈496dp, and a theme that grows the body step widens the
+ * measure with it. It is a ceiling, not a width — a narrower pane keeps its own width
+ * and only the excess becomes whitespace.
+ */
+@Composable
+fun v3ReadingMeasure(
+    characters: Int = 68,
+    style: TextStyle = ThreadV3Theme.typography.body,
+): Dp {
+    val density = LocalDensity.current
+    return remember(style.fontSize, characters, density) {
+        with(density) { (style.fontSize * (characters * V3_AVERAGE_LATIN_EM)).toDp() }
+    }
+}
+
+private const val V3_AVERAGE_LATIN_EM = 0.52f

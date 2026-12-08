@@ -134,7 +134,9 @@ private fun SourceStrip(
     onSelect: (String) -> Unit,
 ) {
     val spacing = ThreadV3Theme.spacing
-    if (sources.isEmpty()) return
+    // One source cannot be switched away from, and the channel header already carries that
+    // source as a badge, so a single-source strip would only repeat itself.
+    if (sources.size <= 1) return
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -142,17 +144,13 @@ private fun SourceStrip(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(spacing.s6),
     ) {
-        if (sources.size == 1) {
-            V3Chip(label = selected?.name ?: sources.first().name, variant = V3ChipVariant.Tag)
-        } else {
-            sources.forEach { source ->
-                V3Chip(
-                    label = source.name,
-                    variant = V3ChipVariant.Filter,
-                    selected = source.id == selected?.id,
-                    onClick = { onSelect(source.id) },
-                )
-            }
+        sources.forEach { source ->
+            V3Chip(
+                label = source.name,
+                variant = V3ChipVariant.Filter,
+                selected = source.id == selected?.id,
+                onClick = { onSelect(source.id) },
+            )
         }
     }
 }

@@ -1,6 +1,7 @@
 package ai.saniou.thread.v3.pilot
 
 import ai.saniou.coreui.v3.tokens.ThreadV3ThemeMode
+import ai.saniou.thread.v3.pages.channels.V3ChannelsTestTags
 import ai.saniou.thread.v3.shell.ThreadV3ShellTestTags
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toArgb
@@ -44,11 +45,18 @@ class V3PilotScreenshotTest {
         waitForIdle()
         onNodeWithText("综合版").performClick()
         waitForIdle()
+        // The channel header prints the catalog's own counters and a sort row the source honours.
+        onNodeWithText("120 主题 · 860 回复").assertExists()
+        onNodeWithText("发贴时间").assertExists()
         onNodeWithText("真实主题标题").performClick()
         waitForIdle()
+        // The reader draws the floor rail instead of a duplicate 12/38 pill (contract §8.3).
+        onNodeWithTag(V3ChannelsTestTags.FloorRail).assertExists()
 
         val image = onNodeWithTag(ThreadV3ShellTestTags.Shell).captureToImage()
         writePng(image, fileName)
+        val reader = onNodeWithTag(V3ChannelsTestTags.Reader).captureToImage()
+        writePng(reader, fileName.replace(".png", "-reader.png"))
     }
 
     private fun writePng(image: ImageBitmap, name: String) {
