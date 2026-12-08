@@ -34,17 +34,40 @@ object ThreadV3Layout {
     /** Icon size for the 20dp line icon set (contract §3). */
     val icon: Dp = 20.dp
 
+    /** Inline icon that sits inside a Small button or a meta row. */
+    val iconSmall: Dp = 16.dp
+
     /** Unread dot; 8dp is a graphic, its row carries the hit target. */
     val unreadDot: Dp = 8.dp
+
+    /** Inline unread dot that trails a row's meta line in the board layout. */
+    val unreadDotInline: Dp = 6.dp
 
     /** Member/notification avatar inside a row. */
     val rowAvatar: Dp = 32.dp
 
-    /** Compact avatar of a topic row and a reader byline. */
+    /** Compact avatar of a topic row. */
     val avatarSmall: Dp = 28.dp
+
+    /** Reader byline avatar (board: 40dp under the title). */
+    val avatarMedium: Dp = 40.dp
+
+    /** Composer dock glyph hit target (board: 32dp square, 4dp gap). */
+    val iconTouch: Dp = 32.dp
+
+    /** Blue send key of the dock (board: 36dp rounded square). */
+    val sendButton: Dp = 36.dp
 
     /** Right-edge floor rail: 16dp hit strip around a 2dp track (contract §8.3). */
     val floorRailWidth: Dp = 16.dp
+
+    /**
+     * Reserved right gutter of the reader: the rail column plus its breathing room.
+     *
+     * Content is inset by this much instead of letting the rail float over a floor's
+     * actions — an overlay that clips 回复 is not a decoration, it is a defect.
+     */
+    val readerGutter: Dp = 44.dp
     val floorRailTrack: Dp = 2.dp
     val floorRailTick: Dp = 10.dp
 
@@ -65,23 +88,36 @@ object ThreadV3Layout {
     /** Our own window chrome: a 44dp drag strip that also hosts the window controls. */
     val titleBarHeight: Dp = 44.dp
 
-    /** Left rail: labelled at ≥1440, icon-only below (contract §1). */
-    val railWide: Dp = 236.dp
-    val railCompact: Dp = 72.dp
-
-    /** Channels workspace columns: directory 236, topic list 300 / 320 on wide screens. */
-    val channelDirectoryWidth: Dp = 236.dp
-    val topicListWidth: Dp = 300.dp
-    val topicListWidthWide: Dp = 320.dp
-
     /**
-     * Feed workspace columns: the list flexes with the window but stops growing at 720, so a
-     * wide screen gives the extra width to the reader instead of a 1200dp row of text.
+     * Left rail: one icon-over-label column at every window width (m28171 board).
+     * [railItem] is the 56×56 hit area; the selected plate is 56 wide with a 10dp radius.
+     * [railIcon] is the measured glyph size of the board.
      */
-    val feedListMaxWidth: Dp = 720.dp
+    val railWidth: Dp = 72.dp
+    val railItem: Dp = 56.dp
+    val railIcon: Dp = 22.dp
 
-    /** Below this a feed row can no longer hold two lines of title plus its meta line. */
-    val feedListMinWidth: Dp = 320.dp
+    /** The workspace window floats 12dp in from the shell's sunken canvas. */
+    val canvasInset: Dp = 12.dp
+
+    /** The window's single soft shadow; the panes inside never cast one. */
+    val windowShadow: Dp = 8.dp
+
+    /** The window is one 14dp `surfaceRaised` plate; panes are split by 1dp hairlines. */
+    val paneRadius: Dp = 14.dp
+
+    /** Fixed workspace columns; only the reader absorbs the remaining width. */
+    val channelDirectoryWidth: Dp = 240.dp
+    val topicListWidth: Dp = 320.dp
+    val feedListWidth: Dp = 360.dp
+
+    /** Board list rows: channel and topic rows are 56dp; the channel tile is 36dp. */
+    val listRowHeight: Dp = 56.dp
+    val channelTile: Dp = 36.dp
+
+    /** Banner hero on the right of the channel header; hidden entirely when absent. */
+    val channelHeaderHeight: Dp = 112.dp
+    val channelBannerWidth: Dp = 112.dp
 
     /** Shell breakpoints, measured on the window width (contract §1). */
     val breakpointTwoPane: Dp = 720.dp

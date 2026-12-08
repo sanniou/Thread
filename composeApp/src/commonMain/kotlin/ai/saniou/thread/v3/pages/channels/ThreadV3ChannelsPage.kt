@@ -37,6 +37,8 @@ object V3ChannelsTestTags {
     const val Reader: String = "v3-channels-reader"
     const val ComposerDock: String = "v3-composer-dock"
     const val FloorRail: String = "v3-floor-rail"
+    const val FloorCounter: String = "v3-floor-counter"
+    const val ChannelBanner: String = "v3-channel-banner"
 }
 
 /**
@@ -114,20 +116,20 @@ fun ThreadV3ChannelsPage(
     Row(modifier = modifier.fillMaxSize().testTag(V3ChannelsTestTags.Page)) {
         when (shellClass.panes) {
             ThreadV3PaneCount.Three -> {
-                directory(Modifier.width(ThreadV3Layout.channelDirectoryWidth))
+                directory(Modifier.width(ThreadV3Layout.channelDirectoryWidth).fillMaxHeight())
                 PaneDivider()
-                topics(Modifier.width(topicListWidth(shellClass)), null)
+                topics(Modifier.width(ThreadV3Layout.topicListWidth).fillMaxHeight(), null)
                 PaneDivider()
-                reader(Modifier.weight(1f), null)
+                reader(Modifier.weight(1f).fillMaxHeight(), null)
             }
 
             ThreadV3PaneCount.Two -> {
-                directory(Modifier.width(ThreadV3Layout.channelDirectoryWidth))
+                directory(Modifier.width(ThreadV3Layout.channelDirectoryWidth).fillMaxHeight())
                 PaneDivider()
                 if (selection.topicId != null) {
-                    reader(Modifier.weight(1f), { selection.closeTopic() })
+                    reader(Modifier.weight(1f).fillMaxHeight(), { selection.closeTopic() })
                 } else {
-                    topics(Modifier.weight(1f), null)
+                    topics(Modifier.weight(1f).fillMaxHeight(), null)
                 }
             }
 
@@ -157,7 +159,11 @@ private fun ReaderSlot(
     val source = state.selectedSource
     val topicId = selection.topicId
     if (topicId == null || source == null) {
-        Column(modifier = modifier.fillMaxHeight().background(ThreadV3Theme.colors.surface)) {
+        Column(
+            modifier = modifier
+                .fillMaxSize()
+                .testTag(V3ChannelsTestTags.Reader),
+        ) {
             ReaderToolbar(
                 title = "阅读",
                 subtitle = channel?.title,
@@ -186,15 +192,7 @@ private fun ReaderSlot(
     )
 }
 
-/** The topic list is 300 at 1024–1439 and 320 on the wide rail (contract §1). */
-private fun topicListWidth(shellClass: ThreadV3ShellClass) =
-    if (shellClass == ThreadV3ShellClass.Wide) {
-        ThreadV3Layout.topicListWidthWide
-    } else {
-        ThreadV3Layout.topicListWidth
-    }
-
-/** 1dp hairline between panes; never a shadow (contract §1). */
+/** 1dp hairline between continuous columns of the one workspace window. */
 @Composable
 private fun PaneDivider() {
     Box(

@@ -43,6 +43,11 @@ fun V3Tabs(
     selectedId: String,
     onSelect: (String) -> Unit,
     modifier: Modifier = Modifier,
+    /**
+     * `true` splits the row into equal halves (a two-way switch); `false` keeps each tab at
+     * its own label width, left-aligned, which is how a board's sort row reads.
+     */
+    stretch: Boolean = true,
 ) {
     requireAtMostFive(items)
     val colors = ThreadV3Theme.colors
@@ -69,7 +74,7 @@ fun V3Tabs(
             val hovered = interaction.v3Hovered()
             Box(
                 modifier = Modifier
-                    .weight(1f)
+                    .then(if (stretch) Modifier.weight(1f) else Modifier)
                     .height(ThreadV3Layout.minTouchTarget)
                     .background(if (hovered && !selected) colors.surfaceSunken else colors.surface.copy(alpha = 0f))
                     .selectable(
@@ -90,7 +95,7 @@ fun V3Tabs(
                             )
                         }
                     }
-                    .padding(horizontal = spacing.s8),
+                    .padding(horizontal = if (stretch) spacing.s8 else spacing.s16),
                 contentAlignment = Alignment.Center,
             ) {
                 BasicText(

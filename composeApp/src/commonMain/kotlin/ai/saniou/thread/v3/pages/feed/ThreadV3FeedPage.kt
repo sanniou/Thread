@@ -15,7 +15,6 @@ import ai.saniou.thread.v3.shell.ThreadV3ShellClass
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -60,9 +59,6 @@ object V3FeedTestTags {
     fun row(itemId: String): String = "v3-feed-row-$itemId"
 }
 
-/** Share of the content width the list asks for on a multi-pane window, before the 720 cap. */
-private const val FEED_LIST_WIDTH_FRACTION = 0.45f
-
 /**
  * The Feed destination of contract §7.1: a real feed list and the shared thread reader.
  *
@@ -71,8 +67,9 @@ private const val FEED_LIST_WIDTH_FRACTION = 0.45f
  * page already ships. This file only decides geometry and which row is open; the reader is
  * `ThreadV3ReaderHost`, the same one the Channels destination composes.
  *
- * Wide windows are two panes (list + reader, 1dp hairline). The narrow class is a single
- * column: the list, then the reader as a drill-down with a back button. J/K move a local list
+ * Wide windows are two continuous columns of the one workspace window (fixed 360dp list +
+ * reader, 1dp hairline between). The narrow class is a single column: the list, then the
+ * reader as a drill-down with a back button. J/K move a local list
  * cursor, Enter opens, Esc returns from the reader; the cursor is page state, not a global
  * registry.
  */
@@ -163,29 +160,23 @@ fun ThreadV3FeedPage(
                 }
             }
 
-            else -> BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-                val listWidth = (maxWidth * FEED_LIST_WIDTH_FRACTION).coerceIn(
-                    minimumValue = ThreadV3Layout.feedListMinWidth,
-                    maximumValue = ThreadV3Layout.feedListMaxWidth,
+            else -> Row(modifier = Modifier.fillMaxSize()) {
+                V3FeedListPane(
+                    state = state,
+                    onEvent = store::dispatch,
+                    openItemId = selection.target?.itemId,
+                    cursor = cursor,
+                    onOpenRow = openRow,
+                    listState = listState,
+                    modifier = Modifier.width(ThreadV3Layout.feedListWidth).fillMaxHeight(),
                 )
-                Row(modifier = Modifier.fillMaxSize()) {
-                    V3FeedListPane(
-                        state = state,
-                        onEvent = store::dispatch,
-                        openItemId = selection.target?.itemId,
-                        cursor = cursor,
-                        onOpenRow = openRow,
-                        listState = listState,
-                        modifier = Modifier.width(listWidth),
-                    )
-                    FeedPaneDivider()
-                    FeedReaderSlot(
-                        target = selection.target,
-                        threadDependencies = threadDependencies,
-                        modifier = Modifier.weight(1f),
-                        onBack = null,
-                    )
-                }
+                FeedPaneDivider()
+                FeedReaderSlot(
+                    target = selection.target,
+                    threadDependencies = threadDependencies,
+                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                    onBack = null,
+                )
             }
         }
     }
@@ -193,6 +184,17 @@ fun ThreadV3FeedPage(
 
 /** Sentinels are cheaper than a nullable index and keep `coerceIn` readable. */
 private const val NO_CURSOR = -1
+
+/** 1dp hairline between the feed list and the reader column. */
+@Composable
+private fun FeedPaneDivider() {
+    Box(
+        modifier = Modifier
+            .fillMaxHeight()
+            .width(1.dp)
+            .background(ThreadV3Theme.colors.hairline),
+    )
+}
 
 /**
  * J/K (and the arrow keys) move the list cursor, Enter opens it, Esc leaves the narrow reader.
@@ -245,7 +247,6 @@ private fun FeedReaderSlot(
         Column(
             modifier = modifier
                 .fillMaxHeight()
-                .background(ThreadV3Theme.colors.surface)
                 .testTag(V3FeedTestTags.Reader),
         ) {
             ReaderToolbar(title = "阅读", subtitle = null, onBack = null, onRefresh = null)
@@ -270,16 +271,5 @@ private fun FeedReaderSlot(
         onBack = onBack,
         testTag = V3FeedTestTags.Reader,
         backContentDescription = "返回信息流",
-    )
-}
-
-/** 1dp hairline between panes; never a shadow (contract §1). */
-@Composable
-private fun FeedPaneDivider() {
-    Box(
-        modifier = Modifier
-            .fillMaxHeight()
-            .width(1.dp)
-            .background(ThreadV3Theme.colors.hairline),
     )
 }

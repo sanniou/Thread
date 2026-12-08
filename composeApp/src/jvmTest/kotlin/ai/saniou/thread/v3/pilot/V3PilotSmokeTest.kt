@@ -187,8 +187,7 @@ class V3PilotSmokeTest {
         assertEquals(ThreadV3PaneCount.Two, ThreadV3ShellClass.Medium.panes)
         assertEquals(ThreadV3PaneCount.Three, ThreadV3ShellClass.Regular.panes)
         assertEquals(ThreadV3PaneCount.Three, ThreadV3ShellClass.Wide.panes)
-        assertTrue(ThreadV3ShellClass.Wide.labelledRail)
-        assertTrue(!ThreadV3ShellClass.Regular.labelledRail)
         assertTrue(ThreadV3ShellClass.Compact.bottomNavigation)
+        assertTrue(!ThreadV3ShellClass.Wide.bottomNavigation)
     }
 }

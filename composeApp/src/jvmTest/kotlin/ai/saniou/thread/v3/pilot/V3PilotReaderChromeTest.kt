@@ -52,8 +52,8 @@ class V3PilotReaderChromeTest {
 
             // topicCount / postCount of the catalog row, nothing else.
             onNodeWithText("120 主题 · 860 回复").assertExists()
-            // The description is printed by the header (and by the catalog row's own meta).
-            onAllNodesWithText("闲聊与日常").assertCountEquals(2)
+            // The catalog row prints compact counts; the description lives in the header.
+            onAllNodesWithText("闲聊与日常").assertCountEquals(1)
             onNodeWithText("今日", substring = true).assertDoesNotExist()
         }
 
@@ -97,12 +97,12 @@ class V3PilotReaderChromeTest {
         runDesktopComposeUiTest(width = 1440, height = 900) {
             openTopic(V3PilotThreadDependencies())
 
-            onNodeWithText("发送").assertIsNotEnabled()
+            onNodeWithContentDescription("发送").assertIsNotEnabled()
 
             onNodeWithContentDescription("回复内容").performTextInput("好")
             waitForIdle()
 
-            onNodeWithText("发送").assertIsEnabled()
+            onNodeWithContentDescription("发送").assertIsEnabled()
         }
 
     @Test
@@ -110,13 +110,13 @@ class V3PilotReaderChromeTest {
         runDesktopComposeUiTest(width = 1440, height = 900) {
             openTopic(V3PilotThreadDependencies())
 
-            onNodeWithText("0 / 500").assertExists()
+            onNodeWithText("0/500").assertExists()
             onNodeWithText("Ctrl+Enter 发送").assertExists()
 
             onNodeWithContentDescription("回复内容").performTextInput("你好")
             waitForIdle()
 
-            onNodeWithText("2 / 500").assertExists()
+            onNodeWithText("2/500").assertExists()
         }
 
     @Test

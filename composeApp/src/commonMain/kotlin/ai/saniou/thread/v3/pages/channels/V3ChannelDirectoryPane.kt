@@ -4,20 +4,27 @@ import ai.saniou.coreui.v3.primitives.V3Chip
 import ai.saniou.coreui.v3.primitives.V3ChipVariant
 import ai.saniou.coreui.v3.primitives.V3Empty
 import ai.saniou.coreui.v3.primitives.V3EmptyKind
+import ai.saniou.coreui.v3.primitives.V3Icon
+import ai.saniou.coreui.v3.primitives.V3IconName
 import ai.saniou.coreui.v3.primitives.V3IconButton
 import ai.saniou.coreui.v3.primitives.V3IconButtonSize
 import ai.saniou.coreui.v3.primitives.V3IconButtonVariant
-import ai.saniou.coreui.v3.primitives.V3Row
-import ai.saniou.coreui.v3.primitives.V3RowVariant
+import ai.saniou.coreui.v3.primitives.V3PaneHeader
+import ai.saniou.coreui.v3.primitives.V3RemoteImage
 import ai.saniou.coreui.v3.primitives.V3SkeletonRow
-import ai.saniou.coreui.v3.primitives.V3Toolbar
+import ai.saniou.coreui.v3.primitives.v3Hovered
+import ai.saniou.coreui.v3.tokens.ThreadV3Layout
 import ai.saniou.coreui.v3.tokens.ThreadV3Theme
 import ai.saniou.thread.v2.channels.ChannelCatalogPhaseV2
 import ai.saniou.thread.v2.channels.ChannelEventV2
 import ai.saniou.thread.v2.channels.ChannelItemV2
 import ai.saniou.thread.v2.channels.ChannelSourceV2
 import ai.saniou.thread.v2.channels.ChannelStateV2
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,24 +32,39 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 
 /**
  * Left column of the Channels workspace: the real channel catalog.
  *
- * Rows come from `ChannelDependenciesV2.observeChannels` through `ChannelStoreV2`; the
- * trailing number is the catalog's own topic count and nothing else. The catalog carries
- * no per-channel unread count and no "updated today" flag, so neither is painted — a
- * fabricated counter is exactly what contract §0.1 forbids.
+ * Rows are the board's 56dp channel rows: a 36dp rounded tile painted from the catalog's
+ * own `color` / `emoji` / `logoUrl`, the channel name at 15sp and a stats line at 11sp from
+ * the real `topicCount` / `postCount` fields. The catalog carries no daily counter or
+ * per-channel unread flag, so none is painted — a fabricated number is exactly what
+ * contract §0.1 forbids.
  */
 @Composable
 fun V3ChannelDirectoryPane(
@@ -56,10 +78,9 @@ fun V3ChannelDirectoryPane(
     Column(
         modifier = modifier
             .fillMaxHeight()
-            .background(colors.surface)
             .testTag(V3ChannelsTestTags.Directory),
     ) {
-        V3Toolbar(
+        V3PaneHeader(
             title = "板块",
             subtitle = state.selectedSource?.name,
             actions = {
@@ -69,10 +90,7 @@ fun V3ChannelDirectoryPane(
                     variant = V3IconButtonVariant.Plain,
                     size = V3IconButtonSize.Small,
                 ) {
-                    BasicText(
-                        text = "↻",
-                        style = ThreadV3Theme.typography.bodyStrong.copy(color = colors.inkSecondary),
-                    )
+                    V3Icon(name = V3IconName.Refresh)
                 }
             },
         )
@@ -188,6 +206,10 @@ private fun GroupHeader(name: String, count: Int) {
     }
 }
 
+/**
+ * One 56dp channel row: real colour/logo/emoji tile, 15sp title, 11sp stats, selected row
+ * filled with `accentSoft` (the board keeps the directory flat, so no accent bar here).
+ */
 @Composable
 private fun ChannelRow(
     channel: ChannelItemV2,
@@ -196,27 +218,146 @@ private fun ChannelRow(
     onClick: () -> Unit,
 ) {
     val colors = ThreadV3Theme.colors
+    val typography = ThreadV3Theme.typography
     val spacing = ThreadV3Theme.spacing
-    V3Row(
-        title = channel.title,
-        meta = channel.description.takeIf { it.isNotBlank() },
-        variant = V3RowVariant.Channel,
-        selected = selected,
-        onClick = onClick,
-        modifier = Modifier.padding(start = spacing.s16 * depth),
-        trailing = channel.topicCount?.let { count ->
-            {
+    val motion = ThreadV3Theme.motion
+    val radii = ThreadV3Theme.radius
+    val interaction = remember { MutableInteractionSource() }
+    val hovered = interaction.v3Hovered()
+    val background by animateColorAsState(
+        targetValue = when {
+            selected -> colors.accentSoft
+            hovered -> colors.surfaceSunken
+            else -> Color.Transparent
+        },
+        animationSpec = motion.tweenSpec(motion.feedbackMs, motion.easeOut),
+        label = "v3-channel-row-background",
+    )
+    // The board prints compact figures above the row's 11sp stats line; the header below
+    // carries the labelled totals, so the directory never repeats that exact string.
+    val stats = listOfNotNull(
+        channel.topicCount?.let { v3CompactCount(it) },
+        channel.postCount?.let { v3CompactCount(it) },
+    ).joinToString(" · ").ifBlank { channel.description }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(ThreadV3Layout.listRowHeight)
+            // The board insets the selected/hovered plate by 8/4 with the 10dp radius;
+            // the row's hit area stays the full column width.
+            .drawBehind {
+                val insetX = spacing.s8.toPx()
+                val insetY = spacing.s4.toPx()
+                drawRoundRect(
+                    color = background,
+                    topLeft = Offset(insetX, insetY),
+                    size = Size(size.width - insetX * 2, size.height - insetY * 2),
+                    cornerRadius = CornerRadius(radii.md.toPx()),
+                )
+            }
+            .hoverable(interactionSource = interaction)
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                role = Role.Button,
+                onClick = onClick,
+            )
+            .padding(start = spacing.s16 + spacing.s16 * depth, end = spacing.s12)
+            .semantics { if (selected) this.selected = true },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(spacing.s12),
+    ) {
+        ChannelTile(channel = channel)
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(spacing.s2),
+        ) {
+            BasicText(
+                text = channel.title,
+                style = typography.listTitle.copy(color = colors.ink),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (stats.isNotBlank()) {
                 BasicText(
-                    text = "$count 主题",
-                    style = ThreadV3Theme.typography.meta.copy(
+                    text = stats,
+                    style = typography.label.copy(
                         color = colors.inkMuted,
                         fontFeatureSettings = "tnum",
                     ),
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
-        },
-    )
+        }
+    }
+}
+
+/** 36dp rounded tile: the source logo when it sent one, else its emoji on its own colour. */
+@Composable
+private fun ChannelTile(channel: ChannelItemV2) {
+    val colors = ThreadV3Theme.colors
+    val typography = ThreadV3Theme.typography
+    val radii = ThreadV3Theme.radius
+    val shape = RoundedCornerShape(radii.md)
+    val tileColor = v3ChannelColor(channel.color) ?: colors.accentSoft
+    Box(
+        modifier = Modifier
+            .size(ThreadV3Layout.channelTile)
+            .clip(shape)
+            .background(tileColor),
+        contentAlignment = Alignment.Center,
+    ) {
+        when {
+            !channel.logoUrl.isNullOrBlank() -> V3RemoteImage(
+                url = channel.logoUrl,
+                contentDescription = null,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop,
+            )
+
+            !channel.emoji.isNullOrBlank() -> BasicText(
+                text = channel.emoji,
+                style = typography.title.copy(color = colors.ink, lineHeight = typography.title.fontSize),
+                maxLines = 1,
+            )
+
+            else -> BasicText(
+                text = channel.title.take(1),
+                style = typography.heading.copy(color = colors.onAccentSoft),
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+/**
+ * Compact figure for the directory's 11sp stats line: `842`, `8.7k`, `12.5k`, `1.2m`.
+ * Computed from the catalog's real counts, never a placeholder.
+ */
+internal fun v3CompactCount(value: Long): String = when {
+    value < 1_000 -> value.toString()
+    value < 1_000_000 -> v3Decimal(value / 1_000.0) + "k"
+    else -> v3Decimal(value / 1_000_000.0) + "m"
+}
+
+private fun v3Decimal(value: Double): String {
+    val tenths = (value * 10).toLong()
+    return if (tenths % 10 == 0L) "${tenths / 10}" else "${tenths / 10}.${tenths % 10}"
+}
+
+/**
+ * Parses the catalog's hex colour (`#RRGGBB` or `#AARRGGBB`, `#` optional). Anything else
+ * returns null so the tile falls back to `accentSoft` instead of an invented hue.
+ */
+internal fun v3ChannelColor(hex: String?): Color? {
+    val cleaned = hex?.trim()?.removePrefix("#") ?: return null
+    val value = cleaned.toLongOrNull(16) ?: return null
+    return when (cleaned.length) {
+        6 -> Color(0xFF000000 or value)
+        8 -> Color(value)
+        else -> null
+    }
 }
 
 private class ChannelEntry(val channel: ChannelItemV2, val depth: Int)

@@ -327,3 +327,77 @@ fun V3Dialog(
         }
     }
 }
+
+/**
+ * Pane header: a 56dp band shared by the three workspace columns so their titles sit on
+ * the same line (contract §1). The title is `heading` — a pane is chrome, not a page; the
+ * reader's own topic title keeps the `title` step below it.
+ *
+ * [showHairline] is opt-in: the reader uses it to separate its fixed chrome from the
+ * scrolling floors, the list panes rely on the gap instead of a rule.
+ */
+@Composable
+fun V3PaneHeader(
+    title: String,
+    modifier: Modifier = Modifier,
+    subtitle: String? = null,
+    onBack: (() -> Unit)? = null,
+    backContentDescription: String = "Back",
+    actions: (@Composable RowScope.() -> Unit)? = null,
+    showHairline: Boolean = false,
+) {
+    val colors = ThreadV3Theme.colors
+    val typography = ThreadV3Theme.typography
+    val spacing = ThreadV3Theme.spacing
+    Column(modifier = modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = ThreadV3Layout.toolbarHeight)
+                .padding(horizontal = spacing.s16),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(spacing.s8),
+        ) {
+            if (onBack != null) {
+                V3IconButton(
+                    contentDescription = backContentDescription,
+                    onClick = onBack,
+                    variant = V3IconButtonVariant.Plain,
+                    size = V3IconButtonSize.Medium,
+                ) {
+                    BasicText(
+                        text = "←",
+                        style = typography.heading.copy(color = colors.ink),
+                    )
+                }
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(spacing.s2),
+            ) {
+                BasicText(
+                    text = title,
+                    style = typography.heading.copy(color = colors.ink),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (subtitle != null) {
+                    BasicText(
+                        text = subtitle,
+                        style = typography.meta.copy(color = colors.inkMuted),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            if (actions != null) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(spacing.s4),
+                    content = actions,
+                )
+            }
+        }
+        if (showHairline) V3Hairline()
+    }
+}

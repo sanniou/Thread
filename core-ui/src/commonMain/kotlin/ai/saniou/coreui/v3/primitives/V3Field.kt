@@ -23,6 +23,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.SolidColor
@@ -62,6 +64,13 @@ fun V3Field(
     enabled: Boolean = true,
     onClear: (() -> Unit)? = null,
     fieldContentDescription: String? = null,
+    /** Slot after the text, e.g. the board's `⌘K` keycap. Never a control. */
+    trailing: (@Composable () -> Unit)? = null,
+    /**
+     * Focus target of the text itself. Callers that own a chord (`⌘K`) pass one here;
+     * focusing the outer column would not move the caret.
+     */
+    fieldFocusRequester: FocusRequester? = null,
 ) {
     val colors = ThreadV3Theme.colors
     val typography = ThreadV3Theme.typography
@@ -128,6 +137,13 @@ fun V3Field(
                         onValueChange = onValueChange,
                         modifier = Modifier
                             .fillMaxWidth()
+                            .then(
+                                if (fieldFocusRequester == null) {
+                                    Modifier
+                                } else {
+                                    Modifier.focusRequester(fieldFocusRequester)
+                                },
+                            )
                             .onFocusChanged { focused = it.isFocused }
                             .semantics {
                                 if (!enabled) disabled()
@@ -148,6 +164,7 @@ fun V3Field(
                         ),
                     )
                 }
+                if (trailing != null) trailing()
                 if (type == V3FieldType.Search && value.isNotEmpty() && onClear != null) {
                     V3IconButton(
                         contentDescription = "Clear search",

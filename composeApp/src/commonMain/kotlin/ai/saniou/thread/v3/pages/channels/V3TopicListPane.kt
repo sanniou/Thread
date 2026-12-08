@@ -4,24 +4,19 @@ import ai.saniou.coreui.v3.primitives.V3Avatar
 import ai.saniou.coreui.v3.primitives.V3Button
 import ai.saniou.coreui.v3.primitives.V3ButtonSize
 import ai.saniou.coreui.v3.primitives.V3ButtonVariant
-import ai.saniou.coreui.v3.primitives.V3Chip
-import ai.saniou.coreui.v3.primitives.V3ChipVariant
 import ai.saniou.coreui.v3.primitives.V3Empty
 import ai.saniou.coreui.v3.primitives.V3EmptyKind
-import ai.saniou.coreui.v3.primitives.V3Hairline
-import ai.saniou.coreui.v3.primitives.V3IconButton
-import ai.saniou.coreui.v3.primitives.V3IconButtonSize
-import ai.saniou.coreui.v3.primitives.V3IconButtonVariant
+import ai.saniou.coreui.v3.primitives.V3Field
+import ai.saniou.coreui.v3.primitives.V3FieldType
+import ai.saniou.coreui.v3.primitives.V3Keycap
 import ai.saniou.coreui.v3.primitives.V3SkeletonRow
 import ai.saniou.coreui.v3.primitives.v3Hovered
 import ai.saniou.coreui.v3.tokens.ThreadV3Layout
 import ai.saniou.coreui.v3.tokens.ThreadV3Theme
-import ai.saniou.thread.domain.source.ChannelTopicSort
 import ai.saniou.thread.v2.channels.ChannelEventV2
-import ai.saniou.thread.v2.channels.ChannelForumEventV2
-import ai.saniou.thread.v2.channels.ChannelItemV2
 import ai.saniou.thread.v2.channels.ChannelStateV2
 import ai.saniou.thread.v2.channels.ChannelTopicV2
+import ai.saniou.thread.v2.channels.ChannelSearchPhaseV2
 import ai.saniou.thread.v2.channels.ChannelTopicsPhaseV2
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
@@ -35,10 +30,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -49,26 +43,32 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 
 /**
  * Middle column: the selected channel's real topic page.
  *
- * The header is the channel itself — name at `title`, the source badge, the two counters the
- * catalog really carries (`topicCount` / `postCount`) and the board description. The sort row
- * appears only when the wired connector can honour it (`supportsChannelSort`); a source that
- * serves one fixed order gets no row at all instead of chips that do nothing.
- *
- * Paging stays the v2 store's own (`LoadMore` / `Retry`), so this pane only renders the four
- * states the store exposes. A topic row prints a reply count only when the payload carried one.
+ * The header (see [ChannelHeader]) is the board's tinted channel block; the rows below are
+ * two-line rows of contract §4 — `bodyStrong` title, one meta line, no excerpt (the reader
+ * carries the body). Paging stays the v2 store's own (`LoadMore` / `Retry`), so this pane
+ * only renders the four states the store exposes.
  */
 @Composable
 fun V3TopicListPane(
@@ -79,16 +79,44 @@ fun V3TopicListPane(
     modifier: Modifier = Modifier,
     onBack: (() -> Unit)? = null,
 ) {
-    val colors = ThreadV3Theme.colors
     Column(
         modifier = modifier
             .fillMaxHeight()
-            .background(colors.surface)
             .testTag(V3ChannelsTestTags.TopicList),
     ) {
         ChannelHeader(state = state, onEvent = onEvent, onBack = onBack)
+        if (state.supportsSearch && state.selectedChannel != null) {
+            TopicSearchField(state = state, onEvent = onEvent)
+        }
         Box(modifier = Modifier.fillMaxSize()) {
             when {
+                state.isSearching && state.searchPhase == ChannelSearchPhaseV2.Loading &&
+                    state.searchResults.isEmpty() -> Column(modifier = Modifier.fillMaxWidth()) {
+                    repeat(5) { V3SkeletonRow() }
+                }
+
+                state.isSearching && state.searchResults.isEmpty() &&
+                    state.searchPhase != ChannelSearchPhaseV2.Loading -> V3Empty(
+                    title = "没有匹配的主题",
+                    message = "「${state.searchSubmitted}」在「${state.selectedChannel?.title.orEmpty()}」内没有结果。",
+                    actionLabel = "退出搜索",
+                    onAction = { onEvent(ChannelEventV2.ClearSearch) },
+                    modifier = Modifier.align(Alignment.Center),
+                )
+
+                state.isSearching -> LazyColumn(modifier = Modifier.fillMaxSize()) {
+                    items(items = state.searchResults, key = { topic -> topic.id }) { topic ->
+                        TopicRow(
+                            topic = topic,
+                            selected = topic.topicId == selectedTopicId,
+                            onClick = { onSelectTopic(topic.topicId) },
+                        )
+                    }
+                    item(key = "topic-search-footer") {
+                        SearchFooter(state = state, onEvent = onEvent)
+                    }
+                }
+
                 state.selectedChannel == null -> V3Empty(
                     title = "选择一个板块",
                     message = "左侧目录里选一个板块，它的主题会加载到这里。",
@@ -134,156 +162,81 @@ fun V3TopicListPane(
 }
 
 /**
- * Channel header. Its first row is exactly [ThreadV3Layout.toolbarHeight] tall so the hairline
- * lands on the same y as the directory and reader toolbars; the meta block sits under it.
+ * Board search field of the middle column: a real in-forum search, only for a source that
+ * declared one (`supportsInChannelSearch`). `Ctrl/⌘+K` focuses it; Enter submits; the
+ * `⌘K` keycap is a label, the field is the control.
  */
 @Composable
-private fun ChannelHeader(
-    state: ChannelStateV2,
-    onEvent: (ChannelEventV2) -> Unit,
-    onBack: (() -> Unit)?,
-) {
-    val colors = ThreadV3Theme.colors
-    val typography = ThreadV3Theme.typography
+private fun TopicSearchField(state: ChannelStateV2, onEvent: (ChannelEventV2) -> Unit) {
     val spacing = ThreadV3Theme.spacing
-    val channel = state.selectedChannel
-    val source = state.selectedSource
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = ThreadV3Layout.toolbarHeight)
-                .padding(start = if (onBack == null) spacing.s16 else 0.dp, end = spacing.s16),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(spacing.s8),
-        ) {
-            if (onBack != null) {
-                V3IconButton(
-                    contentDescription = "返回板块目录",
-                    onClick = onBack,
-                    variant = V3IconButtonVariant.Plain,
-                    size = V3IconButtonSize.Medium,
-                ) {
-                    BasicText(
-                        text = "←",
-                        style = typography.heading.copy(color = colors.ink),
-                    )
+    val focusRequester = remember { FocusRequester() }
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = spacing.s12, vertical = spacing.s8)
+            .onPreviewKeyEvent { event ->
+                val chord = event.type == KeyEventType.KeyDown &&
+                    (event.isCtrlPressed || event.isMetaPressed) &&
+                    event.key == Key.K
+                if (!chord) {
+                    false
+                } else {
+                    focusRequester.requestFocus()
+                    true
                 }
-            }
-            Row(
-                modifier = Modifier.weight(1f),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(spacing.s8),
-            ) {
-                BasicText(
-                    text = channel?.title ?: "主题",
-                    style = typography.title.copy(color = colors.ink),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                if (source != null && source.name.isNotBlank()) {
-                    V3Chip(label = source.name, variant = V3ChipVariant.Tag)
-                }
-            }
-            V3IconButton(
-                contentDescription = "刷新主题列表",
-                onClick = { onEvent(ChannelEventV2.RefreshTopics) },
-                variant = V3IconButtonVariant.Plain,
-                size = V3IconButtonSize.Small,
-                enabled = channel != null,
-            ) {
-                BasicText(
-                    text = "↻",
-                    style = typography.bodyStrong.copy(color = colors.inkSecondary),
-                )
-            }
-        }
-        V3Hairline()
-        if (channel != null) {
-            ChannelMetaBlock(
-                channel = channel,
-                loadedTopics = state.totalItems,
-                sort = state.forums.sort,
-                sortable = source?.supportsChannelSort == true,
-                onSelectSort = { sort -> onEvent(ChannelForumEventV2.SetSort(sort)) },
-            )
-        }
+            },
+    ) {
+        V3Field(
+            value = state.searchQuery,
+            onValueChange = { onEvent(ChannelEventV2.SearchQueryChanged(it)) },
+            modifier = Modifier.fillMaxWidth(),
+            fieldFocusRequester = focusRequester,
+            type = V3FieldType.Search,
+            placeholder = "搜索「${state.selectedChannel?.title.orEmpty()}」",
+            fieldContentDescription = "吧内搜索",
+            onClear = if (state.searchQuery.isEmpty()) {
+                null
+            } else {
+                { onEvent(ChannelEventV2.ClearSearch) }
+            },
+            trailing = { V3Keycap(text = "⌘K") },
+        )
     }
 }
 
+/** Search results footer: how many hits, and the way back to the channel's own topics. */
 @Composable
-private fun ChannelMetaBlock(
-    channel: ChannelItemV2,
-    loadedTopics: Long?,
-    sort: ChannelTopicSort,
-    sortable: Boolean,
-    onSelectSort: (ChannelTopicSort) -> Unit,
-) {
+private fun SearchFooter(state: ChannelStateV2, onEvent: (ChannelEventV2) -> Unit) {
     val colors = ThreadV3Theme.colors
-    val typography = ThreadV3Theme.typography
     val spacing = ThreadV3Theme.spacing
-    val topics = channel.topicCount ?: loadedTopics
-    val meta = listOfNotNull(
-        topics?.let { "$it 主题" },
-        channel.postCount?.let { "$it 回复" },
-    ).joinToString(" · ")
     Column(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = spacing.s16, vertical = spacing.s12),
-        verticalArrangement = Arrangement.spacedBy(spacing.s6),
+        modifier = Modifier.fillMaxWidth().padding(vertical = spacing.s12),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(spacing.s8),
     ) {
-        if (meta.isNotBlank()) {
-            BasicText(
-                text = meta,
-                style = typography.meta.copy(
-                    color = colors.inkMuted,
-                    fontFeatureSettings = "tnum",
-                ),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        if (channel.description.isNotBlank()) {
-            BasicText(
-                text = channel.description,
-                style = typography.body.copy(color = colors.inkSecondary),
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        if (sortable) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(spacing.s8),
-            ) {
-                BasicText(
-                    text = "排序",
-                    style = typography.label.copy(color = colors.inkMuted),
-                )
-                ChannelTopicSort.entries.forEach { option ->
-                    V3Chip(
-                        label = option.label,
-                        variant = V3ChipVariant.Filter,
-                        selected = option == sort,
-                        onClick = { onSelectSort(option) },
-                    )
-                }
-            }
-        }
+        BasicText(
+            text = "${state.searchResults.size} 条结果",
+            style = ThreadV3Theme.typography.meta.copy(color = colors.inkMuted),
+        )
+        V3Button(
+            text = "退出搜索",
+            onClick = { onEvent(ChannelEventV2.ClearSearch) },
+            variant = V3ButtonVariant.Ghost,
+            size = V3ButtonSize.Small,
+        )
     }
 }
 
 /**
- * One topic row of contract §4: 28dp initials avatar, `bodyStrong` title, a real meta line and
- * a selection state made of `accentSoft` plus a 2dp accent bar — never a full pill. Hover is an
- * 80ms background fade, and the unread dot is painted only when the feed item carries it.
+ * One 56dp topic row of the board: 28dp avatar, 15sp title, one meta line, and a right
+ * column with the real reply count, the time and the unread dot. Selection is the
+ * `accentSoft` fill plus a 2dp accent bar; hover is the 80ms `surfaceSunken` fade.
  */
 @Composable
 private fun TopicRow(topic: ChannelTopicV2, selected: Boolean, onClick: () -> Unit) {
     val colors = ThreadV3Theme.colors
     val typography = ThreadV3Theme.typography
     val spacing = ThreadV3Theme.spacing
-    val density = ThreadV3Theme.density
     val motion = ThreadV3Theme.motion
     val feed = topic.feed
     val interaction = remember { MutableInteractionSource() }
@@ -298,16 +251,17 @@ private fun TopicRow(topic: ChannelTopicV2, selected: Boolean, onClick: () -> Un
         label = "v3-topic-row-background",
     )
     val accent = colors.accent
-    val meta = listOfNotNull(
-        feed.authorName.takeIf { it.isNotBlank() },
-        feed.timeLabel.takeIf { it.isNotBlank() },
-        feed.replyCount.takeIf { feed.replyCountKnown }?.let { "$it 回复" },
-        feed.hotLabel?.takeIf { it.isNotBlank() },
-    ).joinToString(" · ")
+    val meta = feed.authorName.takeIf { it.isNotBlank() }.orEmpty()
+    val count = if (feed.replyCountKnown) {
+        feed.replyCount.toString()
+    } else {
+        feed.hotLabel?.takeIf { it.isNotBlank() }.orEmpty()
+    }
+    val time = feed.timeLabel.takeIf { it.isNotBlank() }.orEmpty()
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = density.rowHeight)
+            .height(ThreadV3Layout.listRowHeight)
             .background(background)
             .drawBehind {
                 if (selected) {
@@ -333,31 +287,63 @@ private fun TopicRow(topic: ChannelTopicV2, selected: Boolean, onClick: () -> Un
         ) {
             BasicText(
                 text = feed.title,
-                style = typography.bodyStrong.copy(color = colors.ink),
+                style = typography.listTitle.copy(color = colors.ink),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             if (meta.isNotBlank()) {
                 BasicText(
                     text = meta,
-                    style = typography.meta.copy(
-                        color = colors.inkMuted,
-                        fontFeatureSettings = "tnum",
-                    ),
+                    style = typography.meta.copy(color = colors.inkMuted),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
         }
-        if (feed.unread) {
-            Box(
-                modifier = Modifier
-                    .size(ThreadV3Layout.unreadDot)
-                    .clip(CircleShape)
-                    .background(colors.unread),
-            )
+        if (count.isNotBlank() || time.isNotBlank() || feed.unread) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(spacing.s6),
+            ) {
+                Column(horizontalAlignment = Alignment.End) {
+                    if (count.isNotBlank()) {
+                        BasicText(
+                            text = count,
+                            style = typography.body.copy(
+                                color = colors.inkSecondary,
+                                fontFeatureSettings = "tnum",
+                            ),
+                            maxLines = 1,
+                        )
+                    }
+                    if (time.isNotBlank()) {
+                        BasicText(
+                            text = time,
+                            style = typography.label.copy(
+                                color = colors.inkMuted,
+                                fontFeatureSettings = "tnum",
+                            ),
+                            maxLines = 1,
+                        )
+                    }
+                }
+                UnreadDot(visible = feed.unread)
+            }
         }
     }
+}
+
+/** Inline unread marker that trails the meta line instead of occupying its own gutter. */
+@Composable
+internal fun UnreadDot(visible: Boolean) {
+    val colors = ThreadV3Theme.colors
+    Box(
+        modifier = Modifier
+            .size(ThreadV3Layout.unreadDotInline)
+            .clip(CircleShape)
+            .background(if (visible) colors.unread else Color.Transparent)
+            .semantics { if (visible) contentDescription = "未读" },
+    )
 }
 
 @Composable

@@ -2,17 +2,21 @@ package ai.saniou.thread.v3.pages.channels
 
 import ai.saniou.coreui.v3.primitives.V3Avatar
 import ai.saniou.coreui.v3.primitives.V3Button
+import ai.saniou.coreui.v3.primitives.V3Chip
+import ai.saniou.coreui.v3.primitives.V3ChipVariant
 import ai.saniou.coreui.v3.primitives.V3ButtonSize
 import ai.saniou.coreui.v3.primitives.V3ButtonVariant
 import ai.saniou.coreui.v3.primitives.V3Empty
 import ai.saniou.coreui.v3.primitives.V3EmptyKind
 import ai.saniou.coreui.v3.primitives.V3Hairline
+import ai.saniou.coreui.v3.primitives.V3Icon
+import ai.saniou.coreui.v3.primitives.V3IconName
 import ai.saniou.coreui.v3.primitives.V3IconButton
 import ai.saniou.coreui.v3.primitives.V3IconButtonSize
 import ai.saniou.coreui.v3.primitives.V3IconButtonVariant
 import ai.saniou.coreui.v3.primitives.V3Skeleton
 import ai.saniou.coreui.v3.primitives.V3SkeletonRow
-import ai.saniou.coreui.v3.primitives.V3Toolbar
+import ai.saniou.coreui.v3.primitives.V3PaneHeader
 import ai.saniou.coreui.v3.tokens.ThreadV3Layout
 import ai.saniou.coreui.v3.tokens.ThreadV3Theme
 import ai.saniou.coreui.v3.tokens.v3ReadingMeasure
@@ -32,18 +36,24 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -54,6 +64,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -136,14 +149,15 @@ fun V3ReaderPane(
     Column(
         modifier = modifier
             .fillMaxHeight()
-            .background(colors.surface)
             .testTag(testTag),
     ) {
         ReaderToolbar(
+            // Board crumb: board / topic. The large title lives in the body, so the bar keeps
+            // the reader oriented without repeating the 30sp heading.
             title = header?.channelName?.takeIf { it.isNotBlank() }
                 ?: header?.sourceName?.takeIf { it.isNotBlank() }
                 ?: "阅读",
-            subtitle = header?.sourceName?.takeIf { it.isNotBlank() && it != header.channelName },
+            subtitle = header?.title?.takeIf { it.isNotBlank() },
             onBack = onBack,
             onRefresh = { onEvent(ThreadEventV2.Refresh) },
             backContentDescription = backContentDescription,
@@ -229,8 +243,13 @@ private fun ReaderFloors(state: ThreadStateV2, onEvent: (ThreadEventV2) -> Unit)
         }
     }
     Box(modifier = Modifier.fillMaxSize()) {
-        LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
-            item(key = "reader-title") { ReaderTitleBlock(state = state) }
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize(),
+            // The rail owns this gutter, so no floor's actions can slide under it.
+            contentPadding = PaddingValues(end = ThreadV3Layout.readerGutter),
+        ) {
+            item(key = "reader-title") { ReaderTitleBlock(state = state, onEvent = onEvent) }
             itemsIndexed(items = posts, key = { _, post -> post.id }) { index, post ->
                 PostFloor(
                     post = post,
@@ -239,30 +258,73 @@ private fun ReaderFloors(state: ThreadStateV2, onEvent: (ThreadEventV2) -> Unit)
                     likeLabel = state.dialect.likeLabel,
                     onEvent = onEvent,
                 )
-                if (index < posts.lastIndex) V3Hairline()
+                // The board separates floors with whitespace, not rules.
             }
             item(key = "reader-footer") { ReaderFooter(state = state, onEvent = onEvent) }
         }
-        if (posts.size > 1) {
-            V3FloorRail(
-                posts = posts,
-                visibleIndices = visiblePosts,
-                onJump = { index ->
-                    scope.launch {
-                        if (motion.reducedMotion) {
-                            listState.scrollToItem(index + 1)
-                        } else {
-                            listState.animateScrollToItem(index + 1)
-                        }
-                    }
-                },
-                modifier = Modifier
-                    .align(Alignment.CenterEnd)
-                    .padding(end = spacing.s4, top = spacing.s24, bottom = spacing.s24)
-                    .testTag(V3ChannelsTestTags.FloorRail),
+        // Board keeps both, stacked at the right edge: the `12 / 38` capsule names the
+        // current floor, the rail below it shows where that floor sits. The capsule prints
+        // only server-declared totals.
+        Column(
+            modifier = Modifier
+                .align(Alignment.CenterEnd)
+                .fillMaxHeight()
+                // No fixed width: the capsule is wider than the 16dp rail, so the column
+                // takes the capsule's width and centres the rail under it. The list's own
+                // end padding is what keeps content clear of both.
+                .padding(end = spacing.s12, top = spacing.s16, bottom = spacing.s24),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(spacing.s8),
+        ) {
+            FloorCounterPill(
+                current = posts.getOrNull(visiblePosts.minOrNull() ?: 0)?.floor,
+                total = state.totalFloors,
+                modifier = Modifier.testTag(V3ChannelsTestTags.FloorCounter),
             )
+            if (posts.size > 1) {
+                V3FloorRail(
+                    posts = posts,
+                    visibleIndices = visiblePosts,
+                    onJump = { index ->
+                        scope.launch {
+                            if (motion.reducedMotion) {
+                                listState.scrollToItem(index + 1)
+                            } else {
+                                listState.animateScrollToItem(index + 1)
+                            }
+                        }
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag(V3ChannelsTestTags.FloorRail),
+                )
+            }
         }
     }
+}
+
+/** `12 / 38`: current floor over the total the source declared, `12` alone when it did not. */
+@Composable
+private fun FloorCounterPill(current: Long?, total: Long?, modifier: Modifier = Modifier) {
+    if (current == null) return
+    val colors = ThreadV3Theme.colors
+    val typography = ThreadV3Theme.typography
+    val spacing = ThreadV3Theme.spacing
+    val radii = ThreadV3Theme.radius
+    val label = if (total != null) "$current / $total" else "$current"
+    BasicText(
+        text = label,
+        style = typography.meta.copy(
+            color = colors.inkSecondary,
+            fontFeatureSettings = "tnum",
+        ),
+        modifier = modifier
+            .clip(RoundedCornerShape(radii.full))
+            .background(colors.surfaceRaised.copy(alpha = 0.92f))
+            .border(1.dp, colors.hairline, RoundedCornerShape(radii.full))
+            .padding(horizontal = spacing.s12, vertical = spacing.s4),
+        maxLines = 1,
+    )
 }
 
 @Composable
@@ -274,11 +336,12 @@ internal fun ReaderToolbar(
     backContentDescription: String = "返回主题列表",
 ) {
     val colors = ThreadV3Theme.colors
-    V3Toolbar(
+    V3PaneHeader(
         title = title,
         subtitle = subtitle,
         onBack = onBack,
         backContentDescription = backContentDescription,
+        showHairline = true,
         actions = if (onRefresh == null) {
             null
         } else {
@@ -289,10 +352,7 @@ internal fun ReaderToolbar(
                     variant = V3IconButtonVariant.Plain,
                     size = V3IconButtonSize.Small,
                 ) {
-                    BasicText(
-                        text = "↻",
-                        style = ThreadV3Theme.typography.bodyStrong.copy(color = colors.inkSecondary),
-                    )
+                    V3Icon(name = V3IconName.Refresh)
                 }
             }
         },
@@ -318,64 +378,125 @@ private fun ReaderSkeleton() {
  * the payload reported one — never a computed "N 分钟前".
  */
 @Composable
-private fun ReaderTitleBlock(state: ThreadStateV2) {
+private fun ReaderTitleBlock(state: ThreadStateV2, onEvent: (ThreadEventV2) -> Unit) {
     val colors = ThreadV3Theme.colors
     val typography = ThreadV3Theme.typography
     val spacing = ThreadV3Theme.spacing
     val header = state.header ?: return
     val measure = v3ReadingMeasure()
-    val originalTime = state.posts.firstOrNull { it.kind == PostKindV2.Original }?.timeLabel.orEmpty()
-    val bylineTime = originalTime.ifBlank { header.lastReplyLabel.orEmpty() }
+    val original = state.posts.firstOrNull { it.kind == PostKindV2.Original }
+    val bylineTime = original?.timeLabel?.takeIf { it.isNotBlank() }
+        ?: header.lastReplyLabel.orEmpty()
     val floorTotal = state.totalItems
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = spacing.s16, end = spacing.s16, top = spacing.s32, bottom = spacing.s24),
-        verticalArrangement = Arrangement.spacedBy(spacing.s12),
+            // Board hero: a soft top-down wash behind the title, not a photo and not a card.
+            .background(
+                Brush.verticalGradient(
+                    listOf(colors.accentSoft.copy(alpha = 0.85f), colors.surface),
+                ),
+            )
+            .padding(start = spacing.s24, end = spacing.s24, top = spacing.s24, bottom = spacing.s16),
+        verticalArrangement = Arrangement.spacedBy(spacing.s16),
     ) {
         BasicText(
             text = header.title.ifBlank { "无标题主题" },
-            style = typography.title.copy(color = colors.ink),
+            style = typography.display.copy(color = colors.ink),
             modifier = Modifier.widthIn(max = measure),
         )
+        // Byline row: real avatar, name, the source's own time, then the action capsules on
+        // the right — the board keeps the counts next to the author, not next to the title.
         Row(
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(spacing.s8),
+            horizontalArrangement = Arrangement.spacedBy(spacing.s12),
         ) {
-            V3Avatar(name = header.authorName, size = ThreadV3Layout.avatarSmall)
-            BasicText(
-                text = header.authorName.ifBlank { "匿名" },
-                style = typography.bodyStrong.copy(color = colors.ink),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+            V3Avatar(name = header.authorName, size = ThreadV3Layout.avatarMedium)
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(spacing.s2),
+            ) {
+                BasicText(
+                    text = header.authorName.ifBlank { "匿名" },
+                    style = typography.bodyStrong.copy(color = colors.ink),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                val meta = buildList {
+                    if (bylineTime.isNotBlank()) add(bylineTime)
+                    if (header.channelName.isNotBlank()) add("来自 ${header.channelName}")
+                    if (floorTotal != null) add("共 $floorTotal 楼")
+                }.joinToString(" · ")
+                if (meta.isNotBlank()) {
+                    BasicText(
+                        text = meta,
+                        style = typography.meta.copy(
+                            color = colors.inkMuted,
+                            fontFeatureSettings = "tnum",
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            header.viewCount?.let { views ->
+                ReaderPill(text = "浏览 ${compactCountV3(views)}")
+            }
+            ReaderPill(
+                text = if (original?.saved == true) "已收藏" else "收藏",
+                active = original?.saved == true,
+                onClick = original?.let { { onEvent(ThreadEventV2.ToggleSaved(it.id)) } },
             )
-            if (bylineTime.isNotBlank()) {
-                BasicText(
-                    text = "· $bylineTime",
-                    style = typography.meta.copy(color = colors.inkMuted),
-                    maxLines = 1,
-                )
-            }
-            if (floorTotal != null) {
-                BasicText(
-                    text = "· 共 $floorTotal 楼",
-                    style = typography.meta.copy(
-                        color = colors.inkMuted,
-                        fontFeatureSettings = "tnum",
-                    ),
-                    maxLines = 1,
-                )
-            }
         }
         if (header.tags.isNotEmpty()) {
-            BasicText(
-                text = header.tags.joinToString("  ") { "#$it" },
-                style = typography.meta.copy(color = colors.inkSecondary),
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Row(
+                modifier = Modifier.widthIn(max = measure),
+                horizontalArrangement = Arrangement.spacedBy(spacing.s6),
+            ) {
+                header.tags.take(4).forEach { tag ->
+                    V3Chip(label = "#$tag", variant = V3ChipVariant.Tag)
+                }
+            }
         }
     }
+}
+
+/** Board capsule: translucent surface, 1dp hairline, 12 radius; never a Material button. */
+@Composable
+private fun ReaderPill(text: String, active: Boolean = false, onClick: (() -> Unit)? = null) {
+    val colors = ThreadV3Theme.colors
+    val typography = ThreadV3Theme.typography
+    val spacing = ThreadV3Theme.spacing
+    val radii = ThreadV3Theme.radius
+    val interaction = remember { MutableInteractionSource() }
+    BasicText(
+        text = text,
+        style = typography.meta.copy(
+            color = if (active) colors.accent else colors.inkSecondary,
+            fontFeatureSettings = "tnum",
+        ),
+        modifier = Modifier
+            .clip(RoundedCornerShape(radii.full))
+            .background(colors.surfaceRaised.copy(alpha = 0.72f))
+            .border(1.dp, colors.hairline, RoundedCornerShape(radii.full))
+            .then(
+                if (onClick == null) Modifier else Modifier.clickable(
+                    interactionSource = interaction,
+                    indication = null,
+                    role = Role.Button,
+                    onClick = onClick,
+                ),
+            )
+            .padding(horizontal = spacing.s12, vertical = spacing.s6),
+    )
+}
+
+/** 1.2k style shortening; the value is real, only the formatting is compact. */
+internal fun compactCountV3(value: Long): String = when {
+    value >= 10_000 -> "${value / 1000}k"
+    value >= 1_000 -> String.format("%.1fk", value / 1000.0).replace(".0k", "k")
+    else -> value.toString()
 }
 
 @Composable

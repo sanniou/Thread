@@ -1,6 +1,7 @@
 package ai.saniou.coreui.v3.primitives
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,6 +15,8 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.text.style.TextOverflow
@@ -108,5 +111,29 @@ fun V3Hairline(modifier: Modifier = Modifier) {
             .fillMaxWidth()
             .height(1.dp)
             .background(ThreadV3Theme.colors.hairline),
+    )
+}
+
+/**
+ * Keyboard keycap of the board (`⌘K`, `Esc`).
+ *
+ * It is a *label*, never a control: it names the chord the field already listens for. Drawn
+ * with `surfaceSunken` on `hairline` so it reads as a physical key rather than a chip.
+ */
+@Composable
+fun V3Keycap(text: String, modifier: Modifier = Modifier) {
+    val colors = ThreadV3Theme.colors
+    val typography = ThreadV3Theme.typography
+    val radii = ThreadV3Theme.radius
+    val spacing = ThreadV3Theme.spacing
+    BasicText(
+        text = text,
+        style = typography.label.copy(color = colors.inkMuted),
+        modifier = modifier
+            .clip(RoundedCornerShape(radii.sm))
+            .background(colors.surfaceSunken)
+            .border(1.dp, colors.hairline, RoundedCornerShape(radii.sm))
+            .padding(horizontal = spacing.s6, vertical = spacing.s2),
+        maxLines = 1,
     )
 }

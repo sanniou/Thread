@@ -69,11 +69,12 @@ class V3TokenParityTest {
     @Test
     fun typographyMatchesTheSevenStepContract() {
         val type = ThreadV3Typography.Default
-        assertStep("display", type.display, 28f, 36f, FontWeight.SemiBold)
-        assertStep("title", type.title, 20f, 28f, FontWeight.SemiBold)
+        // Board-measured ramp (docs/design/thread-3.0-board-reference.md §7): 30 / 22 / 16 / 15 / 12 / 11.
+        assertStep("display", type.display, 30f, 38f, FontWeight.Bold)
+        assertStep("title", type.title, 22f, 30f, FontWeight.SemiBold)
         assertStep("heading", type.heading, 16f, 24f, FontWeight.SemiBold)
-        assertStep("body", type.body, 14f, 22f, FontWeight.Normal)
-        assertStep("bodyStrong", type.bodyStrong, 14f, 22f, FontWeight.SemiBold)
+        assertStep("body", type.body, 15f, 26f, FontWeight.Normal)
+        assertStep("bodyStrong", type.bodyStrong, 15f, 24f, FontWeight.SemiBold)
         assertStep("meta", type.meta, 12f, 18f, FontWeight.Normal)
         assertStep("label", type.label, 11f, 16f, FontWeight.Medium)
     }
@@ -98,7 +99,7 @@ class V3TokenParityTest {
 
     @Test
     fun radiusAndDensityMatchTheContract() {
-        assertEquals(listOf(6f, 10f, 14f, 999f), ThreadV3Radius().scale.map { it.value })
+        assertEquals(listOf(6f, 10f, 12f, 14f, 999f), ThreadV3Radius().scale.map { it.value })
         assertEquals(64f, ThreadV3Density.Comfortable.rowHeight.value)
         assertEquals(52f, ThreadV3Density.Compact.rowHeight.value)
     }

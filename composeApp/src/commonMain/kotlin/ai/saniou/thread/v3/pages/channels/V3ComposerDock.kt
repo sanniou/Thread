@@ -6,13 +6,21 @@ import ai.saniou.coreui.v3.primitives.V3ButtonVariant
 import ai.saniou.coreui.v3.primitives.V3Field
 import ai.saniou.coreui.v3.primitives.V3FieldType
 import ai.saniou.coreui.v3.primitives.V3Hairline
+import ai.saniou.coreui.v3.primitives.V3Icon
+import ai.saniou.coreui.v3.primitives.V3IconName
 import ai.saniou.coreui.v3.primitives.V3IconButton
 import ai.saniou.coreui.v3.primitives.V3IconButtonSize
 import ai.saniou.coreui.v3.primitives.V3IconButtonVariant
+import ai.saniou.coreui.v3.tokens.ThreadV3Layout
 import ai.saniou.coreui.v3.tokens.ThreadV3Theme
 import ai.saniou.thread.v2.thread.ThreadEventV2
 import ai.saniou.thread.v2.thread.ThreadStateV2
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -21,7 +29,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -95,18 +108,50 @@ internal fun ComposerDock(state: ThreadStateV2, onEvent: (ThreadEventV2) -> Unit
                         variant = V3IconButtonVariant.Plain,
                         size = V3IconButtonSize.Small,
                     ) {
-                        BasicText(
-                            text = "×",
-                            style = typography.heading.copy(color = colors.inkMuted),
-                        )
+                        V3Icon(name = V3IconName.Close)
                     }
                 }
             }
+            // One dock row, exactly like the board: icon group · white pill field · blue send.
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.Bottom,
+                verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(spacing.s8),
             ) {
+                // Only the tools the dialect really accepts: a glyph that opens nothing is
+                // the kind of decoration the board never shows.
+                if (dialect.supportsMediaAttachments || dialect.supportsComposer) {
+                    DockIcon(
+                        icon = V3IconName.Image,
+                        description = "附件与图片",
+                        enabled = !composer.sending,
+                        onClick = { onEvent(ThreadEventV2.OpenAttachments) },
+                    )
+                }
+                if (dialect.supportsEmoticonTokens) {
+                    DockIcon(
+                        icon = V3IconName.Emoji,
+                        description = "表情",
+                        enabled = !composer.sending,
+                        onClick = { onEvent(ThreadEventV2.ToggleEmojiPicker) },
+                    )
+                }
+                if (dialect.supportsMentions) {
+                    DockIcon(
+                        icon = V3IconName.Mention,
+                        description = "提及成员",
+                        enabled = !composer.sending,
+                        onClick = { onEvent(ThreadEventV2.DraftChanged(insertMentionV3(composer.text))) },
+                    )
+                }
+                if (dialect.supportsComposer) {
+                    DockIcon(
+                        icon = V3IconName.Preview,
+                        description = "预览",
+                        enabled = !composer.sending,
+                        onClick = { onEvent(ThreadEventV2.ToggleComposerPreview) },
+                    )
+                }
                 V3Field(
                     value = composer.text,
                     onValueChange = { text -> onEvent(ThreadEventV2.DraftChanged(text)) },
@@ -117,29 +162,9 @@ internal fun ComposerDock(state: ThreadStateV2, onEvent: (ThreadEventV2) -> Unit
                     enabled = !composer.sending,
                     fieldContentDescription = "回复内容",
                 )
-                V3Button(
-                    text = "发送",
-                    onClick = { onEvent(ThreadEventV2.SendReply) },
-                    variant = V3ButtonVariant.Primary,
-                    size = V3ButtonSize.Medium,
-                    enabled = canSend,
-                    loading = composer.sending,
-                )
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(spacing.s8),
-            ) {
-                BasicText(
-                    text = "Ctrl+Enter 发送",
-                    style = typography.meta.copy(color = colors.inkMuted),
-                    maxLines = 1,
-                )
-                Spacer(modifier = Modifier.weight(1f))
                 if (limit != null) {
                     BasicText(
-                        text = "${composer.text.length} / $limit",
+                        text = "${composer.text.length}/$limit",
                         style = typography.meta.copy(
                             color = if (overLimit) colors.danger else colors.inkMuted,
                             fontFeatureSettings = "tnum",
@@ -147,7 +172,111 @@ internal fun ComposerDock(state: ThreadStateV2, onEvent: (ThreadEventV2) -> Unit
                         maxLines = 1,
                     )
                 }
+                SendButton(
+                    enabled = canSend,
+                    sending = composer.sending,
+                    onClick = { onEvent(ThreadEventV2.SendReply) },
+                )
             }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(spacing.s8),
+            ) {
+                if (composer.attachments.isNotEmpty()) {
+                    BasicText(
+                        text = "${composer.attachments.size} 个附件",
+                        style = typography.meta.copy(color = colors.inkSecondary),
+                        maxLines = 1,
+                    )
+                }
+                Spacer(modifier = Modifier.weight(1f))
+                BasicText(
+                    text = "Ctrl+Enter 发送",
+                    style = typography.meta.copy(color = colors.inkMuted),
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+/** Appends the `@` token the source's own autocomplete watches for. */
+private fun insertMentionV3(text: String): String =
+    if (text.isEmpty() || text.last().isWhitespace()) "$text@" else "$text @"
+
+/** Board dock glyph: 32dp square, ink-muted, no chrome until hover. */
+@Composable
+private fun DockIcon(
+    icon: V3IconName,
+    description: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    val colors = ThreadV3Theme.colors
+    val typography = ThreadV3Theme.typography
+    val spacing = ThreadV3Theme.spacing
+    val radii = ThreadV3Theme.radius
+    val interaction = remember { MutableInteractionSource() }
+    Box(
+        modifier = Modifier
+            .size(ThreadV3Layout.iconTouch)
+            .clip(RoundedCornerShape(radii.sm))
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                enabled = enabled,
+                role = Role.Button,
+                onClick = onClick,
+            )
+            .semantics { contentDescription = description },
+        contentAlignment = Alignment.Center,
+    ) {
+        V3Icon(
+            name = icon,
+            tint = if (enabled) colors.inkSecondary else colors.inkDisabled,
+        )
+    }
+}
+
+/**
+ * Blue rounded-square send key. Disabled keeps the shape but drops to `accentMuted`, so the
+ * dock never changes height when the draft becomes sendable.
+ */
+@Composable
+private fun SendButton(enabled: Boolean, sending: Boolean, onClick: () -> Unit) {
+    val colors = ThreadV3Theme.colors
+    val typography = ThreadV3Theme.typography
+    val spacing = ThreadV3Theme.spacing
+    val radii = ThreadV3Theme.radius
+    val interaction = remember { MutableInteractionSource() }
+    val background = when {
+        sending -> colors.accent.copy(alpha = 0.65f)
+        enabled -> colors.accent
+        else -> colors.accent.copy(alpha = 0.35f)
+    }
+    Box(
+        modifier = Modifier
+            .size(ThreadV3Layout.sendButton)
+            .clip(RoundedCornerShape(radii.md))
+            .background(background)
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                enabled = enabled,
+                role = Role.Button,
+                onClick = onClick,
+            )
+            .semantics { contentDescription = if (sending) "发送中" else "发送" },
+        contentAlignment = Alignment.Center,
+    ) {
+        if (sending) {
+            BasicText(
+                text = "···",
+                style = typography.heading.copy(color = colors.onAccent),
+            )
+        } else {
+            V3Icon(name = V3IconName.Send, tint = colors.onAccent)
         }
     }
 }

@@ -4,6 +4,8 @@ import ai.saniou.coreui.v3.primitives.V3Button
 import ai.saniou.coreui.v3.primitives.V3ButtonSize
 import ai.saniou.coreui.v3.primitives.V3ButtonVariant
 import ai.saniou.coreui.v3.primitives.V3Empty
+import ai.saniou.coreui.v3.primitives.V3Icon
+import ai.saniou.coreui.v3.primitives.V3IconName
 import ai.saniou.coreui.v3.primitives.V3IconButton
 import ai.saniou.coreui.v3.primitives.V3IconButtonSize
 import ai.saniou.coreui.v3.primitives.V3IconButtonVariant
@@ -80,10 +82,7 @@ internal fun SourceFailuresBanner(state: FeedStateV2, onEvent: (FeedEventV2) -> 
                 variant = V3IconButtonVariant.Plain,
                 size = V3IconButtonSize.Small,
             ) {
-                BasicText(
-                    text = "×",
-                    style = typography.bodyStrong.copy(color = colors.inkSecondary),
-                )
+                V3Icon(name = V3IconName.Close)
             }
         }
         state.sourceFailures.forEach { failure ->
@@ -185,10 +184,7 @@ internal fun FeedNotice(
                 variant = V3IconButtonVariant.Plain,
                 size = V3IconButtonSize.Small,
             ) {
-                BasicText(
-                    text = "×",
-                    style = ThreadV3Theme.typography.bodyStrong.copy(color = colors.inkMuted),
-                )
+                V3Icon(name = V3IconName.Close)
             }
         }
     }

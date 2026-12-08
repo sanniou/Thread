@@ -1,22 +1,32 @@
 package ai.saniou.thread.v3.pages.channels
 
-import ai.saniou.coreui.v3.primitives.V3Button
-import ai.saniou.coreui.v3.primitives.V3ButtonSize
-import ai.saniou.coreui.v3.primitives.V3ButtonVariant
+import ai.saniou.coreui.v3.primitives.V3Avatar
+import ai.saniou.coreui.v3.primitives.V3Icon
+import ai.saniou.coreui.v3.primitives.V3IconName
+import ai.saniou.coreui.v3.tokens.ThreadV3Layout
 import ai.saniou.coreui.v3.tokens.ThreadV3Theme
 import ai.saniou.coreui.v3.tokens.v3ReadingMeasure
 import ai.saniou.thread.v2.thread.ThreadEventV2
 import ai.saniou.thread.v2.thread.ThreadPostV2
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 
 /**
@@ -39,36 +49,29 @@ internal fun PostFloor(
     val typography = ThreadV3Theme.typography
     val spacing = ThreadV3Theme.spacing
     val measure = v3ReadingMeasure()
-    Column(
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = spacing.s16, vertical = spacing.s16),
-        verticalArrangement = Arrangement.spacedBy(spacing.s8),
+            .padding(horizontal = spacing.s16, vertical = spacing.s20),
+        horizontalArrangement = Arrangement.spacedBy(spacing.s12),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
+        // The board gives every floor its author avatar; the OP's is the same size as a
+        // reply's, because the title block already carries the larger byline.
+        V3Avatar(name = post.authorName, size = ThreadV3Layout.avatarSmall)
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(spacing.s8),
         ) {
             Row(
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(spacing.s8),
             ) {
-                if (post.floor != null) {
-                    BasicText(
-                        text = "#${post.floor}",
-                        style = typography.meta.copy(
-                            color = colors.inkMuted,
-                            fontFeatureSettings = "tnum",
-                        ),
-                    )
-                }
                 BasicText(
                     text = post.authorName.ifBlank { "匿名" },
                     style = typography.bodyStrong.copy(color = colors.ink),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
                 )
                 post.identityBadges.forEach { badge ->
                     BasicText(
@@ -83,43 +86,89 @@ internal fun PostFloor(
                         maxLines = 1,
                     )
                 }
-            }
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(spacing.s4),
-            ) {
+                if (post.floor != null) {
+                    BasicText(
+                        text = "#${post.floor}",
+                        style = typography.meta.copy(
+                            color = colors.inkMuted,
+                            fontFeatureSettings = "tnum",
+                        ),
+                        maxLines = 1,
+                    )
+                }
+                Spacer(modifier = Modifier.weight(1f))
                 if (supportsLike) {
-                    V3Button(
-                        text = if (post.likeCount > 0) "$likeLabel ${post.likeCount}" else likeLabel,
-                        onClick = { onEvent(ThreadEventV2.ToggleLike(post.id)) },
-                        variant = if (post.liked) V3ButtonVariant.Secondary else V3ButtonVariant.Ghost,
-                        size = V3ButtonSize.Small,
-                        leadingIcon = {
-                            BasicText(
-                                text = if (post.liked) "♥" else "♡",
-                                style = typography.label.copy(
-                                    color = if (post.liked) colors.accent else colors.inkMuted,
-                                ),
-                            )
+                    FloorAction(
+                        icon = if (post.liked) V3IconName.Liked else V3IconName.Like,
+                        label = if (post.likeCount > 0) post.likeCount.toString() else null,
+                        tint = if (post.liked) colors.accent else colors.inkMuted,
+                        contentDescription = buildString {
+                            append(if (post.liked) "取消$likeLabel" else likeLabel)
+                            post.floor?.let { append("第 $it 楼") }
                         },
+                        onClick = { onEvent(ThreadEventV2.ToggleLike(post.id)) },
                     )
                 }
                 if (canReply) {
-                    V3Button(
-                        text = "回复",
+                    FloorAction(
+                        icon = V3IconName.Reply,
+                        label = null,
+                        tint = colors.inkMuted,
+                        contentDescription = post.floor?.let { "回复第 $it 楼" } ?: "回复",
                         onClick = { onEvent(ThreadEventV2.ReplyTo(post.id)) },
-                        variant = V3ButtonVariant.Ghost,
-                        size = V3ButtonSize.Small,
                     )
                 }
             }
+            BasicText(
+                text = if (post.isDeleted) "该楼层已被删除。" else post.body.ifBlank { "（空内容）" },
+                style = typography.body.copy(
+                    color = if (post.isDeleted) colors.inkMuted else colors.ink,
+                ),
+                modifier = Modifier.widthIn(max = measure),
+            )
+            // Real payload blocks (quote / images / poll / attachments). A floor without any
+            // draws nothing, which is why this is not gated on a "has media" flag.
+            PostContent(post = post, onEvent = onEvent)
         }
-        BasicText(
-            text = if (post.isDeleted) "该楼层已被删除。" else post.body.ifBlank { "（空内容）" },
-            style = typography.body.copy(
-                color = if (post.isDeleted) colors.inkMuted else colors.ink,
-            ),
-            modifier = Modifier.widthIn(max = measure),
-        )
+    }
+}
+
+/** Icon + optional count, no chrome: the board's floor actions are plain glyphs. */
+@Composable
+private fun FloorAction(
+    icon: V3IconName,
+    label: String?,
+    tint: androidx.compose.ui.graphics.Color,
+    contentDescription: String,
+    onClick: () -> Unit,
+) {
+    val typography = ThreadV3Theme.typography
+    val spacing = ThreadV3Theme.spacing
+    val interaction = remember { MutableInteractionSource() }
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(ThreadV3Theme.radius.sm))
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                role = Role.Button,
+                onClick = onClick,
+            )
+            .semantics { this.contentDescription = contentDescription }
+            .padding(horizontal = spacing.s4, vertical = spacing.s2),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(spacing.s4),
+    ) {
+        V3Icon(name = icon, size = ThreadV3Layout.iconSmall, tint = tint)
+        if (label != null) {
+            BasicText(
+                text = label,
+                style = typography.meta.copy(
+                    color = tint,
+                    fontFeatureSettings = "tnum",
+                ),
+                maxLines = 1,
+            )
+        }
     }
 }

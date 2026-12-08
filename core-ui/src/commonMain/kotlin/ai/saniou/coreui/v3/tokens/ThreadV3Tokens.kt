@@ -148,34 +148,36 @@ private class V3Neutrals(
 
 private val V3PaperNeutrals = V3Neutrals(
     isDark = false,
-    surface = 0xFFF6F4EF, surfaceRaised = 0xFFFFFFFF, surfaceSunken = 0xFFECE8DF,
-    hairline = 0xFFD8D2C4, ink = 0xFF1B1A17, inkSecondary = 0xFF45423B,
-    inkMuted = 0xFF6B665C, inkDisabled = 0xFFA39E93, scrim = 0x7A141210,
-    skeletonBase = 0xFFE7E2D7, skeletonSheen = 0xFFF1EDE4, shadow = 0x24000000,
+    // Board sampling (docs/design/thread-3.0-board-reference.md §6): cool lavender canvas,
+    // near-white window, #E8EBFE selection. Accent sits at #2563EB so 4.5:1 holds on white.
+    surface = 0xFFFCF9FD, surfaceRaised = 0xFFFFFFFF, surfaceSunken = 0xFFF1EDF8,
+    hairline = 0xFFE3DEF0, ink = 0xFF1F222B, inkSecondary = 0xFF4E5566,
+    inkMuted = 0xFF5B6070, inkDisabled = 0xFF9AA0AE, scrim = 0x7A1F222B,
+    skeletonBase = 0xFFEDE9F4, skeletonSheen = 0xFFF6F3FA, shadow = 0x1F2A2140,
 )
 
 private val V3GraphiteNeutrals = V3Neutrals(
     isDark = true,
-    surface = 0xFF141619, surfaceRaised = 0xFF1B1E23, surfaceSunken = 0xFF0D0F12,
-    hairline = 0xFF2B2F36, ink = 0xFFECEEF1, inkSecondary = 0xFFB9BEC6,
-    inkMuted = 0xFF8C929B, inkDisabled = 0xFF5A6068, scrim = 0xA6000000,
-    skeletonBase = 0xFF1D2127, skeletonSheen = 0xFF262B32, shadow = 0x66000000,
+    surface = 0xFF0F131A, surfaceRaised = 0xFF161B24, surfaceSunken = 0xFF090C11,
+    hairline = 0xFF242B36, ink = 0xFFEDF1F7, inkSecondary = 0xFFB6BFCE,
+    inkMuted = 0xFF98A2B3, inkDisabled = 0xFF616B7A, scrim = 0xA6050810,
+    skeletonBase = 0xFF181E28, skeletonSheen = 0xFF212836, shadow = 0x66000000,
 )
 
 private val V3AuroraNeutrals = V3Neutrals(
     isDark = true,
-    surface = 0xFF0B1219, surfaceRaised = 0xFF121C26, surfaceSunken = 0xFF070C11,
-    hairline = 0xFF223040, ink = 0xFFE6F1F7, inkSecondary = 0xFFB3C6D4,
-    inkMuted = 0xFF7E93A3, inkDisabled = 0xFF4E6272, scrim = 0xA6050A0F,
-    skeletonBase = 0xFF111C26, skeletonSheen = 0xFF1A2835, shadow = 0x66000000,
+    surface = 0xFF0B1119, surfaceRaised = 0xFF121A24, surfaceSunken = 0xFF060A0F,
+    hairline = 0xFF1E2A38, ink = 0xFFE8F1F8, inkSecondary = 0xFFB4C6D6,
+    inkMuted = 0xFF93A6B8, inkDisabled = 0xFF5A6E80, scrim = 0xA6040A0F,
+    skeletonBase = 0xFF121B25, skeletonSheen = 0xFF1B2634, shadow = 0x66000000,
 )
 
 private val V3SolarisNeutrals = V3Neutrals(
     isDark = false,
-    surface = 0xFFFAF3E4, surfaceRaised = 0xFFFFFBF1, surfaceSunken = 0xFFF1E6D2,
-    hairline = 0xFFDECDAF, ink = 0xFF241C10, inkSecondary = 0xFF4E422F,
-    inkMuted = 0xFF73644C, inkDisabled = 0xFFAC9C82, scrim = 0x7A241C10,
-    skeletonBase = 0xFFEDE0C9, skeletonSheen = 0xFFF7EEDC, shadow = 0x24000000,
+    surface = 0xFFFDF8EF, surfaceRaised = 0xFFFFFFFB, surfaceSunken = 0xFFF3EADA,
+    hairline = 0xFFE6D9C2, ink = 0xFF241C10, inkSecondary = 0xFF4E422F,
+    inkMuted = 0xFF6B5C46, inkDisabled = 0xFFA99B83, scrim = 0x7A241C10,
+    skeletonBase = 0xFFF0E4D0, skeletonSheen = 0xFFF9F1E3, shadow = 0x1F3A2A12,
 )
 
 private fun neutralsFor(mode: ThreadV3ThemeMode): V3Neutrals = when (mode) {
@@ -194,16 +196,16 @@ private fun neutralsFor(mode: ThreadV3ThemeMode): V3Neutrals = when (mode) {
  */
 private val V3AccentColors: Map<ThreadV3ThemeMode, List<Long>> = mapOf(
     ThreadV3ThemeMode.Paper to listOf(
-        0xFF2F45B5, 0xFF0B5F57, 0xFF1C6B3E, 0xFF8A5200, 0xFFA82A31, 0xFF5A3CB0,
+        0xFF2563EB, 0xFF0F766E, 0xFF15803D, 0xFFB45309, 0xFFBE123C, 0xFF6D28D9,
     ),
     ThreadV3ThemeMode.Graphite to listOf(
-        0xFF9DB2FF, 0xFF5CE0C8, 0xFF7FDB9F, 0xFFF0B45A, 0xFFFF9A92, 0xFFC3A6FF,
+        0xFF8FAEFF, 0xFF5EEAD4, 0xFF86EFAC, 0xFFFCD34D, 0xFFFDA4AF, 0xFFC4B5FD,
     ),
     ThreadV3ThemeMode.Aurora to listOf(
-        0xFF8FB4FF, 0xFF63E6E0, 0xFF6FE8B4, 0xFFF2D06B, 0xFFFF9FC4, 0xFFBFA4FF,
+        0xFFA5C0FF, 0xFF7DF3E1, 0xFFA7F3C0, 0xFFFDE68A, 0xFFFECDD3, 0xFFD8CCFF,
     ),
     ThreadV3ThemeMode.Solaris to listOf(
-        0xFF39488F, 0xFF0B5E52, 0xFF4C5D18, 0xFF8F4D00, 0xFFA03024, 0xFF6B3A73,
+        0xFF2C4FA8, 0xFF0F5F55, 0xFF3F6212, 0xFF8A4B00, 0xFFA61B32, 0xFF5B21B6,
     ),
 )
 
@@ -262,13 +264,25 @@ private fun buildV3Scheme(
  */
 @Immutable
 data class ThreadV3Typography(
-    val display: TextStyle = v3TypeStep(28, 36, FontWeight.SemiBold),
-    val title: TextStyle = v3TypeStep(20, 28, FontWeight.SemiBold),
+    val display: TextStyle = v3TypeStep(30, 38, FontWeight.Bold),
+    val title: TextStyle = v3TypeStep(22, 30, FontWeight.SemiBold),
     val heading: TextStyle = v3TypeStep(16, 24, FontWeight.SemiBold),
-    val body: TextStyle = v3TypeStep(14, 22, FontWeight.Normal),
-    val bodyStrong: TextStyle = v3TypeStep(14, 22, FontWeight.SemiBold),
+    val body: TextStyle = v3TypeStep(15, 26, FontWeight.Normal),
+    val bodyStrong: TextStyle = v3TypeStep(15, 24, FontWeight.SemiBold),
     val meta: TextStyle = v3TypeStep(12, 18, FontWeight.Normal),
     val label: TextStyle = v3TypeStep(11, 16, FontWeight.Medium),
+
+    /**
+     * Board list title: 15 / 22 semibold.
+     *
+     * Distinct from [bodyStrong] because the board sets list rows a touch tighter than
+     * running prose while keeping the same optical weight; folding them together lost the
+     * density the board has.
+     */
+    val listTitle: TextStyle = v3TypeStep(15, 22, FontWeight.SemiBold),
+
+    /** Rail caption: 10 / 14 medium, the label under a 22dp glyph. */
+    val railLabel: TextStyle = v3TypeStep(10, 14, FontWeight.Medium),
 ) {
     /** Tabular figures so counters do not jitter (contract §2). */
     fun tabular(style: TextStyle): TextStyle = style.copy(fontFeatureSettings = "tnum")
@@ -276,6 +290,20 @@ data class ThreadV3Typography(
     companion object {
         val Default: ThreadV3Typography = ThreadV3Typography()
     }
+
+    /** Re-applies the family to every step; used when the bundled face is installed. */
+    fun withFontFamily(family: androidx.compose.ui.text.font.FontFamily): ThreadV3Typography =
+        copy(
+            display = display.copy(fontFamily = family),
+            title = title.copy(fontFamily = family),
+            heading = heading.copy(fontFamily = family),
+            body = body.copy(fontFamily = family),
+            bodyStrong = bodyStrong.copy(fontFamily = family),
+            meta = meta.copy(fontFamily = family),
+            label = label.copy(fontFamily = family),
+            listTitle = listTitle.copy(fontFamily = family),
+            railLabel = railLabel.copy(fontFamily = family),
+        )
 }
 
 private fun v3TypeStep(size: Int, lineHeight: Int, weight: FontWeight): TextStyle = TextStyle(
@@ -314,20 +342,24 @@ data class ThreadV3Spacing(
     }
 }
 
-/** Radius ladder 6 / 10 / 14 / 999; at most three radii per screen (contract §3). */
+/** Radius ladder 6 / 10 / 12 / 14 / 999; at most three radii per screen (contract §3). */
 @Immutable
 data class ThreadV3Radius(
     val sm: Dp = 6.dp,
     val md: Dp = 10.dp,
+
+    /** In-pane panel and rail selection plate (board: 12dp). */
+    val panel: Dp = 12.dp,
     val lg: Dp = 14.dp,
     val full: Dp = 999.dp,
 ) {
     val smShape: Shape get() = RoundedCornerShape(sm)
     val mdShape: Shape get() = RoundedCornerShape(md)
+    val panelShape: Shape get() = RoundedCornerShape(panel)
     val lgShape: Shape get() = RoundedCornerShape(lg)
     val fullShape: Shape get() = CircleShape
 
-    val scale: List<Dp> get() = listOf(sm, md, lg, full)
+    val scale: List<Dp> get() = listOf(sm, md, panel, lg, full)
 
     /** A 2dp focus ring expands outward by 2dp, so its radius follows (contract §3). */
     fun focusRadius(base: Dp): Dp = base + 2.dp
@@ -403,7 +435,7 @@ fun ThreadV3Theme(
     accent: ThreadV3AccentSeed = mode.defaultAccent,
     density: ThreadV3Density = ThreadV3Density.Comfortable,
     reducedMotion: Boolean = false,
-    typography: ThreadV3Typography = ThreadV3Typography.Default,
+    typography: ThreadV3Typography = threadV3Typography(),
     content: @Composable () -> Unit,
 ) {
     CompositionLocalProvider(

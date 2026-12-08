@@ -6,11 +6,13 @@ import ai.saniou.coreui.v3.primitives.v3KeyboardFocusVisible
 import ai.saniou.coreui.v3.primitives.V3Empty
 import ai.saniou.coreui.v3.primitives.V3EmptyKind
 import ai.saniou.coreui.v3.primitives.V3Hairline
+import ai.saniou.coreui.v3.primitives.V3Icon
+import ai.saniou.coreui.v3.primitives.V3IconName
 import ai.saniou.coreui.v3.primitives.V3IconButton
 import ai.saniou.coreui.v3.primitives.V3IconButtonSize
 import ai.saniou.coreui.v3.primitives.V3IconButtonVariant
 import ai.saniou.coreui.v3.primitives.V3SkeletonRow
-import ai.saniou.coreui.v3.primitives.V3Toolbar
+import ai.saniou.coreui.v3.primitives.V3PaneHeader
 import ai.saniou.coreui.v3.tokens.ThreadV3Theme
 import ai.saniou.thread.v2.dialect.FeedFilterKindV2
 import ai.saniou.thread.v2.feed.FeedEventV2
@@ -18,7 +20,6 @@ import ai.saniou.thread.v2.feed.FeedItemV2
 import ai.saniou.thread.v2.feed.FeedLoadPhaseV2
 import ai.saniou.thread.v2.feed.FeedSourceV2
 import ai.saniou.thread.v2.feed.FeedStateV2
-import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -61,7 +62,6 @@ fun V3FeedListPane(
     Column(
         modifier = modifier
             .fillMaxHeight()
-            .background(colors.surface)
             .testTag(V3FeedTestTags.List),
     ) {
         FeedToolbar(state = state, onEvent = onEvent)
@@ -126,7 +126,7 @@ fun V3FeedListPane(
 @Composable
 private fun FeedToolbar(state: FeedStateV2, onEvent: (FeedEventV2) -> Unit) {
     val colors = ThreadV3Theme.colors
-    V3Toolbar(
+    V3PaneHeader(
         title = "信息流",
         subtitle = state.selectedSource?.name,
         modifier = Modifier.testTag(V3FeedTestTags.Toolbar),
@@ -140,10 +140,7 @@ private fun FeedToolbar(state: FeedStateV2, onEvent: (FeedEventV2) -> Unit) {
                 // that is not running.
                 loading = state.phase == FeedLoadPhaseV2.Refreshing,
             ) {
-                BasicText(
-                    text = "↻",
-                    style = ThreadV3Theme.typography.bodyStrong.copy(color = colors.inkSecondary),
-                )
+                V3Icon(name = V3IconName.Refresh)
             }
         },
     )

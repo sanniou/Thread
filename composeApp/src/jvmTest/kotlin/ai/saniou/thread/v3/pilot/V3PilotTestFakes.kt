@@ -18,6 +18,9 @@ import ai.saniou.thread.v2.feed.FeedQueryV2
 import ai.saniou.thread.v2.feed.FeedSourceFailureV2
 import ai.saniou.thread.v2.feed.FeedSourceV2
 import ai.saniou.thread.v2.thread.PostKindV2
+import ai.saniou.thread.v2.thread.PostQuoteV2
+import ai.saniou.thread.v2.thread.ThreadPollOptionV2
+import ai.saniou.thread.v2.thread.ThreadPollV2
 import ai.saniou.thread.v2.thread.ReplyDraftV2
 import ai.saniou.thread.v2.thread.SetLikeV2
 import ai.saniou.thread.v2.thread.ThreadDependenciesV2
@@ -37,6 +40,8 @@ internal val v3TestSource = ChannelSourceV2(
     capabilities = SourceCapabilities(supportsChannelCatalog = true),
     // The sort row only renders for a source whose connector honours a topic order.
     supportsChannelSort = true,
+    // The in-forum search field only renders for a source that declared a search endpoint.
+    supportsInChannelSearch = true,
 )
 
 internal val v3TestChannel = ChannelItemV2(
@@ -47,6 +52,8 @@ internal val v3TestChannel = ChannelItemV2(
     description = "闲聊与日常",
     topicCount = 120,
     postCount = 860,
+    color = "#3B6CF6",
+    emoji = "🦉",
 )
 
 internal fun v3TestTopic(id: String, title: String) = ChannelTopicV2(
@@ -153,6 +160,9 @@ internal fun v3TestFloors(topicId: String = "t1", postCount: Int = 2): List<Thre
                 timeLabel = "3 小时前",
                 body = "这是楼主的第一层正文，长度足够验证 68 字符的阅读行宽。",
                 likeCount = 2,
+                // Real payload shapes so the screenshot proves the blocks render, not just text.
+                poll = v3TestPoll(),
+                quote = v3TestQuote(),
             ),
         )
         for (floor in 2..postCount) {
@@ -171,6 +181,29 @@ internal fun v3TestFloors(topicId: String = "t1", postCount: Int = 2): List<Thre
     }
     return floors
 }
+
+/** A closed multi-option poll with real percentages, as a server payload would carry it. */
+internal fun v3TestPoll() = ThreadPollV2(
+    name = "poll-1",
+    question = "你更喜欢哪款邮件工具？",
+    options = listOf(
+        ThreadPollOptionV2(id = "1", label = "Thunderbird", percent = 68f, votes = 87),
+        ThreadPollOptionV2(id = "2", label = "Evolution", percent = 22f, votes = 28),
+        ThreadPollOptionV2(id = "3", label = "其他", percent = 10f, votes = 13),
+    ),
+    totalVotes = 128,
+    closed = true,
+    voted = true,
+    votedOptionIds = setOf("1"),
+)
+
+/** A quoted floor reference, the shape NMB `>>No.x` and Discourse quote blocks produce. */
+internal fun v3TestQuote() = PostQuoteV2(
+    postId = "t1-r9",
+    authorName = "岛友",
+    excerpt = "我用的是 Thunderbird，稳定可靠，支持多账号。",
+    floor = 9,
+)
 
 /**
  * Feed port double: records the real aggregate reads and read writes.

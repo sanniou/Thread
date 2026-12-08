@@ -75,6 +75,11 @@ data class ChannelItemV2(
     val parentId: String? = null,
     val sort: Long? = null,
     val canCreateTopic: Boolean? = null,
+    /** Real channel chrome from the catalog; null/blank means the source did not send it. */
+    val color: String? = null,
+    val emoji: String? = null,
+    val logoUrl: String? = null,
+    val bannerUrl: String? = null,
     val children: List<ChannelItemV2> = emptyList(),
     /** Catalog-provided follow state; `null` means the source did not report it. */
     val isFollowed: Boolean? = null,

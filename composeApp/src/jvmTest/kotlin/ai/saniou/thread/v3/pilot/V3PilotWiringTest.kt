@@ -61,7 +61,7 @@ class V3PilotWiringTest {
 
         onNodeWithTag(V3ChannelsTestTags.ComposerDock).assertExists()
         onNodeWithContentDescription("回复内容").performTextInput("这是一条真实回复")
-        onNodeWithText("发送").performClick()
+        onNodeWithContentDescription("发送").performClick()
         waitForIdle()
 
         val reply = threads.replies.single()
@@ -81,7 +81,8 @@ class V3PilotWiringTest {
         onNodeWithText("真实主题标题").performClick()
         waitForIdle()
 
-        onNodeWithText("赞 2").performClick()
+        // The board paints the like affordance as a glyph plus its real count.
+        onNodeWithContentDescription("赞第 1 楼").performClick()
         waitForIdle()
 
         val like = threads.likes.single()
