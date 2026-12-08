@@ -5,6 +5,7 @@ import ai.saniou.thread.v2.channels.ChannelDependenciesV2
 import ai.saniou.thread.v2.feed.FeedDependenciesV2
 import ai.saniou.thread.v2.thread.ThreadDependenciesV2
 import ai.saniou.thread.ui.app.ThreadWorkspace
+import ai.saniou.thread.ui.pages.settings.ThreadSettingsDependencies
 import ai.saniou.thread.ui.shell.ThreadDestination
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -26,14 +27,26 @@ internal fun WorkspaceTestHost(
     threadDependencies: ThreadDependenciesV2 = WorkspaceThreadDependencies(),
     feedDependencies: FeedDependenciesV2? = null,
     mode: ThreadThemeMode = ThreadThemeMode.Paper,
+    settingsDependencies: ThreadSettingsDependencies? = null,
+    historyRepository: ai.saniou.thread.domain.repository.HistoryRepository =
+        remember { WorkspaceHistoryRepository() }.let { it },
+    inboxRepository: ai.saniou.thread.domain.repository.InboxRepository =
+        remember { WorkspaceInboxRepository() }.let { it },
     unreadBadges: Map<ThreadDestination, Int> = emptyMap(),
+    initialDestination: ThreadDestination = ThreadDestination.Channels,
 ) {
     val feeds = feedDependencies ?: remember { WorkspaceFeedDependencies() }
+    val settings = settingsDependencies
+        ?: remember { ThreadSettingsDependencies(WorkspaceAppearanceRepository()) }
     Box(modifier = Modifier.fillMaxSize()) {
         ThreadWorkspace(
             channelDependencies = channelDependencies,
             threadDependencies = threadDependencies,
             feedDependencies = feeds,
+            settingsDependencies = settings,
+            historyRepository = historyRepository,
+            inboxRepository = inboxRepository,
+            initialDestination = initialDestination,
             mode = mode,
             reducedMotion = true,
             unreadBadges = unreadBadges,

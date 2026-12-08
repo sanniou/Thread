@@ -1,0 +1,431 @@
+package ai.saniou.thread.ui.pages.settings
+
+import ai.saniou.coreui.design.primitives.ThreadButton
+import ai.saniou.coreui.design.primitives.ThreadButtonSize
+import ai.saniou.coreui.design.primitives.ThreadButtonVariant
+import ai.saniou.coreui.design.primitives.ThreadIcon
+import ai.saniou.coreui.design.primitives.ThreadIconName
+import ai.saniou.coreui.design.primitives.ThreadSurface
+import ai.saniou.coreui.design.primitives.ThreadTabs
+import ai.saniou.coreui.design.primitives.ThreadTabItem
+import ai.saniou.coreui.design.tokens.ThreadTheme
+import ai.saniou.thread.domain.model.settings.AppearancePreferences
+import ai.saniou.thread.domain.model.settings.InterfaceDensity
+import ai.saniou.thread.domain.model.settings.MotionMode
+import ai.saniou.thread.domain.model.settings.ThemeMode
+import ai.saniou.thread.domain.repository.AppearanceRepository
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
+
+/** What the settings page needs; one repository, because appearance is one document. */
+class ThreadSettingsDependencies(
+    val appearanceRepository: AppearanceRepository,
+)
+
+private enum class SettingsSection(val label: String, val icon: ThreadIconName) {
+    General("通用", ThreadIconName.Settings),
+    Appearance("外观", ThreadIconName.Preview),
+    Reading("阅读", ThreadIconName.Library),
+    Notifications("通知", ThreadIconName.Inbox),
+    Shortcuts("快捷键", ThreadIconName.Search),
+    Account("账号", ThreadIconName.Chat),
+    About("关于", ThreadIconName.Comment),
+}
+
+/**
+ * 设置：左侧分节导航 + 右侧面板，和看板一致。
+ *
+ * Every control writes the real [AppearancePreferences] document; there is no local
+ * mirror that would disagree with the next launch. The theme cards preview the four
+ * palettes with the same gradients the shell paints.
+ */
+@Composable
+fun ThreadSettingsPage(
+    dependencies: ThreadSettingsDependencies,
+    modifier: Modifier = Modifier,
+) {
+    val colors = ThreadTheme.colors
+    val typography = ThreadTheme.typography
+    val spacing = ThreadTheme.spacing
+    val scope = rememberCoroutineScope()
+    val stored by dependencies.appearanceRepository.observe()
+        .collectAsState(initial = AppearancePreferences())
+    var section by remember { mutableStateOf(SettingsSection.Appearance) }
+
+    fun save(next: AppearancePreferences) {
+        scope.launch { dependencies.appearanceRepository.save(next) }
+    }
+
+    Row(modifier = modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .width(232.dp)
+                .fillMaxHeight()
+                .padding(spacing.s12),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            BasicText(
+                "设置",
+                style = typography.title.copy(color = colors.ink),
+                modifier = Modifier.padding(horizontal = spacing.s12, vertical = spacing.s12),
+            )
+            SettingsSection.entries.forEach { entry ->
+                SettingsNavRow(
+                    section = entry,
+                    selected = section == entry,
+                    onClick = { section = entry },
+                )
+            }
+        }
+
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = spacing.s24, vertical = spacing.s20),
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth().widthIn(max = 720.dp),
+                verticalArrangement = Arrangement.spacedBy(spacing.s20),
+            ) {
+                when (section) {
+                    SettingsSection.Appearance -> AppearancePanel(stored, ::save)
+                    SettingsSection.General -> GeneralPanel(stored, ::save)
+                    SettingsSection.Reading -> ReadingPanel(stored, ::save)
+                    SettingsSection.Notifications -> NoticePanel()
+                    SettingsSection.Shortcuts -> ShortcutPanel()
+                    SettingsSection.Account -> AccountPanel()
+                    SettingsSection.About -> AboutPanel()
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsNavRow(
+    section: SettingsSection,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val colors = ThreadTheme.colors
+    val typography = ThreadTheme.typography
+    val spacing = ThreadTheme.spacing
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(ThreadTheme.radius.md))
+            .background(if (selected) colors.accentSoft else Color.Transparent)
+            .clickable(onClick = onClick)
+            .padding(horizontal = spacing.s12, vertical = spacing.s8),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(spacing.s12),
+    ) {
+        ThreadIcon(
+            name = section.icon,
+            size = 18.dp,
+            tint = if (selected) colors.accent else colors.inkSecondary,
+        )
+        BasicText(
+            section.label,
+            style = typography.body.copy(
+                color = if (selected) colors.accent else colors.ink,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            ),
+        )
+    }
+}
+
+@Composable
+private fun PanelTitle(title: String, subtitle: String? = null) {
+    val colors = ThreadTheme.colors
+    val typography = ThreadTheme.typography
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        BasicText(title, style = typography.title.copy(color = colors.ink))
+        subtitle?.let { BasicText(it, style = typography.meta.copy(color = colors.inkMuted)) }
+    }
+}
+
+@Composable
+private fun SectionLabel(text: String) {
+    BasicText(
+        text,
+        style = ThreadTheme.typography.bodyStrong.copy(color = ThreadTheme.colors.inkSecondary),
+    )
+}
+
+@Composable
+private fun AppearancePanel(
+    prefs: AppearancePreferences,
+    save: (AppearancePreferences) -> Unit,
+) {
+    val spacing = ThreadTheme.spacing
+    PanelTitle("外观设置", "主题、字号与动效；改动立即生效")
+    SectionLabel("主题")
+    Row(horizontalArrangement = Arrangement.spacedBy(spacing.s12)) {
+        ThemeCard("跟随系统", null, prefs.themeMode == ThemeMode.SYSTEM) {
+            save(prefs.copy(themeMode = ThemeMode.SYSTEM))
+        }
+        ThemeCard("浅色", listOf(Color(0xFFBFD8F5), Color(0xFFEAF2FC), Color(0xFFF7FAFF)), prefs.themeMode == ThemeMode.LIGHT) {
+            save(prefs.copy(themeMode = ThemeMode.LIGHT))
+        }
+        ThemeCard("深色", listOf(Color(0xFF1B2434), Color(0xFF2E3D55), Color(0xFF4E6B8C)), prefs.themeMode == ThemeMode.DARK) {
+            save(prefs.copy(themeMode = ThemeMode.DARK))
+        }
+        ThemeCard("极光", listOf(Color(0xFF10313A), Color(0xFF1E5B63), Color(0xFF7FD6C8)), prefs.themeMode == ThemeMode.AMOLED) {
+            save(prefs.copy(themeMode = ThemeMode.AMOLED))
+        }
+    }
+
+    SectionLabel("字体大小")
+    ValuedTabs(
+        items = listOf("小" to 0.9f, "标准" to 1f, "大" to 1.15f, "特大" to 1.3f),
+        selected = prefs.fontScale,
+        onSelect = { save(prefs.copy(fontScale = it)) },
+    )
+
+    SectionLabel("阅读宽度")
+    ValuedTabs(
+        items = listOf("窄" to 640f, "舒适" to 760f, "宽" to 860f),
+        selected = prefs.readerWidthDp.toFloat(),
+        onSelect = { save(prefs.copy(readerWidthDp = it.toInt())) },
+    )
+
+    SectionLabel("动态效果")
+    ToggleRow(
+        title = "开启动态效果",
+        description = "关闭后页面切换与悬停反馈立即完成",
+        checked = prefs.motionMode == MotionMode.SYSTEM,
+        onCheckedChange = { on -> save(prefs.copy(motionMode = if (on) MotionMode.SYSTEM else MotionMode.REDUCED)) },
+    )
+    ToggleRow(
+        title = "自动加载更多",
+        description = "展开楼中楼时自动取下一页",
+        checked = prefs.nestedTreeAutoLoad,
+        onCheckedChange = { on -> save(prefs.copy(nestedTreeAutoLoad = on)) },
+    )
+}
+
+@Composable
+private fun GeneralPanel(prefs: AppearancePreferences, save: (AppearancePreferences) -> Unit) {
+    PanelTitle("通用", "密度与界面行为")
+    SectionLabel("界面密度")
+    ValuedTabs(
+        items = InterfaceDensity.entries.map { density ->
+            when (density) {
+                InterfaceDensity.COMPACT -> "紧凑" to density.ordinal.toFloat()
+                InterfaceDensity.COMFORTABLE -> "舒适" to density.ordinal.toFloat()
+                InterfaceDensity.SPACIOUS -> "宽松" to density.ordinal.toFloat()
+            }
+        },
+        selected = prefs.density.ordinal.toFloat(),
+        onSelect = { index -> save(prefs.copy(density = InterfaceDensity.entries[index.toInt()])) },
+    )
+    ToggleRow(
+        title = "显示帖子图片",
+        description = "关闭后正文只显示文字",
+        checked = prefs.showPostImages,
+        onCheckedChange = { on -> save(prefs.copy(showPostImages = on)) },
+    )
+}
+
+@Composable
+private fun ReadingPanel(prefs: AppearancePreferences, save: (AppearancePreferences) -> Unit) {
+    PanelTitle("阅读", "正文排版")
+    SectionLabel("行高")
+    ValuedTabs(
+        items = listOf("紧凑" to 1.45f, "标准" to 1.65f, "宽松" to 1.85f),
+        selected = prefs.readerLineHeight,
+        onSelect = { save(prefs.copy(readerLineHeight = it)) },
+    )
+    ToggleRow(
+        title = "中英文间距",
+        description = "在中文与拉丁字母/数字之间插入细空格",
+        checked = prefs.panguSpacing,
+        onCheckedChange = { on -> save(prefs.copy(panguSpacing = on)) },
+    )
+}
+
+@Composable
+private fun NoticePanel() {
+    PanelTitle("通知", "提醒与免打扰")
+    EmptyHint("通知分类与免打扰规则还没接到这套版式，先在消息页读取真实事件。")
+}
+
+@Composable
+private fun ShortcutPanel() {
+    PanelTitle("快捷键", "键盘操作")
+    EmptyHint("快捷键改键还没做；当前使用固定键位（? 查看帮助）。")
+}
+
+@Composable
+private fun AccountPanel() {
+    PanelTitle("账号", "登录与来源")
+    EmptyHint("账号管理仍由来源连接器处理，这里还没做统一的登录面板。")
+}
+
+@Composable
+private fun AboutPanel() {
+    PanelTitle("关于 Thread", "桌面优先的论坛与阅读工作台")
+    EmptyHint("版本与更新入口还没接到这套版式。")
+}
+
+@Composable
+private fun EmptyHint(text: String) {
+    ThreadSurface(level = ai.saniou.coreui.design.tokens.ThreadSurfaceLevel.Sunken) {
+        BasicText(
+            text,
+            style = ThreadTheme.typography.body.copy(color = ThreadTheme.colors.inkSecondary),
+        )
+    }
+}
+
+@Composable
+private fun ThemeCard(
+    label: String,
+    gradient: List<Color>?,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val colors = ThreadTheme.colors
+    val typography = ThreadTheme.typography
+    val spacing = ThreadTheme.spacing
+    Column(
+        modifier = Modifier
+            .width(148.dp)
+            .clip(RoundedCornerShape(ThreadTheme.radius.md))
+            .clickable(onClick = onClick)
+            .padding(4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(spacing.s8),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(84.dp)
+                .clip(RoundedCornerShape(ThreadTheme.radius.sm))
+                .background(
+                    if (gradient == null) {
+                        Brush.linearGradient(
+                            listOf(colors.surfaceRaised, colors.surfaceSunken),
+                        )
+                    } else {
+                        Brush.linearGradient(gradient)
+                    },
+                )
+                .then(
+                    if (selected) {
+                        Modifier.background(Color.Transparent)
+                    } else {
+                        Modifier
+                    },
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (gradient == null) {
+                BasicText(
+                    "自动",
+                    style = typography.meta.copy(color = colors.inkSecondary),
+                )
+            }
+        }
+        BasicText(
+            label,
+            style = typography.meta.copy(
+                color = if (selected) colors.accent else colors.inkSecondary,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            ),
+        )
+    }
+}
+
+@Composable
+private fun <T> ValuedTabs(
+    items: List<Pair<String, T>>,
+    selected: T,
+    onSelect: (T) -> Unit,
+) {
+    ThreadTabs(
+        items = items.map { (label, value) -> ThreadTabItem(value.toString(), label) },
+        selectedId = selected.toString(),
+        onSelect = { id -> items.firstOrNull { it.second.toString() == id }?.let { onSelect(it.second) } },
+        stretch = false,
+    )
+}
+
+@Composable
+private fun ToggleRow(
+    title: String,
+    description: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    val colors = ThreadTheme.colors
+    val typography = ThreadTheme.typography
+    val spacing = ThreadTheme.spacing
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            BasicText(title, style = typography.body.copy(color = colors.ink))
+            BasicText(description, style = typography.meta.copy(color = colors.inkMuted))
+        }
+        ThreadSwitch(checked = checked, onCheckedChange = onCheckedChange)
+    }
+}
+
+/** 40×22 胶囊开关；Track/Thumb 都用 token，不引入第二套控件。 */
+@Composable
+private fun ThreadSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+    val colors = ThreadTheme.colors
+    Box(
+        modifier = Modifier
+            .size(width = 40.dp, height = 22.dp)
+            .clip(RoundedCornerShape(11.dp))
+            .background(if (checked) colors.accent else colors.hairline)
+            .clickable { onCheckedChange(!checked) }
+            .padding(2.dp),
+        contentAlignment = if (checked) Alignment.CenterEnd else Alignment.CenterStart,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(18.dp)
+                .clip(RoundedCornerShape(9.dp))
+                .background(Color.White),
+        )
+    }
+}

@@ -4,11 +4,17 @@ import ai.saniou.coreui.design.primitives.ThreadEmpty
 import ai.saniou.coreui.design.tokens.ThreadAccent
 import ai.saniou.coreui.design.tokens.ThreadTheme
 import ai.saniou.coreui.design.tokens.ThreadThemeMode
+import ai.saniou.thread.domain.repository.HistoryRepository
+import ai.saniou.thread.domain.repository.InboxRepository
 import ai.saniou.thread.v2.channels.ChannelDependenciesV2
 import ai.saniou.thread.v2.feed.FeedDependenciesV2
 import ai.saniou.thread.v2.thread.ThreadDependenciesV2
 import ai.saniou.thread.ui.pages.channels.ThreadChannelsPage
 import ai.saniou.thread.ui.pages.feed.ThreadFeedPage
+import ai.saniou.thread.ui.pages.home.ThreadHomeDependencies
+import ai.saniou.thread.ui.pages.home.ThreadHomePage
+import ai.saniou.thread.ui.pages.settings.ThreadSettingsDependencies
+import ai.saniou.thread.ui.pages.settings.ThreadSettingsPage
 import ai.saniou.thread.ui.shell.ThreadDestination
 import ai.saniou.thread.ui.shell.ThreadShell
 import androidx.compose.foundation.layout.Box
@@ -37,6 +43,10 @@ fun ThreadWorkspace(
     channelDependencies: ChannelDependenciesV2,
     threadDependencies: ThreadDependenciesV2,
     feedDependencies: FeedDependenciesV2,
+    settingsDependencies: ThreadSettingsDependencies,
+    historyRepository: HistoryRepository,
+    inboxRepository: InboxRepository,
+    initialDestination: ThreadDestination = ThreadDestination.Home,
     modifier: Modifier = Modifier,
     mode: ThreadThemeMode = ThreadThemeMode.Paper,
     accent: ThreadAccent = mode.defaultAccent,
@@ -45,7 +55,14 @@ fun ThreadWorkspace(
     titleBarModifier: Modifier = Modifier,
     windowControls: (@Composable RowScope.() -> Unit)? = null,
 ) {
-    var destination by remember { mutableStateOf(ThreadDestination.Channels) }
+    var destination by remember { mutableStateOf(initialDestination) }
+    val homeDependencies = remember(historyRepository, inboxRepository) {
+        ThreadHomeDependencies(
+            historyRepository = historyRepository,
+            inboxRepository = inboxRepository,
+            onOpenDestination = { next -> destination = next },
+        )
+    }
     ThreadTheme(mode = mode, accent = accent, reducedMotion = reducedMotion) {
         ThreadShell(
             destination = destination,
@@ -56,6 +73,8 @@ fun ThreadWorkspace(
             modifier = modifier,
         ) { shellClass ->
             when (destination) {
+                ThreadDestination.Home -> ThreadHomePage(dependencies = homeDependencies)
+
                 ThreadDestination.Channels -> ThreadChannelsPage(
                     channelDependencies = channelDependencies,
                     threadDependencies = threadDependencies,
@@ -66,6 +85,10 @@ fun ThreadWorkspace(
                     feedDependencies = feedDependencies,
                     threadDependencies = threadDependencies,
                     shellClass = shellClass,
+                )
+
+                ThreadDestination.Settings -> ThreadSettingsPage(
+                    dependencies = settingsDependencies,
                 )
 
                 // Not built yet: say so instead of painting rows that do not exist.

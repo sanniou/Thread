@@ -1,5 +1,18 @@
 package ai.saniou.thread.ui.pilot
 
+import ai.saniou.thread.domain.model.history.HistoryItem
+import ai.saniou.thread.domain.model.inbox.InboxEvent
+import ai.saniou.thread.domain.model.inbox.InboxFilter
+import ai.saniou.thread.domain.model.inbox.InboxSummary
+import ai.saniou.thread.domain.model.settings.AppearancePreferences
+import ai.saniou.thread.domain.repository.AppearanceRepository
+import ai.saniou.thread.domain.repository.HistoryRepository
+import ai.saniou.thread.domain.repository.InboxRepository
+import androidx.paging.PagingData
+import androidx.paging.PagingSource
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flowOf
+
 import ai.saniou.coreui.v2.theme.ThreadSourceV2
 import ai.saniou.thread.domain.model.SourceCapabilities
 import ai.saniou.thread.domain.model.forum.FeedCapabilities
@@ -337,4 +350,52 @@ internal class WorkspaceThreadDependencies(    var page: (ThreadRequestV2) -> Re
     }
 
     override suspend fun loadDraft(topicId: String): String? = null
+}
+
+
+/** One in-memory appearance document, so settings tests write and re-read the same value. */
+internal class WorkspaceAppearanceRepository : AppearanceRepository {
+    private val state = MutableStateFlow(AppearancePreferences())
+
+    override fun observe() = state
+
+    override suspend fun save(preferences: AppearancePreferences) {
+        state.value = preferences
+    }
+
+    override suspend fun reset() {
+        state.value = AppearancePreferences()
+    }
+}
+
+
+/** Empty history: the home dashboard then shows its "no reading yet" state. */
+internal class WorkspaceHistoryRepository : HistoryRepository {
+    override fun getHistory(typeFilter: String?): kotlinx.coroutines.flow.Flow<PagingData<HistoryItem>> =
+        flowOf(PagingData.empty())
+
+    override fun observeRecent(limit: Int) = flowOf(emptyList<HistoryItem>())
+
+    override suspend fun addToHistory(item: HistoryItem) = Unit
+
+    override suspend fun clearHistory() = Unit
+}
+
+/** Empty inbox: the badge tests supply their own counts through the summary flow. */
+internal class WorkspaceInboxRepository : InboxRepository {
+    private val summary = MutableStateFlow(InboxSummary())
+
+    override fun getInbox(filter: InboxFilter) = flowOf(PagingData.empty<InboxEvent>())
+
+    override fun observeSummary() = summary
+
+    override suspend fun upsert(event: InboxEvent) = Unit
+
+    override suspend fun markRead(id: String, read: Boolean) = Unit
+
+    override suspend fun markAllRead(filter: InboxFilter) = Unit
+
+    override suspend fun setSourceMuted(sourceId: String, muted: Boolean) = Unit
+
+    override suspend fun delete(id: String) = Unit
 }

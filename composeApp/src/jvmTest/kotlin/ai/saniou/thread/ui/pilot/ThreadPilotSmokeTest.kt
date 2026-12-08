@@ -1,7 +1,9 @@
 package ai.saniou.thread.ui.pilot
 
-import ai.saniou.thread.v2.channels.ChannelTopicPageV2
+import ai.saniou.thread.domain.model.settings.ThemeMode
 import ai.saniou.thread.ui.pages.channels.ThreadChannelsTestTags
+import ai.saniou.thread.ui.pages.settings.ThreadSettingsDependencies
+import ai.saniou.thread.v2.channels.ChannelTopicPageV2
 import ai.saniou.thread.ui.shell.ThreadDestination
 import ai.saniou.thread.ui.shell.ThreadPaneCount
 import ai.saniou.thread.ui.shell.ThreadShellClass
@@ -14,6 +16,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -28,17 +32,23 @@ class WorkspaceSmokeTest {
     @Test
     fun theShellComposesWithAnEmptyCatalogAndAnUnopenedReader() = runDesktopComposeUiTest(width = 1440, height = 900) {
         setContent {
-            WorkspaceTestHost(channelDependencies = WorkspaceChannelDependencies(channels = emptyList()))
+            WorkspaceTestHost(
+                channelDependencies = WorkspaceChannelDependencies(channels = emptyList()),
+                initialDestination = ThreadDestination.Home,
+            )
         }
         waitForIdle()
 
         onNodeWithTag(ThreadShellTestTags.Shell).assertExists()
         onNodeWithTag(ThreadShellTestTags.TitleBar).assertExists()
         onNodeWithTag(ThreadShellTestTags.Rail).assertExists()
+        // Home is the landing page; the forum workspace is one click away.
+        onNodeWithText("继续阅读").assertExists()
+        onNodeWithTag(ThreadShellTestTags.railItem(ThreadDestination.Channels)).performClick()
+        waitForIdle()
         onNodeWithTag(ThreadChannelsTestTags.Page).assertExists()
 
-        // Left pane: the real catalog answered with nothing.
-        onNodeWithTag(ThreadChannelsTestTags.Directory).assertExists()
+        // The real catalog answered with nothing, so the directory is just the empty state.
         onNodeWithText("没有板块").assertExists()
         // Right pane: no topic is open yet.
         onNodeWithText("没有打开的主题").assertExists()
@@ -52,6 +62,8 @@ class WorkspaceSmokeTest {
         setContent { WorkspaceTestHost(channelDependencies = dependencies) }
         waitForIdle()
 
+        onNodeWithTag(ThreadShellTestTags.railItem(ThreadDestination.Channels)).performClick()
+        waitForIdle()
         onNodeWithText("综合版").performClick()
         waitForIdle()
 
@@ -66,6 +78,8 @@ class WorkspaceSmokeTest {
         setContent { WorkspaceTestHost(channelDependencies = dependencies) }
         waitForIdle()
 
+        onNodeWithTag(ThreadShellTestTags.railItem(ThreadDestination.Channels)).performClick()
+        waitForIdle()
         onNodeWithText("综合版").performClick()
         waitForIdle()
         onNodeWithText("主题读取失败").assertExists()
@@ -88,6 +102,8 @@ class WorkspaceSmokeTest {
         setContent { WorkspaceTestHost(channelDependencies = dependencies) }
         waitForIdle()
 
+        onNodeWithTag(ThreadShellTestTags.railItem(ThreadDestination.Channels)).performClick()
+        waitForIdle()
         onNodeWithContentDescription("刷新板块目录").performClick()
         waitForIdle()
 
@@ -101,18 +117,38 @@ class WorkspaceSmokeTest {
         waitForIdle()
 
         // The second pilot page is wired: 信息流 renders the real feed, not the placeholder.
-        onNodeWithText(ThreadDestination.Feed.label).performClick()
+        onNodeWithTag(ThreadShellTestTags.railItem(ThreadDestination.Feed)).performClick()
         waitForIdle()
         onNodeWithTag(ai.saniou.thread.ui.pages.feed.ThreadFeedTestTags.List).assertExists()
 
         // A destination that is not built yet says so instead of painting placeholder rows.
-        onNodeWithText(ThreadDestination.Library.label).performClick()
+        onNodeWithTag(ThreadShellTestTags.railItem(ThreadDestination.Library)).performClick()
         waitForIdle()
         onNodeWithText("书架还没做完").assertExists()
 
         onNodeWithText("回到板块").performClick()
         waitForIdle()
         onNodeWithText("综合版").assertExists()
+    }
+
+    @Test
+    fun theSettingsPageWritesTheAppearanceDocument() = runDesktopComposeUiTest(width = 1440, height = 900) {
+        val appearance = WorkspaceAppearanceRepository()
+        setContent {
+            WorkspaceTestHost(
+                channelDependencies = WorkspaceChannelDependencies(),
+                settingsDependencies = ThreadSettingsDependencies(appearance),
+            )
+        }
+        waitForIdle()
+
+        onNodeWithTag(ThreadShellTestTags.railItem(ThreadDestination.Settings)).performClick()
+        waitForIdle()
+        onNodeWithText("外观设置").assertExists()
+
+        onNodeWithText("深色").performClick()
+        waitForIdle()
+        assertEquals(ThemeMode.DARK, runBlocking { appearance.observe().first() }.themeMode)
     }
 
     @Test
@@ -135,6 +171,8 @@ class WorkspaceSmokeTest {
             setContent { WorkspaceTestHost(channelDependencies = channels) }
             waitForIdle()
 
+            onNodeWithTag(ThreadShellTestTags.railItem(ThreadDestination.Channels)).performClick()
+            waitForIdle()
             // 720–1023: directory + one right pane, no reader yet.
             onNodeWithTag(ThreadChannelsTestTags.Directory).assertExists()
             onNodeWithTag(ThreadChannelsTestTags.TopicList).assertExists()
@@ -161,6 +199,8 @@ class WorkspaceSmokeTest {
 
             onNodeWithTag(ThreadShellTestTags.BottomBar).assertExists()
             onNodeWithTag(ThreadShellTestTags.Rail).assertDoesNotExist()
+            onNodeWithContentDescription(ThreadDestination.Channels.label).performClick()
+            waitForIdle()
             onNodeWithTag(ThreadChannelsTestTags.Directory).assertExists()
             onNodeWithTag(ThreadChannelsTestTags.TopicList).assertDoesNotExist()
 

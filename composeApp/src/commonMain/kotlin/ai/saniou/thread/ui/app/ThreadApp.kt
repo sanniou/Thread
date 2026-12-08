@@ -2,6 +2,9 @@ package ai.saniou.thread.ui.app
 
 import ai.saniou.coreui.design.tokens.ThreadThemeMode
 import ai.saniou.coreui.interaction.rememberThreadClipboard
+import ai.saniou.thread.domain.model.settings.MotionMode
+import ai.saniou.thread.domain.model.settings.ThemeMode
+import ai.saniou.thread.ui.pages.settings.ThreadSettingsDependencies
 import ai.saniou.coreui.platform.AttachmentPicker
 import ai.saniou.thread.domain.repository.PostDraftRepository
 import ai.saniou.thread.ui.shell.ThreadDestination
@@ -12,7 +15,9 @@ import ai.saniou.thread.v2.wiring.DomainFeedDependenciesV2
 import ai.saniou.thread.v2.wiring.DomainThreadDependenciesV2
 import ai.saniou.thread.v2.wiring.PostBookmarkWriterV2
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -40,12 +45,23 @@ fun ThreadApp(
     modifier: Modifier = Modifier,
     attachmentPicker: AttachmentPicker? = null,
     onShare: ((title: String, link: String) -> Unit)? = null,
-    mode: ThreadThemeMode = ThreadThemeMode.Paper,
     titleBarModifier: Modifier = Modifier,
     windowControls: (@Composable RowScope.() -> Unit)? = null,
 ) {
     val repositories = remember(di) { resolveThreadV2Repositories(di) }
     val clipboard = rememberThreadClipboard()
+    // The settings document is the only theme source. A stored 深色 must paint the
+    // first frame dark, not flash Paper until the page is opened.
+    val preferences by repositories.appearanceRepository.observe()
+        .collectAsState(initial = null)
+    val systemDark = isSystemInDarkTheme()
+    val effectiveMode = when (preferences?.themeMode) {
+        ThemeMode.LIGHT -> ThreadThemeMode.Paper
+        ThemeMode.DARK -> ThreadThemeMode.Graphite
+        ThemeMode.AMOLED -> ThreadThemeMode.Aurora
+        ThemeMode.SYSTEM, null -> if (systemDark) ThreadThemeMode.Graphite else ThreadThemeMode.Paper
+    }
+    val reducedMotion = preferences?.motionMode == MotionMode.REDUCED
     val share: (String, String) -> Unit = onShare ?: { _, _ -> }
     val channelDependencies = remember(repositories, onShare) {
         DomainChannelDependenciesV2(
@@ -115,8 +131,12 @@ fun ThreadApp(
         channelDependencies = channelDependencies,
         threadDependencies = threadDependencies,
         feedDependencies = feedDependencies,
+        settingsDependencies = ThreadSettingsDependencies(repositories.appearanceRepository),
+        historyRepository = repositories.historyRepository,
+        inboxRepository = repositories.inboxRepository,
         modifier = modifier,
-        mode = mode,
+        mode = effectiveMode,
+        reducedMotion = reducedMotion,
         unreadBadges = if (unread > 0) mapOf(ThreadDestination.Inbox to unread) else emptyMap(),
         titleBarModifier = titleBarModifier,
         windowControls = windowControls,
