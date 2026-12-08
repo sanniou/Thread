@@ -28,7 +28,10 @@ enum class ThreadHeightClassV2 { Short, Tall }
  */
 @Immutable
 data class ThreadPaneGeometryV2(
-    val railCollapsed: Dp = 68.dp,
+    // 72 rather than 68: a 44dp touch target centred in the rail needs 14dp of breathing
+    // room on each side, and the extra 4dp is what makes the icon column read as a rail
+    // instead of a cramped strip.
+    val railCollapsed: Dp = 72.dp,
     val railExpanded: Dp = 236.dp,
     val usesExpandedRail: Boolean = false,
     val sourceColumnMin: Dp = 220.dp,

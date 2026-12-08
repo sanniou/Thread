@@ -254,7 +254,7 @@ fun ThreadListRow(
                     badges()
                 }
                 if (titleContent != null) {
-                    Box(modifier = Modifier.weight(1f, fill = false)) { titleContent() }
+                    Box(modifier = Modifier.weight(1f)) { titleContent() }
                 } else {
                     Text(
                         text = title,
@@ -262,7 +262,10 @@ fun ThreadListRow(
                         color = titleColor,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
+                        // `fill = true` parks the unread dot at the column's right edge instead
+                        // of letting it drift with the title length; the dot then lines up with
+                        // the trailing meta every row.
+                        modifier = Modifier.weight(1f),
                     )
                 }
                 if (unread) {

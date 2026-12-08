@@ -66,7 +66,7 @@ class WorkbenchShellLayoutTest {
         setContent { WorkbenchPreviewHost(width = 1024.dp, height = 768.dp) }
         waitForIdle()
 
-        onNodeWithTag("workbench-rail").assertWidthIsEqualTo(68.dp)
+        onNodeWithTag("workbench-rail").assertWidthIsEqualTo(72.dp)
         onNodeWithTag("workbench-rail").assertExists()
         onNodeWithTag("workbench-bottom-bar").assertDoesNotExist()
         onNodeWithTag("workbench-list-pane").assertExists()

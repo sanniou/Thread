@@ -67,7 +67,11 @@ fun ThreadAvatar(
             )
             .padding(if (ringColor != null) 1.5.dp else 0.dp)
             .clip(CircleShape)
-            .background(colors.surfaceSunken)
+            // `surfaceSunken` is darker than the page on Graphite/Amoled, so a letter avatar
+            // dissolved into the background. `surfaceRaised` plus a hairline ring keeps the
+            // circle legible on every polarity without turning it into a chip.
+            .background(colors.surfaceRaised)
+            .border(1.dp, colors.hairline, CircleShape)
             .semantics {
                 if (contentDescription != null) this.contentDescription = contentDescription
             },
