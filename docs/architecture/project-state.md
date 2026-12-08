@@ -1,5 +1,8 @@
 # Thread 项目实况（推翻重构前的盘点）
 
+> 2026-12 更新：v3 试点已改名为 `thread/ui` 与 `coreui/design`，桌面/Android/iOS 统一走 `ThreadApp`；本文的 v2/v3 分栏是当时的快照，不再是当前结构。
+
+
 > 全部数字都是本机实测：`2026-12-08`，`main` @ `c5cc8788`，JDK 21。
 > 与 `doc/PROJECT_OVERVIEW.md`（0.56.0 重构前基线）冲突时，以本文为准 —— 那份文件描述的
 > `feature-forum / feature-reader / feature-feed` 三模块架构已经不存在了。
