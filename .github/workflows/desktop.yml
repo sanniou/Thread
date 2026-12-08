@@ -35,6 +35,7 @@ jobs:
           ./gradlew --no-daemon
           :core-domain:jvmTest
           :core-data:jvmTest
+          :core-network:jvmTest
           :core-ui:jvmTest
           :composeApp:jvmTest
           :composeApp:compileKotlinJvm

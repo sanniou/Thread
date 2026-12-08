@@ -1,5 +1,9 @@
 # Thread 架构基线与 Goal
 
+> **⚠️ 历史文档。** 文中 `feature-forum` / `feature-reader` / `feature-feed` 三个模块
+> 已在 `fe11944f` 删除，界面现在全部在 `composeApp/.../v2`（产品）与 `v3`（设计板试点）。
+> 当前实况见 [`docs/architecture/project-state.md`](../docs/architecture/project-state.md)。
+
 ## 目标架构
 
 ```text

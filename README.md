@@ -30,21 +30,26 @@
 
 ### 1. 模块化设计
 
+只有 7 个 Gradle 模块（`feature-forum` / `feature-reader` / `feature-feed` 已随 v1 界面删除）：
+
 -   **`androidApp`**: Android 应用壳，只负责 `Application`、`Activity` 和平台初始化。
--   **`composeApp`**: 跨平台组合根，负责导航、主题与依赖注入装配，同时作为 Desktop 入口。
--   **`core-domain`**: **核心大脑**。定义通用模型、能力契约、UseCase 和 Repository 接口，不引用 Ktor、SQLDelight 或具体数据源 DTO。
--   **`core-data`**: **数据引擎**。负责实现 Repository，管理 API (Ktorfit) 和 数据库 (SQLDelight)。
--   **`core-network`**: 通用网络基础设施，不包含具体业务 UI。
--   **`core-ui`**: **设计系统**。Thread 2.0 的 `v2/` 组件、主题与平台服务契约（旧版 `atoms/patterns/widgets` 已随 v1 界面删除）。
+-   **`composeApp`**: 跨平台组合根 + 全部界面。产品界面在 `v2/`（553 文件 / 116,874 行），设计板试点在 `v3/`（20 文件 / 4,848 行，`--ui=v3`）。
+-   **`core-domain`**: **核心大脑**。定义通用模型、能力契约（`ConnectorRegistry` + `SourceCapabilities`）和 Repository 接口，不引用 Ktor、SQLDelight 或具体数据源 DTO。
+-   **`core-data`**: **数据引擎**。Source 实现（贴吧 / NMB / Discourse / Social）、Repository、SQLDelight（35 表 / schema v11）。
+-   **`core-network`**: 通用网络基础设施：DoH、CDN 策略、代理、请求调度、重定向守卫、第三方同意门。
+-   **`core-ui`**: **设计系统**，当前有 `v2/`（产品）与 `v3/`（设计板试点）两套 token/组件。
+-   **`core-common`**: 时间、MD5、UUID、Dispatcher 等最小工具。
+
+仓库实况、模块行数与债务清单见 [`docs/architecture/project-state.md`](docs/architecture/project-state.md)。
 
 ### 2. 技术栈
 
 -   **Kotlin Multiplatform**: 共享逻辑的核心。
 -   **Compose Multiplatform**: 声明式 UI 框架。
--   **Voyager**: 跨平台导航。
--   **Kodein**: 依赖注入。
--   **Ktorfit / Ktor**: 网络请求。
--   **SQLDelight 2.4.1 + AndroidX Paging 3.5.3**: Android/iOS/Desktop 共用数据库分页、远端协调与 Compose 分页 UI。
+-   **Kodein**: 依赖注入（运行时，仍是已知债务）。
+-   **Ktorfit / Ktor 3.6.2 + Wire 7.2.2**: REST 与 protobuf 网络。
+-   **SQLDelight 2.4.1**: Android/iOS/Desktop 共用数据库（schema v11，10 个迁移）。
+-   **分页**: 自研 opaque `PageToken` + keyset SQL，契约见 `docs/architecture/paging-contract.md`；AndroidX Paging 3 只在数据层有残留引用，UI 不再使用。
 
 ## 💻 开发指南 (Development Guide)
 
@@ -122,10 +127,14 @@
 ## 🚀 构建与运行
 
 1.  **环境**: JDK 21；仓库通过 `.java-version` 与 CI 固定版本。
-2.  **当前验证**: 本地执行 `./gradlew :core-domain:jvmTest :core-data:jvmTest :composeApp:jvmTest :composeApp:compileKotlinJvm :composeApp:createReleaseDistributable`；Ubuntu CI 额外执行 `:composeApp:packageReleaseDeb`。release 镜像将依赖合并为单一应用 JAR，并携带 JDBC、HTTP、management 与 instrumentation 所需 JDK 模块。
+2.  **当前验证**: 5 个 JVM 测试任务共 **4,231 个测试全绿**（domain 293 / data 867 / network 117 / ui 248 / composeApp 2,706），命令
+    `./gradlew :core-domain:jvmTest :core-data:jvmTest :core-network:jvmTest :core-ui:jvmTest :composeApp:jvmTest coverageJvmReport`；
+    Ubuntu CI 额外执行 release 镜像 smoke 与 `:composeApp:packageReleaseDeb`。
 3.  **运行**:
     -   Android: Run `androidApp`.
-    -   Desktop: `./gradlew :composeApp:run`（Thread 2.0 是唯一界面；v1 外壳已删除）
+    -   Desktop: `./gradlew :composeApp:run`（默认 v2 界面）
+    -   Desktop 设计板试点: `./gradlew :composeApp:run --args="--ui=v3"`（只接了板块与信息流）
+    -   Desktop 组件总览: `./gradlew :composeApp:run --args="--ui=v3-kitchen"`
 
 当前阶段采用 Desktop-first：先完成 common 架构和业务闭环，再按平台实现的实际价值补充 Android/iOS 验证。
 

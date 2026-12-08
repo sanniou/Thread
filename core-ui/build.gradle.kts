@@ -63,8 +63,6 @@ kotlin {
             implementation(libs.compose.components.ui.tooling.preview)
             implementation(libs.androidx.lifecycle.viewmodel)
             implementation(libs.androidx.lifecycle.runtimeCompose)
-            implementation(libs.navigation.compose)
-            implementation(libs.navigation.compose)
             api(libs.material.icons)
             api(libs.material.icons.extended)
             // zoom

@@ -1,5 +1,9 @@
 # Thread 项目概况（重构前基线）
 
+> **⚠️ 本文是 0.56.0 的历史基线，模块表与规模数字均已失效。**
+> `feature-forum` / `feature-reader` / `feature-feed` 三个模块已在 `fe11944f` 删除，
+> 当前仓库实况见 [`docs/architecture/project-state.md`](../docs/architecture/project-state.md)。
+
 > 基线：`main` @ `64e02505`，版本 `0.56.0`（2026-07-23 最后一个提交）
 > 盘点方式：只读代码审阅 + 实际构建/测试/启动探针（2026-12-02 本机）
 > 目的：在决定「推翻重构」的范围之前，把现状、资产与债务一次说清。

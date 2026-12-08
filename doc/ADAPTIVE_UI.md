@@ -1,5 +1,9 @@
 # Thread 自适应 UI 架构
 
+> **⚠️ 历史文档。** 文中 `feature-forum` / `feature-reader` / `feature-feed` 三个模块
+> 已在 `fe11944f` 删除，界面现在全部在 `composeApp/.../v2`（产品）与 `v3`（设计板试点）。
+> 当前实况见 [`docs/architecture/project-state.md`](../docs/architecture/project-state.md)。
+
 ## 产品目标
 
 Thread 不是把手机版页面放大到 Desktop，也不为每个平台维护一套独立 UI。Forum、Reader、Feed 使用同一份 Compose Multiplatform 页面代码，并根据“当前窗口能承载什么”切换信息密度、导航位置与并行任务数量。

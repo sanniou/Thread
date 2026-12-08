@@ -1,5 +1,9 @@
 # Thread UI 架构与重构基线
 
+> **⚠️ 历史文档。** 文中 `feature-forum` / `feature-reader` / `feature-feed` 三个模块
+> 已在 `fe11944f` 删除，界面现在全部在 `composeApp/.../v2`（产品）与 `v3`（设计板试点）。
+> 当前实况见 [`docs/architecture/project-state.md`](../docs/architecture/project-state.md)。
+
 > 基线：`0.56.0` · 依赖升级后（Kotlin 2.4.21 / Compose 1.13.0 / AGP 9.5.3）
 > 目标：把「能用的多来源阅读器」重构为「一致、安静、可键盘操作、可访问的现代工作区」。
 > 本文件是 UI 重构的单一设计基线；实现按第 10 节波次推进，旧组件只允许通过弃用层保留。
