@@ -21,6 +21,7 @@ import ai.saniou.thread.v2.app.ThreadV2BackgroundRefreshCycle
 import ai.saniou.thread.v2.desktop.DesktopNavTextStoreV2
 import ai.saniou.thread.v2.desktop.DesktopWindowStateStoreV2
 import ai.saniou.thread.v2.desktop.runThreadV2DesktopWindow
+import ai.saniou.thread.v3.runThreadV3KitchenWindow
 import app.cash.sqldelight.async.coroutines.synchronous
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import java.io.File
@@ -30,6 +31,12 @@ import org.kodein.di.direct
 import org.kodein.di.instance
 
 fun main(args: Array<String>) {
+    // v3 design-system preview: a separate window, never part of the product shell.
+    // Checked before the v2 entry so the default window is not built at all.
+    if (args.any { it == "--ui=v3-kitchen" }) {
+        runThreadV3KitchenWindow()
+        return
+    }
     if ("--smoke-check" in args) {
         runDesktopStartupProbe()
         return

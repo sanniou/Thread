@@ -1,0 +1,197 @@
+package ai.saniou.coreui.v3.primitives
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.error
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import ai.saniou.coreui.v3.tokens.ThreadV3Layout
+import ai.saniou.coreui.v3.tokens.ThreadV3Theme
+
+/** Contract §4: single line / multiline / search. Label above, helper below. */
+enum class V3FieldType { SingleLine, Multiline, Search }
+
+/**
+ * The v3 text field.
+ *
+ * [errorMessage] replaces [helper] in `danger` and adds a 1dp `danger` outline;
+ * both occupy the same one-line meta slot, so showing or clearing an error never
+ * moves the layout. Built on `BasicTextField` so it inherits no Material colours.
+ */
+@Composable
+fun V3Field(
+    value: String,
+    onValueChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    type: V3FieldType = V3FieldType.SingleLine,
+    label: String? = null,
+    placeholder: String? = null,
+    helper: String? = null,
+    errorMessage: String? = null,
+    enabled: Boolean = true,
+    onClear: (() -> Unit)? = null,
+    fieldContentDescription: String? = null,
+) {
+    val colors = ThreadV3Theme.colors
+    val typography = ThreadV3Theme.typography
+    val radii = ThreadV3Theme.radius
+    val spacing = ThreadV3Theme.spacing
+    val shape = RoundedCornerShape(radii.md)
+    var focused by remember { mutableStateOf(false) }
+    val keyboardFocus = v3KeyboardFocusVisible(focused)
+    val multiline = type == V3FieldType.Multiline
+    val outline = when {
+        !enabled -> colors.hairline
+        errorMessage != null -> colors.danger
+        focused -> colors.focusRing
+        else -> colors.hairline
+    }
+    val textColor = if (enabled) colors.ink else colors.inkDisabled
+    val fieldModifier = Modifier
+        .fillMaxWidth()
+        .heightIn(min = if (multiline) ThreadV3Layout.multilineFieldMin else ThreadV3Layout.minTouchTarget)
+        .v3FocusRing(keyboardFocus, radii.md, colors.focusRing)
+        .clip(shape)
+        .background(if (enabled) colors.surfaceRaised else colors.surfaceSunken)
+        .border(1.dp, outline, shape)
+        .padding(
+            horizontal = spacing.s12,
+            vertical = when (type) {
+                V3FieldType.Multiline -> spacing.s12
+                // A 44dp clear-search target must fit inside the 44dp field.
+                V3FieldType.Search -> 0.dp
+                V3FieldType.SingleLine -> spacing.s8
+            },
+        )
+
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(spacing.s4)) {
+        if (label != null) {
+            BasicText(
+                text = label,
+                style = typography.label.copy(
+                    color = if (enabled) colors.inkSecondary else colors.inkDisabled,
+                ),
+            )
+        }
+        Box(modifier = fieldModifier) {
+            Row(
+                verticalAlignment = if (multiline) Alignment.Top else Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(spacing.s8),
+            ) {
+                if (type == V3FieldType.Search) {
+                    V3SearchGlyph(
+                        color = if (enabled) colors.inkMuted else colors.inkDisabled,
+                    )
+                }
+                Box(modifier = Modifier.weight(1f)) {
+                    if (value.isEmpty() && placeholder != null) {
+                        BasicText(
+                            text = placeholder,
+                            style = typography.body.copy(color = colors.inkMuted),
+                            maxLines = if (multiline) Int.MAX_VALUE else 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    BasicTextField(
+                        value = value,
+                        onValueChange = onValueChange,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .onFocusChanged { focused = it.isFocused }
+                            .semantics {
+                                if (!enabled) disabled()
+                                if (errorMessage != null) error(errorMessage)
+                                if (fieldContentDescription != null) {
+                                    this.contentDescription = fieldContentDescription
+                                }
+                            },
+                        enabled = enabled,
+                        textStyle = typography.body.copy(color = textColor),
+                        cursorBrush = SolidColor(colors.accent),
+                        singleLine = !multiline,
+                        minLines = if (multiline) 3 else 1,
+                        maxLines = if (multiline) Int.MAX_VALUE else 1,
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Text,
+                            imeAction = if (type == V3FieldType.Search) ImeAction.Search else ImeAction.Default,
+                        ),
+                    )
+                }
+                if (type == V3FieldType.Search && value.isNotEmpty() && onClear != null) {
+                    V3IconButton(
+                        contentDescription = "Clear search",
+                        onClick = onClear,
+                        variant = V3IconButtonVariant.Plain,
+                        size = V3IconButtonSize.Small,
+                        enabled = enabled,
+                    ) {
+                        BasicText(
+                            text = "×",
+                            style = typography.heading.copy(color = colors.inkMuted),
+                        )
+                    }
+                }
+            }
+        }
+        val supporting = errorMessage ?: helper
+        if (supporting != null) {
+            BasicText(
+                text = supporting,
+                style = typography.meta.copy(
+                    color = if (errorMessage != null) colors.danger else colors.inkMuted,
+                ),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+/** 20dp / 1.5dp-stroke magnifier, matching the contract's line-icon spec. */
+@Composable
+private fun V3SearchGlyph(color: androidx.compose.ui.graphics.Color) {
+    Canvas(modifier = Modifier.size(ThreadV3Layout.icon)) {
+        val stroke = 1.5.dp.toPx()
+        val radius = size.minDimension * 0.30f
+        val center = Offset(size.width * 0.42f, size.height * 0.42f)
+        drawCircle(color = color, radius = radius, center = center, style = Stroke(stroke))
+        drawLine(
+            color = color,
+            start = Offset(center.x + radius * 0.72f, center.y + radius * 0.72f),
+            end = Offset(size.width * 0.86f, size.height * 0.86f),
+            strokeWidth = stroke,
+            cap = StrokeCap.Round,
+        )
+    }
+}
