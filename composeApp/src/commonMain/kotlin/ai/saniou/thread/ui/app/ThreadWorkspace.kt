@@ -26,6 +26,9 @@ import ai.saniou.thread.ui.pages.inbox.ThreadInboxPage
 import ai.saniou.thread.ui.pages.library.ThreadLibraryPage
 import ai.saniou.thread.ui.pages.settings.ThreadSettingsDependencies
 import ai.saniou.thread.ui.pages.search.ThreadSearchDependencies
+import ai.saniou.thread.ui.pages.profile.ThreadProfileDependencies
+import ai.saniou.thread.ui.pages.profile.ThreadProfileLoader
+import ai.saniou.thread.ui.pages.profile.ThreadProfilePage
 import ai.saniou.thread.ui.pages.search.ThreadSearchPage
 import ai.saniou.thread.ui.pages.settings.ThreadSettingsPage
 import ai.saniou.thread.ui.pages.sources.ThreadSourcesDependencies
@@ -65,6 +68,7 @@ fun ThreadWorkspace(
     loginDependencies: ThreadLoginDependencies? = null,
     sourcesDependencies: ThreadSourcesDependencies? = null,
     searchDependencies: ThreadSearchDependencies? = null,
+    profileLoader: ThreadProfileLoader? = null,
     historyRepository: HistoryRepository,
     inboxRepository: InboxRepository,
     inboxPagingRepository: InboxPagingRepository,
@@ -94,7 +98,7 @@ fun ThreadWorkspace(
             )
         }
     }
-    val settings = remember(settingsDependencies, loginDependencies, sourcesDependencies, search) {
+    val settings = remember(settingsDependencies, loginDependencies, sourcesDependencies, search, profileLoader) {
         ThreadSettingsDependencies(
             appearanceRepository = settingsDependencies.appearanceRepository,
             settingsRepository = settingsDependencies.settingsRepository,
@@ -106,6 +110,11 @@ fun ThreadWorkspace(
             },
             onOpenSources = if (sourcesDependencies != null) {
                 { surface = WorkspaceSurface.Sources }
+            } else {
+                null
+            },
+            onOpenProfile = if (profileLoader != null) {
+                { surface = WorkspaceSurface.Profile }
             } else {
                 null
             },
@@ -214,6 +223,10 @@ fun ThreadWorkspace(
                         WorkspaceSurface.Search -> search?.let {
                             ThreadSearchPage(dependencies = it)
                         }
+
+                        WorkspaceSurface.Profile -> profileLoader?.let { loader ->
+                            ProfileSurface(loader)
+                        }
                     }
                 }
             }
@@ -221,4 +234,13 @@ fun ThreadWorkspace(
     }
 }
 
-private enum class WorkspaceSurface { Login, Sources, Search }
+private enum class WorkspaceSurface { Login, Sources, Search, Profile }
+
+/** Loads the signed-in profile on first composition and paints the page once it lands. */
+@Composable
+private fun ProfileSurface(loader: ThreadProfileLoader) {
+    val dependencies by androidx.compose.runtime.produceState<ThreadProfileDependencies?>(null) {
+        value = loader.load()
+    }
+    dependencies?.let { ThreadProfilePage(dependencies = it) }
+}
