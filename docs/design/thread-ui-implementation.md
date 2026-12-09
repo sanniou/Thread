@@ -22,9 +22,9 @@
 
 | 界面 | 文件 | 数据 |
 | --- | --- | --- |
-| 登录 / 授权 | `ui/pages/account/ThreadLoginPage.kt` | `LoginRepository` + 来源自己的 `LoginStrategy` 字段 |
+| 登录 / 授权 | `ui/pages/account/ThreadLoginPage.kt` | `LoginRepository` + 来源自己的 `LoginStrategy` 字段；从 设置→账号 打开 |
 | 数据源管理 | `ui/pages/sources/ThreadSourcesPage.kt` | `SourceRepository`、`AccountRepository`、`ConnectorRegistry` |
-| 全局搜索 | `ui/pages/search/ThreadSearchPage.kt` | 各来源 `ForumSearchConnector`，按来源汇总/报错 |
+| 全局搜索 | `ui/pages/search/ThreadSearchPage.kt` | 各来源 `ForumSearchConnector`，按来源汇总/报错；首页快捷入口与设置打开 |
 | 用户主页 | `ui/pages/profile/ThreadProfilePage.kt` | `UserProfileConnector.getProfile()`；无连接器时诚实空态 |
 
 ## 设置分节
@@ -39,6 +39,11 @@
 - 设置内的登录/数据源/搜索以模态浮层打开，遮罩点击关闭。
 - 列表空态、读取失败、分页失败都显示真实原因，不用占位行。
 - 主题由 `AppearancePreferences` 驱动，首帧即按已保存的深浅色渲染。
+
+## 标题栏与媒体
+
+- 顶栏左侧三个窗控圆点已接真实关闭/最小化/最大化；右侧保留桌面控制按钮。
+- 帖子图片点击进入全屏查看器，支持上一张/下一张、计数与遮罩关闭。
 
 ## 验证
 
