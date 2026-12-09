@@ -54,7 +54,7 @@ class TiebaInboxSync(
         // agreeMe reuses MessageListBean; list field varies by server — try both.
         val messages = response.replyList.orEmpty().ifEmpty { response.atList.orEmpty() }
         return messages.sumOf { message ->
-            upsertMessage(message, InboxKind.SYSTEM, kindLabel = "赞了")
+            upsertMessage(message, InboxKind.LIKE, kindLabel = "赞了")
         }
     }
 
@@ -65,18 +65,16 @@ class TiebaInboxSync(
     ): Int {
         val threadId = message.threadId?.takeIf(String::isNotBlank) ?: return 0
         val postId = message.postId?.takeIf(String::isNotBlank)
-        val eventId = buildString {
-            append(sourceId)
-            append(':')
-            append(kind.name.lowercase())
-            append(':')
-            append(kindLabel.hashCode())
-            append(':')
-            append(threadId)
-            append(':')
-            append(postId ?: "0")
-            append(':')
-            append(message.time.orEmpty())
+        val eventId = messageEventId(kind, kindLabel, threadId, postId, message.time)
+        // The agree feed used to be written as SYSTEM, and the row id embeds the kind.
+        // Read that legacy row once: its local read state carries over to the LIKE row,
+        // then the legacy copy is removed so 全部 never shows the same like twice.
+        val legacyAgree = if (kind == InboxKind.LIKE) {
+            inboxRepository.getInboxEvent(
+                messageEventId(InboxKind.SYSTEM, kindLabel, threadId, postId, message.time),
+            )
+        } else {
+            null
         }
         val actor = message.replyer?.nameShow?.takeIf(String::isNotBlank)
             ?: message.replyer?.name?.takeIf(String::isNotBlank)
@@ -112,17 +110,49 @@ class TiebaInboxSync(
                 summary = summary.ifBlank { message.title.orEmpty().ifBlank { "打开查看详情" } },
                 reference = reference,
                 occurredAt = occurredAt,
-                readAt = if (message.unread == "0") occurredAt else null,
+                readAt = legacyAgree?.readAt
+                    ?: (if (message.unread == "0") occurredAt else null),
                 muted = false,
                 priority = when (kind) {
                     InboxKind.MENTION -> 1
+                    InboxKind.LIKE -> 0
                     InboxKind.SYSTEM -> 0
                     else -> 0
                 },
                 actorName = actor,
             ),
         )
+        legacyAgree?.let { inboxRepository.delete(it.id) }
         return 1
+    }
+
+    /**
+     * Stable row id for one Tieba message.
+     *
+     * The kind is part of the id on purpose: the same server message means a different
+     * thing when it arrives through a different feed, and the id is what makes a re-sync
+     * idempotent. It also means re-classifying a feed (agree: SYSTEM → LIKE) mints a new
+     * id, which [upsertMessage] compensates for by carrying the old row's read state and
+     * deleting the old copy.
+     */
+    private fun messageEventId(
+        kind: InboxKind,
+        kindLabel: String,
+        threadId: String,
+        postId: String?,
+        time: String?,
+    ): String = buildString {
+        append(sourceId)
+        append(':')
+        append(kind.name.lowercase())
+        append(':')
+        append(kindLabel.hashCode())
+        append(':')
+        append(threadId)
+        append(':')
+        append(postId ?: "0")
+        append(':')
+        append(time.orEmpty())
     }
 }
 

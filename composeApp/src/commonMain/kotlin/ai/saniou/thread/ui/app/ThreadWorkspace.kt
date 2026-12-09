@@ -42,6 +42,7 @@ import ai.saniou.thread.ui.pages.profile.ThreadProfileLoader
 import ai.saniou.thread.ui.pages.profile.ThreadProfilePage
 import ai.saniou.thread.ui.pages.search.ThreadSearchPage
 import ai.saniou.thread.ui.pages.settings.ThreadSettingsPage
+import ai.saniou.thread.ui.pages.settings.threadAccountSecurityOpener
 import ai.saniou.thread.ui.pages.sources.ThreadSourcesDependencies
 import ai.saniou.thread.ui.pages.sources.ThreadSourcesPage
 import ai.saniou.thread.ui.shell.ThreadDestination
@@ -63,6 +64,7 @@ import androidx.compose.runtime.setValue
 import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
 
 /**
  * The thread pilot behind `--ui=thread`: the real forum workspace.
@@ -146,37 +148,40 @@ fun ThreadWorkspace(
             )
         }
     }
-    val settings = remember(settingsDependencies, loginDependencies, sourcesDependencies, search, profileLoader) {
+    // The settings page's browser entry and account-security callback both resolve sources
+    // through the same repository; the security URL rule itself lives in `ui/pages/settings`.
+    val settingsUriHandler = LocalUriHandler.current
+    val settingsSources = sourceRepository
+    val settings = remember(
+        settingsDependencies,
+        loginDependencies,
+        sourcesDependencies,
+        search,
+        profileLoader,
+        settingsSources,
+        settingsUriHandler,
+    ) {
         ThreadSettingsDependencies(
             appearanceRepository = settingsDependencies.appearanceRepository,
             settingsRepository = settingsDependencies.settingsRepository,
             accountRepository = settingsDependencies.accountRepository,
-            sources = sourceRepository?.getAvailableSources(),
-            onOpenLogin = if (loginDependencies != null) {
-                { surface = WorkspaceSurface.Login }
-            } else {
-                null
-            },
-            onOpenSources = if (sourcesDependencies != null) {
-                { surface = WorkspaceSurface.Sources }
-            } else {
-                null
-            },
-            onOpenProfile = if (profileLoader != null) {
+            sources = settingsSources?.getAvailableSources(),
+            onOpenLogin = loginDependencies?.let { { surface = WorkspaceSurface.Login } },
+            onOpenSources = sourcesDependencies?.let { { surface = WorkspaceSurface.Sources } },
+            onOpenProfile = profileLoader?.let {
                 {
                     // TODO(settings-row): pass the clicked account's sourceId here once
                     // ThreadSettingsDependencies.onOpenProfile carries it.
                     profileSourceId = null
                     surface = WorkspaceSurface.Profile
                 }
-            } else {
-                null
             },
-            onOpenSearch = if (search != null) {
-                { surface = WorkspaceSurface.Search }
-            } else {
-                null
-            },
+            onOpenSearch = search?.let { { surface = WorkspaceSurface.Search } },
+            onOpenAccountSecurity = settingsDependencies.onOpenAccountSecurity
+                ?: threadAccountSecurityOpener(
+                    sources = settingsSources,
+                    openUri = settingsUriHandler::openUri,
+                ),
         )
     }
     val chatDependencies = remember(chatConnectors) {

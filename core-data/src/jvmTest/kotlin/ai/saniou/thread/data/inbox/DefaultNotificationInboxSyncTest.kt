@@ -126,10 +126,12 @@ class DefaultNotificationInboxSyncTest {
             InboxKind.MENTION,
             inboxKindForNotificationType(29),
         )
-        assertEquals(
-            InboxKind.SYSTEM,
-            inboxKindForNotificationType(5),
-        )
+        // 5 = liked, 19 = liked_consolidated: both are a real like on the reader's post.
+        assertEquals(InboxKind.LIKE, inboxKindForNotificationType(5))
+        assertEquals(InboxKind.LIKE, inboxKindForNotificationType(19))
+        // 25 = reaction: discourse-reactions is plugin-owned and may be any emoji, so the
+        // mapper keeps the honest SYSTEM fallback instead of claiming a like.
+        assertEquals(InboxKind.SYSTEM, inboxKindForNotificationType(25))
     }
 
     @Test

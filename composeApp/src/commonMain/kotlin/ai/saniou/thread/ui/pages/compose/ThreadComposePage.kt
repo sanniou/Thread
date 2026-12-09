@@ -1,21 +1,14 @@
 package ai.saniou.thread.ui.pages.compose
 
-import ai.saniou.coreui.design.primitives.ThreadButton
-import ai.saniou.coreui.design.primitives.ThreadButtonSize
-import ai.saniou.coreui.design.primitives.ThreadButtonVariant
 import ai.saniou.coreui.design.primitives.ThreadField
 import ai.saniou.coreui.design.primitives.ThreadFieldType
-import ai.saniou.coreui.design.primitives.ThreadHairline
 import ai.saniou.coreui.design.primitives.ThreadToolbar
 import ai.saniou.coreui.design.tokens.ThreadTheme
 import ai.saniou.thread.domain.model.forum.PostAttachment
-import ai.saniou.thread.domain.model.forum.PostPollDraft
 import ai.saniou.thread.domain.model.forum.isSameFileAs
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -42,7 +35,6 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.ui.text.style.TextOverflow
 import kotlin.time.Clock
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -54,8 +46,9 @@ private const val DRAFT_DEBOUNCE_MS: Long = 800L
  * 发新帖 / 编辑器 (contract §7 Composer).
  *
  * Real data only: the page edits a buffer, sends it through [ThreadComposeDependencies.onSubmit]
- * and shows the failure's own message. It does not load or invent a draft; restoring one is the
- * host's call, and an absent attachment picker simply removes the add tile.
+ * and shows the failure's own message. It seeds that buffer from
+ * [ThreadComposeDependencies.initialDraft] when the host already read a stored copy; loading
+ * a draft is never done here, and an absent attachment picker simply removes the add tile.
  *
  * Rules worth knowing:
  * - 发布 needs a non-blank title and body, no title/body limit violation, a complete poll when
@@ -64,11 +57,14 @@ private const val DRAFT_DEBOUNCE_MS: Long = 800L
  *   delete the stored copy instead of saving `""`. 取消 flushes the pending buffer before it
  *   hands control back to [ThreadComposeDependencies.onCancel].
  * - A successful publish discards the draft and calls [onPublished]; the page does not paint a
- *   fake success state of its own.
+ *   fake success state of its own. A failed discard is reported on the draft footer and the
+ *   stored copy is left in place — the publish itself is not rolled back, because the server
+ *   already accepted the topic.
  * - Ctrl/Cmd+Enter publishes from any field, matching the reader dock.
  *
- * @param onPublished called after the host's submit succeeded and the draft was cleared. The
- *   host closes the page here; calling it twice is impossible because the form is then frozen.
+ * @param onPublished called after the host's submit succeeded. The draft cleanup is attempted
+ *   first, but a failed cleanup still reaches this callback: the topic exists and the host has
+ *   to re-read its list. Calling it twice is impossible because the form is then frozen.
  */
 @Composable
 fun ThreadComposePage(
@@ -80,16 +76,28 @@ fun ThreadComposePage(
     val typography = ThreadTheme.typography
     val spacing = ThreadTheme.spacing
     val scope = rememberCoroutineScope()
-    // Reset the buffer only when the target changes, not when the host re-creates the
+    // Lifecycle state resets only when the target changes, not when the host re-creates the
     // dependency object (and its callbacks) on a later recomposition.
     val editorKey = dependencies.sourceId to dependencies.channelId
+    // A stored copy is seeded only when it names this target: restoring a draft from another
+    // board into this one would publish the wrong text.
+    val seedDraft = dependencies.initialDraft?.takeIf {
+        it.sourceId == dependencies.sourceId && it.channelId == dependencies.channelId
+    }
     val bodyFocus = remember { FocusRequester() }
     val scrollState = rememberScrollState()
 
-    var title by remember(editorKey) { mutableStateOf("") }
-    var bodyValue by remember(editorKey) { mutableStateOf(TextFieldValue("")) }
-    var attachments by remember(editorKey) { mutableStateOf(emptyList<PostAttachment>()) }
-    var poll by remember(editorKey) { mutableStateOf<PostPollDraft?>(null) }
+    // The seed is read once per target. The host loads the draft before the page exists, so a
+    // later seed value is a reload the page must not apply: re-applying it would wipe whatever
+    // the user has typed since (and an attachment list compares its byte-array identities).
+    var title by remember(editorKey) { mutableStateOf(seedDraft?.title.orEmpty()) }
+    var bodyValue by remember(editorKey) {
+        mutableStateOf(TextFieldValue(seedDraft?.body.orEmpty()))
+    }
+    var attachments by remember(editorKey) {
+        mutableStateOf(seedDraft?.attachments.orEmpty())
+    }
+    var poll by remember(editorKey) { mutableStateOf(seedDraft?.poll) }
     var edited by remember(editorKey) { mutableStateOf(false) }
     var submitting by remember(editorKey) { mutableStateOf(false) }
     var published by remember(editorKey) { mutableStateOf(false) }
@@ -98,9 +106,15 @@ fun ThreadComposePage(
     var pickingAttachment by remember(editorKey) { mutableStateOf(false) }
     var emojiOpen by remember(editorKey) { mutableStateOf(false) }
     var closing by remember(editorKey) { mutableStateOf(false) }
-    var draftStatus by remember(editorKey) { mutableStateOf<DraftStatus>(DraftStatus.Idle) }
-    var hasSavedDraft by remember(editorKey) { mutableStateOf(false) }
-    var lastSavedDraft by remember(editorKey) { mutableStateOf<ComposeDraftState?>(null) }
+    var draftStatus by remember(editorKey) {
+        mutableStateOf<DraftStatus>(
+            if (seedDraft != null) DraftStatus.Restored else DraftStatus.Idle,
+        )
+    }
+    // A restored copy is already stored: the first empty-form check must not claim it was
+    // never saved, and 取消 must not rewrite a payload the store already holds.
+    var hasSavedDraft by remember(editorKey) { mutableStateOf(seedDraft != null) }
+    var lastSavedDraft by remember(editorKey) { mutableStateOf(seedDraft) }
 
     val draftPayload = ComposeDraftState(
         sourceId = dependencies.sourceId,
@@ -195,7 +209,23 @@ fun ThreadComposePage(
             val outcome = runSubmitStep { dependencies.onSubmit(submission) }
             outcome.fold(
                 onSuccess = {
-                    runComposeValue { dependencies.onDiscardDraft() }
+                    // The topic is live, so the stored copy has to go. A failed delete is a real
+                    // failure and is reported on the draft footer; [published] still becomes
+                    // true because the server already accepted the topic and re-editing it
+                    // would only publish a second copy. The host closes the page on onPublished,
+                    // so the durable evidence is the draft row that stays in 草稿箱.
+                    runComposeValue { dependencies.onDiscardDraft() }.fold(
+                        onSuccess = {
+                            hasSavedDraft = false
+                            lastSavedDraft = null
+                            draftStatus = DraftStatus.Idle
+                        },
+                        onFailure = { failure ->
+                            draftStatus = DraftStatus.CleanupFailed(
+                                failure.message?.takeIf(String::isNotBlank) ?: "未知错误",
+                            )
+                        },
+                    )
                     published = true
                     submitting = false
                     onPublished()
@@ -215,17 +245,23 @@ fun ThreadComposePage(
     val cancel: () -> Unit = {
         if (!closing && !submitting) {
             closing = true
-            scope.launch {
-                if (!draftPayload.isEmpty) {
-                    if (draftPayload != lastSavedDraft) {
-                        draftStatus = DraftStatus.Saving
-                        runComposeValue { dependencies.onSaveDraft(draftPayload) }
-                    }
-                } else if (hasSavedDraft) {
-                    draftStatus = DraftStatus.Saving
-                    runComposeValue { dependencies.onDiscardDraft() }
-                }
+            // After a publish nothing may be written back: the draft was either deleted or is
+            // still the pre-publish copy, and re-saving the published body would resurrect it.
+            if (published) {
                 dependencies.onCancel()
+            } else {
+                scope.launch {
+                    if (!draftPayload.isEmpty) {
+                        if (draftPayload != lastSavedDraft) {
+                            draftStatus = DraftStatus.Saving
+                            runComposeValue { dependencies.onSaveDraft(draftPayload) }
+                        }
+                    } else if (hasSavedDraft) {
+                        draftStatus = DraftStatus.Saving
+                        runComposeValue { dependencies.onDiscardDraft() }
+                    }
+                    dependencies.onCancel()
+                }
             }
         }
     }
@@ -392,49 +428,14 @@ fun ThreadComposePage(
                 )
             }
         }
-        ThreadHairline()
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(colors.surfaceRaised)
-                .padding(horizontal = spacing.s24, vertical = spacing.s12),
-            verticalArrangement = Arrangement.spacedBy(spacing.s8),
-        ) {
-            if (submitError != null) {
-                BasicText(
-                    text = submitError.orEmpty(),
-                    modifier = Modifier.testTag(ThreadComposeTestTags.SubmitError),
-                    style = typography.meta.copy(color = colors.danger),
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(spacing.s8),
-            ) {
-                Box(modifier = Modifier.weight(1f)) {
-                    DraftStatusLabel(status = draftStatus)
-                }
-                ThreadButton(
-                    text = "取消",
-                    onClick = cancel,
-                    modifier = Modifier.testTag(ThreadComposeTestTags.Cancel),
-                    variant = ThreadButtonVariant.Ghost,
-                    size = ThreadButtonSize.Medium,
-                    enabled = !submitting && !closing,
-                )
-                ThreadButton(
-                    text = "发布",
-                    onClick = { publishNow() },
-                    modifier = Modifier.testTag(ThreadComposeTestTags.Publish),
-                    variant = ThreadButtonVariant.Primary,
-                    size = ThreadButtonSize.Medium,
-                    enabled = canPublish,
-                    loading = submitting,
-                )
-            }
-        }
+        ThreadComposeFooter(
+            submitError = submitError,
+            draftStatus = draftStatus,
+            submitting = submitting,
+            closing = closing,
+            canPublish = canPublish,
+            onCancel = cancel,
+            onPublish = { publishNow() },
+        )
     }
 }

@@ -50,8 +50,17 @@ internal sealed interface DraftStatus {
     data object Idle : DraftStatus
     data object Pending : DraftStatus
     data object Saving : DraftStatus
+
+    /** A host-supplied draft was seeded into a still-blank editor. */
+    data object Restored : DraftStatus
     data class Saved(val savedAtMs: Long) : DraftStatus
     data class Failed(val message: String) : DraftStatus
+
+    /**
+     * The topic was published but the stored copy could not be deleted. Painted as a real
+     * failure: the draft is still in the store and must not look cleared.
+     */
+    data class CleanupFailed(val message: String) : DraftStatus
 }
 
 /**
@@ -203,6 +212,11 @@ internal fun DraftStatusLabel(status: DraftStatus) {
                 style = typography.meta.copy(color = colors.inkMuted),
                 maxLines = 1,
             )
+            DraftStatus.Restored -> BasicText(
+                text = "已恢复保存的草稿",
+                style = typography.meta.copy(color = colors.inkMuted),
+                maxLines = 1,
+            )
             is DraftStatus.Saved -> Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(spacing.s6),
@@ -217,6 +231,12 @@ internal fun DraftStatusLabel(status: DraftStatus) {
             }
             is DraftStatus.Failed -> BasicText(
                 text = "草稿保存失败：${status.message}",
+                style = typography.meta.copy(color = colors.danger),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            is DraftStatus.CleanupFailed -> BasicText(
+                text = "发布成功，但草稿未删除：${status.message}",
                 style = typography.meta.copy(color = colors.danger),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,

@@ -9,6 +9,21 @@ enum class InboxKind {
     ANNOUNCEMENT,
     MENTION,
     REPLY,
+
+    /**
+     * A like/agree on one of the reader's own posts.
+     *
+     * Written by the Discourse notification mapper (`notification_type` 5 `liked` and 19
+     * `liked_consolidated`) and by Tieba's `agreeMe` feed. The stored column is
+     * `InboxEventEntity.kind TEXT` with no CHECK constraint or lookup table, so this
+     * member needs **no schema migration**: an existing database accepts the new string.
+     * Rows written before this member existed keep their historical kind (Tieba's agree
+     * rows were `SYSTEM`) until a re-sync replaces them: `TiebaInboxSync` carries the old
+     * row's read state into the LIKE row, then deletes the old copy so 全部 does not show
+     * the same like twice.
+     */
+    LIKE,
+
     SUBSCRIPTION_UPDATE,
     READER_UPDATE,
     SYSTEM,

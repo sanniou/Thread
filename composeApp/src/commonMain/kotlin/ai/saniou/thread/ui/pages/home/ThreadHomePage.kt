@@ -3,6 +3,7 @@ package ai.saniou.thread.ui.pages.home
 import ai.saniou.coreui.design.primitives.ThreadIcon
 import ai.saniou.coreui.design.primitives.ThreadIconName
 import ai.saniou.coreui.design.primitives.ThreadAvatar
+import ai.saniou.coreui.design.primitives.ThreadRemoteImage
 import ai.saniou.coreui.design.primitives.ThreadRow
 import ai.saniou.coreui.design.primitives.ThreadSurface
 import ai.saniou.coreui.design.tokens.ThreadSurfaceLevel
@@ -43,6 +44,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlin.time.Clock
@@ -103,32 +106,10 @@ fun ThreadHomePage(
         verticalArrangement = Arrangement.spacedBy(spacing.s20),
     ) {
         item {
-            // Board hero: a soft gradient wash behind the greeting, not a photo card.
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(168.dp)
-                    .clip(RoundedCornerShape(ThreadTheme.radius.lg))
-                    .background(
-                        androidx.compose.ui.graphics.Brush.linearGradient(
-                            listOf(
-                                colors.accentSoft,
-                                colors.surfaceRaised,
-                                colors.surfaceSunken,
-                            ),
-                        ),
-                    )
-                    .padding(spacing.s24),
-                contentAlignment = Alignment.BottomStart,
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(spacing.s4)) {
-                    BasicText("首页", style = typography.display.copy(color = colors.ink))
-                    BasicText(
-                        "发现更多有趣的内容 · 接着上次的阅读",
-                        style = typography.body.copy(color = colors.inkSecondary),
-                    )
-                }
-            }
+            HomeHero(
+                topic = recommended.firstOrNull(),
+                onOpenTopic = dependencies.onOpenTopic,
+            )
         }
 
         if (recommended.isNotEmpty()) {
@@ -229,6 +210,94 @@ fun ThreadHomePage(
             }
         }
         item { Spacer(Modifier.height(spacing.s24)) }
+    }
+}
+
+/**
+ * Board hero: the greeting over a real photo when the recommended feed carries one,
+ * otherwise the original gradient wash.
+ *
+ * The photo is only ever `Topic.images.first().originalUrl` of the first recommended
+ * topic — never a stock image, a generated illustration or a remote placeholder. When
+ * there is no such image the gradient stays exactly as it was. A vertical wash from
+ * transparent to the theme surface sits between the photo and the copy, so the greeting
+ * keeps token colours and stays legible in every theme instead of inventing a white
+ * overlay colour.
+ */
+@Composable
+private fun HomeHero(
+    topic: Topic?,
+    onOpenTopic: ((Topic) -> Unit)?,
+) {
+    val colors = ThreadTheme.colors
+    val typography = ThreadTheme.typography
+    val spacing = ThreadTheme.spacing
+    val imageUrl = topic?.images?.firstOrNull()?.originalUrl?.takeIf { it.isNotBlank() }
+    val openTopic: (() -> Unit)? = if (topic != null) {
+        onOpenTopic?.let { open -> { open(topic) } }
+    } else {
+        null
+    }
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(168.dp)
+            .clip(RoundedCornerShape(ThreadTheme.radius.lg))
+            .then(
+                if (openTopic != null) {
+                    Modifier.clickable(role = Role.Button, onClick = openTopic)
+                } else {
+                    Modifier
+                },
+            ),
+    ) {
+        Box(
+            Modifier.matchParentSize().background(
+                androidx.compose.ui.graphics.Brush.linearGradient(
+                    listOf(
+                        colors.accentSoft,
+                        colors.surfaceRaised,
+                        colors.surfaceSunken,
+                    ),
+                ),
+            ),
+        )
+        if (imageUrl != null) {
+            ThreadRemoteImage(
+                url = imageUrl,
+                contentDescription = null,
+                modifier = Modifier.matchParentSize(),
+                contentScale = ContentScale.Crop,
+            )
+            Box(
+                Modifier.matchParentSize().background(
+                    androidx.compose.ui.graphics.Brush.verticalGradient(
+                        listOf(
+                            androidx.compose.ui.graphics.Color.Transparent,
+                            colors.surface.copy(alpha = 0.92f),
+                        ),
+                    ),
+                ),
+            )
+        }
+        Column(
+            modifier = Modifier.align(Alignment.BottomStart).padding(spacing.s24),
+            verticalArrangement = Arrangement.spacedBy(spacing.s4),
+        ) {
+            BasicText("首页", style = typography.display.copy(color = colors.ink))
+            BasicText(
+                "发现更多有趣的内容 · 接着上次的阅读",
+                style = typography.body.copy(color = colors.inkSecondary),
+            )
+            if (imageUrl != null) {
+                BasicText(
+                    text = "推荐 · ${topic?.title?.takeIf { it.isNotBlank() } ?: "（无标题）"}",
+                    style = typography.meta.copy(color = colors.inkMuted),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
     }
 }
 

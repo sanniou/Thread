@@ -56,10 +56,11 @@ class ThreadSettingsDependencies(
     val onOpenProfile: ((String?) -> Unit)? = null,
     val onOpenSearch: (() -> Unit)? = null,
     /**
-     * Opens the source site's own account-security page. Thread owns no password or second
-     * factor, so a null callback hides the security rows instead of rendering dead ones.
+     * Opens the source site's own account-security surface for [sourceId]. Thread owns no
+     * password or second factor, so a null callback — or an account whose source declares no
+     * public URL — hides the security rows instead of rendering dead ones.
      */
-    val onOpenAccountSecurity: (() -> Unit)? = null,
+    val onOpenAccountSecurity: ((sourceId: String) -> Unit)? = null,
     /**
      * Registered source connectors, when the host exposes them. Null omits the 扩展 section
      * entirely; there is no standalone plugin registry to fall back to.
@@ -141,7 +142,7 @@ fun ThreadSettingsPage(
                     SettingsSection.Appearance -> AppearancePanel(stored, ::save)
                     SettingsSection.General -> GeneralPanel(stored, ::save)
                     SettingsSection.Reading -> ReadingPanel(stored, ::save)
-                    SettingsSection.Notifications -> NoticePanel(dependencies)
+                    SettingsSection.Notifications -> NoticePanel()
                     SettingsSection.Shortcuts -> ShortcutPanel()
                     SettingsSection.Account -> AccountPanel(dependencies)
                     SettingsSection.Extensions -> ExtensionsPanel(dependencies.sources.orEmpty())

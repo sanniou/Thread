@@ -122,6 +122,16 @@ internal fun SearchResultRow(
     }
 }
 
+/**
+ * Pre-search prompt.
+ *
+ * There is deliberately no hot-search or related-channel rail here: the app persists no
+ * search-query history (`HistoryRepository` stores reads, not queries), the only real
+ * suggestion source (`ForumSearchRepository.suggest`) needs a typed query and is not part
+ * of these dependencies, and the dependencies expose connectors, not a catalog of
+ * channels. Chips built from any of those would be fabricated, so the prompt only names
+ * the sources that will really be queried.
+ */
 @Composable
 internal fun SearchPrompt(sources: List<String>) {
     val colors = ThreadTheme.colors

@@ -183,6 +183,7 @@ internal val InboxKind.label: String
         InboxKind.ANNOUNCEMENT -> "公告"
         InboxKind.MENTION -> "提到我"
         InboxKind.REPLY -> "回复"
+        InboxKind.LIKE -> "点赞"
         InboxKind.SUBSCRIPTION_UPDATE -> "订阅"
         InboxKind.READER_UPDATE -> "阅读"
         InboxKind.SYSTEM -> "系统"

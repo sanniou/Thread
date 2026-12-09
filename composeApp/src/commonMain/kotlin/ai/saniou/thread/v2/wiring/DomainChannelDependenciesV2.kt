@@ -282,6 +282,14 @@ class DomainChannelDependenciesV2(
     }
 
     /**
+     * Real `PostDraftRepository.get`. A null repository means "no draft store", which reads
+     * as "no stored draft"; a throwing store propagates so the composer can tell "nothing
+     * stored" apart from "could not read" and never overwrite an unread copy silently.
+     */
+    override suspend fun loadComposeDraft(key: PostDraftKey): SavedPostDraft? =
+        postDraftRepository?.get(key)
+
+    /**
      * The source's own file picker choice: media where the source uploads audio/video next to
      * images, an image pick otherwise. A source that declares no attachment support (`0`
      * files) or a host without a picker answers null, so the tile never appears.

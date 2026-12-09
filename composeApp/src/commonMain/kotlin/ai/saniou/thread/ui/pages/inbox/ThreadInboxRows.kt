@@ -7,8 +7,8 @@ import ai.saniou.coreui.design.tokens.ThreadLayout
 import ai.saniou.coreui.design.tokens.ThreadTheme
 import ai.saniou.thread.domain.model.inbox.InboxEvent
 import ai.saniou.thread.domain.model.inbox.InboxKind
-import ai.saniou.thread.v2.format.relativeTimeLabelV2
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -16,23 +16,27 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import kotlin.time.Instant
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.number
 import kotlinx.datetime.toLocalDateTime
 
 /**
- * The title marker Tieba writes for its "agree-me" feed (`TiebaInboxSync`).
+ * The title marker Tieba's agree feed writes (`TiebaInboxSync`, `kindLabel = "赞了"`).
  *
- * It is the only storage-level evidence of a like notification: `InboxKind` has no
- * `LIKE` member, and the notification sync deliberately leaves Discourse's like
- * types in [InboxKind.SYSTEM]. The 点赞 tab uses this marker as a real SQL title
- * predicate instead of pretending a kind exists.
+ * The 点赞 tab no longer needs it: likes are a real [InboxKind.LIKE] now. It stays as a
+ * read-only compatibility marker for rows stored before that kind existed — those rows
+ * kept [InboxKind.SYSTEM], and their sentence must still say "赞了你的帖子" instead of
+ * the raw title. No new row depends on it.
  */
 internal const val INBOX_LIKE_MARKER = "赞了"
 
@@ -50,21 +54,29 @@ internal data class InboxSection(
 )
 
 /**
- * Splits an already ordered inbox page into calendar runs.
+ * Splits the loaded inbox window into calendar-day runs.
  *
- * The repository order is `priority DESC, occurredAt DESC, id ASC`, so a
- * high-priority older row can interrupt a day; a header is emitted whenever the
- * bucket changes rather than moving rows into a prettier order.
+ * Display-only reorder first: the repository pages in
+ * `priority DESC, occurredAt DESC, id ASC` (that triple is also the keyset token), so a
+ * high-priority older row can sit between two rows of the same day and split 今天 into
+ * two headers. The page therefore sorts the window it loaded by `occurredAt DESC`
+ * (`id ASC` tie-break) and groups the result by calendar day; the stored order, the
+ * queries and the page tokens are untouched, so priority still decides which rows arrive
+ * first. A header is emitted once per contiguous day run, which — after this sort — is
+ * exactly one header per calendar day.
  */
 internal fun inboxSections(
     events: List<InboxEvent>,
     nowMs: Long,
     timeZone: TimeZone = TimeZone.currentSystemDefault(),
 ): List<InboxSection> {
+    val ordered = events.sortedWith(
+        compareByDescending<InboxEvent> { it.occurredAt }.thenBy { it.id },
+    )
     val sections = mutableListOf<InboxSection>()
     var bucket: InboxDayBucket? = null
     val current = mutableListOf<InboxEvent>()
-    events.forEach { event ->
+    ordered.forEach { event ->
         val eventBucket = inboxDayBucket(nowMs, event.occurredAt.toEpochMilliseconds(), timeZone)
         val currentBucket = bucket
         if (currentBucket != eventBucket) {
@@ -98,6 +110,29 @@ internal fun inboxDayBucket(
     }
 }
 
+/**
+ * Local wall clock for one row: `今天 14:20` / `昨天 09:10` / `12月3日 14:20`.
+ *
+ * The day word comes from [inboxDayBucket], i.e. the same time zone and the same
+ * "today" the header above the row uses, so a row can never say 今天 under a 昨天
+ * header. This is an absolute label: "3 分钟前" is a duration, not a time.
+ */
+internal fun inboxClockLabel(
+    nowEpochMs: Long,
+    thenEpochMs: Long,
+    timeZone: TimeZone = TimeZone.currentSystemDefault(),
+): String {
+    val then = Instant.fromEpochMilliseconds(thenEpochMs).toLocalDateTime(timeZone)
+    val day = when (inboxDayBucket(nowEpochMs, thenEpochMs, timeZone)) {
+        InboxDayBucket.Today -> "今天"
+        InboxDayBucket.Yesterday -> "昨天"
+        InboxDayBucket.Earlier -> "${then.month.number}月${then.day}日"
+    }
+    val hour = then.hour.toString().padStart(2, '0')
+    val minute = then.minute.toString().padStart(2, '0')
+    return "$day $hour:$minute"
+}
+
 /** One real day label; it sits above the rows it describes, never inside them. */
 @Composable
 internal fun InboxDayHeader(bucket: InboxDayBucket) {
@@ -117,32 +152,39 @@ internal fun InboxDayHeader(bucket: InboxDayBucket) {
 }
 
 /**
- * One inbox row: 40dp avatar, the sentence the event means, a one-line summary,
- * the relative time, and the unread dot.
+ * One inbox row: 40dp avatar, the sentence the event means, the row's local day+time
+ * under that sentence, and the unread dot.
  *
- * The sentence is built from [InboxEvent.kind] and [InboxEvent.actorName]; a kind
- * the model cannot phrase falls back to the stored [InboxEvent.title]. The raw
- * `sourceId` is never printed.
+ * The time moved out of the trailing column on purpose: a relative "N 分钟前" cannot be
+ * grouped into 今天/昨天 headers, and the same row is read under four different boards.
+ * The trailing slot now only carries the 已静音 badge, which is also the control that
+ * clears the mute.
+ *
+ * The sentence is built from [InboxEvent.kind] and [InboxEvent.actorName]; a kind the
+ * model cannot phrase falls back to the stored [InboxEvent.title]. The raw `sourceId` is
+ * never printed.
  */
 @Composable
 internal fun InboxRow(
     event: InboxEvent,
     nowMs: Long,
     onClick: () -> Unit,
+    onUnmuteClick: (() -> Unit)? = null,
 ) {
     val colors = ThreadTheme.colors
-    val typography = ThreadTheme.typography
     val spacing = ThreadTheme.spacing
     val unread = event.readAt == null
     val sentence = inboxSentence(event)
     val summary = event.summary.takeIf { it.isNotBlank() && it != sentence }
-    val time = relativeTimeLabelV2(nowMs, event.occurredAt.toEpochMilliseconds())
+    val clock = inboxClockLabel(nowMs, event.occurredAt.toEpochMilliseconds())
+    // ThreadRow renders one subline: the row's own clock first, then the stored summary.
+    val subline = listOfNotNull(clock, summary).joinToString(" · ")
     val avatarName = event.actorName?.takeIf { it.isNotBlank() } ?: event.title
 
     ThreadRow(
         title = sentence,
         variant = ThreadRowVariant.Notification,
-        description = summary,
+        description = subline,
         unread = unread,
         leading = {
             Row(
@@ -163,18 +205,8 @@ internal fun InboxRow(
             }
         },
         trailing = {
-            BasicText(
-                text = time,
-                style = typography.label.copy(color = colors.inkMuted),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
             if (event.muted) {
-                BasicText(
-                    text = "已静音",
-                    style = typography.label.copy(color = colors.inkMuted),
-                    maxLines = 1,
-                )
+                InboxMutedBadge(onClick = onUnmuteClick)
             }
         },
         onClick = onClick,
@@ -182,17 +214,48 @@ internal fun InboxRow(
 }
 
 /**
+ * The 已静音 label. Tapping it asks the page to clear the mute of this row's source
+ * (`InboxRepository.setSourceMuted`), so the label is both the state and the way out of
+ * it. Without a callback it still renders, but is not clickable.
+ */
+@Composable
+private fun InboxMutedBadge(onClick: (() -> Unit)?) {
+    val colors = ThreadTheme.colors
+    val typography = ThreadTheme.typography
+    BasicText(
+        text = "已静音",
+        style = typography.label.copy(
+            color = if (onClick != null) colors.inkSecondary else colors.inkMuted,
+        ),
+        maxLines = 1,
+        modifier = Modifier
+            .clip(RoundedCornerShape(ThreadTheme.radius.sm))
+            .then(
+                if (onClick != null) {
+                    Modifier.clickable(role = Role.Button, onClick = onClick)
+                } else {
+                    Modifier
+                },
+            )
+            .padding(horizontal = 6.dp, vertical = 2.dp),
+    )
+}
+
+/**
  * What the event means, in one sentence.
  *
- * A reply/mention/system-like row names the real actor when the writer stored one;
- * otherwise the stored title is shown as-is. No branch invents an actor.
+ * A reply/mention/like row names the real actor when the writer stored one; otherwise
+ * the stored title is shown as-is. No branch invents an actor.
  */
 internal fun inboxSentence(event: InboxEvent): String {
     val actor = event.actorName?.trim()?.takeIf { it.isNotEmpty() }
     return when (event.kind) {
         InboxKind.REPLY -> actor?.let { "$it 回复了你的帖子" } ?: event.title
         InboxKind.MENTION -> actor?.let { "$it 在帖子中提到了你" } ?: event.title
+        InboxKind.LIKE -> actor?.let { "$it 赞了你的帖子" } ?: event.title
         InboxKind.SYSTEM -> when {
+            // Rows synced before InboxKind.LIKE existed kept SYSTEM; their title is the
+            // only evidence left, so it is read as a like instead of printed raw.
             INBOX_LIKE_MARKER in event.title ->
                 actor?.let { "$it 赞了你的帖子" } ?: event.title
 

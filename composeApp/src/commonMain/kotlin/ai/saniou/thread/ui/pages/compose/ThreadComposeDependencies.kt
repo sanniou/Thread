@@ -18,6 +18,10 @@ import androidx.compose.ui.unit.dp
  * second lookup. Both draft callbacks may fail; the page surfaces the exception message and
  * never claims a save that did not happen.
  *
+ * Loading a stored draft is the host's job: it reads the copy, then hands it in as
+ * [initialDraft]. The page only seeds its buffer from that value and never loads or invents
+ * a draft itself.
+ *
  * @param sourceId the forum source the topic is posted to.
  * @param channelId the board/channel id when the source models boards; null for a flat feed.
  * @param channelName the board name shown beside the page title. Blank means "no board".
@@ -28,15 +32,22 @@ import androidx.compose.ui.unit.dp
  * @param onSaveDraft persists the in-progress form. Called after 800 ms of quiet and once
  *   more before 取消 closes the page when the buffer changed since the last save.
  * @param onDiscardDraft deletes the stored draft. Called when the form becomes empty again
- *   and after a successful publish.
- * @param onCancel closes the page; the page makes one last save attempt for unsaved
- *   content before invoking it, so a successful final write is not lost to the debounce.
+ *   and after a successful publish. A publish-time failure is reported on the footer and the
+ *   stored copy is left in place; the publish itself is not rolled back.
+ * @param onCancel closes the page. Before a publish the page makes one last save attempt for
+ *   unsaved content, so a successful final write is not lost to the debounce; once the topic
+ *   was published nothing is written back.
  * @param pickAttachment platform file picker. Null means the platform/host has no picker;
  *   the add tile is absent. Returning null means the user cancelled.
  * @param maxBodyLength the source's `maxPostLength`, or null when it declares no ceiling.
  *   The counter appears only near this value, and publishing is blocked above it.
  * @param maxAttachments source-declared upload ceiling. Default 1 is the conservative
  *   server contract shared by the legacy single-attachment path.
+ * @param initialDraft a draft the host already read from its store, or null for a blank
+ *   composer. The page seeds title/body/attachments/poll from it, treats the copy as already
+ *   stored (so leaving the page does not rewrite it) and never saves an empty payload over
+ *   it. A draft naming another source/channel is ignored rather than restored into the wrong
+ *   target.
  */
 class ThreadComposeDependencies(
     val sourceId: String,
@@ -50,6 +61,7 @@ class ThreadComposeDependencies(
     val pickAttachment: (suspend () -> PostAttachment?)? = null,
     val maxBodyLength: Int? = null,
     val maxAttachments: Int = 1,
+    val initialDraft: ComposeDraftState? = null,
 )
 
 /**

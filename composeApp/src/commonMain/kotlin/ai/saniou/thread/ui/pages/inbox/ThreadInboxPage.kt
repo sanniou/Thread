@@ -63,25 +63,25 @@ private const val CLEAR_MAX_BATCHES = 20
 /**
  * The four board tabs, each one a real repository filter.
  *
- * 回复 and 提及 are [InboxKind] reads. 点赞 has no kind in the model: [InboxKind]
- * exposes no `LIKE`, Tieba's agree feed is written as [InboxKind.SYSTEM] with
- * [INBOX_LIKE_MARKER] in the title, and Discourse like types also land in SYSTEM.
- * The tab therefore narrows with the repository's real title/summary predicate
- * instead of pretending a kind exists or filtering the loaded window in memory.
+ * 回复 / 点赞 / 提及 are [InboxKind] reads (`REPLY`, `LIKE`, `MENTION`). 点赞 used to be
+ * `SYSTEM` + a title marker, which matched unrelated system text and missed every
+ * Discourse like; [InboxKind.LIKE] is now written by the Discourse notification mapper
+ * (types 5 `liked`, 19 `liked_consolidated`) and by Tieba's agree feed, so the tab asks
+ * the database for that kind instead of grepping a title.
+ *
+ * Every tab passes `includeMuted = true`: a muted source is a preference about noise, not
+ * a reason to make its stored rows unreachable. Those rows render the 已静音 badge, which
+ * is the control that clears the source's mute.
  */
 private enum class InboxTab(
     val id: String,
     val label: String,
     val filter: InboxFilter,
 ) {
-    All("all", "全部", InboxFilter()),
-    Replies("replies", "回复", InboxFilter(kind = InboxKind.REPLY)),
-    Likes(
-        "likes",
-        "点赞",
-        InboxFilter(kind = InboxKind.SYSTEM, query = INBOX_LIKE_MARKER),
-    ),
-    Mentions("mentions", "提及", InboxFilter(kind = InboxKind.MENTION)),
+    All("all", "全部", InboxFilter(includeMuted = true)),
+    Replies("replies", "回复", InboxFilter(kind = InboxKind.REPLY, includeMuted = true)),
+    Likes("likes", "点赞", InboxFilter(kind = InboxKind.LIKE, includeMuted = true)),
+    Mentions("mentions", "提及", InboxFilter(kind = InboxKind.MENTION, includeMuted = true)),
 }
 
 /**
@@ -91,6 +91,11 @@ private enum class InboxTab(
  * store, 全部已读 calls the repository's real mark-all for the active filter, and
  * 清空 deletes every row of that filter through the repository. Both writes are
  * real: no row is hidden client-side to fake either action.
+ *
+ * The repository pages in `priority DESC, occurredAt DESC`; this page sorts only the
+ * window it has loaded by `occurredAt DESC` before grouping it into 今天/昨天/更早, so a
+ * day header never repeats. The reorder is display-only — the SQL order and the page
+ * tokens are untouched, and priority still decides which rows are fetched first.
  */
 @Composable
 fun ThreadInboxPage(
@@ -107,6 +112,8 @@ fun ThreadInboxPage(
     var loading by remember { mutableStateOf(false) }
     var clearing by remember { mutableStateOf(false) }
     var confirmClear by remember { mutableStateOf(false) }
+    var unmuteSource by remember { mutableStateOf<String?>(null) }
+    var unmuting by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val filter = tab.filter
 
@@ -275,6 +282,7 @@ fun ThreadInboxPage(
                         InboxRow(
                             event = event,
                             nowMs = nowMs,
+                            onUnmuteClick = { unmuteSource = event.sourceId },
                             onClick = {
                                 val open = dependencies.onOpen
                                 scope.launch {
@@ -371,5 +379,34 @@ fun ThreadInboxPage(
                 style = typography.body.copy(color = colors.inkSecondary),
             )
         }
+
+        InboxUnmuteDialog(
+            visible = unmuteSource != null,
+            busy = unmuting,
+            onDismiss = { if (!unmuting) unmuteSource = null },
+            onConfirm = {
+                val source = unmuteSource
+                if (source != null) {
+                    scope.launch {
+                        unmuting = true
+                        val failureMessage = try {
+                            dependencies.inboxRepository.setSourceMuted(source, false)
+                            null
+                        } catch (cancellation: CancellationException) {
+                            throw cancellation
+                        } catch (cause: Throwable) {
+                            cause.message ?: "操作失败"
+                        } finally {
+                            unmuting = false
+                        }
+                        unmuteSource = null
+                        // Reload first: load() clears the error slot, so a failed unmute is
+                        // restored after the refreshed page has settled.
+                        load(append = false)
+                        if (failureMessage != null) error = failureMessage
+                    }
+                }
+            },
+        )
     }
 }

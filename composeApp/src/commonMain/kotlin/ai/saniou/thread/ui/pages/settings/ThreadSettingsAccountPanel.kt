@@ -23,9 +23,12 @@ import androidx.compose.ui.unit.dp
 /**
  * 账号安全：已登录账号的身份信息 + 来源站点负责的安全入口。
  *
- * Thread stores no password and owns no second factor, so every row below opens the source
- * site instead of pretending to change something locally. Without the callback the rows are
- * absent rather than dead controls.
+ * Thread stores no password and owns no second factor, so every security row opens the source
+ * site instead of pretending to change something locally. `Source` declares only its public web
+ * root ([ai.saniou.thread.domain.repository.Source.publicBaseUrl]) and no per-account security
+ * route, so the row opens that root — [accountSecurityUrl] is the one place that rule lives. An
+ * account whose source declares no public URL, or a host without a browser, gets no rows rather
+ * than dead ones.
  */
 @Composable
 internal fun AccountPanel(dependencies: ThreadSettingsDependencies) {
@@ -44,12 +47,38 @@ internal fun AccountPanel(dependencies: ThreadSettingsDependencies) {
             )
         }
     } else {
+        val openSecurity = dependencies.onOpenAccountSecurity
+        val securityAccounts = accounts.filter { account ->
+            dependencies.canOpenAccountSecurity(account.sourceId)
+        }
         Column(verticalArrangement = Arrangement.spacedBy(ThreadTheme.spacing.s12)) {
             accounts.forEach { account ->
                 AccountIdentityRow(account, dependencies.onOpenProfile)
             }
-            dependencies.onOpenAccountSecurity?.let { openSecurity ->
-                AccountSecurityRows(openSecurity)
+            if (securityAccounts.isNotEmpty()) {
+                SectionLabel("安全操作")
+                securityAccounts.forEach { account ->
+                    // Several signed-in sources each own their security page; the account
+                    // label is what keeps the repeated rows unambiguous.
+                    BasicText(
+                        text = account.alias?.takeIf { it.isNotBlank() }
+                            ?.let { "$it · ${account.sourceId}" }
+                            ?: account.sourceId,
+                        style = ThreadTheme.typography.meta.copy(
+                            color = ThreadTheme.colors.inkMuted,
+                        ),
+                    )
+                    AccountSecurityRows(
+                        onOpenAccountSecurity = { openSecurity?.invoke(account.sourceId) },
+                    )
+                }
+                BasicText(
+                    "以上操作会打开来源站点；Thread 不自建密码或二次验证。",
+                    style = ThreadTheme.typography.meta.copy(
+                        color = ThreadTheme.colors.inkMuted,
+                    ),
+                    modifier = Modifier.padding(top = ThreadTheme.spacing.s4),
+                )
             }
         }
     }
@@ -72,6 +101,19 @@ internal fun AccountPanel(dependencies: ThreadSettingsDependencies) {
             )
         }
     }
+}
+
+/**
+ * Whether the security rows can point anywhere real for [sourceId].
+ *
+ * Both halves are required: the host must have a browser-backed callback, and the source must
+ * declare a public web root ([accountSecurityUrl]). A source with no web UI (Tieba/NMB
+ * connectors) answers an empty base URL, and guessing a host would send the reader to someone
+ * else's site.
+ */
+private fun ThreadSettingsDependencies.canOpenAccountSecurity(sourceId: String): Boolean {
+    if (onOpenAccountSecurity == null) return false
+    return sources?.firstOrNull { it.id == sourceId }?.accountSecurityUrl() != null
 }
 
 @Composable
@@ -98,7 +140,6 @@ private fun AccountSecurityRows(onOpenAccountSecurity: () -> Unit) {
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(spacing.s2),
     ) {
-        SectionLabel("安全操作")
         AccountSecurityRow(
             title = "修改密码",
             description = "在来源站点修改登录密码；Thread 不保存密码",
@@ -123,11 +164,6 @@ private fun AccountSecurityRows(onOpenAccountSecurity: () -> Unit) {
             title = "登录保护",
             description = "二次验证由来源站点提供；这里没有可切换的本地开关",
             onClick = onOpenAccountSecurity,
-        )
-        BasicText(
-            "以上操作会打开来源站点；Thread 不自建密码或二次验证。",
-            style = ThreadTheme.typography.meta.copy(color = ThreadTheme.colors.inkMuted),
-            modifier = Modifier.padding(top = spacing.s4),
         )
     }
 }

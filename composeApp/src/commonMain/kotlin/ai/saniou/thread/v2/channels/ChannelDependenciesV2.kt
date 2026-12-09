@@ -221,6 +221,16 @@ interface ChannelDependenciesV2 {
     )
 
     /**
+     * Reads the stored composer draft for [key], or null when nothing is stored.
+     *
+     * The default answers null: a host without a draft store opens a blank composer instead
+     * of a restore prompt for a copy it cannot read. A real store may throw; the caller then
+     * reports the read failure and leaves the stored copy untouched rather than replacing it
+     * with an empty form.
+     */
+    suspend fun loadComposeDraft(key: PostDraftKey): SavedPostDraft? = null
+
+    /**
      * Platform file picker for the composer, or null when this host/source cannot attach.
      *
      * Returning null hides the add tile: a source that declares no attachments, or a

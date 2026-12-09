@@ -1,5 +1,9 @@
 package ai.saniou.thread.ui.pages.channels
 
+import ai.saniou.coreui.design.primitives.ThreadEmpty
+import ai.saniou.coreui.design.primitives.ThreadEmptyKind
+import ai.saniou.coreui.design.primitives.ThreadSkeleton
+import ai.saniou.coreui.design.tokens.ThreadTheme
 import ai.saniou.thread.domain.model.forum.PostAttachment
 import ai.saniou.thread.domain.model.forum.PostDraft
 import ai.saniou.thread.domain.model.forum.PostDraftKey
@@ -13,9 +17,25 @@ import ai.saniou.thread.ui.pages.compose.ThreadComposePage
 import ai.saniou.thread.v2.channels.ChannelDependenciesV2
 import ai.saniou.thread.v2.channels.ChannelItemV2
 import ai.saniou.thread.v2.channels.ChannelSourceV2
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import kotlin.time.Clock
+import kotlinx.coroutines.CancellationException
 
 /**
  * 发帖 of the Channels workspace: the real composer page, wired to the selected board.
@@ -29,8 +49,15 @@ import kotlin.time.Clock
  *   two competing copies.
  * - poll/body-limit/attachment limits are the source's own declarations; nothing is guessed.
  *
+ * The stored draft is read *before* the page exists: [ChannelDependenciesV2.loadComposeDraft]
+ * runs in the loading frame, so the composer's first composition already holds the saved text
+ * and its debounce never replaces the store with a blank form. A read failure is a real state
+ * with 重试 / 继续撰写 instead of a silent blank editor that would overwrite the copy.
+ *
  * @param nowMs timestamp written into the saved draft; injectable for tests.
- * @param onPublished called after the server accepted the topic and the draft was cleared.
+ * @param onPublished called after the server accepted the topic. A failed draft cleanup is
+ *   reported by the page and still reaches this callback: the topic exists, so the host closes
+ *   the overlay and re-reads the board; the stored copy stays visible in 草稿箱.
  */
 @Composable
 internal fun ChannelComposeOverlay(
@@ -45,43 +72,169 @@ internal fun ChannelComposeOverlay(
     val sourceId = source.id
     val channelId = channel.id
     val capabilities = source.capabilities
-    val draftKey = PostDraftKey(sourceId, PostDraftTargetKind.CHANNEL, channelId)
-    ThreadComposePage(
-        dependencies = ThreadComposeDependencies(
-            sourceId = sourceId,
-            channelId = channelId,
-            channelName = channel.title,
-            supportsPoll = capabilities.supportsPollCreation,
-            // The page only paints success or the failure's own sentence; the new topic's id
-            // belongs to the host, which re-reads the list instead of opening it blind.
-            onSubmit = { submission ->
-                channelDependencies
-                    .publishTopic(sourceId, channelId, submission.toPostDraft())
-                    .map { }
-            },
-            onSaveDraft = { state ->
-                channelDependencies.saveComposeDraft(
-                    SavedPostDraft(
-                        key = draftKey,
-                        draft = state.toPostDraft(),
-                        updatedAtEpochMillis = nowMs(),
-                    ),
-                ).getOrThrow()
-            },
-            onDiscardDraft = {
-                channelDependencies.discardComposeDraft(draftKey).getOrThrow()
-            },
-            onCancel = onCancel,
-            pickAttachment = channelDependencies.composeAttachmentPicker(sourceId),
-            maxBodyLength = capabilities.maxPostLength,
-            // 0 means "this source takes no files"; the picker is null in that case too, so
-            // the tile stays absent while the page keeps its conservative 1-file contract.
-            maxAttachments = capabilities.attachmentLimit.coerceAtLeast(1),
-        ),
-        modifier = modifier,
-        onPublished = onPublished,
-    )
+    val draftKey = remember(sourceId, channelId) {
+        PostDraftKey(sourceId, PostDraftTargetKind.CHANNEL, channelId)
+    }
+    var attempt by remember(draftKey) { mutableStateOf(0) }
+    var load by remember(draftKey) { mutableStateOf<ComposeDraftLoad>(ComposeDraftLoad.Loading) }
+
+    LaunchedEffect(draftKey, attempt) {
+        load = ComposeDraftLoad.Loading
+        load = try {
+            ComposeDraftLoad.Loaded(
+                channelDependencies.loadComposeDraft(draftKey)?.toInitialDraft(
+                    sourceId = sourceId,
+                    channelId = channelId,
+                    channelName = channel.title,
+                ),
+            )
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (failure: Throwable) {
+            ComposeDraftLoad.Unreadable(
+                failure.message?.takeIf(String::isNotBlank) ?: "未知错误",
+            )
+        }
+    }
+
+    when (val phase = load) {
+        ComposeDraftLoad.Loading -> ComposeDraftLoading(modifier)
+
+        is ComposeDraftLoad.Unreadable -> ComposeDraftUnreadable(
+            message = phase.message,
+            onRetry = { attempt += 1 },
+            onContinueBlank = { load = ComposeDraftLoad.Loaded(null) },
+            modifier = modifier,
+        )
+
+        is ComposeDraftLoad.Loaded -> ThreadComposePage(
+            dependencies = ThreadComposeDependencies(
+                sourceId = sourceId,
+                channelId = channelId,
+                channelName = channel.title,
+                supportsPoll = capabilities.supportsPollCreation,
+                // The page only paints success or the failure's own sentence; the new topic's
+                // id belongs to the host, which re-reads the list instead of opening it blind.
+                onSubmit = { submission ->
+                    channelDependencies
+                        .publishTopic(sourceId, channelId, submission.toPostDraft())
+                        .map { }
+                },
+                onSaveDraft = { state ->
+                    channelDependencies.saveComposeDraft(
+                        SavedPostDraft(
+                            key = draftKey,
+                            draft = state.toPostDraft(),
+                            updatedAtEpochMillis = nowMs(),
+                        ),
+                    ).getOrThrow()
+                },
+                onDiscardDraft = {
+                    channelDependencies.discardComposeDraft(draftKey).getOrThrow()
+                },
+                onCancel = onCancel,
+                pickAttachment = channelDependencies.composeAttachmentPicker(sourceId),
+                maxBodyLength = capabilities.maxPostLength,
+                // 0 means "this source takes no files"; the picker is null in that case too, so
+                // the tile stays absent while the page keeps its conservative 1-file contract.
+                maxAttachments = capabilities.attachmentLimit.coerceAtLeast(1),
+                initialDraft = phase.draft,
+            ),
+            modifier = modifier,
+            onPublished = onPublished,
+        )
+    }
 }
+
+/** What the overlay shows while the draft store settles. */
+private sealed interface ComposeDraftLoad {
+    data object Loading : ComposeDraftLoad
+
+    /** [draft] is null when the store answered "nothing stored" or the row was blank. */
+    data class Loaded(val draft: ComposeDraftState?) : ComposeDraftLoad
+
+    data class Unreadable(val message: String) : ComposeDraftLoad
+}
+
+/**
+ * 草稿存储的读取中状态：骨架条而不是一个空白编辑器，避免用户在读取完成前开始输入。
+ *
+ * The shapes mirror the composer's title/body/toolbar rows so the swap to the real page does
+ * not jump.
+ */
+@Composable
+private fun ComposeDraftLoading(modifier: Modifier) {
+    val spacing = ThreadTheme.spacing
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(ThreadTheme.colors.surfaceRaised),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            modifier = Modifier.widthIn(max = 320.dp).padding(spacing.s24),
+            verticalArrangement = Arrangement.spacedBy(spacing.s12),
+        ) {
+            ThreadSkeleton(width = 160.dp, height = spacing.s20)
+            ThreadSkeleton(height = spacing.s12)
+            ThreadSkeleton(width = 220.dp, height = spacing.s12)
+            BasicText(
+                text = "正在读取草稿…",
+                style = ThreadTheme.typography.meta.copy(color = ThreadTheme.colors.inkMuted),
+            )
+        }
+    }
+}
+
+/**
+ * A failed read is not "no draft": continuing silently would let the first autosave overwrite
+ * a copy nobody managed to read, so the choice is explicit and retrying re-reads the same key.
+ */
+@Composable
+private fun ComposeDraftUnreadable(
+    message: String,
+    onRetry: () -> Unit,
+    onContinueBlank: () -> Unit,
+    modifier: Modifier,
+) {
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(ThreadTheme.colors.surfaceRaised)
+            .padding(ThreadTheme.spacing.s24),
+        contentAlignment = Alignment.Center,
+    ) {
+        ThreadEmpty(
+            title = "无法读取草稿",
+            message = "草稿存储读取失败：$message。继续撰写会在下一次自动保存时覆盖已保存的草稿。",
+            kind = ThreadEmptyKind.Error,
+            actionLabel = "重试",
+            onAction = onRetry,
+            secondaryLabel = "继续撰写",
+            onSecondary = onContinueBlank,
+        )
+    }
+}
+
+/**
+ * The stored row projected back into editor state. A blank row reads as "no draft": restoring
+ * it would only paint an empty form and then let the autosave write over the store.
+ */
+internal fun SavedPostDraft.toInitialDraft(
+    sourceId: String,
+    channelId: String,
+    channelName: String,
+): ComposeDraftState? = ComposeDraftState(
+    sourceId = sourceId,
+    channelId = channelId,
+    channelName = channelName,
+    title = draft.title.orEmpty(),
+    body = draft.content,
+    // The connector's real file order: the ordered list first, then the legacy single field
+    // without byte-identical duplicates.
+    attachments = draft.resolvedAttachments,
+    poll = draft.poll,
+).takeUnless { it.isEmpty }
 
 /** What 发布 actually sends: the raw editor text plus the already-normalized poll. */
 internal fun ComposeSubmission.toPostDraft(): PostDraft = postDraftOf(

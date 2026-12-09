@@ -29,4 +29,14 @@ interface InboxRepository {
     suspend fun markAllRead(filter: InboxFilter = InboxFilter())
     suspend fun setSourceMuted(sourceId: String, muted: Boolean)
     suspend fun delete(id: String)
+
+    /**
+     * One stored event, or null when it does not exist.
+     *
+     * The sync uses this single-row read to carry a row's local read state across a
+     * re-classification (`TiebaInboxSync` agree: SYSTEM → LIKE). A store that cannot
+     * answer returns null, and the writer then starts from the server's own state
+     * instead of inventing a read flag.
+     */
+    suspend fun getInboxEvent(id: String): InboxEvent? = null
 }
