@@ -159,6 +159,11 @@ fun ThreadWorkspace(
             inboxRepository = inboxRepository,
             sourceRepository = sourceRepository,
             onOpenDestination = { next -> destination = next },
+            onOpenSearch = if (search != null) {
+                { surface = WorkspaceSurface.Search }
+            } else {
+                null
+            },
         )
     }
     ThreadTheme(mode = mode, accent = accent, reducedMotion = reducedMotion) {

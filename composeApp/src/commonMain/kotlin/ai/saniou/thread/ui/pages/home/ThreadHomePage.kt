@@ -55,6 +55,7 @@ class ThreadHomeDependencies(
     /** Aggregated forum feed; null keeps Home on the local sections only. */
     val sourceRepository: SourceRepository? = null,
     val onOpenDestination: (ThreadDestination) -> Unit,
+    val onOpenSearch: (() -> Unit)? = null,
 )
 
 /**
@@ -200,6 +201,9 @@ fun ThreadHomePage(
                 }
                 QuickTile("订阅更新", ThreadIconName.Feed) {
                     dependencies.onOpenDestination(ThreadDestination.Feed)
+                }
+                dependencies.onOpenSearch?.let { openSearch ->
+                    QuickTile("搜索", ThreadIconName.Search, openSearch)
                 }
                 QuickTile("我的收藏", ThreadIconName.Library) {
                     dependencies.onOpenDestination(ThreadDestination.Library)
