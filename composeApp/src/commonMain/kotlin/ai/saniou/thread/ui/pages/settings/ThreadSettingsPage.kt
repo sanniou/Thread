@@ -1,12 +1,7 @@
 package ai.saniou.thread.ui.pages.settings
 
-import ai.saniou.coreui.design.primitives.ThreadButton
-import ai.saniou.coreui.design.primitives.ThreadButtonSize
-import ai.saniou.coreui.design.primitives.ThreadButtonVariant
 import ai.saniou.coreui.design.primitives.ThreadIcon
 import ai.saniou.coreui.design.primitives.ThreadIconName
-import ai.saniou.coreui.design.primitives.ThreadRow
-import ai.saniou.coreui.design.primitives.ThreadSurface
 import ai.saniou.coreui.design.primitives.ThreadTabs
 import ai.saniou.coreui.design.primitives.ThreadTabItem
 import ai.saniou.coreui.design.tokens.ThreadTheme
@@ -14,25 +9,19 @@ import ai.saniou.thread.domain.model.settings.AppearancePreferences
 import ai.saniou.thread.domain.model.settings.InterfaceDensity
 import ai.saniou.thread.domain.model.settings.MotionMode
 import ai.saniou.thread.domain.model.settings.ThemeMode
-import ai.saniou.thread.domain.model.forum.Account
 import ai.saniou.thread.domain.repository.AccountRepository
 import ai.saniou.thread.domain.repository.AppearanceRepository
 import ai.saniou.thread.domain.repository.SettingsRepository
-import ai.saniou.thread.domain.repository.observeValue
-import ai.saniou.thread.domain.repository.saveValue
+import ai.saniou.thread.domain.repository.Source
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -51,9 +40,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -69,6 +55,16 @@ class ThreadSettingsDependencies(
     val onOpenSources: (() -> Unit)? = null,
     val onOpenProfile: (() -> Unit)? = null,
     val onOpenSearch: (() -> Unit)? = null,
+    /**
+     * Opens the source site's own account-security page. Thread owns no password or second
+     * factor, so a null callback hides the security rows instead of rendering dead ones.
+     */
+    val onOpenAccountSecurity: (() -> Unit)? = null,
+    /**
+     * Registered source connectors, when the host exposes them. Null omits the 扩展 section
+     * entirely; there is no standalone plugin registry to fall back to.
+     */
+    val sources: List<Source>? = null,
 )
 
 private enum class SettingsSection(val label: String, val icon: ThreadIconName) {
@@ -78,6 +74,7 @@ private enum class SettingsSection(val label: String, val icon: ThreadIconName) 
     Notifications("通知", ThreadIconName.Inbox),
     Shortcuts("快捷键", ThreadIconName.Search),
     Account("账号", ThreadIconName.Chat),
+    Extensions("扩展", ThreadIconName.Channels),
     About("关于", ThreadIconName.Comment),
 }
 
@@ -118,7 +115,9 @@ fun ThreadSettingsPage(
                 style = typography.title.copy(color = colors.ink),
                 modifier = Modifier.padding(horizontal = spacing.s12, vertical = spacing.s12),
             )
-            SettingsSection.entries.forEach { entry ->
+            SettingsSection.entries
+                .filter { entry -> entry != SettingsSection.Extensions || dependencies.sources != null }
+                .forEach { entry ->
                 SettingsNavRow(
                     section = entry,
                     selected = section == entry,
@@ -145,6 +144,7 @@ fun ThreadSettingsPage(
                     SettingsSection.Notifications -> NoticePanel(dependencies)
                     SettingsSection.Shortcuts -> ShortcutPanel()
                     SettingsSection.Account -> AccountPanel(dependencies)
+                    SettingsSection.Extensions -> ExtensionsPanel(dependencies.sources.orEmpty())
                     SettingsSection.About -> AboutPanel()
                 }
             }
@@ -352,6 +352,3 @@ private fun ThreadSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
         )
     }
 }
-
-
-/** Board reading-width slider: 560–920dp, with the current value named on the right. */

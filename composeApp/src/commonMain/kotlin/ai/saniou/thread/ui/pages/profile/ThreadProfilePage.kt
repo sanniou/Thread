@@ -1,15 +1,9 @@
 package ai.saniou.thread.ui.pages.profile
 
-import ai.saniou.coreui.design.primitives.ThreadAvatar
-import ai.saniou.coreui.design.primitives.ThreadButton
-import ai.saniou.coreui.design.primitives.ThreadButtonVariant
 import ai.saniou.coreui.design.primitives.ThreadEmpty
-import ai.saniou.coreui.design.primitives.ThreadHairline
-import ai.saniou.coreui.design.primitives.ThreadSurface
 import ai.saniou.coreui.design.primitives.ThreadTabs
 import ai.saniou.coreui.design.primitives.ThreadTabItem
 import ai.saniou.coreui.design.primitives.threadHovered
-import ai.saniou.coreui.design.tokens.ThreadSurfaceLevel
 import ai.saniou.coreui.design.tokens.ThreadTheme
 import ai.saniou.thread.domain.model.bookmark.BookmarkEntry
 import ai.saniou.thread.domain.model.bookmark.BookmarkableType
@@ -26,18 +20,13 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -48,7 +37,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import kotlin.time.Clock
 
 /**
@@ -57,9 +45,10 @@ import kotlin.time.Clock
  *
  * [favorites] is the real bookmark list (`BookmarkConnector.getUserBookmarks`) the host
  * chose to show under 收藏; an empty list is an honest empty tab. [onEditProfile] is only
- * supplied for the signed-in user's own profile: without it the 编辑资料 button stays
- * disabled rather than pretending a write route exists. A null [profile] is the
- * signed-out / no-profile state.
+ * supplied for the signed-in user's own profile. [onFollow] and [onMessage] are supplied
+ * for another user; each button is hidden when its callback is absent, and 关注 is also
+ * hidden when the server says the reader may not follow (`canFollow == false`). A null
+ * [profile] is the signed-out / no-profile state.
  */
 class ThreadProfileDependencies(
     val profile: UserProfile? = null,
@@ -68,6 +57,8 @@ class ThreadProfileDependencies(
     val favorites: List<BookmarkEntry> = emptyList(),
     val sourceName: String = "",
     val onEditProfile: (() -> Unit)? = null,
+    val onFollow: (() -> Unit)? = null,
+    val onMessage: (() -> Unit)? = null,
     val onOpenTopic: (Topic) -> Unit = {},
     val onOpenReply: (Comment) -> Unit = {},
     val onOpenFavorite: (BookmarkEntry) -> Unit = {},
@@ -81,19 +72,17 @@ private enum class ProfileTab(val id: String, val label: String) {
 }
 
 /**
- * 用户主页：左侧 280dp 资料卡 + 右侧 主题 / 回复 / 收藏。
+ * 用户主页：封面 + 重叠头像 + 资料 + 主题 / 回复 / 收藏。
  *
- * All statistics come from [UserProfile]; a field the server omitted renders as `—`,
- * never as `0`. With no profile the page shows the signed-out state instead of a card
- * full of placeholders.
+ * The header reads only [UserProfile] fields the source returned; a nullable statistic
+ * is absent, never `0` or `—`. With no profile the page shows the signed-out state
+ * instead of a card full of placeholders.
  */
 @Composable
 fun ThreadProfilePage(
     dependencies: ThreadProfileDependencies,
     modifier: Modifier = Modifier,
 ) {
-    val colors = ThreadTheme.colors
-    val typography = ThreadTheme.typography
     val spacing = ThreadTheme.spacing
     val profile = dependencies.profile
 
@@ -115,122 +104,24 @@ fun ThreadProfilePage(
     var tab by remember(profile.id) { mutableStateOf(ProfileTab.Topics) }
     val nowMs = remember(profile.id) { Clock.System.now().toEpochMilliseconds() }
 
-    Row(
-        modifier = modifier.fillMaxSize().padding(spacing.s24),
-        horizontalArrangement = Arrangement.spacedBy(spacing.s24),
-    ) {
-        Column(
-            modifier = Modifier
-                .width(280.dp)
-                .fillMaxHeight()
-                .verticalScroll(rememberScrollState()),
-        ) {
-            ProfileCard(profile = profile, dependencies = dependencies)
-        }
-
-        Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
-            ThreadTabs(
-                items = ProfileTab.entries.map { ThreadTabItem(it.id, it.label) },
-                selectedId = tab.id,
-                onSelect = { id -> tab = ProfileTab.entries.first { it.id == id } },
-                stretch = false,
-            )
-            ProfileTabContent(
-                tab = tab,
-                dependencies = dependencies,
-                nowMs = nowMs,
-            )
-        }
-    }
-}
-
-@Composable
-private fun ProfileCard(
-    profile: UserProfile,
-    dependencies: ThreadProfileDependencies,
-) {
-    val colors = ThreadTheme.colors
-    val typography = ThreadTheme.typography
-    val spacing = ThreadTheme.spacing
-    val displayName = profile.name?.takeIf { it.isNotBlank() }
-        ?: profile.username.ifBlank { "未命名用户" }
-    val handle = profile.username.takeIf { it.isNotBlank() }?.let { "@$it" }
-    val bio = (profile.bio ?: profile.bioExcerpt)?.takeIf { it.isNotBlank() }
-    val onEditProfile = dependencies.onEditProfile
-
-    ThreadSurface(
-        modifier = Modifier.fillMaxWidth(),
-        level = ThreadSurfaceLevel.Raised,
-        contentPadding = spacing.s20,
-    ) {
-        ThreadAvatar(name = displayName, size = 88.dp)
-        BasicText(
-            text = displayName,
-            style = typography.title.copy(color = colors.ink),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+    Column(modifier = modifier.fillMaxSize().padding(horizontal = spacing.s24)) {
+        ProfileHeader(
+            profile = profile,
+            dependencies = dependencies,
             modifier = Modifier.padding(top = spacing.s16),
         )
-        if (handle != null) {
-            BasicText(
-                text = handle,
-                style = typography.meta.copy(color = colors.inkMuted),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = spacing.s2),
-            )
-        }
-        if (bio != null) {
-            BasicText(
-                text = bio,
-                style = typography.body.copy(color = colors.inkSecondary),
-                maxLines = 4,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = spacing.s12),
-            )
-        }
-
-        Box(modifier = Modifier.padding(vertical = spacing.s16)) {
-            ThreadHairline()
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(spacing.s8),
-        ) {
-            ProfileStat(profile.topicCount, "主题", Modifier.weight(1f))
-            ProfileStat(profile.postCount, "回复", Modifier.weight(1f))
-            ProfileStat(profile.likesReceived, "获赞", Modifier.weight(1f))
-        }
-
-        ThreadButton(
-            text = "编辑资料",
-            onClick = { onEditProfile?.invoke() },
-            enabled = onEditProfile != null,
-            variant = ThreadButtonVariant.Secondary,
-            modifier = Modifier.fillMaxWidth().padding(top = spacing.s16),
+        ThreadTabs(
+            items = ProfileTab.entries.map { ThreadTabItem(it.id, it.label) },
+            selectedId = tab.id,
+            onSelect = { id -> tab = ProfileTab.entries.first { it.id == id } },
+            stretch = false,
+            modifier = Modifier.padding(top = spacing.s8),
         )
-    }
-}
-
-@Composable
-private fun ProfileStat(
-    value: Int?,
-    label: String,
-    modifier: Modifier = Modifier,
-) {
-    val colors = ThreadTheme.colors
-    val typography = ThreadTheme.typography
-    val spacing = ThreadTheme.spacing
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(spacing.s2)) {
-        BasicText(
-            text = value?.let { compactCountLabelV2(it.toLong()) } ?: "—",
-            style = typography.tabular(typography.heading).copy(color = colors.ink),
-            maxLines = 1,
-        )
-        BasicText(
-            text = label,
-            style = typography.label.copy(color = colors.inkMuted),
-            maxLines = 1,
+        ProfileTabContent(
+            tab = tab,
+            dependencies = dependencies,
+            nowMs = nowMs,
+            modifier = Modifier.weight(1f),
         )
     }
 }
@@ -240,6 +131,7 @@ private fun ProfileTabContent(
     tab: ProfileTab,
     dependencies: ThreadProfileDependencies,
     nowMs: Long,
+    modifier: Modifier = Modifier,
 ) {
     val spacing = ThreadTheme.spacing
     val empty = when (tab) {
@@ -248,9 +140,9 @@ private fun ProfileTabContent(
         ProfileTab.Favorites -> dependencies.favorites.isEmpty()
     }
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(vertical = spacing.s16),
-        verticalArrangement = Arrangement.spacedBy(spacing.s4),
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(vertical = spacing.s8),
+        verticalArrangement = Arrangement.spacedBy(spacing.s2),
     ) {
         if (empty) {
             item {

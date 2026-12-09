@@ -50,6 +50,7 @@ internal fun PostFloor(
     likeLabel: String,
     nested: List<ThreadNestedReplyV2> = emptyList(),
     nestedTotal: Int = 0,
+    canLoadNested: Boolean = false,
     onEvent: (ThreadEventV2) -> Unit,
 ) {
     val colors = ThreadTheme.colors
@@ -156,9 +157,13 @@ internal fun PostFloor(
                     verticalArrangement = Arrangement.spacedBy(spacing.s12),
                 ) {
                     nested.forEach { reply -> NestedReplyRow(reply) }
-                    if (nestedTotal > nested.size) {
+                    if (canLoadNested) {
                         BasicText(
-                            text = "查看全部 $nestedTotal 条楼中楼",
+                            text = if (nestedTotal > nested.size) {
+                                "查看全部 $nestedTotal 条楼中楼"
+                            } else {
+                                "查看更多楼中楼"
+                            },
                             style = typography.meta.copy(color = colors.accent),
                             modifier = Modifier
                                 .clip(RoundedCornerShape(ThreadTheme.radius.sm))

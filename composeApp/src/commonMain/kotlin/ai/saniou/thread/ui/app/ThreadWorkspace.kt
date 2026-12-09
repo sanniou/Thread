@@ -147,6 +147,7 @@ fun ThreadWorkspace(
             appearanceRepository = settingsDependencies.appearanceRepository,
             settingsRepository = settingsDependencies.settingsRepository,
             accountRepository = settingsDependencies.accountRepository,
+            sources = sourceRepository?.getAvailableSources(),
             onOpenLogin = if (loginDependencies != null) {
                 { surface = WorkspaceSurface.Login }
             } else {

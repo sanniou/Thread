@@ -15,8 +15,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
@@ -32,8 +35,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import ai.saniou.coreui.design.tokens.ThreadLayout
 
 @Composable
 internal fun ThemeCard(
@@ -78,16 +83,14 @@ internal fun ThemeCard(
                     } else {
                         Brush.linearGradient(gradient)
                     },
-                )
-                .then(
-                    if (selected) {
-                        Modifier.background(Color.Transparent)
-                    } else {
-                        Modifier
-                    },
                 ),
             contentAlignment = Alignment.Center,
         ) {
+            if (selected) {
+                ThemeSelectedCheck(
+                    modifier = Modifier.align(Alignment.TopEnd).padding(spacing.s6),
+                )
+            }
             if (gradient == null) {
                 BasicText(
                     "自动",
@@ -127,6 +130,88 @@ internal fun ThemeCard(
     }
 }
 
+
+/** The board's selected-theme mark: an accent disc over the preview, never only a border. */
+@Composable
+private fun ThemeSelectedCheck(modifier: Modifier = Modifier) {
+    val colors = ThreadTheme.colors
+    Box(
+        modifier = modifier
+            .size(20.dp)
+            .clip(CircleShape)
+            .background(colors.accent),
+        contentAlignment = Alignment.Center,
+    ) {
+        BasicText(
+            "✓",
+            style = ThreadTheme.typography.label.copy(color = colors.onAccent),
+        )
+    }
+}
+
+/**
+ * One option of a real radio group. The disc is drawn from tokens, so the selected dot is the
+ * same `accent` the rest of the page uses; the row keeps the 44dp touch target.
+ */
+@Composable
+internal fun ThreadRadioOption(
+    label: String,
+    selected: Boolean,
+    onSelect: () -> Unit,
+) {
+    val colors = ThreadTheme.colors
+    val typography = ThreadTheme.typography
+    val spacing = ThreadTheme.spacing
+    Row(
+        modifier = Modifier
+            .heightIn(min = ThreadLayout.minTouchTarget)
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onSelect),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(spacing.s8),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(18.dp)
+                .clip(CircleShape)
+                .border(2.dp, if (selected) colors.accent else colors.hairline, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (selected) {
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(colors.accent),
+                )
+            }
+        }
+        BasicText(
+            label,
+            style = typography.body.copy(
+                color = if (selected) colors.ink else colors.inkSecondary,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            ),
+        )
+    }
+}
+
+/** Honest badge: only rendered when the source actually returned a UID. */
+@Composable
+internal fun VerifiedBadge(text: String = "已验证") {
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(ThreadTheme.radius.full))
+            .background(colors.successSoft)
+            .padding(horizontal = spacing.s8, vertical = spacing.s2),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(spacing.s4),
+    ) {
+        BasicText("✓", style = ThreadTheme.typography.label.copy(color = colors.success))
+        BasicText(text, style = ThreadTheme.typography.label.copy(color = colors.success))
+    }
+}
 
 @Composable
 internal fun ReadingWidthSlider(

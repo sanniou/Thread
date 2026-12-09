@@ -131,7 +131,7 @@ class WorkspaceSmokeTest {
         // 消息 reads the real inbox store and starts on 全部.
         onNodeWithTag(ThreadShellTestTags.railItem(ThreadDestination.Inbox)).performClick()
         waitForIdle()
-        onNodeWithText("未读").assertExists()
+        onNodeWithText("提及").assertExists()
         onNodeWithText("消息箱是空的。").assertExists()
 
         onNodeWithTag(ThreadShellTestTags.railItem(ThreadDestination.Chat)).performClick()
