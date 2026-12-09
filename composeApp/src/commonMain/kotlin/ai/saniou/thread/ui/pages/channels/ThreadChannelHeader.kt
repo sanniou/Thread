@@ -18,9 +18,9 @@ import ai.saniou.coreui.design.tokens.ThreadLayout
 import ai.saniou.coreui.design.tokens.ThreadTheme
 import ai.saniou.thread.domain.source.ChannelClassify
 import ai.saniou.thread.domain.source.ChannelTopicSort
-import ai.saniou.thread.v2.channels.ChannelEventV2
-import ai.saniou.thread.v2.channels.ChannelForumEventV2
-import ai.saniou.thread.v2.channels.ChannelStateV2
+import ai.saniou.thread.feature.channels.ChannelEvent
+import ai.saniou.thread.feature.channels.ChannelForumEvent
+import ai.saniou.thread.feature.channels.ChannelState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -72,8 +72,8 @@ internal val LocalChannelComposeAffordance =
  */
 @Composable
 internal fun ChannelHeader(
-    state: ChannelStateV2,
-    onEvent: (ChannelEventV2) -> Unit,
+    state: ChannelState,
+    onEvent: (ChannelEvent) -> Unit,
     onBack: (() -> Unit)?,
     onOpenDirectory: (() -> Unit)? = null,
 ) {
@@ -208,8 +208,8 @@ internal fun ChannelHeader(
                 sort = state.forums.sort,
                 classifies = state.forums.classifies,
                 classifyId = state.forums.classifyId,
-                onSelectSort = { sort -> onEvent(ChannelForumEventV2.SetSort(sort)) },
-                onSelectClassify = { id -> onEvent(ChannelForumEventV2.SetClassify(id)) },
+                onSelectSort = { sort -> onEvent(ChannelForumEvent.SetSort(sort)) },
+                onSelectClassify = { id -> onEvent(ChannelForumEvent.SetClassify(id)) },
             )
         }
     }
@@ -230,11 +230,11 @@ private fun DirectoryAction(onOpenDirectory: (() -> Unit)?) {
 }
 
 @Composable
-private fun RefreshTopicsAction(onEvent: (ChannelEventV2) -> Unit) {
+private fun RefreshTopicsAction(onEvent: (ChannelEvent) -> Unit) {
     val colors = ThreadTheme.colors
     ThreadIconButton(
         contentDescription = "刷新主题列表",
-        onClick = { onEvent(ChannelEventV2.RefreshTopics) },
+        onClick = { onEvent(ChannelEvent.RefreshTopics) },
         variant = ThreadIconButtonVariant.Plain,
         size = ThreadIconButtonSize.Small,
     ) {

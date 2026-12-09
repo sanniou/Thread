@@ -10,9 +10,9 @@ import ai.saniou.coreui.design.primitives.ThreadSurface
 import ai.saniou.coreui.design.tokens.ThreadLayout
 import ai.saniou.coreui.design.tokens.ThreadTheme
 import ai.saniou.coreui.design.tokens.threadReadingMeasure
-import ai.saniou.thread.v2.thread.ThreadEventV2
-import ai.saniou.thread.v2.thread.ThreadNestedReplyV2
-import ai.saniou.thread.v2.thread.ThreadPostV2
+import ai.saniou.thread.feature.thread.ThreadEvent
+import ai.saniou.thread.feature.thread.ThreadNestedReply
+import ai.saniou.thread.feature.thread.ThreadPost
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -54,14 +54,14 @@ import androidx.compose.ui.window.PopupProperties
  */
 @Composable
 internal fun PostFloor(
-    post: ThreadPostV2,
+    post: ThreadPost,
     canReply: Boolean,
     supportsLike: Boolean,
     likeLabel: String,
-    nested: List<ThreadNestedReplyV2> = emptyList(),
+    nested: List<ThreadNestedReply> = emptyList(),
     nestedTotal: Int = 0,
     canLoadNested: Boolean = false,
-    onEvent: (ThreadEventV2) -> Unit,
+    onEvent: (ThreadEvent) -> Unit,
 ) {
     val colors = ThreadTheme.colors
     val typography = ThreadTheme.typography
@@ -124,7 +124,7 @@ internal fun PostFloor(
                             append(if (post.liked) "取消$likeLabel" else likeLabel)
                             post.floor?.let { append("第 $it 楼") }
                         },
-                        onClick = { onEvent(ThreadEventV2.ToggleLike(post.id)) },
+                        onClick = { onEvent(ThreadEvent.ToggleLike(post.id)) },
                     )
                 }
                 if (canReply) {
@@ -133,7 +133,7 @@ internal fun PostFloor(
                         label = null,
                         tint = colors.inkMuted,
                         contentDescription = post.floor?.let { "回复第 $it 楼" } ?: "回复",
-                        onClick = { onEvent(ThreadEventV2.ReplyTo(post.id)) },
+                        onClick = { onEvent(ThreadEvent.ReplyTo(post.id)) },
                     )
                 }
                 FloorMenu(post = post, onEvent = onEvent)
@@ -178,7 +178,7 @@ internal fun PostFloor(
                             style = typography.meta.copy(color = colors.accent),
                             modifier = Modifier
                                 .clip(RoundedCornerShape(ThreadTheme.radius.sm))
-                                .clickable { onEvent(ThreadEventV2.LoadNestedReplies(post.id)) }
+                                .clickable { onEvent(ThreadEvent.LoadNestedReplies(post.id)) }
                                 .padding(vertical = spacing.s4),
                         )
                     }
@@ -231,7 +231,7 @@ private fun FloorAction(
 
 /** One indented 楼中楼 row: accent rule, author, body, like count. */
 @Composable
-private fun NestedReplyRow(reply: ThreadNestedReplyV2) {
+private fun NestedReplyRow(reply: ThreadNestedReply) {
     val colors = ThreadTheme.colors
     val typography = ThreadTheme.typography
     val spacing = ThreadTheme.spacing
@@ -286,7 +286,7 @@ private fun NestedReplyRow(reply: ThreadNestedReplyV2) {
  * the same radius/hairline/ink tokens as the rest of the reader.
  */
 @Composable
-private fun FloorMenu(post: ThreadPostV2, onEvent: (ThreadEventV2) -> Unit) {
+private fun FloorMenu(post: ThreadPost, onEvent: (ThreadEvent) -> Unit) {
     val colors = ThreadTheme.colors
     val typography = ThreadTheme.typography
     val spacing = ThreadTheme.spacing
@@ -312,30 +312,30 @@ private fun FloorMenu(post: ThreadPostV2, onEvent: (ThreadEventV2) -> Unit) {
                 ) {
                     FloorMenuRow("复制链接") {
                         open = false
-                        onEvent(ThreadEventV2.CopyPostLink(post.id))
+                        onEvent(ThreadEvent.CopyPostLink(post.id))
                     }
                     if (post.canReport) {
                         FloorMenuRow("举报") {
                             open = false
-                            onEvent(ThreadEventV2.ReportPost(post.id))
+                            onEvent(ThreadEvent.ReportPost(post.id))
                         }
                     }
                     if (!post.isOwn && post.authorId.isNotBlank()) {
                         FloorMenuRow("屏蔽作者") {
                             open = false
-                            onEvent(ThreadEventV2.BlockAuthor(post.id))
+                            onEvent(ThreadEvent.BlockAuthor(post.id))
                         }
                     }
                     if (post.canEdit) {
                         FloorMenuRow("编辑") {
                             open = false
-                            onEvent(ThreadEventV2.EditPost(post.id))
+                            onEvent(ThreadEvent.EditPost(post.id))
                         }
                     }
                     if (post.canDelete) {
                         FloorMenuRow("删除") {
                             open = false
-                            onEvent(ThreadEventV2.RequestDeletePost(post.id))
+                            onEvent(ThreadEvent.RequestDeletePost(post.id))
                         }
                     }
                 }

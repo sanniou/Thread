@@ -2,9 +2,9 @@ package ai.saniou.thread.ui.pages.feed
 
 import ai.saniou.coreui.v2.theme.ThreadSourceV2
 import ai.saniou.thread.domain.model.SourceCapabilities
-import ai.saniou.thread.v2.dialect.SourceIdentityTableV2
-import ai.saniou.thread.v2.feed.FeedItemV2
-import ai.saniou.thread.v2.feed.FeedSourceV2
+import ai.saniou.thread.feature.dialect.SourceIdentityTable
+import ai.saniou.thread.feature.feed.FeedItem
+import ai.saniou.thread.feature.feed.FeedSource
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -18,7 +18,7 @@ enum class ThreadFeedStage { List, Reader }
  * The row the reader pane has open, resolved once at click time.
  *
  * The four presentation fields are the ones [ai.saniou.thread.ui.pages.channels.ThreadReaderHost]
- * needs before its first read; they come from the row and its [FeedSourceV2], never from a new
+ * needs before its first read; they come from the row and its [FeedSource], never from a new
  * domain model. The row's identity is the feed's own `"<sourceId>:<topicId>"` grammar.
  */
 @Immutable
@@ -52,14 +52,14 @@ class ThreadFeedSelection {
      * delivered it yet, the row's own source name and the identity table's accent still open
      * the reader instead of swallowing the click. Default capabilities then simply offer less.
      */
-    fun open(item: FeedItemV2, source: FeedSourceV2?) {
+    fun open(item: FeedItem, source: FeedSource?) {
         target = ThreadFeedTarget(
             itemId = item.id,
             topicId = item.id.substringAfter(':'),
             sourceId = item.sourceId,
             sourceName = source?.name ?: item.sourceName.ifBlank { item.sourceId },
             channelName = item.channelName,
-            accent = source?.accent ?: SourceIdentityTableV2.accentFor(item.sourceId),
+            accent = source?.accent ?: SourceIdentityTable.accentFor(item.sourceId),
             capabilities = source?.capabilities ?: SourceCapabilities(),
         )
         stage = ThreadFeedStage.Reader

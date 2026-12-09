@@ -10,8 +10,8 @@ import ai.saniou.coreui.design.primitives.ThreadIconButtonSize
 import ai.saniou.coreui.design.primitives.ThreadIconButtonVariant
 import ai.saniou.coreui.design.tokens.ThreadLayout
 import ai.saniou.coreui.design.tokens.ThreadTheme
-import ai.saniou.thread.v2.thread.ThreadEventV2
-import ai.saniou.thread.v2.thread.ThreadStateV2
+import ai.saniou.thread.feature.thread.ThreadEvent
+import ai.saniou.thread.feature.thread.ThreadState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -48,7 +48,7 @@ import androidx.compose.ui.unit.dp
 /**
  * The one composer dock of the reader template (contract §7.2).
  *
- * It edits the v2 store's own composer buffer and sends through `ThreadEventV2.SendReply`,
+ * It edits the v2 store's own composer buffer and sends through `ThreadEvent.SendReply`,
  * which is the same `sendReply` port (`TopicRepository`/`PostActionConnector`) the v2 dock
  * uses. The send button's enabled state is the store's own `canSend` rule (blank draft,
  * over-limit draft, failed attachment, locked topic, in-flight send), so it is never a
@@ -62,7 +62,7 @@ import androidx.compose.ui.unit.dp
  * 40dp accent circle with a paper-plane glyph.
  */
 @Composable
-internal fun ComposerDock(state: ThreadStateV2, onEvent: (ThreadEventV2) -> Unit) {
+internal fun ComposerDock(state: ThreadState, onEvent: (ThreadEvent) -> Unit) {
     val colors = ThreadTheme.colors
     val typography = ThreadTheme.typography
     val spacing = ThreadTheme.spacing
@@ -83,7 +83,7 @@ internal fun ComposerDock(state: ThreadStateV2, onEvent: (ThreadEventV2) -> Unit
                 if (!sends) {
                     false
                 } else {
-                    if (canSend) onEvent(ThreadEventV2.SendReply)
+                    if (canSend) onEvent(ThreadEvent.SendReply)
                     true
                 }
             },
@@ -107,7 +107,7 @@ internal fun ComposerDock(state: ThreadStateV2, onEvent: (ThreadEventV2) -> Unit
                     )
                     ThreadIconButton(
                         contentDescription = "取消回复目标",
-                        onClick = { onEvent(ThreadEventV2.ClearComposerTarget) },
+                        onClick = { onEvent(ThreadEvent.ClearComposerTarget) },
                         variant = ThreadIconButtonVariant.Plain,
                         size = ThreadIconButtonSize.Small,
                     ) {
@@ -128,7 +128,7 @@ internal fun ComposerDock(state: ThreadStateV2, onEvent: (ThreadEventV2) -> Unit
                         icon = ThreadIconName.Image,
                         description = "附件与图片",
                         enabled = !composer.sending,
-                        onClick = { onEvent(ThreadEventV2.OpenAttachments) },
+                        onClick = { onEvent(ThreadEvent.OpenAttachments) },
                     )
                 }
                 if (dialect.supportsMentions) {
@@ -136,7 +136,7 @@ internal fun ComposerDock(state: ThreadStateV2, onEvent: (ThreadEventV2) -> Unit
                         icon = ThreadIconName.Mention,
                         description = "提及成员",
                         enabled = !composer.sending,
-                        onClick = { onEvent(ThreadEventV2.DraftChanged(insertMentionThread(composer.text))) },
+                        onClick = { onEvent(ThreadEvent.DraftChanged(insertMentionThread(composer.text))) },
                     )
                 }
                 if (dialect.supportsComposer) {
@@ -144,12 +144,12 @@ internal fun ComposerDock(state: ThreadStateV2, onEvent: (ThreadEventV2) -> Unit
                         icon = ThreadIconName.Preview,
                         description = "预览",
                         enabled = !composer.sending,
-                        onClick = { onEvent(ThreadEventV2.ToggleComposerPreview) },
+                        onClick = { onEvent(ThreadEvent.ToggleComposerPreview) },
                     )
                 }
                 ThreadField(
                     value = composer.text,
-                    onValueChange = { text -> onEvent(ThreadEventV2.DraftChanged(text)) },
+                    onValueChange = { text -> onEvent(ThreadEvent.DraftChanged(text)) },
                     modifier = Modifier.weight(1f),
                     type = ThreadFieldType.SingleLine,
                     placeholder = "说点什么…",
@@ -160,7 +160,7 @@ internal fun ComposerDock(state: ThreadStateV2, onEvent: (ThreadEventV2) -> Unit
                         {
                             FieldEmojiGlyph(
                                 enabled = !composer.sending,
-                                onClick = { onEvent(ThreadEventV2.ToggleEmojiPicker) },
+                                onClick = { onEvent(ThreadEvent.ToggleEmojiPicker) },
                             )
                         }
                     } else {
@@ -181,7 +181,7 @@ internal fun ComposerDock(state: ThreadStateV2, onEvent: (ThreadEventV2) -> Unit
                 SendButton(
                     enabled = canSend,
                     sending = composer.sending,
-                    onClick = { onEvent(ThreadEventV2.SendReply) },
+                    onClick = { onEvent(ThreadEvent.SendReply) },
                 )
             }
         }

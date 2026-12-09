@@ -5,7 +5,7 @@ import ai.saniou.coreui.design.primitives.threadHovered
 import ai.saniou.coreui.design.tokens.ThreadDensity
 import ai.saniou.coreui.design.tokens.ThreadLayout
 import ai.saniou.coreui.design.tokens.ThreadTheme
-import ai.saniou.thread.v2.feed.FeedItemV2
+import ai.saniou.thread.feature.feed.FeedItem
 import ai.saniou.thread.ui.pages.channels.UnreadDot
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
@@ -49,7 +49,7 @@ import androidx.compose.ui.text.style.TextOverflow
  */
 @Composable
 internal fun ThreadFeedRow(
-    item: FeedItemV2,
+    item: FeedItem,
     selected: Boolean,
     focused: Boolean,
     onClick: () -> Unit,
@@ -160,7 +160,7 @@ internal fun ThreadFeedRow(
  * `channel · time · N 回复`, with the reply count replaced by the source's own heat label when
  * the read did not carry a count (trend rows). Never a computed or placeholder number.
  */
-internal fun feedRowMetaThread(item: FeedItemV2): String = listOfNotNull(
+internal fun feedRowMetaThread(item: FeedItem): String = listOfNotNull(
     item.channelName.takeIf { it.isNotBlank() },
     item.timeLabel.takeIf { it.isNotBlank() },
     if (item.replyCountKnown) {

@@ -17,8 +17,8 @@ import ai.saniou.thread.domain.model.search.SearchSpec
 import ai.saniou.thread.domain.paging.Page
 import ai.saniou.thread.domain.paging.PageAnchor
 import ai.saniou.thread.domain.paging.PageRequest
-import ai.saniou.thread.v2.format.compactCountLabelV2
-import ai.saniou.thread.v2.format.relativeTimeLabelV2
+import ai.saniou.thread.feature.format.compactCountLabel
+import ai.saniou.thread.feature.format.relativeTimeLabel
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.hoverable
@@ -249,8 +249,8 @@ private fun topicRow(sourceId: String, sourceName: String, topic: Topic, nowMs: 
     excerpt = topic.summary?.plainExcerpt().orEmpty().ifBlank { topic.content.plainExcerpt() },
     meta = metaLine(
         sourceName,
-        if (topic.commentCountKnown) "${compactCountLabelV2(topic.commentCount)} 回复" else null,
-        relativeTimeLabelV2(nowMs, topic.createdAt.toEpochMilliseconds()),
+        if (topic.commentCountKnown) "${compactCountLabel(topic.commentCount)} 回复" else null,
+        relativeTimeLabel(nowMs, topic.createdAt.toEpochMilliseconds()),
     ),
     avatarName = topic.author.name,
     topic = topic,
@@ -270,7 +270,7 @@ private fun commentRow(
     meta = metaLine(
         sourceName,
         "回复",
-        relativeTimeLabelV2(nowMs, comment.createdAt.toEpochMilliseconds()),
+        relativeTimeLabel(nowMs, comment.createdAt.toEpochMilliseconds()),
     ),
     avatarName = comment.author.name,
     comment = comment,
@@ -296,7 +296,7 @@ private fun channelRow(sourceId: String, sourceName: String, channel: Channel) =
     excerpt = (channel.descriptionText ?: channel.description).plainExcerpt(),
     meta = metaLine(
         sourceName,
-        channel.topicCount?.let { "${compactCountLabelV2(it)} 个主题" },
+        channel.topicCount?.let { "${compactCountLabel(it)} 个主题" },
         "板块",
     ),
     avatarName = channel.name,

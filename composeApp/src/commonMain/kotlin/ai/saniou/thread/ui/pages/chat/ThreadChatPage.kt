@@ -216,7 +216,7 @@ private fun MessageRow(message: ChatMessage) {
                 style = typography.bodyStrong.copy(color = colors.ink),
             )
             BasicText(
-                ai.saniou.thread.v2.format.relativeTimeLabelV2(
+                ai.saniou.thread.feature.format.relativeTimeLabel(
                     nowEpochMs = Clock.System.now().toEpochMilliseconds(),
                     thenEpochMs = message.createdAt.toEpochMilliseconds(),
                 ) ?: "",

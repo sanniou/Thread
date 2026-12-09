@@ -66,7 +66,7 @@ internal class DesktopTrayControllerV2(
         if (!isSupported()) return false
         return runCatching {
             val tray = SystemTray.getSystemTray()
-            val created = TrayIcon(trayImageV2(), tooltip).apply {
+            val created = TrayIcon(trayImage(), tooltip).apply {
                 isImageAutoSize = true
                 popupMenu = buildMenu()
                 addActionListener { onActivate() }
@@ -104,7 +104,7 @@ internal class DesktopTrayControllerV2(
         }
     }
 
-    private fun trayImageV2() = java.awt.image.BufferedImage(
+    private fun trayImage() = java.awt.image.BufferedImage(
         16,
         16,
         java.awt.image.BufferedImage.TYPE_INT_ARGB,

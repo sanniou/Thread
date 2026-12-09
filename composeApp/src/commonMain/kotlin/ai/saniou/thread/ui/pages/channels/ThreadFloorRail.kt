@@ -2,7 +2,7 @@ package ai.saniou.thread.ui.pages.channels
 
 import ai.saniou.coreui.design.tokens.ThreadLayout
 import ai.saniou.coreui.design.tokens.ThreadTheme
-import ai.saniou.thread.v2.thread.ThreadPostV2
+import ai.saniou.thread.feature.thread.ThreadPost
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -36,7 +36,7 @@ import androidx.compose.ui.semantics.semantics
  */
 @Composable
 internal fun ThreadFloorRail(
-    posts: List<ThreadPostV2>,
+    posts: List<ThreadPost>,
     visibleIndices: Set<Int>,
     onJump: (Int) -> Unit,
     modifier: Modifier = Modifier,

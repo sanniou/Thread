@@ -11,10 +11,10 @@ import ai.saniou.coreui.design.primitives.ThreadIconButtonSize
 import ai.saniou.coreui.design.primitives.ThreadIconButtonVariant
 import ai.saniou.coreui.design.primitives.ThreadSkeletonRow
 import ai.saniou.coreui.design.tokens.ThreadTheme
-import ai.saniou.thread.v2.feed.FeedEventV2
-import ai.saniou.thread.v2.feed.FeedLoadPhaseV2
-import ai.saniou.thread.v2.feed.FeedSourceFailureV2
-import ai.saniou.thread.v2.feed.FeedStateV2
+import ai.saniou.thread.feature.feed.FeedEvent
+import ai.saniou.thread.feature.feed.FeedLoadPhase
+import ai.saniou.thread.feature.feed.FeedSourceFailure
+import ai.saniou.thread.feature.feed.FeedState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -33,7 +33,7 @@ import androidx.compose.ui.text.style.TextOverflow
  * The honest-failure and empty/loading surfaces of the feed list: a partial-source banner with
  * a per-source retry, one-sentence refresh/stale notices with a real action, the filtered empty
  * state and the store's own paging footer. Split out of ThreadFeedListPane.kt to keep both files
- * under the 450-line budget; every function here dispatches a v2 FeedEventV2.
+ * under the 450-line budget; every function here dispatches a v2 FeedEvent.
  */
 
 /**
@@ -45,7 +45,7 @@ import androidx.compose.ui.text.style.TextOverflow
  * that the retry covers all of them instead of pretending it re-reads only one.
  */
 @Composable
-internal fun SourceFailuresBanner(state: FeedStateV2, onEvent: (FeedEventV2) -> Unit) {
+internal fun SourceFailuresBanner(state: FeedState, onEvent: (FeedEvent) -> Unit) {
     val colors = ThreadTheme.colors
     val typography = ThreadTheme.typography
     val spacing = ThreadTheme.spacing
@@ -78,7 +78,7 @@ internal fun SourceFailuresBanner(state: FeedStateV2, onEvent: (FeedEventV2) -> 
             }
             ThreadIconButton(
                 contentDescription = "隐藏来源失败提示",
-                onClick = { onEvent(FeedEventV2.DismissBanner) },
+                onClick = { onEvent(FeedEvent.DismissBanner) },
                 variant = ThreadIconButtonVariant.Plain,
                 size = ThreadIconButtonSize.Small,
             ) {
@@ -108,9 +108,9 @@ internal fun SourceFailuresBanner(state: FeedStateV2, onEvent: (FeedEventV2) -> 
 
 @Composable
 private fun SourceFailureRow(
-    failure: FeedSourceFailureV2,
-    state: FeedStateV2,
-    onEvent: (FeedEventV2) -> Unit,
+    failure: FeedSourceFailure,
+    state: FeedState,
+    onEvent: (FeedEvent) -> Unit,
 ) {
     val colors = ThreadTheme.colors
     val typography = ThreadTheme.typography
@@ -135,7 +135,7 @@ private fun SourceFailureRow(
         )
         ThreadButton(
             text = "重试",
-            onClick = { onEvent(FeedEventV2.RetryFailedSources) },
+            onClick = { onEvent(FeedEvent.RetryFailedSources) },
             variant = ThreadButtonVariant.Secondary,
             size = ThreadButtonSize.Small,
             enabled = !retrying,
@@ -191,7 +191,7 @@ internal fun FeedNotice(
 }
 
 @Composable
-internal fun FeedEmpty(state: FeedStateV2, onEvent: (FeedEventV2) -> Unit) {
+internal fun FeedEmpty(state: FeedState, onEvent: (FeedEvent) -> Unit) {
     val filtered = state.hasActiveFilters || state.hiddenByFilter > 0
     ThreadEmpty(
         title = if (filtered) "没有符合条件的条目" else "信息流是空的",
@@ -202,13 +202,13 @@ internal fun FeedEmpty(state: FeedStateV2, onEvent: (FeedEventV2) -> Unit) {
         },
         actionLabel = if (filtered) "清除筛选" else "刷新",
         onAction = {
-            if (filtered) onEvent(FeedEventV2.ClearFilters) else onEvent(FeedEventV2.Refresh)
+            if (filtered) onEvent(FeedEvent.ClearFilters) else onEvent(FeedEvent.Refresh)
         },
     )
 }
 
 @Composable
-internal fun FeedFooter(state: FeedStateV2, onEvent: (FeedEventV2) -> Unit) {
+internal fun FeedFooter(state: FeedState, onEvent: (FeedEvent) -> Unit) {
     val colors = ThreadTheme.colors
     val spacing = ThreadTheme.spacing
     Column(
@@ -220,7 +220,7 @@ internal fun FeedFooter(state: FeedStateV2, onEvent: (FeedEventV2) -> Unit) {
         verticalArrangement = Arrangement.spacedBy(spacing.s8),
     ) {
         when {
-            state.phase == FeedLoadPhaseV2.LoadingMore -> ThreadSkeletonRow()
+            state.phase == FeedLoadPhase.LoadingMore -> ThreadSkeletonRow()
 
             state.loadMoreError != null -> {
                 BasicText(
@@ -232,7 +232,7 @@ internal fun FeedFooter(state: FeedStateV2, onEvent: (FeedEventV2) -> Unit) {
                 )
                 ThreadButton(
                     text = "重试",
-                    onClick = { onEvent(FeedEventV2.LoadMore) },
+                    onClick = { onEvent(FeedEvent.LoadMore) },
                     variant = ThreadButtonVariant.Secondary,
                     size = ThreadButtonSize.Small,
                 )
@@ -240,7 +240,7 @@ internal fun FeedFooter(state: FeedStateV2, onEvent: (FeedEventV2) -> Unit) {
 
             state.hasMore -> ThreadButton(
                 text = "加载更多",
-                onClick = { onEvent(FeedEventV2.LoadMore) },
+                onClick = { onEvent(FeedEvent.LoadMore) },
                 variant = ThreadButtonVariant.Ghost,
                 size = ThreadButtonSize.Small,
             )

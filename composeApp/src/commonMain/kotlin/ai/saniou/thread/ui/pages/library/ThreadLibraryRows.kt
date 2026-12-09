@@ -12,7 +12,7 @@ import ai.saniou.thread.domain.model.history.HistoryItem
 import ai.saniou.thread.domain.model.history.HistoryPost
 import ai.saniou.thread.domain.model.history.HistoryReply
 import ai.saniou.thread.domain.model.readlater.ReadLaterItem
-import ai.saniou.thread.v2.format.relativeTimeLabelV2
+import ai.saniou.thread.feature.format.relativeTimeLabel
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.hoverable
@@ -99,7 +99,7 @@ internal fun HistoryLibraryRow(
         title = historyTitle(item),
         sourceName = sourceName,
         excerpt = excerpt,
-        timeLabel = relativeTimeLabelV2(nowMs, item.accessTime.toEpochMilliseconds()),
+        timeLabel = relativeTimeLabel(nowMs, item.accessTime.toEpochMilliseconds()),
         progressLabel = progress,
         thumbnailUrl = thumbnail,
         onClick = onClick,
@@ -121,7 +121,7 @@ internal fun ReadLaterLibraryRow(
         title = item.title,
         sourceName = sourceLabel(item.sourceId),
         excerpt = item.excerpt?.plainExcerpt()?.takeIf { it.isNotBlank() },
-        timeLabel = relativeTimeLabelV2(nowMs, item.createdAt.toEpochMilliseconds()),
+        timeLabel = relativeTimeLabel(nowMs, item.createdAt.toEpochMilliseconds()),
         progressLabel = null,
         thumbnailUrl = null,
         onClick = null,
@@ -148,7 +148,7 @@ internal fun DraftLibraryRow(
         ?: draft.draft.content.lineSequence().firstOrNull()?.take(40)?.takeIf { it.isNotBlank() }
         ?: "未命名草稿"
     val excerpt = draft.draft.content.plainExcerpt().takeIf { it.isNotBlank() }
-    val time = relativeTimeLabelV2(nowMs, draft.updatedAtEpochMillis)
+    val time = relativeTimeLabel(nowMs, draft.updatedAtEpochMillis)
 
     Row(
         modifier = Modifier

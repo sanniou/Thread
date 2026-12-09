@@ -3,13 +3,13 @@ package ai.saniou.thread.ui.pages.channels
 import ai.saniou.coreui.design.primitives.ThreadEmpty
 import ai.saniou.coreui.design.tokens.ThreadLayout
 import ai.saniou.coreui.design.tokens.ThreadTheme
-import ai.saniou.thread.v2.channels.ChannelCatalogPhaseV2
-import ai.saniou.thread.v2.channels.ChannelDependenciesV2
-import ai.saniou.thread.v2.channels.ChannelEventV2
-import ai.saniou.thread.v2.channels.ChannelItemV2
-import ai.saniou.thread.v2.channels.ChannelStoreV2
-import ai.saniou.thread.v2.channels.ChannelTopicsPhaseV2
-import ai.saniou.thread.v2.thread.ThreadDependenciesV2
+import ai.saniou.thread.feature.channels.ChannelCatalogPhase
+import ai.saniou.thread.feature.channels.ChannelDependencies
+import ai.saniou.thread.feature.channels.ChannelEvent
+import ai.saniou.thread.feature.channels.ChannelItem
+import ai.saniou.thread.feature.channels.ChannelStore
+import ai.saniou.thread.feature.channels.ChannelTopicsPhase
+import ai.saniou.thread.feature.thread.ThreadDependencies
 import ai.saniou.thread.ui.shell.ThreadPaneCount
 import ai.saniou.thread.ui.shell.ThreadShellClass
 import androidx.compose.foundation.background
@@ -80,7 +80,7 @@ object ThreadChannelsTestTags {
  * Left is the real channel list (推荐/关注 over the source catalog, then the selected
  * channel's real topic page); right is the real thread reader; the 版块目录 is a modal
  * drawn over both, not a third column. Everything is driven by the v2 stores
- * (`ChannelStoreV2` for catalog + topic paging, `ThreadStoreV2` for floors + composer),
+ * (`ChannelStore` for catalog + topic paging, `ThreadStore` for floors + composer),
  * so paging, retry and posting keep the behaviour the product already ships; only the
  * chrome is thread.
  *
@@ -97,8 +97,8 @@ object ThreadChannelsTestTags {
  */
 @Composable
 fun ThreadChannelsPage(
-    channelDependencies: ChannelDependenciesV2,
-    threadDependencies: ThreadDependenciesV2,
+    channelDependencies: ChannelDependencies,
+    threadDependencies: ThreadDependencies,
     shellClass: ThreadShellClass,
     modifier: Modifier = Modifier,
     pendingOpen: PendingTopicOpen? = null,
@@ -106,7 +106,7 @@ fun ThreadChannelsPage(
 ) {
     val scope = rememberCoroutineScope()
     val store = remember(channelDependencies) {
-        ChannelStoreV2(dependencies = channelDependencies, scope = scope)
+        ChannelStore(dependencies = channelDependencies, scope = scope)
     }
     LaunchedEffect(store) { store.start() }
     DisposableEffect(store) { onDispose { store.stop() } }
@@ -148,7 +148,7 @@ fun ThreadChannelsPage(
         }
 
         if (state.selectedSourceId != pending.sourceId) {
-            store.dispatch(ChannelEventV2.SelectSource(pending.sourceId))
+            store.dispatch(ChannelEvent.SelectSource(pending.sourceId))
             return@LaunchedEffect
         }
 
@@ -158,30 +158,30 @@ fun ThreadChannelsPage(
             if (!channelInCatalog) {
                 // Wait for the catalog before deciding the board is gone: an empty group
                 // list here otherwise reads as "unknown board" while it is still loading.
-                if (state.catalogPhase == ChannelCatalogPhaseV2.Loading ||
-                    state.catalogPhase == ChannelCatalogPhaseV2.Refreshing
+                if (state.catalogPhase == ChannelCatalogPhase.Loading ||
+                    state.catalogPhase == ChannelCatalogPhase.Refreshing
                 ) {
                     return@LaunchedEffect
                 }
             } else {
                 if (state.selectedChannelId != channelId) {
                     selection.selectChannel(channelId)
-                    store.dispatch(ChannelEventV2.SelectChannel(channelId))
+                    store.dispatch(ChannelEvent.SelectChannel(channelId))
                     return@LaunchedEffect
                 }
                 when (state.topicsPhase) {
-                    ChannelTopicsPhaseV2.Idle -> {
-                        store.dispatch(ChannelEventV2.SelectChannel(channelId))
+                    ChannelTopicsPhase.Idle -> {
+                        store.dispatch(ChannelEvent.SelectChannel(channelId))
                         return@LaunchedEffect
                     }
 
-                    ChannelTopicsPhaseV2.Loading,
-                    ChannelTopicsPhaseV2.Refreshing,
-                    ChannelTopicsPhaseV2.LoadingMore -> return@LaunchedEffect
+                    ChannelTopicsPhase.Loading,
+                    ChannelTopicsPhase.Refreshing,
+                    ChannelTopicsPhase.LoadingMore -> return@LaunchedEffect
 
                     // Ready or Error: either way the reader is opened by topic id. A read
                     // failure is not a reason to hide a topic the reader can still fetch.
-                    ChannelTopicsPhaseV2.Ready -> Unit
+                    ChannelTopicsPhase.Ready -> Unit
                 }
             }
         }
@@ -202,7 +202,7 @@ fun ThreadChannelsPage(
 
     val selectChannel: (String) -> Unit = { channelId ->
         selection.selectChannel(channelId)
-        store.dispatch(ChannelEventV2.SelectChannel(channelId))
+        store.dispatch(ChannelEvent.SelectChannel(channelId))
     }
     val selectTopic: (String) -> Unit = { topicId -> selection.selectTopic(topicId) }
     // While the reader is open the board label must come from the selection. Falling back
@@ -331,8 +331,8 @@ fun ThreadChannelsPage(
             ThreadChannelFollowConfirmDialog(
                 visible = followConfirmId != null,
                 channelName = followConfirmId?.let { channelId -> state.channel(channelId)?.title },
-                onConfirm = { store.dispatch(ChannelEventV2.ConfirmChannelFollow) },
-                onCancel = { store.dispatch(ChannelEventV2.CancelChannelFollow) },
+                onConfirm = { store.dispatch(ChannelEvent.ConfirmChannelFollow) },
+                onCancel = { store.dispatch(ChannelEvent.CancelChannelFollow) },
             )
 
             // The composer is a full-pane overlay, not a fourth column: one window keeps two
@@ -349,7 +349,7 @@ fun ThreadChannelsPage(
                         composing = false
                         // The new topic exists on the server; re-read the board's first page
                         // instead of inserting a row the client would have had to invent.
-                        store.dispatch(ChannelEventV2.RefreshTopics)
+                        store.dispatch(ChannelEvent.RefreshTopics)
                     },
                     onCancel = { composing = false },
                 )
@@ -360,10 +360,10 @@ fun ThreadChannelsPage(
 
 @Composable
 private fun ReaderSlot(
-    state: ai.saniou.thread.v2.channels.ChannelStateV2,
+    state: ai.saniou.thread.feature.channels.ChannelState,
     selection: ThreadChannelsSelection,
-    threadDependencies: ThreadDependenciesV2,
-    channel: ChannelItemV2?,
+    threadDependencies: ThreadDependencies,
+    channel: ChannelItem?,
     modifier: Modifier,
     onBack: (() -> Unit)?,
 ) {
@@ -414,5 +414,5 @@ private fun PaneDivider() {
     )
 }
 
-private fun List<ChannelItemV2>.allChannelIds(): Set<String> =
+private fun List<ChannelItem>.allChannelIds(): Set<String> =
     flatMapTo(HashSet()) { channel -> listOf(channel.id) + channel.children.allChannelIds() }

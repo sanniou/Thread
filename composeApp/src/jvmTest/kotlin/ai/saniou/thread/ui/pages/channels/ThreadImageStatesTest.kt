@@ -8,7 +8,7 @@ import ai.saniou.coreui.design.primitives.ThreadImageRetryTestTag
 import ai.saniou.coreui.design.primitives.ThreadRemoteImageLoad
 import ai.saniou.coreui.design.tokens.ThreadTheme
 import ai.saniou.coreui.design.tokens.ThreadThemeMode
-import ai.saniou.thread.v2.thread.PostMediaV2
+import ai.saniou.thread.feature.thread.PostMedia
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
@@ -41,8 +41,8 @@ import kotlin.test.assertEquals
 @OptIn(ExperimentalTestApi::class)
 class ThreadImageStatesTest {
 
-    private fun media(count: Int): List<PostMediaV2> = (1..count).map { index ->
-        PostMediaV2(
+    private fun media(count: Int): List<PostMedia> = (1..count).map { index ->
+        PostMedia(
             id = "m$index",
             url = "https://h.test/image-$index.jpg",
             width = 1600,
@@ -53,7 +53,7 @@ class ThreadImageStatesTest {
 
     /** Pins one tile to [ThreadImagePhase.Failed]; every other tile reports [defaultPhase]. */
     private fun ComposeUiTest.content(
-        media: List<PostMediaV2>,
+        media: List<PostMedia>,
         failedUrl: String? = null,
         defaultPhase: ThreadImagePhase = ThreadImagePhase.Loaded,
         retries: MutableList<String> = mutableListOf(),

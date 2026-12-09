@@ -17,7 +17,7 @@ import ai.saniou.thread.domain.model.forum.Topic
 import ai.saniou.thread.domain.repository.InboxRepository
 import ai.saniou.thread.domain.repository.SourceRepository
 import ai.saniou.thread.ui.shell.ThreadDestination
-import ai.saniou.thread.v2.format.relativeTimeLabelV2
+import ai.saniou.thread.feature.format.relativeTimeLabel
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -124,7 +124,7 @@ fun ThreadHomePage(
                         append("${topic.commentCount} 回复")
                         append(" · ")
                         append(
-                            relativeTimeLabelV2(
+                            relativeTimeLabel(
                                 nowEpochMs = Clock.System.now().toEpochMilliseconds(),
                                 thenEpochMs = topic.createdAt.toEpochMilliseconds(),
                             ) ?: "",
@@ -348,7 +348,7 @@ private fun HistoryCard(item: HistoryItem, onClick: () -> Unit) {
         is HistoryArticle -> "阅读文章"
         is HistoryReply -> "我的回复"
     }
-    val ago = relativeTimeLabelV2(
+    val ago = relativeTimeLabel(
         nowEpochMs = Clock.System.now().toEpochMilliseconds(),
         thenEpochMs = item.accessTime.toEpochMilliseconds(),
     )

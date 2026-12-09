@@ -16,10 +16,10 @@ import ai.saniou.coreui.design.primitives.ThreadTabItem
 import ai.saniou.coreui.design.primitives.threadHovered
 import ai.saniou.coreui.design.tokens.ThreadLayout
 import ai.saniou.coreui.design.tokens.ThreadTheme
-import ai.saniou.thread.v2.channels.ChannelCatalogPhaseV2
-import ai.saniou.thread.v2.channels.ChannelEventV2
-import ai.saniou.thread.v2.channels.ChannelItemV2
-import ai.saniou.thread.v2.channels.ChannelStateV2
+import ai.saniou.thread.feature.channels.ChannelCatalogPhase
+import ai.saniou.thread.feature.channels.ChannelEvent
+import ai.saniou.thread.feature.channels.ChannelItem
+import ai.saniou.thread.feature.channels.ChannelState
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -73,8 +73,8 @@ internal enum class ThreadChannelScope(val id: String, val label: String) {
  */
 @Composable
 internal fun ThreadChannelListPane(
-    state: ChannelStateV2,
-    onEvent: (ChannelEventV2) -> Unit,
+    state: ChannelState,
+    onEvent: (ChannelEvent) -> Unit,
     selectedChannelId: String?,
     onSelectChannel: (String) -> Unit,
     onOpenDirectory: () -> Unit,
@@ -132,11 +132,11 @@ internal fun ThreadChannelListPane(
                 contentDescription = "版块目录",
             )
         }
-        // Client-side filter of the catalog (`ChannelEventV2.FilterChanged`), not a
+        // Client-side filter of the catalog (`ChannelEvent.FilterChanged`), not a
         // server search dressed up as one.
         ThreadField(
             value = state.filter,
-            onValueChange = { onEvent(ChannelEventV2.FilterChanged(it)) },
+            onValueChange = { onEvent(ChannelEvent.FilterChanged(it)) },
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = spacing.s12, vertical = spacing.s4),
@@ -146,7 +146,7 @@ internal fun ThreadChannelListPane(
             onClear = if (state.filter.isBlank()) {
                 null
             } else {
-                { onEvent(ChannelEventV2.FilterChanged("")) }
+                { onEvent(ChannelEvent.FilterChanged("")) }
             },
         )
         Box(modifier = Modifier.fillMaxSize()) {
@@ -155,12 +155,12 @@ internal fun ThreadChannelListPane(
                     repeat(7) { ThreadSkeletonRow() }
                 }
 
-                state.catalogPhase == ChannelCatalogPhaseV2.Error -> ThreadEmpty(
+                state.catalogPhase == ChannelCatalogPhase.Error -> ThreadEmpty(
                     title = "板块目录读取失败",
                     message = state.catalogError ?: "来源没有返回目录，原因未知。",
                     kind = ThreadEmptyKind.Error,
                     actionLabel = "重试",
-                    onAction = { onEvent(ChannelEventV2.Retry) },
+                    onAction = { onEvent(ChannelEvent.Retry) },
                     modifier = Modifier.align(Alignment.Center),
                 )
 
@@ -198,9 +198,9 @@ internal fun ThreadChannelListPane(
 
 @Composable
 private fun EmptyChannelList(
-    state: ChannelStateV2,
+    state: ChannelState,
     scope: ThreadChannelScope,
-    onEvent: (ChannelEventV2) -> Unit,
+    onEvent: (ChannelEvent) -> Unit,
     onOpenDirectory: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -209,7 +209,7 @@ private fun EmptyChannelList(
             title = "没有匹配的板块",
             message = "「${state.filter.trim()}」在当前目录里没有结果。",
             actionLabel = "清除筛选",
-            onAction = { onEvent(ChannelEventV2.FilterChanged("")) },
+            onAction = { onEvent(ChannelEvent.FilterChanged("")) },
             modifier = modifier,
         )
 
@@ -234,7 +234,7 @@ private fun EmptyChannelList(
             title = "没有板块",
             message = "来源返回了空目录。刷新会重新向来源请求一次。",
             actionLabel = "刷新",
-            onAction = { onEvent(ChannelEventV2.Refresh) },
+            onAction = { onEvent(ChannelEvent.Refresh) },
             modifier = modifier,
         )
     }
@@ -246,7 +246,7 @@ private fun EmptyChannelList(
  */
 @Composable
 private fun ChannelListRow(
-    channel: ChannelItemV2,
+    channel: ChannelItem,
     selected: Boolean,
     onClick: () -> Unit,
 ) {

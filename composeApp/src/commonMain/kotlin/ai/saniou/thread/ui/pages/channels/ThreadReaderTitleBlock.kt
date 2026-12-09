@@ -7,9 +7,9 @@ import ai.saniou.coreui.design.tokens.LocalThreadReadingWidth
 import ai.saniou.coreui.design.tokens.ThreadLayout
 import ai.saniou.coreui.design.tokens.ThreadTheme
 import ai.saniou.coreui.design.tokens.threadReadingMeasure
-import ai.saniou.thread.v2.thread.PostKindV2
-import ai.saniou.thread.v2.thread.ThreadEventV2
-import ai.saniou.thread.v2.thread.ThreadStateV2
+import ai.saniou.thread.feature.thread.PostKind
+import ai.saniou.thread.feature.thread.ThreadEvent
+import ai.saniou.thread.feature.thread.ThreadState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -38,7 +38,7 @@ import androidx.compose.ui.unit.dp
  * the payload reported one — never a computed "N 分钟前".
  */
 @Composable
-internal fun ReaderTitleBlock(state: ThreadStateV2, onEvent: (ThreadEventV2) -> Unit) {
+internal fun ReaderTitleBlock(state: ThreadState, onEvent: (ThreadEvent) -> Unit) {
     val colors = ThreadTheme.colors
     val typography = ThreadTheme.typography
     val spacing = ThreadTheme.spacing
@@ -46,7 +46,7 @@ internal fun ReaderTitleBlock(state: ThreadStateV2, onEvent: (ThreadEventV2) -> 
     // The persisted 阅读宽度, when set; the 68-character ceiling is the fallback inside
     // `threadReadingMeasure`, so a preview or a host without preferences is unchanged.
     val measure = threadReadingMeasure(width = LocalThreadReadingWidth.current)
-    val original = state.posts.firstOrNull { it.kind == PostKindV2.Original }
+    val original = state.posts.firstOrNull { it.kind == PostKind.Original }
     val bylineTime = original?.timeLabel?.takeIf { it.isNotBlank() }
         ?: header.lastReplyLabel.orEmpty()
     val floorTotal = state.totalItems
@@ -111,7 +111,7 @@ internal fun ReaderTitleBlock(state: ThreadStateV2, onEvent: (ThreadEventV2) -> 
             ReaderPill(
                 text = if (original?.saved == true) "已收藏" else "收藏",
                 active = original?.saved == true,
-                onClick = original?.let { { onEvent(ThreadEventV2.ToggleSaved(it.id)) } },
+                onClick = original?.let { { onEvent(ThreadEvent.ToggleSaved(it.id)) } },
             )
         }
         if (header.tags.isNotEmpty()) {

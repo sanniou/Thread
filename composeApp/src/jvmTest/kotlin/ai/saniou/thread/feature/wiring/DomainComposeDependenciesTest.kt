@@ -1,0 +1,425 @@
+package ai.saniou.thread.feature.wiring
+
+import ai.saniou.coreui.platform.AttachmentPicker
+import ai.saniou.thread.domain.model.SearchCapabilities
+import ai.saniou.thread.domain.model.SourceCapabilities
+import ai.saniou.thread.domain.model.feed.AggregatedFeedPage
+import ai.saniou.thread.domain.model.forum.Author
+import ai.saniou.thread.domain.model.forum.Channel
+import ai.saniou.thread.domain.model.forum.PostAttachment
+import ai.saniou.thread.domain.model.forum.PostDraft
+import ai.saniou.thread.domain.model.forum.PostDraftKey
+import ai.saniou.thread.domain.model.forum.PostDraftTargetKind
+import ai.saniou.thread.domain.model.forum.PostPollDraft
+import ai.saniou.thread.domain.model.forum.SavedPostDraft
+import ai.saniou.thread.domain.model.forum.Topic
+import ai.saniou.thread.domain.model.forum.UploadProgress
+import ai.saniou.thread.domain.model.user.LoginStrategy
+import ai.saniou.thread.domain.repository.PostRepository
+import ai.saniou.thread.domain.repository.PostResult
+import ai.saniou.thread.domain.repository.Source
+import ai.saniou.thread.domain.model.forum.Comment
+import ai.saniou.thread.domain.model.search.ForumSearchRequest
+import ai.saniou.thread.domain.model.search.ForumSearchResult
+import ai.saniou.thread.domain.model.search.MentionCheck
+import ai.saniou.thread.domain.model.search.SearchTypeFilter
+import ai.saniou.thread.domain.repository.PostDraftRepository
+import ai.saniou.thread.domain.repository.SourceRepository
+import ai.saniou.thread.feature.compose.ComposeDraft
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.test.runTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/**
+ * Adapter mapping with fake repositories. Asserts the real capability gate, the
+ * channel snapshot/refresh behaviour and that every `PostResult` field survives.
+ */
+class DomainComposeDependenciesTest {
+
+    @Test
+    fun sourcesExposeOnlyConnectorsThatCanCreateTopics() = runTest {
+        val dependencies = DomainComposeDependencies(
+            sourceRepository = FakeComposeSourceRepository(
+                listOf(
+                    fakeComposeSource("tieba", capabilities = posting(requiresTitle = false)),
+                    fakeComposeSource("discourse", capabilities = posting(requiresTitle = true)),
+                    fakeComposeSource("reader", capabilities = SourceCapabilities()),
+                ),
+            ),
+            postRepository = FakePostRepository(),
+        )
+
+        val sources = dependencies.sources()
+
+        assertEquals(listOf("tieba", "discourse"), sources.map { it.id })
+        assertTrue(sources.all { it.supportsTopicCreation })
+        assertFalse(sources.first { it.id == "tieba" }.requiresTitle)
+        assertTrue(sources.first { it.id == "discourse" }.requiresTitle)
+    }
+
+    @Test
+    fun channelsFlattenTheRealTreeIntoGroupsAndKeepTheReadOnlyFlag() = runTest {
+        val repository = FakeComposeSourceRepository(
+            listOf(
+                fakeComposeSource(
+                    "discourse",
+                    capabilities = posting(requiresTitle = true),
+                    channels = listOf(
+                        composeChannel(
+                            id = "5",
+                            name = "公告",
+                            groupName = "站点",
+                            displayName = "公告与规则",
+                            children = listOf(composeChannel(id = "5-1", name = "子版", groupName = "站点")),
+                        ),
+                    ),
+                ),
+            ),
+        )
+
+        val groups = DomainComposeDependencies(repository, FakePostRepository())
+            .channels("discourse")
+            .getOrThrow()
+
+        assertEquals(1, groups.size)
+        assertEquals("站点", groups.single().name)
+        assertEquals(listOf("5", "5-1"), groups.single().channels.map { it.id })
+        assertEquals("公告与规则", groups.single().channels.first().name)
+    }
+
+    @Test
+    fun anEmptySnapshotTriggersExactlyOneRealFetch() = runTest {
+        val source = fakeComposeSource(
+            "tieba",
+            capabilities = posting(requiresTitle = false),
+            channels = emptyList(),
+        )
+        val repository = FakeComposeSourceRepository(listOf(source))
+
+        val groups = DomainComposeDependencies(repository, FakePostRepository())
+            .channels("tieba")
+            .getOrThrow()
+
+        assertEquals(1, source.fetchCount)
+        assertTrue(groups.isEmpty())
+    }
+
+    @Test
+    fun aWarmSnapshotDoesNotFetch() = runTest {
+        val source = fakeComposeSource(
+            "tieba",
+            capabilities = posting(requiresTitle = false),
+            channels = listOf(composeChannel(id = "1", name = "综合版")),
+        )
+
+        DomainComposeDependencies(
+            FakeComposeSourceRepository(listOf(source)),
+            FakePostRepository(),
+        ).channels("tieba").getOrThrow()
+
+        assertEquals(0, source.fetchCount)
+    }
+
+    @Test
+    fun submitForwardsTheDraftAndMapsEveryPostResultField() = runTest {
+        val postRepository = FakePostRepository(
+            result = PostResult(
+                sourceId = "tieba",
+                postId = "p42",
+                topicId = "t42",
+                message = "已发布",
+            ),
+        )
+        val dependencies = DomainComposeDependencies(
+            FakeComposeSourceRepository(
+                listOf(fakeComposeSource("tieba", capabilities = posting(requiresTitle = false))),
+            ),
+            postRepository,
+        )
+
+        val result = dependencies.submit(
+            sourceId = "tieba",
+            channelId = "1",
+            title = " 标题 ",
+            body = " 正文 ",
+        ).getOrThrow()
+
+        assertEquals("t42", result.topicId)
+        assertEquals("p42", result.postId)
+        assertEquals("已发布", result.message)
+        assertEquals("tieba", result.sourceId)
+
+        val call = postRepository.calls.single()
+        assertEquals("tieba", call.sourceId)
+        assertEquals("1", call.channelId)
+        assertEquals("正文", call.draft.content)
+        assertEquals("标题", call.draft.title)
+    }
+
+    @Test
+    fun aBlankTitleIsSentAsNullSoConnectorsDecide() = runTest {
+        val postRepository = FakePostRepository()
+        val dependencies = DomainComposeDependencies(
+            FakeComposeSourceRepository(
+                listOf(fakeComposeSource("tieba", capabilities = posting(requiresTitle = false))),
+            ),
+            postRepository,
+        )
+
+        dependencies.submit("tieba", "1", "   ", "正文").getOrThrow()
+
+        assertNull(postRepository.calls.single().draft.title)
+    }
+
+    @Test
+    fun aBlankTopicIdFromTheConnectorBecomesNull() = runTest {
+        val dependencies = DomainComposeDependencies(
+            FakeComposeSourceRepository(
+                listOf(fakeComposeSource("tieba", capabilities = posting(requiresTitle = false))),
+            ),
+            FakePostRepository(result = PostResult(sourceId = "tieba", postId = "p1", topicId = " ")),
+        )
+
+        val result = dependencies.submit("tieba", "1", "", "正文").getOrThrow()
+
+        assertNull(result.topicId)
+        assertEquals("p1", result.postId)
+    }
+
+    @Test
+    fun aConnectorFailureBecomesAResultFailureWithItsMessage() = runTest {
+        val dependencies = DomainComposeDependencies(
+            FakeComposeSourceRepository(
+                listOf(fakeComposeSource("discourse", capabilities = posting(requiresTitle = true))),
+            ),
+            FakePostRepository(failure = IllegalArgumentException("Discourse topics require a title")),
+        )
+
+        val result = dependencies.submit("discourse", "5", "标题", "正文")
+
+        assertTrue(result.isFailure)
+        assertEquals(
+            "Discourse topics require a title",
+            result.exceptionOrNull()?.message,
+        )
+    }
+
+    @Test
+    fun aNonPostingSourceIsRejectedBeforeTheRepositoryIsCalled() = runTest {
+        val postRepository = FakePostRepository()
+        val dependencies = DomainComposeDependencies(
+            FakeComposeSourceRepository(
+                listOf(fakeComposeSource("reader", capabilities = SourceCapabilities())),
+            ),
+            postRepository,
+        )
+
+        val result = dependencies.submit("reader", "1", "", "正文")
+
+        assertTrue(result.isFailure)
+        assertTrue(postRepository.calls.isEmpty())
+    }
+
+    @Test
+    fun unknownSourcesAndBlankChannelsFailHonestly() = runTest {
+        val dependencies = DomainComposeDependencies(
+            FakeComposeSourceRepository(
+                listOf(fakeComposeSource("tieba", capabilities = posting(requiresTitle = false))),
+            ),
+            FakePostRepository(),
+        )
+
+        assertTrue(dependencies.submit("gone", "1", "", "正文").isFailure)
+        assertTrue(dependencies.submit("tieba", " ", "", "正文").isFailure)
+        assertTrue(dependencies.channels("gone").isFailure)
+        assertTrue(dependencies.refreshChannels("gone").isFailure)
+    }
+
+    @Test
+    fun refreshChannelsCallsTheSourceFetch() = runTest {
+        val source = fakeComposeSource("tieba", capabilities = posting(requiresTitle = false))
+
+        val result = DomainComposeDependencies(
+            FakeComposeSourceRepository(listOf(source)),
+            FakePostRepository(),
+        ).refreshChannels("tieba")
+
+        assertTrue(result.isSuccess)
+        assertEquals(1, source.fetchCount)
+    }
+
+    @Test
+    fun draftsRoundTripUnderTheChannelKeyAndDiscardRemovesThem() = runTest {
+        val store = FakePostDraftStore()
+        val attachment = PostAttachment("photo.png", byteArrayOf(1, 2), "image/png")
+        val dependencies = DomainComposeDependencies(
+            FakeComposeSourceRepository(emptyList()),
+            FakePostRepository(),
+            draftRepository = store,
+            nowMs = { 42L },
+        )
+
+        dependencies.saveDraft(
+            "tieba",
+            "1",
+            ComposeDraft(title = "标题", body = "正文", attachments = listOf(attachment)),
+        )
+
+        val saved = store.stored.values.single()
+        assertEquals(PostDraftKey("tieba", PostDraftTargetKind.CHANNEL, "1"), saved.key)
+        assertEquals(42L, saved.updatedAtEpochMillis)
+        assertEquals("正文", saved.draft.content)
+        assertEquals("标题", saved.draft.title)
+
+        val loaded = dependencies.loadDraft("tieba", "1")
+        assertEquals("标题", loaded?.title)
+        assertEquals("正文", loaded?.body)
+        assertEquals(listOf(attachment), loaded?.attachments)
+
+        dependencies.discardDraft("tieba", "1")
+        assertNull(dependencies.loadDraft("tieba", "1"))
+        assertEquals(PostDraftKey("tieba", PostDraftTargetKind.CHANNEL, "1"), store.discarded.single())
+    }
+
+    @Test
+    fun withoutADraftRepositoryDraftsStayHonestlyEmpty() = runTest {
+        val dependencies = DomainComposeDependencies(
+            FakeComposeSourceRepository(emptyList()),
+            FakePostRepository(),
+        )
+
+        assertNull(dependencies.loadDraft("tieba", "1"))
+        dependencies.saveDraft("tieba", "1", ComposeDraft(body = "正文"))
+        dependencies.discardDraft("tieba", "1")
+    }
+
+    @Test
+    fun submitPassesEveryAttachmentIntoTheConnectorDraft() = runTest {
+        val postRepository = FakePostRepository()
+        val first = PostAttachment("a.png", byteArrayOf(1), "image/png")
+        val second = PostAttachment("b.png", byteArrayOf(2), "image/png")
+        val dependencies = DomainComposeDependencies(
+            FakeComposeSourceRepository(
+                listOf(fakeComposeSource("tieba", capabilities = posting(requiresTitle = false))),
+            ),
+            postRepository,
+        )
+
+        dependencies.submit("tieba", "1", "", "正文", listOf(first, second)).getOrThrow()
+
+        val draft = postRepository.calls.single().draft
+        assertEquals(listOf(first, second), draft.resolvedAttachments)
+        // Two files never masquerade as the legacy single field.
+        assertNull(draft.attachment)
+    }
+
+    @Test
+    fun oneAttachmentIsAlsoMirroredIntoTheLegacySingleField() = runTest {
+        val postRepository = FakePostRepository()
+        val attachment = PostAttachment("a.png", byteArrayOf(1), "image/png")
+        val dependencies = DomainComposeDependencies(
+            FakeComposeSourceRepository(
+                listOf(fakeComposeSource("tieba", capabilities = posting(requiresTitle = false))),
+            ),
+            postRepository,
+        )
+
+        dependencies.submit("tieba", "1", "", "正文", listOf(attachment)).getOrThrow()
+
+        assertEquals(attachment, postRepository.calls.single().draft.attachment)
+    }
+
+    @Test
+    fun pollCreationCapabilityIsMappedAndThePollReachesTheDraft() = runTest {
+        val postRepository = FakePostRepository()
+        val dependencies = DomainComposeDependencies(
+            FakeComposeSourceRepository(
+                listOf(
+                    fakeComposeSource(
+                        "discourse",
+                        capabilities = posting(requiresTitle = true, supportsPollCreation = true),
+                    ),
+                ),
+            ),
+            postRepository,
+        )
+
+        assertTrue(dependencies.sources().single().supportsPollCreation)
+
+        val poll = PostPollDraft("Q", listOf("A", "B"), multiple = true, durationDays = 7)
+        dependencies.submit("discourse", "5", "标题", "正文", poll = poll).getOrThrow()
+
+        assertEquals(poll, postRepository.calls.single().draft.poll)
+    }
+
+    @Test
+    fun aPollOnASourceWithoutTheCapabilityFailsBeforeTheRepository() = runTest {
+        val postRepository = FakePostRepository()
+        val dependencies = DomainComposeDependencies(
+            FakeComposeSourceRepository(
+                listOf(fakeComposeSource("tieba", capabilities = posting(requiresTitle = false))),
+            ),
+            postRepository,
+        )
+
+        val result = dependencies.submit(
+            "tieba",
+            "1",
+            "",
+            "正文",
+            poll = PostPollDraft("Q", listOf("A", "B")),
+        )
+
+        assertTrue(result.isFailure)
+        assertTrue(postRepository.calls.isEmpty())
+    }
+
+    @Test
+    fun uploadProgressIsForwardedThroughTheProgressRepositoryOverload() = runTest {
+        val events = mutableListOf<UploadProgress>()
+        val postRepository = FakePostRepository(
+            progress = listOf(UploadProgress(0, 100), UploadProgress(100, 100)),
+        )
+        val dependencies = DomainComposeDependencies(
+            FakeComposeSourceRepository(
+                listOf(fakeComposeSource("tieba", capabilities = posting(requiresTitle = false))),
+            ),
+            postRepository,
+        )
+
+        dependencies.submitWithProgress(
+            sourceId = "tieba",
+            channelId = "1",
+            title = "",
+            body = "正文",
+            attachments = listOf(PostAttachment("a.png", byteArrayOf(1), "image/png")),
+            onUploadProgress = events::add,
+        ).getOrThrow()
+
+        assertEquals(listOf(UploadProgress(0, 100), UploadProgress(100, 100)), events)
+        assertEquals(1, postRepository.progressCalls)
+    }
+
+    @Test
+    fun thePlainSubmitPathNeverTouchesTheProgressOverload() = runTest {
+        val postRepository = FakePostRepository()
+        val dependencies = DomainComposeDependencies(
+            FakeComposeSourceRepository(
+                listOf(fakeComposeSource("tieba", capabilities = posting(requiresTitle = false))),
+            ),
+            postRepository,
+        )
+
+        dependencies.submit("tieba", "1", "", "正文").getOrThrow()
+
+        assertEquals(0, postRepository.progressCalls)
+    }
+
+}

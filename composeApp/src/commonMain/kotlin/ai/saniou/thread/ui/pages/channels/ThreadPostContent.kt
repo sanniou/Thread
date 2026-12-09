@@ -6,10 +6,10 @@ import ai.saniou.coreui.design.tokens.ThreadTheme
 import ai.saniou.coreui.design.tokens.threadReadingMeasure
 import ai.saniou.coreui.v2.media.MediaKindV2
 import ai.saniou.coreui.v2.media.MediaRefV2
-import ai.saniou.thread.v2.thread.PostQuoteV2
-import ai.saniou.thread.v2.thread.ThreadEventV2
-import ai.saniou.thread.v2.thread.ThreadPollOptionV2
-import ai.saniou.thread.v2.thread.ThreadPollV2
+import ai.saniou.thread.feature.thread.PostQuote
+import ai.saniou.thread.feature.thread.ThreadEvent
+import ai.saniou.thread.feature.thread.ThreadPollOption
+import ai.saniou.thread.feature.thread.ThreadPoll
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -51,14 +51,14 @@ import androidx.compose.ui.unit.dp
 /**
  * The non-text content a floor can carry: quote, images, poll, attachments.
  *
- * Every branch renders a real payload field (`PostQuoteV2`, `PostMediaV2`, `ThreadPollV2`);
+ * Every branch renders a real payload field (`PostQuote`, `PostMedia`, `ThreadPoll`);
  * a floor without one draws nothing. This is what makes the reading pane look like the board
  * instead of a wall of text — the board's "richness" is these blocks, not decoration.
  */
 @Composable
 internal fun PostContent(
-    post: ai.saniou.thread.v2.thread.ThreadPostV2,
-    onEvent: (ThreadEventV2) -> Unit,
+    post: ai.saniou.thread.feature.thread.ThreadPost,
+    onEvent: (ThreadEvent) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val spacing = ThreadTheme.spacing
@@ -76,7 +76,7 @@ internal fun PostContent(
 
 /** Quote / `>>No.x` reference: accent bar on the left, author and excerpt, no card border. */
 @Composable
-private fun QuoteBlock(quote: PostQuoteV2) {
+private fun QuoteBlock(quote: PostQuote) {
     val colors = ThreadTheme.colors
     val typography = ThreadTheme.typography
     val spacing = ThreadTheme.spacing
@@ -123,7 +123,7 @@ private fun QuoteBlock(quote: PostQuoteV2) {
  * chip exists only when this reader already voted and the poll is still open.
  */
 @Composable
-private fun PollCard(postId: String, poll: ThreadPollV2, onEvent: (ThreadEventV2) -> Unit) {
+private fun PollCard(postId: String, poll: ThreadPoll, onEvent: (ThreadEvent) -> Unit) {
     val colors = ThreadTheme.colors
     val typography = ThreadTheme.typography
     val spacing = ThreadTheme.spacing
@@ -201,7 +201,7 @@ private fun PollCard(postId: String, poll: ThreadPollV2, onEvent: (ThreadEventV2
                     ThreadChip(
                         label = "更新投票",
                         variant = ThreadChipVariant.Filter,
-                        onClick = { onEvent(ThreadEventV2.SubmitPollVote(postId)) },
+                        onClick = { onEvent(ThreadEvent.SubmitPollVote(postId)) },
                     )
                 }
             }
@@ -213,9 +213,9 @@ private fun PollCard(postId: String, poll: ThreadPollV2, onEvent: (ThreadEventV2
 @Composable
 private fun PollOptionRow(
     postId: String,
-    poll: ThreadPollV2,
-    option: ThreadPollOptionV2,
-    onEvent: (ThreadEventV2) -> Unit,
+    poll: ThreadPoll,
+    option: ThreadPollOption,
+    onEvent: (ThreadEvent) -> Unit,
 ) {
     val colors = ThreadTheme.colors
     val typography = ThreadTheme.typography
@@ -235,7 +235,7 @@ private fun PollOptionRow(
             .clickable(
                 enabled = !poll.closed,
                 role = Role.RadioButton,
-                onClick = { onEvent(ThreadEventV2.TogglePollOption(postId, option.id)) },
+                onClick = { onEvent(ThreadEvent.TogglePollOption(postId, option.id)) },
             )
             .semantics { this.selected = selected }
             .padding(vertical = spacing.s4),

@@ -14,9 +14,9 @@ import ai.saniou.thread.ui.pages.compose.ComposeDraftState
 import ai.saniou.thread.ui.pages.compose.ComposeSubmission
 import ai.saniou.thread.ui.pages.compose.ThreadComposeDependencies
 import ai.saniou.thread.ui.pages.compose.ThreadComposePage
-import ai.saniou.thread.v2.channels.ChannelDependenciesV2
-import ai.saniou.thread.v2.channels.ChannelItemV2
-import ai.saniou.thread.v2.channels.ChannelSourceV2
+import ai.saniou.thread.feature.channels.ChannelDependencies
+import ai.saniou.thread.feature.channels.ChannelItem
+import ai.saniou.thread.feature.channels.ChannelSource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -42,14 +42,14 @@ import kotlinx.coroutines.CancellationException
  *
  * The page itself owns the buffer, the 800 ms autosave and the submit lifecycle; this adapter
  * only supplies the host's real ports:
- * - [ChannelDependenciesV2.publishTopic] is `PostingConnector.createThread`; a result without
+ * - [ChannelDependencies.publishTopic] is `PostingConnector.createThread`; a result without
  *   a post/topic id is a failure and its message lands inline, never a painted 发布成功.
  * - drafts are stored under the same `CHANNEL` key the v2 Compose page uses
  *   ([PostDraftKey] + [PostDraftTargetKind.CHANNEL]), so one board keeps one draft rather than
  *   two competing copies.
  * - poll/body-limit/attachment limits are the source's own declarations; nothing is guessed.
  *
- * The stored draft is read *before* the page exists: [ChannelDependenciesV2.loadComposeDraft]
+ * The stored draft is read *before* the page exists: [ChannelDependencies.loadComposeDraft]
  * runs in the loading frame, so the composer's first composition already holds the saved text
  * and its debounce never replaces the store with a blank form. A read failure is a real state
  * with 重试 / 继续撰写 instead of a silent blank editor that would overwrite the copy.
@@ -61,9 +61,9 @@ import kotlinx.coroutines.CancellationException
  */
 @Composable
 internal fun ChannelComposeOverlay(
-    channelDependencies: ChannelDependenciesV2,
-    source: ChannelSourceV2,
-    channel: ChannelItemV2,
+    channelDependencies: ChannelDependencies,
+    source: ChannelSource,
+    channel: ChannelItem,
     modifier: Modifier = Modifier,
     nowMs: () -> Long = { Clock.System.now().toEpochMilliseconds() },
     onPublished: () -> Unit,

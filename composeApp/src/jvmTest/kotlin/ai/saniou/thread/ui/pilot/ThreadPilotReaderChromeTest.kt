@@ -1,7 +1,7 @@
 package ai.saniou.thread.ui.pilot
 
 import ai.saniou.thread.domain.source.ChannelTopicSort
-import ai.saniou.thread.v2.thread.ThreadRequestV2
+import ai.saniou.thread.feature.thread.ThreadRequest
 import ai.saniou.thread.ui.pages.channels.ThreadChannelsTestTags
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ComposeUiTest
@@ -76,7 +76,7 @@ class WorkspaceReaderChromeTest {
     @Test
     fun theFloorRailJumpsToTheClickedFloor() = runDesktopComposeUiTest(width = 1440, height = 900) {
         val threads = WorkspaceThreadDependencies(
-            page = { request: ThreadRequestV2 ->
+            page = { request: ThreadRequest ->
                 Result.success(threadTestThreadPage(request.topicId, postCount = 30))
             },
         )

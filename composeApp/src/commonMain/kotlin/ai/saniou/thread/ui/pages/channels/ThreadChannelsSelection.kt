@@ -35,7 +35,7 @@ data class PendingTopicOpen(
 /**
  * The Channels workspace selection, kept local to the page.
  *
- * The channel selection is mirrored into `ChannelStoreV2` (its reducer owns the topic
+ * The channel selection is mirrored into `ChannelStore` (its reducer owns the topic
  * read), while the topic selection and the narrow-window stage live only here. No domain
  * model is changed: both ids are the ones the catalog and the page rows carry.
  *

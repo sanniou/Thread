@@ -14,11 +14,11 @@ import ai.saniou.coreui.design.primitives.ThreadSkeletonRow
 import ai.saniou.coreui.design.primitives.threadHovered
 import ai.saniou.coreui.design.tokens.ThreadLayout
 import ai.saniou.coreui.design.tokens.ThreadTheme
-import ai.saniou.thread.v2.channels.ChannelEventV2
-import ai.saniou.thread.v2.channels.ChannelStateV2
-import ai.saniou.thread.v2.channels.ChannelTopicV2
-import ai.saniou.thread.v2.channels.ChannelSearchPhaseV2
-import ai.saniou.thread.v2.channels.ChannelTopicsPhaseV2
+import ai.saniou.thread.feature.channels.ChannelEvent
+import ai.saniou.thread.feature.channels.ChannelState
+import ai.saniou.thread.feature.channels.ChannelTopic
+import ai.saniou.thread.feature.channels.ChannelSearchPhase
+import ai.saniou.thread.feature.channels.ChannelTopicsPhase
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -75,8 +75,8 @@ import androidx.compose.ui.text.style.TextOverflow
  */
 @Composable
 fun ThreadTopicListPane(
-    state: ChannelStateV2,
-    onEvent: (ChannelEventV2) -> Unit,
+    state: ChannelState,
+    onEvent: (ChannelEvent) -> Unit,
     selectedTopicId: String?,
     onSelectTopic: (String) -> Unit,
     modifier: Modifier = Modifier,
@@ -99,17 +99,17 @@ fun ThreadTopicListPane(
         }
         Box(modifier = Modifier.fillMaxSize()) {
             when {
-                state.isSearching && state.searchPhase == ChannelSearchPhaseV2.Loading &&
+                state.isSearching && state.searchPhase == ChannelSearchPhase.Loading &&
                     state.searchResults.isEmpty() -> Column(modifier = Modifier.fillMaxWidth()) {
                     repeat(5) { ThreadSkeletonRow() }
                 }
 
                 state.isSearching && state.searchResults.isEmpty() &&
-                    state.searchPhase != ChannelSearchPhaseV2.Loading -> ThreadEmpty(
+                    state.searchPhase != ChannelSearchPhase.Loading -> ThreadEmpty(
                     title = "没有匹配的主题",
                     message = "「${state.searchSubmitted}」在「${state.selectedChannel?.title.orEmpty()}」内没有结果。",
                     actionLabel = "退出搜索",
-                    onAction = { onEvent(ChannelEventV2.ClearSearch) },
+                    onAction = { onEvent(ChannelEvent.ClearSearch) },
                     modifier = Modifier.align(Alignment.Center),
                 )
 
@@ -142,7 +142,7 @@ fun ThreadTopicListPane(
                     message = state.topicsError,
                     kind = ThreadEmptyKind.Error,
                     actionLabel = "重试",
-                    onAction = { onEvent(ChannelEventV2.Retry) },
+                    onAction = { onEvent(ChannelEvent.Retry) },
                     modifier = Modifier.align(Alignment.Center),
                 )
 
@@ -150,7 +150,7 @@ fun ThreadTopicListPane(
                     title = "这个板块还没有主题",
                     message = "来源返回了空列表。刷新会重新请求第一页。",
                     actionLabel = "刷新",
-                    onAction = { onEvent(ChannelEventV2.RefreshTopics) },
+                    onAction = { onEvent(ChannelEvent.RefreshTopics) },
                     modifier = Modifier.align(Alignment.Center),
                 )
 
@@ -178,7 +178,7 @@ fun ThreadTopicListPane(
  * `⌘K` keycap is a label, the field is the control.
  */
 @Composable
-private fun TopicSearchField(state: ChannelStateV2, onEvent: (ChannelEventV2) -> Unit) {
+private fun TopicSearchField(state: ChannelState, onEvent: (ChannelEvent) -> Unit) {
     val spacing = ThreadTheme.spacing
     val focusRequester = remember { FocusRequester() }
     Box(
@@ -199,7 +199,7 @@ private fun TopicSearchField(state: ChannelStateV2, onEvent: (ChannelEventV2) ->
     ) {
         ThreadField(
             value = state.searchQuery,
-            onValueChange = { onEvent(ChannelEventV2.SearchQueryChanged(it)) },
+            onValueChange = { onEvent(ChannelEvent.SearchQueryChanged(it)) },
             modifier = Modifier.fillMaxWidth(),
             fieldFocusRequester = focusRequester,
             type = ThreadFieldType.Search,
@@ -208,7 +208,7 @@ private fun TopicSearchField(state: ChannelStateV2, onEvent: (ChannelEventV2) ->
             onClear = if (state.searchQuery.isEmpty()) {
                 null
             } else {
-                { onEvent(ChannelEventV2.ClearSearch) }
+                { onEvent(ChannelEvent.ClearSearch) }
             },
             trailing = { ThreadKeycap(text = "⌘K") },
         )
@@ -217,7 +217,7 @@ private fun TopicSearchField(state: ChannelStateV2, onEvent: (ChannelEventV2) ->
 
 /** Search results footer: how many hits, and the way back to the channel's own topics. */
 @Composable
-private fun SearchFooter(state: ChannelStateV2, onEvent: (ChannelEventV2) -> Unit) {
+private fun SearchFooter(state: ChannelState, onEvent: (ChannelEvent) -> Unit) {
     val colors = ThreadTheme.colors
     val spacing = ThreadTheme.spacing
     Column(
@@ -231,7 +231,7 @@ private fun SearchFooter(state: ChannelStateV2, onEvent: (ChannelEventV2) -> Uni
         )
         ThreadButton(
             text = "退出搜索",
-            onClick = { onEvent(ChannelEventV2.ClearSearch) },
+            onClick = { onEvent(ChannelEvent.ClearSearch) },
             variant = ThreadButtonVariant.Ghost,
             size = ThreadButtonSize.Small,
         )
@@ -246,7 +246,7 @@ private fun SearchFooter(state: ChannelStateV2, onEvent: (ChannelEventV2) -> Uni
  */
 @Composable
 private fun TopicRow(
-    topic: ChannelTopicV2,
+    topic: ChannelTopic,
     coverUrl: String?,
     selected: Boolean,
     onClick: () -> Unit,
@@ -379,7 +379,7 @@ internal fun UnreadDot(visible: Boolean) {
 }
 
 @Composable
-private fun TopicListFooter(state: ChannelStateV2, onEvent: (ChannelEventV2) -> Unit) {
+private fun TopicListFooter(state: ChannelState, onEvent: (ChannelEvent) -> Unit) {
     val colors = ThreadTheme.colors
     val spacing = ThreadTheme.spacing
     Column(
@@ -388,7 +388,7 @@ private fun TopicListFooter(state: ChannelStateV2, onEvent: (ChannelEventV2) -> 
         verticalArrangement = Arrangement.spacedBy(spacing.s8),
     ) {
         when {
-            state.topicsPhase == ChannelTopicsPhaseV2.LoadingMore -> ThreadSkeletonRow()
+            state.topicsPhase == ChannelTopicsPhase.LoadingMore -> ThreadSkeletonRow()
 
             state.loadMoreError != null -> {
                 BasicText(
@@ -400,7 +400,7 @@ private fun TopicListFooter(state: ChannelStateV2, onEvent: (ChannelEventV2) -> 
                 )
                 ThreadButton(
                     text = "重试",
-                    onClick = { onEvent(ChannelEventV2.LoadMore) },
+                    onClick = { onEvent(ChannelEvent.LoadMore) },
                     variant = ThreadButtonVariant.Secondary,
                     size = ThreadButtonSize.Small,
                 )
@@ -408,7 +408,7 @@ private fun TopicListFooter(state: ChannelStateV2, onEvent: (ChannelEventV2) -> 
 
             state.hasMore -> ThreadButton(
                 text = "加载更多",
-                onClick = { onEvent(ChannelEventV2.LoadMore) },
+                onClick = { onEvent(ChannelEvent.LoadMore) },
                 variant = ThreadButtonVariant.Ghost,
                 size = ThreadButtonSize.Small,
             )
@@ -427,7 +427,7 @@ private fun TopicListFooter(state: ChannelStateV2, onEvent: (ChannelEventV2) -> 
  * The feed mapper carries no per-topic image today, so a topic whose board has no artwork
  * keeps the author's initial disc instead of a fabricated picture.
  */
-private fun ChannelStateV2.topicCoverUrl(topic: ChannelTopicV2): String? {
+private fun ChannelState.topicCoverUrl(topic: ChannelTopic): String? {
     val channel = topic.feed.channelId.takeIf { it.isNotBlank() }?.let(::channel)
         ?: selectedChannel
     return channel?.logoUrl?.takeIf { it.isNotBlank() }

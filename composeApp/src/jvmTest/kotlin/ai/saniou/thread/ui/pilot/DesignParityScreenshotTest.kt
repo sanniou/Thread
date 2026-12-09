@@ -10,7 +10,7 @@ import ai.saniou.thread.ui.pages.channels.PostImages
 import ai.saniou.thread.ui.pages.channels.ThreadImageItem
 import ai.saniou.thread.ui.pages.channels.ThreadImageViewerHost
 import ai.saniou.thread.ui.pages.channels.ThreadImageViewerState
-import ai.saniou.thread.v2.thread.PostMediaV2
+import ai.saniou.thread.feature.thread.PostMedia
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -61,7 +61,7 @@ class DesignParityScreenshotTest {
     @Test
     fun imageGrid() = runDesktopComposeUiTest(width = 720, height = 760) {
         val media = (1..6).map { index ->
-            PostMediaV2(
+            PostMedia(
                 id = "m$index",
                 url = "https://example.com/image-$index.jpg",
                 width = 1600,
@@ -89,7 +89,7 @@ class DesignParityScreenshotTest {
     @Test
     fun imageGridTenImages() = runDesktopComposeUiTest(width = 720, height = 760) {
         val media = (1..10).map { index ->
-            PostMediaV2(
+            PostMedia(
                 id = "m$index",
                 url = "https://example.com/image-$index.jpg",
                 width = 1600,

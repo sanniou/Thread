@@ -9,8 +9,8 @@ import ai.saniou.thread.createAppDi
 import ai.saniou.thread.platform.DesktopShareService
 import ai.saniou.thread.ui.app.ThreadApp
 import ai.saniou.thread.ui.shell.ThreadWindowActions
-import ai.saniou.thread.v2.app.shareLink
-import ai.saniou.thread.v2.desktop.runExitStorageCleanupV2
+import ai.saniou.thread.feature.app.shareLink
+import ai.saniou.thread.feature.desktop.runExitStorageCleanup
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.text.BasicText
@@ -39,7 +39,7 @@ fun runThreadAppWindow(args: Array<String>) = application {
     Window(
         onCloseRequest = {
             // Clear-on-exit may still block on the delete, so it runs before teardown.
-            runExitStorageCleanupV2(di)
+            runExitStorageCleanup(di)
             exitApplication()
         },
         title = "Thread",
@@ -54,7 +54,7 @@ fun runThreadAppWindow(args: Array<String>) = application {
             titleBarModifier = Modifier.threadWindowDrag(window),
             windowActions = ThreadWindowActions(
                 close = {
-                    runExitStorageCleanupV2(di)
+                    runExitStorageCleanup(di)
                     exitApplication()
                 },
                 minimize = { window.minimize() },
@@ -82,7 +82,7 @@ fun runThreadAppWindow(args: Array<String>) = application {
                 ThreadIconButton(
                     contentDescription = "关闭窗口",
                     onClick = {
-                        runExitStorageCleanupV2(di)
+                        runExitStorageCleanup(di)
                         exitApplication()
                     },
                     variant = ThreadIconButtonVariant.Plain,

@@ -2,10 +2,10 @@ package ai.saniou.thread.ui.pages.channels
 
 import ai.saniou.coreui.design.tokens.ThreadTheme
 import ai.saniou.coreui.design.tokens.ThreadThemeMode
-import ai.saniou.thread.v2.preview.previewThreadState
-import ai.saniou.thread.v2.thread.ThreadEventV2
-import ai.saniou.thread.v2.thread.ThreadPhaseV2
-import ai.saniou.thread.v2.thread.ThreadStateV2
+import ai.saniou.thread.feature.preview.previewThreadState
+import ai.saniou.thread.feature.thread.ThreadEvent
+import ai.saniou.thread.feature.thread.ThreadPhase
+import ai.saniou.thread.feature.thread.ThreadState
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onNodeWithTag
@@ -24,7 +24,7 @@ import kotlin.test.assertEquals
 @OptIn(ExperimentalTestApi::class)
 class ReaderStateSurfacesTest {
 
-    private fun ComposeUiTest.showReader(state: ThreadStateV2, events: MutableList<ThreadEventV2>) {
+    private fun ComposeUiTest.showReader(state: ThreadState, events: MutableList<ThreadEvent>) {
         setContent {
             ThreadTheme(mode = ThreadThemeMode.Paper, reducedMotion = true) {
                 ThreadReaderPane(state = state, onEvent = { events += it })
@@ -35,11 +35,11 @@ class ReaderStateSurfacesTest {
     @Test
     fun aFailedFirstLoadShowsTheRealMessageAndTheReloadRetry() =
         runDesktopComposeUiTest(width = 1000, height = 800) {
-            val events = mutableListOf<ThreadEventV2>()
+            val events = mutableListOf<ThreadEvent>()
             showReader(
                 state = previewThreadState().copy(
                     posts = emptyList(),
-                    phase = ThreadPhaseV2.Error,
+                    phase = ThreadPhase.Error,
                     errorMessage = "楼层接口超时",
                 ),
                 events = events,
@@ -52,17 +52,17 @@ class ReaderStateSurfacesTest {
 
             onNodeWithText("重试").performClick()
             waitForIdle()
-            assertEquals(listOf<ThreadEventV2>(ThreadEventV2.Retry), events)
+            assertEquals(listOf<ThreadEvent>(ThreadEvent.Retry), events)
         }
 
     @Test
     fun anEmptyTopicShowsItsOwnEmptySurfaceInsteadOfABlankPane() =
         runDesktopComposeUiTest(width = 1000, height = 800) {
-            val events = mutableListOf<ThreadEventV2>()
+            val events = mutableListOf<ThreadEvent>()
             showReader(
                 state = previewThreadState().copy(
                     posts = emptyList(),
-                    phase = ThreadPhaseV2.Ready,
+                    phase = ThreadPhase.Ready,
                     errorMessage = null,
                 ),
                 events = events,
@@ -76,16 +76,16 @@ class ReaderStateSurfacesTest {
 
             onNodeWithText("刷新").performClick()
             waitForIdle()
-            assertEquals(listOf<ThreadEventV2>(ThreadEventV2.Refresh), events)
+            assertEquals(listOf<ThreadEvent>(ThreadEvent.Refresh), events)
         }
 
     @Test
     fun theOnlyOpFilterExplainsTheEmptyWindow() = runDesktopComposeUiTest(width = 1000, height = 800) {
-        val events = mutableListOf<ThreadEventV2>()
+        val events = mutableListOf<ThreadEvent>()
         showReader(
             state = previewThreadState().copy(
                 posts = emptyList(),
-                phase = ThreadPhaseV2.Ready,
+                phase = ThreadPhase.Ready,
                 poOnly = true,
             ),
             events = events,
@@ -95,6 +95,6 @@ class ReaderStateSurfacesTest {
         onNodeWithText("只看楼主时没有楼层").assertExists()
         onNodeWithText("查看全部").performClick()
         waitForIdle()
-        assertEquals(listOf<ThreadEventV2>(ThreadEventV2.TogglePoOnly), events)
+        assertEquals(listOf<ThreadEvent>(ThreadEvent.TogglePoOnly), events)
     }
 }

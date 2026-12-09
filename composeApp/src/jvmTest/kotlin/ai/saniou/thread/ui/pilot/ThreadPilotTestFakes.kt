@@ -33,35 +33,35 @@ import ai.saniou.thread.domain.model.forum.FeedCapabilities
 import ai.saniou.thread.domain.model.forum.FeedFilter
 import ai.saniou.thread.domain.paging.PageToken
 import ai.saniou.thread.domain.source.ChannelTopicSort
-import ai.saniou.thread.v2.channels.ChannelDependenciesV2
-import ai.saniou.thread.v2.channels.ChannelItemV2
-import ai.saniou.thread.v2.channels.ChannelSourceV2
-import ai.saniou.thread.v2.channels.ChannelTopicPageV2
-import ai.saniou.thread.v2.channels.ChannelTopicV2
-import ai.saniou.thread.v2.feed.FeedDependenciesV2
-import ai.saniou.thread.v2.feed.FeedItemV2
-import ai.saniou.thread.v2.feed.FeedPageDataV2
-import ai.saniou.thread.v2.feed.FeedQueryV2
-import ai.saniou.thread.v2.feed.FeedSourceFailureV2
-import ai.saniou.thread.v2.feed.FeedSourceV2
-import ai.saniou.thread.v2.thread.PostKindV2
-import ai.saniou.thread.v2.thread.PostQuoteV2
-import ai.saniou.thread.v2.thread.ThreadPollOptionV2
-import ai.saniou.thread.v2.thread.ThreadPollV2
-import ai.saniou.thread.v2.thread.ReplyDraftV2
-import ai.saniou.thread.v2.thread.SetLikeV2
-import ai.saniou.thread.v2.thread.ThreadDependenciesV2
-import ai.saniou.thread.v2.thread.ThreadHeaderV2
-import ai.saniou.thread.v2.thread.ThreadPageDataV2
-import ai.saniou.thread.v2.thread.ThreadPostV2
-import ai.saniou.thread.v2.thread.ThreadRequestV2
+import ai.saniou.thread.feature.channels.ChannelDependencies
+import ai.saniou.thread.feature.channels.ChannelItem
+import ai.saniou.thread.feature.channels.ChannelSource
+import ai.saniou.thread.feature.channels.ChannelTopicPage
+import ai.saniou.thread.feature.channels.ChannelTopic
+import ai.saniou.thread.feature.feed.FeedDependencies
+import ai.saniou.thread.feature.feed.FeedItem
+import ai.saniou.thread.feature.feed.FeedPageData
+import ai.saniou.thread.feature.feed.FeedQuery
+import ai.saniou.thread.feature.feed.FeedSourceFailure
+import ai.saniou.thread.feature.feed.FeedSource
+import ai.saniou.thread.feature.thread.PostKind
+import ai.saniou.thread.feature.thread.PostQuote
+import ai.saniou.thread.feature.thread.ThreadPollOption
+import ai.saniou.thread.feature.thread.ThreadPoll
+import ai.saniou.thread.feature.thread.ReplyDraft
+import ai.saniou.thread.feature.thread.SetLike
+import ai.saniou.thread.feature.thread.ThreadDependencies
+import ai.saniou.thread.feature.thread.ThreadHeader
+import ai.saniou.thread.feature.thread.ThreadPageData
+import ai.saniou.thread.feature.thread.ThreadPost
+import ai.saniou.thread.feature.thread.ThreadRequest
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 
 /** One real-shaped source for the pilot tests. */
-internal val threadTestSource = ChannelSourceV2(
+internal val threadTestSource = ChannelSource(
     id = "nmb",
     name = "A岛",
     accent = ThreadSourceV2.Nmbxd,
@@ -72,7 +72,7 @@ internal val threadTestSource = ChannelSourceV2(
     supportsInChannelSearch = true,
 )
 
-internal val threadTestChannel = ChannelItemV2(
+internal val threadTestChannel = ChannelItem(
     id = "c1",
     name = "综合版",
     groupId = "g1",
@@ -84,9 +84,9 @@ internal val threadTestChannel = ChannelItemV2(
     emoji = "🦉",
 )
 
-internal fun threadTestTopic(id: String, title: String) = ChannelTopicV2(
+internal fun threadTestTopic(id: String, title: String) = ChannelTopic(
     topicId = id,
-    feed = FeedItemV2(
+    feed = FeedItem(
         id = "nmb:$id",
         sourceId = "nmb",
         sourceName = "A岛",
@@ -101,21 +101,21 @@ internal fun threadTestTopic(id: String, title: String) = ChannelTopicV2(
 )
 
 internal fun threadTestTopicPage(
-    topics: List<ChannelTopicV2> = listOf(threadTestTopic("t1", "真实主题标题")),
+    topics: List<ChannelTopic> = listOf(threadTestTopic("t1", "真实主题标题")),
     nextToken: PageToken? = null,
-) = ChannelTopicPageV2(items = topics, nextToken = nextToken, totalItems = topics.size.toLong())
+) = ChannelTopicPage(items = topics, nextToken = nextToken, totalItems = topics.size.toLong())
 
 /**
  * Channel port double. It records every topic read so a test can assert that selecting a
  * channel reached the real loader, and it can fail either read on demand.
  */
 internal class WorkspaceChannelDependencies(
-    private val channels: List<ChannelItemV2> = listOf(threadTestChannel),
-    private val pages: Map<String, List<ChannelTopicPageV2>> = mapOf("c1" to listOf(threadTestTopicPage())),
-    private val source: ChannelSourceV2 = threadTestSource,
+    private val channels: List<ChannelItem> = listOf(threadTestChannel),
+    private val pages: Map<String, List<ChannelTopicPage>> = mapOf("c1" to listOf(threadTestTopicPage())),
+    private val source: ChannelSource = threadTestSource,
     var catalogError: String? = null,
     var topicsError: String? = null,
-) : ChannelDependenciesV2 {
+) : ChannelDependencies {
     val topicRequests = mutableListOf<Triple<String, String, PageToken?>>()
     val sortRequests = mutableListOf<ChannelTopicSort?>()
 
@@ -126,9 +126,9 @@ internal class WorkspaceChannelDependencies(
         sort: ChannelTopicSort,
     ): Result<Unit> = Result.success(Unit)
 
-    override suspend fun sources(): List<ChannelSourceV2> = listOf(source)
+    override suspend fun sources(): List<ChannelSource> = listOf(source)
 
-    override fun observeChannels(sourceId: String): Flow<List<ChannelItemV2>> = flowOf(channels)
+    override fun observeChannels(sourceId: String): Flow<List<ChannelItem>> = flowOf(channels)
 
     override suspend fun refreshChannels(sourceId: String): Result<Unit> =
         catalogError?.let { Result.failure(IllegalStateException(it)) } ?: Result.success(Unit)
@@ -139,19 +139,19 @@ internal class WorkspaceChannelDependencies(
         token: PageToken?,
         sort: ai.saniou.thread.domain.source.ChannelTopicSort?,
         classifyId: String?,
-    ): Result<ChannelTopicPageV2> {
+    ): Result<ChannelTopicPage> {
         topicRequests += Triple(sourceId, channelId, token)
         sortRequests += sort
         topicsError?.let { return Result.failure(IllegalStateException(it)) }
         val channelPages = pages[channelId].orEmpty()
         val index = token?.value?.toIntOrNull()?.minus(1) ?: 0
-        return Result.success(channelPages.getOrElse(index) { ChannelTopicPageV2(emptyList()) })
+        return Result.success(channelPages.getOrElse(index) { ChannelTopicPage(emptyList()) })
     }
 }
 
 /** A page with a real original floor and one reply, in the shape the v2 reader expects. */
-internal fun threadTestThreadPage(topicId: String = "t1", postCount: Int = 2): ThreadPageDataV2 = ThreadPageDataV2(
-    header = ThreadHeaderV2(
+internal fun threadTestThreadPage(topicId: String = "t1", postCount: Int = 2): ThreadPageData = ThreadPageData(
+    header = ThreadHeader(
         topicId = topicId,
         sourceId = "nmb",
         sourceName = "A岛",
@@ -176,13 +176,13 @@ internal fun threadTestThreadPage(topicId: String = "t1", postCount: Int = 2): T
 )
 
 /** Floors 1..[postCount]: a real original plus replies with their own bodies and times. */
-internal fun threadTestFloors(topicId: String = "t1", postCount: Int = 2): List<ThreadPostV2> {
+internal fun threadTestFloors(topicId: String = "t1", postCount: Int = 2): List<ThreadPost> {
     val floors = buildList {
         add(
-            ThreadPostV2(
+            ThreadPost(
                 id = "op-$topicId",
                 topicId = topicId,
-                kind = PostKindV2.Original,
+                kind = PostKind.Original,
                 floor = 1,
                 authorName = "阿岛",
                 timeLabel = "3 小时前",
@@ -195,10 +195,10 @@ internal fun threadTestFloors(topicId: String = "t1", postCount: Int = 2): List<
         )
         for (floor in 2..postCount) {
             add(
-                ThreadPostV2(
+                ThreadPost(
                     id = "$topicId-r$floor",
                     topicId = topicId,
-                    kind = PostKindV2.Reply,
+                    kind = PostKind.Reply,
                     floor = floor.toLong(),
                     authorName = "岛友",
                     timeLabel = "1 小时前",
@@ -211,13 +211,13 @@ internal fun threadTestFloors(topicId: String = "t1", postCount: Int = 2): List<
 }
 
 /** A closed multi-option poll with real percentages, as a server payload would carry it. */
-internal fun threadTestPoll() = ThreadPollV2(
+internal fun threadTestPoll() = ThreadPoll(
     name = "poll-1",
     question = "你更喜欢哪款邮件工具？",
     options = listOf(
-        ThreadPollOptionV2(id = "1", label = "Thunderbird", percent = 68f, votes = 87),
-        ThreadPollOptionV2(id = "2", label = "Evolution", percent = 22f, votes = 28),
-        ThreadPollOptionV2(id = "3", label = "其他", percent = 10f, votes = 13),
+        ThreadPollOption(id = "1", label = "Thunderbird", percent = 68f, votes = 87),
+        ThreadPollOption(id = "2", label = "Evolution", percent = 22f, votes = 28),
+        ThreadPollOption(id = "3", label = "其他", percent = 10f, votes = 13),
     ),
     totalVotes = 128,
     closed = true,
@@ -226,7 +226,7 @@ internal fun threadTestPoll() = ThreadPollV2(
 )
 
 /** A quoted floor reference, the shape NMB `>>No.x` and Discourse quote blocks produce. */
-internal fun threadTestQuote() = PostQuoteV2(
+internal fun threadTestQuote() = PostQuote(
     postId = "t1-r9",
     authorName = "岛友",
     excerpt = "我用的是 Thunderbird，稳定可靠，支持多账号。",
@@ -240,36 +240,36 @@ internal fun threadTestQuote() = PostQuoteV2(
  * state without inventing a delay in production code.
  */
 internal class WorkspaceFeedDependencies(
-    var sources: List<FeedSourceV2> = listOf(threadTestFeedSource),
-    var page: (FeedQueryV2, Boolean) -> Result<FeedPageDataV2> = { _, _ ->
+    var sources: List<FeedSource> = listOf(threadTestFeedSource),
+    var page: (FeedQuery, Boolean) -> Result<FeedPageData> = { _, _ ->
         Result.success(threadTestFeedPage())
     },
-) : FeedDependenciesV2 {
+) : FeedDependencies {
     val loads = mutableListOf<ThreadFeedLoadCall>()
     val reads = mutableListOf<Pair<String, Boolean>>()
     var loadGate: CompletableDeferred<Unit>? = null
 
-    override suspend fun sources(): List<FeedSourceV2> = sources
+    override suspend fun sources(): List<FeedSource> = sources
 
-    override suspend fun load(query: FeedQueryV2): Result<FeedPageDataV2> =
+    override suspend fun load(query: FeedQuery): Result<FeedPageData> =
         load(query, append = false)
 
-    override suspend fun load(query: FeedQueryV2, append: Boolean): Result<FeedPageDataV2> {
+    override suspend fun load(query: FeedQuery, append: Boolean): Result<FeedPageData> {
         loads += ThreadFeedLoadCall(query = query, append = append)
         loadGate?.await()
         return page(query, append)
     }
 
-    override suspend fun setRead(item: FeedItemV2, read: Boolean): Result<Unit> {
+    override suspend fun setRead(item: FeedItem, read: Boolean): Result<Unit> {
         reads += item.id to read
         return Result.success(Unit)
     }
 }
 
-/** One recorded `FeedDependenciesV2.load` call, query and paging direction included. */
-internal data class ThreadFeedLoadCall(val query: FeedQueryV2, val append: Boolean)
+/** One recorded `FeedDependencies.load` call, query and paging direction included. */
+internal data class ThreadFeedLoadCall(val query: FeedQuery, val append: Boolean)
 
-internal val threadTestFeedSource = FeedSourceV2(
+internal val threadTestFeedSource = FeedSource(
     id = "nmb",
     name = "A岛",
     accent = ThreadSourceV2.Nmbxd,
@@ -281,7 +281,7 @@ internal val threadTestFeedSource = FeedSourceV2(
 )
 
 /** A second source that declares fewer filters, so an aggregate read has a real restriction. */
-internal val threadTestFeedSecondSource = FeedSourceV2(
+internal val threadTestFeedSecondSource = FeedSource(
     id = "tieba",
     name = "贴吧",
     accent = ThreadSourceV2.Tieba,
@@ -296,7 +296,7 @@ internal fun threadTestFeedItem(
     unread: Boolean = true,
     saved: Boolean = false,
     replyCountKnown: Boolean = true,
-) = FeedItemV2(
+) = FeedItem(
     id = "nmb:$id",
     sourceId = "nmb",
     sourceName = "A岛",
@@ -314,13 +314,13 @@ internal fun threadTestFeedItem(
 )
 
 internal fun threadTestFeedPage(
-    items: List<FeedItemV2> = listOf(threadTestFeedItem()),
+    items: List<FeedItem> = listOf(threadTestFeedItem()),
     hasMore: Boolean = false,
-    failures: List<FeedSourceFailureV2> = emptyList(),
-) = FeedPageDataV2(items = items, hasMore = hasMore, failures = failures)
+    failures: List<FeedSourceFailure> = emptyList(),
+) = FeedPageData(items = items, hasMore = hasMore, failures = failures)
 
 /** A five-row list with every row state the screenshot and smoke tests need. */
-internal fun threadTestFeedRows(): List<FeedItemV2> = listOf(
+internal fun threadTestFeedRows(): List<FeedItem> = listOf(
     threadTestFeedItem("t1", "信息流里的真实主题"),
     threadTestFeedItem("t2", "第二个主题：已读并收藏", unread = false, saved = true),
     threadTestFeedItem("t3", "没有回复数的榜单条目", replyCountKnown = false),
@@ -332,26 +332,26 @@ internal fun threadTestFeedRows(): List<FeedItemV2> = listOf(
  * Thread port double: records the real `loadThread` request, the posted reply and the
  * like call, so the test asserts on dependencies rather than pixels.
  */
-internal class WorkspaceThreadDependencies(    var page: (ThreadRequestV2) -> Result<ThreadPageDataV2> = { request ->
+internal class WorkspaceThreadDependencies(    var page: (ThreadRequest) -> Result<ThreadPageData> = { request ->
         Result.success(threadTestThreadPage(request.topicId))
     },
-) : ThreadDependenciesV2 {
-    val requests = mutableListOf<ThreadRequestV2>()
-    val replies = mutableListOf<ReplyDraftV2>()
-    val likes = mutableListOf<SetLikeV2>()
+) : ThreadDependencies {
+    val requests = mutableListOf<ThreadRequest>()
+    val replies = mutableListOf<ReplyDraft>()
+    val likes = mutableListOf<SetLike>()
 
-    override suspend fun loadThread(request: ThreadRequestV2): Result<ThreadPageDataV2> {
+    override suspend fun loadThread(request: ThreadRequest): Result<ThreadPageData> {
         requests += request
         return page(request)
     }
 
-    override suspend fun sendReply(draft: ReplyDraftV2): Result<ThreadPostV2?> {
+    override suspend fun sendReply(draft: ReplyDraft): Result<ThreadPost?> {
         replies += draft
         return Result.success(
-            ThreadPostV2(
+            ThreadPost(
                 id = "sent-${replies.size}",
                 topicId = draft.topicId,
-                kind = PostKindV2.Reply,
+                kind = PostKind.Reply,
                 floor = 3,
                 authorName = "我",
                 body = draft.text,
@@ -359,7 +359,7 @@ internal class WorkspaceThreadDependencies(    var page: (ThreadRequestV2) -> Re
         )
     }
 
-    override suspend fun setPostLiked(request: SetLikeV2): Result<Long?> {
+    override suspend fun setPostLiked(request: SetLike): Result<Long?> {
         likes += request
         return Result.success(3)
     }

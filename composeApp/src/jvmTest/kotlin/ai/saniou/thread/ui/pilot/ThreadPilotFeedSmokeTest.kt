@@ -107,7 +107,7 @@ class WorkspaceFeedSmokeTest {
                     Result.success(
                         threadTestFeedPage(
                             failures = listOf(
-                                ai.saniou.thread.v2.feed.FeedSourceFailureV2(
+                                ai.saniou.thread.feature.feed.FeedSourceFailure(
                                     sourceId = "tieba",
                                     sourceName = "贴吧",
                                     message = "来源请求被浏览器拦截",

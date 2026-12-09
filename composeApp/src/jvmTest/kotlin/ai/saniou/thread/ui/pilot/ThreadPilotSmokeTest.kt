@@ -3,7 +3,7 @@ package ai.saniou.thread.ui.pilot
 import ai.saniou.thread.domain.model.settings.ThemeMode
 import ai.saniou.thread.ui.pages.channels.ThreadChannelsTestTags
 import ai.saniou.thread.ui.pages.settings.ThreadSettingsDependencies
-import ai.saniou.thread.v2.channels.ChannelTopicPageV2
+import ai.saniou.thread.feature.channels.ChannelTopicPage
 import ai.saniou.thread.ui.shell.ThreadDestination
 import ai.saniou.thread.ui.shell.ThreadPaneCount
 import ai.saniou.thread.ui.shell.ThreadShellClass
@@ -57,7 +57,7 @@ class WorkspaceSmokeTest {
     @Test
     fun anEmptyTopicPageRendersItsOwnEmptyState() = runDesktopComposeUiTest(width = 1440, height = 900) {
         val dependencies = WorkspaceChannelDependencies(
-            pages = mapOf("c1" to listOf(ChannelTopicPageV2(items = emptyList()))),
+            pages = mapOf("c1" to listOf(ChannelTopicPage(items = emptyList()))),
         )
         setContent { WorkspaceTestHost(channelDependencies = dependencies) }
         waitForIdle()

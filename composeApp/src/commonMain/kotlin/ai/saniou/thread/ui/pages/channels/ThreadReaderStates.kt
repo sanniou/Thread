@@ -8,9 +8,9 @@ import ai.saniou.coreui.design.primitives.ThreadEmptyKind
 import ai.saniou.coreui.design.primitives.ThreadSkeleton
 import ai.saniou.coreui.design.primitives.ThreadSkeletonRow
 import ai.saniou.coreui.design.tokens.ThreadTheme
-import ai.saniou.thread.v2.thread.ThreadEventV2
-import ai.saniou.thread.v2.thread.ThreadPhaseV2
-import ai.saniou.thread.v2.thread.ThreadStateV2
+import ai.saniou.thread.feature.thread.ThreadEvent
+import ai.saniou.thread.feature.thread.ThreadPhase
+import ai.saniou.thread.feature.thread.ThreadState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,8 +34,8 @@ import androidx.compose.ui.unit.dp
  */
 @Composable
 internal fun ReaderBody(
-    state: ThreadStateV2,
-    onEvent: (ThreadEventV2) -> Unit,
+    state: ThreadState,
+    onEvent: (ThreadEvent) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Box(modifier = modifier.fillMaxWidth()) {
@@ -45,13 +45,13 @@ internal fun ReaderBody(
             // The first read failed: show the dependency's own message and the store's own
             // retry (the same reload event the toolbar's refresh dispatches). An error must
             // never be painted as an empty topic.
-            state.phase == ThreadPhaseV2.Error && state.posts.isEmpty() -> ThreadEmpty(
+            state.phase == ThreadPhase.Error && state.posts.isEmpty() -> ThreadEmpty(
                 title = "楼层读取失败",
                 message = state.errorMessage?.takeIf { it.isNotBlank() }
                     ?: "来源没有返回内容，原因未知。",
                 kind = ThreadEmptyKind.Error,
                 actionLabel = "重试",
-                onAction = { onEvent(ThreadEventV2.Retry) },
+                onAction = { onEvent(ThreadEvent.Retry) },
                 modifier = Modifier
                     .align(Alignment.Center)
                     .testTag(ThreadChannelsTestTags.ReaderError),
@@ -78,7 +78,7 @@ internal fun ReaderBody(
                 },
                 actionLabel = if (state.poOnly) "查看全部" else "刷新",
                 onAction = {
-                    onEvent(if (state.poOnly) ThreadEventV2.TogglePoOnly else ThreadEventV2.Refresh)
+                    onEvent(if (state.poOnly) ThreadEvent.TogglePoOnly else ThreadEvent.Refresh)
                 },
                 modifier = Modifier
                     .align(Alignment.Center)
@@ -106,7 +106,7 @@ private fun ReaderSkeleton() {
 
 /** Footer of the floor window: loading, failed next page, another page, or the real end. */
 @Composable
-internal fun ReaderFooter(state: ThreadStateV2, onEvent: (ThreadEventV2) -> Unit) {
+internal fun ReaderFooter(state: ThreadState, onEvent: (ThreadEvent) -> Unit) {
     val colors = ThreadTheme.colors
     val spacing = ThreadTheme.spacing
     Column(
@@ -127,7 +127,7 @@ internal fun ReaderFooter(state: ThreadStateV2, onEvent: (ThreadEventV2) -> Unit
                 )
                 ThreadButton(
                     text = "重试",
-                    onClick = { onEvent(ThreadEventV2.Retry) },
+                    onClick = { onEvent(ThreadEvent.Retry) },
                     variant = ThreadButtonVariant.Secondary,
                     size = ThreadButtonSize.Small,
                 )
@@ -135,7 +135,7 @@ internal fun ReaderFooter(state: ThreadStateV2, onEvent: (ThreadEventV2) -> Unit
 
             state.hasNext -> ThreadButton(
                 text = "加载下一页",
-                onClick = { onEvent(ThreadEventV2.LoadNextPage) },
+                onClick = { onEvent(ThreadEvent.LoadNextPage) },
                 variant = ThreadButtonVariant.Ghost,
                 size = ThreadButtonSize.Small,
             )

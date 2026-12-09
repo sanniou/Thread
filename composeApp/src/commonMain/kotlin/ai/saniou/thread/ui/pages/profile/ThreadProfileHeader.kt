@@ -11,7 +11,7 @@ import ai.saniou.coreui.design.primitives.ThreadSurface
 import ai.saniou.coreui.design.tokens.ThreadSurfaceLevel
 import ai.saniou.coreui.design.tokens.ThreadTheme
 import ai.saniou.thread.domain.model.user.UserProfile
-import ai.saniou.thread.v2.format.compactCountLabelV2
+import ai.saniou.thread.feature.format.compactCountLabel
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -292,7 +292,7 @@ private fun ProfileStat(
     val spacing = ThreadTheme.spacing
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(spacing.s2)) {
         BasicText(
-            text = compactCountLabelV2(value.toLong()),
+            text = compactCountLabel(value.toLong()),
             style = typography.tabular(typography.heading).copy(color = colors.ink),
             maxLines = 1,
         )

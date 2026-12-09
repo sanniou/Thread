@@ -2,7 +2,7 @@ package ai.saniou.thread.ui.pages.channels
 
 import ai.saniou.coreui.design.primitives.ThreadRemoteImage
 import ai.saniou.coreui.design.tokens.ThreadTheme
-import ai.saniou.thread.v2.thread.PostMediaV2
+import ai.saniou.thread.feature.thread.PostMedia
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -38,7 +38,7 @@ const val ThreadPostImageTileTag: String = "thread-post-image-tile"
  * the viewer pages the whole post even though the grid shows at most nine cells.
  */
 @Composable
-internal fun PostImages(images: List<PostMediaV2>) {
+internal fun PostImages(images: List<PostMedia>) {
     if (images.isEmpty()) return
     // The appearance document can hide inline images; the reader still shows the
     // attachment rows so a file is not silently lost.
@@ -133,7 +133,7 @@ private fun ImageCell(
 }
 
 /** Server-provided ratio, clamped so a corrupt pair cannot collapse the layout. */
-private fun PostMediaV2.aspectRatio(): Float {
+private fun PostMedia.aspectRatio(): Float {
     val w = width ?: return 16f / 9f
     val h = height ?: return 16f / 9f
     if (w <= 0 || h <= 0) return 16f / 9f

@@ -11,12 +11,12 @@ import ai.saniou.coreui.design.primitives.ThreadSkeletonRow
 import ai.saniou.coreui.design.primitives.threadHovered
 import ai.saniou.coreui.design.tokens.ThreadLayout
 import ai.saniou.coreui.design.tokens.ThreadTheme
-import ai.saniou.thread.v2.channels.ChannelCatalogPhaseV2
-import ai.saniou.thread.v2.channels.ChannelEventV2
-import ai.saniou.thread.v2.channels.ChannelGroupV2
-import ai.saniou.thread.v2.channels.ChannelItemV2
-import ai.saniou.thread.v2.channels.ChannelSourceV2
-import ai.saniou.thread.v2.channels.ChannelStateV2
+import ai.saniou.thread.feature.channels.ChannelCatalogPhase
+import ai.saniou.thread.feature.channels.ChannelEvent
+import ai.saniou.thread.feature.channels.ChannelGroup
+import ai.saniou.thread.feature.channels.ChannelItem
+import ai.saniou.thread.feature.channels.ChannelSource
+import ai.saniou.thread.feature.channels.ChannelState
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -55,7 +55,7 @@ import androidx.compose.ui.text.style.TextOverflow
  * Directory content of the 版块 modal: the source switcher, a category rail derived from the
  * real catalog groups, and one row per real channel.
  *
- * The category rail is not invented chrome: it is exactly `ChannelStateV2.groups` (the
+ * The category rail is not invented chrome: it is exactly `ChannelState.groups` (the
  * connector's own `groupName` buckets), plus 全部. Follow state is the catalog's own
  * `isFollowed`, and 加入 dispatches the real `ToggleChannelFollow` event, which the store
  * forwards to the source's `ChannelFollowConnector`. A source without that connector gets
@@ -63,8 +63,8 @@ import androidx.compose.ui.text.style.TextOverflow
  */
 @Composable
 internal fun ThreadChannelDirectoryContent(
-    state: ChannelStateV2,
-    onEvent: (ChannelEventV2) -> Unit,
+    state: ChannelState,
+    onEvent: (ChannelEvent) -> Unit,
     selectedChannelId: String?,
     onSelectChannel: (String) -> Unit,
     modifier: Modifier = Modifier,
@@ -88,7 +88,7 @@ internal fun ThreadChannelDirectoryContent(
             SourceSwitcher(
                 sources = state.sources,
                 selected = state.selectedSource,
-                onSelect = { sourceId -> onEvent(ChannelEventV2.SelectSource(sourceId)) },
+                onSelect = { sourceId -> onEvent(ChannelEvent.SelectSource(sourceId)) },
             )
         }
         val notice = state.followError ?: state.bannerMessage
@@ -108,19 +108,19 @@ internal fun ThreadChannelDirectoryContent(
                 repeat(5) { ThreadSkeletonRow() }
             }
 
-            state.catalogPhase == ChannelCatalogPhaseV2.Error -> ThreadEmpty(
+            state.catalogPhase == ChannelCatalogPhase.Error -> ThreadEmpty(
                 title = "板块目录读取失败",
                 message = state.catalogError ?: "来源没有返回目录，原因未知。",
                 kind = ThreadEmptyKind.Error,
                 actionLabel = "重试",
-                onAction = { onEvent(ChannelEventV2.Retry) },
+                onAction = { onEvent(ChannelEvent.Retry) },
             )
 
             groups.isEmpty() -> ThreadEmpty(
                 title = "没有板块",
                 message = "来源返回了空目录。刷新会重新向来源请求一次。",
                 actionLabel = "刷新",
-                onAction = { onEvent(ChannelEventV2.Refresh) },
+                onAction = { onEvent(ChannelEvent.Refresh) },
             )
 
             else -> Row(
@@ -155,8 +155,8 @@ internal fun ThreadChannelDirectoryContent(
 /** Source switching lives here, not in the list column header (board: 版块目录 header). */
 @Composable
 private fun SourceSwitcher(
-    sources: List<ChannelSourceV2>,
-    selected: ChannelSourceV2?,
+    sources: List<ChannelSource>,
+    selected: ChannelSource?,
     onSelect: (String) -> Unit,
 ) {
     val spacing = ThreadTheme.spacing
@@ -181,7 +181,7 @@ private fun SourceSwitcher(
 /** Catalog groups as the board's left rail; every label is a real `Channel.groupName`. */
 @Composable
 private fun CategoryRail(
-    groups: List<ChannelGroupV2>,
+    groups: List<ChannelGroup>,
     selectedGroupId: String?,
     onSelectGroup: (String?) -> Unit,
     modifier: Modifier = Modifier,
@@ -255,9 +255,9 @@ private fun CategoryItem(label: String, selected: Boolean, onClick: () -> Unit) 
 
 @Composable
 private fun DirectoryChannelList(
-    groups: List<ChannelGroupV2>,
-    state: ChannelStateV2,
-    onEvent: (ChannelEventV2) -> Unit,
+    groups: List<ChannelGroup>,
+    state: ChannelState,
+    onEvent: (ChannelEvent) -> Unit,
     selectedChannelId: String?,
     onSelectChannel: (String) -> Unit,
     modifier: Modifier = Modifier,
@@ -274,7 +274,7 @@ private fun DirectoryChannelList(
                 followSupported = state.selectedSource?.supportsChannelFollow == true,
                 selected = entry.channel.id == selectedChannelId,
                 onClick = { onSelectChannel(entry.channel.id) },
-                onToggleFollow = { onEvent(ChannelEventV2.ToggleChannelFollow(entry.channel.id)) },
+                onToggleFollow = { onEvent(ChannelEvent.ToggleChannelFollow(entry.channel.id)) },
             )
         }
     }
@@ -287,7 +287,7 @@ private fun DirectoryChannelList(
  */
 @Composable
 private fun DirectoryChannelRow(
-    channel: ChannelItemV2,
+    channel: ChannelItem,
     followed: Boolean?,
     pending: Boolean,
     followSupported: Boolean,

@@ -5,8 +5,8 @@ import ai.saniou.coreui.design.primitives.ThreadButtonSize
 import ai.saniou.coreui.design.primitives.ThreadButtonVariant
 import ai.saniou.coreui.design.primitives.ThreadDialog
 import ai.saniou.coreui.design.tokens.ThreadTheme
-import ai.saniou.thread.v2.channels.ChannelEventV2
-import ai.saniou.thread.v2.channels.ChannelStateV2
+import ai.saniou.thread.feature.channels.ChannelEvent
+import ai.saniou.thread.feature.channels.ChannelState
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
@@ -28,8 +28,8 @@ import androidx.compose.ui.platform.testTag
 @Composable
 internal fun ThreadChannelDirectoryModal(
     visible: Boolean,
-    state: ChannelStateV2,
-    onEvent: (ChannelEventV2) -> Unit,
+    state: ChannelState,
+    onEvent: (ChannelEvent) -> Unit,
     selectedChannelId: String?,
     onSelectChannel: (String) -> Unit,
     onDismiss: () -> Unit,
@@ -55,7 +55,7 @@ internal fun ThreadChannelDirectoryModal(
 }
 
 /**
- * Confirmation required by `ChannelFollowReducerV2` before unfollowing, rendered beside the
+ * Confirmation required by `ChannelFollowReducer` before unfollowing, rendered beside the
  * directory modal so the reducer's `followConfirmChannelId` never becomes an invisible dead
  * end. It is a sibling overlay, never a dialog nested inside the directory dialog.
  */

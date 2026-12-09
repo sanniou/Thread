@@ -1,7 +1,7 @@
 package ai.saniou.thread.ui.pilot
 
-import ai.saniou.thread.v2.dialect.FeedFilterKindV2
-import ai.saniou.thread.v2.feed.FeedSourceFailureV2
+import ai.saniou.thread.feature.dialect.FeedFilterKind
+import ai.saniou.thread.feature.feed.FeedSourceFailure
 import ai.saniou.thread.ui.pages.feed.ThreadFeedTestTags
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -16,7 +16,7 @@ import kotlin.test.assertTrue
 
 /**
  * Wiring proof of the Feed destination: the destination's own read, the row's read write and
- * the source-level retry all reach the `FeedDependenciesV2` doubles, and the reader is opened
+ * the source-level retry all reach the `FeedDependencies` doubles, and the reader is opened
  * with the row's real source/topic identity.
  */
 @OptIn(ExperimentalTestApi::class)
@@ -41,7 +41,7 @@ class WorkspaceFeedWiringTest {
             val call = feeds.loads.single()
             assertFalse(call.append, "the first read is a fresh page, not an append")
             assertEquals(null, call.query.sourceId, "the default scope is every source")
-            assertEquals(FeedFilterKindV2.Latest, call.query.filter)
+            assertEquals(FeedFilterKind.Latest, call.query.filter)
             // The row prints the payload's own channel, time and count.
             onNodeWithText("综合版 · 2 小时前 · 12 回复").assertExists()
             onNodeWithTag(ThreadFeedTestTags.Rows).assertExists()
@@ -114,7 +114,7 @@ class WorkspaceFeedWiringTest {
                         Result.success(
                             threadTestFeedPage(
                                 failures = listOf(
-                                    FeedSourceFailureV2(
+                                    FeedSourceFailure(
                                         sourceId = "tieba",
                                         sourceName = "贴吧",
                                         message = "网络连接已断开",
@@ -166,7 +166,7 @@ class WorkspaceFeedWiringTest {
             onNodeWithText("热门").performClick()
             waitForIdle()
 
-            assertEquals(FeedFilterKindV2.Hot, feeds.loads.last().query.filter)
+            assertEquals(FeedFilterKind.Hot, feeds.loads.last().query.filter)
             assertFalse(feeds.loads.last().append)
         }
 

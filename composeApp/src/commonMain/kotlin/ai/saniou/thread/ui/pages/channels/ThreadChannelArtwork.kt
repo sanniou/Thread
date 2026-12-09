@@ -2,7 +2,7 @@ package ai.saniou.thread.ui.pages.channels
 
 import ai.saniou.coreui.design.primitives.ThreadRemoteImage
 import ai.saniou.coreui.design.tokens.ThreadTheme
-import ai.saniou.thread.v2.channels.ChannelItemV2
+import ai.saniou.thread.feature.channels.ChannelItem
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -31,7 +31,7 @@ import androidx.compose.ui.unit.Dp
  */
 @Composable
 internal fun ThreadChannelArtwork(
-    channel: ChannelItemV2,
+    channel: ChannelItem,
     size: Dp,
     modifier: Modifier = Modifier,
 ) {
@@ -74,7 +74,7 @@ internal fun ThreadChannelArtwork(
 }
 
 /** Real counts of one catalog row: `12.5k 主题 · 8.7k 回复`; blank when the source sent none. */
-internal fun threadChannelStats(channel: ChannelItemV2): String = listOfNotNull(
+internal fun threadChannelStats(channel: ChannelItem): String = listOfNotNull(
     channel.topicCount?.let { "${threadCompactCount(it)} 主题" },
     channel.postCount?.let { "${threadCompactCount(it)} 回复" },
 ).joinToString(" · ")
@@ -109,10 +109,10 @@ internal fun threadChannelColor(hex: String?): Color? {
 }
 
 /** One flattened catalog row plus its real nesting depth. */
-internal class ChannelEntry(val channel: ChannelItemV2, val depth: Int)
+internal class ChannelEntry(val channel: ChannelItem, val depth: Int)
 
 /** Flattens the real sub-channel tree so a nested category still renders one row each. */
-internal fun List<ChannelItemV2>.flattenChannelsWithDepth(depth: Int = 0): List<ChannelEntry> =
+internal fun List<ChannelItem>.flattenChannelsWithDepth(depth: Int = 0): List<ChannelEntry> =
     flatMap { channel ->
         listOf(ChannelEntry(channel, depth)) + channel.children.flattenChannelsWithDepth(depth + 1)
     }

@@ -20,9 +20,9 @@ fun createAppDi(databaseOverride: Database? = null) = DI {
     import(dataModule)
     import(appModule)
     // The update checker needs the installed version, which is the same constant the About
-    // page shows (guarded against gradle.properties drift by SettingsBuildInfoV2Test).
+    // page shows (guarded against gradle.properties drift by SettingsBuildInfoTest).
     bindConstant<String>(tag = "appVersion") {
-        ai.saniou.thread.v2.settings.ThreadBuildInfoV2.VERSION
+        ai.saniou.thread.feature.settings.ThreadBuildInfo.VERSION
     }
     if (databaseOverride != null) {
         bindSingleton<Database>(overrides = true) { databaseOverride }

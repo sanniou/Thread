@@ -7,8 +7,8 @@ import ai.saniou.coreui.platform.NotificationCategory
 import ai.saniou.coreui.platform.ShareService
 import ai.saniou.coreui.platform.SystemNotificationService
 import ai.saniou.coreui.platform.UserDataFileService
-import ai.saniou.thread.v2.app.RefreshGateV2
-import ai.saniou.thread.v2.app.runGatedRefreshV2
+import ai.saniou.thread.feature.app.RefreshGate
+import ai.saniou.thread.feature.app.runGatedRefresh
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -206,7 +206,7 @@ internal fun NotificationCategory.messageType(): TrayIcon.MessageType = when (th
 class DesktopBackgroundRefreshBridge(
     private val onTick: suspend () -> Unit,
     private val intervalMillis: Long = DEFAULT_TICK_MILLIS,
-    private val gate: RefreshGateV2? = null,
+    private val gate: RefreshGate? = null,
 ) : BackgroundRefreshBridge {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var job: Job? = null
@@ -215,7 +215,7 @@ class DesktopBackgroundRefreshBridge(
         if (job?.isActive == true) return
         job = scope.launch {
             while (isActive) {
-                runCatching { runGatedRefreshV2(gate) { onTick() } }
+                runCatching { runGatedRefresh(gate) { onTick() } }
                 delay(intervalMillis)
             }
         }

@@ -11,8 +11,8 @@ import ai.saniou.thread.domain.model.bookmark.BookmarkableType
 import ai.saniou.thread.domain.model.forum.Comment
 import ai.saniou.thread.domain.model.forum.Topic
 import ai.saniou.thread.domain.model.user.UserProfile
-import ai.saniou.thread.v2.format.compactCountLabelV2
-import ai.saniou.thread.v2.format.relativeTimeLabelV2
+import ai.saniou.thread.feature.format.compactCountLabel
+import ai.saniou.thread.feature.format.relativeTimeLabel
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.hoverable
@@ -329,14 +329,14 @@ private fun ProfileRow(
 
 private fun topicMeta(topic: Topic, sourceName: String, nowMs: Long): String = metaLine(
     sourceName,
-    if (topic.commentCountKnown) "${compactCountLabelV2(topic.commentCount)} 回复" else null,
-    relativeTimeLabelV2(nowMs, topic.createdAt.toEpochMilliseconds()),
+    if (topic.commentCountKnown) "${compactCountLabel(topic.commentCount)} 回复" else null,
+    relativeTimeLabel(nowMs, topic.createdAt.toEpochMilliseconds()),
 )
 
 private fun replyMeta(reply: Comment, sourceName: String, nowMs: Long): String = metaLine(
     sourceName,
     "回复",
-    relativeTimeLabelV2(nowMs, reply.createdAt.toEpochMilliseconds()),
+    relativeTimeLabel(nowMs, reply.createdAt.toEpochMilliseconds()),
 )
 
 private fun replyTitle(reply: Comment): String =
@@ -354,7 +354,7 @@ private fun bookmarkMeta(entry: BookmarkEntry, sourceName: String, nowMs: Long):
         BookmarkableType.CHAT_MESSAGE -> "聊天"
     }
     val time = entry.createdAt?.let {
-        relativeTimeLabelV2(nowMs, it.toEpochMilliseconds())
+        relativeTimeLabel(nowMs, it.toEpochMilliseconds())
     }
     return metaLine(sourceName, kind, time)
 }

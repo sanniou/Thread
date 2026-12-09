@@ -14,9 +14,9 @@ import ai.saniou.thread.domain.repository.InboxRepository
 import ai.saniou.thread.domain.repository.PostDraftRepository
 import ai.saniou.thread.domain.repository.ReadLaterRepository
 import ai.saniou.thread.domain.repository.SourceRepository
-import ai.saniou.thread.v2.channels.ChannelDependenciesV2
-import ai.saniou.thread.v2.feed.FeedDependenciesV2
-import ai.saniou.thread.v2.thread.ThreadDependenciesV2
+import ai.saniou.thread.feature.channels.ChannelDependencies
+import ai.saniou.thread.feature.feed.FeedDependencies
+import ai.saniou.thread.feature.thread.ThreadDependencies
 import ai.saniou.thread.ui.pages.channels.LocalThreadImageOpener
 import ai.saniou.thread.ui.pages.channels.PendingTopicOpen
 import ai.saniou.thread.ui.pages.channels.ThreadChannelsPage
@@ -78,9 +78,9 @@ import androidx.compose.ui.platform.LocalUriHandler
  */
 @Composable
 fun ThreadWorkspace(
-    channelDependencies: ChannelDependenciesV2,
-    threadDependencies: ThreadDependenciesV2,
-    feedDependencies: FeedDependenciesV2,
+    channelDependencies: ChannelDependencies,
+    threadDependencies: ThreadDependencies,
+    feedDependencies: FeedDependencies,
     settingsDependencies: ThreadSettingsDependencies,
     loginDependencies: ThreadLoginDependencies? = null,
     sourcesDependencies: ThreadSourcesDependencies? = null,

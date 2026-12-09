@@ -10,11 +10,11 @@ import ai.saniou.coreui.design.tokens.ThreadLayout
 import ai.saniou.coreui.design.tokens.ThreadTheme
 import ai.saniou.coreui.v2.theme.ThreadSourceV2
 import ai.saniou.thread.domain.model.SourceCapabilities
-import ai.saniou.thread.v2.thread.ThreadDependenciesV2
-import ai.saniou.thread.v2.thread.ThreadEventV2
-import ai.saniou.thread.v2.thread.ThreadStateV2
-import ai.saniou.thread.v2.thread.ThreadStoreV2
-import ai.saniou.thread.v2.threadInitialStateV2
+import ai.saniou.thread.feature.thread.ThreadDependencies
+import ai.saniou.thread.feature.thread.ThreadEvent
+import ai.saniou.thread.feature.thread.ThreadState
+import ai.saniou.thread.feature.thread.ThreadStore
+import ai.saniou.thread.feature.threadInitialState
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -57,10 +57,10 @@ import kotlinx.coroutines.launch
 /**
  * Right column: the real reader for the selected topic.
  *
- * Stateful wrapper around the v2 `ThreadStoreV2`: opening a topic is the same `loadThread`
+ * Stateful wrapper around the v2 `ThreadStore`: opening a topic is the same `loadThread`
  * read the v2 reader performs, liking calls the same `setPostLiked` port, and the dock posts
  * through the same `sendReply` path (`TopicRepository`/`PostActionConnector` behind
- * `DomainThreadDependenciesV2`).
+ * `DomainThreadDependencies`).
  */
 @Composable
 fun ThreadReaderHost(
@@ -70,7 +70,7 @@ fun ThreadReaderHost(
     accent: ThreadSourceV2,
     capabilities: SourceCapabilities,
     channelName: String,
-    dependencies: ThreadDependenciesV2,
+    dependencies: ThreadDependencies,
     modifier: Modifier = Modifier,
     onBack: (() -> Unit)? = null,
     /** Pane tag; a page that composes the reader in its own workspace names it locally. */
@@ -79,7 +79,7 @@ fun ThreadReaderHost(
 ) {
     val scope = rememberCoroutineScope()
     val initialState = remember(topicId, sourceId, channelName, capabilities) {
-        threadInitialStateV2(
+        threadInitialState(
             topicId = topicId,
             sourceId = sourceId,
             sourceName = sourceName,
@@ -89,7 +89,7 @@ fun ThreadReaderHost(
         )
     }
     val store = remember(dependencies, initialState) {
-        ThreadStoreV2(dependencies = dependencies, scope = scope, initialState = initialState)
+        ThreadStore(dependencies = dependencies, scope = scope, initialState = initialState)
     }
     LaunchedEffect(store) { store.start() }
     DisposableEffect(store) { onDispose { store.stop() } }
@@ -114,8 +114,8 @@ fun ThreadReaderHost(
  */
 @Composable
 fun ThreadReaderPane(
-    state: ThreadStateV2,
-    onEvent: (ThreadEventV2) -> Unit,
+    state: ThreadState,
+    onEvent: (ThreadEvent) -> Unit,
     modifier: Modifier = Modifier,
     onBack: (() -> Unit)? = null,
     testTag: String = ThreadChannelsTestTags.Reader,
@@ -138,7 +138,7 @@ fun ThreadReaderPane(
                 ?: "阅读",
             subtitle = header?.title?.takeIf { it.isNotBlank() },
             onBack = onBack,
-            onRefresh = { onEvent(ThreadEventV2.Refresh) },
+            onRefresh = { onEvent(ThreadEvent.Refresh) },
             backContentDescription = backContentDescription,
         )
         AnimatedContent(
@@ -169,7 +169,7 @@ fun ThreadReaderPane(
 }
 
 @Composable
-internal fun ReaderFloors(state: ThreadStateV2, onEvent: (ThreadEventV2) -> Unit) {
+internal fun ReaderFloors(state: ThreadState, onEvent: (ThreadEvent) -> Unit) {
     val spacing = ThreadTheme.spacing
     val motion = ThreadTheme.motion
     val scope = rememberCoroutineScope()

@@ -3,11 +3,11 @@ package ai.saniou.thread.ui.pages.feed
 import ai.saniou.coreui.design.primitives.ThreadEmpty
 import ai.saniou.coreui.design.tokens.ThreadLayout
 import ai.saniou.coreui.design.tokens.ThreadTheme
-import ai.saniou.thread.v2.feed.FeedDependenciesV2
-import ai.saniou.thread.v2.feed.FeedEventV2
-import ai.saniou.thread.v2.feed.FeedItemV2
-import ai.saniou.thread.v2.feed.FeedStoreV2
-import ai.saniou.thread.v2.thread.ThreadDependenciesV2
+import ai.saniou.thread.feature.feed.FeedDependencies
+import ai.saniou.thread.feature.feed.FeedEvent
+import ai.saniou.thread.feature.feed.FeedItem
+import ai.saniou.thread.feature.feed.FeedStore
+import ai.saniou.thread.feature.thread.ThreadDependencies
 import ai.saniou.thread.ui.pages.channels.ReaderToolbar
 import ai.saniou.thread.ui.pages.channels.ThreadReaderHost
 import ai.saniou.thread.ui.shell.ThreadPaneCount
@@ -62,7 +62,7 @@ object ThreadFeedTestTags {
 /**
  * The Feed destination of contract §7.1: a real feed list and the shared thread reader.
  *
- * Data comes from the v2 feed store (`FeedStoreV2` over `FeedDependenciesV2`), so source
+ * Data comes from the v2 feed store (`FeedStore` over `FeedDependencies`), so source
  * scoping, filters, paging, per-source retry and read bookkeeping are the behaviour the v2
  * page already ships. This file only decides geometry and which row is open; the reader is
  * `ThreadReaderHost`, the same one the Channels destination composes.
@@ -75,14 +75,14 @@ object ThreadFeedTestTags {
  */
 @Composable
 fun ThreadFeedPage(
-    feedDependencies: FeedDependenciesV2,
-    threadDependencies: ThreadDependenciesV2,
+    feedDependencies: FeedDependencies,
+    threadDependencies: ThreadDependencies,
     shellClass: ThreadShellClass,
     modifier: Modifier = Modifier,
 ) {
     val scope = rememberCoroutineScope()
     val store = remember(feedDependencies) {
-        FeedStoreV2(dependencies = feedDependencies, scope = scope)
+        FeedStore(dependencies = feedDependencies, scope = scope)
     }
     LaunchedEffect(store) { store.start() }
     val state by store.state.collectAsState()
@@ -105,14 +105,14 @@ fun ThreadFeedPage(
         else listState.animateScrollToItem(cursor)
     }
 
-    val openRow: (FeedItemV2) -> Unit = { item ->
+    val openRow: (FeedItem) -> Unit = { item ->
         val index = state.items.indexOfFirst { row -> row.id == item.id }
         if (index >= 0) cursor = index
         selection.open(item, state.sources.firstOrNull { source -> source.id == item.sourceId })
         // `ToggleRead` is the only per-row read event the v2 reducer exposes. Dispatching it
         // only for an unread row means it can never flip a read row back; the store turns it
-        // into `FeedDependenciesV2.setRead(item, true)`.
-        if (item.unread) store.dispatch(FeedEventV2.ToggleRead(item.id))
+        // into `FeedDependencies.setRead(item, true)`.
+        if (item.unread) store.dispatch(FeedEvent.ToggleRead(item.id))
     }
     val closeReader: (() -> Unit)? = if (shellClass.panes == ThreadPaneCount.One) {
         { selection.close() }
@@ -204,10 +204,10 @@ private fun FeedPaneDivider() {
  */
 private fun feedShortcutsThread(
     event: KeyEvent,
-    items: List<FeedItemV2>,
+    items: List<FeedItem>,
     cursor: Int,
     onMoveCursor: (Int) -> Unit,
-    onOpen: (FeedItemV2) -> Unit,
+    onOpen: (FeedItem) -> Unit,
     onCloseReader: (() -> Unit)?,
 ): Boolean {
     if (event.type != KeyEventType.KeyDown) return false
@@ -239,7 +239,7 @@ private fun feedShortcutsThread(
 @Composable
 private fun FeedReaderSlot(
     target: ThreadFeedTarget?,
-    threadDependencies: ThreadDependenciesV2,
+    threadDependencies: ThreadDependencies,
     modifier: Modifier,
     onBack: (() -> Unit)?,
 ) {

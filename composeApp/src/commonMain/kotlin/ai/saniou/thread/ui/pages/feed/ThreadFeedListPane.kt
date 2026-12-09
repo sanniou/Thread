@@ -14,12 +14,12 @@ import ai.saniou.coreui.design.primitives.ThreadIconButtonVariant
 import ai.saniou.coreui.design.primitives.ThreadSkeletonRow
 import ai.saniou.coreui.design.primitives.ThreadPaneHeader
 import ai.saniou.coreui.design.tokens.ThreadTheme
-import ai.saniou.thread.v2.dialect.FeedFilterKindV2
-import ai.saniou.thread.v2.feed.FeedEventV2
-import ai.saniou.thread.v2.feed.FeedItemV2
-import ai.saniou.thread.v2.feed.FeedLoadPhaseV2
-import ai.saniou.thread.v2.feed.FeedSourceV2
-import ai.saniou.thread.v2.feed.FeedStateV2
+import ai.saniou.thread.feature.dialect.FeedFilterKind
+import ai.saniou.thread.feature.feed.FeedEvent
+import ai.saniou.thread.feature.feed.FeedItem
+import ai.saniou.thread.feature.feed.FeedLoadPhase
+import ai.saniou.thread.feature.feed.FeedSource
+import ai.saniou.thread.feature.feed.FeedState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -44,17 +44,17 @@ import androidx.compose.ui.text.style.TextOverflow
  * Left column of the Feed destination: toolbar, source/filter row, honest failure banners, the
  * real row stream and the store's own paging footer.
  *
- * Every control here dispatches a v2 `FeedEventV2`; there is no local state and no dead button.
+ * Every control here dispatches a v2 `FeedEvent`; there is no local state and no dead button.
  * Capability gating is already resolved into `availableFilters` / `restrictedFilters`, so this
  * file never inspects a connector.
  */
 @Composable
 fun ThreadFeedListPane(
-    state: FeedStateV2,
-    onEvent: (FeedEventV2) -> Unit,
+    state: FeedState,
+    onEvent: (FeedEvent) -> Unit,
     openItemId: String?,
     cursor: Int,
-    onOpenRow: (FeedItemV2) -> Unit,
+    onOpenRow: (FeedItem) -> Unit,
     listState: LazyListState,
     modifier: Modifier = Modifier,
 ) {
@@ -76,8 +76,8 @@ fun ThreadFeedListPane(
                 message = message,
                 tone = colors.danger,
                 actionLabel = "重试",
-                onAction = { onEvent(FeedEventV2.Refresh) },
-                onDismiss = { onEvent(FeedEventV2.DismissBanner) },
+                onAction = { onEvent(FeedEvent.Refresh) },
+                onDismiss = { onEvent(FeedEvent.DismissBanner) },
             )
         }
         if (state.cached || state.staleLabel != null) {
@@ -85,7 +85,7 @@ fun ThreadFeedListPane(
                 message = state.staleLabel ?: "显示上次缓存的内容",
                 tone = colors.inkSecondary,
                 actionLabel = "刷新",
-                onAction = { onEvent(FeedEventV2.Refresh) },
+                onAction = { onEvent(FeedEvent.Refresh) },
                 onDismiss = null,
             )
         }
@@ -98,7 +98,7 @@ fun ThreadFeedListPane(
                     message = state.errorMessage,
                     kind = ThreadEmptyKind.Error,
                     actionLabel = "重试",
-                    onAction = { onEvent(FeedEventV2.Retry) },
+                    onAction = { onEvent(FeedEvent.Retry) },
                     modifier = Modifier.align(Alignment.Center),
                 )
 
@@ -124,7 +124,7 @@ fun ThreadFeedListPane(
 }
 
 @Composable
-private fun FeedToolbar(state: FeedStateV2, onEvent: (FeedEventV2) -> Unit) {
+private fun FeedToolbar(state: FeedState, onEvent: (FeedEvent) -> Unit) {
     val colors = ThreadTheme.colors
     ThreadPaneHeader(
         title = "信息流",
@@ -133,12 +133,12 @@ private fun FeedToolbar(state: FeedStateV2, onEvent: (FeedEventV2) -> Unit) {
         actions = {
             ThreadIconButton(
                 contentDescription = "刷新信息流",
-                onClick = { onEvent(FeedEventV2.Refresh) },
+                onClick = { onEvent(FeedEvent.Refresh) },
                 variant = ThreadIconButtonVariant.Plain,
                 size = ThreadIconButtonSize.Small,
                 // The store's own phase is the only spinner state; it never claims a read
                 // that is not running.
-                loading = state.phase == FeedLoadPhaseV2.Refreshing,
+                loading = state.phase == FeedLoadPhase.Refreshing,
             ) {
                 ThreadIcon(name = ThreadIconName.Refresh)
             }
@@ -154,7 +154,7 @@ private fun FeedToolbar(state: FeedStateV2, onEvent: (FeedEventV2) -> Unit) {
  * like the product's whole vocabulary.
  */
 @Composable
-private fun FeedFilterBar(state: FeedStateV2, onEvent: (FeedEventV2) -> Unit) {
+private fun FeedFilterBar(state: FeedState, onEvent: (FeedEvent) -> Unit) {
     val colors = ThreadTheme.colors
     val typography = ThreadTheme.typography
     val spacing = ThreadTheme.spacing
@@ -171,14 +171,14 @@ private fun FeedFilterBar(state: FeedStateV2, onEvent: (FeedEventV2) -> Unit) {
                 label = "全部来源",
                 variant = ThreadChipVariant.Filter,
                 selected = state.selectedSourceId == null,
-                onClick = { onEvent(FeedEventV2.SelectSource(null)) },
+                onClick = { onEvent(FeedEvent.SelectSource(null)) },
             )
             state.sources.forEach { source ->
                 ThreadChip(
                     label = sourceChipLabelThread(source),
                     variant = ThreadChipVariant.Filter,
                     selected = state.selectedSourceId == source.id,
-                    onClick = { onEvent(FeedEventV2.SelectSource(source.id)) },
+                    onClick = { onEvent(FeedEvent.SelectSource(source.id)) },
                 )
             }
             if (!state.isTrendScope) {
@@ -187,7 +187,7 @@ private fun FeedFilterBar(state: FeedStateV2, onEvent: (FeedEventV2) -> Unit) {
                         label = feedFilterLabelThread(filter),
                         variant = ThreadChipVariant.Filter,
                         selected = state.filter == filter,
-                        onClick = { onEvent(FeedEventV2.SelectFilter(filter)) },
+                        onClick = { onEvent(FeedEvent.SelectFilter(filter)) },
                     )
                 }
                 state.restrictedFilters.forEach { filter ->
@@ -202,7 +202,7 @@ private fun FeedFilterBar(state: FeedStateV2, onEvent: (FeedEventV2) -> Unit) {
                 ThreadChip(
                     label = "清除筛选",
                     variant = ThreadChipVariant.Tag,
-                    onClick = { onEvent(FeedEventV2.ClearFilters) },
+                    onClick = { onEvent(FeedEvent.ClearFilters) },
                 )
             }
         }
@@ -224,9 +224,9 @@ private fun FeedFilterBar(state: FeedStateV2, onEvent: (FeedEventV2) -> Unit) {
  * Clearer labels than the shared domain vocabulary: `最新` and `新` side by side read as
  * duplicates, while `最近活跃` and `最新发布` name the two orderings the connectors implement.
  */
-internal fun feedFilterLabelThread(filter: FeedFilterKindV2): String = when (filter) {
-    FeedFilterKindV2.Latest -> "最近活跃"
-    FeedFilterKindV2.New -> "最新发布"
+internal fun feedFilterLabelThread(filter: FeedFilterKind): String = when (filter) {
+    FeedFilterKind.Latest -> "最近活跃"
+    FeedFilterKind.New -> "最新发布"
     else -> filter.label
 }
 
@@ -234,7 +234,7 @@ internal fun feedFilterLabelThread(filter: FeedFilterKindV2): String = when (fil
  * The source's real unread count when the port carries one (`null` means "not reported", which
  * prints nothing rather than a fabricated zero).
  */
-private fun sourceChipLabelThread(source: FeedSourceV2): String {
+private fun sourceChipLabelThread(source: FeedSource): String {
     val unread = source.unreadCount
     return if (unread != null && unread > 0) "${source.name} $unread" else source.name
 }

@@ -1,9 +1,9 @@
 package ai.saniou.thread.ui.pilot
 
 import ai.saniou.coreui.design.tokens.ThreadThemeMode
-import ai.saniou.thread.v2.channels.ChannelDependenciesV2
-import ai.saniou.thread.v2.feed.FeedDependenciesV2
-import ai.saniou.thread.v2.thread.ThreadDependenciesV2
+import ai.saniou.thread.feature.channels.ChannelDependencies
+import ai.saniou.thread.feature.feed.FeedDependencies
+import ai.saniou.thread.feature.thread.ThreadDependencies
 import ai.saniou.thread.ui.app.ThreadWorkspace
 import ai.saniou.thread.ui.pages.settings.ThreadSettingsDependencies
 import ai.saniou.thread.ui.shell.ThreadDestination
@@ -23,9 +23,9 @@ import androidx.compose.ui.Modifier
  */
 @Composable
 internal fun WorkspaceTestHost(
-    channelDependencies: ChannelDependenciesV2,
-    threadDependencies: ThreadDependenciesV2 = WorkspaceThreadDependencies(),
-    feedDependencies: FeedDependenciesV2? = null,
+    channelDependencies: ChannelDependencies,
+    threadDependencies: ThreadDependencies = WorkspaceThreadDependencies(),
+    feedDependencies: FeedDependencies? = null,
     mode: ThreadThemeMode = ThreadThemeMode.Paper,
     settingsDependencies: ThreadSettingsDependencies? = null,
     historyRepository: ai.saniou.thread.domain.repository.HistoryRepository =

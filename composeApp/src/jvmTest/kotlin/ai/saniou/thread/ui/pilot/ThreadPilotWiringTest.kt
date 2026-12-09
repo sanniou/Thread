@@ -1,7 +1,7 @@
 package ai.saniou.thread.ui.pilot
 
 import ai.saniou.thread.ui.pages.channels.ThreadChannelsTestTags
-import ai.saniou.thread.v2.channels.ChannelTopicPageV2
+import ai.saniou.thread.feature.channels.ChannelTopicPage
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -149,7 +149,7 @@ class WorkspaceWiringTest {
             topics = listOf(threadTestTopic("t1", "真实主题标题")),
             nextToken = ai.saniou.thread.domain.paging.PageToken("2"),
         )
-        val secondPage = ChannelTopicPageV2(
+        val secondPage = ChannelTopicPage(
             items = listOf(threadTestTopic("t2", "第二页主题")),
             nextToken = null,
         )

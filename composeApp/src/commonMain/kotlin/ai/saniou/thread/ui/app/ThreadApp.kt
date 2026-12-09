@@ -23,12 +23,12 @@ import ai.saniou.thread.domain.repository.InboxPagingRepository
 import ai.saniou.thread.domain.repository.PostDraftRepository
 import ai.saniou.thread.ui.shell.ThreadDestination
 import ai.saniou.thread.ui.shell.ThreadWindowActions
-import ai.saniou.thread.v2.app.resolveThreadV2Repositories
-import ai.saniou.thread.v2.wiring.DomainChannelDependenciesV2
-import ai.saniou.thread.v2.wiring.DomainContentBlockFilterV2
-import ai.saniou.thread.v2.wiring.DomainFeedDependenciesV2
-import ai.saniou.thread.v2.wiring.DomainThreadDependenciesV2
-import ai.saniou.thread.v2.wiring.PostBookmarkWriterV2
+import ai.saniou.thread.feature.app.resolveThreadRepositories
+import ai.saniou.thread.feature.wiring.DomainChannelDependencies
+import ai.saniou.thread.feature.wiring.DomainContentBlockFilter
+import ai.saniou.thread.feature.wiring.DomainFeedDependencies
+import ai.saniou.thread.feature.wiring.DomainThreadDependencies
+import ai.saniou.thread.feature.wiring.PostBookmarkWriter
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
@@ -66,7 +66,7 @@ fun ThreadApp(
     windowActions: ThreadWindowActions? = null,
     windowControls: (@Composable RowScope.() -> Unit)? = null,
 ) {
-    val repositories = remember(di) { resolveThreadV2Repositories(di) }
+    val repositories = remember(di) { resolveThreadRepositories(di) }
     val clipboard = rememberThreadClipboard()
     val inboxPagingRepository = remember(di) { di.direct.instance<InboxPagingRepository>() }
     // One lookup for every surface that stores drafts: the composer inside the Channels
@@ -113,7 +113,7 @@ fun ThreadApp(
         postDraftRepository,
         attachmentPicker,
     ) {
-        DomainChannelDependenciesV2(
+        DomainChannelDependencies(
             sourceRepository = repositories.sourceRepository,
             registry = repositories.connectorRegistry,
             settings = repositories.settingsRepository,
@@ -123,7 +123,7 @@ fun ThreadApp(
         )
     }
     val threadDependencies = remember(repositories, attachmentPicker, onShare, postDraftRepository) {
-        DomainThreadDependenciesV2(
+        DomainThreadDependencies(
             topicRepository = repositories.topicRepository,
             sourceRepository = repositories.sourceRepository,
             postRepository = repositories.postRepository,
@@ -144,7 +144,7 @@ fun ThreadApp(
         )
     }
     val feedDependencies = remember(repositories, onShare) {
-        DomainFeedDependenciesV2(
+        DomainFeedDependencies(
             sourceRepository = repositories.sourceRepository,
             onCopy = clipboard::copyText,
             onShare = share,
@@ -157,13 +157,13 @@ fun ThreadApp(
                     channelId = null,
                 ).map { }
             },
-            bookmarkWriter = PostBookmarkWriterV2(
+            bookmarkWriter = PostBookmarkWriter(
                 bookmarkRepository = repositories.bookmarkRepository,
                 registry = repositories.connectorRegistry,
             ),
             topicRepository = repositories.topicRepository,
             registry = repositories.connectorRegistry,
-            blockFilter = DomainContentBlockFilterV2(repositories.contentBlockRepository),
+            blockFilter = DomainContentBlockFilter(repositories.contentBlockRepository),
             settings = repositories.settingsRepository,
         )
     }

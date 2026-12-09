@@ -1,0 +1,278 @@
+package ai.saniou.thread.feature.social
+
+import ai.saniou.thread.domain.model.social.SocialInteraction
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/** Pure detail reducer: cached read, missing post, interactions and real links. */
+class SocialDetailReducerTest {
+
+    private fun state(): SocialDetailState = SocialDetailState(
+        sourceId = SOCIAL_SOURCE_ID,
+        postId = "post-1",
+        link = "https://social.example/@jia/post-1",
+    )
+
+    private fun ready(): SocialDetailState = SocialDetailReducer.reduce(
+        state(),
+        SocialDetailEvent.Loaded(
+            SocialDetailData(
+                post = testSocialPost(),
+                parents = listOf(testSocialPost(id = "parent-1")),
+            ),
+        ),
+    ).state
+
+    /** The post and conversation are both loaded, which is the steady detail state. */
+    private fun withReplies(vararg replies: SocialPostV2): SocialDetailState =
+        SocialDetailReducer.reduce(
+            ready(),
+            SocialDetailEvent.RepliesLoaded(replies.toList()),
+        ).state
+
+    @Test
+    fun loadedAsksForTheRealConversationAndKeepsCachedRepliesVisible() {
+        val reduction = SocialDetailReducer.reduce(
+            state(),
+            SocialDetailEvent.Loaded(
+                SocialDetailData(
+                    post = testSocialPost(),
+                    parents = listOf(testSocialPost(id = "parent-1")),
+                    replies = listOf(
+                        testSocialPost(id = "reply-1"),
+                        // The post itself and a parent must never be listed as replies.
+                        testSocialPost(id = "post-1"),
+                        testSocialPost(id = "parent-1"),
+                    ),
+                ),
+            ),
+        )
+
+        assertEquals(SocialDetailPhase.Ready, reduction.state.phase)
+        assertEquals(listOf("reply-1"), reduction.state.replies.map { it.id })
+        assertEquals(SocialRepliesPhase.Loading, reduction.state.repliesPhase)
+        assertEquals(
+            listOf(SocialDetailEffect.LoadReplies(SOCIAL_SOURCE_ID, "post-1")),
+            reduction.effects,
+        )
+    }
+
+    @Test
+    fun aConversationFailureKeepsCachedRepliesAndOffersARetry() {
+        val withError = SocialDetailReducer.reduce(
+            withReplies(testSocialPost(id = "reply-1")),
+            SocialDetailEvent.RepliesFailed("HTTP 500"),
+        ).state
+
+        assertEquals(SocialRepliesPhase.Failed, withError.repliesPhase)
+        assertEquals("HTTP 500", withError.repliesError)
+        // The cached reply row survives the failure instead of blanking the section.
+        assertEquals(listOf("reply-1"), withError.replies.map { it.id })
+        assertFalse(withError.repliesAreEmpty)
+
+        val retry = SocialDetailReducer.reduce(withError, SocialDetailEvent.RetryReplies)
+        assertEquals(SocialRepliesPhase.Loading, retry.state.repliesPhase)
+        assertNull(retry.state.repliesError)
+        assertEquals(
+            listOf(SocialDetailEffect.LoadReplies(SOCIAL_SOURCE_ID, "post-1")),
+            retry.effects,
+        )
+    }
+
+    @Test
+    fun anEmptyConversationIsReadyAndEmptyNotFailed() {
+        val state = withReplies()
+
+        assertEquals(SocialRepliesPhase.Ready, state.repliesPhase)
+        assertTrue(state.repliesAreEmpty)
+        assertNull(state.repliesError)
+    }
+
+    @Test
+    fun conversationRowsDeduplicateAgainstThePostAndItsParents() {
+        val state = SocialDetailReducer.reduce(
+            ready(),
+            SocialDetailEvent.RepliesLoaded(
+                listOf(
+                    testSocialPost(id = "reply-1"),
+                    testSocialPost(id = "reply-1"),
+                    testSocialPost(id = "post-1"),
+                    testSocialPost(id = "parent-1"),
+                ),
+            ),
+        ).state
+
+        assertEquals(listOf("reply-1"), state.replies.map { it.id })
+    }
+
+    @Test
+    fun aReplyRowOpensItsOwnRoute() {
+        val state = withReplies(testSocialPost(id = "reply-1"))
+
+        val reduction = SocialDetailReducer.reduce(
+            state,
+            SocialDetailEvent.OpenReply("reply-1"),
+        )
+
+        val effect = reduction.effects.single() as SocialDetailEffect.OpenItem
+        assertEquals("reply-1", effect.item.id)
+        assertTrue(
+            SocialDetailReducer.reduce(state, SocialDetailEvent.OpenReply("ghost")).effects.isEmpty(),
+        )
+    }
+
+    @Test
+    fun retryResetsTheConversationPhaseToo() {
+        val failed = SocialDetailReducer.reduce(
+            ready(),
+            SocialDetailEvent.RepliesFailed("超时"),
+        ).state
+
+        val reduction = SocialDetailReducer.reduce(failed, SocialDetailEvent.Retry)
+
+        assertEquals(SocialRepliesPhase.Loading, reduction.state.repliesPhase)
+        assertNull(reduction.state.repliesError)
+    }
+
+    @Test
+    fun retryReadsTheRouteIdentity() {
+        val reduction = SocialDetailReducer.reduce(state(), SocialDetailEvent.Retry)
+
+        assertEquals(
+            listOf(SocialDetailEffect.Load(SOCIAL_SOURCE_ID, "post-1")),
+            reduction.effects,
+        )
+        assertEquals(SocialDetailPhase.Loading, reduction.state.phase)
+    }
+
+    @Test
+    fun loadedCarriesThePostAndItsCachedParentChain() {
+        val state = ready()
+
+        assertEquals(SocialDetailPhase.Ready, state.phase)
+        assertEquals("post-1", state.post?.id)
+        assertEquals(listOf("parent-1"), state.parents.map { it.id })
+        assertTrue(state.canOpenOriginal)
+    }
+
+    @Test
+    fun aPostThatIsNotCachedIsReportedAsMissingNotFabricated() {
+        val state = SocialDetailReducer.reduce(state(), SocialDetailEvent.Missing).state
+
+        assertEquals(SocialDetailPhase.Missing, state.phase)
+        assertNull(state.post)
+        // The canonical link from the entry still allows a real open action.
+        assertEquals("https://social.example/@jia/post-1", state.canonicalUrl)
+        assertTrue(state.canOpenOriginal)
+    }
+
+    @Test
+    fun aFailedReadKeepsTheErrorForTheRetryPane() {
+        val state = SocialDetailReducer.reduce(
+            state(),
+            SocialDetailEvent.LoadFailed("数据库损坏"),
+        ).state
+
+        assertEquals(SocialDetailPhase.Missing, state.phase)
+        assertEquals("数据库损坏", state.errorMessage)
+    }
+
+    @Test
+    fun anInteractionTogglesOptimisticallyAndRollsBackOnFailure() {
+        val pending = SocialDetailReducer.reduce(
+            ready(),
+            SocialDetailEvent.ToggleInteraction(SocialInteraction.LIKE),
+        )
+        val optimistic = pending.state.post!!
+        assertTrue(optimistic.active(SocialInteraction.LIKE))
+        assertEquals(4, optimistic.count(SocialInteraction.LIKE))
+        assertTrue(pending.state.isPending)
+        assertEquals(1, pending.effects.size)
+
+        val failed = SocialDetailReducer.reduce(
+            pending.state,
+            SocialDetailEvent.InteractionFailed(SocialInteraction.LIKE, "服务器拒绝了这次操作"),
+        ).state
+        assertEquals(3, failed.post!!.count(SocialInteraction.LIKE))
+        assertTrue(!failed.post!!.active(SocialInteraction.LIKE))
+        assertEquals("服务器拒绝了这次操作", failed.notice)
+        assertTrue(!failed.isPending)
+    }
+
+    @Test
+    fun interactionsThePostDoesNotPermitAreIgnored() {
+        val state = SocialDetailReducer.reduce(
+            state(),
+            SocialDetailEvent.Loaded(
+                SocialDetailData(
+                    post = testSocialPost(
+                        permitted = setOf(SocialInteraction.LIKE),
+                        counts = mapOf(SocialInteraction.LIKE to 1),
+                    ),
+                ),
+            ),
+        ).state
+
+        val reduction = SocialDetailReducer.reduce(
+            state,
+            SocialDetailEvent.ToggleInteraction(SocialInteraction.BOOKMARK),
+        )
+        assertTrue(reduction.effects.isEmpty())
+        assertEquals(state, reduction.state)
+    }
+
+    @Test
+    fun succeededInteractionTakesTheServerCounts() {
+        val pending = SocialDetailReducer.reduce(
+            ready(),
+            SocialDetailEvent.ToggleInteraction(SocialInteraction.BOOKMARK),
+        ).state
+
+        val succeeded = SocialDetailReducer.reduce(
+            pending,
+            SocialDetailEvent.InteractionSucceeded(
+                testSocialPost(
+                    counts = mapOf(SocialInteraction.BOOKMARK to 5),
+                    active = setOf(SocialInteraction.BOOKMARK),
+                ),
+            ),
+        ).state
+
+        assertEquals(5, succeeded.post!!.count(SocialInteraction.BOOKMARK))
+        assertTrue(!succeeded.isPending)
+    }
+
+    @Test
+    fun parentAndOriginalActionsAreRealRoutes() {
+        val parent = SocialDetailReducer.reduce(ready(), SocialDetailEvent.OpenParent("parent-1"))
+        val effect = parent.effects.single() as SocialDetailEffect.OpenItem
+        assertEquals("parent-1", effect.item.id)
+
+        assertEquals(
+            listOf(SocialDetailEffect.OpenExternal("https://social.example/@jia/post-1")),
+            SocialDetailReducer.reduce(ready(), SocialDetailEvent.OpenOriginal).effects,
+        )
+        assertEquals(
+            listOf(SocialDetailEffect.CopyToClipboard("https://social.example/@jia/post-1")),
+            SocialDetailReducer.reduce(ready(), SocialDetailEvent.CopyLink).effects,
+        )
+        assertEquals(
+            listOf(
+                SocialDetailEffect.ShareItem("岛民甲", "https://social.example/@jia/post-1"),
+            ),
+            SocialDetailReducer.reduce(ready(), SocialDetailEvent.Share).effects,
+        )
+    }
+
+    @Test
+    fun anUncachedPostWithoutALinkCannotOpenAnything() {
+        val state = SocialDetailState(sourceId = SOCIAL_SOURCE_ID, postId = "post-1")
+
+        val reduction = SocialDetailReducer.reduce(state, SocialDetailEvent.OpenOriginal)
+        assertTrue(reduction.effects.isEmpty())
+        assertEquals("该动态没有可打开的原文链接", reduction.state.notice)
+    }
+}
