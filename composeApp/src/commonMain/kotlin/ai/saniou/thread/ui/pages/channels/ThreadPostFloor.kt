@@ -3,6 +3,10 @@ package ai.saniou.thread.ui.pages.channels
 import ai.saniou.coreui.design.primitives.ThreadAvatar
 import ai.saniou.coreui.design.primitives.ThreadIcon
 import ai.saniou.coreui.design.primitives.ThreadIconName
+import ai.saniou.coreui.design.primitives.ThreadIconButton
+import ai.saniou.coreui.design.primitives.ThreadIconButtonSize
+import ai.saniou.coreui.design.primitives.ThreadIconButtonVariant
+import ai.saniou.coreui.design.primitives.ThreadSurface
 import ai.saniou.coreui.design.tokens.ThreadLayout
 import ai.saniou.coreui.design.tokens.ThreadTheme
 import ai.saniou.coreui.design.tokens.threadReadingMeasure
@@ -25,7 +29,10 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -33,6 +40,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
 
 /**
  * One floor of contract §7.2.
@@ -126,6 +136,7 @@ internal fun PostFloor(
                         onClick = { onEvent(ThreadEventV2.ReplyTo(post.id)) },
                     )
                 }
+                FloorMenu(post = post, onEvent = onEvent)
             }
             when {
                 post.isDeleted -> BasicText(
@@ -265,4 +276,86 @@ private fun NestedReplyRow(reply: ThreadNestedReplyV2) {
             }
         }
     }
+}
+
+
+/**
+ * 楼层 ⋯ 菜单：复制链接 / 举报 / 屏蔽作者 / 编辑 / 删除，按服务端声明的权限显示。
+ *
+ * Anchored `Popup`, not a Material dropdown: the menu is a `ThreadSurface` so it follows
+ * the same radius/hairline/ink tokens as the rest of the reader.
+ */
+@Composable
+private fun FloorMenu(post: ThreadPostV2, onEvent: (ThreadEventV2) -> Unit) {
+    val colors = ThreadTheme.colors
+    val typography = ThreadTheme.typography
+    val spacing = ThreadTheme.spacing
+    var open by remember { mutableStateOf(false) }
+    Box {
+        ThreadIconButton(
+            contentDescription = post.floor?.let { "第 $it 楼更多操作" } ?: "更多操作",
+            onClick = { open = true },
+            variant = ThreadIconButtonVariant.Plain,
+            size = ThreadIconButtonSize.Small,
+        ) {
+            ThreadIcon(name = ThreadIconName.More, tint = colors.inkMuted)
+        }
+        if (open) {
+            Popup(
+                onDismissRequest = { open = false },
+                properties = PopupProperties(focusable = true),
+            ) {
+                ThreadSurface(
+                    modifier = Modifier.width(168.dp),
+                    level = ai.saniou.coreui.design.tokens.ThreadSurfaceLevel.Raised,
+                    contentPadding = spacing.s6,
+                ) {
+                    FloorMenuRow("复制链接") {
+                        open = false
+                        onEvent(ThreadEventV2.CopyPostLink(post.id))
+                    }
+                    if (post.canReport) {
+                        FloorMenuRow("举报") {
+                            open = false
+                            onEvent(ThreadEventV2.ReportPost(post.id))
+                        }
+                    }
+                    if (!post.isOwn && post.authorId.isNotBlank()) {
+                        FloorMenuRow("屏蔽作者") {
+                            open = false
+                            onEvent(ThreadEventV2.BlockAuthor(post.id))
+                        }
+                    }
+                    if (post.canEdit) {
+                        FloorMenuRow("编辑") {
+                            open = false
+                            onEvent(ThreadEventV2.EditPost(post.id))
+                        }
+                    }
+                    if (post.canDelete) {
+                        FloorMenuRow("删除") {
+                            open = false
+                            onEvent(ThreadEventV2.RequestDeletePost(post.id))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FloorMenuRow(label: String, onClick: () -> Unit) {
+    val colors = ThreadTheme.colors
+    val typography = ThreadTheme.typography
+    val spacing = ThreadTheme.spacing
+    BasicText(
+        text = label,
+        style = typography.body.copy(color = colors.ink),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(ThreadTheme.radius.sm))
+            .clickable(onClick = onClick)
+            .padding(horizontal = spacing.s12, vertical = spacing.s8),
+    )
 }
