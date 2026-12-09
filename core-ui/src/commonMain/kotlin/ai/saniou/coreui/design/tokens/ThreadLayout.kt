@@ -27,6 +27,9 @@ object ThreadLayout {
     /** Dialog is 480 wide at most (contract §4). */
     val dialogMaxWidth: Dp = 480.dp
 
+    /** Wide directory/dialog surface: 560dp, the same measure as a desktop sheet. */
+    val wideDialogWidth: Dp = 560.dp
+
     /** Empty/error copy stops at 480 so a display headline never runs full width. */
     val emptyMaxWidth: Dp = 480.dp
 
@@ -99,6 +102,9 @@ object ThreadLayout {
     val railItem: Dp = 56.dp
     val railIcon: Dp = 22.dp
 
+    /** Contract: the selected rail plate spans the full rail with a 3dp accent edge bar. */
+    val railAccentBar: Dp = 3.dp
+
     /** The workspace window floats 12dp in from the shell's sunken canvas. */
     val canvasInset: Dp = 12.dp
 
@@ -110,8 +116,12 @@ object ThreadLayout {
 
     /** Fixed workspace columns; only the reader absorbs the remaining width. */
     val channelDirectoryWidth: Dp = 240.dp
+    val channelListWidth: Dp = 260.dp
     val topicListWidth: Dp = 320.dp
     val feedListWidth: Dp = 360.dp
+
+    /** Hit strip of a draggable pane divider; the visible line stays 1dp inside it. */
+    val paneDividerHit: Dp = 8.dp
 
     /** Board list rows: channel and topic rows are 56dp; the channel tile is 36dp. */
     val listRowHeight: Dp = 56.dp

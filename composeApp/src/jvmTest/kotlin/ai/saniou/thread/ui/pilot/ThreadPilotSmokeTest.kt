@@ -131,7 +131,10 @@ class WorkspaceSmokeTest {
         onNodeWithText("提及").assertExists()
         onNodeWithText("消息箱是空的。").assertExists()
 
-        onNodeWithTag(ThreadShellTestTags.railItem(ThreadDestination.Chat)).performClick()
+        // 聊天 is not a primary rail item; the account menu keeps it reachable.
+        onNodeWithTag(ThreadShellTestTags.AccountButton).performClick()
+        waitForIdle()
+        onNodeWithText(ThreadDestination.Chat.label).performClick()
         waitForIdle()
         onNodeWithText("当前来源没有可用的聊天连接器。").assertExists()
 
@@ -155,7 +158,9 @@ class WorkspaceSmokeTest {
         }
         waitForIdle()
 
-        onNodeWithTag(ThreadShellTestTags.railItem(ThreadDestination.Settings)).performClick()
+        onNodeWithTag(ThreadShellTestTags.AccountButton).performClick()
+        waitForIdle()
+        onNodeWithText(ThreadDestination.Settings.label).performClick()
         waitForIdle()
         onNodeWithText("外观设置").assertExists()
 

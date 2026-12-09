@@ -10,9 +10,8 @@ import ai.saniou.coreui.design.primitives.ThreadFieldType
 import ai.saniou.coreui.design.primitives.ThreadIconButton
 import ai.saniou.coreui.design.primitives.ThreadIconButtonSize
 import ai.saniou.coreui.design.primitives.ThreadIconButtonVariant
-import ai.saniou.coreui.design.primitives.ThreadSegmented
 import ai.saniou.coreui.design.primitives.ThreadSkeletonRow
-import ai.saniou.coreui.design.primitives.ThreadTabItem
+import ai.saniou.coreui.design.primitives.ThreadIcon
 import ai.saniou.coreui.design.primitives.threadHovered
 import ai.saniou.coreui.design.tokens.ThreadLayout
 import ai.saniou.coreui.design.tokens.ThreadTheme
@@ -36,13 +35,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -51,6 +51,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 
 /**
  * The board's two scopes of the channel list. 推荐 is the source catalog as ranked by the
@@ -80,6 +81,7 @@ internal fun ThreadChannelListPane(
     onOpenDirectory: () -> Unit,
     scope: ThreadChannelScope,
     onScopeChange: (ThreadChannelScope) -> Unit,
+    onOpenSearch: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val colors = ThreadTheme.colors
@@ -97,17 +99,7 @@ internal fun ThreadChannelListPane(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(spacing.s4),
         ) {
-            ThreadSegmented(
-                items = ThreadChannelScope.entries.map { option ->
-                    ThreadTabItem(id = option.id, label = option.label)
-                },
-                selectedId = scope.id,
-                onSelect = { id ->
-                    ThreadChannelScope.entries.firstOrNull { it.id == id }?.let(onScopeChange)
-                },
-                // Board tabs hug their labels rather than splitting the whole header.
-                modifier = Modifier.width(ThreadLayout.minTouchTarget * 4),
-            )
+            ChannelScopeMenu(scope = scope, onScopeChange = onScopeChange)
             Spacer(modifier = Modifier.weight(1f))
             LocalChannelComposeAffordance.current?.let { affordance ->
                 ThreadIconButton(
@@ -132,23 +124,49 @@ internal fun ThreadChannelListPane(
                 contentDescription = "版块目录",
             )
         }
-        // Client-side filter of the catalog (`ChannelEvent.FilterChanged`), not a
-        // server search dressed up as one.
-        ThreadField(
-            value = state.filter,
-            onValueChange = { onEvent(ChannelEvent.FilterChanged(it)) },
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = spacing.s12, vertical = spacing.s4),
-            type = ThreadFieldType.Search,
-            placeholder = "搜索板块",
-            fieldContentDescription = "搜索板块",
-            onClear = if (state.filter.isBlank()) {
-                null
-            } else {
-                { onEvent(ChannelEvent.FilterChanged("")) }
-            },
-        )
+        // Primary search is the global surface; the catalog filter is a secondary control
+        // and only appears when the reader asks for it or a filter is already active.
+        var filterOpen by remember(state.selectedSourceId) { mutableStateOf(false) }
+        if (onOpenSearch != null) {
+            ChannelSearchEntry(
+                onOpenSearch = onOpenSearch,
+                filterOpen = filterOpen,
+                hasFilter = state.filter.isNotBlank(),
+                onToggleFilter = { filterOpen = !filterOpen },
+                modifier = Modifier.padding(horizontal = spacing.s12, vertical = spacing.s4),
+            )
+            if (filterOpen || state.filter.isNotBlank()) {
+                ThreadField(
+                    value = state.filter,
+                    onValueChange = { onEvent(ChannelEvent.FilterChanged(it)) },
+                    modifier = Modifier.padding(horizontal = spacing.s12, vertical = spacing.s4),
+                    type = ThreadFieldType.Search,
+                    placeholder = "筛选当前目录",
+                    fieldContentDescription = "筛选板块目录",
+                    onClear = if (state.filter.isBlank()) {
+                        null
+                    } else {
+                        { onEvent(ChannelEvent.FilterChanged("")) }
+                    },
+                )
+            }
+        } else {
+            ThreadField(
+                value = state.filter,
+                onValueChange = { onEvent(ChannelEvent.FilterChanged(it)) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = spacing.s12, vertical = spacing.s4),
+                type = ThreadFieldType.Search,
+                placeholder = "搜索板块",
+                fieldContentDescription = "搜索板块",
+                onClear = if (state.filter.isBlank()) {
+                    null
+                } else {
+                    { onEvent(ChannelEvent.FilterChanged("")) }
+                },
+            )
+        }
         Box(modifier = Modifier.fillMaxSize()) {
             when {
                 state.isCatalogLoading -> Column(modifier = Modifier.fillMaxWidth()) {
@@ -282,7 +300,8 @@ private fun ChannelListRow(
                 onClick = onClick,
             )
             .padding(horizontal = spacing.s16, vertical = spacing.s8)
-            .semantics { if (selected) this.selected = true },
+            .semantics { if (selected) this.selected = true }
+            .testTag(ThreadChannelsTestTags.channelRow(channel.id)),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(spacing.s12),
     ) {
@@ -305,17 +324,18 @@ private fun ChannelListRow(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            if (stats.isNotBlank()) {
-                BasicText(
-                    text = stats,
-                    style = typography.label.copy(
-                        color = colors.inkMuted,
-                        fontFeatureSettings = "tnum",
-                    ),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
+        }
+        if (stats.isNotBlank()) {
+            BasicText(
+                text = stats,
+                modifier = Modifier.testTag(ThreadChannelsTestTags.channelStats(channel.id)),
+                style = typography.label.copy(
+                    color = colors.inkMuted,
+                    fontFeatureSettings = "tnum",
+                ),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }

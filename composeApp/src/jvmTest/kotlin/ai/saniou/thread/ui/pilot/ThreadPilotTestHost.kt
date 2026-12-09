@@ -5,6 +5,8 @@ import ai.saniou.thread.feature.channels.ChannelDependencies
 import ai.saniou.thread.feature.feed.FeedDependencies
 import ai.saniou.thread.feature.thread.ThreadDependencies
 import ai.saniou.thread.ui.app.ThreadWorkspace
+import ai.saniou.thread.ui.pages.channels.ThreadChannelsPaneWidths
+import ai.saniou.thread.ui.pages.search.ThreadSearchDependencies
 import ai.saniou.thread.ui.pages.settings.ThreadSettingsDependencies
 import ai.saniou.thread.ui.shell.ThreadDestination
 import androidx.compose.foundation.layout.Box
@@ -39,6 +41,9 @@ internal fun WorkspaceTestHost(
     chatConnectors: List<ai.saniou.thread.ui.pages.chat.SourceChatConnector> = emptyList(),
     unreadBadges: Map<ThreadDestination, Int> = emptyMap(),
     initialDestination: ThreadDestination = ThreadDestination.Channels,
+    searchDependencies: ThreadSearchDependencies = remember { ThreadSearchDependencies() },
+    channelsPaneWidths: ThreadChannelsPaneWidths = ThreadChannelsPaneWidths(),
+    onChannelsPaneWidthsChange: (ThreadChannelsPaneWidths) -> Unit = {},
 ) {
     val feeds = feedDependencies ?: remember { WorkspaceFeedDependencies() }
     val settings = settingsDependencies
@@ -55,6 +60,7 @@ internal fun WorkspaceTestHost(
             threadDependencies = threadDependencies,
             feedDependencies = feeds,
             settingsDependencies = settings,
+            searchDependencies = searchDependencies,
             historyRepository = historyRepository,
             inboxRepository = inboxRepository,
             inboxPagingRepository = inboxPagingRepository,
@@ -65,6 +71,8 @@ internal fun WorkspaceTestHost(
             mode = mode,
             reducedMotion = true,
             unreadBadges = unreadBadges,
+            channelsPaneWidths = channelsPaneWidths,
+            onChannelsPaneWidthsChange = onChannelsPaneWidthsChange,
         )
     }
 }

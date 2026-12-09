@@ -4,6 +4,7 @@ import ai.saniou.coreui.design.primitives.ThreadButton
 import ai.saniou.coreui.design.primitives.ThreadButtonSize
 import ai.saniou.coreui.design.primitives.ThreadButtonVariant
 import ai.saniou.coreui.design.primitives.ThreadDialog
+import ai.saniou.coreui.design.tokens.ThreadLayout
 import ai.saniou.coreui.design.tokens.ThreadTheme
 import ai.saniou.thread.feature.channels.ChannelEvent
 import ai.saniou.thread.feature.channels.ChannelState
@@ -40,6 +41,7 @@ internal fun ThreadChannelDirectoryModal(
         onDismiss = onDismiss,
         title = "版块目录",
         dismissContentDescription = "关闭版块目录",
+        contentMaxWidth = ThreadLayout.wideDialogWidth,
         modifier = modifier,
     ) {
         ThreadChannelDirectoryContent(

@@ -11,6 +11,7 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -50,10 +51,12 @@ class WorkspaceReaderChromeTest {
             onNodeWithText("综合版").performClick()
             waitForIdle()
 
-            // topicCount / postCount of the catalog row, nothing else.
-            onNodeWithText("120 主题 · 860 回复").assertExists()
-            // The catalog row prints compact counts; the description lives in the header.
-            onAllNodesWithText("闲聊与日常").assertCountEquals(1)
+            // topicCount / postCount of the catalog row, printed by the header and the
+            // still-visible channel list row; nothing else.
+            onAllNodesWithText("120 主题 · 860 回复").onFirst().assertExists()
+            // The description lives in the header and in the still-visible channel row of
+            // the three-pane layout — two real catalog copies, no invented text.
+            onAllNodesWithText("闲聊与日常").assertCountEquals(2)
             onNodeWithText("今日", substring = true).assertDoesNotExist()
         }
 

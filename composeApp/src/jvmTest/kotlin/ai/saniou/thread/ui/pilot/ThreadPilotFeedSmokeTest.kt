@@ -1,6 +1,7 @@
 package ai.saniou.thread.ui.pilot
 
 import ai.saniou.thread.ui.pages.feed.ThreadFeedTestTags
+import ai.saniou.thread.ui.shell.ThreadDestination
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -35,7 +36,7 @@ class WorkspaceFeedSmokeTest {
                 )
             }
             waitForIdle()
-            onNodeWithText("信息流").performClick()
+            onNodeWithText(ThreadDestination.Feed.label).performClick()
             waitForIdle()
 
             onNodeWithTag(ThreadFeedTestTags.Skeleton).assertExists()
@@ -61,7 +62,7 @@ class WorkspaceFeedSmokeTest {
                 )
             }
             waitForIdle()
-            onNodeWithText("信息流").performClick()
+            onNodeWithText(ThreadDestination.Feed.label).performClick()
             waitForIdle()
 
             onNodeWithText("信息流是空的").assertExists()
@@ -84,7 +85,7 @@ class WorkspaceFeedSmokeTest {
                 )
             }
             waitForIdle()
-            onNodeWithText("信息流").performClick()
+            onNodeWithText(ThreadDestination.Feed.label).performClick()
             waitForIdle()
 
             onNodeWithText("信息流读取失败").assertExists()
@@ -124,7 +125,7 @@ class WorkspaceFeedSmokeTest {
                 )
             }
             waitForIdle()
-            onNodeWithText("信息流").performClick()
+            onNodeWithText(ThreadDestination.Feed.label).performClick()
             waitForIdle()
 
             onNodeWithTag(ThreadFeedTestTags.SourceFailures).assertExists()
@@ -162,7 +163,7 @@ class WorkspaceFeedSmokeTest {
                 )
             }
             waitForIdle()
-            onNodeWithText("信息流").performClick()
+            onNodeWithText(ThreadDestination.Feed.label).performClick()
             waitForIdle()
 
             onNodeWithText("加载更多").performClick()
@@ -192,7 +193,7 @@ class WorkspaceFeedSmokeTest {
             }
             waitForIdle()
             // At <720 the rail is a bottom bar: the glyph is the button, the label is text.
-            onNodeWithContentDescription("信息流").performClick()
+            onNodeWithContentDescription(ThreadDestination.Feed.label).performClick()
             waitForIdle()
 
             onNodeWithTag(ThreadFeedTestTags.List).assertExists()
@@ -236,7 +237,7 @@ class WorkspaceFeedSmokeTest {
                 )
             }
             waitForIdle()
-            onNodeWithContentDescription("信息流").performClick()
+            onNodeWithContentDescription(ThreadDestination.Feed.label).performClick()
             waitForIdle()
 
             onNodeWithTag(ThreadFeedTestTags.Page).requestFocus()
@@ -264,7 +265,7 @@ class WorkspaceFeedSmokeTest {
                 WorkspaceTestHost(channelDependencies = WorkspaceChannelDependencies())
             }
             waitForIdle()
-            onNodeWithText("信息流").performClick()
+            onNodeWithText(ThreadDestination.Feed.label).performClick()
             waitForIdle()
 
             onNodeWithTag(ThreadFeedTestTags.List).assertExists()

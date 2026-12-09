@@ -42,6 +42,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import ai.saniou.coreui.design.tokens.ThreadLayout
 import ai.saniou.coreui.design.tokens.ThreadSurfaceLevel
@@ -220,8 +221,8 @@ fun ThreadSheet(
 }
 
 /**
- * Centered dialog (contract §4): 480 wide at most, same dismissal rules as a
- * sheet, no nested dialog.
+ * Centered dialog (contract §4): 480 wide at most by default; a wide directory may ask
+ * for 560. Same dismissal rules as a sheet, no nested dialog.
  */
 @Composable
 fun ThreadDialog(
@@ -230,6 +231,7 @@ fun ThreadDialog(
     title: String,
     modifier: Modifier = Modifier,
     dismissContentDescription: String = "Dismiss dialog",
+    contentMaxWidth: Dp = ThreadLayout.dialogMaxWidth,
     actions: (@Composable RowScope.() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -262,7 +264,7 @@ fun ThreadDialog(
                 Column(
                     modifier = Modifier
                         .padding(spacing.s24)
-                        .widthIn(max = ThreadLayout.dialogMaxWidth)
+                        .widthIn(max = contentMaxWidth)
                         .fillMaxWidth()
                         .focusRequester(focusRequester)
                         .focusable()

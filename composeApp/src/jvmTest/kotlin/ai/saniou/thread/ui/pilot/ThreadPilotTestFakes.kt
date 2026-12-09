@@ -115,6 +115,8 @@ internal class WorkspaceChannelDependencies(
     private val source: ChannelSource = threadTestSource,
     var catalogError: String? = null,
     var topicsError: String? = null,
+    /** Wired only by tests that exercise the 发帖 card; the default keeps it absent. */
+    override val supportsComposing: Boolean = false,
 ) : ChannelDependencies {
     val topicRequests = mutableListOf<Triple<String, String, PageToken?>>()
     val sortRequests = mutableListOf<ChannelTopicSort?>()

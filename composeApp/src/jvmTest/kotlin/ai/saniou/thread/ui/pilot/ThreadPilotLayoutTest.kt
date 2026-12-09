@@ -18,9 +18,8 @@ import kotlin.test.assertEquals
 /**
  * Board geometry of the m28171 pilot, asserted on measured layout instead of pixels.
  *
- * The rail is one 72dp column at every width, the three workspace lists keep their fixed
- * board widths (240 / 320 / 360) at 1440×900, and the three continuous columns share one
- * top edge so their 56dp headers sit on the same line.
+ * The rail is one 72dp column at every width, the selected plate fills it, and the three
+ * Channels columns share one top edge at 1440×900 (260 / 320 / reader).
  */
 @OptIn(ExperimentalTestApi::class)
 class WorkspaceLayoutTest {
@@ -32,15 +31,17 @@ class WorkspaceLayoutTest {
 
         onNodeWithTag(ThreadShellTestTags.Rail).assertWidthIsEqualTo(72.dp)
         onNodeWithTag(ThreadShellTestTags.railItem(ThreadDestination.Channels))
-            .assertWidthIsEqualTo(56.dp)
+            .assertWidthIsEqualTo(72.dp)
             .assertHeightIsEqualTo(56.dp)
-        onNodeWithTag(ThreadChannelsTestTags.ChannelList).assertWidthIsEqualTo(320.dp)
+        onNodeWithTag(ThreadChannelsTestTags.ChannelList).assertWidthIsEqualTo(260.dp)
         val listTop = onNodeWithTag(ThreadChannelsTestTags.ChannelList)
             .fetchSemanticsNode().positionInRoot.y
 
         onNodeWithText("综合版").performClick()
         waitForIdle()
 
+        // Three live panes at 1440: the channel list stays while the topic list fills in.
+        onNodeWithTag(ThreadChannelsTestTags.ChannelList).assertExists()
         onNodeWithTag(ThreadChannelsTestTags.TopicList).assertWidthIsEqualTo(320.dp)
         val topicTop = onNodeWithTag(ThreadChannelsTestTags.TopicList)
             .fetchSemanticsNode().positionInRoot.y

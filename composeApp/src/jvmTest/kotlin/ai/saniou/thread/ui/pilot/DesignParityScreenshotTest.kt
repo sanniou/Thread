@@ -11,6 +11,7 @@ import ai.saniou.thread.ui.pages.channels.ThreadImageItem
 import ai.saniou.thread.ui.pages.channels.ThreadImageViewerHost
 import ai.saniou.thread.ui.pages.channels.ThreadImageViewerState
 import ai.saniou.thread.feature.thread.PostMedia
+import ai.saniou.thread.feature.channels.ChannelItem
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -51,6 +52,67 @@ class DesignParityScreenshotTest {
 
     @Test
     fun chat() = shoot(ThreadDestination.Chat, "design-chat.png")
+
+    @Test
+    fun channelsThreePane() = runDesktopComposeUiTest(width = 1440, height = 900) {
+        val channels = listOf(
+            threadTestChannel,
+            ChannelItem(
+                id = "c2",
+                name = "Linux 体验分享",
+                groupId = "g1",
+                groupName = "综合",
+                description = "Arch / CachyOS",
+                topicCount = 1300,
+                postCount = 2400,
+                emoji = "🐧",
+            ),
+            ChannelItem(
+                id = "c3",
+                name = "摄影与旅行",
+                groupId = "g1",
+                groupName = "综合",
+                description = "用镜头记录生活",
+                topicCount = 900,
+                postCount = 1800,
+                emoji = "📷",
+            ),
+            ChannelItem(
+                id = "c4",
+                name = "数码硬件",
+                groupId = "g1",
+                groupName = "综合",
+                description = "显卡 / 电脑 / 外设",
+                topicCount = 1200,
+                postCount = 3100,
+                emoji = "🖥",
+            ),
+            ChannelItem(
+                id = "c5",
+                name = "技术与交流",
+                groupId = "g1",
+                groupName = "综合",
+                description = "开发 · 运维 · 架构",
+                topicCount = 800,
+                postCount = 1600,
+                emoji = "⌨",
+            ),
+        )
+        setContent {
+            WorkspaceTestHost(
+                channelDependencies = WorkspaceChannelDependencies(channels = channels),
+            )
+        }
+        waitForIdle()
+        onNodeWithText("综合版").performClick()
+        waitForIdle()
+        onNodeWithText("真实主题标题").performClick()
+        waitForIdle()
+        writePng(
+            onNodeWithTag(ThreadShellTestTags.Shell).captureToImage(),
+            "design-channels-three-pane.png",
+        )
+    }
 
     @Test
     fun settings() = shoot(ThreadDestination.Settings, "design-settings.png")

@@ -1,9 +1,5 @@
 package ai.saniou.thread.ui
 
-import ai.saniou.coreui.design.primitives.ThreadIconButton
-import ai.saniou.coreui.design.primitives.ThreadIconButtonSize
-import ai.saniou.coreui.design.primitives.ThreadIconButtonVariant
-import ai.saniou.coreui.design.tokens.ThreadTheme
 import ai.saniou.thread.DesktopAttachmentPicker
 import ai.saniou.thread.createAppDi
 import ai.saniou.thread.platform.DesktopShareService
@@ -13,7 +9,6 @@ import ai.saniou.thread.feature.app.shareLink
 import ai.saniou.thread.feature.desktop.runExitStorageCleanup
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
@@ -60,37 +55,6 @@ fun runThreadAppWindow(args: Array<String>) = application {
                 minimize = { window.minimize() },
                 maximize = { window.toggleMaximized() },
             ),
-            windowControls = {
-                val colors = ThreadTheme.colors
-                val typography = ThreadTheme.typography
-                ThreadIconButton(
-                    contentDescription = "最小化窗口",
-                    onClick = { window.minimize() },
-                    variant = ThreadIconButtonVariant.Plain,
-                    size = ThreadIconButtonSize.Small,
-                ) {
-                    BasicText("—", style = typography.bodyStrong.copy(color = colors.inkSecondary))
-                }
-                ThreadIconButton(
-                    contentDescription = "最大化或还原窗口",
-                    onClick = { window.toggleMaximized() },
-                    variant = ThreadIconButtonVariant.Plain,
-                    size = ThreadIconButtonSize.Small,
-                ) {
-                    BasicText("□", style = typography.bodyStrong.copy(color = colors.inkSecondary))
-                }
-                ThreadIconButton(
-                    contentDescription = "关闭窗口",
-                    onClick = {
-                        runExitStorageCleanup(di)
-                        exitApplication()
-                    },
-                    variant = ThreadIconButtonVariant.Plain,
-                    size = ThreadIconButtonSize.Small,
-                ) {
-                    BasicText("×", style = typography.bodyStrong.copy(color = colors.inkSecondary))
-                }
-            },
         )
     }
 }

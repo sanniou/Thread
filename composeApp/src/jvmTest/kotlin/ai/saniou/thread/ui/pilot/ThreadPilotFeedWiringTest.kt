@@ -3,6 +3,7 @@ package ai.saniou.thread.ui.pilot
 import ai.saniou.thread.feature.dialect.FeedFilterKind
 import ai.saniou.thread.feature.feed.FeedSourceFailure
 import ai.saniou.thread.ui.pages.feed.ThreadFeedTestTags
+import ai.saniou.thread.ui.shell.ThreadDestination
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -35,7 +36,7 @@ class WorkspaceFeedWiringTest {
             waitForIdle()
             assertTrue(feeds.loads.isEmpty(), "no feed read before the destination is opened")
 
-            onNodeWithText("信息流").performClick()
+            onNodeWithText(ThreadDestination.Feed.label).performClick()
             waitForIdle()
 
             val call = feeds.loads.single()
@@ -60,7 +61,7 @@ class WorkspaceFeedWiringTest {
                 )
             }
             waitForIdle()
-            onNodeWithText("信息流").performClick()
+            onNodeWithText(ThreadDestination.Feed.label).performClick()
             waitForIdle()
 
             onNodeWithTag(ThreadFeedTestTags.row("nmb:t1")).performClick()
@@ -90,7 +91,7 @@ class WorkspaceFeedWiringTest {
                 )
             }
             waitForIdle()
-            onNodeWithText("信息流").performClick()
+            onNodeWithText(ThreadDestination.Feed.label).performClick()
             waitForIdle()
 
             onNodeWithTag(ThreadFeedTestTags.row("nmb:t1")).performClick()
@@ -132,7 +133,7 @@ class WorkspaceFeedWiringTest {
                 )
             }
             waitForIdle()
-            onNodeWithText("信息流").performClick()
+            onNodeWithText(ThreadDestination.Feed.label).performClick()
             waitForIdle()
 
             onNodeWithText("贴吧 读取失败").assertExists()
@@ -160,7 +161,7 @@ class WorkspaceFeedWiringTest {
                 )
             }
             waitForIdle()
-            onNodeWithText("信息流").performClick()
+            onNodeWithText(ThreadDestination.Feed.label).performClick()
             waitForIdle()
 
             onNodeWithText("热门").performClick()
@@ -183,7 +184,7 @@ class WorkspaceFeedWiringTest {
                 )
             }
             waitForIdle()
-            onNodeWithText("信息流").performClick()
+            onNodeWithText(ThreadDestination.Feed.label).performClick()
             waitForIdle()
 
             onNodeWithText("贴吧").performClick()

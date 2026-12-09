@@ -65,6 +65,9 @@ data class AppearancePreferences(
     val motionMode: MotionMode = MotionMode.SYSTEM,
     val readerLineHeight: Float = 1.65f,
     val readerWidthDp: Int = 760,
+    /** Persisted Channels pane widths (list / topics); the reader takes the remainder. */
+    val channelListWidthDp: Int = 260,
+    val channelTopicWidthDp: Int = 320,
     val fontFamily: InterfaceFont = InterfaceFont.SYSTEM,
     val accent: AccentScheme = AccentScheme.INDIGO,
     val navLayout: NavigationLayout = NavigationLayout.AUTO,
@@ -85,6 +88,8 @@ data class AppearancePreferences(
         require(fontScale in 0.85f..1.4f)
         require(readerLineHeight in 1.2f..2.2f)
         require(readerWidthDp in 520..1_080)
+        require(channelListWidthDp in 200..360)
+        require(channelTopicWidthDp in 240..520)
         require(navOrder.size <= 8)
         require(shortcutOverrides.size <= 64)
         require(windowOpacityPercent in 70..100)

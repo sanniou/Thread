@@ -21,6 +21,7 @@ import ai.saniou.thread.ui.pages.settings.ThreadSettingsDependencies
 import ai.saniou.coreui.platform.AttachmentPicker
 import ai.saniou.thread.domain.repository.InboxPagingRepository
 import ai.saniou.thread.domain.repository.PostDraftRepository
+import ai.saniou.thread.ui.pages.channels.ThreadChannelsPaneWidths
 import ai.saniou.thread.ui.shell.ThreadDestination
 import ai.saniou.thread.ui.shell.ThreadWindowActions
 import ai.saniou.thread.feature.app.resolveThreadRepositories
@@ -29,9 +30,9 @@ import ai.saniou.thread.feature.wiring.DomainContentBlockFilter
 import ai.saniou.thread.feature.wiring.DomainFeedDependencies
 import ai.saniou.thread.feature.wiring.DomainThreadDependencies
 import ai.saniou.thread.feature.wiring.PostBookmarkWriter
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -39,8 +40,10 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import org.kodein.di.DI
 import org.kodein.di.direct
 import org.kodein.di.instance
@@ -64,9 +67,9 @@ fun ThreadApp(
     onShare: ((title: String, link: String) -> Unit)? = null,
     titleBarModifier: Modifier = Modifier,
     windowActions: ThreadWindowActions? = null,
-    windowControls: (@Composable RowScope.() -> Unit)? = null,
 ) {
     val repositories = remember(di) { resolveThreadRepositories(di) }
+    val appearanceScope = rememberCoroutineScope()
     val clipboard = rememberThreadClipboard()
     val inboxPagingRepository = remember(di) { di.direct.instance<InboxPagingRepository>() }
     // One lookup for every surface that stores drafts: the composer inside the Channels
@@ -106,6 +109,25 @@ fun ThreadApp(
         ThemeMode.SYSTEM, null -> if (systemDark) ThreadThemeMode.Graphite else ThreadThemeMode.Paper
     }
     val reducedMotion = preferences?.motionMode == MotionMode.REDUCED
+    val channelsPaneWidths = ThreadChannelsPaneWidths(
+        channelList = preferences?.channelListWidthDp?.dp ?: ThreadChannelsPaneWidths().channelList,
+        topicList = preferences?.channelTopicWidthDp?.dp ?: ThreadChannelsPaneWidths().topicList,
+    )
+    val saveChannelsPaneWidths: (ThreadChannelsPaneWidths) -> Unit = { widths ->
+        val current = preferences
+        if (current != null) {
+            appearanceScope.launch {
+                runCatching {
+                    repositories.appearanceRepository.save(
+                        current.copy(
+                            channelListWidthDp = widths.channelList.value.roundToInt(),
+                            channelTopicWidthDp = widths.topicList.value.roundToInt(),
+                        ),
+                    )
+                }
+            }
+        }
+    }
     val share: (String, String) -> Unit = onShare ?: { _, _ -> }
     val channelDependencies = remember(
         repositories,
@@ -222,7 +244,8 @@ fun ThreadApp(
             unreadBadges = if (unread > 0) mapOf(ThreadDestination.Inbox to unread) else emptyMap(),
             titleBarModifier = titleBarModifier,
             windowActions = windowActions,
-            windowControls = windowControls,
+            channelsPaneWidths = channelsPaneWidths,
+            onChannelsPaneWidthsChange = saveChannelsPaneWidths,
         )
     }
 }

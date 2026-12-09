@@ -1,8 +1,6 @@
 package ai.saniou.thread.ui.pages.channels
 
 import ai.saniou.coreui.design.primitives.ThreadEmpty
-import ai.saniou.coreui.design.tokens.ThreadLayout
-import ai.saniou.coreui.design.tokens.ThreadTheme
 import ai.saniou.thread.feature.channels.ChannelCatalogPhase
 import ai.saniou.thread.feature.channels.ChannelDependencies
 import ai.saniou.thread.feature.channels.ChannelEvent
@@ -10,15 +8,10 @@ import ai.saniou.thread.feature.channels.ChannelItem
 import ai.saniou.thread.feature.channels.ChannelStore
 import ai.saniou.thread.feature.channels.ChannelTopicsPhase
 import ai.saniou.thread.feature.thread.ThreadDependencies
-import ai.saniou.thread.ui.shell.ThreadPaneCount
 import ai.saniou.thread.ui.shell.ThreadShellClass
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -33,7 +26,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.unit.dp
 
 /** Test tags of the Channels workspace, one per pane plus the composer dock. */
 object ThreadChannelsTestTags {
@@ -70,8 +62,26 @@ object ThreadChannelsTestTags {
     /** 发帖 action inside the channel header and the list header's `+`. */
     const val ComposeAction: String = "thread-channels-compose"
 
-    /** Full-pane composer overlay that covers the panes while composing. */
+    /** Floating 560dp composer card over the live panes. */
     const val ComposeOverlay: String = "thread-channels-compose-overlay"
+    const val ComposeCard: String = "thread-channels-compose-card"
+
+    /** Text + chevron 推荐/关注 scope popup. */
+    const val ScopeControl: String = "thread-channels-scope"
+
+    /** Primary search entry that opens the global Search surface. */
+    const val GlobalSearch: String = "thread-channels-global-search"
+
+    /** Secondary catalog filter toggle beside the search entry. */
+    const val FilterToggle: String = "thread-channels-filter-toggle"
+
+    /** Draggable pane dividers; widths persist through AppearancePreferences. */
+    const val ChannelDivider: String = "thread-channels-channel-divider"
+    const val TopicDivider: String = "thread-channels-topic-divider"
+
+    fun channelRow(channelId: String): String = "thread-channel-row-$channelId"
+
+    fun channelStats(channelId: String): String = "thread-channel-stats-$channelId"
 }
 
 /**
@@ -103,6 +113,9 @@ fun ThreadChannelsPage(
     modifier: Modifier = Modifier,
     pendingOpen: PendingTopicOpen? = null,
     onPendingConsumed: () -> Unit = {},
+    paneWidths: ThreadChannelsPaneWidths = ThreadChannelsPaneWidths(),
+    onPaneWidthsChange: (ThreadChannelsPaneWidths) -> Unit = {},
+    onOpenSearch: (() -> Unit)? = null,
 ) {
     val scope = rememberCoroutineScope()
     val store = remember(channelDependencies) {
@@ -248,6 +261,7 @@ fun ThreadChannelsPage(
             onOpenDirectory = { directoryOpen = true },
             scope = channelScope,
             onScopeChange = { channelScope = it },
+            onOpenSearch = onOpenSearch,
             modifier = paneModifier,
         )
     }
@@ -283,33 +297,17 @@ fun ThreadChannelsPage(
         LocalChannelComposeAffordance provides composeAffordance,
     ) {
         Box(modifier = modifier.fillMaxSize().testTag(ThreadChannelsTestTags.Page)) {
-            if (shellClass.panes == ThreadPaneCount.One) {
-                // Compact drill-down: one column at a time; the directory is still an overlay.
-                when (selection.stage) {
-                    ThreadChannelsStage.Directory -> channelList(Modifier.fillMaxSize())
-                    ThreadChannelsStage.Topics -> topics(Modifier.fillMaxSize()) {
-                        selection.showDirectory()
-                    }
-
-                    ThreadChannelsStage.Reader -> reader(Modifier.fillMaxSize()) {
-                        selection.closeTopic()
-                    }
-                }
-            } else {
-                // Medium/Regular/Wide: exactly two live columns, never a permanent directory.
-                Row(modifier = Modifier.fillMaxSize()) {
-                    val listModifier = Modifier
-                        .width(ThreadLayout.topicListWidth)
-                        .fillMaxHeight()
-                    if (selection.stage == ThreadChannelsStage.Directory) {
-                        channelList(listModifier)
-                    } else {
-                        topics(listModifier) { selection.showDirectory() }
-                    }
-                    PaneDivider()
-                    reader(Modifier.weight(1f).fillMaxHeight(), null)
-                }
-            }
+            ThreadChannelsPaneLayout(
+                shellClass = shellClass,
+                stage = selection.stage,
+                channelList = channelList,
+                topics = topics,
+                reader = reader,
+                widths = paneWidths,
+                onWidthsChange = onPaneWidthsChange,
+                onBackToDirectory = { selection.showDirectory() },
+                onBackToTopics = { selection.closeTopic() },
+            )
 
             // The 版块目录 floats over the workspace; it owns the source switcher and the
             // real 加入 action, so neither lives in the list header any more.
@@ -338,13 +336,10 @@ fun ThreadChannelsPage(
             // The composer is a full-pane overlay, not a fourth column: one window keeps two
             // panes, and 发帖 is a task that temporarily owns the workspace.
             if (composing && composeSource != null && composeChannel != null) {
-                ChannelComposeOverlay(
+                ThreadChannelsComposeCard(
                     channelDependencies = channelDependencies,
                     source = composeSource,
                     channel = composeChannel,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .testTag(ThreadChannelsTestTags.ComposeOverlay),
                     onPublished = {
                         composing = false
                         // The new topic exists on the server; re-read the board's first page
@@ -352,6 +347,9 @@ fun ThreadChannelsPage(
                         store.dispatch(ChannelEvent.RefreshTopics)
                     },
                     onCancel = { composing = false },
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag(ThreadChannelsTestTags.ComposeOverlay),
                 )
             }
         }
@@ -400,17 +398,6 @@ private fun ReaderSlot(
         dependencies = threadDependencies,
         modifier = modifier,
         onBack = onBack,
-    )
-}
-
-/** 1dp hairline between continuous columns of the one workspace window. */
-@Composable
-private fun PaneDivider() {
-    Box(
-        modifier = Modifier
-            .fillMaxHeight()
-            .width(1.dp)
-            .background(ThreadTheme.colors.hairline),
     )
 }
 

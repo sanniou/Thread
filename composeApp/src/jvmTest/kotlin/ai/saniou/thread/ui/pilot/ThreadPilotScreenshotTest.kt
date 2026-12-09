@@ -3,6 +3,7 @@ package ai.saniou.thread.ui.pilot
 import ai.saniou.coreui.design.tokens.ThreadThemeMode
 import ai.saniou.thread.ui.pages.channels.ThreadChannelsTestTags
 import ai.saniou.thread.ui.pages.feed.ThreadFeedTestTags
+import ai.saniou.thread.ui.shell.ThreadDestination
 import ai.saniou.thread.ui.shell.ThreadShellTestTags
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toArgb
@@ -10,6 +11,8 @@ import androidx.compose.ui.graphics.toAwtImage
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -56,7 +59,7 @@ class WorkspaceScreenshotTest {
                 )
             }
             waitForIdle()
-            onNodeWithText("信息流").performClick()
+            onNodeWithText(ThreadDestination.Feed.label).performClick()
             waitForIdle()
             onNodeWithTag(ThreadFeedTestTags.row("nmb:t1")).performClick()
             waitForIdle()
@@ -81,8 +84,9 @@ class WorkspaceScreenshotTest {
         waitForIdle()
         onNodeWithText("综合版").performClick()
         waitForIdle()
-        // The channel header prints the catalog's own counters and a sort row the source honours.
-        onNodeWithText("120 主题 · 860 回复").assertExists()
+        // The channel header and the still-visible channel row both print the catalog's
+        // own counters; the sort row is one the source honours.
+        onAllNodesWithText("120 主题 · 860 回复").onFirst().assertExists()
         onNodeWithText("发贴时间").assertExists()
         onNodeWithText("真实主题标题").performClick()
         waitForIdle()

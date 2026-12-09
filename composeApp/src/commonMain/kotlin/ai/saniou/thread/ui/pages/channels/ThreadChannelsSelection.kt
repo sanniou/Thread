@@ -1,9 +1,20 @@
 package ai.saniou.thread.ui.pages.channels
 
+import ai.saniou.coreui.design.tokens.ThreadLayout
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.unit.Dp
+
+/**
+ * Draggable Channels pane widths. Both defaults are the board's fixed columns, so a host
+ * without a persistence store keeps today's geometry until the user drags a divider.
+ */
+data class ThreadChannelsPaneWidths(
+    val channelList: Dp = ThreadLayout.channelListWidth,
+    val topicList: Dp = ThreadLayout.topicListWidth,
+)
 
 /** Which single column a narrow window shows (contract §1: <720 is one column). */
 enum class ThreadChannelsStage { Directory, Topics, Reader }
