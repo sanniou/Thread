@@ -15,6 +15,7 @@ import ai.saniou.coreui.platform.AttachmentPicker
 import ai.saniou.thread.domain.repository.InboxPagingRepository
 import ai.saniou.thread.domain.repository.PostDraftRepository
 import ai.saniou.thread.ui.shell.ThreadDestination
+import ai.saniou.thread.ui.shell.ThreadWindowActions
 import ai.saniou.thread.v2.app.resolveThreadV2Repositories
 import ai.saniou.thread.v2.wiring.DomainChannelDependenciesV2
 import ai.saniou.thread.v2.wiring.DomainContentBlockFilterV2
@@ -53,6 +54,7 @@ fun ThreadApp(
     attachmentPicker: AttachmentPicker? = null,
     onShare: ((title: String, link: String) -> Unit)? = null,
     titleBarModifier: Modifier = Modifier,
+    windowActions: ThreadWindowActions? = null,
     windowControls: (@Composable RowScope.() -> Unit)? = null,
 ) {
     val repositories = remember(di) { resolveThreadV2Repositories(di) }
@@ -182,12 +184,14 @@ fun ThreadApp(
         inboxPagingRepository = inboxPagingRepository,
         readLaterRepository = repositories.readLaterRepository,
         postDraftRepository = runCatching { di.direct.instance<PostDraftRepository>() }.getOrNull(),
+        sourceRepository = repositories.sourceRepository,
         chatConnectors = chatConnectors,
         modifier = modifier,
         mode = effectiveMode,
         reducedMotion = reducedMotion,
         unreadBadges = if (unread > 0) mapOf(ThreadDestination.Inbox to unread) else emptyMap(),
         titleBarModifier = titleBarModifier,
+        windowActions = windowActions,
         windowControls = windowControls,
     )
 }

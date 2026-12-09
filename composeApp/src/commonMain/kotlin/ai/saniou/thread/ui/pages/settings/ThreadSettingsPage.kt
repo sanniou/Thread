@@ -229,7 +229,7 @@ private fun AppearancePanel(
 
     SectionLabel("字体大小")
     ValuedTabs(
-        items = listOf("小" to 0.9f, "标准" to 1f, "大" to 1.15f, "特大" to 1.3f),
+        items = listOf("A 小" to 0.9f, "A 标准" to 1f, "A 大" to 1.15f, "A 特大" to 1.3f),
         selected = prefs.fontScale,
         onSelect = { save(prefs.copy(fontScale = it)) },
     )
@@ -463,6 +463,28 @@ private fun ThemeCard(
                     "自动",
                     style = typography.meta.copy(color = colors.inkSecondary),
                 )
+            } else {
+                // Board thumbnails are landscapes; a two-ridge silhouette keeps that
+                // read without shipping a photo asset per theme.
+                androidx.compose.foundation.Canvas(modifier = Modifier.fillMaxSize()) {
+                    val sky = Brush.verticalGradient(gradient)
+                    drawRect(brush = sky)
+                    val far = androidx.compose.ui.graphics.Path().apply {
+                        moveTo(0f, size.height * 0.72f)
+                        lineTo(size.width * 0.36f, size.height * 0.34f)
+                        lineTo(size.width * 0.62f, size.height * 0.72f)
+                        close()
+                    }
+                    drawPath(far, color = gradient.last().copy(alpha = 0.55f))
+                    val near = androidx.compose.ui.graphics.Path().apply {
+                        moveTo(size.width * 0.28f, size.height)
+                        lineTo(size.width * 0.58f, size.height * 0.48f)
+                        lineTo(size.width, size.height * 0.86f)
+                        lineTo(size.width, size.height)
+                        close()
+                    }
+                    drawPath(near, color = gradient.last().copy(alpha = 0.82f))
+                }
             }
         }
         BasicText(

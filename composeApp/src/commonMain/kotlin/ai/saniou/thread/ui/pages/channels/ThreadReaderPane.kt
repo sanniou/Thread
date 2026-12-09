@@ -440,6 +440,9 @@ private fun ReaderTitleBlock(state: ThreadStateV2, onEvent: (ThreadEventV2) -> U
                     )
                 }
             }
+            if (header.replyCount > 0) {
+                ReaderPill(text = "回复 ${compactCountThread(header.replyCount)}")
+            }
             header.viewCount?.let { views ->
                 ReaderPill(text = "浏览 ${compactCountThread(views)}")
             }

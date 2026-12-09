@@ -9,6 +9,7 @@ import ai.saniou.thread.domain.repository.InboxPagingRepository
 import ai.saniou.thread.domain.repository.InboxRepository
 import ai.saniou.thread.domain.repository.PostDraftRepository
 import ai.saniou.thread.domain.repository.ReadLaterRepository
+import ai.saniou.thread.domain.repository.SourceRepository
 import ai.saniou.thread.v2.channels.ChannelDependenciesV2
 import ai.saniou.thread.v2.feed.FeedDependenciesV2
 import ai.saniou.thread.v2.thread.ThreadDependenciesV2
@@ -40,6 +41,7 @@ import ai.saniou.thread.ui.pages.sources.ThreadSourcesDependencies
 import ai.saniou.thread.ui.pages.sources.ThreadSourcesPage
 import ai.saniou.thread.ui.shell.ThreadDestination
 import ai.saniou.thread.ui.shell.ThreadShell
+import ai.saniou.thread.ui.shell.ThreadWindowActions
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -80,6 +82,7 @@ fun ThreadWorkspace(
     inboxPagingRepository: InboxPagingRepository,
     readLaterRepository: ReadLaterRepository,
     postDraftRepository: PostDraftRepository? = null,
+    sourceRepository: SourceRepository? = null,
     chatConnectors: List<SourceChatConnector>,
     initialDestination: ThreadDestination = ThreadDestination.Home,
     modifier: Modifier = Modifier,
@@ -88,6 +91,7 @@ fun ThreadWorkspace(
     reducedMotion: Boolean = false,
     unreadBadges: Map<ThreadDestination, Int> = emptyMap(),
     titleBarModifier: Modifier = Modifier,
+    windowActions: ThreadWindowActions? = null,
     windowControls: (@Composable RowScope.() -> Unit)? = null,
 ) {
     var destination by remember { mutableStateOf(initialDestination) }
@@ -150,10 +154,11 @@ fun ThreadWorkspace(
             postDraftRepository = postDraftRepository,
         )
     }
-    val homeDependencies = remember(historyRepository, inboxRepository) {
+    val homeDependencies = remember(historyRepository, inboxRepository, sourceRepository) {
         ThreadHomeDependencies(
             historyRepository = historyRepository,
             inboxRepository = inboxRepository,
+            sourceRepository = sourceRepository,
             onOpenDestination = { next -> destination = next },
         )
     }
@@ -164,6 +169,7 @@ fun ThreadWorkspace(
             onDestinationChange = { next -> destination = next },
             unreadBadges = unreadBadges,
             titleBarModifier = titleBarModifier,
+            windowActions = windowActions,
             windowControls = windowControls,
             modifier = modifier,
         ) { shellClass ->

@@ -10,6 +10,7 @@ import ai.saniou.coreui.design.tokens.ThreadLayout
 import ai.saniou.coreui.design.tokens.ThreadTheme
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.hoverable
@@ -29,6 +30,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -107,6 +109,7 @@ fun ThreadShell(
     unreadBadges: Map<ThreadDestination, Int> = emptyMap(),
     appName: String = "Thread",
     titleBarModifier: Modifier = Modifier,
+    windowActions: ThreadWindowActions? = null,
     windowControls: (@Composable RowScope.() -> Unit)? = null,
     content: @Composable (ThreadShellClass) -> Unit,
 ) {
@@ -123,6 +126,7 @@ fun ThreadShell(
             TitleBar(
                 appName = appName,
                 modifier = titleBarModifier,
+                windowActions = windowActions,
                 windowControls = windowControls,
             )
             Box(
@@ -208,6 +212,7 @@ internal fun HorizontalHairline() {
 private fun TitleBar(
     appName: String,
     modifier: Modifier,
+    windowActions: ThreadWindowActions?,
     windowControls: (@Composable RowScope.() -> Unit)?,
 ) {
     val colors = ThreadTheme.colors
@@ -223,6 +228,7 @@ private fun TitleBar(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(spacing.s8),
     ) {
+        WindowDots(actions = windowActions)
         BasicText(
             text = appName,
             style = typography.bodyStrong.copy(color = colors.ink),
@@ -427,5 +433,40 @@ private fun RailBadge(count: Int, modifier: Modifier = Modifier) {
                 fontFeatureSettings = "tnum",
             ),
         )
+    }
+}
+
+
+/** Close / minimize / maximize hooks for the traffic-light dots. */
+class ThreadWindowActions(
+    val close: () -> Unit,
+    val minimize: () -> Unit = {},
+    val maximize: () -> Unit = {},
+)
+
+/** Three 12dp dots at the left of the title bar, in the board's order. */
+@Composable
+private fun WindowDots(actions: ThreadWindowActions?) {
+    val spacing = ThreadTheme.spacing
+    Row(horizontalArrangement = Arrangement.spacedBy(spacing.s8)) {
+        listOf(
+            Color(0xFFFF5F57) to (actions?.close),
+            Color(0xFFFEBC2E) to (actions?.minimize),
+            Color(0xFF28C840) to (actions?.maximize),
+        ).forEach { (color, action) ->
+            Box(
+                modifier = Modifier
+                    .size(12.dp)
+                    .clip(CircleShape)
+                    .background(color)
+                    .then(
+                        if (action != null) {
+                            Modifier.clickable(onClick = action)
+                        } else {
+                            Modifier
+                        },
+                    ),
+            )
+        }
     }
 }

@@ -2,6 +2,8 @@ package ai.saniou.thread.ui.pages.home
 
 import ai.saniou.coreui.design.primitives.ThreadIcon
 import ai.saniou.coreui.design.primitives.ThreadIconName
+import ai.saniou.coreui.design.primitives.ThreadAvatar
+import ai.saniou.coreui.design.primitives.ThreadRow
 import ai.saniou.coreui.design.primitives.ThreadSurface
 import ai.saniou.coreui.design.tokens.ThreadSurfaceLevel
 import ai.saniou.coreui.design.tokens.ThreadTheme
@@ -10,7 +12,9 @@ import ai.saniou.thread.domain.model.history.HistoryItem
 import ai.saniou.thread.domain.model.history.HistoryPost
 import ai.saniou.thread.domain.model.history.HistoryReply
 import ai.saniou.thread.domain.repository.HistoryRepository
+import ai.saniou.thread.domain.model.forum.Topic
 import ai.saniou.thread.domain.repository.InboxRepository
+import ai.saniou.thread.domain.repository.SourceRepository
 import ai.saniou.thread.ui.shell.ThreadDestination
 import ai.saniou.thread.v2.format.relativeTimeLabelV2
 import androidx.compose.foundation.background
@@ -48,6 +52,8 @@ import kotlinx.coroutines.flow.collect
 class ThreadHomeDependencies(
     val historyRepository: HistoryRepository,
     val inboxRepository: InboxRepository,
+    /** Aggregated forum feed; null keeps Home on the local sections only. */
+    val sourceRepository: SourceRepository? = null,
     val onOpenDestination: (ThreadDestination) -> Unit,
 )
 
@@ -72,6 +78,12 @@ fun ThreadHomePage(
     }
     val inbox by dependencies.inboxRepository.observeSummary()
         .collectAsState(initial = null)
+    val recommended by produceState(initialValue = emptyList<Topic>()) {
+        dependencies.sourceRepository?.let { sources ->
+            runCatching { sources.getAggregatedFeed(page = 1) }.getOrNull()
+                ?.onSuccess { value = it.topics }
+        }
+    }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -107,6 +119,30 @@ fun ThreadHomePage(
                         style = typography.body.copy(color = colors.inkSecondary),
                     )
                 }
+            }
+        }
+
+        if (recommended.isNotEmpty()) {
+            item { SectionHeader(title = "推荐") }
+            items(recommended.size) { index ->
+                val topic = recommended[index]
+                ThreadRow(
+                    title = topic.title ?: "（无标题）",
+                    meta = buildString {
+                        append(topic.sourceName)
+                        append(" · ")
+                        append("${topic.commentCount} 回复")
+                        append(" · ")
+                        append(
+                            relativeTimeLabelV2(
+                                nowEpochMs = Clock.System.now().toEpochMilliseconds(),
+                                thenEpochMs = topic.createdAt.toEpochMilliseconds(),
+                            ) ?: "",
+                        )
+                    },
+                    leading = { ThreadAvatar(name = topic.author.name, size = 32.dp) },
+                    onClick = { dependencies.onOpenDestination(ThreadDestination.Channels) },
+                )
             }
         }
 

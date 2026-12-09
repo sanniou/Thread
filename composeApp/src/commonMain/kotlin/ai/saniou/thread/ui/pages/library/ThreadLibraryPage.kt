@@ -3,7 +3,9 @@ package ai.saniou.thread.ui.pages.library
 import ai.saniou.coreui.design.primitives.ThreadButton
 import ai.saniou.coreui.design.primitives.ThreadButtonSize
 import ai.saniou.coreui.design.primitives.ThreadButtonVariant
+import ai.saniou.coreui.design.primitives.ThreadRemoteImage
 import ai.saniou.coreui.design.primitives.ThreadRow
+import ai.saniou.coreui.design.primitives.ThreadRemoteImage
 import ai.saniou.coreui.design.primitives.ThreadRowVariant
 import ai.saniou.coreui.design.primitives.ThreadSurface
 import ai.saniou.coreui.design.primitives.ThreadTabs
@@ -30,6 +32,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.BasicText
@@ -42,6 +45,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlin.time.Clock
@@ -265,6 +270,18 @@ private fun HistoryRow(item: HistoryItem) {
         description = when (item) {
             is HistoryArticle -> item.article.description
             else -> null
+        },
+        leading = (item as? HistoryArticle)?.article?.imageUrl?.let { imageUrl ->
+            {
+                ThreadRemoteImage(
+                    url = imageUrl,
+                    contentDescription = null,
+                    modifier = Modifier
+                        .size(width = 56.dp, height = 40.dp)
+                        .clip(androidx.compose.foundation.shape.RoundedCornerShape(6.dp)),
+                    contentScale = ContentScale.Crop,
+                )
+            }
         },
         onClick = null,
     )

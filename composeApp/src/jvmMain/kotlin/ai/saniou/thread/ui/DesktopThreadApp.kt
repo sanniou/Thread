@@ -8,6 +8,7 @@ import ai.saniou.thread.DesktopAttachmentPicker
 import ai.saniou.thread.createAppDi
 import ai.saniou.thread.platform.DesktopShareService
 import ai.saniou.thread.ui.app.ThreadApp
+import ai.saniou.thread.ui.shell.ThreadWindowActions
 import ai.saniou.thread.v2.app.shareLink
 import ai.saniou.thread.v2.desktop.runExitStorageCleanupV2
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -51,6 +52,14 @@ fun runThreadAppWindow(args: Array<String>) = application {
             attachmentPicker = attachmentPicker,
             onShare = { title, link -> shareService.shareLink(title, link) },
             titleBarModifier = Modifier.threadWindowDrag(window),
+            windowActions = ThreadWindowActions(
+                close = {
+                    runExitStorageCleanupV2(di)
+                    exitApplication()
+                },
+                minimize = { window.minimize() },
+                maximize = { window.toggleMaximized() },
+            ),
             windowControls = {
                 val colors = ThreadTheme.colors
                 val typography = ThreadTheme.typography
