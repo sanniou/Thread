@@ -1,7 +1,17 @@
 package ai.saniou.thread.ui.pilot
 
+import ai.saniou.coreui.design.tokens.ThreadTheme
 import ai.saniou.coreui.design.tokens.ThreadThemeMode
 import ai.saniou.thread.ui.shell.ThreadDestination
+import ai.saniou.thread.ui.pages.channels.PostImages
+import ai.saniou.thread.ui.pages.channels.ThreadImageViewerHost
+import ai.saniou.thread.ui.pages.channels.ThreadImageViewerState
+import ai.saniou.thread.v2.thread.PostMediaV2
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toAwtImage
@@ -9,6 +19,9 @@ import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import ai.saniou.thread.ui.shell.ThreadShellTestTags
 import java.io.File
@@ -37,6 +50,50 @@ class DesignParityScreenshotTest {
 
     @Test
     fun settingsGraphite() = shoot(ThreadDestination.Settings, "design-settings-graphite.png", ThreadThemeMode.Graphite)
+
+    @Test
+    fun imageGrid() = runDesktopComposeUiTest(width = 720, height = 760) {
+        val media = (1..6).map { index ->
+            PostMediaV2(
+                id = "m$index",
+                url = "https://example.com/image-$index.jpg",
+                width = 1600,
+                height = 900,
+                description = "示例图片 $index",
+            )
+        }
+        setContent {
+            ThreadTheme(mode = ThreadThemeMode.Paper) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(ThreadTheme.colors.surface)
+                        .padding(24.dp)
+                        .testTag("image-grid"),
+                ) {
+                    PostImages(media)
+                }
+            }
+        }
+        waitForIdle()
+        writePng(onNodeWithTag("image-grid").captureToImage(), "design-image-grid.png")
+    }
+
+    @Test
+    fun imageViewer() = runDesktopComposeUiTest(width = 1200, height = 800) {
+        setContent {
+            ThreadTheme(mode = ThreadThemeMode.Paper) {
+                val state = androidx.compose.runtime.remember {
+                    ThreadImageViewerState().apply {
+                        open((1..3).map { "https://example.com/view-$it.jpg" }, 0)
+                    }
+                }
+                ThreadImageViewerHost(state)
+            }
+        }
+        waitForIdle()
+        writePng(onRoot().captureToImage(), "design-image-viewer.png")
+    }
 
     private fun shoot(
         destination: ThreadDestination,

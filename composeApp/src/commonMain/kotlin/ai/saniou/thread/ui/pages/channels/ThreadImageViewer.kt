@@ -12,6 +12,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,6 +20,8 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
@@ -38,6 +41,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -47,9 +51,11 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 
@@ -98,6 +104,9 @@ class ThreadImageViewerState {
  * The overlay takes keyboard focus on open: Esc closes, ArrowLeft/ArrowRight move the
  * selection (wrapping). The scrim click still closes; the filmstrip selects directly.
  */
+private val ViewerChrome = Color(0xCC3A4566)
+private val ViewerChromeStrong = Color(0xE6324165)
+
 @Composable
 internal fun ThreadImageViewerHost(state: ThreadImageViewerState) {
     if (state.urls.isEmpty()) return
@@ -110,7 +119,7 @@ internal fun ThreadImageViewerHost(state: ThreadImageViewerState) {
     LaunchedEffect(Unit) { runCatching { focusRequester.requestFocus() } }
     val multiple = state.urls.size > 1
     // Leave room for the filmstrip so the image never sits under the thumbnails.
-    val imageBottomInset = if (multiple) spacing.s48 + spacing.s40 + spacing.s8 else spacing.s48
+    val imageBottomInset = if (multiple) spacing.s48 + spacing.s40 + spacing.s8 else spacing.s24
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -144,11 +153,13 @@ internal fun ThreadImageViewerHost(state: ThreadImageViewerState) {
             modifier = Modifier
                 .fillMaxSize()
                 .padding(
-                    start = spacing.s48,
-                    end = spacing.s48,
+                    start = spacing.s24,
+                    end = spacing.s24,
                     top = spacing.s48,
                     bottom = imageBottomInset,
-                ),
+                )
+                // The photo itself must not dismiss the viewer; only the scrim behind it does.
+                .pointerInput(Unit) { detectTapGestures { } },
             contentScale = ContentScale.Fit,
         )
         Row(
@@ -158,27 +169,32 @@ internal fun ThreadImageViewerHost(state: ThreadImageViewerState) {
             horizontalArrangement = Arrangement.spacedBy(spacing.s8),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            if (multiple) {
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(ViewerChrome)
+                        .padding(horizontal = spacing.s12, vertical = spacing.s6),
+                ) {
+                    BasicText(
+                        text = "${state.index + 1} / ${state.urls.size}",
+                        style = typography.meta.copy(
+                            color = Color.White,
+                            fontFeatureSettings = "tnum",
+                        ),
+                    )
+                }
+            }
             Box(
                 modifier = Modifier
+                    .size(40.dp)
                     .clip(CircleShape)
-                    .background(colors.surface.copy(alpha = 0.18f))
-                    .padding(horizontal = spacing.s12, vertical = spacing.s6),
+                    .background(ViewerChromeStrong)
+                    .clickable(role = Role.Button, onClick = { state.close() })
+                    .semantics { contentDescription = "关闭图片" },
+                contentAlignment = Alignment.Center,
             ) {
-                BasicText(
-                    text = "${state.index + 1} / ${state.urls.size}",
-                    style = typography.meta.copy(
-                        color = colors.onAccent,
-                        fontFeatureSettings = "tnum",
-                    ),
-                )
-            }
-            ThreadIconButton(
-                contentDescription = "关闭图片",
-                onClick = { state.close() },
-                variant = ThreadIconButtonVariant.Plain,
-                size = ThreadIconButtonSize.Small,
-            ) {
-                ThreadIcon(name = ThreadIconName.Close, tint = colors.onAccent)
+                ThreadIcon(name = ThreadIconName.Close, tint = Color.White)
             }
         }
         if (multiple) {
@@ -208,7 +224,7 @@ internal fun ThreadImageViewerHost(state: ThreadImageViewerState) {
                     top = spacing.s16,
                     bottom = spacing.s16,
                 ),
-                horizontalArrangement = Arrangement.spacedBy(spacing.s8, Alignment.CenterHorizontally),
+                horizontalArrangement = Arrangement.spacedBy(spacing.s8),
                 verticalAlignment = Alignment.Bottom,
             ) {
                 itemsIndexed(state.urls) { itemIndex, url ->
@@ -216,19 +232,23 @@ internal fun ThreadImageViewerHost(state: ThreadImageViewerState) {
                     val thumbShape = RoundedCornerShape(radii.sm)
                     // The image is inset by the ring width so the selected accent outline is
                     // drawn around the pixels instead of under them.
-                    val ringWidth = if (selected) 2.dp else 1.dp
+                    val ringWidth = if (selected) 2.dp else 0.dp
                     Box(
                         modifier = Modifier
-                            .size(52.dp)
+                            .width(56.dp)
+                            .height(40.dp)
                             .clip(thumbShape)
-                            .background(colors.surface.copy(alpha = 0.18f))
+                            .background(ViewerChrome.copy(alpha = 0.35f))
                             .border(
                                 width = ringWidth,
-                                color = if (selected) colors.accent else colors.onAccent.copy(alpha = 0.22f),
+                                color = if (selected) Color.White else Color.Transparent,
                                 shape = thumbShape,
                             )
                             .clickable(role = Role.Button) { state.select(itemIndex) }
-                            .semantics { contentDescription = "第 ${itemIndex + 1} 张图片" },
+                            .semantics {
+                                contentDescription = "第 ${itemIndex + 1} 张图片"
+                                this.selected = selected
+                            },
                     ) {
                         ThreadRemoteImage(
                             url = url,
@@ -260,9 +280,9 @@ private fun ViewerArrow(
     val colors = ThreadTheme.colors
     Box(
         modifier = modifier
-            .size(40.dp)
+            .size(44.dp)
             .clip(CircleShape)
-            .background(colors.surface.copy(alpha = 0.18f))
+            .background(ViewerChrome)
             .clickable(role = Role.Button, onClick = onClick)
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
@@ -282,7 +302,7 @@ private fun ViewerArrow(
             }
             drawPath(
                 path = chevron,
-                color = colors.onAccent,
+                color = Color.White,
                 style = Stroke(width = stroke, cap = StrokeCap.Round, join = StrokeJoin.Round),
             )
         }

@@ -127,7 +127,7 @@ private fun QuoteBlock(quote: PostQuoteV2) {
  * image never looks wider than the text it belongs to.
  */
 @Composable
-private fun PostImages(images: List<PostMediaV2>) {
+internal fun PostImages(images: List<PostMediaV2>) {
     if (images.isEmpty()) return
     // The appearance document can hide inline images; the reader still shows the
     // attachment rows so a file is not silently lost.
@@ -137,8 +137,8 @@ private fun PostImages(images: List<PostMediaV2>) {
     val spacing = ThreadTheme.spacing
     val radii = ThreadTheme.radius
     val shape = RoundedCornerShape(radii.md)
-    // The board shows up to nine images (3 rows of 3 / 2-col grid); a tenth is
-    // represented by the +N badge on the last tile, never silently dropped.
+    // The board shows up to nine images in a 3-column grid; a tenth is represented
+    // by the +N badge on the last tile, never silently dropped.
     val visible = images.take(9)
     val hidden = images.size - visible.size
     val opener = LocalThreadImageOpener.current
@@ -158,16 +158,16 @@ private fun PostImages(images: List<PostMediaV2>) {
         return
     }
     Column(verticalArrangement = Arrangement.spacedBy(spacing.s8)) {
-        visible.chunked(2).forEachIndexed { rowIndex, row ->
+        visible.chunked(3).forEachIndexed { rowIndex, row ->
             Row(horizontalArrangement = Arrangement.spacedBy(spacing.s8)) {
                 row.forEachIndexed { columnIndex, image ->
                     // Index into the full list, not the visible window: the viewer must open
                     // on the image that was clicked and still page through the rest.
-                    val imageIndex = rowIndex * 2 + columnIndex
+                    val imageIndex = rowIndex * 3 + columnIndex
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .aspectRatio(4f / 3f)
+                            .aspectRatio(16f / 9f)
                             .clip(shape)
                             .clickable { opener?.open(urls, imageIndex) },
                     ) {
@@ -193,7 +193,7 @@ private fun PostImages(images: List<PostMediaV2>) {
                         }
                     }
                 }
-                if (row.size == 1) Box(modifier = Modifier.weight(1f))
+                repeat(3 - row.size) { Spacer(modifier = Modifier.weight(1f)) }
             }
         }
     }
