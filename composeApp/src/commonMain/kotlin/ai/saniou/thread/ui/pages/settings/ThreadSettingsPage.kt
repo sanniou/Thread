@@ -22,6 +22,7 @@ import ai.saniou.thread.domain.repository.observeValue
 import ai.saniou.thread.domain.repository.saveValue
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,6 +32,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -49,6 +51,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -231,10 +235,9 @@ private fun AppearancePanel(
     )
 
     SectionLabel("阅读宽度")
-    ValuedTabs(
-        items = listOf("窄" to 640f, "舒适" to 760f, "宽" to 860f),
-        selected = prefs.readerWidthDp.toFloat(),
-        onSelect = { save(prefs.copy(readerWidthDp = it.toInt())) },
+    ReadingWidthSlider(
+        value = prefs.readerWidthDp,
+        onValueChange = { save(prefs.copy(readerWidthDp = it)) },
     )
 
     SectionLabel("动态效果")
@@ -526,6 +529,87 @@ private fun ThreadSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
                 .size(18.dp)
                 .clip(RoundedCornerShape(9.dp))
                 .background(Color.White),
+        )
+    }
+}
+
+
+/** Board reading-width slider: 560–920dp, with the current value named on the right. */
+@Composable
+private fun ReadingWidthSlider(
+    value: Int,
+    onValueChange: (Int) -> Unit,
+) {
+    val colors = ThreadTheme.colors
+    val typography = ThreadTheme.typography
+    val spacing = ThreadTheme.spacing
+    val min = 560f
+    val max = 920f
+    val clamped = value.coerceIn(min.toInt(), max.toInt())
+    val fraction = (clamped - min) / (max - min)
+    var trackWidth by remember { mutableStateOf(0) }
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(spacing.s12),
+    ) {
+        BasicText(
+            "‹",
+            style = typography.body.copy(color = colors.inkMuted),
+            modifier = Modifier.clickable { onValueChange((clamped - 40).coerceAtLeast(min.toInt())) },
+        )
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .height(24.dp)
+                .onSizeChanged { trackWidth = it.width }
+                .pointerInput(Unit) {
+                    detectDragGestures { change, _ ->
+                        if (trackWidth > 0) {
+                            val ratio = (change.position.x / trackWidth).coerceIn(0f, 1f)
+                            onValueChange((min + ratio * (max - min)).toInt())
+                        }
+                    }
+                }
+                .clickable {
+                    // A plain click also moves the thumb; there is no invisible dead zone.
+                },
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(4.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(colors.hairline),
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(fraction)
+                    .height(4.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(colors.accent),
+            )
+            Box(
+                modifier = Modifier
+                    .offset(x = (trackWidth * fraction).dp.coerceAtMost((trackWidth - 16).dp))
+                    .size(16.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(colors.accent),
+            )
+        }
+        BasicText(
+            "›",
+            style = typography.body.copy(color = colors.inkMuted),
+            modifier = Modifier.clickable { onValueChange((clamped + 40).coerceAtMost(max.toInt())) },
+        )
+        BasicText(
+            when {
+                clamped <= 640 -> "紧凑"
+                clamped >= 860 -> "宽"
+                else -> "舒适"
+            },
+            style = typography.meta.copy(color = colors.inkSecondary),
         )
     }
 }

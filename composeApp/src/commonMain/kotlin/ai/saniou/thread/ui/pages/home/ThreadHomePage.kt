@@ -13,9 +13,11 @@ import ai.saniou.thread.domain.repository.HistoryRepository
 import ai.saniou.thread.domain.repository.InboxRepository
 import ai.saniou.thread.ui.shell.ThreadDestination
 import ai.saniou.thread.v2.format.relativeTimeLabelV2
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -80,12 +82,31 @@ fun ThreadHomePage(
         verticalArrangement = Arrangement.spacedBy(spacing.s20),
     ) {
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(spacing.s4)) {
-                BasicText("首页", style = typography.display.copy(color = colors.ink))
-                BasicText(
-                    "接着上次的阅读，或从快捷入口开始。",
-                    style = typography.body.copy(color = colors.inkSecondary),
-                )
+            // Board hero: a soft gradient wash behind the greeting, not a photo card.
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(168.dp)
+                    .clip(RoundedCornerShape(ThreadTheme.radius.lg))
+                    .background(
+                        androidx.compose.ui.graphics.Brush.linearGradient(
+                            listOf(
+                                colors.accentSoft,
+                                colors.surfaceRaised,
+                                colors.surfaceSunken,
+                            ),
+                        ),
+                    )
+                    .padding(spacing.s24),
+                contentAlignment = Alignment.BottomStart,
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(spacing.s4)) {
+                    BasicText("首页", style = typography.display.copy(color = colors.ink))
+                    BasicText(
+                        "发现更多有趣的内容 · 接着上次的阅读",
+                        style = typography.body.copy(color = colors.inkSecondary),
+                    )
+                }
             }
         }
 
