@@ -187,7 +187,7 @@ private fun SettingsNavRow(
 }
 
 @Composable
-private fun PanelTitle(title: String, subtitle: String? = null) {
+internal fun PanelTitle(title: String, subtitle: String? = null) {
     val colors = ThreadTheme.colors
     val typography = ThreadTheme.typography
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -197,7 +197,7 @@ private fun PanelTitle(title: String, subtitle: String? = null) {
 }
 
 @Composable
-private fun SectionLabel(text: String) {
+internal fun SectionLabel(text: String) {
     BasicText(
         text,
         style = ThreadTheme.typography.bodyStrong.copy(color = ThreadTheme.colors.inkSecondary),
@@ -296,208 +296,6 @@ private fun ReadingPanel(prefs: AppearancePreferences, save: (AppearancePreferen
 }
 
 @Composable
-private fun NoticePanel(dependencies: ThreadSettingsDependencies) {
-    PanelTitle("通知", "选择你希望收到的提醒")
-    NoticeToggle(dependencies, "notify_reply", "回复我的帖子", "别人回复你发布或参与的主题时提醒", true)
-    NoticeToggle(dependencies, "notify_mention", "提及我", "帖子里出现 @我 时提醒", true)
-    NoticeToggle(dependencies, "notify_reaction", "收到赞与收藏", "你的帖子被点赞或收藏时提醒", true)
-    NoticeToggle(dependencies, "notify_system", "系统通知", "站点公告与账号安全提醒", true)
-    NoticeToggle(dependencies, "notify_activity", "活动与提醒", "关注的人发帖、活动开始等", false)
-}
-
-@Composable
-private fun NoticeToggle(
-    dependencies: ThreadSettingsDependencies,
-    key: String,
-    title: String,
-    description: String,
-    defaultValue: Boolean,
-) {
-    val scope = rememberCoroutineScope()
-    val stored by dependencies.settingsRepository.observeValue<Boolean>(key)
-        .collectAsState(initial = defaultValue)
-    ToggleRow(
-        title = title,
-        description = description,
-        checked = stored ?: defaultValue,
-        onCheckedChange = { on ->
-            scope.launch { dependencies.settingsRepository.saveValue(key, on) }
-        },
-    )
-}
-
-@Composable
-private fun ShortcutPanel() {
-    PanelTitle("快捷键", "当前生效的固定键位")
-    val shortcuts = listOf(
-        "Ctrl/⌘ + K" to "打开搜索",
-        "Ctrl/⌘ + N" to "新建帖子",
-        "Ctrl/⌘ + R" to "刷新当前页面",
-        "Ctrl + Enter" to "发送回复",
-        "?" to "显示快捷键帮助",
-    )
-    Column(verticalArrangement = Arrangement.spacedBy(ThreadTheme.spacing.s8)) {
-        shortcuts.forEach { (keys, action) ->
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                BasicText(
-                    action,
-                    style = ThreadTheme.typography.body.copy(color = ThreadTheme.colors.ink),
-                    modifier = Modifier.weight(1f),
-                )
-                BasicText(
-                    keys,
-                    style = ThreadTheme.typography.meta.copy(color = ThreadTheme.colors.inkMuted),
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun AccountPanel(dependencies: ThreadSettingsDependencies) {
-    PanelTitle("账号", "已登录的来源账号")
-    val accounts by dependencies.accountRepository.getCurrentAccounts()
-        .collectAsState(initial = emptyList<Account>())
-    if (accounts.isEmpty()) {
-        EmptyHint("还没有登录任何来源。选择一个来源登录后，这里会列出账号。")
-        dependencies.onOpenLogin?.let { openLogin ->
-            ThreadButton(
-                text = "登录账号",
-                onClick = openLogin,
-                variant = ThreadButtonVariant.Primary,
-                size = ThreadButtonSize.Small,
-            )
-        }
-    } else {
-        Column(verticalArrangement = Arrangement.spacedBy(ThreadTheme.spacing.s4)) {
-            accounts.forEach { account ->
-                ThreadRow(
-                    title = account.alias ?: "账号 ${account.id.take(6)}",
-                    meta = "${account.sourceId} · UID ${account.uid ?: "未返回"}",
-                    onClick = dependencies.onOpenProfile,
-                )
-            }
-        }
-    }
-    if (dependencies.onOpenSearch != null) {
-        ThreadButton(
-            text = "搜索",
-            onClick = dependencies.onOpenSearch,
-            variant = ThreadButtonVariant.Secondary,
-            size = ThreadButtonSize.Small,
-        )
-    }
-    if (dependencies.onOpenSources != null) {
-        ThreadButton(
-            text = "管理数据源",
-            onClick = dependencies.onOpenSources,
-            variant = ThreadButtonVariant.Secondary,
-            size = ThreadButtonSize.Small,
-        )
-    }
-}
-
-@Composable
-private fun AboutPanel() {
-    PanelTitle("关于 Thread", "桌面优先的论坛与阅读工作台")
-    EmptyHint("Thread · 草稿预览版。参考项目：TiebaLite（GPLv3）、lightdao、CFluxDo；感谢原作者。")
-}
-
-@Composable
-private fun EmptyHint(text: String) {
-    ThreadSurface(level = ai.saniou.coreui.design.tokens.ThreadSurfaceLevel.Sunken) {
-        BasicText(
-            text,
-            style = ThreadTheme.typography.body.copy(color = ThreadTheme.colors.inkSecondary),
-        )
-    }
-}
-
-@Composable
-private fun ThemeCard(
-    label: String,
-    gradient: List<Color>?,
-    selected: Boolean,
-    onClick: () -> Unit,
-) {
-    val colors = ThreadTheme.colors
-    val typography = ThreadTheme.typography
-    val spacing = ThreadTheme.spacing
-    Column(
-        modifier = Modifier
-            .width(148.dp)
-            .clip(RoundedCornerShape(ThreadTheme.radius.md))
-            .clickable(onClick = onClick)
-            .padding(4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(spacing.s8),
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(84.dp)
-                .clip(RoundedCornerShape(ThreadTheme.radius.sm))
-                .background(
-                    if (gradient == null) {
-                        Brush.linearGradient(
-                            listOf(colors.surfaceRaised, colors.surfaceSunken),
-                        )
-                    } else {
-                        Brush.linearGradient(gradient)
-                    },
-                )
-                .then(
-                    if (selected) {
-                        Modifier.background(Color.Transparent)
-                    } else {
-                        Modifier
-                    },
-                ),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (gradient == null) {
-                BasicText(
-                    "自动",
-                    style = typography.meta.copy(color = colors.inkSecondary),
-                )
-            } else {
-                // Board thumbnails are landscapes; a two-ridge silhouette keeps that
-                // read without shipping a photo asset per theme.
-                androidx.compose.foundation.Canvas(modifier = Modifier.fillMaxSize()) {
-                    val sky = Brush.verticalGradient(gradient)
-                    drawRect(brush = sky)
-                    val far = androidx.compose.ui.graphics.Path().apply {
-                        moveTo(0f, size.height * 0.72f)
-                        lineTo(size.width * 0.36f, size.height * 0.34f)
-                        lineTo(size.width * 0.62f, size.height * 0.72f)
-                        close()
-                    }
-                    drawPath(far, color = gradient.last().copy(alpha = 0.55f))
-                    val near = androidx.compose.ui.graphics.Path().apply {
-                        moveTo(size.width * 0.28f, size.height)
-                        lineTo(size.width * 0.58f, size.height * 0.48f)
-                        lineTo(size.width, size.height * 0.86f)
-                        lineTo(size.width, size.height)
-                        close()
-                    }
-                    drawPath(near, color = gradient.last().copy(alpha = 0.82f))
-                }
-            }
-        }
-        BasicText(
-            label,
-            style = typography.meta.copy(
-                color = if (selected) colors.accent else colors.inkSecondary,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            ),
-        )
-    }
-}
-
-@Composable
 private fun <T> ValuedTabs(
     items: List<Pair<String, T>>,
     selected: T,
@@ -512,7 +310,7 @@ private fun <T> ValuedTabs(
 }
 
 @Composable
-private fun ToggleRow(
+internal fun ToggleRow(
     title: String,
     description: String,
     checked: Boolean,
@@ -557,81 +355,3 @@ private fun ThreadSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
 
 
 /** Board reading-width slider: 560–920dp, with the current value named on the right. */
-@Composable
-private fun ReadingWidthSlider(
-    value: Int,
-    onValueChange: (Int) -> Unit,
-) {
-    val colors = ThreadTheme.colors
-    val typography = ThreadTheme.typography
-    val spacing = ThreadTheme.spacing
-    val min = 560f
-    val max = 920f
-    val clamped = value.coerceIn(min.toInt(), max.toInt())
-    val fraction = (clamped - min) / (max - min)
-    var trackWidth by remember { mutableStateOf(0) }
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(spacing.s12),
-    ) {
-        BasicText(
-            "‹",
-            style = typography.body.copy(color = colors.inkMuted),
-            modifier = Modifier.clickable { onValueChange((clamped - 40).coerceAtLeast(min.toInt())) },
-        )
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .height(24.dp)
-                .onSizeChanged { trackWidth = it.width }
-                .pointerInput(Unit) {
-                    detectDragGestures { change, _ ->
-                        if (trackWidth > 0) {
-                            val ratio = (change.position.x / trackWidth).coerceIn(0f, 1f)
-                            onValueChange((min + ratio * (max - min)).toInt())
-                        }
-                    }
-                }
-                .clickable {
-                    // A plain click also moves the thumb; there is no invisible dead zone.
-                },
-            contentAlignment = Alignment.CenterStart,
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(4.dp)
-                    .clip(RoundedCornerShape(2.dp))
-                    .background(colors.hairline),
-            )
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth(fraction)
-                    .height(4.dp)
-                    .clip(RoundedCornerShape(2.dp))
-                    .background(colors.accent),
-            )
-            Box(
-                modifier = Modifier
-                    .offset(x = (trackWidth * fraction).dp.coerceAtMost((trackWidth - 16).dp))
-                    .size(16.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(colors.accent),
-            )
-        }
-        BasicText(
-            "›",
-            style = typography.body.copy(color = colors.inkMuted),
-            modifier = Modifier.clickable { onValueChange((clamped + 40).coerceAtMost(max.toInt())) },
-        )
-        BasicText(
-            when {
-                clamped <= 640 -> "紧凑"
-                clamped >= 860 -> "宽"
-                else -> "舒适"
-            },
-            style = typography.meta.copy(color = colors.inkSecondary),
-        )
-    }
-}

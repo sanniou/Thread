@@ -1,6 +1,5 @@
 package ai.saniou.thread.ui.app
 
-import ai.saniou.coreui.design.primitives.ThreadEmpty
 import ai.saniou.coreui.design.tokens.ThreadAccent
 import ai.saniou.coreui.design.tokens.ThreadTheme
 import ai.saniou.coreui.design.tokens.ThreadThemeMode
@@ -195,16 +194,6 @@ fun ThreadWorkspace(
                 ThreadDestination.Chat -> ThreadChatPage(dependencies = chatDependencies)
 
                 ThreadDestination.Settings -> ThreadSettingsPage(dependencies = settings)
-
-                // Not built yet: say so instead of painting rows that do not exist.
-                else -> Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    ThreadEmpty(
-                        title = "${destination.label}还没做完",
-                        message = "这里会按设计图显示${destination.label}，现在先不摆占位数据。",
-                        actionLabel = "回到板块",
-                        onAction = { destination = ThreadDestination.Channels },
-                    )
-                }
             }
         }
         ThreadImageViewerHost(state = imageViewer)
