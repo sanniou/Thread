@@ -1,15 +1,15 @@
 package ai.saniou.thread.feature.chat
 
-import ai.saniou.coreui.v2.primitives.ThreadEmptyReasonV2
-import ai.saniou.coreui.v2.theme.ThreadSourceV2
+import ai.saniou.coreui.components.primitives.ThreadEmptyReason
+import ai.saniou.coreui.components.theme.ThreadSource
 import androidx.compose.runtime.Immutable
 
 
 /** Message paging direction, mirroring `ChatMessageDirection` without the domain enum. */
-enum class ChatMessageDirectionV2 { Past, Future }
+enum class ChatMessageDirection { Past, Future }
 
 /** Reaction intent, mirroring `ChatReactionAction` without the domain enum. */
-enum class ChatReactionActionV2 { Add, Remove }
+enum class ChatReactionAction { Add, Remove }
 
 /** Which read produced a window; the reducer uses it to merge or replace. */
 enum class ChatWindowMode { Initial, Past, Future, Jump }
@@ -17,7 +17,7 @@ enum class ChatWindowMode { Initial, Past, Future, Jump }
 enum class ChatConversationPhase { Loading, Ready, Error }
 
 /** Per-channel notification setting as the header offers it. */
-enum class ChatNotificationLevelV2(val label: String) {
+enum class ChatNotificationLevel(val label: String) {
     Normal("正常"),
     Mention("仅提及"),
     Always("始终"),
@@ -46,7 +46,7 @@ data class ChatReaction(
  * known yet, so it can never be edited/deleted before the send settles.
  */
 @Immutable
-data class ChatMessageV2(
+data class ChatMessage(
     val id: String,
     val channelId: String,
     val authorId: String = "",
@@ -139,7 +139,7 @@ data class ChatUpload(
 
 /** One reply chain inside a channel plus its last-reply metadata. */
 @Immutable
-data class ChatThreadV2(
+data class ChatThread(
     val id: String,
     val channelId: String,
     val title: String,
@@ -163,8 +163,8 @@ data class ChatThreadV2(
 
 /** One pinned message with its pin metadata. */
 @Immutable
-data class ChatPinV2(
-    val message: ChatMessageV2,
+data class ChatPin(
+    val message: ChatMessage,
     val pinnedBy: String? = null,
     val pinnedAtLabel: String = "",
     val excerpt: String = "",
@@ -197,7 +197,7 @@ data class ChatFlagReason(
 
 /** One channel member row. */
 @Immutable
-data class ChatMemberV2(
+data class ChatMember(
     val userId: String = "",
     val username: String,
     val name: String? = null,
@@ -220,7 +220,7 @@ data class ChatChannelHeader(
     val membersCount: Int? = null,
     val muted: Boolean = false,
     val direct: Boolean = false,
-    val accent: ThreadSourceV2 = ThreadSourceV2.Discourse,
+    val accent: ThreadSource = ThreadSource.Discourse,
     val sourceName: String = "",
     /**
      * Server `meta.can_remove_members`. `null` means the payload reported no permission flag at
@@ -249,7 +249,7 @@ data class ChatChannelHeader(
 /** One message window plus the server's own paging flags. */
 @Immutable
 data class ChatMessageWindow(
-    val messages: List<ChatMessageV2> = emptyList(),
+    val messages: List<ChatMessage> = emptyList(),
     val canLoadPast: Boolean = false,
     val canLoadFuture: Boolean = false,
     val lastReadMessageId: String? = null,

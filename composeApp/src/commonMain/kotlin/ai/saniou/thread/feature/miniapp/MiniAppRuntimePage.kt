@@ -1,16 +1,16 @@
 package ai.saniou.thread.feature.miniapp
 
-import ai.saniou.coreui.v2.patterns.ThreadPaneHeader
-import ai.saniou.coreui.v2.patterns.ThreadSectionHeader
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.primitives.ThreadEmptyReasonV2
-import ai.saniou.coreui.v2.primitives.ThreadEmptyState
-import ai.saniou.coreui.v2.primitives.ThreadErrorState
-import ai.saniou.coreui.v2.primitives.ThreadSpinner
-import ai.saniou.coreui.v2.primitives.ThreadTag
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.patterns.ThreadPaneHeader
+import ai.saniou.coreui.components.patterns.ThreadSectionHeader
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonSize
+import ai.saniou.coreui.components.primitives.ThreadButtonVariant
+import ai.saniou.coreui.components.primitives.ThreadEmptyReason
+import ai.saniou.coreui.components.primitives.ThreadEmptyState
+import ai.saniou.coreui.components.primitives.ThreadErrorState
+import ai.saniou.coreui.components.primitives.ThreadSpinner
+import ai.saniou.coreui.components.primitives.ThreadTag
+import ai.saniou.coreui.components.theme.ThreadTheme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -53,8 +53,8 @@ fun MiniAppRuntimePage(
     onRetry: () -> Unit = {},
     content: @Composable () -> Unit = {},
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
 
     Box(
         modifier = modifier
@@ -113,16 +113,16 @@ fun MiniAppRuntimePage(
 @Composable
 private fun RuntimeChecking() {
     Column(
-        modifier = Modifier.fillMaxSize().padding(ThreadThemeV2.spacing.s6),
+        modifier = Modifier.fillMaxSize().padding(ThreadTheme.spacing.s6),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
         ThreadSpinner(size = 22.dp)
-        Spacer(Modifier.height(ThreadThemeV2.spacing.s3))
+        Spacer(Modifier.height(ThreadTheme.spacing.s3))
         Text(
             text = "正在准备运行环境…",
-            style = ThreadThemeV2.typography.meta,
-            color = ThreadThemeV2.colors.inkMuted,
+            style = ThreadTheme.typography.meta,
+            color = ThreadTheme.colors.inkMuted,
         )
     }
 }
@@ -134,14 +134,14 @@ private fun RuntimeNotice(
     browserUrl: String?,
     onOpenInBrowser: () -> Unit,
 ) {
-    val spacing = ThreadThemeV2.spacing
+    val spacing = ThreadTheme.spacing
     Column(
         modifier = Modifier.fillMaxSize().padding(spacing.s6),
         verticalArrangement = Arrangement.spacedBy(spacing.s3),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         ThreadEmptyState(
-            reason = ThreadEmptyReasonV2.NoContent,
+            reason = ThreadEmptyReason.NoContent,
             title = title,
             body = body,
             modifier = Modifier.fillMaxWidth(),
@@ -154,8 +154,8 @@ private fun RuntimeNotice(
             )
             Text(
                 text = browserUrl,
-                style = ThreadThemeV2.typography.meta,
-                color = ThreadThemeV2.colors.inkMuted,
+                style = ThreadTheme.typography.meta,
+                color = ThreadTheme.colors.inkMuted,
             )
         }
     }
@@ -163,7 +163,7 @@ private fun RuntimeNotice(
 
 @Composable
 private fun RuntimeDiscussionFooter(appId: String, onOpenDiscussion: () -> Unit) {
-    val spacing = ThreadThemeV2.spacing
+    val spacing = ThreadTheme.spacing
     Column(Modifier.fillMaxWidth().padding(spacing.s4)) {
         ThreadSectionHeader(title = "关于这个应用")
         Spacer(Modifier.height(spacing.s2))

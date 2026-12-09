@@ -1,6 +1,6 @@
 package ai.saniou.thread.feature.dialect
 
-import ai.saniou.coreui.v2.theme.ThreadSourceV2
+import ai.saniou.coreui.components.theme.ThreadSource
 import ai.saniou.thread.domain.model.ComposerMarkup
 import ai.saniou.thread.domain.model.SourceCapabilities
 import ai.saniou.thread.domain.model.forum.FeedFilter
@@ -316,23 +316,23 @@ private const val MAX_MULTI_ATTACHMENTS = 10
  * Source identity table: accent for dots and chips (spec §2.5).
  *
  * Deliberately a data map, not a behavior branch: pages never read it, they
- * receive the resolved [ThreadSourceV2] inside their state models. Wiring may
+ * receive the resolved [ThreadSource] inside their state models. Wiring may
  * override [entries] before constructing dependencies.
  */
 object SourceIdentityTable {
-    val entries: Map<String, ThreadSourceV2> = mapOf(
-        "tieba" to ThreadSourceV2.Tieba,
-        "baidu" to ThreadSourceV2.Tieba,
-        "nmb" to ThreadSourceV2.Nmbxd,
-        "nmbxd" to ThreadSourceV2.Nmbxd,
-        "adnmb" to ThreadSourceV2.Nmbxd,
-        "discourse" to ThreadSourceV2.Discourse,
-        "linuxdo" to ThreadSourceV2.Discourse,
-        "reader" to ThreadSourceV2.Feed,
-        "rss" to ThreadSourceV2.Feed,
-        "social" to ThreadSourceV2.Social,
+    val entries: Map<String, ThreadSource> = mapOf(
+        "tieba" to ThreadSource.Tieba,
+        "baidu" to ThreadSource.Tieba,
+        "nmb" to ThreadSource.Nmbxd,
+        "nmbxd" to ThreadSource.Nmbxd,
+        "adnmb" to ThreadSource.Nmbxd,
+        "discourse" to ThreadSource.Discourse,
+        "linuxdo" to ThreadSource.Discourse,
+        "reader" to ThreadSource.Feed,
+        "rss" to ThreadSource.Feed,
+        "social" to ThreadSource.Social,
     )
 
-    fun accentFor(sourceId: String): ThreadSourceV2 =
-        entries[sourceId.lowercase()] ?: ThreadSourceV2.Feed
+    fun accentFor(sourceId: String): ThreadSource =
+        entries[sourceId.lowercase()] ?: ThreadSource.Feed
 }

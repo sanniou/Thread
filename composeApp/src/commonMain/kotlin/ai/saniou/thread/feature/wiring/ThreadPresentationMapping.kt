@@ -344,7 +344,7 @@ internal fun Poll?.toThreadPollOrNull(): ThreadPoll? = this?.toThreadPoll()
  * Nothing is synthesised: an id-less row cannot be addressed and never reaches this list
  * (the mapper already dropped it), and the permission flags stay exactly as the server sent
  * them. `cooked` is the server's own HTML, which the page renders through the shared
- * `BodyMarkupV2` grammar rather than a second parser.
+ * `BodyMarkup` grammar rather than a second parser.
  */
 internal fun List<PostBoost>.toThreadBoosts(): List<ThreadBoost> = map { it.toThreadBoost() }
 

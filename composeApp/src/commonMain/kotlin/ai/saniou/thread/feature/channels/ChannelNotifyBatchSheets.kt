@@ -1,15 +1,15 @@
 package ai.saniou.thread.feature.channels
 
-import ai.saniou.coreui.v2.patterns.ThreadListRow
-import ai.saniou.coreui.v2.patterns.ThreadSheetScaffold
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.primitives.ThreadChip
-import ai.saniou.coreui.v2.primitives.ThreadErrorState
-import ai.saniou.coreui.v2.primitives.ThreadProgressBar
-import ai.saniou.coreui.v2.primitives.ThreadSpinner
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.patterns.ThreadListRow
+import ai.saniou.coreui.components.patterns.ThreadSheetScaffold
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonSize
+import ai.saniou.coreui.components.primitives.ThreadButtonVariant
+import ai.saniou.coreui.components.primitives.ThreadChip
+import ai.saniou.coreui.components.primitives.ThreadErrorState
+import ai.saniou.coreui.components.primitives.ThreadProgressBar
+import ai.saniou.coreui.components.primitives.ThreadSpinner
+import ai.saniou.coreui.components.theme.ThreadTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -40,8 +40,8 @@ internal fun ChannelNotifySheet(
 ) {
     val sheet = state.forums.notify ?: return
     val channel = state.channel(sheet.channelId)
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
 
     ThreadSheetScaffold(
         title = "订阅级别",
@@ -79,7 +79,7 @@ internal fun ChannelNotifySheet(
                 if (level == null) {
                     Text(
                         text = "来源没有返回订阅级别。",
-                        style = ThreadThemeV2.typography.meta,
+                        style = ThreadTheme.typography.meta,
                         color = colors.inkMuted,
                     )
                 } else {
@@ -107,7 +107,7 @@ internal fun ChannelNotifySheet(
                     Spacer(Modifier.height(spacing.s3))
                     Text(
                         text = error,
-                        style = ThreadThemeV2.typography.meta,
+                        style = ThreadTheme.typography.meta,
                         color = colors.danger,
                     )
                 }
@@ -118,7 +118,7 @@ internal fun ChannelNotifySheet(
 
 @Composable
 private fun NotifyLoadingRow() {
-    val spacing = ThreadThemeV2.spacing
+    val spacing = ThreadTheme.spacing
     Row(
         modifier = Modifier.fillMaxWidth().padding(vertical = spacing.s6),
         verticalAlignment = Alignment.CenterVertically,
@@ -128,8 +128,8 @@ private fun NotifyLoadingRow() {
         Spacer(Modifier.width(spacing.s3))
         Text(
             text = "正在读取订阅级别…",
-            style = ThreadThemeV2.typography.meta,
-            color = ThreadThemeV2.colors.inkMuted,
+            style = ThreadTheme.typography.meta,
+            color = ThreadTheme.colors.inkMuted,
         )
     }
 }
@@ -146,9 +146,9 @@ internal fun ChannelBatchSignSheet(
     onEvent: (ChannelEvent) -> Unit,
 ) {
     val sheet = state.forums.batchSign ?: return
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
 
     ThreadSheetScaffold(
         title = "一键签到",

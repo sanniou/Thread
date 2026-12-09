@@ -27,7 +27,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 
-import ai.saniou.coreui.v2.theme.ThreadSourceV2
+import ai.saniou.coreui.components.theme.ThreadSource
 import ai.saniou.thread.domain.model.SourceCapabilities
 import ai.saniou.thread.domain.model.forum.FeedCapabilities
 import ai.saniou.thread.domain.model.forum.FeedFilter
@@ -64,7 +64,7 @@ import kotlinx.coroutines.flow.map
 internal val threadTestSource = ChannelSource(
     id = "nmb",
     name = "A岛",
-    accent = ThreadSourceV2.Nmbxd,
+    accent = ThreadSource.Nmbxd,
     capabilities = SourceCapabilities(supportsChannelCatalog = true),
     // The sort row only renders for a source whose connector honours a topic order.
     supportsChannelSort = true,
@@ -149,13 +149,13 @@ internal class WorkspaceChannelDependencies(
     }
 }
 
-/** A page with a real original floor and one reply, in the shape the v2 reader expects. */
+/** A page with a real original floor and one reply, in the shape the reader expects. */
 internal fun threadTestThreadPage(topicId: String = "t1", postCount: Int = 2): ThreadPageData = ThreadPageData(
     header = ThreadHeader(
         topicId = topicId,
         sourceId = "nmb",
         sourceName = "A岛",
-        accent = ThreadSourceV2.Nmbxd,
+        accent = ThreadSource.Nmbxd,
         channelId = "c1",
         channelName = "综合版",
         title = "真实主题标题",
@@ -272,7 +272,7 @@ internal data class ThreadFeedLoadCall(val query: FeedQuery, val append: Boolean
 internal val threadTestFeedSource = FeedSource(
     id = "nmb",
     name = "A岛",
-    accent = ThreadSourceV2.Nmbxd,
+    accent = ThreadSource.Nmbxd,
     capabilities = SourceCapabilities(
         feed = FeedCapabilities(
             filters = setOf(FeedFilter.LATEST, FeedFilter.NEW, FeedFilter.HOT),
@@ -284,7 +284,7 @@ internal val threadTestFeedSource = FeedSource(
 internal val threadTestFeedSecondSource = FeedSource(
     id = "tieba",
     name = "贴吧",
-    accent = ThreadSourceV2.Tieba,
+    accent = ThreadSource.Tieba,
     capabilities = SourceCapabilities(
         feed = FeedCapabilities(filters = setOf(FeedFilter.LATEST, FeedFilter.NEW)),
     ),

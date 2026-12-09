@@ -1,15 +1,15 @@
 package ai.saniou.thread.feature.chat
 
-import ai.saniou.coreui.v2.patterns.ThreadSheetScaffold
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.primitives.ThreadChip
-import ai.saniou.coreui.v2.primitives.ThreadChipRow
-import ai.saniou.coreui.v2.primitives.ThreadSpinner
-import ai.saniou.coreui.v2.primitives.ThreadTextField
-import ai.saniou.coreui.v2.primitives.ThreadTextFieldAppearanceV2
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.patterns.ThreadSheetScaffold
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonSize
+import ai.saniou.coreui.components.primitives.ThreadButtonVariant
+import ai.saniou.coreui.components.primitives.ThreadChip
+import ai.saniou.coreui.components.primitives.ThreadChipRow
+import ai.saniou.coreui.components.primitives.ThreadSpinner
+import ai.saniou.coreui.components.primitives.ThreadTextField
+import ai.saniou.coreui.components.primitives.ThreadTextFieldAppearance
+import ai.saniou.coreui.components.theme.ThreadTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,13 +37,13 @@ internal const val CHAT_FLAG_SHEET_TAG = "chat-flag-sheet"
  */
 @Composable
 internal fun ChatFlagSheet(
-    message: ChatMessageV2,
+    message: ChatMessage,
     dialog: ChatFlagDialogState,
     onEvent: (ChatConversationEvent) -> Unit,
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
     val allowed = message.availableFlagKeys.toSet()
     val reasons = dialog.reasons.filter { it.nameKey in allowed }
     val selected = reasons.firstOrNull { it.id == dialog.selectedReasonId }
@@ -131,7 +131,7 @@ internal fun ChatFlagSheet(
                     onValueChange = { onEvent(ChatConversationEvent.FlagNoteChanged(it)) },
                     label = if (selected?.requireMessage == true) "补充说明（必填）" else "补充说明（可选）",
                     placeholder = "给管理员的说明",
-                    appearance = ThreadTextFieldAppearanceV2.Composer,
+                    appearance = ThreadTextFieldAppearance.Composer,
                     singleLine = false,
                     enabled = !dialog.submitting,
                     fieldModifier = Modifier.heightIn(min = 84.dp, max = 160.dp),

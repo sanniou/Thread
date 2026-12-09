@@ -1,18 +1,18 @@
 package ai.saniou.thread.feature.library
 
-import ai.saniou.coreui.v2.patterns.ThreadPopoverEntryV2
-import ai.saniou.coreui.v2.patterns.ThreadPopoverMenu
-import ai.saniou.coreui.v2.primitives.ThreadBadgeDot
-import ai.saniou.coreui.v2.primitives.ThreadBadgeTone
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.primitives.ThreadChip
-import ai.saniou.coreui.v2.primitives.ThreadFilterChip
-import ai.saniou.coreui.v2.primitives.ThreadIconButton
-import ai.saniou.coreui.v2.primitives.ThreadIconButtonSizeV2
-import ai.saniou.coreui.v2.primitives.ThreadSearchField
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.patterns.ThreadPopoverEntry
+import ai.saniou.coreui.components.patterns.ThreadPopoverMenu
+import ai.saniou.coreui.components.primitives.ThreadBadgeDot
+import ai.saniou.coreui.components.primitives.ThreadBadgeTone
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonSize
+import ai.saniou.coreui.components.primitives.ThreadButtonVariant
+import ai.saniou.coreui.components.primitives.ThreadChip
+import ai.saniou.coreui.components.primitives.ThreadFilterChip
+import ai.saniou.coreui.components.primitives.ThreadIconButton
+import ai.saniou.coreui.components.primitives.ThreadIconButtonSize
+import ai.saniou.coreui.components.primitives.ThreadSearchField
+import ai.saniou.coreui.components.theme.ThreadTheme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -52,10 +52,10 @@ internal fun LibraryHeader(
     onEvent: (LibraryEvent) -> Unit,
     onOpenReader: (() -> Unit)?,
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
-    val window = ThreadThemeV2.window
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
+    val window = ThreadTheme.window
 
     Row(
         modifier = Modifier
@@ -76,7 +76,7 @@ internal fun LibraryHeader(
             ThreadIconButton(
                 contentDescription = "关闭搜索",
                 onClick = { onEvent(LibraryEvent.SearchDismissed) },
-                size = ThreadIconButtonSizeV2.Compact,
+                size = ThreadIconButtonSize.Compact,
             ) {
                 Icon(Icons.Outlined.Close, contentDescription = null)
             }
@@ -98,7 +98,7 @@ internal fun LibraryHeader(
                 ThreadIconButton(
                     contentDescription = "打开订阅",
                     onClick = onOpenReader,
-                    size = ThreadIconButtonSizeV2.Compact,
+                    size = ThreadIconButtonSize.Compact,
                 ) {
                     Icon(Icons.Outlined.DynamicFeed, contentDescription = null)
                 }
@@ -106,7 +106,7 @@ internal fun LibraryHeader(
             ThreadIconButton(
                 contentDescription = "搜索收藏",
                 onClick = { onEvent(LibraryEvent.ToggleSearch) },
-                size = ThreadIconButtonSizeV2.Compact,
+                size = ThreadIconButtonSize.Compact,
             ) {
                 Icon(Icons.Outlined.Search, contentDescription = null)
             }
@@ -114,7 +114,7 @@ internal fun LibraryHeader(
                 ThreadIconButton(
                     contentDescription = "云端订阅同步",
                     onClick = { onEvent(LibraryEvent.OpenSync) },
-                    size = ThreadIconButtonSizeV2.Compact,
+                    size = ThreadIconButtonSize.Compact,
                 ) {
                     Icon(Icons.Outlined.CloudSync, contentDescription = null)
                 }
@@ -124,7 +124,7 @@ internal fun LibraryHeader(
                     contentDescription = if (state.selectionMode) "退出多选" else "多选收藏",
                     onClick = { onEvent(LibraryEvent.ToggleSelectionMode) },
                     selected = state.selectionMode,
-                    size = ThreadIconButtonSizeV2.Compact,
+                    size = ThreadIconButtonSize.Compact,
                 ) {
                     Icon(Icons.Outlined.Checklist, contentDescription = null)
                 }
@@ -133,7 +133,7 @@ internal fun LibraryHeader(
                 contentDescription = "刷新收藏",
                 onClick = { onEvent(LibraryEvent.Refresh) },
                 loading = state.phase == LibraryLoadPhase.Refreshing,
-                size = ThreadIconButtonSizeV2.Compact,
+                size = ThreadIconButtonSize.Compact,
             ) {
                 Icon(Icons.Outlined.Refresh, contentDescription = null)
             }
@@ -152,14 +152,14 @@ internal fun LibrarySelectionBar(
     state: LibraryState,
     onEvent: (LibraryEvent) -> Unit,
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
     val count = state.selectedItems.size
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = ThreadThemeV2.window.panes.headerHeight)
+            .heightIn(min = ThreadTheme.window.panes.headerHeight)
             .background(colors.surfaceSunken)
             .testTag(LIBRARY_SELECTION_BAR_TAG)
             .padding(horizontal = spacing.s5),
@@ -169,7 +169,7 @@ internal fun LibrarySelectionBar(
         ThreadIconButton(
             contentDescription = "退出多选",
             onClick = { onEvent(LibraryEvent.ToggleSelectionMode) },
-            size = ThreadIconButtonSizeV2.Compact,
+            size = ThreadIconButtonSize.Compact,
         ) {
             Icon(Icons.Outlined.Close, contentDescription = null)
         }
@@ -209,9 +209,9 @@ internal fun LibraryDueReminderBanner(
     onEvent: (LibraryEvent) -> Unit,
 ) {
     if (state.dueReminderCount <= 0) return
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -244,15 +244,15 @@ internal fun LibraryFilterRow(
     state: LibraryState,
     onEvent: (LibraryEvent) -> Unit,
 ) {
-    val spacing = ThreadThemeV2.spacing
-    val colors = ThreadThemeV2.colors
-    val typography = ThreadThemeV2.typography
+    val spacing = ThreadTheme.spacing
+    val colors = ThreadTheme.colors
+    val typography = ThreadTheme.typography
     var tagMenuOpen by remember { mutableStateOf(false) }
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = ThreadThemeV2.window.panes.filterBarHeight)
+            .heightIn(min = ThreadTheme.window.panes.filterBarHeight)
             .padding(horizontal = spacing.s5),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(spacing.s2),
@@ -277,7 +277,7 @@ internal fun LibraryFilterRow(
                 onDismissRequest = { tagMenuOpen = false },
                 items = buildList {
                     add(
-                        ThreadPopoverEntryV2.Item(
+                        ThreadPopoverEntry.Item(
                             label = (if (state.selectedTag == null) "✓ " else "   ") + "全部标签",
                             onClick = {
                                 tagMenuOpen = false
@@ -285,10 +285,10 @@ internal fun LibraryFilterRow(
                             },
                         ),
                     )
-                    if (state.knownTags.isNotEmpty()) add(ThreadPopoverEntryV2.Divider)
+                    if (state.knownTags.isNotEmpty()) add(ThreadPopoverEntry.Divider)
                     state.knownTags.forEach { tag ->
                         add(
-                            ThreadPopoverEntryV2.Item(
+                            ThreadPopoverEntry.Item(
                                 label = (if (tag == state.selectedTag) "✓ " else "   ") + tag,
                                 onClick = {
                                     tagMenuOpen = false
@@ -338,9 +338,9 @@ internal fun LibraryInlineBanner(
     message: String,
     onDismiss: () -> Unit,
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -361,7 +361,7 @@ internal fun LibraryInlineBanner(
         ThreadIconButton(
             contentDescription = "关闭提示",
             onClick = onDismiss,
-            size = ThreadIconButtonSizeV2.Compact,
+            size = ThreadIconButtonSize.Compact,
         ) {
             Icon(Icons.Outlined.Close, contentDescription = null)
         }

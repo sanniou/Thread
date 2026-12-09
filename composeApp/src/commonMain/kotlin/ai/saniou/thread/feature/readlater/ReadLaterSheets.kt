@@ -1,10 +1,10 @@
 package ai.saniou.thread.feature.readlater
 
-import ai.saniou.coreui.v2.patterns.ThreadSheetScaffold
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.patterns.ThreadSheetScaffold
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonSize
+import ai.saniou.coreui.components.primitives.ThreadButtonVariant
+import ai.saniou.coreui.components.theme.ThreadTheme
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -46,11 +46,11 @@ internal fun ReadLaterRemoveSheet(
     ) {
         Text(
             text = "这条稍后读会从本机移除，帖子或文章本身不会被删除。",
-            style = ThreadThemeV2.typography.uiBody,
-            color = ThreadThemeV2.colors.inkSecondary,
+            style = ThreadTheme.typography.uiBody,
+            color = ThreadTheme.colors.inkSecondary,
             modifier = Modifier.padding(
-                horizontal = ThreadThemeV2.spacing.s6,
-                vertical = ThreadThemeV2.spacing.s4,
+                horizontal = ThreadTheme.spacing.s6,
+                vertical = ThreadTheme.spacing.s4,
             ),
         )
     }

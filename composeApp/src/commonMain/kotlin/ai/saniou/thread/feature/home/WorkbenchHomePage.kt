@@ -1,24 +1,24 @@
 package ai.saniou.thread.feature.home
 
-import ai.saniou.coreui.v2.patterns.ThreadListRow
-import ai.saniou.coreui.v2.patterns.ThreadSectionHeader
-import ai.saniou.coreui.v2.primitives.ThreadBadge
-import ai.saniou.coreui.v2.primitives.ThreadBadgeDot
-import ai.saniou.coreui.v2.primitives.ThreadBadgeTone
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.primitives.ThreadChip
-import ai.saniou.coreui.v2.primitives.ThreadDivider
-import ai.saniou.coreui.v2.primitives.ThreadDividerInset
-import ai.saniou.coreui.v2.primitives.ThreadEmptyReasonV2
-import ai.saniou.coreui.v2.primitives.ThreadEmptyState
-import ai.saniou.coreui.v2.primitives.ThreadSkeletonRow
-import ai.saniou.coreui.v2.primitives.ThreadSpinner
-import ai.saniou.coreui.v2.primitives.threadFocusRingV2
-import ai.saniou.coreui.v2.primitives.threadKeyboardFocusV2
+import ai.saniou.coreui.components.patterns.ThreadListRow
+import ai.saniou.coreui.components.patterns.ThreadSectionHeader
+import ai.saniou.coreui.components.primitives.ThreadBadge
+import ai.saniou.coreui.components.primitives.ThreadBadgeDot
+import ai.saniou.coreui.components.primitives.ThreadBadgeTone
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonSize
+import ai.saniou.coreui.components.primitives.ThreadButtonVariant
+import ai.saniou.coreui.components.primitives.ThreadChip
+import ai.saniou.coreui.components.primitives.ThreadDivider
+import ai.saniou.coreui.components.primitives.ThreadDividerInset
+import ai.saniou.coreui.components.primitives.ThreadEmptyReason
+import ai.saniou.coreui.components.primitives.ThreadEmptyState
+import ai.saniou.coreui.components.primitives.ThreadSkeletonRow
+import ai.saniou.coreui.components.primitives.ThreadSpinner
+import ai.saniou.coreui.components.primitives.threadFocusRing
+import ai.saniou.coreui.components.primitives.threadKeyboardFocus
 import ai.saniou.thread.feature.shell.WorkbenchStrings
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.theme.ThreadTheme
 import ai.saniou.thread.domain.model.activity.ActivityState
 import ai.saniou.thread.domain.model.activity.ProductActionRequest
 import ai.saniou.thread.domain.model.activity.ProductActionType
@@ -103,7 +103,7 @@ fun WorkbenchHomePage(
     onAddSource: () -> Unit = {},
     onRefresh: () -> Unit = {},
 ) {
-    val window = ThreadThemeV2.window
+    val window = ThreadTheme.window
     val targets = homeFocusTargets(state, onContinue, onUnreadSource, onActivity, onDiscover)
     val keys = targets.map { it.key }
     val requesters = remember(keys) { keys.associateWith { FocusRequester() } }
@@ -219,13 +219,13 @@ fun WorkbenchHomePage(
                     Icon(
                         imageVector = Icons.Outlined.Add,
                         contentDescription = null,
-                        tint = ThreadThemeV2.colors.onAccent,
+                        tint = ThreadTheme.colors.onAccent,
                         modifier = Modifier.size(18.dp),
                     )
                 },
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(ThreadThemeV2.spacing.s5)
+                    .padding(ThreadTheme.spacing.s5)
                     .testTag("workbench-home-compose"),
             )
         }
@@ -268,7 +268,7 @@ private fun ContinueSection(
     onFocus: (String) -> Unit,
 ) {
     if (items.isEmpty()) return
-    val spacing = ThreadThemeV2.spacing
+    val spacing = ThreadTheme.spacing
     ThreadSectionHeader(
         title = strings.continueReading,
         count = items.size.toString(),
@@ -311,8 +311,8 @@ private fun ContinueSection(
                     {
                         Text(
                             text = strings.continueReadingProgress((item.progress * 100).toInt()),
-                            style = ThreadThemeV2.typography.meta,
-                            color = ThreadThemeV2.colors.inkMuted,
+                            style = ThreadTheme.typography.meta,
+                            color = ThreadTheme.colors.inkMuted,
                             maxLines = 1,
                         )
                     }
@@ -343,27 +343,27 @@ private fun ContinueCard(
     onClick: () -> Unit,
     onFocused: () -> Unit,
 ) {
-    val colors = ThreadThemeV2.colors
-    val typography = ThreadThemeV2.typography
-    val spacing = ThreadThemeV2.spacing
+    val colors = ThreadTheme.colors
+    val typography = ThreadTheme.typography
+    val spacing = ThreadTheme.spacing
     var focused by remember { mutableStateOf(false) }
-    val keyboardFocus = threadKeyboardFocusV2(focused)
+    val keyboardFocus = threadKeyboardFocus(focused)
     Column(
         modifier = modifier
             .onFocusChanged {
                 focused = it.isFocused
                 if (it.isFocused) onFocused()
             }
-            .threadFocusRingV2(
+            .threadFocusRing(
                 visible = keyboardFocus,
-                cornerRadius = ThreadThemeV2.radii.md,
+                cornerRadius = ThreadTheme.radii.md,
                 color = colors.focusRing,
             )
-            .background(colors.surface, RoundedCornerShape(ThreadThemeV2.radii.md))
+            .background(colors.surface, RoundedCornerShape(ThreadTheme.radii.md))
             .border(
                 width = 1.dp,
                 color = colors.hairline,
-                shape = RoundedCornerShape(ThreadThemeV2.radii.md),
+                shape = RoundedCornerShape(ThreadTheme.radii.md),
             )
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
@@ -413,7 +413,7 @@ private fun ReadingProgress(
     progress: Float,
     modifier: Modifier = Modifier,
 ) {
-    val colors = ThreadThemeV2.colors
+    val colors = ThreadTheme.colors
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -469,7 +469,7 @@ private fun UnreadSection(
         }
     }
     ThreadDivider(inset = ThreadDividerInset.Start64, modifier = Modifier.padding(top = 4.dp))
-    Spacer(Modifier.height(ThreadThemeV2.spacing.s6))
+    Spacer(Modifier.height(ThreadTheme.spacing.s6))
 }
 
 @Composable
@@ -551,7 +551,7 @@ private fun ActivitySection(
         }
     }
     ThreadDivider(inset = ThreadDividerInset.Start64, modifier = Modifier.padding(top = 4.dp))
-    Spacer(Modifier.height(ThreadThemeV2.spacing.s6))
+    Spacer(Modifier.height(ThreadTheme.spacing.s6))
 }
 
 /** Copy for the repository's real action type; never a generic dead button. */
@@ -572,7 +572,7 @@ private fun DiscoverSection(
     onFocus: (String) -> Unit,
     onAddSource: () -> Unit,
 ) {
-    val spacing = ThreadThemeV2.spacing
+    val spacing = ThreadTheme.spacing
     ThreadSectionHeader(title = strings.discover)
     if (items.isEmpty()) {
         SectionHint(text = strings.discoverEmpty)
@@ -620,7 +620,7 @@ private fun DiscoverSection(
                 Icon(
                     imageVector = Icons.Outlined.Add,
                     contentDescription = null,
-                    tint = ThreadThemeV2.colors.inkSecondary,
+                    tint = ThreadTheme.colors.inkSecondary,
                     modifier = Modifier.size(16.dp),
                 )
             },
@@ -630,18 +630,18 @@ private fun DiscoverSection(
 
 @Composable
 private fun SectionHint(text: String) {
-    val spacing = ThreadThemeV2.spacing
+    val spacing = ThreadTheme.spacing
     Text(
         text = text,
-        style = ThreadThemeV2.typography.uiBody,
-        color = ThreadThemeV2.colors.inkMuted,
+        style = ThreadTheme.typography.uiBody,
+        color = ThreadTheme.colors.inkMuted,
         modifier = Modifier.padding(horizontal = spacing.s5, vertical = spacing.s3),
     )
 }
 
 @Composable
 private fun HomeLoading(strings: WorkbenchStrings) {
-    val spacing = ThreadThemeV2.spacing
+    val spacing = ThreadTheme.spacing
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -665,7 +665,7 @@ private fun HomeEmpty(
     onRefresh: () -> Unit,
 ) {
     ThreadEmptyState(
-        reason = ThreadEmptyReasonV2.NoContent,
+        reason = ThreadEmptyReason.NoContent,
         title = strings.homeEmptyTitle,
         body = strings.homeEmptyBody,
         modifier = Modifier.testTag("workbench-home-empty"),
@@ -687,8 +687,8 @@ private fun HomeErrorBanner(
     strings: WorkbenchStrings,
     onRefresh: () -> Unit,
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -706,7 +706,7 @@ private fun HomeErrorBanner(
         )
         Text(
             text = strings.homeErrorTitle,
-            style = ThreadThemeV2.typography.uiBody,
+            style = ThreadTheme.typography.uiBody,
             color = colors.ink,
             maxLines = 2,
             modifier = Modifier.weight(1f),

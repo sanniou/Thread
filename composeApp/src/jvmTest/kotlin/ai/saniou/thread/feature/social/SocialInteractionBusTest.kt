@@ -215,16 +215,16 @@ class SocialInteractionBusTest {
     private fun TestScope.storeScope(): CoroutineScope =
         CoroutineScope(backgroundScope.coroutineContext + UnconfinedTestDispatcher(testScheduler))
 
-    private fun SocialPostV2.counting(
+    private fun SocialPost.counting(
         interaction: SocialInteraction,
         count: Long,
-    ): SocialPostV2 = copy(
+    ): SocialPost = copy(
         post = post.copy(
             interactionCounts = post.interactionCounts + (interaction to count),
         ),
     )
 
-    private fun timelineState(post: SocialPostV2) = SocialState(
+    private fun timelineState(post: SocialPost) = SocialState(
         sources = listOf(SocialSource(SOCIAL_SOURCE_ID, "Mastodon 实例")),
         items = listOf(post),
         phase = SocialLoadPhase.Ready,
@@ -239,7 +239,7 @@ class SocialInteractionBusTest {
      */
     private fun loadedTimeline(
         bus: SocialInteractionBus,
-        post: SocialPostV2,
+        post: SocialPost,
         scope: TestScope,
     ) = SocialStore(
         dependencies = FakeSocialDependencies(

@@ -1,6 +1,6 @@
 package ai.saniou.thread.feature.wiring
 
-import ai.saniou.coreui.v2.media.MediaKindV2
+import ai.saniou.coreui.components.media.MediaKind
 import ai.saniou.thread.domain.model.forum.Image
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -38,11 +38,11 @@ class PostMediaMappingTest {
         )
 
         assertEquals(listOf("https://h.test/a.png"), split.images.map { it.url })
-        assertEquals(MediaKindV2.Image, split.images.single().kind)
+        assertEquals(MediaKind.Image, split.images.single().kind)
         assertEquals("https://h.test/a-thumb.png", split.images.single().thumbnailUrl)
 
         assertEquals(listOf("https://h.test/clip.mp4"), split.clips.map { it.url })
-        assertEquals(MediaKindV2.Video, split.clips.single().kind)
+        assertEquals(MediaKind.Video, split.clips.single().kind)
         assertEquals("https://h.test/clip-thumb.jpg", split.clips.single().posterUrl)
     }
 
@@ -61,7 +61,7 @@ class PostMediaMappingTest {
             idPrefix = "p1",
         )
         assertTrue(split.images.isEmpty())
-        assertEquals(MediaKindV2.Audio, split.clips.single().kind)
+        assertEquals(MediaKind.Audio, split.clips.single().kind)
         assertEquals("语音.mp3", split.clips.single().label)
     }
 
@@ -76,7 +76,7 @@ class PostMediaMappingTest {
             listOf("https://h.test/v.mp4", "https://h.test/a.mp3"),
             split.clips.map { it.url },
         )
-        assertEquals(listOf(MediaKindV2.Video, MediaKindV2.Audio), split.clips.map { it.kind })
+        assertEquals(listOf(MediaKind.Video, MediaKind.Audio), split.clips.map { it.kind })
     }
 
     @Test

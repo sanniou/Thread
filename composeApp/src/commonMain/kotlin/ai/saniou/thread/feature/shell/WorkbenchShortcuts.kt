@@ -1,6 +1,6 @@
 package ai.saniou.thread.feature.shell
 
-import ai.saniou.coreui.v2.platform.threadPrimaryModifierLabel
+import ai.saniou.coreui.components.platform.threadPrimaryModifierLabel
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.input.key.Key
 

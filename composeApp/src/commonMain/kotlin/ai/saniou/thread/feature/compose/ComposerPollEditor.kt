@@ -10,15 +10,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import ai.saniou.coreui.v2.patterns.ThreadSectionHeader
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.primitives.ThreadChip
-import ai.saniou.coreui.v2.primitives.ThreadIconButton
-import ai.saniou.coreui.v2.primitives.ThreadIconButtonSizeV2
-import ai.saniou.coreui.v2.primitives.ThreadTextField
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.patterns.ThreadSectionHeader
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonSize
+import ai.saniou.coreui.components.primitives.ThreadButtonVariant
+import ai.saniou.coreui.components.primitives.ThreadChip
+import ai.saniou.coreui.components.primitives.ThreadIconButton
+import ai.saniou.coreui.components.primitives.ThreadIconButtonSize
+import ai.saniou.coreui.components.primitives.ThreadTextField
+import ai.saniou.coreui.components.theme.ThreadTheme
 import ai.saniou.thread.domain.model.forum.PollChartType
 import ai.saniou.thread.domain.model.forum.PostPollDraft
 
@@ -47,9 +47,9 @@ fun ComposerPollEditor(
     validation: String? = null,
     modifier: Modifier = Modifier,
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
 
     Column(
         modifier = modifier
@@ -66,7 +66,7 @@ fun ComposerPollEditor(
                         contentDescription = "移除投票",
                         onClick = onRemove,
                         enabled = enabled,
-                        size = ThreadIconButtonSizeV2.Compact,
+                        size = ThreadIconButtonSize.Compact,
                     ) { Text("×", style = typography.label, color = colors.inkMuted) }
                 }
             } else {
@@ -107,7 +107,7 @@ fun ComposerPollEditor(
                         contentDescription = "删除选项 ${index + 1}",
                         onClick = { onOptionRemoved(index) },
                         enabled = enabled,
-                        size = ThreadIconButtonSizeV2.Compact,
+                        size = ThreadIconButtonSize.Compact,
                     ) { Text("−", style = typography.label, color = colors.inkMuted) }
                 }
             }

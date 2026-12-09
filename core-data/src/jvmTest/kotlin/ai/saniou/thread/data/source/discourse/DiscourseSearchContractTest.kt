@@ -269,7 +269,7 @@ class DiscourseSearchContractTest {
              "categories":[],"tags":[],"posts_count":1,"more_full_page_results":false}
         """.trimIndent()
         contract(json("/search.json", body)).use { contract ->
-            val page = contract.source().searchPageV2(
+            val page = contract.source().searchPage(
                 query = "hit",
                 spec = SearchSpec(),
                 request = PageRequest(limit = 30, queryFingerprint = "hit"),

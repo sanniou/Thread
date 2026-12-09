@@ -1,6 +1,6 @@
 package ai.saniou.thread.feature.compose
 
-import ai.saniou.coreui.v2.theme.ThreadSourceV2
+import ai.saniou.coreui.components.theme.ThreadSource
 import ai.saniou.thread.domain.model.ComposerMarkup
 import ai.saniou.thread.domain.model.forum.PollChartType
 import ai.saniou.thread.domain.model.forum.PostPollDraft

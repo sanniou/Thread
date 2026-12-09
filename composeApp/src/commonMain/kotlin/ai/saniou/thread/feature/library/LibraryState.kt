@@ -1,7 +1,7 @@
 package ai.saniou.thread.feature.library
 
-import ai.saniou.coreui.v2.primitives.ThreadEmptyReasonV2
-import ai.saniou.coreui.v2.theme.ThreadSourceV2
+import ai.saniou.coreui.components.primitives.ThreadEmptyReason
+import ai.saniou.coreui.components.theme.ThreadSource
 import ai.saniou.thread.domain.model.bookmark.Bookmark
 import ai.saniou.thread.domain.paging.PageAnchor
 import ai.saniou.thread.domain.paging.PageToken
@@ -56,7 +56,7 @@ data class LibraryItem(
     /** Article id when this quote points at a reader article. */
     val articleId: String? = null,
     val url: String? = null,
-    val source: ThreadSourceV2 = ThreadSourceV2.Feed,
+    val source: ThreadSource = ThreadSource.Feed,
     /** Reader article read flag; only meaningful when [articleId] is set. */
     val read: Boolean = false,
     /**
@@ -242,12 +242,12 @@ data class LibraryState(
         typeCounts[type] ?: 0
     }
 
-    fun emptyReason(): ThreadEmptyReasonV2? = when {
+    fun emptyReason(): ThreadEmptyReason? = when {
         items.isNotEmpty() -> null
         isInitialLoading -> null
-        errorMessage != null -> ThreadEmptyReasonV2.Error
-        hasActiveFilters -> ThreadEmptyReasonV2.FilteredEmpty
-        else -> ThreadEmptyReasonV2.NoContent
+        errorMessage != null -> ThreadEmptyReason.Error
+        hasActiveFilters -> ThreadEmptyReason.FilteredEmpty
+        else -> ThreadEmptyReason.NoContent
     }
 }
 

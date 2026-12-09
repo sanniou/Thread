@@ -1,15 +1,15 @@
 package ai.saniou.thread.feature.settings
 
-import ai.saniou.coreui.v2.patterns.ThreadListRow
-import ai.saniou.coreui.v2.primitives.ThreadBadge
-import ai.saniou.coreui.v2.primitives.ThreadBadgeTone
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.primitives.ThreadDivider
-import ai.saniou.coreui.v2.primitives.ThreadDividerInset
-import ai.saniou.coreui.v2.primitives.ThreadTextField
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.patterns.ThreadListRow
+import ai.saniou.coreui.components.primitives.ThreadBadge
+import ai.saniou.coreui.components.primitives.ThreadBadgeTone
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonSize
+import ai.saniou.coreui.components.primitives.ThreadButtonVariant
+import ai.saniou.coreui.components.primitives.ThreadDivider
+import ai.saniou.coreui.components.primitives.ThreadDividerInset
+import ai.saniou.coreui.components.primitives.ThreadTextField
+import ai.saniou.coreui.components.theme.ThreadTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -41,8 +41,8 @@ internal fun SettingsNetworkCdnSection(
     onEvent: (SettingsEvent) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val spacing = ThreadThemeV2.spacing
-    val colors = ThreadThemeV2.colors
+    val spacing = ThreadTheme.spacing
+    val colors = ThreadTheme.colors
     val controls = enabled && cdn.controlsEnabled
     Column(modifier = modifier.fillMaxWidth()) {
         SettingsLabel(
@@ -52,7 +52,7 @@ internal fun SettingsNetworkCdnSection(
         )
         Text(
             text = "当前：${cdn.directory.currentBase}",
-            style = ThreadThemeV2.typography.meta,
+            style = ThreadTheme.typography.meta,
             color = colors.inkMuted,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -63,7 +63,7 @@ internal fun SettingsNetworkCdnSection(
         cdn.loadError?.let { message ->
             Text(
                 text = "图片来源读取失败：$message",
-                style = ThreadThemeV2.typography.meta,
+                style = ThreadTheme.typography.meta,
                 color = colors.danger,
                 modifier = Modifier.padding(horizontal = spacing.s5, vertical = spacing.s2),
             )
@@ -117,7 +117,7 @@ private fun ConsentRow(
     onConsent: () -> Unit,
     onKeepOfficial: () -> Unit,
 ) {
-    val spacing = ThreadThemeV2.spacing
+    val spacing = ThreadTheme.spacing
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -131,8 +131,8 @@ private fun ConsentRow(
             } else {
                 "是否允许使用来源提供的第三方图片镜像？选择「保持官方」后不再询问，也可以随时改。"
             },
-            style = ThreadThemeV2.typography.meta,
-            color = ThreadThemeV2.colors.inkSecondary,
+            style = ThreadTheme.typography.meta,
+            color = ThreadTheme.colors.inkSecondary,
         )
         Row(
             modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
@@ -168,10 +168,10 @@ private fun MirrorList(
     if (cdn.directory.hosts.isEmpty()) {
         Text(
             text = "来源没有返回镜像列表；当前使用官方主机。",
-            style = ThreadThemeV2.typography.meta,
-            color = ThreadThemeV2.colors.inkMuted,
+            style = ThreadTheme.typography.meta,
+            color = ThreadTheme.colors.inkMuted,
             modifier = Modifier
-                .padding(horizontal = ThreadThemeV2.spacing.s5, vertical = ThreadThemeV2.spacing.s2)
+                .padding(horizontal = ThreadTheme.spacing.s5, vertical = ThreadTheme.spacing.s2)
                 .testTag("settings-cdn-empty"),
         )
         return
@@ -213,7 +213,7 @@ private fun CdnOverrideField(
     enabled: Boolean,
     onEvent: (SettingsEvent) -> Unit,
 ) {
-    val spacing = ThreadThemeV2.spacing
+    val spacing = ThreadTheme.spacing
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -261,7 +261,7 @@ private fun CdnProbeRow(
     enabled: Boolean,
     onEvent: (SettingsEvent) -> Unit,
 ) {
-    val spacing = ThreadThemeV2.spacing
+    val spacing = ThreadTheme.spacing
     val phase = cdn.probePhase
     val running = phase is CdnProbePhase.Running
     val target = cdn.directory.currentBase
@@ -291,8 +291,8 @@ private fun CdnProbeRow(
         line?.let { (text, isError) ->
             Text(
                 text = text,
-                style = ThreadThemeV2.typography.meta,
-                color = if (isError) ThreadThemeV2.colors.danger else ThreadThemeV2.colors.inkMuted,
+                style = ThreadTheme.typography.meta,
+                color = if (isError) ThreadTheme.colors.danger else ThreadTheme.colors.inkMuted,
                 maxLines = 3,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier

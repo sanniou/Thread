@@ -91,8 +91,8 @@ object PagingProfileRegistry {
     // 站内信 `/topics/private-messages*.json` 的服务端页大小都是 30。
     private const val CONNECTOR_PAGE_SIZE = 30
 
-    // 与 v2 表面的页大小常量保持一致（Library PageSize / InboxPageSizeV2 / ReaderPageSizeV2 /
-    // HistoryPageSizeV2 / ReadLaterPageSizeV2）。
+    // 与本地表面的页大小常量保持一致（`InboxPageSize` / `ReaderPageSize` 与
+    // Library/History/ReadLater 依赖里的 `PageSize`）。
     private const val LOCAL_LIBRARY_PAGE_SIZE = 30
     private const val LOCAL_INBOX_PAGE_SIZE = 50
     private const val LOCAL_READER_PAGE_SIZE = 40

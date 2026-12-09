@@ -1,23 +1,23 @@
 package ai.saniou.thread.feature.chat
 
-import ai.saniou.coreui.v2.patterns.ThreadListRow
-import ai.saniou.coreui.v2.patterns.ThreadPopoverEntryV2
-import ai.saniou.coreui.v2.patterns.ThreadPopoverMenu
-import ai.saniou.coreui.v2.patterns.ThreadSectionHeader
-import ai.saniou.coreui.v2.primitives.ThreadBadge
-import ai.saniou.coreui.v2.primitives.ThreadBadgeTone
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.primitives.ThreadChip
-import ai.saniou.coreui.v2.primitives.ThreadEmptyReasonV2
-import ai.saniou.coreui.v2.primitives.ThreadEmptyState
-import ai.saniou.coreui.v2.primitives.ThreadErrorState
-import ai.saniou.coreui.v2.primitives.ThreadIconButton
-import ai.saniou.coreui.v2.primitives.ThreadIconButtonSizeV2
-import ai.saniou.coreui.v2.primitives.ThreadSearchField
-import ai.saniou.coreui.v2.primitives.ThreadSkeletonRow
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.patterns.ThreadListRow
+import ai.saniou.coreui.components.patterns.ThreadPopoverEntry
+import ai.saniou.coreui.components.patterns.ThreadPopoverMenu
+import ai.saniou.coreui.components.patterns.ThreadSectionHeader
+import ai.saniou.coreui.components.primitives.ThreadBadge
+import ai.saniou.coreui.components.primitives.ThreadBadgeTone
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonSize
+import ai.saniou.coreui.components.primitives.ThreadButtonVariant
+import ai.saniou.coreui.components.primitives.ThreadChip
+import ai.saniou.coreui.components.primitives.ThreadEmptyReason
+import ai.saniou.coreui.components.primitives.ThreadEmptyState
+import ai.saniou.coreui.components.primitives.ThreadErrorState
+import ai.saniou.coreui.components.primitives.ThreadIconButton
+import ai.saniou.coreui.components.primitives.ThreadIconButtonSize
+import ai.saniou.coreui.components.primitives.ThreadSearchField
+import ai.saniou.coreui.components.primitives.ThreadSkeletonRow
+import ai.saniou.coreui.components.theme.ThreadTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -43,7 +43,7 @@ internal fun ChatChannelTabBody(
     state: ChatListState,
     onEvent: (ChatListEvent) -> Unit,
 ) {
-    val spacing = ThreadThemeV2.spacing
+    val spacing = ThreadTheme.spacing
     if (state.browseOpen) {
         ChatBrowsePanel(state = state, onEvent = onEvent)
         return
@@ -75,8 +75,8 @@ internal fun ChatChannelTabBody(
                     leadingIcon = {
                         Text(
                             text = "+",
-                            style = ThreadThemeV2.typography.sectionTitle,
-                            color = ThreadThemeV2.colors.inkSecondary,
+                            style = ThreadTheme.typography.sectionTitle,
+                            color = ThreadTheme.colors.inkSecondary,
                         )
                     },
                 )
@@ -105,7 +105,7 @@ private fun ChatChannelList(
     state: ChatListState,
     onEvent: (ChatListEvent) -> Unit,
 ) {
-    val spacing = ThreadThemeV2.spacing
+    val spacing = ThreadTheme.spacing
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = spacing.s5),
@@ -131,8 +131,8 @@ private fun ChatChannelList(
             if (state.isFiltering) {
                 Text(
                     text = "本地筛选已加入的频道；要搜索来源服务器，请使用「浏览」。",
-                    style = ThreadThemeV2.typography.micro,
-                    color = ThreadThemeV2.colors.inkMuted,
+                    style = ThreadTheme.typography.micro,
+                    color = ThreadTheme.colors.inkMuted,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = spacing.s5, vertical = spacing.s2),
@@ -144,12 +144,12 @@ private fun ChatChannelList(
 
 @Composable
 private fun ChatChannelRow(
-    channel: ChatChannelV2,
+    channel: ChatChannel,
     leaving: Boolean,
     onEvent: (ChatListEvent) -> Unit,
 ) {
-    val colors = ThreadThemeV2.colors
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val typography = ThreadTheme.typography
     var menuOpen by remember(channel.id) { mutableStateOf(false) }
 
     ThreadListRow(
@@ -182,15 +182,15 @@ private fun ChatChannelRow(
                 expanded = menuOpen,
                 onDismissRequest = { menuOpen = false },
                 items = listOf(
-                    ThreadPopoverEntryV2.Item(
+                    ThreadPopoverEntry.Item(
                         label = "打开会话",
                         onClick = {
                             menuOpen = false
                             onEvent(ChatListEvent.OpenChannel(channel.id))
                         },
                     ),
-                    ThreadPopoverEntryV2.Divider,
-                    ThreadPopoverEntryV2.Item(
+                    ThreadPopoverEntry.Divider,
+                    ThreadPopoverEntry.Item(
                         label = "退出频道",
                         destructive = true,
                         enabled = !leaving,
@@ -204,7 +204,7 @@ private fun ChatChannelRow(
                     ThreadIconButton(
                         contentDescription = "频道操作：${channel.title}",
                         onClick = { menuOpen = true },
-                        size = ThreadIconButtonSizeV2.Compact,
+                        size = ThreadIconButtonSize.Compact,
                     ) {
                         Text("⋯", style = typography.sectionTitle, color = colors.inkSecondary)
                     }
@@ -219,7 +219,7 @@ private fun ChatChannelEmpty(
     state: ChatListState,
     onEvent: (ChatListEvent) -> Unit,
 ) {
-    val reason = state.emptyReason() ?: ThreadEmptyReasonV2.NoContent
+    val reason = state.emptyReason() ?: ThreadEmptyReason.NoContent
     val direct = state.tab == ChatListTab.DirectMessages
     ThreadEmptyState(
         reason = reason,
@@ -262,11 +262,11 @@ private fun ChatChannelEmpty(
 @Composable
 internal fun ChatSkeletonList() {
     Column(
-        modifier = Modifier.fillMaxSize().padding(vertical = ThreadThemeV2.spacing.s3),
+        modifier = Modifier.fillMaxSize().padding(vertical = ThreadTheme.spacing.s3),
     ) {
         repeat(5) {
             ThreadSkeletonRow(
-                modifier = Modifier.padding(horizontal = ThreadThemeV2.spacing.s5),
+                modifier = Modifier.padding(horizontal = ThreadTheme.spacing.s5),
             )
         }
     }

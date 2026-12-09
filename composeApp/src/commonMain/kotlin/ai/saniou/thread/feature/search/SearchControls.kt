@@ -1,18 +1,18 @@
 package ai.saniou.thread.feature.search
 
-import ai.saniou.coreui.v2.patterns.ThreadSheetScaffold
-import ai.saniou.coreui.v2.primitives.ThreadBadgeDot
-import ai.saniou.coreui.v2.primitives.ThreadBadgeTone
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.primitives.ThreadFilterChip
-import ai.saniou.coreui.v2.primitives.ThreadIconButton
-import ai.saniou.coreui.v2.primitives.ThreadIconButtonSizeV2
-import ai.saniou.coreui.v2.primitives.ThreadSearchField
-import ai.saniou.coreui.v2.primitives.ThreadSpinner
-import ai.saniou.coreui.v2.primitives.ThreadTextField
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.patterns.ThreadSheetScaffold
+import ai.saniou.coreui.components.primitives.ThreadBadgeDot
+import ai.saniou.coreui.components.primitives.ThreadBadgeTone
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonSize
+import ai.saniou.coreui.components.primitives.ThreadButtonVariant
+import ai.saniou.coreui.components.primitives.ThreadFilterChip
+import ai.saniou.coreui.components.primitives.ThreadIconButton
+import ai.saniou.coreui.components.primitives.ThreadIconButtonSize
+import ai.saniou.coreui.components.primitives.ThreadSearchField
+import ai.saniou.coreui.components.primitives.ThreadSpinner
+import ai.saniou.coreui.components.primitives.ThreadTextField
+import ai.saniou.coreui.components.theme.ThreadTheme
 import ai.saniou.thread.domain.model.search.SearchFilters
 import ai.saniou.thread.domain.model.search.SearchMode
 import ai.saniou.thread.domain.model.search.SearchSort
@@ -61,14 +61,14 @@ internal fun SearchToolbar(
     onBack: () -> Unit,
     focusRequester: FocusRequester,
 ) {
-    val colors = ThreadThemeV2.colors
-    val typography = ThreadThemeV2.typography
-    val spacing = ThreadThemeV2.spacing
+    val colors = ThreadTheme.colors
+    val typography = ThreadTheme.typography
+    val spacing = ThreadTheme.spacing
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = ThreadThemeV2.window.panes.headerHeight)
+            .heightIn(min = ThreadTheme.window.panes.headerHeight)
             .padding(horizontal = spacing.s5),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(spacing.s3),
@@ -76,7 +76,7 @@ internal fun SearchToolbar(
         ThreadIconButton(
             contentDescription = "返回",
             onClick = onBack,
-            size = ThreadIconButtonSizeV2.Compact,
+            size = ThreadIconButtonSize.Compact,
         ) {
             Text(text = "‹", style = typography.sectionTitle, color = colors.ink)
         }
@@ -102,7 +102,7 @@ internal fun SearchScopeRow(
     state: SearchState,
     onEvent: (SearchEvent) -> Unit,
 ) {
-    val spacing = ThreadThemeV2.spacing
+    val spacing = ThreadTheme.spacing
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -143,7 +143,7 @@ internal fun SearchControlsRow(
     state: SearchState,
     onEvent: (SearchEvent) -> Unit,
 ) {
-    val spacing = ThreadThemeV2.spacing
+    val spacing = ThreadTheme.spacing
     val sorts = state.availableSorts
     val modes = state.availableModes
     val offer = state.jumpOffer
@@ -207,9 +207,9 @@ internal fun SearchMode.searchModeLabel(): String = when (this) {
  */
 @Composable
 internal fun SearchBanner(message: String, onDismiss: () -> Unit) {
-    val colors = ThreadThemeV2.colors
-    val typography = ThreadThemeV2.typography
-    val spacing = ThreadThemeV2.spacing
+    val colors = ThreadTheme.colors
+    val typography = ThreadTheme.typography
+    val spacing = ThreadTheme.spacing
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -230,7 +230,7 @@ internal fun SearchBanner(message: String, onDismiss: () -> Unit) {
         ThreadIconButton(
             contentDescription = "关闭提示",
             onClick = onDismiss,
-            size = ThreadIconButtonSizeV2.Compact,
+            size = ThreadIconButtonSize.Compact,
         ) {
             Text(text = "×", style = typography.label, color = colors.inkMuted)
         }
@@ -243,9 +243,9 @@ internal fun SearchIssues(
     message: String,
     onEvent: (SearchEvent) -> Unit,
 ) {
-    val colors = ThreadThemeV2.colors
-    val typography = ThreadThemeV2.typography
-    val spacing = ThreadThemeV2.spacing
+    val colors = ThreadTheme.colors
+    val typography = ThreadTheme.typography
+    val spacing = ThreadTheme.spacing
     val failed = state.failedIssues.isNotEmpty()
     Row(
         modifier = Modifier
@@ -277,9 +277,9 @@ internal fun SearchIssues(
 
 @Composable
 internal fun SearchFooter(state: SearchState, onEvent: (SearchEvent) -> Unit) {
-    val colors = ThreadThemeV2.colors
-    val typography = ThreadThemeV2.typography
-    val spacing = ThreadThemeV2.spacing
+    val colors = ThreadTheme.colors
+    val typography = ThreadTheme.typography
+    val spacing = ThreadTheme.spacing
     Row(
         modifier = Modifier
             .fillMaxWidth()

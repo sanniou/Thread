@@ -1,12 +1,12 @@
 package ai.saniou.thread.feature.thread
 
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.primitives.ThreadChip
-import ai.saniou.coreui.v2.primitives.ThreadDivider
-import ai.saniou.coreui.v2.primitives.ThreadSpinner
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonSize
+import ai.saniou.coreui.components.primitives.ThreadButtonVariant
+import ai.saniou.coreui.components.primitives.ThreadChip
+import ai.saniou.coreui.components.primitives.ThreadDivider
+import ai.saniou.coreui.components.primitives.ThreadSpinner
+import ai.saniou.coreui.components.theme.ThreadTheme
 import ai.saniou.thread.domain.model.forum.PostVoting
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -77,9 +77,9 @@ internal fun PostVoteControl(
     /** Opens the real voter list; null when the source cannot list voters. */
     onShowVoters: (() -> Unit)? = null,
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -133,9 +133,9 @@ internal fun TopicVoteControl(
     onShowVoters: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
     Row(
         modifier = modifier.testTag(TOPIC_VOTE_TAG),
         verticalAlignment = Alignment.CenterVertically,
@@ -175,9 +175,9 @@ internal fun TopicVotersPanel(
     modifier: Modifier = Modifier,
 ) {
     if (!state.open) return
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
     Column(
         modifier = modifier.fillMaxWidth().padding(vertical = spacing.s2),
         verticalArrangement = Arrangement.spacedBy(spacing.s1),
@@ -213,9 +213,9 @@ internal fun QaVotersPanel(
     modifier: Modifier = Modifier,
 ) {
     if (!state.open) return
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
     Column(
         modifier = modifier.fillMaxWidth().padding(vertical = spacing.s2),
         verticalArrangement = Arrangement.spacedBy(spacing.s1),
@@ -251,9 +251,9 @@ private fun VoterPanelHeader(
     error: String?,
     onDismiss: () -> Unit,
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,

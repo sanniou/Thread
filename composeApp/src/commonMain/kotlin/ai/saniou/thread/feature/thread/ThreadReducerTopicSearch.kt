@@ -114,7 +114,7 @@ object ThreadReducerTopicSearch {
      * Open one hit: clear the result page, return to the flat stream and reuse the floor-jump
      * path. The jump adapter resolves the real post; nothing here invents a landing position.
      */
-    private fun openHit(state: ThreadState, hit: TopicSearchHitV2): ThreadReduction {
+    private fun openHit(state: ThreadState, hit: TopicSearchHit): ThreadReduction {
         if (!state.dialect.supportsTopicSearch) return state.reduction()
         val cleared = state.copy(
             viewMode = ThreadViewMode.Flat,
@@ -139,11 +139,11 @@ object ThreadReducerTopicSearch {
     }
 
     private fun mergeHits(
-        existing: List<TopicSearchHitV2>,
-        incoming: List<TopicSearchHitV2>,
-    ): List<TopicSearchHitV2> {
+        existing: List<TopicSearchHit>,
+        incoming: List<TopicSearchHit>,
+    ): List<TopicSearchHit> {
         if (existing.isEmpty()) return incoming
-        val byId = LinkedHashMap<String, TopicSearchHitV2>(existing.size + incoming.size)
+        val byId = LinkedHashMap<String, TopicSearchHit>(existing.size + incoming.size)
         existing.forEach { byId[it.postId] = it }
         incoming.forEach { byId[it.postId] = it }
         return byId.values.toList()

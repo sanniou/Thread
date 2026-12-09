@@ -1,28 +1,28 @@
 package ai.saniou.thread.feature.social
 
-import ai.saniou.coreui.v2.content.ThreadRichBodyV2
-import ai.saniou.coreui.v2.patterns.ThreadPopoverEntryV2
-import ai.saniou.coreui.v2.patterns.ThreadPopoverMenu
-import ai.saniou.coreui.v2.primitives.ThreadAvatar
-import ai.saniou.coreui.v2.primitives.ThreadAvatarSizeV2
-import ai.saniou.coreui.v2.primitives.ThreadBadge
-import ai.saniou.coreui.v2.primitives.ThreadBadgeDot
-import ai.saniou.coreui.v2.primitives.ThreadBadgeTone
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.primitives.ThreadChip
-import ai.saniou.coreui.v2.primitives.ThreadDivider
-import ai.saniou.coreui.v2.primitives.ThreadEmptyReasonV2
-import ai.saniou.coreui.v2.primitives.ThreadEmptyState
-import ai.saniou.coreui.v2.primitives.ThreadErrorState
-import ai.saniou.coreui.v2.primitives.ThreadIconButton
-import ai.saniou.coreui.v2.primitives.ThreadIconButtonSizeV2
-import ai.saniou.coreui.v2.primitives.ThreadImageV2
-import ai.saniou.coreui.v2.primitives.ThreadSkeletonRow
-import ai.saniou.coreui.v2.primitives.ThreadSpinner
-import ai.saniou.coreui.v2.theme.ThreadSourceV2
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.content.ThreadRichBody
+import ai.saniou.coreui.components.patterns.ThreadPopoverEntry
+import ai.saniou.coreui.components.patterns.ThreadPopoverMenu
+import ai.saniou.coreui.components.primitives.ThreadAvatar
+import ai.saniou.coreui.components.primitives.ThreadAvatarSize
+import ai.saniou.coreui.components.primitives.ThreadBadge
+import ai.saniou.coreui.components.primitives.ThreadBadgeDot
+import ai.saniou.coreui.components.primitives.ThreadBadgeTone
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonSize
+import ai.saniou.coreui.components.primitives.ThreadButtonVariant
+import ai.saniou.coreui.components.primitives.ThreadChip
+import ai.saniou.coreui.components.primitives.ThreadDivider
+import ai.saniou.coreui.components.primitives.ThreadEmptyReason
+import ai.saniou.coreui.components.primitives.ThreadEmptyState
+import ai.saniou.coreui.components.primitives.ThreadErrorState
+import ai.saniou.coreui.components.primitives.ThreadIconButton
+import ai.saniou.coreui.components.primitives.ThreadIconButtonSize
+import ai.saniou.coreui.components.primitives.ThreadImage
+import ai.saniou.coreui.components.primitives.ThreadSkeletonRow
+import ai.saniou.coreui.components.primitives.ThreadSpinner
+import ai.saniou.coreui.components.theme.ThreadSource
+import ai.saniou.coreui.components.theme.ThreadTheme
 import ai.saniou.thread.domain.model.social.SocialInteraction
 import ai.saniou.thread.feature.format.compactCountLabel
 import androidx.compose.foundation.background
@@ -68,7 +68,7 @@ const val SOCIAL_PAGE_TAG = "thread-social-page"
  * counts), a 56dp header and a 40dp source-scope bar. Stateless: [state] comes
  * from [SocialStore] and every interaction is a [SocialEvent].
  *
- * Nothing here decides capabilities: [SocialPostV2.actions] already carries the
+ * Nothing here decides capabilities: [SocialPost.actions] already carries the
  * interactions the post permits *and* the repository can execute.
  */
 @Composable
@@ -81,7 +81,7 @@ fun SocialPage(
     /** Opens the "管理社交来源" sheet; null hides the entry (previews/tests). */
     onManageSources: (() -> Unit)? = null,
 ) {
-    val colors = ThreadThemeV2.colors
+    val colors = ThreadTheme.colors
 
     Column(
         modifier = modifier

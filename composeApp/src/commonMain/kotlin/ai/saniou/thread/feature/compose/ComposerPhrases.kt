@@ -1,6 +1,6 @@
 package ai.saniou.thread.feature.compose
 
-import ai.saniou.coreui.v2.content.ThreadEmoticonDataV2
+import ai.saniou.coreui.components.content.ThreadEmoticonData
 import androidx.compose.runtime.Immutable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.serializer
@@ -73,7 +73,7 @@ data class ComposerPhraseLibrary(
         val Default: ComposerPhraseLibrary = ComposerPhraseLibrary()
 
         /** Built-ins are the app's own kaomoji set, not a copy of another client's content. */
-        fun defaultPhrases(): List<ComposerPhrase> = ThreadEmoticonDataV2.kaomoji
+        fun defaultPhrases(): List<ComposerPhrase> = ThreadEmoticonData.kaomoji
             .mapIndexed { index, text -> ComposerPhrase(id = "builtin-$index", text = text) }
     }
 }

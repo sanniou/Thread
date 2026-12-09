@@ -1,6 +1,6 @@
 package ai.saniou.thread.feature.channels
 
-import ai.saniou.coreui.v2.theme.ThreadThemeModeV2
+import ai.saniou.coreui.components.theme.ThreadThemeMode
 import ai.saniou.thread.feature.ChannelScreen
 import ai.saniou.thread.feature.TestTheme
 import androidx.compose.runtime.Composable
@@ -31,7 +31,7 @@ import kotlin.test.assertTrue
 class ThemeParityScreenshotTest {
 
     @Composable
-    private fun Host(mode: ThreadThemeModeV2) {
+    private fun Host(mode: ThreadThemeMode) {
         val dependencies = remember { FakeChannelDependencies() }
         TestTheme(width = 1280.dp, height = 800.dp, mode = mode) {
             ChannelScreen(dependencies = dependencies, sourceId = "nmb")
@@ -40,8 +40,8 @@ class ThemeParityScreenshotTest {
 
     @Test
     fun channelsRenderInEveryPalette() = runComposeUiTest {
-        val luminance = mutableMapOf<ThreadThemeModeV2, Float>()
-        ThreadThemeModeV2.entries.forEach { mode ->
+        val luminance = mutableMapOf<ThreadThemeMode, Float>()
+        ThreadThemeMode.entries.forEach { mode ->
             setContent { Host(mode) }
             waitForIdle()
             val image = onNodeWithTag("feature-thread-channels-page").captureToImage()
@@ -51,9 +51,9 @@ class ThemeParityScreenshotTest {
 
         // Amoled is pure black; Graphite is a dark grey; Paper is light. If a surface stops
         // reading its mode the three means collapse toward each other.
-        assertTrue(luminance.getValue(ThreadThemeModeV2.Amoled) < 0.12f, "amoled not dark: $luminance")
-        assertTrue(luminance.getValue(ThreadThemeModeV2.Graphite) < 0.35f, "graphite not dark: $luminance")
-        assertTrue(luminance.getValue(ThreadThemeModeV2.Paper) > 0.6f, "paper not light: $luminance")
+        assertTrue(luminance.getValue(ThreadThemeMode.Amoled) < 0.12f, "amoled not dark: $luminance")
+        assertTrue(luminance.getValue(ThreadThemeMode.Graphite) < 0.35f, "graphite not dark: $luminance")
+        assertTrue(luminance.getValue(ThreadThemeMode.Paper) > 0.6f, "paper not light: $luminance")
     }
 
     private fun ImageBitmap.meanLuminance(): Float {

@@ -1,13 +1,13 @@
 package ai.saniou.thread.feature.settings
 
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.primitives.ThreadDivider
-import ai.saniou.coreui.v2.primitives.ThreadDividerInset
-import ai.saniou.coreui.v2.primitives.ThreadTextField
-import ai.saniou.coreui.v2.primitives.ThreadTextFieldAppearanceV2
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonSize
+import ai.saniou.coreui.components.primitives.ThreadButtonVariant
+import ai.saniou.coreui.components.primitives.ThreadDivider
+import ai.saniou.coreui.components.primitives.ThreadDividerInset
+import ai.saniou.coreui.components.primitives.ThreadTextField
+import ai.saniou.coreui.components.primitives.ThreadTextFieldAppearance
+import ai.saniou.coreui.components.theme.ThreadTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -99,7 +99,7 @@ private fun BackupExportRows(
     backup: SettingsBackup,
     onEvent: (SettingsEvent) -> Unit,
 ) {
-    val spacing = ThreadThemeV2.spacing
+    val spacing = ThreadTheme.spacing
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -150,7 +150,7 @@ private fun BackupImportRows(
     backup: SettingsBackup,
     onEvent: (SettingsEvent) -> Unit,
 ) {
-    val spacing = ThreadThemeV2.spacing
+    val spacing = ThreadTheme.spacing
     val check = backup.payloadCheck
     val canConfirm = check is BackupPayloadCheck.Ready && !backup.anyRunning
     Column(
@@ -173,15 +173,15 @@ private fun BackupImportRows(
             error = (check as? BackupPayloadCheck.Rejected)?.message,
             enabled = !backup.anyRunning,
             singleLine = false,
-            appearance = ThreadTextFieldAppearanceV2.Boxed,
+            appearance = ThreadTextFieldAppearance.Boxed,
             contentDescription = "导出数据 JSON",
             modifier = Modifier.testTag("settings-backup-import-draft"),
         )
         when (check) {
             is BackupPayloadCheck.Ready -> Text(
                 text = "文件声明 v${check.version} · ${check.declared.line}",
-                style = ThreadThemeV2.typography.meta,
-                color = ThreadThemeV2.colors.inkMuted,
+                style = ThreadTheme.typography.meta,
+                color = ThreadTheme.colors.inkMuted,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.testTag("settings-backup-import-check"),
@@ -227,7 +227,7 @@ private fun BackupWebDavRows(
     backup: SettingsBackup,
     onEvent: (SettingsEvent) -> Unit,
 ) {
-    val spacing = ThreadThemeV2.spacing
+    val spacing = ThreadTheme.spacing
     val canWrite = backup.canSaveConfig
     Column(
         modifier = Modifier
@@ -248,7 +248,7 @@ private fun BackupWebDavRows(
             placeholder = "https://dav.example.com/thread/user-data.json",
             error = backup.endpointError,
             enabled = canWrite,
-            appearance = ThreadTextFieldAppearanceV2.Boxed,
+            appearance = ThreadTextFieldAppearance.Boxed,
             contentDescription = "WebDAV 地址",
             modifier = Modifier.testTag("settings-backup-endpoint"),
         )
@@ -259,7 +259,7 @@ private fun BackupWebDavRows(
             helper = "留空则不带 Authorization 头",
             error = backup.usernameError,
             enabled = canWrite,
-            appearance = ThreadTextFieldAppearanceV2.Boxed,
+            appearance = ThreadTextFieldAppearance.Boxed,
             contentDescription = "WebDAV 用户名",
             modifier = Modifier.testTag("settings-backup-username"),
         )
@@ -269,7 +269,7 @@ private fun BackupWebDavRows(
             label = "密码（可选）",
             helper = backup.passwordHint,
             enabled = canWrite,
-            appearance = ThreadTextFieldAppearanceV2.Boxed,
+            appearance = ThreadTextFieldAppearance.Boxed,
             visualTransformation = PasswordVisualTransformation(),
             contentDescription = "WebDAV 密码",
             modifier = Modifier.testTag("settings-backup-password"),
@@ -328,7 +328,7 @@ private fun BackupRemoteActionRow(
     testTag: String,
     onClick: () -> Unit,
 ) {
-    val spacing = ThreadThemeV2.spacing
+    val spacing = ThreadTheme.spacing
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -352,15 +352,15 @@ private fun BackupRemoteActionRow(
 
 @Composable
 private fun BackupSummaryRow(title: String, value: String, testTag: String) {
-    val colors = ThreadThemeV2.colors
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val typography = ThreadTheme.typography
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = ThreadThemeV2.spacing.s5, vertical = ThreadThemeV2.spacing.s3)
+            .padding(horizontal = ThreadTheme.spacing.s5, vertical = ThreadTheme.spacing.s3)
             .testTag(testTag),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(ThreadThemeV2.spacing.s4),
+        horizontalArrangement = Arrangement.spacedBy(ThreadTheme.spacing.s4),
     ) {
         Text(text = title, style = typography.uiBody, color = colors.ink, maxLines = 1)
         Text(
@@ -378,14 +378,14 @@ private fun BackupSummaryRow(title: String, value: String, testTag: String) {
 private fun BackupNote(text: String) {
     Text(
         text = text,
-        style = ThreadThemeV2.typography.meta,
-        color = ThreadThemeV2.colors.inkMuted,
+        style = ThreadTheme.typography.meta,
+        color = ThreadTheme.colors.inkMuted,
         modifier = Modifier
             .fillMaxWidth()
             .padding(
-                start = ThreadThemeV2.spacing.s5,
-                end = ThreadThemeV2.spacing.s5,
-                top = ThreadThemeV2.spacing.s4,
+                start = ThreadTheme.spacing.s5,
+                end = ThreadTheme.spacing.s5,
+                top = ThreadTheme.spacing.s4,
                 bottom = 6.dp,
             ),
     )

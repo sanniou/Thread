@@ -1,15 +1,15 @@
 package ai.saniou.thread.feature.shell
 
-import ai.saniou.coreui.v2.patterns.ThreadPopoverEntryV2
-import ai.saniou.coreui.v2.patterns.ThreadPopoverMenu
-import ai.saniou.coreui.v2.primitives.ThreadAvatar
-import ai.saniou.coreui.v2.primitives.ThreadAvatarSizeV2
-import ai.saniou.coreui.v2.primitives.ThreadBadge
-import ai.saniou.coreui.v2.primitives.ThreadBadgeTone
-import ai.saniou.coreui.v2.primitives.ThreadDivider
-import ai.saniou.coreui.v2.primitives.threadFocusRingV2
-import ai.saniou.coreui.v2.primitives.threadKeyboardFocusV2
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.patterns.ThreadPopoverEntry
+import ai.saniou.coreui.components.patterns.ThreadPopoverMenu
+import ai.saniou.coreui.components.primitives.ThreadAvatar
+import ai.saniou.coreui.components.primitives.ThreadAvatarSize
+import ai.saniou.coreui.components.primitives.ThreadBadge
+import ai.saniou.coreui.components.primitives.ThreadBadgeTone
+import ai.saniou.coreui.components.primitives.ThreadDivider
+import ai.saniou.coreui.components.primitives.threadFocusRing
+import ai.saniou.coreui.components.primitives.threadKeyboardFocus
+import ai.saniou.coreui.components.theme.ThreadTheme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.hoverable
@@ -73,8 +73,8 @@ internal fun WorkbenchRail(
     onAccount: (WorkbenchAccountCommand) -> Unit,
     navOrder: List<String>,
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
     Column(
         modifier = Modifier
             .width(width)
@@ -110,7 +110,7 @@ internal fun WorkbenchRail(
         }
         Spacer(Modifier.weight(1f))
         if (expanded) {
-            ThreadDivider(inset = ai.saniou.coreui.v2.primitives.ThreadDividerInset.Start16)
+            ThreadDivider(inset = ai.saniou.coreui.components.primitives.ThreadDividerInset.Start16)
         }
         StatusPill(
             status = chrome.status,
@@ -143,12 +143,12 @@ private fun RailItem(
     unread: Int,
     onClick: () -> Unit,
 ) {
-    val colors = ThreadThemeV2.colors
-    val typography = ThreadThemeV2.typography
-    val radii = ThreadThemeV2.radii
-    val spacing = ThreadThemeV2.spacing
+    val colors = ThreadTheme.colors
+    val typography = ThreadTheme.typography
+    val radii = ThreadTheme.radii
+    val spacing = ThreadTheme.spacing
     var focused by remember { mutableStateOf(false) }
-    val keyboardFocus = threadKeyboardFocusV2(focused)
+    val keyboardFocus = threadKeyboardFocus(focused)
     val interactionSource = remember { MutableInteractionSource() }
     val hovered by interactionSource.collectIsHoveredAsState()
     Row(
@@ -165,7 +165,7 @@ private fun RailItem(
                 indication = null,
                 onClick = onClick,
             )
-            .threadFocusRingV2(
+            .threadFocusRing(
                 visible = keyboardFocus,
                 cornerRadius = radii.sm,
                 color = colors.focusRing,
@@ -224,10 +224,10 @@ private fun SettingsRailItem(
     strings: WorkbenchStrings,
     onClick: () -> Unit,
 ) {
-    val colors = ThreadThemeV2.colors
-    val typography = ThreadThemeV2.typography
-    val radii = ThreadThemeV2.radii
-    val spacing = ThreadThemeV2.spacing
+    val colors = ThreadTheme.colors
+    val typography = ThreadTheme.typography
+    val radii = ThreadTheme.radii
+    val spacing = ThreadTheme.spacing
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -271,12 +271,12 @@ private fun SourceSwitcherChip(
     modifier: Modifier = Modifier,
 ) {
     var open by remember { mutableStateOf(false) }
-    val colors = ThreadThemeV2.colors
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val typography = ThreadTheme.typography
     val items = buildList {
         chrome.sources.forEach { source ->
             add(
-                ThreadPopoverEntryV2.Item(
+                ThreadPopoverEntry.Item(
                     label = source.name,
                     onClick = {
                         open = false
@@ -285,9 +285,9 @@ private fun SourceSwitcherChip(
                 ),
             )
         }
-        if (chrome.sources.isNotEmpty()) add(ThreadPopoverEntryV2.Divider)
+        if (chrome.sources.isNotEmpty()) add(ThreadPopoverEntry.Divider)
         add(
-            ThreadPopoverEntryV2.Item(
+            ThreadPopoverEntry.Item(
                 label = strings.addSource,
                 icon = Icons.Outlined.Add,
                 onClick = {
@@ -320,7 +320,7 @@ private fun SourceSwitcherChip(
         ) {
             ThreadAvatar(
                 name = chrome.sourceName,
-                size = ThreadAvatarSizeV2.Md,
+                size = ThreadAvatarSize.Md,
                 source = chrome.sourceKind,
             )
             if (expanded) {

@@ -1,6 +1,6 @@
 package ai.saniou.thread.feature.settings
 
-import ai.saniou.coreui.v2.platform.ThreadStorageSnapshotV2
+import ai.saniou.coreui.components.platform.ThreadStorageSnapshot
 import ai.saniou.thread.domain.model.block.BlockHideMode
 import ai.saniou.thread.domain.model.block.ContentBlock
 import ai.saniou.thread.domain.model.consent.ConsentState
@@ -235,7 +235,7 @@ interface SettingsDependencies {
     /* --------------------------------------------------------------------- */
 
     /** Real sizes of the database files and the image cache directory. */
-    suspend fun storageSnapshot(): Result<ThreadStorageSnapshotV2> =
+    suspend fun storageSnapshot(): Result<ThreadStorageSnapshot> =
         Result.failure(IllegalStateException("存储读取未接线"))
 
     /** Deletes the image cache contents; returns the bytes the filesystem freed. */

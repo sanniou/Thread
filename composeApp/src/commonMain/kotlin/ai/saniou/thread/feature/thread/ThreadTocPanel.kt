@@ -1,11 +1,11 @@
 package ai.saniou.thread.feature.thread
 
-import ai.saniou.coreui.v2.primitives.ThreadIconButton
-import ai.saniou.coreui.v2.primitives.ThreadIconButtonSizeV2
-import ai.saniou.coreui.v2.primitives.ThreadSurface
-import ai.saniou.coreui.v2.primitives.ThreadTag
-import ai.saniou.coreui.v2.theme.ThreadElevationLevelV2
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.primitives.ThreadIconButton
+import ai.saniou.coreui.components.primitives.ThreadIconButtonSize
+import ai.saniou.coreui.components.primitives.ThreadSurface
+import ai.saniou.coreui.components.primitives.ThreadTag
+import ai.saniou.coreui.components.theme.ThreadElevationLevel
+import ai.saniou.coreui.components.theme.ThreadTheme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -50,12 +50,12 @@ internal fun ThreadTocPanel(
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
     ThreadSurface(
         modifier = modifier.width(232.dp).testTag(TOC_PANEL_TAG),
-        elevation = ThreadElevationLevelV2.E1,
+        elevation = ThreadElevationLevel.E1,
     ) {
         Column(
             modifier = Modifier.padding(spacing.s3),
@@ -74,7 +74,7 @@ internal fun ThreadTocPanel(
                 Box(Modifier.weight(1f))
                 ThreadIconButton(
                     onClick = onClose,
-                    size = ThreadIconButtonSizeV2.Compact,
+                    size = ThreadIconButtonSize.Compact,
                     contentDescription = "收起目录",
                     icon = {
                         Text(
@@ -109,9 +109,9 @@ private fun TocRow(
     active: Boolean,
     onSelect: () -> Unit,
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
     Text(
         text = heading.text,
         style = if (heading.level <= 2) typography.meta else typography.micro,
@@ -120,7 +120,7 @@ private fun TocRow(
         overflow = TextOverflow.Ellipsis,
         modifier = Modifier
             .fillMaxWidth()
-            .clip(ThreadThemeV2.radii.smShape)
+            .clip(ThreadTheme.radii.smShape)
             .background(if (active) colors.accentSoft else colors.canvas)
             .clickable(role = Role.Button, onClick = onSelect)
             .padding(
@@ -141,7 +141,7 @@ internal fun ThreadTocFab(
 ) {
     ThreadIconButton(
         onClick = onOpen,
-        size = ThreadIconButtonSizeV2.Regular,
+        size = ThreadIconButtonSize.Regular,
         contentDescription = "目录，共 ${headings.size} 节",
         modifier = modifier.testTag(TOC_FAB_TAG),
         icon = { ThreadTocFabGlyph(headings.size) },
@@ -150,8 +150,8 @@ internal fun ThreadTocFab(
 
 @Composable
 private fun ThreadTocFabGlyph(count: Int) {
-    val colors = ThreadThemeV2.colors
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val typography = ThreadTheme.typography
     Row(verticalAlignment = Alignment.CenterVertically) {
         androidx.compose.material3.Icon(
             imageVector = Icons.Default.List,

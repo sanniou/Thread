@@ -1,8 +1,8 @@
 package ai.saniou.thread.feature.store
 
-import ai.saniou.coreui.v2.primitives.ThreadImageV2
-import ai.saniou.coreui.v2.primitives.ThreadSurface
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.primitives.ThreadImage
+import ai.saniou.coreui.components.primitives.ThreadSurface
+import ai.saniou.coreui.components.theme.ThreadTheme
 import ai.saniou.thread.domain.source.StoreProductSummary
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -40,8 +40,8 @@ internal fun StoreProductCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
     ThreadSurface(
         modifier = modifier
             .fillMaxWidth()
@@ -66,7 +66,7 @@ internal fun StoreProductCard(
                         modifier = Modifier.size(28.dp),
                     )
                 } else {
-                    ThreadImageV2(
+                    ThreadImage(
                         url = imageUrl,
                         contentDescription = product.name,
                         modifier = Modifier.fillMaxSize(),
@@ -79,7 +79,7 @@ internal fun StoreProductCard(
             ) {
                 Text(
                     text = product.name,
-                    style = ThreadThemeV2.typography.rowTitle,
+                    style = ThreadTheme.typography.rowTitle,
                     color = colors.ink,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
@@ -93,7 +93,7 @@ internal fun StoreProductCard(
                 if (meta.isNotEmpty()) {
                     Text(
                         text = meta.joinToString(" · "),
-                        style = ThreadThemeV2.typography.meta,
+                        style = ThreadTheme.typography.meta,
                         color = colors.inkMuted,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -116,22 +116,22 @@ internal fun StorePriceText(
     modifier: Modifier = Modifier,
     large: Boolean = false,
 ) {
-    val colors = ThreadThemeV2.colors
+    val colors = ThreadTheme.colors
     val mainStyle = if (large) {
-        ThreadThemeV2.typography.sectionTitle
+        ThreadTheme.typography.sectionTitle
     } else {
-        ThreadThemeV2.typography.rowTitle
+        ThreadTheme.typography.rowTitle
     }
     Row(
         modifier = modifier,
         verticalAlignment = Alignment.Bottom,
-        horizontalArrangement = Arrangement.spacedBy(ThreadThemeV2.spacing.s1),
+        horizontalArrangement = Arrangement.spacedBy(ThreadTheme.spacing.s1),
     ) {
         val label = product.priceLabel()
         if (label == null) {
             Text(
                 text = "价格未提供",
-                style = ThreadThemeV2.typography.meta,
+                style = ThreadTheme.typography.meta,
                 color = colors.inkMuted,
             )
         } else {
@@ -145,7 +145,7 @@ internal fun StorePriceText(
             if (label.isBareNumber()) {
                 Text(
                     text = "LDC",
-                    style = ThreadThemeV2.typography.micro,
+                    style = ThreadTheme.typography.micro,
                     color = colors.accent,
                     modifier = Modifier.padding(bottom = 2.dp),
                 )
@@ -153,7 +153,7 @@ internal fun StorePriceText(
             product.originalPriceLabel()?.let { original ->
                 Text(
                     text = original,
-                    style = ThreadThemeV2.typography.micro,
+                    style = ThreadTheme.typography.micro,
                     color = colors.inkMuted,
                     textDecoration = TextDecoration.LineThrough,
                     modifier = Modifier.padding(bottom = 2.dp),

@@ -1,10 +1,10 @@
 package ai.saniou.thread.feature.settings
 
-import ai.saniou.coreui.v2.patterns.ThreadSectionHeader
-import ai.saniou.coreui.v2.patterns.ThreadSheetScaffold
-import ai.saniou.coreui.v2.primitives.ThreadDivider
-import ai.saniou.coreui.v2.primitives.ThreadDividerInset
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.patterns.ThreadSectionHeader
+import ai.saniou.coreui.components.patterns.ThreadSheetScaffold
+import ai.saniou.coreui.components.primitives.ThreadDivider
+import ai.saniou.coreui.components.primitives.ThreadDividerInset
+import ai.saniou.coreui.components.theme.ThreadTheme
 import ai.saniou.thread.feature.shell.WorkbenchShortcutCategory
 import ai.saniou.thread.feature.shell.WorkbenchShortcuts
 import androidx.compose.foundation.layout.Arrangement
@@ -40,8 +40,8 @@ internal fun SettingsShortcutsSheet(
     /** Persisted rebinds; the sheet renders the same effective table the shell matches. */
     overrides: Map<String, String> = emptyMap(),
 ) {
-    val colors = ThreadThemeV2.colors
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val typography = ThreadTheme.typography
     val entries = WorkbenchShortcuts.effectiveEntries(overrides)
     ThreadSheetScaffold(
         title = "快捷键",
@@ -61,12 +61,12 @@ internal fun SettingsShortcutsSheet(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(
-                                horizontal = ThreadThemeV2.spacing.s6,
-                                vertical = ThreadThemeV2.spacing.s4,
+                                horizontal = ThreadTheme.spacing.s6,
+                                vertical = ThreadTheme.spacing.s4,
                             )
                             .testTag("settings-shortcut-${entry.id.stableId}"),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(ThreadThemeV2.spacing.s4),
+                        horizontalArrangement = Arrangement.spacedBy(ThreadTheme.spacing.s4),
                     ) {
                         Text(
                             text = entry.action,
@@ -90,10 +90,10 @@ internal fun SettingsShortcutsSheet(
                 style = typography.meta,
                 color = colors.inkMuted,
                 modifier = Modifier.padding(
-                    start = ThreadThemeV2.spacing.s6,
-                    end = ThreadThemeV2.spacing.s6,
-                    top = ThreadThemeV2.spacing.s3,
-                    bottom = ThreadThemeV2.spacing.s4,
+                    start = ThreadTheme.spacing.s6,
+                    end = ThreadTheme.spacing.s6,
+                    top = ThreadTheme.spacing.s3,
+                    bottom = ThreadTheme.spacing.s4,
                 ),
             )
         }

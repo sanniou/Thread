@@ -111,7 +111,7 @@ internal object SocialReplyTransitions {
      */
     fun succeeded(
         state: SocialDetailState,
-        item: SocialPostV2,
+        item: SocialPost,
     ): SocialDetailReduction {
         val replies = if (state.replies.any { it.id == item.id }) {
             state.replies

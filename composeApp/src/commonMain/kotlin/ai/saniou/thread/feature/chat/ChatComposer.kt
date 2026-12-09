@@ -1,28 +1,28 @@
 package ai.saniou.thread.feature.chat
 
-import ai.saniou.coreui.v2.patterns.ThreadPopoverEntryV2
-import ai.saniou.coreui.v2.patterns.ThreadPopoverMenu
-import ai.saniou.coreui.v2.patterns.ThreadSheetScaffold
-import ai.saniou.coreui.v2.primitives.ThreadAvatar
-import ai.saniou.coreui.v2.primitives.ThreadAvatarSizeV2
-import ai.saniou.coreui.v2.primitives.ThreadBadge
-import ai.saniou.coreui.v2.primitives.ThreadBadgeTone
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.primitives.ThreadDivider
-import ai.saniou.coreui.v2.primitives.ThreadEmptyReasonV2
-import ai.saniou.coreui.v2.primitives.ThreadEmptyState
-import ai.saniou.coreui.v2.primitives.ThreadErrorState
-import ai.saniou.coreui.v2.primitives.ThreadIconButton
-import ai.saniou.coreui.v2.primitives.ThreadIconButtonEmphasisV2
-import ai.saniou.coreui.v2.primitives.ThreadIconButtonSizeV2
-import ai.saniou.coreui.v2.primitives.ThreadSearchField
-import ai.saniou.coreui.v2.primitives.ThreadSearchGlyphV2
-import ai.saniou.coreui.v2.primitives.ThreadSpinner
-import ai.saniou.coreui.v2.primitives.ThreadTextField
-import ai.saniou.coreui.v2.primitives.ThreadTextFieldAppearanceV2
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.patterns.ThreadPopoverEntry
+import ai.saniou.coreui.components.patterns.ThreadPopoverMenu
+import ai.saniou.coreui.components.patterns.ThreadSheetScaffold
+import ai.saniou.coreui.components.primitives.ThreadAvatar
+import ai.saniou.coreui.components.primitives.ThreadAvatarSize
+import ai.saniou.coreui.components.primitives.ThreadBadge
+import ai.saniou.coreui.components.primitives.ThreadBadgeTone
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonSize
+import ai.saniou.coreui.components.primitives.ThreadButtonVariant
+import ai.saniou.coreui.components.primitives.ThreadDivider
+import ai.saniou.coreui.components.primitives.ThreadEmptyReason
+import ai.saniou.coreui.components.primitives.ThreadEmptyState
+import ai.saniou.coreui.components.primitives.ThreadErrorState
+import ai.saniou.coreui.components.primitives.ThreadIconButton
+import ai.saniou.coreui.components.primitives.ThreadIconButtonEmphasis
+import ai.saniou.coreui.components.primitives.ThreadIconButtonSize
+import ai.saniou.coreui.components.primitives.ThreadSearchField
+import ai.saniou.coreui.components.primitives.ThreadSearchGlyph
+import ai.saniou.coreui.components.primitives.ThreadSpinner
+import ai.saniou.coreui.components.primitives.ThreadTextField
+import ai.saniou.coreui.components.primitives.ThreadTextFieldAppearance
+import ai.saniou.coreui.components.theme.ThreadTheme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -80,9 +80,9 @@ internal fun ChatComposerBar(
     state: ChatConversationState,
     onEvent: (ChatConversationEvent) -> Unit,
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
     val composer = state.composer
     val failed = composer.failed
 
@@ -179,7 +179,7 @@ internal fun ChatComposerBar(
         ) {
             ThreadAvatar(
                 name = "我",
-                size = ThreadAvatarSizeV2.Sm,
+                size = ThreadAvatarSize.Sm,
                 contentDescription = null,
             )
             if (state.attachmentsSupported) {
@@ -187,7 +187,7 @@ internal fun ChatComposerBar(
                     contentDescription = "添加附件",
                     onClick = { onEvent(ChatConversationEvent.PickAttachment) },
                     enabled = !composer.sending,
-                    size = ThreadIconButtonSizeV2.Compact,
+                    size = ThreadIconButtonSize.Compact,
                     modifier = Modifier.testTag(ATTACH_BUTTON_TAG),
                 ) {
                     Icon(
@@ -208,7 +208,7 @@ internal fun ChatComposerBar(
                         composer.threadId != null -> "回复线程…"
                         else -> "发消息…（Enter 换行，Ctrl/⌘+Enter 发送）"
                     },
-                    appearance = ThreadTextFieldAppearanceV2.Composer,
+                    appearance = ThreadTextFieldAppearance.Composer,
                     singleLine = false,
                     readOnly = composer.sending,
                     contentDescription = "消息内容",
@@ -233,8 +233,8 @@ internal fun ChatComposerBar(
                 onClick = { onEvent(ChatConversationEvent.Send) },
                 enabled = composer.canSend,
                 loading = composer.sending,
-                emphasis = ThreadIconButtonEmphasisV2.Solid,
-                size = ThreadIconButtonSizeV2.Large,
+                emphasis = ThreadIconButtonEmphasis.Solid,
+                size = ThreadIconButtonSize.Large,
                 modifier = Modifier.testTag(SEND_BUTTON_TAG),
             ) {
                 Text(
@@ -252,8 +252,8 @@ internal fun ChatComposerAttachments(
     attachments: List<ChatPendingAttachment>,
     onRemove: (String) -> Unit,
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -269,7 +269,7 @@ internal fun ChatComposerAttachments(
                         } else {
                             colors.surfaceSunken
                         },
-                        shape = RoundedCornerShape(ThreadThemeV2.radii.sm),
+                        shape = RoundedCornerShape(ThreadTheme.radii.sm),
                     )
                     .padding(start = spacing.s3, end = spacing.s1, top = 4.dp, bottom = 4.dp)
                     .testTag("chat-attachment-${attachment.localId}"),
@@ -292,7 +292,7 @@ internal fun ChatComposerAttachments(
                             },
                         )
                     },
-                    style = ThreadThemeV2.typography.micro,
+                    style = ThreadTheme.typography.micro,
                     color = if (attachment.failed != null) {
                         colors.danger
                     } else {
@@ -304,9 +304,9 @@ internal fun ChatComposerAttachments(
                 ThreadIconButton(
                     contentDescription = "移除附件 ${attachment.fileName}",
                     onClick = { onRemove(attachment.localId) },
-                    size = ThreadIconButtonSizeV2.Compact,
+                    size = ThreadIconButtonSize.Compact,
                 ) {
-                    Text("×", style = ThreadThemeV2.typography.label, color = colors.inkMuted)
+                    Text("×", style = ThreadTheme.typography.label, color = colors.inkMuted)
                 }
             }
         }
@@ -319,8 +319,8 @@ internal fun ChatComposerTarget(
     onClear: () -> Unit,
     clearDescription: String,
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -330,7 +330,7 @@ internal fun ChatComposerTarget(
     ) {
         Text(
             text = label,
-            style = ThreadThemeV2.typography.micro,
+            style = ThreadTheme.typography.micro,
             color = colors.onAccentSoft,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -338,16 +338,16 @@ internal fun ChatComposerTarget(
                 .weight(1f)
                 .background(
                     colors.accentSoft,
-                    RoundedCornerShape(ThreadThemeV2.radii.xs),
+                    RoundedCornerShape(ThreadTheme.radii.xs),
                 )
                 .padding(horizontal = spacing.s2, vertical = 3.dp),
         )
         ThreadIconButton(
             contentDescription = clearDescription,
             onClick = onClear,
-            size = ThreadIconButtonSizeV2.Compact,
+            size = ThreadIconButtonSize.Compact,
         ) {
-            Text("×", style = ThreadThemeV2.typography.label, color = colors.inkMuted)
+            Text("×", style = ThreadTheme.typography.label, color = colors.inkMuted)
         }
     }
 }

@@ -16,17 +16,22 @@ The app currently has five real paging styles:
 | Tieba channel | one-based `pn`, fixed `rn=30`; `page.has_more` only | `TiebaSource.kt:fetchForumTopicsPage` |
 | Tieba comments | zero-based `pn`, fixed `rn=30`; `total_page` | `TiebaSource.kt:fetchTopicCommentsPage` |
 | NMB channel/comments | one-based page; `ReplyCount` for comments, nothing for `showf`/`timeline` | `NmbSource.kt:177-205`, `:369-412` |
-| Social / ActivityPub | `max_id` / `min_id` cursor over a local cache | `SocialRepositoryImpl` + `SocialStoreV2` |
-| Library / Inbox / Reader | local `LIMIT/OFFSET` + total count | `LibraryStateV2`, `InboxReducerV2`, `ReaderStateV2` |
+| Social / ActivityPub | `max_id` / `min_id` cursor over a local cache | `SocialRepositoryImpl` + `SocialStore` |
+| Library / Inbox / Reader | local `LIMIT/OFFSET` + total count | `LibraryState`, `InboxReducer`, `ReaderState` |
 
-The UI layer currently mixes page numbers and cursors:
+The UI layer used to mix page numbers and cursors; that is the motivation for
+this contract, and it is recorded here as history because the token migration
+(Waves 3–4) removed every case below. A `page` field on a presentation state is
+now a regression, not a description:
 
-- `FeedQueryV2.page` is zero-based and `FeedReducerV2.kt:242-251` increments it.
-- `DomainFeedDependenciesV2.kt:147` converts to one-based for the aggregate,
-  while `:177-187` passes the zero-based value to a connector, and `:229-236`
-  adds one for search.
-- `ThreadReducerV2.kt:268-296` computes `page + 1` / `page - 1` even though
-  Tieba comments are zero-based (`pn=0` is the first request) and Discourse comments are one-based.
+- `FeedQuery.page` was zero-based and `FeedReducer.kt` incremented it; today
+  `FeedQuery.tokens: Map<String, PageToken>` replaces it and the reducer never
+  does page arithmetic.
+- `DomainFeedDependencies` converted to one-based for the aggregate and added
+  one for search; the conversion now happens inside each source adapter.
+- `ThreadReducer.kt` computed `page + 1` / `page - 1` even though Tieba
+  comments are zero-based (`pn=0` is the first request) and Discourse comments
+  are one-based.
 - `PagedResult` only has `prevCursor` / `nextCursor`; it has no `hasMore` or
   `total`. NMB and Tieba topic lists infer "more" from a non-empty page, so an
   exactly-full last page produces one extra request. For NMB this is worse than
@@ -39,7 +44,7 @@ The UI layer currently mixes page numbers and cursors:
   "this page is non-empty". Both are pinned by
   `DiscoursePagingAdapterTest.theLegacyChannelCursorDoesNotTreatAFullPageAsMore`
   and `theLegacyCommentCursorUsesTheServerReplyTotalNotThePageLength`. Tieba and
-  NMB still carry the old heuristic on the legacy path; their v2 adapters already
+  NMB still carry the old heuristic on the legacy path; their token adapters already
   use the server's own more-signal.
 - The multi-source feed asks every source for the same page number and ORs
   `hasMore`; this cannot preserve a global order across different page sizes.
@@ -138,7 +143,7 @@ surface resets to the first page and reports a retryable failure, never crashes.
 
 ### Feed (single source)
 
-`FeedDependenciesV2` returns `Page<FeedItemV2>` with `nextToken`. `FeedStoreV2`
+`FeedDependencies` returns `Page<FeedItem>` with `nextToken`. `FeedStore`
 stores the token, appends, and stops when `next == null && hasMore == false`.
 The reducer never sees a page integer.
 
@@ -161,7 +166,7 @@ data class SourceCursorState(
     val sourceId: String,
     val next: PageToken?,
     val exhausted: Boolean,
-    val buffer: List<FeedItemV2>,
+    val buffer: List<FeedItem>,
 )
 ```
 
@@ -181,7 +186,7 @@ source groups. Do not silently present a per-page merge as globally sorted.
 
 ### Channel topics
 
-`ChannelStateV2` already stores `nextCursor` (`ChannelStateV2.kt:96`); replace
+`ChannelState` already stores `nextCursor` (`ChannelState.kt:96`); replace
 it with `PageToken` and keep the source adapter as the only place that knows
 Discourse's zero base or Tieba/NMB's one base. `hasMore` comes from the
 adapter, not from `items.isNotEmpty()`.
@@ -211,7 +216,7 @@ Two strategies, selected by capability, not by source id:
 
 - `supportsTopicWindow` (Discourse today): `Window` strategy. Requests carry
   post ids or a post number; `next`/`previous` are window tokens. Keep the
-  existing `ThreadWindowV2` merge and scroll anchor.
+  existing `ThreadWindow` merge and scroll anchor.
 - Page-slice (Tieba/NMB today): `NUMBERED` strategy. `PageRequest` carries the
   source token; `TopicRepository.ensureTopicComments(token)` fetches exactly one
   page into the cache and `getTopicCommentsPage(token)` returns a bounded page.
@@ -280,13 +285,13 @@ is always the local cache position.
 - Add a test per source that walks three pages and asserts no duplicates and
   no skipped ids.
 
-### Wave 3: v2 surfaces
+### Wave 3: token surfaces
 
 - Feed/Search/Channel/Thread states store `PageToken` and never do page
   arithmetic. `FeedMergeCoordinator` replaces the shared page fan-out.
 - Thread page-slice uses bounded `ensureTopicComments(token)` and a page cache;
   window sources keep window tokens.
-- Remove `FeedQueryV2.page` and `ThreadRequestV2.page` from the presentation
+- Remove `FeedQuery.page` and `ThreadRequest.page` from the presentation
   contract; keep them only as adapter-local values.
 
 ### Wave 4: local keyset and legacy Pager
@@ -322,7 +327,7 @@ is always the local cache position.
 Jumping is **not** a separate feature bolted onto paging: a jump is a
 `PageAnchor.Index` request whose accuracy the source declares. Keeping the two
 apart is what produced the current `page = ((floor - 1) / pageSize) + 1`
-arithmetic in `ThreadReducerV2.kt:351-362`.
+arithmetic in `ThreadReducer.kt:351-362`.
 
 ### What each source can actually do
 
@@ -367,7 +372,7 @@ data class JumpRequest(
 ### Resolution rules
 
 1. **The adapter resolves a jump to a token.** `JumpRequest` never reaches a
-   connector as a page computed by the UI. `ThreadDependenciesV2.jumpTo(request)`
+   connector as a page computed by the UI. `ThreadDependencies.jumpTo(request)`
    returns a `Page<T>` plus `focusItemId` (or `focusMissing = true`).
 2. **Exact targets win.** A `POST_NUMBER` jump for Discourse is one window
    request; the returned page carries the focus post. No page arithmetic.
@@ -388,7 +393,7 @@ data class JumpRequest(
    A row count must never be divided by a page size outside the adapter, and a
    page count must never be shown as a reply count. When both are absent the
    jump dialog must not claim `第 1–N 楼`; it offers an open-ended input
-   (`ThreadJumpDialogV2` currently renders `第 1–${state.totalFloors} 楼` for
+   (`ThreadJumpDialog` currently renders `第 1–${state.totalFloors} 楼` for
    every source, which is a lie when the total is unknown).
 7. **A client-side filter invalidates the server total.** Discourse `poOnly`
    fetches a full page and drops non-OP posts in the adapter, so `posts_count`
@@ -400,22 +405,22 @@ data class JumpRequest(
 
 ### Where the current implementation breaks
 
-- `ThreadStateV2.totalFloors` falls back to `replyCount + 1`; for Tieba that
+- `ThreadState.totalFloors` falls back to `replyCount + 1`; for Tieba that
   number is a reply count, not a floor number, so the dialog's range and the
-  validation at `ThreadReducerV2.kt:337` are both unsound.
+  validation at `ThreadReducer.kt:337` are both unsound.
 - `jumpToFloor` divides by `dialect.commentPageSize` while the connector pages
   by its own size (Tieba 30, NMB 19, Discourse 20). Any mismatch is a silent
   off-by-one page.
-- `ThreadEventV2.JumpToFloor(String)` carries a raw string into the reducer,
+- `ThreadEvent.JumpToFloor(String)` carries a raw string into the reducer,
   which parses it; parsing belongs in one place with the capability check.
 - The floor rail samples ticks and jumps by floor even for sources whose
-  identity is `No.` (`SourceDialectV2.identity`), so the affordance can appear
+  identity is `No.` (`ThreadDialect.identity`), so the affordance can appear
   where the concept does not exist.
 
 ### Acceptance criteria for jump
 
 - No floor→page arithmetic outside a source adapter (`grep -n "pageSize"` in
-  `v2/thread` must not appear in jump code).
+  `feature/thread` must not appear in jump code).
 - A jump request carries `JumpTarget` + declared accuracy; the UI renders
   "精确 / 最近页" from that declaration, never from the source id.
 - Tests per source:

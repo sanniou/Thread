@@ -1,18 +1,18 @@
 package ai.saniou.thread.feature.thread
 
-import ai.saniou.coreui.v2.content.ThreadRichBodyV2
-import ai.saniou.coreui.v2.patterns.ThreadPopoverEntryV2
-import ai.saniou.coreui.v2.patterns.ThreadPopoverMenu
-import ai.saniou.coreui.v2.primitives.ThreadAvatar
-import ai.saniou.coreui.v2.primitives.ThreadAvatarSizeV2
-import ai.saniou.coreui.v2.primitives.ThreadBadge
-import ai.saniou.coreui.v2.primitives.ThreadBadgeTone
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.primitives.ThreadIconButton
-import ai.saniou.coreui.v2.primitives.ThreadIconButtonSizeV2
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.content.ThreadRichBody
+import ai.saniou.coreui.components.patterns.ThreadPopoverEntry
+import ai.saniou.coreui.components.patterns.ThreadPopoverMenu
+import ai.saniou.coreui.components.primitives.ThreadAvatar
+import ai.saniou.coreui.components.primitives.ThreadAvatarSize
+import ai.saniou.coreui.components.primitives.ThreadBadge
+import ai.saniou.coreui.components.primitives.ThreadBadgeTone
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonSize
+import ai.saniou.coreui.components.primitives.ThreadButtonVariant
+import ai.saniou.coreui.components.primitives.ThreadIconButton
+import ai.saniou.coreui.components.primitives.ThreadIconButtonSize
+import ai.saniou.coreui.components.theme.ThreadTheme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -49,7 +49,7 @@ internal const val BOOST_ADD_TAG = "boost-add"
  * "the plugin is installed and nobody used it", which this page cannot claim for a site
  * without `discourse-boosts`.
  *
- * Each row shows the author the server named and renders the body through [ThreadRichBodyV2] —
+ * Each row shows the author the server named and renders the body through [ThreadRichBody] —
  * the same grammar as a post body, so a boost looks like the post it belongs to. Delete/flag
  * appear only when that row's own server flags allow them.
  */
@@ -60,15 +60,15 @@ internal fun BoostBlock(
     onEvent: (ThreadEvent) -> Unit,
 ) {
     if (post.boosts.isEmpty()) return
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .testTag(BOOST_BLOCK_TAG)
-            .clip(RoundedCornerShape(ThreadThemeV2.radii.sm))
+            .clip(RoundedCornerShape(ThreadTheme.radii.sm))
             .background(colors.surfaceSunken)
             .padding(horizontal = spacing.s3, vertical = spacing.s2),
         verticalArrangement = Arrangement.spacedBy(spacing.s2),
@@ -104,9 +104,9 @@ private fun BoostRow(
     menuOpen: Boolean,
     onEvent: (ThreadEvent) -> Unit,
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
     val ref = remember(postId, boost.id) { BoostRef(postId = postId, boostId = boost.id) }
     // Collapsed by default: a long boost must not push the reply out of the reading column.
     var expanded by remember(boost.id) { mutableStateOf(false) }
@@ -130,7 +130,7 @@ private fun BoostRow(
             ) {
                 ThreadAvatar(
                     name = boost.authorName,
-                    size = ThreadAvatarSizeV2.Xs,
+                    size = ThreadAvatarSize.Xs,
                     contentDescription = null,
                 )
                 Text(
@@ -160,13 +160,13 @@ private fun BoostRow(
                             ThreadIconButton(
                                 contentDescription = "Boost 操作",
                                 onClick = { onEvent(ThreadEvent.OpenBoostMenu(ref)) },
-                                size = ThreadIconButtonSizeV2.Compact,
+                                size = ThreadIconButtonSize.Compact,
                             ) { Text("⋯", style = typography.label, color = colors.inkMuted) }
                         },
                     )
                 }
             }
-            ThreadRichBodyV2(
+            ThreadRichBody(
                 source = boost.body,
                 style = typography.uiBody,
                 color = colors.ink,
@@ -197,13 +197,13 @@ private fun boostMenuItems(
     boost: ThreadBoost,
     ref: BoostRef,
     onEvent: (ThreadEvent) -> Unit,
-): List<ThreadPopoverEntryV2> = buildList {
+): List<ThreadPopoverEntry> = buildList {
     if (boost.canFlag && !boost.alreadyFlagged) {
-        add(ThreadPopoverEntryV2.Item("举报", { onEvent(ThreadEvent.OpenBoostFlag(ref)) }))
+        add(ThreadPopoverEntry.Item("举报", { onEvent(ThreadEvent.OpenBoostFlag(ref)) }))
     }
     if (boost.canDelete) {
         add(
-            ThreadPopoverEntryV2.Item(
+            ThreadPopoverEntry.Item(
                 label = "删除",
                 onClick = { onEvent(ThreadEvent.RequestDeleteBoost(ref)) },
                 destructive = true,

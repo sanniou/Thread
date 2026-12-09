@@ -1,8 +1,8 @@
 package ai.saniou.thread.feature.readlater
 
-import ai.saniou.coreui.v2.primitives.ThreadBadge
-import ai.saniou.coreui.v2.primitives.ThreadBadgeTone
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.primitives.ThreadBadge
+import ai.saniou.coreui.components.primitives.ThreadBadgeTone
+import ai.saniou.coreui.components.theme.ThreadTheme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -61,10 +61,10 @@ fun ReadLaterBubble(
     placementStore: ReadLaterBubblePlacementStore? = null,
 ) {
     if (!visible || count <= 0L) return
-    val colors = ThreadThemeV2.colors
-    val typography = ThreadThemeV2.typography
-    val spacing = ThreadThemeV2.spacing
-    val window = ThreadThemeV2.window
+    val colors = ThreadTheme.colors
+    val typography = ThreadTheme.typography
+    val spacing = ThreadTheme.spacing
+    val window = ThreadTheme.window
     val density = LocalDensity.current
     val margin = spacing.s4
     val bottomMargin = spacing.s5

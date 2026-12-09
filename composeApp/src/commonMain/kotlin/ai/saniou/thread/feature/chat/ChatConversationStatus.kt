@@ -1,28 +1,28 @@
 package ai.saniou.thread.feature.chat
 
-import ai.saniou.coreui.v2.patterns.ThreadPopoverEntryV2
-import ai.saniou.coreui.v2.patterns.ThreadPopoverMenu
-import ai.saniou.coreui.v2.patterns.ThreadSheetScaffold
-import ai.saniou.coreui.v2.primitives.ThreadAvatar
-import ai.saniou.coreui.v2.primitives.ThreadAvatarSizeV2
-import ai.saniou.coreui.v2.primitives.ThreadBadge
-import ai.saniou.coreui.v2.primitives.ThreadBadgeTone
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.primitives.ThreadDivider
-import ai.saniou.coreui.v2.primitives.ThreadEmptyReasonV2
-import ai.saniou.coreui.v2.primitives.ThreadEmptyState
-import ai.saniou.coreui.v2.primitives.ThreadErrorState
-import ai.saniou.coreui.v2.primitives.ThreadIconButton
-import ai.saniou.coreui.v2.primitives.ThreadIconButtonEmphasisV2
-import ai.saniou.coreui.v2.primitives.ThreadIconButtonSizeV2
-import ai.saniou.coreui.v2.primitives.ThreadSearchField
-import ai.saniou.coreui.v2.primitives.ThreadSearchGlyphV2
-import ai.saniou.coreui.v2.primitives.ThreadSpinner
-import ai.saniou.coreui.v2.primitives.ThreadTextField
-import ai.saniou.coreui.v2.primitives.ThreadTextFieldAppearanceV2
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.patterns.ThreadPopoverEntry
+import ai.saniou.coreui.components.patterns.ThreadPopoverMenu
+import ai.saniou.coreui.components.patterns.ThreadSheetScaffold
+import ai.saniou.coreui.components.primitives.ThreadAvatar
+import ai.saniou.coreui.components.primitives.ThreadAvatarSize
+import ai.saniou.coreui.components.primitives.ThreadBadge
+import ai.saniou.coreui.components.primitives.ThreadBadgeTone
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonSize
+import ai.saniou.coreui.components.primitives.ThreadButtonVariant
+import ai.saniou.coreui.components.primitives.ThreadDivider
+import ai.saniou.coreui.components.primitives.ThreadEmptyReason
+import ai.saniou.coreui.components.primitives.ThreadEmptyState
+import ai.saniou.coreui.components.primitives.ThreadErrorState
+import ai.saniou.coreui.components.primitives.ThreadIconButton
+import ai.saniou.coreui.components.primitives.ThreadIconButtonEmphasis
+import ai.saniou.coreui.components.primitives.ThreadIconButtonSize
+import ai.saniou.coreui.components.primitives.ThreadSearchField
+import ai.saniou.coreui.components.primitives.ThreadSearchGlyph
+import ai.saniou.coreui.components.primitives.ThreadSpinner
+import ai.saniou.coreui.components.primitives.ThreadTextField
+import ai.saniou.coreui.components.primitives.ThreadTextFieldAppearance
+import ai.saniou.coreui.components.theme.ThreadTheme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -77,15 +77,15 @@ internal fun ChatConversationBanner(
     isError: Boolean,
     onDismiss: () -> Unit,
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = spacing.s5, vertical = spacing.s1)
             .background(
                 color = if (isError) colors.dangerSoft else colors.accentSoft,
-                shape = RoundedCornerShape(ThreadThemeV2.radii.sm),
+                shape = RoundedCornerShape(ThreadTheme.radii.sm),
             )
             .padding(start = spacing.s3, end = spacing.s1),
         verticalAlignment = Alignment.CenterVertically,
@@ -93,7 +93,7 @@ internal fun ChatConversationBanner(
     ) {
         Text(
             text = message,
-            style = ThreadThemeV2.typography.meta,
+            style = ThreadTheme.typography.meta,
             color = if (isError) colors.danger else colors.onAccentSoft,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
@@ -102,9 +102,9 @@ internal fun ChatConversationBanner(
         ThreadIconButton(
             contentDescription = "关闭提示",
             onClick = onDismiss,
-            size = ThreadIconButtonSizeV2.Compact,
+            size = ThreadIconButtonSize.Compact,
         ) {
-            Text("×", style = ThreadThemeV2.typography.sectionTitle)
+            Text("×", style = ThreadTheme.typography.sectionTitle)
         }
     }
 }
@@ -112,39 +112,39 @@ internal fun ChatConversationBanner(
 @Composable
 internal fun ChatConversationSkeleton() {
     Column(
-        modifier = Modifier.fillMaxSize().padding(vertical = ThreadThemeV2.spacing.s4),
-        verticalArrangement = Arrangement.spacedBy(ThreadThemeV2.spacing.s3),
+        modifier = Modifier.fillMaxSize().padding(vertical = ThreadTheme.spacing.s4),
+        verticalArrangement = Arrangement.spacedBy(ThreadTheme.spacing.s3),
     ) {
         repeat(4) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = ThreadThemeV2.spacing.s5),
-                horizontalArrangement = Arrangement.spacedBy(ThreadThemeV2.spacing.s3),
+                    .padding(horizontal = ThreadTheme.spacing.s5),
+                horizontalArrangement = Arrangement.spacedBy(ThreadTheme.spacing.s3),
             ) {
                 Box(
                     Modifier
                         .size(24.dp)
                         .background(
-                            ThreadThemeV2.colors.surfaceSunken,
-                            RoundedCornerShape(ThreadThemeV2.radii.full),
+                            ThreadTheme.colors.surfaceSunken,
+                            RoundedCornerShape(ThreadTheme.radii.full),
                         ),
                 )
                 Column(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(ThreadThemeV2.spacing.s1),
+                    verticalArrangement = Arrangement.spacedBy(ThreadTheme.spacing.s1),
                 ) {
                     Box(
                         Modifier
                             .fillMaxWidth(0.3f)
                             .heightIn(min = 10.dp)
-                            .background(ThreadThemeV2.colors.surfaceSunken),
+                            .background(ThreadTheme.colors.surfaceSunken),
                     )
                     Box(
                         Modifier
                             .fillMaxWidth(0.8f)
                             .heightIn(min = 14.dp)
-                            .background(ThreadThemeV2.colors.surfaceSunken),
+                            .background(ThreadTheme.colors.surfaceSunken),
                     )
                 }
             }

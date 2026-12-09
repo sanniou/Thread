@@ -1,20 +1,20 @@
 package ai.saniou.thread.feature.readlater
 
-import ai.saniou.coreui.v2.patterns.ThreadListRow
-import ai.saniou.coreui.v2.patterns.ThreadSheetScaffold
-import ai.saniou.coreui.v2.primitives.ThreadBadge
-import ai.saniou.coreui.v2.primitives.ThreadBadgeTone
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.primitives.ThreadEmptyReasonV2
-import ai.saniou.coreui.v2.primitives.ThreadEmptyState
-import ai.saniou.coreui.v2.primitives.ThreadErrorState
-import ai.saniou.coreui.v2.primitives.ThreadIconButton
-import ai.saniou.coreui.v2.primitives.ThreadIconButtonSizeV2
-import ai.saniou.coreui.v2.primitives.ThreadSkeletonRow
-import ai.saniou.coreui.v2.primitives.ThreadSpinner
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.patterns.ThreadListRow
+import ai.saniou.coreui.components.patterns.ThreadSheetScaffold
+import ai.saniou.coreui.components.primitives.ThreadBadge
+import ai.saniou.coreui.components.primitives.ThreadBadgeTone
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonSize
+import ai.saniou.coreui.components.primitives.ThreadButtonVariant
+import ai.saniou.coreui.components.primitives.ThreadEmptyReason
+import ai.saniou.coreui.components.primitives.ThreadEmptyState
+import ai.saniou.coreui.components.primitives.ThreadErrorState
+import ai.saniou.coreui.components.primitives.ThreadIconButton
+import ai.saniou.coreui.components.primitives.ThreadIconButtonSize
+import ai.saniou.coreui.components.primitives.ThreadSkeletonRow
+import ai.saniou.coreui.components.primitives.ThreadSpinner
+import ai.saniou.coreui.components.theme.ThreadTheme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -59,7 +59,7 @@ fun ReadLaterPage(
     onEvent: (ReadLaterEvent) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val colors = ThreadThemeV2.colors
+    val colors = ThreadTheme.colors
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -88,7 +88,7 @@ private fun ReadLaterList(
     state: ReadLaterState,
     onEvent: (ReadLaterEvent) -> Unit,
 ) {
-    val spacing = ThreadThemeV2.spacing
+    val spacing = ThreadTheme.spacing
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = spacing.s5),
@@ -129,7 +129,7 @@ private fun ReadLaterRowItem(
                 ThreadIconButton(
                     contentDescription = "移除稍后读",
                     onClick = { onEvent(ReadLaterEvent.RequestRemove(row.id)) },
-                    size = ThreadIconButtonSizeV2.Compact,
+                    size = ThreadIconButtonSize.Compact,
                 ) {
                     Icon(Icons.Outlined.DeleteOutline, contentDescription = null)
                 }
@@ -151,9 +151,9 @@ private fun ReadLaterToolbar(
     state: ReadLaterState,
     onEvent: (ReadLaterEvent) -> Unit,
 ) {
-    val colors = ThreadThemeV2.colors
-    val typography = ThreadThemeV2.typography
-    val spacing = ThreadThemeV2.spacing
+    val colors = ThreadTheme.colors
+    val typography = ThreadTheme.typography
+    val spacing = ThreadTheme.spacing
     val selected = state.selectedRows.size
     Row(
         modifier = Modifier
@@ -168,7 +168,7 @@ private fun ReadLaterToolbar(
             ThreadIconButton(
                 contentDescription = "退出多选",
                 onClick = { onEvent(ReadLaterEvent.ToggleSelectionMode) },
-                size = ThreadIconButtonSizeV2.Compact,
+                size = ThreadIconButtonSize.Compact,
             ) {
                 Icon(Icons.Outlined.Close, contentDescription = null)
             }
@@ -198,7 +198,7 @@ private fun ReadLaterToolbar(
             ThreadIconButton(
                 contentDescription = "多选稍后读",
                 onClick = { onEvent(ReadLaterEvent.ToggleSelectionMode) },
-                size = ThreadIconButtonSizeV2.Compact,
+                size = ThreadIconButtonSize.Compact,
             ) {
                 Icon(Icons.Outlined.Checklist, contentDescription = null)
             }
@@ -214,9 +214,9 @@ private fun ReadLaterBulkRemoveSheet(
 ) {
     if (!state.bulkConfirmOpen) return
     val count = state.selectedRows.size
-    val colors = ThreadThemeV2.colors
-    val typography = ThreadThemeV2.typography
-    val spacing = ThreadThemeV2.spacing
+    val colors = ThreadTheme.colors
+    val typography = ThreadTheme.typography
+    val spacing = ThreadTheme.spacing
     ThreadSheetScaffold(
         title = "移除选中的 $count 条稍后读？",
         onDismiss = { onEvent(ReadLaterEvent.CancelBulkRemove) },
@@ -251,9 +251,9 @@ private fun ReadLaterFooter(
     state: ReadLaterState,
     onEvent: (ReadLaterEvent) -> Unit,
 ) {
-    val colors = ThreadThemeV2.colors
-    val typography = ThreadThemeV2.typography
-    val spacing = ThreadThemeV2.spacing
+    val colors = ThreadTheme.colors
+    val typography = ThreadTheme.typography
+    val spacing = ThreadTheme.spacing
 
     LaunchedEffect(state.nextToken, state.phase, state.appendError) {
         if (state.hasMore && state.nextToken != null &&
@@ -315,7 +315,7 @@ private fun ReadLaterFooter(
 
 @Composable
 private fun ReadLaterSkeleton() {
-    val spacing = ThreadThemeV2.spacing
+    val spacing = ThreadTheme.spacing
     Column(Modifier.fillMaxSize()) {
         repeat(5) {
             ThreadSkeletonRow(

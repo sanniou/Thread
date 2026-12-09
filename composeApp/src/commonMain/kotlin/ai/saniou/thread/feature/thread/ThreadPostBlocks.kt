@@ -1,21 +1,21 @@
 package ai.saniou.thread.feature.thread
 
-import ai.saniou.coreui.v2.primitives.ThreadAvatar
-import ai.saniou.coreui.v2.primitives.ThreadAvatarSizeV2
-import ai.saniou.coreui.v2.primitives.ThreadBadge
-import ai.saniou.coreui.v2.primitives.ThreadBadgeTone
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.primitives.ThreadIconButton
-import ai.saniou.coreui.v2.primitives.ThreadIconButtonSizeV2
-import ai.saniou.coreui.v2.primitives.ThreadSurface
-import ai.saniou.coreui.v2.primitives.ThreadTag
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
-import ai.saniou.coreui.v2.patterns.ThreadPopoverEntryV2
-import ai.saniou.coreui.v2.patterns.ThreadPopoverMenu
-import ai.saniou.coreui.v2.patterns.threadLongPressV2
-import ai.saniou.coreui.v2.patterns.threadPointerActionsV2
+import ai.saniou.coreui.components.primitives.ThreadAvatar
+import ai.saniou.coreui.components.primitives.ThreadAvatarSize
+import ai.saniou.coreui.components.primitives.ThreadBadge
+import ai.saniou.coreui.components.primitives.ThreadBadgeTone
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonSize
+import ai.saniou.coreui.components.primitives.ThreadButtonVariant
+import ai.saniou.coreui.components.primitives.ThreadIconButton
+import ai.saniou.coreui.components.primitives.ThreadIconButtonSize
+import ai.saniou.coreui.components.primitives.ThreadSurface
+import ai.saniou.coreui.components.primitives.ThreadTag
+import ai.saniou.coreui.components.theme.ThreadTheme
+import ai.saniou.coreui.components.patterns.ThreadPopoverEntry
+import ai.saniou.coreui.components.patterns.ThreadPopoverMenu
+import ai.saniou.coreui.components.patterns.threadLongPress
+import ai.saniou.coreui.components.patterns.threadPointerActions
 import ai.saniou.thread.domain.model.block.BlockHideMode
 import ai.saniou.thread.feature.block.BlockedRowPlaceholder
 import ai.saniou.thread.feature.block.LocalBlockHideMode
@@ -52,9 +52,9 @@ internal fun NestedReplies(
     state: ThreadState,
     onEvent: (ThreadEvent) -> Unit,
 ) {
-    val spacing = ThreadThemeV2.spacing
-    val colors = ThreadThemeV2.colors
-    val typography = ThreadThemeV2.typography
+    val spacing = ThreadTheme.spacing
+    val colors = ThreadTheme.colors
+    val typography = ThreadTheme.typography
     val reading = LocalThreadReading.current
     if (!state.nestedVisible || !state.dialect.showsNestedReplies) return
     val visible = state.visibleNested(post)
@@ -213,7 +213,7 @@ private fun nestedActionLabel(
  * The row is tap-only for its parent page; the reference's sub-post actions (回复 / 复制 /
  * 打开) live behind a press-and-hold or a context click, anchored on the row's ⋯ button.
  * Both pointer paths open the same menu, and a child control that already handled the press
- * (the 回复 button, a link) keeps it: `threadLongPressV2` only claims an unconsumed hold.
+ * (the 回复 button, a link) keeps it: `threadLongPress` only claims an unconsumed hold.
  * Indent is capped at the dialect depth; deeper replies become a continuation row.
  */
 @Composable
@@ -229,9 +229,9 @@ private fun NestedReplyRow(
     /** Open the sub-post's own page (the 楼中楼 sheet); null when the surface has none. */
     onOpenPage: (() -> Unit)?,
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
     val reveal = rowBlockReveal()
     val hideMode = LocalBlockHideMode.current
     val depth = reply.depth.coerceIn(0, maxDepth)
@@ -239,15 +239,15 @@ private fun NestedReplyRow(
     // or open it: the placeholder is the only thing the row claims until it is revealed.
     val blocked = reply.blockedReason != null && !reveal.isRevealed(reply.id)
     var menuOpen by remember(reply.id) { mutableStateOf(false) }
-    val menuItems: List<ThreadPopoverEntryV2> = if (blocked) {
+    val menuItems: List<ThreadPopoverEntry> = if (blocked) {
         emptyList()
     } else {
         buildList {
-            if (canQuote) add(ThreadPopoverEntryV2.Item("回复", onQuote))
-            if (reply.body.isNotBlank()) add(ThreadPopoverEntryV2.Item("复制", onCopy))
+            if (canQuote) add(ThreadPopoverEntry.Item("回复", onQuote))
+            if (reply.body.isNotBlank()) add(ThreadPopoverEntry.Item("复制", onCopy))
             // 打开 prefers the row's own page; a preview without the sheet falls back to the
             // same server read its tap performs. Neither existing leaves the entry absent.
-            (onOpenPage ?: onOpen)?.let { open -> add(ThreadPopoverEntryV2.Item("打开", open)) }
+            (onOpenPage ?: onOpen)?.let { open -> add(ThreadPopoverEntry.Item("打开", open)) }
         }
     }
     val menuAvailable = menuItems.isNotEmpty()
@@ -272,14 +272,14 @@ private fun NestedReplyRow(
             )
             .then(
                 if (menuAvailable) {
-                    Modifier.threadPointerActionsV2(onSecondaryClick = { menuOpen = true })
+                    Modifier.threadPointerActions(onSecondaryClick = { menuOpen = true })
                 } else {
                     Modifier
                 },
             )
             .then(
                 if (menuAvailable || onOpen != null) {
-                    Modifier.threadLongPressV2(
+                    Modifier.threadLongPress(
                         onLongClick = if (menuAvailable) ({ menuOpen = true }) else null,
                         onTap = onOpen,
                     )
@@ -295,7 +295,7 @@ private fun NestedReplyRow(
         ) {
             ThreadAvatar(
                 name = reply.authorName,
-                size = ThreadAvatarSizeV2.Xs,
+                size = ThreadAvatarSize.Xs,
                 contentDescription = null,
             )
             Column(modifier = Modifier.weight(1f)) {
@@ -368,7 +368,7 @@ private fun NestedReplyRow(
                         ThreadIconButton(
                             contentDescription = "楼中楼更多操作",
                             onClick = { menuOpen = true },
-                            size = ThreadIconButtonSizeV2.Compact,
+                            size = ThreadIconButtonSize.Compact,
                             modifier = Modifier.testTag(nestedReplyMenuTag(reply.id)),
                         ) { Text("⋯", style = typography.label, color = colors.inkSecondary) }
                     },

@@ -102,11 +102,11 @@ class DiscoursePagingAdapterTest {
         ).use { contract ->
             val source = contract.source()
 
-            val first = source.getFeedPageV2(
+            val first = source.getFeedPage(
                 PageRequest(limit = 30, queryFingerprint = "all"),
                 FeedRequest(),
             ).getOrThrow()
-            val second = source.getFeedPageV2(
+            val second = source.getFeedPage(
                 PageRequest(
                     anchor = PageAnchor.After(requireNotNull(first.next)),
                     limit = 30,

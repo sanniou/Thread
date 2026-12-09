@@ -1,6 +1,6 @@
 package ai.saniou.thread.feature.profile
 
-import ai.saniou.thread.domain.model.user.PendingPost
+import ai.saniou.thread.domain.model.user.PendingPost as DomainPendingPost
 import androidx.compose.runtime.Immutable
 
 /**
@@ -10,7 +10,7 @@ import androidx.compose.runtime.Immutable
  * topic** because the topic does not exist yet. Nothing here is inferred from the raw text.
  */
 @Immutable
-data class PendingPostV2(
+data class PendingPost(
     /** Reviewable id; the withdraw route addresses this, not a post id. */
     val id: String,
     val excerpt: String,
@@ -24,7 +24,7 @@ data class PendingPostV2(
 
     companion object {
         /** Copy stays verbatim from the server; only the row's own summary is trimmed. */
-        fun from(post: PendingPost, timeLabel: String?): PendingPostV2 = PendingPostV2(
+        fun from(post: DomainPendingPost, timeLabel: String?): PendingPost = PendingPost(
             id = post.id,
             excerpt = post.raw.replace(Regex("\\s+"), " ").trim().take(EXCERPT_LIMIT),
             title = post.title?.takeIf { it.isNotBlank() },
@@ -39,7 +39,7 @@ data class PendingPostV2(
 /** The owner's moderation queue. Unpaged: the server answers the whole queue in one response. */
 @Immutable
 data class ProfilePendingList(
-    val items: List<PendingPostV2> = emptyList(),
+    val items: List<PendingPost> = emptyList(),
     val phase: ProfileSectionPhase = ProfileSectionPhase.Idle,
     val error: String? = null,
     /** Reviewable id currently being withdrawn; the row shows a spinner, not a fake removal. */

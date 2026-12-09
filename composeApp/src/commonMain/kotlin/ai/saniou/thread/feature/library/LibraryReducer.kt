@@ -1,8 +1,8 @@
 package ai.saniou.thread.feature.library
 
-import ai.saniou.coreui.v2.patterns.threadFocusEdgeV2
-import ai.saniou.coreui.v2.patterns.threadFocusMoveV2
-import ai.saniou.coreui.v2.patterns.threadFocusReconcileV2
+import ai.saniou.coreui.components.patterns.threadFocusEdge
+import ai.saniou.coreui.components.patterns.threadFocusMove
+import ai.saniou.coreui.components.patterns.threadFocusReconcile
 import ai.saniou.thread.domain.paging.PageAnchor
 
 /**
@@ -29,10 +29,10 @@ object LibraryReducer {
         LibraryEvent.FocusNext -> state.moveFocus(1)
         LibraryEvent.FocusPrevious -> state.moveFocus(-1)
         LibraryEvent.FocusFirst -> state.copy(
-            focusedId = threadFocusEdgeV2(state.items.map { it.id }, last = false),
+            focusedId = threadFocusEdge(state.items.map { it.id }, last = false),
         ).reduction()
         LibraryEvent.FocusLast -> state.copy(
-            focusedId = threadFocusEdgeV2(state.items.map { it.id }, last = true),
+            focusedId = threadFocusEdge(state.items.map { it.id }, last = true),
         ).reduction()
         LibraryEvent.OpenFocused -> state.focusedId
             ?.let { onItemClicked(state, it) }
@@ -137,7 +137,7 @@ object LibraryReducer {
         val tags = (merged.flatMap { it.tags } + state.knownTags).distinct().sorted()
         val next = state.copy(
             items = merged,
-            focusedId = threadFocusReconcileV2(
+            focusedId = threadFocusReconcile(
                 merged.map { it.id },
                 state.focusedId,
                 state.items.indexOfFirst { it.id == state.focusedId },
@@ -280,7 +280,7 @@ object LibraryReducer {
     }
 
     private fun LibraryState.moveFocus(delta: Int): LibraryReduction = copy(
-        focusedId = threadFocusMoveV2(items.map { it.id }, focusedId, delta),
+        focusedId = threadFocusMove(items.map { it.id }, focusedId, delta),
     ).reduction()
 
     private fun onOpenInPane(state: LibraryState, id: String): LibraryReduction {

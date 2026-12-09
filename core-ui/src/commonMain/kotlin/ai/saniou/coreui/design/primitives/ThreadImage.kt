@@ -107,7 +107,7 @@ fun ThreadRemoteImage(
         modifier = if (contentDescription == null) {
             modifier
         } else {
-            // The wrapper carries the alt text, the way the v2 thumbnail does: the picture
+            // The wrapper carries the alt text, the way the component thumbnail does: the picture
             // node stays decorative so accessibility sees one described cell, not a
             // description nested inside a click target.
             modifier.semantics { this.contentDescription = contentDescription }

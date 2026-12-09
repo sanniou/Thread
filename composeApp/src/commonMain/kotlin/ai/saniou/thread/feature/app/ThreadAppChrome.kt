@@ -1,10 +1,10 @@
 package ai.saniou.thread.feature.app
 
 import ai.saniou.coreui.platform.ShareService
-import ai.saniou.coreui.v2.patterns.ThreadBreadcrumbSegmentV2
-import ai.saniou.coreui.v2.theme.ThreadSourceV2
+import ai.saniou.coreui.components.patterns.ThreadBreadcrumbSegment
+import ai.saniou.coreui.components.theme.ThreadSource as DesignThreadSource
 import ai.saniou.thread.feature.account.AccountState
-import ai.saniou.thread.feature.account.AccountV2
+import ai.saniou.thread.feature.account.Account
 import ai.saniou.thread.feature.shell.WorkbenchAccount
 import ai.saniou.thread.feature.shell.WorkbenchChrome
 import ai.saniou.thread.feature.shell.WorkbenchDestination
@@ -62,7 +62,7 @@ internal fun buildChrome(
     return WorkbenchChrome(
         sourceId = selected?.id.orEmpty(),
         sourceName = selected?.name ?: strings.sources,
-        sourceKind = selected?.accent ?: ThreadSourceV2.Feed,
+        sourceKind = selected?.accent ?: DesignThreadSource.Feed,
         sources = sources.map { source ->
             WorkbenchSource(
                 id = source.id,
@@ -110,18 +110,18 @@ internal fun AccountState.workbenchAccount(sourceId: String): WorkbenchAccount? 
  * other account stored for this source, then another source's current account.
  * Never a synthesized row — when the account map is empty this returns null.
  */
-internal fun AccountState.chromeAccountFor(sourceId: String): AccountV2? =
+internal fun AccountState.chromeAccountFor(sourceId: String): Account? =
     currentAccountFor(sourceId) ?: accountsFor(sourceId).firstOrNull() ?: currentAccounts.firstOrNull()
 
 internal fun breadcrumbFor(
     source: ThreadSource?,
     last: String,
-): List<ThreadBreadcrumbSegmentV2> = if (source == null) {
-    listOf(ThreadBreadcrumbSegmentV2(last))
+): List<ThreadBreadcrumbSegment> = if (source == null) {
+    listOf(ThreadBreadcrumbSegment(last))
 } else {
     listOf(
-        ThreadBreadcrumbSegmentV2(source.name, source = source.accent),
-        ThreadBreadcrumbSegmentV2(last),
+        ThreadBreadcrumbSegment(source.name, source = source.accent),
+        ThreadBreadcrumbSegment(last),
     )
 }
 

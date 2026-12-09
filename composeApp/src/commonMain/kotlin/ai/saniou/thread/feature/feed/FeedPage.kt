@@ -1,15 +1,15 @@
 package ai.saniou.thread.feature.feed
 
-import ai.saniou.coreui.v2.patterns.ThreadPopoverEntryV2
-import ai.saniou.coreui.v2.patterns.ThreadPopoverMenu
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadErrorState
-import ai.saniou.coreui.v2.primitives.ThreadIconButton
-import ai.saniou.coreui.v2.primitives.ThreadIconButtonSizeV2
-import ai.saniou.coreui.v2.primitives.ThreadSearchField
-import ai.saniou.coreui.v2.primitives.rememberThreadTextInputFocusTrackerV2
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.patterns.ThreadPopoverEntry
+import ai.saniou.coreui.components.patterns.ThreadPopoverMenu
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonSize
+import ai.saniou.coreui.components.primitives.ThreadErrorState
+import ai.saniou.coreui.components.primitives.ThreadIconButton
+import ai.saniou.coreui.components.primitives.ThreadIconButtonSize
+import ai.saniou.coreui.components.primitives.ThreadSearchField
+import ai.saniou.coreui.components.primitives.rememberThreadTextInputFocusTracker
+import ai.saniou.coreui.components.theme.ThreadTheme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
@@ -66,10 +66,10 @@ fun FeedPage(
      */
     onOpenSocial: (() -> Unit)? = null,
 ) {
-    val colors = ThreadThemeV2.colors
-    val window = ThreadThemeV2.window
+    val colors = ThreadTheme.colors
+    val window = ThreadTheme.window
     val focusRequester = remember { FocusRequester() }
-    val textInputFocus = rememberThreadTextInputFocusTrackerV2()
+    val textInputFocus = rememberThreadTextInputFocusTracker()
     LaunchedEffect(Unit) { runCatching { focusRequester.requestFocus() } }
 
     Box(
@@ -127,7 +127,7 @@ fun FeedPage(
                         size = ThreadButtonSize.Compact,
                         modifier = Modifier
                             .align(Alignment.TopCenter)
-                            .padding(top = ThreadThemeV2.spacing.s3),
+                            .padding(top = ThreadTheme.spacing.s3),
                     )
                 }
             }
@@ -142,10 +142,10 @@ private fun FeedHeader(
     onEvent: (FeedEvent) -> Unit,
     onOpenSocial: (() -> Unit)?,
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
-    val window = ThreadThemeV2.window
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
+    val window = ThreadTheme.window
     var overflowOpen by remember { mutableStateOf(false) }
     var columnSheetOpen by remember { mutableStateOf(false) }
 
@@ -168,7 +168,7 @@ private fun FeedHeader(
             ThreadIconButton(
                 contentDescription = "关闭搜索",
                 onClick = { onEvent(FeedEvent.SearchDismissed) },
-                size = ThreadIconButtonSizeV2.Compact,
+                size = ThreadIconButtonSize.Compact,
             ) { Text("×", style = typography.label) }
         } else {
             Text(
@@ -191,7 +191,7 @@ private fun FeedHeader(
                 ThreadIconButton(
                     contentDescription = "搜索",
                     onClick = { onEvent(FeedEvent.ToggleSearch) },
-                    size = ThreadIconButtonSizeV2.Compact,
+                    size = ThreadIconButtonSize.Compact,
                 ) { Text("⌕", style = typography.sectionTitle) }
             }
             FeedSortControl(state, onEvent)
@@ -199,7 +199,7 @@ private fun FeedHeader(
                 contentDescription = "刷新",
                 onClick = { onEvent(FeedEvent.Refresh) },
                 loading = state.phase == FeedLoadPhase.Refreshing,
-                size = ThreadIconButtonSizeV2.Compact,
+                size = ThreadIconButtonSize.Compact,
             ) { Text("↻", style = typography.sectionTitle) }
             ThreadPopoverMenu(
                 expanded = overflowOpen,
@@ -207,7 +207,7 @@ private fun FeedHeader(
                 items = buildList {
                     if (onOpenSocial != null) {
                         add(
-                            ThreadPopoverEntryV2.Item(
+                            ThreadPopoverEntry.Item(
                                 label = "社交动态",
                                 onClick = {
                                     overflowOpen = false
@@ -215,33 +215,33 @@ private fun FeedHeader(
                                 },
                             ),
                         )
-                        add(ThreadPopoverEntryV2.Divider)
+                        add(ThreadPopoverEntry.Divider)
                     }
                     add(
-                        ThreadPopoverEntryV2.Item(
+                        ThreadPopoverEntry.Item(
                             label = "多选",
                             onClick = { onEvent(FeedEvent.ToggleSelectionMode) },
                             shortcut = "X",
                         ),
                     )
                     add(
-                        ThreadPopoverEntryV2.Item(
+                        ThreadPopoverEntry.Item(
                             label = "全部标为已读",
                             onClick = { onEvent(FeedEvent.MarkAllRead) },
                         ),
                     )
                     add(
-                        ThreadPopoverEntryV2.Item(
+                        ThreadPopoverEntry.Item(
                             label = "刷新",
                             onClick = { onEvent(FeedEvent.Refresh) },
                             shortcut = "F5",
                         ),
                     )
-                    add(ThreadPopoverEntryV2.Divider)
+                    add(ThreadPopoverEntry.Divider)
                     // Row grammar: the active mode is the one that is not offered as an action.
                     FeedViewMode.entries.forEach { mode ->
                         add(
-                            ThreadPopoverEntryV2.Item(
+                            ThreadPopoverEntry.Item(
                                 label = (if (state.preferences.viewMode == mode) "✓ " else "   ") +
                                     mode.label + "视图",
                                 onClick = { onEvent(FeedEvent.SelectViewMode(mode)) },
@@ -249,13 +249,13 @@ private fun FeedHeader(
                         )
                     }
                     add(
-                        ThreadPopoverEntryV2.Item(
+                        ThreadPopoverEntry.Item(
                             label = (if (state.preferences.multiColumn) "✓ " else "   ") + "分栏",
                             onClick = { onEvent(FeedEvent.ToggleMultiColumn) },
                         ),
                     )
                     add(
-                        ThreadPopoverEntryV2.Item(
+                        ThreadPopoverEntry.Item(
                             label = "分栏宽度…",
                             onClick = {
                                 overflowOpen = false
@@ -263,10 +263,10 @@ private fun FeedHeader(
                             },
                         ),
                     )
-                    add(ThreadPopoverEntryV2.Divider)
+                    add(ThreadPopoverEntry.Divider)
                     if (state.supportsTags) {
                         add(
-                            ThreadPopoverEntryV2.Item(
+                            ThreadPopoverEntry.Item(
                                 label = if (state.tags.isEmpty()) "标签筛选…" else "标签筛选 (${state.tags.size})…",
                                 onClick = { onEvent(FeedEvent.OpenTagSheet) },
                             ),
@@ -274,14 +274,14 @@ private fun FeedHeader(
                     }
                     if (state.categoryOptions.isNotEmpty()) {
                         add(
-                            ThreadPopoverEntryV2.Item(
+                            ThreadPopoverEntry.Item(
                                 label = "分类标签…",
                                 onClick = { onEvent(FeedEvent.OpenCategorySheet) },
                             ),
                         )
                     }
                     add(
-                        ThreadPopoverEntryV2.Item(
+                        ThreadPopoverEntry.Item(
                             label = if (state.hiddenByFilter > 0) {
                                 "已隐藏 ${state.hiddenByFilter} 条 · 屏蔽规则…"
                             } else {
@@ -292,22 +292,22 @@ private fun FeedHeader(
                     )
                     if (state.supportsDismiss) {
                         add(
-                            ThreadPopoverEntryV2.Item(
+                            ThreadPopoverEntry.Item(
                                 label = "清除新话题…",
                                 onClick = { onEvent(FeedEvent.RequestDismiss(unreadOnly = false)) },
                             ),
                         )
                         add(
-                            ThreadPopoverEntryV2.Item(
+                            ThreadPopoverEntry.Item(
                                 label = "清除未读…",
                                 onClick = { onEvent(FeedEvent.RequestDismiss(unreadOnly = true)) },
                             ),
                         )
                     }
                     if (state.hasActiveFilters) {
-                        add(ThreadPopoverEntryV2.Divider)
+                        add(ThreadPopoverEntry.Divider)
                         add(
-                            ThreadPopoverEntryV2.Item(
+                            ThreadPopoverEntry.Item(
                                 label = "清除筛选",
                                 onClick = { onEvent(FeedEvent.ClearFilters) },
                             ),
@@ -318,7 +318,7 @@ private fun FeedHeader(
                     ThreadIconButton(
                         contentDescription = "更多操作",
                         onClick = { overflowOpen = true },
-                        size = ThreadIconButtonSizeV2.Compact,
+                        size = ThreadIconButtonSize.Compact,
                     ) { Text("⋯", style = typography.sectionTitle) }
                 },
             )

@@ -19,7 +19,7 @@ enum class ThreadViewMode { Flat, Tree }
  * 不能把 null 当成 0，也不能编一个数字。0 是服务端确认的"没有子回复"。
  */
 @Immutable
-data class NestedNodeV2(
+data class NestedNode(
     val postId: String,
     val postNumber: Long,
     /** 展示层级：根为 0，直接子回复为 1，由渲染层按展开关系推导。 */
@@ -40,7 +40,7 @@ data class NestedNodeV2(
  */
 @Immutable
 data class NestedChildrenState(
-    val nodes: List<NestedNodeV2> = emptyList(),
+    val nodes: List<NestedNode> = emptyList(),
     val nextToken: PageToken? = null,
     val loading: Boolean = false,
     val error: String? = null,
@@ -49,8 +49,8 @@ data class NestedChildrenState(
 /** 从某个楼层进入时的祖先链（`getNestedContext`）。 */
 @Immutable
 data class NestedContext(
-    val ancestors: List<NestedNodeV2> = emptyList(),
-    val target: NestedNodeV2,
+    val ancestors: List<NestedNode> = emptyList(),
+    val target: NestedNode,
     /**
      * 服务端主动截断了祖先链。
      *
@@ -69,7 +69,7 @@ data class NestedContext(
  */
 @Immutable
 data class NestedTreeState(
-    val roots: List<NestedNodeV2> = emptyList(),
+    val roots: List<NestedNode> = emptyList(),
     val nextToken: PageToken? = null,
     val loading: Boolean = false,
     val error: String? = null,
@@ -84,7 +84,7 @@ data class NestedTreeState(
     val contextError: String? = null,
 ) {
     /** All loaded nodes (roots and every loaded child), for resolving one post id. */
-    fun node(postId: String): NestedNodeV2? =
+    fun node(postId: String): NestedNode? =
         roots.firstOrNull { it.postId == postId }
             ?: children.values.asSequence().flatMap { it.nodes.asSequence() }
                 .firstOrNull { it.postId == postId }

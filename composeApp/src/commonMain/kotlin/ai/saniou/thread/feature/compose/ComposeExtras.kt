@@ -19,14 +19,14 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import ai.saniou.coreui.v2.patterns.ThreadSheetScaffold
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.primitives.ThreadChip
-import ai.saniou.coreui.v2.primitives.ThreadTextField
-import ai.saniou.coreui.v2.primitives.ThreadTextFieldAppearanceV2
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.patterns.ThreadSheetScaffold
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonSize
+import ai.saniou.coreui.components.primitives.ThreadButtonVariant
+import ai.saniou.coreui.components.primitives.ThreadChip
+import ai.saniou.coreui.components.primitives.ThreadTextField
+import ai.saniou.coreui.components.primitives.ThreadTextFieldAppearance
+import ai.saniou.coreui.components.theme.ThreadTheme
 
 internal const val COMPOSE_OPTIONS_TAG = "thread-compose-options"
 internal const val COMPOSE_WARNING_TAG = "thread-compose-warning"
@@ -48,9 +48,9 @@ internal fun ComposeOptionsSection(
     state: ComposeState,
     onEvent: (ComposeEvent) -> Unit,
 ) {
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
-    val colors = ThreadThemeV2.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
+    val colors = ThreadTheme.colors
     if (!state.supportsWatermark && !state.supportsOriginalImage &&
         !state.supportsAnonymousAuthor
     ) {
@@ -128,8 +128,8 @@ internal fun ComposeWarningSheet(
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
 ) {
-    val typography = ThreadThemeV2.typography
-    val colors = ThreadThemeV2.colors
+    val typography = ThreadTheme.typography
+    val colors = ThreadTheme.colors
     ThreadSheetScaffold(
         title = "第三方客户端提示",
         subtitle = "首次发送前确认",
@@ -170,9 +170,9 @@ internal fun ComposeDraftManagerSheet(
     state: ComposeState,
     onEvent: (ComposeEvent) -> Unit,
 ) {
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
-    val colors = ThreadThemeV2.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
+    val colors = ThreadTheme.colors
     ThreadSheetScaffold(
         title = "草稿",
         subtitle = "本机保存，仅这个客户端可见",
@@ -254,9 +254,9 @@ internal fun ComposeFullscreenOverlay(
     onTool: (ComposerTool) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
@@ -317,7 +317,7 @@ internal fun ComposeDateSheet(
     onDismiss: () -> Unit,
 ) {
     var value by remember { mutableStateOf("") }
-    val spacing = ThreadThemeV2.spacing
+    val spacing = ThreadTheme.spacing
     ThreadSheetScaffold(
         title = "本地时间",
         subtitle = "读者看到的是自己时区的时间",
@@ -338,13 +338,13 @@ internal fun ComposeDateSheet(
             placeholder = "2026-01-31",
             helper = "格式 YYYY-MM-DD",
             singleLine = true,
-            appearance = ThreadTextFieldAppearanceV2.Boxed,
+            appearance = ThreadTextFieldAppearance.Boxed,
             modifier = Modifier.fillMaxWidth(),
         )
         Text(
             text = "插入后可在正文里补充时间与时区参数。",
-            style = ThreadThemeV2.typography.meta,
-            color = ThreadThemeV2.colors.inkMuted,
+            style = ThreadTheme.typography.meta,
+            color = ThreadTheme.colors.inkMuted,
             modifier = Modifier.padding(top = spacing.s2),
         )
     }

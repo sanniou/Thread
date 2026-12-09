@@ -1,7 +1,7 @@
 package ai.saniou.thread.feature.history
 
-import ai.saniou.coreui.v2.primitives.ThreadEmptyReasonV2
-import ai.saniou.coreui.v2.theme.ThreadSourceV2
+import ai.saniou.coreui.components.primitives.ThreadEmptyReason
+import ai.saniou.coreui.components.theme.ThreadSource
 import ai.saniou.thread.domain.model.history.HistoryArticle
 import ai.saniou.thread.domain.model.history.HistoryItem
 import ai.saniou.thread.domain.model.history.HistoryPost
@@ -53,7 +53,7 @@ data class HistoryRow(
     val relativeLabel: String,
     val absoluteLabel: String,
     val unread: Boolean = false,
-    val source: ThreadSourceV2 = ThreadSourceV2.Discourse,
+    val source: ThreadSource = ThreadSource.Discourse,
 ) {
     /** Presentation key for list identity and dedupe on append. */
     val id: String get() = item.uniqueId
@@ -160,12 +160,12 @@ data class HistoryState(
     fun query(anchor: PageAnchor = PageAnchor.Start): HistoryQuery =
         HistoryQuery(filter = filter, anchor = anchor)
 
-    fun emptyReason(): ThreadEmptyReasonV2? = when {
+    fun emptyReason(): ThreadEmptyReason? = when {
         items.isNotEmpty() -> null
         isInitialLoading -> null
-        errorMessage != null -> ThreadEmptyReasonV2.Error
-        hasActiveFilter -> ThreadEmptyReasonV2.FilteredEmpty
-        else -> ThreadEmptyReasonV2.NoContent
+        errorMessage != null -> ThreadEmptyReason.Error
+        hasActiveFilter -> ThreadEmptyReason.FilteredEmpty
+        else -> ThreadEmptyReason.NoContent
     }
 }
 
@@ -181,7 +181,7 @@ data class HistoryChannel(
     val channelId: String,
     val name: String,
     val visitedAtMs: Long,
-    val source: ThreadSourceV2 = ThreadSourceV2.Discourse,
+    val source: ThreadSource = ThreadSource.Discourse,
 )
 
 /** History page events; every mutation flows through [HistoryReducer]. */

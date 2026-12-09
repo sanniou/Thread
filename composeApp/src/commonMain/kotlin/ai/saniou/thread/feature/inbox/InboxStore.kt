@@ -1,6 +1,6 @@
 package ai.saniou.thread.feature.inbox
 
-import ai.saniou.coreui.v2.primitives.ThreadToastHostState
+import ai.saniou.coreui.components.primitives.ThreadToastHostState
 import ai.saniou.thread.data.paging.StalePageToken
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job

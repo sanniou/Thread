@@ -1,7 +1,7 @@
 package ai.saniou.thread.feature.article
 
-import ai.saniou.coreui.v2.theme.LocalReadingMeasureV2
-import ai.saniou.coreui.v2.theme.ReadingMeasureV2
+import ai.saniou.coreui.components.theme.LocalReadingMeasure
+import ai.saniou.coreui.components.theme.ReadingMeasure
 import ai.saniou.thread.feature.TestTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -46,7 +46,7 @@ class ArticlePageSmokeTest {
         }
     }
 
-    private fun shortArticle(imageUrl: String? = "https://example.test/hero.jpg"): ArticleV2 =
+    private fun shortArticle(imageUrl: String? = "https://example.test/hero.jpg"): Article =
         testArticle(
             blocks = listOf(
                 ArticleBlock(
@@ -57,7 +57,7 @@ class ArticlePageSmokeTest {
             imageUrl = imageUrl,
         )
 
-    private fun stateFor(article: ArticleV2): ArticleState =
+    private fun stateFor(article: Article): ArticleState =
         ArticleState(
             articleId = article.id,
             article = article,
@@ -104,7 +104,7 @@ class ArticlePageSmokeTest {
         setContent {
             TestTheme(width = 1280.dp, height = 800.dp) {
                 CompositionLocalProvider(
-                    LocalReadingMeasureV2 provides ReadingMeasureV2.of(
+                    LocalReadingMeasure provides ReadingMeasure.of(
                         maxWidthDp = 520,
                         lineHeightMultiplier = 2.2f,
                     ),

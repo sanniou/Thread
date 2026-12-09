@@ -1,11 +1,11 @@
 package ai.saniou.thread.feature.wiring
 
-import ai.saniou.coreui.v2.theme.ThreadSourceV2
+import ai.saniou.coreui.components.theme.ThreadSource
 import ai.saniou.thread.domain.model.FeedType
 import ai.saniou.thread.domain.model.PagedResult
 import ai.saniou.thread.domain.model.SourceCapabilities
 import ai.saniou.thread.domain.model.feed.AggregatedFeedPage
-import ai.saniou.thread.domain.model.forum.Account
+import ai.saniou.thread.domain.model.forum.Account as DomainAccount
 import ai.saniou.thread.domain.model.forum.Channel
 import ai.saniou.thread.domain.model.forum.Topic
 import ai.saniou.thread.domain.model.user.LoginStrategy
@@ -77,9 +77,9 @@ class DomainAccountDependenciesTest {
 
         assertEquals(listOf("tieba", "nmb", "feed"), mapped.map { it.id })
         assertEquals(listOf("贴吧", "A岛", "订阅"), mapped.map { it.name })
-        assertEquals(ThreadSourceV2.Tieba, mapped[0].accent)
-        assertEquals(ThreadSourceV2.Nmbxd, mapped[1].accent)
-        assertEquals(ThreadSourceV2.Feed, mapped[2].accent)
+        assertEquals(ThreadSource.Tieba, mapped[0].accent)
+        assertEquals(ThreadSource.Nmbxd, mapped[1].accent)
+        assertEquals(ThreadSource.Feed, mapped[2].accent)
         assertTrue(mapped[0].supportsLogin)
         assertTrue(mapped[1].supportsLogin)
         assertFalse(mapped[2].supportsLogin)
@@ -336,7 +336,7 @@ class DomainAccountDependenciesTest {
         assertEquals("账户不存在", missing.exceptionOrNull()?.message)
     }
 
-    private suspend fun unexpectedLogin(sourceId: String, inputs: Map<String, String>): Account =
+    private suspend fun unexpectedLogin(sourceId: String, inputs: Map<String, String>): DomainAccount =
         error("login is not part of this test ($sourceId, $inputs)")
 }
 
@@ -372,12 +372,12 @@ private class FakeAccountSourceRepository(
 }
 
 private class FakeAccountRepository(
-    initial: Map<String, List<Account>> = emptyMap(),
+    initial: Map<String, List<DomainAccount>> = emptyMap(),
     var failSwitch: Boolean = false,
     var failDelete: Boolean = false,
 ) : AccountRepository {
 
-    private val flows = mutableMapOf<String, MutableStateFlow<List<Account>>>()
+    private val flows = mutableMapOf<String, MutableStateFlow<List<DomainAccount>>>()
     val switchCalls: MutableList<Pair<String, String>> = mutableListOf()
     val deleted: MutableList<String> = mutableListOf()
 
@@ -385,23 +385,23 @@ private class FakeAccountRepository(
         initial.forEach { (sourceId, accounts) -> flows[sourceId] = MutableStateFlow(accounts) }
     }
 
-    private fun flowFor(sourceId: String): MutableStateFlow<List<Account>> =
+    private fun flowFor(sourceId: String): MutableStateFlow<List<DomainAccount>> =
         flows.getOrPut(sourceId) { MutableStateFlow(emptyList()) }
 
-    override fun getCurrentAccounts(): Flow<List<Account>> =
+    override fun getCurrentAccounts(): Flow<List<DomainAccount>> =
         flowOf(flows.values.flatMap { it.value }.filter { it.isCurrent })
 
-    override fun getAccounts(sourceId: String): Flow<List<Account>> = flowFor(sourceId)
+    override fun getAccounts(sourceId: String): Flow<List<DomainAccount>> = flowFor(sourceId)
 
-    override fun getCurrentAccount(sourceId: String): Flow<Account?> =
+    override fun getCurrentAccount(sourceId: String): Flow<DomainAccount?> =
         flowFor(sourceId).map { rows -> rows.firstOrNull { it.isCurrent } }
 
-    override suspend fun addAccount(account: Account) {
+    override suspend fun addAccount(account: DomainAccount) {
         val flow = flowFor(account.sourceId)
         flow.value = flow.value + account
     }
 
-    override suspend fun updateAccount(account: Account) {
+    override suspend fun updateAccount(account: DomainAccount) {
         val flow = flowFor(account.sourceId)
         flow.value = flow.value.map { if (it.id == account.id) account else it }
     }
@@ -421,35 +421,35 @@ private class FakeAccountRepository(
         flow.value = flow.value.map { it.copy(isCurrent = it.id == id) }
     }
 
-    fun add(account: Account) {
+    fun add(account: DomainAccount) {
         val flow = flowFor(account.sourceId)
         flow.value = flow.value + account
     }
 }
 
 private class FakeLoginRepository(
-    private val result: suspend (String, Map<String, String>) -> Account,
-    private val verifyResult: (Account) -> Result<Unit> = { Result.success(Unit) },
-    private val revokeResult: (Account) -> Result<Unit> = { Result.success(Unit) },
+    private val result: suspend (String, Map<String, String>) -> DomainAccount,
+    private val verifyResult: (DomainAccount) -> Result<Unit> = { Result.success(Unit) },
+    private val revokeResult: (DomainAccount) -> Result<Unit> = { Result.success(Unit) },
     private val revokeSupport: Set<String> = emptySet(),
 ) : LoginRepository {
     val calls: MutableList<Pair<String, Map<String, String>>> = mutableListOf()
     val verified: MutableList<String> = mutableListOf()
     val revoked: MutableList<String> = mutableListOf()
 
-    override suspend fun login(sourceId: String, inputs: Map<String, String>): Account {
+    override suspend fun login(sourceId: String, inputs: Map<String, String>): DomainAccount {
         calls += sourceId to inputs
         return result(sourceId, inputs)
     }
 
-    override suspend fun verify(account: Account): Result<Unit> {
+    override suspend fun verify(account: DomainAccount): Result<Unit> {
         verified += account.id
         return verifyResult(account)
     }
 
     override fun supportsRevoke(sourceId: String): Boolean = sourceId in revokeSupport
 
-    override suspend fun revoke(account: Account): Result<Unit> {
+    override suspend fun revoke(account: DomainAccount): Result<Unit> {
         revoked += account.id
         return revokeResult(account)
     }
@@ -463,7 +463,7 @@ private fun account(
     value: String = "credential-$id",
     isCurrent: Boolean = false,
     sort: Long = 0,
-): Account = Account(
+): DomainAccount = DomainAccount(
     id = id,
     sourceId = sourceId,
     alias = alias,

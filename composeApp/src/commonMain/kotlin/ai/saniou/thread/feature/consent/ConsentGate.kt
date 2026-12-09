@@ -1,10 +1,10 @@
 package ai.saniou.thread.feature.consent
 
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.primitives.ThreadDivider
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonSize
+import ai.saniou.coreui.components.primitives.ThreadButtonVariant
+import ai.saniou.coreui.components.primitives.ThreadDivider
+import ai.saniou.coreui.components.theme.ThreadTheme
 import ai.saniou.thread.domain.model.consent.ThirdPartyService
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -53,11 +53,11 @@ fun ConsentGate(
     /** Shown when this is a re-prompt after the catalog grew. */
     isFollowUp: Boolean = false,
 ) {
-    val colors = ThreadThemeV2.colors
-    val typography = ThreadThemeV2.typography
-    val spacing = ThreadThemeV2.spacing
-    val radii = ThreadThemeV2.radii
-    val window = ThreadThemeV2.window
+    val colors = ThreadTheme.colors
+    val typography = ThreadTheme.typography
+    val spacing = ThreadTheme.spacing
+    val radii = ThreadTheme.radii
+    val window = ThreadTheme.window
 
     Box(
         modifier = modifier
@@ -123,9 +123,9 @@ fun ConsentGate(
 
 @Composable
 private fun ServiceRow(service: ThirdPartyService) {
-    val colors = ThreadThemeV2.colors
-    val typography = ThreadThemeV2.typography
-    val spacing = ThreadThemeV2.spacing
+    val colors = ThreadTheme.colors
+    val typography = ThreadTheme.typography
+    val spacing = ThreadTheme.spacing
     Column(
         modifier = Modifier
             .fillMaxWidth()

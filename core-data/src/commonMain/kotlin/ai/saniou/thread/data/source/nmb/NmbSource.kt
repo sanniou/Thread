@@ -679,7 +679,7 @@ class NmbSource(
      * in makes page 1 20 rows while every other page is 19.
      *
      * NMB has **no floor**. Its own client labels a reply with its post id (`No.<id>`,
-     * lightdao `reply_item.dart:165`, `thread.dart:782`), and `ThreadDialectV2` renders
+     * lightdao `reply_item.dart:165`, `thread.dart:782`), and `ThreadDialect` renders
      * `No.<floor>` for this source, so [Comment.floor] carries the reply id. That also keeps
      * the reply order chronological: NMB ids increase over time.
      */

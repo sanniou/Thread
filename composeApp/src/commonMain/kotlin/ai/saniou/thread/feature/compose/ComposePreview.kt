@@ -10,19 +10,19 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import ai.saniou.coreui.v2.content.ThreadRichBodyV2
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.primitives.ThreadSurface
-import ai.saniou.coreui.v2.primitives.ThreadTag
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.content.ThreadRichBody
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonSize
+import ai.saniou.coreui.components.primitives.ThreadButtonVariant
+import ai.saniou.coreui.components.primitives.ThreadSurface
+import ai.saniou.coreui.components.primitives.ThreadTag
+import ai.saniou.coreui.components.theme.ThreadTheme
 
 /**
  * Rendered preview of the current draft.
  *
- * The body goes through [ThreadRichBodyV2] — the exact composable and
- * [ai.saniou.coreui.v2.content.BodyMarkupV2] parser the thread reading surface uses —
+ * The body goes through [ThreadRichBody] — the exact composable and
+ * [ai.saniou.coreui.components.content.BodyMarkup] parser the thread reading surface uses —
  * so the preview is a real render (headings, emphasis, lists, links, quotes), not a
  * second `Text` of the editor buffer. Title, every attachment and the poll mirror what
  * the reader will see; nothing here can submit.
@@ -32,9 +32,9 @@ internal fun ComposePreview(
     state: ComposeState,
     onEvent: (ComposeEvent) -> Unit,
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
 
     Column(
         modifier = Modifier
@@ -56,7 +56,7 @@ internal fun ComposePreview(
                 color = colors.inkMuted,
             )
         } else {
-            ThreadRichBodyV2(
+            ThreadRichBody(
                 source = state.body,
                 style = typography.postBody,
                 color = colors.ink,
@@ -101,14 +101,14 @@ private fun ComposePollPreview(
     poll: ComposePoll,
     onRemove: () -> Unit,
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
 
     ThreadSurface(
         modifier = Modifier.fillMaxWidth(),
         color = colors.surfaceSunken,
-        shape = ThreadThemeV2.radii.smShape,
+        shape = ThreadTheme.radii.smShape,
     ) {
         Column(
             modifier = Modifier.padding(spacing.s4),

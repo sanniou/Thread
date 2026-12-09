@@ -1,16 +1,16 @@
 package ai.saniou.thread.feature.inbox
 
-import ai.saniou.coreui.v2.patterns.ThreadSheetScaffold
-import ai.saniou.coreui.v2.primitives.ThreadBadgeDot
-import ai.saniou.coreui.v2.primitives.ThreadBadgeTone
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.primitives.ThreadChip
-import ai.saniou.coreui.v2.primitives.ThreadDivider
-import ai.saniou.coreui.v2.primitives.ThreadErrorState
-import ai.saniou.coreui.v2.primitives.ThreadSpinner
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.patterns.ThreadSheetScaffold
+import ai.saniou.coreui.components.primitives.ThreadBadgeDot
+import ai.saniou.coreui.components.primitives.ThreadBadgeTone
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonSize
+import ai.saniou.coreui.components.primitives.ThreadButtonVariant
+import ai.saniou.coreui.components.primitives.ThreadChip
+import ai.saniou.coreui.components.primitives.ThreadDivider
+import ai.saniou.coreui.components.primitives.ThreadErrorState
+import ai.saniou.coreui.components.primitives.ThreadSpinner
+import ai.saniou.coreui.components.theme.ThreadTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -43,9 +43,9 @@ internal fun InboxDetailSheet(
     onEvent: (InboxEvent) -> Unit,
 ) {
     val item = state.detailItem ?: return
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
     val reference = item.reference
 
     ThreadSheetScaffold(
@@ -129,9 +129,9 @@ internal fun InboxMuteSheet(
     onEvent: (InboxEvent) -> Unit,
 ) {
     if (!state.muteSheetOpen) return
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
 
     ThreadSheetScaffold(
         title = "通知来源",
@@ -223,9 +223,9 @@ private fun MuteSourceRow(
     saving: Boolean,
     onToggle: () -> Unit,
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
 
     Row(
         modifier = Modifier
@@ -255,8 +255,8 @@ private fun MuteSourceRow(
 @Composable
 private fun DetailField(label: String, value: String) {
     if (value.isBlank()) return
-    val colors = ThreadThemeV2.colors
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val typography = ThreadTheme.typography
     Column(Modifier.fillMaxWidth()) {
         Text(text = label, style = typography.micro, color = colors.inkMuted)
         Text(
@@ -265,6 +265,6 @@ private fun DetailField(label: String, value: String) {
             color = colors.ink,
             modifier = Modifier.padding(top = 2.dp),
         )
-        ThreadDivider(modifier = Modifier.padding(top = ThreadThemeV2.spacing.s2))
+        ThreadDivider(modifier = Modifier.padding(top = ThreadTheme.spacing.s2))
     }
 }

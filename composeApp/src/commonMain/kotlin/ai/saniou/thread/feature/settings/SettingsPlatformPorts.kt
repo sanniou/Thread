@@ -1,7 +1,7 @@
 package ai.saniou.thread.feature.settings
 
 import ai.saniou.coreui.platform.UserDataFileService
-import ai.saniou.coreui.v2.platform.ThreadStoragePortV2
+import ai.saniou.coreui.components.platform.ThreadStoragePort
 
 /**
  * Platform factories for the Settings surfaces that need the real machine.
@@ -17,7 +17,7 @@ import ai.saniou.coreui.v2.platform.ThreadStoragePortV2
  * now: their cache directories need a Context/bundle path that this slice does not
  * have a live handle on, and the storage section states that honestly.
  */
-expect fun platformThreadStoragePort(): ThreadStoragePortV2?
+expect fun platformThreadStoragePort(): ThreadStoragePort?
 
 /** The desktop "保存/打开文件" dialog, or `null` on targets without one. */
 expect fun platformSettingsFileService(): UserDataFileService?

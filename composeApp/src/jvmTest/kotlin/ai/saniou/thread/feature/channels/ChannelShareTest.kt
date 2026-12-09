@@ -1,6 +1,6 @@
 package ai.saniou.thread.feature.channels
 
-import ai.saniou.coreui.v2.theme.ThreadSourceV2
+import ai.saniou.coreui.components.theme.ThreadSource
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -19,7 +19,7 @@ class ChannelShareTest {
     private val tiebaSource = ChannelSource(
         id = "tieba",
         name = "贴吧",
-        accent = ThreadSourceV2.Tieba,
+        accent = ThreadSource.Tieba,
     )
     private val tiebaChannels = listOf(
         ChannelItem(id = "42", name = "孙吧", groupId = "g", groupName = "关注", topicCount = 3),
@@ -27,7 +27,7 @@ class ChannelShareTest {
     private val discourseSource = ChannelSource(
         id = "linuxdo",
         name = "Linux.do",
-        accent = ThreadSourceV2.Discourse,
+        accent = ThreadSource.Discourse,
         publicBaseUrl = "https://linux.do/",
     )
     private val discourseChannels = listOf(
@@ -62,7 +62,7 @@ class ChannelShareTest {
         assertEquals(
             "https://tieba.baidu.com/f?kw=%E5%AD%99%E5%90%A7",
             channelShareUrl(
-                family = ThreadSourceV2.Tieba,
+                family = ThreadSource.Tieba,
                 channelId = "42",
                 channelName = "孙吧",
                 slug = null,
@@ -76,7 +76,7 @@ class ChannelShareTest {
         assertEquals(
             "https://tieba.baidu.com/f?kw=a%20b%2Fc%3Fd%26e",
             channelShareUrl(
-                family = ThreadSourceV2.Tieba,
+                family = ThreadSource.Tieba,
                 channelId = "1",
                 channelName = "a b/c?d&e",
                 slug = null,
@@ -90,7 +90,7 @@ class ChannelShareTest {
         assertEquals(
             "https://linux.do/c/dev/12",
             channelShareUrl(
-                family = ThreadSourceV2.Discourse,
+                family = ThreadSource.Discourse,
                 channelId = "12",
                 channelName = "开发调优",
                 slug = "dev",
@@ -102,7 +102,7 @@ class ChannelShareTest {
     @Test
     fun aDiscourseBoardWithATiebaLookingNameStillUsesTheCategoryPath() {
         val url = channelShareUrl(
-            family = ThreadSourceV2.Discourse,
+            family = ThreadSource.Discourse,
             channelId = "12",
             channelName = "孙吧",
             slug = "dev",
@@ -117,7 +117,7 @@ class ChannelShareTest {
         // Discourse needs the declared base and slug; a missing piece is “no link”, not a guess.
         assertNull(
             channelShareUrl(
-                family = ThreadSourceV2.Discourse,
+                family = ThreadSource.Discourse,
                 channelId = "12",
                 channelName = "开发调优",
                 slug = null,
@@ -126,7 +126,7 @@ class ChannelShareTest {
         )
         assertNull(
             channelShareUrl(
-                family = ThreadSourceV2.Discourse,
+                family = ThreadSource.Discourse,
                 channelId = "12",
                 channelName = "开发调优",
                 slug = "dev",
@@ -136,7 +136,7 @@ class ChannelShareTest {
         // Tieba needs the forum name.
         assertNull(
             channelShareUrl(
-                family = ThreadSourceV2.Tieba,
+                family = ThreadSource.Tieba,
                 channelId = "42",
                 channelName = " ",
                 slug = null,
@@ -146,7 +146,7 @@ class ChannelShareTest {
         // A source that declares no public web root has no board URL at all.
         assertNull(
             channelShareUrl(
-                family = ThreadSourceV2.Nmbxd,
+                family = ThreadSource.Nmbxd,
                 channelId = "2",
                 channelName = "技术版",
                 slug = "tech",
@@ -164,7 +164,7 @@ class ChannelShareTest {
         assertEquals("https://linux.do/c/dev/12", discourseState().selectedChannelShareUrl)
         assertNull(
             ChannelState(
-                sources = listOf(tiebaSource.copy(accent = ThreadSourceV2.Nmbxd)),
+                sources = listOf(tiebaSource.copy(accent = ThreadSource.Nmbxd)),
                 selectedSourceId = "tieba",
                 groups = tiebaChannels.toChannelGroups(),
                 selectedChannelId = "42",
@@ -196,7 +196,7 @@ class ChannelShareTest {
     fun aBoardTheSourceCannotAddressNeverReachesTheSharePort() {
         val reduction = ChannelReducer.reduce(
             ChannelState(
-                sources = listOf(tiebaSource.copy(accent = ThreadSourceV2.Nmbxd)),
+                sources = listOf(tiebaSource.copy(accent = ThreadSource.Nmbxd)),
                 selectedSourceId = "tieba",
                 groups = tiebaChannels.toChannelGroups(),
                 selectedChannelId = "42",

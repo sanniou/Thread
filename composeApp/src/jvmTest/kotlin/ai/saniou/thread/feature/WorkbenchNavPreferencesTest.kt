@@ -1,6 +1,6 @@
 package ai.saniou.thread.feature
 
-import ai.saniou.coreui.v2.theme.ThreadNavLayoutV2
+import ai.saniou.coreui.components.theme.ThreadNavLayout
 import ai.saniou.thread.feature.shell.WorkbenchDestination
 import ai.saniou.thread.feature.shell.WorkbenchShortcutChord
 import ai.saniou.thread.feature.shell.WorkbenchShortcutId
@@ -33,7 +33,7 @@ class WorkbenchNavPreferencesTest {
     @Test
     fun bottomBarOnDesktopKeepsAllThreePanes() = runDesktopComposeUiTest(1280, 800) {
         setContent {
-            WorkbenchPreviewHost(width = 1280.dp, height = 800.dp, navLayout = ThreadNavLayoutV2.BottomBar)
+            WorkbenchPreviewHost(width = 1280.dp, height = 800.dp, navLayout = ThreadNavLayout.BottomBar)
         }
         waitForIdle()
 
@@ -47,7 +47,7 @@ class WorkbenchNavPreferencesTest {
     @Test
     fun railOnPhoneReplacesTheBottomBar() = runDesktopComposeUiTest(390, 844) {
         setContent {
-            WorkbenchPreviewHost(width = 390.dp, height = 844.dp, navLayout = ThreadNavLayoutV2.Rail)
+            WorkbenchPreviewHost(width = 390.dp, height = 844.dp, navLayout = ThreadNavLayout.Rail)
         }
         waitForIdle()
 

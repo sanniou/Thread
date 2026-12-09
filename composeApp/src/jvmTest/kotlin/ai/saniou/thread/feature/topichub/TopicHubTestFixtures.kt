@@ -1,6 +1,6 @@
 package ai.saniou.thread.feature.topichub
 
-internal val testTopicHub = TopicHubV2(
+internal val testTopicHub = TopicHub(
     id = "hub-1",
     name = "秋季摄影",
     description = "记录城市里的秋天。",
@@ -22,7 +22,7 @@ internal val testTopicHub = TopicHubV2(
 )
 
 internal class FakeTopicHubDependencies(
-    var result: Result<TopicHubV2?> = Result.success(testTopicHub),
+    var result: Result<TopicHub?> = Result.success(testTopicHub),
 ) : TopicHubDependencies {
     val openedThreads = mutableListOf<Pair<String, String>>()
     val openedForums = mutableListOf<Pair<String, String>>()
@@ -32,7 +32,7 @@ internal class FakeTopicHubDependencies(
         sourceId: String,
         topicId: String,
         topicName: String,
-    ): Result<TopicHubV2?> {
+    ): Result<TopicHub?> {
         loadCalls += 1
         return result
     }

@@ -1,15 +1,15 @@
 package ai.saniou.thread.feature.settings
 
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.primitives.ThreadChip
-import ai.saniou.coreui.v2.primitives.ThreadChipRow
-import ai.saniou.coreui.v2.primitives.ThreadDivider
-import ai.saniou.coreui.v2.primitives.ThreadDividerInset
-import ai.saniou.coreui.v2.primitives.ThreadTag
-import ai.saniou.coreui.v2.primitives.ThreadTextField
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonSize
+import ai.saniou.coreui.components.primitives.ThreadButtonVariant
+import ai.saniou.coreui.components.primitives.ThreadChip
+import ai.saniou.coreui.components.primitives.ThreadChipRow
+import ai.saniou.coreui.components.primitives.ThreadDivider
+import ai.saniou.coreui.components.primitives.ThreadDividerInset
+import ai.saniou.coreui.components.primitives.ThreadTag
+import ai.saniou.coreui.components.primitives.ThreadTextField
+import ai.saniou.coreui.components.theme.ThreadTheme
 import ai.saniou.thread.domain.model.block.BlockHideMode
 import ai.saniou.thread.domain.model.block.ContentBlockScopeKind
 import androidx.compose.foundation.layout.Arrangement
@@ -51,9 +51,9 @@ internal fun SettingsBlockSection(
     onEvent: (SettingsEvent) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val colors = ThreadThemeV2.colors
-    val typography = ThreadThemeV2.typography
-    val spacing = ThreadThemeV2.spacing
+    val colors = ThreadTheme.colors
+    val typography = ThreadTheme.typography
+    val spacing = ThreadTheme.spacing
     val active = enabled && !block.writing
     Column(modifier = modifier.fillMaxWidth().testTag(SETTINGS_BLOCK_SECTION_TAG)) {
         when {
@@ -186,9 +186,9 @@ private fun BlockRuleRowItem(
     enabled: Boolean,
     onRemove: () -> Unit,
 ) {
-    val colors = ThreadThemeV2.colors
-    val typography = ThreadThemeV2.typography
-    val spacing = ThreadThemeV2.spacing
+    val colors = ThreadTheme.colors
+    val typography = ThreadTheme.typography
+    val spacing = ThreadTheme.spacing
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -237,9 +237,9 @@ private fun BlockScopePicker(
     enabled: Boolean,
     onEvent: (SettingsEvent) -> Unit,
 ) {
-    val colors = ThreadThemeV2.colors
-    val typography = ThreadThemeV2.typography
-    val spacing = ThreadThemeV2.spacing
+    val colors = ThreadTheme.colors
+    val typography = ThreadTheme.typography
+    val spacing = ThreadTheme.spacing
     val draft = block.scopeDraft
     Column(
         modifier = Modifier
@@ -294,11 +294,11 @@ private fun BlockScopePicker(
 private fun BlockNote(text: String, error: Boolean = false) {
     Text(
         text = text,
-        style = ThreadThemeV2.typography.meta,
-        color = if (error) ThreadThemeV2.colors.danger else ThreadThemeV2.colors.inkMuted,
+        style = ThreadTheme.typography.meta,
+        color = if (error) ThreadTheme.colors.danger else ThreadTheme.colors.inkMuted,
         modifier = Modifier.padding(
-            horizontal = ThreadThemeV2.spacing.s5,
-            vertical = ThreadThemeV2.spacing.s4,
+            horizontal = ThreadTheme.spacing.s5,
+            vertical = ThreadTheme.spacing.s4,
         ),
     )
 }

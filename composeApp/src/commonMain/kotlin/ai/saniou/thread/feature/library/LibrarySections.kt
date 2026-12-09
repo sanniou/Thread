@@ -1,9 +1,9 @@
 package ai.saniou.thread.feature.library
 
-import ai.saniou.coreui.v2.primitives.ThreadEmptyState
-import ai.saniou.coreui.v2.primitives.ThreadSegmentedTabs
-import ai.saniou.coreui.v2.primitives.ThreadEmptyReasonV2
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.primitives.ThreadEmptyState
+import ai.saniou.coreui.components.primitives.ThreadSegmentedTabs
+import ai.saniou.coreui.components.primitives.ThreadEmptyReason
+import ai.saniou.coreui.components.theme.ThreadTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -45,7 +45,7 @@ fun LibrarySectionTabs(
     onSelect: (LibrarySection) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val spacing = ThreadThemeV2.spacing
+    val spacing = ThreadTheme.spacing
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -72,7 +72,7 @@ fun LibrarySectionTabs(
 fun LibrarySectionReadingHint(section: LibrarySection) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         ThreadEmptyState(
-            reason = ThreadEmptyReasonV2.NoContent,
+            reason = ThreadEmptyReason.NoContent,
             title = "${section.label}在左侧列表中显示",
             body = "选择左侧的一条记录即可打开对应的帖子或文章。",
             modifier = Modifier.fillMaxWidth(),

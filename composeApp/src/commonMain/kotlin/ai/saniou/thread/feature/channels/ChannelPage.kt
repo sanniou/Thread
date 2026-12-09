@@ -1,31 +1,31 @@
 package ai.saniou.thread.feature.channels
 
-import ai.saniou.coreui.v2.patterns.ThreadListRow
-import ai.saniou.coreui.v2.patterns.ThreadPopoverEntryV2
-import ai.saniou.coreui.v2.patterns.ThreadSectionHeader
-import ai.saniou.coreui.v2.patterns.ThreadSheetScaffold
-import ai.saniou.coreui.v2.primitives.ThreadAvatar
-import ai.saniou.coreui.v2.primitives.ThreadAvatarSizeV2
-import ai.saniou.coreui.v2.primitives.ThreadBadge
-import ai.saniou.coreui.v2.primitives.ThreadBadgeDot
-import ai.saniou.coreui.v2.primitives.ThreadBadgeTone
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.primitives.ThreadDivider
-import ai.saniou.coreui.v2.primitives.ThreadEmptyReasonV2
-import ai.saniou.coreui.v2.primitives.ThreadEmptyState
-import ai.saniou.coreui.v2.primitives.ThreadErrorState
-import ai.saniou.coreui.v2.primitives.ThreadIconButton
-import ai.saniou.coreui.v2.primitives.ThreadIconButtonSizeV2
-import ai.saniou.coreui.v2.primitives.ThreadImageV2
-import ai.saniou.coreui.v2.primitives.ThreadSearchField
-import ai.saniou.coreui.v2.primitives.ThreadSkeletonRow
-import ai.saniou.coreui.v2.primitives.ThreadSpinner
-import ai.saniou.coreui.v2.primitives.ThreadTag
-import ai.saniou.coreui.v2.primitives.rememberThreadTextInputFocusTrackerV2
-import ai.saniou.coreui.v2.theme.ThreadSourceV2
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.patterns.ThreadListRow
+import ai.saniou.coreui.components.patterns.ThreadPopoverEntry
+import ai.saniou.coreui.components.patterns.ThreadSectionHeader
+import ai.saniou.coreui.components.patterns.ThreadSheetScaffold
+import ai.saniou.coreui.components.primitives.ThreadAvatar
+import ai.saniou.coreui.components.primitives.ThreadAvatarSize
+import ai.saniou.coreui.components.primitives.ThreadBadge
+import ai.saniou.coreui.components.primitives.ThreadBadgeDot
+import ai.saniou.coreui.components.primitives.ThreadBadgeTone
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonSize
+import ai.saniou.coreui.components.primitives.ThreadButtonVariant
+import ai.saniou.coreui.components.primitives.ThreadDivider
+import ai.saniou.coreui.components.primitives.ThreadEmptyReason
+import ai.saniou.coreui.components.primitives.ThreadEmptyState
+import ai.saniou.coreui.components.primitives.ThreadErrorState
+import ai.saniou.coreui.components.primitives.ThreadIconButton
+import ai.saniou.coreui.components.primitives.ThreadIconButtonSize
+import ai.saniou.coreui.components.primitives.ThreadImage
+import ai.saniou.coreui.components.primitives.ThreadSearchField
+import ai.saniou.coreui.components.primitives.ThreadSkeletonRow
+import ai.saniou.coreui.components.primitives.ThreadSpinner
+import ai.saniou.coreui.components.primitives.ThreadTag
+import ai.saniou.coreui.components.primitives.rememberThreadTextInputFocusTracker
+import ai.saniou.coreui.components.theme.ThreadSource
+import ai.saniou.coreui.components.theme.ThreadTheme
 import ai.saniou.thread.feature.format.compactCountLabel
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
@@ -103,12 +103,12 @@ fun ChannelPage(
      */
     topicsOnly: Boolean = false,
 ) {
-    val colors = ThreadThemeV2.colors
-    val window = ThreadThemeV2.window
+    val colors = ThreadTheme.colors
+    val window = ThreadTheme.window
     val showTopicsOnly = topicsOnly ||
         (window.isPhone && state.mobileShowsTopics && state.selectedChannel != null)
     val pageFocus = remember { FocusRequester() }
-    val textInputFocus = rememberThreadTextInputFocusTrackerV2()
+    val textInputFocus = rememberThreadTextInputFocusTracker()
     LaunchedEffect(Unit) { runCatching { pageFocus.requestFocus() } }
 
     Box(
@@ -223,9 +223,9 @@ private fun ChannelToolbar(
     state: ChannelState,
     onEvent: (ChannelEvent) -> Unit,
 ) {
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
-    val colors = ThreadThemeV2.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
+    val colors = ThreadTheme.colors
 
     Row(
         modifier = Modifier
@@ -256,7 +256,7 @@ private fun ChannelToolbar(
             contentDescription = "刷新板块",
             onClick = { onEvent(ChannelEvent.Refresh) },
             loading = state.catalogPhase == ChannelCatalogPhase.Refreshing,
-            size = ThreadIconButtonSizeV2.Compact,
+            size = ThreadIconButtonSize.Compact,
         ) {
             Text("↻", style = typography.sectionTitle)
         }
@@ -294,7 +294,7 @@ private fun ChannelCatalogList(
     state: ChannelState,
     onEvent: (ChannelEvent) -> Unit,
 ) {
-    val spacing = ThreadThemeV2.spacing
+    val spacing = ThreadTheme.spacing
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = spacing.s5),
@@ -317,11 +317,11 @@ private fun ChannelCatalogList(
                                     "展开分组 ${group.name}"
                                 },
                                 onClick = { onEvent(ChannelEvent.ToggleGroup(group.id)) },
-                                size = ThreadIconButtonSizeV2.Compact,
+                                size = ThreadIconButtonSize.Compact,
                             ) {
                                 Text(
                                     text = if (expanded) "▾" else "▸",
-                                    style = ThreadThemeV2.typography.label,
+                                    style = ThreadTheme.typography.label,
                                 )
                             }
                         }
@@ -369,9 +369,9 @@ private fun ChannelRow(
     state: ChannelState,
     onEvent: (ChannelEvent) -> Unit,
 ) {
-    val typography = ThreadThemeV2.typography
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
+    val typography = ThreadTheme.typography
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
     val expanded = channel.id in state.expandedChannelIds
 
     ThreadListRow(
@@ -388,35 +388,35 @@ private fun ChannelRow(
         selected = channel.id == state.selectedChannelId,
         contextMenuItems = buildList {
             add(
-                ThreadPopoverEntryV2.Item(
+                ThreadPopoverEntry.Item(
                     label = "打开",
                     onClick = { onEvent(ChannelEvent.SelectChannel(channel.id)) },
                 ),
             )
             if (channel.hasChildren && !state.hasActiveFilter) {
                 add(
-                    ThreadPopoverEntryV2.Item(
+                    ThreadPopoverEntry.Item(
                         label = if (expanded) "收起子板块" else "展开子板块",
                         onClick = { onEvent(ChannelEvent.ToggleChannelChildren(channel.id)) },
                     ),
                 )
             }
             add(
-                ThreadPopoverEntryV2.Item(
+                ThreadPopoverEntry.Item(
                     label = "板块详情",
                     onClick = { onEvent(ChannelEvent.OpenChannelDetail(channel.id)) },
                 ),
             )
             add(
-                ThreadPopoverEntryV2.Item(
+                ThreadPopoverEntry.Item(
                     label = if (state.forums.isPinned(channel.id)) "取消置顶" else "置顶板块",
                     onClick = { onEvent(ChannelForumEvent.TogglePin(channel.id)) },
                 ),
             )
             if (state.selectedSource?.supportsChannelFollow == true) {
-                add(ThreadPopoverEntryV2.Divider)
+                add(ThreadPopoverEntry.Divider)
                 add(
-                    ThreadPopoverEntryV2.Item(
+                    ThreadPopoverEntry.Item(
                         label = if (state.isChannelFollowed(channel.id) == true) "取消关注" else "关注",
                         enabled = !state.isFollowPending(channel.id),
                         onClick = { onEvent(ChannelEvent.ToggleChannelFollow(channel.id)) },
@@ -424,7 +424,7 @@ private fun ChannelRow(
                 )
             }
         },
-        minHeight = if (ThreadThemeV2.window.isPhone) 56.dp else 52.dp,
+        minHeight = if (ThreadTheme.window.isPhone) 56.dp else 52.dp,
         badges = {
             ThreadBadgeDot(
                 tone = ThreadBadgeTone.Source,
@@ -446,7 +446,7 @@ private fun ChannelRow(
                         "展开 ${channel.title} 的子板块"
                     },
                     onClick = { onEvent(ChannelEvent.ToggleChannelChildren(channel.id)) },
-                    size = ThreadIconButtonSizeV2.Compact,
+                    size = ThreadIconButtonSize.Compact,
                 ) {
                     Text(
                         text = if (expanded) "▾" else "▸",
@@ -476,7 +476,7 @@ private fun ChannelRow(
 
 @Composable
 private fun ChannelCatalogSkeleton() {
-    val spacing = ThreadThemeV2.spacing
+    val spacing = ThreadTheme.spacing
     Column(Modifier.fillMaxSize()) {
         repeat(6) {
             ThreadSkeletonRow(
@@ -494,17 +494,17 @@ private fun ChannelCatalogEmpty(
     state: ChannelState,
     onEvent: (ChannelEvent) -> Unit,
 ) {
-    val reason = state.catalogEmptyReason() ?: ThreadEmptyReasonV2.NoContent
+    val reason = state.catalogEmptyReason() ?: ThreadEmptyReason.NoContent
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         ThreadEmptyState(
             reason = reason,
             title = when (reason) {
-                ThreadEmptyReasonV2.FilteredEmpty -> "没有匹配的板块"
-                ThreadEmptyReasonV2.Error -> "加载板块失败"
+                ThreadEmptyReason.FilteredEmpty -> "没有匹配的板块"
+                ThreadEmptyReason.Error -> "加载板块失败"
                 else -> "还没有板块"
             },
             body = when {
-                reason == ThreadEmptyReasonV2.FilteredEmpty ->
+                reason == ThreadEmptyReason.FilteredEmpty ->
                     "换一个关键词，或清除筛选后查看全部板块。"
 
                 state.selectedSourceId == null ->
@@ -513,7 +513,7 @@ private fun ChannelCatalogEmpty(
                 else -> "这个来源没有缓存板块；刷新后会从来源拉取板块目录。"
             },
             primaryAction = {
-                if (reason == ThreadEmptyReasonV2.FilteredEmpty) {
+                if (reason == ThreadEmptyReason.FilteredEmpty) {
                     ThreadButton(
                         onClick = { onEvent(ChannelEvent.FilterChanged("")) },
                         text = "清除筛选",
@@ -541,9 +541,9 @@ private fun ChannelTopicsHeader(
     onBack: (() -> Unit)? = null,
 ) {
     val channel = state.selectedChannel ?: return
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
-    val colors = ThreadThemeV2.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
+    val colors = ThreadTheme.colors
 
     Row(
         modifier = Modifier
@@ -559,7 +559,7 @@ private fun ChannelTopicsHeader(
                 onClick = {
                     if (onBack != null) onBack() else onEvent(ChannelEvent.ShowChannelList)
                 },
-                size = ThreadIconButtonSizeV2.Compact,
+                size = ThreadIconButtonSize.Compact,
             ) {
                 Text("‹", style = typography.sectionTitle, color = colors.ink)
             }
@@ -600,7 +600,7 @@ private fun ChannelTopicsHeader(
             ThreadIconButton(
                 contentDescription = "分享板块",
                 onClick = { onEvent(ChannelEvent.ShareChannel(channel.id)) },
-                size = ThreadIconButtonSizeV2.Compact,
+                size = ThreadIconButtonSize.Compact,
             ) {
                 Text("⤴", style = typography.sectionTitle)
             }
@@ -610,7 +610,7 @@ private fun ChannelTopicsHeader(
             onClick = { onEvent(ChannelEvent.RefreshTopics) },
             loading = state.topicsPhase == ChannelTopicsPhase.Refreshing ||
                 state.topicsPhase == ChannelTopicsPhase.Loading,
-            size = ThreadIconButtonSizeV2.Compact,
+            size = ThreadIconButtonSize.Compact,
         ) {
             Text("↻", style = typography.sectionTitle)
         }
@@ -630,7 +630,7 @@ private fun ChannelTopicsBody(
     if (state.selectedChannelId == null) {
         Box(modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
             ThreadEmptyState(
-                reason = ThreadEmptyReasonV2.NoContent,
+                reason = ThreadEmptyReason.NoContent,
                 title = "选择一个板块",
                 body = "从板块列表选择一个板块，这里会显示它的主题。",
                 modifier = Modifier.fillMaxWidth(),
@@ -669,7 +669,7 @@ internal fun ChannelTopicList(
     onEvent: (ChannelEvent) -> Unit,
     rows: List<ChannelTopic> = state.topics,
 ) {
-    val spacing = ThreadThemeV2.spacing
+    val spacing = ThreadTheme.spacing
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = spacing.s5),
@@ -693,8 +693,8 @@ internal fun ChannelTopicRow(
     state: ChannelState,
     onClick: () -> Unit,
 ) {
-    val typography = ThreadThemeV2.typography
-    val colors = ThreadThemeV2.colors
+    val typography = ThreadTheme.typography
+    val colors = ThreadTheme.colors
     val feed = topic.feed
     val meta = feed.excerpt.ifBlank {
         listOf(feed.authorName, feed.channelName)
@@ -709,11 +709,11 @@ internal fun ChannelTopicRow(
         modifier = Modifier.testTag("channel-topic-${feed.id}"),
         highlighted = topic.id == state.focusedTopicId,
         contextMenuItems = listOf(
-            ThreadPopoverEntryV2.Item(label = "打开", onClick = onClick),
+            ThreadPopoverEntry.Item(label = "打开", onClick = onClick),
         ),
         avatarName = feed.authorName.ifBlank { null },
         avatarSource = state.selectedSource?.accent,
-        minHeight = if (ThreadThemeV2.window.isPhone) 72.dp else 76.dp,
+        minHeight = if (ThreadTheme.window.isPhone) 72.dp else 76.dp,
         badges = {
             if (topic.pinned) {
                 ThreadBadge(text = "置顶", tone = ThreadBadgeTone.Accent)
@@ -748,9 +748,9 @@ private fun ChannelTopicsFooter(
     state: ChannelState,
     onEvent: (ChannelEvent) -> Unit,
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
 
     Row(
         modifier = Modifier
@@ -805,7 +805,7 @@ private fun ChannelTopicsFooter(
 
 @Composable
 private fun ChannelTopicSkeleton() {
-    val spacing = ThreadThemeV2.spacing
+    val spacing = ThreadTheme.spacing
     Column(Modifier.fillMaxSize()) {
         repeat(4) {
             ThreadSkeletonRow(
@@ -823,16 +823,16 @@ private fun ChannelTopicsEmpty(
     state: ChannelState,
     onEvent: (ChannelEvent) -> Unit,
 ) {
-    val reason = state.topicsEmptyReason() ?: ThreadEmptyReasonV2.NoContent
+    val reason = state.topicsEmptyReason() ?: ThreadEmptyReason.NoContent
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         ThreadEmptyState(
             reason = reason,
             title = when (reason) {
-                ThreadEmptyReasonV2.Error -> "加载主题失败"
+                ThreadEmptyReason.Error -> "加载主题失败"
                 else -> "此板块暂无主题"
             },
             body = when (reason) {
-                ThreadEmptyReasonV2.Error -> state.topicsError ?: reason.defaultBody
+                ThreadEmptyReason.Error -> state.topicsError ?: reason.defaultBody
                 else -> "刷新后再试，或换一个板块。"
             },
             primaryAction = {
@@ -877,9 +877,9 @@ private fun ChannelDetailAction(
         onClick = { onEvent(ChannelEvent.OpenChannelDetail(channel.id)) },
         loading = state.detailChannelId == channel.id &&
             state.detailPhase == ChannelDetailPhase.Loading,
-        size = ThreadIconButtonSizeV2.Compact,
+        size = ThreadIconButtonSize.Compact,
     ) {
-        Text("ⓘ", style = ThreadThemeV2.typography.sectionTitle)
+        Text("ⓘ", style = ThreadTheme.typography.sectionTitle)
     }
 }
 
@@ -896,9 +896,9 @@ private fun ChannelDetailSheet(
     val channelId = state.detailChannelId ?: return
     val channel = state.channel(channelId)
     val detail = state.detail
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
 
     ThreadSheetScaffold(
         title = "板块详情",
@@ -946,7 +946,7 @@ private fun ChannelDetailSheet(
             )
 
             detail == null -> ThreadEmptyState(
-                reason = ThreadEmptyReasonV2.NoContent,
+                reason = ThreadEmptyReason.NoContent,
                 title = "暂无板块详情",
                 body = "该来源没有返回这个板块的资料。",
                 primaryAction = {

@@ -1,7 +1,7 @@
 package ai.saniou.thread.feature.wiring
 
 import ai.saniou.thread.domain.model.SourceCapabilities
-import ai.saniou.thread.domain.model.user.PendingPost
+import ai.saniou.thread.domain.model.user.PendingPost as DomainPendingPost
 import ai.saniou.thread.domain.model.user.UserHistorySlice
 import ai.saniou.thread.domain.model.user.UserProfile
 import ai.saniou.thread.domain.source.DefaultConnectorRegistry

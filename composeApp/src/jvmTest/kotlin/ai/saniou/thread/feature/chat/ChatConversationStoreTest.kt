@@ -228,12 +228,12 @@ class ChatConversationStoreTest {
         advanceUntilIdle()
 
         store.dispatch(
-            ChatConversationEvent.SetNotificationLevel(ChatNotificationLevelV2.Muted),
+            ChatConversationEvent.SetNotificationLevel(ChatNotificationLevel.Muted),
         )
         advanceUntilIdle()
 
-        assertEquals(listOf(ChatNotificationLevelV2.Muted), dependencies.levels)
-        assertEquals(ChatNotificationLevelV2.Normal, store.state.value.notificationLevel)
+        assertEquals(listOf(ChatNotificationLevel.Muted), dependencies.levels)
+        assertEquals(ChatNotificationLevel.Normal, store.state.value.notificationLevel)
         assertNotNull(store.state.value.bannerMessage)
         store.stop()
     }

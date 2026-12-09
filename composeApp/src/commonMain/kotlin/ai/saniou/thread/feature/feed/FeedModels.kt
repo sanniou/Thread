@@ -1,6 +1,6 @@
 package ai.saniou.thread.feature.feed
 
-import ai.saniou.coreui.v2.theme.ThreadSourceV2
+import ai.saniou.coreui.components.theme.ThreadSource
 import ai.saniou.thread.domain.model.SourceCapabilities
 import ai.saniou.thread.domain.model.TrendTab
 import ai.saniou.thread.domain.model.forum.FeedFilter
@@ -14,7 +14,7 @@ import androidx.compose.runtime.Immutable
 data class FeedSource(
     val id: String,
     val name: String,
-    val accent: ThreadSourceV2,
+    val accent: ThreadSource,
     val capabilities: SourceCapabilities = SourceCapabilities.Default,
     val unreadCount: Int? = null,
     /**
@@ -160,7 +160,7 @@ data class FeedBlockRule(val id: Long, val label: String)
  * Persisted view preferences.
  *
  * `null` store (tests, previews) keeps them session-only; production persists the same
- * values under `v2.feed.*` keys.
+ * values under the persisted `feed.*` keys.
  */
 @Immutable
 data class FeedPreferences(

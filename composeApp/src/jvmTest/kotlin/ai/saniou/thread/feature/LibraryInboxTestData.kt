@@ -1,6 +1,6 @@
 package ai.saniou.thread.feature
 
-import ai.saniou.coreui.v2.theme.ThreadSourceV2
+import ai.saniou.coreui.components.theme.ThreadSource
 import ai.saniou.thread.domain.model.Tag
 import ai.saniou.thread.domain.model.bookmark.Bookmark
 import ai.saniou.thread.domain.model.content.ContentReference
@@ -95,7 +95,7 @@ fun libraryItem(
         topicId = topicId,
         articleId = articleId,
         read = read,
-        source = if (topicSourceId != null) ThreadSourceV2.Tieba else ThreadSourceV2.Feed,
+        source = if (topicSourceId != null) ThreadSource.Tieba else ThreadSource.Feed,
     )
 }
 
@@ -169,7 +169,7 @@ fun inboxItem(
         timeLabel = timeLabel,
         absoluteTimeLabel = "2023-11-14 22:13",
         read = read,
-        source = ThreadSourceV2.Nmbxd,
+        source = ThreadSource.Nmbxd,
         dayBucket = dayBucket,
     )
 }

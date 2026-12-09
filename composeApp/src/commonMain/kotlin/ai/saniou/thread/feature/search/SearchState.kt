@@ -1,7 +1,7 @@
 package ai.saniou.thread.feature.search
 
-import ai.saniou.coreui.v2.primitives.ThreadEmptyReasonV2
-import ai.saniou.coreui.v2.theme.ThreadSourceV2
+import ai.saniou.coreui.components.primitives.ThreadEmptyReason
+import ai.saniou.coreui.components.theme.ThreadSource
 import ai.saniou.thread.domain.model.search.SearchFilters
 import ai.saniou.thread.domain.model.search.SearchMode
 import ai.saniou.thread.domain.model.search.SearchSort
@@ -41,7 +41,7 @@ data class SearchSourceIssue(
 data class SearchSource(
     val id: String,
     val name: String,
-    val accent: ThreadSourceV2,
+    val accent: ThreadSource,
     val supportsSuggestions: Boolean = false,
     /** `SearchCapabilities.local`: hits come from the on-device cache. */
     val localOnly: Boolean = false,
@@ -89,12 +89,12 @@ data class SearchTopic(
     val channelName: String,
     val timeLabel: String,
     val link: String,
-    val accent: ThreadSourceV2 = ThreadSourceV2.Feed,
+    val accent: ThreadSource = ThreadSource.Feed,
     /**
      * The server's highlighted snippet, kept verbatim.
      *
      * Discourse returns `<b>` spans around the match; the row renders this through the
-     * shared [ai.saniou.coreui.v2.content.ThreadRichBodyV2] grammar instead of a second
+     * shared [ai.saniou.coreui.components.content.ThreadRichBody] grammar instead of a second
      * highlighter. `null` means the payload carried no markup, and [excerpt] is plain.
      */
     val excerptMarkup: String? = null,
@@ -117,7 +117,7 @@ data class SearchPost(
     val excerpt: String,
     val authorName: String,
     val timeLabel: String,
-    val accent: ThreadSourceV2 = ThreadSourceV2.Feed,
+    val accent: ThreadSource = ThreadSource.Feed,
     /** Server-highlighted snippet, rendered by the shared markup grammar. */
     val excerptMarkup: String? = null,
     val media: List<SearchMedia> = emptyList(),
@@ -139,7 +139,7 @@ data class SearchUser(
     val sourceId: String,
     val sourceName: String,
     val name: String,
-    val accent: ThreadSourceV2 = ThreadSourceV2.Feed,
+    val accent: ThreadSource = ThreadSource.Feed,
     val intro: String? = null,
     val level: Int? = null,
     val avatarUrl: String? = null,
@@ -155,7 +155,7 @@ data class SearchChannel(
     val sourceName: String,
     val name: String,
     val description: String,
-    val accent: ThreadSourceV2 = ThreadSourceV2.Feed,
+    val accent: ThreadSource = ThreadSource.Feed,
 ) {
     val key: String get() = "$sourceId:$id"
 }
@@ -166,7 +166,7 @@ data class SearchTag(
     val tag: String,
     val sourceId: String,
     val sourceName: String,
-    val accent: ThreadSourceV2 = ThreadSourceV2.Feed,
+    val accent: ThreadSource = ThreadSource.Feed,
 ) {
     val key: String get() = "$sourceId:$tag"
 }
@@ -401,12 +401,12 @@ data class SearchState(
         get() = filters.activeCount
 
     /** C16 reason for the current pane; null while rows exist or a query is idle. */
-    fun emptyReason(): ThreadEmptyReasonV2? = when {
+    fun emptyReason(): ThreadEmptyReason? = when {
         !resultsEmpty -> null
         isInitialLoading -> null
         submittedQuery.isBlank() -> null
-        errorMessage != null || failedIssues.isNotEmpty() -> ThreadEmptyReasonV2.Error
-        unsupportedIssues.isNotEmpty() -> ThreadEmptyReasonV2.NoContent
-        else -> ThreadEmptyReasonV2.NoContent
+        errorMessage != null || failedIssues.isNotEmpty() -> ThreadEmptyReason.Error
+        unsupportedIssues.isNotEmpty() -> ThreadEmptyReason.NoContent
+        else -> ThreadEmptyReason.NoContent
     }
 }

@@ -1,14 +1,14 @@
 package ai.saniou.thread.feature.thread
 
-import ai.saniou.coreui.v2.patterns.ThreadSheetScaffold
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.primitives.ThreadChip
-import ai.saniou.coreui.v2.primitives.ThreadSpinner
-import ai.saniou.coreui.v2.primitives.ThreadTextField
-import ai.saniou.coreui.v2.primitives.ThreadTextFieldAppearanceV2
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.patterns.ThreadSheetScaffold
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonSize
+import ai.saniou.coreui.components.primitives.ThreadButtonVariant
+import ai.saniou.coreui.components.primitives.ThreadChip
+import ai.saniou.coreui.components.primitives.ThreadSpinner
+import ai.saniou.coreui.components.primitives.ThreadTextField
+import ai.saniou.coreui.components.primitives.ThreadTextFieldAppearance
+import ai.saniou.coreui.components.theme.ThreadTheme
 import ai.saniou.thread.domain.paging.JumpTarget
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -63,7 +63,7 @@ internal fun ThreadJumpDialog(state: ThreadState, onEvent: (ThreadEvent) -> Unit
             singleLine = true,
             imeAction = ImeAction.Go,
             onImeAction = { onEvent(ThreadEvent.SubmitJump) },
-            appearance = ThreadTextFieldAppearanceV2.Boxed,
+            appearance = ThreadTextFieldAppearance.Boxed,
         )
     }
 }
@@ -74,8 +74,8 @@ internal fun ThreadDeleteDialog(
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
     ThreadSheetScaffold(
         title = "删除这条回复？",
         onDismiss = onDismiss,
@@ -97,7 +97,7 @@ internal fun ThreadDeleteDialog(
         Text(
             text = post?.let { "${it.authorName} · ${it.floor?.toString()?.let { floor -> "#$floor" } ?: "回复"}" }
                 ?: "该回复",
-            style = ThreadThemeV2.typography.uiBody,
+            style = ThreadTheme.typography.uiBody,
             color = colors.inkSecondary,
             modifier = Modifier.padding(vertical = spacing.s3),
         )
@@ -124,9 +124,9 @@ internal fun ThreadReportDialog(
     /** False when the source picks the reason itself (official report page). */
     requiresReason: Boolean = true,
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
     var selectedId by remember(reasons) { mutableStateOf(reasons.firstOrNull()?.id) }
     var message by remember { mutableStateOf("") }
     val selectedReason = reasons.firstOrNull { it.id == selectedId }
@@ -208,7 +208,7 @@ internal fun ThreadReportDialog(
             singleLine = false,
             enabled = !loading,
             maxLength = 500,
-            appearance = ThreadTextFieldAppearanceV2.Boxed,
+            appearance = ThreadTextFieldAppearance.Boxed,
             modifier = Modifier.padding(top = spacing.s3),
         )
         error?.let { text ->
@@ -233,9 +233,9 @@ internal fun ThreadWatchSheet(
     state: ThreadState,
     onEvent: (ThreadEvent) -> Unit,
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
     val current = state.header?.watchLevel
     val pending = state.watchPending
 

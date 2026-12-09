@@ -1,6 +1,6 @@
 package ai.saniou.thread.feature.account
 
-import ai.saniou.coreui.v2.theme.ThreadSourceV2
+import ai.saniou.coreui.components.theme.ThreadSource
 import ai.saniou.thread.domain.model.user.LoginStrategy
 import androidx.compose.runtime.Immutable
 
@@ -9,7 +9,7 @@ import androidx.compose.runtime.Immutable
 data class AccountSource(
     val id: String,
     val name: String,
-    val accent: ThreadSourceV2,
+    val accent: ThreadSource,
     val supportsLogin: Boolean = false,
     /** The source can invalidate a stored credential on its own server. */
     val supportsRevoke: Boolean = false,
@@ -26,7 +26,7 @@ data class AccountSource(
  * then the local row id) — the sheet never invents a nickname.
  */
 @Immutable
-data class AccountV2(
+data class Account(
     val id: String,
     val sourceId: String,
     val displayName: String,
@@ -53,7 +53,7 @@ enum class AccountFocus { Accounts, SignOut }
 data class RemovedAccount(
     val sourceId: String,
     val index: Int,
-    val account: AccountV2,
+    val account: Account,
 )
 
 /** The current account before an optimistic switch; used to roll the marker back. */
@@ -109,7 +109,7 @@ sealed interface AccountVerification {
 @Immutable
 data class AccountState(
     val sources: List<AccountSource> = emptyList(),
-    val accountsBySource: Map<String, List<AccountV2>> = emptyMap(),
+    val accountsBySource: Map<String, List<Account>> = emptyMap(),
     val selectedSourceId: String = "",
     val mode: AccountSheetMode = AccountSheetMode.Closed,
     val focus: AccountFocus = AccountFocus.Accounts,
@@ -117,8 +117,8 @@ data class AccountState(
     val loaded: Boolean = false,
     val submitting: Boolean = false,
     val errorMessage: String? = null,
-    val pendingSignOut: AccountV2? = null,
-    val pendingSwitch: AccountV2? = null,
+    val pendingSignOut: Account? = null,
+    val pendingSwitch: Account? = null,
     val lastRemoved: RemovedAccount? = null,
     val lastSwitch: SwitchRollback? = null,
     /** Accounts whose credential the server refused, with its own message. */
@@ -128,7 +128,7 @@ data class AccountState(
     /** Set right after [AccountEvent.Open]; the first account load then verifies once. */
     val verifyOnLoad: Boolean = false,
     /** Copy confirm currently open (the raw credential is never read before the confirm). */
-    val copyTarget: AccountV2? = null,
+    val copyTarget: Account? = null,
     /** The credential awaiting a clipboard write; cleared by [AccountEvent.CopyHandled]. */
     val pendingCopy: String? = null,
     /** Muted, non-error feedback ("已复制"). */
@@ -136,30 +136,30 @@ data class AccountState(
     /** QR / pasted-cookie import sub-sheet, null when closed. */
     val qrImport: AccountQrImport? = null,
     /** Account being replaced by a fresh login; removed once the new one is stored. */
-    val reauthFor: AccountV2? = null,
+    val reauthFor: Account? = null,
     /** Account whose server-side revocation is awaiting confirmation. */
-    val revokeTarget: AccountV2? = null,
+    val revokeTarget: Account? = null,
 ) {
     val isOpen: Boolean get() = mode != AccountSheetMode.Closed
 
     val selectedSource: AccountSource?
         get() = sources.firstOrNull { it.id == selectedSourceId }
 
-    val selectedAccounts: List<AccountV2>
+    val selectedAccounts: List<Account>
         get() = accountsFor(selectedSourceId)
 
     /** One current account per source, in source order. */
-    val currentAccounts: List<AccountV2>
+    val currentAccounts: List<Account>
         get() = accountsBySource.values.flatten().filter { it.isCurrent }
 
-    val selectedCurrentAccount: AccountV2?
+    val selectedCurrentAccount: Account?
         get() = currentAccountFor(selectedSourceId)
 
     val canLogin: Boolean
         get() = selectedSource?.supportsLogin == true
 
     /** Every account the server has refused, in source order. */
-    val expiredAccounts: List<AccountV2>
+    val expiredAccounts: List<Account>
         get() = accountsBySource.values.flatten().filter { expired.containsKey(it.id) }
 
     /**
@@ -176,13 +176,13 @@ data class AccountState(
     fun source(sourceId: String): AccountSource? =
         sources.firstOrNull { it.id == sourceId }
 
-    fun accountsFor(sourceId: String): List<AccountV2> =
+    fun accountsFor(sourceId: String): List<Account> =
         accountsBySource[sourceId].orEmpty()
 
-    fun currentAccountFor(sourceId: String): AccountV2? =
+    fun currentAccountFor(sourceId: String): Account? =
         accountsFor(sourceId).firstOrNull { it.isCurrent }
 
-    fun account(accountId: String): AccountV2? =
+    fun account(accountId: String): Account? =
         accountsBySource.values.asSequence().flatten().firstOrNull { it.id == accountId }
 
     fun isExpired(accountId: String): Boolean = expired.containsKey(accountId)
@@ -203,7 +203,7 @@ sealed interface AccountEvent {
     ) : AccountEvent
 
     data class SourcesLoaded(val sources: List<AccountSource>) : AccountEvent
-    data class AccountsLoaded(val accounts: List<AccountV2>) : AccountEvent
+    data class AccountsLoaded(val accounts: List<Account>) : AccountEvent
     data class AccountsFailed(val message: String) : AccountEvent
 
     data class SelectSource(val sourceId: String) : AccountEvent
@@ -212,7 +212,7 @@ sealed interface AccountEvent {
     data object StartLogin : AccountEvent
     data object CancelLogin : AccountEvent
     data class SubmitLogin(val inputs: Map<String, String>) : AccountEvent
-    data class LoginSucceeded(val account: AccountV2) : AccountEvent
+    data class LoginSucceeded(val account: Account) : AccountEvent
     data class LoginFailed(val message: String) : AccountEvent
 
     data class RequestSwitch(val accountId: String) : AccountEvent
@@ -265,12 +265,12 @@ sealed interface AccountEffect {
     data class ResolveStrategy(val sourceId: String) : AccountEffect
     data object RefreshSources : AccountEffect
     data object RefreshAccounts : AccountEffect
-    data class Switch(val account: AccountV2) : AccountEffect
-    data class SignOut(val account: AccountV2) : AccountEffect
+    data class Switch(val account: Account) : AccountEffect
+    data class SignOut(val account: Account) : AccountEffect
     data class Login(val sourceId: String, val inputs: Map<String, String>) : AccountEffect
-    data class Verify(val account: AccountV2) : AccountEffect
-    data class LoadCredential(val account: AccountV2) : AccountEffect
-    data class Revoke(val account: AccountV2) : AccountEffect
+    data class Verify(val account: Account) : AccountEffect
+    data class LoadCredential(val account: Account) : AccountEffect
+    data class Revoke(val account: Account) : AccountEffect
     data class QrImport(val sourceId: String, val inputs: Map<String, String>) : AccountEffect
 }
 

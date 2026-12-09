@@ -1,6 +1,6 @@
 package ai.saniou.thread.feature.wiring
 
-import ai.saniou.thread.domain.model.reader.Article
+import ai.saniou.thread.domain.model.reader.Article as DomainArticle
 import ai.saniou.thread.domain.model.reader.ArticleFilterCounts
 import ai.saniou.thread.data.paging.LocalPagingQueries
 import ai.saniou.thread.domain.model.reader.ArticlePage
@@ -471,7 +471,7 @@ class DomainReaderDependenciesTest {
         title: String = "排版实验",
         description: String = "第一行\n第二行",
     ): ArticleWithSource = ArticleWithSource(
-        article = Article(
+        article = DomainArticle(
             id = id,
             feedSourceId = "src-tech",
             title = title,
@@ -543,9 +543,9 @@ private class FakeReaderDomainRepository : ReaderRepository {
         query: String,
         isRead: Boolean?,
         isBookmarked: Boolean?,
-    ): Flow<PagingData<Article>> = emptyFlow()
+    ): Flow<PagingData<DomainArticle>> = emptyFlow()
 
-    override suspend fun getArticle(id: String): Article? = null
+    override suspend fun getArticle(id: String): DomainArticle? = null
 
     override suspend fun markArticleAsRead(id: String, isRead: Boolean) = Unit
 

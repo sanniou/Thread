@@ -1,11 +1,11 @@
 package ai.saniou.thread.feature.settings
 
-import ai.saniou.coreui.v2.patterns.ThreadListRow
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.primitives.ThreadSearchField
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.patterns.ThreadListRow
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonSize
+import ai.saniou.coreui.components.primitives.ThreadButtonVariant
+import ai.saniou.coreui.components.primitives.ThreadSearchField
+import ai.saniou.coreui.components.theme.ThreadTheme
 import ai.saniou.thread.feature.invites.InvitesDependencies
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -171,11 +171,11 @@ internal fun SettingsIndexPane(
     wide: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val spacing = ThreadThemeV2.spacing
+    val spacing = ThreadTheme.spacing
     Column(
         modifier = modifier
             .fillMaxHeight()
-            .background(ThreadThemeV2.colors.surfaceRaised)
+            .background(ThreadTheme.colors.surfaceRaised)
             .testTag(HUB_INDEX_TAG),
     ) {
         ThreadSearchField(
@@ -199,8 +199,8 @@ internal fun SettingsIndexPane(
                 if (results.isEmpty()) {
                     Text(
                         text = "没有匹配的设置",
-                        style = ThreadThemeV2.typography.meta,
-                        color = ThreadThemeV2.colors.inkMuted,
+                        style = ThreadTheme.typography.meta,
+                        color = ThreadTheme.colors.inkMuted,
                         modifier = Modifier
                             .padding(horizontal = spacing.s5, vertical = spacing.s4)
                             .testTag("settings-hub-empty"),
@@ -232,8 +232,8 @@ internal fun SettingsIndexPane(
         if (wide) {
             Text(
                 text = "搜索会定位到分组；分组内只显示该组设置。",
-                style = ThreadThemeV2.typography.meta,
-                color = ThreadThemeV2.colors.inkMuted,
+                style = ThreadTheme.typography.meta,
+                color = ThreadTheme.colors.inkMuted,
                 modifier = Modifier.padding(spacing.s4),
             )
         }
@@ -263,8 +263,8 @@ internal fun SettingsSectionContent(
     onExperimentalEvent: (SettingsExperimentalEvent) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
-    val spacing = ThreadThemeV2.spacing
-    val window = ThreadThemeV2.window
+    val spacing = ThreadTheme.spacing
+    val window = ThreadTheme.window
     val enabled = state.controlsEnabled
     Column(
         modifier = modifier
@@ -374,11 +374,11 @@ internal fun SettingsSectionContent(
 private fun SettingsUnavailableNote(text: String, testTag: String) {
     Text(
         text = text,
-        style = ThreadThemeV2.typography.meta,
-        color = ThreadThemeV2.colors.inkMuted,
+        style = ThreadTheme.typography.meta,
+        color = ThreadTheme.colors.inkMuted,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = ThreadThemeV2.spacing.s5, vertical = ThreadThemeV2.spacing.s4)
+            .padding(horizontal = ThreadTheme.spacing.s5, vertical = ThreadTheme.spacing.s4)
             .testTag(testTag),
     )
 }

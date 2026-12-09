@@ -1,6 +1,6 @@
 package ai.saniou.thread.feature.wiring
 
-import ai.saniou.coreui.v2.theme.ThreadSourceV2
+import ai.saniou.coreui.components.theme.ThreadSource
 import ai.saniou.thread.domain.model.forum.Topic
 import ai.saniou.thread.domain.model.user.FollowUser
 import ai.saniou.thread.domain.model.user.UserActionItem
@@ -25,7 +25,7 @@ internal fun UserProfile.toProfile(
     routeUserId: String,
     sourceId: String,
     sourceName: String,
-    accent: ai.saniou.coreui.v2.theme.ThreadSourceV2,
+    accent: ai.saniou.coreui.components.theme.ThreadSource,
     nowMs: Long,
     relationAvailable: Boolean,
     currentUser: Boolean,
@@ -86,7 +86,7 @@ internal fun UserRelationProfile.toProfile(
     routeUserId: String,
     sourceId: String,
     sourceName: String,
-    accent: ai.saniou.coreui.v2.theme.ThreadSourceV2,
+    accent: ai.saniou.coreui.components.theme.ThreadSource,
     currentUser: Boolean,
     canEditProfile: Boolean,
 ): Profile = Profile(

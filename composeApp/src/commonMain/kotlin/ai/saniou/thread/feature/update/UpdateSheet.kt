@@ -1,10 +1,10 @@
 package ai.saniou.thread.feature.update
 
-import ai.saniou.coreui.v2.patterns.ThreadSheetScaffold
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.patterns.ThreadSheetScaffold
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonSize
+import ai.saniou.coreui.components.primitives.ThreadButtonVariant
+import ai.saniou.coreui.components.theme.ThreadTheme
 import ai.saniou.thread.domain.model.update.UpdateCheckResult
 import ai.saniou.thread.domain.model.update.UpdatePolicy
 import ai.saniou.thread.domain.model.update.UpdateRelease
@@ -60,10 +60,10 @@ fun UpdateSheet(
     /** False hides 打开安装包 on a platform that cannot hand a file to the OS. */
     canOpenPackage: Boolean = false,
 ) {
-    val colors = ThreadThemeV2.colors
-    val typography = ThreadThemeV2.typography
-    val spacing = ThreadThemeV2.spacing
-    val radii = ThreadThemeV2.radii
+    val colors = ThreadTheme.colors
+    val typography = ThreadTheme.typography
+    val spacing = ThreadTheme.spacing
+    val radii = ThreadTheme.radii
 
     val result = state.result
     val release = state.release
@@ -260,15 +260,15 @@ private fun UpdatePolicyRow(
     selected: Boolean,
     onSelect: () -> Unit,
 ) {
-    val colors = ThreadThemeV2.colors
-    val typography = ThreadThemeV2.typography
-    val spacing = ThreadThemeV2.spacing
+    val colors = ThreadTheme.colors
+    val typography = ThreadTheme.typography
+    val spacing = ThreadTheme.spacing
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 44.dp)
             .testTag("update-policy-${policy.name.lowercase()}")
-            .clip(RoundedCornerShape(ThreadThemeV2.radii.sm))
+            .clip(RoundedCornerShape(ThreadTheme.radii.sm))
             .background(if (selected) colors.surfaceSunken else colors.surfaceRaised)
             .clickable(onClick = onSelect)
             .padding(horizontal = spacing.s3, vertical = spacing.s2),

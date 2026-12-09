@@ -1,13 +1,13 @@
 package ai.saniou.thread.feature.chat
 
-import ai.saniou.coreui.v2.patterns.ThreadSheetScaffold
-import ai.saniou.coreui.v2.primitives.ThreadBadge
-import ai.saniou.coreui.v2.primitives.ThreadBadgeTone
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.primitives.ThreadSpinner
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.patterns.ThreadSheetScaffold
+import ai.saniou.coreui.components.primitives.ThreadBadge
+import ai.saniou.coreui.components.primitives.ThreadBadgeTone
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonSize
+import ai.saniou.coreui.components.primitives.ThreadButtonVariant
+import ai.saniou.coreui.components.primitives.ThreadSpinner
+import ai.saniou.coreui.components.theme.ThreadTheme
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -40,8 +40,8 @@ internal fun ChatThreadsSheet(
     state: ChatConversationState,
     onEvent: (ChatConversationEvent) -> Unit,
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
     val detail = state.threadDetail
     val openThreadId = detail.openThreadId
     if (openThreadId != null) {
@@ -71,14 +71,14 @@ internal fun ChatThreadsSheet(
 
             state.threadsError != null -> Text(
                 text = state.threadsError,
-                style = ThreadThemeV2.typography.meta,
+                style = ThreadTheme.typography.meta,
                 color = colors.danger,
                 modifier = Modifier.padding(horizontal = spacing.s6, vertical = spacing.s4),
             )
 
             state.threads.isEmpty() -> Text(
                 text = "这个频道还没有线程。",
-                style = ThreadThemeV2.typography.uiBody,
+                style = ThreadTheme.typography.uiBody,
                 color = colors.inkMuted,
                 modifier = Modifier.padding(
                     horizontal = spacing.s6,
@@ -101,14 +101,14 @@ internal fun ChatThreadsSheet(
                         Column(Modifier.weight(1f)) {
                             Text(
                                 text = thread.title.ifBlank { "线程 ${thread.id}" },
-                                style = ThreadThemeV2.typography.label,
+                                style = ThreadTheme.typography.label,
                                 color = colors.ink,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Text(
                                 text = thread.metaLabel,
-                                style = ThreadThemeV2.typography.micro,
+                                style = ThreadTheme.typography.micro,
                                 color = colors.inkMuted,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -137,8 +137,8 @@ private fun ChatThreadDetailSheet(
     state: ChatConversationState,
     onEvent: (ChatConversationEvent) -> Unit,
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
     val detail = state.threadDetail
     val threadId = detail.openThreadId ?: return
     val thread = state.threads.firstOrNull { it.id == threadId }
@@ -170,7 +170,7 @@ private fun ChatThreadDetailSheet(
         detail.readError?.let { message ->
             Text(
                 text = message,
-                style = ThreadThemeV2.typography.meta,
+                style = ThreadTheme.typography.meta,
                 color = colors.danger,
                 modifier = Modifier.padding(horizontal = spacing.s5, vertical = spacing.s2),
             )
@@ -187,7 +187,7 @@ private fun ChatThreadDetailSheet(
             ) {
                 Text(
                     text = detail.error,
-                    style = ThreadThemeV2.typography.meta,
+                    style = ThreadTheme.typography.meta,
                     color = colors.danger,
                 )
                 ThreadButton(
@@ -200,7 +200,7 @@ private fun ChatThreadDetailSheet(
 
             detail.messages.isEmpty() -> Text(
                 text = "这个线程还没有回复。",
-                style = ThreadThemeV2.typography.uiBody,
+                style = ThreadTheme.typography.uiBody,
                 color = colors.inkMuted,
                 modifier = Modifier.padding(horizontal = spacing.s6, vertical = spacing.s4),
             )

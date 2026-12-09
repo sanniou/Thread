@@ -1,7 +1,7 @@
 package ai.saniou.thread.feature.settings
 
-import ai.saniou.coreui.v2.patterns.ThreadSheetScaffold
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.patterns.ThreadSheetScaffold
+import ai.saniou.coreui.components.theme.ThreadTheme
 import ai.saniou.thread.feature.shell.WorkbenchShortcutChord
 import ai.saniou.thread.feature.shell.WorkbenchShortcuts
 import androidx.compose.foundation.focusable
@@ -62,7 +62,7 @@ internal fun SettingsShortcutCaptureSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(120.dp)
-                    .padding(ThreadThemeV2.spacing.s6)
+                    .padding(ThreadTheme.spacing.s6)
                     .focusRequester(focusRequester)
                     .focusable()
                     .onPreviewKeyEvent { event ->
@@ -101,11 +101,11 @@ internal fun SettingsShortcutCaptureSheet(
             ) {
                 Text(
                     text = unsupported ?: "按下新的组合键…（Esc 取消）",
-                    style = ThreadThemeV2.typography.uiBody,
+                    style = ThreadTheme.typography.uiBody,
                     color = if (unsupported != null) {
-                        ThreadThemeV2.colors.danger
+                        ThreadTheme.colors.danger
                     } else {
-                        ThreadThemeV2.colors.inkSecondary
+                        ThreadTheme.colors.inkSecondary
                     },
                 )
             }

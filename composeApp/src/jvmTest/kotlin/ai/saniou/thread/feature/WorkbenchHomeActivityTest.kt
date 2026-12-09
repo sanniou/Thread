@@ -1,7 +1,7 @@
 package ai.saniou.thread.feature
 
-import ai.saniou.coreui.v2.theme.ThreadSourceV2
-import ai.saniou.coreui.v2.theme.ThreadWindowGeometryV2
+import ai.saniou.coreui.components.theme.ThreadSource
+import ai.saniou.coreui.components.theme.ThreadWindowGeometry
 import ai.saniou.thread.domain.model.activity.ActivityDeepLink
 import ai.saniou.thread.domain.model.activity.ActivityState
 import ai.saniou.thread.domain.model.activity.ProductActionRequest
@@ -40,7 +40,7 @@ class WorkbenchHomeActivityTest {
             id = "source:discourse:linux.do",
             title = "linux.do 刷新失败",
             meta = "linux.do · 3 分钟前",
-            source = ThreadSourceV2.Discourse,
+            source = ThreadSource.Discourse,
             state = ActivityState.FAILED,
             primaryAction = ProductActionRequest(
                 ProductActionType.REFRESH_SOURCE,
@@ -59,7 +59,7 @@ class WorkbenchHomeActivityTest {
         )
 
         setContent {
-            WorkbenchTestTheme(ThreadWindowGeometryV2.Desktop) {
+            WorkbenchTestTheme(ThreadWindowGeometry.Desktop) {
                 Box(Modifier.size(1280.dp, 800.dp)) {
                     WorkbenchHomePage(
                         state = state,
@@ -90,7 +90,7 @@ class WorkbenchHomeActivityTest {
                         id = "action:1",
                         title = "刷新完成",
                         meta = "刚刚",
-                        source = ThreadSourceV2.Discourse,
+                        source = ThreadSource.Discourse,
                         state = ActivityState.COMPLETED,
                         deepLink = ActivityDeepLink(WorkspaceDestination.SETTINGS),
                     ),
@@ -99,7 +99,7 @@ class WorkbenchHomeActivityTest {
         )
 
         setContent {
-            WorkbenchTestTheme(ThreadWindowGeometryV2.Desktop) {
+            WorkbenchTestTheme(ThreadWindowGeometry.Desktop) {
                 Box(Modifier.size(1280.dp, 800.dp)) {
                     WorkbenchHomePage(
                         state = state,
@@ -124,7 +124,7 @@ class WorkbenchHomeActivityTest {
                         id = "draft:1",
                         title = "继续回复",
                         meta = "3 分钟前",
-                        source = ThreadSourceV2.Tieba,
+                        source = ThreadSource.Tieba,
                         state = ActivityState.READY,
                         deepLink = ActivityDeepLink(
                             WorkspaceDestination.FORUM,
@@ -138,7 +138,7 @@ class WorkbenchHomeActivityTest {
         )
 
         setContent {
-            WorkbenchTestTheme(ThreadWindowGeometryV2.Desktop) {
+            WorkbenchTestTheme(ThreadWindowGeometry.Desktop) {
                 Box(Modifier.size(1280.dp, 800.dp)) {
                     WorkbenchHomePage(state = state)
                 }

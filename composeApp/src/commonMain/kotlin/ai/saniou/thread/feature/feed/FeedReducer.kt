@@ -1,8 +1,8 @@
 package ai.saniou.thread.feature.feed
 
-import ai.saniou.coreui.v2.patterns.threadFocusEdgeV2
-import ai.saniou.coreui.v2.patterns.threadFocusMoveV2
-import ai.saniou.coreui.v2.patterns.threadFocusReconcileV2
+import ai.saniou.coreui.components.patterns.threadFocusEdge
+import ai.saniou.coreui.components.patterns.threadFocusMove
+import ai.saniou.coreui.components.patterns.threadFocusReconcile
 import ai.saniou.thread.feature.dialect.FeedSort
 
 /** Sort preferences are remembered per source, with `null` key meaning "all sources". */
@@ -98,10 +98,10 @@ object FeedReducer {
         FeedEvent.FocusNext -> state.moveFocus(1)
         FeedEvent.FocusPrevious -> state.moveFocus(-1)
         FeedEvent.FocusFirst -> state.copy(
-            focusedId = threadFocusEdgeV2(state.items.map { it.id }, last = false),
+            focusedId = threadFocusEdge(state.items.map { it.id }, last = false),
         ).reduction()
         FeedEvent.FocusLast -> state.copy(
-            focusedId = threadFocusEdgeV2(state.items.map { it.id }, last = true),
+            focusedId = threadFocusEdge(state.items.map { it.id }, last = true),
         ).reduction()
         FeedEvent.OpenFocused -> {
             val id = state.focusedId ?: state.items.firstOrNull()?.id
@@ -258,7 +258,7 @@ object FeedReducer {
             val merged = state.items + event.items.filter { known.add(it.id) }
             return state.copy(
                 items = merged,
-                focusedId = threadFocusReconcileV2(
+                focusedId = threadFocusReconcile(
                     merged.map { it.id },
                     state.focusedId,
                     state.items.indexOfFirst { it.id == state.focusedId },
@@ -285,7 +285,7 @@ object FeedReducer {
         val showPill = state.items.isNotEmpty() && state.phase == FeedLoadPhase.Refreshing && added > 0
         val next = state.copy(
             items = if (showPill) state.items else event.items,
-            focusedId = threadFocusReconcileV2(
+            focusedId = threadFocusReconcile(
                 (if (showPill) state.items else event.items).map { it.id },
                 state.focusedId,
                 state.items.indexOfFirst { it.id == state.focusedId },
@@ -346,7 +346,7 @@ object FeedReducer {
     }
 
     private fun FeedState.moveFocus(delta: Int): FeedReduction = copy(
-        focusedId = threadFocusMoveV2(items.map { it.id }, focusedId, delta),
+        focusedId = threadFocusMove(items.map { it.id }, focusedId, delta),
     ).reduction()
 
     /**

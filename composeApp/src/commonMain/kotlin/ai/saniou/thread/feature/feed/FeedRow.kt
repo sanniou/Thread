@@ -1,22 +1,22 @@
 package ai.saniou.thread.feature.feed
 
-import ai.saniou.coreui.v2.patterns.ThreadFeedCardV2
-import ai.saniou.coreui.v2.patterns.ThreadListRow
-import ai.saniou.coreui.v2.patterns.ThreadPopoverEntryV2
-import ai.saniou.coreui.v2.patterns.ThreadPopoverMenu
-import ai.saniou.coreui.v2.patterns.threadPointerActionsV2
-import ai.saniou.coreui.v2.primitives.ThreadBadge
-import ai.saniou.coreui.v2.primitives.ThreadBadgeDot
-import ai.saniou.coreui.v2.primitives.ThreadBadgeTone
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.primitives.ThreadIconButton
-import ai.saniou.coreui.v2.primitives.ThreadIconButtonSizeV2
-import ai.saniou.coreui.v2.primitives.ThreadMinTouchTargetV2
-import ai.saniou.coreui.v2.primitives.ThreadTag
-import ai.saniou.coreui.v2.theme.ThreadSourceV2
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.patterns.ThreadFeedCard
+import ai.saniou.coreui.components.patterns.ThreadListRow
+import ai.saniou.coreui.components.patterns.ThreadPopoverEntry
+import ai.saniou.coreui.components.patterns.ThreadPopoverMenu
+import ai.saniou.coreui.components.patterns.threadPointerActions
+import ai.saniou.coreui.components.primitives.ThreadBadge
+import ai.saniou.coreui.components.primitives.ThreadBadgeDot
+import ai.saniou.coreui.components.primitives.ThreadBadgeTone
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonSize
+import ai.saniou.coreui.components.primitives.ThreadButtonVariant
+import ai.saniou.coreui.components.primitives.ThreadIconButton
+import ai.saniou.coreui.components.primitives.ThreadIconButtonSize
+import ai.saniou.coreui.components.primitives.ThreadMinTouchTarget
+import ai.saniou.coreui.components.primitives.ThreadTag
+import ai.saniou.coreui.components.theme.ThreadSource
+import ai.saniou.coreui.components.theme.ThreadTheme
 import ai.saniou.thread.feature.format.compactCountLabel
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -51,7 +51,7 @@ internal data class FeedRowPointerModifiers(
 
 /**
  * C12 FeedRow on top of the C10 grammar: a flat 76dp row, no card, no shadow — or, when the
- * reader picked 卡片视图, the same row wrapped in [ThreadFeedCardV2] with a two-line excerpt.
+ * reader picked 卡片视图, the same row wrapped in [ThreadFeedCard] with a two-line excerpt.
  *
  * Source identity is the dot in the badge row; unread is the dot plus weight,
  * visited rows drop to `inkSecondary`. Hover exposes save/read/more, and every
@@ -77,7 +77,7 @@ internal fun FeedRow(
         items = feedMenuItems(item, state.supportsNotInterested(item), onEvent),
         modifier = Modifier
             .fillMaxWidth()
-            .threadPointerActionsV2(
+            .threadPointerActions(
                 // Right-click and long-press are the same menu; the reducer owns
                 // which row's menu is open, so the pointer handler is stateless.
                 onSecondaryClick = { onEvent(FeedEvent.ItemLongPressed(item.id)) },
@@ -87,7 +87,7 @@ internal fun FeedRow(
             ),
         anchor = {
             if (card) {
-                ThreadFeedCardV2(
+                ThreadFeedCard(
                     selected = item.id in state.selectedIds,
                     highlighted = item.id == state.focusedId,
                 ) {
@@ -108,9 +108,9 @@ private fun FeedRowBody(
     modifiers: FeedRowPointerModifiers,
     card: Boolean,
 ) {
-    val colors = ThreadThemeV2.colors
-    val typography = ThreadThemeV2.typography
-    val window = ThreadThemeV2.window
+    val colors = ThreadTheme.colors
+    val typography = ThreadTheme.typography
+    val window = ThreadTheme.window
     // 版面 chip: only a row whose source declared a board identity *and* a host that can
     // route it. Every other row keeps the channel name as the plain meta text it always had.
     val channelChip = state.supportsChannelNavigation &&
@@ -137,7 +137,7 @@ private fun FeedRowBody(
         titleContent = if (card) {
             {
                 Column(
-                    verticalArrangement = Arrangement.spacedBy(ThreadThemeV2.spacing.s2),
+                    verticalArrangement = Arrangement.spacedBy(ThreadTheme.spacing.s2),
                 ) {
                     Text(
                         text = item.title,
@@ -234,25 +234,25 @@ private fun FeedRowBody(
             ThreadIconButton(
                 contentDescription = if (item.saved) "取消收藏" else "收藏",
                 onClick = { onEvent(FeedEvent.ToggleSaved(item.id)) },
-                size = ThreadIconButtonSizeV2.Compact,
+                size = ThreadIconButtonSize.Compact,
                 selected = item.saved,
             ) { Text(if (item.saved) "★" else "☆", style = typography.label) }
             ThreadIconButton(
                 contentDescription = if (item.unread) "标为已读" else "标为未读",
                 onClick = { onEvent(FeedEvent.ToggleRead(item.id)) },
-                size = ThreadIconButtonSizeV2.Compact,
+                size = ThreadIconButtonSize.Compact,
             ) { Text(if (item.unread) "✓" else "○", style = typography.label) }
             ThreadIconButton(
                 contentDescription = "更多操作",
                 onClick = { onEvent(FeedEvent.ItemLongPressed(item.id)) },
-                size = ThreadIconButtonSizeV2.Compact,
+                size = ThreadIconButtonSize.Compact,
             ) { Text("⋯", style = typography.label) }
         },
     )
 }
 
 @Composable
-private fun sourceAccent(item: FeedItem, state: FeedState): ThreadSourceV2 =
+private fun sourceAccent(item: FeedItem, state: FeedState): ThreadSource =
     state.sources.firstOrNull { it.id == item.sourceId }?.accent
         ?: ai.saniou.thread.feature.dialect.SourceIdentityTable.accentFor(item.sourceId)
 
@@ -268,7 +268,7 @@ private fun sourceAccent(item: FeedItem, state: FeedState): ThreadSourceV2 =
 @Composable
 private fun FeedChannelChip(
     label: String,
-    accent: ThreadSourceV2,
+    accent: ThreadSource,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -283,7 +283,7 @@ private fun FeedChannelChip(
         )
         Box(
             modifier = modifier
-                .requiredSize(ThreadMinTouchTargetV2)
+                .requiredSize(ThreadMinTouchTarget)
                 .clickable(role = Role.Button, onClick = onClick)
                 .semantics { contentDescription = "打开板块 $label" },
         )
@@ -297,53 +297,53 @@ private fun feedMenuItems(
     item: FeedItem,
     supportsNotInterested: Boolean,
     onEvent: (FeedEvent) -> Unit,
-): List<ThreadPopoverEntryV2> = buildList {
+): List<ThreadPopoverEntry> = buildList {
     add(
         // No key label here: `Enter`/`S`/`M` are selection-mode chords owned by the page
         // handler, and this menu can be opened on a row that is not selected. A label the
         // chord cannot honour is a lie, so the menu prints the action only.
-        ThreadPopoverEntryV2.Item(
+        ThreadPopoverEntry.Item(
             label = "打开",
             onClick = { onEvent(FeedEvent.ItemClicked(item.id)) },
         ),
     )
-    add(ThreadPopoverEntryV2.Divider)
+    add(ThreadPopoverEntry.Divider)
     add(
-        ThreadPopoverEntryV2.Item(
+        ThreadPopoverEntry.Item(
             label = if (item.saved) "取消收藏" else "收藏",
             onClick = { onEvent(FeedEvent.ToggleSaved(item.id)) },
         ),
     )
     add(
-        ThreadPopoverEntryV2.Item(
+        ThreadPopoverEntry.Item(
             label = if (item.unread) "标为已读" else "标为未读",
             onClick = { onEvent(FeedEvent.ToggleRead(item.id)) },
         ),
     )
     add(
-        ThreadPopoverEntryV2.Item(
+        ThreadPopoverEntry.Item(
             label = "选择",
             onClick = { onEvent(FeedEvent.ToggleSelected(item.id)) },
         ),
     )
     if (supportsNotInterested) {
         add(
-            ThreadPopoverEntryV2.Item(
+            ThreadPopoverEntry.Item(
                 label = "不感兴趣",
                 onClick = { onEvent(FeedEvent.NotInterested(item.id)) },
             ),
         )
     }
     if (item.link.isNotBlank()) {
-        add(ThreadPopoverEntryV2.Divider)
+        add(ThreadPopoverEntry.Divider)
         add(
-            ThreadPopoverEntryV2.Item(
+            ThreadPopoverEntry.Item(
                 label = "复制链接",
                 onClick = { onEvent(FeedEvent.CopyLink(item.id)) },
             ),
         )
         add(
-            ThreadPopoverEntryV2.Item(
+            ThreadPopoverEntry.Item(
                 label = "分享",
                 onClick = { onEvent(FeedEvent.Share(item.id)) },
             ),
@@ -360,22 +360,22 @@ internal fun FeedSelectionBar(
     state: FeedState,
     onEvent: (FeedEvent) -> Unit,
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
     val count = state.selectedIds.size
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = spacing.s5)
-            .heightIn(min = ThreadThemeV2.window.panes.headerHeight),
+            .heightIn(min = ThreadTheme.window.panes.headerHeight),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(spacing.s2),
     ) {
         ThreadIconButton(
             contentDescription = "退出多选",
             onClick = { onEvent(FeedEvent.ClearSelection) },
-            size = ThreadIconButtonSizeV2.Compact,
+            size = ThreadIconButtonSize.Compact,
         ) { Text("×", style = typography.label) }
         Text(
             text = "已选 $count 项",

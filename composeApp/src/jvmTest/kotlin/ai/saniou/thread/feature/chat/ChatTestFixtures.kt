@@ -1,6 +1,6 @@
 package ai.saniou.thread.feature.chat
 
-import ai.saniou.coreui.v2.theme.ThreadSourceV2
+import ai.saniou.coreui.components.theme.ThreadSource
 import ai.saniou.thread.domain.paging.PageAnchor
 import ai.saniou.thread.domain.model.forum.PostAttachment
 import ai.saniou.thread.domain.model.forum.UploadProgress
@@ -19,7 +19,7 @@ fun testChatChannel(
     direct: Boolean = false,
     membersCount: Int? = 42,
     lastActivityLabel: String = "3 分钟前",
-): ChatChannelV2 = ChatChannelV2(
+): ChatChannel = ChatChannel(
     id = id,
     title = title,
     description = description,
@@ -45,11 +45,11 @@ fun testPrivateMessage(
     authorName = authorName,
     replyCount = 2,
     lastActivityLabel = "1 小时前",
-    accent = ThreadSourceV2.Discourse,
+    accent = ThreadSource.Discourse,
 )
 
 fun testChatListState(
-    channels: List<ChatChannelV2> = listOf(
+    channels: List<ChatChannel> = listOf(
         testChatChannel(unreadCount = 3, mentionCount = 1),
         testChatChannel(
             id = "ops",
@@ -72,7 +72,7 @@ fun testChatListState(
 ): ChatListState = ChatListState(
     sourceId = "discourse",
     sourceName = "Discourse",
-    accent = ThreadSourceV2.Discourse,
+    accent = ThreadSource.Discourse,
     tab = tab,
     phase = ChatListPhase.Ready,
     channels = channels,
@@ -99,7 +99,7 @@ fun testChatMessage(
     bookmarked: Boolean = false,
     bookmarkId: String? = null,
     availableFlagKeys: List<String> = emptyList(),
-): ChatMessageV2 = ChatMessageV2(
+): ChatMessage = ChatMessage(
     id = id,
     channelId = channelId,
     authorId = "u-$authorName",
@@ -134,7 +134,7 @@ fun testChatChannelHeader(
     membersCount = 42,
     muted = muted,
     direct = direct,
-    accent = ThreadSourceV2.Discourse,
+    accent = ThreadSource.Discourse,
     sourceName = "Discourse",
     isGroupDm = isGroupDm,
 )
@@ -143,7 +143,7 @@ fun testChatThread(
     id: String = "t1",
     title: String = "发布清单",
     replyCount: Int = 4,
-): ChatThreadV2 = ChatThreadV2(
+): ChatThread = ChatThread(
     id = id,
     channelId = "general",
     title = title,
@@ -154,7 +154,7 @@ fun testChatThread(
 )
 
 fun testChatConversationState(
-    messages: List<ChatMessageV2> = listOf(
+    messages: List<ChatMessage> = listOf(
         testChatMessage(id = "m1", authorName = "alice", body = "早上好"),
         testChatMessage(
             id = "m2",
@@ -179,7 +179,7 @@ fun testChatConversationState(
     sourceId = "discourse",
     channelId = "general",
     sourceName = "Discourse",
-    accent = ThreadSourceV2.Discourse,
+    accent = ThreadSource.Discourse,
     phase = ChatConversationPhase.Ready,
     channel = testChatChannelHeader(),
     messages = messages,
@@ -196,10 +196,10 @@ fun testChatConversationState(
  * exactly which connector action ran; results are overridable per test.
  */
 class FakeChatListDependencies(
-    var channels: Result<List<ChatChannelV2>> = Result.success(
+    var channels: Result<List<ChatChannel>> = Result.success(
         listOf(testChatChannel(unreadCount = 3, mentionCount = 1)),
     ),
-    var browse: Result<List<ChatChannelV2>> = Result.success(
+    var browse: Result<List<ChatChannel>> = Result.success(
         listOf(
             testChatChannel(id = "akari", title = "Akari 频道", membersCount = 12),
         ),
@@ -220,15 +220,15 @@ class FakeChatListDependencies(
     val composed = mutableListOf<Triple<List<String>, String, String>>()
     val draftKeys = mutableListOf<String?>()
     val archived = mutableListOf<Pair<String, Boolean>>()
-    val openedChannels = mutableListOf<ChatChannelV2>()
+    val openedChannels = mutableListOf<ChatChannel>()
     val openedPrivateMessages = mutableListOf<ChatPrivateMessage>()
 
-    override suspend fun loadChannels(): Result<List<ChatChannelV2>> {
+    override suspend fun loadChannels(): Result<List<ChatChannel>> {
         loadChannelsCalls += Unit
         return channels
     }
 
-    override suspend fun browseChannels(filter: String?): Result<List<ChatChannelV2>> {
+    override suspend fun browseChannels(filter: String?): Result<List<ChatChannel>> {
         browseCalls += filter
         return browse
     }
@@ -283,7 +283,7 @@ class FakeChatListDependencies(
         return archiveResult
     }
 
-    override fun openChannel(channel: ChatChannelV2) {
+    override fun openChannel(channel: ChatChannel) {
         openedChannels += channel
     }
 
@@ -306,17 +306,17 @@ class FakeChatConversationDependencies(
     var deleteResult: Result<Unit> = Result.success(Unit),
     var restoreResult: Result<Unit> = Result.success(Unit),
     var reactResult: Result<Unit> = Result.success(Unit),
-    var threadsResult: Result<List<ChatThreadV2>> =
+    var threadsResult: Result<List<ChatThread>> =
         Result.success(listOf(testChatThread())),
-    var pinsResult: Result<List<ChatPinV2>> = Result.success(emptyList()),
+    var pinsResult: Result<List<ChatPin>> = Result.success(emptyList()),
     var pinResult: Result<Unit> = Result.success(Unit),
     var draftResult: Result<ChatDraftSnapshot?> = Result.success(null),
     var threadDraftResult: Result<ChatDraftSnapshot?> = Result.success(null),
     var saveDraftResult: Result<Unit> = Result.success(Unit),
     var levelResult: Result<Unit> = Result.success(Unit),
-    var searchResult: Result<List<ChatMessageV2>> = Result.success(emptyList()),
-    var membersResult: Result<List<ChatMemberV2>> =
-        Result.success(listOf(ChatMemberV2(username = "alice", following = true))),
+    var searchResult: Result<List<ChatMessage>> = Result.success(emptyList()),
+    var membersResult: Result<List<ChatMember>> =
+        Result.success(listOf(ChatMember(username = "alice", following = true))),
     override var supportsAttachments: Boolean = false,
     override var supportsTypingPresence: Boolean = false,
     override var supportsAiSummary: Boolean = false,
@@ -350,13 +350,13 @@ class FakeChatConversationDependencies(
     val edits = mutableListOf<EditCall>()
     val deletes = mutableListOf<String>()
     val restores = mutableListOf<String>()
-    val reactions = mutableListOf<Triple<String, String, ChatReactionActionV2>>()
+    val reactions = mutableListOf<Triple<String, String, ChatReactionAction>>()
     val pins = mutableListOf<String>()
     val unpins = mutableListOf<String>()
     val pinsRead = mutableListOf<String>()
     val draftCalls = mutableListOf<Pair<String, String?>>()
     val savedDrafts = mutableListOf<ChatDraftSnapshot>()
-    val levels = mutableListOf<ChatNotificationLevelV2>()
+    val levels = mutableListOf<ChatNotificationLevel>()
     val searches = mutableListOf<String>()
     val memberQueries = mutableListOf<String?>()
     val copied = mutableListOf<String>()
@@ -381,7 +381,7 @@ class FakeChatConversationDependencies(
 
     override suspend fun messages(
         channelId: String,
-        direction: ChatMessageDirectionV2?,
+        direction: ChatMessageDirection?,
         targetMessageId: String?,
         fetchFromLastRead: Boolean,
     ): Result<ChatMessageWindow> {
@@ -469,13 +469,13 @@ class FakeChatConversationDependencies(
         channelId: String,
         messageId: String,
         emoji: String,
-        action: ChatReactionActionV2,
+        action: ChatReactionAction,
     ): Result<Unit> {
         reactions += Triple(messageId, emoji, action)
         return reactResult
     }
 
-    override suspend fun threads(channelId: String): Result<List<ChatThreadV2>> =
+    override suspend fun threads(channelId: String): Result<List<ChatThread>> =
         threadsResult
 
     override suspend fun threadMessages(
@@ -540,7 +540,7 @@ class FakeChatConversationDependencies(
         return unbookmarkResult
     }
 
-    override suspend fun pins(channelId: String): Result<List<ChatPinV2>> = pinsResult
+    override suspend fun pins(channelId: String): Result<List<ChatPin>> = pinsResult
 
     override suspend fun pin(channelId: String, messageId: String): Result<Unit> {
         pins += messageId
@@ -575,7 +575,7 @@ class FakeChatConversationDependencies(
 
     override suspend fun setNotificationLevel(
         channelId: String,
-        level: ChatNotificationLevelV2,
+        level: ChatNotificationLevel,
     ): Result<Unit> {
         levels += level
         return levelResult
@@ -584,7 +584,7 @@ class FakeChatConversationDependencies(
     override suspend fun search(
         channelId: String,
         query: String,
-    ): Result<List<ChatMessageV2>> {
+    ): Result<List<ChatMessage>> {
         searches += query
         return searchResult
     }
@@ -592,7 +592,7 @@ class FakeChatConversationDependencies(
     override suspend fun members(
         channelId: String,
         query: String?,
-    ): Result<List<ChatMemberV2>> {
+    ): Result<List<ChatMember>> {
         memberQueries += query
         return membersResult
     }
@@ -621,7 +621,7 @@ data class EditCall(
 
 data class WindowCall(
     val channelId: String,
-    val direction: ChatMessageDirectionV2?,
+    val direction: ChatMessageDirection?,
     val targetMessageId: String?,
     val fetchFromLastRead: Boolean,
 )

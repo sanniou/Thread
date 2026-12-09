@@ -1,11 +1,11 @@
 package ai.saniou.thread.feature.shell
 
-import ai.saniou.coreui.v2.primitives.ThreadIconButton
-import ai.saniou.coreui.v2.primitives.ThreadIconButtonEmphasisV2
-import ai.saniou.coreui.v2.primitives.ThreadIconButtonSizeV2
-import ai.saniou.coreui.v2.primitives.ThreadSurface
-import ai.saniou.coreui.v2.theme.ThreadElevationLevelV2
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.primitives.ThreadIconButton
+import ai.saniou.coreui.components.primitives.ThreadIconButtonEmphasis
+import ai.saniou.coreui.components.primitives.ThreadIconButtonSize
+import ai.saniou.coreui.components.primitives.ThreadSurface
+import ai.saniou.coreui.components.theme.ThreadElevationLevel
+import ai.saniou.coreui.components.theme.ThreadTheme
 import ai.saniou.thread.feature.challenge.ChallengeWebView
 import ai.saniou.thread.feature.challenge.UiChallengeHandler
 import androidx.compose.foundation.layout.Arrangement
@@ -64,30 +64,30 @@ fun ThreadChallengeOverlay(
     ) {
         ThreadSurface(
             modifier = Modifier.fillMaxSize(),
-            color = ThreadThemeV2.colors.canvas,
-            elevation = ThreadElevationLevelV2.E2,
+            color = ThreadTheme.colors.canvas,
+            elevation = ThreadElevationLevel.E2,
         ) {
             Column(Modifier.fillMaxSize()) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = ThreadThemeV2.spacing.s4, vertical = ThreadThemeV2.spacing.s2),
+                        .padding(horizontal = ThreadTheme.spacing.s4, vertical = ThreadTheme.spacing.s2),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(ThreadThemeV2.spacing.s3),
+                    horizontalArrangement = Arrangement.spacedBy(ThreadTheme.spacing.s3),
                 ) {
                     Text(
                         // Naming the site matters: the same window can be verifying a
                         // different source than the page the user was reading.
                         text = "需要在 ${challenge.sourceId} 完成人机验证",
-                        style = ThreadThemeV2.typography.rowTitle,
-                        color = ThreadThemeV2.colors.ink,
+                        style = ThreadTheme.typography.rowTitle,
+                        color = ThreadTheme.colors.ink,
                         modifier = Modifier.weight(1f),
                     )
                     ThreadIconButton(
                         contentDescription = "关闭验证",
                         onClick = onDismiss,
-                        emphasis = ThreadIconButtonEmphasisV2.Ghost,
-                        size = ThreadIconButtonSizeV2.Regular,
+                        emphasis = ThreadIconButtonEmphasis.Ghost,
+                        size = ThreadIconButtonSize.Regular,
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.Close,
@@ -98,12 +98,12 @@ fun ThreadChallengeOverlay(
                 }
                 Text(
                     text = "验证通过后会自动继续刚才的请求。",
-                    style = ThreadThemeV2.typography.meta,
-                    color = ThreadThemeV2.colors.inkSecondary,
+                    style = ThreadTheme.typography.meta,
+                    color = ThreadTheme.colors.inkSecondary,
                     modifier = Modifier.padding(
-                        start = ThreadThemeV2.spacing.s4,
-                        end = ThreadThemeV2.spacing.s4,
-                        bottom = ThreadThemeV2.spacing.s3,
+                        start = ThreadTheme.spacing.s4,
+                        end = ThreadTheme.spacing.s4,
+                        bottom = ThreadTheme.spacing.s3,
                     ),
                 )
                 Box(Modifier.weight(1f).fillMaxWidth()) {

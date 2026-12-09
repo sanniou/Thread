@@ -1,19 +1,19 @@
 package ai.saniou.thread.feature.miniapp
 
-import ai.saniou.coreui.v2.patterns.ThreadListRow
-import ai.saniou.coreui.v2.patterns.ThreadPaneHeader
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadChip
-import ai.saniou.coreui.v2.primitives.ThreadChipRow
-import ai.saniou.coreui.v2.primitives.ThreadEmptyReasonV2
-import ai.saniou.coreui.v2.primitives.ThreadEmptyState
-import ai.saniou.coreui.v2.primitives.ThreadErrorState
-import ai.saniou.coreui.v2.primitives.ThreadImageV2
-import ai.saniou.coreui.v2.primitives.ThreadSegmentedTabs
-import ai.saniou.coreui.v2.primitives.ThreadSpinner
-import ai.saniou.coreui.v2.primitives.ThreadTextField
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.patterns.ThreadListRow
+import ai.saniou.coreui.components.patterns.ThreadPaneHeader
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonSize
+import ai.saniou.coreui.components.primitives.ThreadChip
+import ai.saniou.coreui.components.primitives.ThreadChipRow
+import ai.saniou.coreui.components.primitives.ThreadEmptyReason
+import ai.saniou.coreui.components.primitives.ThreadEmptyState
+import ai.saniou.coreui.components.primitives.ThreadErrorState
+import ai.saniou.coreui.components.primitives.ThreadImage
+import ai.saniou.coreui.components.primitives.ThreadSegmentedTabs
+import ai.saniou.coreui.components.primitives.ThreadSpinner
+import ai.saniou.coreui.components.primitives.ThreadTextField
+import ai.saniou.coreui.components.theme.ThreadTheme
 import ai.saniou.thread.domain.source.MiniAppSort
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -60,8 +60,8 @@ fun MiniAppDirectoryPage(
     modifier: Modifier = Modifier,
     onBack: (() -> Unit)? = null,
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
 
     Box(
         modifier = modifier
@@ -91,7 +91,7 @@ fun MiniAppDirectoryPage(
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 when {
                     state.phase == MiniAppDirectoryPhase.Unsupported -> ThreadEmptyState(
-                        reason = ThreadEmptyReasonV2.NoContent,
+                        reason = ThreadEmptyReason.NoContent,
                         title = "该来源没有应用广场",
                         body = state.error
                             ?: "来源没有安装应用广场插件，或没有注册对应连接器。",
@@ -121,7 +121,7 @@ private fun MiniAppFilters(
     state: MiniAppDirectoryState,
     onEvent: (MiniAppDirectoryEvent) -> Unit,
 ) {
-    val spacing = ThreadThemeV2.spacing
+    val spacing = ThreadTheme.spacing
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -149,16 +149,16 @@ private fun MiniAppFilters(
 @Composable
 private fun MiniAppDirectoryLoading() {
     Column(
-        modifier = Modifier.fillMaxSize().padding(ThreadThemeV2.spacing.s6),
+        modifier = Modifier.fillMaxSize().padding(ThreadTheme.spacing.s6),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
         ThreadSpinner(size = 22.dp)
-        Spacer(Modifier.height(ThreadThemeV2.spacing.s3))
+        Spacer(Modifier.height(ThreadTheme.spacing.s3))
         Text(
             text = "正在读取应用广场…",
-            style = ThreadThemeV2.typography.meta,
-            color = ThreadThemeV2.colors.inkMuted,
+            style = ThreadTheme.typography.meta,
+            color = ThreadTheme.colors.inkMuted,
         )
     }
 }
@@ -168,10 +168,10 @@ private fun MiniAppDirectoryEmpty(
     state: MiniAppDirectoryState,
     onEvent: (MiniAppDirectoryEvent) -> Unit,
 ) {
-    val spacing = ThreadThemeV2.spacing
+    val spacing = ThreadTheme.spacing
     if (state.isFiltered) {
         ThreadEmptyState(
-            reason = ThreadEmptyReasonV2.NoContent,
+            reason = ThreadEmptyReason.NoContent,
             title = "没有符合条件的应用",
             body = "当前排序或筛选下没有应用。清空筛选后再看整个广场。",
             primaryAction = {
@@ -185,7 +185,7 @@ private fun MiniAppDirectoryEmpty(
         )
     } else {
         ThreadEmptyState(
-            reason = ThreadEmptyReasonV2.NoContent,
+            reason = ThreadEmptyReason.NoContent,
             title = "广场里还没有应用",
             body = "服务端返回了这个站点的应用列表，但里面是空的。",
             modifier = Modifier.fillMaxWidth().padding(spacing.s5),
@@ -198,7 +198,7 @@ private fun MiniAppDirectoryList(
     state: MiniAppDirectoryState,
     onEvent: (MiniAppDirectoryEvent) -> Unit,
 ) {
-    val spacing = ThreadThemeV2.spacing
+    val spacing = ThreadTheme.spacing
     val listState = rememberLazyListState()
     val shouldLoadMore by remember {
         derivedStateOf {
@@ -236,7 +236,7 @@ private fun MiniAppFooter(
     state: MiniAppDirectoryState,
     onEvent: (MiniAppDirectoryEvent) -> Unit,
 ) {
-    val spacing = ThreadThemeV2.spacing
+    val spacing = ThreadTheme.spacing
     Box(
         modifier = Modifier.fillMaxWidth().padding(vertical = spacing.s4),
         contentAlignment = Alignment.Center,
@@ -250,8 +250,8 @@ private fun MiniAppFooter(
             ) {
                 Text(
                     text = state.pageError,
-                    style = ThreadThemeV2.typography.meta,
-                    color = ThreadThemeV2.colors.danger,
+                    style = ThreadTheme.typography.meta,
+                    color = ThreadTheme.colors.danger,
                 )
                 ThreadButton(
                     onClick = { onEvent(MiniAppDirectoryEvent.LoadMore) },
@@ -268,8 +268,8 @@ private fun MiniAppFooter(
 
             else -> Text(
                 text = "没有更多应用",
-                style = ThreadThemeV2.typography.meta,
-                color = ThreadThemeV2.colors.inkMuted,
+                style = ThreadTheme.typography.meta,
+                color = ThreadTheme.colors.inkMuted,
             )
         }
     }
@@ -277,8 +277,8 @@ private fun MiniAppFooter(
 
 @Composable
 private fun MiniAppRowItem(row: MiniAppRow, onClick: () -> Unit) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
     ThreadListRow(
         title = row.name,
         meta = row.description.ifBlank { row.authorName.orEmpty() },
@@ -288,12 +288,12 @@ private fun MiniAppRowItem(row: MiniAppRow, onClick: () -> Unit) {
         // initial-letter avatar so the list stays aligned.
         avatar = row.iconUrl?.takeIf { it.isNotBlank() }?.let { url ->
             {
-                ThreadImageV2(
+                ThreadImage(
                     url = url,
                     contentDescription = row.name,
                     modifier = Modifier
                         .size(36.dp)
-                        .clip(RoundedCornerShape(ThreadThemeV2.radii.sm)),
+                        .clip(RoundedCornerShape(ThreadTheme.radii.sm)),
                 )
             }
         },
@@ -302,7 +302,7 @@ private fun MiniAppRowItem(row: MiniAppRow, onClick: () -> Unit) {
                 row.ratingLabel?.let {
                     Text(
                         text = it,
-                        style = ThreadThemeV2.typography.meta,
+                        style = ThreadTheme.typography.meta,
                         color = colors.inkSecondary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -311,7 +311,7 @@ private fun MiniAppRowItem(row: MiniAppRow, onClick: () -> Unit) {
                 row.usageLabel?.let {
                     Text(
                         text = it,
-                        style = ThreadThemeV2.typography.meta,
+                        style = ThreadTheme.typography.meta,
                         color = colors.inkMuted,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,

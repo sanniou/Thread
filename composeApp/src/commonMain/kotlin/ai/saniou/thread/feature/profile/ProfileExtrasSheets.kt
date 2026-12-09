@@ -1,20 +1,20 @@
 package ai.saniou.thread.feature.profile
 
-import ai.saniou.coreui.v2.patterns.ThreadListRow
-import ai.saniou.coreui.v2.patterns.ThreadSheetScaffold
-import ai.saniou.coreui.v2.primitives.ThreadAvatar
-import ai.saniou.coreui.v2.primitives.ThreadAvatarSizeV2
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.primitives.ThreadDivider
-import ai.saniou.coreui.v2.primitives.ThreadEmptyReasonV2
-import ai.saniou.coreui.v2.primitives.ThreadEmptyState
-import ai.saniou.coreui.v2.primitives.ThreadErrorState
-import ai.saniou.coreui.v2.primitives.ThreadImageV2
-import ai.saniou.coreui.v2.primitives.ThreadSpinner
-import ai.saniou.coreui.v2.primitives.ThreadTag
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.patterns.ThreadListRow
+import ai.saniou.coreui.components.patterns.ThreadSheetScaffold
+import ai.saniou.coreui.components.primitives.ThreadAvatar
+import ai.saniou.coreui.components.primitives.ThreadAvatarSize
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonSize
+import ai.saniou.coreui.components.primitives.ThreadButtonVariant
+import ai.saniou.coreui.components.primitives.ThreadDivider
+import ai.saniou.coreui.components.primitives.ThreadEmptyReason
+import ai.saniou.coreui.components.primitives.ThreadEmptyState
+import ai.saniou.coreui.components.primitives.ThreadErrorState
+import ai.saniou.coreui.components.primitives.ThreadImage
+import ai.saniou.coreui.components.primitives.ThreadSpinner
+import ai.saniou.coreui.components.primitives.ThreadTag
+import ai.saniou.coreui.components.theme.ThreadTheme
 import ai.saniou.thread.feature.format.compactCountLabel
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -50,12 +50,12 @@ private const val PROFILE_FOLLOW_SHEET_MAX_DP = 560
 @Composable
 internal fun badgeIcon(badge: ProfileBadge, size: Int = 16) {
     val url = badge.iconImageUrl ?: return
-    ThreadImageV2(
+    ThreadImage(
         url = url,
         contentDescription = null,
         modifier = Modifier
             .size(size.dp)
-            .clip(ThreadThemeV2.radii.xsShape),
+            .clip(ThreadTheme.radii.xsShape),
     )
 }
 
@@ -68,9 +68,9 @@ internal fun ProfileBadgeSheet(
     badge: ProfileBadge,
     onEvent: (ProfileEvent) -> Unit,
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
     val hasDescription = badge.description.isNotBlank()
 
     ThreadSheetScaffold(
@@ -88,7 +88,7 @@ internal fun ProfileBadgeSheet(
             Box(
                 modifier = Modifier
                     .size(48.dp)
-                    .clip(ThreadThemeV2.radii.smShape)
+                    .clip(ThreadTheme.radii.smShape)
                     .background(colors.surfaceSunken),
                 contentAlignment = Alignment.Center,
             ) {
@@ -194,9 +194,9 @@ internal fun ProfileFollowSheet(
     onEvent: (ProfileEvent) -> Unit,
 ) {
     val list = state.followList ?: return
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
 
     ThreadSheetScaffold(
         title = list.kind.label,
@@ -224,7 +224,7 @@ internal fun ProfileFollowSheet(
 
             list.users.isEmpty() -> {
                 ThreadEmptyState(
-                    reason = ThreadEmptyReasonV2.NoContent,
+                    reason = ThreadEmptyReason.NoContent,
                     title = "还没有${list.kind.label}",
                     body = "连接器返回了空列表。",
                 )
@@ -330,16 +330,16 @@ private fun ProfileFollowUserRow(
         title = user.displayName,
         meta = meta,
         onClick = onOpen,
-        minHeight = if (ThreadThemeV2.window.isPhone) 64.dp else 68.dp,
+        minHeight = if (ThreadTheme.window.isPhone) 64.dp else 68.dp,
         avatar = {
-            Box(Modifier.size(ThreadAvatarSizeV2.Sm.size)) {
+            Box(Modifier.size(ThreadAvatarSize.Sm.size)) {
                 ThreadAvatar(
                     name = user.displayName,
-                    size = ThreadAvatarSizeV2.Sm,
+                    size = ThreadAvatarSize.Sm,
                     contentDescription = null,
                 )
                 if (!user.avatarUrl.isNullOrBlank()) {
-                    ThreadImageV2(
+                    ThreadImage(
                         url = user.avatarUrl,
                         contentDescription = null,
                         modifier = Modifier.matchParentSize().clip(CircleShape),
@@ -350,8 +350,8 @@ private fun ProfileFollowUserRow(
         trailing = {
             Text(
                 text = "›",
-                style = ThreadThemeV2.typography.sectionTitle,
-                color = ThreadThemeV2.colors.inkMuted,
+                style = ThreadTheme.typography.sectionTitle,
+                color = ThreadTheme.colors.inkMuted,
             )
         },
         contentDescription = "打开 ${user.displayName} 的主页",
@@ -368,11 +368,11 @@ internal fun ProfileInlineLoading(label: String, modifier: Modifier = Modifier) 
         horizontalArrangement = Arrangement.Center,
     ) {
         ThreadSpinner(size = 16.dp)
-        Spacer(Modifier.width(ThreadThemeV2.spacing.s3))
+        Spacer(Modifier.width(ThreadTheme.spacing.s3))
         Text(
             text = label,
-            style = ThreadThemeV2.typography.meta,
-            color = ThreadThemeV2.colors.inkMuted,
+            style = ThreadTheme.typography.meta,
+            color = ThreadTheme.colors.inkMuted,
         )
     }
 }
@@ -387,19 +387,19 @@ internal fun ProfileInlineError(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(vertical = ThreadThemeV2.spacing.s3),
-        verticalArrangement = Arrangement.spacedBy(ThreadThemeV2.spacing.s2),
+            .padding(vertical = ThreadTheme.spacing.s3),
+        verticalArrangement = Arrangement.spacedBy(ThreadTheme.spacing.s2),
     ) {
         Text(
             text = title,
-            style = ThreadThemeV2.typography.label,
-            color = ThreadThemeV2.colors.ink,
+            style = ThreadTheme.typography.label,
+            color = ThreadTheme.colors.ink,
         )
         message?.takeIf { it.isNotBlank() }?.let { detail ->
             Text(
                 text = detail,
-                style = ThreadThemeV2.typography.meta,
-                color = ThreadThemeV2.colors.danger,
+                style = ThreadTheme.typography.meta,
+                color = ThreadTheme.colors.danger,
             )
         }
         ThreadButton(

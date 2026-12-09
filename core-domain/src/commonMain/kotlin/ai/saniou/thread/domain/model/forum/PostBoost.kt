@@ -6,7 +6,7 @@ import kotlin.time.Instant
  * 一条 Boost（`discourse-boosts` 插件）：读者对某个楼层的一次"扩写/推荐"。
  *
  * 字段只来自服务端负载，不做本地推导：
- * - [cooked] 是服务端渲染好的 HTML，阅读端用与正文同一个 `BodyMarkupV2` 渲染；
+ * - [cooked] 是服务端渲染好的 HTML，阅读端用与正文同一个 `BodyMarkup` 渲染；
  * - [canDelete] / [canFlag] 是服务端给出的当前用户权限，UI 只能据此决定是否
  *   显示删除/举报入口——不要用"作者是否是自己"来推断，管理员也能删别人的。
  *

@@ -44,7 +44,7 @@ import androidx.compose.ui.text.style.TextOverflow
  * Left column of the Feed destination: toolbar, source/filter row, honest failure banners, the
  * real row stream and the store's own paging footer.
  *
- * Every control here dispatches a v2 `FeedEvent`; there is no local state and no dead button.
+ * Every control here dispatches a `FeedEvent`; there is no local state and no dead button.
  * Capability gating is already resolved into `availableFilters` / `restrictedFilters`, so this
  * file never inspects a connector.
  */

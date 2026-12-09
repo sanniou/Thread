@@ -1,9 +1,9 @@
 package ai.saniou.thread.feature.inbox
 
 import ai.saniou.thread.domain.model.inbox.InboxFilterCounts
-import ai.saniou.coreui.v2.patterns.threadFocusEdgeV2
-import ai.saniou.coreui.v2.patterns.threadFocusMoveV2
-import ai.saniou.coreui.v2.patterns.threadFocusReconcileV2
+import ai.saniou.coreui.components.patterns.threadFocusEdge
+import ai.saniou.coreui.components.patterns.threadFocusMove
+import ai.saniou.coreui.components.patterns.threadFocusReconcile
 import ai.saniou.thread.domain.paging.PageAnchor
 
 /**
@@ -25,10 +25,10 @@ object InboxReducer {
         InboxEvent.FocusNext -> state.moveFocus(1)
         InboxEvent.FocusPrevious -> state.moveFocus(-1)
         InboxEvent.FocusFirst -> state.copy(
-            focusedId = threadFocusEdgeV2(state.items.map { it.id }, last = false),
+            focusedId = threadFocusEdge(state.items.map { it.id }, last = false),
         ).reduction()
         InboxEvent.FocusLast -> state.copy(
-            focusedId = threadFocusEdgeV2(state.items.map { it.id }, last = true),
+            focusedId = threadFocusEdge(state.items.map { it.id }, last = true),
         ).reduction()
         InboxEvent.OpenFocused -> state.focusedId
             ?.let { onItemClicked(state, it) }
@@ -140,7 +140,7 @@ object InboxReducer {
         // request re-read or skip rows.
         val next = state.copy(
             items = merged,
-            focusedId = threadFocusReconcileV2(
+            focusedId = threadFocusReconcile(
                 merged.map { it.id },
                 state.focusedId,
                 state.items.indexOfFirst { it.id == state.focusedId },
@@ -259,7 +259,7 @@ object InboxReducer {
     }
 
     private fun InboxState.moveFocus(delta: Int): InboxReduction = copy(
-        focusedId = threadFocusMoveV2(items.map { it.id }, focusedId, delta),
+        focusedId = threadFocusMove(items.map { it.id }, focusedId, delta),
     ).reduction()
 
     private fun onItemClicked(state: InboxState, id: String): InboxReduction {

@@ -1,12 +1,12 @@
 package ai.saniou.thread.feature.settings
 
-import ai.saniou.coreui.v2.patterns.ThreadSheetScaffold
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.primitives.ThreadDivider
-import ai.saniou.coreui.v2.primitives.ThreadDividerOrientation
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.patterns.ThreadSheetScaffold
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonSize
+import ai.saniou.coreui.components.primitives.ThreadButtonVariant
+import ai.saniou.coreui.components.primitives.ThreadDivider
+import ai.saniou.coreui.components.primitives.ThreadDividerOrientation
+import ai.saniou.coreui.components.theme.ThreadTheme
 import ai.saniou.thread.feature.invites.InvitesDependencies
 import ai.saniou.thread.feature.invites.InvitesSheet
 import ai.saniou.thread.feature.update.UpdateDependencies
@@ -117,8 +117,8 @@ fun SettingsPage(
     experimental: SettingsExperimental = SettingsExperimental(),
     onExperimentalEvent: (SettingsExperimentalEvent) -> Unit = {},
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
     val uriHandler = LocalUriHandler.current
     // A host without a browser is a real failure: route the platform's own message to the
     // inline banner instead of wrapping the open in a `runCatching` nobody reads.
@@ -283,7 +283,7 @@ fun SettingsPage(
                 Text(
                     text = "外观、阅读宽度与行高、DoH、代理、图片来源、超时与限速将恢复默认值。" +
                         "账号与凭据、来源列表、收藏、历史、草稿、屏蔽规则和 WebDAV 配置保留。",
-                    style = ThreadThemeV2.typography.uiBody,
+                    style = ThreadTheme.typography.uiBody,
                     color = colors.inkSecondary,
                     modifier = Modifier.padding(
                         horizontal = spacing.s6,
@@ -298,8 +298,8 @@ fun SettingsPage(
 /** Narrow-window drill-down header: back to the index, then the section name. */
 @Composable
 private fun SettingsHubBackRow(title: String, onClick: () -> Unit) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -315,7 +315,7 @@ private fun SettingsHubBackRow(title: String, onClick: () -> Unit) {
         )
         Text(
             text = title,
-            style = ThreadThemeV2.typography.sectionTitle,
+            style = ThreadTheme.typography.sectionTitle,
             color = colors.ink,
             modifier = Modifier.padding(start = spacing.s3),
         )

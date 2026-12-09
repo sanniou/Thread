@@ -1,11 +1,11 @@
 package ai.saniou.thread.feature.thread
 
-import ai.saniou.coreui.v2.content.ThreadRichBodyV2
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.primitives.ThreadSpinner
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.content.ThreadRichBody
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonSize
+import ai.saniou.coreui.components.primitives.ThreadButtonVariant
+import ai.saniou.coreui.components.primitives.ThreadSpinner
+import ai.saniou.coreui.components.theme.ThreadTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -31,9 +31,9 @@ import androidx.compose.ui.unit.dp
 
 @Composable
 internal fun AncestorChain(state: ThreadState, onEvent: (ThreadEvent) -> Unit) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
     val tree = state.nestedTree
     val context = tree.context
 
@@ -105,10 +105,10 @@ internal fun AncestorChain(state: ThreadState, onEvent: (ThreadEvent) -> Unit) {
 }
 
 @Composable
-private fun AncestorRow(node: NestedNodeV2) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
+private fun AncestorRow(node: NestedNode) {
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(spacing.s1),
@@ -127,7 +127,7 @@ private fun AncestorRow(node: NestedNodeV2) {
                 maxLines = 1,
             )
         }
-        ThreadRichBodyV2(
+        ThreadRichBody(
             source = node.body,
             style = typography.meta,
             color = colors.ink,
@@ -143,9 +143,9 @@ private fun AncestorRow(node: NestedNodeV2) {
 
 @Composable
 internal fun TreeRootsFooter(state: ThreadState, onEvent: (ThreadEvent) -> Unit) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
     val tree = state.nestedTree
 
     Column(

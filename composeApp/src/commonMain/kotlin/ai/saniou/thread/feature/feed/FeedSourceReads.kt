@@ -43,7 +43,7 @@ internal suspend fun loadFeedSourcePage(
         limit = profile.pageSize,
         queryFingerprint = query.fingerprint(),
     )
-    return source.getFeedPageV2(request, feedRequest).map { page ->
+    return source.getFeedPage(request, feedRequest).map { page ->
         page.mapItems(mapTopic)
     }
 }

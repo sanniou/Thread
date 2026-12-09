@@ -1,13 +1,13 @@
 package ai.saniou.thread.feature.settings
 
-import ai.saniou.coreui.v2.platform.ThreadStorageSnapshotV2
+import ai.saniou.coreui.components.platform.ThreadStorageSnapshot
 import androidx.compose.runtime.Immutable
 
 /**
  * Settings -> 存储: the real footprint of the database and the image cache, plus the
  * three clears the app can actually perform.
  *
- * Every number rendered by the section comes from [ThreadStorageSnapshotV2], which
+ * Every number rendered by the section comes from [ThreadStorageSnapshot], which
  * the platform port measures on disk; nothing is estimated. A `null` byte count
  * means "this target cannot measure it" and renders as 无法读取, not as 0 B.
  */
@@ -30,7 +30,7 @@ data class StorageFeedback(val message: String, val isError: Boolean = false)
  */
 @Immutable
 data class SettingsStorage(
-    val snapshot: ThreadStorageSnapshotV2? = null,
+    val snapshot: ThreadStorageSnapshot? = null,
     val loading: Boolean = false,
     val loaded: Boolean = false,
     val loadError: String? = null,
@@ -81,7 +81,7 @@ sealed interface SettingsStorageEvent : SettingsEvent {
     /** Asks for a fresh measurement; idempotent while one is in flight. */
     data object StorageRequested : SettingsStorageEvent
 
-    data class StorageLoaded(val snapshot: ThreadStorageSnapshotV2) : SettingsStorageEvent
+    data class StorageLoaded(val snapshot: ThreadStorageSnapshot) : SettingsStorageEvent
 
     data class StorageLoadFailed(val message: String) : SettingsStorageEvent
 
@@ -100,7 +100,7 @@ sealed interface SettingsStorageEvent : SettingsEvent {
         val action: StorageAction,
         val freedBytes: Long?,
         val clearedItems: Int?,
-        val snapshot: ThreadStorageSnapshotV2?,
+        val snapshot: ThreadStorageSnapshot?,
     ) : SettingsStorageEvent
 
     data class ClearFailed(val action: StorageAction, val message: String?) :

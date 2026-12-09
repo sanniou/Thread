@@ -1,6 +1,6 @@
 package ai.saniou.thread.feature.channels
 
-import ai.saniou.coreui.v2.theme.ThreadSourceV2
+import ai.saniou.coreui.components.theme.ThreadSource
 import ai.saniou.thread.feature.ChannelScreen
 import ai.saniou.thread.feature.TestTheme
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -25,7 +25,7 @@ class ChannelSharePageTest {
     private val tiebaSource = ChannelSource(
         id = "tieba",
         name = "贴吧",
-        accent = ThreadSourceV2.Tieba,
+        accent = ThreadSource.Tieba,
     )
     private val tiebaChannels = listOf(
         ChannelItem(id = "42", name = "孙吧", groupId = "g", groupName = "关注", topicCount = 3),

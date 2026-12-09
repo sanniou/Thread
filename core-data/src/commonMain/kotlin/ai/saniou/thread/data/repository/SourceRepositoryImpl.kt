@@ -31,7 +31,7 @@ class SourceRepositoryImpl(
         val results = selectedSources.map { source ->
             async {
                 source to runCatching {
-                    source.getFeedPage(source.getFeedCursor(page)).getOrThrow()
+                    source.getFeedPageByCursor(source.getFeedCursor(page)).getOrThrow()
                 }
             }
         }.awaitAll()

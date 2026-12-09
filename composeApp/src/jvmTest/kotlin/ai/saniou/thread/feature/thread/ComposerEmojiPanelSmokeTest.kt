@@ -1,6 +1,6 @@
 package ai.saniou.thread.feature.thread
 
-import ai.saniou.coreui.v2.content.ThreadEmoticonDataV2
+import ai.saniou.coreui.components.content.ThreadEmoticonData
 import ai.saniou.thread.domain.model.SourceCapabilities
 import ai.saniou.thread.domain.paging.JumpAccuracy
 import ai.saniou.thread.domain.paging.JumpCapability
@@ -85,7 +85,7 @@ class ComposerEmojiPanelSmokeTest {
         waitForIdle()
         assertTrue(harness.state.composer.emojiOpen, "表情 must open the picker")
 
-        val kaomoji = ThreadEmoticonDataV2.kaomoji.first()
+        val kaomoji = ThreadEmoticonData.kaomoji.first()
         onNodeWithContentDescription("插入颜文字 $kaomoji").performClick()
         waitForIdle()
 
@@ -116,13 +116,13 @@ class ComposerEmojiPanelSmokeTest {
 
         // 颜文字 stays available (plain text); the Tieba `#(name)` tab does not exist.
         onNodeWithContentDescription(
-            "插入颜文字 ${ThreadEmoticonDataV2.kaomoji.first()}",
+            "插入颜文字 ${ThreadEmoticonData.kaomoji.first()}",
         ).assertIsDisplayed()
         // The 表情 tab and its `#(name)` chips are the Tieba grammar; neither is offered here.
         assertEquals(0, onAllNodesWithText("表情").fetchSemanticsNodes().size)
         assertEquals(
             0,
-            onAllNodesWithText(ThreadEmoticonDataV2.tiebaEmoticons.first())
+            onAllNodesWithText(ThreadEmoticonData.tiebaEmoticons.first())
                 .fetchSemanticsNodes().size,
         )
     }

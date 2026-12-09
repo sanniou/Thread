@@ -26,9 +26,10 @@ specific to this repository and override generic examples where they conflict.
 
 - The product UI lives in `composeApp/.../ui/` with `core-ui/design` tokens and
   primitives. Desktop, Android, iOS and wasm all compose `ThreadApp`; there is no
-  `--legacy-ui` or per-version entry switch. The older `v2/` trees
-  (`composeApp/.../v2/`, `core-ui/.../v2/`) are a shrinking legacy layer: do not add
-  new product pages there.
+  `--legacy-ui` or per-version entry switch. There is no versioned UI tree: screens live in
+  `composeApp/.../ui/` (`app/`, `pages/`, `shell/`) on top of `composeApp/.../feature/` state and
+  wiring, and `core-ui` splits into `coreui/design` (tokens, primitives) plus
+  `coreui/components` (content, media, patterns, theme).
 - Use `core-ui/design` primitives/patterns and `ThreadTheme`; do not add raw Material
   controls or a second token stack to product pages.
 - Real data over previews: a page is not done because a screenshot renders; wire

@@ -1,7 +1,7 @@
 package ai.saniou.thread.feature.shell
 
-import ai.saniou.coreui.v2.theme.ThreadWidthClassV2
-import ai.saniou.coreui.v2.theme.threadPaneGeometryV2
+import ai.saniou.coreui.components.theme.ThreadWidthClass
+import ai.saniou.coreui.components.theme.threadPaneGeometry
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -276,22 +276,22 @@ data class WorkbenchScrollAnchor(
  */
 @Immutable
 data class WorkbenchPaneState(
-    val listWidths: Map<ThreadWidthClassV2, Dp> = emptyMap(),
-    val sourceColumnWidths: Map<ThreadWidthClassV2, Dp> = emptyMap(),
+    val listWidths: Map<ThreadWidthClass, Dp> = emptyMap(),
+    val sourceColumnWidths: Map<ThreadWidthClass, Dp> = emptyMap(),
     val railExpanded: Boolean = true,
     val sourceColumnVisible: Boolean = true,
     /** `Alt+1` collapses the reading pane; `Alt+2` restores the split (desktop only). */
     val readingVisible: Boolean = true,
 ) {
     /** List pane width for [widthClass]: user override, else the class default, clamped 320–520. */
-    fun listWidthFor(widthClass: ThreadWidthClassV2): Dp =
-        (listWidths[widthClass] ?: threadPaneGeometryV2(widthClass).listDefault)
+    fun listWidthFor(widthClass: ThreadWidthClass): Dp =
+        (listWidths[widthClass] ?: threadPaneGeometry(widthClass).listDefault)
             .coerceIn(MinListWidth, MaxListWidth)
 
-    fun withListWidth(widthClass: ThreadWidthClassV2, width: Dp): WorkbenchPaneState =
+    fun withListWidth(widthClass: ThreadWidthClass, width: Dp): WorkbenchPaneState =
         copy(listWidths = listWidths + (widthClass to width.coerceIn(MinListWidth, MaxListWidth)))
 
-    fun resetListWidth(widthClass: ThreadWidthClassV2): WorkbenchPaneState =
+    fun resetListWidth(widthClass: ThreadWidthClass): WorkbenchPaneState =
         copy(listWidths = listWidths - widthClass)
 
     /**
@@ -299,14 +299,14 @@ data class WorkbenchPaneState(
      * default (260dp), clamped 220–300. The pane-level bounds against the window
      * are applied at layout time because they depend on the live row width.
      */
-    fun sourceColumnWidthFor(widthClass: ThreadWidthClassV2): Dp {
-        val geometry = threadPaneGeometryV2(widthClass)
+    fun sourceColumnWidthFor(widthClass: ThreadWidthClass): Dp {
+        val geometry = threadPaneGeometry(widthClass)
         return (sourceColumnWidths[widthClass] ?: geometry.sourceColumnDefault)
             .coerceIn(geometry.sourceColumnMin, geometry.sourceColumnMax)
     }
 
-    fun withSourceColumnWidth(widthClass: ThreadWidthClassV2, width: Dp): WorkbenchPaneState {
-        val geometry = threadPaneGeometryV2(widthClass)
+    fun withSourceColumnWidth(widthClass: ThreadWidthClass, width: Dp): WorkbenchPaneState {
+        val geometry = threadPaneGeometry(widthClass)
         return copy(
             sourceColumnWidths = sourceColumnWidths + (
                 widthClass to width.coerceIn(geometry.sourceColumnMin, geometry.sourceColumnMax)
@@ -314,11 +314,11 @@ data class WorkbenchPaneState(
         )
     }
 
-    fun resetSourceColumnWidth(widthClass: ThreadWidthClassV2): WorkbenchPaneState =
+    fun resetSourceColumnWidth(widthClass: ThreadWidthClass): WorkbenchPaneState =
         copy(sourceColumnWidths = sourceColumnWidths - widthClass)
 
     /** Split ratio for [contentWidth] (the row width available to the two panes). */
-    fun listRatioFor(widthClass: ThreadWidthClassV2, contentWidth: Dp): Float {
+    fun listRatioFor(widthClass: ThreadWidthClass, contentWidth: Dp): Float {
         if (contentWidth <= 0.dp) return 0.5f
         return (listWidthFor(widthClass).value / contentWidth.value).coerceIn(0f, 1f)
     }
@@ -471,11 +471,11 @@ sealed interface WorkbenchAction {
     ) : WorkbenchAction
 
     data class SetListWidth(
-        val widthClass: ThreadWidthClassV2,
+        val widthClass: ThreadWidthClass,
         val width: Dp,
     ) : WorkbenchAction
 
-    data class ResetListWidth(val widthClass: ThreadWidthClassV2) : WorkbenchAction
+    data class ResetListWidth(val widthClass: ThreadWidthClass) : WorkbenchAction
 
     /** `Alt+1` / `Alt+2`: list-only vs. list + reading on desktop geometry. */
     data class SetReadingVisible(val visible: Boolean) : WorkbenchAction
@@ -491,11 +491,11 @@ sealed interface WorkbenchAction {
     data class ObservePaneFocus(val pane: WorkbenchPaneFocus) : WorkbenchAction
 
     data class SetSourceColumnWidth(
-        val widthClass: ThreadWidthClassV2,
+        val widthClass: ThreadWidthClass,
         val width: Dp,
     ) : WorkbenchAction
 
-    data class ResetSourceColumnWidth(val widthClass: ThreadWidthClassV2) : WorkbenchAction
+    data class ResetSourceColumnWidth(val widthClass: ThreadWidthClass) : WorkbenchAction
 
     data object ToggleRail : WorkbenchAction
 
@@ -536,7 +536,7 @@ sealed interface WorkbenchAction {
 fun reduceWorkbenchNav(
     state: WorkbenchNavState,
     action: WorkbenchAction,
-    widthClass: ThreadWidthClassV2 = ThreadWidthClassV2.Desktop,
+    widthClass: ThreadWidthClass = ThreadWidthClass.Desktop,
 ): WorkbenchNavState = when (action) {
     is WorkbenchAction.SelectDestination -> state.copy(
         destination = action.destination,
@@ -672,7 +672,7 @@ private fun openRoute(
         )
 }
 
-private fun back(state: WorkbenchNavState, widthClass: ThreadWidthClassV2): WorkbenchNavState {
+private fun back(state: WorkbenchNavState, widthClass: ThreadWidthClass): WorkbenchNavState {
     // Topmost overlay first: the help sheet is opened above whatever else is showing.
     if (state.shortcutHelpOpen) return state.copy(shortcutHelpOpen = false)
     if (state.palette != null) return state.copy(palette = null)
@@ -693,7 +693,7 @@ private fun back(state: WorkbenchNavState, widthClass: ThreadWidthClassV2): Work
                 ))
     }
     // "Back" from a destination root: phone follows the tab convention, desktop is a no-op.
-    if (widthClass == ThreadWidthClassV2.Phone && state.destination != WorkbenchDestination.Home) {
+    if (widthClass == ThreadWidthClass.Phone && state.destination != WorkbenchDestination.Home) {
         return state.copy(destination = WorkbenchDestination.Home)
     }
     return state

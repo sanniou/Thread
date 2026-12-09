@@ -1,10 +1,10 @@
 package ai.saniou.thread.feature.feed
 
-import ai.saniou.coreui.v2.patterns.ThreadPopoverEntryV2
-import ai.saniou.coreui.v2.patterns.ThreadPopoverMenu
-import ai.saniou.coreui.v2.primitives.ThreadChip
-import ai.saniou.coreui.v2.primitives.ThreadFilterChip
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.patterns.ThreadPopoverEntry
+import ai.saniou.coreui.components.patterns.ThreadPopoverMenu
+import ai.saniou.coreui.components.primitives.ThreadChip
+import ai.saniou.coreui.components.primitives.ThreadFilterChip
+import ai.saniou.coreui.components.theme.ThreadTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.runtime.Composable
@@ -34,7 +34,7 @@ internal fun FeedSortControl(
         expanded = open,
         onDismissRequest = { open = false },
         items = options.map { sort ->
-            ThreadPopoverEntryV2.Item(
+            ThreadPopoverEntry.Item(
                 label = (if (sort == state.sort) "✓ " else "   ") + sort.label,
                 onClick = {
                     open = false
@@ -65,7 +65,7 @@ internal fun FeedPeriodControl(
         onDismissRequest = { open = false },
         items = buildList {
             add(
-                ThreadPopoverEntryV2.Item(
+                ThreadPopoverEntry.Item(
                     label = (if (state.period == null) "✓ " else "   ") + "默认",
                     onClick = {
                         open = false
@@ -73,10 +73,10 @@ internal fun FeedPeriodControl(
                     },
                 ),
             )
-            add(ThreadPopoverEntryV2.Divider)
+            add(ThreadPopoverEntry.Divider)
             feedPeriods.forEach { (value, name) ->
                 add(
-                    ThreadPopoverEntryV2.Item(
+                    ThreadPopoverEntry.Item(
                         label = (if (state.period == value) "✓ " else "   ") + name,
                         onClick = {
                             open = false
@@ -104,7 +104,7 @@ internal fun FeedSubsetControl(
     if (!state.supportsSubset) return
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(ThreadThemeV2.spacing.s2),
+        horizontalArrangement = Arrangement.spacedBy(ThreadTheme.spacing.s2),
     ) {
         FeedSubset.entries.forEach { subset ->
             ThreadFilterChip(

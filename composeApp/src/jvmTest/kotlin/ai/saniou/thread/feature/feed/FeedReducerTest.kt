@@ -1,6 +1,6 @@
 package ai.saniou.thread.feature.feed
 
-import ai.saniou.coreui.v2.theme.ThreadSourceV2
+import ai.saniou.coreui.components.theme.ThreadSource
 import ai.saniou.thread.domain.paging.PageToken
 import ai.saniou.thread.feature.dialect.FeedFilterKind
 import ai.saniou.thread.feature.dialect.FeedSort
@@ -17,13 +17,13 @@ class FeedReducerTest {
     private val tieba = FeedSource(
         id = "tieba",
         name = "贴吧",
-        accent = ThreadSourceV2.Tieba,
+        accent = ThreadSource.Tieba,
         capabilities = PreviewTiebaCapabilities,
     )
     private val discourse = FeedSource(
         id = "discourse",
         name = "Linux.do",
-        accent = ThreadSourceV2.Discourse,
+        accent = ThreadSource.Discourse,
         capabilities = PreviewDiscourseCapabilities,
     )
     private val allSources = FeedState(sources = listOf(tieba, discourse))
@@ -351,7 +351,7 @@ class FeedReducerTest {
         assertEquals("加载失败", reduction.state.errorMessage)
         assertEquals(FeedLoadPhase.Ready, reduction.state.phase)
         assertEquals(
-            ai.saniou.coreui.v2.primitives.ThreadEmptyReasonV2.Error,
+            ai.saniou.coreui.components.primitives.ThreadEmptyReason.Error,
             reduction.state.emptyReason(),
         )
     }
@@ -411,7 +411,7 @@ class FeedReducerTest {
         val plain = FeedSource(
             id = "nmb",
             name = "NMBXD",
-            accent = ThreadSourceV2.Nmbxd,
+            accent = ThreadSource.Nmbxd,
             capabilities = ai.saniou.thread.domain.model.SourceCapabilities(
                 supportsFeedAggregation = true,
             ),

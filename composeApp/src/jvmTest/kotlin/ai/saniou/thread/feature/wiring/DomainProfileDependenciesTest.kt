@@ -1,6 +1,6 @@
 package ai.saniou.thread.feature.wiring
 
-import ai.saniou.coreui.v2.theme.ThreadSourceV2
+import ai.saniou.coreui.components.theme.ThreadSource
 import ai.saniou.coreui.platform.AttachmentPicker
 import ai.saniou.thread.domain.model.PagedResult
 import ai.saniou.thread.domain.model.SourceCapabilities
@@ -8,7 +8,7 @@ import ai.saniou.thread.domain.model.block.ContentBlock
 import ai.saniou.thread.domain.model.block.ContentBlockScope
 import ai.saniou.thread.domain.model.block.ContentBlockType
 import ai.saniou.thread.domain.model.feed.AggregatedFeedPage
-import ai.saniou.thread.domain.model.forum.Account
+import ai.saniou.thread.domain.model.forum.Account as DomainAccount
 import ai.saniou.thread.domain.model.forum.Author
 import ai.saniou.thread.domain.model.forum.Channel
 import ai.saniou.thread.domain.model.forum.PostAttachment
@@ -19,7 +19,7 @@ import ai.saniou.thread.domain.model.user.LoginStrategy
 import ai.saniou.thread.domain.model.user.UserActionItem
 import ai.saniou.thread.domain.model.user.UserBadge
 import ai.saniou.thread.domain.model.user.UserBadgePage
-import ai.saniou.thread.domain.model.user.PendingPost
+import ai.saniou.thread.domain.model.user.PendingPost as DomainPendingPost
 import ai.saniou.thread.domain.model.user.UserHistorySlice
 import ai.saniou.thread.domain.repository.SettingsRepository
 import ai.saniou.thread.feature.profile.ProfileStatKey
@@ -94,7 +94,7 @@ class DomainProfileDependenciesTest {
         assertFalse(profile.canReport)
         assertNotNull(profile.joinedLabel)
         assertNotNull(profile.lastSeenLabel)
-        assertEquals(ThreadSourceV2.Discourse, profile.accent)
+        assertEquals(ThreadSource.Discourse, profile.accent)
     }
 
     @Test
@@ -136,7 +136,7 @@ class DomainProfileDependenciesTest {
         assertNull(profile.joinedLabel)
         assertFalse(profile.isAdmin)
         assertFalse(profile.isModerator)
-        assertEquals(ThreadSourceV2.Tieba, profile.accent)
+        assertEquals(ThreadSource.Tieba, profile.accent)
     }
 
     @Test
@@ -291,7 +291,7 @@ class DomainProfileDependenciesTest {
 
     @Test
     fun currentAccountMarksTheProfileAsSelfAndDisablesFollow() = runTest {
-        val account = Account(
+        val account = DomainAccount(
             id = "account-1",
             sourceId = "discourse",
             alias = "alice",
@@ -768,7 +768,7 @@ class DomainProfileDependenciesTest {
         profile: UserProfileConnector?,
         relation: UserRelationConnector?,
         source: Source,
-        account: Account? = null,
+        account: DomainAccount? = null,
     ): DomainProfileDependencies = DomainProfileDependencies(
         sourceRepository = ProfileTestSourceRepository(listOf(source)),
         registry = DefaultConnectorRegistry(
@@ -901,7 +901,7 @@ internal class ProfileTestUserProfileConnector(
     var badgeCatalog: Result<UserBadgePage> = Result.success(UserBadgePage()),
     var followers: Result<FollowListPage> = Result.success(FollowListPage()),
     var following: Result<FollowListPage> = Result.success(FollowListPage()),
-    var pending: Result<List<PendingPost>> = Result.success(emptyList()),
+    var pending: Result<List<DomainPendingPost>> = Result.success(emptyList()),
     var reportProfile: Result<Unit> = Result.success(Unit),
 ) : UserProfileConnector {
     /** Every flag the app asked the server to record, as `username to flagTypeId`. */
@@ -966,7 +966,7 @@ internal class ProfileTestUserProfileConnector(
         return following
     }
 
-    override suspend fun getPendingPosts(username: String): Result<List<PendingPost>> = pending
+    override suspend fun getPendingPosts(username: String): Result<List<DomainPendingPost>> = pending
 
     override suspend fun withdrawPendingPost(reviewableId: String): Result<Unit> =
         Result.success(Unit)
@@ -1020,7 +1020,7 @@ internal data class ProfileTestUpload(
     val contentType: String,
 )
 
-internal fun profileTestAccount(sourceId: String, uid: String): Account = Account(
+internal fun profileTestAccount(sourceId: String, uid: String): DomainAccount = DomainAccount(
     id = "account-$sourceId",
     sourceId = sourceId,
     alias = uid,
@@ -1077,24 +1077,24 @@ private class ProfileTestContentBlockRepository : ContentBlockRepository {
 }
 
 internal class ProfileTestAccountRepository(
-    accounts: List<Account>,
+    accounts: List<DomainAccount>,
 ) : AccountRepository {
     private val flow = MutableStateFlow(accounts)
 
-    override fun getCurrentAccounts(): Flow<List<Account>> =
+    override fun getCurrentAccounts(): Flow<List<DomainAccount>> =
         flow.map { list -> list.filter { it.isCurrent } }
 
-    override fun getAccounts(sourceId: String): Flow<List<Account>> =
+    override fun getAccounts(sourceId: String): Flow<List<DomainAccount>> =
         flow.map { list -> list.filter { it.sourceId == sourceId } }
 
-    override fun getCurrentAccount(sourceId: String): Flow<Account?> =
+    override fun getCurrentAccount(sourceId: String): Flow<DomainAccount?> =
         flow.map { list -> list.firstOrNull { it.sourceId == sourceId && it.isCurrent } }
 
-    override suspend fun addAccount(account: Account) {
+    override suspend fun addAccount(account: DomainAccount) {
         flow.value = flow.value + account
     }
 
-    override suspend fun updateAccount(account: Account) {
+    override suspend fun updateAccount(account: DomainAccount) {
         flow.value = flow.value.map { if (it.id == account.id) account else it }
     }
 

@@ -7,15 +7,15 @@ import ai.saniou.thread.domain.paging.PageRequest
 import ai.saniou.thread.domain.paging.PageToken
 import ai.saniou.thread.domain.paging.PagingProfile
 import ai.saniou.thread.domain.source.ConnectorRegistry
-import ai.saniou.thread.domain.source.NestedNode
-import ai.saniou.thread.domain.source.TopicSearchHit
+import ai.saniou.thread.domain.source.NestedNode as DomainNestedNode
+import ai.saniou.thread.domain.source.TopicSearchHit as DomainTopicSearchHit
 import ai.saniou.thread.feature.format.relativeTimeLabel
 import ai.saniou.thread.feature.thread.NestedChildrenPage
 import ai.saniou.thread.feature.thread.NestedContextPage
-import ai.saniou.thread.feature.thread.NestedNodeV2
+import ai.saniou.thread.feature.thread.NestedNode
 import ai.saniou.thread.feature.thread.NestedRootsPage
 import ai.saniou.thread.feature.thread.ThreadNestedDependencies
-import ai.saniou.thread.feature.thread.TopicSearchHitV2
+import ai.saniou.thread.feature.thread.TopicSearchHit
 import ai.saniou.thread.feature.thread.TopicSearchPage
 import kotlinx.coroutines.CancellationException
 
@@ -182,7 +182,7 @@ class DomainThreadNestedDependencies(
  * [timeLabel] is empty when the server sent no timestamp: rendering "刚刚" would be a time the
  * reader was never given. [childCount] stays `null` when the server did not report it.
  */
-private fun NestedNode.toNestedNode(nowMs: Long): NestedNodeV2 = NestedNodeV2(
+private fun DomainNestedNode.toNestedNode(nowMs: Long): NestedNode = NestedNode(
     postId = postId,
     postNumber = postNumber,
     depth = depth,
@@ -194,7 +194,7 @@ private fun NestedNode.toNestedNode(nowMs: Long): NestedNodeV2 = NestedNodeV2(
 )
 
 /** A search hit keeps the server's highlighted blurb verbatim (it may contain `<b>`). */
-private fun TopicSearchHit.toTopicSearchHit(): TopicSearchHitV2 = TopicSearchHitV2(
+private fun DomainTopicSearchHit.toTopicSearchHit(): TopicSearchHit = TopicSearchHit(
     postNumber = postNumber,
     postId = postId,
     blurb = blurb,

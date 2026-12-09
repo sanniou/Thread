@@ -1,19 +1,19 @@
 package ai.saniou.thread.feature.account
 
 import ai.saniou.coreui.interaction.rememberThreadClipboard
-import ai.saniou.coreui.v2.patterns.ThreadListRow
-import ai.saniou.coreui.v2.patterns.ThreadPopoverEntryV2
-import ai.saniou.coreui.v2.patterns.ThreadSheetScaffold
-import ai.saniou.coreui.v2.primitives.ThreadBadge
-import ai.saniou.coreui.v2.primitives.ThreadBadgeTone
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.primitives.ThreadChip
-import ai.saniou.coreui.v2.primitives.ThreadEmptyReasonV2
-import ai.saniou.coreui.v2.primitives.ThreadEmptyState
-import ai.saniou.coreui.v2.primitives.ThreadSpinner
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.patterns.ThreadListRow
+import ai.saniou.coreui.components.patterns.ThreadPopoverEntry
+import ai.saniou.coreui.components.patterns.ThreadSheetScaffold
+import ai.saniou.coreui.components.primitives.ThreadBadge
+import ai.saniou.coreui.components.primitives.ThreadBadgeTone
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonSize
+import ai.saniou.coreui.components.primitives.ThreadButtonVariant
+import ai.saniou.coreui.components.primitives.ThreadChip
+import ai.saniou.coreui.components.primitives.ThreadEmptyReason
+import ai.saniou.coreui.components.primitives.ThreadEmptyState
+import ai.saniou.coreui.components.primitives.ThreadSpinner
+import ai.saniou.coreui.components.theme.ThreadTheme
 import ai.saniou.thread.feature.auth.AuthSessionExpiryBanner
 import ai.saniou.thread.feature.auth.AuthSessionExpiry
 import androidx.compose.foundation.background
@@ -130,9 +130,9 @@ private fun AccountListSheet(
     state: AccountState,
     onEvent: (AccountEvent) -> Unit,
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
     val source = state.selectedSource
     val count = state.selectedAccounts.size
 
@@ -236,7 +236,7 @@ private fun AccountListSheet(
             }
 
             count == 0 -> ThreadEmptyState(
-                reason = ThreadEmptyReasonV2.SignedOut,
+                reason = ThreadEmptyReason.SignedOut,
                 title = source?.let { "「${it.name}」还没有账户" } ?: "还没有账户",
                 body = if (state.canLogin) {
                     "登录后，账户只保存在本机，可随时切换或退出。"
@@ -322,7 +322,7 @@ private fun AccountListSheet(
 
 @Composable
 private fun AccountRow(
-    account: AccountV2,
+    account: Account,
     source: AccountSource?,
     expired: Boolean,
     expiryMessage: String?,
@@ -358,22 +358,22 @@ private fun AccountRow(
         // Copy and re-auth stay reachable from the row itself on both pointer models: hover
         // actions on desktop, the same commands in the context menu (right click / long press).
         contextMenuItems = buildList {
-            add(ThreadPopoverEntryV2.Item(label = "复制登录凭据", onClick = onCopy))
+            add(ThreadPopoverEntry.Item(label = "复制登录凭据", onClick = onCopy))
             if (expired) {
-                add(ThreadPopoverEntryV2.Item(label = "重新登录", onClick = onReauth))
+                add(ThreadPopoverEntry.Item(label = "重新登录", onClick = onReauth))
             }
             if (supportsRevoke) {
                 add(
-                    ThreadPopoverEntryV2.Item(
+                    ThreadPopoverEntry.Item(
                         label = "在本站注销凭据",
                         onClick = onRevoke,
                         destructive = true,
                     ),
                 )
             }
-            add(ThreadPopoverEntryV2.Divider)
+            add(ThreadPopoverEntry.Divider)
             add(
-                ThreadPopoverEntryV2.Item(
+                ThreadPopoverEntry.Item(
                     label = "退出登录",
                     onClick = onSignOut,
                     destructive = true,

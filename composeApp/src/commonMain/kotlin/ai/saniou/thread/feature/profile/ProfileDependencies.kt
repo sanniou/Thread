@@ -1,6 +1,6 @@
 package ai.saniou.thread.feature.profile
 
-import ai.saniou.thread.domain.model.user.PendingPost
+import ai.saniou.thread.domain.model.user.PendingPost as DomainPendingPost
 import ai.saniou.thread.domain.model.user.UserHistorySlice
 import ai.saniou.thread.domain.paging.PageAnchor
 
@@ -64,7 +64,7 @@ interface ProfileDependencies {
      * [Profile.canViewPendingPosts] is true. The list is not paged: the server returns the
      * whole queue.
      */
-    suspend fun pendingPosts(sourceId: String, userId: String): Result<List<PendingPostV2>> =
+    suspend fun pendingPosts(sourceId: String, userId: String): Result<List<PendingPost>> =
         Result.failure(ProfileUnsupportedException("该来源未接入待审内容"))
 
     /** Withdraws one queued post; only offered on the owner's own profile. */

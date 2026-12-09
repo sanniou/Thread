@@ -1,6 +1,6 @@
 package ai.saniou.thread.feature.shell
 
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.theme.ThreadTheme
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Box
@@ -38,7 +38,7 @@ import androidx.compose.ui.unit.dp
  *    Only the pane named by [WorkbenchNavState.focusedPane] traps: the other pane keeps
  *    the default traversal, so the keyboard is never *stuck* in a pane the reader did
  *    not choose.
- * 2. **Draws the focus indicator** with `ThreadThemeV2.colors.focusRing` (a token,
+ * 2. **Draws the focus indicator** with `ThreadTheme.colors.focusRing` (a token,
  *    not a Material outline) as a 1dp border, only while this pane owns the keyboard.
  * 3. **Lands real focus on request.** [requestToken] is incremented by
  *    [WorkbenchAction.TogglePaneFocus]; only then does the frame ask Compose for focus
@@ -56,7 +56,7 @@ internal fun WorkbenchPaneFocusFrame(
     onFocusEntered: () -> Unit = {},
     content: @Composable () -> Unit,
 ) {
-    val colors = ThreadThemeV2.colors
+    val colors = ThreadTheme.colors
     val requester = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
     // Plain state on purpose: the Tab trap reads it *inside* the same key dispatch that

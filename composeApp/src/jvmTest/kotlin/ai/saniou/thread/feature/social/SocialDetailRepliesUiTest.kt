@@ -49,7 +49,7 @@ class SocialDetailRepliesUiTest {
 
     @Test
     fun anInFlightConversationShowsTheLoadingCopyAndThenTheRows() = runComposeUiTest {
-        val gate = CompletableDeferred<List<SocialPostV2>>()
+        val gate = CompletableDeferred<List<SocialPost>>()
         val dependencies = FakeSocialDependencies(
             onDetail = { _, _ -> Result.success(SocialDetailData(post = post)) },
             onLoadConversation = { _, _ -> Result.success(gate.await()) },

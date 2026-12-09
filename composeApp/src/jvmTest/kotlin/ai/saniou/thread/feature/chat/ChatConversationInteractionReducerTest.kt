@@ -143,8 +143,8 @@ class ChatConversationInteractionReducerTest {
         val state = testChatConversationState().copy(
             membersOpen = true,
             members = listOf(
-                ChatMemberV2(userId = "u2", username = "bob"),
-                ChatMemberV2(userId = "u3", username = "akari"),
+                ChatMember(userId = "u2", username = "bob"),
+                ChatMember(userId = "u3", username = "akari"),
             ),
         )
         val requested = reduce(

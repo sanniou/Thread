@@ -1,6 +1,6 @@
 package ai.saniou.thread.feature.settings
 
-import ai.saniou.coreui.v2.theme.ThreadDensityV2
+import ai.saniou.coreui.components.theme.ThreadDensity
 import ai.saniou.thread.domain.model.settings.AppearancePreferences
 import ai.saniou.thread.feature.shell.WorkbenchDestination
 import ai.saniou.thread.feature.shell.WorkbenchShortcutId

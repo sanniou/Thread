@@ -1,15 +1,15 @@
 package ai.saniou.thread.feature.settings
 
-import ai.saniou.coreui.v2.patterns.ThreadListRow
-import ai.saniou.coreui.v2.primitives.ThreadBadge
-import ai.saniou.coreui.v2.primitives.ThreadBadgeTone
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.primitives.ThreadDivider
-import ai.saniou.coreui.v2.primitives.ThreadDividerInset
-import ai.saniou.coreui.v2.primitives.ThreadTextField
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.patterns.ThreadListRow
+import ai.saniou.coreui.components.primitives.ThreadBadge
+import ai.saniou.coreui.components.primitives.ThreadBadgeTone
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonSize
+import ai.saniou.coreui.components.primitives.ThreadButtonVariant
+import ai.saniou.coreui.components.primitives.ThreadDivider
+import ai.saniou.coreui.components.primitives.ThreadDividerInset
+import ai.saniou.coreui.components.primitives.ThreadTextField
+import ai.saniou.coreui.components.theme.ThreadTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -67,7 +67,7 @@ internal fun SettingsNetworkSection(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = ThreadThemeV2.spacing.s5),
+                    .padding(horizontal = ThreadTheme.spacing.s5),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 ThreadButton(
@@ -191,12 +191,12 @@ private fun DohProviderRows(
     enabled: Boolean,
     onSelect: (NetworkDohProvider) -> Unit,
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
     Column(modifier = Modifier.fillMaxWidth()) {
         Text(
             text = "DoH 解析服务",
-            style = ThreadThemeV2.typography.uiBody,
+            style = ThreadTheme.typography.uiBody,
             color = if (enabled) colors.ink else colors.inkDisabled,
             maxLines = 1,
             modifier = Modifier.padding(
@@ -250,7 +250,7 @@ private fun DohTestRow(
     enabled: Boolean,
     onTest: () -> Unit,
 ) {
-    val spacing = ThreadThemeV2.spacing
+    val spacing = ThreadTheme.spacing
     val running = network.testPhase == DohTestPhase.Running
     SettingsControlShell(
         title = "测试解析",
@@ -280,8 +280,8 @@ private fun DohTestRow(
 
 @Composable
 private fun DohTestResultLine(phase: DohTestPhase) {
-    val colors = ThreadThemeV2.colors
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val typography = ThreadTheme.typography
     val text: String
     val color: androidx.compose.ui.graphics.Color
     when (phase) {
@@ -348,8 +348,8 @@ internal fun NetworkCommitField(
     enabled: Boolean,
     testTag: String,
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -382,7 +382,7 @@ internal fun NetworkCommitField(
             if (dirty) {
                 Text(
                     text = "尚未保存",
-                    style = ThreadThemeV2.typography.meta,
+                    style = ThreadTheme.typography.meta,
                     color = colors.inkMuted,
                 )
             }
@@ -402,11 +402,11 @@ internal fun NetworkCommitField(
 private fun NetworkNote(text: String, error: Boolean = false) {
     Text(
         text = text,
-        style = ThreadThemeV2.typography.meta,
-        color = if (error) ThreadThemeV2.colors.danger else ThreadThemeV2.colors.inkMuted,
+        style = ThreadTheme.typography.meta,
+        color = if (error) ThreadTheme.colors.danger else ThreadTheme.colors.inkMuted,
         modifier = Modifier.padding(
-            horizontal = ThreadThemeV2.spacing.s5,
-            vertical = ThreadThemeV2.spacing.s3,
+            horizontal = ThreadTheme.spacing.s5,
+            vertical = ThreadTheme.spacing.s3,
         ),
     )
 }

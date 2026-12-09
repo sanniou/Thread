@@ -1,11 +1,11 @@
 package ai.saniou.thread.feature.settings
 
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.primitives.ThreadDivider
-import ai.saniou.coreui.v2.primitives.ThreadDividerInset
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonSize
+import ai.saniou.coreui.components.primitives.ThreadButtonVariant
+import ai.saniou.coreui.components.primitives.ThreadDivider
+import ai.saniou.coreui.components.primitives.ThreadDividerInset
+import ai.saniou.coreui.components.theme.ThreadTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -113,7 +113,7 @@ internal fun SettingsStorageSection(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = ThreadThemeV2.spacing.s5, vertical = ThreadThemeV2.spacing.s3),
+                .padding(horizontal = ThreadTheme.spacing.s5, vertical = ThreadTheme.spacing.s3),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.End,
         ) {
@@ -146,9 +146,9 @@ private fun SettingsStorageSizeRow(
     value: String,
     testTag: String,
 ) {
-    val colors = ThreadThemeV2.colors
-    val typography = ThreadThemeV2.typography
-    val spacing = ThreadThemeV2.spacing
+    val colors = ThreadTheme.colors
+    val typography = ThreadTheme.typography
+    val spacing = ThreadTheme.spacing
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -184,9 +184,9 @@ private fun StorageActionRow(
     testTag: String,
     onClear: () -> Unit,
 ) {
-    val colors = ThreadThemeV2.colors
-    val typography = ThreadThemeV2.typography
-    val spacing = ThreadThemeV2.spacing
+    val colors = ThreadTheme.colors
+    val typography = ThreadTheme.typography
+    val spacing = ThreadTheme.spacing
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -224,14 +224,14 @@ private fun StorageActionRow(
 
 @Composable
 private fun StorageNote(text: String, error: Boolean = false) {
-    val colors = ThreadThemeV2.colors
+    val colors = ThreadTheme.colors
     Text(
         text = text,
-        style = ThreadThemeV2.typography.meta,
+        style = ThreadTheme.typography.meta,
         color = if (error) colors.danger else colors.inkMuted,
         modifier = Modifier.padding(
-            horizontal = ThreadThemeV2.spacing.s5,
-            vertical = ThreadThemeV2.spacing.s4,
+            horizontal = ThreadTheme.spacing.s5,
+            vertical = ThreadTheme.spacing.s4,
         ),
     )
 }

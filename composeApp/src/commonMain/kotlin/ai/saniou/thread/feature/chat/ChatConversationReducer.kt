@@ -281,9 +281,9 @@ internal fun onChannelLoaded(
 ): ChatConversationReduction {
     val channel = event.channel ?: return state.reduction()
     val level = if (
-        state.notificationLevel == ChatNotificationLevelV2.Normal && channel.muted
+        state.notificationLevel == ChatNotificationLevel.Normal && channel.muted
     ) {
-        ChatNotificationLevelV2.Muted
+        ChatNotificationLevel.Muted
     } else {
         state.notificationLevel
     }
@@ -360,7 +360,7 @@ internal fun onLoadPast(state: ChatConversationState): ChatConversationReduction
     val target = state.messages.firstOrNull()?.id
     return state.copy(loadingWindow = ChatWindowMode.Past).reduction(
         ChatConversationEffect.LoadWindow(
-            direction = ChatMessageDirectionV2.Past,
+            direction = ChatMessageDirection.Past,
             targetMessageId = target,
             fetchFromLastRead = false,
             mode = ChatWindowMode.Past,
@@ -373,7 +373,7 @@ internal fun onLoadFuture(state: ChatConversationState): ChatConversationReducti
     val target = state.messages.lastOrNull()?.id
     return state.copy(loadingWindow = ChatWindowMode.Future).reduction(
         ChatConversationEffect.LoadWindow(
-            direction = ChatMessageDirectionV2.Future,
+            direction = ChatMessageDirection.Future,
             targetMessageId = target,
             fetchFromLastRead = false,
             mode = ChatWindowMode.Future,

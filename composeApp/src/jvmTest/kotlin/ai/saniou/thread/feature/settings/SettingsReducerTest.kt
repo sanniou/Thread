@@ -1,10 +1,10 @@
 package ai.saniou.thread.feature.settings
 
-import ai.saniou.coreui.v2.content.BodyEmojiSizeV2
-import ai.saniou.coreui.v2.theme.ThreadAccentV2
-import ai.saniou.coreui.v2.theme.ThreadDensityV2
-import ai.saniou.coreui.v2.theme.ThreadFontFamilyV2
-import ai.saniou.coreui.v2.theme.ThreadNavLayoutV2
+import ai.saniou.coreui.components.content.BodyEmojiSize
+import ai.saniou.coreui.components.theme.ThreadAccent
+import ai.saniou.coreui.components.theme.ThreadDensity
+import ai.saniou.coreui.components.theme.ThreadFontFamily
+import ai.saniou.coreui.components.theme.ThreadNavLayout
 import ai.saniou.thread.domain.model.settings.AccentScheme
 import ai.saniou.thread.domain.model.settings.AppearancePreferences
 import ai.saniou.thread.domain.model.settings.InterfaceFont
@@ -61,17 +61,17 @@ class SettingsReducerTest {
     fun fontAndAccentSelectionsPersistTheDomainValue() {
         val font = reduce(
             loadedSettingsState(),
-            SettingsEvent.FontFamilySelected(ThreadFontFamilyV2.Serif),
+            SettingsEvent.FontFamilySelected(ThreadFontFamily.Serif),
         )
-        assertEquals(ThreadFontFamilyV2.Serif, font.state.appearance.fontFamily)
+        assertEquals(ThreadFontFamily.Serif, font.state.appearance.fontFamily)
         val fontSave = assertIs<SettingsEffect.Save>(font.effects.single())
         assertEquals(InterfaceFont.SERIF, fontSave.preferences.fontFamily)
 
         val accent = reduce(
             font.state,
-            SettingsEvent.AccentSelected(ThreadAccentV2.Teal),
+            SettingsEvent.AccentSelected(ThreadAccent.Teal),
         )
-        assertEquals(ThreadAccentV2.Teal, accent.state.appearance.accent)
+        assertEquals(ThreadAccent.Teal, accent.state.appearance.accent)
         val accentSave = assertIs<SettingsEffect.Save>(accent.effects.single())
         assertEquals(AccentScheme.TEAL, accentSave.preferences.accent)
         // The appearance edit must not disturb the other persisted choices.
@@ -82,11 +82,11 @@ class SettingsReducerTest {
     fun reselectingTheCurrentFontOrAccentDoesNotWriteAgain() {
         val state = loadedSettingsState()
         assertTrue(
-            reduce(state, SettingsEvent.FontFamilySelected(ThreadFontFamilyV2.System))
+            reduce(state, SettingsEvent.FontFamilySelected(ThreadFontFamily.System))
                 .effects.isEmpty(),
         )
         assertTrue(
-            reduce(state, SettingsEvent.AccentSelected(ThreadAccentV2.Default))
+            reduce(state, SettingsEvent.AccentSelected(ThreadAccent.Default))
                 .effects.isEmpty(),
         )
     }
@@ -137,7 +137,7 @@ class SettingsReducerTest {
 
         val second = reduce(
             confirmed,
-            SettingsEvent.DensitySelected(ThreadDensityV2.Spacious),
+            SettingsEvent.DensitySelected(ThreadDensity.Spacious),
         ).state
         val rolledBack = reduce(
             second,
@@ -305,7 +305,7 @@ class SettingsReducerTest {
     fun densityAndMotionChangesSaveTheDomainEnums() {
         val density = reduce(
             loadedSettingsState(),
-            SettingsEvent.DensitySelected(ThreadDensityV2.Compact),
+            SettingsEvent.DensitySelected(ThreadDensity.Compact),
         )
         val densityEffect = assertIs<SettingsEffect.Save>(density.effects.single())
         assertEquals(InterfaceDensity.COMPACT, densityEffect.preferences.density)
@@ -494,7 +494,7 @@ class SettingsReducerTest {
 
         val emoji = reduce(
             loadedSettingsState(),
-            SettingsEvent.EmojiSizeSelected(BodyEmojiSizeV2.Large),
+            SettingsEvent.EmojiSizeSelected(BodyEmojiSize.Large),
         ).let { assertIs<SettingsEffect.Save>(it.effects.single()).preferences }
         assertEquals(PostEmojiSize.LARGE, emoji.postEmojiSize)
 
@@ -521,7 +521,7 @@ class SettingsReducerTest {
     fun navigationLayoutAndOrderPersistAsDomainValues() {
         val layout = reduce(
             loadedSettingsState(),
-            SettingsEvent.NavLayoutSelected(ThreadNavLayoutV2.Rail),
+            SettingsEvent.NavLayoutSelected(ThreadNavLayout.Rail),
         ).let { assertIs<SettingsEffect.Save>(it.effects.single()).preferences }
         assertEquals(NavigationLayout.RAIL, layout.navLayout)
 

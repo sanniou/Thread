@@ -1,10 +1,10 @@
 package ai.saniou.thread.feature.auth
 
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.primitives.ThreadChip
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonSize
+import ai.saniou.coreui.components.primitives.ThreadButtonVariant
+import ai.saniou.coreui.components.primitives.ThreadChip
+import ai.saniou.coreui.components.theme.ThreadTheme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
@@ -55,9 +55,9 @@ fun AuthOnboardingSheet(
     modifier: Modifier = Modifier,
 ) {
     if (!state.visible) return
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
     // A real modal, not a full-size Box: the surface has no dismiss gesture and must swallow
     // both pointer input and shell chords, otherwise a click under the overlay (or ⌘K) would
     // drive a screen the reader cannot see.
@@ -206,17 +206,17 @@ fun AuthOnboardingSheet(
 private fun OnboardingPoint(index: String, text: String) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(ThreadThemeV2.spacing.s2),
+        horizontalArrangement = Arrangement.spacedBy(ThreadTheme.spacing.s2),
     ) {
         Text(
             text = index,
-            style = ThreadThemeV2.typography.micro,
-            color = ThreadThemeV2.colors.accent,
+            style = ThreadTheme.typography.micro,
+            color = ThreadTheme.colors.accent,
         )
         Text(
             text = text,
-            style = ThreadThemeV2.typography.uiBody,
-            color = ThreadThemeV2.colors.inkSecondary,
+            style = ThreadTheme.typography.uiBody,
+            color = ThreadTheme.colors.inkSecondary,
         )
     }
 }

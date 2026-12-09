@@ -44,7 +44,7 @@ import kotlinx.coroutines.CancellationException
  * only supplies the host's real ports:
  * - [ChannelDependencies.publishTopic] is `PostingConnector.createThread`; a result without
  *   a post/topic id is a failure and its message lands inline, never a painted 发布成功.
- * - drafts are stored under the same `CHANNEL` key the v2 Compose page uses
+ * - drafts are stored under the same `CHANNEL` key the Compose page uses
  *   ([PostDraftKey] + [PostDraftTargetKind.CHANNEL]), so one board keeps one draft rather than
  *   two competing copies.
  * - poll/body-limit/attachment limits are the source's own declarations; nothing is guessed.

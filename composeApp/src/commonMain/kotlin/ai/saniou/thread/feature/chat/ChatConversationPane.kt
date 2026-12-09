@@ -1,28 +1,28 @@
 package ai.saniou.thread.feature.chat
 
-import ai.saniou.coreui.v2.patterns.ThreadPopoverEntryV2
-import ai.saniou.coreui.v2.patterns.ThreadPopoverMenu
-import ai.saniou.coreui.v2.patterns.ThreadSheetScaffold
-import ai.saniou.coreui.v2.primitives.ThreadAvatar
-import ai.saniou.coreui.v2.primitives.ThreadAvatarSizeV2
-import ai.saniou.coreui.v2.primitives.ThreadBadge
-import ai.saniou.coreui.v2.primitives.ThreadBadgeTone
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.primitives.ThreadDivider
-import ai.saniou.coreui.v2.primitives.ThreadEmptyReasonV2
-import ai.saniou.coreui.v2.primitives.ThreadEmptyState
-import ai.saniou.coreui.v2.primitives.ThreadErrorState
-import ai.saniou.coreui.v2.primitives.ThreadIconButton
-import ai.saniou.coreui.v2.primitives.ThreadIconButtonEmphasisV2
-import ai.saniou.coreui.v2.primitives.ThreadIconButtonSizeV2
-import ai.saniou.coreui.v2.primitives.ThreadSearchField
-import ai.saniou.coreui.v2.primitives.ThreadSearchGlyphV2
-import ai.saniou.coreui.v2.primitives.ThreadSpinner
-import ai.saniou.coreui.v2.primitives.ThreadTextField
-import ai.saniou.coreui.v2.primitives.ThreadTextFieldAppearanceV2
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.patterns.ThreadPopoverEntry
+import ai.saniou.coreui.components.patterns.ThreadPopoverMenu
+import ai.saniou.coreui.components.patterns.ThreadSheetScaffold
+import ai.saniou.coreui.components.primitives.ThreadAvatar
+import ai.saniou.coreui.components.primitives.ThreadAvatarSize
+import ai.saniou.coreui.components.primitives.ThreadBadge
+import ai.saniou.coreui.components.primitives.ThreadBadgeTone
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonSize
+import ai.saniou.coreui.components.primitives.ThreadButtonVariant
+import ai.saniou.coreui.components.primitives.ThreadDivider
+import ai.saniou.coreui.components.primitives.ThreadEmptyReason
+import ai.saniou.coreui.components.primitives.ThreadEmptyState
+import ai.saniou.coreui.components.primitives.ThreadErrorState
+import ai.saniou.coreui.components.primitives.ThreadIconButton
+import ai.saniou.coreui.components.primitives.ThreadIconButtonEmphasis
+import ai.saniou.coreui.components.primitives.ThreadIconButtonSize
+import ai.saniou.coreui.components.primitives.ThreadSearchField
+import ai.saniou.coreui.components.primitives.ThreadSearchGlyph
+import ai.saniou.coreui.components.primitives.ThreadSpinner
+import ai.saniou.coreui.components.primitives.ThreadTextField
+import ai.saniou.coreui.components.primitives.ThreadTextFieldAppearance
+import ai.saniou.coreui.components.theme.ThreadTheme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -93,7 +93,7 @@ fun ChatConversationPane(
     modifier: Modifier = Modifier,
     onBack: (() -> Unit)? = null,
 ) {
-    val colors = ThreadThemeV2.colors
+    val colors = ThreadTheme.colors
     val listState = rememberLazyListState()
     // One leading paging item keeps message index arithmetic stable.
     val leadingItems = 1
@@ -203,7 +203,7 @@ fun ChatConversationPane(
                     )
 
                     state.messages.isEmpty() -> ThreadEmptyState(
-                        reason = ThreadEmptyReasonV2.NoContent,
+                        reason = ThreadEmptyReason.NoContent,
                         title = "这个频道还没有消息",
                         body = "发送第一条消息，或回到列表选择其他频道。",
                     )
@@ -267,12 +267,12 @@ fun ChatConversationPane(
         ) {
             Text(
                 text = "消息会从频道中删除；你可以在同一位置使用「恢复」把它恢复。",
-                style = ThreadThemeV2.typography.uiBody,
-                color = ThreadThemeV2.colors.inkSecondary,
+                style = ThreadTheme.typography.uiBody,
+                color = ThreadTheme.colors.inkSecondary,
                 modifier = Modifier.padding(
-                    start = ThreadThemeV2.spacing.s6,
-                    end = ThreadThemeV2.spacing.s6,
-                    bottom = ThreadThemeV2.spacing.s4,
+                    start = ThreadTheme.spacing.s6,
+                    end = ThreadTheme.spacing.s6,
+                    bottom = ThreadTheme.spacing.s4,
                 ),
             )
         }

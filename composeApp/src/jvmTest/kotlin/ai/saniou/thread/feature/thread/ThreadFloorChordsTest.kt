@@ -1,7 +1,7 @@
 package ai.saniou.thread.feature.thread
 
-import ai.saniou.coreui.v2.primitives.LocalThreadTextInputFocusTrackerV2
-import ai.saniou.coreui.v2.primitives.ThreadTextInputFocusTrackerV2
+import ai.saniou.coreui.components.primitives.LocalThreadTextInputFocusTracker
+import ai.saniou.coreui.components.primitives.ThreadTextInputFocusTracker
 import ai.saniou.thread.feature.TestTheme
 import ai.saniou.thread.feature.preview.PreviewDiscourseCapabilities
 import ai.saniou.thread.feature.preview.PreviewTiebaCapabilities
@@ -170,8 +170,8 @@ class ThreadFloorChordPageTest {
     private fun Host(harness: Harness) {
         // The workbench shell provides this tracker in production; the page's chord guard
         // and the composer field must see the same counter in a test too.
-        val tracker = remember { ThreadTextInputFocusTrackerV2() }
-        CompositionLocalProvider(LocalThreadTextInputFocusTrackerV2 provides tracker) {
+        val tracker = remember { ThreadTextInputFocusTracker() }
+        CompositionLocalProvider(LocalThreadTextInputFocusTracker provides tracker) {
             TestTheme(width = 1_280.dp, height = 900.dp) {
                 ThreadPage(state = harness.state, onEvent = harness.onEvent)
             }

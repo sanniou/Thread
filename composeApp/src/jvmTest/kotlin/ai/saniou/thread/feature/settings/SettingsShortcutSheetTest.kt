@@ -1,7 +1,7 @@
 package ai.saniou.thread.feature.settings
 
-import ai.saniou.coreui.v2.theme.ThreadDensityV2
-import ai.saniou.coreui.v2.theme.ThreadThemeModeV2
+import ai.saniou.coreui.components.theme.ThreadDensity
+import ai.saniou.coreui.components.theme.ThreadThemeMode
 import ai.saniou.thread.feature.TestTheme
 import ai.saniou.thread.feature.shell.WorkbenchAction
 import ai.saniou.thread.feature.shell.WorkbenchDestination
@@ -220,8 +220,8 @@ class SettingsShortcutSheetTest {
                     list = {},
                     reading = {},
                     strings = WorkbenchStrings.Default,
-                    themeMode = ThreadThemeModeV2.Paper,
-                    density = ThreadDensityV2.Comfortable,
+                    themeMode = ThreadThemeMode.Paper,
+                    density = ThreadDensity.Comfortable,
                 )
             }
         }
@@ -276,8 +276,8 @@ class SettingsShortcutSheetTest {
                 list = {},
                 reading = {},
                 strings = WorkbenchStrings.Default,
-                themeMode = ThreadThemeModeV2.Paper,
-                density = ThreadDensityV2.Comfortable,
+                themeMode = ThreadThemeMode.Paper,
+                density = ThreadDensity.Comfortable,
                 onRefresh = onRefresh,
                 onCompose = onCompose,
                 onToggleInboxQuickPanel = onToggleQuickPanel,

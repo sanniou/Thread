@@ -1,10 +1,10 @@
 package ai.saniou.thread.feature.thread
 
-import ai.saniou.coreui.v2.patterns.ThreadSheetScaffold
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.patterns.ThreadSheetScaffold
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonSize
+import ai.saniou.coreui.components.primitives.ThreadButtonVariant
+import ai.saniou.coreui.components.theme.ThreadTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -129,7 +129,7 @@ private fun ReadingChrome(
     store: ThreadReadingStore,
     currentFloor: Long?,
 ) {
-    val spacing = ThreadThemeV2.spacing
+    val spacing = ThreadTheme.spacing
     var tocOpen by remember(state.header?.topicId) { mutableStateOf(false) }
     var tocSheetOpen by remember(state.header?.topicId) { mutableStateOf(false) }
     var progressOpen by remember(state.header?.topicId) { mutableStateOf(false) }
@@ -212,9 +212,9 @@ private fun ReadingChrome(
 /** A visible way out of immersive mode; without it the mode would look like missing chrome. */
 @Composable
 private fun ImmersiveBanner(onExit: () -> Unit) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
     Box(Modifier.fillMaxSize()) {
         Column(
             modifier = Modifier

@@ -1,6 +1,6 @@
 package ai.saniou.thread.feature.topichub
 
-import ai.saniou.coreui.v2.theme.ThreadSourceV2
+import ai.saniou.coreui.components.theme.ThreadSource
 import androidx.compose.runtime.Immutable
 
 /** One aggregated thread row; every field comes from the connector payload. */
@@ -27,7 +27,7 @@ data class TopicHubForum(
 
 /** Presentation copy of the domain `TopicHub`. */
 @Immutable
-data class TopicHubV2(
+data class TopicHub(
     val id: String,
     val name: String,
     val description: String = "",
@@ -47,9 +47,9 @@ data class TopicHubState(
     val topicId: String,
     val topicName: String = "",
     val phase: TopicHubPhase = TopicHubPhase.Loading,
-    val hub: TopicHubV2? = null,
+    val hub: TopicHub? = null,
     val error: String? = null,
-    val accent: ThreadSourceV2 = ThreadSourceV2.Feed,
+    val accent: ThreadSource = ThreadSource.Feed,
 ) {
     val title: String
         get() = hub?.name?.takeIf { it.isNotBlank() }
@@ -63,7 +63,7 @@ data class TopicHubState(
 sealed interface TopicHubEvent {
     data object Load : TopicHubEvent
     data object Retry : TopicHubEvent
-    data class Loaded(val hub: TopicHubV2?) : TopicHubEvent
+    data class Loaded(val hub: TopicHub?) : TopicHubEvent
     data class Failed(val message: String) : TopicHubEvent
     data object Unsupported : TopicHubEvent
     data class OpenThread(val topicId: String) : TopicHubEvent

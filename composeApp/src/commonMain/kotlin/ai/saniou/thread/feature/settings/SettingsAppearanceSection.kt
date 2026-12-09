@@ -1,13 +1,13 @@
 package ai.saniou.thread.feature.settings
 
-import ai.saniou.coreui.v2.content.BodyEmojiSizeV2
-import ai.saniou.coreui.v2.patterns.ThreadSectionHeader
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.primitives.ThreadDivider
-import ai.saniou.coreui.v2.primitives.ThreadDividerInset
-import ai.saniou.coreui.v2.theme.ThreadDensityV2
+import ai.saniou.coreui.components.content.BodyEmojiSize
+import ai.saniou.coreui.components.patterns.ThreadSectionHeader
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonSize
+import ai.saniou.coreui.components.primitives.ThreadButtonVariant
+import ai.saniou.coreui.components.primitives.ThreadDivider
+import ai.saniou.coreui.components.primitives.ThreadDividerInset
+import ai.saniou.coreui.components.theme.ThreadDensity
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -21,21 +21,21 @@ import androidx.compose.ui.platform.testTag
 
 internal val ThemeOptions = ThemeChoice.entries
 
-internal val FontFamilyOptions = ai.saniou.coreui.v2.theme.ThreadFontFamilyV2.entries
+internal val FontFamilyOptions = ai.saniou.coreui.components.theme.ThreadFontFamily.entries
 
-internal val AccentOptions = ai.saniou.coreui.v2.theme.ThreadAccentV2.entries
+internal val AccentOptions = ai.saniou.coreui.components.theme.ThreadAccent.entries
 
 internal val DensityOptions = listOf(
-    ai.saniou.coreui.v2.theme.ThreadDensityV2.Comfortable,
-    ai.saniou.coreui.v2.theme.ThreadDensityV2.Compact,
-    ai.saniou.coreui.v2.theme.ThreadDensityV2.Spacious,
+    ai.saniou.coreui.components.theme.ThreadDensity.Comfortable,
+    ai.saniou.coreui.components.theme.ThreadDensity.Compact,
+    ai.saniou.coreui.components.theme.ThreadDensity.Spacious,
 )
 
 internal val MotionOptions = listOf(false, true)
 
 internal val VisibilityOptions = listOf(true, false)
 
-internal val EmojiSizeOptions = BodyEmojiSizeV2.entries
+internal val EmojiSizeOptions = BodyEmojiSize.entries
 
 internal val TreeDefaultOptions = listOf(false, true)
 
@@ -275,8 +275,8 @@ internal fun ReadingSection(
     }
 }
 
-private fun emojiSizeLabel(size: BodyEmojiSizeV2): String = when (size) {
-    BodyEmojiSizeV2.Small -> "小"
-    BodyEmojiSizeV2.Normal -> "标准"
-    BodyEmojiSizeV2.Large -> "大"
+private fun emojiSizeLabel(size: BodyEmojiSize): String = when (size) {
+    BodyEmojiSize.Small -> "小"
+    BodyEmojiSize.Normal -> "标准"
+    BodyEmojiSize.Large -> "大"
 }

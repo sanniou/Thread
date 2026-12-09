@@ -1,7 +1,7 @@
 package ai.saniou.thread.feature.settings
 
-import ai.saniou.coreui.v2.primitives.ThreadSegmentedTabs
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.primitives.ThreadSegmentedTabs
+import ai.saniou.coreui.components.theme.ThreadTheme
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable

@@ -8,7 +8,7 @@ import ai.saniou.coreui.design.primitives.ThreadIconButtonVariant
 import ai.saniou.coreui.design.primitives.ThreadPaneHeader
 import ai.saniou.coreui.design.tokens.ThreadLayout
 import ai.saniou.coreui.design.tokens.ThreadTheme
-import ai.saniou.coreui.v2.theme.ThreadSourceV2
+import ai.saniou.coreui.components.theme.ThreadSource
 import ai.saniou.thread.domain.model.SourceCapabilities
 import ai.saniou.thread.feature.thread.ThreadDependencies
 import ai.saniou.thread.feature.thread.ThreadEvent
@@ -57,8 +57,8 @@ import kotlinx.coroutines.launch
 /**
  * Right column: the real reader for the selected topic.
  *
- * Stateful wrapper around the v2 `ThreadStore`: opening a topic is the same `loadThread`
- * read the v2 reader performs, liking calls the same `setPostLiked` port, and the dock posts
+ * Stateful wrapper around the `ThreadStore`: opening a topic is the same `loadThread`
+ * read the reader performs, liking calls the same `setPostLiked` port, and the dock posts
  * through the same `sendReply` path (`TopicRepository`/`PostActionConnector` behind
  * `DomainThreadDependencies`).
  */
@@ -67,7 +67,7 @@ fun ThreadReaderHost(
     topicId: String,
     sourceId: String,
     sourceName: String,
-    accent: ThreadSourceV2,
+    accent: ThreadSource,
     capabilities: SourceCapabilities,
     channelName: String,
     dependencies: ThreadDependencies,

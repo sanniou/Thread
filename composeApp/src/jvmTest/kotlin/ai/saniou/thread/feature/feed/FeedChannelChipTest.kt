@@ -1,6 +1,6 @@
 package ai.saniou.thread.feature.feed
 
-import ai.saniou.coreui.v2.theme.ThreadSourceV2
+import ai.saniou.coreui.components.theme.ThreadSource
 import ai.saniou.thread.feature.TestTheme
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
@@ -39,7 +39,7 @@ class FeedChannelChipTest {
         supportsChannelNavigation: Boolean = true,
         rows: List<FeedItem> = listOf(item),
     ) = FeedState(
-        sources = listOf(FeedSource("tieba", "贴吧", ThreadSourceV2.Tieba)),
+        sources = listOf(FeedSource("tieba", "贴吧", ThreadSource.Tieba)),
         items = rows,
         supportsChannelNavigation = supportsChannelNavigation,
         phase = FeedLoadPhase.Ready,
@@ -156,7 +156,7 @@ class FeedChannelChipTest {
         val openedChannels = mutableListOf<Pair<String, String>>()
 
         override suspend fun sources(): List<FeedSource> =
-            listOf(FeedSource("tieba", "贴吧", ThreadSourceV2.Tieba))
+            listOf(FeedSource("tieba", "贴吧", ThreadSource.Tieba))
 
         override suspend fun load(query: FeedQuery): Result<FeedPageData> =
             Result.success(FeedPageData(items = emptyList()))

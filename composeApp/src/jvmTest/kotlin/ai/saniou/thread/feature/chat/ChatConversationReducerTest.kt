@@ -87,7 +87,7 @@ class ChatConversationReducerTest {
         assertEquals(
             listOf<ChatConversationEffect>(
                 ChatConversationEffect.LoadWindow(
-                    direction = ChatMessageDirectionV2.Past,
+                    direction = ChatMessageDirection.Past,
                     targetMessageId = "m1",
                     fetchFromLastRead = false,
                     mode = ChatWindowMode.Past,
@@ -121,7 +121,7 @@ class ChatConversationReducerTest {
         assertEquals(
             listOf<ChatConversationEffect>(
                 ChatConversationEffect.LoadWindow(
-                    direction = ChatMessageDirectionV2.Future,
+                    direction = ChatMessageDirection.Future,
                     targetMessageId = "m3",
                     fetchFromLastRead = false,
                     mode = ChatWindowMode.Future,
@@ -331,7 +331,7 @@ class ChatConversationReducerTest {
         )
         assertEquals(
             listOf<ChatConversationEffect>(
-                ChatConversationEffect.React("m2", "👍", ChatReactionActionV2.Add),
+                ChatConversationEffect.React("m2", "👍", ChatReactionAction.Add),
             ),
             added.effects,
         )
@@ -343,7 +343,7 @@ class ChatConversationReducerTest {
         assertTrue(removed.state.message("m2")?.reactions?.isEmpty() == true)
         assertEquals(
             listOf<ChatConversationEffect>(
-                ChatConversationEffect.React("m2", "👍", ChatReactionActionV2.Remove),
+                ChatConversationEffect.React("m2", "👍", ChatReactionAction.Remove),
             ),
             removed.effects,
         )
@@ -418,7 +418,7 @@ class ChatConversationReducerTest {
         val loaded = reduce(
             opened.state,
             ChatConversationEvent.PinsLoaded(
-                listOf(ChatPinV2(message = testChatMessage(id = "m1"), pinnedBy = "bob")),
+                listOf(ChatPin(message = testChatMessage(id = "m1"), pinnedBy = "bob")),
             ),
         ).state
         assertEquals(1, loaded.pins.size)
@@ -465,7 +465,7 @@ class ChatConversationReducerTest {
         val loaded = reduce(
             opened.state,
             ChatConversationEvent.MembersLoaded(
-                listOf(ChatMemberV2(username = "alice", following = true)),
+                listOf(ChatMember(username = "alice", following = true)),
             ),
         ).state
         assertEquals(1, loaded.members.size)
@@ -562,19 +562,19 @@ class ChatConversationReducerTest {
             ChatConversationState(channelId = "general"),
             ChatConversationEvent.ChannelLoaded(testChatChannelHeader(muted = true)),
         ).state
-        assertEquals(ChatNotificationLevelV2.Muted, muted.notificationLevel)
+        assertEquals(ChatNotificationLevel.Muted, muted.notificationLevel)
         assertTrue(muted.isMuted)
 
         val changed = reduce(
             muted,
-            ChatConversationEvent.SetNotificationLevel(ChatNotificationLevelV2.Always),
+            ChatConversationEvent.SetNotificationLevel(ChatNotificationLevel.Always),
         )
-        assertEquals(ChatNotificationLevelV2.Always, changed.state.notificationLevel)
+        assertEquals(ChatNotificationLevel.Always, changed.state.notificationLevel)
         assertEquals(
             listOf<ChatConversationEffect>(
                 ChatConversationEffect.SetNotificationLevel(
-                    level = ChatNotificationLevelV2.Always,
-                    previous = ChatNotificationLevelV2.Muted,
+                    level = ChatNotificationLevel.Always,
+                    previous = ChatNotificationLevel.Muted,
                 ),
             ),
             changed.effects,
@@ -583,11 +583,11 @@ class ChatConversationReducerTest {
         val failed = reduce(
             changed.state,
             ChatConversationEvent.NotificationLevelFailed(
-                previous = ChatNotificationLevelV2.Muted,
+                previous = ChatNotificationLevel.Muted,
                 message = "无权限",
             ),
         ).state
-        assertEquals(ChatNotificationLevelV2.Muted, failed.notificationLevel)
+        assertEquals(ChatNotificationLevel.Muted, failed.notificationLevel)
         assertTrue(failed.bannerIsError)
     }
 

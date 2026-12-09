@@ -1,6 +1,6 @@
 package ai.saniou.thread.feature
 
-import ai.saniou.coreui.v2.theme.ThreadWidthClassV2
+import ai.saniou.coreui.components.theme.ThreadWidthClass
 import ai.saniou.thread.feature.shell.WorkbenchAction
 import ai.saniou.thread.feature.shell.WorkbenchNavState
 import ai.saniou.thread.feature.shell.WorkbenchRoutes
@@ -40,7 +40,7 @@ class WorkbenchFilmstripTest {
                             state = nav,
                             chrome = previewChrome(nav, WorkbenchStrings.Default),
                             onAction = { action ->
-                                nav = reduceWorkbenchNav(nav, action, ThreadWidthClassV2.Phone)
+                                nav = reduceWorkbenchNav(nav, action, ThreadWidthClass.Phone)
                             },
                             list = {},
                             reading = {},
@@ -56,7 +56,7 @@ class WorkbenchFilmstripTest {
                 nav = reduceWorkbenchNav(
                     nav,
                     WorkbenchAction.OpenRoute(WorkbenchRoutes.settings),
-                    ThreadWidthClassV2.Phone,
+                    ThreadWidthClass.Phone,
                 )
             }
             mainClock.advanceTimeByFrame()

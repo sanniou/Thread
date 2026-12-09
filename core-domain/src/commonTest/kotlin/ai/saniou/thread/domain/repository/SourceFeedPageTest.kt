@@ -19,7 +19,7 @@ class SourceFeedPageTest {
     fun commonFeedPageRefreshesCatalogAndPrefersTimeline() = runBlocking {
         val source = FakeSource()
 
-        val result = source.getFeedPage(null)
+        val result = source.getFeedPageByCursor(null)
 
         assertTrue(result.isSuccess)
         assertEquals(1, source.fetchCount)
@@ -33,7 +33,7 @@ class SourceFeedPageTest {
             capabilities = SourceCapabilities(supportsFeedAggregation = false),
         )
 
-        val result = source.getFeedPage(null)
+        val result = source.getFeedPageByCursor(null)
 
         assertTrue(result.isFailure)
         assertEquals(0, source.fetchCount)

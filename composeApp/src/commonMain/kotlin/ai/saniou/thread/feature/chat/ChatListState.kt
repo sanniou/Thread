@@ -1,7 +1,7 @@
 package ai.saniou.thread.feature.chat
 
-import ai.saniou.coreui.v2.primitives.ThreadEmptyReasonV2
-import ai.saniou.coreui.v2.theme.ThreadSourceV2
+import ai.saniou.coreui.components.primitives.ThreadEmptyReason
+import ai.saniou.coreui.components.theme.ThreadSource
 import ai.saniou.thread.domain.paging.PageAnchor
 import ai.saniou.thread.domain.paging.PageToken
 import androidx.compose.runtime.Immutable
@@ -33,7 +33,7 @@ enum class ChatListPhase { Loading, Ready, Error }
  * the notification level in the conversation header.
  */
 @Immutable
-data class ChatChannelV2(
+data class ChatChannel(
     val id: String,
     val title: String,
     val description: String = "",
@@ -75,7 +75,7 @@ data class ChatPrivateMessage(
     val authorName: String = "",
     val replyCount: Long = 0,
     val lastActivityLabel: String = "",
-    val accent: ThreadSourceV2 = ThreadSourceV2.Discourse,
+    val accent: ThreadSource = ThreadSource.Discourse,
 ) {
     init {
         require(sourceId.isNotBlank()) { "Private message needs a source id" }
@@ -164,17 +164,17 @@ data class ChatComposeDialog(
 data class ChatListState(
     val sourceId: String = "",
     val sourceName: String = "",
-    val accent: ThreadSourceV2 = ThreadSourceV2.Discourse,
+    val accent: ThreadSource = ThreadSource.Discourse,
     val privateMessagesSupported: Boolean = true,
     val tab: ChatListTab = ChatListTab.Channels,
     val phase: ChatListPhase = ChatListPhase.Loading,
     val errorMessage: String? = null,
     val refreshing: Boolean = false,
-    val channels: List<ChatChannelV2> = emptyList(),
+    val channels: List<ChatChannel> = emptyList(),
     val query: String = "",
     val browseOpen: Boolean = false,
     val browseLoading: Boolean = false,
-    val browseResults: List<ChatChannelV2> = emptyList(),
+    val browseResults: List<ChatChannel> = emptyList(),
     val browseError: String? = null,
     val joiningIds: Set<String> = emptySet(),
     val joinedIds: Set<String> = emptySet(),
@@ -215,14 +215,14 @@ data class ChatListState(
         get() = pmNextToken != null
 
     /** Rows for the selected channel/DM tab before the local query is applied. */
-    val tabChannels: List<ChatChannelV2>
+    val tabChannels: List<ChatChannel>
         get() = when (tab) {
             ChatListTab.Channels -> channels.filterNot { it.direct }
             ChatListTab.DirectMessages -> channels.filter { it.direct }
             ChatListTab.PrivateMessages -> emptyList()
         }
 
-    val visibleChannels: List<ChatChannelV2>
+    val visibleChannels: List<ChatChannel>
         get() {
             val term = query.trim()
             if (term.isEmpty()) return tabChannels
@@ -232,7 +232,7 @@ data class ChatListState(
             }
         }
 
-    val pendingLeaveChannel: ChatChannelV2?
+    val pendingLeaveChannel: ChatChannel?
         get() = pendingLeaveId?.let { id -> channels.firstOrNull { it.id == id } }
 
     val pendingArchiveMessage: ChatPrivateMessage?
@@ -254,7 +254,7 @@ data class ChatListState(
     val pmNeedsLoad: Boolean
         get() = pmPhase == ChatListPhase.Loading && pmItems.isEmpty()
 
-    fun channel(channelId: String): ChatChannelV2? =
+    fun channel(channelId: String): ChatChannel? =
         channels.firstOrNull { it.id == channelId }
             ?: browseResults.firstOrNull { it.id == channelId }
 
@@ -265,21 +265,21 @@ data class ChatListState(
     }
 
     /** Empty-state reason for the active tab; `null` while rows can render. */
-    fun emptyReason(): ThreadEmptyReasonV2? = when (tab) {
+    fun emptyReason(): ThreadEmptyReason? = when (tab) {
         ChatListTab.Channels,
         ChatListTab.DirectMessages,
         -> when {
-            phase == ChatListPhase.Error -> ThreadEmptyReasonV2.Error
+            phase == ChatListPhase.Error -> ThreadEmptyReason.Error
             phase == ChatListPhase.Loading -> null
-            isFiltering && tabChannels.isNotEmpty() -> ThreadEmptyReasonV2.FilteredEmpty
-            tabChannels.isEmpty() -> ThreadEmptyReasonV2.NoContent
+            isFiltering && tabChannels.isNotEmpty() -> ThreadEmptyReason.FilteredEmpty
+            tabChannels.isEmpty() -> ThreadEmptyReason.NoContent
             else -> null
         }
 
         ChatListTab.PrivateMessages -> when {
-            pmPhase == ChatListPhase.Error -> ThreadEmptyReasonV2.Error
+            pmPhase == ChatListPhase.Error -> ThreadEmptyReason.Error
             pmPhase == ChatListPhase.Loading -> null
-            else -> ThreadEmptyReasonV2.NoContent
+            else -> ThreadEmptyReason.NoContent
         }
     }
 
@@ -298,7 +298,7 @@ sealed interface ChatListEvent {
     data object Refresh : ChatListEvent
     data object Retry : ChatListEvent
 
-    data class ChannelsLoaded(val channels: List<ChatChannelV2>) : ChatListEvent
+    data class ChannelsLoaded(val channels: List<ChatChannel>) : ChatListEvent
     data class ChannelsFailed(val message: String) : ChatListEvent
 
     data class SelectTab(val tab: ChatListTab) : ChatListEvent
@@ -308,7 +308,7 @@ sealed interface ChatListEvent {
 
     data object ToggleBrowse : ChatListEvent
     data object DismissBrowse : ChatListEvent
-    data class BrowseLoaded(val channels: List<ChatChannelV2>) : ChatListEvent
+    data class BrowseLoaded(val channels: List<ChatChannel>) : ChatListEvent
     data class BrowseFailed(val message: String) : ChatListEvent
 
     data class JoinChannel(val channelId: String) : ChatListEvent
@@ -397,7 +397,7 @@ sealed interface ChatListEffect {
         val name: String?,
     ) : ChatListEffect
 
-    data class OpenChannel(val channel: ChatChannelV2) : ChatListEffect
+    data class OpenChannel(val channel: ChatChannel) : ChatListEffect
     data class OpenPrivateMessage(val message: ChatPrivateMessage) : ChatListEffect
 }
 

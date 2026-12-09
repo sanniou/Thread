@@ -2,26 +2,26 @@
 
 package ai.saniou.thread.feature.wiring
 
-import ai.saniou.coreui.v2.theme.ThreadSourceV2
+import ai.saniou.coreui.components.theme.ThreadSource
 import ai.saniou.thread.domain.model.PagedResult
-import ai.saniou.thread.domain.model.chat.ChatChannel
+import ai.saniou.thread.domain.model.chat.ChatChannel as DomainChatChannel
 import ai.saniou.thread.domain.model.chat.ChatDraft
-import ai.saniou.thread.domain.model.chat.ChatMember
-import ai.saniou.thread.domain.model.chat.ChatMessage
-import ai.saniou.thread.domain.model.chat.ChatMessageDirection
+import ai.saniou.thread.domain.model.chat.ChatMember as DomainChatMember
+import ai.saniou.thread.domain.model.chat.ChatMessage as DomainChatMessage
+import ai.saniou.thread.domain.model.chat.ChatMessageDirection as DomainChatMessageDirection
 import ai.saniou.thread.domain.model.chat.ChatMessagePage
 import ai.saniou.thread.domain.model.chat.ChatMessageReaction
-import ai.saniou.thread.domain.model.chat.ChatNotificationLevel
-import ai.saniou.thread.domain.model.chat.ChatPin
-import ai.saniou.thread.domain.model.chat.ChatReactionAction
+import ai.saniou.thread.domain.model.chat.ChatNotificationLevel as DomainChatNotificationLevel
+import ai.saniou.thread.domain.model.chat.ChatPin as DomainChatPin
+import ai.saniou.thread.domain.model.chat.ChatReactionAction as DomainChatReactionAction
 import ai.saniou.thread.domain.model.chat.ChatSearchPage
-import ai.saniou.thread.domain.model.chat.ChatThread
+import ai.saniou.thread.domain.model.chat.ChatThread as DomainChatThread
 import ai.saniou.thread.domain.model.chat.ChatUpload
 import ai.saniou.thread.domain.model.forum.PostAttachment
 import ai.saniou.thread.domain.model.forum.PostFlagReason
 import ai.saniou.thread.domain.model.forum.UploadProgress
 import ai.saniou.thread.domain.model.chat.PrivateMessageFolder
-import ai.saniou.thread.domain.model.forum.Account
+import ai.saniou.thread.domain.model.forum.Account as DomainAccount
 import ai.saniou.thread.domain.model.forum.Author
 import ai.saniou.thread.domain.model.feed.AggregatedFeedPage
 import ai.saniou.thread.domain.model.forum.Topic
@@ -33,10 +33,10 @@ import ai.saniou.thread.domain.source.ChatConnector
 import ai.saniou.thread.domain.source.DefaultConnectorRegistry
 import ai.saniou.thread.domain.source.PrivateMessageConnector
 import ai.saniou.thread.feature.chat.ChatDraftSnapshot
-import ai.saniou.thread.feature.chat.ChatMessageDirectionV2
-import ai.saniou.thread.feature.chat.ChatNotificationLevelV2
+import ai.saniou.thread.feature.chat.ChatMessageDirection
+import ai.saniou.thread.feature.chat.ChatNotificationLevel
 import ai.saniou.thread.feature.chat.ChatPmFolder
-import ai.saniou.thread.feature.chat.ChatReactionActionV2
+import ai.saniou.thread.feature.chat.ChatReactionAction
 import ai.saniou.thread.feature.chat.CHAT_TEST_NOW_MS
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
@@ -60,7 +60,7 @@ class DomainChatDependenciesTest {
         body: String = "早上好",
         deleted: Boolean = false,
         edited: Boolean = false,
-    ): ChatMessage = ChatMessage(
+    ): DomainChatMessage = DomainChatMessage(
         id = id,
         channelId = "general",
         userId = "u-$username",
@@ -82,7 +82,7 @@ class DomainChatDependenciesTest {
         id: String = "general",
         title: String = "综合频道",
         direct: Boolean = false,
-    ): ChatChannel = ChatChannel(
+    ): DomainChatChannel = DomainChatChannel(
         id = id,
         title = title,
         slug = "general",
@@ -173,7 +173,7 @@ class DomainChatDependenciesTest {
         )
         val window = dependencies(chat = connector).messages(
             channelId = "general",
-            direction = ChatMessageDirectionV2.Past,
+            direction = ChatMessageDirection.Past,
             targetMessageId = "m0",
             fetchFromLastRead = false,
         ).getOrThrow()
@@ -198,7 +198,7 @@ class DomainChatDependenciesTest {
         assertTrue(other.deleted)
         assertTrue(other.edited)
 
-        assertEquals(ChatMessageDirection.Past, connector.messageCalls.last().direction)
+        assertEquals(DomainChatMessageDirection.Past, connector.messageCalls.last().direction)
         assertEquals("m0", connector.messageCalls.last().targetMessageId)
     }
 
@@ -239,9 +239,9 @@ class DomainChatDependenciesTest {
         assertEquals(listOf("m1"), connector.deleted)
         assertEquals(listOf("m1"), connector.restored)
 
-        deps.react("general", "m1", "❤️", ChatReactionActionV2.Remove).getOrThrow()
+        deps.react("general", "m1", "❤️", ChatReactionAction.Remove).getOrThrow()
         assertEquals(
-            listOf(ReactCall("general", "m1", "❤️", ChatReactionAction.Remove)),
+            listOf(ReactCall("general", "m1", "❤️", DomainChatReactionAction.Remove)),
             connector.reactCalls,
         )
     }
@@ -250,7 +250,7 @@ class DomainChatDependenciesTest {
     fun threadsAndPinsMapMetadata() = runTest {
         val connector = RecordingChatConnector(
             threads = listOf(
-                ChatThread(
+                DomainChatThread(
                     id = "t1",
                     channelId = "general",
                     title = "发布清单",
@@ -261,7 +261,7 @@ class DomainChatDependenciesTest {
                 ),
             ),
             pins = listOf(
-                ChatPin(
+                DomainChatPin(
                     message = message(id = "m1"),
                     pinnedAt = Instant.fromEpochMilliseconds(CHAT_TEST_NOW_MS - 3_600_000),
                     pinnedByUsername = "bob",
@@ -309,7 +309,7 @@ class DomainChatDependenciesTest {
         assertEquals("正文内容", item.excerpt)
         assertEquals("bob", item.authorName)
         assertEquals(3, item.replyCount)
-        assertEquals(ThreadSourceV2.Discourse, item.accent)
+        assertEquals(ThreadSource.Discourse, item.accent)
     }
 
     @Test
@@ -402,16 +402,16 @@ class DomainChatDependenciesTest {
         val connector = RecordingChatConnector()
         val deps = dependencies(chat = connector)
 
-        ChatNotificationLevelV2.entries.forEach { level ->
+        ChatNotificationLevel.entries.forEach { level ->
             deps.setNotificationLevel("general", level).getOrThrow()
         }
 
         assertEquals(
             listOf(
-                ChatNotificationLevel.Normal,
-                ChatNotificationLevel.Mention,
-                ChatNotificationLevel.Always,
-                ChatNotificationLevel.Muted,
+                DomainChatNotificationLevel.Normal,
+                DomainChatNotificationLevel.Mention,
+                DomainChatNotificationLevel.Always,
+                DomainChatNotificationLevel.Muted,
             ),
             connector.levels,
         )
@@ -422,7 +422,7 @@ class DomainChatDependenciesTest {
         val connector = RecordingChatConnector(
             searchPage = ChatSearchPage(messages = listOf(message(id = "m7")), hasMore = true),
             members = listOf(
-                ChatMember(
+                DomainChatMember(
                     userId = "u1",
                     username = "alice",
                     name = "Alice",
@@ -456,7 +456,7 @@ class DomainChatDependenciesTest {
         val second = deps.channel("akari").getOrThrow()
 
         assertEquals("Akari 频道", first?.title)
-        assertEquals(ThreadSourceV2.Discourse, first?.accent)
+        assertEquals(ThreadSource.Discourse, first?.accent)
         assertEquals("discourse", first?.sourceName)
         assertEquals(1, connector.browseCalls.size)
         assertEquals(first, second)
@@ -536,7 +536,7 @@ class DomainChatDependenciesTest {
 
         assertEquals("discourse", state.sourceId)
         assertEquals("discourse", state.sourceName)
-        assertEquals(ThreadSourceV2.Discourse, state.accent)
+        assertEquals(ThreadSource.Discourse, state.accent)
         assertTrue(state.privateMessagesSupported)
     }
 }
@@ -555,11 +555,11 @@ private data class ReactCall(
     val channelId: String,
     val messageId: String,
     val emoji: String,
-    val action: ChatReactionAction,
+    val action: DomainChatReactionAction,
 )
 private data class MessageCall(
     val channelId: String,
-    val direction: ChatMessageDirection?,
+    val direction: DomainChatMessageDirection?,
     val targetMessageId: String?,
     val fetchFromLastRead: Boolean,
 )
@@ -572,17 +572,17 @@ private data class PmComposeCall(
 
 private class RecordingChatConnector(
     override val sourceId: String = "discourse",
-    var channels: List<ChatChannel> = listOf(
-        ChatChannel(id = "general", title = "综合频道", slug = "general", membersCount = 4),
+    var channels: List<DomainChatChannel> = listOf(
+        DomainChatChannel(id = "general", title = "综合频道", slug = "general", membersCount = 4),
     ),
-    var browse: List<ChatChannel> = listOf(
-        ChatChannel(id = "akari", title = "频道 akari", slug = "akari"),
+    var browse: List<DomainChatChannel> = listOf(
+        DomainChatChannel(id = "akari", title = "频道 akari", slug = "akari"),
     ),
     var page: ChatMessagePage = ChatMessagePage(),
-    var threads: List<ChatThread> = emptyList(),
-    var pins: List<ChatPin> = emptyList(),
+    var threads: List<DomainChatThread> = emptyList(),
+    var pins: List<DomainChatPin> = emptyList(),
     var searchPage: ChatSearchPage = ChatSearchPage(),
-    var members: List<ChatMember> = emptyList(),
+    var members: List<DomainChatMember> = emptyList(),
     var threadPage: ChatMessagePage = ChatMessagePage(),
     var flagReasonList: List<PostFlagReason> = listOf(
         PostFlagReason(id = 3, name = "off_topic", nameKey = "off_topic"),
@@ -603,7 +603,7 @@ private class RecordingChatConnector(
     val restored = mutableListOf<String>()
     val reactCalls = mutableListOf<ReactCall>()
     val drafts = mutableListOf<ChatDraft>()
-    val levels = mutableListOf<ChatNotificationLevel>()
+    val levels = mutableListOf<DomainChatNotificationLevel>()
     val searchCalls = mutableListOf<Pair<String, String>>()
     val memberQueries = mutableListOf<String?>()
     val joined = mutableListOf<String>()
@@ -618,20 +618,20 @@ private class RecordingChatConnector(
     val bookmarks = mutableListOf<String>()
     val unbookmarks = mutableListOf<Triple<String, String, String?>>()
 
-    override suspend fun getChannels(): Result<List<ChatChannel>> = Result.success(channels)
+    override suspend fun getChannels(): Result<List<DomainChatChannel>> = Result.success(channels)
 
     override suspend fun browseChannels(
         filter: String?,
         offset: Int,
         limit: Int,
-    ): Result<List<ChatChannel>> {
+    ): Result<List<DomainChatChannel>> {
         browseCalls += filter
         return Result.success(browse)
     }
 
     override suspend fun getMessages(
         channelId: String,
-        direction: ChatMessageDirection?,
+        direction: DomainChatMessageDirection?,
         targetMessageId: String?,
         fetchFromLastRead: Boolean,
     ): Result<ChatMessagePage> {
@@ -674,19 +674,19 @@ private class RecordingChatConnector(
         channelId: String,
         messageId: String,
         emoji: String,
-        action: ChatReactionAction,
+        action: DomainChatReactionAction,
     ): Result<Unit> {
         reactCalls += ReactCall(channelId, messageId, emoji, action)
         return Result.success(Unit)
     }
 
-    override suspend fun getThreads(channelId: String): Result<List<ChatThread>> =
+    override suspend fun getThreads(channelId: String): Result<List<DomainChatThread>> =
         Result.success(threads)
 
     override suspend fun getThreadMessages(
         channelId: String,
         threadId: String,
-        direction: ChatMessageDirection?,
+        direction: DomainChatMessageDirection?,
         targetMessageId: String?,
         fetchFromLastRead: Boolean,
     ): Result<ChatMessagePage> {
@@ -756,7 +756,7 @@ private class RecordingChatConnector(
         return Result.success(Unit)
     }
 
-    override suspend fun getPins(channelId: String): Result<List<ChatPin>> =
+    override suspend fun getPins(channelId: String): Result<List<DomainChatPin>> =
         Result.success(pins)
 
     override suspend fun pin(channelId: String, messageId: String): Result<Unit> =
@@ -786,7 +786,7 @@ private class RecordingChatConnector(
 
     override suspend fun setNotificationLevel(
         channelId: String,
-        level: ChatNotificationLevel,
+        level: DomainChatNotificationLevel,
     ): Result<Unit> {
         levels += level
         return Result.success(Unit)
@@ -807,7 +807,7 @@ private class RecordingChatConnector(
         offset: Int,
         limit: Int,
         username: String?,
-    ): Result<List<ChatMember>> {
+    ): Result<List<DomainChatMember>> {
         memberQueries += username
         return Result.success(members)
     }
@@ -905,7 +905,7 @@ private object ChatOnlySourceRepository : SourceRepository {
 }
 
 private class ChatOnlyAccountRepository : AccountRepository {
-    private val current = Account(
+    private val current = DomainAccount(
         id = "discourse:1",
         sourceId = "discourse",
         alias = "alice",
@@ -919,17 +919,17 @@ private class ChatOnlyAccountRepository : AccountRepository {
         createdAt = Clock.System.now(),
     )
 
-    override fun getCurrentAccounts(): Flow<List<Account>> = flowOf(listOf(current))
+    override fun getCurrentAccounts(): Flow<List<DomainAccount>> = flowOf(listOf(current))
 
-    override fun getAccounts(sourceId: String): Flow<List<Account>> =
+    override fun getAccounts(sourceId: String): Flow<List<DomainAccount>> =
         flowOf(if (sourceId == "discourse") listOf(current) else emptyList())
 
-    override fun getCurrentAccount(sourceId: String): Flow<Account?> =
+    override fun getCurrentAccount(sourceId: String): Flow<DomainAccount?> =
         flowOf(if (sourceId == "discourse") current else null)
 
-    override suspend fun addAccount(account: Account) = Unit
+    override suspend fun addAccount(account: DomainAccount) = Unit
 
-    override suspend fun updateAccount(account: Account) = Unit
+    override suspend fun updateAccount(account: DomainAccount) = Unit
 
     override suspend fun deleteAccount(id: String) = Unit
 

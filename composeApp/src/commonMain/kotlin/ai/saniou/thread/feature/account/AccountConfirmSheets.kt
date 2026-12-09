@@ -1,10 +1,10 @@
 package ai.saniou.thread.feature.account
 
-import ai.saniou.coreui.v2.patterns.ThreadSheetScaffold
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.patterns.ThreadSheetScaffold
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonSize
+import ai.saniou.coreui.components.primitives.ThreadButtonVariant
+import ai.saniou.coreui.components.theme.ThreadTheme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -28,7 +28,7 @@ import androidx.compose.ui.text.style.TextOverflow
 @Composable
 internal fun SignOutConfirm(
     state: AccountState,
-    account: AccountV2,
+    account: Account,
     onEvent: (AccountEvent) -> Unit,
 ) {
     val source = state.source(account.sourceId)
@@ -56,9 +56,9 @@ internal fun SignOutConfirm(
         Text(
             text = "这会删除${source?.let { "「${it.name}」" } ?: ""}在本机保存的登录凭据。" +
                 "服务器上的帖子不会被删除。",
-            style = ThreadThemeV2.typography.uiBody,
-            color = ThreadThemeV2.colors.inkSecondary,
-            modifier = Modifier.padding(horizontal = ThreadThemeV2.spacing.s6),
+            style = ThreadTheme.typography.uiBody,
+            color = ThreadTheme.colors.inkSecondary,
+            modifier = Modifier.padding(horizontal = ThreadTheme.spacing.s6),
         )
     }
 }
@@ -66,7 +66,7 @@ internal fun SignOutConfirm(
 @Composable
 internal fun SwitchConfirm(
     state: AccountState,
-    account: AccountV2,
+    account: Account,
     onEvent: (AccountEvent) -> Unit,
 ) {
     val source = state.source(account.sourceId)
@@ -94,9 +94,9 @@ internal fun SwitchConfirm(
         Text(
             text = (source?.let { "「${it.name}」" } ?: "") +
                 "将使用该账户发帖、回复和读取需要登录的内容。",
-            style = ThreadThemeV2.typography.uiBody,
-            color = ThreadThemeV2.colors.inkSecondary,
-            modifier = Modifier.padding(horizontal = ThreadThemeV2.spacing.s6),
+            style = ThreadTheme.typography.uiBody,
+            color = ThreadTheme.colors.inkSecondary,
+            modifier = Modifier.padding(horizontal = ThreadTheme.spacing.s6),
         )
     }
 }
@@ -110,14 +110,14 @@ internal fun AccountErrorBanner(
     message: String,
     onDismiss: () -> Unit,
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .background(
                 colors.dangerSoft,
-                RoundedCornerShape(ThreadThemeV2.radii.sm),
+                RoundedCornerShape(ThreadTheme.radii.sm),
             )
             .padding(start = spacing.s4, end = spacing.s2, top = spacing.s2, bottom = spacing.s2),
         verticalAlignment = Alignment.CenterVertically,
@@ -125,7 +125,7 @@ internal fun AccountErrorBanner(
     ) {
         Text(
             text = message,
-            style = ThreadThemeV2.typography.meta,
+            style = ThreadTheme.typography.meta,
             color = colors.danger,
             maxLines = 3,
             overflow = TextOverflow.Ellipsis,

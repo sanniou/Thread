@@ -43,9 +43,9 @@ internal fun onToggleReaction(
             messageId = message.id,
             emoji = event.emoji,
             action = if (wasReacted) {
-                ChatReactionActionV2.Remove
+                ChatReactionAction.Remove
             } else {
-                ChatReactionActionV2.Add
+                ChatReactionAction.Add
             },
         ),
     )

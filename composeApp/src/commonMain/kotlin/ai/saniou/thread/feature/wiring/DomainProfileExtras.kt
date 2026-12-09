@@ -1,6 +1,6 @@
 package ai.saniou.thread.feature.wiring
 
-import ai.saniou.thread.domain.model.user.PendingPost
+import ai.saniou.thread.domain.model.user.PendingPost as DomainPendingPost
 import ai.saniou.thread.domain.model.user.UserHistorySlice
 import ai.saniou.thread.domain.paging.PageAnchor
 import ai.saniou.thread.domain.repository.SettingsRepository
@@ -8,7 +8,7 @@ import ai.saniou.thread.domain.repository.getValue
 import ai.saniou.thread.domain.repository.saveValue
 import ai.saniou.thread.domain.source.UserProfileConnector
 import ai.saniou.thread.feature.format.relativeTimeLabel
-import ai.saniou.thread.feature.profile.PendingPostV2
+import ai.saniou.thread.feature.profile.PendingPost
 import ai.saniou.thread.feature.profile.ProfileActionPage
 import ai.saniou.thread.feature.profile.ProfileStatsPrefs
 import ai.saniou.thread.feature.profile.ProfileUnsupportedException
@@ -73,11 +73,11 @@ internal suspend fun profilePendingPosts(
     profile: UserProfileConnector,
     userId: String,
     now: Long,
-): Result<List<PendingPostV2>> = profile.getPendingPosts(userId).map { posts ->
+): Result<List<PendingPost>> = profile.getPendingPosts(userId).map { posts ->
     posts.map { post -> post.toPendingPost(now) }
 }
 
-private fun PendingPost.toPendingPost(now: Long): PendingPostV2 = PendingPostV2.from(
+private fun DomainPendingPost.toPendingPost(now: Long): PendingPost = PendingPost.from(
     post = this,
     timeLabel = createdAt?.let { instant ->
         relativeTimeLabel(now, instant.toEpochMilliseconds())

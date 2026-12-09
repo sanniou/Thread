@@ -1,9 +1,9 @@
 package ai.saniou.thread.feature.settings
 
-import ai.saniou.coreui.v2.theme.ThreadAccentV2
-import ai.saniou.coreui.v2.theme.ThreadFontFamilyV2
-import ai.saniou.coreui.v2.theme.ThreadThemeStyleStoreV2
-import ai.saniou.coreui.v2.theme.ThreadThemeStyleV2
+import ai.saniou.coreui.components.theme.ThreadAccent
+import ai.saniou.coreui.components.theme.ThreadFontFamily
+import ai.saniou.coreui.components.theme.ThreadThemeStyleStore
+import ai.saniou.coreui.components.theme.ThreadThemeStyle
 import ai.saniou.thread.data.database.createDatabase
 import ai.saniou.thread.data.repository.AppearanceRepositoryImpl
 import ai.saniou.thread.data.repository.SettingsRepositoryImpl
@@ -42,7 +42,7 @@ class SettingsThemeStylePersistenceTest {
 
     @AfterTest
     fun resetThemeChannel() {
-        ThreadThemeStyleStoreV2.reset()
+        ThreadThemeStyleStore.reset()
     }
 
     private fun databasePair(): Pair<Database, Database> {
@@ -134,8 +134,8 @@ class SettingsThemeStylePersistenceTest {
         dependencies.observe().first()
 
         assertEquals(
-            ThreadThemeStyleV2(accent = ThreadAccentV2.Violet, fontFamily = ThreadFontFamilyV2.Mono),
-            ThreadThemeStyleStoreV2.state.value,
+            ThreadThemeStyle(accent = ThreadAccent.Violet, fontFamily = ThreadFontFamily.Mono),
+            ThreadThemeStyleStore.state.value,
         )
     }
 
@@ -150,8 +150,8 @@ class SettingsThemeStylePersistenceTest {
         )
         dependencies.observe().first()
 
-        assertEquals(ThreadThemeStyleV2.Default, ThreadThemeStyleStoreV2.state.value)
-        assertEquals(ThreadAccentV2.Default, ThreadThemeStyleStoreV2.state.value.accent)
+        assertEquals(ThreadThemeStyle.Default, ThreadThemeStyleStore.state.value)
+        assertEquals(ThreadAccent.Default, ThreadThemeStyleStore.state.value.accent)
     }
 }
 

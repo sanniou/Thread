@@ -1,6 +1,6 @@
 package ai.saniou.thread.feature.app
 
-import ai.saniou.coreui.v2.theme.ThreadSourceV2
+import ai.saniou.coreui.components.theme.ThreadSource as DesignThreadSource
 import ai.saniou.thread.data.network.SettingsNetworkPolicyStore
 import ai.saniou.thread.data.source.tieba.TiebaInboxSync
 import ai.saniou.thread.domain.inbox.NotificationInboxSync
@@ -65,7 +65,7 @@ import org.kodein.di.instance
 data class ThreadSource(
     val id: String,
     val name: String,
-    val accent: ThreadSourceV2,
+    val accent: DesignThreadSource,
     val unread: Int = 0,
     val capabilities: SourceCapabilities = SourceCapabilities.Default,
 )

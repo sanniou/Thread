@@ -13,15 +13,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.primitives.ThreadChip
-import ai.saniou.coreui.v2.primitives.ThreadIconButton
-import ai.saniou.coreui.v2.primitives.ThreadIconButtonSizeV2
-import ai.saniou.coreui.v2.primitives.ThreadTag
-import ai.saniou.coreui.v2.primitives.ThreadTextField
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonSize
+import ai.saniou.coreui.components.primitives.ThreadButtonVariant
+import ai.saniou.coreui.components.primitives.ThreadChip
+import ai.saniou.coreui.components.primitives.ThreadIconButton
+import ai.saniou.coreui.components.primitives.ThreadIconButtonSize
+import ai.saniou.coreui.components.primitives.ThreadTag
+import ai.saniou.coreui.components.primitives.ThreadTextField
+import ai.saniou.coreui.components.theme.ThreadTheme
 import ai.saniou.thread.feature.compose.ComposeAttachmentStatus
 import ai.saniou.thread.feature.compose.ComposerPollEditor
 import ai.saniou.thread.feature.compose.label
@@ -32,9 +32,9 @@ internal fun ComposerAttachmentChips(
     onEvent: (ThreadEvent) -> Unit,
 ) {
     val composer = state.composer
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
     if (composer.attachments.isEmpty()) return
     Column(
         modifier = Modifier.fillMaxWidth().testTag(COMPOSER_ATTACHMENTS_TAG),
@@ -53,11 +53,11 @@ internal fun ComposerAttachmentChips(
                         style = typography.meta,
                         color = colors.danger,
                     )
-                    ai.saniou.coreui.v2.primitives.ThreadButton(
+                    ai.saniou.coreui.components.primitives.ThreadButton(
                         onClick = { onEvent(ThreadEvent.AttachmentRetried(index)) },
                         text = "重试",
-                        variant = ai.saniou.coreui.v2.primitives.ThreadButtonVariant.Quiet,
-                        size = ai.saniou.coreui.v2.primitives.ThreadButtonSize.Compact,
+                        variant = ai.saniou.coreui.components.primitives.ThreadButtonVariant.Quiet,
+                        size = ai.saniou.coreui.components.primitives.ThreadButtonSize.Compact,
                         enabled = !composer.sending,
                     )
                 }
@@ -65,7 +65,7 @@ internal fun ComposerAttachmentChips(
                     contentDescription = "移除附件",
                     onClick = { onEvent(ThreadEvent.AttachmentRemoved(index)) },
                     enabled = !composer.sending,
-                    size = ThreadIconButtonSizeV2.Compact,
+                    size = ThreadIconButtonSize.Compact,
                 ) { Text("×", style = typography.label, color = colors.inkMuted) }
             }
         }
@@ -77,20 +77,20 @@ internal fun ComposerOptionsRow(
     composer: ComposerState,
     onEvent: (ThreadEvent) -> Unit,
 ) {
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
-    val colors = ThreadThemeV2.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
+    val colors = ThreadTheme.colors
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(spacing.s2),
     ) {
-        ai.saniou.coreui.v2.primitives.ThreadChip(
+        ai.saniou.coreui.components.primitives.ThreadChip(
             label = "添加水印",
             selected = composer.water,
             onClick = { onEvent(ThreadEvent.ComposerWaterChanged(!composer.water)) },
         )
-        ai.saniou.coreui.v2.primitives.ThreadTextField(
+        ai.saniou.coreui.components.primitives.ThreadTextField(
             value = composer.authorName,
             onValueChange = { onEvent(ThreadEvent.ComposerAuthorChanged(it)) },
             placeholder = "作者（可选）",

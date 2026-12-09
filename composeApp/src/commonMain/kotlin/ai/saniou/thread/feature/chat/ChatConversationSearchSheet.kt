@@ -1,28 +1,28 @@
 package ai.saniou.thread.feature.chat
 
-import ai.saniou.coreui.v2.patterns.ThreadPopoverEntryV2
-import ai.saniou.coreui.v2.patterns.ThreadPopoverMenu
-import ai.saniou.coreui.v2.patterns.ThreadSheetScaffold
-import ai.saniou.coreui.v2.primitives.ThreadAvatar
-import ai.saniou.coreui.v2.primitives.ThreadAvatarSizeV2
-import ai.saniou.coreui.v2.primitives.ThreadBadge
-import ai.saniou.coreui.v2.primitives.ThreadBadgeTone
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.primitives.ThreadDivider
-import ai.saniou.coreui.v2.primitives.ThreadEmptyReasonV2
-import ai.saniou.coreui.v2.primitives.ThreadEmptyState
-import ai.saniou.coreui.v2.primitives.ThreadErrorState
-import ai.saniou.coreui.v2.primitives.ThreadIconButton
-import ai.saniou.coreui.v2.primitives.ThreadIconButtonEmphasisV2
-import ai.saniou.coreui.v2.primitives.ThreadIconButtonSizeV2
-import ai.saniou.coreui.v2.primitives.ThreadSearchField
-import ai.saniou.coreui.v2.primitives.ThreadSearchGlyphV2
-import ai.saniou.coreui.v2.primitives.ThreadSpinner
-import ai.saniou.coreui.v2.primitives.ThreadTextField
-import ai.saniou.coreui.v2.primitives.ThreadTextFieldAppearanceV2
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.patterns.ThreadPopoverEntry
+import ai.saniou.coreui.components.patterns.ThreadPopoverMenu
+import ai.saniou.coreui.components.patterns.ThreadSheetScaffold
+import ai.saniou.coreui.components.primitives.ThreadAvatar
+import ai.saniou.coreui.components.primitives.ThreadAvatarSize
+import ai.saniou.coreui.components.primitives.ThreadBadge
+import ai.saniou.coreui.components.primitives.ThreadBadgeTone
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonSize
+import ai.saniou.coreui.components.primitives.ThreadButtonVariant
+import ai.saniou.coreui.components.primitives.ThreadDivider
+import ai.saniou.coreui.components.primitives.ThreadEmptyReason
+import ai.saniou.coreui.components.primitives.ThreadEmptyState
+import ai.saniou.coreui.components.primitives.ThreadErrorState
+import ai.saniou.coreui.components.primitives.ThreadIconButton
+import ai.saniou.coreui.components.primitives.ThreadIconButtonEmphasis
+import ai.saniou.coreui.components.primitives.ThreadIconButtonSize
+import ai.saniou.coreui.components.primitives.ThreadSearchField
+import ai.saniou.coreui.components.primitives.ThreadSearchGlyph
+import ai.saniou.coreui.components.primitives.ThreadSpinner
+import ai.saniou.coreui.components.primitives.ThreadTextField
+import ai.saniou.coreui.components.primitives.ThreadTextFieldAppearance
+import ai.saniou.coreui.components.theme.ThreadTheme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -76,8 +76,8 @@ internal fun ChatSearchSheet(
     state: ChatConversationState,
     onEvent: (ChatConversationEvent) -> Unit,
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
     ThreadSheetScaffold(
         title = "搜索频道消息",
         subtitle = "来源服务器搜索当前频道；结果可以跳回消息窗口。",
@@ -110,14 +110,14 @@ internal fun ChatSearchSheet(
 
                 state.searchError != null -> Text(
                     text = state.searchError,
-                    style = ThreadThemeV2.typography.meta,
+                    style = ThreadTheme.typography.meta,
                     color = colors.danger,
                     modifier = Modifier.padding(vertical = spacing.s3),
                 )
 
                 state.searchRan && state.searchResults.isEmpty() -> Text(
                     text = "没有匹配的消息。",
-                    style = ThreadThemeV2.typography.uiBody,
+                    style = ThreadTheme.typography.uiBody,
                     color = colors.inkMuted,
                     modifier = Modifier.padding(vertical = spacing.s3),
                 )
@@ -136,13 +136,13 @@ internal fun ChatSearchSheet(
                         ) {
                             Text(
                                 text = "${message.authorName} · ${message.timeLabel}",
-                                style = ThreadThemeV2.typography.micro,
+                                style = ThreadTheme.typography.micro,
                                 color = colors.inkMuted,
                                 maxLines = 1,
                             )
                             Text(
                                 text = message.body,
-                                style = ThreadThemeV2.typography.uiBody,
+                                style = ThreadTheme.typography.uiBody,
                                 color = colors.ink,
                                 maxLines = 3,
                                 overflow = TextOverflow.Ellipsis,

@@ -1,16 +1,16 @@
 package ai.saniou.thread.feature.thread
 
-import ai.saniou.coreui.v2.patterns.ThreadPopoverEntryV2
-import ai.saniou.coreui.v2.patterns.ThreadPopoverMenu
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.primitives.ThreadChip
-import ai.saniou.coreui.v2.primitives.ThreadDivider
-import ai.saniou.coreui.v2.primitives.ThreadIconButton
-import ai.saniou.coreui.v2.primitives.ThreadIconButtonSizeV2
-import ai.saniou.coreui.v2.primitives.ThreadSpinner
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.patterns.ThreadPopoverEntry
+import ai.saniou.coreui.components.patterns.ThreadPopoverMenu
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonSize
+import ai.saniou.coreui.components.primitives.ThreadButtonVariant
+import ai.saniou.coreui.components.primitives.ThreadChip
+import ai.saniou.coreui.components.primitives.ThreadDivider
+import ai.saniou.coreui.components.primitives.ThreadIconButton
+import ai.saniou.coreui.components.primitives.ThreadIconButtonSize
+import ai.saniou.coreui.components.primitives.ThreadSpinner
+import ai.saniou.coreui.components.theme.ThreadTheme
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
@@ -78,9 +78,9 @@ internal fun ReactionBar(
     onEvent: (ThreadEvent) -> Unit,
 ) {
     if (availableReactions.isEmpty()) return
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
-    val colors = ThreadThemeV2.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
+    val colors = ThreadTheme.colors
     val missing = availableReactions.filter { id -> post.reactions.none { it.id == id } }
     // Local fallback keeps the hover contract working for hosts that do not feed reducer
     // state back (previews, hover tests); the reducer flag wins when it is set.
@@ -124,7 +124,7 @@ internal fun ReactionBar(
                         onEvent(ThreadEvent.DismissReactionPalette)
                     },
                     items = missing.map { id ->
-                        ThreadPopoverEntryV2.Item(
+                        ThreadPopoverEntry.Item(
                             label = "${reactionGlyph(id)}  ${reactionLabel(id)}",
                             onClick = {
                                 localOpen = false
@@ -140,7 +140,7 @@ internal fun ReactionBar(
                                 localOpen = true
                                 onEvent(ThreadEvent.OpenReactionPalette(post.id))
                             },
-                            size = ThreadIconButtonSizeV2.Compact,
+                            size = ThreadIconButtonSize.Compact,
                             modifier = Modifier
                                 .testTag("reaction-palette-${post.id}")
                                 .hoverable(interactionSource = paletteHover),
@@ -165,9 +165,9 @@ private fun ReactionUsersPanel(
     state: ThreadReactionUsersState,
     onEvent: (ThreadEvent) -> Unit,
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
     Column(
         modifier = Modifier
             .fillMaxWidth()

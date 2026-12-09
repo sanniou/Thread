@@ -3,7 +3,7 @@ package ai.saniou.thread.feature.social
 import ai.saniou.thread.domain.model.social.SocialInteraction
 import ai.saniou.thread.domain.model.social.SocialMedia
 import ai.saniou.thread.domain.model.social.SocialMediaKind
-import ai.saniou.thread.domain.model.social.SocialPost
+import ai.saniou.thread.domain.model.social.SocialPost as DomainSocialPost
 
 internal const val SOCIAL_NOW_MS: Long = 1_700_100_000_000L
 internal const val SOCIAL_SOURCE_ID: String = "mastodon"
@@ -34,7 +34,7 @@ internal fun testDomainSocialPost(
     canonicalUrl: String? = "https://social.example/@jia/$id",
     replyToId: String? = null,
     repostOfId: String? = null,
-): SocialPost = SocialPost(
+): DomainSocialPost = DomainSocialPost(
     id = id,
     sourceId = sourceId,
     author = ai.saniou.thread.domain.model.social.SocialIdentity(
@@ -77,7 +77,7 @@ internal fun testSocialPost(
     contentWarning: String? = null,
     media: List<SocialMedia> = emptyList(),
     replyToId: String? = null,
-): SocialPostV2 = socialPost(
+): SocialPost = socialPost(
     post = testDomainSocialPost(
         id = id,
         authorName = authorName,
@@ -122,19 +122,19 @@ internal class FakeSocialDependencies(
             ),
         )
     },
-    var onInteract: suspend (SocialPostV2, SocialInteraction, Boolean) -> Result<SocialPostV2> =
+    var onInteract: suspend (SocialPost, SocialInteraction, Boolean) -> Result<SocialPost> =
         { item, _, _ -> Result.success(item) },
     var onDetail: suspend (String, String) -> Result<SocialDetailData?> = { _, _ ->
         Result.success(null)
     },
-    var onLoadConversation: suspend (String, String) -> Result<List<SocialPostV2>> = { _, _ ->
+    var onLoadConversation: suspend (String, String) -> Result<List<SocialPost>> = { _, _ ->
         Result.success(emptyList())
     },
     /** Whether this fake source can publish replies (the pane's action gate). */
     var replySupported: Boolean = false,
     /** Whether this fake source's platform has content warnings. */
     var contentWarningsSupported: Boolean = true,
-    var onReply: suspend (SocialPostV2, String, String?) -> Result<SocialPostV2> = { item, body, _ ->
+    var onReply: suspend (SocialPost, String, String?) -> Result<SocialPost> = { item, body, _ ->
         Result.success(
             item.copy(post = item.post.copy(id = "reply-${item.id}", body = "<p>$body</p>")),
         )
@@ -157,7 +157,7 @@ internal class FakeSocialDependencies(
     val interactions = mutableListOf<Triple<String, SocialInteraction, Boolean>>()
     val conversationRequests = mutableListOf<Pair<String, String>>()
     val replyRequests = mutableListOf<Triple<String, String, String?>>()
-    val opened = mutableListOf<SocialPostV2>()
+    val opened = mutableListOf<SocialPost>()
     val openedExternal = mutableListOf<String>()
     val copied = mutableListOf<String>()
     val shared = mutableListOf<Pair<String, String>>()
@@ -200,10 +200,10 @@ internal class FakeSocialDependencies(
     }
 
     override suspend fun interact(
-        item: SocialPostV2,
+        item: SocialPost,
         interaction: SocialInteraction,
         enabled: Boolean,
-    ): Result<SocialPostV2> {
+    ): Result<SocialPost> {
         interactions += Triple(item.id, interaction, enabled)
         return onInteract(item, interaction, enabled)
     }
@@ -216,7 +216,7 @@ internal class FakeSocialDependencies(
     override suspend fun loadConversation(
         sourceId: String,
         postId: String,
-    ): Result<List<SocialPostV2>> {
+    ): Result<List<SocialPost>> {
         conversationRequests += sourceId to postId
         return onLoadConversation(sourceId, postId)
     }
@@ -226,15 +226,15 @@ internal class FakeSocialDependencies(
     override fun supportsContentWarnings(sourceId: String): Boolean = contentWarningsSupported
 
     override suspend fun reply(
-        item: SocialPostV2,
+        item: SocialPost,
         body: String,
         contentWarning: String?,
-    ): Result<SocialPostV2> {
+    ): Result<SocialPost> {
         replyRequests += Triple(item.id, body, contentWarning)
         return onReply(item, body, contentWarning)
     }
 
-    override fun openItem(item: SocialPostV2) {
+    override fun openItem(item: SocialPost) {
         opened += item
     }
 

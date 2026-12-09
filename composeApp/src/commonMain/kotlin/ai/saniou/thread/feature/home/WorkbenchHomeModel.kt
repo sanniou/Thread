@@ -1,6 +1,6 @@
 package ai.saniou.thread.feature.home
 
-import ai.saniou.coreui.v2.theme.ThreadSourceV2
+import ai.saniou.coreui.components.theme.ThreadSource
 import ai.saniou.thread.domain.model.activity.ActivityDeepLink
 import ai.saniou.thread.domain.model.activity.ActivityState
 import ai.saniou.thread.domain.model.activity.ProductActionRequest
@@ -22,7 +22,7 @@ data class WorkbenchContinueItem(
     val title: String,
     val sourceId: String,
     val sourceName: String,
-    val source: ThreadSourceV2,
+    val source: ThreadSource,
     /** 0f..1f reading progress; rendered as the 2dp progress rule. */
     val progress: Float,
     val meta: String,
@@ -37,7 +37,7 @@ data class WorkbenchContinueItem(
 data class WorkbenchUnreadSourceItem(
     val sourceId: String,
     val name: String,
-    val source: ThreadSourceV2,
+    val source: ThreadSource,
     val unread: Int,
 ) {
     init {
@@ -51,7 +51,7 @@ data class WorkbenchActivityItem(
     val id: String,
     val title: String,
     val meta: String,
-    val source: ThreadSourceV2,
+    val source: ThreadSource,
     val unread: Boolean = false,
     /** Repository state; RUNNING disables the primary action and shows its spinner. */
     val state: ActivityState = ActivityState.READY,
@@ -75,7 +75,7 @@ data class WorkbenchDiscoveryItem(
     val id: String,
     val name: String,
     val detail: String,
-    val source: ThreadSourceV2,
+    val source: ThreadSource,
     val count: Int = 0,
 )
 

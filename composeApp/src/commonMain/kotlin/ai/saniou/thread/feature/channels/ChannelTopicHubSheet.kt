@@ -1,14 +1,14 @@
 package ai.saniou.thread.feature.channels
 
-import ai.saniou.coreui.v2.patterns.ThreadListRow
-import ai.saniou.coreui.v2.patterns.ThreadSheetScaffold
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadEmptyReasonV2
-import ai.saniou.coreui.v2.primitives.ThreadEmptyState
-import ai.saniou.coreui.v2.primitives.ThreadErrorState
-import ai.saniou.coreui.v2.primitives.ThreadSpinner
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.patterns.ThreadListRow
+import ai.saniou.coreui.components.patterns.ThreadSheetScaffold
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonSize
+import ai.saniou.coreui.components.primitives.ThreadEmptyReason
+import ai.saniou.coreui.components.primitives.ThreadEmptyState
+import ai.saniou.coreui.components.primitives.ThreadErrorState
+import ai.saniou.coreui.components.primitives.ThreadSpinner
+import ai.saniou.coreui.components.theme.ThreadTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,9 +35,9 @@ internal fun ChannelTopicHubSheet(
     onEvent: (ChannelEvent) -> Unit,
 ) {
     val picker = state.topicHubPicker ?: return
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
 
     ThreadSheetScaffold(
         title = "话题聚合",
@@ -50,7 +50,7 @@ internal fun ChannelTopicHubSheet(
             ThreadButton(
                 onClick = { onEvent(ChannelEvent.OpenTopicHubs) },
                 text = "刷新",
-                variant = ai.saniou.coreui.v2.primitives.ThreadButtonVariant.Quiet,
+                variant = ai.saniou.coreui.components.primitives.ThreadButtonVariant.Quiet,
                 size = ThreadButtonSize.Compact,
                 loading = picker.phase == ChannelTopicHubPickerPhase.Loading,
                 enabled = picker.phase != ChannelTopicHubPickerPhase.Loading,
@@ -58,7 +58,7 @@ internal fun ChannelTopicHubSheet(
             ThreadButton(
                 onClick = { onEvent(ChannelEvent.CloseTopicHubs) },
                 text = "关闭",
-                variant = ai.saniou.coreui.v2.primitives.ThreadButtonVariant.Quiet,
+                variant = ai.saniou.coreui.components.primitives.ThreadButtonVariant.Quiet,
                 size = ThreadButtonSize.Compact,
             )
         },
@@ -90,7 +90,7 @@ internal fun ChannelTopicHubSheet(
 
             picker.items.isEmpty() -> {
                 ThreadEmptyState(
-                    reason = ThreadEmptyReasonV2.NoContent,
+                    reason = ThreadEmptyReason.NoContent,
                     title = "没有话题聚合",
                     body = "来源没有返回话题条目；这里不显示猜测出来的话题。",
                     modifier = Modifier.fillMaxWidth(),
@@ -125,11 +125,11 @@ internal fun ChannelTopicHubAction(
     onEvent: (ChannelEvent) -> Unit,
 ) {
     if (state.selectedSource?.supportsTopicHub != true) return
-    ai.saniou.coreui.v2.primitives.ThreadIconButton(
+    ai.saniou.coreui.components.primitives.ThreadIconButton(
         contentDescription = "话题聚合",
         onClick = { onEvent(ChannelEvent.OpenTopicHubs) },
-        size = ai.saniou.coreui.v2.primitives.ThreadIconButtonSizeV2.Compact,
+        size = ai.saniou.coreui.components.primitives.ThreadIconButtonSize.Compact,
     ) {
-        Text("话", style = ThreadThemeV2.typography.sectionTitle)
+        Text("话", style = ThreadTheme.typography.sectionTitle)
     }
 }

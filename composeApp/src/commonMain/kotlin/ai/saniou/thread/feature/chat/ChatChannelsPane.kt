@@ -1,13 +1,13 @@
 package ai.saniou.thread.feature.chat
 
-import ai.saniou.coreui.v2.patterns.ThreadSheetScaffold
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.primitives.ThreadIconButton
-import ai.saniou.coreui.v2.primitives.ThreadIconButtonSizeV2
-import ai.saniou.coreui.v2.primitives.ThreadSegmentedTabs
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.patterns.ThreadSheetScaffold
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonSize
+import ai.saniou.coreui.components.primitives.ThreadButtonVariant
+import ai.saniou.coreui.components.primitives.ThreadIconButton
+import ai.saniou.coreui.components.primitives.ThreadIconButtonSize
+import ai.saniou.coreui.components.primitives.ThreadSegmentedTabs
+import ai.saniou.coreui.components.theme.ThreadTheme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -46,8 +46,8 @@ fun ChatChannelsPane(
     onEvent: (ChatListEvent) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
     val tabs = if (state.privateMessagesSupported) {
         ChatListTab.entries.toList()
     } else {
@@ -118,17 +118,17 @@ fun ChatChannelsPane(
             ThreadIconButton(
                 contentDescription = "新建会话",
                 onClick = { onEvent(ChatListEvent.ShowNewChat) },
-                size = ThreadIconButtonSizeV2.Compact,
+                size = ThreadIconButtonSize.Compact,
             ) {
-                Text("✎", style = ThreadThemeV2.typography.sectionTitle)
+                Text("✎", style = ThreadTheme.typography.sectionTitle)
             }
             ThreadIconButton(
                 contentDescription = "刷新聊天列表",
                 onClick = { onEvent(ChatListEvent.Refresh) },
                 loading = state.refreshing,
-                size = ThreadIconButtonSizeV2.Compact,
+                size = ThreadIconButtonSize.Compact,
             ) {
-                Text("↻", style = ThreadThemeV2.typography.sectionTitle)
+                Text("↻", style = ThreadTheme.typography.sectionTitle)
             }
         }
         state.bannerMessage?.let { message ->
@@ -187,7 +187,7 @@ fun ChatChannelsPane(
         ) {
             Text(
                 text = "退出后该频道会从聊天列表移除；消息记录仍保留在来源服务器上。",
-                style = ThreadThemeV2.typography.uiBody,
+                style = ThreadTheme.typography.uiBody,
                 color = colors.inkSecondary,
                 modifier = Modifier.padding(
                     horizontal = spacing.s6,
@@ -227,7 +227,7 @@ fun ChatChannelsPane(
                 } else {
                     "该私信会移动到归档，不会删除内容。"
                 },
-                style = ThreadThemeV2.typography.uiBody,
+                style = ThreadTheme.typography.uiBody,
                 color = colors.inkSecondary,
                 modifier = Modifier.padding(
                     horizontal = spacing.s6,
@@ -244,8 +244,8 @@ private fun ChatInlineBanner(
     isError: Boolean,
     onDismiss: () -> Unit,
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -253,7 +253,7 @@ private fun ChatInlineBanner(
             .background(
                 color = if (isError) colors.dangerSoft else colors.accentSoft,
                 shape = androidx.compose.foundation.shape.RoundedCornerShape(
-                    ThreadThemeV2.radii.md,
+                    ThreadTheme.radii.md,
                 ),
             )
             .padding(start = spacing.s3, end = spacing.s1),
@@ -262,7 +262,7 @@ private fun ChatInlineBanner(
     ) {
         Text(
             text = message,
-            style = ThreadThemeV2.typography.meta,
+            style = ThreadTheme.typography.meta,
             color = if (isError) colors.danger else colors.onAccentSoft,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
@@ -271,9 +271,9 @@ private fun ChatInlineBanner(
         ThreadIconButton(
             contentDescription = "关闭提示",
             onClick = onDismiss,
-            size = ThreadIconButtonSizeV2.Compact,
+            size = ThreadIconButtonSize.Compact,
         ) {
-            Text("×", style = ThreadThemeV2.typography.sectionTitle)
+            Text("×", style = ThreadTheme.typography.sectionTitle)
         }
     }
 }

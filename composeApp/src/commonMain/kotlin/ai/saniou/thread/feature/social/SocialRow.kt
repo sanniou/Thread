@@ -1,28 +1,28 @@
 package ai.saniou.thread.feature.social
 
-import ai.saniou.coreui.v2.content.ThreadRichBodyV2
-import ai.saniou.coreui.v2.patterns.ThreadPopoverEntryV2
-import ai.saniou.coreui.v2.patterns.ThreadPopoverMenu
-import ai.saniou.coreui.v2.primitives.ThreadAvatar
-import ai.saniou.coreui.v2.primitives.ThreadAvatarSizeV2
-import ai.saniou.coreui.v2.primitives.ThreadBadge
-import ai.saniou.coreui.v2.primitives.ThreadBadgeDot
-import ai.saniou.coreui.v2.primitives.ThreadBadgeTone
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.primitives.ThreadChip
-import ai.saniou.coreui.v2.primitives.ThreadDivider
-import ai.saniou.coreui.v2.primitives.ThreadEmptyReasonV2
-import ai.saniou.coreui.v2.primitives.ThreadEmptyState
-import ai.saniou.coreui.v2.primitives.ThreadErrorState
-import ai.saniou.coreui.v2.primitives.ThreadIconButton
-import ai.saniou.coreui.v2.primitives.ThreadIconButtonSizeV2
-import ai.saniou.coreui.v2.primitives.ThreadImageV2
-import ai.saniou.coreui.v2.primitives.ThreadSkeletonRow
-import ai.saniou.coreui.v2.primitives.ThreadSpinner
-import ai.saniou.coreui.v2.theme.ThreadSourceV2
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.content.ThreadRichBody
+import ai.saniou.coreui.components.patterns.ThreadPopoverEntry
+import ai.saniou.coreui.components.patterns.ThreadPopoverMenu
+import ai.saniou.coreui.components.primitives.ThreadAvatar
+import ai.saniou.coreui.components.primitives.ThreadAvatarSize
+import ai.saniou.coreui.components.primitives.ThreadBadge
+import ai.saniou.coreui.components.primitives.ThreadBadgeDot
+import ai.saniou.coreui.components.primitives.ThreadBadgeTone
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonSize
+import ai.saniou.coreui.components.primitives.ThreadButtonVariant
+import ai.saniou.coreui.components.primitives.ThreadChip
+import ai.saniou.coreui.components.primitives.ThreadDivider
+import ai.saniou.coreui.components.primitives.ThreadEmptyReason
+import ai.saniou.coreui.components.primitives.ThreadEmptyState
+import ai.saniou.coreui.components.primitives.ThreadErrorState
+import ai.saniou.coreui.components.primitives.ThreadIconButton
+import ai.saniou.coreui.components.primitives.ThreadIconButtonSize
+import ai.saniou.coreui.components.primitives.ThreadImage
+import ai.saniou.coreui.components.primitives.ThreadSkeletonRow
+import ai.saniou.coreui.components.primitives.ThreadSpinner
+import ai.saniou.coreui.components.theme.ThreadSource
+import ai.saniou.coreui.components.theme.ThreadTheme
 import ai.saniou.thread.domain.model.social.SocialInteraction
 import ai.saniou.thread.feature.format.compactCountLabel
 import androidx.compose.foundation.background
@@ -65,7 +65,7 @@ internal fun SocialList(
     state: SocialState,
     onEvent: (SocialEvent) -> Unit,
 ) {
-    val spacing = ThreadThemeV2.spacing
+    val spacing = ThreadTheme.spacing
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = spacing.s5),
@@ -86,14 +86,14 @@ internal fun SocialList(
  */
 @Composable
 internal fun SocialRow(
-    item: SocialPostV2,
+    item: SocialPost,
     state: SocialState,
     onEvent: (SocialEvent) -> Unit,
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
-    val window = ThreadThemeV2.window
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
+    val window = ThreadTheme.window
     val interaction = remember(item.id) { MutableInteractionSource() }
     var menuOpen by remember(item.id) { mutableStateOf(false) }
     var revealed by remember(item.id) { mutableStateOf(false) }
@@ -104,7 +104,7 @@ internal fun SocialRow(
         onDismissRequest = { menuOpen = false },
         items = buildList {
             add(
-                ThreadPopoverEntryV2.Item(
+                ThreadPopoverEntry.Item(
                     label = "打开动态",
                     onClick = {
                         menuOpen = false
@@ -115,7 +115,7 @@ internal fun SocialRow(
             )
             if (item.canOpenOriginal) {
                 add(
-                    ThreadPopoverEntryV2.Item(
+                    ThreadPopoverEntry.Item(
                         label = "打开原帖",
                         onClick = {
                             menuOpen = false
@@ -125,9 +125,9 @@ internal fun SocialRow(
                 )
             }
             if (item.canonicalUrl != null) {
-                add(ThreadPopoverEntryV2.Divider)
+                add(ThreadPopoverEntry.Divider)
                 add(
-                    ThreadPopoverEntryV2.Item(
+                    ThreadPopoverEntry.Item(
                         label = "复制链接",
                         onClick = {
                             menuOpen = false
@@ -136,7 +136,7 @@ internal fun SocialRow(
                     ),
                 )
                 add(
-                    ThreadPopoverEntryV2.Item(
+                    ThreadPopoverEntry.Item(
                         label = "分享",
                         onClick = {
                             menuOpen = false
@@ -163,8 +163,8 @@ internal fun SocialRow(
             ) {
                 ThreadAvatar(
                     name = item.authorName,
-                    size = ThreadAvatarSizeV2.Sm,
-                    source = ThreadSourceV2.Social,
+                    size = ThreadAvatarSize.Sm,
+                    source = ThreadSource.Social,
                 )
                 Column(
                     modifier = Modifier.weight(1f),
@@ -267,17 +267,17 @@ internal fun SocialRow(
                         ThreadIconButton(
                             contentDescription = "动态操作",
                             onClick = { menuOpen = true },
-                            size = ThreadIconButtonSizeV2.Compact,
+                            size = ThreadIconButtonSize.Compact,
                         ) { Text("⋯", style = typography.label) }
                     }
                 }
                 if (item.thumbnailUrl != null && (warning == null || revealed)) {
-                    ThreadImageV2(
+                    ThreadImage(
                         url = item.thumbnailUrl,
                         contentDescription = "动态图片",
                         modifier = Modifier
                             .size(64.dp)
-                            .clip(RoundedCornerShape(ThreadThemeV2.radii.sm)),
+                            .clip(RoundedCornerShape(ThreadTheme.radii.sm)),
                     )
                 }
             }
@@ -287,13 +287,13 @@ internal fun SocialRow(
 
 @Composable
 private fun SocialInteractionControl(
-    item: SocialPostV2,
+    item: SocialPost,
     interaction: SocialInteraction,
     pending: Boolean,
     onToggle: () -> Unit,
 ) {
-    val colors = ThreadThemeV2.colors
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val typography = ThreadTheme.typography
     val active = item.active(interaction)
     val count = item.count(interaction)
     Row(
@@ -303,7 +303,7 @@ private fun SocialInteractionControl(
         ThreadIconButton(
             contentDescription = interactionContentDescription(interaction, active, count),
             onClick = onToggle,
-            size = ThreadIconButtonSizeV2.Compact,
+            size = ThreadIconButtonSize.Compact,
             selected = active,
             loading = pending,
         ) { Text(interactionGlyph(interaction, active), style = typography.label) }
@@ -350,9 +350,9 @@ private fun SocialLoadMoreFooter(
     state: SocialState,
     onEvent: (SocialEvent) -> Unit,
 ) {
-    val colors = ThreadThemeV2.colors
-    val typography = ThreadThemeV2.typography
-    val spacing = ThreadThemeV2.spacing
+    val colors = ThreadTheme.colors
+    val typography = ThreadTheme.typography
+    val spacing = ThreadTheme.spacing
 
     Row(
         modifier = Modifier

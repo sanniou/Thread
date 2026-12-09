@@ -62,8 +62,8 @@ object ThreadFeedTestTags {
 /**
  * The Feed destination of contract §7.1: a real feed list and the shared thread reader.
  *
- * Data comes from the v2 feed store (`FeedStore` over `FeedDependencies`), so source
- * scoping, filters, paging, per-source retry and read bookkeeping are the behaviour the v2
+ * Data comes from the feed store (`FeedStore` over `FeedDependencies`), so source
+ * scoping, filters, paging, per-source retry and read bookkeeping are the behaviour the
  * page already ships. This file only decides geometry and which row is open; the reader is
  * `ThreadReaderHost`, the same one the Channels destination composes.
  *
@@ -109,7 +109,7 @@ fun ThreadFeedPage(
         val index = state.items.indexOfFirst { row -> row.id == item.id }
         if (index >= 0) cursor = index
         selection.open(item, state.sources.firstOrNull { source -> source.id == item.sourceId })
-        // `ToggleRead` is the only per-row read event the v2 reducer exposes. Dispatching it
+        // `ToggleRead` is the only per-row read event the reducer exposes. Dispatching it
         // only for an unread row means it can never flip a read row back; the store turns it
         // into `FeedDependencies.setRead(item, true)`.
         if (item.unread) store.dispatch(FeedEvent.ToggleRead(item.id))

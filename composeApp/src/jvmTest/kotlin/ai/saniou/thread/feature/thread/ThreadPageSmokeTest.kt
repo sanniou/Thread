@@ -1,7 +1,7 @@
 package ai.saniou.thread.feature.thread
 
-import ai.saniou.coreui.v2.primitives.LocalThreadTextInputFocusTrackerV2
-import ai.saniou.coreui.v2.primitives.ThreadTextInputFocusTrackerV2
+import ai.saniou.coreui.components.primitives.LocalThreadTextInputFocusTracker
+import ai.saniou.coreui.components.primitives.ThreadTextInputFocusTracker
 import ai.saniou.thread.feature.TestTheme
 import ai.saniou.thread.feature.preview.PreviewDiscourseCapabilities
 import ai.saniou.thread.feature.preview.PreviewTiebaCapabilities
@@ -50,8 +50,8 @@ class ThreadPageSmokeTest {
         TestTheme(width = width, height = height) {
             // The page and its composer dock must share one focus tracker, exactly as the
             // real shell provides it; otherwise "inert while typing" is untestable here.
-            val tracker = remember { ThreadTextInputFocusTrackerV2() }
-            CompositionLocalProvider(LocalThreadTextInputFocusTrackerV2 provides tracker) {
+            val tracker = remember { ThreadTextInputFocusTracker() }
+            CompositionLocalProvider(LocalThreadTextInputFocusTracker provides tracker) {
                 ThreadPage(state = harness.state, onEvent = harness.onEvent)
             }
         }

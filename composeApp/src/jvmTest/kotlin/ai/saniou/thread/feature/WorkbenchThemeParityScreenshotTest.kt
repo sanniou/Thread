@@ -1,6 +1,6 @@
 package ai.saniou.thread.feature
 
-import ai.saniou.coreui.v2.theme.ThreadThemeModeV2
+import ai.saniou.coreui.components.theme.ThreadThemeMode
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toAwtImage
@@ -28,8 +28,8 @@ class WorkbenchThemeParityScreenshotTest {
 
     @Test
     fun theShellRendersEveryPalette() {
-        val means = mutableMapOf<ThreadThemeModeV2, Float>()
-        ThreadThemeModeV2.entries.forEach { mode ->
+        val means = mutableMapOf<ThreadThemeMode, Float>()
+        ThreadThemeMode.entries.forEach { mode ->
             runDesktopComposeUiTest(width = 1280, height = 800) {
                 setContent {
                     WorkbenchPreviewHost(width = 1280.dp, height = 800.dp, mode = mode)
@@ -44,11 +44,11 @@ class WorkbenchThemeParityScreenshotTest {
             }
         }
 
-        assertTrue(means.getValue(ThreadThemeModeV2.Paper) > 0.55f, "paper not light: $means")
-        assertTrue(means.getValue(ThreadThemeModeV2.Graphite) < 0.35f, "graphite not dark: $means")
-        assertTrue(means.getValue(ThreadThemeModeV2.Amoled) < 0.2f, "amoled not dark: $means")
+        assertTrue(means.getValue(ThreadThemeMode.Paper) > 0.55f, "paper not light: $means")
+        assertTrue(means.getValue(ThreadThemeMode.Graphite) < 0.35f, "graphite not dark: $means")
+        assertTrue(means.getValue(ThreadThemeMode.Amoled) < 0.2f, "amoled not dark: $means")
         assertTrue(
-            means.getValue(ThreadThemeModeV2.Amoled) < means.getValue(ThreadThemeModeV2.Graphite),
+            means.getValue(ThreadThemeMode.Amoled) < means.getValue(ThreadThemeMode.Graphite),
             "amoled must be darker than graphite: $means",
         )
     }

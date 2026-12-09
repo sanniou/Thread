@@ -24,7 +24,7 @@ interface MiniAppDependencies {
         token: String?,
     ): Result<MiniAppDirectoryPage>
 
-    suspend fun detail(sourceId: String, appId: String): Result<MiniAppDetailV2>
+    suspend fun detail(sourceId: String, appId: String): Result<MiniAppDetail>
 
     /** 应用页面地址（给系统浏览器用），由适配器按来源的 baseUrl 拼出来。 */
     fun pageUrl(sourceId: String, appId: String): String?
@@ -58,7 +58,7 @@ interface MiniAppDependencies {
         override suspend fun detail(
             sourceId: String,
             appId: String,
-        ): Result<MiniAppDetailV2> = Result.failure(MiniAppUnsupportedException())
+        ): Result<MiniAppDetail> = Result.failure(MiniAppUnsupportedException())
 
         override fun pageUrl(sourceId: String, appId: String): String? = null
 

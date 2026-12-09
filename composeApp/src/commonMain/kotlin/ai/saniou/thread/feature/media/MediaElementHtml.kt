@@ -1,7 +1,7 @@
 package ai.saniou.thread.feature.media
 
-import ai.saniou.coreui.v2.media.MediaKindV2
-import ai.saniou.coreui.v2.media.MediaPlaybackRequestV2
+import ai.saniou.coreui.components.media.MediaKind
+import ai.saniou.coreui.components.media.MediaPlaybackRequest
 
 /**
  * HTML document for one video/audio element.
@@ -18,8 +18,8 @@ import ai.saniou.coreui.v2.media.MediaPlaybackRequestV2
  */
 object MediaElementHtml {
 
-    fun build(request: MediaPlaybackRequestV2): String {
-        val tag = if (request.kind == MediaKindV2.Audio) "audio" else "video"
+    fun build(request: MediaPlaybackRequest): String {
+        val tag = if (request.kind == MediaKind.Audio) "audio" else "video"
         val poster = request.posterUrl
             ?.takeIf { tag == "video" && it.isNotBlank() }
             ?.let { " poster=\"${escapeAttribute(it)}\"" }

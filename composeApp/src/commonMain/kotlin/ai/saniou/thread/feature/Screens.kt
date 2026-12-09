@@ -1,9 +1,9 @@
 package ai.saniou.thread.feature
 
-import ai.saniou.coreui.v2.primitives.ThreadMediaViewerHostV2
-import ai.saniou.coreui.v2.primitives.ThreadToastHost
-import ai.saniou.coreui.v2.primitives.rememberThreadToastHostState
-import ai.saniou.coreui.v2.theme.ThreadSourceV2
+import ai.saniou.coreui.components.primitives.ThreadMediaViewerHost
+import ai.saniou.coreui.components.primitives.ThreadToastHost
+import ai.saniou.coreui.components.primitives.rememberThreadToastHostState
+import ai.saniou.coreui.components.theme.ThreadSource
 import ai.saniou.thread.domain.model.SourceCapabilities
 import ai.saniou.thread.feature.channels.ChannelDependencies
 import ai.saniou.thread.feature.channels.ChannelEvent
@@ -265,7 +265,7 @@ fun ThreadScreen(
         }
     }
 
-    ThreadMediaViewerHostV2(modifier = Modifier.fillMaxSize()) {
+    ThreadMediaViewerHost(modifier = Modifier.fillMaxSize()) {
         Box(modifier.fillMaxSize()) {
             ThreadPage(
                 state = state,
@@ -419,7 +419,7 @@ fun threadInitialState(
     topicId: String,
     sourceId: String,
     sourceName: String,
-    accent: ThreadSourceV2,
+    accent: ThreadSource,
     capabilities: SourceCapabilities = SourceCapabilities.Default,
     channelName: String = "",
     variant: ThreadVariant = ThreadVariant.Discussion,

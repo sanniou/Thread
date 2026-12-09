@@ -1,17 +1,17 @@
 package ai.saniou.thread.feature.thread
 
-import ai.saniou.coreui.v2.content.ThreadRichBodyV2
-import ai.saniou.coreui.v2.patterns.ThreadSheetScaffold
-import ai.saniou.coreui.v2.primitives.ThreadAvatar
-import ai.saniou.coreui.v2.primitives.ThreadAvatarSizeV2
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.primitives.ThreadSpinner
-import ai.saniou.coreui.v2.primitives.ThreadTag
-import ai.saniou.coreui.v2.primitives.ThreadTextField
-import ai.saniou.coreui.v2.primitives.ThreadTextFieldAppearanceV2
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.content.ThreadRichBody
+import ai.saniou.coreui.components.patterns.ThreadSheetScaffold
+import ai.saniou.coreui.components.primitives.ThreadAvatar
+import ai.saniou.coreui.components.primitives.ThreadAvatarSize
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonSize
+import ai.saniou.coreui.components.primitives.ThreadButtonVariant
+import ai.saniou.coreui.components.primitives.ThreadSpinner
+import ai.saniou.coreui.components.primitives.ThreadTag
+import ai.saniou.coreui.components.primitives.ThreadTextField
+import ai.saniou.coreui.components.primitives.ThreadTextFieldAppearance
+import ai.saniou.coreui.components.theme.ThreadTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -56,9 +56,9 @@ internal fun ThreadNestedSheet(
     /** 查看原帖 / 在浏览器打开; null when the source delivered no link for this floor. */
     onOpenExternal: (() -> Unit)? = null,
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
     ThreadSheetScaffold(
         title = "楼中楼",
         subtitle = post?.let { "第 ${it.floor ?: 1} 楼 · ${it.authorName}" } ?: "回复",
@@ -113,7 +113,7 @@ internal fun ThreadNestedSheet(
                     Row(horizontalArrangement = Arrangement.spacedBy(spacing.s2)) {
                         ThreadAvatar(
                             name = reply.authorName,
-                            size = ThreadAvatarSizeV2.Xs,
+                            size = ThreadAvatarSize.Xs,
                             contentDescription = "${reply.authorName} 的头像",
                         )
                         Column(
@@ -133,7 +133,7 @@ internal fun ThreadNestedSheet(
                                     color = colors.inkMuted,
                                 )
                             }
-                            ThreadRichBodyV2(
+                            ThreadRichBody(
                                 source = reply.body,
                                 style = scaleReadingBodyStyle(
                                     typography.postBody,
@@ -192,7 +192,7 @@ internal fun ThreadNestedSheet(
                         singleLine = false,
                         enabled = !sheet.sending,
                         imeAction = ImeAction.Send,
-                        appearance = ThreadTextFieldAppearanceV2.Boxed,
+                        appearance = ThreadTextFieldAppearance.Boxed,
                         modifier = Modifier.fillMaxWidth(),
                     )
                     Row(

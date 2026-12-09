@@ -42,12 +42,12 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
-import ai.saniou.coreui.v2.patterns.ThreadSheetScaffold
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.primitives.ThreadDivider
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.patterns.ThreadSheetScaffold
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonSize
+import ai.saniou.coreui.components.primitives.ThreadButtonVariant
+import ai.saniou.coreui.components.primitives.ThreadDivider
+import ai.saniou.coreui.components.theme.ThreadTheme
 
 internal const val COMPOSE_PAGE_TAG = "feature-thread-compose-page"
 internal const val COMPOSE_CHANNELS_TAG = "thread-compose-channels"
@@ -184,9 +184,9 @@ fun ComposePage(
     /** Clipboard the 剪切/复制/粘贴 row writes and reads; tests inject a refusing fake. */
     clipboard: ComposerClipboard = rememberComposerClipboard(),
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
     val focusRequester = remember { FocusRequester() }
     val textState = rememberComposerTextState(state.body)
     var sheet by remember { mutableStateOf<ComposeSheet?>(null) }
@@ -293,7 +293,7 @@ fun ComposePage(
         ) {
             Column(
                 modifier = Modifier
-                    .widthIn(max = ThreadThemeV2.window.panes.readingContentMax)
+                    .widthIn(max = ThreadTheme.window.panes.readingContentMax)
                     .fillMaxWidth()
                     .padding(horizontal = spacing.s6, vertical = spacing.s6),
                 verticalArrangement = Arrangement.spacedBy(spacing.s4),
@@ -473,9 +473,9 @@ private fun DiscardConfirm(
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
 
     ThreadSheetScaffold(
         title = "放弃未发布的内容？",

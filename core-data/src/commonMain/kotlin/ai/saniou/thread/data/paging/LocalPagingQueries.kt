@@ -90,7 +90,7 @@ object LocalPagingQueries {
     /**
      * 用户动态流：实例 source + 用户 id + tab + connector filter。
      *
-     * [tab] 与 [filter] 都是稳定名称（`ProfileTabV2.name` / 连接器的 opaque filter），
+     * [tab] 与 [filter] 都是稳定名称（`ProfileTab.name` / 连接器的 opaque filter），
      * 因此 Replies 与 Activity、以及 Activity 的两个 chip 之间互不通用令牌。
      */
     fun profileActions(

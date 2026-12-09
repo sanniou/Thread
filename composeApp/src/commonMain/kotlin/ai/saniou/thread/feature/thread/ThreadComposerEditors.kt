@@ -14,10 +14,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import ai.saniou.coreui.v2.primitives.ThreadIconButton
-import ai.saniou.coreui.v2.primitives.ThreadIconButtonEmphasisV2
-import ai.saniou.coreui.v2.primitives.ThreadIconButtonSizeV2
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.primitives.ThreadIconButton
+import ai.saniou.coreui.components.primitives.ThreadIconButtonEmphasis
+import ai.saniou.coreui.components.primitives.ThreadIconButtonSize
+import ai.saniou.coreui.components.theme.ThreadTheme
 import ai.saniou.thread.feature.compose.ComposerEditControls
 import ai.saniou.thread.feature.compose.ComposerFieldAppearance
 import ai.saniou.thread.feature.compose.ComposerField
@@ -107,8 +107,8 @@ internal fun ThreadComposerFullscreen(
     onEvent: (ThreadEvent) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
@@ -126,7 +126,7 @@ internal fun ThreadComposerFullscreen(
             ) {
                 Text(
                     text = if (state.composer.isEditing) "编辑" else "回复",
-                    style = ThreadThemeV2.typography.sectionTitle,
+                    style = ThreadTheme.typography.sectionTitle,
                     color = colors.ink,
                     modifier = Modifier.weight(1f),
                 )
@@ -150,7 +150,7 @@ internal fun ThreadComposerFullscreen(
             if (clipboardError != null) {
                 Text(
                     text = clipboardError,
-                    style = ThreadThemeV2.typography.meta,
+                    style = ThreadTheme.typography.meta,
                     color = colors.danger,
                 )
             }
@@ -165,9 +165,9 @@ internal fun ThreadComposerFullscreen(
                     onClick = { onEvent(ThreadEvent.SendReply) },
                     enabled = state.composer.canSubmit(state.dialect, state.isLocked),
                     loading = state.composer.sending,
-                    emphasis = ThreadIconButtonEmphasisV2.Solid,
-                    size = ThreadIconButtonSizeV2.Large,
-                ) { Text("➤", style = ThreadThemeV2.typography.sectionTitle) }
+                    emphasis = ThreadIconButtonEmphasis.Solid,
+                    size = ThreadIconButtonSize.Large,
+                ) { Text("➤", style = ThreadTheme.typography.sectionTitle) }
             }
         }
     }

@@ -1,6 +1,6 @@
 package ai.saniou.thread.feature.shell
 
-import ai.saniou.coreui.v2.primitives.ThreadTextField
+import ai.saniou.coreui.components.primitives.ThreadTextField
 import ai.saniou.thread.feature.WorkbenchTestTheme
 import ai.saniou.thread.feature.previewChrome
 import androidx.compose.foundation.focusable

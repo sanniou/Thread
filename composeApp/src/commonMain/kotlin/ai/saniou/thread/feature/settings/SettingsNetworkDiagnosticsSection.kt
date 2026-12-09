@@ -1,13 +1,13 @@
 package ai.saniou.thread.feature.settings
 
-import ai.saniou.coreui.v2.primitives.ThreadBadge
-import ai.saniou.coreui.v2.primitives.ThreadBadgeTone
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.primitives.ThreadDivider
-import ai.saniou.coreui.v2.primitives.ThreadDividerInset
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.primitives.ThreadBadge
+import ai.saniou.coreui.components.primitives.ThreadBadgeTone
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonSize
+import ai.saniou.coreui.components.primitives.ThreadButtonVariant
+import ai.saniou.coreui.components.primitives.ThreadDivider
+import ai.saniou.coreui.components.primitives.ThreadDividerInset
+import ai.saniou.coreui.components.theme.ThreadTheme
 import ai.saniou.thread.domain.model.operations.SourceHealth
 import ai.saniou.thread.domain.model.operations.SourceOperationalState
 import ai.saniou.thread.network.networkEngineCapabilities
@@ -47,8 +47,8 @@ internal fun SettingsNetworkDiagnosticsSection(
     onEvent: (SettingsEvent) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val spacing = ThreadThemeV2.spacing
-    val colors = ThreadThemeV2.colors
+    val spacing = ThreadTheme.spacing
+    val colors = ThreadTheme.colors
     Column(modifier = modifier.fillMaxWidth()) {
         Text(
             text = buildString {
@@ -60,7 +60,7 @@ internal fun SettingsNetworkDiagnosticsSection(
                 append(diagnostics.cache.size)
                 append(" 条")
             },
-            style = ThreadThemeV2.typography.meta,
+            style = ThreadTheme.typography.meta,
             color = colors.inkMuted,
             modifier = Modifier
                 .padding(horizontal = spacing.s5, vertical = spacing.s2)
@@ -69,7 +69,7 @@ internal fun SettingsNetworkDiagnosticsSection(
         diagnostics.notice?.let { message ->
             Text(
                 text = message,
-                style = ThreadThemeV2.typography.meta,
+                style = ThreadTheme.typography.meta,
                 color = colors.inkSecondary,
                 modifier = Modifier
                     .padding(horizontal = spacing.s5, vertical = spacing.s2)
@@ -93,7 +93,7 @@ internal fun SettingsNetworkDiagnosticsSection(
             ThreadDivider(inset = ThreadDividerInset.Start16)
             Text(
                 text = "来源健康",
-                style = ThreadThemeV2.typography.uiBody,
+                style = ThreadTheme.typography.uiBody,
                 color = colors.ink,
                 modifier = Modifier.padding(
                     start = spacing.s5,
@@ -121,7 +121,7 @@ internal fun SettingsNetworkDiagnosticsSection(
  */
 @Composable
 private fun TransportRows(sources: List<SourceSetting>) {
-    val spacing = ThreadThemeV2.spacing
+    val spacing = ThreadTheme.spacing
     val capabilities = networkEngineCapabilities
     val meta = buildString {
         append(capabilities.engineName)
@@ -131,8 +131,8 @@ private fun TransportRows(sources: List<SourceSetting>) {
     Column(modifier = Modifier.fillMaxWidth().testTag("settings-diagnostics-transport")) {
         Text(
             text = "传输",
-            style = ThreadThemeV2.typography.uiBody,
-            color = ThreadThemeV2.colors.ink,
+            style = ThreadTheme.typography.uiBody,
+            color = ThreadTheme.colors.ink,
             modifier = Modifier.padding(
                 start = spacing.s5,
                 end = spacing.s5,
@@ -153,16 +153,16 @@ private fun TransportRows(sources: List<SourceSetting>) {
                 // (and a UI test can still find exactly one "贴吧" node on the page).
                 Text(
                     text = "$name · $id",
-                    style = ThreadThemeV2.typography.meta,
-                    color = ThreadThemeV2.colors.inkSecondary,
+                    style = ThreadTheme.typography.meta,
+                    color = ThreadTheme.colors.inkSecondary,
                     modifier = Modifier.weight(1f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = meta,
-                    style = ThreadThemeV2.typography.meta,
-                    color = ThreadThemeV2.colors.inkMuted,
+                    style = ThreadTheme.typography.meta,
+                    color = ThreadTheme.colors.inkMuted,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -177,7 +177,7 @@ private fun LogBlock(
     canCopy: Boolean,
     onEvent: (SettingsEvent) -> Unit,
 ) {
-    val spacing = ThreadThemeV2.spacing
+    val spacing = ThreadTheme.spacing
     Column(modifier = Modifier.fillMaxWidth().testTag("settings-diagnostics-log")) {
         SettingsActionRow(
             title = "请求记录",
@@ -204,11 +204,11 @@ private fun LogBlock(
         diagnostics.log.take(LOG_PREVIEW_LINES).forEach { entry ->
             Text(
                 text = entry.toLine(),
-                style = ThreadThemeV2.typography.meta,
+                style = ThreadTheme.typography.meta,
                 color = if (entry.succeeded) {
-                    ThreadThemeV2.colors.inkMuted
+                    ThreadTheme.colors.inkMuted
                 } else {
-                    ThreadThemeV2.colors.danger
+                    ThreadTheme.colors.danger
                 },
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
@@ -218,8 +218,8 @@ private fun LogBlock(
         if (diagnostics.log.isEmpty()) {
             Text(
                 text = "还没有请求记录；打开任意页面后这里会显示真实请求。",
-                style = ThreadThemeV2.typography.meta,
-                color = ThreadThemeV2.colors.inkMuted,
+                style = ThreadTheme.typography.meta,
+                color = ThreadTheme.colors.inkMuted,
                 modifier = Modifier.padding(horizontal = spacing.s5, vertical = spacing.s2),
             )
         }
@@ -231,7 +231,7 @@ private fun CacheBlock(
     diagnostics: NetworkDiagnostics,
     onEvent: (SettingsEvent) -> Unit,
 ) {
-    val spacing = ThreadThemeV2.spacing
+    val spacing = ThreadTheme.spacing
     Column(modifier = Modifier.fillMaxWidth().testTag("settings-diagnostics-dns")) {
         SettingsActionRow(
             title = "DNS 缓存",
@@ -260,8 +260,8 @@ private fun CacheBlock(
             Text(
                 text = "${entry.hostname} ${entry.recordType} · " +
                     "${entry.addresses.joinToString(", ")} · ${entry.remainingTtlMillis / 1_000}s",
-                style = ThreadThemeV2.typography.meta,
-                color = ThreadThemeV2.colors.inkMuted,
+                style = ThreadTheme.typography.meta,
+                color = ThreadTheme.colors.inkMuted,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(horizontal = spacing.s5, vertical = spacing.s1),
@@ -270,8 +270,8 @@ private fun CacheBlock(
         if (diagnostics.cache.isEmpty()) {
             Text(
                 text = "缓存为空（未开启 DoH，或尚无命中）。",
-                style = ThreadThemeV2.typography.meta,
-                color = ThreadThemeV2.colors.inkMuted,
+                style = ThreadTheme.typography.meta,
+                color = ThreadTheme.colors.inkMuted,
                 modifier = Modifier.padding(horizontal = spacing.s5, vertical = spacing.s2),
             )
         }
@@ -284,7 +284,7 @@ private fun SourceHealthRow(
     busy: Boolean,
     onEvent: (SettingsEvent) -> Unit,
 ) {
-    val spacing = ThreadThemeV2.spacing
+    val spacing = ThreadTheme.spacing
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -299,8 +299,8 @@ private fun SourceHealthRow(
         ) {
             Text(
                 text = health.name,
-                style = ThreadThemeV2.typography.uiBody,
-                color = ThreadThemeV2.colors.ink,
+                style = ThreadTheme.typography.uiBody,
+                color = ThreadTheme.colors.ink,
                 modifier = Modifier.weight(1f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -316,8 +316,8 @@ private fun SourceHealthRow(
         }
         Text(
             text = detail,
-            style = ThreadThemeV2.typography.meta,
-            color = ThreadThemeV2.colors.inkMuted,
+            style = ThreadTheme.typography.meta,
+            color = ThreadTheme.colors.inkMuted,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )

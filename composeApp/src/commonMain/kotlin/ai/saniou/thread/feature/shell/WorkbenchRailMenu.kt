@@ -1,10 +1,10 @@
 package ai.saniou.thread.feature.shell
 
-import ai.saniou.coreui.v2.patterns.ThreadPopoverEntryV2
-import ai.saniou.coreui.v2.patterns.ThreadPopoverMenu
-import ai.saniou.coreui.v2.primitives.ThreadAvatar
-import ai.saniou.coreui.v2.primitives.ThreadAvatarSizeV2
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.patterns.ThreadPopoverEntry
+import ai.saniou.coreui.components.patterns.ThreadPopoverMenu
+import ai.saniou.coreui.components.primitives.ThreadAvatar
+import ai.saniou.coreui.components.primitives.ThreadAvatarSize
+import ai.saniou.coreui.components.theme.ThreadTheme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -50,9 +50,9 @@ internal fun StatusPill(
     onAction: (WorkbenchAction) -> Unit,
 ) {
     var open by remember { mutableStateOf(false) }
-    val colors = ThreadThemeV2.colors
-    val typography = ThreadThemeV2.typography
-    val spacing = ThreadThemeV2.spacing
+    val colors = ThreadTheme.colors
+    val typography = ThreadTheme.typography
+    val spacing = ThreadTheme.spacing
     val label = statusLabel(status, strings)
     val dotColor = when (status.kind) {
         WorkbenchStatusKind.Ok -> colors.ok
@@ -62,7 +62,7 @@ internal fun StatusPill(
         WorkbenchStatusKind.Syncing -> colors.accent
     }
     val items = listOf(
-        ThreadPopoverEntryV2.Item(
+        ThreadPopoverEntry.Item(
             label = strings.refreshAll,
             icon = Icons.Outlined.Refresh,
             onClick = {
@@ -70,7 +70,7 @@ internal fun StatusPill(
                 onRefresh()
             },
         ),
-        ThreadPopoverEntryV2.Item(
+        ThreadPopoverEntry.Item(
             label = strings.statusNetwork,
             icon = Icons.Outlined.Settings,
             onClick = {
@@ -78,8 +78,8 @@ internal fun StatusPill(
                 onAction(WorkbenchAction.OpenRoute(WorkbenchRoutes.settings))
             },
         ),
-        ThreadPopoverEntryV2.Divider,
-        ThreadPopoverEntryV2.Item(
+        ThreadPopoverEntry.Divider,
+        ThreadPopoverEntry.Item(
             label = strings.statusDetails,
             icon = Icons.Outlined.ErrorOutline,
             onClick = {
@@ -139,10 +139,10 @@ internal fun AccountMenu(
 ) {
     if (account == null) return
     var open by remember { mutableStateOf(false) }
-    val spacing = ThreadThemeV2.spacing
+    val spacing = ThreadTheme.spacing
     val items = buildList {
         add(
-            ThreadPopoverEntryV2.Item(
+            ThreadPopoverEntry.Item(
                 label = account.name,
                 enabled = false,
                 onClick = {},
@@ -150,16 +150,16 @@ internal fun AccountMenu(
         )
         if (account.detail != null) {
             add(
-                ThreadPopoverEntryV2.Item(
+                ThreadPopoverEntry.Item(
                     label = account.detail,
                     enabled = false,
                     onClick = {},
                 ),
             )
         }
-        add(ThreadPopoverEntryV2.Divider)
+        add(ThreadPopoverEntry.Divider)
         add(
-            ThreadPopoverEntryV2.Item(
+            ThreadPopoverEntry.Item(
                 label = strings.accountSwitch,
                 onClick = {
                     open = false
@@ -168,7 +168,7 @@ internal fun AccountMenu(
             ),
         )
         add(
-            ThreadPopoverEntryV2.Item(
+            ThreadPopoverEntry.Item(
                 label = strings.accountManage,
                 onClick = {
                     open = false
@@ -177,7 +177,7 @@ internal fun AccountMenu(
             ),
         )
         add(
-            ThreadPopoverEntryV2.Item(
+            ThreadPopoverEntry.Item(
                 label = strings.settings,
                 onClick = {
                     open = false
@@ -185,9 +185,9 @@ internal fun AccountMenu(
                 },
             ),
         )
-        add(ThreadPopoverEntryV2.Divider)
+        add(ThreadPopoverEntry.Divider)
         add(
-            ThreadPopoverEntryV2.Item(
+            ThreadPopoverEntry.Item(
                 label = strings.accountSignOut,
                 destructive = true,
                 onClick = {
@@ -217,7 +217,7 @@ internal fun AccountMenu(
                 .padding(horizontal = if (expanded) spacing.s2 else 0.dp),
             contentAlignment = Alignment.CenterStart,
         ) {
-            ThreadAvatar(name = account.name, size = ThreadAvatarSizeV2.Sm)
+            ThreadAvatar(name = account.name, size = ThreadAvatarSize.Sm)
         }
     }
 }

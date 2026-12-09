@@ -81,7 +81,7 @@ sealed interface ProfileEvent {
     /** Asks for the owner's queue; the reducer guards on the profile's own flag. */
     data object OpenPendingPosts : ProfileEvent
 
-    data class PendingPostsLoaded(val posts: List<PendingPostV2>) : ProfileEvent
+    data class PendingPostsLoaded(val posts: List<PendingPost>) : ProfileEvent
 
     data class PendingPostsFailed(val message: String) : ProfileEvent
 

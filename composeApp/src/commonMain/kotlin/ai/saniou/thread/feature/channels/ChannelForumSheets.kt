@@ -1,18 +1,18 @@
 package ai.saniou.thread.feature.channels
 
-import ai.saniou.coreui.v2.patterns.ThreadSectionHeader
-import ai.saniou.coreui.v2.patterns.ThreadSheetScaffold
-import ai.saniou.coreui.v2.primitives.ThreadAvatar
-import ai.saniou.coreui.v2.primitives.ThreadAvatarSizeV2
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.primitives.ThreadEmptyReasonV2
-import ai.saniou.coreui.v2.primitives.ThreadEmptyState
-import ai.saniou.coreui.v2.primitives.ThreadErrorState
-import ai.saniou.coreui.v2.primitives.ThreadSpinner
-import ai.saniou.coreui.v2.theme.ThreadSourceV2
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.patterns.ThreadSectionHeader
+import ai.saniou.coreui.components.patterns.ThreadSheetScaffold
+import ai.saniou.coreui.components.primitives.ThreadAvatar
+import ai.saniou.coreui.components.primitives.ThreadAvatarSize
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonSize
+import ai.saniou.coreui.components.primitives.ThreadButtonVariant
+import ai.saniou.coreui.components.primitives.ThreadEmptyReason
+import ai.saniou.coreui.components.primitives.ThreadEmptyState
+import ai.saniou.coreui.components.primitives.ThreadErrorState
+import ai.saniou.coreui.components.primitives.ThreadSpinner
+import ai.saniou.coreui.components.theme.ThreadSource
+import ai.saniou.coreui.components.theme.ThreadTheme
 import ai.saniou.thread.domain.model.forum.ForumRuleDetail
 import ai.saniou.thread.domain.source.ChannelRoster
 import ai.saniou.thread.domain.source.ChannelRosterMember
@@ -48,7 +48,7 @@ internal fun ChannelRulesSheet(
 ) {
     val sheet = state.forums.rules ?: return
     val channel = state.channel(sheet.channelId)
-    val spacing = ThreadThemeV2.spacing
+    val spacing = ThreadTheme.spacing
 
     ThreadSheetScaffold(
         title = "吧规",
@@ -85,7 +85,7 @@ internal fun ChannelRulesSheet(
                 val detail = sheet.detail
                 if (detail == null) {
                     ThreadEmptyState(
-                        reason = ThreadEmptyReasonV2.NoContent,
+                        reason = ThreadEmptyReason.NoContent,
                         title = "暂无吧规",
                         body = "该板块没有公开的吧规内容。",
                         modifier = Modifier.fillMaxWidth(),
@@ -101,9 +101,9 @@ internal fun ChannelRulesSheet(
 
 @Composable
 private fun RulesBody(detail: ForumRuleDetail) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
 
     SelectionContainer {
         Column(
@@ -204,7 +204,7 @@ internal fun ChannelRosterSheet(
                 val roster = sheet.roster
                 if (roster == null || roster.members.isEmpty()) {
                     ThreadEmptyState(
-                        reason = ThreadEmptyReasonV2.NoContent,
+                        reason = ThreadEmptyReason.NoContent,
                         title = "暂无吧务",
                         body = "该板块没有公开的吧务名单。",
                         modifier = Modifier.fillMaxWidth(),
@@ -218,8 +218,8 @@ internal fun ChannelRosterSheet(
 }
 
 @Composable
-private fun RosterBody(roster: ChannelRoster, accent: ThreadSourceV2?) {
-    val spacing = ThreadThemeV2.spacing
+private fun RosterBody(roster: ChannelRoster, accent: ThreadSource?) {
+    val spacing = ThreadTheme.spacing
     roster.members.groupBy { it.roleName }.forEach { (role, members) ->
         ThreadSectionHeader(
             title = role,
@@ -236,11 +236,11 @@ private fun RosterBody(roster: ChannelRoster, accent: ThreadSourceV2?) {
 @Composable
 private fun RosterRow(
     member: ChannelRosterMember,
-    accent: ThreadSourceV2?,
+    accent: ThreadSource?,
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -249,7 +249,7 @@ private fun RosterRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(spacing.s3),
     ) {
-        ThreadAvatar(name = member.name, size = ThreadAvatarSizeV2.Md, source = accent)
+        ThreadAvatar(name = member.name, size = ThreadAvatarSize.Md, source = accent)
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = member.name,
@@ -276,7 +276,7 @@ private fun RosterRow(
 
 @Composable
 private fun LoadingRow(text: String) {
-    val spacing = ThreadThemeV2.spacing
+    val spacing = ThreadTheme.spacing
     Row(
         modifier = Modifier.fillMaxWidth().padding(vertical = spacing.s6),
         verticalAlignment = Alignment.CenterVertically,
@@ -286,8 +286,8 @@ private fun LoadingRow(text: String) {
         Spacer(Modifier.width(spacing.s3))
         Text(
             text = text,
-            style = ThreadThemeV2.typography.meta,
-            color = ThreadThemeV2.colors.inkMuted,
+            style = ThreadTheme.typography.meta,
+            color = ThreadTheme.colors.inkMuted,
         )
     }
 }

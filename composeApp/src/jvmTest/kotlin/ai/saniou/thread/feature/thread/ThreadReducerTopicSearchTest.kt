@@ -36,7 +36,7 @@ class ThreadReducerTopicSearchTest {
     )
 
     private fun hit(floor: Long, id: String = "p$floor", author: String? = "bob") =
-        TopicSearchHitV2(
+        TopicSearchHit(
             postNumber = floor,
             postId = id,
             blurb = "第 $floor 楼命中",

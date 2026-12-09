@@ -1,7 +1,7 @@
 package ai.saniou.thread.feature.media
 
-import ai.saniou.coreui.v2.media.MediaKindV2
-import ai.saniou.coreui.v2.media.MediaPlaybackRequestV2
+import ai.saniou.coreui.components.media.MediaKind
+import ai.saniou.coreui.components.media.MediaPlaybackRequest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -17,9 +17,9 @@ class MediaElementHtmlTest {
     private fun video(
         url: String = "https://h.test/clip.mp4",
         poster: String? = "https://h.test/p.jpg",
-    ) = MediaPlaybackRequestV2(
+    ) = MediaPlaybackRequest(
         url = url,
-        kind = MediaKindV2.Video,
+        kind = MediaKind.Video,
         posterUrl = poster,
         title = "演示 <视频>",
     )
@@ -39,9 +39,9 @@ class MediaElementHtmlTest {
     @Test
     fun audioDocumentIsAnAudioElementWithoutAPoster() {
         val html = MediaElementHtml.build(
-            MediaPlaybackRequestV2(
+            MediaPlaybackRequest(
                 url = "https://h.test/voice.mp3",
-                kind = MediaKindV2.Audio,
+                kind = MediaKind.Audio,
                 posterUrl = "https://h.test/ignored.jpg",
                 title = null,
             ),
@@ -64,7 +64,7 @@ class MediaElementHtmlTest {
     @Test
     fun aMissingPosterAndTitleFallBackToAPlainDocument() {
         val html = MediaElementHtml.build(
-            MediaPlaybackRequestV2(url = "https://h.test/a.webm", kind = MediaKindV2.Video),
+            MediaPlaybackRequest(url = "https://h.test/a.webm", kind = MediaKind.Video),
         )
         assertTrue(html.contains("<title>Thread media</title>"), html)
         assertTrue(html.contains("<video src=\"https://h.test/a.webm\" controls"), html)

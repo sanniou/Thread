@@ -95,7 +95,7 @@ class AccountStore(
         }
     }
 
-    private fun verify(account: AccountV2) {
+    private fun verify(account: Account) {
         scope.launch {
             val result = runCatching {
                 dependencies.verifyAccount(account.sourceId, account.id)
@@ -106,7 +106,7 @@ class AccountStore(
         }
     }
 
-    private fun loadCredential(account: AccountV2) {
+    private fun loadCredential(account: Account) {
         scope.launch {
             dependencies.credential(account.sourceId, account.id).fold(
                 onSuccess = { value ->
@@ -119,7 +119,7 @@ class AccountStore(
         }
     }
 
-    private fun revoke(account: AccountV2) {
+    private fun revoke(account: Account) {
         scope.launch {
             dependencies.revoke(account.sourceId, account.id).fold(
                 onSuccess = { dispatch(AccountEvent.RevokeSucceeded(account.id)) },

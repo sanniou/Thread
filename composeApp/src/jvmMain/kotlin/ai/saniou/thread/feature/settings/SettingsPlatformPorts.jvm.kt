@@ -1,8 +1,8 @@
 package ai.saniou.thread.feature.settings
 
 import ai.saniou.coreui.platform.UserDataFileService
-import ai.saniou.coreui.v2.platform.ThreadStoragePortV2
-import ai.saniou.coreui.v2.platform.ThreadStorageSnapshotV2
+import ai.saniou.coreui.components.platform.ThreadStoragePort
+import ai.saniou.coreui.components.platform.ThreadStorageSnapshot
 import ai.saniou.thread.data.storage.getStorageDirectory
 import ai.saniou.thread.platform.DesktopUserDataFileService
 import java.io.File
@@ -24,10 +24,10 @@ class DesktopThreadStoragePort(
     private val databaseFileName: String = DESKTOP_DATABASE_FILE_NAME,
     private val imageCacheDirectory: File = sketchImageCacheDirectory(),
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
-) : ThreadStoragePortV2 {
+) : ThreadStoragePort {
 
-    override suspend fun snapshot(): ThreadStorageSnapshotV2 = withContext(ioDispatcher) {
-        ThreadStorageSnapshotV2(
+    override suspend fun snapshot(): ThreadStorageSnapshot = withContext(ioDispatcher) {
+        ThreadStorageSnapshot(
             databaseBytes = databaseBytes(),
             imageCacheBytes = directoryBytes(imageCacheDirectory),
             databasePath = databaseDirectory.absolutePath,
@@ -94,6 +94,6 @@ internal fun sketchImageCacheDirectory(
 
 internal const val SKETCH_CACHE_APP_NAME = "SketchImageLoader"
 
-actual fun platformThreadStoragePort(): ThreadStoragePortV2? = DesktopThreadStoragePort()
+actual fun platformThreadStoragePort(): ThreadStoragePort? = DesktopThreadStoragePort()
 
 actual fun platformSettingsFileService(): UserDataFileService? = DesktopUserDataFileService()

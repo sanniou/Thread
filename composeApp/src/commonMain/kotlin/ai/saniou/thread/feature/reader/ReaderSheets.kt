@@ -1,14 +1,14 @@
 package ai.saniou.thread.feature.reader
 
-import ai.saniou.coreui.v2.patterns.ThreadSheetScaffold
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.primitives.ThreadChip
-import ai.saniou.coreui.v2.primitives.ThreadIconButton
-import ai.saniou.coreui.v2.primitives.ThreadIconButtonSizeV2
-import ai.saniou.coreui.v2.primitives.ThreadTextField
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.patterns.ThreadSheetScaffold
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonSize
+import ai.saniou.coreui.components.primitives.ThreadButtonVariant
+import ai.saniou.coreui.components.primitives.ThreadChip
+import ai.saniou.coreui.components.primitives.ThreadIconButton
+import ai.saniou.coreui.components.primitives.ThreadIconButtonSize
+import ai.saniou.coreui.components.primitives.ThreadTextField
+import ai.saniou.coreui.components.theme.ThreadTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -25,9 +25,9 @@ internal fun ReaderSourceSheet(
     dialog: ReaderSourceDialog,
     onEvent: (ReaderEvent) -> Unit,
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
     ThreadSheetScaffold(
         title = if (dialog.isEdit) "编辑订阅源" else "添加订阅源",
         subtitle = if (dialog.isEdit) {
@@ -120,9 +120,9 @@ private fun ReaderSelectorEditor(
     dialog: ReaderSourceDialog,
     onEvent: (ReaderEvent) -> Unit,
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
     Text(
         text = "选择器（${dialog.type.label}）",
         style = typography.meta,
@@ -165,7 +165,7 @@ private fun ReaderSelectorEditor(
                 contentDescription = "删除第 ${index + 1} 行选择器",
                 onClick = { onEvent(ReaderEvent.RemoveSelectorRow(index)) },
                 enabled = !dialog.saving,
-                size = ThreadIconButtonSizeV2.Compact,
+                size = ThreadIconButtonSize.Compact,
             ) {
                 Text("×", style = typography.label)
             }
@@ -193,9 +193,9 @@ internal fun ReaderDeleteSheet(
     deleting: Boolean,
     onEvent: (ReaderEvent) -> Unit,
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
     ThreadSheetScaffold(
         title = "删除订阅源？",
         subtitle = source.name,
@@ -240,9 +240,9 @@ internal fun ReaderTransferSheet(
     error: String?,
     onEvent: (ReaderEvent) -> Unit,
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
     ThreadSheetScaffold(
         title = transfer.title,
         subtitle = if (transfer.isImport) {

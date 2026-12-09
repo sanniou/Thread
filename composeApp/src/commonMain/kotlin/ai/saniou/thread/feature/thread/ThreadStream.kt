@@ -1,15 +1,15 @@
 package ai.saniou.thread.feature.thread
 
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.primitives.ThreadEmptyReasonV2
-import ai.saniou.coreui.v2.primitives.ThreadEmptyState
-import ai.saniou.coreui.v2.primitives.ThreadErrorState
-import ai.saniou.coreui.v2.primitives.ThreadSkeletonPost
-import ai.saniou.coreui.v2.primitives.ThreadSpinner
-import ai.saniou.coreui.v2.primitives.ThreadDivider
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonSize
+import ai.saniou.coreui.components.primitives.ThreadButtonVariant
+import ai.saniou.coreui.components.primitives.ThreadEmptyReason
+import ai.saniou.coreui.components.primitives.ThreadEmptyState
+import ai.saniou.coreui.components.primitives.ThreadErrorState
+import ai.saniou.coreui.components.primitives.ThreadSkeletonPost
+import ai.saniou.coreui.components.primitives.ThreadSpinner
+import ai.saniou.coreui.components.primitives.ThreadDivider
+import ai.saniou.coreui.components.theme.ThreadTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -40,7 +40,7 @@ internal fun ThreadStream(
     onAuthorClick: ((String) -> Unit)? = null,
     onOpenTopic: ((String) -> Unit)? = null,
 ) {
-    val spacing = ThreadThemeV2.spacing
+    val spacing = ThreadTheme.spacing
     when {
         // 搜索 / 树形是流级别的替代视图：它们自己加载与报错，不借用平铺流的分页骨架。
         state.topicSearch.active -> ThreadTopicSearchResults(state = state, onEvent = onEvent)
@@ -80,8 +80,8 @@ internal fun ThreadStream(
                     ReadingColumn(state = state) {
                         Text(
                             text = marker,
-                            style = ThreadThemeV2.typography.micro,
-                            color = ThreadThemeV2.colors.inkMuted,
+                            style = ThreadTheme.typography.micro,
+                            color = ThreadTheme.colors.inkMuted,
                             modifier = Modifier.fillMaxWidth().padding(vertical = spacing.s3),
                         )
                     }
@@ -131,7 +131,7 @@ internal fun ThreadStream(
                 item(key = "thread-empty-replies") {
                     ReadingColumn(state = state) {
                         ThreadEmptyState(
-                            reason = ThreadEmptyReasonV2.NoContent,
+                            reason = ThreadEmptyReason.NoContent,
                             title = "还没有回复",
                             body = if (state.poOnly) "只看楼主时没有更多楼层。" else "来抢沙发。",
                             primaryAction = if (state.canCompose && !state.poOnly) {

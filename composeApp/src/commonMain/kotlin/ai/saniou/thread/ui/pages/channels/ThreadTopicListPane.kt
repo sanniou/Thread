@@ -70,7 +70,7 @@ import androidx.compose.ui.text.style.TextOverflow
  * The header (see [ChannelHeader]) is the board's tinted channel block; the rows below are
  * the board's 56dp topic rows: a real cover when the topic's channel carries one, else the
  * author's initial disc, a 15sp title, one meta line and a right column with the real
- * reply count, relative time and unread dot. Paging stays the v2 store's own
+ * reply count, relative time and unread dot. Paging stays the shell store's own
  * (`LoadMore` / `Retry`), so this pane only renders the four states the store exposes.
  */
 @Composable

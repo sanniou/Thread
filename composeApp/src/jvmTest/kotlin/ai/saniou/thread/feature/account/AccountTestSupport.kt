@@ -1,6 +1,6 @@
 package ai.saniou.thread.feature.account
 
-import ai.saniou.coreui.v2.theme.ThreadSourceV2
+import ai.saniou.coreui.components.theme.ThreadSource as DesignThreadSource
 import ai.saniou.thread.domain.model.inbox.InboxEvent
 import ai.saniou.thread.domain.model.user.LoginStrategy
 import ai.saniou.thread.feature.EmptyInboxPort
@@ -26,13 +26,13 @@ val testAccountSources: List<AccountSource> = listOf(
     AccountSource(
         id = "tieba",
         name = "贴吧",
-        accent = ThreadSourceV2.Tieba,
+        accent = DesignThreadSource.Tieba,
         supportsLogin = true,
     ),
     AccountSource(
         id = "nmb",
         name = "A岛",
-        accent = ThreadSourceV2.Nmbxd,
+        accent = DesignThreadSource.Nmbxd,
         supportsLogin = true,
     ),
 )
@@ -54,7 +54,7 @@ fun testAccount(
     displayName: String,
     detail: String? = null,
     isCurrent: Boolean = false,
-): AccountV2 = AccountV2(
+): Account = Account(
     id = id,
     sourceId = sourceId,
     displayName = displayName,
@@ -88,7 +88,7 @@ fun loadedAccountState(
  * can emit a new list to simulate the repository after a login or sign-out.
  */
 class FakeAccountDependencies(
-    accounts: List<AccountV2> = emptyList(),
+    accounts: List<Account> = emptyList(),
     private val sourceList: List<AccountSource> = testAccountSources,
     private val strategies: Map<String, LoginStrategy> = mapOf(
         "tieba" to testWebViewStrategy,
@@ -96,7 +96,7 @@ class FakeAccountDependencies(
     ),
     var switchResult: Result<Unit> = Result.success(Unit),
     var signOutResult: Result<Unit> = Result.success(Unit),
-    var loginResult: Result<AccountV2> = Result.success(
+    var loginResult: Result<Account> = Result.success(
         testAccount("new", "nmb", "新账户"),
     ),
     var verification: AccountVerification = AccountVerification.Valid,
@@ -128,7 +128,7 @@ class FakeAccountDependencies(
         return strategies[sourceId]
     }
 
-    override fun observeAccounts(): Flow<List<AccountV2>> {
+    override fun observeAccounts(): Flow<List<Account>> {
         accountSubscriptions += 1
         return accountState
     }
@@ -146,7 +146,7 @@ class FakeAccountDependencies(
     override suspend fun login(
         sourceId: String,
         inputs: Map<String, String>,
-    ): Result<AccountV2> {
+    ): Result<Account> {
         loginCalls += sourceId to inputs
         return loginResult
     }
@@ -170,7 +170,7 @@ class FakeAccountDependencies(
     }
 
     /** Replaces the observed list, like a DB write re-emitting the repository flow. */
-    fun emit(accounts: List<AccountV2>) {
+    fun emit(accounts: List<Account>) {
         accountState.value = accounts
     }
 }
@@ -180,8 +180,8 @@ class FakeAccountDependencies(
 /* ------------------------------------------------------------------------- */
 
 val accountShellSources: List<ThreadSource> = listOf(
-    ThreadSource("tieba", "贴吧", ThreadSourceV2.Tieba),
-    ThreadSource("nmb", "A岛", ThreadSourceV2.Nmbxd),
+    ThreadSource("tieba", "贴吧", DesignThreadSource.Tieba),
+    ThreadSource("nmb", "A岛", DesignThreadSource.Nmbxd),
 )
 
 object AccountShellFeedDependencies : FeedDependencies {

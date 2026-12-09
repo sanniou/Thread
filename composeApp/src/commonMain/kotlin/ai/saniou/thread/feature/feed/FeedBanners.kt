@@ -1,11 +1,11 @@
 package ai.saniou.thread.feature.feed
 
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.primitives.ThreadIconButton
-import ai.saniou.coreui.v2.primitives.ThreadIconButtonSizeV2
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonSize
+import ai.saniou.coreui.components.primitives.ThreadButtonVariant
+import ai.saniou.coreui.components.primitives.ThreadIconButton
+import ai.saniou.coreui.components.primitives.ThreadIconButtonSize
+import ai.saniou.coreui.components.theme.ThreadTheme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -33,9 +33,9 @@ internal fun FeedInlineBanner(
     onRetry: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -62,7 +62,7 @@ internal fun FeedInlineBanner(
         ThreadIconButton(
             contentDescription = "关闭提示",
             onClick = onDismiss,
-            size = ThreadIconButtonSizeV2.Compact,
+            size = ThreadIconButtonSize.Compact,
         ) { Text("×", style = typography.label) }
     }
 }
@@ -77,9 +77,9 @@ internal fun FeedSourceFailuresBanner(
     state: FeedState,
     onEvent: (FeedEvent) -> Unit,
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
     var expanded by remember { mutableStateOf(false) }
     val retrying = state.retryingSourceIds.isNotEmpty()
 
@@ -126,7 +126,7 @@ internal fun FeedSourceFailuresBanner(
             ThreadIconButton(
                 contentDescription = "关闭来源失败提示",
                 onClick = { onEvent(FeedEvent.DismissBanner) },
-                size = ThreadIconButtonSizeV2.Compact,
+                size = ThreadIconButtonSize.Compact,
             ) { Text("×", style = typography.label) }
         }
         if (expanded) {
@@ -184,9 +184,9 @@ internal fun FeedStaleStrip(
     state: FeedState,
     onEvent: (FeedEvent) -> Unit,
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
     val label = state.staleLabel ?: "显示上次加载的内容"
     Row(
         modifier = Modifier

@@ -1,6 +1,6 @@
 package ai.saniou.thread.feature.article
 
-import ai.saniou.coreui.v2.theme.ThreadSourceV2
+import ai.saniou.coreui.components.theme.ThreadSource
 
 /** Deterministic article fixtures shared by reducer, page and screenshot tests. */
 internal fun testArticleBlocks(): List<ArticleBlock> = listOf(
@@ -49,10 +49,10 @@ internal fun testArticle(
     blocks: List<ArticleBlock> = testArticleBlocks(),
     link: String = "https://example.test/articles/$id",
     imageUrl: String? = "https://example.test/hero-$id.jpg",
-    accent: ThreadSourceV2 = ThreadSourceV2.Feed,
+    accent: ThreadSource = ThreadSource.Feed,
     bookmarked: Boolean = false,
     read: Boolean = false,
-): ArticleV2 = ArticleV2(
+): Article = Article(
     id = id,
     sourceId = sourceId,
     sourceName = sourceName,
@@ -80,11 +80,11 @@ internal fun testArticleSummary(
     sourceName = sourceName,
     title = title,
     meta = "$sourceName · 昨天",
-    accent = ThreadSourceV2.Feed,
+    accent = ThreadSource.Feed,
 )
 
 internal fun testReadyArticleState(
-    article: ArticleV2 = testArticle(),
+    article: Article = testArticle(),
     related: List<ArticleSummary> = listOf(
         testArticleSummary("a2"),
         testArticleSummary("a3"),
@@ -107,7 +107,7 @@ internal fun testReadyArticleState(
  * opt-in so each test names the one behavior it exercises.
  */
 internal class FakeArticleDependencies(
-    private val article: ArticleV2? = testArticle(),
+    private val article: Article? = testArticle(),
     private val related: List<ArticleSummary> = listOf(
         testArticleSummary("a2"),
         testArticleSummary("a3"),
@@ -132,7 +132,7 @@ internal class FakeArticleDependencies(
     var lastRelatedLimit: Int = -1
         private set
 
-    override suspend fun load(articleId: String): Result<ArticleV2> {
+    override suspend fun load(articleId: String): Result<Article> {
         loadCalls += 1
         loadFailure?.let { return Result.failure(it) }
         val value = article ?: return Result.failure(NoSuchElementException("文章不存在"))

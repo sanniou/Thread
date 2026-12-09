@@ -1,22 +1,22 @@
 package ai.saniou.thread.feature.invites
 
-import ai.saniou.coreui.v2.patterns.ThreadListRow
-import ai.saniou.coreui.v2.patterns.ThreadSectionHeader
-import ai.saniou.coreui.v2.patterns.ThreadSheetScaffold
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.primitives.ThreadDivider
-import ai.saniou.coreui.v2.primitives.ThreadEmptyReasonV2
-import ai.saniou.coreui.v2.primitives.ThreadEmptyState
-import ai.saniou.coreui.v2.primitives.ThreadErrorState
-import ai.saniou.coreui.v2.primitives.ThreadIconButton
-import ai.saniou.coreui.v2.primitives.ThreadIconButtonSizeV2
-import ai.saniou.coreui.v2.primitives.ThreadSpinner
-import ai.saniou.coreui.v2.primitives.ThreadSurface
-import ai.saniou.coreui.v2.primitives.ThreadTag
-import ai.saniou.coreui.v2.primitives.ThreadTextField
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.patterns.ThreadListRow
+import ai.saniou.coreui.components.patterns.ThreadSectionHeader
+import ai.saniou.coreui.components.patterns.ThreadSheetScaffold
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonSize
+import ai.saniou.coreui.components.primitives.ThreadButtonVariant
+import ai.saniou.coreui.components.primitives.ThreadDivider
+import ai.saniou.coreui.components.primitives.ThreadEmptyReason
+import ai.saniou.coreui.components.primitives.ThreadEmptyState
+import ai.saniou.coreui.components.primitives.ThreadErrorState
+import ai.saniou.coreui.components.primitives.ThreadIconButton
+import ai.saniou.coreui.components.primitives.ThreadIconButtonSize
+import ai.saniou.coreui.components.primitives.ThreadSpinner
+import ai.saniou.coreui.components.primitives.ThreadSurface
+import ai.saniou.coreui.components.primitives.ThreadTag
+import ai.saniou.coreui.components.primitives.ThreadTextField
+import ai.saniou.coreui.components.theme.ThreadTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -87,9 +87,9 @@ fun InvitesSheetContent(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
 
     ThreadSheetScaffold(
         title = "邀请链接",
@@ -214,7 +214,7 @@ fun InvitesSheetContent(
 
             state.invites.isEmpty() -> {
                 ThreadEmptyState(
-                    reason = ThreadEmptyReasonV2.NoContent,
+                    reason = ThreadEmptyReason.NoContent,
                     title = "还没有待接受的邀请",
                     body = "使用上方表单创建的第一条邀请会出现在这里。",
                 )
@@ -258,14 +258,14 @@ private fun InviteRow(
     onCancelRevoke: () -> Unit,
     onConfirmRevoke: () -> Unit,
 ) {
-    val spacing = ThreadThemeV2.spacing
+    val spacing = ThreadTheme.spacing
     ThreadListRow(
         title = invite.title,
         meta = invite.metaLine,
         // The row is a convenience copy target; without a URL there is nothing to copy.
         onClick = { if (invite.canCopy && !pendingRevoke && !revoking) onCopy() },
         enabled = !revoking,
-        minHeight = if (ThreadThemeV2.window.isPhone) 64.dp else 68.dp,
+        minHeight = if (ThreadTheme.window.isPhone) 64.dp else 68.dp,
         badges = {
             ThreadTag(text = if (invite.isEmailInvite) "邮件邀请" else "链接邀请")
             invite.createdLabel?.takeIf { it.isNotBlank() }?.let { created ->
@@ -301,8 +301,8 @@ private fun InviteRow(
                         Spacer(Modifier.width(spacing.s2))
                         Text(
                             text = "撤销中…",
-                            style = ThreadThemeV2.typography.meta,
-                            color = ThreadThemeV2.colors.inkMuted,
+                            style = ThreadTheme.typography.meta,
+                            color = ThreadTheme.colors.inkMuted,
                         )
                     }
 
@@ -342,13 +342,13 @@ private fun InviteBanner(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
     ThreadSurface(
         modifier = modifier.fillMaxWidth(),
         color = colors.surfaceRaised,
-        shape = ThreadThemeV2.radii.smShape,
+        shape = ThreadTheme.radii.smShape,
         borderColor = if (tone == InviteBannerTone.Danger) colors.danger else colors.hairline,
     ) {
         Row(
@@ -372,7 +372,7 @@ private fun InviteBanner(
             ThreadIconButton(
                 contentDescription = "关闭提示",
                 onClick = onDismiss,
-                size = ThreadIconButtonSizeV2.Compact,
+                size = ThreadIconButtonSize.Compact,
             ) {
                 Text("×", style = typography.label, color = colors.inkMuted)
             }
@@ -386,9 +386,9 @@ private fun InviteInlineError(
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -422,11 +422,11 @@ private fun InviteInlineLoading(label: String) {    Row(
         horizontalArrangement = Arrangement.Center,
     ) {
         ThreadSpinner(size = 16.dp)
-        Spacer(Modifier.width(ThreadThemeV2.spacing.s3))
+        Spacer(Modifier.width(ThreadTheme.spacing.s3))
         Text(
             text = label,
-            style = ThreadThemeV2.typography.meta,
-            color = ThreadThemeV2.colors.inkMuted,
+            style = ThreadTheme.typography.meta,
+            color = ThreadTheme.colors.inkMuted,
         )
     }
 }

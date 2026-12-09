@@ -1,6 +1,6 @@
 package ai.saniou.thread.feature.thread
 
-import ai.saniou.coreui.v2.content.BodyOutlineV2
+import ai.saniou.coreui.components.content.BodyOutline
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -57,9 +57,9 @@ class ThreadReadingStore(
                 .distinctUntilChanged()
                 .collect { (_, _, body) ->
                     val headings = body
-                        ?.takeIf { BodyOutlineV2.hasToc(it) }
+                        ?.takeIf { BodyOutline.hasToc(it) }
                         ?.let { source ->
-                            BodyOutlineV2.outline(source).map { entry ->
+                            BodyOutline.outline(source).map { entry ->
                                 ThreadHeading(level = entry.level, text = entry.text)
                             }
                         }

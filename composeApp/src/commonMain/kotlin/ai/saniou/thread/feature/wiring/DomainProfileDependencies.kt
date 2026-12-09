@@ -18,7 +18,7 @@ import ai.saniou.thread.feature.profile.PROFILE_AVATAR_MAX_BYTES
 import ai.saniou.thread.feature.profile.PROFILE_INTRO_MAX
 import ai.saniou.thread.feature.profile.PROFILE_NICKNAME_MAX
 import ai.saniou.thread.feature.profile.ProfileActionPage
-import ai.saniou.thread.feature.profile.PendingPostV2
+import ai.saniou.thread.feature.profile.PendingPost
 import ai.saniou.thread.feature.profile.ProfileBadgeCatalog
 import ai.saniou.thread.feature.profile.ProfileBadge
 import ai.saniou.thread.feature.profile.ProfileDependencies
@@ -247,7 +247,7 @@ class DomainProfileDependencies(
     override suspend fun pendingPosts(
         sourceId: String,
         userId: String,
-    ): Result<List<PendingPostV2>> {
+    ): Result<List<PendingPost>> {
         val profile = registry.userProfile(sourceId)
             ?: return Result.failure(ProfileUnsupportedException("该来源未接入待审内容"))
         if (sourceRepository.getSource(sourceId)?.capabilities?.supportsPendingPosts != true) {

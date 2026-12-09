@@ -1,12 +1,12 @@
 package ai.saniou.thread.feature.wiring
 
-import ai.saniou.thread.domain.model.reader.Article
+import ai.saniou.thread.domain.model.reader.Article as DomainArticle
 import ai.saniou.thread.domain.model.reader.ArticleWithSource
 import ai.saniou.thread.domain.repository.ReaderRepository
 import ai.saniou.thread.feature.article.ArticleDependencies
 import ai.saniou.thread.feature.article.ArticleHtmlParser
 import ai.saniou.thread.feature.article.ArticleSummary
-import ai.saniou.thread.feature.article.ArticleV2
+import ai.saniou.thread.feature.article.Article
 import ai.saniou.thread.feature.dialect.SourceIdentityTable
 import ai.saniou.thread.feature.format.relativeTimeLabel
 import kotlin.math.ceil
@@ -17,7 +17,7 @@ import kotlin.time.ExperimentalTime
  * Production [ArticleDependencies] over [ReaderRepository].
  *
  * Mapping notes:
- * - `Article.content` is sanitized HTML from the feed parsers; the adapter parses
+ * - `DomainArticle.content` is sanitized HTML from the feed parsers; the adapter parses
  *   it into blocks with [ArticleHtmlParser] (no HTML dependency in common code)
  *   and falls back to `rawContent`/`description` when the cleaned body is blank.
  * - `getArticle` has no source name, so one extra `getFeedSource` read supplies
@@ -41,7 +41,7 @@ class DomainArticleDependencies(
     private val nowMs: () -> Long = { currentTimeMs() },
 ) : ArticleDependencies {
 
-    override suspend fun load(articleId: String): Result<ArticleV2> = runCatching {
+    override suspend fun load(articleId: String): Result<Article> = runCatching {
         val article = readerRepository.getArticle(articleId)
             ?: error("文章不存在：$articleId")
         val sourceName = runCatching {
@@ -108,10 +108,10 @@ class DomainArticleDependencies(
 internal fun articlePublishedLabel(nowMs: Long, publishedAtMillis: Long): String =
     if (publishedAtMillis <= 0L) "" else relativeTimeLabel(nowMs, publishedAtMillis)
 
-internal fun Article.toArticle(sourceName: String, nowMs: Long): ArticleV2 {
+internal fun DomainArticle.toArticle(sourceName: String, nowMs: Long): Article {
     val body = content.ifBlank { rawContent.orEmpty() }.ifBlank { description }
     val blocks = ArticleHtmlParser.parse(body)
-    return ArticleV2(
+    return Article(
         id = id,
         sourceId = feedSourceId,
         sourceName = sourceName,

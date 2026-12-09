@@ -15,7 +15,7 @@ import ai.saniou.thread.data.source.tieba.model.ThreadContentBean
  * - `10` **voice message**. The payload has no URL at all: it carries `voice_md5` and
  *   `during_time`, so the endpoint is built here, exactly as the official client does
  *   (`TiebaLite-4.0-dev/.../PbContentRender.kt:157-166`). It is emitted as an
- *   `<audio>` element because the tag is also the kind hint `MediaUrlExtractorV2`
+ *   `<audio>` element because the tag is also the kind hint `MediaUrlExtractor`
  *   needs — the endpoint path has no file extension, and guessing from the URL alone
  *   is what would turn ordinary links into players.
  * - Anything else keeps its text. No player is fabricated for an unknown type.

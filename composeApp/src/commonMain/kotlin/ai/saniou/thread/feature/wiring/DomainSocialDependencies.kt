@@ -5,7 +5,7 @@ import ai.saniou.thread.domain.model.block.ContentBlockTarget
 import ai.saniou.thread.domain.model.social.CursorDirection
 import ai.saniou.thread.domain.model.social.SocialCapabilities
 import ai.saniou.thread.domain.model.social.SocialInteraction
-import ai.saniou.thread.domain.model.social.SocialPost
+import ai.saniou.thread.domain.model.social.SocialPost as DomainSocialPost
 import ai.saniou.thread.domain.model.social.SocialSourceDescriptor
 import ai.saniou.thread.domain.paging.PageRequest
 import ai.saniou.thread.domain.repository.SocialRepository
@@ -13,7 +13,7 @@ import ai.saniou.thread.feature.social.SocialDependencies
 import ai.saniou.thread.feature.social.SocialDetailData
 import ai.saniou.thread.feature.social.SocialPageData
 import ai.saniou.thread.feature.social.SocialParentDepth
-import ai.saniou.thread.feature.social.SocialPostV2
+import ai.saniou.thread.feature.social.SocialPost
 import ai.saniou.thread.feature.social.SocialQuery
 import ai.saniou.thread.feature.social.SocialReplyDepth
 import ai.saniou.thread.feature.social.SocialReplyLimit
@@ -72,7 +72,7 @@ import kotlin.time.ExperimentalTime
  */
 class DomainSocialDependencies(
     private val socialRepository: SocialRepository,
-    private val onOpenItem: (SocialPostV2) -> Unit = {},
+    private val onOpenItem: (SocialPost) -> Unit = {},
     private val onOpenExternal: (String) -> Unit = {},
     private val onCopy: (String) -> Unit = {},
     private val onShare: (title: String, link: String) -> Unit = { _, _ -> },
@@ -191,10 +191,10 @@ class DomainSocialDependencies(
     }
 
     override suspend fun interact(
-        item: SocialPostV2,
+        item: SocialPost,
         interaction: SocialInteraction,
         enabled: Boolean,
-    ): Result<SocialPostV2> = socialRepository
+    ): Result<SocialPost> = socialRepository
         .interact(item.sourceId, item.id, interaction, enabled)
         .map { updated -> mapPost(updated, item.sourceName) }
 
@@ -215,7 +215,7 @@ class DomainSocialDependencies(
         val cached = post ?: return@runCatching null
         val name = sourceNames()[cached.sourceId] ?: cached.sourceId
 
-        val parents = mutableListOf<SocialPostV2>()
+        val parents = mutableListOf<SocialPost>()
         val seen = mutableSetOf(cached.id)
         var cursor = cached.replyToId?.takeIf { it.isNotBlank() }
         while (parents.size < SocialParentDepth && cursor != null && seen.add(cursor)) {
@@ -238,7 +238,7 @@ class DomainSocialDependencies(
     override suspend fun loadConversation(
         sourceId: String,
         postId: String,
-    ): Result<List<SocialPostV2>> = runCatching {
+    ): Result<List<SocialPost>> = runCatching {
         ensureCapabilities(sourceId)
         val conversation = socialRepository.conversation(sourceId, postId).getOrThrow()
         val name = sourceNames()[sourceId] ?: sourceId
@@ -266,10 +266,10 @@ class DomainSocialDependencies(
         cachedCapabilities(sourceId)?.supportsContentWarnings == true
 
     override suspend fun reply(
-        item: SocialPostV2,
+        item: SocialPost,
         body: String,
         contentWarning: String?,
-    ): Result<SocialPostV2> = socialRepository
+    ): Result<SocialPost> = socialRepository
         .reply(
             sourceId = item.sourceId,
             postId = item.id,
@@ -314,12 +314,12 @@ class DomainSocialDependencies(
         postId: String,
         sourceName: String,
         exclude: Set<String>,
-    ): List<SocialPostV2> {
+    ): List<SocialPost> {
         val seen = buildSet {
             add(postId)
             addAll(exclude)
         }.toMutableSet()
-        val rows = mutableListOf<SocialPost>()
+        val rows = mutableListOf<DomainSocialPost>()
         var frontier = listOf(postId)
         var depth = 0
         while (frontier.isNotEmpty() && depth < SocialReplyDepth && rows.size < SocialReplyLimit) {
@@ -340,7 +340,7 @@ class DomainSocialDependencies(
         return rows.map { mapPost(it, sourceName) }
     }
 
-    override fun openItem(item: SocialPostV2) = onOpenItem(item)
+    override fun openItem(item: SocialPost) = onOpenItem(item)
 
     override fun openExternal(url: String) {
         if (url.isNotBlank()) onOpenExternal(url)
@@ -387,14 +387,14 @@ class DomainSocialDependencies(
      * `handle` is the account identity on a social source (the display name is free text), so a
      * user rule matches either — the same either-id-or-name rule the reader uses.
      */
-    private fun SocialPostV2.blockTarget(): ContentBlockTarget = ContentBlockTarget(
+    private fun SocialPost.blockTarget(): ContentBlockTarget = ContentBlockTarget(
         text = listOfNotNull(bodyText, contentWarning).joinToString("\n"),
         userId = authorHandle,
         userName = authorName,
         sourceId = sourceId,
     )
 
-    private fun mapPost(post: SocialPost, sourceName: String): SocialPostV2 =
+    private fun mapPost(post: DomainSocialPost, sourceName: String): SocialPost =
         socialPost(post, sourceName, nowMs())
 
     private suspend fun sourceNames(): Map<String, String> = runCatching {

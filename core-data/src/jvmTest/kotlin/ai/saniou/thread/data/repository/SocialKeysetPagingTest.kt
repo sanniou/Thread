@@ -203,7 +203,7 @@ class SocialKeysetPagingTest {
             }
             val repository = repository(db)
 
-            // This is exactly what DomainSocialDependenciesV2 computes for the
+            // This is exactly what DomainSocialDependencies computes for the
             // selected source and the (currently empty) search text.
             val adapterFingerprint = LocalPagingQueries.social("mastodon", "")
 

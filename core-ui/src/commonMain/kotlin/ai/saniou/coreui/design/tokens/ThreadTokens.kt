@@ -548,7 +548,7 @@ fun ThreadTheme(
     )
 }
 
-/** `ThreadTheme.colors.ink` style accessor, mirroring the v2 theme ergonomics. */
+/** `ThreadTheme.colors.ink` style accessor, mirroring the component theme ergonomics. */
 object ThreadTheme {
     val colors: ThreadColorScheme
         @Composable @ReadOnlyComposable get() = LocalThreadColors.current

@@ -1,19 +1,19 @@
 package ai.saniou.thread.feature.profile
 
-import ai.saniou.coreui.v2.patterns.ThreadListRow
-import ai.saniou.coreui.v2.patterns.ThreadSectionHeader
-import ai.saniou.coreui.v2.patterns.ThreadSheetScaffold
-import ai.saniou.coreui.v2.primitives.ThreadBadge
-import ai.saniou.coreui.v2.primitives.ThreadBadgeTone
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.primitives.ThreadDivider
-import ai.saniou.coreui.v2.primitives.ThreadEmptyReasonV2
-import ai.saniou.coreui.v2.primitives.ThreadEmptyState
-import ai.saniou.coreui.v2.primitives.ThreadFilterChip
-import ai.saniou.coreui.v2.primitives.ThreadSpinner
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.patterns.ThreadListRow
+import ai.saniou.coreui.components.patterns.ThreadSectionHeader
+import ai.saniou.coreui.components.patterns.ThreadSheetScaffold
+import ai.saniou.coreui.components.primitives.ThreadBadge
+import ai.saniou.coreui.components.primitives.ThreadBadgeTone
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonSize
+import ai.saniou.coreui.components.primitives.ThreadButtonVariant
+import ai.saniou.coreui.components.primitives.ThreadDivider
+import ai.saniou.coreui.components.primitives.ThreadEmptyReason
+import ai.saniou.coreui.components.primitives.ThreadEmptyState
+import ai.saniou.coreui.components.primitives.ThreadFilterChip
+import ai.saniou.coreui.components.primitives.ThreadSpinner
+import ai.saniou.coreui.components.theme.ThreadTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -52,12 +52,12 @@ internal fun LazyListScope.profilePendingSection(
     if (!state.showsPendingPosts) return
     val pending = state.pending
     item(key = "profile-pending-header") {
-        val gutter = ThreadThemeV2.window.pageGutter(ThreadThemeV2.spacing)
+        val gutter = ThreadTheme.window.pageGutter(ThreadTheme.spacing)
         Column(Modifier.testTag(PROFILE_PENDING_HEADER_TAG)) {
             ThreadSectionHeader(
                 title = "待审内容",
                 count = pending.items.size.takeIf { it > 0 }?.toString(),
-                modifier = Modifier.padding(top = ThreadThemeV2.spacing.s4),
+                modifier = Modifier.padding(top = ThreadTheme.spacing.s4),
                 action = if (pending.phase == ProfileSectionPhase.Ready) {
                     {
                         ThreadButton(
@@ -73,20 +73,20 @@ internal fun LazyListScope.profilePendingSection(
             )
             Text(
                 text = "只有你自己能看到这些内容；撤回后服务端会把它从审核队列移除。",
-                style = ThreadThemeV2.typography.meta,
-                color = ThreadThemeV2.colors.inkMuted,
-                modifier = Modifier.padding(horizontal = gutter, vertical = ThreadThemeV2.spacing.s2),
+                style = ThreadTheme.typography.meta,
+                color = ThreadTheme.colors.inkMuted,
+                modifier = Modifier.padding(horizontal = gutter, vertical = ThreadTheme.spacing.s2),
             )
         }
     }
     when {
         pending.items.isEmpty() && pending.phase == ProfileSectionPhase.Idle -> {
             item(key = "profile-pending-open") {
-                val gutter = ThreadThemeV2.window.pageGutter(ThreadThemeV2.spacing)
+                val gutter = ThreadTheme.window.pageGutter(ThreadTheme.spacing)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = gutter, vertical = ThreadThemeV2.spacing.s2),
+                        .padding(horizontal = gutter, vertical = ThreadTheme.spacing.s2),
                     horizontalArrangement = Arrangement.Start,
                 ) {
                     ThreadButton(
@@ -105,7 +105,7 @@ internal fun LazyListScope.profilePendingSection(
                 ProfileInlineLoading(
                     label = "加载待审内容…",
                     modifier = Modifier.padding(
-                        horizontal = ThreadThemeV2.window.pageGutter(ThreadThemeV2.spacing),
+                        horizontal = ThreadTheme.window.pageGutter(ThreadTheme.spacing),
                     ),
                 )
             }
@@ -118,7 +118,7 @@ internal fun LazyListScope.profilePendingSection(
                     message = pending.error,
                     onRetry = { onEvent(ProfileEvent.OpenPendingPosts) },
                     modifier = Modifier.padding(
-                        horizontal = ThreadThemeV2.window.pageGutter(ThreadThemeV2.spacing),
+                        horizontal = ThreadTheme.window.pageGutter(ThreadTheme.spacing),
                     ),
                 )
             }
@@ -127,11 +127,11 @@ internal fun LazyListScope.profilePendingSection(
         pending.items.isEmpty() -> {
             item(key = "profile-pending-empty") {
                 ThreadEmptyState(
-                    reason = ThreadEmptyReasonV2.NoContent,
+                    reason = ThreadEmptyReason.NoContent,
                     title = "没有待审内容",
                     body = "你提交的主题和回复都已通过，或还没有提交过需要审核的内容。",
                     modifier = Modifier.padding(
-                        horizontal = ThreadThemeV2.window.pageGutter(ThreadThemeV2.spacing),
+                        horizontal = ThreadTheme.window.pageGutter(ThreadTheme.spacing),
                     ),
                 )
             }
@@ -153,10 +153,10 @@ internal fun LazyListScope.profilePendingSection(
                 item(key = "profile-pending-stale-error") {
                     Text(
                         text = message,
-                        style = ThreadThemeV2.typography.meta,
-                        color = ThreadThemeV2.colors.danger,
+                        style = ThreadTheme.typography.meta,
+                        color = ThreadTheme.colors.danger,
                         modifier = Modifier.padding(
-                            horizontal = ThreadThemeV2.window.pageGutter(ThreadThemeV2.spacing),
+                            horizontal = ThreadTheme.window.pageGutter(ThreadTheme.spacing),
                         ),
                     )
                 }
@@ -167,7 +167,7 @@ internal fun LazyListScope.profilePendingSection(
 
 @Composable
 private fun ProfilePendingRow(
-    post: PendingPostV2,
+    post: PendingPost,
     withdrawing: Boolean,
     onWithdraw: () -> Unit,
 ) {
@@ -186,11 +186,11 @@ private fun ProfilePendingRow(
             if (withdrawing) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     ThreadSpinner(size = 16.dp)
-                    Spacer(Modifier.width(ThreadThemeV2.spacing.s2))
+                    Spacer(Modifier.width(ThreadTheme.spacing.s2))
                     Text(
                         text = "撤回中…",
-                        style = ThreadThemeV2.typography.meta,
-                        color = ThreadThemeV2.colors.inkMuted,
+                        style = ThreadTheme.typography.meta,
+                        color = ThreadTheme.colors.inkMuted,
                     )
                 }
             } else {
@@ -220,7 +220,7 @@ internal fun ProfileStatsSheet(
     onEvent: (ProfileEvent) -> Unit,
 ) {
     val editor = state.statsEditor ?: return
-    val spacing = ThreadThemeV2.spacing
+    val spacing = ThreadTheme.spacing
     ThreadSheetScaffold(
         title = "显示哪些统计",
         subtitle = "仅改变本机的显示；服务器不保存这项设置。",
@@ -248,16 +248,16 @@ internal fun ProfileStatsSheet(
         editor.error?.let { message ->
             Text(
                 text = message,
-                style = ThreadThemeV2.typography.meta,
-                color = ThreadThemeV2.colors.danger,
+                style = ThreadTheme.typography.meta,
+                color = ThreadTheme.colors.danger,
                 modifier = Modifier.padding(horizontal = spacing.s5, vertical = spacing.s2),
             )
         }
         ProfileStatGroup.entries.forEach { group ->
             Text(
                 text = group.title,
-                style = ThreadThemeV2.typography.label,
-                color = ThreadThemeV2.colors.inkSecondary,
+                style = ThreadTheme.typography.label,
+                color = ThreadTheme.colors.inkSecondary,
                 modifier = Modifier.padding(
                     start = spacing.s5,
                     end = spacing.s5,
@@ -291,8 +291,8 @@ internal fun ProfileStatsSheet(
         }
         Text(
             text = "统计值仍然只来自服务端返回的字段；被隐藏的项不会因此变成 0。",
-            style = ThreadThemeV2.typography.meta,
-            color = ThreadThemeV2.colors.inkMuted,
+            style = ThreadTheme.typography.meta,
+            color = ThreadTheme.colors.inkMuted,
             modifier = Modifier.padding(horizontal = spacing.s5, vertical = spacing.s3),
         )
     }

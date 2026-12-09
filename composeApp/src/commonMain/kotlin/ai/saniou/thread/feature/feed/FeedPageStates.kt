@@ -1,14 +1,14 @@
 package ai.saniou.thread.feature.feed
 
-import ai.saniou.coreui.v2.patterns.ThreadFeedPullRefreshV2
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.primitives.ThreadEmptyReasonV2
-import ai.saniou.coreui.v2.primitives.ThreadEmptyState
-import ai.saniou.coreui.v2.primitives.ThreadSkeletonRow
-import ai.saniou.coreui.v2.primitives.ThreadSpinner
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.patterns.ThreadFeedPullRefresh
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonSize
+import ai.saniou.coreui.components.primitives.ThreadButtonVariant
+import ai.saniou.coreui.components.primitives.ThreadEmptyReason
+import ai.saniou.coreui.components.primitives.ThreadEmptyState
+import ai.saniou.coreui.components.primitives.ThreadSkeletonRow
+import ai.saniou.coreui.components.primitives.ThreadSpinner
+import ai.saniou.coreui.components.theme.ThreadTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -71,7 +71,7 @@ private fun FeedList(
     onEvent: (FeedEvent) -> Unit,
     columns: Int,
 ) {
-    val spacing = ThreadThemeV2.spacing
+    val spacing = ThreadTheme.spacing
     val listState = rememberLazyListState()
     // A merged page that replaced the visible rows asks for the top. The counter is
     // monotonic so two consecutive merges both scroll, and `0` is the initial state
@@ -84,7 +84,7 @@ private fun FeedList(
             listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0
         }
     }
-    ThreadFeedPullRefreshV2(
+    ThreadFeedPullRefresh(
         atTop = atTop,
         refreshing = state.phase == FeedLoadPhase.Refreshing,
         onRefresh = { onEvent(FeedEvent.Refresh) },
@@ -110,7 +110,7 @@ private fun FeedGrid(
     onEvent: (FeedEvent) -> Unit,
     columns: Int,
 ) {
-    val spacing = ThreadThemeV2.spacing
+    val spacing = ThreadTheme.spacing
     val gridState = rememberLazyGridState()
     LaunchedEffect(state.scrollToTopSignal) {
         if (state.scrollToTopSignal > 0) gridState.animateScrollToItem(0)
@@ -120,7 +120,7 @@ private fun FeedGrid(
             gridState.firstVisibleItemIndex == 0 && gridState.firstVisibleItemScrollOffset == 0
         }
     }
-    ThreadFeedPullRefreshV2(
+    ThreadFeedPullRefresh(
         atTop = atTop,
         refreshing = state.phase == FeedLoadPhase.Refreshing,
         onRefresh = { onEvent(FeedEvent.Refresh) },
@@ -146,9 +146,9 @@ private fun FeedLoadMoreFooter(
     state: FeedState,
     onEvent: (FeedEvent) -> Unit,
 ) {
-    val colors = ThreadThemeV2.colors
-    val typography = ThreadThemeV2.typography
-    val spacing = ThreadThemeV2.spacing
+    val colors = ThreadTheme.colors
+    val typography = ThreadTheme.typography
+    val spacing = ThreadTheme.spacing
 
     LaunchedEffect(state.items.size, state.hasMore, state.phase, state.loadMoreError) {
         if (state.hasMore && state.phase == FeedLoadPhase.Ready && state.loadMoreError == null) {
@@ -205,7 +205,7 @@ private fun FeedLoadMoreFooter(
 
 @Composable
 internal fun FeedSkeleton() {
-    val spacing = ThreadThemeV2.spacing
+    val spacing = ThreadTheme.spacing
     Column(Modifier.fillMaxSize()) {
         repeat(6) {
             ThreadSkeletonRow(
@@ -224,19 +224,19 @@ internal fun FeedEmpty(
     onEvent: (FeedEvent) -> Unit,
 ) {
     val reason = state.emptyReason(offline = state.offline) ?: return
-    val filtered = reason == ThreadEmptyReasonV2.FilteredEmpty
+    val filtered = reason == ThreadEmptyReason.FilteredEmpty
     ThreadEmptyState(
         reason = reason,
         title = when {
             filtered -> reason.defaultTitle
-            reason == ThreadEmptyReasonV2.Offline -> "离线"
+            reason == ThreadEmptyReason.Offline -> "离线"
             else -> reason.defaultTitle
         },
         body = when (reason) {
-            ThreadEmptyReasonV2.NoContent ->
+            ThreadEmptyReason.NoContent ->
                 if (state.sources.isEmpty()) "先添加一个来源。" else reason.defaultBody
 
-            ThreadEmptyReasonV2.FilteredEmpty ->
+            ThreadEmptyReason.FilteredEmpty ->
                 "已隐藏 ${state.hiddenByFilter} 条 · 清除筛选后可查看全部。"
 
             else -> reason.defaultBody

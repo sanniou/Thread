@@ -1,8 +1,8 @@
 package ai.saniou.thread.feature.account.login
 
-import ai.saniou.coreui.v2.primitives.ThreadIconButton
-import ai.saniou.coreui.v2.primitives.ThreadIconButtonSizeV2
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.primitives.ThreadIconButton
+import ai.saniou.coreui.components.primitives.ThreadIconButtonSize
+import ai.saniou.coreui.components.theme.ThreadTheme
 import ai.saniou.thread.domain.model.user.LoginStrategy
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -72,9 +72,9 @@ private fun LoginWebViewHeader(
     strategy: LoginStrategy.WebView,
     onDismissRequest: () -> Unit,
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -84,7 +84,7 @@ private fun LoginWebViewHeader(
         ThreadIconButton(
             contentDescription = "返回",
             onClick = onDismissRequest,
-            size = ThreadIconButtonSizeV2.Compact,
+            size = ThreadIconButtonSize.Compact,
             icon = {
                 Icon(
                     imageVector = Icons.AutoMirrored.Outlined.ArrowBack,

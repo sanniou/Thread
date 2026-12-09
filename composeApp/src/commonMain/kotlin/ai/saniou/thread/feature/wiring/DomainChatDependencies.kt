@@ -4,19 +4,19 @@ package ai.saniou.thread.feature.wiring
 
 import ai.saniou.coreui.platform.AttachmentPicker
 import ai.saniou.thread.domain.model.PagedResult
-import ai.saniou.thread.domain.model.chat.ChatChannel
+import ai.saniou.thread.domain.model.chat.ChatChannel as DomainChatChannel
 import ai.saniou.thread.domain.model.chat.ChatDraft
-import ai.saniou.thread.domain.model.chat.ChatMember
-import ai.saniou.thread.domain.model.chat.ChatMessage
-import ai.saniou.thread.domain.model.chat.ChatMessageDirection
+import ai.saniou.thread.domain.model.chat.ChatMember as DomainChatMember
+import ai.saniou.thread.domain.model.chat.ChatMessage as DomainChatMessage
+import ai.saniou.thread.domain.model.chat.ChatMessageDirection as DomainChatMessageDirection
 import ai.saniou.thread.domain.model.chat.ChatMessagePage
 import ai.saniou.thread.domain.model.chat.ChatMessageReaction
-import ai.saniou.thread.domain.model.chat.ChatNotificationLevel
-import ai.saniou.thread.domain.model.chat.ChatPin
-import ai.saniou.thread.domain.model.chat.ChatReactionAction
-import ai.saniou.thread.domain.model.chat.ChatThread
+import ai.saniou.thread.domain.model.chat.ChatNotificationLevel as DomainChatNotificationLevel
+import ai.saniou.thread.domain.model.chat.ChatPin as DomainChatPin
+import ai.saniou.thread.domain.model.chat.ChatReactionAction as DomainChatReactionAction
+import ai.saniou.thread.domain.model.chat.ChatThread as DomainChatThread
 import ai.saniou.thread.domain.model.chat.PrivateMessageFolder
-import ai.saniou.thread.domain.model.forum.Account
+import ai.saniou.thread.domain.model.forum.Account as DomainAccount
 import ai.saniou.thread.domain.model.forum.PostAttachment
 import ai.saniou.thread.domain.model.forum.Topic
 import ai.saniou.thread.domain.model.forum.UploadProgress
@@ -26,25 +26,25 @@ import ai.saniou.thread.domain.repository.SourceRepository
 import ai.saniou.thread.domain.source.ChatConnector
 import ai.saniou.thread.domain.source.ConnectorRegistry
 import ai.saniou.thread.feature.chat.ChatChannelHeader
-import ai.saniou.thread.feature.chat.ChatChannelV2
+import ai.saniou.thread.feature.chat.ChatChannel
 import ai.saniou.thread.feature.chat.ChatConversationDependencies
 import ai.saniou.thread.feature.chat.ChatDraftSnapshot
 import ai.saniou.thread.feature.chat.ChatFlagReason
 import ai.saniou.thread.feature.chat.ChatListDependencies
 import ai.saniou.thread.feature.chat.ChatListState
-import ai.saniou.thread.feature.chat.ChatMemberV2
-import ai.saniou.thread.feature.chat.ChatMessageDirectionV2
-import ai.saniou.thread.feature.chat.ChatMessageV2
+import ai.saniou.thread.feature.chat.ChatMember
+import ai.saniou.thread.feature.chat.ChatMessageDirection
+import ai.saniou.thread.feature.chat.ChatMessage
 import ai.saniou.thread.feature.chat.ChatMessageWindow
-import ai.saniou.thread.feature.chat.ChatNotificationLevelV2
-import ai.saniou.thread.feature.chat.ChatPinV2
+import ai.saniou.thread.feature.chat.ChatNotificationLevel
+import ai.saniou.thread.feature.chat.ChatPin
 import ai.saniou.thread.feature.chat.ChatPmFolder
 import ai.saniou.thread.feature.chat.ChatUpload
 import ai.saniou.thread.feature.chat.ChatPrivateMessagePage
 import ai.saniou.thread.feature.chat.ChatPrivateMessage
-import ai.saniou.thread.feature.chat.ChatReactionActionV2
+import ai.saniou.thread.feature.chat.ChatReactionAction
 import ai.saniou.thread.feature.chat.ChatReaction
-import ai.saniou.thread.feature.chat.ChatThreadV2
+import ai.saniou.thread.feature.chat.ChatThread
 import ai.saniou.thread.feature.dialect.SourceIdentityTable
 import ai.saniou.thread.feature.format.relativeTimeLabel
 import kotlinx.coroutines.CancellationException
@@ -64,7 +64,7 @@ import kotlin.time.Clock
  *   never appears in their own typing line;
  * - the composer sends no reply-target id because `ChatConnector.sendMessage`
  *   has no such parameter;
- * - the connector exposes no "current chat user", so [ChatMessageV2.own] is
+ * - the connector exposes no "current chat user", so [ChatMessage.own] is
  *   derived from the stored account (`uid`/`alias`/`id`). When an account alias
  *   is only a note, own-message actions stay hidden — a safe false negative, the
  *   same convention the profile adapter uses for `isCurrentUser`;
@@ -82,7 +82,7 @@ class DomainChatDependencies(
     private val accountRepository: AccountRepository? = null,
     private val attachmentPicker: AttachmentPicker? = null,
     private val nowMs: () -> Long = { Clock.System.now().toEpochMilliseconds() },
-    private val onOpenChannel: (ChatChannelV2) -> Unit = {},
+    private val onOpenChannel: (ChatChannel) -> Unit = {},
     private val onOpenPrivateMessage: (ChatPrivateMessage) -> Unit = {},
     private val onCopyText: ((String) -> Unit)? = null,
 ) : ChatListDependencies, ChatConversationDependencies {
@@ -98,7 +98,7 @@ class DomainChatDependencies(
         nowMs = nowMs,
     )
 
-    private val accent: ai.saniou.coreui.v2.theme.ThreadSourceV2
+    private val accent: ai.saniou.coreui.components.theme.ThreadSource
         get() = SourceIdentityTable.accentFor(sourceId)
 
     private var identity: ChatIdentity? = null
@@ -131,14 +131,14 @@ class DomainChatDependencies(
     /* Chat list                                                             */
     /* --------------------------------------------------------------------- */
 
-    override suspend fun loadChannels(): Result<List<ChatChannelV2>> = chat().flatMap { connector ->
+    override suspend fun loadChannels(): Result<List<ChatChannel>> = chat().flatMap { connector ->
         connector.getChannels().map { channels ->
             val now = nowMs()
             channels.map { it.toChannel(now) }
         }
     }
 
-    override suspend fun browseChannels(filter: String?): Result<List<ChatChannelV2>> =
+    override suspend fun browseChannels(filter: String?): Result<List<ChatChannel>> =
         chat().flatMap { connector ->
             connector.browseChannels(filter = filter, offset = 0, limit = CHAT_BROWSE_LIMIT).map { channels ->
                 channels.map { it.toChannel(nowMs()) }
@@ -173,7 +173,7 @@ class DomainChatDependencies(
     override suspend fun archivePrivateMessage(topicId: String, archive: Boolean): Result<Unit> =
         pmReads.archive(topicId, archive)
 
-    override fun openChannel(channel: ChatChannelV2) = onOpenChannel(channel)
+    override fun openChannel(channel: ChatChannel) = onOpenChannel(channel)
 
     override fun openPrivateMessage(message: ChatPrivateMessage) =
         onOpenPrivateMessage(message)
@@ -202,7 +202,7 @@ class DomainChatDependencies(
 
     override suspend fun messages(
         channelId: String,
-        direction: ChatMessageDirectionV2?,
+        direction: ChatMessageDirection?,
         targetMessageId: String?,
         fetchFromLastRead: Boolean,
     ): Result<ChatMessageWindow> {
@@ -307,21 +307,21 @@ class DomainChatDependencies(
         channelId: String,
         messageId: String,
         emoji: String,
-        action: ChatReactionActionV2,
+        action: ChatReactionAction,
     ): Result<Unit> = chat().flatMap { connector ->
         connector.react(
             channelId = channelId,
             messageId = messageId,
             emoji = emoji,
-            action = if (action == ChatReactionActionV2.Add) {
-                ChatReactionAction.Add
+            action = if (action == ChatReactionAction.Add) {
+                DomainChatReactionAction.Add
             } else {
-                ChatReactionAction.Remove
+                DomainChatReactionAction.Remove
             },
         )
     }
 
-    override suspend fun threads(channelId: String): Result<List<ChatThreadV2>> =
+    override suspend fun threads(channelId: String): Result<List<ChatThread>> =
         chat().flatMap { connector ->
             connector.getThreads(channelId).map { threads ->
                 threads.map { it.toThread(nowMs()) }
@@ -345,7 +345,7 @@ class DomainChatDependencies(
     override suspend fun renameChannel(channelId: String, name: String): Result<Unit> =
         chat().flatMap { DomainChatModeration.renameChannel(it, channelId, name) }
 
-    override suspend fun pins(channelId: String): Result<List<ChatPinV2>> {
+    override suspend fun pins(channelId: String): Result<List<ChatPin>> {
         val connector = chat().getOrElse { return Result.failure(it) }
         val currentIdentity = identity()
         val now = nowMs()
@@ -388,7 +388,7 @@ class DomainChatDependencies(
 
     override suspend fun setNotificationLevel(
         channelId: String,
-        level: ChatNotificationLevelV2,
+        level: ChatNotificationLevel,
     ): Result<Unit> = chat().flatMap { connector ->
         connector.setNotificationLevel(channelId, level.toDomain())
     }
@@ -396,7 +396,7 @@ class DomainChatDependencies(
     override suspend fun search(
         channelId: String,
         query: String,
-    ): Result<List<ChatMessageV2>> {
+    ): Result<List<ChatMessage>> {
         val connector = chat().getOrElse { return Result.failure(it) }
         val currentIdentity = identity()
         val now = nowMs()
@@ -439,7 +439,7 @@ class DomainChatDependencies(
     override suspend fun members(
         channelId: String,
         query: String?,
-    ): Result<List<ChatMemberV2>> =
+    ): Result<List<ChatMember>> =
         chat().flatMap { DomainChatModeration.members(it, channelId, query) }
 
     // A throwing platform port becomes a reported failure, never a silent success. The

@@ -1,6 +1,6 @@
 package ai.saniou.thread.feature.channels
 
-import ai.saniou.coreui.v2.theme.ThreadSourceV2
+import ai.saniou.coreui.components.theme.ThreadSource
 import ai.saniou.thread.domain.model.SourceCapabilities
 import androidx.compose.runtime.Immutable
 
@@ -16,7 +16,7 @@ import androidx.compose.runtime.Immutable
 data class ChannelSource(
     val id: String,
     val name: String,
-    val accent: ThreadSourceV2,
+    val accent: ThreadSource,
     val capabilities: SourceCapabilities = SourceCapabilities.Default,
     /**
      * True when the wired connector registry actually has a `ForumDetailConnector`

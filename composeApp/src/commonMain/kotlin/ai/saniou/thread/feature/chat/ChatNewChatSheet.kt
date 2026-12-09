@@ -1,13 +1,13 @@
 package ai.saniou.thread.feature.chat
 
-import ai.saniou.coreui.v2.patterns.ThreadSheetScaffold
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.primitives.ThreadChip
-import ai.saniou.coreui.v2.primitives.ThreadTextField
-import ai.saniou.coreui.v2.primitives.ThreadTextFieldAppearanceV2
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.patterns.ThreadSheetScaffold
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonSize
+import ai.saniou.coreui.components.primitives.ThreadButtonVariant
+import ai.saniou.coreui.components.primitives.ThreadChip
+import ai.saniou.coreui.components.primitives.ThreadTextField
+import ai.saniou.coreui.components.primitives.ThreadTextFieldAppearance
+import ai.saniou.coreui.components.theme.ThreadTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -39,7 +39,7 @@ internal fun ChatNewChatSheet(
     creating: Boolean,
     onEvent: (ChatListEvent) -> Unit,
 ) {
-    val spacing = ThreadThemeV2.spacing
+    val spacing = ThreadTheme.spacing
     ThreadSheetScaffold(
         title = "新建会话",
         subtitle = if (dialog.isGroup) "多位收件人将创建群聊私信" else "一位收件人将创建一对一会话",
@@ -73,7 +73,7 @@ internal fun ChatNewChatSheet(
                 onValueChange = { onEvent(ChatListEvent.NewChatRecipientsChanged(it)) },
                 label = "收件人",
                 placeholder = "用逗号或空格分隔用户名",
-                appearance = ThreadTextFieldAppearanceV2.Boxed,
+                appearance = ThreadTextFieldAppearance.Boxed,
                 enabled = !creating,
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -93,22 +93,22 @@ internal fun ChatNewChatSheet(
                 onValueChange = { onEvent(ChatListEvent.NewChatNameChanged(it)) },
                 label = "群聊名称（可选）",
                 placeholder = "留空则按人数自动决定",
-                appearance = ThreadTextFieldAppearanceV2.Boxed,
+                appearance = ThreadTextFieldAppearance.Boxed,
                 enabled = !creating,
                 modifier = Modifier.fillMaxWidth(),
             )
             dialog.duplicateRecipients.takeIf { it.isNotEmpty() }?.let { duplicates ->
                 Text(
                     text = "收件人重复：${duplicates.joinToString("、")}",
-                    style = ThreadThemeV2.typography.micro,
-                    color = ThreadThemeV2.colors.danger,
+                    style = ThreadTheme.typography.micro,
+                    color = ThreadTheme.colors.danger,
                 )
             }
             dialog.selfRecipient?.let { self ->
                 Text(
                     text = "不能把自己加进新会话：@$self",
-                    style = ThreadThemeV2.typography.micro,
-                    color = ThreadThemeV2.colors.danger,
+                    style = ThreadTheme.typography.micro,
+                    color = ThreadTheme.colors.danger,
                 )
             }
             dialog.error?.let { error ->
@@ -118,8 +118,8 @@ internal fun ChatNewChatSheet(
                 ) {
                     Text(
                         text = error,
-                        style = ThreadThemeV2.typography.micro,
-                        color = ThreadThemeV2.colors.danger,
+                        style = ThreadTheme.typography.micro,
+                        color = ThreadTheme.colors.danger,
                         modifier = Modifier.padding(top = spacing.s1),
                     )
                 }

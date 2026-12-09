@@ -1,12 +1,12 @@
 package ai.saniou.thread.feature.channels
 
-import ai.saniou.coreui.v2.theme.ThreadSourceV2
+import ai.saniou.coreui.components.theme.ThreadSource
 
 /**
  * Canonical public URL of one board, or `null` when the source does not address it.
  *
  * The two forum families address a board differently, so the rule is chosen by the
- * source's *family* ([ThreadSourceV2]) and never by the shape of the id:
+ * source's *family* ([ThreadSource]) and never by the shape of the id:
  *
  * - **Tieba** — the web forum is keyed by the forum name (`kw`), which the catalog carries
  *   as `Channel.name` (`TiebaMapper.kt:60` maps `forum_name`). The public host is the same
@@ -25,13 +25,13 @@ import ai.saniou.coreui.v2.theme.ThreadSourceV2
  * used; Discourse resolves it by slug+id.
  */
 internal fun channelShareUrl(
-    family: ThreadSourceV2?,
+    family: ThreadSource?,
     channelId: String,
     channelName: String,
     slug: String?,
     publicBaseUrl: String,
 ): String? = when (family) {
-    ThreadSourceV2.Tieba -> {
+    ThreadSource.Tieba -> {
         val kw = channelName.trim()
         if (kw.isEmpty()) {
             null
@@ -40,7 +40,7 @@ internal fun channelShareUrl(
         }
     }
 
-    ThreadSourceV2.Discourse -> {
+    ThreadSource.Discourse -> {
         val base = publicBaseUrl.trim().trimEnd('/')
         val categorySlug = slug?.trim().orEmpty()
         val id = channelId.trim()
@@ -51,9 +51,9 @@ internal fun channelShareUrl(
         }
     }
 
-    ThreadSourceV2.Nmbxd,
-    ThreadSourceV2.Feed,
-    ThreadSourceV2.Social,
+    ThreadSource.Nmbxd,
+    ThreadSource.Feed,
+    ThreadSource.Social,
     null,
     -> null
 }

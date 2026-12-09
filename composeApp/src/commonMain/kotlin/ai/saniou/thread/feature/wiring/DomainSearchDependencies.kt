@@ -2,7 +2,7 @@
 
 package ai.saniou.thread.feature.wiring
 
-import ai.saniou.coreui.v2.theme.ThreadSourceV2
+import ai.saniou.coreui.components.theme.ThreadSource
 import ai.saniou.thread.data.paging.PagingProfileRegistry
 import ai.saniou.thread.data.paging.PagingSurfaces
 import ai.saniou.thread.domain.model.SearchCapabilities

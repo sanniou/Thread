@@ -1,6 +1,6 @@
 package ai.saniou.thread.feature.profile
 
-import ai.saniou.coreui.v2.theme.ThreadSourceV2
+import ai.saniou.coreui.components.theme.ThreadSource
 import ai.saniou.thread.domain.model.user.UserHistorySlice
 import ai.saniou.thread.domain.paging.PageAnchor
 import ai.saniou.thread.domain.paging.PageToken
@@ -106,7 +106,7 @@ data class Profile(
      */
     val canViewPendingPosts: Boolean = false,
     val origin: ProfileOrigin = ProfileOrigin.Full,
-    val accent: ThreadSourceV2 = ThreadSourceV2.Feed,
+    val accent: ThreadSource = ThreadSource.Feed,
 ) {
     /** A blank profile is an honest empty state, not a header full of placeholders. */
     val hasIdentity: Boolean
@@ -367,8 +367,8 @@ data class ProfileState(
     val sourceName: String
         get() = profile?.sourceName ?: sourceId
 
-    val accent: ThreadSourceV2
-        get() = profile?.accent ?: ThreadSourceV2.Feed
+    val accent: ThreadSource
+        get() = profile?.accent ?: ThreadSource.Feed
 
     val showsTabs: Boolean
         get() = profile?.origin == ProfileOrigin.Full &&

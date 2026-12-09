@@ -15,7 +15,7 @@ import kotlin.test.assertTrue
 import kotlin.time.TimeSource
 
 /**
- * The v2 shell does collect challenges (`ThreadChallengeOverlayV2` + `ChallengeStateHolder`),
+ * The shell does collect challenges (`ThreadChallengeOverlay` + `ChallengeStateHolder`),
  * but a collector is not a guarantee: if the surface is not composed, the WebView fails, or
  * the user walks away, the handler never answers. These tests pin the two outcomes that make
  * a 403 a visible failure instead of a dead request: an answered challenge retries, an

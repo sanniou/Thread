@@ -1,11 +1,11 @@
 package ai.saniou.thread.feature.account.login
 
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.primitives.ThreadSurface
-import ai.saniou.coreui.v2.primitives.ThreadTextField
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
-import ai.saniou.coreui.v2.theme.ThreadWidthClassV2
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonVariant
+import ai.saniou.coreui.components.primitives.ThreadSurface
+import ai.saniou.coreui.components.primitives.ThreadTextField
+import ai.saniou.coreui.components.theme.ThreadTheme
+import ai.saniou.coreui.components.theme.ThreadWidthClass
 import ai.saniou.thread.domain.model.user.LoginStrategy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -46,9 +46,9 @@ fun ManualLoginDialog(
     onConfirm: (Map<String, String>) -> Unit,
 ) {
     val inputs = remember { mutableStateMapOf<String, String>() }
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
     val canConfirm = strategy.fields.all { !it.isRequired || !inputs[it.key].isNullOrBlank() }
 
     LoginModal(onDismissRequest = onDismissRequest) {
@@ -118,10 +118,10 @@ private fun LoginModal(
     onDismissRequest: () -> Unit,
     content: @Composable () -> Unit,
 ) {
-    val window = ThreadThemeV2.window
-    if (window.widthClass == ThreadWidthClassV2.Phone) {
+    val window = ThreadTheme.window
+    if (window.widthClass == ThreadWidthClass.Phone) {
         ModalBottomSheet(onDismissRequest = onDismissRequest) {
-            Box(modifier = Modifier.fillMaxWidth().padding(bottom = ThreadThemeV2.spacing.s5)) {
+            Box(modifier = Modifier.fillMaxWidth().padding(bottom = ThreadTheme.spacing.s5)) {
                 content()
             }
         }
@@ -131,7 +131,7 @@ private fun LoginModal(
             properties = DialogProperties(usePlatformDefaultWidth = false),
         ) {
             Box(
-                modifier = Modifier.fillMaxSize().padding(ThreadThemeV2.spacing.s7),
+                modifier = Modifier.fillMaxSize().padding(ThreadTheme.spacing.s7),
                 contentAlignment = Alignment.Center,
             ) {
                 ThreadSurface(
@@ -139,9 +139,9 @@ private fun LoginModal(
                         .fillMaxWidth(0.88f)
                         .widthIn(max = 760.dp)
                         .heightIn(max = 780.dp),
-                    shape = ThreadThemeV2.radii.lgShape,
-                    color = ThreadThemeV2.colors.surface,
-                    borderColor = ThreadThemeV2.colors.lineStrong,
+                    shape = ThreadTheme.radii.lgShape,
+                    color = ThreadTheme.colors.surface,
+                    borderColor = ThreadTheme.colors.lineStrong,
                 ) {
                     content()
                 }

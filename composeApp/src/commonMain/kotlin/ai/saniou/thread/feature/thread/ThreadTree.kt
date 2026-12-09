@@ -1,13 +1,13 @@
 package ai.saniou.thread.feature.thread
 
-import ai.saniou.coreui.v2.content.ThreadRichBodyV2
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.primitives.ThreadDivider
-import ai.saniou.coreui.v2.primitives.ThreadSpinner
-import ai.saniou.coreui.v2.primitives.ThreadTag
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.content.ThreadRichBody
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonSize
+import ai.saniou.coreui.components.primitives.ThreadButtonVariant
+import ai.saniou.coreui.components.primitives.ThreadDivider
+import ai.saniou.coreui.components.primitives.ThreadSpinner
+import ai.saniou.coreui.components.primitives.ThreadTag
+import ai.saniou.coreui.components.theme.ThreadTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -44,7 +44,7 @@ private const val MAX_TREE_INDENT = 4
 /**
  * 树形话题视图（`/n/topic/...` 插件）。
  *
- * 根节点是无卡片的行：作者、楼层、时间、正文（[ThreadRichBodyV2]，剧透块照常可用），
+ * 根节点是无卡片的行：作者、楼层、时间、正文（[ThreadRichBody]，剧透块照常可用），
  * 然后是本节点的展开/收起行。展开不会一次拉完整棵树：每个节点的子回复按不透明令牌
  * 分页读回，失败只影响该节点，兄弟节点保持已加载的行。
  *
@@ -57,7 +57,7 @@ internal fun ThreadTree(
     listState: LazyListState,
     onEvent: (ThreadEvent) -> Unit,
 ) {
-    val spacing = ThreadThemeV2.spacing
+    val spacing = ThreadTheme.spacing
     val tree = state.nestedTree
     val rows = remember(tree) { flattenTree(tree) }
     val preferences = LocalNestedTreePreferences.current
@@ -126,8 +126,8 @@ internal fun ThreadTree(
                         Spacer(Modifier.width(spacing.s2))
                         Text(
                             text = "加载子回复…",
-                            style = ThreadThemeV2.typography.meta,
-                            color = ThreadThemeV2.colors.inkMuted,
+                            style = ThreadTheme.typography.meta,
+                            color = ThreadTheme.colors.inkMuted,
                         )
                     }
 
@@ -135,8 +135,8 @@ internal fun ThreadTree(
                         Column(verticalArrangement = Arrangement.spacedBy(spacing.s1)) {
                             Text(
                                 text = "子回复加载失败：${row.message}",
-                                style = ThreadThemeV2.typography.meta,
-                                color = ThreadThemeV2.colors.danger,
+                                style = ThreadTheme.typography.meta,
+                                color = ThreadTheme.colors.danger,
                             )
                             ThreadButton(
                                 onClick = { onEvent(ThreadEvent.RetryNestedChildren(row.postId)) },
@@ -159,8 +159,8 @@ internal fun ThreadTree(
                     is TreeRow.NoChildren -> TreeChildNote(level = row.level) {
                         Text(
                             text = "暂无子回复",
-                            style = ThreadThemeV2.typography.meta,
-                            color = ThreadThemeV2.colors.inkMuted,
+                            style = ThreadTheme.typography.meta,
+                            color = ThreadTheme.colors.inkMuted,
                         )
                     }
                 }
@@ -179,7 +179,7 @@ internal fun ThreadTree(
 private sealed interface TreeRow {
     val key: String
 
-    data class Node(val node: NestedNodeV2, val level: Int) : TreeRow {
+    data class Node(val node: NestedNode, val level: Int) : TreeRow {
         override val key: String get() = "tree-node-${node.postId}"
     }
 
@@ -214,7 +214,7 @@ private fun flattenTree(tree: NestedTreeState): List<TreeRow> {
     val rows = mutableListOf<TreeRow>()
     val visited = mutableSetOf<String>()
 
-    fun emit(nodes: List<NestedNodeV2>, level: Int) {
+    fun emit(nodes: List<NestedNode>, level: Int) {
         nodes.forEach { node ->
             if (!visited.add(node.postId)) return@forEach
             rows += TreeRow.Node(node = node, level = level)
@@ -244,14 +244,14 @@ private fun flattenTree(tree: NestedTreeState): List<TreeRow> {
 
 @Composable
 private fun TreeNodeRow(
-    node: NestedNodeV2,
+    node: NestedNode,
     level: Int,
     state: ThreadState,
     onEvent: (ThreadEvent) -> Unit,
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
     val preferences = LocalNestedTreePreferences.current
     val expanded = state.nestedTree.isExpanded(node.postId)
     val cappedLevel = level.coerceAtMost(MAX_TREE_INDENT)
@@ -291,7 +291,7 @@ private fun TreeNodeRow(
             // 缩进已经在第 4 层封顶；更深的层级必须说出来，而不是假装没有更深。
             if (level > MAX_TREE_INDENT) ThreadTag(text = "更深层级")
         }
-        ThreadRichBodyV2(
+        ThreadRichBody(
             source = node.body,
             style = scaleReadingBodyStyle(
                 typography.postBody,
@@ -360,7 +360,7 @@ private fun TreeNodeRow(
 
 @Composable
 private fun TreeChildNote(level: Int, content: @Composable () -> Unit) {
-    val spacing = ThreadThemeV2.spacing
+    val spacing = ThreadTheme.spacing
     Row(
         modifier = Modifier
             .fillMaxWidth()

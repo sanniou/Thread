@@ -1,19 +1,19 @@
 package ai.saniou.thread.feature.chat
 
-import ai.saniou.coreui.v2.patterns.ThreadListRow
-import ai.saniou.coreui.v2.patterns.ThreadSectionHeader
-import ai.saniou.coreui.v2.primitives.ThreadBadge
-import ai.saniou.coreui.v2.primitives.ThreadBadgeTone
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.primitives.ThreadEmptyReasonV2
-import ai.saniou.coreui.v2.primitives.ThreadEmptyState
-import ai.saniou.coreui.v2.primitives.ThreadErrorState
-import ai.saniou.coreui.v2.primitives.ThreadIconButton
-import ai.saniou.coreui.v2.primitives.ThreadIconButtonSizeV2
-import ai.saniou.coreui.v2.primitives.ThreadSearchField
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.patterns.ThreadListRow
+import ai.saniou.coreui.components.patterns.ThreadSectionHeader
+import ai.saniou.coreui.components.primitives.ThreadBadge
+import ai.saniou.coreui.components.primitives.ThreadBadgeTone
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonSize
+import ai.saniou.coreui.components.primitives.ThreadButtonVariant
+import ai.saniou.coreui.components.primitives.ThreadEmptyReason
+import ai.saniou.coreui.components.primitives.ThreadEmptyState
+import ai.saniou.coreui.components.primitives.ThreadErrorState
+import ai.saniou.coreui.components.primitives.ThreadIconButton
+import ai.saniou.coreui.components.primitives.ThreadIconButtonSize
+import ai.saniou.coreui.components.primitives.ThreadSearchField
+import ai.saniou.coreui.components.theme.ThreadTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -38,8 +38,8 @@ internal fun ChatBrowsePanel(
     state: ChatListState,
     onEvent: (ChatListEvent) -> Unit,
 ) {
-    val spacing = ThreadThemeV2.spacing
-    val colors = ThreadThemeV2.colors
+    val spacing = ThreadTheme.spacing
+    val colors = ThreadTheme.colors
     Column(Modifier.fillMaxSize()) {
         Row(
             modifier = Modifier
@@ -60,15 +60,15 @@ internal fun ChatBrowsePanel(
             ThreadIconButton(
                 contentDescription = "关闭频道浏览",
                 onClick = { onEvent(ChatListEvent.DismissBrowse) },
-                size = ThreadIconButtonSizeV2.Compact,
+                size = ThreadIconButtonSize.Compact,
             ) {
-                Text("×", style = ThreadThemeV2.typography.sectionTitle)
+                Text("×", style = ThreadTheme.typography.sectionTitle)
             }
         }
         Text(
             text = state.browseError
                 ?: "输入关键词后按 Enter 搜索来源服务器；清空后按 Enter 浏览全部公开频道。",
-            style = ThreadThemeV2.typography.micro,
+            style = ThreadTheme.typography.micro,
             color = if (state.browseError != null) colors.danger else colors.inkMuted,
             modifier = Modifier
                 .fillMaxWidth()
@@ -85,7 +85,7 @@ internal fun ChatBrowsePanel(
                 )
 
                 state.browseResults.isEmpty() -> ThreadEmptyState(
-                    reason = ThreadEmptyReasonV2.NoContent,
+                    reason = ThreadEmptyReason.NoContent,
                     title = "没有可加入的频道",
                     body = "来源没有返回公开频道；换个关键词再试。",
                 )

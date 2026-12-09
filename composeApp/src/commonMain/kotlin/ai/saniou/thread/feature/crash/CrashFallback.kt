@@ -1,11 +1,11 @@
 package ai.saniou.thread.feature.crash
 
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.primitives.ThreadEmptyReasonV2
-import ai.saniou.coreui.v2.primitives.ThreadEmptyState
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonSize
+import ai.saniou.coreui.components.primitives.ThreadButtonVariant
+import ai.saniou.coreui.components.primitives.ThreadEmptyReason
+import ai.saniou.coreui.components.primitives.ThreadEmptyState
+import ai.saniou.coreui.components.theme.ThreadTheme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -38,17 +38,17 @@ fun CrashFallback(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(ThreadThemeV2.colors.canvas)
+            .background(ThreadTheme.colors.canvas)
             .testTag(CRASH_FALLBACK_TAG),
         contentAlignment = Alignment.Center,
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(ThreadThemeV2.spacing.s4),
-            modifier = Modifier.padding(ThreadThemeV2.spacing.s8),
+            verticalArrangement = Arrangement.spacedBy(ThreadTheme.spacing.s4),
+            modifier = Modifier.padding(ThreadTheme.spacing.s8),
         ) {
             ThreadEmptyState(
-                reason = ThreadEmptyReasonV2.Error,
+                reason = ThreadEmptyReason.Error,
                 title = "这个界面出错了",
                 body = "Thread 捕获到一次渲染错误，界面已停止绘制以免继续出错。",
             )
@@ -57,14 +57,14 @@ fun CrashFallback(
             report?.let { crash ->
                 Text(
                     text = crash.summary,
-                    style = ThreadThemeV2.typography.code,
-                    color = ThreadThemeV2.colors.inkMuted,
+                    style = ThreadTheme.typography.code,
+                    color = ThreadTheme.colors.inkMuted,
                 )
                 crash.detail?.let { detail ->
                     Text(
                         text = detail,
-                        style = ThreadThemeV2.typography.meta,
-                        color = ThreadThemeV2.colors.inkMuted,
+                        style = ThreadTheme.typography.meta,
+                        color = ThreadTheme.colors.inkMuted,
                     )
                 }
             }

@@ -164,7 +164,7 @@ class AccountStoreTest {
     @Test
     fun aRepositoryFlowFailureBecomesAnInlineError() = runTest {
         val dependencies = object : AccountDependencies by FakeAccountDependencies(accounts) {
-            override fun observeAccounts() = flow<List<AccountV2>> {
+            override fun observeAccounts() = flow<List<Account>> {
                 throw IllegalStateException("db unavailable")
             }
         }

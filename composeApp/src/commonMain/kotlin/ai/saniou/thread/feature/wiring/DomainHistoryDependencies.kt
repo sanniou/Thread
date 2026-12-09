@@ -1,6 +1,6 @@
 package ai.saniou.thread.feature.wiring
 
-import ai.saniou.coreui.v2.theme.ThreadSourceV2
+import ai.saniou.coreui.components.theme.ThreadSource
 import ai.saniou.thread.data.paging.LocalPagingQueries
 import ai.saniou.thread.domain.model.history.HistoryArticle
 import ai.saniou.thread.domain.model.history.HistoryItem
@@ -229,7 +229,7 @@ internal fun HistoryItem.toRow(nowMs: Long): HistoryRow {
             relativeLabel = relative,
             absoluteLabel = absolute,
             unread = !article.isRead,
-            source = ThreadSourceV2.Feed,
+            source = ThreadSource.Feed,
         )
     }
 }

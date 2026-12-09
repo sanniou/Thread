@@ -138,8 +138,8 @@ class DesktopSystemNotificationService(
     private val entryController: AppEntryController,
 ) : SystemNotificationService {
     private val deepLinksByCaption = linkedMapOf<String, String>()
-    val trayActions: DesktopTrayActionsV2 = DesktopTrayActionsV2()
-    private val tray = DesktopTrayControllerV2(
+    val trayActions: DesktopTrayActions = DesktopTrayActions()
+    private val tray = DesktopTrayController(
         actions = trayActions,
         onActivate = {
             // A tray/notification click both restores the window and follows the last

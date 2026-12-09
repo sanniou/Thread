@@ -1,7 +1,7 @@
 package ai.saniou.thread.feature.thread
 
-import ai.saniou.coreui.v2.media.MediaKindV2
-import ai.saniou.coreui.v2.media.MediaRefV2
+import ai.saniou.coreui.components.media.MediaKind
+import ai.saniou.coreui.components.media.MediaRef
 import ai.saniou.thread.domain.model.forum.PostVoting
 import ai.saniou.thread.feature.dialect.ThreadDialect
 import androidx.compose.runtime.Immutable
@@ -21,8 +21,8 @@ data class PostIdentityBadge(
 /**
  * One media entry delivered with a post; dimensions are optional metadata.
  *
- * [kind] is resolved by `MediaTypeDetectorV2` from the MIME type, the domain
- * extension hint and finally the URL. Only [MediaKindV2.Image] entries reach the
+ * [kind] is resolved by `MediaTypeDetector` from the MIME type, the domain
+ * extension hint and finally the URL. Only [MediaKind.Image] entries reach the
  * media grid; video/audio become clip slots.
  */
 @Immutable
@@ -33,7 +33,7 @@ data class PostMedia(
     val width: Int? = null,
     val height: Int? = null,
     val description: String? = null,
-    val kind: MediaKindV2 = MediaKindV2.Image,
+    val kind: MediaKind = MediaKind.Image,
 )
 
 /** Quote block or NMB `>>No.x` reference rendered above a post body. */
@@ -153,7 +153,7 @@ data class ThreadPost(
     val body: String = "",
     val images: List<PostMedia> = emptyList(),
     /** Video/audio clips detected in the body or delivered as attachments. */
-    val media: List<MediaRefV2> = emptyList(),
+    val media: List<MediaRef> = emptyList(),
     val quote: PostQuote? = null,
     val poll: ThreadPoll? = null,
     /** Q&A vote state (`discourse-post-voting`); `null` when the payload reported none. */

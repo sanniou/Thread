@@ -15,7 +15,7 @@ import kotlin.test.assertTrue
 
 /**
  * Wiring proof: the pilot's selections reach the real ports, and the reader's actions go
- * through the same calls the v2 pages make. Assertions are on the dependency doubles, so
+ * through the same calls the pages make. Assertions are on the dependency doubles, so
  * a passing test means the loader was really invoked — not that a row was painted.
  */
 @OptIn(ExperimentalTestApi::class)

@@ -429,11 +429,11 @@ object ThreadReducerTree {
      * the repeated row updates the existing one instead of duplicating it.
      */
     private fun mergeNodes(
-        existing: List<NestedNodeV2>,
-        incoming: List<NestedNodeV2>,
-    ): List<NestedNodeV2> {
+        existing: List<NestedNode>,
+        incoming: List<NestedNode>,
+    ): List<NestedNode> {
         if (existing.isEmpty()) return incoming
-        val byId = LinkedHashMap<String, NestedNodeV2>(existing.size + incoming.size)
+        val byId = LinkedHashMap<String, NestedNode>(existing.size + incoming.size)
         existing.forEach { byId[it.postId] = it }
         incoming.forEach { byId[it.postId] = it }
         return byId.values.toList()

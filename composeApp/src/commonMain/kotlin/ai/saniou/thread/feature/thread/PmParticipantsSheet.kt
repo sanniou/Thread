@@ -1,17 +1,17 @@
 package ai.saniou.thread.feature.thread
 
-import ai.saniou.coreui.v2.patterns.ThreadSheetScaffold
-import ai.saniou.coreui.v2.primitives.ThreadAvatar
-import ai.saniou.coreui.v2.primitives.ThreadAvatarSizeV2
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.primitives.ThreadDivider
-import ai.saniou.coreui.v2.primitives.ThreadIconButton
-import ai.saniou.coreui.v2.primitives.ThreadIconButtonSizeV2
-import ai.saniou.coreui.v2.primitives.ThreadSpinner
-import ai.saniou.coreui.v2.primitives.ThreadTextField
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.patterns.ThreadSheetScaffold
+import ai.saniou.coreui.components.primitives.ThreadAvatar
+import ai.saniou.coreui.components.primitives.ThreadAvatarSize
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonSize
+import ai.saniou.coreui.components.primitives.ThreadButtonVariant
+import ai.saniou.coreui.components.primitives.ThreadDivider
+import ai.saniou.coreui.components.primitives.ThreadIconButton
+import ai.saniou.coreui.components.primitives.ThreadIconButtonSize
+import ai.saniou.coreui.components.primitives.ThreadSpinner
+import ai.saniou.coreui.components.primitives.ThreadTextField
+import ai.saniou.coreui.components.theme.ThreadTheme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -43,8 +43,8 @@ fun PmParticipantsSheet(
     state: PmParticipantsState,
     onEvent: (PmParticipantsEvent) -> Unit,
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
     ThreadSheetScaffold(
         title = "会话参与者",
         subtitle = "参与者来自私信的真实收件人列表；移除后对方将不再收到这条私信。",
@@ -75,14 +75,14 @@ fun PmParticipantsSheet(
             state.banner?.let { message ->
                 Text(
                     text = message,
-                    style = ThreadThemeV2.typography.meta,
+                    style = ThreadTheme.typography.meta,
                     color = colors.accent,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(vertical = spacing.s2)
                         .background(
                             colors.accentSoft,
-                            RoundedCornerShape(ThreadThemeV2.radii.sm),
+                            RoundedCornerShape(ThreadTheme.radii.sm),
                         )
                         .padding(horizontal = spacing.s3, vertical = spacing.s2),
                 )
@@ -114,7 +114,7 @@ fun PmParticipantsSheet(
             state.addError?.let { message ->
                 Text(
                     text = message,
-                    style = ThreadThemeV2.typography.meta,
+                    style = ThreadTheme.typography.meta,
                     color = colors.danger,
                     modifier = Modifier.padding(bottom = spacing.s2),
                 )
@@ -128,14 +128,14 @@ fun PmParticipantsSheet(
 
                 state.error != null -> Text(
                     text = state.error,
-                    style = ThreadThemeV2.typography.meta,
+                    style = ThreadTheme.typography.meta,
                     color = colors.danger,
                     modifier = Modifier.padding(vertical = spacing.s3),
                 )
 
                 state.participants.isEmpty() -> Text(
                     text = "来源没有返回参与者。",
-                    style = ThreadThemeV2.typography.uiBody,
+                    style = ThreadTheme.typography.uiBody,
                     color = colors.inkMuted,
                     modifier = Modifier.padding(vertical = spacing.s3),
                 )
@@ -160,19 +160,19 @@ fun PmParticipantsSheet(
                         .padding(vertical = spacing.s3)
                         .background(
                             colors.dangerSoft,
-                            RoundedCornerShape(ThreadThemeV2.radii.sm),
+                            RoundedCornerShape(ThreadTheme.radii.sm),
                         )
                         .padding(spacing.s3),
                 ) {
                     Text(
                         text = "将 @${target.username} 从这条私信移除？",
-                        style = ThreadThemeV2.typography.meta,
+                        style = ThreadTheme.typography.meta,
                         color = colors.danger,
                     )
                     state.removeError?.let { message ->
                         Text(
                             text = message,
-                            style = ThreadThemeV2.typography.micro,
+                            style = ThreadTheme.typography.micro,
                             color = colors.danger,
                         )
                     }
@@ -207,7 +207,7 @@ private fun PmParticipantRow(
     removing: Boolean,
     onRemove: () -> Unit,
 ) {
-    val spacing = ThreadThemeV2.spacing
+    val spacing = ThreadTheme.spacing
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -217,21 +217,21 @@ private fun PmParticipantRow(
     ) {
         ThreadAvatar(
             name = participant.displayName,
-            size = ThreadAvatarSizeV2.Sm,
+            size = ThreadAvatarSize.Sm,
             contentDescription = null,
         )
         Column(Modifier.weight(1f)) {
             Text(
                 text = participant.displayName,
-                style = ThreadThemeV2.typography.label,
-                color = ThreadThemeV2.colors.ink,
+                style = ThreadTheme.typography.label,
+                color = ThreadTheme.colors.ink,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
                 text = "@${participant.username}",
-                style = ThreadThemeV2.typography.micro,
-                color = ThreadThemeV2.colors.inkMuted,
+                style = ThreadTheme.typography.micro,
+                color = ThreadTheme.colors.inkMuted,
                 maxLines = 1,
             )
         }
@@ -239,9 +239,9 @@ private fun PmParticipantRow(
             contentDescription = "移除参与者 ${participant.username}",
             onClick = onRemove,
             enabled = !removing,
-            size = ThreadIconButtonSizeV2.Compact,
+            size = ThreadIconButtonSize.Compact,
         ) {
-            Text("×", style = ThreadThemeV2.typography.sectionTitle)
+            Text("×", style = ThreadTheme.typography.sectionTitle)
         }
     }
 }

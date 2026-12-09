@@ -1,37 +1,37 @@
 package ai.saniou.thread.feature.profile
 
-import ai.saniou.coreui.v2.patterns.ThreadListRow
-import ai.saniou.coreui.v2.patterns.ThreadPopoverEntryV2
-import ai.saniou.coreui.v2.patterns.ThreadPopoverMenu
-import ai.saniou.coreui.v2.patterns.ThreadSectionHeader
-import ai.saniou.coreui.v2.patterns.ThreadSheetScaffold
-import ai.saniou.coreui.v2.primitives.ThreadAvatar
-import ai.saniou.coreui.v2.primitives.ThreadAvatarSizeV2
-import ai.saniou.coreui.v2.primitives.ThreadBadge
-import ai.saniou.coreui.v2.primitives.ThreadBadgeDot
-import ai.saniou.coreui.v2.primitives.ThreadBadgeTone
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.primitives.ThreadChip
-import ai.saniou.coreui.v2.primitives.ThreadDivider
-import ai.saniou.coreui.v2.primitives.ThreadDividerInset
-import ai.saniou.coreui.v2.primitives.ThreadEmptyReasonV2
-import ai.saniou.coreui.v2.primitives.ThreadEmptyState
-import ai.saniou.coreui.v2.primitives.ThreadErrorState
-import ai.saniou.coreui.v2.primitives.ThreadIconButton
-import ai.saniou.coreui.v2.primitives.ThreadIconButtonSizeV2
-import ai.saniou.coreui.v2.primitives.ThreadImageV2
-import ai.saniou.coreui.v2.primitives.ThreadSegmentedTabs
-import ai.saniou.coreui.v2.primitives.ThreadSkeletonAvatar
-import ai.saniou.coreui.v2.primitives.ThreadSkeletonLine
-import ai.saniou.coreui.v2.primitives.ThreadSkeletonRow
-import ai.saniou.coreui.v2.primitives.ThreadSpinner
-import ai.saniou.coreui.v2.primitives.ThreadSurface
-import ai.saniou.coreui.v2.primitives.ThreadTag
-import ai.saniou.coreui.v2.primitives.ThreadTextField
-import ai.saniou.coreui.v2.primitives.ThreadTextFieldAppearanceV2
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.patterns.ThreadListRow
+import ai.saniou.coreui.components.patterns.ThreadPopoverEntry
+import ai.saniou.coreui.components.patterns.ThreadPopoverMenu
+import ai.saniou.coreui.components.patterns.ThreadSectionHeader
+import ai.saniou.coreui.components.patterns.ThreadSheetScaffold
+import ai.saniou.coreui.components.primitives.ThreadAvatar
+import ai.saniou.coreui.components.primitives.ThreadAvatarSize
+import ai.saniou.coreui.components.primitives.ThreadBadge
+import ai.saniou.coreui.components.primitives.ThreadBadgeDot
+import ai.saniou.coreui.components.primitives.ThreadBadgeTone
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonSize
+import ai.saniou.coreui.components.primitives.ThreadButtonVariant
+import ai.saniou.coreui.components.primitives.ThreadChip
+import ai.saniou.coreui.components.primitives.ThreadDivider
+import ai.saniou.coreui.components.primitives.ThreadDividerInset
+import ai.saniou.coreui.components.primitives.ThreadEmptyReason
+import ai.saniou.coreui.components.primitives.ThreadEmptyState
+import ai.saniou.coreui.components.primitives.ThreadErrorState
+import ai.saniou.coreui.components.primitives.ThreadIconButton
+import ai.saniou.coreui.components.primitives.ThreadIconButtonSize
+import ai.saniou.coreui.components.primitives.ThreadImage
+import ai.saniou.coreui.components.primitives.ThreadSegmentedTabs
+import ai.saniou.coreui.components.primitives.ThreadSkeletonAvatar
+import ai.saniou.coreui.components.primitives.ThreadSkeletonLine
+import ai.saniou.coreui.components.primitives.ThreadSkeletonRow
+import ai.saniou.coreui.components.primitives.ThreadSpinner
+import ai.saniou.coreui.components.primitives.ThreadSurface
+import ai.saniou.coreui.components.primitives.ThreadTag
+import ai.saniou.coreui.components.primitives.ThreadTextField
+import ai.saniou.coreui.components.primitives.ThreadTextFieldAppearance
+import ai.saniou.coreui.components.theme.ThreadTheme
 import ai.saniou.thread.feature.format.compactCountLabel
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -125,7 +125,7 @@ fun ProfilePage(
     modifier: Modifier = Modifier,
     onBack: (() -> Unit)? = null,
 ) {
-    val colors = ThreadThemeV2.colors
+    val colors = ThreadTheme.colors
 
     Box(
         modifier = modifier
@@ -183,16 +183,16 @@ private fun ProfileTopBar(
     onEvent: (ProfileEvent) -> Unit,
     onBack: (() -> Unit)?,
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
     var menuOpen by remember { mutableStateOf(false) }
     val profile = state.profile
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = ThreadThemeV2.window.panes.headerHeight)
+            .heightIn(min = ThreadTheme.window.panes.headerHeight)
             .padding(horizontal = spacing.s5),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(spacing.s2),
@@ -201,7 +201,7 @@ private fun ProfileTopBar(
             ThreadIconButton(
                 contentDescription = "返回",
                 onClick = onBack,
-                size = ThreadIconButtonSizeV2.Compact,
+                size = ThreadIconButtonSize.Compact,
                 modifier = Modifier.testTag("profile-back"),
             ) {
                 Text("‹", style = typography.sectionTitle, color = colors.ink)
@@ -233,7 +233,7 @@ private fun ProfileTopBar(
                 contentDescription = "刷新用户主页",
                 onClick = { onEvent(ProfileEvent.Refresh) },
                 loading = state.phase == ProfilePhase.Refreshing,
-                size = ThreadIconButtonSizeV2.Compact,
+                size = ThreadIconButtonSize.Compact,
             ) {
                 Text("↻", style = typography.sectionTitle)
             }
@@ -263,7 +263,7 @@ private fun ProfileTopBar(
                     ThreadIconButton(
                         contentDescription = "更多操作",
                         onClick = { menuOpen = true },
-                        size = ThreadIconButtonSizeV2.Compact,
+                        size = ThreadIconButtonSize.Compact,
                         modifier = Modifier.testTag("profile-overflow"),
                     ) {
                         Text("⋯", style = typography.sectionTitle)
@@ -278,10 +278,10 @@ private fun profileMenuItems(
     state: ProfileState,
     onEvent: (ProfileEvent) -> Unit,
     dismiss: () -> Unit,
-): List<ThreadPopoverEntryV2> = buildList {
+): List<ThreadPopoverEntry> = buildList {
     if (state.canEditProfile) {
         add(
-            ThreadPopoverEntryV2.Item(
+            ThreadPopoverEntry.Item(
                 label = "编辑资料",
                 onClick = {
                     dismiss()
@@ -291,7 +291,7 @@ private fun profileMenuItems(
         )
     }
     add(
-        ThreadPopoverEntryV2.Item(
+        ThreadPopoverEntry.Item(
             label = "复制用户 ID",
             onClick = {
                 dismiss()
@@ -301,7 +301,7 @@ private fun profileMenuItems(
     )
     if (state.showsStatsEditor) {
         add(
-            ThreadPopoverEntryV2.Item(
+            ThreadPopoverEntry.Item(
                 label = statsEditorMenuLabel(),
                 onClick = {
                     dismiss()
@@ -313,7 +313,7 @@ private fun profileMenuItems(
     val profile = state.profile
     if (profile != null && profile.canReport && !state.isCurrentUser) {
         add(
-            ThreadPopoverEntryV2.Item(
+            ThreadPopoverEntry.Item(
                 label = "举报用户",
                 onClick = {
                     dismiss()
@@ -325,7 +325,7 @@ private fun profileMenuItems(
     }
     if (!state.isCurrentUser && !state.isBlocked) {
         add(
-            ThreadPopoverEntryV2.Item(
+            ThreadPopoverEntry.Item(
                 label = "屏蔽用户（仅本机）",
                 onClick = {
                     dismiss()
@@ -343,8 +343,8 @@ private fun ProfileBody(
     state: ProfileState,
     onEvent: (ProfileEvent) -> Unit,
 ) {
-    val spacing = ThreadThemeV2.spacing
-    val gutter = ThreadThemeV2.window.pageGutter(spacing)
+    val spacing = ThreadTheme.spacing
+    val gutter = ThreadTheme.window.pageGutter(spacing)
     val profile = state.profile ?: return
 
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
@@ -382,7 +382,7 @@ private fun ProfileBody(
             if (state.isRelationOnly) {
                 item(key = "profile-relation-only") {
                     ThreadEmptyState(
-                        reason = ThreadEmptyReasonV2.NoContent,
+                        reason = ThreadEmptyReason.NoContent,
                         title = "该来源仅提供关注资料",
                         body = "没有摘要、主题、回复或动态接口；这里只显示连接器实际返回的资料与关注状态。",
                     )
@@ -428,10 +428,10 @@ private fun ProfileHero(
     profile: Profile,
     onEvent: (ProfileEvent) -> Unit,
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
-    val window = ThreadThemeV2.window
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
+    val window = ThreadTheme.window
     val gutter = window.pageGutter(spacing)
     val showFollow = state.canFollow && !state.isCurrentUser && !profile.isCurrentUser
     val stats = filterStats(profileStats(profile), { it.label }, state.statsPrefs)
@@ -542,14 +542,14 @@ private fun ProfileHero(
 
 @Composable
 private fun ProfileAvatar(profile: Profile) {
-    Box(Modifier.size(ThreadAvatarSizeV2.Xl.size)) {
+    Box(Modifier.size(ThreadAvatarSize.Xl.size)) {
         ThreadAvatar(
             name = profile.displayName.ifBlank { profile.username.ifBlank { profile.userId } },
-            size = ThreadAvatarSizeV2.Xl,
+            size = ThreadAvatarSize.Xl,
             source = profile.accent,
         )
         if (!profile.avatarUrl.isNullOrBlank()) {
-            ThreadImageV2(
+            ThreadImage(
                 url = profile.avatarUrl,
                 contentDescription = "${profile.displayName} 的头像",
                 modifier = Modifier.matchParentSize().clip(CircleShape),
@@ -560,7 +560,7 @@ private fun ProfileAvatar(profile: Profile) {
 
 @Composable
 private fun ProfileIdentityBadges(profile: Profile, blocked: Boolean) {
-    val spacing = ThreadThemeV2.spacing
+    val spacing = ThreadTheme.spacing
     FlowRow(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(spacing.s2),
@@ -601,12 +601,12 @@ private fun ProfileFollowButton(
 
 @Composable
 private fun ProfileStatChip(stat: ProfileStat) {
-    val colors = ThreadThemeV2.colors
-    val typography = ThreadThemeV2.typography
-    val spacing = ThreadThemeV2.spacing
+    val colors = ThreadTheme.colors
+    val typography = ThreadTheme.typography
+    val spacing = ThreadTheme.spacing
     ThreadSurface(
         color = colors.surface,
-        shape = ThreadThemeV2.radii.smShape,
+        shape = ThreadTheme.radii.smShape,
         borderColor = colors.hairline,
     ) {
         Row(
@@ -643,7 +643,7 @@ private fun LazyListScope.profileBadgesSection(
         ThreadSectionHeader(
             title = "徽章",
             count = badges.items.size.takeIf { it > 0 }?.toString(),
-            modifier = Modifier.padding(top = ThreadThemeV2.spacing.s4),
+            modifier = Modifier.padding(top = ThreadTheme.spacing.s4),
             action = if (state.showsBadgeCatalog &&
                 state.badges.phase == ProfileSectionPhase.Ready
             ) {
@@ -668,8 +668,8 @@ private fun LazyListScope.profileBadgesSection(
                 ProfileInlineLoading(
                     label = "加载徽章…",
                     modifier = Modifier.padding(
-                        horizontal = ThreadThemeV2.window.pageGutter(ThreadThemeV2.spacing),
-                        vertical = ThreadThemeV2.spacing.s3,
+                        horizontal = ThreadTheme.window.pageGutter(ThreadTheme.spacing),
+                        vertical = ThreadTheme.spacing.s3,
                     ),
                 )
             }
@@ -682,7 +682,7 @@ private fun LazyListScope.profileBadgesSection(
                     message = badges.error,
                     onRetry = { onEvent(ProfileEvent.RetryBadges) },
                     modifier = Modifier.padding(
-                        horizontal = ThreadThemeV2.window.pageGutter(ThreadThemeV2.spacing),
+                        horizontal = ThreadTheme.window.pageGutter(ThreadTheme.spacing),
                     ),
                 )
             }
@@ -691,11 +691,11 @@ private fun LazyListScope.profileBadgesSection(
         badges.items.isEmpty() -> {
             item(key = "profile-badges-empty") {
                 ThreadEmptyState(
-                    reason = ThreadEmptyReasonV2.NoContent,
+                    reason = ThreadEmptyReason.NoContent,
                     title = "还没有徽章",
                     body = "该用户尚未获得任何徽章。",
                     modifier = Modifier.padding(
-                        horizontal = ThreadThemeV2.window.pageGutter(ThreadThemeV2.spacing),
+                        horizontal = ThreadTheme.window.pageGutter(ThreadTheme.spacing),
                     ),
                 )
             }
@@ -707,11 +707,11 @@ private fun LazyListScope.profileBadgesSection(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(
-                            horizontal = ThreadThemeV2.window.pageGutter(ThreadThemeV2.spacing),
+                            horizontal = ThreadTheme.window.pageGutter(ThreadTheme.spacing),
                         )
                         .testTag("profile-badges"),
-                    horizontalArrangement = Arrangement.spacedBy(ThreadThemeV2.spacing.s2),
-                    verticalArrangement = Arrangement.spacedBy(ThreadThemeV2.spacing.s1),
+                    horizontalArrangement = Arrangement.spacedBy(ThreadTheme.spacing.s2),
+                    verticalArrangement = Arrangement.spacedBy(ThreadTheme.spacing.s1),
                 ) {
                     badges.items.forEach { badge ->
                         ThreadChip(
@@ -735,16 +735,16 @@ private fun LazyListScope.profileBadgesSection(
                         onRetry = { onEvent(ProfileEvent.RetryBadges) },
                         modifier = Modifier
                             .padding(
-                                horizontal = ThreadThemeV2.window.pageGutter(ThreadThemeV2.spacing),
+                                horizontal = ThreadTheme.window.pageGutter(ThreadTheme.spacing),
                             )
-                            .padding(top = ThreadThemeV2.spacing.s2),
+                            .padding(top = ThreadTheme.spacing.s2),
                     )
                 }
             }
         }
     }
     item(key = "profile-badges-divider") {
-        Box(Modifier.padding(top = ThreadThemeV2.spacing.s4)) { ThreadDivider() }
+        Box(Modifier.padding(top = ThreadTheme.spacing.s4)) { ThreadDivider() }
     }
 }
 
@@ -760,7 +760,7 @@ private fun LazyListScope.profileFollowLinksSection(
     item(key = "profile-follow-links-header") {
         ThreadSectionHeader(
             title = "社交",
-            modifier = Modifier.padding(top = ThreadThemeV2.spacing.s4),
+            modifier = Modifier.padding(top = ThreadTheme.spacing.s4),
         )
     }
     item(key = "profile-follow-links") {
@@ -799,12 +799,12 @@ private fun ProfileFollowLinkRow(
         title = title,
         meta = meta,
         onClick = onClick,
-        minHeight = if (ThreadThemeV2.window.isPhone) 56.dp else 60.dp,
+        minHeight = if (ThreadTheme.window.isPhone) 56.dp else 60.dp,
         trailing = {
             Text(
                 text = "›",
-                style = ThreadThemeV2.typography.sectionTitle,
-                color = ThreadThemeV2.colors.inkMuted,
+                style = ThreadTheme.typography.sectionTitle,
+                color = ThreadTheme.colors.inkMuted,
             )
         },
         contentDescription = "打开${title}列表",
@@ -837,13 +837,13 @@ private fun LazyListScope.profileSummarySection(
             item(key = "profile-summary-heading") {
                 Text(
                     text = "社区数据",
-                    style = ThreadThemeV2.typography.sectionTitle,
-                    color = ThreadThemeV2.colors.ink,
+                    style = ThreadTheme.typography.sectionTitle,
+                    color = ThreadTheme.colors.ink,
                     modifier = Modifier.padding(
-                        start = ThreadThemeV2.window.pageGutter(ThreadThemeV2.spacing),
-                        end = ThreadThemeV2.window.pageGutter(ThreadThemeV2.spacing),
-                        top = ThreadThemeV2.spacing.s5,
-                        bottom = ThreadThemeV2.spacing.s3,
+                        start = ThreadTheme.window.pageGutter(ThreadTheme.spacing),
+                        end = ThreadTheme.window.pageGutter(ThreadTheme.spacing),
+                        top = ThreadTheme.spacing.s5,
+                        bottom = ThreadTheme.spacing.s3,
                     ),
                 )
             }
@@ -852,7 +852,7 @@ private fun LazyListScope.profileSummarySection(
                     summary = state.summary,
                     prefs = state.statsPrefs,
                     modifier = Modifier.padding(
-                        horizontal = ThreadThemeV2.window.pageGutter(ThreadThemeV2.spacing),
+                        horizontal = ThreadTheme.window.pageGutter(ThreadTheme.spacing),
                     ),
                 )
             }
@@ -862,7 +862,7 @@ private fun LazyListScope.profileSummarySection(
                         message = state.summaryError ?: "摘要刷新失败",
                         onDismiss = { onEvent(ProfileEvent.DismissBanner) },
                         modifier = Modifier.padding(
-                            horizontal = ThreadThemeV2.window.pageGutter(ThreadThemeV2.spacing),
+                            horizontal = ThreadTheme.window.pageGutter(ThreadTheme.spacing),
                         ),
                     )
                 }
@@ -881,34 +881,34 @@ private fun ProfileSummaryGrid(
     if (stats.isEmpty()) return
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(ThreadThemeV2.spacing.s2),
+        verticalArrangement = Arrangement.spacedBy(ThreadTheme.spacing.s2),
     ) {
         stats.chunked(2).forEach { row ->
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(ThreadThemeV2.spacing.s2),
+                horizontalArrangement = Arrangement.spacedBy(ThreadTheme.spacing.s2),
             ) {
                 row.forEach { stat ->
                     ThreadSurface(
                         modifier = Modifier.weight(1f),
-                        color = ThreadThemeV2.colors.surface,
-                        shape = ThreadThemeV2.radii.smShape,
-                        borderColor = ThreadThemeV2.colors.hairline,
+                        color = ThreadTheme.colors.surface,
+                        shape = ThreadTheme.radii.smShape,
+                        borderColor = ThreadTheme.colors.hairline,
                     ) {
                         Column(
-                            modifier = Modifier.padding(ThreadThemeV2.spacing.s4),
-                            verticalArrangement = Arrangement.spacedBy(ThreadThemeV2.spacing.s1),
+                            modifier = Modifier.padding(ThreadTheme.spacing.s4),
+                            verticalArrangement = Arrangement.spacedBy(ThreadTheme.spacing.s1),
                         ) {
                             Text(
                                 text = stat.value,
-                                style = ThreadThemeV2.typography.sectionTitle,
-                                color = ThreadThemeV2.colors.ink,
+                                style = ThreadTheme.typography.sectionTitle,
+                                color = ThreadTheme.colors.ink,
                                 maxLines = 1,
                             )
                             Text(
                                 text = stat.label,
-                                style = ThreadThemeV2.typography.meta,
-                                color = ThreadThemeV2.colors.inkMuted,
+                                style = ThreadTheme.typography.meta,
+                                color = ThreadTheme.colors.inkMuted,
                                 maxLines = 1,
                             )
                         }
@@ -943,7 +943,7 @@ private fun LazyListScope.profileTopicsSection(
         state.topics.items.isEmpty() -> {
             item(key = "profile-topics-empty") {
                 ThreadEmptyState(
-                    reason = ThreadEmptyReasonV2.NoContent,
+                    reason = ThreadEmptyReason.NoContent,
                     title = "还没有主题",
                     body = "该用户还没有创建主题。",
                 )
@@ -976,15 +976,15 @@ private fun ProfileTopicRow(
     state: ProfileState,
     onEvent: (ProfileEvent) -> Unit,
 ) {
-    val colors = ThreadThemeV2.colors
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val typography = ThreadTheme.typography
     val feed = topic.feed
     val meta = feed.excerpt.ifBlank { feed.channelName }
     ThreadListRow(
         title = feed.title,
         meta = meta,
         onClick = { onEvent(ProfileEvent.OpenTopic(topic.topicId)) },
-        minHeight = if (ThreadThemeV2.window.isPhone) 72.dp else 76.dp,
+        minHeight = if (ThreadTheme.window.isPhone) 72.dp else 76.dp,
         badges = {
             feed.tags.take(2).forEach { tag -> ThreadTag(text = tag) }
         },
@@ -1018,9 +1018,9 @@ fun ProfileEditSheet(
     modifier: Modifier = Modifier,
 ) {
     val draft = state.edit ?: return
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
     val profile = state.profile
     val avatarUrl = profile?.avatarUrl
     val validation = validateProfileEdit(
@@ -1042,16 +1042,16 @@ fun ProfileEditSheet(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(spacing.s4),
         ) {
-            Box(Modifier.size(ThreadAvatarSizeV2.Xl.size)) {
+            Box(Modifier.size(ThreadAvatarSize.Xl.size)) {
                 ThreadAvatar(
                     name = draft.nickname.ifBlank {
                         profile?.displayName.orEmpty().ifBlank { state.userId }
                     },
-                    size = ThreadAvatarSizeV2.Xl,
+                    size = ThreadAvatarSize.Xl,
                     source = profile?.accent,
                 )
                 if (!avatarUrl.isNullOrBlank()) {
-                    ThreadImageV2(
+                    ThreadImage(
                         url = avatarUrl,
                         contentDescription = "当前头像",
                         modifier = Modifier.matchParentSize().clip(CircleShape),
@@ -1111,7 +1111,7 @@ fun ProfileEditSheet(
             error = if (showValidation) validation.intro else null,
             enabled = !draft.saving,
             singleLine = false,
-            appearance = ThreadTextFieldAppearanceV2.Boxed,
+            appearance = ThreadTextFieldAppearance.Boxed,
             maxLength = PROFILE_INTRO_MAX,
             fieldModifier = Modifier.testTag("profile-edit-intro"),
         )
@@ -1193,13 +1193,13 @@ internal fun ProfileBanner(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
     ThreadSurface(
         modifier = modifier.fillMaxWidth(),
         color = colors.surfaceRaised,
-        shape = ThreadThemeV2.radii.smShape,
+        shape = ThreadTheme.radii.smShape,
         borderColor = colors.hairline,
     ) {
         Row(
@@ -1223,7 +1223,7 @@ internal fun ProfileBanner(
             ThreadIconButton(
                 contentDescription = "关闭提示",
                 onClick = onDismiss,
-                size = ThreadIconButtonSizeV2.Compact,
+                size = ThreadIconButtonSize.Compact,
             ) {
                 Text("×", style = typography.label, color = colors.inkMuted)
             }
@@ -1233,7 +1233,7 @@ internal fun ProfileBanner(
 
 @Composable
 internal fun ProfileSectionSkeleton(rows: Int) {
-    val spacing = ThreadThemeV2.spacing
+    val spacing = ThreadTheme.spacing
     Column(Modifier.fillMaxWidth()) {
         repeat(rows.coerceAtLeast(1)) {
             ThreadSkeletonRow(
@@ -1261,8 +1261,8 @@ internal fun ProfileSectionError(
 
 @Composable
 private fun ProfileLoading() {
-    val spacing = ThreadThemeV2.spacing
-    val gutter = ThreadThemeV2.window.pageGutter(spacing)
+    val spacing = ThreadTheme.spacing
+    val gutter = ThreadTheme.window.pageGutter(spacing)
     Column(
         modifier = Modifier
             .widthIn(max = PROFILE_READING_MEASURE_MAX.dp)
@@ -1271,7 +1271,7 @@ private fun ProfileLoading() {
         verticalArrangement = Arrangement.spacedBy(spacing.s4),
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(spacing.s4)) {
-            ThreadSkeletonAvatar(size = ThreadAvatarSizeV2.Xl.size)
+            ThreadSkeletonAvatar(size = ThreadAvatarSize.Xl.size)
             Column(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(spacing.s3),
@@ -1298,7 +1298,7 @@ private fun ProfileError(
             title = "加载用户主页失败",
             message = state.errorMessage,
             onRetry = { onEvent(ProfileEvent.Retry) },
-            modifier = Modifier.widthIn(max = 560.dp).padding(top = ThreadThemeV2.spacing.s8),
+            modifier = Modifier.widthIn(max = 560.dp).padding(top = ThreadTheme.spacing.s8),
         )
     }
 }
@@ -1307,7 +1307,7 @@ private fun ProfileError(
 private fun ProfileUnsupported(onEvent: (ProfileEvent) -> Unit) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         ThreadEmptyState(
-            reason = ThreadEmptyReasonV2.NoContent,
+            reason = ThreadEmptyReason.NoContent,
             title = "该来源不提供用户主页",
             body = "当前来源既没有用户资料连接器，也没有关注连接器；这里不会显示虚构的资料。",
             secondaryAction = {
@@ -1327,7 +1327,7 @@ private fun ProfileUnsupported(onEvent: (ProfileEvent) -> Unit) {
 private fun ProfileEmpty(onEvent: (ProfileEvent) -> Unit) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         ThreadEmptyState(
-            reason = ThreadEmptyReasonV2.NoContent,
+            reason = ThreadEmptyReason.NoContent,
             title = "没有可显示的资料",
             body = "连接器没有返回昵称、头像或简介；这可能是一个空账号或临时故障。",
             primaryAction = {

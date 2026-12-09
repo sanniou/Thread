@@ -1,17 +1,17 @@
 package ai.saniou.thread.feature.chat
 
-import ai.saniou.coreui.v2.patterns.ThreadSheetScaffold
-import ai.saniou.coreui.v2.primitives.ThreadAvatar
-import ai.saniou.coreui.v2.primitives.ThreadAvatarSizeV2
-import ai.saniou.coreui.v2.primitives.ThreadBadge
-import ai.saniou.coreui.v2.primitives.ThreadBadgeTone
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.primitives.ThreadSearchField
-import ai.saniou.coreui.v2.primitives.ThreadSpinner
-import ai.saniou.coreui.v2.primitives.ThreadTextField
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.patterns.ThreadSheetScaffold
+import ai.saniou.coreui.components.primitives.ThreadAvatar
+import ai.saniou.coreui.components.primitives.ThreadAvatarSize
+import ai.saniou.coreui.components.primitives.ThreadBadge
+import ai.saniou.coreui.components.primitives.ThreadBadgeTone
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonSize
+import ai.saniou.coreui.components.primitives.ThreadButtonVariant
+import ai.saniou.coreui.components.primitives.ThreadSearchField
+import ai.saniou.coreui.components.primitives.ThreadSpinner
+import ai.saniou.coreui.components.primitives.ThreadTextField
+import ai.saniou.coreui.components.theme.ThreadTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -48,8 +48,8 @@ internal fun ChatMembersSheet(
     state: ChatConversationState,
     onEvent: (ChatConversationEvent) -> Unit,
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
     val actions = state.memberActions
     val canRemove = state.channel?.canRemoveMembers == true
     ThreadSheetScaffold(
@@ -113,7 +113,7 @@ internal fun ChatMembersSheet(
             actions.error?.let { message ->
                 Text(
                     text = message,
-                    style = ThreadThemeV2.typography.meta,
+                    style = ThreadTheme.typography.meta,
                     color = colors.danger,
                     modifier = Modifier.padding(vertical = spacing.s2),
                 )
@@ -126,14 +126,14 @@ internal fun ChatMembersSheet(
 
                 state.membersError != null -> Text(
                     text = state.membersError,
-                    style = ThreadThemeV2.typography.meta,
+                    style = ThreadTheme.typography.meta,
                     color = colors.danger,
                     modifier = Modifier.padding(vertical = spacing.s3),
                 )
 
                 state.members.isEmpty() && state.membersSearched -> Text(
                     text = "没有匹配的成员。",
-                    style = ThreadThemeV2.typography.uiBody,
+                    style = ThreadTheme.typography.uiBody,
                     color = colors.inkMuted,
                     modifier = Modifier.padding(vertical = spacing.s3),
                 )
@@ -149,20 +149,20 @@ internal fun ChatMembersSheet(
                         ) {
                             ThreadAvatar(
                                 name = member.displayName,
-                                size = ThreadAvatarSizeV2.Sm,
+                                size = ThreadAvatarSize.Sm,
                                 contentDescription = null,
                             )
                             Column(Modifier.weight(1f)) {
                                 Text(
                                     text = member.displayName,
-                                    style = ThreadThemeV2.typography.label,
+                                    style = ThreadTheme.typography.label,
                                     color = colors.ink,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 Text(
                                     text = "@${member.username}",
-                                    style = ThreadThemeV2.typography.micro,
+                                    style = ThreadTheme.typography.micro,
                                     color = colors.inkMuted,
                                     maxLines = 1,
                                 )
@@ -217,7 +217,7 @@ internal fun ChatMembersSheet(
         ) {
             Text(
                 text = "该成员会被移出频道；历史消息仍留在服务器上。",
-                style = ThreadThemeV2.typography.uiBody,
+                style = ThreadTheme.typography.uiBody,
                 color = colors.inkSecondary,
                 modifier = Modifier.padding(
                     horizontal = spacing.s6,
@@ -237,9 +237,9 @@ private fun AddMembersForm(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = ThreadThemeV2.spacing.s2)
+            .padding(vertical = ThreadTheme.spacing.s2)
             .testTag(CHAT_ADD_MEMBERS_FORM_TAG),
-        verticalArrangement = Arrangement.spacedBy(ThreadThemeV2.spacing.s2),
+        verticalArrangement = Arrangement.spacedBy(ThreadTheme.spacing.s2),
     ) {
         ThreadTextField(
             value = actions.addText,
@@ -249,7 +249,7 @@ private fun AddMembersForm(
             enabled = !actions.adding,
             contentDescription = "要添加的频道成员",
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(ThreadThemeV2.spacing.s2)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(ThreadTheme.spacing.s2)) {
             ThreadButton(
                 onClick = { onEvent(ChatConversationEvent.SubmitAddMembers) },
                 text = "添加",
@@ -277,9 +277,9 @@ private fun RenameChannelForm(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = ThreadThemeV2.spacing.s2)
+            .padding(vertical = ThreadTheme.spacing.s2)
             .testTag(CHAT_RENAME_CHANNEL_FORM_TAG),
-        verticalArrangement = Arrangement.spacedBy(ThreadThemeV2.spacing.s2),
+        verticalArrangement = Arrangement.spacedBy(ThreadTheme.spacing.s2),
     ) {
         ThreadTextField(
             value = actions.renameText,
@@ -289,7 +289,7 @@ private fun RenameChannelForm(
             enabled = !actions.renaming,
             contentDescription = "群聊频道名称",
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(ThreadThemeV2.spacing.s2)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(ThreadTheme.spacing.s2)) {
             ThreadButton(
                 onClick = { onEvent(ChatConversationEvent.SubmitRename) },
                 text = "保存",

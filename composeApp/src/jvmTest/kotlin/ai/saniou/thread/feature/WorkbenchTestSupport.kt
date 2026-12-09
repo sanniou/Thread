@@ -1,11 +1,11 @@
 package ai.saniou.thread.feature
 
-import ai.saniou.coreui.v2.theme.LocalThreadWindowGeometry
-import ai.saniou.coreui.v2.theme.ThreadDensityV2
-import ai.saniou.coreui.v2.theme.ThreadSourceV2
-import ai.saniou.coreui.v2.theme.ThreadThemeModeV2
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
-import ai.saniou.coreui.v2.theme.ThreadWindowGeometryV2
+import ai.saniou.coreui.components.theme.LocalThreadWindowGeometry
+import ai.saniou.coreui.components.theme.ThreadDensity
+import ai.saniou.coreui.components.theme.ThreadSource
+import ai.saniou.coreui.components.theme.ThreadThemeMode
+import ai.saniou.coreui.components.theme.ThreadTheme
+import ai.saniou.coreui.components.theme.ThreadWindowGeometry
 import ai.saniou.thread.feature.home.WorkbenchActivityItem
 import ai.saniou.thread.feature.home.WorkbenchContinueItem
 import ai.saniou.thread.feature.home.WorkbenchDiscoveryItem
@@ -22,13 +22,13 @@ import androidx.compose.runtime.CompositionLocalProvider
  */
 @Composable
 fun WorkbenchTestTheme(
-    window: ThreadWindowGeometryV2 = ThreadWindowGeometryV2.Default,
+    window: ThreadWindowGeometry = ThreadWindowGeometry.Default,
     content: @Composable () -> Unit,
 ) {
     CompositionLocalProvider(LocalThreadWindowGeometry provides window) {
-        ThreadThemeV2(
-            mode = ThreadThemeModeV2.Paper,
-            density = ThreadDensityV2.Comfortable,
+        ThreadTheme(
+            mode = ThreadThemeMode.Paper,
+            density = ThreadDensity.Comfortable,
             reducedMotion = true,
             content = content,
         )
@@ -45,7 +45,7 @@ fun testHomeState(): WorkbenchHomeUiState = WorkbenchHomeUiState(
                 title = "继续阅读：第一篇",
                 sourceId = "tieba",
                 sourceName = "贴吧",
-                source = ThreadSourceV2.Tieba,
+                source = ThreadSource.Tieba,
                 progress = 0.5f,
                 meta = "贴吧 · 3 小时前",
             ),
@@ -54,22 +54,22 @@ fun testHomeState(): WorkbenchHomeUiState = WorkbenchHomeUiState(
                 title = "继续阅读：第二篇",
                 sourceId = "feed",
                 sourceName = "订阅",
-                source = ThreadSourceV2.Feed,
+                source = ThreadSource.Feed,
                 progress = 0.25f,
                 meta = "订阅 · 昨天",
             ),
         ),
         unreadSources = listOf(
-            WorkbenchUnreadSourceItem("tieba", "贴吧", ThreadSourceV2.Tieba, 12),
-            WorkbenchUnreadSourceItem("nmb", "A岛", ThreadSourceV2.Nmbxd, 3),
+            WorkbenchUnreadSourceItem("tieba", "贴吧", ThreadSource.Tieba, 12),
+            WorkbenchUnreadSourceItem("nmb", "A岛", ThreadSource.Nmbxd, 3),
         ),
         activity = listOf(
-            WorkbenchActivityItem("a1", "动态一", "贴吧 · 12 分钟前", ThreadSourceV2.Tieba, unread = true),
-            WorkbenchActivityItem("a2", "动态二", "A岛 · 1 小时前", ThreadSourceV2.Nmbxd),
+            WorkbenchActivityItem("a1", "动态一", "贴吧 · 12 分钟前", ThreadSource.Tieba, unread = true),
+            WorkbenchActivityItem("a2", "动态二", "A岛 · 1 小时前", ThreadSource.Nmbxd),
         ),
         discoveries = listOf(
-            WorkbenchDiscoveryItem("tieba", "贴吧", "18 个板块", ThreadSourceV2.Tieba, count = 18),
-            WorkbenchDiscoveryItem("nmb", "A岛", "9 个版块", ThreadSourceV2.Nmbxd, count = 9),
+            WorkbenchDiscoveryItem("tieba", "贴吧", "18 个板块", ThreadSource.Tieba, count = 18),
+            WorkbenchDiscoveryItem("nmb", "A岛", "9 个版块", ThreadSource.Nmbxd, count = 9),
         ),
     ),
 )

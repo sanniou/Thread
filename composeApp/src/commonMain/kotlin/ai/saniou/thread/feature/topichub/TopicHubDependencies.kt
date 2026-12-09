@@ -6,7 +6,7 @@ package ai.saniou.thread.feature.topichub
  * `TopicHubConnector`; previews and tests supply fakes.
  */
 interface TopicHubDependencies {
-    suspend fun load(sourceId: String, topicId: String, topicName: String): Result<TopicHubV2?>
+    suspend fun load(sourceId: String, topicId: String, topicName: String): Result<TopicHub?>
 
     fun openThread(sourceId: String, topicId: String) = Unit
 
@@ -17,7 +17,7 @@ interface TopicHubDependencies {
             sourceId: String,
             topicId: String,
             topicName: String,
-        ): Result<TopicHubV2?> = Result.failure(
+        ): Result<TopicHub?> = Result.failure(
             TopicHubUnsupportedException("该来源未接入话题聚合"),
         )
     }

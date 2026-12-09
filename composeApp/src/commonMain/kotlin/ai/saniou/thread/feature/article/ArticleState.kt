@@ -1,9 +1,9 @@
 package ai.saniou.thread.feature.article
 
-import ai.saniou.coreui.v2.media.MediaRefV2
+import ai.saniou.coreui.components.media.MediaRef
 
-import ai.saniou.coreui.v2.primitives.ThreadEmptyReasonV2
-import ai.saniou.coreui.v2.theme.ThreadSourceV2
+import ai.saniou.coreui.components.primitives.ThreadEmptyReason
+import ai.saniou.coreui.components.theme.ThreadSource
 import androidx.compose.runtime.Immutable
 
 /**
@@ -30,7 +30,7 @@ data class ArticleBlock(
 
 /** One article in presentation form; never the domain entity. */
 @Immutable
-data class ArticleV2(
+data class Article(
     val id: String,
     val sourceId: String,
     val sourceName: String,
@@ -43,8 +43,8 @@ data class ArticleV2(
     val link: String = "",
     val imageUrl: String? = null,
     /** Video/audio URLs found in the body; empty for a plain-text article. */
-    val media: List<MediaRefV2> = emptyList(),
-    val accent: ThreadSourceV2 = ThreadSourceV2.Feed,
+    val media: List<MediaRef> = emptyList(),
+    val accent: ThreadSource = ThreadSource.Feed,
     val bookmarked: Boolean = false,
     val read: Boolean = false,
 ) {
@@ -65,7 +65,7 @@ data class ArticleSummary(
     val sourceName: String,
     val title: String,
     val meta: String = "",
-    val accent: ThreadSourceV2 = ThreadSourceV2.Feed,
+    val accent: ThreadSource = ThreadSource.Feed,
 )
 
 enum class ArticlePhase { Loading, Ready, Empty, Error }
@@ -81,7 +81,7 @@ enum class ArticlePhase { Loading, Ready, Empty, Error }
 @Immutable
 data class ArticleState(
     val articleId: String,
-    val article: ArticleV2? = null,
+    val article: Article? = null,
     val phase: ArticlePhase = ArticlePhase.Loading,
     val errorMessage: String? = null,
     val bannerMessage: String? = null,
@@ -103,9 +103,9 @@ data class ArticleState(
 
     val canShare: Boolean get() = article != null
 
-    fun emptyReason(): ThreadEmptyReasonV2? = when (phase) {
-        ArticlePhase.Error -> ThreadEmptyReasonV2.Error
-        ArticlePhase.Empty -> ThreadEmptyReasonV2.NoContent
+    fun emptyReason(): ThreadEmptyReason? = when (phase) {
+        ArticlePhase.Error -> ThreadEmptyReason.Error
+        ArticlePhase.Empty -> ThreadEmptyReason.NoContent
         else -> null
     }
 }
@@ -116,7 +116,7 @@ sealed interface ArticleEvent {
     data object Retry : ArticleEvent
 
     data class Loaded(
-        val article: ArticleV2,
+        val article: Article,
         val related: List<ArticleSummary> = emptyList(),
     ) : ArticleEvent
 

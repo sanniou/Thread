@@ -20,13 +20,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
-import ai.saniou.coreui.v2.patterns.ThreadSheetScaffold
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.primitives.ThreadChip
-import ai.saniou.coreui.v2.primitives.ThreadTextField
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.patterns.ThreadSheetScaffold
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonSize
+import ai.saniou.coreui.components.primitives.ThreadButtonVariant
+import ai.saniou.coreui.components.primitives.ThreadChip
+import ai.saniou.coreui.components.primitives.ThreadTextField
+import ai.saniou.coreui.components.theme.ThreadTheme
 
 internal const val COMPOSER_DICE_TAG = "thread-composer-dice"
 internal const val COMPOSER_PHRASES_TAG = "thread-composer-phrases"
@@ -43,9 +43,9 @@ fun ComposerDiceSheet(
     onInsert: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
-    val colors = ThreadThemeV2.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
+    val colors = ThreadTheme.colors
     var start by remember { mutableStateOf(1) }
     var end by remember { mutableStateOf(100) }
 
@@ -86,8 +86,8 @@ fun ComposerDiceSheet(
 
 @Composable
 private fun DiceRow(label: String, value: Int, onChange: (Int) -> Unit) {
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
     Row(
         modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
         horizontalArrangement = Arrangement.spacedBy(spacing.s1),
@@ -96,7 +96,7 @@ private fun DiceRow(label: String, value: Int, onChange: (Int) -> Unit) {
         Text(
             text = label,
             style = typography.meta,
-            color = ThreadThemeV2.colors.inkSecondary,
+            color = ThreadTheme.colors.inkSecondary,
             modifier = Modifier.padding(end = spacing.s2, top = spacing.s2),
         )
         listOf(-1000, -100, -10, -1).forEach { delta ->
@@ -105,7 +105,7 @@ private fun DiceRow(label: String, value: Int, onChange: (Int) -> Unit) {
         Text(
             text = value.toString(),
             style = typography.numeric,
-            color = ThreadThemeV2.colors.ink,
+            color = ThreadTheme.colors.ink,
         )
         listOf(1, 10, 100, 1000).forEach { delta ->
             ThreadChip(label = "+$delta", selected = false, onClick = { onChange(value + delta) })
@@ -129,9 +129,9 @@ fun ComposerPhrasePanel(
     onInsert: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
-    val colors = ThreadThemeV2.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
+    val colors = ThreadTheme.colors
     var manage by remember { mutableStateOf(false) }
     var editingId by remember { mutableStateOf<String?>(null) }
     var editorText by remember { mutableStateOf("") }

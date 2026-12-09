@@ -1,6 +1,6 @@
 package ai.saniou.thread.feature.social
 
-import ai.saniou.coreui.v2.primitives.ThreadEmptyReasonV2
+import ai.saniou.coreui.components.primitives.ThreadEmptyReason
 import ai.saniou.thread.domain.model.social.SocialInteraction
 import ai.saniou.thread.domain.paging.PageAnchor
 import ai.saniou.thread.domain.paging.PageToken
@@ -17,7 +17,7 @@ class SocialReducerTest {
     private val another = SocialSource("another", "另一个实例")
 
     private fun loadedState(
-        items: List<SocialPostV2> = listOf(testSocialPost()),
+        items: List<SocialPost> = listOf(testSocialPost()),
         nextToken: PageToken? = PageToken("next-token"),
     ): SocialState = SocialReducer.reduce(
         SocialState().copy(
@@ -51,7 +51,7 @@ class SocialReducerTest {
         assertTrue(reduction.effects.isEmpty())
         assertEquals(SocialLoadPhase.Ready, reduction.state.phase)
         assertFalse(reduction.state.hasMore)
-        assertEquals(ThreadEmptyReasonV2.NoContent, reduction.state.emptyReason())
+        assertEquals(ThreadEmptyReason.NoContent, reduction.state.emptyReason())
     }
 
     @Test
@@ -295,7 +295,7 @@ class SocialReducerTest {
 
         assertEquals("网络不可用", state.errorMessage)
         assertTrue(state.items.isEmpty())
-        assertEquals(ThreadEmptyReasonV2.Error, state.emptyReason())
+        assertEquals(ThreadEmptyReason.Error, state.emptyReason())
     }
 
     @Test
@@ -498,7 +498,7 @@ class SocialReducerTest {
             items = emptyList(),
         )
 
-        assertEquals(ThreadEmptyReasonV2.FilteredEmpty, state.emptyReason())
+        assertEquals(ThreadEmptyReason.FilteredEmpty, state.emptyReason())
     }
 
     @Test

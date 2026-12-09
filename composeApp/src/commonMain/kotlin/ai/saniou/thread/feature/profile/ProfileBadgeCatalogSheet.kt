@@ -1,18 +1,18 @@
 package ai.saniou.thread.feature.profile
 
-import ai.saniou.coreui.v2.patterns.ThreadListRow
-import ai.saniou.coreui.v2.patterns.ThreadSheetScaffold
-import ai.saniou.coreui.v2.primitives.ThreadBadge
-import ai.saniou.coreui.v2.primitives.ThreadBadgeTone
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.primitives.ThreadEmptyReasonV2
-import ai.saniou.coreui.v2.primitives.ThreadEmptyState
-import ai.saniou.coreui.v2.primitives.ThreadErrorState
-import ai.saniou.coreui.v2.primitives.ThreadSpinner
-import ai.saniou.coreui.v2.primitives.ThreadTag
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.patterns.ThreadListRow
+import ai.saniou.coreui.components.patterns.ThreadSheetScaffold
+import ai.saniou.coreui.components.primitives.ThreadBadge
+import ai.saniou.coreui.components.primitives.ThreadBadgeTone
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonSize
+import ai.saniou.coreui.components.primitives.ThreadButtonVariant
+import ai.saniou.coreui.components.primitives.ThreadEmptyReason
+import ai.saniou.coreui.components.primitives.ThreadEmptyState
+import ai.saniou.coreui.components.primitives.ThreadErrorState
+import ai.saniou.coreui.components.primitives.ThreadSpinner
+import ai.saniou.coreui.components.primitives.ThreadTag
+import ai.saniou.coreui.components.theme.ThreadTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -41,9 +41,9 @@ internal fun ProfileBadgeCatalogSheet(
     onEvent: (ProfileEvent) -> Unit,
 ) {
     val catalog = state.badgeCatalog ?: return
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
 
     ThreadSheetScaffold(
         title = "徽章目录",
@@ -100,7 +100,7 @@ internal fun ProfileBadgeCatalogSheet(
 
             catalog.items.isEmpty() -> {
                 ThreadEmptyState(
-                    reason = ThreadEmptyReasonV2.NoContent,
+                    reason = ThreadEmptyReason.NoContent,
                     title = "徽章目录为空",
                     body = "来源没有返回任何徽章定义。",
                     modifier = Modifier.fillMaxWidth(),
@@ -125,7 +125,7 @@ internal fun ProfileBadgeCatalogSheet(
                         style = typography.meta,
                         color = colors.danger,
                         modifier = Modifier.padding(
-                            horizontal = ThreadThemeV2.window.pageGutter(spacing),
+                            horizontal = ThreadTheme.window.pageGutter(spacing),
                             vertical = spacing.s2,
                         ),
                     )
@@ -137,14 +137,14 @@ internal fun ProfileBadgeCatalogSheet(
 
 @Composable
 private fun TrustLevelNote(state: ProfileState) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .padding(
-                horizontal = ThreadThemeV2.window.pageGutter(spacing),
+                horizontal = ThreadTheme.window.pageGutter(spacing),
                 vertical = spacing.s2,
             ),
         verticalArrangement = Arrangement.spacedBy(spacing.s1),
@@ -169,7 +169,7 @@ private fun BadgeCatalogRow(
     owned: Boolean,
     onClick: () -> Unit,
 ) {
-    val colors = ThreadThemeV2.colors
+    val colors = ThreadTheme.colors
     val typeLabel = badgeTypeLabel(badge.badgeTypeId)
     ThreadListRow(
         title = badge.name,

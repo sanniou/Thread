@@ -52,7 +52,7 @@ class ThreadTreeUiSmokeTest {
         childCount: Int? = null,
         parent: Long? = 1,
         body: String = "树节点 $postId",
-    ) = NestedNodeV2(
+    ) = NestedNode(
         postId = postId,
         postNumber = postNumber,
         depth = if (parent == null) 0 else 1,
@@ -64,7 +64,7 @@ class ThreadTreeUiSmokeTest {
     )
 
     private fun treeState(
-        roots: List<NestedNodeV2>,
+        roots: List<NestedNode>,
         expanded: Set<String> = emptySet(),
         children: Map<String, NestedChildrenState> = emptyMap(),
         context: NestedContext? = null,
@@ -188,7 +188,7 @@ class ThreadTreeUiSmokeTest {
 
     @Test
     fun clickingASearchHitEmitsTheOpenEvent() = runComposeUiTest {
-        val hit = TopicSearchHitV2(
+        val hit = TopicSearchHit(
             postNumber = 7,
             postId = "p7",
             blurb = "命中摘要在这里",

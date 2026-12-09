@@ -75,15 +75,15 @@ sealed interface ChatConversationEvent {
 
     data class DraftFailed(val message: String) : ChatConversationEvent
 
-    data class SetNotificationLevel(val level: ChatNotificationLevelV2) : ChatConversationEvent
+    data class SetNotificationLevel(val level: ChatNotificationLevel) : ChatConversationEvent
     data class NotificationLevelFailed(
-        val previous: ChatNotificationLevelV2,
+        val previous: ChatNotificationLevel,
         val message: String,
     ) : ChatConversationEvent
 
     data object ToggleThreadPanel : ChatConversationEvent
     data object ReloadThreads : ChatConversationEvent
-    data class ThreadsLoaded(val threads: List<ChatThreadV2>) : ChatConversationEvent
+    data class ThreadsLoaded(val threads: List<ChatThread>) : ChatConversationEvent
     data class ThreadsFailed(val message: String) : ChatConversationEvent
     data class ReplyInThread(val threadId: String, val title: String) : ChatConversationEvent
 
@@ -104,7 +104,7 @@ sealed interface ChatConversationEvent {
 
     data object TogglePins : ChatConversationEvent
     data object ReloadPins : ChatConversationEvent
-    data class PinsLoaded(val pins: List<ChatPinV2>) : ChatConversationEvent
+    data class PinsLoaded(val pins: List<ChatPin>) : ChatConversationEvent
     data class PinsFailed(val message: String) : ChatConversationEvent
     data class TogglePin(val messageId: String) : ChatConversationEvent
     data class PinSettled(val messageId: String, val pinned: Boolean) : ChatConversationEvent
@@ -117,7 +117,7 @@ sealed interface ChatConversationEvent {
     data object ToggleMembers : ChatConversationEvent
     data class MembersQueryChanged(val value: String) : ChatConversationEvent
     data object SubmitMembersQuery : ChatConversationEvent
-    data class MembersLoaded(val members: List<ChatMemberV2>) : ChatConversationEvent
+    data class MembersLoaded(val members: List<ChatMember>) : ChatConversationEvent
     data class MembersFailed(val message: String) : ChatConversationEvent
 
     data object ToggleAddMembers : ChatConversationEvent
@@ -161,7 +161,7 @@ sealed interface ChatConversationEvent {
     data object CloseSearch : ChatConversationEvent
     data class SearchQueryChanged(val value: String) : ChatConversationEvent
     data object SubmitSearch : ChatConversationEvent
-    data class SearchLoaded(val results: List<ChatMessageV2>) : ChatConversationEvent
+    data class SearchLoaded(val results: List<ChatMessage>) : ChatConversationEvent
     data class SearchFailed(val message: String) : ChatConversationEvent
     data class OpenSearchResult(val messageId: String) : ChatConversationEvent
 
@@ -216,7 +216,7 @@ sealed interface ChatConversationEvent {
 sealed interface ChatConversationEffect {
     data object LoadChannel : ChatConversationEffect
     data class LoadWindow(
-        val direction: ChatMessageDirectionV2?,
+        val direction: ChatMessageDirection?,
         val targetMessageId: String?,
         val fetchFromLastRead: Boolean,
         val mode: ChatWindowMode,
@@ -246,7 +246,7 @@ sealed interface ChatConversationEffect {
     data class React(
         val messageId: String,
         val emoji: String,
-        val action: ChatReactionActionV2,
+        val action: ChatReactionAction,
     ) : ChatConversationEffect
 
     data object LoadThreads : ChatConversationEffect
@@ -280,8 +280,8 @@ sealed interface ChatConversationEffect {
     data class ClearThreadDraft(val threadId: String) : ChatConversationEffect
 
     data class SetNotificationLevel(
-        val level: ChatNotificationLevelV2,
-        val previous: ChatNotificationLevelV2,
+        val level: ChatNotificationLevel,
+        val previous: ChatNotificationLevel,
     ) : ChatConversationEffect
 
     data class Search(val query: String) : ChatConversationEffect

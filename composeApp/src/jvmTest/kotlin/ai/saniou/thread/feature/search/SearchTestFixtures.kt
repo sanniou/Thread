@@ -1,10 +1,10 @@
 package ai.saniou.thread.feature.search
 
-import ai.saniou.coreui.v2.theme.ThreadSourceV2
+import ai.saniou.coreui.components.theme.ThreadSource
 
 internal val searchFixtureSources = listOf(
-    SearchSource("nmb", "A岛", ThreadSourceV2.Nmbxd, supportsSuggestions = true),
-    SearchSource("discourse", "Discourse", ThreadSourceV2.Discourse),
+    SearchSource("nmb", "A岛", ThreadSource.Nmbxd, supportsSuggestions = true),
+    SearchSource("discourse", "Discourse", ThreadSource.Discourse),
 )
 
 internal fun searchTopic(
@@ -28,7 +28,7 @@ internal fun searchTopic(
     channelName = channelName,
     timeLabel = timeLabel,
     link = "https://example.com/t/$id",
-    accent = if (sourceId == "nmb") ThreadSourceV2.Nmbxd else ThreadSourceV2.Discourse,
+    accent = if (sourceId == "nmb") ThreadSource.Nmbxd else ThreadSource.Discourse,
 )
 
 internal fun searchPost(
@@ -48,7 +48,7 @@ internal fun searchPost(
     excerpt = excerpt,
     authorName = authorName,
     timeLabel = "2 小时前",
-    accent = if (sourceId == "nmb") ThreadSourceV2.Nmbxd else ThreadSourceV2.Discourse,
+    accent = if (sourceId == "nmb") ThreadSource.Nmbxd else ThreadSource.Discourse,
     excerptMarkup = excerptMarkup,
 )
 
@@ -62,7 +62,7 @@ internal fun searchUser(
     sourceId = sourceId,
     sourceName = sourceName,
     name = name,
-    accent = if (sourceId == "nmb") ThreadSourceV2.Nmbxd else ThreadSourceV2.Discourse,
+    accent = if (sourceId == "nmb") ThreadSource.Nmbxd else ThreadSource.Discourse,
 )
 
 internal fun searchChannel(
@@ -77,7 +77,7 @@ internal fun searchChannel(
     sourceName = sourceName,
     name = name,
     description = description,
-    accent = if (sourceId == "nmb") ThreadSourceV2.Nmbxd else ThreadSourceV2.Discourse,
+    accent = if (sourceId == "nmb") ThreadSource.Nmbxd else ThreadSource.Discourse,
 )
 
 internal fun searchTag(
@@ -88,7 +88,7 @@ internal fun searchTag(
     tag = tag,
     sourceId = sourceId,
     sourceName = sourceName,
-    accent = if (sourceId == "nmb") ThreadSourceV2.Nmbxd else ThreadSourceV2.Discourse,
+    accent = if (sourceId == "nmb") ThreadSource.Nmbxd else ThreadSource.Discourse,
 )
 
 /** Full fixture used by render/screenshot tests. */

@@ -1,17 +1,17 @@
 package ai.saniou.thread.feature.inbox
 
-import ai.saniou.coreui.v2.patterns.ThreadListRow
-import ai.saniou.coreui.v2.patterns.ThreadSheetScaffold
-import ai.saniou.coreui.v2.primitives.ThreadBadgeDot
-import ai.saniou.coreui.v2.primitives.ThreadBadgeTone
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.primitives.ThreadErrorState
-import ai.saniou.coreui.v2.primitives.ThreadIconButton
-import ai.saniou.coreui.v2.primitives.ThreadIconButtonSizeV2
-import ai.saniou.coreui.v2.primitives.ThreadSpinner
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.patterns.ThreadListRow
+import ai.saniou.coreui.components.patterns.ThreadSheetScaffold
+import ai.saniou.coreui.components.primitives.ThreadBadgeDot
+import ai.saniou.coreui.components.primitives.ThreadBadgeTone
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonSize
+import ai.saniou.coreui.components.primitives.ThreadButtonVariant
+import ai.saniou.coreui.components.primitives.ThreadErrorState
+import ai.saniou.coreui.components.primitives.ThreadIconButton
+import ai.saniou.coreui.components.primitives.ThreadIconButtonSize
+import ai.saniou.coreui.components.primitives.ThreadSpinner
+import ai.saniou.coreui.components.theme.ThreadTheme
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -63,7 +63,7 @@ fun InboxBell(
     ThreadIconButton(
         contentDescription = if (unread > 0) "通知，$unread 条未读" else "通知",
         onClick = onClick,
-        size = ThreadIconButtonSizeV2.Regular,
+        size = ThreadIconButtonSize.Regular,
         modifier = modifier.testTag(INBOX_BELL_TAG),
     ) {
         Box(contentAlignment = Alignment.Center) {
@@ -132,9 +132,9 @@ private fun InboxQuickPanelSheet(
     onViewAll: () -> Unit,
     onOpenItem: (InboxItem) -> Unit,
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
 
     ThreadSheetScaffold(
         title = "通知",
@@ -222,7 +222,7 @@ private fun InboxQuickPanelSheet(
                     ThreadIconButton(
                         contentDescription = "关闭通知面板",
                         onClick = onDismiss,
-                        size = ThreadIconButtonSizeV2.Compact,
+                        size = ThreadIconButtonSize.Compact,
                     ) {
                         Icon(Icons.Outlined.Close, contentDescription = null)
                     }

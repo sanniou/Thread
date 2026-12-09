@@ -1,6 +1,6 @@
 package ai.saniou.thread.feature.auth
 
-import ai.saniou.coreui.v2.theme.ThreadSourceV2
+import ai.saniou.coreui.components.theme.ThreadSource
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -18,8 +18,8 @@ import kotlin.test.assertTrue
 class AuthOnboardingTest {
 
     private val sources = listOf(
-        AuthOnboardingSource("tieba", "贴吧", ThreadSourceV2.Tieba, canLogin = true),
-        AuthOnboardingSource("feed", "订阅", ThreadSourceV2.Feed, canLogin = false),
+        AuthOnboardingSource("tieba", "贴吧", ThreadSource.Tieba, canLogin = true),
+        AuthOnboardingSource("feed", "订阅", ThreadSource.Feed, canLogin = false),
     )
 
     private class RecordingDependencies(

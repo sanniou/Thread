@@ -1,9 +1,9 @@
 package ai.saniou.thread.feature.block
 
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonSize
+import ai.saniou.coreui.components.primitives.ThreadButtonVariant
+import ai.saniou.coreui.components.theme.ThreadTheme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -37,9 +37,9 @@ fun BlockedRowPlaceholder(
     modifier: Modifier = Modifier,
     label: String = "已屏蔽",
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -91,8 +91,8 @@ fun BlockedRowsBanner(
     modifier: Modifier = Modifier,
 ) {
     if (hidden <= 0) return
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -109,7 +109,7 @@ fun BlockedRowsBanner(
             } else {
                 "已按你的屏蔽规则隐藏 $hidden 条"
             },
-            style = ThreadThemeV2.typography.uiBody,
+            style = ThreadTheme.typography.uiBody,
             color = colors.inkSecondary,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,

@@ -1,14 +1,14 @@
 package ai.saniou.thread.feature.inbox
 
-import ai.saniou.coreui.v2.content.ThreadRichBodyV2
-import ai.saniou.coreui.v2.patterns.ThreadSectionHeader
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.primitives.ThreadFilterChip
-import ai.saniou.coreui.v2.primitives.ThreadIconButton
-import ai.saniou.coreui.v2.primitives.ThreadIconButtonSizeV2
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.content.ThreadRichBody
+import ai.saniou.coreui.components.patterns.ThreadSectionHeader
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonSize
+import ai.saniou.coreui.components.primitives.ThreadButtonVariant
+import ai.saniou.coreui.components.primitives.ThreadFilterChip
+import ai.saniou.coreui.components.primitives.ThreadIconButton
+import ai.saniou.coreui.components.primitives.ThreadIconButtonSize
+import ai.saniou.coreui.components.theme.ThreadTheme
 import ai.saniou.thread.domain.model.inbox.InboxKind
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -40,10 +40,10 @@ internal fun InboxHeader(
     state: InboxState,
     onEvent: (InboxEvent) -> Unit,
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
-    val window = ThreadThemeV2.window
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
+    val window = ThreadTheme.window
 
     Row(
         modifier = Modifier
@@ -85,7 +85,7 @@ internal fun InboxHeader(
             ThreadIconButton(
                 contentDescription = "立即同步通知",
                 onClick = { onEvent(InboxEvent.SyncNow) },
-                size = ThreadIconButtonSizeV2.Compact,
+                size = ThreadIconButtonSize.Compact,
                 loading = state.sync.running,
             ) {
                 Icon(Icons.Outlined.Refresh, contentDescription = null)
@@ -94,7 +94,7 @@ internal fun InboxHeader(
         ThreadIconButton(
             contentDescription = "通知来源屏蔽",
             onClick = { onEvent(InboxEvent.OpenMutes) },
-            size = ThreadIconButtonSizeV2.Compact,
+            size = ThreadIconButtonSize.Compact,
         ) {
             Icon(Icons.Outlined.NotificationsOff, contentDescription = null)
         }
@@ -114,11 +114,11 @@ internal fun InboxFilterRow(
     state: InboxState,
     onEvent: (InboxEvent) -> Unit,
 ) {
-    val spacing = ThreadThemeV2.spacing
+    val spacing = ThreadTheme.spacing
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = ThreadThemeV2.window.panes.filterBarHeight)
+            .heightIn(min = ThreadTheme.window.panes.filterBarHeight)
             .padding(horizontal = spacing.s5)
             .horizontalScroll(rememberScrollState()),
         verticalAlignment = Alignment.CenterVertically,
@@ -141,9 +141,9 @@ internal fun InboxUndoBar(
     onUndo: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -170,7 +170,7 @@ internal fun InboxUndoBar(
         ThreadIconButton(
             contentDescription = "关闭撤销提示",
             onClick = onDismiss,
-            size = ThreadIconButtonSizeV2.Compact,
+            size = ThreadIconButtonSize.Compact,
         ) {
             Icon(Icons.Outlined.Close, contentDescription = null)
         }
@@ -209,14 +209,14 @@ internal fun InboxNoticeBanner(
     error: String?,
     onDismiss: () -> Unit,
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = spacing.s5, vertical = spacing.s1)
-            .background(colors.warnSoft, RoundedCornerShape(ThreadThemeV2.radii.sm))
+            .background(colors.warnSoft, RoundedCornerShape(ThreadTheme.radii.sm))
             .padding(horizontal = spacing.s4, vertical = spacing.s3)
             .testTag("inbox-notice-banner"),
         verticalArrangement = Arrangement.spacedBy(spacing.s2),
@@ -241,7 +241,7 @@ internal fun InboxNoticeBanner(
                 loading = dismissing,
             )
         }
-        ThreadRichBodyV2(
+        ThreadRichBody(
             source = notice.content,
             style = typography.uiBody,
             color = colors.inkSecondary,
@@ -271,15 +271,15 @@ internal fun InboxServerReadBanner(
     onDismiss: (String) -> Unit,
 ) {
     if (failures.isEmpty()) return
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
     val shown = failures.take(MAX_SERVER_FAILURE_ROWS)
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = spacing.s5, vertical = spacing.s1)
-            .background(colors.dangerSoft, RoundedCornerShape(ThreadThemeV2.radii.sm))
+            .background(colors.dangerSoft, RoundedCornerShape(ThreadTheme.radii.sm))
             .padding(horizontal = spacing.s4, vertical = spacing.s2)
             .testTag("inbox-server-read-banner"),
         verticalArrangement = Arrangement.spacedBy(spacing.s1),
@@ -319,7 +319,7 @@ internal fun InboxServerReadBanner(
                 ThreadIconButton(
                     contentDescription = "关闭 ${failure.sourceName} 的服务器已读提示",
                     onClick = { onDismiss(failure.sourceId) },
-                    size = ThreadIconButtonSizeV2.Compact,
+                    size = ThreadIconButtonSize.Compact,
                 ) {
                     Icon(Icons.Outlined.Close, contentDescription = null)
                 }

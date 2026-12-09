@@ -4,8 +4,8 @@ import ai.saniou.coreui.design.primitives.ThreadChip
 import ai.saniou.coreui.design.primitives.ThreadChipVariant
 import ai.saniou.coreui.design.tokens.ThreadTheme
 import ai.saniou.coreui.design.tokens.threadReadingMeasure
-import ai.saniou.coreui.v2.media.MediaKindV2
-import ai.saniou.coreui.v2.media.MediaRefV2
+import ai.saniou.coreui.components.media.MediaKind
+import ai.saniou.coreui.components.media.MediaRef
 import ai.saniou.thread.feature.thread.PostQuote
 import ai.saniou.thread.feature.thread.ThreadEvent
 import ai.saniou.thread.feature.thread.ThreadPollOption
@@ -68,9 +68,9 @@ internal fun PostContent(
         verticalArrangement = Arrangement.spacedBy(spacing.s12),
     ) {
         post.quote?.let { QuoteBlock(it) }
-        PostImages(images = post.images.filter { it.kind == MediaKindV2.Image })
+        PostImages(images = post.images.filter { it.kind == MediaKind.Image })
         post.poll?.let { PollCard(postId = post.id, poll = it, onEvent = onEvent) }
-        PostAttachments(media = post.media.filter { it.kind != MediaKindV2.Image })
+        PostAttachments(media = post.media.filter { it.kind != MediaKind.Image })
     }
 }
 
@@ -337,7 +337,7 @@ private fun PollKindGlyph() {
 
 /** Video/audio attachments: a row with the kind and the source's own description. */
 @Composable
-private fun PostAttachments(media: List<MediaRefV2>) {
+private fun PostAttachments(media: List<MediaRef>) {
     if (media.isEmpty()) return
     val colors = ThreadTheme.colors
     val typography = ThreadTheme.typography
@@ -357,13 +357,13 @@ private fun PostAttachments(media: List<MediaRefV2>) {
                     contentAlignment = Alignment.Center,
                 ) {
                     BasicText(
-                        text = if (item.kind == MediaKindV2.Video) "▶" else "♪",
+                        text = if (item.kind == MediaKind.Video) "▶" else "♪",
                         style = typography.label.copy(color = colors.inkSecondary),
                     )
                 }
                 BasicText(
                     text = item.label?.takeIf { it.isNotBlank() }
-                        ?: if (item.kind == MediaKindV2.Video) "视频附件" else "音频附件",
+                        ?: if (item.kind == MediaKind.Video) "视频附件" else "音频附件",
                     style = typography.meta.copy(color = colors.inkSecondary),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,

@@ -1,11 +1,11 @@
 package ai.saniou.thread.feature.thread
 
-import ai.saniou.coreui.v2.media.MediaRefV2
-import ai.saniou.coreui.v2.media.ThreadMediaSlotV2
-import ai.saniou.coreui.v2.primitives.LocalThreadMediaViewerV2
-import ai.saniou.coreui.v2.primitives.ThreadImageThumbV2
-import ai.saniou.coreui.v2.primitives.ThreadMediaItemV2
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.media.MediaRef
+import ai.saniou.coreui.components.media.ThreadMediaSlot
+import ai.saniou.coreui.components.primitives.LocalThreadMediaViewer
+import ai.saniou.coreui.components.primitives.ThreadImageThumb
+import ai.saniou.coreui.components.primitives.ThreadMediaItem
+import ai.saniou.coreui.components.theme.ThreadTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -23,15 +23,15 @@ import androidx.compose.ui.unit.dp
  * C33 MediaGrid: 1/2/3/4+ deterministic layouts with a `+N` tile. Cells reserve
  * their aspect box before load so the stream never shifts.
  *
- * Every cell is one [ThreadImageThumbV2], so the reader's display policy (thumb vs
+ * Every cell is one [ThreadImageThumb], so the reader's display policy (thumb vs
  * original, 无图), the night mask and hold-to-peek apply identically here and to any
  * other inline image instead of being re-implemented per layout.
  */
 @Composable
 internal fun PostMediaGrid(images: List<PostMedia>) {
-    val spacing = ThreadThemeV2.spacing
+    val spacing = ThreadTheme.spacing
     if (images.isEmpty()) return
-    val openViewer = LocalThreadMediaViewerV2.current
+    val openViewer = LocalThreadMediaViewer.current
     val viewerItems = remember(images) { images.map { it.toViewerItem() } }
 
     Column(verticalArrangement = Arrangement.spacedBy(spacing.s2)) {
@@ -103,9 +103,9 @@ private fun MediaCell(
     // A filler cell of the 4+ layout has no picture; it keeps the box so the row
     // keeps its rhythm, and its tap still opens the viewer at that index.
     val item = remember(image) {
-        image?.toViewerItem() ?: ThreadMediaItemV2(url = "")
+        image?.toViewerItem() ?: ThreadMediaItem(url = "")
     }
-    ThreadImageThumbV2(
+    ThreadImageThumb(
         item = item,
         onClick = onClick,
         modifier = modifier,
@@ -115,7 +115,7 @@ private fun MediaCell(
 }
 
 /** One post media row as the viewer/slot wants it; dimensions survive. */
-private fun PostMedia.toViewerItem(): ThreadMediaItemV2 = ThreadMediaItemV2(
+private fun PostMedia.toViewerItem(): ThreadMediaItem = ThreadMediaItem(
     url = url,
     thumbnailUrl = thumbnailUrl,
     description = description,
@@ -129,15 +129,15 @@ private fun PostMedia.toViewerItem(): ThreadMediaItemV2 = ThreadMediaItemV2(
  * platform without a player shows the external-open action instead.
  */
 @Composable
-internal fun PostMediaClips(clips: List<MediaRefV2>) {
-    val spacing = ThreadThemeV2.spacing
+internal fun PostMediaClips(clips: List<MediaRef>) {
+    val spacing = ThreadTheme.spacing
     if (clips.isEmpty()) return
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(spacing.s2),
     ) {
         clips.forEach { clip ->
-            ThreadMediaSlotV2(clip = clip)
+            ThreadMediaSlot(clip = clip)
         }
     }
 }

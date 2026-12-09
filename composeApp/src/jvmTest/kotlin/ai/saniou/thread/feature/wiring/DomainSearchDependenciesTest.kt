@@ -1,6 +1,6 @@
 package ai.saniou.thread.feature.wiring
 
-import ai.saniou.coreui.v2.theme.ThreadSourceV2
+import ai.saniou.coreui.components.theme.ThreadSource
 import ai.saniou.thread.domain.model.PagedResult
 import ai.saniou.thread.domain.model.SearchCapabilities
 import ai.saniou.thread.domain.model.SourceCapabilities
@@ -72,7 +72,7 @@ class DomainSearchDependenciesTest {
 
         assertEquals(listOf("discourse"), sources.map { it.id })
         assertEquals("Discourse", sources.single().name)
-        assertEquals(ThreadSourceV2.Discourse, sources.single().accent)
+        assertEquals(ThreadSource.Discourse, sources.single().accent)
         // Semantic is never advertised before a probe: the plugin is optional.
         assertFalse(sources.single().supportsSemantic)
     }
@@ -179,7 +179,7 @@ class DomainSearchDependenciesTest {
         assertEquals("带 HTML 的摘要", nmbTopic.excerpt)
         assertEquals(7, nmbTopic.replyCount)
         assertEquals("1 小时前", nmbTopic.timeLabel)
-        assertEquals(ThreadSourceV2.Nmbxd, nmbTopic.accent)
+        assertEquals(ThreadSource.Nmbxd, nmbTopic.accent)
 
         val post = page.posts.single()
         assertEquals("回复 正文", post.excerpt)

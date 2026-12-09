@@ -1,8 +1,8 @@
 package ai.saniou.thread.feature.thread
 
-import ai.saniou.coreui.v2.primitives.ThreadChip
-import ai.saniou.coreui.v2.primitives.ThreadSegmentedTabs
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.primitives.ThreadChip
+import ai.saniou.coreui.components.primitives.ThreadSegmentedTabs
+import ai.saniou.coreui.components.theme.ThreadTheme
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -44,9 +44,9 @@ internal fun ThreadFilterBar(
      */
     readingTypeScale: ThreadReadingTypeScaleState? = null,
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
     val dialect = state.dialect
     val focusFloor = state.focusPostId?.let { state.post(it)?.floor }
     // 树形流不渲染楼层顺序，也不走平铺分页：这些筛选/跳转在树形里点了什么都不会发生，
@@ -56,7 +56,7 @@ internal fun ThreadFilterBar(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = ThreadThemeV2.window.panes.filterBarHeight)
+            .heightIn(min = ThreadTheme.window.panes.filterBarHeight)
             .horizontalScroll(rememberScrollState())
             .padding(horizontal = spacing.s5),
         verticalAlignment = Alignment.CenterVertically,

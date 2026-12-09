@@ -1,12 +1,12 @@
 package ai.saniou.thread.feature.thread
 
-import ai.saniou.coreui.v2.primitives.ThreadBadge
-import ai.saniou.coreui.v2.primitives.ThreadBadgeTone
-import ai.saniou.coreui.v2.primitives.ThreadDivider
-import ai.saniou.coreui.v2.primitives.ThreadDividerTone
-import ai.saniou.coreui.v2.primitives.ThreadIconButton
-import ai.saniou.coreui.v2.primitives.ThreadIconButtonSizeV2
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.primitives.ThreadBadge
+import ai.saniou.coreui.components.primitives.ThreadBadgeTone
+import ai.saniou.coreui.components.primitives.ThreadDivider
+import ai.saniou.coreui.components.primitives.ThreadDividerTone
+import ai.saniou.coreui.components.primitives.ThreadIconButton
+import ai.saniou.coreui.components.primitives.ThreadIconButtonSize
+import ai.saniou.coreui.components.theme.ThreadTheme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -47,9 +47,9 @@ internal fun ThreadSourceEditorTab(
     state: ThreadState,
     onEvent: (ThreadEvent) -> Unit,
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
     val header = state.header
     Row(
         modifier = Modifier
@@ -85,7 +85,7 @@ internal fun ThreadSourceEditorTab(
         ThreadIconButton(
             contentDescription = "退出源码模式",
             onClick = { onEvent(ThreadEvent.ToggleSourceMode) },
-            size = ThreadIconButtonSizeV2.Compact,
+            size = ThreadIconButtonSize.Compact,
         ) {
             Text("×", style = typography.label, color = colors.inkSecondary)
         }
@@ -99,9 +99,9 @@ internal fun ThreadSourceActivityBar(
     state: ThreadState,
     onEvent: (ThreadEvent) -> Unit,
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
     val op = state.posts.firstOrNull { it.kind == PostKind.Original }
     Column(
         modifier = Modifier
@@ -116,7 +116,7 @@ internal fun ThreadSourceActivityBar(
         ThreadIconButton(
             contentDescription = "阅读模式",
             onClick = { onEvent(ThreadEvent.ToggleSourceMode) },
-            size = ThreadIconButtonSizeV2.Compact,
+            size = ThreadIconButtonSize.Compact,
         ) {
             Text("≡", style = typography.label, color = colors.inkSecondary)
         }
@@ -124,7 +124,7 @@ internal fun ThreadSourceActivityBar(
             ThreadIconButton(
                 contentDescription = "跳转楼层",
                 onClick = { onEvent(ThreadEvent.OpenJumpDialog) },
-                size = ThreadIconButtonSizeV2.Compact,
+                size = ThreadIconButtonSize.Compact,
             ) {
                 Text("⇥", style = typography.label, color = colors.inkSecondary)
             }
@@ -133,7 +133,7 @@ internal fun ThreadSourceActivityBar(
             ThreadIconButton(
                 contentDescription = "跳到首条未读",
                 onClick = { onEvent(ThreadEvent.JumpToFirstUnread) },
-                size = ThreadIconButtonSizeV2.Compact,
+                size = ThreadIconButtonSize.Compact,
             ) {
                 Text("◉", style = typography.label, color = colors.inkSecondary)
             }
@@ -143,7 +143,7 @@ internal fun ThreadSourceActivityBar(
                 contentDescription = if (op.saved) "取消收藏" else "收藏原帖",
                 onClick = { onEvent(ThreadEvent.ToggleSaved(op.id)) },
                 selected = op.saved,
-                size = ThreadIconButtonSizeV2.Compact,
+                size = ThreadIconButtonSize.Compact,
             ) {
                 Text(if (op.saved) "★" else "☆", style = typography.label)
             }
@@ -154,9 +154,9 @@ internal fun ThreadSourceActivityBar(
 /** Editor status bar: the facts the reader can verify, not a decorative footer. */
 @Composable
 internal fun ThreadSourceStatusBar(state: ThreadState) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
     val characters = state.posts.sumOf { it.body.length }
     Row(
         modifier = Modifier
@@ -197,9 +197,9 @@ internal fun ThreadSourceStatusBar(state: ThreadState) {
  */
 @Composable
 internal fun ThreadSourceBody(post: ThreadPost) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
     val lines = post.body.lines().ifEmpty { listOf("") }
     Row(
         modifier = Modifier

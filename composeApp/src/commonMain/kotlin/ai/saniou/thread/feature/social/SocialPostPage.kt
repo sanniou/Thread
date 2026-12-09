@@ -1,26 +1,26 @@
 package ai.saniou.thread.feature.social
 
-import ai.saniou.coreui.v2.patterns.ThreadPopoverEntryV2
-import ai.saniou.coreui.v2.patterns.ThreadPopoverMenu
-import ai.saniou.coreui.v2.primitives.ThreadAvatar
-import ai.saniou.coreui.v2.primitives.ThreadAvatarSizeV2
-import ai.saniou.coreui.v2.primitives.ThreadBadge
-import ai.saniou.coreui.v2.primitives.ThreadBadgeTone
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.primitives.ThreadDivider
-import ai.saniou.coreui.v2.primitives.ThreadEmptyReasonV2
-import ai.saniou.coreui.v2.primitives.ThreadEmptyState
-import ai.saniou.coreui.v2.primitives.ThreadErrorState
-import ai.saniou.coreui.v2.primitives.ThreadIconButton
-import ai.saniou.coreui.v2.primitives.ThreadIconButtonSizeV2
-import ai.saniou.coreui.v2.primitives.ThreadImageV2
-import ai.saniou.coreui.v2.primitives.ThreadSpinner
-import ai.saniou.coreui.v2.primitives.ThreadToastHost
-import ai.saniou.coreui.v2.primitives.rememberThreadToastHostState
-import ai.saniou.coreui.v2.theme.ThreadSourceV2
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.patterns.ThreadPopoverEntry
+import ai.saniou.coreui.components.patterns.ThreadPopoverMenu
+import ai.saniou.coreui.components.primitives.ThreadAvatar
+import ai.saniou.coreui.components.primitives.ThreadAvatarSize
+import ai.saniou.coreui.components.primitives.ThreadBadge
+import ai.saniou.coreui.components.primitives.ThreadBadgeTone
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonSize
+import ai.saniou.coreui.components.primitives.ThreadButtonVariant
+import ai.saniou.coreui.components.primitives.ThreadDivider
+import ai.saniou.coreui.components.primitives.ThreadEmptyReason
+import ai.saniou.coreui.components.primitives.ThreadEmptyState
+import ai.saniou.coreui.components.primitives.ThreadErrorState
+import ai.saniou.coreui.components.primitives.ThreadIconButton
+import ai.saniou.coreui.components.primitives.ThreadIconButtonSize
+import ai.saniou.coreui.components.primitives.ThreadImage
+import ai.saniou.coreui.components.primitives.ThreadSpinner
+import ai.saniou.coreui.components.primitives.ThreadToastHost
+import ai.saniou.coreui.components.primitives.rememberThreadToastHostState
+import ai.saniou.coreui.components.theme.ThreadSource
+import ai.saniou.coreui.components.theme.ThreadTheme
 import ai.saniou.thread.domain.model.social.SocialInteraction
 import ai.saniou.thread.domain.model.social.SocialMediaKind
 import ai.saniou.thread.feature.format.compactCountLabel
@@ -71,9 +71,9 @@ fun SocialPostPage(
     modifier: Modifier = Modifier,
     onBack: (() -> Unit)? = null,
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
 
     // C19: a published reply confirms itself once. The host is presentational; the
     // toast itself is state (with its own sequence), so a re-render never replays it.
@@ -155,9 +155,9 @@ private fun SocialDetailHeader(
     onEvent: (SocialDetailEvent) -> Unit,
     onBack: (() -> Unit)?,
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
     var menuOpen by remember { mutableStateOf(false) }
     val post = state.post
 
@@ -167,7 +167,7 @@ private fun SocialDetailHeader(
         items = buildList {
             if (state.canOpenOriginal) {
                 add(
-                    ThreadPopoverEntryV2.Item(
+                    ThreadPopoverEntry.Item(
                         label = "打开原帖",
                         onClick = {
                             menuOpen = false
@@ -178,7 +178,7 @@ private fun SocialDetailHeader(
             }
             if (state.canonicalUrl != null) {
                 add(
-                    ThreadPopoverEntryV2.Item(
+                    ThreadPopoverEntry.Item(
                         label = "复制链接",
                         onClick = {
                             menuOpen = false
@@ -187,7 +187,7 @@ private fun SocialDetailHeader(
                     ),
                 )
                 add(
-                    ThreadPopoverEntryV2.Item(
+                    ThreadPopoverEntry.Item(
                         label = "分享",
                         onClick = {
                             menuOpen = false
@@ -201,7 +201,7 @@ private fun SocialDetailHeader(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = ThreadThemeV2.window.panes.headerHeight)
+                    .heightIn(min = ThreadTheme.window.panes.headerHeight)
                     .padding(horizontal = spacing.s5),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(spacing.s3),
@@ -210,7 +210,7 @@ private fun SocialDetailHeader(
                     ThreadIconButton(
                         contentDescription = "返回社交动态",
                         onClick = onBack,
-                        size = ThreadIconButtonSizeV2.Compact,
+                        size = ThreadIconButtonSize.Compact,
                     ) { Text("‹", style = typography.sectionTitle) }
                 }
                 Text(
@@ -227,13 +227,13 @@ private fun SocialDetailHeader(
                     ThreadIconButton(
                         contentDescription = "打开原帖",
                         onClick = { onEvent(SocialDetailEvent.OpenOriginal) },
-                        size = ThreadIconButtonSizeV2.Compact,
+                        size = ThreadIconButtonSize.Compact,
                     ) { Text("↗", style = typography.label) }
                 }
                 ThreadIconButton(
                     contentDescription = "动态操作",
                     onClick = { menuOpen = true },
-                    size = ThreadIconButtonSizeV2.Compact,
+                    size = ThreadIconButtonSize.Compact,
                 ) { Text("⋯", style = typography.sectionTitle) }
             }
         },

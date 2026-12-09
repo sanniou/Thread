@@ -1,20 +1,20 @@
 package ai.saniou.thread.feature.history
 
-import ai.saniou.coreui.v2.patterns.ThreadListRow
-import ai.saniou.coreui.v2.patterns.ThreadSectionHeader
-import ai.saniou.coreui.v2.primitives.ThreadBadge
-import ai.saniou.coreui.v2.primitives.ThreadBadgeTone
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.primitives.ThreadEmptyReasonV2
-import ai.saniou.coreui.v2.primitives.ThreadEmptyState
-import ai.saniou.coreui.v2.primitives.ThreadErrorState
-import ai.saniou.coreui.v2.primitives.ThreadIconButton
-import ai.saniou.coreui.v2.primitives.ThreadIconButtonSizeV2
-import ai.saniou.coreui.v2.primitives.ThreadSkeletonRow
-import ai.saniou.coreui.v2.primitives.ThreadSpinner
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.patterns.ThreadListRow
+import ai.saniou.coreui.components.patterns.ThreadSectionHeader
+import ai.saniou.coreui.components.primitives.ThreadBadge
+import ai.saniou.coreui.components.primitives.ThreadBadgeTone
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonSize
+import ai.saniou.coreui.components.primitives.ThreadButtonVariant
+import ai.saniou.coreui.components.primitives.ThreadEmptyReason
+import ai.saniou.coreui.components.primitives.ThreadEmptyState
+import ai.saniou.coreui.components.primitives.ThreadErrorState
+import ai.saniou.coreui.components.primitives.ThreadIconButton
+import ai.saniou.coreui.components.primitives.ThreadIconButtonSize
+import ai.saniou.coreui.components.primitives.ThreadSkeletonRow
+import ai.saniou.coreui.components.primitives.ThreadSpinner
+import ai.saniou.coreui.components.theme.ThreadTheme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
@@ -74,7 +74,7 @@ fun HistoryPage(
     onEvent: (HistoryEvent) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val colors = ThreadThemeV2.colors
+    val colors = ThreadTheme.colors
     val focusRequester = remember { FocusRequester() }
 
     Box(
@@ -147,7 +147,7 @@ private fun HistoryList(
     state: HistoryState,
     onEvent: (HistoryEvent) -> Unit,
 ) {
-    val spacing = ThreadThemeV2.spacing
+    val spacing = ThreadTheme.spacing
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = spacing.s5),
@@ -213,7 +213,7 @@ private fun HistoryRowItem(
                     onClick = { onEvent(HistoryEvent.SaveForLater(row.id)) },
                     selected = saved,
                     loading = state.savingForLaterId == row.id,
-                    size = ThreadIconButtonSizeV2.Compact,
+                    size = ThreadIconButtonSize.Compact,
                 ) {
                     Icon(
                         imageVector = if (saved) {
@@ -232,7 +232,7 @@ private fun HistoryRowItem(
                 ThreadIconButton(
                     contentDescription = "移除这条历史",
                     onClick = { onEvent(HistoryEvent.RequestRemove(row.id)) },
-                    size = ThreadIconButtonSizeV2.Compact,
+                    size = ThreadIconButtonSize.Compact,
                 ) {
                     Icon(Icons.Outlined.DeleteOutline, contentDescription = null)
                 }
@@ -248,9 +248,9 @@ private fun HistoryFooter(
     state: HistoryState,
     onEvent: (HistoryEvent) -> Unit,
 ) {
-    val colors = ThreadThemeV2.colors
-    val typography = ThreadThemeV2.typography
-    val spacing = ThreadThemeV2.spacing
+    val colors = ThreadTheme.colors
+    val typography = ThreadTheme.typography
+    val spacing = ThreadTheme.spacing
 
     LaunchedEffect(state.nextToken, state.phase, state.appendError) {
         if (state.hasMore && state.nextToken != null &&
@@ -312,7 +312,7 @@ private fun HistoryFooter(
 
 @Composable
 private fun HistorySkeleton() {
-    val spacing = ThreadThemeV2.spacing
+    val spacing = ThreadTheme.spacing
     Column(Modifier.fillMaxSize()) {
         repeat(6) {
             ThreadSkeletonRow(
@@ -331,7 +331,7 @@ private fun HistoryEmpty(
     onEvent: (HistoryEvent) -> Unit,
 ) {
     val reason = state.emptyReason() ?: return
-    val filtered = reason == ThreadEmptyReasonV2.FilteredEmpty
+    val filtered = reason == ThreadEmptyReason.FilteredEmpty
     ThreadEmptyState(
         reason = reason,
         title = reason.defaultTitle,

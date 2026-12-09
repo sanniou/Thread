@@ -1,10 +1,10 @@
 package ai.saniou.thread.feature.links
 
-import ai.saniou.coreui.v2.patterns.ThreadSheetScaffold
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.patterns.ThreadSheetScaffold
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonSize
+import ai.saniou.coreui.components.primitives.ThreadButtonVariant
+import ai.saniou.coreui.components.theme.ThreadTheme
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
@@ -73,8 +73,8 @@ internal fun LinkConfirmSheet(
     ) {
         Column(
             modifier = Modifier.padding(
-                horizontal = ThreadThemeV2.spacing.s6,
-                vertical = ThreadThemeV2.spacing.s4,
+                horizontal = ThreadTheme.spacing.s6,
+                vertical = ThreadTheme.spacing.s4,
             ),
         ) {
             Text(
@@ -91,22 +91,22 @@ internal fun LinkConfirmSheet(
                     LinkRisk.Trusted, LinkRisk.Normal ->
                         "此链接不属于当前来源，将离开 Thread。"
                 },
-                style = ThreadThemeV2.typography.uiBody,
-                color = ThreadThemeV2.colors.inkSecondary,
+                style = ThreadTheme.typography.uiBody,
+                color = ThreadTheme.colors.inkSecondary,
             )
             if (!blocked) {
                 Text(
                     text = url,
-                    style = ThreadThemeV2.typography.code,
-                    color = ThreadThemeV2.colors.inkMuted,
-                    modifier = Modifier.padding(top = ThreadThemeV2.spacing.s3),
+                    style = ThreadTheme.typography.code,
+                    color = ThreadTheme.colors.inkMuted,
+                    modifier = Modifier.padding(top = ThreadTheme.spacing.s3),
                 )
             }
             // The remembered default is only offered for a plain external link: a
             // risky/dangerous page must keep asking, so "以后都这样" would be a lie.
             if (risk == LinkRisk.Normal || risk == LinkRisk.Trusted) {
                 Row(
-                    modifier = Modifier.padding(top = ThreadThemeV2.spacing.s4),
+                    modifier = Modifier.padding(top = ThreadTheme.spacing.s4),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     ThreadButton(

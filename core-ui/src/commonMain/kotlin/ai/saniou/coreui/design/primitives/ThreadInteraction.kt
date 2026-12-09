@@ -70,7 +70,7 @@ fun rememberThreadVisualState(
     }
 }
 
-/** Focus is visible only for keyboard users (`:focus-visible`), like v2. */
+/** Focus is visible only for keyboard users (`:focus-visible`). */
 @Composable
 fun threadKeyboardFocusVisible(focused: Boolean): Boolean {
     if (!focused) return false

@@ -1,6 +1,6 @@
 package ai.saniou.thread.feature.thread
 
-import ai.saniou.coreui.v2.content.BodyOutlineV2
+import ai.saniou.coreui.components.content.BodyOutline
 import androidx.compose.runtime.Immutable
 
 /** One heading the TOC panel can jump to. */
@@ -86,7 +86,7 @@ data class ThreadReadingState(
     val live: ThreadLiveState = ThreadLiveState(),
 ) {
     /** The TOC is only worth a panel when the OP really has a heading outline. */
-    val hasToc: Boolean get() = toc.size >= BodyOutlineV2.MIN_HEADINGS
+    val hasToc: Boolean get() = toc.size >= BodyOutline.MIN_HEADINGS
 
     val typingLabel: String?
         get() {

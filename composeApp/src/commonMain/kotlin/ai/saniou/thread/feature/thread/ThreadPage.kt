@@ -1,6 +1,6 @@
 package ai.saniou.thread.feature.thread
 
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.theme.ThreadTheme
 import ai.saniou.thread.feature.block.BlockedRowsBanner
 import ai.saniou.thread.feature.block.ProvideBlockReveal
 import ai.saniou.thread.feature.block.rememberBlockReveal
@@ -40,7 +40,7 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
-import ai.saniou.coreui.v2.primitives.rememberThreadTextInputFocusTrackerV2
+import ai.saniou.coreui.components.primitives.rememberThreadTextInputFocusTracker
 import kotlinx.coroutines.flow.distinctUntilChanged
 
 private const val THREAD_PAGE_TAG = "thread-thread-page"
@@ -91,14 +91,14 @@ fun ThreadPage(
      */
     readingTypeScale: ThreadReadingTypeScaleState? = null,
 ) {
-    val colors = ThreadThemeV2.colors
-    val window = ThreadThemeV2.window
+    val colors = ThreadTheme.colors
+    val window = ThreadTheme.window
     val listState = rememberLazyListState()
     // The reading pane owns G / ⇧3 (jump) and Shift+L, the chords its own menu advertises.
     // Focus is requested on entry, and an unconsumed key still bubbles to the shell,
     // so ⌘K / Esc / F5 keep working while the pane sits under the pointer.
     val pageFocus = remember { FocusRequester() }
-    val textInputFocus = rememberThreadTextInputFocusTrackerV2()
+    val textInputFocus = rememberThreadTextInputFocusTracker()
     LaunchedEffect(Unit) { runCatching { pageFocus.requestFocus() } }
     // A sheet takes focus when it opens, so closing it leaves focus nowhere: without
     // this the reader's `G` / `Shift+L` / arrow keys stop working after the first
@@ -302,10 +302,10 @@ internal fun ReadingColumn(
     state: ThreadState,
     content: @Composable () -> Unit,
 ) {
-    val gutter = if (ThreadThemeV2.window.isPhone) {
-        ThreadThemeV2.spacing.gutterPagePhone
+    val gutter = if (ThreadTheme.window.isPhone) {
+        ThreadTheme.spacing.gutterPagePhone
     } else {
-        ThreadThemeV2.spacing.s8
+        ThreadTheme.spacing.s8
     }
     Row(
         modifier = Modifier.fillMaxWidth(),

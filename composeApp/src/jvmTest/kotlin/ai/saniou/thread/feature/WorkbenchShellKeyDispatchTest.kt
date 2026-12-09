@@ -1,7 +1,7 @@
 package ai.saniou.thread.feature
 
-import ai.saniou.coreui.v2.primitives.ThreadTextField
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.primitives.ThreadTextField
+import ai.saniou.coreui.components.theme.ThreadTheme
 import ai.saniou.thread.feature.shell.WorkbenchAction
 import ai.saniou.thread.feature.shell.WorkbenchDestination
 import ai.saniou.thread.feature.shell.WorkbenchNavState

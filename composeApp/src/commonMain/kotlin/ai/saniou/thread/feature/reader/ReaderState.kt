@@ -1,6 +1,6 @@
 package ai.saniou.thread.feature.reader
 
-import ai.saniou.coreui.v2.primitives.ThreadEmptyReasonV2
+import ai.saniou.coreui.components.primitives.ThreadEmptyReason
 import ai.saniou.thread.domain.paging.PageToken
 import androidx.compose.runtime.Immutable
 
@@ -88,14 +88,14 @@ data class ReaderState(
     val noSources: Boolean
         get() = sourcesLoaded && sources.isEmpty()
 
-    val emptyReason: ThreadEmptyReasonV2?
+    val emptyReason: ThreadEmptyReason?
         get() = when {
-            phase == ReaderPhase.Error -> ThreadEmptyReasonV2.Error
-            noSources -> ThreadEmptyReasonV2.NoContent
+            phase == ReaderPhase.Error -> ThreadEmptyReason.Error
+            noSources -> ThreadEmptyReason.NoContent
             isEmpty && hasActiveFilters && counts.all > 0 ->
-                ThreadEmptyReasonV2.FilteredEmpty
+                ThreadEmptyReason.FilteredEmpty
 
-            isEmpty -> ThreadEmptyReasonV2.NoContent
+            isEmpty -> ThreadEmptyReason.NoContent
             else -> null
         }
 

@@ -1,16 +1,16 @@
 package ai.saniou.thread.feature.reader
 
-import ai.saniou.coreui.v2.patterns.ThreadPopoverEntryV2
-import ai.saniou.coreui.v2.patterns.ThreadPopoverMenu
-import ai.saniou.coreui.v2.patterns.threadPointerActionsV2
-import ai.saniou.coreui.v2.primitives.ThreadDivider
-import ai.saniou.coreui.v2.primitives.ThreadErrorState
-import ai.saniou.coreui.v2.primitives.ThreadFilterChip
-import ai.saniou.coreui.v2.primitives.ThreadIconButton
-import ai.saniou.coreui.v2.primitives.ThreadIconButtonSizeV2
-import ai.saniou.coreui.v2.primitives.ThreadTextField
-import ai.saniou.coreui.v2.primitives.ThreadTextFieldAppearanceV2
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.patterns.ThreadPopoverEntry
+import ai.saniou.coreui.components.patterns.ThreadPopoverMenu
+import ai.saniou.coreui.components.patterns.threadPointerActions
+import ai.saniou.coreui.components.primitives.ThreadDivider
+import ai.saniou.coreui.components.primitives.ThreadErrorState
+import ai.saniou.coreui.components.primitives.ThreadFilterChip
+import ai.saniou.coreui.components.primitives.ThreadIconButton
+import ai.saniou.coreui.components.primitives.ThreadIconButtonSize
+import ai.saniou.coreui.components.primitives.ThreadTextField
+import ai.saniou.coreui.components.primitives.ThreadTextFieldAppearance
+import ai.saniou.coreui.components.theme.ThreadTheme
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -78,9 +78,9 @@ private fun ReaderArticleHeader(
     state: ReaderState,
     onEvent: (ReaderEvent) -> Unit,
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
     val selected = state.selectedSource
     val title = selected?.name ?: "全部文章"
 
@@ -122,7 +122,7 @@ private fun ReaderArticleHeader(
                 onClick = { onEvent(ReaderEvent.RefreshSource(selected.id)) },
                 loading = selected.id in state.refreshingSourceIds,
                 enabled = !state.refreshingAll && selected.id !in state.refreshingSourceIds,
-                size = ThreadIconButtonSizeV2.Compact,
+                size = ThreadIconButtonSize.Compact,
             ) {
                 Icon(Icons.Outlined.Refresh, contentDescription = null)
             }
@@ -132,7 +132,7 @@ private fun ReaderArticleHeader(
                 onClick = { onEvent(ReaderEvent.RefreshAll) },
                 loading = state.refreshingAll,
                 enabled = state.sources.isNotEmpty() && !state.refreshingAll,
-                size = ThreadIconButtonSizeV2.Compact,
+                size = ThreadIconButtonSize.Compact,
             ) {
                 Icon(Icons.Outlined.Refresh, contentDescription = null)
             }
@@ -145,7 +145,7 @@ private fun ReaderFilterRow(
     state: ReaderState,
     onEvent: (ReaderEvent) -> Unit,
 ) {
-    val spacing = ThreadThemeV2.spacing
+    val spacing = ThreadTheme.spacing
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -185,7 +185,7 @@ private fun ReaderSearchRow(
     state: ReaderState,
     onEvent: (ReaderEvent) -> Unit,
 ) {
-    val spacing = ThreadThemeV2.spacing
+    val spacing = ThreadTheme.spacing
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -207,7 +207,7 @@ private fun ReaderSearchField(
         value = state.searchInput,
         onValueChange = { onEvent(ReaderEvent.SearchChanged(it)) },
         placeholder = "搜索标题或正文",
-        appearance = ThreadTextFieldAppearanceV2.Search,
+        appearance = ThreadTextFieldAppearance.Search,
         singleLine = true,
         modifier = modifier,
         contentDescription = "搜索文章",
@@ -216,9 +216,9 @@ private fun ReaderSearchField(
                 ThreadIconButton(
                     contentDescription = "清除搜索",
                     onClick = { onEvent(ReaderEvent.SearchChanged("")) },
-                    size = ThreadIconButtonSizeV2.Compact,
+                    size = ThreadIconButtonSize.Compact,
                 ) {
-                    Text("×", style = ThreadThemeV2.typography.label)
+                    Text("×", style = ThreadTheme.typography.label)
                 }
             }
         } else {
@@ -232,7 +232,7 @@ private fun ReaderArticleList(
     state: ReaderState,
     onEvent: (ReaderEvent) -> Unit,
 ) {
-    val spacing = ThreadThemeV2.spacing
+    val spacing = ThreadTheme.spacing
     var menuArticleId by remember { mutableStateOf<String?>(null) }
 
     LazyColumn(
@@ -245,19 +245,19 @@ private fun ReaderArticleList(
             ThreadPopoverMenu(
                 expanded = menuArticleId == article.id,
                 onDismissRequest = { menuArticleId = null },
-                modifier = Modifier.threadPointerActionsV2(
+                modifier = Modifier.threadPointerActions(
                     onSecondaryClick = { menuArticleId = article.id },
                 ),
                 items = listOf(
-                    ThreadPopoverEntryV2.Item(
+                    ThreadPopoverEntry.Item(
                         label = "打开",
                         onClick = {
                             menuArticleId = null
                             onEvent(ReaderEvent.ArticleClicked(article.id))
                         },
                     ),
-                    ThreadPopoverEntryV2.Divider,
-                    ThreadPopoverEntryV2.Item(
+                    ThreadPopoverEntry.Divider,
+                    ThreadPopoverEntry.Item(
                         label = "复制链接",
                         onClick = {
                             menuArticleId = null
@@ -265,7 +265,7 @@ private fun ReaderArticleList(
                         },
                         enabled = article.link.isNotBlank(),
                     ),
-                    ThreadPopoverEntryV2.Item(
+                    ThreadPopoverEntry.Item(
                         label = "分享",
                         onClick = {
                             menuArticleId = null

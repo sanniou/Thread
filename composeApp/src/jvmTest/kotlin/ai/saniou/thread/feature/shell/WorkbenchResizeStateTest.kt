@@ -21,7 +21,7 @@ import kotlin.test.assertTrue
 /**
  * `app.multiWindow` is "state survives resize/split", not "a second window exists".
  *
- * The shell reclassifies the window live (`classifyThreadWindowV2`), so the risk is
+ * The shell reclassifies the window live (`classifyThreadWindow`), so the risk is
  * that a resize silently resets navigation. These tests hold one [WorkbenchNavState]
  * across three width classes and assert it is never mutated by the reclassification
  * itself — only pane geometry follows the width.
@@ -117,4 +117,4 @@ class WorkbenchResizeStateTest {
 }
 
 /** Mirrors the shell's own width classification for the test's reducer calls. */
-private fun workbenchWidthClassOf(width: Dp) = ai.saniou.coreui.v2.theme.threadWidthClassV2(width)
+private fun workbenchWidthClassOf(width: Dp) = ai.saniou.coreui.components.theme.threadWidthClass(width)

@@ -1,6 +1,6 @@
 package ai.saniou.thread.feature.wiring
 
-import ai.saniou.coreui.v2.theme.ThreadSourceV2
+import ai.saniou.coreui.components.theme.ThreadSource
 import ai.saniou.thread.domain.model.forum.Author
 import ai.saniou.thread.domain.model.forum.Channel
 import ai.saniou.thread.domain.model.forum.Comment
@@ -49,7 +49,7 @@ internal class SearchResultMapper(
     fun topicsOf(
         page: SearchHitPage,
         source: Source,
-        accent: ThreadSourceV2,
+        accent: ThreadSource,
         isLocal: Boolean = false,
     ): List<SearchTopic> = page.topics.items.map {
         it.toSearchTopic(source, accent, nowMs(), isLocal)
@@ -58,7 +58,7 @@ internal class SearchResultMapper(
     fun postsOf(
         page: SearchHitPage,
         source: Source,
-        accent: ThreadSourceV2,
+        accent: ThreadSource,
         topicTitles: Map<String, String>,
         isLocal: Boolean = false,
     ): List<SearchPost> = page.posts.map { it.toSearchPost(source, accent, topicTitles, isLocal) }
@@ -66,32 +66,32 @@ internal class SearchResultMapper(
     fun usersOf(
         page: SearchHitPage,
         source: Source,
-        accent: ThreadSourceV2,
+        accent: ThreadSource,
     ): List<SearchUser> = page.users.map { it.toSearchUser(source, accent) }
 
     fun channelsOf(
         page: SearchHitPage,
         source: Source,
-        accent: ThreadSourceV2,
+        accent: ThreadSource,
     ): List<SearchChannel> = page.channels.map { it.toSearchChannel(source, accent) }
 
     fun tagsOf(
         page: SearchHitPage,
         source: Source,
-        accent: ThreadSourceV2,
+        accent: ThreadSource,
     ): List<SearchTag> = page.tags.mapNotNull { it.toSearchTag(source, accent) }
 
     /** The grouped payload Discourse returns from `/search.json` (and the semantic twin). */
     fun groupedTopicsOf(
         grouped: ForumSearchResult,
         source: Source,
-        accent: ThreadSourceV2,
+        accent: ThreadSource,
     ): List<SearchTopic> = grouped.topics.map { it.toSearchTopic(source, accent, nowMs(), false) }
 
     fun groupedPostsOf(
         grouped: ForumSearchResult,
         source: Source,
-        accent: ThreadSourceV2,
+        accent: ThreadSource,
         topicTitles: Map<String, String>,
     ): List<SearchPost> = grouped.posts.map { post ->
         val sourceId = post.sourceId?.takeIf { it.isNotBlank() } ?: source.id
@@ -114,7 +114,7 @@ internal class SearchResultMapper(
     fun groupedUsersOf(
         grouped: ForumSearchResult,
         source: Source,
-        accent: ThreadSourceV2,
+        accent: ThreadSource,
     ): List<SearchUser> = grouped.users.mapNotNull { user ->
         val id = user.id.ifBlank { user.name }
         if (id.isBlank()) return@mapNotNull null
@@ -131,18 +131,18 @@ internal class SearchResultMapper(
     fun groupedChannelsOf(
         grouped: ForumSearchResult,
         source: Source,
-        accent: ThreadSourceV2,
+        accent: ThreadSource,
     ): List<SearchChannel> = grouped.categories.map { it.toSearchChannel(source, accent) }
 
     fun groupedTagsOf(
         grouped: ForumSearchResult,
         source: Source,
-        accent: ThreadSourceV2,
+        accent: ThreadSource,
     ): List<SearchTag> = grouped.tags.mapNotNull { it.toSearchTag(source, accent) }
 
     private fun Topic.toSearchTopic(
         fallbackSource: Source,
-        accent: ThreadSourceV2,
+        accent: ThreadSource,
         now: Long,
         isLocal: Boolean,
     ): SearchTopic {
@@ -168,7 +168,7 @@ internal class SearchResultMapper(
 
     private fun Comment.toSearchPost(
         source: Source,
-        accent: ThreadSourceV2,
+        accent: ThreadSource,
         topicTitles: Map<String, String>,
         isLocal: Boolean,
     ): SearchPost = SearchPost(
@@ -188,7 +188,7 @@ internal class SearchResultMapper(
 
     private fun Author.toSearchUser(
         source: Source,
-        accent: ThreadSourceV2,
+        accent: ThreadSource,
     ): SearchUser = SearchUser(
         id = id.ifBlank { name },
         sourceId = source.id,
@@ -203,7 +203,7 @@ internal class SearchResultMapper(
 
     private fun Channel.toSearchChannel(
         source: Source,
-        accent: ThreadSourceV2,
+        accent: ThreadSource,
     ): SearchChannel = SearchChannel(
         id = id,
         sourceId = source.id,
@@ -215,7 +215,7 @@ internal class SearchResultMapper(
 
     private fun String.toSearchTag(
         source: Source,
-        accent: ThreadSourceV2,
+        accent: ThreadSource,
     ): SearchTag? {
         val value = trim()
         if (value.isBlank()) return null

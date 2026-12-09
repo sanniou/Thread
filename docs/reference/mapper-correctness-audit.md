@@ -276,9 +276,9 @@ contradicts it. Fix: only derive `totalFloors` when the dialect numbers floors
 
 ### F8 — Discourse search authors
 
-> **FIXED 2026-12-08** — `DiscourseSource.searchPageV2` maps `response.users` by id and passes it to `toDomainTopic`. Pinned by `topicsAreAuthoredByThePayloadUsersInsteadOfAnonymous` (author id `alice`, name `Alice`).
+> **FIXED 2026-12-08** — `DiscourseSource.searchPage` maps `response.users` by id and passes it to `toDomainTopic`. Pinned by `topicsAreAuthoredByThePayloadUsersInsteadOfAnonymous` (author id `alice`, name `Alice`).
 
-`DiscourseSource.searchPageV2` maps `response.topics` with `toDomainTopic(emptyMap(), ...)`
+`DiscourseSource.searchPage` maps `response.topics` with `toDomainTopic(emptyMap(), ...)`
 (`DiscourseSource.kt:370`) even though the same response carries `users`
 (`DiscourseGroupedSearchResponse.users`, mapped at `:384`). `toDomainTopic` falls back to
 `id = "Unknown"`, `name = "Anonymous"` when the poster is not in the map

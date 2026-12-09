@@ -37,7 +37,7 @@
 -   **`core-domain`**: **核心大脑**。定义通用模型、能力契约（`ConnectorRegistry` + `SourceCapabilities`）和 Repository 接口，不引用 Ktor、SQLDelight 或具体数据源 DTO。
 -   **`core-data`**: **数据引擎**。Source 实现（贴吧 / NMB / Discourse / Social）、Repository、SQLDelight（35 表 / schema v11）。
 -   **`core-network`**: 通用网络基础设施：DoH、CDN 策略、代理、请求调度、重定向守卫、第三方同意门。
--   **`core-ui`**: **设计系统**：`design/`（产品 token 与组件）；旧 `v2/` 组件栈仍在清理中。
+-   **`core-ui`**: **设计系统**：`coreui/design`（产品 token 与 primitives）与 `coreui/components`（content / media / patterns / theme，仍在收敛中）；不再有版本后缀目录。
 -   **`core-common`**: 时间、MD5、UUID、Dispatcher 等最小工具。
 
 仓库实况、模块行数与债务清单见 [`docs/architecture/project-state.md`](docs/architecture/project-state.md)。

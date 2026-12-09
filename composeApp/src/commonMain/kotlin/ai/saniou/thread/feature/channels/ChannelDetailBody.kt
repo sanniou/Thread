@@ -1,13 +1,13 @@
 package ai.saniou.thread.feature.channels
 
-import ai.saniou.coreui.v2.patterns.ThreadSectionHeader
-import ai.saniou.coreui.v2.primitives.ThreadAvatar
-import ai.saniou.coreui.v2.primitives.ThreadAvatarSizeV2
-import ai.saniou.coreui.v2.primitives.ThreadBadge
-import ai.saniou.coreui.v2.primitives.ThreadBadgeTone
-import ai.saniou.coreui.v2.primitives.ThreadImageV2
-import ai.saniou.coreui.v2.theme.ThreadSourceV2
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.patterns.ThreadSectionHeader
+import ai.saniou.coreui.components.primitives.ThreadAvatar
+import ai.saniou.coreui.components.primitives.ThreadAvatarSize
+import ai.saniou.coreui.components.primitives.ThreadBadge
+import ai.saniou.coreui.components.primitives.ThreadBadgeTone
+import ai.saniou.coreui.components.primitives.ThreadImage
+import ai.saniou.coreui.components.theme.ThreadSource
+import ai.saniou.coreui.components.theme.ThreadTheme
 import ai.saniou.thread.feature.format.compactCountLabel
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -42,9 +42,9 @@ internal fun ChannelDetailBody(
     state: ChannelState,
     onEvent: (ChannelEvent) -> Unit,
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
     val accent = state.selectedSource?.accent
 
     Row(
@@ -52,14 +52,14 @@ internal fun ChannelDetailBody(
         horizontalArrangement = Arrangement.spacedBy(spacing.s4),
         verticalAlignment = Alignment.Top,
     ) {
-        Box(Modifier.size(ThreadAvatarSizeV2.Xl.size)) {
+        Box(Modifier.size(ThreadAvatarSize.Xl.size)) {
             ThreadAvatar(
                 name = detail.title,
-                size = ThreadAvatarSizeV2.Xl,
+                size = ThreadAvatarSize.Xl,
                 source = accent,
             )
             if (!detail.avatarUrl.isNullOrBlank()) {
-                ThreadImageV2(
+                ThreadImage(
                     url = detail.avatarUrl,
                     contentDescription = "${detail.title} 的吧头像",
                     modifier = Modifier.matchParentSize().clip(CircleShape),
@@ -188,14 +188,14 @@ internal fun ChannelDetailBody(
 
 @Composable
 private fun ChannelDetailStat(label: String, value: Long) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
     Row(
         modifier = Modifier
             .background(
                 colors.surfaceSunken,
-                RoundedCornerShape(ThreadThemeV2.radii.sm),
+                RoundedCornerShape(ThreadTheme.radii.sm),
             )
             .padding(horizontal = spacing.s3, vertical = spacing.s2),
         horizontalArrangement = Arrangement.spacedBy(spacing.s1),
@@ -219,11 +219,11 @@ private fun ChannelDetailStat(label: String, value: Long) {
 @Composable
 private fun ChannelMemberRow(
     member: ChannelMember,
-    accent: ThreadSourceV2?,
+    accent: ThreadSource?,
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -232,14 +232,14 @@ private fun ChannelMemberRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(spacing.s3),
     ) {
-        Box(Modifier.size(ThreadAvatarSizeV2.Md.size)) {
+        Box(Modifier.size(ThreadAvatarSize.Md.size)) {
             ThreadAvatar(
                 name = member.name,
-                size = ThreadAvatarSizeV2.Md,
+                size = ThreadAvatarSize.Md,
                 source = accent,
             )
             if (!member.avatarUrl.isNullOrBlank()) {
-                ThreadImageV2(
+                ThreadImage(
                     url = member.avatarUrl,
                     contentDescription = "${member.name} 的头像",
                     modifier = Modifier.matchParentSize().clip(CircleShape),

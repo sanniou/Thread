@@ -1,7 +1,7 @@
 package ai.saniou.thread.feature
 
-import ai.saniou.coreui.v2.theme.ThreadWidthClassV2
-import ai.saniou.coreui.v2.theme.threadWidthClassV2
+import ai.saniou.coreui.components.theme.ThreadWidthClass
+import ai.saniou.coreui.components.theme.threadWidthClass
 import ai.saniou.thread.feature.shell.WorkbenchDestination
 import ai.saniou.thread.feature.shell.WorkbenchNavState
 import ai.saniou.thread.feature.shell.WorkbenchPaneState
@@ -38,13 +38,13 @@ class WorkbenchShellLayoutTest {
 
     @Test
     fun widthBreakpointsMatchTheSpecAtEveryBoundary() {
-        assertEquals(ThreadWidthClassV2.Phone, threadWidthClassV2(0.dp))
-        assertEquals(ThreadWidthClassV2.Phone, threadWidthClassV2(839.dp))
-        assertEquals(ThreadWidthClassV2.Tablet, threadWidthClassV2(840.dp))
-        assertEquals(ThreadWidthClassV2.Tablet, threadWidthClassV2(1279.dp))
-        assertEquals(ThreadWidthClassV2.Desktop, threadWidthClassV2(1280.dp))
-        assertEquals(ThreadWidthClassV2.Desktop, threadWidthClassV2(1679.dp))
-        assertEquals(ThreadWidthClassV2.Studio, threadWidthClassV2(1680.dp))
+        assertEquals(ThreadWidthClass.Phone, threadWidthClass(0.dp))
+        assertEquals(ThreadWidthClass.Phone, threadWidthClass(839.dp))
+        assertEquals(ThreadWidthClass.Tablet, threadWidthClass(840.dp))
+        assertEquals(ThreadWidthClass.Tablet, threadWidthClass(1279.dp))
+        assertEquals(ThreadWidthClass.Desktop, threadWidthClass(1280.dp))
+        assertEquals(ThreadWidthClass.Desktop, threadWidthClass(1679.dp))
+        assertEquals(ThreadWidthClass.Studio, threadWidthClass(1680.dp))
     }
 
     @Test
@@ -120,8 +120,8 @@ class WorkbenchShellLayoutTest {
     fun restoredSourceColumnWidthAppliesAndHandleResizeIsClamped() =
         runDesktopComposeUiTest(width = 1728, height = 1080) {
             val panes = WorkbenchPaneState()
-                .withListWidth(ThreadWidthClassV2.Studio, 480.dp)
-                .withSourceColumnWidth(ThreadWidthClassV2.Studio, 280.dp)
+                .withListWidth(ThreadWidthClass.Studio, 480.dp)
+                .withSourceColumnWidth(ThreadWidthClass.Studio, 280.dp)
             setContent {
                 WorkbenchPreviewHost(
                     width = 1728.dp,
@@ -199,7 +199,7 @@ class WorkbenchShellLayoutTest {
             // Exactly what a restored `desktop-nav-v2.json` produces: a per-class
             // splitter width plus a hidden source column.
             val panes = WorkbenchPaneState()
-                .withListWidth(ThreadWidthClassV2.Studio, 480.dp)
+                .withListWidth(ThreadWidthClass.Studio, 480.dp)
                 .copy(sourceColumnVisible = false)
             val initial = WorkbenchNavState(panes = panes, sourceId = "tieba")
 

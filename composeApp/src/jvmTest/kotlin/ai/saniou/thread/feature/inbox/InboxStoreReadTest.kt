@@ -1,6 +1,6 @@
 package ai.saniou.thread.feature.inbox
 
-import ai.saniou.coreui.v2.primitives.ThreadToastHostState
+import ai.saniou.coreui.components.primitives.ThreadToastHostState
 import ai.saniou.thread.domain.model.content.ContentReference
 import ai.saniou.thread.domain.model.content.ContentReferenceKind
 import ai.saniou.thread.domain.model.inbox.InboxEvent as DomainInboxEvent

@@ -1,7 +1,7 @@
 package ai.saniou.thread.feature.perf
 
-import ai.saniou.coreui.v2.primitives.ThreadSurface
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.primitives.ThreadSurface
+import ai.saniou.coreui.components.theme.ThreadTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -29,7 +29,7 @@ fun FrameStatsOverlay(
     stats: FrameStats,
     modifier: Modifier = Modifier,
 ) {
-    val colors = ThreadThemeV2.colors
+    val colors = ThreadTheme.colors
     ThreadSurface(
         modifier = modifier
             .widthIn(min = 180.dp, max = 240.dp)
@@ -39,20 +39,20 @@ fun FrameStatsOverlay(
     ) {
         Column(
             modifier = Modifier.padding(
-                horizontal = ThreadThemeV2.spacing.s4,
-                vertical = ThreadThemeV2.spacing.s3,
+                horizontal = ThreadTheme.spacing.s4,
+                vertical = ThreadTheme.spacing.s3,
             ),
-            verticalArrangement = Arrangement.spacedBy(ThreadThemeV2.spacing.s2),
+            verticalArrangement = Arrangement.spacedBy(ThreadTheme.spacing.s2),
         ) {
             Text(
                 text = "帧耗时",
-                style = ThreadThemeV2.typography.label,
+                style = ThreadTheme.typography.label,
                 color = colors.ink,
             )
             if (stats.frameCount == 0L) {
                 Text(
                     text = "等待第一帧…",
-                    style = ThreadThemeV2.typography.meta,
+                    style = ThreadTheme.typography.meta,
                     color = colors.inkMuted,
                 )
             } else {
@@ -66,13 +66,13 @@ fun FrameStatsOverlay(
             if (stats.recent.isNotEmpty()) {
                 Text(
                     text = "最近",
-                    style = ThreadThemeV2.typography.micro,
+                    style = ThreadTheme.typography.micro,
                     color = colors.inkMuted,
                 )
                 stats.recent.takeLast(3).asReversed().forEach { sample ->
                     Text(
                         text = "#${sample.index} ${formatMillis(sample.totalNanos / 1_000_000f)} ms",
-                        style = ThreadThemeV2.typography.code,
+                        style = ThreadTheme.typography.code,
                         color = colors.inkSecondary,
                     )
                 }
@@ -90,13 +90,13 @@ private fun StatRow(label: String, value: String) {
     ) {
         Text(
             text = label,
-            style = ThreadThemeV2.typography.meta,
-            color = ThreadThemeV2.colors.inkMuted,
+            style = ThreadTheme.typography.meta,
+            color = ThreadTheme.colors.inkMuted,
         )
         Text(
             text = value,
-            style = ThreadThemeV2.typography.numeric,
-            color = ThreadThemeV2.colors.ink,
+            style = ThreadTheme.typography.numeric,
+            color = ThreadTheme.colors.ink,
         )
     }
 }

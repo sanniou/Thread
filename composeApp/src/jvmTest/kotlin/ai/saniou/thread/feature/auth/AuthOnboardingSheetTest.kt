@@ -1,6 +1,6 @@
 package ai.saniou.thread.feature.auth
 
-import ai.saniou.coreui.v2.theme.ThreadSourceV2
+import ai.saniou.coreui.components.theme.ThreadSource
 import ai.saniou.thread.feature.TestTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -20,8 +20,8 @@ import kotlin.test.assertEquals
 class AuthOnboardingSheetTest {
 
     private val sources = listOf(
-        AuthOnboardingSource("tieba", "贴吧", ThreadSourceV2.Tieba, canLogin = true),
-        AuthOnboardingSource("nmb", "A岛", ThreadSourceV2.Nmbxd, canLogin = true),
+        AuthOnboardingSource("tieba", "贴吧", ThreadSource.Tieba, canLogin = true),
+        AuthOnboardingSource("nmb", "A岛", ThreadSource.Nmbxd, canLogin = true),
     )
 
     private val events = mutableListOf<AuthOnboardingEvent>()
@@ -67,7 +67,7 @@ class AuthOnboardingSheetTest {
                         sources = sources + AuthOnboardingSource(
                             "feed",
                             "订阅",
-                            ThreadSourceV2.Feed,
+                            ThreadSource.Feed,
                             canLogin = false,
                         ),
                     ),

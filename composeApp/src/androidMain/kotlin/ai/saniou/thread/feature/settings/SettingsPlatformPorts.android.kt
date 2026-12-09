@@ -1,7 +1,7 @@
 package ai.saniou.thread.feature.settings
 
 import ai.saniou.coreui.platform.UserDataFileService
-import ai.saniou.coreui.v2.platform.ThreadStoragePortV2
+import ai.saniou.coreui.components.platform.ThreadStoragePort
 
 /**
  * Android has no wired storage probe or file dialog in this slice: the cache
@@ -9,6 +9,6 @@ import ai.saniou.coreui.v2.platform.ThreadStoragePortV2
  * SAF picker is separate work. Returning `null` makes the storage section say
  * 无法读取 and hides 保存到文件 instead of reporting invented numbers.
  */
-actual fun platformThreadStoragePort(): ThreadStoragePortV2? = null
+actual fun platformThreadStoragePort(): ThreadStoragePort? = null
 
 actual fun platformSettingsFileService(): UserDataFileService? = null

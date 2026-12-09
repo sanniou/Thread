@@ -1,11 +1,11 @@
 package ai.saniou.thread.feature.search
 
-import ai.saniou.coreui.v2.content.ThreadRichBodyV2
-import ai.saniou.coreui.v2.patterns.ThreadListRow
-import ai.saniou.coreui.v2.primitives.ThreadBadge
-import ai.saniou.coreui.v2.primitives.ThreadBadgeTone
-import ai.saniou.coreui.v2.primitives.ThreadImageV2
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.content.ThreadRichBody
+import ai.saniou.coreui.components.patterns.ThreadListRow
+import ai.saniou.coreui.components.primitives.ThreadBadge
+import ai.saniou.coreui.components.primitives.ThreadBadgeTone
+import ai.saniou.coreui.components.primitives.ThreadImage
+import ai.saniou.coreui.components.theme.ThreadTheme
 import ai.saniou.thread.feature.format.compactCountLabel
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -45,7 +45,7 @@ private val MEDIA_THUMB_SIZE = 40.dp
  *
  * - **highlight** (`search.highlight`): the server's snippet is markup (`<b>…</b>` for
  *   Discourse, plain text for Tieba). It is rendered by the shared
- *   [ThreadRichBodyV2]/[ai.saniou.coreui.v2.content.BodyMarkupV2] grammar instead of a
+ *   [ThreadRichBody]/[ai.saniou.coreui.components.content.BodyMarkup] grammar instead of a
  *   second highlighter, so emphasis, links and spoilers behave exactly as in the reader.
  *   A payload with no markup falls back to the plain [SearchTopic.excerpt] meta line.
  * - **media** (`search.media`): up to [MEDIA_STRIP_MAX] thumbnails, or a single video
@@ -59,8 +59,8 @@ internal fun TopicRow(
     onClick: () -> Unit,
     highlightTerms: List<String> = emptyList(),
 ) {
-    val colors = ThreadThemeV2.colors
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val typography = ThreadTheme.typography
     val meta = listOf(hit.sourceName, hit.authorName)
         .filter { it.isNotBlank() }
         .joinToString(" · ")
@@ -99,7 +99,7 @@ internal fun TopicRow(
                 }
             },
             selected = selected,
-            minHeight = if (ThreadThemeV2.window.isPhone) 72.dp else 76.dp,
+            minHeight = if (ThreadTheme.window.isPhone) 72.dp else 76.dp,
             contentDescription = "主题：${hit.title}，${hit.sourceName}",
         )
         SearchRowExtras(
@@ -118,7 +118,7 @@ internal fun PostRow(
     onClick: () -> Unit,
     highlightTerms: List<String> = emptyList(),
 ) {
-    val colors = ThreadThemeV2.colors
+    val colors = ThreadTheme.colors
     val topic = hit.topicTitle?.takeIf { it.isNotBlank() } ?: "主题 #${hit.topicId}"
     val meta = listOf(hit.sourceName, topic, hit.authorName, hit.timeLabel)
         .filter { it.isNotBlank() }
@@ -133,9 +133,9 @@ internal fun PostRow(
             // one instead of being repeated underneath it. The row stays a single text run.
             titleContent = markup?.let {
                 {
-                    ThreadRichBodyV2(
+                    ThreadRichBody(
                         source = it,
-                        style = ThreadThemeV2.typography.rowTitle,
+                        style = ThreadTheme.typography.rowTitle,
                         color = colors.ink,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
@@ -190,12 +190,12 @@ internal fun UserRow(
         onClick = onClick,
         avatar = hit.avatarUrl?.takeIf { it.isNotBlank() }?.let { url ->
             {
-                ThreadImageV2(
+                ThreadImage(
                     url = url,
                     contentDescription = null,
                     modifier = Modifier
                         .size(24.dp)
-                        .clip(RoundedCornerShape(ThreadThemeV2.radii.full)),
+                        .clip(RoundedCornerShape(ThreadTheme.radii.full)),
                 )
             }
         },
@@ -236,7 +236,7 @@ internal fun TagChips(
     selectedKey: String?,
     onSelect: (SearchTag) -> Unit,
 ) {
-    val spacing = ThreadThemeV2.spacing
+    val spacing = ThreadTheme.spacing
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -246,7 +246,7 @@ internal fun TagChips(
         horizontalArrangement = Arrangement.spacedBy(spacing.s3),
     ) {
         tags.forEach { tag ->
-            ai.saniou.coreui.v2.primitives.ThreadFilterChip(
+            ai.saniou.coreui.components.primitives.ThreadFilterChip(
                 label = tag.tag,
                 selected = selectedKey == SearchRow.Tag(tag).key,
                 onClick = { onSelect(tag) },
@@ -265,7 +265,7 @@ internal fun TagChips(
  */
 @Composable
 internal fun searchHighlightStyle(): SpanStyle {
-    val colors = ThreadThemeV2.colors
+    val colors = ThreadTheme.colors
     return SpanStyle(
         background = colors.warnSoft,
         color = colors.ink,
@@ -305,8 +305,8 @@ internal fun SearchRowExtras(
     media: List<SearchMedia>,
     highlightTerms: List<String> = emptyList(),
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
     val markup = snippetMarkup?.takeIf { it.isNotBlank() }
     val plain = snippet?.takeIf { it.isNotBlank() }
     if (markup == null && plain == null && media.isEmpty()) return
@@ -317,10 +317,10 @@ internal fun SearchRowExtras(
         verticalArrangement = Arrangement.spacedBy(spacing.s2),
     ) {
         when {
-            markup != null -> ThreadRichBodyV2(
+            markup != null -> ThreadRichBody(
                 source = markup,
                 modifier = Modifier.fillMaxWidth(),
-                style = ThreadThemeV2.typography.meta,
+                style = ThreadTheme.typography.meta,
                 color = colors.inkSecondary,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
@@ -328,10 +328,10 @@ internal fun SearchRowExtras(
                 highlightTerms = highlightTerms,
             )
 
-            plain != null -> ThreadRichBodyV2(
+            plain != null -> ThreadRichBody(
                 source = plain,
                 modifier = Modifier.fillMaxWidth(),
-                style = ThreadThemeV2.typography.meta,
+                style = ThreadTheme.typography.meta,
                 color = colors.inkSecondary,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
@@ -345,9 +345,9 @@ internal fun SearchRowExtras(
 
 @Composable
 private fun SearchMediaStrip(media: List<SearchMedia>) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val radii = ThreadThemeV2.radii
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val radii = ThreadTheme.radii
     val video = media.firstOrNull { it.isVideo }
     if (video != null) {
         MediaBadge(label = "视频", contentDescription = "视频附件")
@@ -368,7 +368,7 @@ private fun SearchMediaStrip(media: List<SearchMedia>) {
                     .background(colors.surfaceSunken)
                     .clearAndSetSemantics { contentDescription = "图片附件" },
             ) {
-                ThreadImageV2(
+                ThreadImage(
                     url = item.thumbnailUrl ?: item.url,
                     contentDescription = null,
                     modifier = Modifier.size(MEDIA_THUMB_SIZE),
@@ -381,9 +381,9 @@ private fun SearchMediaStrip(media: List<SearchMedia>) {
 
 @Composable
 private fun MediaBadge(label: String, contentDescription: String) {
-    val colors = ThreadThemeV2.colors
-    val typography = ThreadThemeV2.typography
-    val radii = ThreadThemeV2.radii
+    val colors = ThreadTheme.colors
+    val typography = ThreadTheme.typography
+    val radii = ThreadTheme.radii
     Box(
         modifier = Modifier
             .heightIn(min = 24.dp)

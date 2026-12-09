@@ -1,6 +1,6 @@
 package ai.saniou.thread.ui.pages.feed
 
-import ai.saniou.coreui.v2.theme.ThreadSourceV2
+import ai.saniou.coreui.components.theme.ThreadSource
 import ai.saniou.thread.domain.model.SourceCapabilities
 import ai.saniou.thread.feature.dialect.SourceIdentityTable
 import ai.saniou.thread.feature.feed.FeedItem
@@ -28,7 +28,7 @@ data class ThreadFeedTarget(
     val sourceId: String,
     val sourceName: String,
     val channelName: String,
-    val accent: ThreadSourceV2,
+    val accent: ThreadSource,
     val capabilities: SourceCapabilities,
 )
 

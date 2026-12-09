@@ -1,8 +1,8 @@
 package ai.saniou.thread.feature.library
 
-import ai.saniou.coreui.v2.primitives.ThreadEmptyReasonV2
-import ai.saniou.coreui.v2.primitives.ThreadEmptyState
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.primitives.ThreadEmptyReason
+import ai.saniou.coreui.components.primitives.ThreadEmptyState
+import ai.saniou.coreui.components.theme.ThreadTheme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -38,7 +38,7 @@ fun LibraryDestination(
     history: (@Composable () -> Unit)? = null,
     readLater: (@Composable () -> Unit)? = null,
 ) {
-    val colors = ThreadThemeV2.colors
+    val colors = ThreadTheme.colors
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -69,7 +69,7 @@ fun LibraryDestination(
 private fun SectionNotWired(title: String) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         ThreadEmptyState(
-            reason = ThreadEmptyReasonV2.NoContent,
+            reason = ThreadEmptyReason.NoContent,
             title = "${title}尚未接入",
             body = "该分页需要本地仓库绑定；当前版本没有可显示的条目。",
             modifier = Modifier.fillMaxWidth(),

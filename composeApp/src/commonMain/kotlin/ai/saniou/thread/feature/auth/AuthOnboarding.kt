@@ -1,6 +1,6 @@
 package ai.saniou.thread.feature.auth
 
-import ai.saniou.coreui.v2.theme.ThreadSourceV2
+import ai.saniou.coreui.components.theme.ThreadSource
 import androidx.compose.runtime.Immutable
 
 /** One source the first-run screen can offer a login for. */
@@ -8,7 +8,7 @@ import androidx.compose.runtime.Immutable
 data class AuthOnboardingSource(
     val id: String,
     val name: String,
-    val accent: ThreadSourceV2,
+    val accent: ThreadSource,
     val canLogin: Boolean,
 ) {
     init {

@@ -18,10 +18,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import ai.saniou.coreui.v2.content.ThreadEmoticonDataV2
-import ai.saniou.coreui.v2.patterns.ThreadSheetScaffold
-import ai.saniou.coreui.v2.primitives.ThreadChip
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.content.ThreadEmoticonData
+import ai.saniou.coreui.components.patterns.ThreadSheetScaffold
+import ai.saniou.coreui.components.primitives.ThreadChip
+import ai.saniou.coreui.components.theme.ThreadTheme
 
 /**
  * Emoji/emoticon picker as a sheet, shared by the full compose page and the reply dock.
@@ -38,9 +38,9 @@ fun ComposerEmojiSheet(
     onInsert: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
-    val colors = ThreadThemeV2.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
+    val colors = ThreadTheme.colors
     var tokens by remember { mutableStateOf(false) }
     val showTokens = supportsTokens && tokens
 
@@ -68,15 +68,15 @@ fun ComposerEmojiSheet(
             verticalArrangement = Arrangement.spacedBy(spacing.s1),
         ) {
             if (showTokens) {
-                ThreadEmoticonDataV2.tiebaEmoticons.forEach { name ->
+                ThreadEmoticonData.tiebaEmoticons.forEach { name ->
                     ThreadChip(
                         label = name,
                         selected = false,
-                        onClick = { onInsert(ThreadEmoticonDataV2.tiebaToken(name)) },
+                        onClick = { onInsert(ThreadEmoticonData.tiebaToken(name)) },
                     )
                 }
             } else {
-                ThreadEmoticonDataV2.kaomoji.forEach { text ->
+                ThreadEmoticonData.kaomoji.forEach { text ->
                     ThreadChip(
                         label = text,
                         selected = false,
@@ -103,7 +103,7 @@ fun ComposerEmojiStrip(
     onInsert: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val spacing = ThreadThemeV2.spacing
+    val spacing = ThreadTheme.spacing
     var tokens by remember(supportsTokens) { mutableStateOf(false) }
     val showTokens = supportsTokens && tokens
     Column(modifier = modifier.fillMaxWidth()) {
@@ -125,9 +125,9 @@ fun ComposerEmojiStrip(
             verticalArrangement = Arrangement.spacedBy(spacing.s1),
         ) {
             val entries = if (showTokens) {
-                ThreadEmoticonDataV2.tiebaEmoticons.map(ThreadEmoticonDataV2::tiebaToken)
+                ThreadEmoticonData.tiebaEmoticons.map(ThreadEmoticonData::tiebaToken)
             } else {
-                ThreadEmoticonDataV2.kaomoji
+                ThreadEmoticonData.kaomoji
             }
             entries.forEach { text ->
                 ThreadChip(

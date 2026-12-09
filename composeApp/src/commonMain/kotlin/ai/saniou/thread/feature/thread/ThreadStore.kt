@@ -1,6 +1,6 @@
 package ai.saniou.thread.feature.thread
 
-import ai.saniou.coreui.v2.primitives.ThreadToastHostState
+import ai.saniou.coreui.components.primitives.ThreadToastHostState
 import ai.saniou.thread.domain.paging.JumpRequest
 import ai.saniou.thread.feature.compose.ComposerPhraseLibrary
 import ai.saniou.thread.domain.paging.JumpTarget

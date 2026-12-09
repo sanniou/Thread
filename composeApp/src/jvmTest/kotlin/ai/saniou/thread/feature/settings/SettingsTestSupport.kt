@@ -1,6 +1,6 @@
 package ai.saniou.thread.feature.settings
 
-import ai.saniou.coreui.v2.theme.ThreadSourceV2
+import ai.saniou.coreui.components.theme.ThreadSource as DesignThreadSource
 import ai.saniou.thread.domain.model.block.BlockHideMode
 import ai.saniou.thread.domain.model.block.ContentBlock
 import ai.saniou.thread.domain.model.block.ContentBlockScope
@@ -407,8 +407,8 @@ val DarkPreferences: AppearancePreferences = AppearancePreferences(themeMode = T
 /* ------------------------------------------------------------------------- */
 
 val settingsShellSources: List<ThreadSource> = listOf(
-    ThreadSource("tieba", "贴吧", ThreadSourceV2.Tieba),
-    ThreadSource("nmb", "A岛", ThreadSourceV2.Nmbxd),
+    ThreadSource("tieba", "贴吧", DesignThreadSource.Tieba),
+    ThreadSource("nmb", "A岛", DesignThreadSource.Nmbxd),
 )
 
 fun settingsShellNavState(): WorkbenchNavState = WorkbenchNavState(

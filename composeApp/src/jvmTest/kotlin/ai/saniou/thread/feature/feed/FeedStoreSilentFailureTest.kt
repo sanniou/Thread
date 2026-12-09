@@ -1,6 +1,6 @@
 package ai.saniou.thread.feature.feed
 
-import ai.saniou.coreui.v2.primitives.ThreadToastHostState
+import ai.saniou.coreui.components.primitives.ThreadToastHostState
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test

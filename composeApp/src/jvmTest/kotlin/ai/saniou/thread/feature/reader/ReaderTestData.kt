@@ -1,6 +1,6 @@
 package ai.saniou.thread.feature.reader
 
-import ai.saniou.coreui.v2.theme.ThreadSourceV2
+import ai.saniou.coreui.components.theme.ThreadSource
 
 /** Deterministic Reader fixtures shared by reducer, smoke and screenshot tests. */
 fun readerSource(
@@ -8,7 +8,7 @@ fun readerSource(
     name: String,
     type: ReaderFeedType = ReaderFeedType.Rss,
     lastUpdateLabel: String = "1 小时前",
-    accent: ThreadSourceV2 = ThreadSourceV2.Feed,
+    accent: ThreadSource = ThreadSource.Feed,
     selectorConfig: Map<String, String> = emptyMap(),
     autoRefresh: Boolean = true,
     refreshIntervalMs: Long = ReaderDefaultRefreshIntervalMs,
@@ -38,7 +38,7 @@ fun readerArticle(
     publishedLabel: String = "2 小时前",
     read: Boolean = false,
     bookmarked: Boolean = false,
-    accent: ThreadSourceV2 = ThreadSourceV2.Feed,
+    accent: ThreadSource = ThreadSource.Feed,
     link: String = "https://$sourceId.example/articles/$id",
 ): ReaderArticle = ReaderArticle(
     id = id,
@@ -58,7 +58,7 @@ val readerTestSources: List<ReaderSource> = listOf(
     readerSource(
         "src-design",
         "设计周刊",
-        accent = ThreadSourceV2.Discourse,
+        accent = ThreadSource.Discourse,
         articleCount = 2,
         unreadCount = 1,
     ),
@@ -87,7 +87,7 @@ val readerTestArticles: List<ReaderArticle> = listOf(
         title = "订阅列表里的信息密度",
         excerpt = "为什么 260dp 的来源列比 320dp 更好扫读。",
         read = true,
-        accent = ThreadSourceV2.Discourse,
+        accent = ThreadSource.Discourse,
     ),
     readerArticle(
         id = "a3",
@@ -114,7 +114,7 @@ val readerTestArticles: List<ReaderArticle> = listOf(
         title = "空状态也需要信息层级",
         excerpt = "空状态不是一句「暂无内容」。",
         publishedLabel = "上周",
-        accent = ThreadSourceV2.Discourse,
+        accent = ThreadSource.Discourse,
     ),
     readerArticle(
         id = "a6",

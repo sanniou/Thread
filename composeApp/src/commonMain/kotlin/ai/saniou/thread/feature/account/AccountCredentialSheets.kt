@@ -1,12 +1,12 @@
 package ai.saniou.thread.feature.account
 
-import ai.saniou.coreui.v2.patterns.ThreadSheetScaffold
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.primitives.ThreadSpinner
-import ai.saniou.coreui.v2.primitives.ThreadTextField
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.patterns.ThreadSheetScaffold
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonSize
+import ai.saniou.coreui.components.primitives.ThreadButtonVariant
+import ai.saniou.coreui.components.primitives.ThreadSpinner
+import ai.saniou.coreui.components.primitives.ThreadTextField
+import ai.saniou.coreui.components.theme.ThreadTheme
 import ai.saniou.thread.feature.intake.rememberClipboardReader
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -33,7 +33,7 @@ const val AccountQrImportTag: String = "thread-account-qr-import"
  */
 @Composable
 fun AccountCredentialCopySheet(
-    account: AccountV2,
+    account: Account,
     sourceName: String,
     onEvent: (AccountEvent) -> Unit,
 ) {
@@ -61,10 +61,10 @@ fun AccountCredentialCopySheet(
         Text(
             text = "凭据等同于密码：任何拿到它的人都能以你的身份发言。" +
                 "只在自己备份或迁移到自己的设备时复制，粘贴到别处前请三思。",
-            style = ThreadThemeV2.typography.uiBody,
-            color = ThreadThemeV2.colors.inkSecondary,
+            style = ThreadTheme.typography.uiBody,
+            color = ThreadTheme.colors.inkSecondary,
             modifier = Modifier
-                .padding(horizontal = ThreadThemeV2.spacing.s6)
+                .padding(horizontal = ThreadTheme.spacing.s6)
                 .testTag(AccountCredentialCopyTag),
         )
     }
@@ -113,11 +113,11 @@ fun AccountQrImportSheet(
         Text(
             text = "用手机扫码后，把二维码里的内容原样粘贴到这里；" +
                 "格式是 {\"name\":\"昵称\",\"cookie\":\"…\"}。",
-            style = ThreadThemeV2.typography.meta,
-            color = ThreadThemeV2.colors.inkMuted,
-            modifier = Modifier.padding(horizontal = ThreadThemeV2.spacing.s6),
+            style = ThreadTheme.typography.meta,
+            color = ThreadTheme.colors.inkMuted,
+            modifier = Modifier.padding(horizontal = ThreadTheme.spacing.s6),
         )
-        Spacer(Modifier.height(ThreadThemeV2.spacing.s3))
+        Spacer(Modifier.height(ThreadTheme.spacing.s3))
         ThreadTextField(
             value = qr.draft,
             onValueChange = { onEvent(AccountEvent.QrDraftChanged(it)) },
@@ -128,13 +128,13 @@ fun AccountQrImportSheet(
             singleLine = false,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = ThreadThemeV2.spacing.s6)
+                .padding(horizontal = ThreadTheme.spacing.s6)
                 .testTag(AccountQrImportTag),
         )
-        Spacer(Modifier.height(ThreadThemeV2.spacing.s3))
+        Spacer(Modifier.height(ThreadTheme.spacing.s3))
         Row(
-            modifier = Modifier.padding(horizontal = ThreadThemeV2.spacing.s6),
-            horizontalArrangement = Arrangement.spacedBy(ThreadThemeV2.spacing.s2),
+            modifier = Modifier.padding(horizontal = ThreadTheme.spacing.s6),
+            horizontalArrangement = Arrangement.spacedBy(ThreadTheme.spacing.s2),
         ) {
             ThreadButton(
                 onClick = {
@@ -150,19 +150,19 @@ fun AccountQrImportSheet(
             )
             if (qr.submitting) {
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(ThreadThemeV2.spacing.s2),
+                    horizontalArrangement = Arrangement.spacedBy(ThreadTheme.spacing.s2),
                     verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
                 ) {
                     ThreadSpinner()
                     Text(
                         text = "正在校验…",
-                        style = ThreadThemeV2.typography.meta,
-                        color = ThreadThemeV2.colors.inkMuted,
+                        style = ThreadTheme.typography.meta,
+                        color = ThreadTheme.colors.inkMuted,
                     )
                 }
             }
         }
-        Spacer(Modifier.height(ThreadThemeV2.spacing.s4))
+        Spacer(Modifier.height(ThreadTheme.spacing.s4))
     }
 }
 
@@ -174,7 +174,7 @@ fun AccountQrImportSheet(
  */
 @Composable
 fun AccountRevokeSheet(
-    account: AccountV2,
+    account: Account,
     sourceName: String,
     onEvent: (AccountEvent) -> Unit,
 ) {
@@ -202,10 +202,10 @@ fun AccountRevokeSheet(
         Text(
             text = "站点会立即作废这个凭据，之后需要重新登录；其他设备上的同一凭据也会失效。" +
                 "本机的账户记录不会被删除，可再点「退出」移除。",
-            style = ThreadThemeV2.typography.uiBody,
-            color = ThreadThemeV2.colors.inkSecondary,
+            style = ThreadTheme.typography.uiBody,
+            color = ThreadTheme.colors.inkSecondary,
             modifier = Modifier
-                .padding(horizontal = ThreadThemeV2.spacing.s6)
+                .padding(horizontal = ThreadTheme.spacing.s6)
                 .testTag("account-revoke-body"),
         )
     }

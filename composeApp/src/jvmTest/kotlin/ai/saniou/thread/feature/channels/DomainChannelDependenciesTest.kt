@@ -1,6 +1,6 @@
 package ai.saniou.thread.feature.channels
 
-import ai.saniou.coreui.v2.theme.ThreadSourceV2
+import ai.saniou.coreui.components.theme.ThreadSource
 import ai.saniou.thread.domain.model.PagedResult
 import ai.saniou.thread.domain.model.SourceCapabilities
 import ai.saniou.thread.domain.model.TrendItem
@@ -69,7 +69,7 @@ class DomainChannelDependenciesTest {
 
         assertEquals(listOf("nmb"), sources.map { it.id })
         assertEquals("A岛", sources.single().name)
-        assertEquals(ThreadSourceV2.Nmbxd, sources.single().accent)
+        assertEquals(ThreadSource.Nmbxd, sources.single().accent)
     }
 
     @Test

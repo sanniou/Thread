@@ -1,22 +1,22 @@
 package ai.saniou.thread.feature.library
 
-import ai.saniou.coreui.v2.patterns.ThreadListRow
-import ai.saniou.coreui.v2.patterns.ThreadSectionHeader
-import ai.saniou.coreui.v2.primitives.ThreadBadge
-import ai.saniou.coreui.v2.primitives.ThreadBadgeTone
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.primitives.ThreadEmptyReasonV2
-import ai.saniou.coreui.v2.primitives.ThreadEmptyState
-import ai.saniou.coreui.v2.primitives.ThreadErrorState
-import ai.saniou.coreui.v2.primitives.ThreadIconButton
-import ai.saniou.coreui.v2.primitives.ThreadIconButtonSizeV2
-import ai.saniou.coreui.v2.primitives.ThreadSkeletonRow
-import ai.saniou.coreui.v2.primitives.ThreadSpinner
-import ai.saniou.coreui.v2.primitives.ThreadTag
-import ai.saniou.coreui.v2.primitives.rememberThreadTextInputFocusTrackerV2
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.patterns.ThreadListRow
+import ai.saniou.coreui.components.patterns.ThreadSectionHeader
+import ai.saniou.coreui.components.primitives.ThreadBadge
+import ai.saniou.coreui.components.primitives.ThreadBadgeTone
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonSize
+import ai.saniou.coreui.components.primitives.ThreadButtonVariant
+import ai.saniou.coreui.components.primitives.ThreadEmptyReason
+import ai.saniou.coreui.components.primitives.ThreadEmptyState
+import ai.saniou.coreui.components.primitives.ThreadErrorState
+import ai.saniou.coreui.components.primitives.ThreadIconButton
+import ai.saniou.coreui.components.primitives.ThreadIconButtonSize
+import ai.saniou.coreui.components.primitives.ThreadSkeletonRow
+import ai.saniou.coreui.components.primitives.ThreadSpinner
+import ai.saniou.coreui.components.primitives.ThreadTag
+import ai.saniou.coreui.components.primitives.rememberThreadTextInputFocusTracker
+import ai.saniou.coreui.components.theme.ThreadTheme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
@@ -53,7 +53,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.testTag
-import ai.saniou.coreui.v2.patterns.ThreadPopoverEntryV2
+import ai.saniou.coreui.components.patterns.ThreadPopoverEntry
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
@@ -76,9 +76,9 @@ fun LibraryPage(
     modifier: Modifier = Modifier,
     onOpenReader: (() -> Unit)? = null,
 ) {
-    val colors = ThreadThemeV2.colors
+    val colors = ThreadTheme.colors
     val focusRequester = remember { FocusRequester() }
-    val textInputFocus = rememberThreadTextInputFocusTrackerV2()
+    val textInputFocus = rememberThreadTextInputFocusTracker()
 
     Box(
         modifier = modifier
@@ -225,7 +225,7 @@ private fun LibraryList(
     state: LibraryState,
     onEvent: (LibraryEvent) -> Unit,
 ) {
-    val spacing = ThreadThemeV2.spacing
+    val spacing = ThreadTheme.spacing
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = spacing.s5),
@@ -271,20 +271,20 @@ private fun LibraryRow(
         selected = selected,
         highlighted = item.id == state.focusedId,
         contextMenuItems = listOf(
-            ThreadPopoverEntryV2.Item(
+            ThreadPopoverEntry.Item(
                 label = "打开",
                 onClick = { onEvent(LibraryEvent.ItemClicked(item.id)) },
             ),
-            ThreadPopoverEntryV2.Item(
+            ThreadPopoverEntry.Item(
                 label = "名称与提醒",
                 onClick = { onEvent(LibraryEvent.OpenMeta(item.id)) },
             ),
-            ThreadPopoverEntryV2.Item(
+            ThreadPopoverEntry.Item(
                 label = "选择",
                 onClick = { onEvent(LibraryEvent.ToggleSelection(item.id)) },
             ),
-            ThreadPopoverEntryV2.Divider,
-            ThreadPopoverEntryV2.Item(
+            ThreadPopoverEntry.Divider,
+            ThreadPopoverEntry.Item(
                 label = "移除收藏",
                 destructive = true,
                 onClick = { onEvent(LibraryEvent.RequestRemove(item.id)) },
@@ -313,7 +313,7 @@ private fun LibraryRow(
                 ThreadIconButton(
                     contentDescription = "移除收藏",
                     onClick = { onEvent(LibraryEvent.RequestRemove(item.id)) },
-                    size = ThreadIconButtonSizeV2.Compact,
+                    size = ThreadIconButtonSize.Compact,
                 ) {
                     Icon(Icons.Outlined.DeleteOutline, contentDescription = null)
                 }
@@ -329,9 +329,9 @@ private fun LibraryFooter(
     state: LibraryState,
     onEvent: (LibraryEvent) -> Unit,
 ) {
-    val colors = ThreadThemeV2.colors
-    val typography = ThreadThemeV2.typography
-    val spacing = ThreadThemeV2.spacing
+    val colors = ThreadTheme.colors
+    val typography = ThreadTheme.typography
+    val spacing = ThreadTheme.spacing
 
     LaunchedEffect(state.nextToken, state.phase, state.appendError) {
         if (state.hasMore && state.nextToken != null &&
@@ -393,7 +393,7 @@ private fun LibraryFooter(
 
 @Composable
 private fun LibrarySkeleton() {
-    val spacing = ThreadThemeV2.spacing
+    val spacing = ThreadTheme.spacing
     Column(Modifier.fillMaxSize()) {
         repeat(5) {
             ThreadSkeletonRow(
@@ -412,7 +412,7 @@ private fun LibraryEmpty(
     onEvent: (LibraryEvent) -> Unit,
 ) {
     val reason = state.emptyReason() ?: return
-    val filtered = reason == ThreadEmptyReasonV2.FilteredEmpty
+    val filtered = reason == ThreadEmptyReason.FilteredEmpty
     ThreadEmptyState(
         reason = reason,
         title = reason.defaultTitle,

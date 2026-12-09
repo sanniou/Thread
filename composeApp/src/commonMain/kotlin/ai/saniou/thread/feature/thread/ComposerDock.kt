@@ -38,14 +38,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import ai.saniou.coreui.v2.content.ThreadRichBodyV2
-import ai.saniou.coreui.v2.primitives.ThreadAvatar
-import ai.saniou.coreui.v2.primitives.ThreadAvatarSizeV2
-import ai.saniou.coreui.v2.primitives.ThreadIconButton
-import ai.saniou.coreui.v2.primitives.ThreadIconButtonEmphasisV2
-import ai.saniou.coreui.v2.primitives.ThreadIconButtonSizeV2
-import ai.saniou.coreui.v2.primitives.ThreadTag
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.content.ThreadRichBody
+import ai.saniou.coreui.components.primitives.ThreadAvatar
+import ai.saniou.coreui.components.primitives.ThreadAvatarSize
+import ai.saniou.coreui.components.primitives.ThreadIconButton
+import ai.saniou.coreui.components.primitives.ThreadIconButtonEmphasis
+import ai.saniou.coreui.components.primitives.ThreadIconButtonSize
+import ai.saniou.coreui.components.primitives.ThreadTag
+import ai.saniou.coreui.components.theme.ThreadTheme
 import ai.saniou.thread.feature.compose.ComposeAttachmentStatus
 import ai.saniou.thread.feature.compose.ComposePoll
 import ai.saniou.thread.feature.compose.ComposeWarningSheet
@@ -101,10 +101,10 @@ internal fun ComposerDock(
     /** Clipboard the 剪切/复制/粘贴 row writes and reads; tests inject a refusing fake. */
     clipboard: ComposerClipboard = rememberComposerClipboard(),
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
-    val window = ThreadThemeV2.window
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
+    val window = ThreadTheme.window
     val composer = state.composer
     val dialect = state.dialect
     val textState = rememberComposerTextState(composer.text)
@@ -130,7 +130,7 @@ internal fun ComposerDock(
         } else {
             window.panes.composerCollapsed
         },
-        animationSpec = ThreadThemeV2.motion.tweenSpec(ThreadThemeV2.motion.paneMs),
+        animationSpec = ThreadTheme.motion.tweenSpec(ThreadTheme.motion.paneMs),
         label = "composer-dock-height",
     )
 
@@ -211,7 +211,7 @@ internal fun ComposerDock(
                 }
             },
     ) {
-        ai.saniou.coreui.v2.primitives.ThreadDivider()
+        ai.saniou.coreui.components.primitives.ThreadDivider()
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -232,7 +232,7 @@ internal fun ComposerDock(
                         contentDescription = "取消编辑",
                         onClick = { onEvent(ThreadEvent.CancelEdit) },
                         enabled = !composer.sending,
-                        size = ThreadIconButtonSizeV2.Compact,
+                        size = ThreadIconButtonSize.Compact,
                     ) { Text("×", style = typography.label, color = colors.inkMuted) }
                 }
             }
@@ -249,7 +249,7 @@ internal fun ComposerDock(
                     ThreadIconButton(
                         contentDescription = "移除回复目标",
                         onClick = { onEvent(ThreadEvent.ClearComposerTarget) },
-                        size = ThreadIconButtonSizeV2.Compact,
+                        size = ThreadIconButtonSize.Compact,
                     ) { Text("×", style = typography.label, color = colors.inkMuted) }
                 }
             }
@@ -271,7 +271,7 @@ internal fun ComposerDock(
             ) {
                 ThreadAvatar(
                     name = composer.replyToName ?: "我",
-                    size = ThreadAvatarSizeV2.Sm,
+                    size = ThreadAvatarSize.Sm,
                     contentDescription = null,
                 )
                 if (composer.previewOpen) {
@@ -287,7 +287,7 @@ internal fun ComposerDock(
                             style = typography.micro,
                             color = colors.inkMuted,
                         )
-                        ThreadRichBodyV2(
+                        ThreadRichBody(
                             source = composer.text.ifBlank { "（还没有内容）" },
                         )
                     }
@@ -323,8 +323,8 @@ internal fun ComposerDock(
                     onClick = { onEvent(ThreadEvent.SendReply) },
                     enabled = submitEnabled,
                     loading = composer.sending,
-                    emphasis = ThreadIconButtonEmphasisV2.Solid,
-                    size = ThreadIconButtonSizeV2.Large,
+                    emphasis = ThreadIconButtonEmphasis.Solid,
+                    size = ThreadIconButtonSize.Large,
                 ) {
                     Text(
                         text = if (composer.isEditing) "保存" else "➤",

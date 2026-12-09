@@ -1,12 +1,12 @@
 package ai.saniou.thread.feature.settings
 
-import ai.saniou.coreui.v2.primitives.ThreadIconButton
-import ai.saniou.coreui.v2.primitives.ThreadIconButtonSizeV2
-import ai.saniou.coreui.v2.primitives.ThreadSegmentedTabs
-import ai.saniou.coreui.v2.theme.ThreadAccentV2
-import ai.saniou.coreui.v2.theme.ThreadDensityV2
-import ai.saniou.coreui.v2.theme.ThreadFontFamilyV2
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.primitives.ThreadIconButton
+import ai.saniou.coreui.components.primitives.ThreadIconButtonSize
+import ai.saniou.coreui.components.primitives.ThreadSegmentedTabs
+import ai.saniou.coreui.components.theme.ThreadAccent
+import ai.saniou.coreui.components.theme.ThreadDensity
+import ai.saniou.coreui.components.theme.ThreadFontFamily
+import ai.saniou.coreui.components.theme.ThreadTheme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -62,7 +62,7 @@ internal fun SettingsControlShell(
     summary: String,
     content: @Composable () -> Unit,
 ) {
-    val spacing = ThreadThemeV2.spacing
+    val spacing = ThreadTheme.spacing
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -88,8 +88,8 @@ internal fun SettingsStepperRow(
     enabled: Boolean,
     testTag: String,
 ) {
-    val spacing = ThreadThemeV2.spacing
-    val window = ThreadThemeV2.window
+    val spacing = ThreadTheme.spacing
+    val window = ThreadTheme.window
     val label: @Composable () -> Unit = {
         SettingsLabel(title = title, summary = summary)
     }
@@ -153,11 +153,11 @@ private fun SettingsStepperControls(
     onIncrease: () -> Unit,
     enabled: Boolean,
 ) {
-    val colors = ThreadThemeV2.colors
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val typography = ThreadTheme.typography
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(ThreadThemeV2.spacing.s2),
+        horizontalArrangement = Arrangement.spacedBy(ThreadTheme.spacing.s2),
     ) {
         Text(
             text = valueText,
@@ -169,7 +169,7 @@ private fun SettingsStepperControls(
             contentDescription = decreaseDescription,
             onClick = onDecrease,
             enabled = enabled && canDecrease,
-            size = ThreadIconButtonSizeV2.Compact,
+            size = ThreadIconButtonSize.Compact,
         ) {
             Text(text = "−", style = typography.label, color = LocalContentColor.current)
         }
@@ -177,7 +177,7 @@ private fun SettingsStepperControls(
             contentDescription = increaseDescription,
             onClick = onIncrease,
             enabled = enabled && canIncrease,
-            size = ThreadIconButtonSizeV2.Compact,
+            size = ThreadIconButtonSize.Compact,
         ) {
             Text(text = "+", style = typography.label, color = LocalContentColor.current)
         }
@@ -192,7 +192,7 @@ internal fun SettingsActionRow(
     modifier: Modifier = Modifier,
     action: @Composable () -> Unit,
 ) {
-    val spacing = ThreadThemeV2.spacing
+    val spacing = ThreadTheme.spacing
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -213,9 +213,9 @@ internal fun SettingsLabel(
     summary: String,
     enabled: Boolean = true,
 ) {
-    val colors = ThreadThemeV2.colors
-    val typography = ThreadThemeV2.typography
-    val spacing = ThreadThemeV2.spacing
+    val colors = ThreadTheme.colors
+    val typography = ThreadTheme.typography
+    val spacing = ThreadTheme.spacing
     Column(verticalArrangement = Arrangement.spacedBy(spacing.s1)) {
         Text(
             text = title,
@@ -263,9 +263,9 @@ internal fun SettingsInlineBanner(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val colors = ThreadThemeV2.colors
-    val typography = ThreadThemeV2.typography
-    val spacing = ThreadThemeV2.spacing
+    val colors = ThreadTheme.colors
+    val typography = ThreadTheme.typography
+    val spacing = ThreadTheme.spacing
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -286,7 +286,7 @@ internal fun SettingsInlineBanner(
         ThreadIconButton(
             contentDescription = "关闭提示",
             onClick = onDismiss,
-            size = ThreadIconButtonSizeV2.Compact,
+            size = ThreadIconButtonSize.Compact,
         ) {
             Text(text = "×", style = typography.label, color = LocalContentColor.current)
         }
@@ -298,9 +298,9 @@ internal fun SettingsTypeScalePreview(
     fontScale: Float,
     modifier: Modifier = Modifier,
 ) {
-    val colors = ThreadThemeV2.colors
-    val typography = ThreadThemeV2.typography
-    val spacing = ThreadThemeV2.spacing
+    val colors = ThreadTheme.colors
+    val typography = ThreadTheme.typography
+    val spacing = ThreadTheme.spacing
     // The preview multiplies the real body token by the persisted scale, so the
     // sample and the rest of the UI change together instead of being an estimate.
     Text(
@@ -331,25 +331,25 @@ internal fun themeSummary(theme: ThemeChoice): String = when (theme) {
         "纯黑省电；重启后仍保持 AMOLED"
 }
 
-internal fun fontFamilyLabel(font: ThreadFontFamilyV2): String = when (font) {
-    ThreadFontFamilyV2.System -> "系统"
-    ThreadFontFamilyV2.Serif -> "衬线"
-    ThreadFontFamilyV2.Mono -> "等宽"
+internal fun fontFamilyLabel(font: ThreadFontFamily): String = when (font) {
+    ThreadFontFamily.System -> "系统"
+    ThreadFontFamily.Serif -> "衬线"
+    ThreadFontFamily.Mono -> "等宽"
 }
 
-internal fun accentLabel(accent: ThreadAccentV2): String = when (accent) {
-    ThreadAccentV2.Default -> "Lacquer"
-    ThreadAccentV2.Teal -> "青"
-    ThreadAccentV2.Green -> "绿"
-    ThreadAccentV2.Amber -> "琥珀"
-    ThreadAccentV2.Rose -> "玫红"
-    ThreadAccentV2.Violet -> "紫"
+internal fun accentLabel(accent: ThreadAccent): String = when (accent) {
+    ThreadAccent.Default -> "Lacquer"
+    ThreadAccent.Teal -> "青"
+    ThreadAccent.Green -> "绿"
+    ThreadAccent.Amber -> "琥珀"
+    ThreadAccent.Rose -> "玫红"
+    ThreadAccent.Violet -> "紫"
 }
 
-internal fun densityLabel(density: ThreadDensityV2): String = when (density) {
-    ThreadDensityV2.Comfortable -> "舒适"
-    ThreadDensityV2.Compact -> "紧凑"
-    ThreadDensityV2.Spacious -> "宽松"
+internal fun densityLabel(density: ThreadDensity): String = when (density) {
+    ThreadDensity.Comfortable -> "舒适"
+    ThreadDensity.Compact -> "紧凑"
+    ThreadDensity.Spacious -> "宽松"
 }
 
 internal fun lineHeightLabel(percent: Int): String {

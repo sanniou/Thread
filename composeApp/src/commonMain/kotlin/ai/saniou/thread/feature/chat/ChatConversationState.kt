@@ -1,7 +1,7 @@
 package ai.saniou.thread.feature.chat
 
-import ai.saniou.coreui.v2.primitives.ThreadEmptyReasonV2
-import ai.saniou.coreui.v2.theme.ThreadSourceV2
+import ai.saniou.coreui.components.primitives.ThreadEmptyReason
+import ai.saniou.coreui.components.theme.ThreadSource
 import androidx.compose.runtime.Immutable
 
 
@@ -18,11 +18,11 @@ data class ChatConversationState(
     val sourceId: String = "",
     val channelId: String = "",
     val sourceName: String = "",
-    val accent: ThreadSourceV2 = ThreadSourceV2.Discourse,
+    val accent: ThreadSource = ThreadSource.Discourse,
     val phase: ChatConversationPhase = ChatConversationPhase.Loading,
     val errorMessage: String? = null,
     val channel: ChatChannelHeader? = null,
-    val messages: List<ChatMessageV2> = emptyList(),
+    val messages: List<ChatMessage> = emptyList(),
     val canLoadPast: Boolean = false,
     val canLoadFuture: Boolean = false,
     val loadingWindow: ChatWindowMode? = null,
@@ -30,19 +30,19 @@ data class ChatConversationState(
     val lastReadMarkerVisible: Boolean = false,
     val focusMessageId: String? = null,
     val composer: ChatComposer = ChatComposer(),
-    val notificationLevel: ChatNotificationLevelV2 = ChatNotificationLevelV2.Normal,
+    val notificationLevel: ChatNotificationLevel = ChatNotificationLevel.Normal,
     val draftLoaded: Boolean = false,
     val draftRestored: Boolean = false,
     val threadPanelOpen: Boolean = false,
-    val threads: List<ChatThreadV2> = emptyList(),
+    val threads: List<ChatThread> = emptyList(),
     val threadsLoading: Boolean = false,
     val threadsError: String? = null,
     val pinsOpen: Boolean = false,
-    val pins: List<ChatPinV2> = emptyList(),
+    val pins: List<ChatPin> = emptyList(),
     val pinsLoading: Boolean = false,
     val pinsError: String? = null,
     val membersOpen: Boolean = false,
-    val members: List<ChatMemberV2> = emptyList(),
+    val members: List<ChatMember> = emptyList(),
     val membersLoading: Boolean = false,
     val membersError: String? = null,
     val membersQuery: String = "",
@@ -54,7 +54,7 @@ data class ChatConversationState(
     val bookmarkPendingIds: Set<String> = emptySet(),
     val searchOpen: Boolean = false,
     val searchQuery: String = "",
-    val searchResults: List<ChatMessageV2> = emptyList(),
+    val searchResults: List<ChatMessage> = emptyList(),
     val searchLoading: Boolean = false,
     val searchError: String? = null,
     val searchRan: Boolean = false,
@@ -107,10 +107,10 @@ data class ChatConversationState(
     val showsLastReadMarker: Boolean
         get() = lastReadMarkerVisible && lastReadIndex > 0
 
-    val editingMessage: ChatMessageV2?
+    val editingMessage: ChatMessage?
         get() = composer.editingId?.let(::message)
 
-    val pendingDelete: ChatMessageV2?
+    val pendingDelete: ChatMessage?
         get() = confirmDeleteId?.let(::message)
 
     val canSend: Boolean
@@ -132,13 +132,13 @@ data class ChatConversationState(
     /** A summary body exists for the currently selected window. */
     val hasSummary: Boolean get() = !summaryText.isNullOrBlank()
 
-    fun message(messageId: String): ChatMessageV2? =
+    fun message(messageId: String): ChatMessage? =
         messages.firstOrNull { it.id == messageId }
 
     /** Empty-state reason; `null` while a window (or the initial skeleton) shows. */
-    fun emptyReason(): ThreadEmptyReasonV2? = when {
-        phase == ChatConversationPhase.Error -> ThreadEmptyReasonV2.Error
-        isEmpty -> ThreadEmptyReasonV2.NoContent
+    fun emptyReason(): ThreadEmptyReason? = when {
+        phase == ChatConversationPhase.Error -> ThreadEmptyReason.Error
+        isEmpty -> ThreadEmptyReason.NoContent
         else -> null
     }
 }
@@ -153,7 +153,7 @@ data class ChatConversationState(
 @Immutable
 data class ChatThreadDetailState(
     val openThreadId: String? = null,
-    val messages: List<ChatMessageV2> = emptyList(),
+    val messages: List<ChatMessage> = emptyList(),
     val loading: Boolean = false,
     val error: String? = null,
     val readIds: Set<String> = emptySet(),

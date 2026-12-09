@@ -1,12 +1,12 @@
 package ai.saniou.thread.feature.channels
 
-import ai.saniou.coreui.v2.patterns.ThreadPopoverEntryV2
-import ai.saniou.coreui.v2.patterns.ThreadPopoverMenu
-import ai.saniou.coreui.v2.primitives.ThreadChip
-import ai.saniou.coreui.v2.primitives.ThreadFilterChip
-import ai.saniou.coreui.v2.primitives.ThreadIconButton
-import ai.saniou.coreui.v2.primitives.ThreadIconButtonSizeV2
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.patterns.ThreadPopoverEntry
+import ai.saniou.coreui.components.patterns.ThreadPopoverMenu
+import ai.saniou.coreui.components.primitives.ThreadChip
+import ai.saniou.coreui.components.primitives.ThreadFilterChip
+import ai.saniou.coreui.components.primitives.ThreadIconButton
+import ai.saniou.coreui.components.primitives.ThreadIconButtonSize
+import ai.saniou.coreui.components.theme.ThreadTheme
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -44,7 +44,7 @@ internal fun ChannelForumFilterRow(
 ) {
     val channel = state.selectedChannel ?: return
     val source = state.selectedSource ?: return
-    val spacing = ThreadThemeV2.spacing
+    val spacing = ThreadTheme.spacing
     var sortMenuOpen by remember { mutableStateOf(false) }
     var moreMenuOpen by remember { mutableStateOf(false) }
 
@@ -95,7 +95,7 @@ internal fun ChannelForumFilterRow(
                         expanded = sortMenuOpen,
                         onDismissRequest = { sortMenuOpen = false },
                         items = ai.saniou.thread.domain.source.ChannelTopicSort.entries.map { sort ->
-                            ThreadPopoverEntryV2.Item(
+                            ThreadPopoverEntry.Item(
                                 label = (if (state.forums.sort == sort) "✓ " else "   ") + sort.label,
                                 onClick = {
                                     sortMenuOpen = false
@@ -154,7 +154,7 @@ private fun ChannelForumMoreAction(
     val items = buildList {
         if (source.supportsForumRules) {
             add(
-                ThreadPopoverEntryV2.Item(
+                ThreadPopoverEntry.Item(
                     label = "版规",
                     onClick = { onEvent(ChannelForumEvent.OpenRules) },
                 ),
@@ -162,7 +162,7 @@ private fun ChannelForumMoreAction(
         }
         if (source.supportsChannelRoster) {
             add(
-                ThreadPopoverEntryV2.Item(
+                ThreadPopoverEntry.Item(
                     label = "吧务名单",
                     onClick = { onEvent(ChannelForumEvent.OpenRoster) },
                 ),
@@ -170,7 +170,7 @@ private fun ChannelForumMoreAction(
         }
         if (source.supportsChannelNotifyLevel) {
             add(
-                ThreadPopoverEntryV2.Item(
+                ThreadPopoverEntry.Item(
                     label = "订阅级别",
                     onClick = { onEvent(ChannelForumEvent.OpenNotifyLevel) },
                 ),
@@ -178,15 +178,15 @@ private fun ChannelForumMoreAction(
         }
         if (source.supportsChannelSign) {
             add(
-                ThreadPopoverEntryV2.Item(
+                ThreadPopoverEntry.Item(
                     label = "一键签到",
                     onClick = { onEvent(ChannelForumEvent.OpenBatchSign) },
                 ),
             )
         }
-        if (isNotEmpty()) add(ThreadPopoverEntryV2.Divider)
+        if (isNotEmpty()) add(ThreadPopoverEntry.Divider)
         add(
-            ThreadPopoverEntryV2.Item(
+            ThreadPopoverEntry.Item(
                 label = if (pinned) "取消置顶" else "置顶板块",
                 onClick = { onEvent(ChannelForumEvent.TogglePin(channelId)) },
             ),
@@ -200,10 +200,10 @@ private fun ChannelForumMoreAction(
             ThreadIconButton(
                 contentDescription = "更多板块操作",
                 onClick = { onExpandedChange(true) },
-                size = ThreadIconButtonSizeV2.Compact,
+                size = ThreadIconButtonSize.Compact,
                 modifier = Modifier.testTag(CHANNEL_FORUM_MORE_TAG),
             ) {
-                Text("⋯", style = ThreadThemeV2.typography.sectionTitle)
+                Text("⋯", style = ThreadTheme.typography.sectionTitle)
             }
         },
     )

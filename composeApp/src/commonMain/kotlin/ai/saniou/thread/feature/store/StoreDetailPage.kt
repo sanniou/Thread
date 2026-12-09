@@ -1,19 +1,19 @@
 package ai.saniou.thread.feature.store
 
-import ai.saniou.coreui.v2.content.ThreadRichBodyV2
-import ai.saniou.coreui.v2.patterns.ThreadPaneHeader
-import ai.saniou.coreui.v2.primitives.ThreadBadge
-import ai.saniou.coreui.v2.primitives.ThreadBadgeTone
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadDivider
-import ai.saniou.coreui.v2.primitives.ThreadEmptyReasonV2
-import ai.saniou.coreui.v2.primitives.ThreadEmptyState
-import ai.saniou.coreui.v2.primitives.ThreadErrorState
-import ai.saniou.coreui.v2.primitives.ThreadImageV2
-import ai.saniou.coreui.v2.primitives.ThreadSpinner
-import ai.saniou.coreui.v2.primitives.ThreadTag
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.content.ThreadRichBody
+import ai.saniou.coreui.components.patterns.ThreadPaneHeader
+import ai.saniou.coreui.components.primitives.ThreadBadge
+import ai.saniou.coreui.components.primitives.ThreadBadgeTone
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonSize
+import ai.saniou.coreui.components.primitives.ThreadDivider
+import ai.saniou.coreui.components.primitives.ThreadEmptyReason
+import ai.saniou.coreui.components.primitives.ThreadEmptyState
+import ai.saniou.coreui.components.primitives.ThreadErrorState
+import ai.saniou.coreui.components.primitives.ThreadImage
+import ai.saniou.coreui.components.primitives.ThreadSpinner
+import ai.saniou.coreui.components.primitives.ThreadTag
+import ai.saniou.coreui.components.theme.ThreadTheme
 import ai.saniou.thread.domain.source.StoreProductDetail
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -53,8 +53,8 @@ fun StoreDetailPage(
     onBuy: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -79,13 +79,13 @@ fun StoreDetailPage(
                         Spacer(Modifier.height(spacing.s3))
                         Text(
                             text = "正在读取商品…",
-                            style = ThreadThemeV2.typography.meta,
+                            style = ThreadTheme.typography.meta,
                             color = colors.inkMuted,
                         )
                     }
 
                     StoreDetailPhase.Unsupported -> ThreadEmptyState(
-                        reason = ThreadEmptyReasonV2.NoContent,
+                        reason = ThreadEmptyReason.NoContent,
                         title = "该来源没有商城",
                         body = state.error ?: StoreUnsupportedReason,
                         modifier = Modifier.fillMaxWidth().padding(spacing.s5),
@@ -113,8 +113,8 @@ private fun StoreDetailContent(
     state: StoreDetailState,
     onBuy: () -> Unit,
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
     val detail = state.detail ?: return
     val product = detail.summary
     LazyColumn(
@@ -124,7 +124,7 @@ private fun StoreDetailContent(
         val imageUrl = product.imageUrl
         if (!imageUrl.isNullOrBlank()) {
             item(key = "image") {
-                ThreadImageV2(
+                ThreadImage(
                     url = imageUrl,
                     contentDescription = product.name,
                     modifier = Modifier
@@ -141,7 +141,7 @@ private fun StoreDetailContent(
             ) {
                 Text(
                     text = product.name,
-                    style = ThreadThemeV2.typography.threadTitle,
+                    style = ThreadTheme.typography.threadTitle,
                     color = colors.ink,
                 )
                 StorePriceText(product = product, large = true)
@@ -153,9 +153,9 @@ private fun StoreDetailContent(
                 Column(Modifier.fillMaxWidth().padding(horizontal = spacing.s5)) {
                     ThreadDivider()
                     Spacer(Modifier.height(spacing.s4))
-                    ThreadRichBodyV2(
+                    ThreadRichBody(
                         source = product.description,
-                        style = ThreadThemeV2.typography.postBody,
+                        style = ThreadTheme.typography.postBody,
                         color = colors.inkSecondary,
                     )
                     Spacer(Modifier.height(spacing.s4))
@@ -171,11 +171,11 @@ private fun StoreDetailContent(
 @Composable
 private fun StoreDetailTags(detail: StoreProductDetail) {
     val product = detail.summary
-    val colors = ThreadThemeV2.colors
+    val colors = ThreadTheme.colors
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(ThreadThemeV2.spacing.s2),
+        horizontalArrangement = Arrangement.spacedBy(ThreadTheme.spacing.s2),
     ) {
         val stock = product.stock
         if (stock != null && stock <= 0) {
@@ -187,7 +187,7 @@ private fun StoreDetailTags(detail: StoreProductDetail) {
         product.soldLabel()?.let {
             Text(
                 text = it,
-                style = ThreadThemeV2.typography.meta,
+                style = ThreadTheme.typography.meta,
                 color = colors.inkMuted,
             )
         }
@@ -200,8 +200,8 @@ private fun StorePurchaseSection(
     detail: StoreProductDetail,
     onBuy: () -> Unit,
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
     val canPurchase = detail.canPurchase
     Column(
         modifier = Modifier.fillMaxWidth().padding(spacing.s5),
@@ -211,7 +211,7 @@ private fun StorePurchaseSection(
             // 服务端明确说不可购买：不渲染一个点了只会失败的按钮。
             false -> Text(
                 text = StoreCannotPurchaseReason,
-                style = ThreadThemeV2.typography.uiBody,
+                style = ThreadTheme.typography.uiBody,
                 color = colors.warn,
             )
 
@@ -227,7 +227,7 @@ private fun StorePurchaseSection(
                 if (canPurchase == null) {
                     Text(
                         text = "服务端没有报告能否购买；这个按钮只打开它给的支付页。",
-                        style = ThreadThemeV2.typography.meta,
+                        style = ThreadTheme.typography.meta,
                         color = colors.inkMuted,
                     )
                 }
@@ -237,14 +237,14 @@ private fun StorePurchaseSection(
             Text(
                 text = "支付页由商城提供，只在 https://credit.linux.do 上打开；" +
                     "本客户端不代为下单，价格与库存以商城为准。",
-                style = ThreadThemeV2.typography.micro,
+                style = ThreadTheme.typography.micro,
                 color = colors.inkMuted,
             )
         }
         state.notice?.let { notice ->
             Text(
                 text = notice,
-                style = ThreadThemeV2.typography.uiBody,
+                style = ThreadTheme.typography.uiBody,
                 color = if (state.noticeIsError) colors.danger else colors.ok,
             )
         }

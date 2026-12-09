@@ -1,9 +1,9 @@
 package ai.saniou.thread.feature.wiring
 
-import ai.saniou.coreui.v2.media.MediaKindV2
-import ai.saniou.coreui.v2.media.MediaRefV2
-import ai.saniou.coreui.v2.media.MediaTypeDetectorV2
-import ai.saniou.coreui.v2.media.MediaUrlExtractorV2
+import ai.saniou.coreui.components.media.MediaKind
+import ai.saniou.coreui.components.media.MediaRef
+import ai.saniou.coreui.components.media.MediaTypeDetector
+import ai.saniou.coreui.components.media.MediaUrlExtractor
 import ai.saniou.thread.domain.model.forum.Image
 import ai.saniou.thread.feature.thread.PostMedia
 
@@ -16,7 +16,7 @@ import ai.saniou.thread.feature.thread.PostMedia
  */
 internal data class PostMediaSplit(
     val images: List<PostMedia> = emptyList(),
-    val clips: List<MediaRefV2> = emptyList(),
+    val clips: List<MediaRef> = emptyList(),
 )
 
 internal fun Image.toPostMedia(id: String): PostMedia = PostMedia(
@@ -26,7 +26,7 @@ internal fun Image.toPostMedia(id: String): PostMedia = PostMedia(
     width = width,
     height = height,
     description = name,
-    kind = MediaTypeDetectorV2.detect(
+    kind = MediaTypeDetector.detect(
         url = originalUrl,
         extensionHint = extension,
     ),
@@ -45,18 +45,18 @@ internal fun postMediaSplit(
     idPrefix: String,
 ): PostMediaSplit {
     val mapped = images.mapIndexed { index, image -> image.toPostMedia("$idPrefix-$index") }
-    val imageSlots = mapped.filter { it.kind == MediaKindV2.Image }
+    val imageSlots = mapped.filter { it.kind == MediaKind.Image }
     val attachmentClips = mapped
-        .filter { it.kind != MediaKindV2.Image }
+        .filter { it.kind != MediaKind.Image }
         .map { media ->
-            MediaRefV2(
+            MediaRef(
                 url = media.url,
                 kind = media.kind,
                 posterUrl = media.thumbnailUrl,
                 label = media.description,
             )
         }
-    val bodyClips = MediaUrlExtractorV2.extract(body)
+    val bodyClips = MediaUrlExtractor.extract(body)
     return PostMediaSplit(
         images = imageSlots,
         clips = (attachmentClips + bodyClips).distinctBy { it.url },
@@ -64,4 +64,4 @@ internal fun postMediaSplit(
 }
 
 /** Article bodies have no structured attachment list; only body URLs can be clips. */
-internal fun articleMedia(body: String): List<MediaRefV2> = MediaUrlExtractorV2.extract(body)
+internal fun articleMedia(body: String): List<MediaRef> = MediaUrlExtractor.extract(body)

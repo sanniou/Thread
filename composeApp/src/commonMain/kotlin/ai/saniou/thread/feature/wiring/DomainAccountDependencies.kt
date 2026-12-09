@@ -1,6 +1,6 @@
 package ai.saniou.thread.feature.wiring
 
-import ai.saniou.thread.domain.model.forum.Account
+import ai.saniou.thread.domain.model.forum.Account as DomainAccount
 import ai.saniou.thread.domain.model.user.LoginStrategy
 import ai.saniou.thread.domain.repository.AccountRepository
 import ai.saniou.thread.domain.repository.LoginRepository
@@ -9,7 +9,7 @@ import ai.saniou.thread.domain.repository.SourceRepository
 import ai.saniou.thread.domain.source.CredentialRejectedException
 import ai.saniou.thread.feature.account.AccountDependencies
 import ai.saniou.thread.feature.account.AccountSource
-import ai.saniou.thread.feature.account.AccountV2
+import ai.saniou.thread.feature.account.Account
 import ai.saniou.thread.feature.account.AccountVerification
 import ai.saniou.thread.feature.dialect.SourceIdentityTable
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -48,13 +48,13 @@ class DomainAccountDependencies(
         sourceRepository.getSource(sourceId)?.loginStrategy
 
     @OptIn(ExperimentalCoroutinesApi::class)
-    override fun observeAccounts(): Flow<List<AccountV2>> =
+    override fun observeAccounts(): Flow<List<Account>> =
         sourceRepository.observeAvailableSources().flatMapLatest { sources ->
             if (sources.isEmpty()) {
                 flowOf(emptyList())
             } else {
                 combine(sources.map { source -> accountRepository.getAccounts(source.id) }) { perSource ->
-                    perSource.flatMap { accounts -> accounts }.map(Account::toAccount)
+                    perSource.flatMap { accounts -> accounts }.map(DomainAccount::toAccount)
                 }
             }
         }
@@ -65,7 +65,7 @@ class DomainAccountDependencies(
     override suspend fun signOut(sourceId: String, accountId: String): Result<Unit> =
         runCatching { accountRepository.deleteAccount(accountId) }
 
-    override suspend fun login(sourceId: String, inputs: Map<String, String>): Result<AccountV2> =
+    override suspend fun login(sourceId: String, inputs: Map<String, String>): Result<Account> =
         runCatching { loginRepository.login(sourceId, inputs).toAccount() }
 
     /**
@@ -125,7 +125,7 @@ class DomainAccountDependencies(
         return loginRepository.revoke(account)
     }
 
-    private suspend fun storedAccount(sourceId: String, accountId: String): Account? =
+    private suspend fun storedAccount(sourceId: String, accountId: String): DomainAccount? =
         accountRepository.getAccounts(sourceId).first().firstOrNull { it.id == accountId }
 }
 
@@ -140,12 +140,12 @@ fun Source.toAccountSource(supportsRevoke: Boolean = false): AccountSource = Acc
 
 /**
  * Real account fields only: alias, then uid, then the local row id. The cookie or
- * token in [Account.value] is never used as a label.
+ * token in [DomainAccount.value] is never used as a label.
  */
-fun Account.toAccount(): AccountV2 {
+fun DomainAccount.toAccount(): Account {
     val alias = alias?.trim()?.takeIf { it.isNotEmpty() }
     val uid = uid?.trim()?.takeIf { it.isNotEmpty() }
-    return AccountV2(
+    return Account(
         id = id,
         sourceId = sourceId,
         displayName = alias ?: uid ?: id,

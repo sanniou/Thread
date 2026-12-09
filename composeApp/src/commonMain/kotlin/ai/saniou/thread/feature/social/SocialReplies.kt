@@ -1,24 +1,24 @@
 package ai.saniou.thread.feature.social
 
-import ai.saniou.coreui.v2.patterns.ThreadPopoverEntryV2
-import ai.saniou.coreui.v2.patterns.ThreadPopoverMenu
-import ai.saniou.coreui.v2.primitives.ThreadAvatar
-import ai.saniou.coreui.v2.primitives.ThreadAvatarSizeV2
-import ai.saniou.coreui.v2.primitives.ThreadBadge
-import ai.saniou.coreui.v2.primitives.ThreadBadgeTone
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.primitives.ThreadDivider
-import ai.saniou.coreui.v2.primitives.ThreadEmptyReasonV2
-import ai.saniou.coreui.v2.primitives.ThreadEmptyState
-import ai.saniou.coreui.v2.primitives.ThreadErrorState
-import ai.saniou.coreui.v2.primitives.ThreadIconButton
-import ai.saniou.coreui.v2.primitives.ThreadIconButtonSizeV2
-import ai.saniou.coreui.v2.primitives.ThreadImageV2
-import ai.saniou.coreui.v2.primitives.ThreadSpinner
-import ai.saniou.coreui.v2.theme.ThreadSourceV2
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.patterns.ThreadPopoverEntry
+import ai.saniou.coreui.components.patterns.ThreadPopoverMenu
+import ai.saniou.coreui.components.primitives.ThreadAvatar
+import ai.saniou.coreui.components.primitives.ThreadAvatarSize
+import ai.saniou.coreui.components.primitives.ThreadBadge
+import ai.saniou.coreui.components.primitives.ThreadBadgeTone
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonSize
+import ai.saniou.coreui.components.primitives.ThreadButtonVariant
+import ai.saniou.coreui.components.primitives.ThreadDivider
+import ai.saniou.coreui.components.primitives.ThreadEmptyReason
+import ai.saniou.coreui.components.primitives.ThreadEmptyState
+import ai.saniou.coreui.components.primitives.ThreadErrorState
+import ai.saniou.coreui.components.primitives.ThreadIconButton
+import ai.saniou.coreui.components.primitives.ThreadIconButtonSize
+import ai.saniou.coreui.components.primitives.ThreadImage
+import ai.saniou.coreui.components.primitives.ThreadSpinner
+import ai.saniou.coreui.components.theme.ThreadSource
+import ai.saniou.coreui.components.theme.ThreadTheme
 import ai.saniou.thread.domain.model.social.SocialInteraction
 import ai.saniou.thread.domain.model.social.SocialMediaKind
 import ai.saniou.thread.feature.format.compactCountLabel
@@ -73,9 +73,9 @@ internal fun SocialDetailReplies(
     state: SocialDetailState,
     onEvent: (SocialDetailEvent) -> Unit,
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
     val post = state.post ?: return
     val error = state.repliesError
 
@@ -150,7 +150,7 @@ internal fun SocialDetailReplies(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag(SOCIAL_REPLIES_TRUNCATED_TAG)
-                    .clip(RoundedCornerShape(ThreadThemeV2.radii.sm))
+                    .clip(RoundedCornerShape(ThreadTheme.radii.sm))
                     .background(colors.surfaceSunken)
                     .padding(spacing.s3),
                 verticalAlignment = Alignment.CenterVertically,
@@ -195,13 +195,13 @@ internal fun SocialDetailReplies(
  */
 @Composable
 internal fun SocialReplyRow(
-    reply: SocialPostV2,
+    reply: SocialPost,
     onEvent: (SocialDetailEvent) -> Unit,
     replySupported: Boolean = false,
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
     val interaction = remember(reply.id) { MutableInteractionSource() }
     var revealed by remember(reply.id) { mutableStateOf(false) }
     val warning = reply.contentWarning
@@ -218,15 +218,15 @@ internal fun SocialReplyRow(
                 role = Role.Button,
                 onClick = open,
             )
-            .clip(RoundedCornerShape(ThreadThemeV2.radii.sm))
+            .clip(RoundedCornerShape(ThreadTheme.radii.sm))
             .background(colors.surfaceSunken)
             .padding(spacing.s3),
         horizontalArrangement = Arrangement.spacedBy(spacing.s3),
     ) {
         ThreadAvatar(
             name = reply.authorName,
-            size = ThreadAvatarSizeV2.Sm,
-            source = ThreadSourceV2.Social,
+            size = ThreadAvatarSize.Sm,
+            source = ThreadSource.Social,
         )
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(
@@ -290,13 +290,13 @@ internal fun SocialReplyRow(
                 )
                 reply.media.take(2).forEach { media ->
                     val image = media.previewUrl?.takeIf(String::isNotBlank) ?: media.url
-                    ThreadImageV2(
+                    ThreadImage(
                         url = image,
                         contentDescription = media.altText ?: "回复媒体",
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 96.dp, max = 200.dp)
-                            .clip(RoundedCornerShape(ThreadThemeV2.radii.sm)),
+                            .clip(RoundedCornerShape(ThreadTheme.radii.sm)),
                     )
                 }
                 if (reply.media.size > 2) {

@@ -1,6 +1,6 @@
 package ai.saniou.thread.feature.channels
 
-import ai.saniou.coreui.v2.theme.ThreadSourceV2
+import ai.saniou.coreui.components.theme.ThreadSource
 import ai.saniou.thread.domain.source.ChannelBrowseMeta
 import ai.saniou.thread.domain.source.ChannelClassify
 import ai.saniou.thread.domain.source.ChannelSignBatchResult
@@ -22,7 +22,7 @@ class ChannelForumReducerTest {
     private val fullSource = ChannelSource(
         id = "nmb",
         name = "A岛",
-        accent = ThreadSourceV2.Nmbxd,
+        accent = ThreadSource.Nmbxd,
         supportsForumRules = true,
         supportsChannelSign = true,
         supportsChannelSort = true,
@@ -267,7 +267,7 @@ class ChannelForumReducerTest {
 
     @Test
     fun everyForumEntryPointIsGatedByItsCapability() {
-        val bare = base.copy(sources = listOf(ChannelSource("nmb", "A岛", ThreadSourceV2.Nmbxd)))
+        val bare = base.copy(sources = listOf(ChannelSource("nmb", "A岛", ThreadSource.Nmbxd)))
         listOf(
             ChannelForumEvent.OpenRules,
             ChannelForumEvent.OpenRoster,

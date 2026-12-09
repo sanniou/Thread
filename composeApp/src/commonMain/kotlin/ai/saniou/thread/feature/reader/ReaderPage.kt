@@ -1,23 +1,23 @@
 package ai.saniou.thread.feature.reader
 
 import ai.saniou.thread.feature.shell.WorkbenchRefreshEffect
-import ai.saniou.coreui.v2.patterns.ThreadListRow
-import ai.saniou.coreui.v2.patterns.ThreadPopoverEntryV2
-import ai.saniou.coreui.v2.patterns.ThreadPopoverMenu
-import ai.saniou.coreui.v2.primitives.ThreadBadge
-import ai.saniou.coreui.v2.primitives.ThreadBadgeTone
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.primitives.ThreadChip
-import ai.saniou.coreui.v2.primitives.ThreadDivider
-import ai.saniou.coreui.v2.primitives.ThreadErrorState
-import ai.saniou.coreui.v2.primitives.ThreadIconButton
-import ai.saniou.coreui.v2.primitives.ThreadIconButtonSizeV2
-import ai.saniou.coreui.v2.primitives.ThreadSegmentedTabs
-import ai.saniou.coreui.v2.primitives.ThreadSpinner
-import ai.saniou.coreui.v2.primitives.rememberThreadTextInputFocusTrackerV2
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.patterns.ThreadListRow
+import ai.saniou.coreui.components.patterns.ThreadPopoverEntry
+import ai.saniou.coreui.components.patterns.ThreadPopoverMenu
+import ai.saniou.coreui.components.primitives.ThreadBadge
+import ai.saniou.coreui.components.primitives.ThreadBadgeTone
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonSize
+import ai.saniou.coreui.components.primitives.ThreadButtonVariant
+import ai.saniou.coreui.components.primitives.ThreadChip
+import ai.saniou.coreui.components.primitives.ThreadDivider
+import ai.saniou.coreui.components.primitives.ThreadErrorState
+import ai.saniou.coreui.components.primitives.ThreadIconButton
+import ai.saniou.coreui.components.primitives.ThreadIconButtonSize
+import ai.saniou.coreui.components.primitives.ThreadSegmentedTabs
+import ai.saniou.coreui.components.primitives.ThreadSpinner
+import ai.saniou.coreui.components.primitives.rememberThreadTextInputFocusTracker
+import ai.saniou.coreui.components.theme.ThreadTheme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.horizontalScroll
@@ -106,9 +106,9 @@ fun ReaderPage(
     modifier: Modifier = Modifier,
     onBack: (() -> Unit)? = null,
 ) {
-    val colors = ThreadThemeV2.colors
+    val colors = ThreadTheme.colors
     val pageFocus = remember { FocusRequester() }
-    val textInputFocus = rememberThreadTextInputFocusTrackerV2()
+    val textInputFocus = rememberThreadTextInputFocusTracker()
     LaunchedEffect(Unit) { runCatching { pageFocus.requestFocus() } }
     Box(
         modifier = modifier
@@ -211,9 +211,9 @@ internal fun ReaderSourceColumn(
     onEvent: (ReaderEvent) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
     var menuSourceId by remember { mutableStateOf<String?>(null) }
 
     Column(modifier.background(colors.surface)) {
@@ -240,7 +240,7 @@ internal fun ReaderSourceColumn(
             ThreadIconButton(
                 contentDescription = "添加订阅源",
                 onClick = { onEvent(ReaderEvent.ShowAddSource) },
-                size = ThreadIconButtonSizeV2.Compact,
+                size = ThreadIconButtonSize.Compact,
             ) {
                 Icon(Icons.Outlined.Add, contentDescription = null)
             }
@@ -321,8 +321,8 @@ private fun ReaderSourceRow(
     onClick: () -> Unit,
     onMenu: () -> Unit,
 ) {
-    val typography = ThreadThemeV2.typography
-    val colors = ThreadThemeV2.colors
+    val typography = ThreadTheme.typography
+    val colors = ThreadTheme.colors
     ThreadListRow(
         title = source.name,
         meta = listOf(source.type.label, "${source.articleCount} 篇", source.lastUpdateLabel)
@@ -343,7 +343,7 @@ private fun ReaderSourceRow(
             ThreadIconButton(
                 contentDescription = "订阅源操作",
                 onClick = onMenu,
-                size = ThreadIconButtonSizeV2.Compact,
+                size = ThreadIconButtonSize.Compact,
             ) {
                 Text("⋯", style = typography.label, color = colors.inkSecondary)
             }
@@ -358,8 +358,8 @@ internal fun sourceMenuItems(
     state: ReaderState,
     onEvent: (ReaderEvent) -> Unit,
     close: () -> Unit,
-): List<ThreadPopoverEntryV2> = listOf(
-    ThreadPopoverEntryV2.Item(
+): List<ThreadPopoverEntry> = listOf(
+    ThreadPopoverEntry.Item(
         label = if (source.id in state.refreshingSourceIds) "刷新中…" else "刷新",
         onClick = {
             close()
@@ -367,22 +367,22 @@ internal fun sourceMenuItems(
         },
         enabled = source.id !in state.refreshingSourceIds,
     ),
-    ThreadPopoverEntryV2.Item(
+    ThreadPopoverEntry.Item(
         label = "自动刷新设置",
         onClick = {
             close()
             onEvent(ReaderEvent.ShowScheduler)
         },
     ),
-    ThreadPopoverEntryV2.Item(
+    ThreadPopoverEntry.Item(
         label = "编辑",
         onClick = {
             close()
             onEvent(ReaderEvent.ShowEditSource(source.id))
         },
     ),
-    ThreadPopoverEntryV2.Divider,
-    ThreadPopoverEntryV2.Item(
+    ThreadPopoverEntry.Divider,
+    ThreadPopoverEntry.Item(
         label = "删除",
         onClick = {
             close()
@@ -402,9 +402,9 @@ internal fun ReaderPhoneSourceRow(
             .fillMaxWidth()
             .heightIn(min = 44.dp)
             .horizontalScroll(rememberScrollState())
-            .padding(horizontal = ThreadThemeV2.spacing.s5),
+            .padding(horizontal = ThreadTheme.spacing.s5),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(ThreadThemeV2.spacing.s3),
+        horizontalArrangement = Arrangement.spacedBy(ThreadTheme.spacing.s3),
     ) {
         ThreadChip(
             label = "全部",
@@ -428,7 +428,7 @@ internal fun ReaderPhoneFilterRow(
     state: ReaderState,
     onEvent: (ReaderEvent) -> Unit,
 ) {
-    val spacing = ThreadThemeV2.spacing
+    val spacing = ThreadTheme.spacing
     var menuOpen by remember { mutableStateOf(false) }
     val selected = state.selectedSource
 
@@ -456,10 +456,10 @@ internal fun ReaderPhoneFilterRow(
                     ThreadIconButton(
                         contentDescription = "订阅源操作",
                         onClick = { menuOpen = true },
-                        size = ThreadIconButtonSizeV2.Compact,
+                        size = ThreadIconButtonSize.Compact,
                         loading = selected.id in state.refreshingSourceIds,
                     ) {
-                        Text("⋯", style = ThreadThemeV2.typography.label)
+                        Text("⋯", style = ThreadTheme.typography.label)
                     }
                 },
             )

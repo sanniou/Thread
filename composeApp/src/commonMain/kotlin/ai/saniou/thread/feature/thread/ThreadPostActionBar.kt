@@ -32,23 +32,23 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import ai.saniou.coreui.v2.content.ThreadRichBodyV2
-import ai.saniou.coreui.v2.patterns.ThreadPopoverEntryV2
-import ai.saniou.coreui.v2.patterns.ThreadPopoverMenu
-import ai.saniou.coreui.v2.patterns.threadPointerActionsV2
-import ai.saniou.coreui.v2.primitives.ThreadAvatar
-import ai.saniou.coreui.v2.primitives.ThreadAvatarSizeV2
-import ai.saniou.coreui.v2.primitives.ThreadBadge
-import ai.saniou.coreui.v2.primitives.ThreadBadgeTone
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.primitives.ThreadDivider
-import ai.saniou.coreui.v2.primitives.ThreadDividerInset
-import ai.saniou.coreui.v2.primitives.ThreadIconButton
-import ai.saniou.coreui.v2.primitives.ThreadIconButtonSizeV2
-import ai.saniou.coreui.v2.primitives.ThreadTag
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.content.ThreadRichBody
+import ai.saniou.coreui.components.patterns.ThreadPopoverEntry
+import ai.saniou.coreui.components.patterns.ThreadPopoverMenu
+import ai.saniou.coreui.components.patterns.threadPointerActions
+import ai.saniou.coreui.components.primitives.ThreadAvatar
+import ai.saniou.coreui.components.primitives.ThreadAvatarSize
+import ai.saniou.coreui.components.primitives.ThreadBadge
+import ai.saniou.coreui.components.primitives.ThreadBadgeTone
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonSize
+import ai.saniou.coreui.components.primitives.ThreadButtonVariant
+import ai.saniou.coreui.components.primitives.ThreadDivider
+import ai.saniou.coreui.components.primitives.ThreadDividerInset
+import ai.saniou.coreui.components.primitives.ThreadIconButton
+import ai.saniou.coreui.components.primitives.ThreadIconButtonSize
+import ai.saniou.coreui.components.primitives.ThreadTag
+import ai.saniou.coreui.components.theme.ThreadTheme
 import ai.saniou.thread.domain.model.block.BlockHideMode
 import ai.saniou.thread.feature.block.BlockedRowPlaceholder
 import ai.saniou.thread.feature.block.LocalBlockHideMode
@@ -61,9 +61,9 @@ internal fun PostActionBar(
     state: ThreadState,
     onEvent: (ThreadEvent) -> Unit,
 ) {
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
-    val colors = ThreadThemeV2.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
+    val colors = ThreadTheme.colors
     val dialect = state.dialect
     val reading = LocalThreadReading.current
 
@@ -216,7 +216,7 @@ internal fun PostActionBar(
                 ThreadIconButton(
                     contentDescription = "更多操作",
                     onClick = { onEvent(ThreadEvent.OpenMenu(post.id)) },
-                    size = ThreadIconButtonSizeV2.Compact,
+                    size = ThreadIconButtonSize.Compact,
                 ) { Text("⋯", style = typography.label, color = colors.inkSecondary) }
             },
         )
@@ -229,25 +229,25 @@ private fun postMenuItems(
     state: ThreadState,
     onEvent: (ThreadEvent) -> Unit,
     reading: ThreadReadingActions,
-): List<ThreadPopoverEntryV2> = buildList {
-    add(ThreadPopoverEntryV2.Item("复制链接", { onEvent(ThreadEvent.CopyPostLink(post.id)) }))
-    add(ThreadPopoverEntryV2.Item("分享", { onEvent(ThreadEvent.SharePost(post.id)) }))
+): List<ThreadPopoverEntry> = buildList {
+    add(ThreadPopoverEntry.Item("复制链接", { onEvent(ThreadEvent.CopyPostLink(post.id)) }))
+    add(ThreadPopoverEntry.Item("分享", { onEvent(ThreadEvent.SharePost(post.id)) }))
     // 在浏览器打开: this floor's own permalink, only when the source delivered one. The
     // topic link is the header's action; a floor without a link gets no entry here.
     if (post.link.isNotBlank()) {
         add(
-            ThreadPopoverEntryV2.Item(
+            ThreadPopoverEntry.Item(
                 label = "在浏览器打开",
                 onClick = { onEvent(OpenExternalUrl(post.link)) },
             ),
         )
     }
     if (post.canViewEditHistory) {
-        add(ThreadPopoverEntryV2.Item("编辑历史", { reading.openRevisions(post) }))
+        add(ThreadPopoverEntry.Item("编辑历史", { reading.openRevisions(post) }))
     }
     if (state.dialect.supportsTopicViewFilters && post.authorName.isNotBlank()) {
         add(
-            ThreadPopoverEntryV2.Item(
+            ThreadPopoverEntry.Item(
                 label = "只看 @${post.authorName}",
                 onClick = {
                     onEvent(
@@ -259,33 +259,33 @@ private fun postMenuItems(
     }
     if (post.canAcceptAnswer || post.acceptedAnswer) {
         add(
-            ThreadPopoverEntryV2.Item(
+            ThreadPopoverEntry.Item(
                 label = if (post.acceptedAnswer) "取消采纳答案" else "采纳为答案",
                 onClick = { onEvent(ThreadEvent.ToggleAcceptedAnswer(post.id)) },
             ),
         )
     }
     if (state.dialect.supportsReport && post.canReport) {
-        add(ThreadPopoverEntryV2.Item("举报", { onEvent(ThreadEvent.ReportPost(post.id)) }))
+        add(ThreadPopoverEntry.Item("举报", { onEvent(ThreadEvent.ReportPost(post.id)) }))
     }
-    add(ThreadPopoverEntryV2.Item("屏蔽作者", { onEvent(ThreadEvent.BlockAuthor(post.id)) }))
+    add(ThreadPopoverEntry.Item("屏蔽作者", { onEvent(ThreadEvent.BlockAuthor(post.id)) }))
     if (post.canEdit || post.canDelete) {
-        add(ThreadPopoverEntryV2.Divider)
+        add(ThreadPopoverEntry.Divider)
     }
     if (post.canRecover) {
         add(
-            ThreadPopoverEntryV2.Item(
+            ThreadPopoverEntry.Item(
                 label = "恢复",
                 onClick = { onEvent(ThreadEvent.RecoverPost(post.id)) },
             ),
         )
     }
     if (post.canEdit) {
-        add(ThreadPopoverEntryV2.Item("编辑", { onEvent(ThreadEvent.EditPost(post.id)) }))
+        add(ThreadPopoverEntry.Item("编辑", { onEvent(ThreadEvent.EditPost(post.id)) }))
     }
     if (post.canDelete) {
         add(
-            ThreadPopoverEntryV2.Item(
+            ThreadPopoverEntry.Item(
                 label = "删除",
                 onClick = { onEvent(ThreadEvent.RequestDeletePost(post.id)) },
                 destructive = true,

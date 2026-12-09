@@ -188,7 +188,7 @@ object AccountReducer {
 
     private fun accountsLoaded(
         state: AccountState,
-        accounts: List<AccountV2>,
+        accounts: List<Account>,
     ): AccountReduction {
         // Preserve the repository order: it is the account `sort` column, which
         // the user controls in the legacy manager.

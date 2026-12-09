@@ -1,9 +1,9 @@
 package ai.saniou.thread.feature.media
 
 import ai.saniou.coreui.platform.MediaFileService
-import ai.saniou.coreui.v2.media.MediaKindV2
-import ai.saniou.coreui.v2.media.MediaPlaybackRequestV2
-import ai.saniou.coreui.v2.media.ThreadMediaPlaybackV2
+import ai.saniou.coreui.components.media.MediaKind
+import ai.saniou.coreui.components.media.MediaPlaybackRequest
+import ai.saniou.coreui.components.media.ThreadMediaPlayback
 import ai.saniou.thread.network.NetworkPolicyProvider
 import ai.saniou.thread.platform.DesktopUserDataFileService
 import androidx.compose.runtime.Composable
@@ -23,7 +23,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.currentCoroutineContext
 
 @Composable
-actual fun rememberPlatformMediaPlayback(): ThreadMediaPlaybackV2? =
+actual fun rememberPlatformMediaPlayback(): ThreadMediaPlayback? =
     remember { JvmWebViewMediaPlayback() }
 
 @Composable
@@ -48,16 +48,16 @@ actual fun rememberPlatformMediaFileService(
  * URL that did not actually load.
  *
  * The element is only composed after the reader pressed play — see
- * `ThreadMediaSlotV2` — and an image-only post never reaches this composable.
+ * `ThreadMediaSlot` — and an image-only post never reaches this composable.
  */
-private class JvmWebViewMediaPlayback : ThreadMediaPlaybackV2 {
+private class JvmWebViewMediaPlayback : ThreadMediaPlayback {
 
-    override fun supports(kind: MediaKindV2): Boolean =
-        kind == MediaKindV2.Video || kind == MediaKindV2.Audio
+    override fun supports(kind: MediaKind): Boolean =
+        kind == MediaKind.Video || kind == MediaKind.Audio
 
     @Composable
     override fun Playback(
-        request: MediaPlaybackRequestV2,
+        request: MediaPlaybackRequest,
         onError: (String) -> Unit,
         modifier: Modifier,
     ) {

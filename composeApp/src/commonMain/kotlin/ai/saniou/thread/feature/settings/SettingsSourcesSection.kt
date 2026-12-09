@@ -1,10 +1,10 @@
 package ai.saniou.thread.feature.settings
 
-import ai.saniou.coreui.v2.primitives.ThreadBadge
-import ai.saniou.coreui.v2.primitives.ThreadBadgeTone
-import ai.saniou.coreui.v2.primitives.ThreadDivider
-import ai.saniou.coreui.v2.primitives.ThreadDividerInset
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.primitives.ThreadBadge
+import ai.saniou.coreui.components.primitives.ThreadBadgeTone
+import ai.saniou.coreui.components.primitives.ThreadDivider
+import ai.saniou.coreui.components.primitives.ThreadDividerInset
+import ai.saniou.coreui.components.theme.ThreadTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -23,9 +23,9 @@ internal fun SettingsSources(
     state: SettingsState,
     modifier: Modifier = Modifier,
 ) {
-    val colors = ThreadThemeV2.colors
-    val typography = ThreadThemeV2.typography
-    val spacing = ThreadThemeV2.spacing
+    val colors = ThreadTheme.colors
+    val typography = ThreadTheme.typography
+    val spacing = ThreadTheme.spacing
     Column(modifier = modifier.fillMaxWidth()) {
         when {
             state.sourcesLoading -> SettingsSourceNote("正在读取来源目录…")
@@ -45,23 +45,23 @@ internal fun SettingsSources(
 
 @Composable
 private fun SettingsSourceNote(text: String, error: Boolean = false) {
-    val colors = ThreadThemeV2.colors
+    val colors = ThreadTheme.colors
     Text(
         text = text,
-        style = ThreadThemeV2.typography.meta,
+        style = ThreadTheme.typography.meta,
         color = if (error) colors.danger else colors.inkMuted,
         modifier = Modifier.padding(
-            horizontal = ThreadThemeV2.spacing.s5,
-            vertical = ThreadThemeV2.spacing.s4,
+            horizontal = ThreadTheme.spacing.s5,
+            vertical = ThreadTheme.spacing.s4,
         ),
     )
 }
 
 @Composable
 private fun SourceSettingRow(source: SourceSetting) {
-    val colors = ThreadThemeV2.colors
-    val typography = ThreadThemeV2.typography
-    val spacing = ThreadThemeV2.spacing
+    val colors = ThreadTheme.colors
+    val typography = ThreadTheme.typography
+    val spacing = ThreadTheme.spacing
     Row(
         modifier = Modifier
             .fillMaxWidth()

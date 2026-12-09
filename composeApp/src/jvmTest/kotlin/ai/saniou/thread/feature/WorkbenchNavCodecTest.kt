@@ -1,6 +1,6 @@
 package ai.saniou.thread.feature
 
-import ai.saniou.coreui.v2.theme.ThreadWidthClassV2
+import ai.saniou.coreui.components.theme.ThreadWidthClass
 import ai.saniou.thread.feature.shell.WorkbenchAction
 import ai.saniou.thread.feature.shell.WorkbenchDestination
 import ai.saniou.thread.feature.shell.WorkbenchNavCodec
@@ -187,19 +187,19 @@ class WorkbenchNavCodecTest {
     @Test
     fun paneWidthsRoundTripPerWidthClassAndStayClamped() {
         var panes = WorkbenchPaneState()
-        panes = panes.withListWidth(ThreadWidthClassV2.Desktop, 420.dp)
-        panes = panes.withListWidth(ThreadWidthClassV2.Studio, 500.dp)
-        panes = panes.withListWidth(ThreadWidthClassV2.Tablet, 9999.dp)
+        panes = panes.withListWidth(ThreadWidthClass.Desktop, 420.dp)
+        panes = panes.withListWidth(ThreadWidthClass.Studio, 500.dp)
+        panes = panes.withListWidth(ThreadWidthClass.Tablet, 9999.dp)
         panes = panes.copy(railExpanded = false, sourceColumnVisible = false)
         val state = WorkbenchNavState(panes = panes)
 
         val restored = roundTrip(state).panes
 
-        assertEquals(420.dp, restored.listWidthFor(ThreadWidthClassV2.Desktop))
-        assertEquals(500.dp, restored.listWidthFor(ThreadWidthClassV2.Studio))
-        assertEquals(520.dp, restored.listWidthFor(ThreadWidthClassV2.Tablet))
+        assertEquals(420.dp, restored.listWidthFor(ThreadWidthClass.Desktop))
+        assertEquals(500.dp, restored.listWidthFor(ThreadWidthClass.Studio))
+        assertEquals(520.dp, restored.listWidthFor(ThreadWidthClass.Tablet))
         // Phone has no list pane (class default 0dp), so it clamps to the minimum.
-        assertEquals(320.dp, restored.listWidthFor(ThreadWidthClassV2.Phone))
+        assertEquals(320.dp, restored.listWidthFor(ThreadWidthClass.Phone))
         assertFalse(restored.railExpanded)
         assertFalse(restored.sourceColumnVisible)
     }
@@ -207,16 +207,16 @@ class WorkbenchNavCodecTest {
     @Test
     fun sourceColumnWidthsRoundTripPerWidthClassAndStayClamped() {
         val panes = WorkbenchPaneState()
-            .withSourceColumnWidth(ThreadWidthClassV2.Studio, 280.dp)
-            .withSourceColumnWidth(ThreadWidthClassV2.Desktop, 900.dp)
+            .withSourceColumnWidth(ThreadWidthClass.Studio, 280.dp)
+            .withSourceColumnWidth(ThreadWidthClass.Desktop, 900.dp)
         val state = WorkbenchNavState(panes = panes)
 
         val restored = roundTrip(state).panes
 
-        assertEquals(280.dp, restored.sourceColumnWidthFor(ThreadWidthClassV2.Studio))
-        assertEquals(300.dp, restored.sourceColumnWidthFor(ThreadWidthClassV2.Desktop))
+        assertEquals(280.dp, restored.sourceColumnWidthFor(ThreadWidthClass.Studio))
+        assertEquals(300.dp, restored.sourceColumnWidthFor(ThreadWidthClass.Desktop))
         // Untouched classes use the spec default, not a zero width.
-        assertEquals(260.dp, restored.sourceColumnWidthFor(ThreadWidthClassV2.Tablet))
+        assertEquals(260.dp, restored.sourceColumnWidthFor(ThreadWidthClass.Tablet))
     }
 
     @Test
@@ -225,8 +225,8 @@ class WorkbenchNavCodecTest {
             """{"version":1,"destination":"home","stacks":{"home":[{"name":"home"}]},
              "panes":{"listWidths":{"Studio":440},"railExpanded":true,"sourceColumnVisible":true}}""".trimIndent(),
         )
-        assertEquals(440.dp, restored.panes.listWidthFor(ThreadWidthClassV2.Studio))
-        assertEquals(260.dp, restored.panes.sourceColumnWidthFor(ThreadWidthClassV2.Studio))
+        assertEquals(440.dp, restored.panes.listWidthFor(ThreadWidthClass.Studio))
+        assertEquals(260.dp, restored.panes.sourceColumnWidthFor(ThreadWidthClass.Studio))
         assertTrue(restored.panes.sourceColumnWidths.isEmpty())
     }
 
@@ -238,7 +238,7 @@ class WorkbenchNavCodecTest {
         )
         assertEquals(WorkbenchDestination.Library, restored.destination)
         assertEquals(emptyMap(), restored.panes.sourceColumnWidths)
-        assertEquals(260.dp, restored.panes.sourceColumnWidthFor(ThreadWidthClassV2.Studio))
+        assertEquals(260.dp, restored.panes.sourceColumnWidthFor(ThreadWidthClass.Studio))
     }
 
     @Test
@@ -350,7 +350,7 @@ class WorkbenchNavCodecTest {
         )
         assertEquals(WorkbenchDestination.Library, restored.destination)
         assertEquals(emptyMap(), restored.panes.listWidths)
-        assertEquals(380.dp, restored.panes.listWidthFor(ThreadWidthClassV2.Desktop))
+        assertEquals(380.dp, restored.panes.listWidthFor(ThreadWidthClass.Desktop))
     }
 
     @Test
@@ -359,8 +359,8 @@ class WorkbenchNavCodecTest {
             """{"version":1,"destination":"home","stacks":{"home":[{"name":"home"}]},
              "panes":{"listWidths":{"Desktop":9000,"Studio":7}}}""".trimIndent(),
         )
-        assertEquals(520.dp, restored.panes.listWidthFor(ThreadWidthClassV2.Desktop))
-        assertEquals(320.dp, restored.panes.listWidthFor(ThreadWidthClassV2.Studio))
+        assertEquals(520.dp, restored.panes.listWidthFor(ThreadWidthClass.Desktop))
+        assertEquals(320.dp, restored.panes.listWidthFor(ThreadWidthClass.Studio))
     }
 
     @Test
@@ -385,19 +385,19 @@ class WorkbenchNavCodecTest {
         var state = WorkbenchNavState()
         state = reduceWorkbenchNav(
             state,
-            WorkbenchAction.SetListWidth(ThreadWidthClassV2.Studio, 480.dp),
+            WorkbenchAction.SetListWidth(ThreadWidthClass.Studio, 480.dp),
         )
         val restored = roundTrip(state)
-        assertEquals(480.dp, restored.panes.listWidthFor(ThreadWidthClassV2.Studio))
+        assertEquals(480.dp, restored.panes.listWidthFor(ThreadWidthClass.Studio))
 
         // Double-click reset drops the override; the class default comes back.
         val reset = reduceWorkbenchNav(
             restored,
-            WorkbenchAction.ResetListWidth(ThreadWidthClassV2.Studio),
+            WorkbenchAction.ResetListWidth(ThreadWidthClass.Studio),
         )
         assertEquals(
             380.dp,
-            roundTrip(reset).panes.listWidthFor(ThreadWidthClassV2.Studio),
+            roundTrip(reset).panes.listWidthFor(ThreadWidthClass.Studio),
         )
     }
 }

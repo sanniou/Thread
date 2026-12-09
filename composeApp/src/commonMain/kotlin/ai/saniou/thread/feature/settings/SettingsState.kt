@@ -1,11 +1,11 @@
 package ai.saniou.thread.feature.settings
 
-import ai.saniou.coreui.v2.content.BodyEmojiSizeV2
-import ai.saniou.coreui.v2.theme.ThreadAccentV2
-import ai.saniou.coreui.v2.theme.ThreadDensityV2
-import ai.saniou.coreui.v2.theme.ThreadFontFamilyV2
-import ai.saniou.coreui.v2.theme.ThreadNavLayoutV2
-import ai.saniou.coreui.v2.theme.ThreadThemeModeV2
+import ai.saniou.coreui.components.content.BodyEmojiSize
+import ai.saniou.coreui.components.theme.ThreadAccent
+import ai.saniou.coreui.components.theme.ThreadDensity
+import ai.saniou.coreui.components.theme.ThreadFontFamily
+import ai.saniou.coreui.components.theme.ThreadNavLayout
+import ai.saniou.coreui.components.theme.ThreadThemeMode
 import ai.saniou.thread.domain.model.settings.AppearancePreferences
 import ai.saniou.thread.domain.model.consent.ThirdPartyService
 import ai.saniou.thread.network.doh.DohHealthSnapshot
@@ -30,32 +30,32 @@ data class SourceSetting(
  * The appearance values the shell and reading pages actually consume.
  *
  * [themeMode], [density] and [reducedMotion] drive the shell theme;
- * [fontScale] is the persisted type scale handed to `ThreadThemeV2`;
+ * [fontScale] is the persisted type scale handed to `ThreadTheme`;
  * [readerWidthDp]/[readerLineHeight] are the persisted reading measure handed to
- * article pages through `LocalReadingMeasureV2`. [fontFamily] and [accent] are the
- * token-set style the theme channel paints ([ThreadThemeStyleStoreV2]). Defaults
+ * article pages through `LocalReadingMeasure`. [fontFamily] and [accent] are the
+ * token-set style the theme channel paints ([ThreadThemeStyleStore]). Defaults
  * match the page design (720dp measure, 1.65 line height, stock stacks, indigo)
  * so hosts without a store keep their old look.
  */
 @Immutable
 data class SettingsAppearance(
-    val themeMode: ThreadThemeModeV2 = ThreadThemeModeV2.Paper,
-    val density: ThreadDensityV2 = ThreadDensityV2.Comfortable,
+    val themeMode: ThreadThemeMode = ThreadThemeMode.Paper,
+    val density: ThreadDensity = ThreadDensity.Comfortable,
     val reducedMotion: Boolean = false,
     val fontScale: Float = 1f,
     val readerWidthDp: Int = 720,
     val readerLineHeight: Float = 1.65f,
-    val fontFamily: ThreadFontFamilyV2 = ThreadFontFamilyV2.System,
-    val accent: ThreadAccentV2 = ThreadAccentV2.Default,
+    val fontFamily: ThreadFontFamily = ThreadFontFamily.System,
+    val accent: ThreadAccent = ThreadAccent.Default,
     /** 导航布局: auto / rail / bottom bar; pane count never follows this. */
-    val navLayout: ThreadNavLayoutV2 = ThreadNavLayoutV2.Auto,
+    val navLayout: ThreadNavLayout = ThreadNavLayout.Auto,
     /** Persisted destination ids in the reader's order; empty means the authored order. */
     val navOrder: List<String> = emptyList(),
     /** 阅读 -> 图片 / 视频 / 链接预览 / 表情大小 / 中英空格. */
     val showImages: Boolean = true,
     val showVideo: Boolean = true,
     val showLinkPreviews: Boolean = true,
-    val emojiSize: BodyEmojiSizeV2 = BodyEmojiSizeV2.Normal,
+    val emojiSize: BodyEmojiSize = BodyEmojiSize.Normal,
     val panguSpacing: Boolean = false,
     /** 行为 -> 树形话题默认展开 / 回复自动加载. */
     val nestedTreeDefaultExpanded: Boolean = false,
@@ -188,23 +188,23 @@ sealed interface SettingsEvent {
     data class PreferencesFailed(val message: String) : SettingsEvent
 
     data class ThemeSelected(val theme: ThemeChoice) : SettingsEvent
-    data class DensitySelected(val density: ThreadDensityV2) : SettingsEvent
+    data class DensitySelected(val density: ThreadDensity) : SettingsEvent
     data class MotionSelected(val reducedMotion: Boolean) : SettingsEvent
     data class FontScaleStep(val direction: Int) : SettingsEvent
     data class ReaderWidthStep(val direction: Int) : SettingsEvent
     data class ReaderLineHeightStep(val direction: Int) : SettingsEvent
-    data class FontFamilySelected(val fontFamily: ThreadFontFamilyV2) : SettingsEvent
-    data class AccentSelected(val accent: ThreadAccentV2) : SettingsEvent
+    data class FontFamilySelected(val fontFamily: ThreadFontFamily) : SettingsEvent
+    data class AccentSelected(val accent: ThreadAccent) : SettingsEvent
 
     /** 导航: layout, order and rebindable chords. */
-    data class NavLayoutSelected(val layout: ThreadNavLayoutV2) : SettingsEvent
+    data class NavLayoutSelected(val layout: ThreadNavLayout) : SettingsEvent
     data class NavOrderMoved(val destinationId: String, val direction: Int) : SettingsEvent
 
     /** 阅读: post content display. */
     data class ShowImagesChanged(val show: Boolean) : SettingsEvent
     data class ShowVideoChanged(val show: Boolean) : SettingsEvent
     data class LinkPreviewsChanged(val show: Boolean) : SettingsEvent
-    data class EmojiSizeSelected(val size: BodyEmojiSizeV2) : SettingsEvent
+    data class EmojiSizeSelected(val size: BodyEmojiSize) : SettingsEvent
     data class PanguSpacingChanged(val enabled: Boolean) : SettingsEvent
 
     /** 行为: nested-tree defaults. */

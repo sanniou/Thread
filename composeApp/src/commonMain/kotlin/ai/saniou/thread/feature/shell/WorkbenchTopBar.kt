@@ -1,15 +1,15 @@
 package ai.saniou.thread.feature.shell
 
-import ai.saniou.coreui.v2.patterns.ThreadPaneHeader
-import ai.saniou.coreui.v2.patterns.ThreadPopoverEntryV2
-import ai.saniou.coreui.v2.patterns.ThreadPopoverMenu
-import ai.saniou.coreui.v2.primitives.ThreadAvatar
-import ai.saniou.coreui.v2.primitives.ThreadAvatarSizeV2
-import ai.saniou.coreui.v2.primitives.ThreadChip
-import ai.saniou.coreui.v2.primitives.ThreadIconButton
-import ai.saniou.coreui.v2.primitives.ThreadIconButtonSizeV2
-import ai.saniou.coreui.v2.primitives.ThreadSearchGlyphV2
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.patterns.ThreadPaneHeader
+import ai.saniou.coreui.components.patterns.ThreadPopoverEntry
+import ai.saniou.coreui.components.patterns.ThreadPopoverMenu
+import ai.saniou.coreui.components.primitives.ThreadAvatar
+import ai.saniou.coreui.components.primitives.ThreadAvatarSize
+import ai.saniou.coreui.components.primitives.ThreadChip
+import ai.saniou.coreui.components.primitives.ThreadIconButton
+import ai.saniou.coreui.components.primitives.ThreadIconButtonSize
+import ai.saniou.coreui.components.primitives.ThreadSearchGlyph
+import ai.saniou.coreui.components.theme.ThreadTheme
 import ai.saniou.thread.feature.store.StoreEntry
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -60,8 +60,8 @@ internal fun ListPane(
     diagnostics: ShellDiagnosticsMenu?,
     list: @Composable () -> Unit,
 ) {
-    val colors = ThreadThemeV2.colors
-    val window = ThreadThemeV2.window
+    val colors = ThreadTheme.colors
+    val window = ThreadTheme.window
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -94,7 +94,7 @@ internal fun ListPane(
                     contentDescription = strings.refresh,
                     onClick = onRefresh,
                     loading = chrome.refreshing,
-                    size = ThreadIconButtonSizeV2.Compact,
+                    size = ThreadIconButtonSize.Compact,
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.Refresh,
@@ -129,7 +129,7 @@ private fun PhoneSourceChip(
     val items = buildList {
         chrome.sources.forEach { source ->
             add(
-                ThreadPopoverEntryV2.Item(
+                ThreadPopoverEntry.Item(
                     label = source.name,
                     onClick = {
                         open = false
@@ -138,9 +138,9 @@ private fun PhoneSourceChip(
                 ),
             )
         }
-        if (chrome.sources.isNotEmpty()) add(ThreadPopoverEntryV2.Divider)
+        if (chrome.sources.isNotEmpty()) add(ThreadPopoverEntry.Divider)
         add(
-            ThreadPopoverEntryV2.Item(
+            ThreadPopoverEntry.Item(
                 label = strings.addSource,
                 icon = Icons.Outlined.Add,
                 onClick = {
@@ -170,7 +170,7 @@ private fun PhoneSourceChip(
         ) {
             ThreadAvatar(
                 name = chrome.sourceName,
-                size = ThreadAvatarSizeV2.Sm,
+                size = ThreadAvatarSize.Sm,
                 source = chrome.sourceKind,
             )
         }
@@ -182,20 +182,20 @@ private fun SearchAffordance(
     strings: WorkbenchStrings,
     onClick: () -> Unit,
 ) {
-    val window = ThreadThemeV2.window
+    val window = ThreadTheme.window
     if (window.isPhone) {
         ThreadIconButton(
             contentDescription = strings.search,
             onClick = onClick,
-            size = ThreadIconButtonSizeV2.Compact,
+            size = ThreadIconButtonSize.Compact,
         ) {
-            ThreadSearchGlyphV2()
+            ThreadSearchGlyph()
         }
     } else {
         ThreadChip(
             label = strings.search,
             onClick = onClick,
-            leadingIcon = { ThreadSearchGlyphV2() },
+            leadingIcon = { ThreadSearchGlyph() },
         )
     }
 }
@@ -214,13 +214,13 @@ private fun ListOverflowMenu(
     storeSourceId: String = "",
 ) {
     var open by remember { mutableStateOf(false) }
-    val colors = ThreadThemeV2.colors
+    val colors = ThreadTheme.colors
     ThreadPopoverMenu(
         expanded = open,
         onDismissRequest = { open = false },
         items = buildList {
             add(
-                ThreadPopoverEntryV2.Item(
+                ThreadPopoverEntry.Item(
                     label = strings.toggleRail,
                     onClick = {
                         open = false
@@ -229,7 +229,7 @@ private fun ListOverflowMenu(
                 ),
             )
             add(
-                ThreadPopoverEntryV2.Item(
+                ThreadPopoverEntry.Item(
                     label = strings.toggleSourceColumn,
                     onClick = {
                         open = false
@@ -241,7 +241,7 @@ private fun ListOverflowMenu(
             // 命令面板是键盘入口，两者由同一个三态决定。
             storeCommand(storeEntry)?.let { command ->
                 add(
-                    ThreadPopoverEntryV2.Item(
+                    ThreadPopoverEntry.Item(
                         label = command.label,
                         icon = Icons.Outlined.Storefront,
                         onClick = {
@@ -256,9 +256,9 @@ private fun ListOverflowMenu(
                     ),
                 )
             }
-            add(ThreadPopoverEntryV2.Divider)
+            add(ThreadPopoverEntry.Divider)
             add(
-                ThreadPopoverEntryV2.Item(
+                ThreadPopoverEntry.Item(
                     label = strings.settings,
                     icon = Icons.Outlined.Settings,
                     onClick = {
@@ -270,9 +270,9 @@ private fun ListOverflowMenu(
             // 帧诊断 only appears when the host installed a diagnostics store: a
             // menu item that toggles nothing is worse than no item at all.
             diagnostics?.let { menu ->
-                add(ThreadPopoverEntryV2.Divider)
+                add(ThreadPopoverEntry.Divider)
                 add(
-                    ThreadPopoverEntryV2.Item(
+                    ThreadPopoverEntry.Item(
                         label = if (menu.enabled) "关闭帧诊断" else "开启帧诊断",
                         icon = Icons.Outlined.Speed,
                         onClick = {
@@ -287,7 +287,7 @@ private fun ListOverflowMenu(
         ThreadIconButton(
             contentDescription = strings.more,
             onClick = { open = true },
-            size = ThreadIconButtonSizeV2.Compact,
+            size = ThreadIconButtonSize.Compact,
             modifier = Modifier.testTag("workbench-overflow-menu"),
         ) {
             Icon(

@@ -1,6 +1,6 @@
 package ai.saniou.thread.feature.social
 
-import ai.saniou.coreui.v2.theme.ThreadSourceV2
+import ai.saniou.coreui.components.theme.ThreadSource
 import ai.saniou.thread.domain.model.social.SocialInteraction
 import ai.saniou.thread.domain.paging.PageAnchor
 import ai.saniou.thread.domain.paging.PageToken
@@ -38,7 +38,7 @@ val SocialInteractionOrder: List<SocialInteraction> = listOf(
 data class SocialSource(
     val id: String,
     val name: String,
-    val accent: ThreadSourceV2 = ThreadSourceV2.Social,
+    val accent: ThreadSource = ThreadSource.Social,
 )
 
 /**
@@ -101,7 +101,7 @@ data class SocialQuery(
  */
 @Immutable
 data class SocialPageData(
-    val items: List<SocialPostV2>,
+    val items: List<SocialPost>,
     val nextToken: PageToken? = null,
     val hasMore: Boolean = nextToken != null,
     val totalItems: Long? = null,
@@ -127,16 +127,16 @@ data class SocialSyncResult(
 /** A post with the chain of posts it answers and the replies known for it. */
 @Immutable
 data class SocialDetailData(
-    val post: SocialPostV2,
+    val post: SocialPost,
     /** Oldest-last chain of the post's parents, at most [SocialParentDepth] long. */
-    val parents: List<SocialPostV2> = emptyList(),
+    val parents: List<SocialPost> = emptyList(),
     /**
      * Replies already in the local cache when the detail was read, oldest first.
      *
      * These are real cached rows, never synthesized: an empty list means no cached
      * reply row, and the conversation read refines it with the server's answer.
      */
-    val replies: List<SocialPostV2> = emptyList(),
+    val replies: List<SocialPost> = emptyList(),
 )
 
 /** How many "in reply to" hops the detail view walks. */
@@ -196,10 +196,10 @@ interface SocialDependencies {
 
     /** Real interaction; the returned post carries the server's counts. */
     suspend fun interact(
-        item: SocialPostV2,
+        item: SocialPost,
         interaction: SocialInteraction,
         enabled: Boolean,
-    ): Result<SocialPostV2>
+    ): Result<SocialPost>
 
     /** The cached post plus its cached parent chain; null when it is not cached. */
     suspend fun detail(sourceId: String, postId: String): Result<SocialDetailData?>
@@ -212,7 +212,7 @@ interface SocialDependencies {
      * or its ancestors). A source that cannot read conversations fails; it never
      * answers with an empty list that would look like "no replies".
      */
-    suspend fun loadConversation(sourceId: String, postId: String): Result<List<SocialPostV2>>
+    suspend fun loadConversation(sourceId: String, postId: String): Result<List<SocialPost>>
 
     /**
      * Whether this source's connector can really publish a reply.
@@ -236,15 +236,15 @@ interface SocialDependencies {
      * synthesized row.
      */
     suspend fun reply(
-        item: SocialPostV2,
+        item: SocialPost,
         body: String,
         contentWarning: String? = null,
-    ): Result<SocialPostV2> = Result.failure(
+    ): Result<SocialPost> = Result.failure(
         UnsupportedOperationException("社交回复未接入"),
     )
 
     /** Navigation is a host concern; the page only reports the row. */
-    fun openItem(item: SocialPostV2) = Unit
+    fun openItem(item: SocialPost) = Unit
     fun openExternal(url: String) = Unit
 
     fun copyText(text: String) = Unit
@@ -284,10 +284,10 @@ interface SocialDependencies {
             )
 
             override suspend fun interact(
-                item: SocialPostV2,
+                item: SocialPost,
                 interaction: SocialInteraction,
                 enabled: Boolean,
-            ): Result<SocialPostV2> = Result.failure(
+            ): Result<SocialPost> = Result.failure(
                 UnsupportedOperationException("社交互动未接入"),
             )
 
@@ -301,19 +301,19 @@ interface SocialDependencies {
             override suspend fun loadConversation(
                 sourceId: String,
                 postId: String,
-            ): Result<List<SocialPostV2>> = Result.failure(
+            ): Result<List<SocialPost>> = Result.failure(
                 UnsupportedOperationException("社交回复未接入"),
             )
 
             override suspend fun reply(
-                item: SocialPostV2,
+                item: SocialPost,
                 body: String,
                 contentWarning: String?,
-            ): Result<SocialPostV2> = Result.failure(
+            ): Result<SocialPost> = Result.failure(
                 UnsupportedOperationException("社交回复未接入"),
             )
 
-            override fun openItem(item: SocialPostV2) = Unit
+            override fun openItem(item: SocialPost) = Unit
         }
     }
 }
@@ -322,7 +322,7 @@ interface SocialDependencies {
  * Maps a domain post into the row/reading model.
  *
  * Time labels are formatted here so the page renders no clocks and tests are
- * deterministic. Social posts keep the [ThreadSourceV2.Social] identity: the
+ * deterministic. Social posts keep the [ThreadSource.Social] identity: the
  * accent table maps forum sources by id, and a social source id (a Mastodon host)
  * has no forum identity of its own.
  */
@@ -330,12 +330,12 @@ fun socialPost(
     post: ai.saniou.thread.domain.model.social.SocialPost,
     sourceName: String,
     nowMs: Long,
-    accent: ThreadSourceV2 = ThreadSourceV2.Social,
-): SocialPostV2 = SocialPostV2(
+    accent: ThreadSource = ThreadSource.Social,
+): SocialPost = SocialPost(
     post = post,
     sourceName = sourceName,
     accent = accent,
     timeLabel = ai.saniou.thread.feature.format.relativeTimeLabel(nowMs, post.createdAtEpochMillis),
     absoluteTimeLabel = ai.saniou.thread.feature.format.absoluteDateTimeLabel(post.createdAtEpochMillis),
-    bodyText = ai.saniou.coreui.v2.content.BodyMarkupV2.toPlainText(post.body),
+    bodyText = ai.saniou.coreui.components.content.BodyMarkup.toPlainText(post.body),
 )

@@ -9,11 +9,11 @@ import ai.saniou.thread.domain.paging.PageToken
 import ai.saniou.thread.domain.repository.SourceRepository
 import ai.saniou.thread.domain.source.ConnectorRegistry
 import ai.saniou.thread.domain.source.MiniAppConnector
-import ai.saniou.thread.domain.source.MiniAppDetail
+import ai.saniou.thread.domain.source.MiniAppDetail as DomainMiniAppDetail
 import ai.saniou.thread.domain.source.MiniAppSort
 import ai.saniou.thread.domain.source.MiniAppSummary
 import ai.saniou.thread.feature.miniapp.MiniAppDependencies
-import ai.saniou.thread.feature.miniapp.MiniAppDetailV2
+import ai.saniou.thread.feature.miniapp.MiniAppDetail
 import ai.saniou.thread.feature.miniapp.MiniAppDirectoryPage
 import ai.saniou.thread.feature.miniapp.MiniAppRow
 import ai.saniou.thread.feature.miniapp.MiniAppUnsupportedException
@@ -85,7 +85,7 @@ class DomainMiniAppDependencies(
         }
     }
 
-    override suspend fun detail(sourceId: String, appId: String): Result<MiniAppDetailV2> {
+    override suspend fun detail(sourceId: String, appId: String): Result<MiniAppDetail> {
         val connector = connector(sourceId)
             ?: return Result.failure(MiniAppUnsupportedException())
         if (appId.isBlank()) {
@@ -166,7 +166,7 @@ internal fun MiniAppSummary.toRow(): MiniAppRow = MiniAppRow(
     authorName = author?.name?.takeIf { it.isNotBlank() } ?: author?.username,
 )
 
-internal fun MiniAppDetail.toDetail(): MiniAppDetailV2 = MiniAppDetailV2(
+internal fun DomainMiniAppDetail.toDetail(): MiniAppDetail = MiniAppDetail(
     row = summary.toRow(),
     discussionTopicId = discussionTopicId,
 )

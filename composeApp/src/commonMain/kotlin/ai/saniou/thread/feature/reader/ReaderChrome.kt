@@ -1,12 +1,12 @@
 package ai.saniou.thread.feature.reader
 
-import ai.saniou.coreui.v2.patterns.ThreadPopoverEntryV2
-import ai.saniou.coreui.v2.patterns.ThreadPopoverMenu
-import ai.saniou.coreui.v2.primitives.ThreadDivider
-import ai.saniou.coreui.v2.primitives.ThreadDividerOrientation
-import ai.saniou.coreui.v2.primitives.ThreadIconButton
-import ai.saniou.coreui.v2.primitives.ThreadIconButtonSizeV2
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.patterns.ThreadPopoverEntry
+import ai.saniou.coreui.components.patterns.ThreadPopoverMenu
+import ai.saniou.coreui.components.primitives.ThreadDivider
+import ai.saniou.coreui.components.primitives.ThreadDividerOrientation
+import ai.saniou.coreui.components.primitives.ThreadIconButton
+import ai.saniou.coreui.components.primitives.ThreadIconButtonSize
+import ai.saniou.coreui.components.theme.ThreadTheme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -46,10 +46,10 @@ internal fun ReaderHeader(
     onEvent: (ReaderEvent) -> Unit,
     onBack: (() -> Unit)?,
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
-    val window = ThreadThemeV2.window
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
+    val window = ThreadTheme.window
     var menuOpen by remember { mutableStateOf(false) }
 
     Row(
@@ -64,7 +64,7 @@ internal fun ReaderHeader(
             ThreadIconButton(
                 contentDescription = "返回",
                 onClick = onBack,
-                size = ThreadIconButtonSizeV2.Compact,
+                size = ThreadIconButtonSize.Compact,
             ) {
                 Text("‹", style = typography.sectionTitle, color = colors.ink)
             }
@@ -107,14 +107,14 @@ internal fun ReaderHeader(
             onClick = { onEvent(ReaderEvent.RefreshAll) },
             loading = state.refreshingAll,
             enabled = state.sources.isNotEmpty() && !state.refreshingAll,
-            size = ThreadIconButtonSizeV2.Compact,
+            size = ThreadIconButtonSize.Compact,
         ) {
             Icon(Icons.Outlined.Refresh, contentDescription = null)
         }
         ThreadIconButton(
             contentDescription = "添加订阅源",
             onClick = { onEvent(ReaderEvent.ShowAddSource) },
-            size = ThreadIconButtonSizeV2.Compact,
+            size = ThreadIconButtonSize.Compact,
         ) {
             Icon(Icons.Outlined.Add, contentDescription = null)
         }
@@ -122,21 +122,21 @@ internal fun ReaderHeader(
             expanded = menuOpen,
             onDismissRequest = { menuOpen = false },
             items = listOf(
-                ThreadPopoverEntryV2.Item(
+                ThreadPopoverEntry.Item(
                     label = "自动刷新设置",
                     onClick = {
                         menuOpen = false
                         onEvent(ReaderEvent.ShowScheduler)
                     },
                 ),
-                ThreadPopoverEntryV2.Item(
+                ThreadPopoverEntry.Item(
                     label = "导入订阅",
                     onClick = {
                         menuOpen = false
                         onEvent(ReaderEvent.ShowImport)
                     },
                 ),
-                ThreadPopoverEntryV2.Item(
+                ThreadPopoverEntry.Item(
                     label = "导出订阅",
                     onClick = {
                         menuOpen = false
@@ -148,7 +148,7 @@ internal fun ReaderHeader(
                 ThreadIconButton(
                     contentDescription = "更多订阅操作",
                     onClick = { menuOpen = true },
-                    size = ThreadIconButtonSizeV2.Compact,
+                    size = ThreadIconButtonSize.Compact,
                 ) {
                     Text("⋯", style = typography.label, color = colors.inkSecondary)
                 }
@@ -163,9 +163,9 @@ internal fun ReaderBanner(
     isError: Boolean,
     onDismiss: () -> Unit,
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -186,7 +186,7 @@ internal fun ReaderBanner(
         ThreadIconButton(
             contentDescription = "关闭提示",
             onClick = onDismiss,
-            size = ThreadIconButtonSizeV2.Compact,
+            size = ThreadIconButtonSize.Compact,
         ) {
             Text("×", style = typography.label, color = colors.inkMuted)
         }

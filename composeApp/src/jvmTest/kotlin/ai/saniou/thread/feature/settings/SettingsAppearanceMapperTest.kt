@@ -1,11 +1,11 @@
 package ai.saniou.thread.feature.settings
 
-import ai.saniou.coreui.v2.content.BodyEmojiSizeV2
-import ai.saniou.coreui.v2.theme.ThreadAccentV2
-import ai.saniou.coreui.v2.theme.ThreadDensityV2
-import ai.saniou.coreui.v2.theme.ThreadFontFamilyV2
-import ai.saniou.coreui.v2.theme.ThreadNavLayoutV2
-import ai.saniou.coreui.v2.theme.ThreadThemeModeV2
+import ai.saniou.coreui.components.content.BodyEmojiSize
+import ai.saniou.coreui.components.theme.ThreadAccent
+import ai.saniou.coreui.components.theme.ThreadDensity
+import ai.saniou.coreui.components.theme.ThreadFontFamily
+import ai.saniou.coreui.components.theme.ThreadNavLayout
+import ai.saniou.coreui.components.theme.ThreadThemeMode
 import ai.saniou.thread.domain.model.settings.AccentScheme
 import ai.saniou.thread.domain.model.settings.AppearancePreferences
 import ai.saniou.thread.domain.model.settings.InterfaceDensity
@@ -63,7 +63,7 @@ class SettingsAppearanceMapperTest {
         )
         assertEquals(ThemeMode.AMOLED, preferences.themeMode)
         assertEquals(
-            ThreadThemeModeV2.Amoled,
+            ThreadThemeMode.Amoled,
             SettingsAppearanceMapper.appearance(preferences).themeMode,
         )
         // A restart resolves the persisted value back to the same choice.
@@ -91,11 +91,11 @@ class SettingsAppearanceMapperTest {
     fun systemThemeFollowsThePlatformPreference() {
         // The persisted choice is SYSTEM; the palette is resolved at the root.
         assertEquals(ThemeMode.SYSTEM, ThemeChoice.System.persisted)
-        assertEquals(ThreadThemeModeV2.Paper, ThemeChoice.System.resolve(systemDark = false))
-        assertEquals(ThreadThemeModeV2.Graphite, ThemeChoice.System.resolve(systemDark = true))
+        assertEquals(ThreadThemeMode.Paper, ThemeChoice.System.resolve(systemDark = false))
+        assertEquals(ThreadThemeMode.Graphite, ThemeChoice.System.resolve(systemDark = true))
         // A host without the OS preference (test/preview) paints light.
         assertEquals(
-            ThreadThemeModeV2.Paper,
+            ThreadThemeMode.Paper,
             SettingsAppearanceMapper.appearance(
                 AppearancePreferences(themeMode = ThemeMode.SYSTEM),
             ).themeMode,
@@ -117,7 +117,7 @@ class SettingsAppearanceMapperTest {
             val roundTripped = SettingsAppearanceMapper.density(density)
             assertEquals(density, SettingsAppearanceMapper.density(roundTripped))
         }
-        for (style in ThreadDensityV2.entries) {
+        for (style in ThreadDensity.entries) {
             val domain = SettingsAppearanceMapper.density(style)
             assertEquals(style, SettingsAppearanceMapper.density(domain))
         }
@@ -209,19 +209,19 @@ class SettingsAppearanceMapperTest {
         assertEquals(2.2f, sanitized.readerLineHeight, 0.0001f)
     }
 
-    private fun mapperTheme(mode: ThemeMode): ThreadThemeModeV2 =
+    private fun mapperTheme(mode: ThemeMode): ThreadThemeMode =
         SettingsAppearanceMapper.themeChoice(mode).resolve(systemDark = false)
 
-    private fun expectedTheme(mode: ThemeMode): ThreadThemeModeV2 = when (mode) {
-        ThemeMode.SYSTEM, ThemeMode.LIGHT -> ThreadThemeModeV2.Paper
-        ThemeMode.DARK -> ThreadThemeModeV2.Graphite
-        ThemeMode.AMOLED -> ThreadThemeModeV2.Amoled
+    private fun expectedTheme(mode: ThemeMode): ThreadThemeMode = when (mode) {
+        ThemeMode.SYSTEM, ThemeMode.LIGHT -> ThreadThemeMode.Paper
+        ThemeMode.DARK -> ThreadThemeMode.Graphite
+        ThemeMode.AMOLED -> ThreadThemeMode.Amoled
     }
 
-    private fun expectedDensity(density: InterfaceDensity): ThreadDensityV2 = when (density) {
-        InterfaceDensity.COMPACT -> ThreadDensityV2.Compact
-        InterfaceDensity.COMFORTABLE -> ThreadDensityV2.Comfortable
-        InterfaceDensity.SPACIOUS -> ThreadDensityV2.Spacious
+    private fun expectedDensity(density: InterfaceDensity): ThreadDensity = when (density) {
+        InterfaceDensity.COMPACT -> ThreadDensity.Compact
+        InterfaceDensity.COMFORTABLE -> ThreadDensity.Comfortable
+        InterfaceDensity.SPACIOUS -> ThreadDensity.Spacious
     }
 
     @Test
@@ -243,17 +243,17 @@ class SettingsAppearanceMapperTest {
         // The control writes the domain value, and the painted style is its mirror.
         val serif = SettingsAppearanceMapper.withFontFamily(
             AppearancePreferences(),
-            ThreadFontFamilyV2.Serif,
+            ThreadFontFamily.Serif,
         )
         assertEquals(InterfaceFont.SERIF, serif.fontFamily)
-        val teal = SettingsAppearanceMapper.withAccent(serif, ThreadAccentV2.Teal)
+        val teal = SettingsAppearanceMapper.withAccent(serif, ThreadAccent.Teal)
         assertEquals(AccentScheme.TEAL, teal.accent)
         assertEquals(
-            ThreadFontFamilyV2.Serif,
+            ThreadFontFamily.Serif,
             SettingsAppearanceMapper.appearance(teal).fontFamily,
         )
-        assertEquals(ThreadAccentV2.Teal, SettingsAppearanceMapper.appearance(teal).accent)
-        assertEquals(ThreadAccentV2.Default, SettingsAppearanceMapper.accent(AccentScheme.INDIGO))
+        assertEquals(ThreadAccent.Teal, SettingsAppearanceMapper.appearance(teal).accent)
+        assertEquals(ThreadAccent.Default, SettingsAppearanceMapper.accent(AccentScheme.INDIGO))
     }
 
     @Test
@@ -266,14 +266,14 @@ class SettingsAppearanceMapperTest {
                 ),
             )
         }
-        assertEquals(ThreadNavLayoutV2.BottomBar, SettingsAppearanceMapper.navLayout(NavigationLayout.BOTTOM_BAR))
+        assertEquals(ThreadNavLayout.BottomBar, SettingsAppearanceMapper.navLayout(NavigationLayout.BOTTOM_BAR))
         for (size in PostEmojiSize.entries) {
             assertEquals(
                 size,
                 SettingsAppearanceMapper.emojiSize(SettingsAppearanceMapper.emojiSize(size)),
             )
         }
-        assertEquals(BodyEmojiSizeV2.Large, SettingsAppearanceMapper.emojiSize(PostEmojiSize.LARGE))
+        assertEquals(BodyEmojiSize.Large, SettingsAppearanceMapper.emojiSize(PostEmojiSize.LARGE))
 
         val preferences = SettingsAppearanceMapper.withNestedTreeDefaultExpanded(
             AppearancePreferences(),
@@ -299,12 +299,12 @@ class SettingsAppearanceMapperTest {
             windowOpacityPercent = 80,
         )
         val appearance = SettingsAppearanceMapper.appearance(preferences)
-        assertEquals(ThreadNavLayoutV2.Rail, appearance.navLayout)
+        assertEquals(ThreadNavLayout.Rail, appearance.navLayout)
         assertEquals(listOf("feed", "home"), appearance.navOrder)
         assertFalse(appearance.showImages)
         assertFalse(appearance.showVideo)
         assertFalse(appearance.showLinkPreviews)
-        assertEquals(BodyEmojiSizeV2.Small, appearance.emojiSize)
+        assertEquals(BodyEmojiSize.Small, appearance.emojiSize)
         assertTrue(appearance.panguSpacing)
         assertTrue(appearance.nestedTreeDefaultExpanded)
         assertFalse(appearance.nestedTreeAutoLoad)

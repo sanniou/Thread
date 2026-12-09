@@ -33,14 +33,14 @@ import androidx.compose.ui.text.style.TextOverflow
  * The honest-failure and empty/loading surfaces of the feed list: a partial-source banner with
  * a per-source retry, one-sentence refresh/stale notices with a real action, the filtered empty
  * state and the store's own paging footer. Split out of ThreadFeedListPane.kt to keep both files
- * under the 450-line budget; every function here dispatches a v2 FeedEvent.
+ * under the 450-line budget; every function here dispatches a FeedEvent.
  */
 
 /**
  * Partial-read failure of contract §4/§8: the sources that failed stay named with their own
  * message and their own retry, while the healthy rows above stay usable.
  *
- * The v2 reducer exposes one retry event for the failure set (`RetryFailedSources`), so a
+ * The reducer exposes one retry event for the failure set (`RetryFailedSources`), so a
  * per-source button dispatches exactly that; when more than one source failed the banner says
  * that the retry covers all of them instead of pretending it re-reads only one.
  */

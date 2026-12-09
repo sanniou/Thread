@@ -1,10 +1,10 @@
 package ai.saniou.thread.feature.shell
 
-import ai.saniou.coreui.v2.patterns.ThreadCommandItemV2
-import ai.saniou.coreui.v2.patterns.ThreadCommandPaletteSurface
-import ai.saniou.coreui.v2.patterns.ThreadCommandSectionV2
-import ai.saniou.coreui.v2.primitives.ThreadTextInputFocusTrackerV2
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.patterns.ThreadCommandItem
+import ai.saniou.coreui.components.patterns.ThreadCommandPaletteSurface
+import ai.saniou.coreui.components.patterns.ThreadCommandSection
+import ai.saniou.coreui.components.primitives.ThreadTextInputFocusTracker
+import ai.saniou.coreui.components.theme.ThreadTheme
 import ai.saniou.thread.feature.store.StoreEntry
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -49,11 +49,11 @@ import androidx.compose.ui.platform.testTag
  * 抽成纯函数是因为"没有广场就不显示入口"是 brief 的硬规则，而它埋在私有 composable
  * 里就只能靠 UI 测试间接覆盖；这样它可以被直接断言。
  */
-internal fun miniAppsCommand(supported: Boolean): ThreadCommandItemV2? =
+internal fun miniAppsCommand(supported: Boolean): ThreadCommandItem? =
     if (!supported) {
         null
     } else {
-        ThreadCommandItemV2(
+        ThreadCommandItem(
             id = "route:mini-apps",
             label = "应用广场",
             icon = Icons.Outlined.Widgets,
@@ -67,15 +67,15 @@ internal fun miniAppsCommand(supported: Boolean): ThreadCommandItemV2? =
  * 一个布尔值：`Hidden` 没有入口，`Retry` 有一个"暂时读不到"的入口（打开后可重试），
  * `Open` 直接进商城。抽成纯函数才能直接断言，而不必渲染整个面板。
  */
-internal fun storeCommand(entry: StoreEntry): ThreadCommandItemV2? =
+internal fun storeCommand(entry: StoreEntry): ThreadCommandItem? =
     when (entry) {
         StoreEntry.Hidden -> null
-        StoreEntry.Retry -> ThreadCommandItemV2(
+        StoreEntry.Retry -> ThreadCommandItem(
             id = "route:store-retry",
             label = "商城（暂时读不到，可重试）",
             icon = Icons.Outlined.Storefront,
         )
-        StoreEntry.Open -> ThreadCommandItemV2(
+        StoreEntry.Open -> ThreadCommandItem(
             id = "route:store",
             label = "商城",
             icon = Icons.Outlined.Storefront,
@@ -92,15 +92,15 @@ internal fun CommandPaletteOverlay(
     onCompose: () -> Unit,
     navOrder: List<String>,
 ) {
-    val colors = ThreadThemeV2.colors
-    val window = ThreadThemeV2.window
+    val colors = ThreadTheme.colors
+    val window = ThreadTheme.window
     val query = state.palette?.query.orEmpty()
     val actions = linkedMapOf<String, () -> Unit>()
     val goTo = WorkbenchDestination.railDestinations(chrome.chatSupported, navOrder)
         .mapIndexed { index, destination ->
             val id = "destination:" + destination.id
             actions[id] = { onAction(WorkbenchAction.SelectDestination(destination)) }
-            ThreadCommandItemV2(
+            ThreadCommandItem(
                 id = id,
                 label = strings.label(destination),
                 // The primary slots follow the displayed order, so reordering the
@@ -109,7 +109,7 @@ internal fun CommandPaletteOverlay(
                 icon = destination.icon,
             )
         } + listOf(
-        ThreadCommandItemV2(
+        ThreadCommandItem(
             id = "route:settings",
             label = strings.settings,
             icon = Icons.Outlined.Settings,
@@ -118,7 +118,7 @@ internal fun CommandPaletteOverlay(
         },
         // The social timeline lives in the Feed destination; the palette is the
         // keyboard route to it (the feed filter bar carries the pointer entry).
-        ThreadCommandItemV2(
+        ThreadCommandItem(
             id = "route:social",
             label = "社交动态",
             icon = Icons.Outlined.DynamicFeed,
@@ -134,7 +134,7 @@ internal fun CommandPaletteOverlay(
         },
         // History and 稍后读 are Library tabs (spec §6.8), so the palette opens the
         // tab inside the Library destination instead of a destination of its own.
-        ThreadCommandItemV2(
+        ThreadCommandItem(
             id = "route:history",
             label = "阅读历史",
             icon = Icons.Outlined.History,
@@ -148,7 +148,7 @@ internal fun CommandPaletteOverlay(
                 )
             }
         },
-        ThreadCommandItemV2(
+        ThreadCommandItem(
             id = "route:read-later",
             label = "稍后读",
             icon = Icons.Outlined.BookmarkBorder,
@@ -189,10 +189,10 @@ internal fun CommandPaletteOverlay(
         },
     )
     val actionItems = listOf(
-        ThreadCommandItemV2(id = "action:compose", label = strings.composeHint, icon = Icons.Outlined.Add),
-        ThreadCommandItemV2(id = "action:refresh", label = strings.refreshAll, icon = Icons.Outlined.Refresh),
-        ThreadCommandItemV2(id = "action:rail", label = strings.toggleRail),
-        ThreadCommandItemV2(id = "action:sources", label = strings.toggleSourceColumn),
+        ThreadCommandItem(id = "action:compose", label = strings.composeHint, icon = Icons.Outlined.Add),
+        ThreadCommandItem(id = "action:refresh", label = strings.refreshAll, icon = Icons.Outlined.Refresh),
+        ThreadCommandItem(id = "action:rail", label = strings.toggleRail),
+        ThreadCommandItem(id = "action:sources", label = strings.toggleSourceColumn),
     )
     actions["action:compose"] = {
         onAction(WorkbenchAction.ClosePalette)
@@ -213,7 +213,7 @@ internal fun CommandPaletteOverlay(
     val sourceItems = chrome.sources.map { source ->
         val id = "source:" + source.id
         actions[id] = { onAction(WorkbenchAction.SelectSource(source.id)) }
-        ThreadCommandItemV2(id = id, label = source.name)
+        ThreadCommandItem(id = id, label = source.name)
     }
     val normalized = query.trim()
     fun matches(label: String): Boolean =
@@ -221,14 +221,14 @@ internal fun CommandPaletteOverlay(
 
     val sections = buildList {
         val goToItems = goTo.filter { matches(it.label) }
-        if (goToItems.isNotEmpty()) add(ThreadCommandSectionV2(strings.commandGoTo, goToItems))
+        if (goToItems.isNotEmpty()) add(ThreadCommandSection(strings.commandGoTo, goToItems))
         val actionMatches = actionItems.filter { matches(it.label) }
         if (actionMatches.isNotEmpty()) {
-            add(ThreadCommandSectionV2(strings.commandActions, actionMatches))
+            add(ThreadCommandSection(strings.commandActions, actionMatches))
         }
         val sourceMatches = sourceItems.filter { matches(it.label) }
         if (sourceMatches.isNotEmpty()) {
-            add(ThreadCommandSectionV2(strings.commandSources, sourceMatches))
+            add(ThreadCommandSection(strings.commandSources, sourceMatches))
         }
     }
 
@@ -273,7 +273,7 @@ internal fun handleWorkbenchKey(
     onToggleQuickPanel: () -> Unit,
     /** False on phone geometry and while the reading pane is collapsed: nothing to focus. */
     paneFocusAvailable: Boolean,
-    textInputFocus: ThreadTextInputFocusTrackerV2,
+    textInputFocus: ThreadTextInputFocusTracker,
     navOrder: List<String>,
     shortcutOverrides: Map<String, String>,
 ): Boolean {

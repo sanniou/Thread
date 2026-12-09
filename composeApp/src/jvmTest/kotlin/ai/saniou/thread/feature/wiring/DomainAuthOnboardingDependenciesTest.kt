@@ -7,7 +7,7 @@ import ai.saniou.thread.domain.model.feed.AggregatedFeedPage
 import ai.saniou.thread.domain.model.forum.Channel
 import ai.saniou.thread.domain.model.forum.Comment
 import ai.saniou.thread.domain.model.forum.Topic
-import ai.saniou.thread.domain.model.forum.Account
+import ai.saniou.thread.domain.model.forum.Account as DomainAccount
 import ai.saniou.thread.domain.model.user.LoginStrategy
 import ai.saniou.thread.domain.repository.AccountRepository
 import ai.saniou.thread.domain.repository.SettingsRepository
@@ -44,7 +44,7 @@ class DomainAuthOnboardingDependenciesTest {
         val settings = RecordingOnboardingSettings()
         val accounts = RecordingOnboardingAccounts(
             listOf(
-                Account(
+                DomainAccount(
                     id = "a1",
                     sourceId = "tieba",
                     alias = null,
@@ -164,15 +164,15 @@ private class OnboardingSourceRepository(
 }
 
 private class RecordingOnboardingAccounts(
-    private val accounts: List<Account>,
+    private val accounts: List<DomainAccount>,
 ) : AccountRepository {
     private val flow = flowOf(accounts)
 
-    override fun getCurrentAccounts(): Flow<List<Account>> = flow
-    override fun getAccounts(sourceId: String): Flow<List<Account>> = flow
-    override fun getCurrentAccount(sourceId: String): Flow<Account?> = flowOf(accounts.firstOrNull())
-    override suspend fun addAccount(account: Account) = Unit
-    override suspend fun updateAccount(account: Account) = Unit
+    override fun getCurrentAccounts(): Flow<List<DomainAccount>> = flow
+    override fun getAccounts(sourceId: String): Flow<List<DomainAccount>> = flow
+    override fun getCurrentAccount(sourceId: String): Flow<DomainAccount?> = flowOf(accounts.firstOrNull())
+    override suspend fun addAccount(account: DomainAccount) = Unit
+    override suspend fun updateAccount(account: DomainAccount) = Unit
     override suspend fun deleteAccount(id: String) = Unit
     override suspend fun switchAccount(sourceId: String, id: String) = Unit
 }

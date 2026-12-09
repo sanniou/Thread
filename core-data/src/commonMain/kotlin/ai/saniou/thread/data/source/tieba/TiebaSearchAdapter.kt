@@ -21,7 +21,8 @@ import ai.saniou.thread.domain.paging.Page
 import ai.saniou.thread.domain.paging.PageRequest
 
 /**
- * Tieba 的令牌化搜索适配器（`Source.getSearchPage` / `getSearchPageV2` 的实现体）。
+ * Tieba 的令牌化搜索适配器（`Source.getSearchPage` 与富搜索页
+ * `ForumSearchConnector.searchPage` 的实现体）。
  *
  * 端点证据：`AppHybridTiebaApi.searchThread`（`GET mo/q/search/thread`，`pn` 一基、
  * `rn` 显式页大小、`st` 排序、`tt` 过滤、`fname` 吧内搜索），返回

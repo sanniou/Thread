@@ -24,14 +24,14 @@ interface AccountDependencies {
     fun strategy(sourceId: String): LoginStrategy?
 
     /** Live accounts across every source, current flags included. */
-    fun observeAccounts(): Flow<List<AccountV2>>
+    fun observeAccounts(): Flow<List<Account>>
 
     suspend fun switchAccount(sourceId: String, accountId: String): Result<Unit>
 
     /** Deletes the stored credential for [accountId]. */
     suspend fun signOut(sourceId: String, accountId: String): Result<Unit>
 
-    suspend fun login(sourceId: String, inputs: Map<String, String>): Result<AccountV2>
+    suspend fun login(sourceId: String, inputs: Map<String, String>): Result<Account>
 
     /**
      * Asks the source whether [accountId]'s stored credential still works.

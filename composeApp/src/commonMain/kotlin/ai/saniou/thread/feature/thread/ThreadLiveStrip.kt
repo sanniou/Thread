@@ -1,10 +1,10 @@
 package ai.saniou.thread.feature.thread
 
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.primitives.ThreadSpinner
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonSize
+import ai.saniou.coreui.components.primitives.ThreadButtonVariant
+import ai.saniou.coreui.components.primitives.ThreadSpinner
+import ai.saniou.coreui.components.theme.ThreadTheme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -41,9 +41,9 @@ internal fun ThreadLiveStrip(
     onDismissNotice: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
     if (live.newReplies <= 0 && live.notice == null && typingLabel == null) return
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -122,7 +122,7 @@ internal fun ThreadGapPill(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = ThreadThemeV2.spacing.s5),
+            .padding(horizontal = ThreadTheme.spacing.s5),
         horizontalArrangement = Arrangement.Center,
     ) {
         ThreadButton(
@@ -148,9 +148,9 @@ internal fun ThreadProgressPill(
     onOpen: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
     // A source whose replies are `No.<id>` has no floor to divide: printing
     // `65471724/991 楼 · 100%` was a real regression when NMB floors became ids. Those
     // sources page, so the honest progress is the page they are on.
@@ -205,9 +205,9 @@ internal fun ThreadProgressSheet(
     onJump: (Long) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
     val total = state.totalFloors
     val stops = buildList {
         add(1L)
@@ -219,7 +219,7 @@ internal fun ThreadProgressSheet(
             if (total !in this) add(total)
         }
     }
-    ai.saniou.coreui.v2.patterns.ThreadSheetScaffold(
+    ai.saniou.coreui.components.patterns.ThreadSheetScaffold(
         title = "阅读进度",
         subtitle = currentFloor?.let { "当前第 $it 楼" },
         onDismiss = onDismiss,

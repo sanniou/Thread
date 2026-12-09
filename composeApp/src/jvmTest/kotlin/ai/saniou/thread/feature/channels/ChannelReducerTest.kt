@@ -1,7 +1,7 @@
 package ai.saniou.thread.feature.channels
 
-import ai.saniou.coreui.v2.primitives.ThreadEmptyReasonV2
-import ai.saniou.coreui.v2.theme.ThreadSourceV2
+import ai.saniou.coreui.components.primitives.ThreadEmptyReason
+import ai.saniou.coreui.components.theme.ThreadSource
 import ai.saniou.thread.domain.paging.PageToken
 import ai.saniou.thread.feature.feed.FeedItem
 import kotlin.test.Test
@@ -15,12 +15,12 @@ class ChannelReducerTest {
     private val nmb = ChannelSource(
         id = "nmb",
         name = "A岛",
-        accent = ThreadSourceV2.Nmbxd,
+        accent = ThreadSource.Nmbxd,
     )
     private val tieba = ChannelSource(
         id = "tieba",
         name = "贴吧",
-        accent = ThreadSourceV2.Tieba,
+        accent = ThreadSource.Tieba,
     )
 
     private val catalog = listOf(
@@ -463,7 +463,7 @@ class ChannelReducerTest {
         assertEquals("加载失败", reduction.state.topicsError)
         assertNull(reduction.state.bannerMessage)
         assertEquals(ChannelTopicsPhase.Ready, reduction.state.topicsPhase)
-        assertEquals(ThreadEmptyReasonV2.Error, reduction.state.topicsEmptyReason())
+        assertEquals(ThreadEmptyReason.Error, reduction.state.topicsEmptyReason())
     }
 
     @Test
@@ -541,7 +541,7 @@ class ChannelReducerTest {
 
         assertTrue(reduction.state.visibleGroups.isEmpty())
         assertEquals(
-            ThreadEmptyReasonV2.FilteredEmpty,
+            ThreadEmptyReason.FilteredEmpty,
             reduction.state.catalogEmptyReason(),
         )
     }
@@ -564,7 +564,7 @@ class ChannelReducerTest {
         )
         assertTrue(first.state.autoRefreshTried)
         assertEquals(ChannelCatalogPhase.Ready, first.state.catalogPhase)
-        assertEquals(ThreadEmptyReasonV2.NoContent, first.state.catalogEmptyReason())
+        assertEquals(ThreadEmptyReason.NoContent, first.state.catalogEmptyReason())
 
         val second = ChannelReducer.reduce(
             first.state,
@@ -1014,7 +1014,7 @@ class ChannelFollowReducerTest {
                 ChannelSource(
                     id = "tieba",
                     name = "贴吧",
-                    accent = ThreadSourceV2.Tieba,
+                    accent = ThreadSource.Tieba,
                     supportsChannelFollow = supports,
                 ),
             ),

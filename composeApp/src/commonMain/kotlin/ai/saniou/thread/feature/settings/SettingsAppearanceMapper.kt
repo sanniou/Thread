@@ -1,12 +1,12 @@
 package ai.saniou.thread.feature.settings
 
-import ai.saniou.coreui.v2.content.BodyEmojiSizeV2
-import ai.saniou.coreui.v2.theme.ThreadAccentV2
-import ai.saniou.coreui.v2.theme.ThreadDensityV2
-import ai.saniou.coreui.v2.theme.ThreadFontFamilyV2
-import ai.saniou.coreui.v2.theme.ThreadNavLayoutV2
-import ai.saniou.coreui.v2.theme.ThreadThemeModeV2
-import ai.saniou.coreui.v2.theme.ThreadThemeStyleV2
+import ai.saniou.coreui.components.content.BodyEmojiSize
+import ai.saniou.coreui.components.theme.ThreadAccent
+import ai.saniou.coreui.components.theme.ThreadDensity
+import ai.saniou.coreui.components.theme.ThreadFontFamily
+import ai.saniou.coreui.components.theme.ThreadNavLayout
+import ai.saniou.coreui.components.theme.ThreadThemeMode
+import ai.saniou.coreui.components.theme.ThreadThemeStyle
 import ai.saniou.thread.domain.model.settings.AccentScheme
 import ai.saniou.thread.domain.model.settings.AppearancePreferences
 import ai.saniou.thread.domain.model.settings.InterfaceDensity
@@ -50,83 +50,83 @@ object SettingsAppearanceMapper {
     fun themeChoice(mode: ThemeMode): ThemeChoice = ThemeChoice.of(mode)
 
     /** The palette [choice] paints for the current platform preference. */
-    fun themeMode(choice: ThemeChoice, systemDark: Boolean): ThreadThemeModeV2 =
+    fun themeMode(choice: ThemeChoice, systemDark: Boolean): ThreadThemeMode =
         choice.resolve(systemDark)
 
-    fun density(density: InterfaceDensity): ThreadDensityV2 = when (density) {
-        InterfaceDensity.COMPACT -> ThreadDensityV2.Compact
-        InterfaceDensity.COMFORTABLE -> ThreadDensityV2.Comfortable
-        InterfaceDensity.SPACIOUS -> ThreadDensityV2.Spacious
+    fun density(density: InterfaceDensity): ThreadDensity = when (density) {
+        InterfaceDensity.COMPACT -> ThreadDensity.Compact
+        InterfaceDensity.COMFORTABLE -> ThreadDensity.Comfortable
+        InterfaceDensity.SPACIOUS -> ThreadDensity.Spacious
     }
 
-    fun density(density: ThreadDensityV2): InterfaceDensity = when (density) {
-        ThreadDensityV2.Compact -> InterfaceDensity.COMPACT
-        ThreadDensityV2.Comfortable -> InterfaceDensity.COMFORTABLE
-        ThreadDensityV2.Spacious -> InterfaceDensity.SPACIOUS
+    fun density(density: ThreadDensity): InterfaceDensity = when (density) {
+        ThreadDensity.Compact -> InterfaceDensity.COMPACT
+        ThreadDensity.Comfortable -> InterfaceDensity.COMFORTABLE
+        ThreadDensity.Spacious -> InterfaceDensity.SPACIOUS
     }
 
     fun reducedMotion(mode: MotionMode): Boolean = mode == MotionMode.REDUCED
 
-    fun fontFamily(font: InterfaceFont): ThreadFontFamilyV2 = when (font) {
-        InterfaceFont.SYSTEM -> ThreadFontFamilyV2.System
-        InterfaceFont.SERIF -> ThreadFontFamilyV2.Serif
-        InterfaceFont.MONO -> ThreadFontFamilyV2.Mono
+    fun fontFamily(font: InterfaceFont): ThreadFontFamily = when (font) {
+        InterfaceFont.SYSTEM -> ThreadFontFamily.System
+        InterfaceFont.SERIF -> ThreadFontFamily.Serif
+        InterfaceFont.MONO -> ThreadFontFamily.Mono
     }
 
-    fun fontFamily(font: ThreadFontFamilyV2): InterfaceFont = when (font) {
-        ThreadFontFamilyV2.System -> InterfaceFont.SYSTEM
-        ThreadFontFamilyV2.Serif -> InterfaceFont.SERIF
-        ThreadFontFamilyV2.Mono -> InterfaceFont.MONO
+    fun fontFamily(font: ThreadFontFamily): InterfaceFont = when (font) {
+        ThreadFontFamily.System -> InterfaceFont.SYSTEM
+        ThreadFontFamily.Serif -> InterfaceFont.SERIF
+        ThreadFontFamily.Mono -> InterfaceFont.MONO
     }
 
-    fun accent(accent: AccentScheme): ThreadAccentV2 = when (accent) {
-        AccentScheme.INDIGO -> ThreadAccentV2.Default
-        AccentScheme.TEAL -> ThreadAccentV2.Teal
-        AccentScheme.GREEN -> ThreadAccentV2.Green
-        AccentScheme.AMBER -> ThreadAccentV2.Amber
-        AccentScheme.ROSE -> ThreadAccentV2.Rose
-        AccentScheme.VIOLET -> ThreadAccentV2.Violet
+    fun accent(accent: AccentScheme): ThreadAccent = when (accent) {
+        AccentScheme.INDIGO -> ThreadAccent.Default
+        AccentScheme.TEAL -> ThreadAccent.Teal
+        AccentScheme.GREEN -> ThreadAccent.Green
+        AccentScheme.AMBER -> ThreadAccent.Amber
+        AccentScheme.ROSE -> ThreadAccent.Rose
+        AccentScheme.VIOLET -> ThreadAccent.Violet
     }
 
-    fun navLayout(layout: NavigationLayout): ThreadNavLayoutV2 = when (layout) {
-        NavigationLayout.AUTO -> ThreadNavLayoutV2.Auto
-        NavigationLayout.RAIL -> ThreadNavLayoutV2.Rail
-        NavigationLayout.BOTTOM_BAR -> ThreadNavLayoutV2.BottomBar
+    fun navLayout(layout: NavigationLayout): ThreadNavLayout = when (layout) {
+        NavigationLayout.AUTO -> ThreadNavLayout.Auto
+        NavigationLayout.RAIL -> ThreadNavLayout.Rail
+        NavigationLayout.BOTTOM_BAR -> ThreadNavLayout.BottomBar
     }
 
-    fun navLayout(layout: ThreadNavLayoutV2): NavigationLayout = when (layout) {
-        ThreadNavLayoutV2.Auto -> NavigationLayout.AUTO
-        ThreadNavLayoutV2.Rail -> NavigationLayout.RAIL
-        ThreadNavLayoutV2.BottomBar -> NavigationLayout.BOTTOM_BAR
+    fun navLayout(layout: ThreadNavLayout): NavigationLayout = when (layout) {
+        ThreadNavLayout.Auto -> NavigationLayout.AUTO
+        ThreadNavLayout.Rail -> NavigationLayout.RAIL
+        ThreadNavLayout.BottomBar -> NavigationLayout.BOTTOM_BAR
     }
 
-    fun emojiSize(size: PostEmojiSize): BodyEmojiSizeV2 = when (size) {
-        PostEmojiSize.SMALL -> BodyEmojiSizeV2.Small
-        PostEmojiSize.NORMAL -> BodyEmojiSizeV2.Normal
-        PostEmojiSize.LARGE -> BodyEmojiSizeV2.Large
+    fun emojiSize(size: PostEmojiSize): BodyEmojiSize = when (size) {
+        PostEmojiSize.SMALL -> BodyEmojiSize.Small
+        PostEmojiSize.NORMAL -> BodyEmojiSize.Normal
+        PostEmojiSize.LARGE -> BodyEmojiSize.Large
     }
 
-    fun emojiSize(size: BodyEmojiSizeV2): PostEmojiSize = when (size) {
-        BodyEmojiSizeV2.Small -> PostEmojiSize.SMALL
-        BodyEmojiSizeV2.Normal -> PostEmojiSize.NORMAL
-        BodyEmojiSizeV2.Large -> PostEmojiSize.LARGE
+    fun emojiSize(size: BodyEmojiSize): PostEmojiSize = when (size) {
+        BodyEmojiSize.Small -> PostEmojiSize.SMALL
+        BodyEmojiSize.Normal -> PostEmojiSize.NORMAL
+        BodyEmojiSize.Large -> PostEmojiSize.LARGE
     }
 
-    fun accent(accent: ThreadAccentV2): AccentScheme = when (accent) {
-        ThreadAccentV2.Default -> AccentScheme.INDIGO
-        ThreadAccentV2.Teal -> AccentScheme.TEAL
-        ThreadAccentV2.Green -> AccentScheme.GREEN
-        ThreadAccentV2.Amber -> AccentScheme.AMBER
-        ThreadAccentV2.Rose -> AccentScheme.ROSE
-        ThreadAccentV2.Violet -> AccentScheme.VIOLET
+    fun accent(accent: ThreadAccent): AccentScheme = when (accent) {
+        ThreadAccent.Default -> AccentScheme.INDIGO
+        ThreadAccent.Teal -> AccentScheme.TEAL
+        ThreadAccent.Green -> AccentScheme.GREEN
+        ThreadAccent.Amber -> AccentScheme.AMBER
+        ThreadAccent.Rose -> AccentScheme.ROSE
+        ThreadAccent.Violet -> AccentScheme.VIOLET
     }
 
     /**
      * The style the theme channel paints: an accent hue and a text family.
      * Restarting the app re-derives it from the persisted preferences.
      */
-    fun themeStyle(preferences: AppearancePreferences): ThreadThemeStyleV2 =
-        ThreadThemeStyleV2(
+    fun themeStyle(preferences: AppearancePreferences): ThreadThemeStyle =
+        ThreadThemeStyle(
             accent = accent(preferences.accent),
             fontFamily = fontFamily(preferences.fontFamily),
         )
@@ -166,7 +166,7 @@ object SettingsAppearanceMapper {
 
     fun withDensity(
         preferences: AppearancePreferences,
-        density: ThreadDensityV2,
+        density: ThreadDensity,
     ): AppearancePreferences = preferences.copy(density = density(density))
 
     fun withReducedMotion(
@@ -187,17 +187,17 @@ object SettingsAppearanceMapper {
 
     fun withFontFamily(
         preferences: AppearancePreferences,
-        font: ThreadFontFamilyV2,
+        font: ThreadFontFamily,
     ): AppearancePreferences = preferences.copy(fontFamily = fontFamily(font))
 
     fun withAccent(
         preferences: AppearancePreferences,
-        accent: ThreadAccentV2,
+        accent: ThreadAccent,
     ): AppearancePreferences = preferences.copy(accent = accent(accent))
 
     fun withNavLayout(
         preferences: AppearancePreferences,
-        layout: ThreadNavLayoutV2,
+        layout: ThreadNavLayout,
     ): AppearancePreferences = preferences.copy(navLayout = navLayout(layout))
 
     /** Persists the reader's order; the shell expands/validates it on read. */
@@ -217,7 +217,7 @@ object SettingsAppearanceMapper {
 
     fun withEmojiSize(
         preferences: AppearancePreferences,
-        size: BodyEmojiSizeV2,
+        size: BodyEmojiSize,
     ): AppearancePreferences = preferences.copy(postEmojiSize = emojiSize(size))
 
     fun withPanguSpacing(

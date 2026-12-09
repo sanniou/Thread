@@ -1,26 +1,26 @@
 package ai.saniou.thread.feature.article
 
-import ai.saniou.coreui.v2.patterns.ThreadListRow
-import ai.saniou.coreui.v2.primitives.ThreadBadgeDot
-import ai.saniou.coreui.v2.primitives.ThreadBadgeTone
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.primitives.ThreadDivider
-import ai.saniou.coreui.v2.primitives.ThreadEmptyReasonV2
-import ai.saniou.coreui.v2.primitives.ThreadEmptyState
-import ai.saniou.coreui.v2.primitives.ThreadErrorState
-import ai.saniou.coreui.v2.primitives.ThreadIconButton
-import ai.saniou.coreui.v2.primitives.ThreadIconButtonSizeV2
-import ai.saniou.coreui.v2.primitives.ThreadSkeletonLine
-import ai.saniou.coreui.v2.primitives.LocalThreadMediaViewerV2
-import ai.saniou.coreui.v2.primitives.ThreadImageV2
-import ai.saniou.coreui.v2.primitives.ThreadMediaViewerHostV2
-import ai.saniou.coreui.v2.primitives.ThreadTag
-import ai.saniou.coreui.v2.theme.LocalReadingMeasureV2
-import ai.saniou.coreui.v2.theme.ReadingMeasureV2
-import ai.saniou.coreui.v2.theme.ThreadFontStacksV2
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.patterns.ThreadListRow
+import ai.saniou.coreui.components.primitives.ThreadBadgeDot
+import ai.saniou.coreui.components.primitives.ThreadBadgeTone
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonSize
+import ai.saniou.coreui.components.primitives.ThreadButtonVariant
+import ai.saniou.coreui.components.primitives.ThreadDivider
+import ai.saniou.coreui.components.primitives.ThreadEmptyReason
+import ai.saniou.coreui.components.primitives.ThreadEmptyState
+import ai.saniou.coreui.components.primitives.ThreadErrorState
+import ai.saniou.coreui.components.primitives.ThreadIconButton
+import ai.saniou.coreui.components.primitives.ThreadIconButtonSize
+import ai.saniou.coreui.components.primitives.ThreadSkeletonLine
+import ai.saniou.coreui.components.primitives.LocalThreadMediaViewer
+import ai.saniou.coreui.components.primitives.ThreadImage
+import ai.saniou.coreui.components.primitives.ThreadMediaViewerHost
+import ai.saniou.coreui.components.primitives.ThreadTag
+import ai.saniou.coreui.components.theme.LocalReadingMeasure
+import ai.saniou.coreui.components.theme.ReadingMeasure
+import ai.saniou.coreui.components.theme.ThreadFontStacks
+import ai.saniou.coreui.components.theme.ThreadTheme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -49,9 +49,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.foundation.clickable
-import ai.saniou.coreui.v2.media.ThreadMediaSlotV2
-import ai.saniou.coreui.v2.primitives.ThreadMediaItemV2
-import ai.saniou.coreui.v2.primitives.ThreadImageViewerV2
+import ai.saniou.coreui.components.media.ThreadMediaSlot
+import ai.saniou.coreui.components.primitives.ThreadMediaItem
+import ai.saniou.coreui.components.primitives.ThreadImageViewer
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -77,7 +77,7 @@ internal fun ArticleBody(
     onOpenRelated: (ArticleSummary) -> Unit,
 ) {
     val article = state.article ?: return
-    val spacing = ThreadThemeV2.spacing
+    val spacing = ThreadTheme.spacing
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = spacing.s10),
@@ -105,13 +105,13 @@ internal fun ArticleBody(
 }
 
 @Composable
-internal fun ArticleHead(article: ArticleV2) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
-    val measure = LocalReadingMeasureV2.current
+internal fun ArticleHead(article: Article) {
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
+    val measure = LocalReadingMeasure.current
     val titleStyle = typography.articleBody.copy(
-        fontFamily = ThreadFontStacksV2.ui,
+        fontFamily = ThreadFontStacks.ui,
         fontSize = 32.sp,
         lineHeight = 40.sp,
         fontWeight = FontWeight.SemiBold,
@@ -172,10 +172,10 @@ internal fun ArticleHead(article: ArticleV2) {
  * remote image or a stock photo.
  */
 @Composable
-internal fun ArticleHero(article: ArticleV2) {
-    val colors = ThreadThemeV2.colors
-    val radii = ThreadThemeV2.radii
-    val openViewer = LocalThreadMediaViewerV2.current
+internal fun ArticleHero(article: Article) {
+    val colors = ThreadTheme.colors
+    val radii = ThreadTheme.radii
+    val openViewer = LocalThreadMediaViewer.current
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -185,7 +185,7 @@ internal fun ArticleHero(article: ArticleV2) {
             .clickable(enabled = article.hasHero) {
                 openViewer?.invoke(
                     listOf(
-                        ThreadMediaItemV2(
+                        ThreadMediaItem(
                             url = article.imageUrl ?: return@clickable,
                             description = "文章封面",
                         ),
@@ -196,7 +196,7 @@ internal fun ArticleHero(article: ArticleV2) {
             .testTag(ARTICLE_HERO_TAG),
         contentAlignment = Alignment.Center,
     ) {
-        ThreadImageV2(
+        ThreadImage(
             url = article.imageUrl,
             contentDescription = "文章封面",
             modifier = Modifier.fillMaxSize(),
@@ -212,12 +212,12 @@ internal fun ArticleHero(article: ArticleV2) {
  * wiring and rendered here. A source that supplies none renders nothing.
  */
 @Composable
-internal fun ArticleMedia(article: ArticleV2) {
-    val spacing = ThreadThemeV2.spacing
+internal fun ArticleMedia(article: Article) {
+    val spacing = ThreadTheme.spacing
     ReadingColumn {
         Spacer(Modifier.height(spacing.s4))
         article.media.forEach { clip ->
-            ThreadMediaSlotV2(clip = clip)
+            ThreadMediaSlot(clip = clip)
             Spacer(Modifier.height(spacing.s2))
         }
     }
@@ -225,11 +225,11 @@ internal fun ArticleMedia(article: ArticleV2) {
 
 @Composable
 internal fun ArticleBlockView(block: ArticleBlock) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
     val bodyStyle = typography.articleBody.withReadingLineHeight(
-        LocalReadingMeasureV2.current.lineHeightMultiplier,
+        LocalReadingMeasure.current.lineHeightMultiplier,
     )
 
     ReadingColumn {
@@ -304,7 +304,7 @@ internal fun ArticleBlockView(block: ArticleBlock) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(ThreadThemeV2.radii.smShape)
+                        .clip(ThreadTheme.radii.smShape)
                         .background(colors.surfaceSunken)
                         .padding(spacing.s5),
                 ) {
@@ -324,11 +324,11 @@ internal fun ArticleBlockView(block: ArticleBlock) {
 
 @Composable
 internal fun ReadingColumn(content: @Composable ColumnScope.() -> Unit) {
-    val measure = LocalReadingMeasureV2.current
-    val gutter = if (ThreadThemeV2.window.isPhone) {
-        ThreadThemeV2.spacing.gutterPagePhone
+    val measure = LocalReadingMeasure.current
+    val gutter = if (ThreadTheme.window.isPhone) {
+        ThreadTheme.spacing.gutterPagePhone
     } else {
-        ThreadThemeV2.spacing.gutterPageWide
+        ThreadTheme.spacing.gutterPageWide
     }
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -346,7 +346,7 @@ internal fun ReadingColumn(content: @Composable ColumnScope.() -> Unit) {
 
 /**
  * Scales a reading style's line height by the persisted multiplier, relative to
- * the design baseline ([ReadingMeasureV2.DEFAULT_LINE_HEIGHT_MULTIPLIER]) so the
+ * the design baseline ([ReadingMeasure.DEFAULT_LINE_HEIGHT_MULTIPLIER]) so the
  * default setting renders exactly as before.
  *
  * [minLineHeight]/[maxLineHeight] are sp clamps for display type: the article

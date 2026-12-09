@@ -10,14 +10,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.primitives.ThreadIconButton
-import ai.saniou.coreui.v2.primitives.ThreadIconButtonSizeV2
-import ai.saniou.coreui.v2.primitives.ThreadSurface
-import ai.saniou.coreui.v2.primitives.ThreadTag
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonSize
+import ai.saniou.coreui.components.primitives.ThreadButtonVariant
+import ai.saniou.coreui.components.primitives.ThreadIconButton
+import ai.saniou.coreui.components.primitives.ThreadIconButtonSize
+import ai.saniou.coreui.components.primitives.ThreadSurface
+import ai.saniou.coreui.components.primitives.ThreadTag
+import ai.saniou.coreui.components.theme.ThreadTheme
 
 /** Stable tag for one attachment chip; tests and hosts address a file by list position. */
 internal fun composeAttachmentTag(index: Int): String = "thread-compose-attachment-$index"
@@ -35,9 +35,9 @@ internal fun ComposeAttachmentList(
     modifier: Modifier = Modifier,
 ) {
     if (state.attachments.isEmpty()) return
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
     val statuses = state.attachmentStatuses
 
     Column(
@@ -78,7 +78,7 @@ internal fun ComposeAttachmentList(
                     contentDescription = "移除附件 ${chip.attachment.fileName}",
                     onClick = { onEvent(ComposeEvent.AttachmentRemoved(index)) },
                     enabled = !state.submitting,
-                    size = ThreadIconButtonSizeV2.Compact,
+                    size = ThreadIconButtonSize.Compact,
                 ) { Text("×", style = typography.label, color = colors.inkMuted) }
             }
         }
@@ -124,16 +124,16 @@ internal fun ComposeDraftPrompt(
     modifier: Modifier = Modifier,
 ) {
     val draft = state.pendingDraft ?: return
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
 
     ThreadSurface(
         modifier = modifier
             .fillMaxWidth()
             .testTag(COMPOSE_DRAFT_PROMPT_TAG),
         color = colors.surfaceSunken,
-        shape = ThreadThemeV2.radii.smShape,
+        shape = ThreadTheme.radii.smShape,
     ) {
         Column(
             modifier = Modifier

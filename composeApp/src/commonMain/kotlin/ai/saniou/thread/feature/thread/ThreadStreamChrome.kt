@@ -1,12 +1,12 @@
 package ai.saniou.thread.feature.thread
 
-import ai.saniou.coreui.v2.patterns.ThreadListRow
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.primitives.ThreadSpinner
-import ai.saniou.coreui.v2.primitives.ThreadTag
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.patterns.ThreadListRow
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonSize
+import ai.saniou.coreui.components.primitives.ThreadButtonVariant
+import ai.saniou.coreui.components.primitives.ThreadSpinner
+import ai.saniou.coreui.components.primitives.ThreadTag
+import ai.saniou.coreui.components.theme.ThreadTheme
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -49,9 +49,9 @@ internal fun ThreadBookmarkUpdateStrip(
     offer: BookmarkUpdateOffer,
     onEvent: (ThreadEvent) -> Unit,
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -105,21 +105,21 @@ internal fun ReadingProgress(state: ThreadState) {
             (index.toFloat() / pages).coerceIn(0f, 1f)
         }
     }
-    Box(Modifier.fillMaxWidth().height(2.dp).background(ThreadThemeV2.colors.hairline)) {
+    Box(Modifier.fillMaxWidth().height(2.dp).background(ThreadTheme.colors.hairline)) {
         Box(
             Modifier
                 .fillMaxWidth(fraction)
                 .fillMaxHeight()
-                .background(ThreadThemeV2.colors.accent),
+                .background(ThreadTheme.colors.accent),
         )
     }
 }
 
 @Composable
 internal fun ThreadTitleBlock(state: ThreadState) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
     val header = state.header ?: return
     Column(
         modifier = Modifier
@@ -209,9 +209,9 @@ internal fun ThreadFooter(
     listState: LazyListState,
     onEvent: (ThreadEvent) -> Unit,
 ) {
-    val colors = ThreadThemeV2.colors
-    val typography = ThreadThemeV2.typography
-    val spacing = ThreadThemeV2.spacing
+    val colors = ThreadTheme.colors
+    val typography = ThreadTheme.typography
+    val spacing = ThreadTheme.spacing
 
     // Only ask for the next page when this footer is actually on screen. The old effect fired
     // on every load regardless of scroll position, so a long topic paged itself to the end in
@@ -281,9 +281,9 @@ internal fun ThreadSuggestedTopics(
     onOpenTopic: (String) -> Unit,
 ) {
     if (topics.isEmpty()) return
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -319,9 +319,9 @@ internal fun ThreadBanner(
     actionLabel: String?,
     onAction: (() -> Unit)?,
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -352,18 +352,18 @@ internal fun ThreadBanner(
 
 @Composable
 internal fun ThreadLockedBanner() {
-    val colors = ThreadThemeV2.colors
+    val colors = ThreadTheme.colors
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 56.dp)
             .background(colors.surfaceSunken)
-            .padding(horizontal = ThreadThemeV2.spacing.s5),
+            .padding(horizontal = ThreadTheme.spacing.s5),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             text = "本帖已锁定，无法回复",
-            style = ThreadThemeV2.typography.uiBody,
+            style = ThreadTheme.typography.uiBody,
             color = colors.inkSecondary,
         )
     }

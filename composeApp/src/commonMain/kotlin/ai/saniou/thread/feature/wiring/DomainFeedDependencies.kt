@@ -45,7 +45,7 @@ import kotlin.time.ExperimentalTime
  *   that source hands back; the feed never parses it.
  * - A **keyword** query uses the source's token search page (`Source.getSearchPage`); a source
  *   without it fails honestly instead of returning an unfiltered feed or staying on page one.
- * - A **feed** query calls `Source.getFeedPageV2(request, feedRequest)`. Discourse maps the
+ * - A **feed** query calls `Source.getFeedPage(request, feedRequest)`. Discourse maps the
  *   zero-based feed page inside its adapter; Tieba/NMB fall back to their timeline channel's
  *   token page. The page number never appears in this layer.
  * - Per-source failures travel in [FeedPageData.failures]; successful sources keep their rows

@@ -1,18 +1,18 @@
 package ai.saniou.thread.feature.chat
 
-import ai.saniou.coreui.v2.patterns.ThreadPopoverEntryV2
-import ai.saniou.coreui.v2.patterns.ThreadPopoverMenu
-import ai.saniou.coreui.v2.primitives.ThreadAvatar
-import ai.saniou.coreui.v2.primitives.ThreadBadge
-import ai.saniou.coreui.v2.primitives.ThreadBadgeTone
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.primitives.ThreadSearchGlyphV2
-import ai.saniou.coreui.v2.primitives.ThreadAvatarSizeV2
-import ai.saniou.coreui.v2.primitives.ThreadIconButton
-import ai.saniou.coreui.v2.primitives.ThreadIconButtonSizeV2
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.patterns.ThreadPopoverEntry
+import ai.saniou.coreui.components.patterns.ThreadPopoverMenu
+import ai.saniou.coreui.components.primitives.ThreadAvatar
+import ai.saniou.coreui.components.primitives.ThreadBadge
+import ai.saniou.coreui.components.primitives.ThreadBadgeTone
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonSize
+import ai.saniou.coreui.components.primitives.ThreadButtonVariant
+import ai.saniou.coreui.components.primitives.ThreadSearchGlyph
+import ai.saniou.coreui.components.primitives.ThreadAvatarSize
+import ai.saniou.coreui.components.primitives.ThreadIconButton
+import ai.saniou.coreui.components.primitives.ThreadIconButtonSize
+import ai.saniou.coreui.components.theme.ThreadTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -43,11 +43,11 @@ internal fun ChatConversationHeader(
     onEvent: (ChatConversationEvent) -> Unit,
     onBack: (() -> Unit)?,
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
     var menuOpen by remember { mutableStateOf(false) }
-    val isPhone = ThreadThemeV2.window.isPhone
+    val isPhone = ThreadTheme.window.isPhone
     val channel = state.channel
     val title = channel?.title ?: "频道 ${state.channelId}"
     val subtitle = channel?.metaLabel?.takeIf { it.isNotBlank() }
@@ -58,7 +58,7 @@ internal fun ChatConversationHeader(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = ThreadThemeV2.window.panes.headerHeight)
+            .heightIn(min = ThreadTheme.window.panes.headerHeight)
             .padding(horizontal = spacing.s4),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(spacing.s2),
@@ -67,7 +67,7 @@ internal fun ChatConversationHeader(
             ThreadIconButton(
                 contentDescription = "返回",
                 onClick = onBack,
-                size = ThreadIconButtonSizeV2.Compact,
+                size = ThreadIconButtonSize.Compact,
                 modifier = Modifier.testTag("chat-back"),
             ) {
                 Text("‹", style = typography.sectionTitle, color = colors.ink)
@@ -75,7 +75,7 @@ internal fun ChatConversationHeader(
         }
         ThreadAvatar(
             name = if (channel?.direct == true) "@" else (channel?.title ?: "#"),
-            size = ThreadAvatarSizeV2.Sm,
+            size = ThreadAvatarSize.Sm,
             source = state.accent,
             contentDescription = null,
         )
@@ -106,9 +106,9 @@ internal fun ChatConversationHeader(
         ThreadIconButton(
             contentDescription = "搜索频道消息",
             onClick = { onEvent(ChatConversationEvent.ToggleSearch) },
-            size = ThreadIconButtonSizeV2.Compact,
+            size = ThreadIconButtonSize.Compact,
         ) {
-            ThreadSearchGlyphV2()
+            ThreadSearchGlyph()
         }
         if (state.aiSummarySupported) {
             // A labelled action on desktop, a compact glyph where the header is tight.
@@ -119,7 +119,7 @@ internal fun ChatConversationHeader(
                     selected = state.summaryOpen,
                     enabled = !state.summaryRunning,
                     loading = state.summaryRunning,
-                    size = ThreadIconButtonSizeV2.Compact,
+                    size = ThreadIconButtonSize.Compact,
                     modifier = Modifier.testTag(AI_SUMMARY_BUTTON_TAG),
                 ) {
                     Text(text = "AI", style = typography.micro, color = colors.inkSecondary)
@@ -146,7 +146,7 @@ internal fun ChatConversationHeader(
                 contentDescription = "消息线程",
                 onClick = { onEvent(ChatConversationEvent.ToggleThreadPanel) },
                 selected = state.threadPanelOpen,
-                size = ThreadIconButtonSizeV2.Compact,
+                size = ThreadIconButtonSize.Compact,
             ) {
                 Icon(
                     imageVector = Icons.Outlined.Forum,
@@ -159,7 +159,7 @@ internal fun ChatConversationHeader(
                 contentDescription = "置顶消息",
                 onClick = { onEvent(ChatConversationEvent.TogglePins) },
                 selected = state.pinsOpen,
-                size = ThreadIconButtonSizeV2.Compact,
+                size = ThreadIconButtonSize.Compact,
             ) {
                 Icon(
                     imageVector = Icons.Outlined.PushPin,
@@ -172,7 +172,7 @@ internal fun ChatConversationHeader(
                 contentDescription = "频道成员",
                 onClick = { onEvent(ChatConversationEvent.ToggleMembers) },
                 selected = state.membersOpen,
-                size = ThreadIconButtonSizeV2.Compact,
+                size = ThreadIconButtonSize.Compact,
             ) {
                 Icon(
                     imageVector = Icons.Outlined.People,
@@ -188,7 +188,7 @@ internal fun ChatConversationHeader(
             items = buildList {
                 if (isPhone) {
                     add(
-                        ThreadPopoverEntryV2.Item(
+                        ThreadPopoverEntry.Item(
                             label = "消息线程",
                             onClick = {
                                 menuOpen = false
@@ -197,7 +197,7 @@ internal fun ChatConversationHeader(
                         ),
                     )
                     add(
-                        ThreadPopoverEntryV2.Item(
+                        ThreadPopoverEntry.Item(
                             label = "置顶消息",
                             onClick = {
                                 menuOpen = false
@@ -206,7 +206,7 @@ internal fun ChatConversationHeader(
                         ),
                     )
                     add(
-                        ThreadPopoverEntryV2.Item(
+                        ThreadPopoverEntry.Item(
                             label = "频道成员",
                             onClick = {
                                 menuOpen = false
@@ -214,10 +214,10 @@ internal fun ChatConversationHeader(
                             },
                         ),
                     )
-                    add(ThreadPopoverEntryV2.Divider)
+                    add(ThreadPopoverEntry.Divider)
                 }
                 add(
-                    ThreadPopoverEntryV2.Item(
+                    ThreadPopoverEntry.Item(
                         label = "跳到上次阅读",
                         onClick = {
                             menuOpen = false
@@ -227,7 +227,7 @@ internal fun ChatConversationHeader(
                 )
                 if (state.aiSummarySupported) {
                     add(
-                        ThreadPopoverEntryV2.Item(
+                        ThreadPopoverEntry.Item(
                             label = "AI 总结",
                             onClick = {
                                 menuOpen = false
@@ -236,10 +236,10 @@ internal fun ChatConversationHeader(
                         ),
                     )
                 }
-                add(ThreadPopoverEntryV2.Divider)
-                ChatNotificationLevelV2.entries.forEach { level ->
+                add(ThreadPopoverEntry.Divider)
+                ChatNotificationLevel.entries.forEach { level ->
                     add(
-                        ThreadPopoverEntryV2.Item(
+                        ThreadPopoverEntry.Item(
                             label = "通知：${level.label}",
                             enabled = level != state.notificationLevel,
                             onClick = {
@@ -256,7 +256,7 @@ internal fun ChatConversationHeader(
                 ThreadIconButton(
                     contentDescription = "会话操作",
                     onClick = { menuOpen = true },
-                    size = ThreadIconButtonSizeV2.Compact,
+                    size = ThreadIconButtonSize.Compact,
                 ) {
                     Text("⋯", style = typography.sectionTitle, color = colors.inkSecondary)
                 }

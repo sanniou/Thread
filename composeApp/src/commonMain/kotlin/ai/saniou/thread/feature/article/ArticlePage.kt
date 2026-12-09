@@ -1,26 +1,26 @@
 package ai.saniou.thread.feature.article
 
-import ai.saniou.coreui.v2.patterns.ThreadListRow
-import ai.saniou.coreui.v2.primitives.ThreadBadgeDot
-import ai.saniou.coreui.v2.primitives.ThreadBadgeTone
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.primitives.ThreadDivider
-import ai.saniou.coreui.v2.primitives.ThreadEmptyReasonV2
-import ai.saniou.coreui.v2.primitives.ThreadEmptyState
-import ai.saniou.coreui.v2.primitives.ThreadErrorState
-import ai.saniou.coreui.v2.primitives.ThreadIconButton
-import ai.saniou.coreui.v2.primitives.ThreadIconButtonSizeV2
-import ai.saniou.coreui.v2.primitives.ThreadSkeletonLine
-import ai.saniou.coreui.v2.primitives.LocalThreadMediaViewerV2
-import ai.saniou.coreui.v2.primitives.ThreadImageV2
-import ai.saniou.coreui.v2.primitives.ThreadMediaViewerHostV2
-import ai.saniou.coreui.v2.primitives.ThreadTag
-import ai.saniou.coreui.v2.theme.LocalReadingMeasureV2
-import ai.saniou.coreui.v2.theme.ReadingMeasureV2
-import ai.saniou.coreui.v2.theme.ThreadFontStacksV2
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.patterns.ThreadListRow
+import ai.saniou.coreui.components.primitives.ThreadBadgeDot
+import ai.saniou.coreui.components.primitives.ThreadBadgeTone
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonSize
+import ai.saniou.coreui.components.primitives.ThreadButtonVariant
+import ai.saniou.coreui.components.primitives.ThreadDivider
+import ai.saniou.coreui.components.primitives.ThreadEmptyReason
+import ai.saniou.coreui.components.primitives.ThreadEmptyState
+import ai.saniou.coreui.components.primitives.ThreadErrorState
+import ai.saniou.coreui.components.primitives.ThreadIconButton
+import ai.saniou.coreui.components.primitives.ThreadIconButtonSize
+import ai.saniou.coreui.components.primitives.ThreadSkeletonLine
+import ai.saniou.coreui.components.primitives.LocalThreadMediaViewer
+import ai.saniou.coreui.components.primitives.ThreadImage
+import ai.saniou.coreui.components.primitives.ThreadMediaViewerHost
+import ai.saniou.coreui.components.primitives.ThreadTag
+import ai.saniou.coreui.components.theme.LocalReadingMeasure
+import ai.saniou.coreui.components.theme.ReadingMeasure
+import ai.saniou.coreui.components.theme.ThreadFontStacks
+import ai.saniou.coreui.components.theme.ThreadTheme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -49,9 +49,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.foundation.clickable
-import ai.saniou.coreui.v2.media.ThreadMediaSlotV2
-import ai.saniou.coreui.v2.primitives.ThreadMediaItemV2
-import ai.saniou.coreui.v2.primitives.ThreadImageViewerV2
+import ai.saniou.coreui.components.media.ThreadMediaSlot
+import ai.saniou.coreui.components.primitives.ThreadMediaItem
+import ai.saniou.coreui.components.primitives.ThreadImageViewer
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -95,7 +95,7 @@ fun ArticleScreen(
     }
     LaunchedEffect(store) { store.start() }
     val state by store.state.collectAsState()
-    ThreadMediaViewerHostV2(modifier = modifier) {
+    ThreadMediaViewerHost(modifier = modifier) {
         ArticlePage(
             state = state,
             onEvent = store::dispatch,
@@ -123,7 +123,7 @@ fun ArticlePage(
     onBack: (() -> Unit)? = null,
     onOpenRelated: (ArticleSummary) -> Unit = {},
 ) {
-    val colors = ThreadThemeV2.colors
+    val colors = ThreadTheme.colors
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -157,14 +157,14 @@ private fun ArticleHeader(
     state: ArticleState,
     onBack: (() -> Unit)?,
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
     val article = state.article
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = ThreadThemeV2.window.panes.headerHeight)
+            .heightIn(min = ThreadTheme.window.panes.headerHeight)
             .padding(horizontal = spacing.s5),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(spacing.s2),
@@ -173,7 +173,7 @@ private fun ArticleHeader(
             ThreadIconButton(
                 contentDescription = "返回",
                 onClick = onBack,
-                size = ThreadIconButtonSizeV2.Compact,
+                size = ThreadIconButtonSize.Compact,
             ) { Text("‹", style = typography.sectionTitle, color = colors.ink) }
         }
         Row(
@@ -198,8 +198,8 @@ private fun ArticleHeader(
 
 @Composable
 private fun ArticleBanner(message: String) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -209,7 +209,7 @@ private fun ArticleBanner(message: String) {
     ) {
         Text(
             text = message,
-            style = ThreadThemeV2.typography.uiBody,
+            style = ThreadTheme.typography.uiBody,
             color = colors.warn,
         )
     }
@@ -217,7 +217,7 @@ private fun ArticleBanner(message: String) {
 
 @Composable
 private fun ArticleLoading() {
-    val spacing = ThreadThemeV2.spacing
+    val spacing = ThreadTheme.spacing
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -246,7 +246,7 @@ private fun ArticleError(state: ArticleState, onEvent: (ArticleEvent) -> Unit) {
         title = "文章加载失败",
         message = state.errorMessage,
         onRetry = { onEvent(ArticleEvent.Retry) },
-        modifier = Modifier.fillMaxWidth().padding(top = ThreadThemeV2.spacing.s10),
+        modifier = Modifier.fillMaxWidth().padding(top = ThreadTheme.spacing.s10),
     )
 }
 
@@ -257,10 +257,10 @@ private fun ArticleEmpty(
     onBack: (() -> Unit)?,
 ) {
     ThreadEmptyState(
-        reason = ThreadEmptyReasonV2.NoContent,
+        reason = ThreadEmptyReason.NoContent,
         title = "这篇文章没有正文",
         body = "订阅源只提供了标题或摘要，可打开原文查看完整内容。",
-        modifier = Modifier.fillMaxWidth().padding(top = ThreadThemeV2.spacing.s10),
+        modifier = Modifier.fillMaxWidth().padding(top = ThreadTheme.spacing.s10),
         primaryAction = if (state.canOpenOriginal) {
             {
                 ThreadButton(
@@ -283,7 +283,7 @@ internal fun ArticleActions(
     state: ArticleState,
     onEvent: (ArticleEvent) -> Unit,
 ) {
-    val spacing = ThreadThemeV2.spacing
+    val spacing = ThreadTheme.spacing
     ReadingColumn {
         Spacer(Modifier.height(spacing.s4))
         ThreadDivider()
@@ -343,8 +343,8 @@ internal fun ArticleRelated(
     items: List<ArticleSummary>,
     onOpenRelated: (ArticleSummary) -> Unit,
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
     Column(Modifier.fillMaxWidth()) {
         ReadingColumn {
             Spacer(Modifier.height(spacing.s7))
@@ -352,7 +352,7 @@ internal fun ArticleRelated(
             Spacer(Modifier.height(spacing.s6))
             Text(
                 text = "相关阅读",
-                style = ThreadThemeV2.typography.sectionTitle,
+                style = ThreadTheme.typography.sectionTitle,
                 color = colors.ink,
             )
         }
@@ -369,7 +369,7 @@ internal fun ArticleRelated(
 }
 
 /**
- * Centered reading measure from [LocalReadingMeasureV2]: persisted width, 16dp
+ * Centered reading measure from [LocalReadingMeasure]: persisted width, 16dp
  * phone / 24dp wide gutters.
  */
 internal fun TextStyle.withReadingLineHeight(
@@ -377,7 +377,7 @@ internal fun TextStyle.withReadingLineHeight(
     minLineHeight: Float = 0f,
     maxLineHeight: Float = Float.MAX_VALUE,
 ): TextStyle {
-    val scaled = lineHeight.value * multiplier / ReadingMeasureV2.DEFAULT_LINE_HEIGHT_MULTIPLIER
+    val scaled = lineHeight.value * multiplier / ReadingMeasure.DEFAULT_LINE_HEIGHT_MULTIPLIER
     return copy(
         lineHeight = scaled.coerceIn(minLineHeight, maxLineHeight).sp,
         lineHeightStyle = LineHeightStyle(

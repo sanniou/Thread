@@ -93,10 +93,15 @@ interface Source {
     )
 
     /**
-     * Loads a connector-neutral feed page. Connectors may override this when their feed does not
-     * map to a channel, while channel-based sources get a useful common implementation.
+     * Loads a connector-neutral feed page by a **legacy opaque cursor**. Connectors may override
+     * this when their feed does not map to a channel, while channel-based sources get a useful
+     * common implementation.
+     *
+     * This is the `PagedResult` contract the legacy Pager/UI still uses. Token-based callers use
+     * [getFeedPage] instead; the two are separate methods on purpose, because the cursor path
+     * returns a raw connector cursor and the token path returns an adapter-owned [Page].
      */
-    suspend fun getFeedPage(cursor: String?): Result<PagedResult<Topic>> {
+    suspend fun getFeedPageByCursor(cursor: String?): Result<PagedResult<Topic>> {
         val channel = resolveFeedChannel().getOrElse { return Result.failure(it) }
         return getChannelTopics(
             channelId = channel.id,
@@ -205,8 +210,10 @@ interface Source {
      * 只有板块流的 source 默认把 feed 落到自己的 timeline/latest 板块。
      *
      * [feedRequest] 参与令牌指纹：筛选/排序变化后旧令牌必须过期，不能复用。
+     *
+     * 这是令牌分页的入口；返回 `PagedResult` 的游标版本是 [getFeedPageByCursor]。
      */
-    suspend fun getFeedPageV2(
+    suspend fun getFeedPage(
         request: PageRequest,
         feedRequest: FeedRequest,
     ): Result<Page<Topic>> {

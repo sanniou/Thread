@@ -13,27 +13,27 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
-import ai.saniou.coreui.v2.patterns.ThreadListRow
-import ai.saniou.coreui.v2.patterns.ThreadSectionHeader
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.primitives.ThreadChip
-import ai.saniou.coreui.v2.primitives.ThreadIconButton
-import ai.saniou.coreui.v2.primitives.ThreadIconButtonSizeV2
-import ai.saniou.coreui.v2.primitives.ThreadMinTouchTargetV2
-import ai.saniou.coreui.v2.primitives.ThreadSegmentedTabs
-import ai.saniou.coreui.v2.primitives.ThreadSpinner
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.patterns.ThreadListRow
+import ai.saniou.coreui.components.patterns.ThreadSectionHeader
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonSize
+import ai.saniou.coreui.components.primitives.ThreadButtonVariant
+import ai.saniou.coreui.components.primitives.ThreadChip
+import ai.saniou.coreui.components.primitives.ThreadIconButton
+import ai.saniou.coreui.components.primitives.ThreadIconButtonSize
+import ai.saniou.coreui.components.primitives.ThreadMinTouchTarget
+import ai.saniou.coreui.components.primitives.ThreadSegmentedTabs
+import ai.saniou.coreui.components.primitives.ThreadSpinner
+import ai.saniou.coreui.components.theme.ThreadTheme
 
 @Composable
 internal fun SourceSection(
     state: ComposeState,
     onEvent: (ComposeEvent) -> Unit,
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
 
     Column(verticalArrangement = Arrangement.spacedBy(spacing.s2)) {
         ThreadSectionHeader(title = "来源")
@@ -60,7 +60,7 @@ internal fun SourceSection(
             }
 
             state.sources.isEmpty() -> Row(
-                modifier = Modifier.heightIn(min = ThreadMinTouchTargetV2),
+                modifier = Modifier.heightIn(min = ThreadMinTouchTarget),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(spacing.s3),
             ) {
@@ -106,9 +106,9 @@ internal fun ChannelSection(
     state: ComposeState,
     onEvent: (ComposeEvent) -> Unit,
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
 
     Column(verticalArrangement = Arrangement.spacedBy(spacing.s2)) {
         ThreadSectionHeader(
@@ -120,7 +120,7 @@ internal fun ChannelSection(
                     onClick = { onEvent(ComposeEvent.RefreshChannels) },
                     loading = state.channelsPhase == ComposeChannelsPhase.Refreshing,
                     enabled = state.selectedSourceId != null && !state.submitting,
-                    size = ThreadIconButtonSizeV2.Compact,
+                    size = ThreadIconButtonSize.Compact,
                 ) {
                     Text("↻", style = typography.sectionTitle)
                 }
@@ -129,7 +129,7 @@ internal fun ChannelSection(
         Box(modifier = Modifier.fillMaxWidth().testTag(COMPOSE_CHANNELS_TAG)) {
             when {
                 state.channelsPhase == ComposeChannelsPhase.Loading && !state.hasChannels -> Row(
-                    modifier = Modifier.heightIn(min = ThreadMinTouchTargetV2),
+                    modifier = Modifier.heightIn(min = ThreadMinTouchTarget),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(spacing.s3),
                 ) {
@@ -190,7 +190,7 @@ internal fun ChannelSection(
                                 onClick = { onEvent(ComposeEvent.SelectChannel(channel.id)) },
                                 selected = channel.id == state.selectedChannelId,
                                 enabled = !state.submitting,
-                                minHeight = ThreadMinTouchTargetV2,
+                                minHeight = ThreadMinTouchTarget,
                                 modifier = Modifier.testTag(composeChannelTag(channel.id)),
                             )
                         }

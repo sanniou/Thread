@@ -27,7 +27,7 @@ internal object ProfileExtrasReducer {
 
     fun onPendingPostsLoaded(
         state: ProfileState,
-        posts: List<PendingPostV2>,
+        posts: List<PendingPost>,
     ): ProfileReduction = state.copy(
         pending = ProfilePendingList(
             items = posts,

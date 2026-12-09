@@ -1,28 +1,28 @@
 package ai.saniou.thread.feature.chat
 
-import ai.saniou.coreui.v2.patterns.ThreadPopoverEntryV2
-import ai.saniou.coreui.v2.patterns.ThreadPopoverMenu
-import ai.saniou.coreui.v2.patterns.ThreadSheetScaffold
-import ai.saniou.coreui.v2.primitives.ThreadAvatar
-import ai.saniou.coreui.v2.primitives.ThreadAvatarSizeV2
-import ai.saniou.coreui.v2.primitives.ThreadBadge
-import ai.saniou.coreui.v2.primitives.ThreadBadgeTone
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.primitives.ThreadDivider
-import ai.saniou.coreui.v2.primitives.ThreadEmptyReasonV2
-import ai.saniou.coreui.v2.primitives.ThreadEmptyState
-import ai.saniou.coreui.v2.primitives.ThreadErrorState
-import ai.saniou.coreui.v2.primitives.ThreadIconButton
-import ai.saniou.coreui.v2.primitives.ThreadIconButtonEmphasisV2
-import ai.saniou.coreui.v2.primitives.ThreadIconButtonSizeV2
-import ai.saniou.coreui.v2.primitives.ThreadSearchField
-import ai.saniou.coreui.v2.primitives.ThreadSearchGlyphV2
-import ai.saniou.coreui.v2.primitives.ThreadSpinner
-import ai.saniou.coreui.v2.primitives.ThreadTextField
-import ai.saniou.coreui.v2.primitives.ThreadTextFieldAppearanceV2
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.patterns.ThreadPopoverEntry
+import ai.saniou.coreui.components.patterns.ThreadPopoverMenu
+import ai.saniou.coreui.components.patterns.ThreadSheetScaffold
+import ai.saniou.coreui.components.primitives.ThreadAvatar
+import ai.saniou.coreui.components.primitives.ThreadAvatarSize
+import ai.saniou.coreui.components.primitives.ThreadBadge
+import ai.saniou.coreui.components.primitives.ThreadBadgeTone
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonSize
+import ai.saniou.coreui.components.primitives.ThreadButtonVariant
+import ai.saniou.coreui.components.primitives.ThreadDivider
+import ai.saniou.coreui.components.primitives.ThreadEmptyReason
+import ai.saniou.coreui.components.primitives.ThreadEmptyState
+import ai.saniou.coreui.components.primitives.ThreadErrorState
+import ai.saniou.coreui.components.primitives.ThreadIconButton
+import ai.saniou.coreui.components.primitives.ThreadIconButtonEmphasis
+import ai.saniou.coreui.components.primitives.ThreadIconButtonSize
+import ai.saniou.coreui.components.primitives.ThreadSearchField
+import ai.saniou.coreui.components.primitives.ThreadSearchGlyph
+import ai.saniou.coreui.components.primitives.ThreadSpinner
+import ai.saniou.coreui.components.primitives.ThreadTextField
+import ai.saniou.coreui.components.primitives.ThreadTextFieldAppearance
+import ai.saniou.coreui.components.theme.ThreadTheme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -73,15 +73,15 @@ import androidx.compose.ui.unit.dp
 
 @Composable
 internal fun ChatMessageRow(
-    message: ChatMessageV2,
-    replyTarget: ChatMessageV2?,
+    message: ChatMessage,
+    replyTarget: ChatMessage?,
     onEvent: (ChatConversationEvent) -> Unit,
     /** Thread detail renders context only; its actions live in the channel window. */
     interactive: Boolean = true,
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
     var menuOpen by remember(message.id) { mutableStateOf(false) }
     val background = if (message.own) colors.accentSoft else androidx.compose.ui.graphics.Color.Transparent
 
@@ -96,7 +96,7 @@ internal fun ChatMessageRow(
     ) {
         ThreadAvatar(
             name = message.authorName.ifBlank { "?" },
-            size = ThreadAvatarSizeV2.Sm,
+            size = ThreadAvatarSize.Sm,
             contentDescription = null,
         )
         Column(modifier = Modifier.weight(1f)) {
@@ -145,7 +145,7 @@ internal fun ChatMessageRow(
                             ThreadIconButton(
                                 contentDescription = "消息操作：${message.authorName}",
                                 onClick = { menuOpen = true },
-                                size = ThreadIconButtonSizeV2.Compact,
+                                size = ThreadIconButtonSize.Compact,
                             ) {
                                 Text(
                                     text = "⋯",
@@ -227,13 +227,13 @@ internal fun ChatMessageRow(
 }
 
 internal fun chatMessageMenuItems(
-    message: ChatMessageV2,
+    message: ChatMessage,
     onEvent: (ChatConversationEvent) -> Unit,
     dismiss: () -> Unit,
-): List<ThreadPopoverEntryV2> = buildList {
+): List<ThreadPopoverEntry> = buildList {
     if (!message.pending && !message.deleted) {
         add(
-            ThreadPopoverEntryV2.Item(
+            ThreadPopoverEntry.Item(
                 label = "👍 赞",
                 onClick = {
                     dismiss()
@@ -242,7 +242,7 @@ internal fun chatMessageMenuItems(
             ),
         )
         add(
-            ThreadPopoverEntryV2.Item(
+            ThreadPopoverEntry.Item(
                 label = "❤️ 喜欢",
                 onClick = {
                     dismiss()
@@ -251,7 +251,7 @@ internal fun chatMessageMenuItems(
             ),
         )
         add(
-            ThreadPopoverEntryV2.Item(
+            ThreadPopoverEntry.Item(
                 label = "😂 笑",
                 onClick = {
                     dismiss()
@@ -259,11 +259,11 @@ internal fun chatMessageMenuItems(
                 },
             ),
         )
-        add(ThreadPopoverEntryV2.Divider)
+        add(ThreadPopoverEntry.Divider)
     }
     if (message.body.isNotBlank() && !message.deleted) {
         add(
-            ThreadPopoverEntryV2.Item(
+            ThreadPopoverEntry.Item(
                 label = "复制消息",
                 onClick = {
                     dismiss()
@@ -274,7 +274,7 @@ internal fun chatMessageMenuItems(
     }
     if (!message.pending && !message.deleted) {
         add(
-            ThreadPopoverEntryV2.Item(
+            ThreadPopoverEntry.Item(
                 label = if (message.bookmarked) "取消收藏" else "收藏消息",
                 onClick = {
                     dismiss()
@@ -285,7 +285,7 @@ internal fun chatMessageMenuItems(
     }
     if (message.canFlag) {
         add(
-            ThreadPopoverEntryV2.Item(
+            ThreadPopoverEntry.Item(
                 label = "举报消息",
                 destructive = true,
                 onClick = {
@@ -297,7 +297,7 @@ internal fun chatMessageMenuItems(
     }
     message.threadId?.let { threadId ->
         add(
-            ThreadPopoverEntryV2.Item(
+            ThreadPopoverEntry.Item(
                 label = "在此线程中回复",
                 onClick = {
                     dismiss()
@@ -313,7 +313,7 @@ internal fun chatMessageMenuItems(
     }
     if (!message.deleted && !message.pending) {
         add(
-            ThreadPopoverEntryV2.Item(
+            ThreadPopoverEntry.Item(
                 label = if (message.pinned) "取消置顶" else "置顶消息",
                 onClick = {
                     dismiss()
@@ -324,7 +324,7 @@ internal fun chatMessageMenuItems(
     }
     if (message.canEdit) {
         add(
-            ThreadPopoverEntryV2.Item(
+            ThreadPopoverEntry.Item(
                 label = "编辑消息",
                 onClick = {
                     dismiss()
@@ -335,7 +335,7 @@ internal fun chatMessageMenuItems(
     }
     if (message.canDelete) {
         add(
-            ThreadPopoverEntryV2.Item(
+            ThreadPopoverEntry.Item(
                 label = "删除消息",
                 destructive = true,
                 onClick = {
@@ -347,7 +347,7 @@ internal fun chatMessageMenuItems(
     }
     if (message.canRestore) {
         add(
-            ThreadPopoverEntryV2.Item(
+            ThreadPopoverEntry.Item(
                 label = "恢复消息",
                 onClick = {
                     dismiss()
@@ -363,13 +363,13 @@ internal fun ChatReactionPill(
     reaction: ChatReaction,
     onClick: () -> Unit,
 ) {
-    val colors = ThreadThemeV2.colors
+    val colors = ThreadTheme.colors
     Box(
         modifier = Modifier
             .heightIn(min = 28.dp)
             .background(
                 color = if (reaction.reacted) colors.accentSoft else colors.surfaceSunken,
-                shape = RoundedCornerShape(ThreadThemeV2.radii.full),
+                shape = RoundedCornerShape(ThreadTheme.radii.full),
             )
             .clickable(onClick = onClick)
             .semantics {
@@ -380,7 +380,7 @@ internal fun ChatReactionPill(
     ) {
         Text(
             text = "${reaction.emoji} ${reaction.count}",
-            style = ThreadThemeV2.typography.micro,
+            style = ThreadTheme.typography.micro,
             color = if (reaction.reacted) colors.onAccentSoft else colors.inkSecondary,
         )
     }

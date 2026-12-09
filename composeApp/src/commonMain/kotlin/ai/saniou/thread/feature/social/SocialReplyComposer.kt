@@ -1,14 +1,14 @@
 package ai.saniou.thread.feature.social
 
-import ai.saniou.coreui.v2.primitives.ThreadAvatar
-import ai.saniou.coreui.v2.primitives.ThreadAvatarSizeV2
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.primitives.ThreadDivider
-import ai.saniou.coreui.v2.primitives.ThreadTextField
-import ai.saniou.coreui.v2.primitives.ThreadTextFieldAppearanceV2
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.primitives.ThreadAvatar
+import ai.saniou.coreui.components.primitives.ThreadAvatarSize
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonSize
+import ai.saniou.coreui.components.primitives.ThreadButtonVariant
+import ai.saniou.coreui.components.primitives.ThreadDivider
+import ai.saniou.coreui.components.primitives.ThreadTextField
+import ai.saniou.coreui.components.primitives.ThreadTextFieldAppearance
+import ai.saniou.coreui.components.theme.ThreadTheme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -62,9 +62,9 @@ internal fun SocialReplyComposerDock(
     onEvent: (SocialDetailEvent) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
     val composer = state.composer
     // Two independent gates: the reducer only opens a composer for a reply-capable
     // source, and the dock itself refuses to render otherwise (e.g. if the source's
@@ -94,7 +94,7 @@ internal fun SocialReplyComposerDock(
             ) {
                 ThreadAvatar(
                     name = target ?: "回复",
-                    size = ThreadAvatarSizeV2.Sm,
+                    size = ThreadAvatarSize.Sm,
                 )
                 Text(
                     text = if (target != null) "回复 $target" else "回复这条动态",
@@ -128,7 +128,7 @@ internal fun SocialReplyComposerDock(
                 onValueChange = { onEvent(SocialDetailEvent.ReplyBodyChanged(it)) },
                 modifier = Modifier.testTag(SOCIAL_REPLY_BODY_TAG),
                 placeholder = target?.let { "回复 $it…" } ?: "写下你的回复…",
-                appearance = ThreadTextFieldAppearanceV2.Composer,
+                appearance = ThreadTextFieldAppearance.Composer,
                 singleLine = false,
                 enabled = !composer.sending,
                 imeAction = ImeAction.Default,
@@ -142,7 +142,7 @@ internal fun SocialReplyComposerDock(
                     modifier = Modifier.testTag(SOCIAL_REPLY_WARNING_TAG),
                     label = "内容警告",
                     placeholder = "可选：折叠正文的提示语",
-                    appearance = ThreadTextFieldAppearanceV2.Boxed,
+                    appearance = ThreadTextFieldAppearance.Boxed,
                     singleLine = true,
                     enabled = !composer.sending,
                     contentDescription = "内容警告",

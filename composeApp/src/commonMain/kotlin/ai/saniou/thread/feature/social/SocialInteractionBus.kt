@@ -21,15 +21,15 @@ import kotlinx.coroutines.flow.asSharedFlow
  */
 class SocialInteractionBus {
 
-    private val events = MutableSharedFlow<SocialPostV2>(
+    private val events = MutableSharedFlow<SocialPost>(
         replay = 0,
         extraBufferCapacity = 16,
     )
 
-    val updates: SharedFlow<SocialPostV2> = events.asSharedFlow()
+    val updates: SharedFlow<SocialPost> = events.asSharedFlow()
 
     /** Publishes one server-confirmed post. Never throws when nobody is listening. */
-    fun publish(post: SocialPostV2) {
+    fun publish(post: SocialPost) {
         events.tryEmit(post)
     }
 

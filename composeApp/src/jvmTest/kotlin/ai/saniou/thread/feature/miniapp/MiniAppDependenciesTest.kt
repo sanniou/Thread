@@ -107,7 +107,7 @@ class MiniAppDependenciesTest {
     fun theRuntimeStateIsExternalOnlyWhenThePlatformCannotSandbox() = runTest {
         val port = RecordingPort(
             available = true,
-            detail = MiniAppDetailV2(
+            detail = MiniAppDetail(
                 row = MiniAppRow("clock", "时钟"),
                 discussionTopicId = "9",
             ),
@@ -130,7 +130,7 @@ class MiniAppDependenciesTest {
     fun theRuntimeStateIsEmbeddedOnlyWhenARealRuntimeUrlExists() = runTest {
         val port = RecordingPort(
             available = true,
-            detail = MiniAppDetailV2(row = MiniAppRow("clock", "时钟")),
+            detail = MiniAppDetail(row = MiniAppRow("clock", "时钟")),
             runtimeUrl = "https://forum.example/apps/clock?embed_mode=true",
             pageUrl = "https://forum.example/apps/clock",
         )
@@ -159,7 +159,7 @@ class MiniAppDependenciesTest {
     fun anAppWithoutADiscussionTopicOffersNoDiscussionEntry() = runTest {
         val port = RecordingPort(
             available = true,
-            detail = MiniAppDetailV2(row = MiniAppRow("clock", "时钟"), discussionTopicId = null),
+            detail = MiniAppDetail(row = MiniAppRow("clock", "时钟"), discussionTopicId = null),
             pageUrl = "https://forum.example/apps/clock",
         )
 
@@ -171,7 +171,7 @@ class MiniAppDependenciesTest {
     private class RecordingPort(
         private val available: Boolean,
         private val pages: List<MiniAppDirectoryPage> = emptyList(),
-        private val detail: MiniAppDetailV2? = null,
+        private val detail: MiniAppDetail? = null,
         private val failure: Throwable? = null,
         private val runtimeUrl: String? = null,
         private val pageUrl: String? = null,
@@ -202,7 +202,7 @@ class MiniAppDependenciesTest {
             return Result.success(page)
         }
 
-        override suspend fun detail(sourceId: String, appId: String): Result<MiniAppDetailV2> {
+        override suspend fun detail(sourceId: String, appId: String): Result<MiniAppDetail> {
             failure?.let { return Result.failure(it) }
             return detail?.let { Result.success(it) }
                 ?: Result.failure(MiniAppUnsupportedException())

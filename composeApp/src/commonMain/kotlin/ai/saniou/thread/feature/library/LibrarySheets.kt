@@ -1,13 +1,13 @@
 package ai.saniou.thread.feature.library
 
-import ai.saniou.coreui.v2.patterns.ThreadSheetScaffold
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.primitives.ThreadDivider
-import ai.saniou.coreui.v2.primitives.ThreadIconButton
-import ai.saniou.coreui.v2.primitives.ThreadIconButtonSizeV2
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.patterns.ThreadSheetScaffold
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonSize
+import ai.saniou.coreui.components.primitives.ThreadButtonVariant
+import ai.saniou.coreui.components.primitives.ThreadDivider
+import ai.saniou.coreui.components.primitives.ThreadIconButton
+import ai.saniou.coreui.components.primitives.ThreadIconButtonSize
+import ai.saniou.coreui.components.theme.ThreadTheme
 import ai.saniou.thread.domain.model.bookmark.Bookmark
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -67,11 +67,11 @@ internal fun LibraryRemoveSheet(
             } else {
                 "收藏会从本机资料库移除，来源内容不会被删除。"
             },
-            style = ThreadThemeV2.typography.uiBody,
-            color = ThreadThemeV2.colors.inkSecondary,
+            style = ThreadTheme.typography.uiBody,
+            color = ThreadTheme.colors.inkSecondary,
             modifier = Modifier.padding(
-                horizontal = ThreadThemeV2.spacing.s6,
-                vertical = ThreadThemeV2.spacing.s4,
+                horizontal = ThreadTheme.spacing.s6,
+                vertical = ThreadTheme.spacing.s4,
             ),
         )
     }
@@ -93,9 +93,9 @@ internal fun LibraryUndoBar(
         return
     }
     val removed = state.lastRemoved ?: return
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -123,7 +123,7 @@ internal fun LibraryUndoBar(
         ThreadIconButton(
             contentDescription = "关闭撤销提示",
             onClick = { onEvent(LibraryEvent.DismissUndo) },
-            size = ThreadIconButtonSizeV2.Compact,
+            size = ThreadIconButtonSize.Compact,
         ) {
             Icon(Icons.Outlined.Close, contentDescription = null)
         }
@@ -136,9 +136,9 @@ private fun LibraryBulkUndoBar(
     state: LibraryState,
     onEvent: (LibraryEvent) -> Unit,
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -177,9 +177,9 @@ internal fun LibraryDetailSheet(
     onEvent: (LibraryEvent) -> Unit,
 ) {
     val item = state.detailItem ?: return
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
     val bookmark = item.bookmark
 
     ThreadSheetScaffold(
@@ -295,8 +295,8 @@ internal fun LibraryDetailSheet(
 @Composable
 private fun DetailField(label: String, value: String) {
     if (value.isBlank()) return
-    val colors = ThreadThemeV2.colors
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val typography = ThreadTheme.typography
     Column(Modifier.fillMaxWidth()) {
         Text(text = label, style = typography.micro, color = colors.inkMuted)
         Text(
@@ -305,7 +305,7 @@ private fun DetailField(label: String, value: String) {
             color = colors.ink,
             modifier = Modifier.padding(top = 2.dp),
         )
-        ThreadDivider(modifier = Modifier.padding(top = ThreadThemeV2.spacing.s2))
+        ThreadDivider(modifier = Modifier.padding(top = ThreadTheme.spacing.s2))
     }
 }
 

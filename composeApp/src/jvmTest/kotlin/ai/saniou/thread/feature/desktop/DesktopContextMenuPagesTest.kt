@@ -39,7 +39,7 @@ import kotlin.test.Test
 /**
  * Right-click is a row-type contract, not a Feed-only accident (the audit found
  * Feed rows alone). Every surface below goes through the same
- * `ThreadListRow`/`threadPointerActionsV2` path and opens the row's real menu.
+ * `ThreadListRow`/`threadPointerActions` path and opens the row's real menu.
  */
 @OptIn(ExperimentalTestApi::class)
 class DesktopContextMenuPagesTest {

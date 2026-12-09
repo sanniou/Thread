@@ -29,7 +29,7 @@ interface ChatConversationDependencies {
 
     suspend fun messages(
         channelId: String,
-        direction: ChatMessageDirectionV2?,
+        direction: ChatMessageDirection?,
         targetMessageId: String?,
         fetchFromLastRead: Boolean,
     ): Result<ChatMessageWindow>
@@ -89,10 +89,10 @@ interface ChatConversationDependencies {
         channelId: String,
         messageId: String,
         emoji: String,
-        action: ChatReactionActionV2,
+        action: ChatReactionAction,
     ): Result<Unit>
 
-    suspend fun threads(channelId: String): Result<List<ChatThreadV2>>
+    suspend fun threads(channelId: String): Result<List<ChatThread>>
 
     /**
      * Replies inside one thread. The channel window has no thread filter, so a thread view uses
@@ -112,7 +112,7 @@ interface ChatConversationDependencies {
     suspend fun renameChannel(channelId: String, name: String): Result<Unit> =
         Result.failure(UnsupportedOperationException("频道改名尚未接入"))
 
-    suspend fun pins(channelId: String): Result<List<ChatPinV2>>
+    suspend fun pins(channelId: String): Result<List<ChatPin>>
 
     suspend fun pin(channelId: String, messageId: String): Result<Unit>
 
@@ -126,12 +126,12 @@ interface ChatConversationDependencies {
 
     suspend fun setNotificationLevel(
         channelId: String,
-        level: ChatNotificationLevelV2,
+        level: ChatNotificationLevel,
     ): Result<Unit>
 
-    suspend fun search(channelId: String, query: String): Result<List<ChatMessageV2>>
+    suspend fun search(channelId: String, query: String): Result<List<ChatMessage>>
 
-    suspend fun members(channelId: String, query: String?): Result<List<ChatMemberV2>>
+    suspend fun members(channelId: String, query: String?): Result<List<ChatMember>>
 
     /** Add usernames to the channel; the server's validation text surfaces unchanged. */
     suspend fun addMembers(channelId: String, usernames: List<String>): Result<Unit> =
@@ -184,7 +184,7 @@ interface ChatConversationDependencies {
 
             override suspend fun messages(
                 channelId: String,
-                direction: ChatMessageDirectionV2?,
+                direction: ChatMessageDirection?,
                 targetMessageId: String?,
                 fetchFromLastRead: Boolean,
             ): Result<ChatMessageWindow> =
@@ -219,10 +219,10 @@ interface ChatConversationDependencies {
                 channelId: String,
                 messageId: String,
                 emoji: String,
-                action: ChatReactionActionV2,
+                action: ChatReactionAction,
             ): Result<Unit> = Result.failure(UnsupportedOperationException("表情回应尚未接入"))
 
-            override suspend fun threads(channelId: String): Result<List<ChatThreadV2>> =
+            override suspend fun threads(channelId: String): Result<List<ChatThread>> =
                 Result.failure(UnsupportedOperationException("消息线程尚未接入"))
 
             override suspend fun renameChannel(
@@ -230,7 +230,7 @@ interface ChatConversationDependencies {
                 name: String,
             ): Result<Unit> = Result.failure(UnsupportedOperationException("频道改名尚未接入"))
 
-            override suspend fun pins(channelId: String): Result<List<ChatPinV2>> =
+            override suspend fun pins(channelId: String): Result<List<ChatPin>> =
                 Result.failure(UnsupportedOperationException("置顶消息尚未接入"))
 
             override suspend fun pin(channelId: String, messageId: String): Result<Unit> =
@@ -255,20 +255,20 @@ interface ChatConversationDependencies {
 
             override suspend fun setNotificationLevel(
                 channelId: String,
-                level: ChatNotificationLevelV2,
+                level: ChatNotificationLevel,
             ): Result<Unit> =
                 Result.failure(UnsupportedOperationException("通知设置尚未接入"))
 
             override suspend fun search(
                 channelId: String,
                 query: String,
-            ): Result<List<ChatMessageV2>> =
+            ): Result<List<ChatMessage>> =
                 Result.failure(UnsupportedOperationException("频道内搜索尚未接入"))
 
             override suspend fun members(
                 channelId: String,
                 query: String?,
-            ): Result<List<ChatMemberV2>> =
+            ): Result<List<ChatMember>> =
                 Result.failure(UnsupportedOperationException("频道成员尚未接入"))
         }
     }

@@ -1,16 +1,16 @@
 package ai.saniou.thread.feature.profile
 
-import ai.saniou.coreui.v2.patterns.ThreadListRow
-import ai.saniou.coreui.v2.primitives.ThreadBadge
-import ai.saniou.coreui.v2.primitives.ThreadBadgeTone
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.primitives.ThreadEmptyReasonV2
-import ai.saniou.coreui.v2.primitives.ThreadEmptyState
-import ai.saniou.coreui.v2.primitives.ThreadFilterChip
-import ai.saniou.coreui.v2.primitives.ThreadSpinner
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.patterns.ThreadListRow
+import ai.saniou.coreui.components.primitives.ThreadBadge
+import ai.saniou.coreui.components.primitives.ThreadBadgeTone
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonSize
+import ai.saniou.coreui.components.primitives.ThreadButtonVariant
+import ai.saniou.coreui.components.primitives.ThreadEmptyReason
+import ai.saniou.coreui.components.primitives.ThreadEmptyState
+import ai.saniou.coreui.components.primitives.ThreadFilterChip
+import ai.saniou.coreui.components.primitives.ThreadSpinner
+import ai.saniou.coreui.components.theme.ThreadTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -44,8 +44,8 @@ internal fun LazyListScope.profileActivitySection(
 ) {
     if (state.showsActivityFilters) {
         item(key = "profile-activity-filters", contentType = "profile-filters") {
-            val spacing = ThreadThemeV2.spacing
-            val gutter = ThreadThemeV2.window.pageGutter(spacing)
+            val spacing = ThreadTheme.spacing
+            val gutter = ThreadTheme.window.pageGutter(spacing)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -120,7 +120,7 @@ internal fun LazyListScope.profileActionListSection(
         list.items.isEmpty() -> {
             item(key = "profile-${tab.name}-empty") {
                 ThreadEmptyState(
-                    reason = ThreadEmptyReasonV2.NoContent,
+                    reason = ThreadEmptyReason.NoContent,
                     title = emptyTitle,
                     body = emptyBody,
                 )
@@ -152,8 +152,8 @@ private fun ProfileActionRow(
     action: ProfileAction,
     onEvent: (ProfileEvent) -> Unit,
 ) {
-    val colors = ThreadThemeV2.colors
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val typography = ThreadTheme.typography
     val title = action.title.ifBlank {
         action.excerpt.lineSequence().firstOrNull().orEmpty()
     }.ifBlank { action.label }
@@ -162,7 +162,7 @@ private fun ProfileActionRow(
         title = title,
         meta = meta,
         onClick = { onEvent(ProfileEvent.OpenTopic(action.topicId)) },
-        minHeight = if (ThreadThemeV2.window.isPhone) 64.dp else 68.dp,
+        minHeight = if (ThreadTheme.window.isPhone) 64.dp else 68.dp,
         badges = {
             ThreadBadge(text = action.label, tone = ThreadBadgeTone.Neutral)
         },
@@ -188,9 +188,9 @@ internal fun LazyListScope.profilePagingFooter(
 ) {
     if (itemCount == 0) return
     item(key = "$keyPrefix-footer", contentType = "profile-footer") {
-        val colors = ThreadThemeV2.colors
-        val typography = ThreadThemeV2.typography
-        val spacing = ThreadThemeV2.spacing
+        val colors = ThreadTheme.colors
+        val typography = ThreadTheme.typography
+        val spacing = ThreadTheme.spacing
         Row(
             modifier = Modifier
                 .fillMaxWidth()

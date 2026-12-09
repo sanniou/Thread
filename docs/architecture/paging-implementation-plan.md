@@ -17,9 +17,9 @@ never derives a page from a floor.
   (`NmbSource.kt:177-205`, `:369-412`).
 - Social uses `max_id`/`min_id` over a local cache; Library/Inbox/Reader use
   local offset + count.
-- UI page arithmetic currently lives in `FeedReducerV2.kt:242-251`,
-  `ThreadReducerV2.kt:268-296` (and jump at `:351-362`), and
-  `DomainFeedDependenciesV2.kt:147/177/229`.
+- UI page arithmetic currently lives in `FeedReducer.kt:242-251`,
+  `ThreadReducer.kt:268-296` (and jump at `:351-362`), and
+  `DomainFeedDependencies.kt:147/177/229`.
 
 ## Wave 1 — contract and conformance (no UI behavior change)
 
@@ -63,7 +63,7 @@ Deliverables:
    page base:
    - `getChannelTopicsPage(...): Result<Page<Topic>>`
    - `getTopicCommentsPage(...): Result<Page<Comment>>`
-   - `getFeedPageV2(...): Result<Page<Topic>>`
+   - `getFeedPage(...): Result<Page<Topic>>`
    - `getSearchPage(...): Result<Page<Topic>>`
    - `jump(...): Result<Page<Comment>?>` for topic surfaces.
 2. Sources keep their native calls but return normalized `Page<T>`:
@@ -90,22 +90,22 @@ Deliverables:
 Exit criteria: adapter tests green; UI still uses existing `PagedResult`
 methods, so no behavior change on screens.
 
-## Wave 3 — v2 surfaces store tokens only
+## Wave 3 — every surface stores tokens only
 
 Deliverables:
 
-1. `FeedStateV2`/`FeedDependenciesV2`/`FeedStoreV2`: replace `page: Int`
+1. `FeedState`/`FeedDependencies`/`FeedStore`: replace `page: Int`
    with `nextToken: PageToken?`, `previousToken`, `hasMore`,
    `totalItems`/`totalPages`. The
    reducer never increments a page.
-2. `DomainFeedDependenciesV2`: per-source paging, and a
+2. `DomainFeedDependencies`: per-source paging, and a
    `FeedMergeCoordinator` for multi-source reads with per-source buffers,
    dedupe by `sourceId:itemId`, and `hasMore = any source has token or buffer`.
-3. `SearchStateV2`/`DomainSearchDependenciesV2`: token-based pages; search
+3. `SearchState`/`DomainSearchDependencies`: token-based pages; search
    page bases stay adapter-local.
-4. `ChannelStateV2`/`DomainChannelDependenciesV2`: token-based
+4. `ChannelState`/`DomainChannelDependencies`: token-based
    `nextToken`; no `items.isNotEmpty()` inference for `hasMore`.
-5. `ThreadStateV2`/`ThreadReducerV2`/`DomainThreadDependenciesV2`:
+5. `ThreadState`/`ThreadReducer`/`DomainThreadDependencies`:
    - window sources use window tokens (`postIds`/`postNumber`);
    - page-slice sources use a bounded `ensureTopicComments(token)` plus
      `getTopicCommentsPage(token)`;
@@ -118,7 +118,7 @@ Deliverables:
    separate, and keep `hasMore = nextToken != null && served < total`.
 
 Exit criteria: no `page + 1`, `page - 1`, or `cursor.toInt()` in
-`composeApp/.../v2` outside adapter mapping; full suite green; per-surface
+`composeApp/.../feature` outside adapter mapping; full suite green; per-surface
 scroll tests prove append keeps the anchor and jump replaces the window.
 
 ## Wave 4 — legacy Pager and cleanup
@@ -130,7 +130,7 @@ Deliverables:
    reuses stale keys.
 2. Convert legacy repositories to token-based fetches where they still feed
    the old UI (`feature-forum`, `feature-feed`, `feature-reader`).
-3. Remove the now-dead `page` fields and `ThreadRequestV2.page`.
+3. Remove the now-dead `page` fields and `ThreadRequest.page`.
 4. Add a repo-wide grep guard test/CI check: `page + 1`, `page - 1`,
    `cursor.toIntOrNull` are only allowed in source adapters and their tests.
 
@@ -197,7 +197,7 @@ Residual at Wave 1:
 
 ### Wave 2 — done (source adapters own tokens, not committed by the implementer)
 
-Scope kept to Wave 2: no v2 UI/state/reducer touched, every existing
+Scope kept to Wave 2: no UI/state/reducer touched, every existing
 `PagedResult` method keeps its old behavior, and the new token methods sit
 next to them.
 
@@ -223,7 +223,7 @@ next to them.
   adapter reports more and `previous` only when a previous page exists. The
   token payload is the next request's native page.
 - `Source` (core-domain): `getChannelTopicsPage`, `getTopicCommentsPage`,
-  `getFeedPageV2`, `getSearchPage`, `jump` with honest
+  `getFeedPage`, `getSearchPage`, `jump` with honest
   `UnsupportedOperationException` defaults.
 - Discourse: channel/feed are zero-based (converted in the adapter), comments
   and search one-based. `more_topics_url` / `more_full_page_results` /
@@ -267,11 +267,14 @@ Commands run: `JAVA_HOME=/usr/lib/jvm/java-21-openjdk ./gradlew
 Decisions taken during Wave 2:
 
 - New methods are additive; `getChannelTopics`/`getTopicComments`/
-  `getFeedPage` keep their legacy cursors so the legacy UI cannot regress.
-- `getFeedPageV2(request: PageRequest)` takes no `FeedRequest`: it serves the
-  default feed only. Filtered feeds need the request in the signature (Wave
-  3); relying on the fingerprint alone would let a filter change reuse a
-  token.
+  `getFeedPageByCursor` keep their legacy cursors so the legacy UI cannot
+  regress. The token-paged feed entry point took the unversioned name
+  `getFeedPage(request, feedRequest)` once it accepted the `FeedRequest`
+  (Wave 3); the legacy cursor path is the one that carries the `ByCursor`
+  suffix.
+- `getFeedPage(request: PageRequest, feedRequest: FeedRequest)` serves the
+  filtered feed: `feedRequest` participates in the token fingerprint, so a
+  filter change cannot reuse a token.
 - Adapters never infer "more" from a full page when the source has an explicit
   signal; a full page is only the last-resort fallback for sources without one
   (NMB).
@@ -320,35 +323,35 @@ Found while reviewing the Wave 2 diff, before committing it:
   `DiscoursePagingAdapterTest.poOnlyDoesNotClaimAServerTotalBecauseTheFilterIsClientSide`,
   and the Tieba/NMB/registry assertions now check the specific unit field.
 
-Residual: no v2 surface consumes these fields yet (Wave 3), so the fix is
+Residual: no surface consumed these fields yet at that point (Wave 3), so the fix is
 contract-level only.
 
-### Wave 3 — done (v2 surfaces pass tokens only)
+### Wave 3 — done (surfaces pass tokens only)
 
-- **Channel**: `ChannelStateV2.nextToken: PageToken?`, `hasMore/totalItems/totalPages`
-  come from the adapter page; `DomainChannelDependenciesV2` builds one
+- **Channel**: `ChannelState.nextToken: PageToken?`, `hasMore/totalItems/totalPages`
+  come from the adapter page; `DomainChannelDependencies` builds one
   `PageRequest` (fingerprint `channel`, `timeline`) and never derives a page
   number from the list.
-- **Feed**: `FeedStateV2.sourceTokens: Map<sourceId, PageToken>`; a new
+- **Feed**: `FeedState.sourceTokens: Map<sourceId, PageToken>`; a new
   `FeedMergeCoordinator` owns per-source buffers, dedupes by `sourceId:itemId`
   and emits one bounded UI page. Filter/sort/keyword changes clear tokens
-  (`FeedQueryV2(emptyMap())`) so the next read restarts every source. A failed
+  (`FeedQuery(emptyMap())`) so the next read restarts every source. A failed
   source keeps its token for retry.
-- **Search**: `SearchStateV2.sourceTokens`; the 1-based search base stays in
+- **Search**: `SearchState.sourceTokens`; the 1-based search base stays in
   `NumberedPageTokens`. A source without `getSearchPage` keeps only its grouped
-  first page and reports `SearchSourceIssueKindV2.Unsupported`; on continuation
+  first page and reports `SearchSourceIssueKind.Unsupported`; on continuation
   it is skipped instead of silently re-fetching page one.
-- **Thread**: page-slice sources send `ThreadRequestV2.token` and read exactly
+- **Thread**: page-slice sources send `ThreadRequest.token` and read exactly
   one `Page<Comment>`; `buildTokenPage` no longer slices an in-memory list.
   `totalFloors` is `totalItems + 1` only when the adapter declared a row count,
   otherwise the jump dialog is open-ended. Jump goes through
   `JumpRequest`/`JumpCapability`: EXACT focuses the returned row, NEAREST_PAGE
   focuses it when present and otherwise reports the floor is not on that page.
 - **Guard**: `PagingArithmeticGuardTest` strips comments/strings and fails on
-  `page±1`, `cursor.toInt*`, `page.toIntOrNull` in `composeApp/.../v2`, with an
+  `page±1`, `cursor.toInt*`, `page.toIntOrNull` in `composeApp/.../feature`, with an
   allow-list of exactly profile follow/activity and chat PM (outside Wave 3).
 
-`FeedDependenciesV2.load(query, append)` carries the append/restart decision
+`FeedDependencies.load(query, append)` carries the append/restart decision
 explicitly. It must not be inferred from an empty token map: an exhausted
 source (`next == null`) can still hold buffered rows, and treating that as a
 restart refetched page one and stalled the "load more" loop.
@@ -382,8 +385,8 @@ restart refetched page one and stalled the "load more" loop.
   `ReaderRepository.getArticlesPage(..., request)` return `Result<Page<T>>` with
   `totalItems`. The Reader page returns `Page<ArticleWithSource>` because the row
   needs the joined source name.
-- v2 surfaces: `LibraryQueryV2.offset` → `anchor: PageAnchor`,
-  `LibraryStateV2/InboxStateV2/ReaderStateV2` carry `nextToken` + `hasMore` +
+- Local surfaces: `LibraryQuery.offset` → `anchor: PageAnchor`,
+  `LibraryState/InboxState/ReaderState` carry `nextToken` + `hasMore` +
   total, events/effects carry `PageAnchor`, load-more uses
   `PageAnchor.After(previous.nextToken)`, retry reuses the same token, and a
   filter/query/search change clears the token and reloads from `Start`. A
@@ -391,7 +394,7 @@ restart refetched page one and stalled the "load more" loop.
 - `ReaderArticleStore` was split out of `ReaderRepositoryImpl` so both files stay
   under 450 lines; it owns article reads, marks and the two page shapes.
 - `PagingArithmeticGuardTest.localKeysetSurfacesDoNotUseOffsets` fails if any
-  identifier containing `offset` reappears under `v2/{library,inbox,reader}`.
+  identifier containing `offset` reappears under `feature/{library,inbox,reader}`.
 
 Residual: no backward paging (forward-only, `previousToken` is always null); the
 local surfaces have no jump. Legacy `PagedResult` and the offset repository
@@ -400,8 +403,8 @@ social cache still page by connector number/offset and are outside this item.
 
 ### Wave 3 item 7 — done (social timeline uses cursor keyset tokens)
 
-The last surface whose UI owned a page/offset number is migrated. `SocialStateV2`
-now stores `nextToken: PageToken?` + `hasMore`; `SocialQueryV2.offset` became
+The last surface whose UI owned a page/offset number is migrated. `SocialState`
+now stores `nextToken: PageToken?` + `hasMore`; `SocialQuery.offset` became
 `anchor: PageAnchor`. The connector `max_id`/`min_id` cursor was **not** exposed:
 it stays inside `SocialRepository.refresh`, and the UI token is the local cache
 position.
@@ -433,8 +436,8 @@ position.
   (createdAt = cursor AND sourceId = cursorSourceId AND id < cursorId)`,
   `LIMIT :limit`. The repository reads `limit + 1`, so `next` exists only when
   another row really does; `totalItems` comes from `countSocialTimeline`.
-- v2: `SocialPageDataV2` carries `nextToken`/`hasMore`/`totalItems`;
-  `SocialStateV2` derives `hasMore` from the token only. Refresh, filter and
+- Social: `SocialPageData` carries `nextToken`/`hasMore`/`totalItems`;
+  `SocialState` derives `hasMore` from the token only. Refresh, filter and
   source changes clear the token and load from `Start`; load-more uses
   `Sync(query(PageAnchor.After(token)), older = true, append = true)` so the
   older connector page is synced **and then** the cache is read at the same
@@ -448,10 +451,10 @@ position.
   source/query token, adapter fingerprint equality, scoped totals, empty scope),
   `SocialCursorTokensTest` 4 (round-trip, wrong surface/kind, stale query,
   forward-only anchors);
-  `SocialReducerV2Test` 30 (token append, append retry, stale restart, token-only
-  `hasMore`), `SocialStoreV2Test` 2 (a load-more `Sync` failure is routed as an
+  `SocialReducerTest` 30 (token append, append retry, stale restart, token-only
+  `hasMore`), `SocialStoreTest` 2 (a load-more `Sync` failure is routed as an
   append failure, so a stale anchor restarts and a transient one keeps the
-  token); `DomainSocialDependenciesV2Test` 24 and
+  token); `DomainSocialDependenciesTest` 24 and
   `SocialTimelineWiringIntegrationTest` 8 (real adapter + real repository token
   continuation and older sync). Commands run:
   `JAVA_HOME=/usr/lib/jvm/java-21-openjdk ./gradlew :composeApp:jvmTest
@@ -460,7 +463,7 @@ position.
   `Thread Desktop offline startup probe passed: discourse, nmb, tieba`.
 
 Residual for this item: forward-only (no previous token, no jump); no search
-text is exposed by the v2 social surface yet, so it always passes an empty query
+text is exposed by the social surface yet, so it always passes an empty query
 (the fingerprint still binds it); the connector cursor direction is unchanged.
 
 ### Wave 3 item 8 — done (profile lists and chat PM use connector tokens)
@@ -484,30 +487,30 @@ connector page/offset any more; the connector signatures are unchanged.
   untouched.
 - `core-data/.../paging/LocalPagingQueries.kt`: `profileTopics(sourceId, userId)`,
   `profileActions(sourceId, userId, tab, filter)`, `profileFollowers(sourceId, userId,
-  kind)`, `chatPm(sourceId, folder)`. `composeApp/.../wiring/ConnectorPagingTokensV2.kt`
+  kind)`, `chatPm(sourceId, folder)`. `composeApp/.../wiring/ConnectorPagingTokens.kt`
   is the only place that builds `ConnectorPageTokens`, so the adapter fingerprint is the
   canonical function by construction (the token's `source` is the instance id; the
   family is only the profile key).
-- v2 state: `ProfileTopicPageV2/ProfileActionPageV2/ProfileFollowPageV2` and
-  `ProfileTopicListV2/ProfileActionListV2/ProfileFollowListV2` carry `nextToken: PageToken?`
-  with `hasMore` derived; `ChatPrivateMessagePageV2` likewise; `ChatListStateV2.pmPage`
+- Profile/chat state: `ProfileTopicPage/ProfileActionPage/ProfileFollowPage` and
+  `ProfileTopicList/ProfileActionList/ProfileFollowList` carry `nextToken: PageToken?`
+  with `hasMore` derived; `ChatPrivateMessagePage` likewise; `ChatListState.pmPage`
   became `pmNextToken` with `pmHasMore` derived. Effects
-  (`ProfileEffectV2.LoadTopics/LoadActions/LoadFollowList`, `ChatListEffectV2.LoadPrivateMessages`)
+  (`ProfileEffect.LoadTopics/LoadActions/LoadFollowList`, `ChatListEffect.LoadPrivateMessages`)
   carry `anchor: PageAnchor`; events no longer carry page/offset numbers and failures carry
   `staleToken`.
 - Reducers/stores: load-more uses `PageAnchor.After(nextToken)`, an append failure keeps
   the token (footer retry reuses the same anchor), a stale append restarts once from
   `Start` (non-append, so it cannot loop), and a filter/tab/folder change clears the token
   and reloads. The stores map `StalePageToken` to the failure event.
-- Adapters: `DomainProfileDependenciesV2.topics/actions/followers/following` and
-  `DomainChatDependenciesV2.loadPrivateMessages` take `PageAnchor`; the token → native page
+- Adapters: `DomainProfileDependencies.topics/actions/followers/following` and
+  `DomainChatDependencies.loadPrivateMessages` take `PageAnchor`; the token → native page
   conversion stays inside the adapter (`actions`: `(nativePage - pageBase) * pageSize` for
-  the connector's `offset`; PM/topics: `page`). `DomainProfileDependenciesV2` was split:
-  the mapping extensions now live in `DomainProfileMappingV2.kt`.
+  the connector's `offset`; PM/topics: `page`). `DomainProfileDependencies` was split:
+  the mapping extensions now live in `DomainProfileMapping.kt`.
 - `PagingArithmeticGuardTest`: the three allow-list entries are gone (the guard now fails
-  on any `page ± 1` / cursor `toInt*` in `composeApp/.../v2`), and a new
+  on any `page ± 1` / cursor `toInt*` in `composeApp/.../feature`), and a new
   `connectorSurfacesDoNotOwnPageOrOffsetNumbers` test fails if `pmPage`, `nextPage` or
-  `nextOffset` reappears under `v2/profile` or `v2/chat`.
+  `nextOffset` reappears under `feature/profile` or `feature/chat`.
 
 Honest "no more signal" cases (documented, not guessed from a full page):
 
@@ -529,10 +532,10 @@ Tests added/updated:
   (0→1→2, page 0 not refetched), PM mailbox (0→1→2), honest single-page actions and the
   whole-list follow sheet; adapter page/offset mapping 0/1/2 for all four surfaces; stale
   user/folder tokens; canonical fingerprint equality.
-  `ProfileReducerV2Test` 50 (token append, append-failure keeps token, stale restart once,
+  `ProfileReducerTest` 50 (token append, append-failure keeps token, stale restart once,
   token-only `hasMore`, filter change resets, actions stale/keep),
-  `ChatListReducerV2Test` 14 (token append, append-failure keeps token, stale restart,
-  folder reset) and `ChatListStoreV2Test` 6 (a `StalePageToken` append restarts once
+  `ChatListReducerTest` 14 (token append, append-failure keeps token, stale restart,
+  folder reset) and `ChatListStoreTest` 6 (a `StalePageToken` append restarts once
   from `Start` and does not loop).
 
 Verification: `JAVA_HOME=/usr/lib/jvm/java-21-openjdk ./gradlew :composeApp:jvmTest
@@ -609,7 +612,7 @@ made the remaining debt impossible to grow silently.
 4. **`ensureTopicComments` deleted.** It was the Wave-3 migration shim (fetch one page
    then read the cache flow); `getTopicCommentsPage` replaced every caller, so the
    method survived only as production code with a test of its own. Removed from
-   `TopicRepository`, `TopicRepositoryImpl` and the v2 test fake, and its test replaced
+   `TopicRepository`, `TopicRepositoryImpl` and the test fake, and its test replaced
    by two tests against the method that actually runs:
    `TopicRepositoryImplTest.tokenCommentPagesAreCachedUnderThePageIndexTheAdapterReported`
    (the adapter's `pageIndex`, not the anchor, selects the cache slot and `startOrder`)
@@ -623,7 +626,7 @@ made the remaining debt impossible to grow silently.
      The legacy Pager's remaining arithmetic lives in an explicit
      `legacyPagerDebt = setOf("data/repository/FeedRepositoryImpl.kt")`, and a second
      test pins the list size so it can only shrink.
-   - The pre-existing `composeApp/.../v2/PagingArithmeticGuardTest.kt` keeps the v2
+   - The pre-existing `composeApp/.../feature/PagingArithmeticGuardTest.kt` keeps the
      surfaces, keyset surfaces (offset ban) and connector surfaces honest.
 6. **`TiebaConcernPagingSource` deleted.** Dead code (zero references) that still sent
    `pageTag = page.toString()`, i.e. it would have reintroduced the opaque-cursor bug
@@ -652,23 +655,23 @@ same rule as the rest of the contract: the page stores a token, never a page num
   `next(requestedPage, SubCommentPage)` which returns `null` when the connector reports
   `hasMore = false` and otherwise continues from the server's `current_page` when present.
   A full page is never evidence of a next page.
-- `ThreadDependenciesV2.loadNestedReplies(topicId, postId, cursor)` defaults to an honest
-  failure; `DomainThreadDependenciesV2` resolves the connector through
-  `ConnectorRegistry.subComments(sourceId)` and maps `Comment` → `ThreadNestedReplyV2`
+- `ThreadDependencies.loadNestedReplies(topicId, postId, cursor)` defaults to an honest
+  failure; `DomainThreadDependencies` resolves the connector through
+  `ConnectorRegistry.subComments(sourceId)` and maps `Comment` → `ThreadNestedReply`
   with `depth = 0` (a server page carries no tree shape; inventing an indent from row
   order would draw a hierarchy the server never claimed).
-- `ThreadReducerV2` handles `LoadNestedReplies` / `NestedRepliesLoaded` /
+- `ThreadReducer` handles `LoadNestedReplies` / `NestedRepliesLoaded` /
   `NestedRepliesFailed`: the first request has no cursor, a second request while one is in
   flight is ignored, a loaded page replaces the preview, appends dedupe by sub-comment id,
   and a failure keeps the rows already read (and the preview) with an explicit retry.
-- `NestedRepliesV2` renders loading, error+retry, "查看全部 N 条回复" (server page),
+- `NestedReplies` renders loading, error+retry, "查看全部 N 条回复" (server page),
   "展开 N 条回复" (preview only) and "收起回复" as distinct states.
 
 Verification: full JVM suite **3318 tests, 0 failures** (composeApp 1618, core-data 556,
 core-domain 247, core-network 55, core-ui 203, feature-forum 513, feature-reader 91,
 feature-feed 35); desktop `--smoke-check` passed. New tests:
-`core-domain/.../paging/SubCommentCursorTest` (7), the eight `ThreadReducerV2Test`
-nested-reply cases, `DomainThreadDependenciesV2Test.nestedRepliesComeFromTheConnectorAndCarryAnOpaqueCursor`
+`core-domain/.../paging/SubCommentCursorTest` (7), the eight `ThreadReducerTest`
+nested-reply cases, `DomainThreadDependenciesTest.nestedRepliesComeFromTheConnectorAndCarryAnOpaqueCursor`
 plus `aSourceWithoutSubCommentsReportsHonestlyInsteadOfEmpty` (the adapter → connector seam
 the earlier preview-only code never touched), and `NestedRepliesSmokeTest` (5 Compose tests
 asserting the button emits `LoadNestedReplies`, the server page replaces the preview, no

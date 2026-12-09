@@ -9,10 +9,10 @@ import ai.saniou.thread.domain.paging.PageToken
 import ai.saniou.thread.domain.source.ConnectorRegistry
 import ai.saniou.thread.domain.source.DefaultConnectorRegistry
 import ai.saniou.thread.domain.source.NestedContext
-import ai.saniou.thread.domain.source.NestedNode
+import ai.saniou.thread.domain.source.NestedNode as DomainNestedNode
 import ai.saniou.thread.domain.source.NestedThreadConnector
 import ai.saniou.thread.domain.source.TopicSearchConnector
-import ai.saniou.thread.domain.source.TopicSearchHit
+import ai.saniou.thread.domain.source.TopicSearchHit as DomainTopicSearchHit
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -152,7 +152,7 @@ class DomainThreadNestedDependenciesTest {
             rootsResult = Result.success(
                 Page(
                     items = listOf(
-                        NestedNode(
+                        DomainNestedNode(
                             postId = "n1",
                             postNumber = 2,
                             parentPostNumber = null,
@@ -162,7 +162,7 @@ class DomainThreadNestedDependenciesTest {
                             cooked = "<p>正文</p>",
                             childCount = null,
                         ),
-                        NestedNode(
+                        DomainNestedNode(
                             postId = "n2",
                             postNumber = 3,
                             parentPostNumber = 2,
@@ -212,10 +212,10 @@ private class FakeNestedThreadConnector(
     var childrenPostNumber: Long? = null
     var childrenDepth: Int? = null
     var contextPostNumber: Long? = null
-    var rootsResult: Result<Page<NestedNode>> = Result.success(
+    var rootsResult: Result<Page<DomainNestedNode>> = Result.success(
         Page(
             items = listOf(
-                NestedNode(
+                DomainNestedNode(
                     postId = "n1",
                     postNumber = 1,
                     authorName = "alice",
@@ -232,7 +232,7 @@ private class FakeNestedThreadConnector(
         topicId: String,
         sort: String,
         request: PageRequest,
-    ): Result<Page<NestedNode>> {
+    ): Result<Page<DomainNestedNode>> {
         rootsRequest = request
         return rootsResult
     }
@@ -243,7 +243,7 @@ private class FakeNestedThreadConnector(
         sort: String,
     ): Result<NestedContext> {
         contextPostNumber = postNumber
-        val target = NestedNode(
+        val target = DomainNestedNode(
             postId = "n42",
             postNumber = postNumber,
             parentPostNumber = 2,
@@ -254,8 +254,8 @@ private class FakeNestedThreadConnector(
         return Result.success(
             NestedContext(
                 ancestors = listOf(
-                    NestedNode("a1", 1, null, 1, "root", null, "<p>一</p>"),
-                    NestedNode("a2", 2, 1, 2, "parent", null, "<p>二</p>"),
+                    DomainNestedNode("a1", 1, null, 1, "root", null, "<p>一</p>"),
+                    DomainNestedNode("a2", 2, 1, 2, "parent", null, "<p>二</p>"),
                 ),
                 target = target,
                 ancestorsTruncated = true,
@@ -269,14 +269,14 @@ private class FakeNestedThreadConnector(
         sort: String,
         depth: Int,
         request: PageRequest,
-    ): Result<Page<NestedNode>> {
+    ): Result<Page<DomainNestedNode>> {
         childrenRequest = request
         childrenPostNumber = postNumber
         childrenDepth = depth
         return Result.success(
             Page(
                 items = listOf(
-                    NestedNode(
+                    DomainNestedNode(
                         postId = "c1",
                         postNumber = 8,
                         parentPostNumber = postNumber,
@@ -302,14 +302,14 @@ private class FakeTopicSearchConnector(
         topicId: String,
         term: String,
         request: PageRequest,
-    ): Result<Page<TopicSearchHit>> {
+    ): Result<Page<DomainTopicSearchHit>> {
         this.request = request
         this.topicId = topicId
         this.term = term
         return Result.success(
             Page(
                 items = listOf(
-                    TopicSearchHit(
+                    DomainTopicSearchHit(
                         postNumber = 2,
                         postId = "p2",
                         blurb = "命中 <b>阅读宽度</b>",

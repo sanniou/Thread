@@ -1,22 +1,22 @@
 package ai.saniou.thread.feature.topichub
 
-import ai.saniou.coreui.v2.patterns.ThreadListRow
-import ai.saniou.coreui.v2.patterns.ThreadPaneHeader
-import ai.saniou.coreui.v2.patterns.ThreadSectionHeader
-import ai.saniou.coreui.v2.primitives.ThreadBadge
-import ai.saniou.coreui.v2.primitives.ThreadBadgeDot
-import ai.saniou.coreui.v2.primitives.ThreadBadgeTone
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadChip
-import ai.saniou.coreui.v2.primitives.ThreadDivider
-import ai.saniou.coreui.v2.primitives.ThreadEmptyReasonV2
-import ai.saniou.coreui.v2.primitives.ThreadEmptyState
-import ai.saniou.coreui.v2.primitives.ThreadErrorState
-import ai.saniou.coreui.v2.primitives.ThreadImageV2
-import ai.saniou.coreui.v2.primitives.ThreadSpinner
-import ai.saniou.coreui.v2.primitives.ThreadTag
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.patterns.ThreadListRow
+import ai.saniou.coreui.components.patterns.ThreadPaneHeader
+import ai.saniou.coreui.components.patterns.ThreadSectionHeader
+import ai.saniou.coreui.components.primitives.ThreadBadge
+import ai.saniou.coreui.components.primitives.ThreadBadgeDot
+import ai.saniou.coreui.components.primitives.ThreadBadgeTone
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonSize
+import ai.saniou.coreui.components.primitives.ThreadChip
+import ai.saniou.coreui.components.primitives.ThreadDivider
+import ai.saniou.coreui.components.primitives.ThreadEmptyReason
+import ai.saniou.coreui.components.primitives.ThreadEmptyState
+import ai.saniou.coreui.components.primitives.ThreadErrorState
+import ai.saniou.coreui.components.primitives.ThreadImage
+import ai.saniou.coreui.components.primitives.ThreadSpinner
+import ai.saniou.coreui.components.primitives.ThreadTag
+import ai.saniou.coreui.components.theme.ThreadTheme
 import ai.saniou.thread.feature.format.compactCountLabel
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -55,8 +55,8 @@ fun TopicHubPage(
     modifier: Modifier = Modifier,
     onBack: (() -> Unit)? = null,
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
 
     Box(
         modifier = modifier
@@ -79,7 +79,7 @@ fun TopicHubPage(
                 when {
                     state.phase == TopicHubPhase.Loading -> TopicHubLoading()
                     state.phase == TopicHubPhase.Unsupported -> ThreadEmptyState(
-                        reason = ThreadEmptyReasonV2.NoContent,
+                        reason = ThreadEmptyReason.NoContent,
                         title = "该来源不支持话题聚合",
                         body = "来源没有注册话题聚合连接器；这里不会显示占位内容。",
                         modifier = Modifier.fillMaxWidth().padding(spacing.s5),
@@ -93,7 +93,7 @@ fun TopicHubPage(
                     )
 
                     state.isEmpty -> ThreadEmptyState(
-                        reason = ThreadEmptyReasonV2.NoContent,
+                        reason = ThreadEmptyReason.NoContent,
                         title = "话题不存在",
                         body = "连接器没有返回该话题的聚合内容。",
                         primaryAction = {
@@ -116,16 +116,16 @@ fun TopicHubPage(
 @Composable
 private fun TopicHubLoading() {
     Column(
-        modifier = Modifier.fillMaxSize().padding(ThreadThemeV2.spacing.s6),
+        modifier = Modifier.fillMaxSize().padding(ThreadTheme.spacing.s6),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
         ThreadSpinner(size = 22.dp)
-        Spacer(Modifier.height(ThreadThemeV2.spacing.s3))
+        Spacer(Modifier.height(ThreadTheme.spacing.s3))
         Text(
             text = "正在读取话题聚合…",
-            style = ThreadThemeV2.typography.meta,
-            color = ThreadThemeV2.colors.inkMuted,
+            style = ThreadTheme.typography.meta,
+            color = ThreadTheme.colors.inkMuted,
         )
     }
 }
@@ -136,10 +136,10 @@ private fun TopicHubBody(
     onEvent: (TopicHubEvent) -> Unit,
 ) {
     val hub = state.hub ?: return
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
-    val gutter = ThreadThemeV2.window.pageGutter(spacing)
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
+    val gutter = ThreadTheme.window.pageGutter(spacing)
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -152,13 +152,13 @@ private fun TopicHubBody(
                 verticalArrangement = Arrangement.spacedBy(spacing.s3),
             ) {
                 if (!hub.imageUrl.isNullOrBlank()) {
-                    ThreadImageV2(
+                    ThreadImage(
                         url = hub.imageUrl,
                         contentDescription = hub.name,
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(148.dp)
-                            .clip(RoundedCornerShape(ThreadThemeV2.radii.md))
+                            .clip(RoundedCornerShape(ThreadTheme.radii.md))
                             .testTag("topic-hub-image"),
                     )
                 }
@@ -231,7 +231,7 @@ private fun TopicHubBody(
         if (hub.relatedThreads.isEmpty()) {
             item(key = "hub-threads-empty") {
                 ThreadEmptyState(
-                    reason = ThreadEmptyReasonV2.NoContent,
+                    reason = ThreadEmptyReason.NoContent,
                     title = "还没有聚合帖子",
                     body = "连接器没有返回该话题下的帖子。",
                     modifier = Modifier.fillMaxWidth().padding(horizontal = gutter),
@@ -255,7 +255,7 @@ private fun TopicHubBody(
 @Composable
 private fun TopicHubThreadRow(
     thread: TopicHubThread,
-    accent: ai.saniou.coreui.v2.theme.ThreadSourceV2,
+    accent: ai.saniou.coreui.components.theme.ThreadSource,
     onClick: () -> Unit,
 ) {
     val meta = buildList {
@@ -279,8 +279,8 @@ private fun TopicHubThreadRow(
             thread.replyCount?.takeIf { it > 0 }?.let { count ->
                 Text(
                     text = compactCountLabel(count),
-                    style = ThreadThemeV2.typography.meta,
-                    color = ThreadThemeV2.colors.inkMuted,
+                    style = ThreadTheme.typography.meta,
+                    color = ThreadTheme.colors.inkMuted,
                 )
             }
         },

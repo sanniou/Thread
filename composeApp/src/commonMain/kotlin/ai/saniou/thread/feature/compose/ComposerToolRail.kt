@@ -21,16 +21,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import ai.saniou.coreui.v2.patterns.ThreadSheetScaffold
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.primitives.ThreadChip
-import ai.saniou.coreui.v2.primitives.ThreadIconButton
-import ai.saniou.coreui.v2.primitives.ThreadIconButtonSizeV2
-import ai.saniou.coreui.v2.primitives.ThreadTextField
-import ai.saniou.coreui.v2.primitives.ThreadTextFieldAppearanceV2
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.patterns.ThreadSheetScaffold
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonSize
+import ai.saniou.coreui.components.primitives.ThreadButtonVariant
+import ai.saniou.coreui.components.primitives.ThreadChip
+import ai.saniou.coreui.components.primitives.ThreadIconButton
+import ai.saniou.coreui.components.primitives.ThreadIconButtonSize
+import ai.saniou.coreui.components.primitives.ThreadTextField
+import ai.saniou.coreui.components.primitives.ThreadTextFieldAppearance
+import ai.saniou.coreui.components.theme.ThreadTheme
 
 internal const val COMPOSER_TOOLS_TAG = "thread-composer-tools"
 internal const val COMPOSER_QUICK_PANEL_TAG = "thread-composer-quick-panel"
@@ -64,9 +64,9 @@ fun ComposerToolRail(
     editControls: ComposerEditControls? = null,
     trailing: @Composable () -> Unit = {},
 ) {
-    val spacing = ThreadThemeV2.spacing
-    val colors = ThreadThemeV2.colors
-    val typography = ThreadThemeV2.typography
+    val spacing = ThreadTheme.spacing
+    val colors = ThreadTheme.colors
+    val typography = ThreadTheme.typography
     var gridOpen by remember { mutableStateOf(false) }
     var quickOpen by remember { mutableStateOf(false) }
     var editOpen by remember { mutableStateOf(false) }
@@ -92,12 +92,12 @@ fun ComposerToolRail(
         ThreadIconButton(
             contentDescription = "更多工具",
             onClick = { gridOpen = true },
-            size = ThreadIconButtonSizeV2.Compact,
+            size = ThreadIconButtonSize.Compact,
         ) { Text("⋯", style = typography.sectionTitle, color = colors.inkMuted) }
         ThreadIconButton(
             contentDescription = "工具面板",
             onClick = { quickOpen = true },
-            size = ThreadIconButtonSizeV2.Compact,
+            size = ThreadIconButtonSize.Compact,
         ) { Text("⌘", style = typography.label, color = colors.inkMuted) }
         if (editControls != null) {
             // 撤销/重做 stay one click away (they are the two the reader reaches for while
@@ -120,7 +120,7 @@ fun ComposerToolRail(
             ThreadIconButton(
                 contentDescription = "内容操作",
                 onClick = { editOpen = true },
-                size = ThreadIconButtonSizeV2.Compact,
+                size = ThreadIconButtonSize.Compact,
             ) { Text("✎", style = typography.label, color = colors.inkMuted) }
         }
         Spacer(Modifier.weight(1f))
@@ -161,13 +161,13 @@ private fun ComposerToolButton(
     selected: Boolean,
     onClick: () -> Unit,
 ) {
-    val colors = ThreadThemeV2.colors
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val typography = ThreadTheme.typography
     ThreadIconButton(
         contentDescription = if (selected) "收起${tool.label}" else tool.label,
         onClick = onClick,
         selected = selected,
-        size = ThreadIconButtonSizeV2.Compact,
+        size = ThreadIconButtonSize.Compact,
     ) { Text(tool.glyph, style = typography.label, color = colors.ink) }
 }
 
@@ -191,9 +191,9 @@ private fun ComposerToolGridSheet(
     onTool: (ComposerTool) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
-    val colors = ThreadThemeV2.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
+    val colors = ThreadTheme.colors
     ThreadSheetScaffold(title = "工具", onDismiss = onDismiss) {
         ComposerToolGroup.entries.forEach { group ->
             val tools = ComposerTool.entries.filter {
@@ -234,9 +234,9 @@ fun ComposerQuickPanel(
     onTool: (ComposerTool) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
-    val colors = ThreadThemeV2.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
+    val colors = ThreadTheme.colors
     var query by remember { mutableStateOf("") }
     val tools = ComposerTool.entries.filter { availability.shows(it) }
     val filtered = remember(query) {
@@ -262,7 +262,7 @@ fun ComposerQuickPanel(
             onValueChange = { query = it },
             placeholder = "搜索工具，如 粗体 / quote / 投票",
             singleLine = true,
-            appearance = ThreadTextFieldAppearanceV2.Search,
+            appearance = ThreadTextFieldAppearance.Search,
         )
         Column(verticalArrangement = Arrangement.spacedBy(spacing.s1)) {
             filtered.forEach { tool ->
@@ -302,9 +302,9 @@ fun ComposerSuggestionBar(
     failure: String? = null,
 ) {
     if (people.isEmpty() && tags.isEmpty() && failure == null && !loading) return
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
-    val colors = ThreadThemeV2.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
+    val colors = ThreadTheme.colors
     FlowRow(
         modifier = modifier
             .fillMaxWidth()
@@ -356,9 +356,9 @@ private fun ComposerEditSheet(
     controls: ComposerEditControls,
     onDismiss: () -> Unit,
 ) {
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
-    val colors = ThreadThemeV2.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
+    val colors = ThreadTheme.colors
     ThreadSheetScaffold(
         title = "内容操作",
         subtitle = "撤销 / 重做 / 剪切 / 复制 / 粘贴 / 光标",
@@ -452,13 +452,13 @@ private fun ComposerEditButton(
     enabled: Boolean,
     onClick: () -> Unit,
 ) {
-    val colors = ThreadThemeV2.colors
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val typography = ThreadTheme.typography
     ThreadIconButton(
         contentDescription = if (enabled || disabledReason.isEmpty()) label else "$label（$disabledReason）",
         onClick = onClick,
         enabled = enabled,
-        size = ThreadIconButtonSizeV2.Compact,
+        size = ThreadIconButtonSize.Compact,
     ) {
         Text(
             text = glyph,
@@ -471,7 +471,7 @@ private fun ComposerEditButton(
 /** 光标方向键盘: four arrows over the real caret. */
 @Composable
 internal fun ComposerCaretPad(onMove: (ComposerCaretMove) -> Unit) {
-    val spacing = ThreadThemeV2.spacing
+    val spacing = ThreadTheme.spacing
     Row(
         modifier = Modifier.testTag(COMPOSER_CARET_PAD_TAG),
         horizontalArrangement = Arrangement.spacedBy(spacing.s1),
@@ -490,12 +490,12 @@ private fun ComposerCaretArrow(
     label: String,
     onClick: () -> Unit,
 ) {
-    val colors = ThreadThemeV2.colors
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val typography = ThreadTheme.typography
     ThreadIconButton(
         contentDescription = label,
         onClick = onClick,
-        size = ThreadIconButtonSizeV2.Compact,
+        size = ThreadIconButtonSize.Compact,
     ) {
         Text(text = glyph, style = typography.label, color = colors.ink)
     }

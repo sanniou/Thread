@@ -1,16 +1,16 @@
 package ai.saniou.thread.feature.store
 
-import ai.saniou.coreui.v2.patterns.ThreadPaneHeader
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadChip
-import ai.saniou.coreui.v2.primitives.ThreadChipRow
-import ai.saniou.coreui.v2.primitives.ThreadEmptyReasonV2
-import ai.saniou.coreui.v2.primitives.ThreadEmptyState
-import ai.saniou.coreui.v2.primitives.ThreadErrorState
-import ai.saniou.coreui.v2.primitives.ThreadSpinner
-import ai.saniou.coreui.v2.primitives.ThreadTextField
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.patterns.ThreadPaneHeader
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonSize
+import ai.saniou.coreui.components.primitives.ThreadChip
+import ai.saniou.coreui.components.primitives.ThreadChipRow
+import ai.saniou.coreui.components.primitives.ThreadEmptyReason
+import ai.saniou.coreui.components.primitives.ThreadEmptyState
+import ai.saniou.coreui.components.primitives.ThreadErrorState
+import ai.saniou.coreui.components.primitives.ThreadSpinner
+import ai.saniou.coreui.components.primitives.ThreadTextField
+import ai.saniou.coreui.components.theme.ThreadTheme
 import ai.saniou.thread.domain.source.StoreSort
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -57,8 +57,8 @@ fun StoreDirectoryPage(
     modifier: Modifier = Modifier,
     onBack: (() -> Unit)? = null,
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -87,14 +87,14 @@ fun StoreDirectoryPage(
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 when {
                     state.phase == StorePhase.Unsupported -> ThreadEmptyState(
-                        reason = ThreadEmptyReasonV2.NoContent,
+                        reason = ThreadEmptyReason.NoContent,
                         title = "该来源没有商城",
                         body = state.reason ?: StoreUnsupportedReason,
                         modifier = Modifier.fillMaxWidth().padding(spacing.s5),
                     )
 
                     state.phase == StorePhase.Unavailable -> ThreadEmptyState(
-                        reason = ThreadEmptyReasonV2.NoContent,
+                        reason = ThreadEmptyReason.NoContent,
                         title = "商城未开通",
                         body = state.reason
                             ?: "这个站点没有商城，或商城不对匿名用户开放。",
@@ -132,7 +132,7 @@ private fun StoreFilters(
     state: StoreState,
     onEvent: (StoreEvent) -> Unit,
 ) {
-    val spacing = ThreadThemeV2.spacing
+    val spacing = ThreadTheme.spacing
     Column(
         modifier = Modifier.fillMaxWidth().padding(vertical = spacing.s2),
         verticalArrangement = Arrangement.spacedBy(spacing.s1),
@@ -188,16 +188,16 @@ private fun StoreFilters(
 @Composable
 private fun StoreLoading(text: String) {
     Column(
-        modifier = Modifier.fillMaxSize().padding(ThreadThemeV2.spacing.s6),
+        modifier = Modifier.fillMaxSize().padding(ThreadTheme.spacing.s6),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
         ThreadSpinner(size = 22.dp)
-        Spacer(Modifier.height(ThreadThemeV2.spacing.s3))
+        Spacer(Modifier.height(ThreadTheme.spacing.s3))
         Text(
             text = text,
-            style = ThreadThemeV2.typography.meta,
-            color = ThreadThemeV2.colors.inkMuted,
+            style = ThreadTheme.typography.meta,
+            color = ThreadTheme.colors.inkMuted,
         )
     }
 }
@@ -207,10 +207,10 @@ private fun StoreEmpty(
     state: StoreState,
     onEvent: (StoreEvent) -> Unit,
 ) {
-    val spacing = ThreadThemeV2.spacing
+    val spacing = ThreadTheme.spacing
     if (state.isFiltered) {
         ThreadEmptyState(
-            reason = ThreadEmptyReasonV2.FilteredEmpty,
+            reason = ThreadEmptyReason.FilteredEmpty,
             title = "没有符合条件的商品",
             body = "当前分类、搜索或有货过滤下没有商品。清除筛选后再看整个商城。",
             primaryAction = {
@@ -224,7 +224,7 @@ private fun StoreEmpty(
         )
     } else {
         ThreadEmptyState(
-            reason = ThreadEmptyReasonV2.NoContent,
+            reason = ThreadEmptyReason.NoContent,
             title = "商城里还没有商品",
             body = "服务端返回了商城，但这一页商品列表是空的。",
             modifier = Modifier.fillMaxWidth().padding(spacing.s5),
@@ -237,7 +237,7 @@ private fun StoreGrid(
     state: StoreState,
     onEvent: (StoreEvent) -> Unit,
 ) {
-    val spacing = ThreadThemeV2.spacing
+    val spacing = ThreadTheme.spacing
     val gridState = rememberLazyGridState()
     val shouldLoadMore by remember {
         derivedStateOf {
@@ -282,7 +282,7 @@ private fun StoreFooter(
     state: StoreState,
     onEvent: (StoreEvent) -> Unit,
 ) {
-    val spacing = ThreadThemeV2.spacing
+    val spacing = ThreadTheme.spacing
     Box(
         modifier = Modifier.fillMaxWidth().padding(vertical = spacing.s4),
         contentAlignment = Alignment.Center,
@@ -296,8 +296,8 @@ private fun StoreFooter(
             ) {
                 Text(
                     text = state.pageError,
-                    style = ThreadThemeV2.typography.meta,
-                    color = ThreadThemeV2.colors.danger,
+                    style = ThreadTheme.typography.meta,
+                    color = ThreadTheme.colors.danger,
                 )
                 ThreadButton(
                     onClick = { onEvent(StoreEvent.LoadMore) },
@@ -317,15 +317,15 @@ private fun StoreFooter(
                 )
                 Text(
                     text = "价格与库存由商城提供",
-                    style = ThreadThemeV2.typography.micro,
-                    color = ThreadThemeV2.colors.inkMuted,
+                    style = ThreadTheme.typography.micro,
+                    color = ThreadTheme.colors.inkMuted,
                 )
             }
 
             else -> Text(
                 text = "没有更多商品 · 价格与库存由商城提供",
-                style = ThreadThemeV2.typography.meta,
-                color = ThreadThemeV2.colors.inkMuted,
+                style = ThreadTheme.typography.meta,
+                color = ThreadTheme.colors.inkMuted,
             )
         }
     }

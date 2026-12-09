@@ -8,7 +8,7 @@ import ai.saniou.thread.domain.paging.PageAnchor
  *
  * Rules that are deliberately not negotiable here:
  * - an interaction only starts when the post *permits* it and the adapter can
- *   execute it ([SocialPostV2.actions]); the reducer never posts on its own;
+ *   execute it ([SocialPost.actions]); the reducer never posts on its own;
  * - a sync failure never hides rows that were already loaded — it becomes a
  *   banner (or the error pane when nothing is loaded);
  * - "load older" is a real cache page; only an exhausted cache asks the
@@ -332,7 +332,7 @@ object SocialReducer {
 
     private fun onInteractionSucceeded(
         state: SocialState,
-        serverPost: SocialPostV2,
+        serverPost: SocialPost,
     ): SocialReduction = state.copy(
         items = state.items.map { if (it.id == serverPost.id) serverPost else it },
         pendingInteractions = state.pendingInteractions

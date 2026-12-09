@@ -1,9 +1,9 @@
 package ai.saniou.thread.feature.preview
 
-import ai.saniou.coreui.v2.theme.LocalThreadWindowGeometry
-import ai.saniou.coreui.v2.theme.ThreadThemeModeV2
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
-import ai.saniou.coreui.v2.theme.classifyThreadWindowV2
+import ai.saniou.coreui.components.theme.LocalThreadWindowGeometry
+import ai.saniou.coreui.components.theme.ThreadThemeMode
+import ai.saniou.coreui.components.theme.ThreadTheme
+import ai.saniou.coreui.components.theme.classifyThreadWindow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
@@ -21,17 +21,17 @@ import androidx.compose.ui.unit.dp
 fun ThreadPreviewHost(
     width: Dp = 1280.dp,
     height: Dp = 800.dp,
-    mode: ThreadThemeModeV2 = ThreadThemeModeV2.Paper,
+    mode: ThreadThemeMode = ThreadThemeMode.Paper,
     content: @Composable () -> Unit,
 ) {
     CompositionLocalProvider(
-        LocalThreadWindowGeometry provides classifyThreadWindowV2(width, height),
+        LocalThreadWindowGeometry provides classifyThreadWindow(width, height),
     ) {
-        ThreadThemeV2(mode = mode, reducedMotion = true) {
+        ThreadTheme(mode = mode, reducedMotion = true) {
             Box(
                 modifier = Modifier
                     .size(width, height)
-                    .background(ThreadThemeV2.colors.canvas),
+                    .background(ThreadTheme.colors.canvas),
             ) {
                 content()
             }

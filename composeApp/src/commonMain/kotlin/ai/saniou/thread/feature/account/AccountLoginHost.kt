@@ -1,12 +1,12 @@
 package ai.saniou.thread.feature.account
 
-import ai.saniou.coreui.v2.patterns.ThreadSheetCloseButton
-import ai.saniou.coreui.v2.patterns.ThreadSheetScaffold
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.primitives.ThreadSpinner
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.patterns.ThreadSheetCloseButton
+import ai.saniou.coreui.components.patterns.ThreadSheetScaffold
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonSize
+import ai.saniou.coreui.components.primitives.ThreadButtonVariant
+import ai.saniou.coreui.components.primitives.ThreadSpinner
+import ai.saniou.coreui.components.theme.ThreadTheme
 import ai.saniou.thread.feature.account.login.LoginScreen
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
@@ -58,9 +58,9 @@ fun AccountLoginHost(
     onEvent: (AccountEvent) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
     val focusRequester = remember { FocusRequester() }
     LaunchedEffect(Unit) { focusRequester.requestFocus() }
 
@@ -150,8 +150,8 @@ fun AccountLoginHost(
 
 @Composable
 private fun AccountSubmittingDialog() {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
     Dialog(
         onDismissRequest = {},
         properties = DialogProperties(
@@ -168,7 +168,7 @@ private fun AccountSubmittingDialog() {
                 modifier = Modifier
                     .background(
                         colors.surfaceRaised,
-                        RoundedCornerShape(ThreadThemeV2.radii.md),
+                        RoundedCornerShape(ThreadTheme.radii.md),
                     )
                     .padding(horizontal = spacing.s6, vertical = spacing.s4),
                 verticalAlignment = Alignment.CenterVertically,
@@ -177,7 +177,7 @@ private fun AccountSubmittingDialog() {
                 ThreadSpinner()
                 Text(
                     text = "正在登录…",
-                    style = ThreadThemeV2.typography.uiBody,
+                    style = ThreadTheme.typography.uiBody,
                     color = colors.ink,
                 )
             }
@@ -210,9 +210,9 @@ private fun AccountLoginErrorDialog(
         ) {
             Text(
                 text = "登录信息没有被保存。可修改后重新提交，或取消登录。",
-                style = ThreadThemeV2.typography.uiBody,
-                color = ThreadThemeV2.colors.inkSecondary,
-                modifier = Modifier.padding(horizontal = ThreadThemeV2.spacing.s6),
+                style = ThreadTheme.typography.uiBody,
+                color = ThreadTheme.colors.inkSecondary,
+                modifier = Modifier.padding(horizontal = ThreadTheme.spacing.s6),
             )
         }
     }

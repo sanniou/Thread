@@ -45,7 +45,7 @@ class ChatMembersSheetTest {
         channel = testChatChannelHeader(isGroupDm = isGroupDm)
             .copy(canRemoveMembers = canRemoveMembers),
         members = listOf(
-            ChatMemberV2(userId = "u2", username = "bob", name = "Bob"),
+            ChatMember(userId = "u2", username = "bob", name = "Bob"),
         ),
     )
 

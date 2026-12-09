@@ -1,13 +1,13 @@
 package ai.saniou.thread.feature.chat
 
-import ai.saniou.coreui.v2.patterns.ThreadSheetScaffold
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.primitives.ThreadChip
-import ai.saniou.coreui.v2.primitives.ThreadTextField
-import ai.saniou.coreui.v2.primitives.ThreadTextFieldAppearanceV2
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.patterns.ThreadSheetScaffold
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonSize
+import ai.saniou.coreui.components.primitives.ThreadButtonVariant
+import ai.saniou.coreui.components.primitives.ThreadChip
+import ai.saniou.coreui.components.primitives.ThreadTextField
+import ai.saniou.coreui.components.primitives.ThreadTextFieldAppearance
+import ai.saniou.coreui.components.theme.ThreadTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -41,7 +41,7 @@ internal fun ChatComposePrivateMessageSheet(
     dialog: ChatComposeDialog,
     onEvent: (ChatListEvent) -> Unit,
 ) {
-    val spacing = ThreadThemeV2.spacing
+    val spacing = ThreadTheme.spacing
     ThreadSheetScaffold(
         title = "写私信",
         subtitle = "收件人会收到一条 Discourse 私信主题",
@@ -103,14 +103,14 @@ internal fun ChatComposePrivateMessageSheet(
             when {
                 dialog.duplicateRecipients.isNotEmpty() -> Text(
                     text = "收件人重复：${dialog.duplicateRecipients.joinToString("、")}",
-                    style = ThreadThemeV2.typography.micro,
-                    color = ThreadThemeV2.colors.danger,
+                    style = ThreadTheme.typography.micro,
+                    color = ThreadTheme.colors.danger,
                 )
 
                 dialog.selfRecipient != null -> Text(
                     text = "不能给自己发私信：${dialog.selfRecipient}",
-                    style = ThreadThemeV2.typography.micro,
-                    color = ThreadThemeV2.colors.danger,
+                    style = ThreadTheme.typography.micro,
+                    color = ThreadTheme.colors.danger,
                 )
             }
             ThreadTextField(
@@ -126,7 +126,7 @@ internal fun ChatComposePrivateMessageSheet(
                 onValueChange = { onEvent(ChatListEvent.ComposeBodyChanged(it)) },
                 label = "内容",
                 placeholder = "写点什么…",
-                appearance = ThreadTextFieldAppearanceV2.Composer,
+                appearance = ThreadTextFieldAppearance.Composer,
                 singleLine = false,
                 enabled = !dialog.saving,
                 error = dialog.error,

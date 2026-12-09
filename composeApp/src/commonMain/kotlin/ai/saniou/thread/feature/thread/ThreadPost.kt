@@ -32,25 +32,25 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import ai.saniou.coreui.v2.content.LocalBodyDisplayV2
-import ai.saniou.coreui.v2.content.ThreadRichBodyV2
-import ai.saniou.coreui.v2.patterns.ThreadPopoverEntryV2
-import ai.saniou.coreui.v2.patterns.ThreadPopoverMenu
-import ai.saniou.coreui.v2.patterns.threadLongPressV2
-import ai.saniou.coreui.v2.patterns.threadPointerActionsV2
-import ai.saniou.coreui.v2.primitives.ThreadAvatar
-import ai.saniou.coreui.v2.primitives.ThreadAvatarSizeV2
-import ai.saniou.coreui.v2.primitives.ThreadBadge
-import ai.saniou.coreui.v2.primitives.ThreadBadgeTone
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.primitives.ThreadDivider
-import ai.saniou.coreui.v2.primitives.ThreadDividerInset
-import ai.saniou.coreui.v2.primitives.ThreadIconButton
-import ai.saniou.coreui.v2.primitives.ThreadIconButtonSizeV2
-import ai.saniou.coreui.v2.primitives.ThreadTag
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.content.LocalBodyDisplay
+import ai.saniou.coreui.components.content.ThreadRichBody
+import ai.saniou.coreui.components.patterns.ThreadPopoverEntry
+import ai.saniou.coreui.components.patterns.ThreadPopoverMenu
+import ai.saniou.coreui.components.patterns.threadLongPress
+import ai.saniou.coreui.components.patterns.threadPointerActions
+import ai.saniou.coreui.components.primitives.ThreadAvatar
+import ai.saniou.coreui.components.primitives.ThreadAvatarSize
+import ai.saniou.coreui.components.primitives.ThreadBadge
+import ai.saniou.coreui.components.primitives.ThreadBadgeTone
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonSize
+import ai.saniou.coreui.components.primitives.ThreadButtonVariant
+import ai.saniou.coreui.components.primitives.ThreadDivider
+import ai.saniou.coreui.components.primitives.ThreadDividerInset
+import ai.saniou.coreui.components.primitives.ThreadIconButton
+import ai.saniou.coreui.components.primitives.ThreadIconButtonSize
+import ai.saniou.coreui.components.primitives.ThreadTag
+import ai.saniou.coreui.components.theme.ThreadTheme
 import ai.saniou.thread.domain.model.block.BlockHideMode
 import ai.saniou.thread.feature.block.BlockedRowPlaceholder
 import ai.saniou.thread.feature.block.LocalBlockHideMode
@@ -70,12 +70,12 @@ internal fun ThreadPostItem(
     onEvent: (ThreadEvent) -> Unit,
     onAuthorClick: ((String) -> Unit)? = null,
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
     val dialect = state.dialect
     val reading = LocalThreadReading.current
-    val display = LocalBodyDisplayV2.current
+    val display = LocalBodyDisplay.current
     // Per-floor reveal for a body whose media is hidden by the reader's preference.
     // The preference stays the default; this only avoids forcing a trip to Settings.
     var mediaRevealed by remember(post.id) { mutableStateOf(false) }
@@ -126,13 +126,13 @@ internal fun ThreadPostItem(
             .testTag("thread-post-${post.id}")
             // Right-click anywhere on the floor opens the same menu the `⋯` button
             // opens; the reducer's `menuPostId` keeps one menu open at a time.
-            .threadPointerActionsV2(
+            .threadPointerActions(
                 onSecondaryClick = { onEvent(ThreadEvent.OpenMenu(post.id)) },
             )
             // Touch parity: press-and-hold opens the exact same menu as the `⋯` button and
             // the secondary click. The long-press never fires on a child that already
             // handled the down (buttons, links, selectable text).
-            .threadLongPressV2 { onEvent(ThreadEvent.OpenMenu(post.id)) }
+            .threadLongPress { onEvent(ThreadEvent.OpenMenu(post.id)) }
             .padding(vertical = if (state.variant == ThreadVariant.Article) spacing.s6 else spacing.s5),
     ) {
         PostHeader(post = post, state = state, onAuthorClick = onAuthorClick)
@@ -153,7 +153,7 @@ internal fun ThreadPostItem(
                     // rendering of it: the gutter must line up with what was delivered.
                     ThreadSourceBody(post = post)
                 } else {
-                    ThreadRichBodyV2(
+                    ThreadRichBody(
                         source = post.body,
                         style = scaleReadingBodyStyle(
                             if (state.variant == ThreadVariant.Article) {
@@ -306,9 +306,9 @@ private fun HiddenMediaRow(
     testTag: String,
     onReveal: () -> Unit,
 ) {
-    val colors = ThreadThemeV2.colors
-    val typography = ThreadThemeV2.typography
-    val spacing = ThreadThemeV2.spacing
+    val colors = ThreadTheme.colors
+    val typography = ThreadTheme.typography
+    val spacing = ThreadTheme.spacing
     Row(
         modifier = Modifier
             .fillMaxWidth()

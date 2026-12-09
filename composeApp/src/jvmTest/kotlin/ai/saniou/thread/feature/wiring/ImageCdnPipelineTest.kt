@@ -6,7 +6,7 @@ import kotlin.test.assertEquals
 
 
 /**
- * Settings -> image loader wiring. The transformer is the only thing `ThreadImageV2`
+ * Settings -> image loader wiring. The transformer is the only thing `ThreadImage`
  * applies, so these assertions are the whole "CDN on/off" contract of the pipeline.
  */
 class ImageCdnPipelineTest {

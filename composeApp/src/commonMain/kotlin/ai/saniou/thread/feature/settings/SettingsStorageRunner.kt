@@ -1,6 +1,6 @@
 package ai.saniou.thread.feature.settings
 
-import ai.saniou.coreui.v2.platform.ThreadStorageSnapshotV2
+import ai.saniou.coreui.components.platform.ThreadStorageSnapshot
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -129,8 +129,8 @@ internal class SettingsStorageRunner(
     private fun freedBytes(
         action: StorageAction,
         reported: Long?,
-        before: ThreadStorageSnapshotV2?,
-        after: ThreadStorageSnapshotV2?,
+        before: ThreadStorageSnapshot?,
+        after: ThreadStorageSnapshot?,
     ): Long? = when (action) {
         StorageAction.ClearImageCache -> reported
         else -> {

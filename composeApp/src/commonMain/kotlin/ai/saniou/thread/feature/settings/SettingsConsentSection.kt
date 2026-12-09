@@ -1,13 +1,13 @@
 package ai.saniou.thread.feature.settings
 
-import ai.saniou.coreui.v2.primitives.ThreadBadge
-import ai.saniou.coreui.v2.primitives.ThreadBadgeTone
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.primitives.ThreadDivider
-import ai.saniou.coreui.v2.primitives.ThreadDividerInset
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.primitives.ThreadBadge
+import ai.saniou.coreui.components.primitives.ThreadBadgeTone
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonSize
+import ai.saniou.coreui.components.primitives.ThreadButtonVariant
+import ai.saniou.coreui.components.primitives.ThreadDivider
+import ai.saniou.coreui.components.primitives.ThreadDividerInset
+import ai.saniou.coreui.components.theme.ThreadTheme
 import ai.saniou.thread.domain.model.consent.ThirdPartyService
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -44,8 +44,8 @@ internal fun SettingsConsentSection(
     onEvent: (SettingsEvent) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
     Column(modifier = modifier.fillMaxWidth()) {
         SettingsLabel(
             title = "第三方服务",
@@ -55,7 +55,7 @@ internal fun SettingsConsentSection(
         consent.loadError?.let { message ->
             Text(
                 text = "第三方服务读取失败：$message",
-                style = ThreadThemeV2.typography.meta,
+                style = ThreadTheme.typography.meta,
                 color = colors.danger,
                 modifier = Modifier
                     .padding(horizontal = spacing.s5, vertical = spacing.s2)
@@ -88,7 +88,7 @@ internal fun SettingsConsentSection(
         if (consent.loading && !consent.loaded) {
             Text(
                 text = "正在读取第三方服务…",
-                style = ThreadThemeV2.typography.meta,
+                style = ThreadTheme.typography.meta,
                 color = colors.inkMuted,
                 modifier = Modifier.padding(horizontal = spacing.s5, vertical = spacing.s2),
             )
@@ -106,7 +106,7 @@ internal fun SettingsConsentSection(
         Text(
             text = "同意状态由传输层直接读取：在下次请求前生效。拒绝一个已同意的服务会立即撤销，" +
                 "其请求会被拦下并提示原因。",
-            style = ThreadThemeV2.typography.meta,
+            style = ThreadTheme.typography.meta,
             color = colors.inkMuted,
             modifier = Modifier
                 .padding(start = spacing.s5, end = spacing.s5, top = spacing.s2, bottom = spacing.s4)
@@ -123,9 +123,9 @@ private fun ConsentServiceRow(
     enabled: Boolean,
     onEvent: (SettingsEvent) -> Unit,
 ) {
-    val colors = ThreadThemeV2.colors
-    val typography = ThreadThemeV2.typography
-    val spacing = ThreadThemeV2.spacing
+    val colors = ThreadTheme.colors
+    val typography = ThreadTheme.typography
+    val spacing = ThreadTheme.spacing
     val consented = status == ConsentStatus.Consented
     Column(
         modifier = Modifier

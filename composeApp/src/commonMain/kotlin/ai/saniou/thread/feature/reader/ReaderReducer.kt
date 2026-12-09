@@ -1,8 +1,8 @@
 package ai.saniou.thread.feature.reader
 
-import ai.saniou.coreui.v2.patterns.threadFocusEdgeV2
-import ai.saniou.coreui.v2.patterns.threadFocusMoveV2
-import ai.saniou.coreui.v2.patterns.threadFocusReconcileV2
+import ai.saniou.coreui.components.patterns.threadFocusEdge
+import ai.saniou.coreui.components.patterns.threadFocusMove
+import ai.saniou.coreui.components.patterns.threadFocusReconcile
 import ai.saniou.thread.domain.paging.PageAnchor
 
 /**
@@ -56,10 +56,10 @@ object ReaderReducer {
             ReaderEvent.FocusNext -> state.moveFocus(1)
             ReaderEvent.FocusPrevious -> state.moveFocus(-1)
             ReaderEvent.FocusFirst -> state.copy(
-                focusedArticleId = threadFocusEdgeV2(state.articles.map { it.id }, last = false),
+                focusedArticleId = threadFocusEdge(state.articles.map { it.id }, last = false),
             ).reduction()
             ReaderEvent.FocusLast -> state.copy(
-                focusedArticleId = threadFocusEdgeV2(state.articles.map { it.id }, last = true),
+                focusedArticleId = threadFocusEdge(state.articles.map { it.id }, last = true),
             ).reduction()
             ReaderEvent.OpenFocused -> state.focusedArticleId
                 ?.let { onArticleClicked(state, ReaderEvent.ArticleClicked(it)) }
@@ -362,7 +362,7 @@ object ReaderReducer {
         val total = maxOf(event.totalCount, articles.size)
         return state.copy(
             articles = articles,
-            focusedArticleId = threadFocusReconcileV2(
+            focusedArticleId = threadFocusReconcile(
                 articles.map { it.id },
                 state.focusedArticleId,
                 state.articles.indexOfFirst { it.id == state.focusedArticleId },
@@ -415,7 +415,7 @@ object ReaderReducer {
     }
 
     private fun ReaderState.moveFocus(delta: Int): ReaderReduction = copy(
-        focusedArticleId = threadFocusMoveV2(
+        focusedArticleId = threadFocusMove(
             articles.map { it.id },
             focusedArticleId,
             delta,

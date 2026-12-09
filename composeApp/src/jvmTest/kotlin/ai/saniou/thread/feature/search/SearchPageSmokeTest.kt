@@ -205,7 +205,7 @@ class SearchPageSmokeTest {
                                 SearchSource(
                                     "tieba",
                                     "贴吧",
-                                    ai.saniou.coreui.v2.theme.ThreadSourceV2.Tieba,
+                                    ai.saniou.coreui.components.theme.ThreadSource.Tieba,
                                     canJump = true,
                                 ),
                             ),
@@ -248,7 +248,7 @@ class SearchPageSmokeTest {
                             SearchSource(
                                 "discourse",
                                 "Discourse",
-                                ai.saniou.coreui.v2.theme.ThreadSourceV2.Discourse,
+                                ai.saniou.coreui.components.theme.ThreadSource.Discourse,
                                 sorts = listOf(
                                     ai.saniou.thread.domain.model.search.SearchSort.Relevance,
                                     ai.saniou.thread.domain.model.search.SearchSort.Latest,
@@ -286,7 +286,7 @@ class SearchPageSmokeTest {
                     SearchSource(
                         "nmb",
                         "A岛",
-                        ai.saniou.coreui.v2.theme.ThreadSourceV2.Nmbxd,
+                        ai.saniou.coreui.components.theme.ThreadSource.Nmbxd,
                         localOnly = true,
                     ),
                 ),

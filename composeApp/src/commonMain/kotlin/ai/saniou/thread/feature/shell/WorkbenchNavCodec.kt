@@ -1,6 +1,6 @@
 package ai.saniou.thread.feature.shell
 
-import ai.saniou.coreui.v2.theme.ThreadWidthClassV2
+import ai.saniou.coreui.components.theme.ThreadWidthClass
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.serialization.json.Json
@@ -242,9 +242,9 @@ object WorkbenchNavCodec {
     }
 
     /** Valid width entries only: a known width class with a finite, positive dp value. */
-    private fun decodeWidthMap(element: JsonElement?): List<Pair<ThreadWidthClassV2, Dp>> = buildList {
+    private fun decodeWidthMap(element: JsonElement?): List<Pair<ThreadWidthClass, Dp>> = buildList {
         element?.objectOrNull()?.forEach { (name, value) ->
-            val widthClass = ThreadWidthClassV2.entries.firstOrNull { it.name == name } ?: return@forEach
+            val widthClass = ThreadWidthClass.entries.firstOrNull { it.name == name } ?: return@forEach
             val width = value.doubleValue() ?: return@forEach
             if (!width.isFinite() || width <= 0.0) return@forEach
             add(widthClass to width.toFloat().dp)

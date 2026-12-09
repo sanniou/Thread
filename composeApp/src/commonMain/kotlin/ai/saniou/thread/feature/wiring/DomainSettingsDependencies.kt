@@ -1,8 +1,8 @@
 package ai.saniou.thread.feature.wiring
 
 import ai.saniou.coreui.platform.UserDataFileService
-import ai.saniou.coreui.v2.platform.ThreadStoragePortV2
-import ai.saniou.coreui.v2.platform.ThreadStorageSnapshotV2
+import ai.saniou.coreui.components.platform.ThreadStoragePort
+import ai.saniou.coreui.components.platform.ThreadStorageSnapshot
 import ai.saniou.thread.domain.model.SourceCapabilities
 import ai.saniou.thread.domain.model.settings.AppearancePreferences
 import ai.saniou.thread.domain.model.sync.UserDataExport
@@ -79,7 +79,7 @@ class DomainSettingsDependencies(
     private val syncRepository: SyncRepository? = null,
     private val historyRepository: HistoryRepository? = null,
     private val draftRepository: PostDraftRepository? = null,
-    private val storage: ThreadStoragePortV2? = platformThreadStoragePort(),
+    private val storage: ThreadStoragePort? = platformThreadStoragePort(),
     private val fileService: UserDataFileService? = platformSettingsFileService(),
     private val onCopyText: ((String) -> Unit)? = null,
     private val contentBlockRepository: ContentBlockRepository? = null,
@@ -288,7 +288,7 @@ class DomainSettingsDependencies(
 
     override val canCopyText: Boolean get() = onCopyText != null
 
-    override suspend fun storageSnapshot(): Result<ThreadStorageSnapshotV2> {
+    override suspend fun storageSnapshot(): Result<ThreadStorageSnapshot> {
         val port = storage ?: return Result.failure(IllegalStateException("存储读取未接线"))
         return runCatching { port.snapshot() }
     }

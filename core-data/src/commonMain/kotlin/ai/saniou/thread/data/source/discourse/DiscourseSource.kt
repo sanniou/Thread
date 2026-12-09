@@ -222,10 +222,10 @@ class DiscourseSource(
         }
     }
 
-    override suspend fun getFeedPage(cursor: String?): Result<PagedResult<Topic>> =
+    override suspend fun getFeedPageByCursor(cursor: String?): Result<PagedResult<Topic>> =
         feedConnector.getFeedPage(FeedRequest(page = cursor?.toIntOrNull() ?: 0))
 
-    override suspend fun getFeedPageV2(
+    override suspend fun getFeedPage(
         request: PageRequest,
         feedRequest: FeedRequest,
     ): Result<Page<Topic>> = runCatching {
@@ -290,14 +290,14 @@ class DiscourseSource(
         query: String,
         typeFilter: SearchTypeFilter?,
         request: PageRequest,
-    ): Result<Page<Topic>> = searchPageV2(
+    ): Result<Page<Topic>> = searchPage(
         query,
         SearchSpec(typeFilter = typeFilter),
         request,
     ).map { it.topics }
 
     /**
-     * 带排序/过滤/模式的一页搜索（v2 搜索面板走这里）。
+     * 带排序/过滤/模式的一页搜索（富搜索页走这里）。
      *
      * Discourse 的排序与过滤都是**查询语法**而不是独立参数：
      * `order:latest|likes|views` 与 `@user`/`#category`/`tags:x`/`status:y`/`after:`/`before:`/
@@ -308,7 +308,7 @@ class DiscourseSource(
      * `spec` 参与令牌指纹：换排序/过滤/模式后旧令牌过期，不能把“相关度第 2 页”当成
      * “最新第 2 页”的续页。
      */
-    suspend fun searchPageV2(
+    override suspend fun searchPage(
         query: String,
         spec: SearchSpec,
         request: PageRequest,
@@ -360,13 +360,6 @@ class DiscourseSource(
             tags = response.tags.map { it.name }.filter(String::isNotBlank),
         )
     }
-
-    /** 令牌分页的富搜索页（v2 搜索面板）：与 [getSearchPage] 同一条实现，但保留 posts/users/tags。 */
-    override suspend fun searchPage(
-        query: String,
-        spec: SearchSpec,
-        request: PageRequest,
-    ): Result<SearchHitPage> = searchPageV2(query, spec, request)
 
     override suspend fun jump(
         threadId: String,

@@ -1,15 +1,15 @@
 package ai.saniou.thread.feature.channels
 
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.primitives.ThreadEmptyReasonV2
-import ai.saniou.coreui.v2.primitives.ThreadEmptyState
-import ai.saniou.coreui.v2.primitives.ThreadErrorState
-import ai.saniou.coreui.v2.primitives.ThreadSearchField
-import ai.saniou.coreui.v2.primitives.ThreadSkeletonRow
-import ai.saniou.coreui.v2.primitives.ThreadSpinner
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonSize
+import ai.saniou.coreui.components.primitives.ThreadButtonVariant
+import ai.saniou.coreui.components.primitives.ThreadEmptyReason
+import ai.saniou.coreui.components.primitives.ThreadEmptyState
+import ai.saniou.coreui.components.primitives.ThreadErrorState
+import ai.saniou.coreui.components.primitives.ThreadSearchField
+import ai.saniou.coreui.components.primitives.ThreadSkeletonRow
+import ai.saniou.coreui.components.primitives.ThreadSpinner
+import ai.saniou.coreui.components.theme.ThreadTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -44,9 +44,9 @@ internal fun ChannelSearchBar(
     state: ChannelState,
     onEvent: (ChannelEvent) -> Unit,
 ) {
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
-    val colors = ThreadThemeV2.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
+    val colors = ThreadTheme.colors
     val channel = state.selectedChannel ?: return
 
     Row(
@@ -106,7 +106,7 @@ internal fun ChannelSearchPane(
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 76.dp)
-                            .padding(horizontal = ThreadThemeV2.spacing.s5),
+                            .padding(horizontal = ThreadTheme.spacing.s5),
                     )
                 }
             }
@@ -126,7 +126,7 @@ internal fun ChannelSearchPane(
                 contentAlignment = Alignment.TopCenter,
             ) {
                 ThreadEmptyState(
-                    reason = ThreadEmptyReasonV2.NoContent,
+                    reason = ThreadEmptyReason.NoContent,
                     title = "没有匹配的主题",
                     body = "「${state.searchSubmitted}」在" +
                         "「${state.selectedChannel?.title.orEmpty()}」内没有结果。",
@@ -145,9 +145,9 @@ internal fun ChannelSearchFooter(
     state: ChannelState,
     onEvent: (ChannelEvent) -> Unit,
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
 
     when {
         state.searchError != null -> {

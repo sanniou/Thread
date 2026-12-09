@@ -279,11 +279,11 @@ class LibraryReducerTest {
     fun emptyReasonDistinguishesNoContentFromFilteredEmpty() {
         assertNull(loaded.emptyReason())
         assertEquals(
-            ai.saniou.coreui.v2.primitives.ThreadEmptyReasonV2.NoContent,
+            ai.saniou.coreui.components.primitives.ThreadEmptyReason.NoContent,
             LibraryState(phase = LibraryLoadPhase.Ready).emptyReason(),
         )
         assertEquals(
-            ai.saniou.coreui.v2.primitives.ThreadEmptyReasonV2.FilteredEmpty,
+            ai.saniou.coreui.components.primitives.ThreadEmptyReason.FilteredEmpty,
             LibraryState(
                 items = emptyList(),
                 type = LibraryType.Text,

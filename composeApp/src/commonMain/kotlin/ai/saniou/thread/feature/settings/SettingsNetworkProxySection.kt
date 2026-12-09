@@ -1,13 +1,13 @@
 package ai.saniou.thread.feature.settings
 
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.primitives.ThreadDivider
-import ai.saniou.coreui.v2.primitives.ThreadDividerInset
-import ai.saniou.coreui.v2.primitives.ThreadSegmentedTabs
-import ai.saniou.coreui.v2.primitives.ThreadTextField
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonSize
+import ai.saniou.coreui.components.primitives.ThreadButtonVariant
+import ai.saniou.coreui.components.primitives.ThreadDivider
+import ai.saniou.coreui.components.primitives.ThreadDividerInset
+import ai.saniou.coreui.components.primitives.ThreadSegmentedTabs
+import ai.saniou.coreui.components.primitives.ThreadTextField
+import ai.saniou.coreui.components.theme.ThreadTheme
 import ai.saniou.thread.network.networkEngineCapabilities
 import ai.saniou.thread.network.doh.DohHealthSnapshot
 import androidx.compose.foundation.layout.Arrangement
@@ -60,7 +60,7 @@ private fun ProxyControl(
     enabled: Boolean,
     onEvent: (SettingsEvent) -> Unit,
 ) {
-    val spacing = ThreadThemeV2.spacing
+    val spacing = ThreadTheme.spacing
     SettingsControlShell(
         title = "代理",
         summary = "HTTP/SOCKS5 代理只作用于 OkHttp 引擎（JVM、Android）；iOS 与浏览器引擎由系统接管，" +
@@ -136,8 +136,8 @@ private fun ProxyControl(
             if (network.proxyDirty) {
                 Text(
                     text = "尚未保存",
-                    style = ThreadThemeV2.typography.meta,
-                    color = ThreadThemeV2.colors.inkMuted,
+                    style = ThreadTheme.typography.meta,
+                    color = ThreadTheme.colors.inkMuted,
                 )
             }
             ThreadButton(
@@ -188,8 +188,8 @@ private fun ProxyTestLine(phase: ProxyTestPhase) {
     }
     Text(
         text = text,
-        style = ThreadThemeV2.typography.meta,
-        color = if (isError) ThreadThemeV2.colors.danger else ThreadThemeV2.colors.inkMuted,
+        style = ThreadTheme.typography.meta,
+        color = if (isError) ThreadTheme.colors.danger else ThreadTheme.colors.inkMuted,
         maxLines = 3,
         modifier = Modifier.testTag("settings-proxy-test-result"),
     )
@@ -197,8 +197,8 @@ private fun ProxyTestLine(phase: ProxyTestPhase) {
 
 @Composable
 private fun EngineDiagnostics(health: DohHealthSnapshot?) {
-    val spacing = ThreadThemeV2.spacing
-    val colors = ThreadThemeV2.colors
+    val spacing = ThreadTheme.spacing
+    val colors = ThreadTheme.colors
     val capabilities = networkEngineCapabilities
     Column(
         modifier = Modifier
@@ -218,7 +218,7 @@ private fun EngineDiagnostics(health: DohHealthSnapshot?) {
         )
         Text(
             text = engineHealthLine(health),
-            style = ThreadThemeV2.typography.meta,
+            style = ThreadTheme.typography.meta,
             color = if (health?.last?.success == false) colors.danger else colors.inkMuted,
             modifier = Modifier.testTag("settings-network-engine-health"),
         )

@@ -23,7 +23,7 @@ import kotlin.test.assertTrue
  *
  * The adapter that decides *whether* a source gets this call (capability +
  * `{sourceId}:notif:{id}` parsing) is covered by
- * `composeApp/src/jvmTest/.../wiring/DomainInboxDependenciesV2Test.kt`, which cannot
+ * `composeApp/src/jvmTest/.../feature/wiring/DomainInboxDependenciesTest.kt`, which cannot
  * build this connector itself: its constructor is module-internal.
  */
 class DiscourseNotificationReadContractTest {

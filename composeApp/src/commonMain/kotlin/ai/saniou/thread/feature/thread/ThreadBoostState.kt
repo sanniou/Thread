@@ -40,7 +40,7 @@ data class BoostComposer(
 /**
  * One Boost: a reader's short recommendation attached to a floor.
  *
- * [body] is the server-rendered `cooked` HTML and is drawn with the same `BodyMarkupV2`
+ * [body] is the server-rendered `cooked` HTML and is drawn with the same `BodyMarkup`
  * grammar as a post body — a second parser here would render the same markup two ways.
  * [canDelete] and [canFlag] are the server's own per-boost permissions for the signed-in
  * user; the page never derives them from authorship, because a moderator may delete a

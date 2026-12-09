@@ -15,7 +15,7 @@ emoji + post edit (gap 8), settings backup/storage/shortcut help (gap 12), Histo
 | 1 | Boost (`discourse-boosts`) | Needs `ConnectorRegistry` + `SourceCapabilities`, both owned by the running composer slice. |
 | 2 | Post-voting (Q&A) | Same two files, plus a new `Topic` field — must not race the composer slice's `SourceCapabilities` edit. |
 | 3 | Discourse nested tree | Needs `DiscourseApi`, owned by the composer slice (post edit). |
-| 4 | In-thread search / TOC / spoiler | Needs `v2/thread/**` (composer slice) and `core-ui/v2/content/BodyHtmlV2.kt`. |
+| 4 | In-thread search / TOC / spoiler | Needs `composeApp/.../feature/thread/**` (composer slice) and `core-ui/src/commonMain/kotlin/ai/saniou/coreui/components/content/BodyHtml.kt`. |
 | 5 | Mobile media player + save | Desktop-only by user decision; needs device verification that is out of scope. |
 
 ## 1. Boost
@@ -109,9 +109,9 @@ empty tree.
   implementation).
 - TOC: derived from the loaded post stream's headers — no endpoint, so it must say "基于已加载楼层"
   when the stream is windowed.
-- Spoiler: `BodyHtmlV2` currently flattens `details`/`summary` (`core-ui/.../v2/content/BodyHtmlV2.kt:50,142`);
+- Spoiler: `BodyHtml` currently flattens `details`/`summary` (`core-ui/src/commonMain/kotlin/ai/saniou/coreui/components/content/BodyHtml.kt:50,154`);
   render them as a collapsed block whose expansion is local UI state, and keep the plain-text
-  projection (`BodyMarkupV2.toPlainText`) hiding the content until expanded so search and
+  projection (`BodyMarkup.toPlainText`) hiding the content until expanded so search and
   previews do not leak a spoiler.
 
 ## 5. Mobile media

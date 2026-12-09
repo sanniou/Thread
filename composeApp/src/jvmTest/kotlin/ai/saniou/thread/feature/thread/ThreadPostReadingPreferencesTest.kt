@@ -1,9 +1,9 @@
 package ai.saniou.thread.feature.thread
 
-import ai.saniou.coreui.v2.content.BodyDisplayV2
-import ai.saniou.coreui.v2.content.LocalBodyDisplayV2
-import ai.saniou.coreui.v2.media.MediaKindV2
-import ai.saniou.coreui.v2.media.MediaRefV2
+import ai.saniou.coreui.components.content.BodyDisplay
+import ai.saniou.coreui.components.content.LocalBodyDisplay
+import ai.saniou.coreui.components.media.MediaKind
+import ai.saniou.coreui.components.media.MediaRef
 import ai.saniou.thread.feature.TestTheme
 import ai.saniou.thread.feature.preview.previewPosts
 import androidx.compose.runtime.CompositionLocalProvider
@@ -26,9 +26,9 @@ class ThreadPostReadingPreferencesTest {
     private val videoPost = imagePost.copy(
         images = emptyList(),
         media = listOf(
-            MediaRefV2(
+            MediaRef(
                 url = "https://example.test/clip.mp4",
-                kind = MediaKindV2.Video,
+                kind = MediaKind.Video,
                 label = "视频",
             ),
         ),
@@ -38,7 +38,7 @@ class ThreadPostReadingPreferencesTest {
     fun hiddenImagesKeepTheCountAndRevealPerFloor() = runComposeUiTest {
         setContent {
             CompositionLocalProvider(
-                LocalBodyDisplayV2 provides BodyDisplayV2(showImages = false),
+                LocalBodyDisplay provides BodyDisplay(showImages = false),
             ) {
                 TestTheme {
                     ThreadPostItem(
@@ -64,7 +64,7 @@ class ThreadPostReadingPreferencesTest {
     fun hiddenVideoKeepsTheCountAndRevealPerFloor() = runComposeUiTest {
         setContent {
             CompositionLocalProvider(
-                LocalBodyDisplayV2 provides BodyDisplayV2(showVideo = false),
+                LocalBodyDisplay provides BodyDisplay(showVideo = false),
             ) {
                 TestTheme {
                     ThreadPostItem(
@@ -91,7 +91,7 @@ class ThreadPostReadingPreferencesTest {
         val post = imagePost.copy(id = "pangu", body = "中文English中文", images = emptyList())
         setContent {
             CompositionLocalProvider(
-                LocalBodyDisplayV2 provides BodyDisplayV2(panguSpacing = true),
+                LocalBodyDisplay provides BodyDisplay(panguSpacing = true),
             ) {
                 TestTheme {
                     ThreadPostItem(

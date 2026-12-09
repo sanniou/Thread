@@ -2,7 +2,7 @@ package ai.saniou.thread.feature.reader
 
 import ai.saniou.thread.domain.paging.PageToken
 
-import ai.saniou.coreui.v2.theme.ThreadSourceV2
+import ai.saniou.coreui.components.theme.ThreadSource
 import androidx.compose.runtime.Immutable
 
 /**
@@ -80,7 +80,7 @@ data class ReaderSource(
     val description: String? = null,
     val iconUrl: String? = null,
     val lastUpdateLabel: String = "",
-    val accent: ThreadSourceV2 = ThreadSourceV2.Feed,
+    val accent: ThreadSource = ThreadSource.Feed,
     val selectorConfig: Map<String, String> = emptyMap(),
     val autoRefresh: Boolean = true,
     val refreshIntervalMs: Long = ReaderDefaultRefreshIntervalMs,
@@ -110,7 +110,7 @@ data class ReaderArticle(
     val publishedLabel: String = "",
     val read: Boolean = false,
     val bookmarked: Boolean = false,
-    val accent: ThreadSourceV2 = ThreadSourceV2.Feed,
+    val accent: ThreadSource = ThreadSource.Feed,
     val link: String = "",
 ) {
     init {

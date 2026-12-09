@@ -10,9 +10,9 @@ import ai.saniou.thread.domain.paging.PageAnchor
  * chat tracking; the list is refreshed explicitly, never polled.
  */
 interface ChatListDependencies {
-    suspend fun loadChannels(): Result<List<ChatChannelV2>>
+    suspend fun loadChannels(): Result<List<ChatChannel>>
 
-    suspend fun browseChannels(filter: String?): Result<List<ChatChannelV2>>
+    suspend fun browseChannels(filter: String?): Result<List<ChatChannel>>
 
     suspend fun join(channelId: String): Result<Unit>
 
@@ -60,7 +60,7 @@ interface ChatListDependencies {
     suspend fun archivePrivateMessage(topicId: String, archive: Boolean): Result<Unit>
 
     /** Navigation belongs to the shell; the page only reports the row. */
-    fun openChannel(channel: ChatChannelV2) = Unit
+    fun openChannel(channel: ChatChannel) = Unit
 
     fun openPrivateMessage(message: ChatPrivateMessage) = Unit
 
@@ -70,12 +70,12 @@ interface ChatListDependencies {
      */
     companion object {
         val Empty: ChatListDependencies = object : ChatListDependencies {
-            override suspend fun loadChannels(): Result<List<ChatChannelV2>> =
+            override suspend fun loadChannels(): Result<List<ChatChannel>> =
                 Result.failure(UnsupportedOperationException("聊天尚未接入"))
 
             override suspend fun browseChannels(
                 filter: String?,
-            ): Result<List<ChatChannelV2>> =
+            ): Result<List<ChatChannel>> =
                 Result.failure(UnsupportedOperationException("频道浏览尚未接入"))
 
             override suspend fun join(channelId: String): Result<Unit> =

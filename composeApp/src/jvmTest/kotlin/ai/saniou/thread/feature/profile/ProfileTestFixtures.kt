@@ -1,6 +1,6 @@
 package ai.saniou.thread.feature.profile
 
-import ai.saniou.coreui.v2.theme.ThreadSourceV2
+import ai.saniou.coreui.components.theme.ThreadSource
 import ai.saniou.thread.domain.model.user.UserHistorySlice
 import ai.saniou.thread.domain.paging.PageAnchor
 import ai.saniou.thread.feature.feed.FeedItem
@@ -53,7 +53,7 @@ internal fun testProfile(
     activitySlices = activitySlices,
     canViewPendingPosts = canViewPendingPosts,
     origin = origin,
-    accent = ThreadSourceV2.Discourse,
+    accent = ThreadSource.Discourse,
 )
 
 internal fun testRelationProfile(
@@ -86,7 +86,7 @@ internal fun testRelationProfile(
     canEditProfile = canEditProfile,
     canReport = false,
     origin = ProfileOrigin.RelationOnly,
-    accent = ThreadSourceV2.Tieba,
+    accent = ThreadSource.Tieba,
 )
 
 internal fun testProfileSummary(): ProfileSummary = ProfileSummary(
@@ -287,7 +287,7 @@ internal class FakeProfileDependencies(
     var sliceResult: Result<ProfileActionPage> = Result.success(
         ProfileActionPage(testProfileActions().take(1)),
     ),
-    var pendingResult: Result<List<PendingPostV2>> = Result.success(testPendingPosts()),
+    var pendingResult: Result<List<PendingPost>> = Result.success(testPendingPosts()),
     var withdrawPendingResult: Result<Unit> = Result.success(Unit),
     var statsPrefs: ProfileStatsPrefs = ProfileStatsPrefs.Default,
     var saveStatsResult: Result<Unit> = Result.success(Unit),
@@ -357,7 +357,7 @@ internal class FakeProfileDependencies(
     override suspend fun pendingPosts(
         sourceId: String,
         userId: String,
-    ): Result<List<PendingPostV2>> {
+    ): Result<List<PendingPost>> {
         pendingRequests += 1
         return pendingResult
     }
@@ -457,15 +457,15 @@ internal class FakeProfileDependencies(
     }
 }
 
-internal fun testPendingPosts(): List<PendingPostV2> = listOf(
-    PendingPostV2(
+internal fun testPendingPosts(): List<PendingPost> = listOf(
+    PendingPost(
         id = "7001",
         excerpt = "这是一个等待审核的新主题，主题还不存在，所以没有楼层号。",
         title = "关于多平台状态管理的三个疑问",
         topicId = null,
         timeLabel = "3 小时前",
     ),
-    PendingPostV2(
+    PendingPost(
         id = "7002",
         excerpt = "这是一条等待审核的回复。",
         title = "阅读页面的行宽与留白",

@@ -1,7 +1,7 @@
 package ai.saniou.thread.feature.thread
 
-import ai.saniou.coreui.v2.patterns.threadFocusEdgeV2
-import ai.saniou.coreui.v2.patterns.threadFocusMoveV2
+import ai.saniou.coreui.components.patterns.threadFocusEdge
+import ai.saniou.coreui.components.patterns.threadFocusMove
 import ai.saniou.thread.domain.paging.JumpAccuracy
 import ai.saniou.thread.domain.paging.JumpRequest
 import ai.saniou.thread.domain.paging.JumpTarget
@@ -585,12 +585,12 @@ object ThreadReducer {
     private fun ThreadState.focusAdjacent(delta: Int): ThreadReduction {
         if (posts.isEmpty()) return reduction()
         val current = focusPostId ?: anchorPostId ?: posts.first().id
-        val id = threadFocusMoveV2(posts.map { it.id }, current, delta) ?: return reduction()
+        val id = threadFocusMove(posts.map { it.id }, current, delta) ?: return reduction()
         return withScroll(id).reduction()
     }
 
     private fun ThreadState.focusEdge(last: Boolean): ThreadReduction {
-        val id = threadFocusEdgeV2(posts.map { it.id }, last) ?: return reduction()
+        val id = threadFocusEdge(posts.map { it.id }, last) ?: return reduction()
         return withScroll(id).reduction()
     }
 }

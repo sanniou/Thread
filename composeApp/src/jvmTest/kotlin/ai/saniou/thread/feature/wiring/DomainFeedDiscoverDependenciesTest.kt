@@ -331,7 +331,7 @@ internal class FakeDiscoverSource(
 
     override fun getChannel(channelId: String): Flow<Channel?> = flowOf(null)
 
-    override suspend fun getFeedPageV2(
+    override suspend fun getFeedPage(
         request: PageRequest,
         feedRequest: FeedRequest,
     ): Result<Page<Topic>> {

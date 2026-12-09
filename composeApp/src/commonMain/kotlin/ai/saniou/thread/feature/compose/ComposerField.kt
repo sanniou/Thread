@@ -35,10 +35,10 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import kotlin.time.TimeSource
-import ai.saniou.coreui.v2.primitives.ThreadMinTouchTargetV2
-import ai.saniou.coreui.v2.primitives.threadFocusRingV2
-import ai.saniou.coreui.v2.primitives.threadKeyboardFocusV2
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.primitives.ThreadMinTouchTarget
+import ai.saniou.coreui.components.primitives.threadFocusRing
+import ai.saniou.coreui.components.primitives.threadKeyboardFocus
+import ai.saniou.coreui.components.theme.ThreadTheme
 
 /** Field grammar: the dock is borderless, the full compose page is boxed. */
 enum class ComposerFieldAppearance { Composer, Boxed }
@@ -263,14 +263,14 @@ fun ComposerField(
     fieldModifier: Modifier = Modifier,
     onValueChange: ((ComposerTextState) -> Unit)? = null,
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
-    val radii = ThreadThemeV2.radii
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
+    val radii = ThreadTheme.radii
     val interactionSource = remember { MutableInteractionSource() }
     val focused by interactionSource.collectIsFocusedAsState()
     val hovered by interactionSource.collectIsHoveredAsState()
-    val keyboardFocus = threadKeyboardFocusV2(focused)
+    val keyboardFocus = threadKeyboardFocus(focused)
     val shape = RoundedCornerShape(radii.sm)
     val fill = when {
         !enabled -> Color.Transparent
@@ -302,9 +302,9 @@ fun ComposerField(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = ThreadMinTouchTargetV2)
+                .heightIn(min = ThreadMinTouchTarget)
                 .padding(vertical = 1.dp)
-                .threadFocusRingV2(
+                .threadFocusRing(
                     visible = keyboardFocus,
                     cornerRadius = radii.sm,
                     color = colors.focusRing,

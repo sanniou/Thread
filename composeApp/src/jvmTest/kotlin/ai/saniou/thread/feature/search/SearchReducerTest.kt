@@ -1,7 +1,7 @@
 package ai.saniou.thread.feature.search
 
-import ai.saniou.coreui.v2.primitives.ThreadEmptyReasonV2
-import ai.saniou.coreui.v2.theme.ThreadSourceV2
+import ai.saniou.coreui.components.primitives.ThreadEmptyReason
+import ai.saniou.coreui.components.theme.ThreadSource
 import ai.saniou.thread.domain.model.search.SearchFilters
 import ai.saniou.thread.domain.model.search.SearchSort
 import ai.saniou.thread.domain.paging.PageToken
@@ -160,7 +160,7 @@ class SearchReducerTest {
 
         assertTrue(next.resultsEmpty)
         assertEquals(1, next.unsupportedIssues.size)
-        assertEquals(ThreadEmptyReasonV2.NoContent, next.emptyReason())
+        assertEquals(ThreadEmptyReason.NoContent, next.emptyReason())
     }
 
     @Test
@@ -171,7 +171,7 @@ class SearchReducerTest {
         ).state
 
         assertTrue(next.resultsEmpty)
-        assertEquals(ThreadEmptyReasonV2.NoContent, next.emptyReason())
+        assertEquals(ThreadEmptyReason.NoContent, next.emptyReason())
     }
 
     @Test
@@ -182,7 +182,7 @@ class SearchReducerTest {
         )
 
         assertEquals("boom", failed.state.errorMessage)
-        assertEquals(ThreadEmptyReasonV2.Error, failed.state.emptyReason())
+        assertEquals(ThreadEmptyReason.Error, failed.state.emptyReason())
 
         val retry = SearchReducer.reduce(failed.state, SearchEvent.Retry)
         assertEquals(
@@ -438,7 +438,7 @@ class SearchReducerTest {
     fun aNumericQueryOffersAJumpOnlyForASourceThatDeclaresIt() {
         val withJump = SearchState(
             sources = listOf(
-                SearchSource("tieba", "贴吧", ThreadSourceV2.Tieba, canJump = true),
+                SearchSource("tieba", "贴吧", ThreadSource.Tieba, canJump = true),
             ),
         )
         val offered = SearchReducer.reduce(
@@ -458,7 +458,7 @@ class SearchReducerTest {
     @Test
     fun aNonNumericOrZeroQueryNeverOffersAJump() {
         val withJump = SearchState(
-            sources = listOf(SearchSource("tieba", "贴吧", ThreadSourceV2.Tieba, canJump = true)),
+            sources = listOf(SearchSource("tieba", "贴吧", ThreadSource.Tieba, canJump = true)),
         )
         listOf("abc", "12a", "0", "-3", "007", "").forEach { text ->
             val state = SearchReducer.reduce(withJump, SearchEvent.QueryChanged(text)).state
@@ -470,7 +470,7 @@ class SearchReducerTest {
     fun activatingAPageScopedJumpOpensThatThreadId() {
         val state = SearchReducer.reduce(
             SearchState(
-                sources = listOf(SearchSource("tieba", "贴吧", ThreadSourceV2.Tieba, canJump = true)),
+                sources = listOf(SearchSource("tieba", "贴吧", ThreadSource.Tieba, canJump = true)),
             ),
             SearchEvent.QueryChanged("987"),
         ).state
@@ -488,7 +488,7 @@ class SearchReducerTest {
     fun activatingAThreadScopedJumpAsksForThatFloor() {
         val state = SearchReducer.reduce(
             SearchState(
-                sources = listOf(SearchSource("tieba", "贴吧", ThreadSourceV2.Tieba, canJump = true)),
+                sources = listOf(SearchSource("tieba", "贴吧", ThreadSource.Tieba, canJump = true)),
                 jumpTopicId = "t1",
             ),
             SearchEvent.QueryChanged("42"),
@@ -552,7 +552,7 @@ class SearchReducerTest {
                 SearchSource(
                     "discourse",
                     "Discourse",
-                    ThreadSourceV2.Discourse,
+                    ThreadSource.Discourse,
                     sorts = listOf(SearchSort.Relevance, SearchSort.Latest),
                 ),
             ),
@@ -585,7 +585,7 @@ class SearchReducerTest {
                 SearchSource(
                     "discourse",
                     "Discourse",
-                    ThreadSourceV2.Discourse,
+                    ThreadSource.Discourse,
                     hasAdvancedFilters = true,
                     supportsAuthorFilter = true,
                     supportsDateRange = true,
@@ -624,7 +624,7 @@ class SearchReducerTest {
                 SearchSource(
                     "discourse",
                     "Discourse",
-                    ThreadSourceV2.Discourse,
+                    ThreadSource.Discourse,
                     hasAdvancedFilters = true,
                     supportsTagFilter = true,
                 ),

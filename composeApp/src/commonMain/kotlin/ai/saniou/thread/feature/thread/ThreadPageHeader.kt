@@ -1,15 +1,15 @@
 package ai.saniou.thread.feature.thread
 
-import ai.saniou.coreui.v2.patterns.ThreadPopoverEntryV2
-import ai.saniou.coreui.v2.patterns.ThreadPopoverMenu
-import ai.saniou.coreui.v2.primitives.ThreadBadgeDot
-import ai.saniou.coreui.v2.primitives.ThreadBadgeTone
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.primitives.ThreadIconButton
-import ai.saniou.coreui.v2.primitives.ThreadIconButtonSizeV2
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.patterns.ThreadPopoverEntry
+import ai.saniou.coreui.components.patterns.ThreadPopoverMenu
+import ai.saniou.coreui.components.primitives.ThreadBadgeDot
+import ai.saniou.coreui.components.primitives.ThreadBadgeTone
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonSize
+import ai.saniou.coreui.components.primitives.ThreadButtonVariant
+import ai.saniou.coreui.components.primitives.ThreadIconButton
+import ai.saniou.coreui.components.primitives.ThreadIconButtonSize
+import ai.saniou.coreui.components.theme.ThreadTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -62,9 +62,9 @@ internal fun ThreadReadingHeader(
      */
     onOpenSummary: (() -> Unit)? = null,
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
     val header = state.header
     var menuOpen by remember { mutableStateOf(false) }
 
@@ -72,7 +72,7 @@ internal fun ThreadReadingHeader(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = ThreadThemeV2.window.panes.headerHeight)
+                .heightIn(min = ThreadTheme.window.panes.headerHeight)
                 .padding(horizontal = spacing.s5),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(spacing.s2),
@@ -81,7 +81,7 @@ internal fun ThreadReadingHeader(
                 ThreadIconButton(
                     contentDescription = "返回",
                     onClick = onBack,
-                    size = ThreadIconButtonSizeV2.Compact,
+                    size = ThreadIconButtonSize.Compact,
                 ) { Text("‹", style = typography.sectionTitle, color = colors.ink) }
             }
             Row(
@@ -137,14 +137,14 @@ internal fun ThreadReadingHeader(
                     contentDescription = if (op.saved) "取消收藏" else "收藏",
                     onClick = { onEvent(ThreadEvent.ToggleSaved(op.id)) },
                     selected = op.saved,
-                    size = ThreadIconButtonSizeV2.Compact,
+                    size = ThreadIconButtonSize.Compact,
                 ) { Text(if (op.saved) "★" else "☆", style = typography.sectionTitle) }
             }
             if (onOpenParticipants != null) {
                 ThreadIconButton(
                     contentDescription = "会话参与者",
                     onClick = onOpenParticipants,
-                    size = ThreadIconButtonSizeV2.Compact,
+                    size = ThreadIconButtonSize.Compact,
                     modifier = Modifier.testTag("pm-participants-button"),
                 ) {
                     Icon(
@@ -158,13 +158,13 @@ internal fun ThreadReadingHeader(
             ThreadIconButton(
                 contentDescription = "分享",
                 onClick = { onEvent(ThreadEvent.ShareThread) },
-                size = ThreadIconButtonSizeV2.Compact,
+                size = ThreadIconButtonSize.Compact,
             ) { Text("⤴", style = typography.sectionTitle) }
             ThreadIconButton(
                 contentDescription = "刷新",
                 onClick = { onEvent(ThreadEvent.Refresh) },
                 loading = state.loadingPage == ThreadPageLoad.Refresh,
-                size = ThreadIconButtonSizeV2.Compact,
+                size = ThreadIconButtonSize.Compact,
             ) { Text("↻", style = typography.sectionTitle) }
             ThreadPopoverMenu(
                 expanded = menuOpen,
@@ -172,7 +172,7 @@ internal fun ThreadReadingHeader(
                 items = buildList {
                     if (state.firstUnreadPostId != null) {
                         add(
-                            ThreadPopoverEntryV2.Item(
+                            ThreadPopoverEntry.Item(
                                 label = "跳到首条未读",
                                 onClick = { onEvent(ThreadEvent.JumpToFirstUnread) },
                                 shortcut = "Shift+L",
@@ -181,7 +181,7 @@ internal fun ThreadReadingHeader(
                     }
                     if (state.dialect.supportsJump) {
                         add(
-                            ThreadPopoverEntryV2.Item(
+                            ThreadPopoverEntry.Item(
                                 label = "跳转楼层",
                                 onClick = { onEvent(ThreadEvent.OpenJumpDialog) },
                                 // Both chords are bound in ThreadPage.threadShortcuts.
@@ -194,7 +194,7 @@ internal fun ThreadReadingHeader(
                     val topicLink = state.header?.link?.takeIf { it.isNotBlank() }
                     if (topicLink != null) {
                         add(
-                            ThreadPopoverEntryV2.Item(
+                            ThreadPopoverEntry.Item(
                                 label = "在浏览器打开",
                                 onClick = { onEvent(OpenExternalUrl(topicLink)) },
                                 shortcut = "O",
@@ -207,7 +207,7 @@ internal fun ThreadReadingHeader(
                     val openSummary = onOpenSummary
                     if (state.dialect.supportsTopicSummary && openSummary != null) {
                         add(
-                            ThreadPopoverEntryV2.Item(
+                            ThreadPopoverEntry.Item(
                                 label = "AI 摘要",
                                 onClick = openSummary,
                                 shortcut = "Ctrl+L",
@@ -219,7 +219,7 @@ internal fun ThreadReadingHeader(
                     val assignment = state.header?.assignment
                     if (assignment != null && assignment.canAssign) {
                         add(
-                            ThreadPopoverEntryV2.Item(
+                            ThreadPopoverEntry.Item(
                                 label = if (assignment.isAssigned) "取消指派" else "认领此话题",
                                 onClick = {
                                     if (assignment.isAssigned) {
@@ -233,7 +233,7 @@ internal fun ThreadReadingHeader(
                     }
                     if (state.dialect.showsNestedReplies) {
                         add(
-                            ThreadPopoverEntryV2.Item(
+                            ThreadPopoverEntry.Item(
                                 label = if (state.nestedVisible) "隐藏楼中楼" else "显示楼中楼",
                                 onClick = { onEvent(ThreadEvent.ToggleNestedVisible) },
                             ),
@@ -243,21 +243,21 @@ internal fun ThreadReadingHeader(
                     // Tieba/NMB 没有服务端订阅级别，摆一个改不动的入口比不摆更糟。
                     if (state.dialect.supportsTracking) {
                         add(
-                            ThreadPopoverEntryV2.Item(
+                            ThreadPopoverEntry.Item(
                                 label = "关注级别：${state.header?.watchLevel?.label ?: "常规"}",
                                 onClick = { onEvent(ThreadEvent.OpenWatchSheet) },
                             ),
                         )
                         add(
-                            ThreadPopoverEntryV2.Item(
+                            ThreadPopoverEntry.Item(
                                 label = "标记为未读",
                                 onClick = { onEvent(ThreadEvent.MarkTopicUnread) },
                             ),
                         )
                     }
-                    add(ThreadPopoverEntryV2.Divider)
+                    add(ThreadPopoverEntry.Divider)
                     add(
-                        ThreadPopoverEntryV2.Item(
+                        ThreadPopoverEntry.Item(
                             label = if (state.sourceMode) "退出源码模式" else "源码模式",
                             onClick = { onEvent(ThreadEvent.ToggleSourceMode) },
                         ),
@@ -267,7 +267,7 @@ internal fun ThreadReadingHeader(
                     ThreadIconButton(
                         contentDescription = "更多操作",
                         onClick = { menuOpen = true },
-                        size = ThreadIconButtonSizeV2.Compact,
+                        size = ThreadIconButtonSize.Compact,
                     ) { Text("⋯", style = typography.sectionTitle) }
                 },
             )

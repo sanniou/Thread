@@ -1,18 +1,18 @@
 package ai.saniou.thread.feature.thread
 
-import ai.saniou.coreui.v2.primitives.LocalThreadImageDisplayV2
-import ai.saniou.coreui.v2.primitives.LocalThreadImageUrlTransformer
-import ai.saniou.coreui.v2.primitives.ThreadImageDisplayPolicyNeverTestTagV2
-import ai.saniou.coreui.v2.primitives.ThreadImageDisplayPolicyOriginalTestTagV2
-import ai.saniou.coreui.v2.primitives.ThreadImageLoadPolicyV2
-import ai.saniou.coreui.v2.primitives.ThreadImageDisplayV2
-import ai.saniou.coreui.v2.primitives.ThreadImageThumbUnloadedTestTagV2
-import ai.saniou.coreui.v2.primitives.ThreadImageViewerDisplayTestTagV2
-import ai.saniou.coreui.v2.primitives.ThreadImageViewerTestTagV2
-import ai.saniou.coreui.v2.media.MediaKindV2
-import ai.saniou.coreui.v2.media.ThreadMediaAudioSlotTestTagV2
+import ai.saniou.coreui.components.primitives.LocalThreadImageDisplay
+import ai.saniou.coreui.components.primitives.LocalThreadImageUrlTransformer
+import ai.saniou.coreui.components.primitives.ThreadImageDisplayPolicyNeverTestTag
+import ai.saniou.coreui.components.primitives.ThreadImageDisplayPolicyOriginalTestTag
+import ai.saniou.coreui.components.primitives.ThreadImageLoadPolicy
+import ai.saniou.coreui.components.primitives.ThreadImageDisplay
+import ai.saniou.coreui.components.primitives.ThreadImageThumbUnloadedTestTag
+import ai.saniou.coreui.components.primitives.ThreadImageViewerDisplayTestTag
+import ai.saniou.coreui.components.primitives.ThreadImageViewerTestTag
+import ai.saniou.coreui.components.media.MediaKind
+import ai.saniou.coreui.components.media.ThreadMediaAudioSlotTestTag
 import ai.saniou.thread.feature.wiring.postMediaSplit
-import ai.saniou.coreui.v2.primitives.ThreadMediaViewerHostV2
+import ai.saniou.coreui.components.primitives.ThreadMediaViewerHost
 import ai.saniou.thread.feature.TestTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
@@ -61,8 +61,8 @@ class ThreadPostMediaDisplayTest {
             setContent {
                 TestTheme {
                     CompositionLocalProvider(
-                        LocalThreadImageDisplayV2 provides ThreadImageDisplayV2(
-                            loadPolicy = ThreadImageLoadPolicyV2.Original,
+                        LocalThreadImageDisplay provides ThreadImageDisplay(
+                            loadPolicy = ThreadImageLoadPolicy.Original,
                         ),
                         LocalThreadImageUrlTransformer provides { url ->
                             requested += url
@@ -111,8 +111,8 @@ class ThreadPostMediaDisplayTest {
             setContent {
                 TestTheme {
                     CompositionLocalProvider(
-                        LocalThreadImageDisplayV2 provides ThreadImageDisplayV2(
-                            loadPolicy = ThreadImageLoadPolicyV2.Never,
+                        LocalThreadImageDisplay provides ThreadImageDisplay(
+                            loadPolicy = ThreadImageLoadPolicy.Never,
                         ),
                         LocalThreadImageUrlTransformer provides { url ->
                             requested += url
@@ -128,7 +128,7 @@ class ThreadPostMediaDisplayTest {
             // One labelled box per cell that would have shown a picture.
             assertEquals(
                 images.size,
-                onAllNodesWithTag(ThreadImageThumbUnloadedTestTagV2, useUnmergedTree = true)
+                onAllNodesWithTag(ThreadImageThumbUnloadedTestTag, useUnmergedTree = true)
                     .fetchSemanticsNodes().size,
             )
         }
@@ -145,7 +145,7 @@ class ThreadPostMediaDisplayTest {
             """&amp;play_from=pb_voice_play" title="语音 4″"></audio>"""
         val split = postMediaSplit(images = emptyList(), body = body, idPrefix = "p")
         assertEquals(1, split.clips.size)
-        assertEquals(MediaKindV2.Audio, split.clips.single().kind)
+        assertEquals(MediaKind.Audio, split.clips.single().kind)
         assertEquals("https://tiebac.baidu.com/c/p/voice?voice_md5=abc&play_from=pb_voice_play", split.clips.single().url)
         assertEquals("语音 4″", split.clips.single().label)
 
@@ -156,7 +156,7 @@ class ThreadPostMediaDisplayTest {
                 }
             }
             waitForIdle()
-            onNodeWithTag(ThreadMediaAudioSlotTestTagV2).assertIsDisplayed()
+            onNodeWithTag(ThreadMediaAudioSlotTestTag).assertIsDisplayed()
         }
     }
 
@@ -172,7 +172,7 @@ class ThreadPostMediaDisplayTest {
                             url
                         },
                     ) {
-                        ThreadMediaViewerHostV2(modifier = Modifier) {
+                        ThreadMediaViewerHost(modifier = Modifier) {
                             PostMediaGrid(images = images)
                         }
                     }
@@ -184,10 +184,10 @@ class ThreadPostMediaDisplayTest {
             // Open the viewer from the first cell, then switch the reader to 无图.
             onNodeWithContentDescription("图一").performClick()
             waitForIdle()
-            onNodeWithTag(ThreadImageViewerTestTagV2).assertIsDisplayed()
-            onNodeWithTag(ThreadImageViewerDisplayTestTagV2).performClick()
+            onNodeWithTag(ThreadImageViewerTestTag).assertIsDisplayed()
+            onNodeWithTag(ThreadImageViewerDisplayTestTag).performClick()
             waitForIdle()
-            onNodeWithTag(ThreadImageDisplayPolicyNeverTestTagV2).performClick()
+            onNodeWithTag(ThreadImageDisplayPolicyNeverTestTag).performClick()
             waitForIdle()
             // The sheet is modal: leave it before reaching the viewer's own HUD.
             onNodeWithText("完成").performClick()
@@ -195,14 +195,14 @@ class ThreadPostMediaDisplayTest {
             onNodeWithContentDescription("Close").performClick()
             waitForIdle()
 
-            onNodeWithTag(ThreadImageViewerTestTagV2).assertDoesNotExist()
+            onNodeWithTag(ThreadImageViewerTestTag).assertDoesNotExist()
             requested.clear()
 
             // Back on the reading surface the grid now refuses to fetch, which is the
             // difference between a viewer toy and a reader mode.
             assertEquals(
                 images.size,
-                onAllNodesWithTag(ThreadImageThumbUnloadedTestTagV2, useUnmergedTree = true)
+                onAllNodesWithTag(ThreadImageThumbUnloadedTestTag, useUnmergedTree = true)
                     .fetchSemanticsNodes().size,
             )
         }
@@ -221,7 +221,7 @@ class ThreadPostMediaDisplayTest {
                             url
                         },
                     ) {
-                        ThreadMediaViewerHostV2(modifier = Modifier) {
+                        ThreadMediaViewerHost(modifier = Modifier) {
                             PostMediaGrid(images = images)
                         }
                     }
@@ -231,10 +231,10 @@ class ThreadPostMediaDisplayTest {
 
             onNodeWithContentDescription("图一").performClick()
             waitForIdle()
-            onNodeWithTag(ThreadImageViewerDisplayTestTagV2).performClick()
+            onNodeWithTag(ThreadImageViewerDisplayTestTag).performClick()
             waitForIdle()
             requested.clear()
-            onNodeWithTag(ThreadImageDisplayPolicyOriginalTestTagV2).performClick()
+            onNodeWithTag(ThreadImageDisplayPolicyOriginalTestTag).performClick()
             waitForIdle()
 
             // Both cells are re-requested at full size while the viewer is still open.
@@ -247,7 +247,7 @@ class ThreadPostMediaDisplayTest {
             onNodeWithContentDescription("Close").performClick()
             waitForIdle()
 
-            onNodeWithTag(ThreadImageViewerTestTagV2).assertDoesNotExist()
+            onNodeWithTag(ThreadImageViewerTestTag).assertDoesNotExist()
         }
     }
 }

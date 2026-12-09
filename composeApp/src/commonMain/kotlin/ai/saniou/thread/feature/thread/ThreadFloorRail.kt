@@ -22,7 +22,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.theme.ThreadTheme
 
 /**
  * C28 FloorRail (desktop only): 64dp tick column with the current floor on top
@@ -35,9 +35,9 @@ internal fun ThreadFloorRail(
     onEvent: (ThreadEvent) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
     val posts = state.posts
     if (posts.isEmpty()) return
     val current = state.focusPostId?.let { id -> posts.firstOrNull { it.id == id } }

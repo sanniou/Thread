@@ -26,7 +26,7 @@ import kotlin.test.assertTrue
 class ThreadReducerTreeTest {
 
     private fun discourse(
-        roots: List<NestedNodeV2> = emptyList(),
+        roots: List<NestedNode> = emptyList(),
         tree: NestedTreeState = NestedTreeState(roots = roots),
         nextToken: PageToken? = null,
         hasNext: Boolean = false,
@@ -47,7 +47,7 @@ class ThreadReducerTreeTest {
         postNumber: Long,
         childCount: Int? = null,
         parent: Long? = 1,
-    ) = NestedNodeV2(
+    ) = NestedNode(
         postId = postId,
         postNumber = postNumber,
         depth = if (parent == null) 0 else 1,

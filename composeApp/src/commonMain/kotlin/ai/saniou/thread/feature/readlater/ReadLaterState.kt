@@ -1,7 +1,7 @@
 package ai.saniou.thread.feature.readlater
 
-import ai.saniou.coreui.v2.primitives.ThreadEmptyReasonV2
-import ai.saniou.coreui.v2.theme.ThreadSourceV2
+import ai.saniou.coreui.components.primitives.ThreadEmptyReason
+import ai.saniou.coreui.components.theme.ThreadSource
 import ai.saniou.thread.domain.model.readlater.ReadLaterItem
 import ai.saniou.thread.domain.paging.PageAnchor
 import ai.saniou.thread.domain.paging.PageToken
@@ -20,7 +20,7 @@ data class ReadLaterRow(
     val sourceName: String,
     val relativeLabel: String,
     val absoluteLabel: String,
-    val source: ThreadSourceV2 = ThreadSourceV2.Discourse,
+    val source: ThreadSource = ThreadSource.Discourse,
 ) {
     val id: String get() = item.id
 
@@ -77,11 +77,11 @@ data class ReadLaterState(
     fun query(anchor: PageAnchor = PageAnchor.Start): ReadLaterQuery =
         ReadLaterQuery(anchor = anchor)
 
-    fun emptyReason(): ThreadEmptyReasonV2? = when {
+    fun emptyReason(): ThreadEmptyReason? = when {
         items.isNotEmpty() -> null
         isInitialLoading -> null
-        errorMessage != null -> ThreadEmptyReasonV2.Error
-        else -> ThreadEmptyReasonV2.NoContent
+        errorMessage != null -> ThreadEmptyReason.Error
+        else -> ThreadEmptyReason.NoContent
     }
 }
 

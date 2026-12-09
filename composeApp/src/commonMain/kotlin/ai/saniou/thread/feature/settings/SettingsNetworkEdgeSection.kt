@@ -1,12 +1,12 @@
 package ai.saniou.thread.feature.settings
 
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.primitives.ThreadDivider
-import ai.saniou.coreui.v2.primitives.ThreadDividerInset
-import ai.saniou.coreui.v2.primitives.ThreadSegmentedTabs
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonSize
+import ai.saniou.coreui.components.primitives.ThreadButtonVariant
+import ai.saniou.coreui.components.primitives.ThreadDivider
+import ai.saniou.coreui.components.primitives.ThreadDividerInset
+import ai.saniou.coreui.components.primitives.ThreadSegmentedTabs
+import ai.saniou.coreui.components.theme.ThreadTheme
 import ai.saniou.thread.network.edge.EdgeOrderSnapshot
 import ai.saniou.thread.network.edge.MeasuredEdgeSelector
 import ai.saniou.thread.network.networkEngineCapabilities
@@ -55,7 +55,7 @@ internal fun SettingsNetworkEdgeSection(
     }
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(ThreadThemeV2.spacing.s2),
+        verticalArrangement = Arrangement.spacedBy(ThreadTheme.spacing.s2),
     ) {
         SettingsLabel(
             title = "边缘与隧道",
@@ -103,10 +103,10 @@ internal fun SettingsNetworkEdgeSection(
         diagnostics.edgeNotice?.let { message ->
             Text(
                 text = message,
-                style = ThreadThemeV2.typography.meta,
-                color = ThreadThemeV2.colors.inkSecondary,
+                style = ThreadTheme.typography.meta,
+                color = ThreadTheme.colors.inkSecondary,
                 modifier = Modifier
-                    .padding(horizontal = ThreadThemeV2.spacing.s5, vertical = ThreadThemeV2.spacing.s2)
+                    .padding(horizontal = ThreadTheme.spacing.s5, vertical = ThreadTheme.spacing.s2)
                     .testTag("settings-edge-notice"),
             )
         }
@@ -137,7 +137,7 @@ private fun EdgeOrdersBlock(
     diagnostics: NetworkDiagnostics,
     onEvent: (SettingsEvent) -> Unit,
 ) {
-    val spacing = ThreadThemeV2.spacing
+    val spacing = ThreadTheme.spacing
     SettingsActionRow(
         title = "当前顺序",
         summary = "每个主机最近一次实测的地址顺序与延迟；有效期过后或 DoH 服务变化会重新测。",
@@ -164,16 +164,16 @@ private fun EdgeOrdersBlock(
     if (diagnostics.edgeOrdersLoading && diagnostics.edgeOrders.isEmpty()) {
         Text(
             text = "正在读取实测排序…",
-            style = ThreadThemeV2.typography.meta,
-            color = ThreadThemeV2.colors.inkMuted,
+            style = ThreadTheme.typography.meta,
+            color = ThreadTheme.colors.inkMuted,
             modifier = Modifier.padding(horizontal = spacing.s5, vertical = spacing.s1),
         )
     }
     diagnostics.edgeOrders.forEach { order ->
         Text(
             text = order.toLine(),
-            style = ThreadThemeV2.typography.meta,
-            color = ThreadThemeV2.colors.inkMuted,
+            style = ThreadTheme.typography.meta,
+            color = ThreadTheme.colors.inkMuted,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier
@@ -184,8 +184,8 @@ private fun EdgeOrdersBlock(
     if (diagnostics.edgeOrders.isEmpty() && !diagnostics.edgeOrdersLoading) {
         Text(
             text = "还没有实测记录；开启实测排序并打开任一页面后，这里会显示真实顺序。",
-            style = ThreadThemeV2.typography.meta,
-            color = ThreadThemeV2.colors.inkMuted,
+            style = ThreadTheme.typography.meta,
+            color = ThreadTheme.colors.inkMuted,
             modifier = Modifier.padding(horizontal = spacing.s5, vertical = spacing.s2),
         )
     }

@@ -130,7 +130,7 @@ sealed interface ThreadEvent {
     data class TopicSearchFailed(val term: String, val message: String? = null) : ThreadEvent
 
     /** 点击一条命中：走既有跳楼路径，并回到平铺流。 */
-    data class OpenTopicSearchHit(val hit: TopicSearchHitV2) : ThreadEvent
+    data class OpenTopicSearchHit(val hit: TopicSearchHit) : ThreadEvent
 
     /** The reader asked for the full 楼中楼 of [postId] from the server. */
     data class LoadNestedReplies(val postId: String) : ThreadEvent

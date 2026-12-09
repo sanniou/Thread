@@ -1,18 +1,18 @@
 package ai.saniou.thread.feature.reader
 
-import ai.saniou.coreui.v2.patterns.ThreadListRow
-import ai.saniou.coreui.v2.primitives.ThreadBadge
-import ai.saniou.coreui.v2.primitives.ThreadBadgeTone
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.primitives.ThreadEmptyReasonV2
-import ai.saniou.coreui.v2.primitives.ThreadEmptyState
-import ai.saniou.coreui.v2.primitives.ThreadIconButton
-import ai.saniou.coreui.v2.primitives.ThreadIconButtonSizeV2
-import ai.saniou.coreui.v2.primitives.ThreadSkeletonRow
-import ai.saniou.coreui.v2.primitives.ThreadSpinner
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.patterns.ThreadListRow
+import ai.saniou.coreui.components.primitives.ThreadBadge
+import ai.saniou.coreui.components.primitives.ThreadBadgeTone
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonSize
+import ai.saniou.coreui.components.primitives.ThreadButtonVariant
+import ai.saniou.coreui.components.primitives.ThreadEmptyReason
+import ai.saniou.coreui.components.primitives.ThreadEmptyState
+import ai.saniou.coreui.components.primitives.ThreadIconButton
+import ai.saniou.coreui.components.primitives.ThreadIconButtonSize
+import ai.saniou.coreui.components.primitives.ThreadSkeletonRow
+import ai.saniou.coreui.components.primitives.ThreadSpinner
+import ai.saniou.coreui.components.theme.ThreadTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -37,9 +37,9 @@ internal fun ReaderArticleRow(
     onMenu: () -> Unit,
     highlighted: Boolean = false,
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
     ThreadListRow(
         title = article.title,
         meta = article.excerpt.ifBlank { article.metaLabel },
@@ -81,7 +81,7 @@ internal fun ReaderArticleRow(
             ThreadIconButton(
                 contentDescription = "文章操作",
                 onClick = onMenu,
-                size = ThreadIconButtonSizeV2.Compact,
+                size = ThreadIconButtonSize.Compact,
             ) {
                 Text("⋯", style = typography.label, color = colors.inkSecondary)
             }
@@ -96,9 +96,9 @@ internal fun ReaderListFooter(
     state: ReaderState,
     onEvent: (ReaderEvent) -> Unit,
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -132,7 +132,7 @@ internal fun ReaderListFooter(
 
 @Composable
 internal fun ReaderSkeleton() {
-    val spacing = ThreadThemeV2.spacing
+    val spacing = ThreadTheme.spacing
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -147,7 +147,7 @@ internal fun ReaderSkeleton() {
 @Composable
 internal fun ReaderNoSources(onEvent: (ReaderEvent) -> Unit) {
     ThreadEmptyState(
-        reason = ThreadEmptyReasonV2.NoContent,
+        reason = ThreadEmptyReason.NoContent,
         title = "还没有订阅源",
         body = "添加 RSS 订阅地址，或导入 OPML / JSON 订阅文件；抓取到的文章会出现在这里。",
         primaryAction = {
@@ -220,11 +220,11 @@ internal fun ReaderEmpty(
     }
 
     ThreadEmptyState(
-        reason = state.emptyReason ?: ThreadEmptyReasonV2.NoContent,
+        reason = state.emptyReason ?: ThreadEmptyReason.NoContent,
         title = title,
         body = body,
         primaryAction = {
-            Row(horizontalArrangement = Arrangement.spacedBy(ThreadThemeV2.spacing.s2)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(ThreadTheme.spacing.s2)) {
                 if (filtered) {
                     ThreadButton(
                         onClick = { onEvent(ReaderEvent.ClearFilters) },

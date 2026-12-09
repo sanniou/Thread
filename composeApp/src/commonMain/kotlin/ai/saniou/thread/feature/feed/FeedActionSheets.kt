@@ -1,14 +1,14 @@
 package ai.saniou.thread.feature.feed
 
-import ai.saniou.coreui.v2.patterns.ThreadSheetScaffold
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.primitives.ThreadEmptyReasonV2
-import ai.saniou.coreui.v2.primitives.ThreadEmptyState
-import ai.saniou.coreui.v2.primitives.ThreadFilterChip
-import ai.saniou.coreui.v2.primitives.ThreadTextField
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.patterns.ThreadSheetScaffold
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonSize
+import ai.saniou.coreui.components.primitives.ThreadButtonVariant
+import ai.saniou.coreui.components.primitives.ThreadEmptyReason
+import ai.saniou.coreui.components.primitives.ThreadEmptyState
+import ai.saniou.coreui.components.primitives.ThreadFilterChip
+import ai.saniou.coreui.components.primitives.ThreadTextField
+import ai.saniou.coreui.components.theme.ThreadTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -43,9 +43,9 @@ internal fun FeedBlockSheet(
     onEvent: (FeedEvent) -> Unit,
 ) {
     var input by remember { mutableStateOf("") }
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
-    val colors = ThreadThemeV2.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
+    val colors = ThreadTheme.colors
     ThreadSheetScaffold(
         title = "屏蔽规则",
         subtitle = if (state.hiddenByFilter > 0) "当前隐藏 ${state.hiddenByFilter} 条" else null,
@@ -95,7 +95,7 @@ internal fun FeedBlockSheet(
         Spacer(Modifier.height(spacing.s4))
         if (state.blockRules.isEmpty()) {
             ThreadEmptyState(
-                reason = ThreadEmptyReasonV2.NoContent,
+                reason = ThreadEmptyReason.NoContent,
                 title = "还没有屏蔽规则",
                 body = "关键词或用户规则会同时作用于信息流和帖子。",
                 modifier = Modifier.fillMaxWidth(),
@@ -137,9 +137,9 @@ internal fun FeedDismissSheet(
     onEvent: (FeedEvent) -> Unit,
 ) {
     val sheet = state.sheet as? FeedSheet.Dismiss ?: return
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
-    val colors = ThreadThemeV2.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
+    val colors = ThreadTheme.colors
     val scope = listOfNotNull(
         state.selectedSource?.name,
         state.categoryId?.let { id -> state.categoryOptions.firstOrNull { it.id == id }?.name ?: id },
@@ -197,11 +197,11 @@ internal fun FeedColumnWidthSheet(
     onEvent: (FeedEvent) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
-    val colors = ThreadThemeV2.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
+    val colors = ThreadTheme.colors
     val width = state.preferences.columnWidthDp
-    val columns = feedColumns(ThreadThemeV2.window.width.value.toInt(), width)
+    val columns = feedColumns(ThreadTheme.window.width.value.toInt(), width)
     ThreadSheetScaffold(
         title = "分栏宽度",
         subtitle = "$width dp · 当前 $columns 栏",

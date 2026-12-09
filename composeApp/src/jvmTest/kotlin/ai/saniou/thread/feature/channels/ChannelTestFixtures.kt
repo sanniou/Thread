@@ -1,6 +1,6 @@
 package ai.saniou.thread.feature.channels
 
-import ai.saniou.coreui.v2.theme.ThreadSourceV2
+import ai.saniou.coreui.components.theme.ThreadSource
 import ai.saniou.thread.domain.model.forum.ForumRuleDetail
 import ai.saniou.thread.domain.model.forum.ForumRuleItem
 import ai.saniou.thread.domain.paging.PageToken
@@ -23,7 +23,7 @@ import kotlinx.coroutines.flow.flowOf
 val testChannelSource = ChannelSource(
     id = "nmb",
     name = "A岛",
-    accent = ThreadSourceV2.Nmbxd,
+    accent = ThreadSource.Nmbxd,
 )
 
 val testChannels: List<ChannelItem> = listOf(

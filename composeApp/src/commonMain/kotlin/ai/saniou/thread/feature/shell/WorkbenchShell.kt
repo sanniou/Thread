@@ -1,22 +1,22 @@
 package ai.saniou.thread.feature.shell
 
-import ai.saniou.coreui.v2.patterns.LocalThreadBackActionV2
-import ai.saniou.coreui.v2.patterns.threadPointerActionsV2
-import ai.saniou.coreui.v2.primitives.LocalThreadTextInputFocusTrackerV2
-import ai.saniou.coreui.v2.primitives.ThreadTextInputFocusTrackerV2
-import ai.saniou.coreui.v2.primitives.ThreadToastHost
-import ai.saniou.coreui.v2.primitives.ThreadToastHostState
-import ai.saniou.coreui.v2.theme.LocalReadingMeasureV2
-import ai.saniou.coreui.v2.theme.LocalThreadWindowGeometry
-import ai.saniou.coreui.v2.theme.ReadingMeasureV2
-import ai.saniou.coreui.v2.theme.ThreadDensityV2
-import ai.saniou.coreui.v2.theme.ThreadNavLayoutV2
-import ai.saniou.coreui.v2.theme.ThreadThemeModeV2
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
-import ai.saniou.coreui.v2.theme.ThreadWidthClassV2
-import ai.saniou.coreui.v2.theme.ThreadWindowGeometryV2
-import ai.saniou.coreui.v2.theme.classifyThreadWindowV2
-import ai.saniou.coreui.v2.theme.threadDefaultThemeModeV2
+import ai.saniou.coreui.components.patterns.LocalThreadBackAction
+import ai.saniou.coreui.components.patterns.threadPointerActions
+import ai.saniou.coreui.components.primitives.LocalThreadTextInputFocusTracker
+import ai.saniou.coreui.components.primitives.ThreadTextInputFocusTracker
+import ai.saniou.coreui.components.primitives.ThreadToastHost
+import ai.saniou.coreui.components.primitives.ThreadToastHostState
+import ai.saniou.coreui.components.theme.LocalReadingMeasure
+import ai.saniou.coreui.components.theme.LocalThreadWindowGeometry
+import ai.saniou.coreui.components.theme.ReadingMeasure
+import ai.saniou.coreui.components.theme.ThreadDensity
+import ai.saniou.coreui.components.theme.ThreadNavLayout
+import ai.saniou.coreui.components.theme.ThreadThemeMode
+import ai.saniou.coreui.components.theme.ThreadTheme
+import ai.saniou.coreui.components.theme.ThreadWidthClass
+import ai.saniou.coreui.components.theme.ThreadWindowGeometry
+import ai.saniou.coreui.components.theme.classifyThreadWindow
+import ai.saniou.coreui.components.theme.threadDefaultThemeMode
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
@@ -82,11 +82,11 @@ fun WorkbenchShell(
     reading: @Composable () -> Unit,
     modifier: Modifier = Modifier,
     strings: WorkbenchStrings = WorkbenchStrings.Default,
-    themeMode: ThreadThemeModeV2 = threadDefaultThemeModeV2(),
-    density: ThreadDensityV2 = ThreadDensityV2.Comfortable,
+    themeMode: ThreadThemeMode = threadDefaultThemeMode(),
+    density: ThreadDensity = ThreadDensity.Comfortable,
     typeScale: Float = 1f,
     reducedMotion: Boolean = false,
-    readingMeasure: ReadingMeasureV2 = ReadingMeasureV2.Default,
+    readingMeasure: ReadingMeasure = ReadingMeasure.Default,
     onRefresh: () -> Unit = {},
     onCompose: () -> Unit = {},
     /**
@@ -104,22 +104,22 @@ fun WorkbenchShell(
     showReadingHeader: Boolean = true,
     diagnostics: ShellDiagnosticsMenu? = null,
     /** Settings -> 导航: auto (width rule), rail or bottom bar. Never changes pane count. */
-    navLayout: ThreadNavLayoutV2 = ThreadNavLayoutV2.Auto,
+    navLayout: ThreadNavLayout = ThreadNavLayout.Auto,
     /** Settings -> 导航 order, as persisted destination ids; empty = authored order. */
     navOrder: List<String> = emptyList(),
     /** Settings -> 快捷键: `action#slot -> chord spec`; empty = the table's defaults. */
     shortcutOverrides: Map<String, String> = emptyMap(),
 ) {
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
-        val geometry = classifyThreadWindowV2(maxWidth, maxHeight, navLayout)
+        val geometry = classifyThreadWindow(maxWidth, maxHeight, navLayout)
         CompositionLocalProvider(LocalThreadWindowGeometry provides geometry) {
-            ThreadThemeV2(
+            ThreadTheme(
                 mode = themeMode,
                 density = density,
                 typeScale = typeScale,
                 reducedMotion = reducedMotion,
             ) {
-                CompositionLocalProvider(LocalReadingMeasureV2 provides readingMeasure) {
+                CompositionLocalProvider(LocalReadingMeasure provides readingMeasure) {
                     WorkbenchShellFrame(
                         state = state,
                         chrome = chrome,
@@ -169,10 +169,10 @@ private fun WorkbenchShellFrame(
     list: @Composable () -> Unit,
     reading: @Composable () -> Unit,
 ) {
-    val colors = ThreadThemeV2.colors
-    val window = ThreadThemeV2.window
+    val colors = ThreadTheme.colors
+    val window = ThreadTheme.window
     val rootFocus = remember { FocusRequester() }
-    val textInputFocus = remember { ThreadTextInputFocusTrackerV2() }
+    val textInputFocus = remember { ThreadTextInputFocusTracker() }
     // F5 / Ctrl+R target whatever page is mounted (see [WorkbenchRefresh]).
     val refreshBus = remember { WorkbenchRefresh() }
     // `Alt+1` is list-only and phone geometry shows one pane at a time: in both
@@ -184,9 +184,9 @@ private fun WorkbenchShellFrame(
     }
 
     CompositionLocalProvider(
-        LocalThreadTextInputFocusTrackerV2 provides textInputFocus,
+        LocalThreadTextInputFocusTracker provides textInputFocus,
         LocalWorkbenchRefresh provides refreshBus,
-        LocalThreadBackActionV2 provides { onAction(WorkbenchAction.Back) },
+        LocalThreadBackAction provides { onAction(WorkbenchAction.Back) },
     ) {
     Box(
         modifier = Modifier
@@ -195,7 +195,7 @@ private fun WorkbenchShellFrame(
             .testTag("workbench-shell")
             // Mouse button 4 is Back everywhere, including empty chrome with no row
             // under the pointer. Rows share the same primitive and the same action.
-            .threadPointerActionsV2(onBackButton = { onAction(WorkbenchAction.Back) })
+            .threadPointerActions(onBackButton = { onAction(WorkbenchAction.Back) })
             .focusRequester(rootFocus)
             .focusable()
             // Bubble, not preview: a focused page/sheet descendant handles Esc (or
@@ -312,13 +312,13 @@ fun workbenchVisibleDestinations(
     WorkbenchDestination.railDestinations(chrome.chatSupported, navOrder)
 
 /** Exposed for previews/tests so the workbench can be classified without recomposition. */
-fun workbenchWidthClass(width: Dp): ThreadWidthClassV2 =
-    ai.saniou.coreui.v2.theme.threadWidthClassV2(width)
+fun workbenchWidthClass(width: Dp): ThreadWidthClass =
+    ai.saniou.coreui.components.theme.threadWidthClass(width)
 
 /** Geometry helper kept next to the shell so callers do not import theme internals. */
 fun workbenchGeometry(
     width: Dp,
     height: Dp,
-    navLayout: ThreadNavLayoutV2 = ThreadNavLayoutV2.Auto,
-): ThreadWindowGeometryV2 =
-    classifyThreadWindowV2(width, height, navLayout)
+    navLayout: ThreadNavLayout = ThreadNavLayout.Auto,
+): ThreadWindowGeometry =
+    classifyThreadWindow(width, height, navLayout)

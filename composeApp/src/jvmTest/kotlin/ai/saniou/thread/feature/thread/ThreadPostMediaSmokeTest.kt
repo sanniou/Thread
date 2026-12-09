@@ -1,14 +1,14 @@
 package ai.saniou.thread.feature.thread
 
-import ai.saniou.coreui.v2.media.LocalThreadMediaPlaybackV2
-import ai.saniou.coreui.v2.media.MediaKindV2
-import ai.saniou.coreui.v2.media.MediaPlaybackRequestV2
-import ai.saniou.coreui.v2.media.MediaRefV2
-import ai.saniou.coreui.v2.media.ThreadMediaAudioSlotTestTagV2
-import ai.saniou.coreui.v2.media.ThreadMediaPlayActionTestTagV2
-import ai.saniou.coreui.v2.media.ThreadMediaSlotTestTagV2
-import ai.saniou.coreui.v2.media.ThreadMediaVideoSlotTestTagV2
-import ai.saniou.coreui.v2.media.ThreadMediaPlaybackV2
+import ai.saniou.coreui.components.media.LocalThreadMediaPlayback
+import ai.saniou.coreui.components.media.MediaKind
+import ai.saniou.coreui.components.media.MediaPlaybackRequest
+import ai.saniou.coreui.components.media.MediaRef
+import ai.saniou.coreui.components.media.ThreadMediaAudioSlotTestTag
+import ai.saniou.coreui.components.media.ThreadMediaPlayActionTestTag
+import ai.saniou.coreui.components.media.ThreadMediaSlotTestTag
+import ai.saniou.coreui.components.media.ThreadMediaVideoSlotTestTag
+import ai.saniou.coreui.components.media.ThreadMediaPlayback
 import ai.saniou.thread.feature.TestTheme
 import ai.saniou.thread.feature.preview.previewThreadState
 import androidx.compose.foundation.layout.Box
@@ -36,14 +36,14 @@ import kotlin.test.assertTrue
 @OptIn(ExperimentalTestApi::class)
 class ThreadPostMediaSmokeTest {
 
-    private class FakePlayback : ThreadMediaPlaybackV2 {
-        val requests = mutableListOf<MediaPlaybackRequestV2>()
+    private class FakePlayback : ThreadMediaPlayback {
+        val requests = mutableListOf<MediaPlaybackRequest>()
 
-        override fun supports(kind: MediaKindV2): Boolean = true
+        override fun supports(kind: MediaKind): Boolean = true
 
         @Composable
         override fun Playback(
-            request: MediaPlaybackRequestV2,
+            request: MediaPlaybackRequest,
             onError: (String) -> Unit,
             modifier: Modifier,
         ) {
@@ -51,7 +51,7 @@ class ThreadPostMediaSmokeTest {
         }
     }
 
-    private fun stateWithMedia(vararg clips: MediaRefV2): ThreadState {
+    private fun stateWithMedia(vararg clips: MediaRef): ThreadState {
         val base = previewThreadState()
         return base.copy(
             posts = base.posts.mapIndexed { index, post ->
@@ -75,9 +75,9 @@ class ThreadPostMediaSmokeTest {
     }
 
     @Composable
-    private fun Host(state: ThreadState, playback: ThreadMediaPlaybackV2) {
+    private fun Host(state: ThreadState, playback: ThreadMediaPlayback) {
         TestTheme(width = 900.dp, height = 1200.dp) {
-            CompositionLocalProvider(LocalThreadMediaPlaybackV2 provides playback) {
+            CompositionLocalProvider(LocalThreadMediaPlayback provides playback) {
                 Box(Modifier.fillMaxSize()) {
                     ThreadPage(state = state, onEvent = {})
                 }
@@ -90,16 +90,16 @@ class ThreadPostMediaSmokeTest {
         val playback = FakePlayback()
         setContent {
             Host(
-                stateWithMedia(MediaRefV2("https://h.test/clip.mp4", MediaKindV2.Video)),
+                stateWithMedia(MediaRef("https://h.test/clip.mp4", MediaKind.Video)),
                 playback,
             )
         }
         waitForIdle()
 
-        onNodeWithTag(ThreadMediaVideoSlotTestTagV2).assertIsDisplayed()
+        onNodeWithTag(ThreadMediaVideoSlotTestTag).assertIsDisplayed()
         assertTrue(playback.requests.isEmpty())
 
-        onNodeWithTag(ThreadMediaPlayActionTestTagV2).performClick()
+        onNodeWithTag(ThreadMediaPlayActionTestTag).performClick()
         waitForIdle()
 
         assertEquals(listOf("https://h.test/clip.mp4"), playback.requests.map { it.url })
@@ -109,18 +109,18 @@ class ThreadPostMediaSmokeTest {
     fun aPostWithVoiceRendersTheAudioSlot() = runComposeUiTest {
         setContent {
             Host(
-                stateWithMedia(MediaRefV2("https://h.test/voice.mp3", MediaKindV2.Audio, label = "语音")),
+                stateWithMedia(MediaRef("https://h.test/voice.mp3", MediaKind.Audio, label = "语音")),
                 FakePlayback(),
             )
         }
         waitForIdle()
-        onNodeWithTag(ThreadMediaAudioSlotTestTagV2).assertIsDisplayed()
+        onNodeWithTag(ThreadMediaAudioSlotTestTag).assertIsDisplayed()
     }
 
     @Test
     fun aPostWithoutClipsRendersNoMediaSlot() = runComposeUiTest {
         setContent { Host(previewThreadState(), FakePlayback()) }
         waitForIdle()
-        onNodeWithTag(ThreadMediaSlotTestTagV2).assertDoesNotExist()
+        onNodeWithTag(ThreadMediaSlotTestTag).assertDoesNotExist()
     }
 }

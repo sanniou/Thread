@@ -1,14 +1,14 @@
 package ai.saniou.thread.feature.thread
 
-import ai.saniou.coreui.v2.content.ThreadRichBodyV2
-import ai.saniou.coreui.v2.patterns.ThreadSheetScaffold
-import ai.saniou.coreui.v2.primitives.ThreadAvatar
-import ai.saniou.coreui.v2.primitives.ThreadAvatarSizeV2
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.primitives.ThreadSpinner
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.content.ThreadRichBody
+import ai.saniou.coreui.components.patterns.ThreadSheetScaffold
+import ai.saniou.coreui.components.primitives.ThreadAvatar
+import ai.saniou.coreui.components.primitives.ThreadAvatarSize
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonSize
+import ai.saniou.coreui.components.primitives.ThreadButtonVariant
+import ai.saniou.coreui.components.primitives.ThreadSpinner
+import ai.saniou.coreui.components.theme.ThreadTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -38,9 +38,9 @@ internal fun ThreadRevisionSheet(
     onDismiss: () -> Unit,
     onSelect: (Int) -> Unit,
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
     val revision = state.revision
     ThreadSheetScaffold(
         title = "编辑历史",
@@ -85,7 +85,7 @@ internal fun ThreadRevisionSheet(
                     ) {
                         ThreadAvatar(
                             name = revision.actorLabel,
-                            size = ThreadAvatarSizeV2.Sm,
+                            size = ThreadAvatarSize.Sm,
                             contentDescription = "${revision.actorLabel} 的头像",
                         )
                         Column(Modifier.weight(1f)) {
@@ -154,14 +154,14 @@ internal fun ThreadRevisionSheet(
                                 style = typography.micro,
                                 color = colors.inkMuted,
                             )
-                            ThreadRichBodyV2(
+                            ThreadRichBody(
                                 source = revision.inlineDiff,
                                 style = typography.postBody,
                                 color = colors.ink,
                             )
                         }
 
-                        revision.sideBySideDiff != null -> ThreadRichBodyV2(
+                        revision.sideBySideDiff != null -> ThreadRichBody(
                             source = revision.sideBySideDiff,
                             style = typography.postBody,
                             color = colors.ink,

@@ -967,7 +967,7 @@ Thread already ships a Discourse source (`core-data/src/commonMain/kotlin/ai/san
 
 | Capability | CFluxDo reference | Thread target | Notes |
 |---|---|---|---|
-| Paged topic feed with filter enum | `TopicListFilter` + `getFilteredTopics` | `Source.getChannelTopics` / `getFeedPage`; `SourceCapabilities.supportsFeedAggregation` | CFluxDo’s `latest/new/unread/unseen/top/hot` maps cleanly to channel/tag params; keep filter names connector-owned. |
+| Paged topic feed with filter enum | `TopicListFilter` + `getFilteredTopics` | `Source.getChannelTopics` / `getFeedPageByCursor`; `SourceCapabilities.supportsFeedAggregation` | CFluxDo’s `latest/new/unread/unseen/top/hot` maps cleanly to channel/tag params; keep filter names connector-owned. |
 | Topic detail + post stream + floor jump | `getTopicDetail`, `getPostsByNumber` | `Source.getTopicDetail` + comment paging | CFluxDo loads windows, not full pages; Thread’s cursor paging can model `post_number`/`post_ids`. |
 | Reply tree / nested comments | `/n/topic/*`, `NestedPostList` | `hasSubComments` + `Comment` parent ids | Generic tree contract; do not hard-code `/n/` path. |
 | Composer: create topic/reply, drafts, preview | `createTopic`, `createReply`, `lib/services/draft_controller.dart` | `PostingConnector.createThread/createReply`, `PostDraft` | Thread’s `PostDraft` already has title/content/attachment; add multi-attachment + draft key. |

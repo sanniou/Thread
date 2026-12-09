@@ -1,6 +1,6 @@
 package ai.saniou.thread.feature.chat
 
-import ai.saniou.coreui.v2.primitives.ThreadEmptyReasonV2
+import ai.saniou.coreui.components.primitives.ThreadEmptyReason
 import ai.saniou.thread.domain.paging.PageAnchor
 import ai.saniou.thread.domain.paging.PageToken
 import kotlin.test.Test
@@ -78,7 +78,7 @@ class ChatListReducerTest {
 
         val empty = reduce(filtered, ChatListEvent.QueryChanged("zzz")).state
         assertTrue(empty.visibleChannels.isEmpty())
-        assertEquals(ThreadEmptyReasonV2.FilteredEmpty, empty.emptyReason())
+        assertEquals(ThreadEmptyReason.FilteredEmpty, empty.emptyReason())
 
         val cleared = reduce(empty, ChatListEvent.ClearQuery).state
         assertEquals(2, cleared.visibleChannels.size)

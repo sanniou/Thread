@@ -1,8 +1,8 @@
 package ai.saniou.thread.feature.feed
 
-import ai.saniou.coreui.v2.patterns.FEED_CARD_TAG
-import ai.saniou.coreui.v2.patterns.FEED_PULL_REFRESH_TAG
-import ai.saniou.coreui.v2.theme.ThreadSourceV2
+import ai.saniou.coreui.components.patterns.FEED_CARD_TAG
+import ai.saniou.coreui.components.patterns.FEED_PULL_REFRESH_TAG
+import ai.saniou.coreui.components.theme.ThreadSource
 import ai.saniou.thread.feature.TestTheme
 import ai.saniou.thread.feature.preview.PreviewDiscourseCapabilities
 import ai.saniou.thread.feature.preview.PreviewTiebaCapabilities
@@ -38,7 +38,7 @@ class FeedPageDiscoveryTest {
     private val tieba = FeedSource(
         id = "tieba",
         name = "贴吧",
-        accent = ThreadSourceV2.Tieba,
+        accent = ThreadSource.Tieba,
         capabilities = PreviewTiebaCapabilities,
         trendTabs = listOf(
             FeedTrendTab("tieba_recommend", FeedTrendRole.Recommend),
@@ -49,7 +49,7 @@ class FeedPageDiscoveryTest {
     private val discourse = FeedSource(
         id = "discourse",
         name = "Linux.do",
-        accent = ThreadSourceV2.Discourse,
+        accent = ThreadSource.Discourse,
         capabilities = PreviewDiscourseCapabilities,
         categories = listOf(
             FeedCategoryOption("7", "开发调优", "dev"),

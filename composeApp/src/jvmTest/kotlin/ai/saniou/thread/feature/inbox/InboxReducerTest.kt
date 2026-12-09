@@ -3,7 +3,7 @@ package ai.saniou.thread.feature.inbox
 import ai.saniou.thread.domain.paging.PageAnchor
 import ai.saniou.thread.domain.paging.PageToken
 
-import ai.saniou.coreui.v2.primitives.ThreadEmptyReasonV2
+import ai.saniou.coreui.components.primitives.ThreadEmptyReason
 import ai.saniou.thread.domain.model.content.ContentReference
 import ai.saniou.thread.domain.model.content.ContentReferenceKind
 import ai.saniou.thread.domain.model.inbox.InboxFilterCounts
@@ -396,11 +396,11 @@ class InboxReducerTest {
     fun emptyReasonDistinguishesFilteredFromNoContent() {
         assertNull(loaded.emptyReason())
         assertEquals(
-            ThreadEmptyReasonV2.NoContent,
+            ThreadEmptyReason.NoContent,
             InboxState(phase = InboxLoadPhase.Ready).emptyReason(),
         )
         assertEquals(
-            ThreadEmptyReasonV2.FilteredEmpty,
+            ThreadEmptyReason.FilteredEmpty,
             InboxState(
                 items = emptyList(),
                 filter = InboxFilterKind.Unread,

@@ -1,14 +1,14 @@
 package ai.saniou.thread.feature.thread
 
-import ai.saniou.coreui.v2.content.ThreadRichBodyV2
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.primitives.ThreadEmptyReasonV2
-import ai.saniou.coreui.v2.primitives.ThreadEmptyState
-import ai.saniou.coreui.v2.primitives.ThreadErrorState
-import ai.saniou.coreui.v2.primitives.ThreadSpinner
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.content.ThreadRichBody
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonSize
+import ai.saniou.coreui.components.primitives.ThreadButtonVariant
+import ai.saniou.coreui.components.primitives.ThreadEmptyReason
+import ai.saniou.coreui.components.primitives.ThreadEmptyState
+import ai.saniou.coreui.components.primitives.ThreadErrorState
+import ai.saniou.coreui.components.primitives.ThreadSpinner
+import ai.saniou.coreui.components.theme.ThreadTheme
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -37,7 +37,7 @@ internal fun topicSearchHitTag(postId: String): String = "thread-topic-search-hi
 /**
  * 本主题内搜索的结果页。
  *
- * 摘要来自服务端的高亮片段（可含 `<b>`），走 [ThreadRichBodyV2] 的同一套语法；作者为 null
+ * 摘要来自服务端的高亮片段（可含 `<b>`），走 [ThreadRichBody] 的同一套语法；作者为 null
  * 时不渲染作者行。点击命中走 [ThreadEvent.OpenTopicSearchHit]，由 reducer 回到平铺流并
  * 复用既有的跳楼路径——结果页不自己计算楼层位置。
  *
@@ -48,9 +48,9 @@ internal fun ThreadTopicSearchResults(
     state: ThreadState,
     onEvent: (ThreadEvent) -> Unit,
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
     val search = state.topicSearch
     val listState = rememberLazyListState()
 
@@ -94,7 +94,7 @@ internal fun ThreadTopicSearchResults(
             )
 
             search.hits.isEmpty() -> ThreadEmptyState(
-                reason = ThreadEmptyReasonV2.NoContent,
+                reason = ThreadEmptyReason.NoContent,
                 title = "本主题内没有匹配",
                 body = "换一个关键词，搜索仍只限定在本主题内。",
                 modifier = Modifier.fillMaxWidth().padding(top = spacing.s6),
@@ -159,10 +159,10 @@ internal fun ThreadTopicSearchResults(
 }
 
 @Composable
-private fun TopicSearchHitRow(hit: TopicSearchHitV2, onClick: () -> Unit) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
+private fun TopicSearchHitRow(hit: TopicSearchHit, onClick: () -> Unit) {
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -189,7 +189,7 @@ private fun TopicSearchHitRow(hit: TopicSearchHitV2, onClick: () -> Unit) {
             }
         }
         if (hit.blurb.isNotBlank()) {
-            ThreadRichBodyV2(
+            ThreadRichBody(
                 source = hit.blurb,
                 style = typography.uiBody,
                 color = colors.ink,

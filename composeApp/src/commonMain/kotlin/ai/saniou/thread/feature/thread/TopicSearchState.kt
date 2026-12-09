@@ -13,7 +13,7 @@ import androidx.compose.runtime.Immutable
 data class TopicSearchState(
     val query: String = "",
     val submittedTerm: String? = null,
-    val hits: List<TopicSearchHitV2> = emptyList(),
+    val hits: List<TopicSearchHit> = emptyList(),
     val nextToken: ai.saniou.thread.domain.paging.PageToken? = null,
     val loading: Boolean = false,
     val error: String? = null,

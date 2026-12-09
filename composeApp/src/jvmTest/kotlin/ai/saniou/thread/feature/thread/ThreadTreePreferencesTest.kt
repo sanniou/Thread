@@ -25,7 +25,7 @@ import kotlin.test.Test
 @OptIn(ExperimentalTestApi::class)
 class ThreadTreePreferencesTest {
 
-    private val root = NestedNodeV2(
+    private val root = NestedNode(
         postId = "n1",
         postNumber = 2,
         depth = 0,

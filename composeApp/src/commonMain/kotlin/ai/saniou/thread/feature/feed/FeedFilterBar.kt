@@ -1,16 +1,16 @@
 package ai.saniou.thread.feature.feed
 
-import ai.saniou.coreui.v2.patterns.ThreadPopoverEntryV2
-import ai.saniou.coreui.v2.patterns.ThreadPopoverMenu
-import ai.saniou.coreui.v2.primitives.ThreadBadgeDot
-import ai.saniou.coreui.v2.primitives.ThreadBadgeTone
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.primitives.ThreadChip
-import ai.saniou.coreui.v2.primitives.ThreadFilterChip
-import ai.saniou.coreui.v2.theme.ThreadSourceV2
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.patterns.ThreadPopoverEntry
+import ai.saniou.coreui.components.patterns.ThreadPopoverMenu
+import ai.saniou.coreui.components.primitives.ThreadBadgeDot
+import ai.saniou.coreui.components.primitives.ThreadBadgeTone
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonSize
+import ai.saniou.coreui.components.primitives.ThreadButtonVariant
+import ai.saniou.coreui.components.primitives.ThreadChip
+import ai.saniou.coreui.components.primitives.ThreadFilterChip
+import ai.saniou.coreui.components.theme.ThreadSource
+import ai.saniou.coreui.components.theme.ThreadTheme
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -44,16 +44,16 @@ internal fun FeedFilterRow(
     /** 社交 scope entry (spec §6.2 filter bar); null renders no chip. */
     onOpenSocial: (() -> Unit)? = null,
 ) {
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
-    val colors = ThreadThemeV2.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
+    val colors = ThreadTheme.colors
     var sourceMenuOpen by remember { mutableStateOf(false) }
     val restrictionNote = state.filterRestrictionNote
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = ThreadThemeV2.window.panes.filterBarHeight)
+            .heightIn(min = ThreadTheme.window.panes.filterBarHeight)
             .padding(horizontal = spacing.s5),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(spacing.s2),
@@ -73,7 +73,7 @@ internal fun FeedFilterRow(
                 onDismissRequest = { sourceMenuOpen = false },
                 items = buildList {
                     add(
-                        ThreadPopoverEntryV2.Item(
+                        ThreadPopoverEntry.Item(
                             label = (if (state.selectedSourceId == null) "✓ " else "   ") + "全部来源",
                             onClick = {
                                 sourceMenuOpen = false
@@ -81,10 +81,10 @@ internal fun FeedFilterRow(
                             },
                         ),
                     )
-                    add(ThreadPopoverEntryV2.Divider)
+                    add(ThreadPopoverEntry.Divider)
                     state.sources.forEach { source ->
                         add(
-                            ThreadPopoverEntryV2.Item(
+                            ThreadPopoverEntry.Item(
                                 label = (if (source.id == state.selectedSourceId) "✓ " else "   ") +
                                     source.name,
                                 onClick = {
@@ -102,7 +102,7 @@ internal fun FeedFilterRow(
                         leadingIcon = {
                             ThreadBadgeDot(
                                 tone = ThreadBadgeTone.Source,
-                                source = state.selectedSource?.accent ?: ThreadSourceV2.Feed,
+                                source = state.selectedSource?.accent ?: ThreadSource.Feed,
                             )
                         },
                     )
@@ -193,8 +193,8 @@ private fun TagChip(
             dismissContentDescription = "移除标签 $tag",
         )
     }
-    val typography = ThreadThemeV2.typography
-    val colors = ThreadThemeV2.colors
+    val typography = ThreadTheme.typography
+    val colors = ThreadTheme.colors
     if (state.tags.size > 1) {
         Text(
             text = if (state.matchAllTags) "全部符合" else "任一符合",

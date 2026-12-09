@@ -1,10 +1,10 @@
 package ai.saniou.thread.feature.intake
 
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.primitives.ThreadSurface
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonSize
+import ai.saniou.coreui.components.primitives.ThreadButtonVariant
+import ai.saniou.coreui.components.primitives.ThreadSurface
+import ai.saniou.coreui.components.theme.ThreadTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -39,7 +39,7 @@ fun ClipboardOfferCard(
     onSuppress: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val colors = ThreadThemeV2.colors
+    val colors = ThreadTheme.colors
     ThreadSurface(
         modifier = modifier
             .widthIn(max = 420.dp)
@@ -49,25 +49,25 @@ fun ClipboardOfferCard(
     ) {
         Column(
             modifier = Modifier.padding(
-                horizontal = ThreadThemeV2.spacing.s5,
-                vertical = ThreadThemeV2.spacing.s4,
+                horizontal = ThreadTheme.spacing.s5,
+                vertical = ThreadTheme.spacing.s4,
             ),
-            verticalArrangement = Arrangement.spacedBy(ThreadThemeV2.spacing.s3),
+            verticalArrangement = Arrangement.spacedBy(ThreadTheme.spacing.s3),
         ) {
             Text(
                 text = "剪贴板中有链接",
-                style = ThreadThemeV2.typography.rowTitle,
+                style = ThreadTheme.typography.rowTitle,
                 color = colors.ink,
             )
             Text(
                 text = offer.url,
-                style = ThreadThemeV2.typography.code,
+                style = ThreadTheme.typography.code,
                 color = colors.inkSecondary,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
             Row(
-                horizontalArrangement = Arrangement.spacedBy(ThreadThemeV2.spacing.s2),
+                horizontalArrangement = Arrangement.spacedBy(ThreadTheme.spacing.s2),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 ThreadButton(

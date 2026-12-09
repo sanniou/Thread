@@ -1,15 +1,15 @@
 package ai.saniou.thread.feature.feed
 
-import ai.saniou.coreui.v2.patterns.ThreadSheetScaffold
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.primitives.ThreadChip
-import ai.saniou.coreui.v2.primitives.ThreadEmptyReasonV2
-import ai.saniou.coreui.v2.primitives.ThreadEmptyState
-import ai.saniou.coreui.v2.primitives.ThreadFilterChip
-import ai.saniou.coreui.v2.primitives.ThreadTextField
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.patterns.ThreadSheetScaffold
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonSize
+import ai.saniou.coreui.components.primitives.ThreadButtonVariant
+import ai.saniou.coreui.components.primitives.ThreadChip
+import ai.saniou.coreui.components.primitives.ThreadEmptyReason
+import ai.saniou.coreui.components.primitives.ThreadEmptyState
+import ai.saniou.coreui.components.primitives.ThreadFilterChip
+import ai.saniou.coreui.components.primitives.ThreadTextField
+import ai.saniou.coreui.components.theme.ThreadTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -58,7 +58,7 @@ private fun FeedTagSheet(
     onEvent: (FeedEvent) -> Unit,
 ) {
     var input by remember { mutableStateOf("") }
-    val spacing = ThreadThemeV2.spacing
+    val spacing = ThreadTheme.spacing
     ThreadSheetScaffold(
         title = "标签筛选",
         subtitle = "选中后按标签读取，AND / OR 由服务端判断",
@@ -77,8 +77,8 @@ private fun FeedTagSheet(
         if (state.tags.isNotEmpty()) {
             Text(
                 text = "已选",
-                style = ThreadThemeV2.typography.meta,
-                color = ThreadThemeV2.colors.inkMuted,
+                style = ThreadTheme.typography.meta,
+                color = ThreadTheme.colors.inkMuted,
             )
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -146,13 +146,13 @@ private fun FeedTagSheet(
         Spacer(Modifier.height(spacing.s4))
         Text(
             text = "当前列表中的标签",
-            style = ThreadThemeV2.typography.meta,
-            color = ThreadThemeV2.colors.inkMuted,
+            style = ThreadTheme.typography.meta,
+            color = ThreadTheme.colors.inkMuted,
         )
         val options = state.tagOptions
         if (options.isEmpty()) {
             ThreadEmptyState(
-                reason = ThreadEmptyReasonV2.NoContent,
+                reason = ThreadEmptyReason.NoContent,
                 title = "没有可用的标签",
                 body = "从当前结果里没有读到标签，可以直接输入。",
                 modifier = Modifier.fillMaxWidth(),
@@ -186,9 +186,9 @@ private fun FeedCategorySheet(
     state: FeedState,
     onEvent: (FeedEvent) -> Unit,
 ) {
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
-    val colors = ThreadThemeV2.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
+    val colors = ThreadTheme.colors
     val pinned = state.pinnedCategories.map { it.id }.toSet()
     ThreadSheetScaffold(
         title = "分类标签",

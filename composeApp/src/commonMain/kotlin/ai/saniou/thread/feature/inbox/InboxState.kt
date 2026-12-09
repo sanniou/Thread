@@ -1,7 +1,7 @@
 package ai.saniou.thread.feature.inbox
 
-import ai.saniou.coreui.v2.primitives.ThreadEmptyReasonV2
-import ai.saniou.coreui.v2.theme.ThreadSourceV2
+import ai.saniou.coreui.components.primitives.ThreadEmptyReason
+import ai.saniou.coreui.components.theme.ThreadSource
 import ai.saniou.thread.domain.model.content.ContentReference
 import ai.saniou.thread.domain.model.content.ContentReferenceKind
 import ai.saniou.thread.domain.model.inbox.InboxEvent as DomainInboxEvent
@@ -63,7 +63,7 @@ data class InboxItem(
     val timeLabel: String,
     val absoluteTimeLabel: String = timeLabel,
     val read: Boolean = event.isRead,
-    val source: ThreadSourceV2 = ThreadSourceV2.Feed,
+    val source: ThreadSource = ThreadSource.Feed,
     val dayBucket: InboxDayBucket,
 ) {
     val id: String get() = event.id
@@ -116,7 +116,7 @@ data class InboxMuteSource(
     val sourceId: String,
     val name: String,
     val muted: Boolean,
-    val accent: ThreadSourceV2 = ThreadSourceV2.Feed,
+    val accent: ThreadSource = ThreadSource.Feed,
 )
 
 enum class InboxLoadPhase { Loading, Ready }
@@ -227,12 +227,12 @@ data class InboxState(
     fun muteSource(sourceId: String): InboxMuteSource? =
         muteSources.firstOrNull { it.sourceId == sourceId }
 
-    fun emptyReason(): ThreadEmptyReasonV2? = when {
+    fun emptyReason(): ThreadEmptyReason? = when {
         visibleItems.isNotEmpty() -> null
         isInitialLoading -> null
-        errorMessage != null -> ThreadEmptyReasonV2.Error
-        filter != InboxFilterKind.All && counts.all > 0 -> ThreadEmptyReasonV2.FilteredEmpty
-        else -> ThreadEmptyReasonV2.NoContent
+        errorMessage != null -> ThreadEmptyReason.Error
+        filter != InboxFilterKind.All && counts.all > 0 -> ThreadEmptyReason.FilteredEmpty
+        else -> ThreadEmptyReason.NoContent
     }
 }
 

@@ -1,6 +1,6 @@
 package ai.saniou.thread.feature.compose
 
-import ai.saniou.coreui.v2.theme.ThreadSourceV2
+import ai.saniou.coreui.components.theme.ThreadSource
 import ai.saniou.thread.domain.model.forum.PostAttachment
 import ai.saniou.thread.domain.model.forum.PostPollDraft
 import ai.saniou.thread.domain.model.forum.UploadProgress
@@ -14,7 +14,7 @@ val testComposeSources: List<ComposeSource> = listOf(
     ComposeSource(
         id = "tieba",
         name = "贴吧",
-        accent = ThreadSourceV2.Tieba,
+        accent = ThreadSource.Tieba,
         supportsTopicCreation = true,
         requiresTitle = false,
         supportsAttachments = true,
@@ -24,7 +24,7 @@ val testComposeSources: List<ComposeSource> = listOf(
     ComposeSource(
         id = "discourse",
         name = "Linux.do",
-        accent = ThreadSourceV2.Discourse,
+        accent = ThreadSource.Discourse,
         supportsTopicCreation = true,
         requiresTitle = true,
         supportsAttachments = true,

@@ -1,14 +1,14 @@
 package ai.saniou.thread.feature.chat
 
-import ai.saniou.coreui.v2.patterns.ThreadSheetScaffold
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.primitives.ThreadChip
-import ai.saniou.coreui.v2.primitives.ThreadChipRow
-import ai.saniou.coreui.v2.primitives.ThreadErrorState
-import ai.saniou.coreui.v2.primitives.ThreadSpinner
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.patterns.ThreadSheetScaffold
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonSize
+import ai.saniou.coreui.components.primitives.ThreadButtonVariant
+import ai.saniou.coreui.components.primitives.ThreadChip
+import ai.saniou.coreui.components.primitives.ThreadChipRow
+import ai.saniou.coreui.components.primitives.ThreadErrorState
+import ai.saniou.coreui.components.primitives.ThreadSpinner
+import ai.saniou.coreui.components.theme.ThreadTheme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -51,9 +51,9 @@ internal fun ChatAiSummarySheet(
     state: ChatConversationState,
     onEvent: (ChatConversationEvent) -> Unit,
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
     val running = state.summaryRunning
 
     ThreadSheetScaffold(
@@ -140,7 +140,7 @@ internal fun ChatAiSummarySheet(
 
 @Composable
 private fun SummaryRunningBlock() {
-    val spacing = ThreadThemeV2.spacing
+    val spacing = ThreadTheme.spacing
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -151,21 +151,21 @@ private fun SummaryRunningBlock() {
         ThreadSpinner()
         Text(
             text = "正在生成总结，请稍候…",
-            style = ThreadThemeV2.typography.uiBody,
-            color = ThreadThemeV2.colors.inkSecondary,
+            style = ThreadTheme.typography.uiBody,
+            color = ThreadTheme.colors.inkSecondary,
         )
     }
 }
 
 @Composable
 private fun SummaryBodyBlock(summary: String) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 80.dp)
-            .background(colors.surfaceSunken, RoundedCornerShape(ThreadThemeV2.radii.md))
+            .background(colors.surfaceSunken, RoundedCornerShape(ThreadTheme.radii.md))
             .padding(spacing.s4),
     ) {
         SelectionContainer {
@@ -177,7 +177,7 @@ private fun SummaryBodyBlock(summary: String) {
             ) {
                 Text(
                     text = summary,
-                    style = ThreadThemeV2.typography.uiBody,
+                    style = ThreadTheme.typography.uiBody,
                     color = colors.ink,
                     modifier = Modifier.testTag(AI_SUMMARY_BODY_TAG),
                 )

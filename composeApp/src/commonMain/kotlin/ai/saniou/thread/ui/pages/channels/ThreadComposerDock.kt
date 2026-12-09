@@ -48,8 +48,8 @@ import androidx.compose.ui.unit.dp
 /**
  * The one composer dock of the reader template (contract §7.2).
  *
- * It edits the v2 store's own composer buffer and sends through `ThreadEvent.SendReply`,
- * which is the same `sendReply` port (`TopicRepository`/`PostActionConnector`) the v2 dock
+ * It edits the shell store's own composer buffer and sends through `ThreadEvent.SendReply`,
+ * which is the same `sendReply` port (`TopicRepository`/`PostActionConnector`) the shell dock
  * uses. The send button's enabled state is the store's own `canSend` rule (blank draft,
  * over-limit draft, failed attachment, locked topic, in-flight send), so it is never a
  * decorative disabled button. The character count appears only when the source declares a

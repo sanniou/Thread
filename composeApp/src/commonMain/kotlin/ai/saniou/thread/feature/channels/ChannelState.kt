@@ -1,6 +1,6 @@
 package ai.saniou.thread.feature.channels
 
-import ai.saniou.coreui.v2.primitives.ThreadEmptyReasonV2
+import ai.saniou.coreui.components.primitives.ThreadEmptyReason
 import ai.saniou.thread.domain.paging.PageToken
 import ai.saniou.thread.feature.feed.FeedItem
 import androidx.compose.runtime.Immutable
@@ -191,21 +191,21 @@ data class ChannelState(
         }
 
     /** C16 reason for an empty channel catalog; null while loading or when rows exist. */
-    fun catalogEmptyReason(): ThreadEmptyReasonV2? = when {
+    fun catalogEmptyReason(): ThreadEmptyReason? = when {
         visibleGroups.isNotEmpty() -> null
         isCatalogLoading -> null
-        catalogPhase == ChannelCatalogPhase.Error -> ThreadEmptyReasonV2.Error
-        groups.isNotEmpty() && hasActiveFilter -> ThreadEmptyReasonV2.FilteredEmpty
-        else -> ThreadEmptyReasonV2.NoContent
+        catalogPhase == ChannelCatalogPhase.Error -> ThreadEmptyReason.Error
+        groups.isNotEmpty() && hasActiveFilter -> ThreadEmptyReason.FilteredEmpty
+        else -> ThreadEmptyReason.NoContent
     }
 
     /** C16 reason for an empty topic pane; null while loading or when rows exist. */
-    fun topicsEmptyReason(): ThreadEmptyReasonV2? = when {
+    fun topicsEmptyReason(): ThreadEmptyReason? = when {
         topics.isNotEmpty() -> null
         topicsPhase == ChannelTopicsPhase.Loading ||
             topicsPhase == ChannelTopicsPhase.Refreshing -> null
-        topicsError != null -> ThreadEmptyReasonV2.Error
-        else -> ThreadEmptyReasonV2.NoContent
+        topicsError != null -> ThreadEmptyReason.Error
+        else -> ThreadEmptyReason.NoContent
     }
 
     fun channel(id: String): ChannelItem? =

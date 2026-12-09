@@ -109,7 +109,7 @@ internal fun onSend(state: ChatConversationState): ChatConversationReduction {
     if (!composer.canSend) return state.reduction()
     val seq = state.pendingSendSeq + 1
     val pendingId = "local:$seq"
-    val pending = ChatMessageV2(
+    val pending = ChatMessage(
         id = pendingId,
         channelId = state.channelId,
         authorName = "我",
@@ -208,7 +208,7 @@ internal fun onRetryFailedSend(state: ChatConversationState): ChatConversationRe
     if (state.composer.sending) return state.reduction()
     val seq = state.pendingSendSeq + 1
     val pendingId = "local:$seq"
-    val pending = ChatMessageV2(
+    val pending = ChatMessage(
         id = pendingId,
         channelId = state.channelId,
         authorName = "我",

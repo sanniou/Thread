@@ -1,6 +1,6 @@
 package ai.saniou.thread.feature
 
-import ai.saniou.coreui.v2.theme.ThreadWindowGeometryV2
+import ai.saniou.coreui.components.theme.ThreadWindowGeometry
 import ai.saniou.thread.feature.home.WorkbenchHomePage
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
@@ -29,7 +29,7 @@ class WorkbenchHomePageTest {
     @Test
     fun desktopRendersAllFourSectionsAndCompose() = runComposeUiTest {
         setContent {
-            WorkbenchTestTheme(ThreadWindowGeometryV2.Desktop) {
+            WorkbenchTestTheme(ThreadWindowGeometry.Desktop) {
                 Box(Modifier.size(1280.dp, 800.dp)) {
                     WorkbenchHomePage(state = testHomeState())
                 }
@@ -50,7 +50,7 @@ class WorkbenchHomePageTest {
     @Test
     fun tabletRendersSectionsWithoutPhoneRail() = runComposeUiTest {
         setContent {
-            WorkbenchTestTheme(ThreadWindowGeometryV2.Tablet) {
+            WorkbenchTestTheme(ThreadWindowGeometry.Tablet) {
                 Box(Modifier.size(1024.dp, 768.dp)) {
                     WorkbenchHomePage(state = testHomeState())
                 }
@@ -69,7 +69,7 @@ class WorkbenchHomePageTest {
     @Test
     fun phoneRendersHorizontalContinueCardsAndAllSections() = runComposeUiTest {
         setContent {
-            WorkbenchTestTheme(ThreadWindowGeometryV2.Phone) {
+            WorkbenchTestTheme(ThreadWindowGeometry.Phone) {
                 Box(Modifier.size(390.dp, 844.dp)) {
                     WorkbenchHomePage(state = testHomeState())
                 }
@@ -89,7 +89,7 @@ class WorkbenchHomePageTest {
     @Test
     fun keyboardWalkFollowsVisualSectionOrder() = runComposeUiTest {
         setContent {
-            WorkbenchTestTheme(ThreadWindowGeometryV2.Desktop) {
+            WorkbenchTestTheme(ThreadWindowGeometry.Desktop) {
                 Box(Modifier.size(1280.dp, 800.dp)) {
                     WorkbenchHomePage(state = testHomeState())
                 }
@@ -121,7 +121,7 @@ class WorkbenchHomePageTest {
     fun enterActivatesTheFocusedRow() = runComposeUiTest {
         var opened = ""
         setContent {
-            WorkbenchTestTheme(ThreadWindowGeometryV2.Desktop) {
+            WorkbenchTestTheme(ThreadWindowGeometry.Desktop) {
                 Box(Modifier.size(1280.dp, 800.dp)) {
                     WorkbenchHomePage(
                         state = testHomeState(),
@@ -145,7 +145,7 @@ class WorkbenchHomePageTest {
     @Test
     fun loadingStateShowsSkeletonSectionsAndNoEmptyState() = runComposeUiTest {
         setContent {
-            WorkbenchTestTheme(ThreadWindowGeometryV2.Desktop) {
+            WorkbenchTestTheme(ThreadWindowGeometry.Desktop) {
                 Box(Modifier.size(1280.dp, 800.dp)) {
                     WorkbenchHomePage(state = testLoadingHomeState())
                 }
@@ -162,7 +162,7 @@ class WorkbenchHomePageTest {
     @Test
     fun firstRunStateShowsSetupEmptyState() = runComposeUiTest {
         setContent {
-            WorkbenchTestTheme(ThreadWindowGeometryV2.Desktop) {
+            WorkbenchTestTheme(ThreadWindowGeometry.Desktop) {
                 Box(Modifier.size(1280.dp, 800.dp)) {
                     WorkbenchHomePage(state = testEmptyHomeState())
                 }
@@ -179,7 +179,7 @@ class WorkbenchHomePageTest {
     @Test
     fun errorKeepsCachedSectionsAndShowsBanner() = runComposeUiTest {
         setContent {
-            WorkbenchTestTheme(ThreadWindowGeometryV2.Desktop) {
+            WorkbenchTestTheme(ThreadWindowGeometry.Desktop) {
                 Box(Modifier.size(1280.dp, 800.dp)) {
                     WorkbenchHomePage(state = testHomeState().copy(error = "refresh failed"))
                 }

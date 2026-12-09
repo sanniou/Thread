@@ -1,6 +1,6 @@
 package ai.saniou.thread.feature.wiring
 
-import ai.saniou.coreui.v2.theme.ThreadSourceV2
+import ai.saniou.coreui.components.theme.ThreadSource
 import ai.saniou.thread.data.paging.LocalPagingQueries
 import ai.saniou.thread.domain.model.bookmark.Bookmark
 import ai.saniou.thread.domain.repository.BookmarkCommentTarget
@@ -347,7 +347,7 @@ internal fun Bookmark.toLibraryItem(
             meta = createdAtLabel,
             absoluteTimeLabel = absoluteLabel,
             tags = tagNames,
-            source = ThreadSourceV2.Feed,
+            source = ThreadSource.Feed,
         )
 
         is Bookmark.Link -> LibraryItem(
@@ -359,7 +359,7 @@ internal fun Bookmark.toLibraryItem(
             absoluteTimeLabel = absoluteLabel,
             tags = tagNames,
             url = url,
-            source = ThreadSourceV2.Feed,
+            source = ThreadSource.Feed,
         )
 
         is Bookmark.Image -> LibraryItem(
@@ -371,7 +371,7 @@ internal fun Bookmark.toLibraryItem(
             absoluteTimeLabel = absoluteLabel,
             tags = tagNames,
             url = url,
-            source = ThreadSourceV2.Feed,
+            source = ThreadSource.Feed,
         )
 
         is Bookmark.Media -> LibraryItem(
@@ -383,7 +383,7 @@ internal fun Bookmark.toLibraryItem(
             absoluteTimeLabel = absoluteLabel,
             tags = tagNames,
             url = url,
-            source = ThreadSourceV2.Feed,
+            source = ThreadSource.Feed,
         )
     }
 }

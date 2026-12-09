@@ -1,12 +1,12 @@
 package ai.saniou.thread.feature
 
-import ai.saniou.coreui.v2.patterns.ThreadBreadcrumbSegmentV2
-import ai.saniou.coreui.v2.primitives.ThreadEmptyReasonV2
-import ai.saniou.coreui.v2.primitives.ThreadEmptyState
-import ai.saniou.coreui.v2.theme.ThreadDensityV2
-import ai.saniou.coreui.v2.theme.ThreadSourceV2
-import ai.saniou.coreui.v2.theme.ThreadThemeModeV2
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.patterns.ThreadBreadcrumbSegment
+import ai.saniou.coreui.components.primitives.ThreadEmptyReason
+import ai.saniou.coreui.components.primitives.ThreadEmptyState
+import ai.saniou.coreui.components.theme.ThreadDensity
+import ai.saniou.coreui.components.theme.ThreadSource
+import ai.saniou.coreui.components.theme.ThreadThemeMode
+import ai.saniou.coreui.components.theme.ThreadTheme
 import ai.saniou.thread.feature.home.WorkbenchActivityItem
 import ai.saniou.thread.feature.home.WorkbenchContinueItem
 import ai.saniou.thread.feature.home.WorkbenchDiscoveryItem
@@ -60,13 +60,13 @@ import androidx.compose.ui.tooling.preview.Preview
 fun WorkbenchPreviewHost(
     width: Dp = 1280.dp,
     height: Dp = 800.dp,
-    mode: ThreadThemeModeV2 = ThreadThemeModeV2.Paper,
-    density: ThreadDensityV2 = ThreadDensityV2.Comfortable,
+    mode: ThreadThemeMode = ThreadThemeMode.Paper,
+    density: ThreadDensity = ThreadDensity.Comfortable,
     initialNavState: WorkbenchNavState = previewNavState(),
     homeState: WorkbenchHomeUiState = previewHomeState(),
     strings: WorkbenchStrings = WorkbenchStrings.Default,
-    navLayout: ai.saniou.coreui.v2.theme.ThreadNavLayoutV2 =
-        ai.saniou.coreui.v2.theme.ThreadNavLayoutV2.Auto,
+    navLayout: ai.saniou.coreui.components.theme.ThreadNavLayout =
+        ai.saniou.coreui.components.theme.ThreadNavLayout.Auto,
     navOrder: List<String> = emptyList(),
     shortcutOverrides: Map<String, String> = emptyMap(),
 ) {
@@ -169,14 +169,14 @@ private fun PreviewDestinationPage(
 ) {
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         ThreadEmptyState(
-            reason = ThreadEmptyReasonV2.NoContent,
+            reason = ThreadEmptyReason.NoContent,
             title = strings.label(destination),
             body = when (destination) {
                 WorkbenchDestination.Channels -> strings.channelPlaceholder
                 WorkbenchDestination.Chat -> strings.threadPlaceholder
                 else -> strings.threadPlaceholder
             },
-            modifier = Modifier.padding(top = ThreadThemeV2.spacing.s9),
+            modifier = Modifier.padding(top = ThreadTheme.spacing.s9),
         )
     }
 }
@@ -186,8 +186,8 @@ private fun PreviewReadingPage(
     nav: WorkbenchNavState,
     strings: WorkbenchStrings,
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
     val title = nav.chromeTitle(strings)
     Column(
         modifier = Modifier
@@ -197,18 +197,18 @@ private fun PreviewReadingPage(
     ) {
         Text(
             text = title,
-            style = ThreadThemeV2.typography.threadTitle,
+            style = ThreadTheme.typography.threadTitle,
             color = colors.ink,
         )
         Text(
             text = nav.topRoute.arguments.entries.joinToString(" · ") { (key, value) -> "$key: $value" },
-            style = ThreadThemeV2.typography.meta,
+            style = ThreadTheme.typography.meta,
             color = colors.inkMuted,
             modifier = Modifier.padding(top = spacing.s2),
         )
         Text(
             text = strings.threadPlaceholder,
-            style = ThreadThemeV2.typography.postBody,
+            style = ThreadTheme.typography.postBody,
             color = colors.inkSecondary,
             modifier = Modifier.padding(top = spacing.s5),
         )
@@ -229,10 +229,10 @@ private fun WorkbenchNavState.chromeTitle(strings: WorkbenchStrings): String = w
 /* ------------------------------------------------------------------------- */
 
 val previewSources: List<WorkbenchSource> = listOf(
-    WorkbenchSource("tieba", "贴吧", ThreadSourceV2.Tieba, unread = 12, channelCount = 18),
-    WorkbenchSource("nmb", "A岛", ThreadSourceV2.Nmbxd, unread = 3, channelCount = 9),
-    WorkbenchSource("linuxdo", "Linux.do", ThreadSourceV2.Discourse, unread = 7, channelCount = 24),
-    WorkbenchSource("feed", "订阅", ThreadSourceV2.Feed, unread = 1, channelCount = 6),
+    WorkbenchSource("tieba", "贴吧", ThreadSource.Tieba, unread = 12, channelCount = 18),
+    WorkbenchSource("nmb", "A岛", ThreadSource.Nmbxd, unread = 3, channelCount = 9),
+    WorkbenchSource("linuxdo", "Linux.do", ThreadSource.Discourse, unread = 7, channelCount = 24),
+    WorkbenchSource("feed", "订阅", ThreadSource.Feed, unread = 1, channelCount = 6),
 )
 
 fun previewNavState(destination: WorkbenchDestination = WorkbenchDestination.Home): WorkbenchNavState =
@@ -248,9 +248,9 @@ fun previewChrome(
     val source = previewSources.firstOrNull { it.id == nav.sourceId } ?: previewSources.first()
     val threadBreadcrumb = when (nav.topRoute.name) {
         WorkbenchRoutes.Thread, WorkbenchRoutes.Article, WorkbenchRoutes.Channel -> listOf(
-            ThreadBreadcrumbSegmentV2(source.name, source = source.kind),
-            ThreadBreadcrumbSegmentV2("综合版", source = null),
-            ThreadBreadcrumbSegmentV2(
+            ThreadBreadcrumbSegment(source.name, source = source.kind),
+            ThreadBreadcrumbSegment("综合版", source = null),
+            ThreadBreadcrumbSegment(
                 when (nav.topRoute.name) {
                     WorkbenchRoutes.Thread -> "关于 Thread 2.0 的界面重构"
                     WorkbenchRoutes.Article -> "长文阅读的排版实验"
@@ -260,13 +260,13 @@ fun previewChrome(
         )
 
         WorkbenchRoutes.Settings -> listOf(
-            ThreadBreadcrumbSegmentV2(source.name, source = source.kind),
-            ThreadBreadcrumbSegmentV2(strings.settingsTitle),
+            ThreadBreadcrumbSegment(source.name, source = source.kind),
+            ThreadBreadcrumbSegment(strings.settingsTitle),
         )
 
         WorkbenchRoutes.Compose -> listOf(
-            ThreadBreadcrumbSegmentV2(source.name, source = source.kind),
-            ThreadBreadcrumbSegmentV2(strings.composeHint),
+            ThreadBreadcrumbSegment(source.name, source = source.kind),
+            ThreadBreadcrumbSegment(strings.composeHint),
         )
 
         else -> emptyList()
@@ -316,7 +316,7 @@ fun previewHomeState(): WorkbenchHomeUiState = WorkbenchHomeUiState(
                 title = "把三栏工作台做成真正的内容优先，而不是卡片墙",
                 sourceId = "tieba",
                 sourceName = "贴吧",
-                source = ThreadSourceV2.Tieba,
+                source = ThreadSource.Tieba,
                 progress = 0.62f,
                 meta = "楼主 · 42 回复 · 3 小时前",
             ),
@@ -325,7 +325,7 @@ fun previewHomeState(): WorkbenchHomeUiState = WorkbenchHomeUiState(
                 title = "Reader 的 42em 阅读宽度和滚动锚点",
                 sourceId = "feed",
                 sourceName = "订阅",
-                source = ThreadSourceV2.Feed,
+                source = ThreadSource.Feed,
                 progress = 0.28f,
                 meta = "长文 · 8 分钟阅读",
             ),
@@ -334,49 +334,49 @@ fun previewHomeState(): WorkbenchHomeUiState = WorkbenchHomeUiState(
                 title = "Discourse 主题流的键盘导航笔记",
                 sourceId = "linuxdo",
                 sourceName = "Linux.do",
-                source = ThreadSourceV2.Discourse,
+                source = ThreadSource.Discourse,
                 progress = 0.85f,
                 meta = "已读 85% · 昨天",
             ),
         ),
         unreadSources = listOf(
-            WorkbenchUnreadSourceItem("tieba", "贴吧", ThreadSourceV2.Tieba, 12),
-            WorkbenchUnreadSourceItem("linuxdo", "Linux.do", ThreadSourceV2.Discourse, 7),
-            WorkbenchUnreadSourceItem("nmb", "A岛", ThreadSourceV2.Nmbxd, 3),
-            WorkbenchUnreadSourceItem("feed", "订阅", ThreadSourceV2.Feed, 1),
+            WorkbenchUnreadSourceItem("tieba", "贴吧", ThreadSource.Tieba, 12),
+            WorkbenchUnreadSourceItem("linuxdo", "Linux.do", ThreadSource.Discourse, 7),
+            WorkbenchUnreadSourceItem("nmb", "A岛", ThreadSource.Nmbxd, 3),
+            WorkbenchUnreadSourceItem("feed", "订阅", ThreadSource.Feed, 1),
         ),
         activity = listOf(
             WorkbenchActivityItem(
                 id = "a1",
                 title = "有人在「界面重构」里回复了你",
                 meta = "贴吧 · 12 分钟前",
-                source = ThreadSourceV2.Tieba,
+                source = ThreadSource.Tieba,
                 unread = true,
             ),
             WorkbenchActivityItem(
                 id = "a2",
                 title = "Linux.do 新主题：Compose 1.13 的多平台渲染",
                 meta = "Linux.do · 1 小时前",
-                source = ThreadSourceV2.Discourse,
+                source = ThreadSource.Discourse,
             ),
             WorkbenchActivityItem(
                 id = "a3",
                 title = "A岛版块公告：本周维护时间",
                 meta = "A岛 · 昨天",
-                source = ThreadSourceV2.Nmbxd,
+                source = ThreadSource.Nmbxd,
             ),
             WorkbenchActivityItem(
                 id = "a4",
                 title = "订阅更新：设计系统周报 #42",
                 meta = "订阅 · 昨天",
-                source = ThreadSourceV2.Feed,
+                source = ThreadSource.Feed,
             ),
         ),
         discoveries = listOf(
-            WorkbenchDiscoveryItem("tieba", "贴吧", "18 个板块", ThreadSourceV2.Tieba, count = 18),
-            WorkbenchDiscoveryItem("linuxdo", "Linux.do", "24 个分类", ThreadSourceV2.Discourse, count = 24),
-            WorkbenchDiscoveryItem("nmb", "A岛", "9 个版块", ThreadSourceV2.Nmbxd, count = 9),
-            WorkbenchDiscoveryItem("feed", "订阅", "6 个订阅", ThreadSourceV2.Feed, count = 6),
+            WorkbenchDiscoveryItem("tieba", "贴吧", "18 个板块", ThreadSource.Tieba, count = 18),
+            WorkbenchDiscoveryItem("linuxdo", "Linux.do", "24 个分类", ThreadSource.Discourse, count = 24),
+            WorkbenchDiscoveryItem("nmb", "A岛", "9 个版块", ThreadSource.Nmbxd, count = 9),
+            WorkbenchDiscoveryItem("feed", "订阅", "6 个订阅", ThreadSource.Feed, count = 6),
         ),
     ),
 )

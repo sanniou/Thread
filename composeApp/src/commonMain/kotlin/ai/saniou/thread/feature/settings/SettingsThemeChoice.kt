@@ -1,13 +1,13 @@
 package ai.saniou.thread.feature.settings
 
-import ai.saniou.coreui.v2.theme.ThreadThemeModeV2
+import ai.saniou.coreui.components.theme.ThreadThemeMode
 import ai.saniou.thread.domain.model.settings.ThemeMode
 
 /**
  * The four choices the theme control presents: three concrete palettes plus
  * [System], which follows the platform dark preference.
  *
- * This is a Settings-only type. `ThreadThemeModeV2` deliberately has no "system"
+ * This is a Settings-only type. `ThreadThemeMode` deliberately has no "system"
  * value because the theme that is installed must always be a real palette; the
  * resolution happens at the composition root, the one place that can read
  * `isSystemInDarkTheme()`.
@@ -23,16 +23,16 @@ enum class ThemeChoice(val persisted: ThemeMode) {
     ;
 
     /** The palette this choice paints right now. */
-    fun resolve(systemDark: Boolean): ThreadThemeModeV2 = when (this) {
-        System -> if (systemDark) ThreadThemeModeV2.Graphite else ThreadThemeModeV2.Paper
-        Paper -> ThreadThemeModeV2.Paper
-        Graphite -> ThreadThemeModeV2.Graphite
-        Amoled -> ThreadThemeModeV2.Amoled
+    fun resolve(systemDark: Boolean): ThreadThemeMode = when (this) {
+        System -> if (systemDark) ThreadThemeMode.Graphite else ThreadThemeMode.Paper
+        Paper -> ThreadThemeMode.Paper
+        Graphite -> ThreadThemeMode.Graphite
+        Amoled -> ThreadThemeMode.Amoled
     }
 
     /** True when this choice paints a dark palette for [systemDark]. */
     fun isDark(systemDark: Boolean): Boolean =
-        resolve(systemDark) != ThreadThemeModeV2.Paper
+        resolve(systemDark) != ThreadThemeMode.Paper
 
     companion object {
         fun of(mode: ThemeMode): ThemeChoice = when (mode) {

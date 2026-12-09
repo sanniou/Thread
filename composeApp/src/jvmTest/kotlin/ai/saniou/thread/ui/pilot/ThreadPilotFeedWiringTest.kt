@@ -66,7 +66,7 @@ class WorkspaceFeedWiringTest {
             onNodeWithTag(ThreadFeedTestTags.row("nmb:t1")).performClick()
             waitForIdle()
 
-            // The read marker goes through the same per-row port the v2 page uses.
+            // The read marker goes through the same per-row port the page uses.
             assertEquals(listOf("nmb:t1" to true), feeds.reads)
             val request = threads.requests.last()
             assertEquals("t1", request.topicId)

@@ -1,6 +1,6 @@
 package ai.saniou.thread.feature.settings
 
-import ai.saniou.coreui.v2.platform.ThreadStorageSnapshotV2
+import ai.saniou.coreui.components.platform.ThreadStorageSnapshot
 import ai.saniou.thread.domain.model.sync.SyncContentSummary
 import ai.saniou.thread.domain.model.sync.UserDataExport
 import ai.saniou.thread.domain.model.sync.UserDataImportReport
@@ -30,7 +30,7 @@ class FakeMaintenanceDependencies(
     var configSaveResult: Result<Unit> = Result.success(Unit)
 
     /** Sizes handed out in order; the last one repeats. */
-    var storageSizes: List<ThreadStorageSnapshotV2> = listOf(testStorageSnapshot)
+    var storageSizes: List<ThreadStorageSnapshot> = listOf(testStorageSnapshot)
     var clearFreedBytes: Result<Long> = Result.success(600L)
     var clearHistoryResult: Result<Unit> = Result.success(Unit)
     var clearDraftsResult: Result<Int> = Result.success(3)
@@ -110,7 +110,7 @@ class FakeMaintenanceDependencies(
 
     override val canCopyText: Boolean get() = true
 
-    override suspend fun storageSnapshot(): Result<ThreadStorageSnapshotV2> {
+    override suspend fun storageSnapshot(): Result<ThreadStorageSnapshot> {
         storageReads += 1
         storageReadError?.let { return Result.failure(it) }
         val index = (storageReads - 1).coerceAtMost(storageSizes.lastIndex)
@@ -170,7 +170,7 @@ val testImportReport: UserDataImportReport = UserDataImportReport(
     feedSourceIds = setOf("hn"),
 )
 
-val testStorageSnapshot: ThreadStorageSnapshotV2 = ThreadStorageSnapshotV2(
+val testStorageSnapshot: ThreadStorageSnapshot = ThreadStorageSnapshot(
     databaseBytes = 1000,
     imageCacheBytes = 2_000_000,
     databasePath = "/home/user/.thread",
@@ -178,7 +178,7 @@ val testStorageSnapshot: ThreadStorageSnapshotV2 = ThreadStorageSnapshotV2(
 )
 
 /** After a clear: a *new* measurement, not the pre-clear one. */
-val testStorageAfterClear: ThreadStorageSnapshotV2 = testStorageSnapshot.copy(
+val testStorageAfterClear: ThreadStorageSnapshot = testStorageSnapshot.copy(
     databaseBytes = 400,
     imageCacheBytes = 1_400_000,
 )

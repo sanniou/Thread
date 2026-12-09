@@ -1,6 +1,6 @@
 package ai.saniou.thread.feature.thread
 
-import ai.saniou.coreui.v2.content.BodyMarkupV2
+import ai.saniou.coreui.components.content.BodyMarkup
 
 /**
  * Post-level transitions: actions (like/save/report/delete/block/edit), poll votes, emoji
@@ -224,7 +224,7 @@ internal object ThreadReducerPost {
      * button becomes 保存. The menu closes in the same transition, and an already-open reply
      * draft is replaced because the composer has one buffer.
      *
-     * The prefill is the post's *plain* text (`BodyMarkupV2.toPlainText`): the reader row
+     * The prefill is the post's *plain* text (`BodyMarkup.toPlainText`): the reader row
      * holds the rendered body (Discourse `cooked` HTML, Tieba markup), and the connector
      * wants composer syntax. Plain text is the honest common denominator — a rich body
      * loses its inline formatting rather than being re-sent as escaped HTML.
@@ -236,7 +236,7 @@ internal object ThreadReducerPost {
             menuPostId = null,
             composer = state.composer.copy(
                 expanded = true,
-                text = BodyMarkupV2.toPlainText(post.body),
+                text = BodyMarkup.toPlainText(post.body),
                 replyToPostId = null,
                 replyToName = null,
                 quotePostId = null,

@@ -41,7 +41,7 @@ data class ShellBootstrapDependencies(
     val notificationTexts: ShellNotificationTextResolver,
     /**
      * Server-notification loop owned by the shell. The legacy shell leaves it null (it
-     * never started the loop); the v2 root passes its one sync instance so the
+     * never started the loop); the composition root passes its one sync instance so the
      * coordinator remains the only starter.
      */
     val notificationSync: NotificationInboxSync? = null,

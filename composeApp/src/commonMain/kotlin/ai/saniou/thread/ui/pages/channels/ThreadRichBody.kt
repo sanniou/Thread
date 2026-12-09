@@ -3,7 +3,7 @@ package ai.saniou.thread.ui.pages.channels
 import ai.saniou.coreui.design.tokens.ThreadTheme
 import ai.saniou.coreui.design.tokens.threadReadingBodyStyle
 import ai.saniou.coreui.design.tokens.threadReadingMeasure
-import ai.saniou.coreui.v2.content.BodyMarkupV2
+import ai.saniou.coreui.components.content.BodyMarkup
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.text.BasicText
@@ -13,7 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.AnnotatedString
 
 /**
- * 楼层正文：走真实的 BodyMarkupV2 解析（HTML/Markdown、粗斜体、代码、标题、引用），
+ * 楼层正文：走真实的 BodyMarkup 解析（HTML/Markdown、粗斜体、代码、标题、引用），
  * 再用设计栈的 token 排版。
  *
  * The parser is the same one the old reading surface used, so a Tieba HTML payload and a
@@ -28,7 +28,7 @@ internal fun ThreadRichBody(
 ) {
     val colors = ThreadTheme.colors
     val typography = ThreadTheme.typography
-    val annotated: AnnotatedString = remember(source) { BodyMarkupV2.parse(source) }
+    val annotated: AnnotatedString = remember(source) { BodyMarkup.parse(source) }
     // The measure and the leading are the persisted reader settings; both locals keep
     // their current defaults, so a preview without a shell still paints the authored column.
     BasicText(

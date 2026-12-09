@@ -330,7 +330,7 @@ class ChatConversationStore(
                         ChatConversationEvent.ReactionFailed(
                             messageId = effect.messageId,
                             emoji = effect.emoji,
-                            wasReacted = effect.action == ChatReactionActionV2.Remove,
+                            wasReacted = effect.action == ChatReactionAction.Remove,
                             message = error.message ?: "表情回应失败",
                         ),
                     )

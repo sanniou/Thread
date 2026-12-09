@@ -1,11 +1,11 @@
 package ai.saniou.thread.feature.auth
 
-import ai.saniou.coreui.v2.primitives.ThreadBadge
-import ai.saniou.coreui.v2.primitives.ThreadBadgeTone
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.primitives.ThreadBadge
+import ai.saniou.coreui.components.primitives.ThreadBadgeTone
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonSize
+import ai.saniou.coreui.components.primitives.ThreadButtonVariant
+import ai.saniou.coreui.components.theme.ThreadTheme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -52,13 +52,13 @@ fun AuthSessionExpiryBanner(
     modifier: Modifier = Modifier,
 ) {
     if (expiries.isEmpty()) return
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
     val primary = expiries.first()
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .background(colors.warnSoft, RoundedCornerShape(ThreadThemeV2.radii.sm))
+            .background(colors.warnSoft, RoundedCornerShape(ThreadTheme.radii.sm))
             .padding(horizontal = spacing.s4, vertical = spacing.s3)
             .testTag(AuthSessionExpiryBannerTag),
         verticalArrangement = Arrangement.spacedBy(spacing.s2),
@@ -70,7 +70,7 @@ fun AuthSessionExpiryBanner(
             ThreadBadge(text = "登录失效", tone = ThreadBadgeTone.Warn)
             Text(
                 text = authSessionExpirySummary(expiries),
-                style = ThreadThemeV2.typography.meta,
+                style = ThreadTheme.typography.meta,
                 color = colors.ink,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
@@ -93,7 +93,7 @@ fun AuthSessionExpiryBanner(
             primary.message?.takeIf { it.isNotBlank() }?.let { message ->
                 Text(
                     text = message,
-                    style = ThreadThemeV2.typography.meta,
+                    style = ThreadTheme.typography.meta,
                     color = colors.inkMuted,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,

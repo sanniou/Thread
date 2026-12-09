@@ -10,6 +10,6 @@ import androidx.compose.runtime.Immutable
  */
 @Immutable
 data class NestedChildrenPage(
-    val nodes: List<NestedNodeV2> = emptyList(),
+    val nodes: List<NestedNode> = emptyList(),
     val nextToken: PageToken? = null,
 )

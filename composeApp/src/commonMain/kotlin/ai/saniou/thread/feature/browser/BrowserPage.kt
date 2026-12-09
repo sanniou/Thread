@@ -1,16 +1,16 @@
 package ai.saniou.thread.feature.browser
 
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.primitives.ThreadDivider
-import ai.saniou.coreui.v2.primitives.ThreadEmptyReasonV2
-import ai.saniou.coreui.v2.primitives.ThreadEmptyState
-import ai.saniou.coreui.v2.primitives.ThreadIconButton
-import ai.saniou.coreui.v2.primitives.ThreadIconButtonSizeV2
-import ai.saniou.coreui.v2.primitives.ThreadTextField
-import ai.saniou.coreui.v2.primitives.ThreadTextFieldAppearanceV2
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonSize
+import ai.saniou.coreui.components.primitives.ThreadButtonVariant
+import ai.saniou.coreui.components.primitives.ThreadDivider
+import ai.saniou.coreui.components.primitives.ThreadEmptyReason
+import ai.saniou.coreui.components.primitives.ThreadEmptyState
+import ai.saniou.coreui.components.primitives.ThreadIconButton
+import ai.saniou.coreui.components.primitives.ThreadIconButtonSize
+import ai.saniou.coreui.components.primitives.ThreadTextField
+import ai.saniou.coreui.components.primitives.ThreadTextFieldAppearance
+import ai.saniou.coreui.components.theme.ThreadTheme
 import ai.saniou.thread.feature.links.linkHost
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -90,7 +90,7 @@ fun BrowserPage(
         ThreadDivider()
         if (!supported) {
             ThreadEmptyState(
-                reason = ThreadEmptyReasonV2.NoContent,
+                reason = ThreadEmptyReason.NoContent,
                 title = "此版本没有内置浏览器",
                 body = "当前平台没有可用的内置网页视图，链接会在系统浏览器中打开。",
                 modifier = Modifier.testTag(BROWSER_UNSUPPORTED_TAG),
@@ -133,16 +133,16 @@ private fun BrowserAddressBar(
     onReload: () -> Unit,
     onOpenExternal: () -> Unit,
 ) {
-    val colors = ThreadThemeV2.colors
+    val colors = ThreadTheme.colors
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(
-                horizontal = ThreadThemeV2.spacing.s5,
-                vertical = ThreadThemeV2.spacing.s3,
+                horizontal = ThreadTheme.spacing.s5,
+                vertical = ThreadTheme.spacing.s3,
             ),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(ThreadThemeV2.spacing.s3),
+        horizontalArrangement = Arrangement.spacedBy(ThreadTheme.spacing.s3),
     ) {
         Box(modifier = Modifier.weight(1f)) {
             ThreadTextField(
@@ -153,7 +153,7 @@ private fun BrowserAddressBar(
                 // input instead of the decorative container around it.
                 fieldModifier = Modifier.testTag(BROWSER_ADDRESS_TAG),
                 placeholder = "输入网址",
-                appearance = ThreadTextFieldAppearanceV2.Search,
+                appearance = ThreadTextFieldAppearance.Search,
                 singleLine = true,
                 imeAction = androidx.compose.ui.text.input.ImeAction.Go,
                 onImeAction = { onEvent(BrowserEvent.SubmitAddress) },
@@ -162,16 +162,16 @@ private fun BrowserAddressBar(
         }
         Text(
             text = linkHost(state.url).orEmpty(),
-            style = ThreadThemeV2.typography.meta,
+            style = ThreadTheme.typography.meta,
             color = colors.inkMuted,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(end = ThreadThemeV2.spacing.s2),
+            modifier = Modifier.padding(end = ThreadTheme.spacing.s2),
         )
         ThreadIconButton(
             contentDescription = "重新加载",
             onClick = onReload,
-            size = ThreadIconButtonSizeV2.Compact,
+            size = ThreadIconButtonSize.Compact,
         ) {
             Icon(
                 imageVector = Icons.Outlined.Refresh,
@@ -183,7 +183,7 @@ private fun BrowserAddressBar(
         ThreadIconButton(
             contentDescription = "在浏览器中打开",
             onClick = onOpenExternal,
-            size = ThreadIconButtonSizeV2.Compact,
+            size = ThreadIconButtonSize.Compact,
             modifier = Modifier.testTag(BROWSER_OPEN_SYSTEM_TAG),
         ) {
             Icon(

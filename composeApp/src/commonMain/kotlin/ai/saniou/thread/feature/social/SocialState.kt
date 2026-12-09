@@ -1,11 +1,11 @@
 package ai.saniou.thread.feature.social
 
-import ai.saniou.coreui.v2.primitives.ThreadEmptyReasonV2
-import ai.saniou.coreui.v2.theme.ThreadSourceV2
+import ai.saniou.coreui.components.primitives.ThreadEmptyReason
+import ai.saniou.coreui.components.theme.ThreadSource
 import ai.saniou.thread.domain.model.social.SocialInteraction
 import ai.saniou.thread.domain.model.social.SocialMedia
 import ai.saniou.thread.domain.model.social.SocialMediaKind
-import ai.saniou.thread.domain.model.social.SocialPost
+import ai.saniou.thread.domain.model.social.SocialPost as DomainSocialPost
 import ai.saniou.thread.domain.paging.PageAnchor
 import ai.saniou.thread.domain.paging.PageToken
 import androidx.compose.runtime.Immutable
@@ -18,10 +18,10 @@ import androidx.compose.runtime.Immutable
  * parse markup or read a clock.
  */
 @Immutable
-data class SocialPostV2(
-    val post: SocialPost,
+data class SocialPost(
+    val post: DomainSocialPost,
     val sourceName: String,
-    val accent: ThreadSourceV2 = ThreadSourceV2.Social,
+    val accent: ThreadSource = ThreadSource.Social,
     val timeLabel: String = "",
     val absoluteTimeLabel: String = "",
     /** Plain-text body for the row excerpt; the detail renders the markup. */
@@ -65,7 +65,7 @@ data class SocialPostV2(
     val canOpenOriginal: Boolean get() = canonicalUrl?.let(::isHttpUrl) == true
 
     /** Optimistic toggle of an interaction the post permits and the adapter can execute. */
-    fun toggled(interaction: SocialInteraction, enabled: Boolean): SocialPostV2 {
+    fun toggled(interaction: SocialInteraction, enabled: Boolean): SocialPost {
         if (active(interaction) == enabled) return this
         val active = if (enabled) {
             post.activeInteractions + interaction
@@ -106,7 +106,7 @@ data class SocialState(
     val sources: List<SocialSource> = emptyList(),
     /** null = every enabled source; a real source id scopes both reads and syncs. */
     val selectedSourceId: String? = null,
-    val items: List<SocialPostV2> = emptyList(),
+    val items: List<SocialPost> = emptyList(),
     val phase: SocialLoadPhase = SocialLoadPhase.Loading,
     /** Opaque keyset position of the next page; null means the walk ended. */
     val nextToken: PageToken? = null,
@@ -127,7 +127,7 @@ data class SocialState(
     /** `<postId>:<interaction>` of the interactions currently in flight. */
     val pendingInteractions: Set<String> = emptySet(),
     /** Backup of every post with an optimistic interaction, for an exact rollback. */
-    val interactionBackup: Map<String, SocialPostV2> = emptyMap(),
+    val interactionBackup: Map<String, SocialPost> = emptyMap(),
     val notice: String? = null,
 ) {
     val selectedSource: SocialSource?
@@ -144,7 +144,7 @@ data class SocialState(
 
     val hasSources: Boolean get() = sources.isNotEmpty()
 
-    fun item(id: String): SocialPostV2? = items.firstOrNull { it.id == id }
+    fun item(id: String): SocialPost? = items.firstOrNull { it.id == id }
 
     fun isPending(id: String, interaction: SocialInteraction): Boolean =
         "$id:${interaction.name}" in pendingInteractions
@@ -153,13 +153,13 @@ data class SocialState(
         interaction in SocialExecutableInteractions
 
     /** C16 reason for the empty pane; null while rows exist or the pane is loading. */
-    fun emptyReason(): ThreadEmptyReasonV2? = when {
+    fun emptyReason(): ThreadEmptyReason? = when {
         items.isNotEmpty() -> null
         isInitialLoading -> null
-        errorMessage != null -> ThreadEmptyReasonV2.Error
-        sourceFailures.isNotEmpty() -> ThreadEmptyReasonV2.Error
-        selectedSourceId != null -> ThreadEmptyReasonV2.FilteredEmpty
-        else -> ThreadEmptyReasonV2.NoContent
+        errorMessage != null -> ThreadEmptyReason.Error
+        sourceFailures.isNotEmpty() -> ThreadEmptyReason.Error
+        selectedSourceId != null -> ThreadEmptyReason.FilteredEmpty
+        else -> ThreadEmptyReason.NoContent
     }
 
     fun query(anchor: PageAnchor = PageAnchor.Start): SocialQuery = SocialQuery(
@@ -195,7 +195,7 @@ sealed interface SocialEvent {
     data object LoadMore : SocialEvent
 
     data class Loaded(
-        val items: List<SocialPostV2>,
+        val items: List<SocialPost>,
         val nextToken: PageToken? = null,
         val totalItems: Long? = null,
         val append: Boolean = false,
@@ -221,13 +221,13 @@ sealed interface SocialEvent {
 
     data class SyncFailed(val message: String, val offline: Boolean = false) : SocialEvent
 
-    /** Toggle a real repository interaction; only [SocialPostV2.actions] qualify. */
+    /** Toggle a real repository interaction; only [SocialPost.actions] qualify. */
     data class ToggleInteraction(
         val id: String,
         val interaction: SocialInteraction,
     ) : SocialEvent
 
-    data class InteractionSucceeded(val item: SocialPostV2) : SocialEvent
+    data class InteractionSucceeded(val item: SocialPost) : SocialEvent
 
     data class InteractionFailed(
         val id: String,
@@ -258,12 +258,12 @@ sealed interface SocialEffect {
     ) : SocialEffect
 
     data class PersistInteraction(
-        val item: SocialPostV2,
+        val item: SocialPost,
         val interaction: SocialInteraction,
         val enabled: Boolean,
     ) : SocialEffect
 
-    data class OpenItem(val item: SocialPostV2) : SocialEffect
+    data class OpenItem(val item: SocialPost) : SocialEffect
     data class OpenExternal(val url: String) : SocialEffect
     data class CopyToClipboard(val text: String) : SocialEffect
     data class ShareItem(val title: String, val link: String) : SocialEffect

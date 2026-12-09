@@ -1,7 +1,7 @@
 package ai.saniou.thread.feature.media
 
 import ai.saniou.coreui.platform.MediaFileService
-import ai.saniou.coreui.v2.media.ThreadMediaPlaybackV2
+import ai.saniou.coreui.components.media.ThreadMediaPlayback
 import ai.saniou.thread.network.NetworkPolicyProvider
 import androidx.compose.runtime.Composable
 
@@ -13,7 +13,7 @@ import androidx.compose.runtime.Composable
  * control that does nothing.
  */
 @Composable
-actual fun rememberPlatformMediaPlayback(): ThreadMediaPlaybackV2? = null
+actual fun rememberPlatformMediaPlayback(): ThreadMediaPlayback? = null
 
 @Composable
 actual fun rememberPlatformMediaFileService(

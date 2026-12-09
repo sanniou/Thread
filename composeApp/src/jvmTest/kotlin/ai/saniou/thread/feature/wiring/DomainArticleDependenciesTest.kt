@@ -1,7 +1,7 @@
 package ai.saniou.thread.feature.wiring
 
-import ai.saniou.coreui.v2.theme.ThreadSourceV2
-import ai.saniou.thread.domain.model.reader.Article
+import ai.saniou.coreui.components.theme.ThreadSource
+import ai.saniou.thread.domain.model.reader.Article as DomainArticle
 import ai.saniou.thread.domain.model.reader.ArticleFilterCounts
 import ai.saniou.thread.domain.model.reader.ArticlePage
 import ai.saniou.thread.domain.model.reader.ArticleWithSource
@@ -61,7 +61,7 @@ class DomainArticleDependenciesTest {
         assertEquals("2 小时前", mapped.publishedLabel)
         assertTrue(mapped.readingMinutes >= 1)
         assertEquals("https://example.test/hero.png", mapped.imageUrl)
-        assertEquals(ThreadSourceV2.Feed, mapped.accent)
+        assertEquals(ThreadSource.Feed, mapped.accent)
         assertTrue(mapped.bookmarked)
         assertTrue(!mapped.read)
         assertEquals(
@@ -233,7 +233,7 @@ class DomainArticleDependenciesTest {
         imageUrl: String? = null,
         isRead: Boolean = false,
         isBookmarked: Boolean = false,
-    ): Article = Article(
+    ): DomainArticle = DomainArticle(
         id = id,
         feedSourceId = "feed",
         title = title,
@@ -256,7 +256,7 @@ class DomainArticleDependenciesTest {
 }
 
 private class FakeReaderRepository(
-    private val articles: Map<String, Article>,
+    private val articles: Map<String, DomainArticle>,
     private val recent: List<ArticleWithSource> = emptyList(),
     private val sourceNames: Map<String, String> = emptyMap(),
     private val sourceFailure: Throwable? = null,
@@ -285,9 +285,9 @@ private class FakeReaderRepository(
         query: String,
         isRead: Boolean?,
         isBookmarked: Boolean?,
-    ): Flow<PagingData<Article>> = flowOf(PagingData.empty())
+    ): Flow<PagingData<DomainArticle>> = flowOf(PagingData.empty())
 
-    override suspend fun getArticle(id: String): Article? = articles[id]
+    override suspend fun getArticle(id: String): DomainArticle? = articles[id]
 
     override suspend fun markArticleAsRead(id: String, isRead: Boolean) {
         readCalls += id to isRead

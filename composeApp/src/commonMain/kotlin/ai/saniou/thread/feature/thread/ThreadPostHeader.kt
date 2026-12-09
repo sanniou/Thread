@@ -32,23 +32,23 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import ai.saniou.coreui.v2.content.ThreadRichBodyV2
-import ai.saniou.coreui.v2.patterns.ThreadPopoverEntryV2
-import ai.saniou.coreui.v2.patterns.ThreadPopoverMenu
-import ai.saniou.coreui.v2.patterns.threadPointerActionsV2
-import ai.saniou.coreui.v2.primitives.ThreadAvatar
-import ai.saniou.coreui.v2.primitives.ThreadAvatarSizeV2
-import ai.saniou.coreui.v2.primitives.ThreadBadge
-import ai.saniou.coreui.v2.primitives.ThreadBadgeTone
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.primitives.ThreadDivider
-import ai.saniou.coreui.v2.primitives.ThreadDividerInset
-import ai.saniou.coreui.v2.primitives.ThreadIconButton
-import ai.saniou.coreui.v2.primitives.ThreadIconButtonSizeV2
-import ai.saniou.coreui.v2.primitives.ThreadTag
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.content.ThreadRichBody
+import ai.saniou.coreui.components.patterns.ThreadPopoverEntry
+import ai.saniou.coreui.components.patterns.ThreadPopoverMenu
+import ai.saniou.coreui.components.patterns.threadPointerActions
+import ai.saniou.coreui.components.primitives.ThreadAvatar
+import ai.saniou.coreui.components.primitives.ThreadAvatarSize
+import ai.saniou.coreui.components.primitives.ThreadBadge
+import ai.saniou.coreui.components.primitives.ThreadBadgeTone
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonSize
+import ai.saniou.coreui.components.primitives.ThreadButtonVariant
+import ai.saniou.coreui.components.primitives.ThreadDivider
+import ai.saniou.coreui.components.primitives.ThreadDividerInset
+import ai.saniou.coreui.components.primitives.ThreadIconButton
+import ai.saniou.coreui.components.primitives.ThreadIconButtonSize
+import ai.saniou.coreui.components.primitives.ThreadTag
+import ai.saniou.coreui.components.theme.ThreadTheme
 import ai.saniou.thread.domain.model.block.BlockHideMode
 import ai.saniou.thread.feature.block.BlockedRowPlaceholder
 import ai.saniou.thread.feature.block.LocalBlockHideMode
@@ -61,9 +61,9 @@ internal fun PostHeader(
     state: ThreadState,
     onAuthorClick: ((String) -> Unit)? = null,
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
     val header = state.header
     val identity = state.identityLabel(post)
     // Immersive reading hides the avatar and the time/edit row; the author and the identity
@@ -90,7 +90,7 @@ internal fun PostHeader(
         if (!immersive) {
             ThreadAvatar(
                 name = post.authorName,
-                size = ThreadAvatarSizeV2.Md,
+                size = ThreadAvatarSize.Md,
                 source = if (post.kind == PostKind.Original) header?.accent else null,
                 contentDescription = "${post.authorName} 的头像",
             )
@@ -156,9 +156,9 @@ internal fun QuoteBlock(
     /** Opens the quoted floor in its own surface; null keeps the entry disabled. */
     onOpenQuoteFloor: (() -> Unit)? = null,
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
     var expanded by remember(quote.postId) { mutableStateOf(false) }
     var menuOpen by remember(quote.postId) { mutableStateOf(false) }
     Row(
@@ -213,7 +213,7 @@ internal fun QuoteBlock(
                         ThreadIconButton(
                             contentDescription = "引用操作",
                             onClick = { menuOpen = true },
-                            size = ThreadIconButtonSizeV2.Compact,
+                            size = ThreadIconButtonSize.Compact,
                             modifier = Modifier.testTag(QUOTE_MENU_ANCHOR_TAG),
                         ) { Text("⋯", style = typography.label, color = colors.inkSecondary) }
                     },
@@ -244,9 +244,9 @@ private fun quoteMenuItems(
     onCopyText: () -> Unit,
     onCopyFloor: (() -> Unit)?,
     onOpenQuoteFloor: (() -> Unit)?,
-): List<ThreadPopoverEntryV2> = buildList {
+): List<ThreadPopoverEntry> = buildList {
     add(
-        ThreadPopoverEntryV2.Item(
+        ThreadPopoverEntry.Item(
             label = "复制内容",
             onClick = onCopyText,
             enabled = quote.excerpt.isNotBlank(),
@@ -254,10 +254,10 @@ private fun quoteMenuItems(
     )
     val floor = quote.floor
     if (floor != null && onCopyFloor != null) {
-        add(ThreadPopoverEntryV2.Item(label = "复制引用号 #$floor", onClick = onCopyFloor))
+        add(ThreadPopoverEntry.Item(label = "复制引用号 #$floor", onClick = onCopyFloor))
     } else {
         add(
-            ThreadPopoverEntryV2.Item(
+            ThreadPopoverEntry.Item(
                 label = "复制引用号（该引用未带楼层号）",
                 onClick = {},
                 enabled = false,
@@ -265,13 +265,13 @@ private fun quoteMenuItems(
         )
     }
     add(
-        ThreadPopoverEntryV2.Item(
+        ThreadPopoverEntry.Item(
             label = if (expanded) "折叠引用" else "展开引用",
             onClick = onToggleExpanded,
         ),
     )
     add(
-        ThreadPopoverEntryV2.Item(
+        ThreadPopoverEntry.Item(
             label = "单独弹出",
             onClick = { onOpenQuoteFloor?.invoke() },
             enabled = onOpenQuoteFloor != null,

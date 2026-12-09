@@ -9,7 +9,7 @@ import androidx.compose.runtime.Immutable
  */
 @Immutable
 data class NestedContextPage(
-    val ancestors: List<NestedNodeV2> = emptyList(),
-    val target: NestedNodeV2,
+    val ancestors: List<NestedNode> = emptyList(),
+    val target: NestedNode,
     val ancestorsTruncated: Boolean = false,
 )

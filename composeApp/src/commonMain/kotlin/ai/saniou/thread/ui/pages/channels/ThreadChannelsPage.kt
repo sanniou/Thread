@@ -79,7 +79,7 @@ object ThreadChannelsTestTags {
  *
  * Left is the real channel list (推荐/关注 over the source catalog, then the selected
  * channel's real topic page); right is the real thread reader; the 版块目录 is a modal
- * drawn over both, not a third column. Everything is driven by the v2 stores
+ * drawn over both, not a third column. Everything is driven by the shell stores
  * (`ChannelStore` for catalog + topic paging, `ThreadStore` for floors + composer),
  * so paging, retry and posting keep the behaviour the product already ships; only the
  * chrome is thread.

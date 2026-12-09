@@ -2,34 +2,34 @@
 
 package ai.saniou.thread.feature.wiring
 
-import ai.saniou.coreui.v2.theme.ThreadSourceV2
-import ai.saniou.thread.domain.model.chat.ChatChannel
+import ai.saniou.coreui.components.theme.ThreadSource
+import ai.saniou.thread.domain.model.chat.ChatChannel as DomainChatChannel
 import ai.saniou.thread.domain.model.chat.ChatDraft
-import ai.saniou.thread.domain.model.chat.ChatMember
-import ai.saniou.thread.domain.model.chat.ChatMessage
-import ai.saniou.thread.domain.model.chat.ChatMessageDirection
+import ai.saniou.thread.domain.model.chat.ChatMember as DomainChatMember
+import ai.saniou.thread.domain.model.chat.ChatMessage as DomainChatMessage
+import ai.saniou.thread.domain.model.chat.ChatMessageDirection as DomainChatMessageDirection
 import ai.saniou.thread.domain.model.chat.ChatMessagePage
 import ai.saniou.thread.domain.model.chat.ChatMessageReaction
-import ai.saniou.thread.domain.model.chat.ChatNotificationLevel
-import ai.saniou.thread.domain.model.chat.ChatPin
+import ai.saniou.thread.domain.model.chat.ChatNotificationLevel as DomainChatNotificationLevel
+import ai.saniou.thread.domain.model.chat.ChatPin as DomainChatPin
 import ai.saniou.thread.domain.model.chat.PrivateMessageFolder
-import ai.saniou.thread.domain.model.chat.ChatThread
-import ai.saniou.thread.domain.model.forum.Account
+import ai.saniou.thread.domain.model.chat.ChatThread as DomainChatThread
+import ai.saniou.thread.domain.model.forum.Account as DomainAccount
 import ai.saniou.thread.domain.model.forum.Topic
 import ai.saniou.thread.feature.chat.ChatChannelHeader
-import ai.saniou.thread.feature.chat.ChatChannelV2
+import ai.saniou.thread.feature.chat.ChatChannel
 import ai.saniou.thread.feature.chat.ChatDraftSnapshot
-import ai.saniou.thread.feature.chat.ChatMemberV2
-import ai.saniou.thread.feature.chat.ChatMessageDirectionV2
-import ai.saniou.thread.feature.chat.ChatMessageV2
+import ai.saniou.thread.feature.chat.ChatMember
+import ai.saniou.thread.feature.chat.ChatMessageDirection
+import ai.saniou.thread.feature.chat.ChatMessage
 import ai.saniou.thread.feature.chat.ChatMessageWindow
-import ai.saniou.thread.feature.chat.ChatNotificationLevelV2
-import ai.saniou.thread.feature.chat.ChatPinV2
+import ai.saniou.thread.feature.chat.ChatNotificationLevel
+import ai.saniou.thread.feature.chat.ChatPin
 import ai.saniou.thread.feature.chat.ChatPmFolder
 import ai.saniou.thread.feature.chat.ChatPrivateMessage
-import ai.saniou.thread.feature.chat.ChatReactionActionV2
+import ai.saniou.thread.feature.chat.ChatReactionAction
 import ai.saniou.thread.feature.chat.ChatReaction
-import ai.saniou.thread.feature.chat.ChatThreadV2
+import ai.saniou.thread.feature.chat.ChatThread
 import ai.saniou.thread.feature.dialect.SourceIdentityTable
 import ai.saniou.thread.feature.format.relativeTimeLabel
 
@@ -39,7 +39,7 @@ internal data class ChatIdentity(
     val userIds: Set<String> = emptySet(),
 )
 
-internal fun Account?.toIdentity(): ChatIdentity {
+internal fun DomainAccount?.toIdentity(): ChatIdentity {
     if (this == null) return ChatIdentity()
     return ChatIdentity(
         usernames = listOfNotNull(alias, uid).map { it.trim() }.filter { it.isNotBlank() }.toSet(),
@@ -52,8 +52,8 @@ internal fun Account?.toIdentity(): ChatIdentity {
  * `null` `canRemoveMembers` — the member sheet treats "not reported" as "no action", never as
  * permission.
  */
-internal fun ChatChannel.toHeader(
-    accent: ThreadSourceV2,
+internal fun DomainChatChannel.toHeader(
+    accent: ThreadSource,
     sourceName: String,
 ): ChatChannelHeader = ChatChannelHeader(
     id = id,
@@ -68,7 +68,7 @@ internal fun ChatChannel.toHeader(
     isGroupDm = isGroupDm,
 )
 
-internal fun ChatChannel.toChannel(now: Long): ChatChannelV2 = ChatChannelV2(
+internal fun DomainChatChannel.toChannel(now: Long): ChatChannel = ChatChannel(
     id = id,
     title = title.ifBlank { slug ?: id },
     description = description.orEmpty().chatPlainExcerpt(160),
@@ -94,13 +94,13 @@ internal fun ChatMessagePage.toWindow(
     lastReadMessageId = lastReadMessageId,
 )
 
-internal fun ChatMessage.toMessage(
+internal fun DomainChatMessage.toMessage(
     channelId: String,
     identity: ChatIdentity,
     now: Long,
-): ChatMessageV2 {
+): ChatMessage {
     val resolvedChannelId = channelId.ifBlank { this.channelId }
-    return ChatMessageV2(
+    return ChatMessage(
         id = id,
         channelId = resolvedChannelId.ifBlank { this.channelId },
         authorId = userId,
@@ -128,7 +128,7 @@ internal fun ChatMessageReaction.to(): ChatReaction = ChatReaction(
     reacted = reacted,
 )
 
-internal fun ChatThread.toThread(now: Long): ChatThreadV2 = ChatThreadV2(
+internal fun DomainChatThread.toThread(now: Long): ChatThread = ChatThread(
     id = id,
     channelId = channelId,
     title = title?.takeIf { it.isNotBlank() } ?: "线程 $id",
@@ -140,13 +140,13 @@ internal fun ChatThread.toThread(now: Long): ChatThreadV2 = ChatThreadV2(
     participants = participantUsernames,
 )
 
-internal fun ChatPin.toPin(
+internal fun DomainChatPin.toPin(
     channelId: String,
     identity: ChatIdentity,
     now: Long,
-): ChatPinV2? {
+): ChatPin? {
     val mapped = message.toMessage(channelId, identity, now)
-    return ChatPinV2(
+    return ChatPin(
         message = mapped.copy(pinned = true),
         pinnedBy = pinnedByUsername,
         pinnedAtLabel = pinnedAt?.let {
@@ -163,7 +163,7 @@ internal fun ChatDraft.toSnapshot(): ChatDraftSnapshot = ChatDraftSnapshot(
     uploadIds = uploadIds,
 )
 
-internal fun ChatMember.toMember(): ChatMemberV2 = ChatMemberV2(
+internal fun DomainChatMember.toMember(): ChatMember = ChatMember(
     userId = userId,
     username = username,
     name = name,
@@ -183,16 +183,16 @@ internal fun ChatPmFolder.toDomain(): PrivateMessageFolder = when (this) {
     ChatPmFolder.Archive -> PrivateMessageFolder.Archive
 }
 
-internal fun ChatMessageDirectionV2.toDomain(): ChatMessageDirection = when (this) {
-    ChatMessageDirectionV2.Past -> ChatMessageDirection.Past
-    ChatMessageDirectionV2.Future -> ChatMessageDirection.Future
+internal fun ChatMessageDirection.toDomain(): DomainChatMessageDirection = when (this) {
+    ChatMessageDirection.Past -> DomainChatMessageDirection.Past
+    ChatMessageDirection.Future -> DomainChatMessageDirection.Future
 }
 
-internal fun ChatNotificationLevelV2.toDomain(): ChatNotificationLevel = when (this) {
-    ChatNotificationLevelV2.Normal -> ChatNotificationLevel.Normal
-    ChatNotificationLevelV2.Mention -> ChatNotificationLevel.Mention
-    ChatNotificationLevelV2.Always -> ChatNotificationLevel.Always
-    ChatNotificationLevelV2.Muted -> ChatNotificationLevel.Muted
+internal fun ChatNotificationLevel.toDomain(): DomainChatNotificationLevel = when (this) {
+    ChatNotificationLevel.Normal -> DomainChatNotificationLevel.Normal
+    ChatNotificationLevel.Mention -> DomainChatNotificationLevel.Mention
+    ChatNotificationLevel.Always -> DomainChatNotificationLevel.Always
+    ChatNotificationLevel.Muted -> DomainChatNotificationLevel.Muted
 }
 
 internal fun Topic.toPrivateMessage(now: Long): ChatPrivateMessage = ChatPrivateMessage(

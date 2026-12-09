@@ -48,7 +48,7 @@ data class MiniAppRow(
  * [discussionTopicId] 为 null 时不显示"讨论"入口 —— 不链到猜出来的主题。
  */
 @Immutable
-data class MiniAppDetailV2(
+data class MiniAppDetail(
     val row: MiniAppRow,
     val discussionTopicId: String? = null,
 )

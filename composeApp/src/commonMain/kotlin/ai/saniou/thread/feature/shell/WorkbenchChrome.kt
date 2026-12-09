@@ -1,7 +1,7 @@
 package ai.saniou.thread.feature.shell
 
-import ai.saniou.coreui.v2.patterns.ThreadBreadcrumbSegmentV2
-import ai.saniou.coreui.v2.theme.ThreadSourceV2
+import ai.saniou.coreui.components.patterns.ThreadBreadcrumbSegment
+import ai.saniou.coreui.components.theme.ThreadSource
 import ai.saniou.thread.feature.store.StoreEntry
 import androidx.compose.runtime.Immutable
 
@@ -10,7 +10,7 @@ import androidx.compose.runtime.Immutable
 data class WorkbenchSource(
     val id: String,
     val name: String,
-    val kind: ThreadSourceV2,
+    val kind: ThreadSource,
     val unread: Int = 0,
     val healthy: Boolean = true,
     val channelCount: Int? = null,
@@ -50,7 +50,7 @@ enum class WorkbenchAccountCommand { Details, SwitchAccount, ManageAccounts, Sig
 data class WorkbenchChrome(
     val sourceId: String,
     val sourceName: String,
-    val sourceKind: ThreadSourceV2,
+    val sourceKind: ThreadSource,
     val sources: List<WorkbenchSource> = emptyList(),
     val account: WorkbenchAccount? = null,
     val status: WorkbenchStatus = WorkbenchStatus(),
@@ -68,7 +68,7 @@ data class WorkbenchChrome(
     val storeEntry: StoreEntry = StoreEntry.Hidden,
     val listTitle: String = "",
     val listCount: String? = null,
-    val breadcrumb: List<ThreadBreadcrumbSegmentV2> = emptyList(),
+    val breadcrumb: List<ThreadBreadcrumbSegment> = emptyList(),
     val unreadCounts: Map<WorkbenchDestination, Int> = emptyMap(),
     val searchRecents: List<String> = emptyList(),
     val refreshing: Boolean = false,

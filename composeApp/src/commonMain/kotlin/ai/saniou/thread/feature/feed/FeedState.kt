@@ -1,6 +1,6 @@
 package ai.saniou.thread.feature.feed
 
-import ai.saniou.coreui.v2.primitives.ThreadEmptyReasonV2
+import ai.saniou.coreui.components.primitives.ThreadEmptyReason
 import ai.saniou.thread.domain.model.forum.FeedFilter
 import ai.saniou.thread.domain.paging.PageToken
 import ai.saniou.thread.feature.dialect.FeedFilterKind
@@ -221,13 +221,13 @@ data class FeedState(
         get() = categoryOptions.isNotEmpty()
 
     /** C16 reason for the current empty pane; null when rows exist or the pane is still loading. */
-    fun emptyReason(offline: Boolean = false): ThreadEmptyReasonV2? = when {
+    fun emptyReason(offline: Boolean = false): ThreadEmptyReason? = when {
         items.isNotEmpty() -> null
         isInitialLoading -> null
-        errorMessage != null -> ThreadEmptyReasonV2.Error
-        offline || cached -> ThreadEmptyReasonV2.Offline
-        hasActiveFilters || hiddenByFilter > 0 -> ThreadEmptyReasonV2.FilteredEmpty
-        else -> ThreadEmptyReasonV2.NoContent
+        errorMessage != null -> ThreadEmptyReason.Error
+        offline || cached -> ThreadEmptyReason.Offline
+        hasActiveFilters || hiddenByFilter > 0 -> ThreadEmptyReason.FilteredEmpty
+        else -> ThreadEmptyReason.NoContent
     }
 
     fun item(id: String): FeedItem? = items.firstOrNull { it.id == id }

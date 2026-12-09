@@ -1,12 +1,12 @@
 package ai.saniou.thread.feature.settings
 
-import ai.saniou.coreui.v2.patterns.ThreadSectionHeader
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.primitives.ThreadDivider
-import ai.saniou.coreui.v2.primitives.ThreadDividerInset
-import ai.saniou.coreui.v2.theme.ThreadNavLayoutV2
+import ai.saniou.coreui.components.patterns.ThreadSectionHeader
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonSize
+import ai.saniou.coreui.components.primitives.ThreadButtonVariant
+import ai.saniou.coreui.components.primitives.ThreadDivider
+import ai.saniou.coreui.components.primitives.ThreadDividerInset
+import ai.saniou.coreui.components.theme.ThreadNavLayout
 import ai.saniou.thread.feature.shell.WorkbenchDestination
 import ai.saniou.thread.feature.shell.WorkbenchShortcutEntry
 import ai.saniou.thread.feature.shell.WorkbenchShortcutId
@@ -48,7 +48,7 @@ internal fun SettingsNavigationSection(
         SettingsChoiceRow(
             title = "导航布局",
             summary = "自动：宽窗口用左侧栏、窄窗口用底部栏。选择只移动导航，不改变窗格数量——桌面三栏仍然完整。",
-            options = ThreadNavLayoutV2.entries,
+            options = ThreadNavLayout.entries,
             selected = state.appearance.navLayout,
             label = ::navLayoutLabel,
             onSelect = { onEvent(SettingsEvent.NavLayoutSelected(it)) },
@@ -59,13 +59,13 @@ internal fun SettingsNavigationSection(
         ThreadSectionHeader(title = "导航顺序")
         Text(
             text = "顺序同时决定左侧栏、底部栏、命令面板与 Ctrl+1…5 的目的地。",
-            style = ai.saniou.coreui.v2.theme.ThreadThemeV2.typography.meta,
-            color = ai.saniou.coreui.v2.theme.ThreadThemeV2.colors.inkMuted,
+            style = ai.saniou.coreui.components.theme.ThreadTheme.typography.meta,
+            color = ai.saniou.coreui.components.theme.ThreadTheme.colors.inkMuted,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(
-                    horizontal = ai.saniou.coreui.v2.theme.ThreadThemeV2.spacing.s5,
-                    vertical = ai.saniou.coreui.v2.theme.ThreadThemeV2.spacing.s2,
+                    horizontal = ai.saniou.coreui.components.theme.ThreadTheme.spacing.s5,
+                    vertical = ai.saniou.coreui.components.theme.ThreadTheme.spacing.s2,
                 ),
         )
         ordered.forEachIndexed { index, destination ->
@@ -83,13 +83,13 @@ internal fun SettingsNavigationSection(
         ThreadSectionHeader(title = "键盘快捷键")
         Text(
             text = "点「更改」后按下新组合键。Esc 取消；两个动作不能共用同一个组合键，冲突会被拒绝。",
-            style = ai.saniou.coreui.v2.theme.ThreadThemeV2.typography.meta,
-            color = ai.saniou.coreui.v2.theme.ThreadThemeV2.colors.inkMuted,
+            style = ai.saniou.coreui.components.theme.ThreadTheme.typography.meta,
+            color = ai.saniou.coreui.components.theme.ThreadTheme.colors.inkMuted,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(
-                    horizontal = ai.saniou.coreui.v2.theme.ThreadThemeV2.spacing.s5,
-                    vertical = ai.saniou.coreui.v2.theme.ThreadThemeV2.spacing.s2,
+                    horizontal = ai.saniou.coreui.components.theme.ThreadTheme.spacing.s5,
+                    vertical = ai.saniou.coreui.components.theme.ThreadTheme.spacing.s2,
                 ),
         )
         val effective = WorkbenchShortcuts.effectiveEntries(overrides)
@@ -201,7 +201,7 @@ private fun NavOrderRow(
         modifier = Modifier.testTag("settings-nav-order-${destination.id}"),
     ) {
         Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(
-            ai.saniou.coreui.v2.theme.ThreadThemeV2.spacing.s2,
+            ai.saniou.coreui.components.theme.ThreadTheme.spacing.s2,
         )) {
             ThreadButton(
                 onClick = { onMove(-1) },
@@ -242,7 +242,7 @@ private fun ShortcutRow(
         modifier = Modifier.testTag("settings-shortcut-row-$key"),
     ) {
         Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(
-            ai.saniou.coreui.v2.theme.ThreadThemeV2.spacing.s2,
+            ai.saniou.coreui.components.theme.ThreadTheme.spacing.s2,
         )) {
             ThreadButton(
                 onClick = onChange,
@@ -268,8 +268,8 @@ private fun ShortcutRow(
     }
 }
 
-private fun navLayoutLabel(layout: ThreadNavLayoutV2): String = when (layout) {
-    ThreadNavLayoutV2.Auto -> "自动"
-    ThreadNavLayoutV2.Rail -> "左侧栏"
-    ThreadNavLayoutV2.BottomBar -> "底部栏"
+private fun navLayoutLabel(layout: ThreadNavLayout): String = when (layout) {
+    ThreadNavLayout.Auto -> "自动"
+    ThreadNavLayout.Rail -> "左侧栏"
+    ThreadNavLayout.BottomBar -> "底部栏"
 }

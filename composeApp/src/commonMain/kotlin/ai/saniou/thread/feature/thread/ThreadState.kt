@@ -1,7 +1,7 @@
 package ai.saniou.thread.feature.thread
 
-import ai.saniou.coreui.v2.primitives.ThreadEmptyReasonV2
-import ai.saniou.coreui.v2.theme.ThreadSourceV2
+import ai.saniou.coreui.components.primitives.ThreadEmptyReason
+import ai.saniou.coreui.components.theme.ThreadSource
 import ai.saniou.thread.domain.model.SourceCapabilities
 import ai.saniou.thread.domain.paging.JumpCapability
 import ai.saniou.thread.domain.paging.PageToken
@@ -16,7 +16,7 @@ data class ThreadHeader(
     val topicId: String,
     val sourceId: String,
     val sourceName: String,
-    val accent: ThreadSourceV2,
+    val accent: ThreadSource,
     /** Board id — what a channel-scoped block rule names. Never the display name. */
     val channelId: String = "",
     val channelName: String = "",
@@ -365,12 +365,12 @@ data class ThreadState(
 
     fun isBodyExpanded(postId: String): Boolean = postId in expandedBodies
 
-    fun emptyReason(): ThreadEmptyReasonV2? = when {
+    fun emptyReason(): ThreadEmptyReason? = when {
         posts.isNotEmpty() || isInitialLoading -> null
-        errorMessage != null -> ThreadEmptyReasonV2.Error
-        offline -> ThreadEmptyReasonV2.Offline
-        poOnly -> ThreadEmptyReasonV2.FilteredEmpty
-        else -> ThreadEmptyReasonV2.NoContent
+        errorMessage != null -> ThreadEmptyReason.Error
+        offline -> ThreadEmptyReason.Offline
+        poOnly -> ThreadEmptyReason.FilteredEmpty
+        else -> ThreadEmptyReason.NoContent
     }
 
     /**

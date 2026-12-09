@@ -1,6 +1,6 @@
 package ai.saniou.thread.feature
 
-import ai.saniou.coreui.v2.theme.ThreadWidthClassV2
+import ai.saniou.coreui.components.theme.ThreadWidthClass
 import ai.saniou.thread.feature.shell.WorkbenchAction
 import ai.saniou.thread.feature.shell.WorkbenchDestination
 import ai.saniou.thread.feature.shell.WorkbenchNavState
@@ -24,13 +24,13 @@ import kotlin.test.assertTrue
  */
 class WorkbenchNavReducerTest {
 
-    private val desktop = ThreadWidthClassV2.Desktop
-    private val phone = ThreadWidthClassV2.Phone
+    private val desktop = ThreadWidthClass.Desktop
+    private val phone = ThreadWidthClass.Phone
 
     private fun reduce(
         state: WorkbenchNavState,
         action: WorkbenchAction,
-        widthClass: ThreadWidthClassV2 = desktop,
+        widthClass: ThreadWidthClass = desktop,
     ): WorkbenchNavState = reduceWorkbenchNav(state, action, widthClass)
 
     @Test
@@ -217,10 +217,10 @@ class WorkbenchNavReducerTest {
         assertEquals(320.dp, state.panes.listWidthFor(desktop))
 
         state = reduce(state, WorkbenchAction.SetListWidth(desktop, 420.dp))
-        state = reduce(state, WorkbenchAction.SetListWidth(ThreadWidthClassV2.Tablet, 340.dp))
+        state = reduce(state, WorkbenchAction.SetListWidth(ThreadWidthClass.Tablet, 340.dp))
         assertEquals(420.dp, state.panes.listWidthFor(desktop))
-        assertEquals(340.dp, state.panes.listWidthFor(ThreadWidthClassV2.Tablet))
-        assertEquals(380.dp, state.panes.listWidthFor(ThreadWidthClassV2.Studio))
+        assertEquals(340.dp, state.panes.listWidthFor(ThreadWidthClass.Tablet))
+        assertEquals(380.dp, state.panes.listWidthFor(ThreadWidthClass.Studio))
 
         state = reduce(state, WorkbenchAction.ResetListWidth(desktop))
         assertEquals(380.dp, state.panes.listWidthFor(desktop))
@@ -230,32 +230,32 @@ class WorkbenchNavReducerTest {
     fun sourceColumnWidthClampsTo220And300AndResetsPerWidthClass() {
         var state = reduce(
             WorkbenchNavState(),
-            WorkbenchAction.SetSourceColumnWidth(ThreadWidthClassV2.Studio, 999.dp),
+            WorkbenchAction.SetSourceColumnWidth(ThreadWidthClass.Studio, 999.dp),
         )
-        assertEquals(300.dp, state.panes.sourceColumnWidthFor(ThreadWidthClassV2.Studio))
+        assertEquals(300.dp, state.panes.sourceColumnWidthFor(ThreadWidthClass.Studio))
 
         state = reduce(
             state,
-            WorkbenchAction.SetSourceColumnWidth(ThreadWidthClassV2.Studio, 10.dp),
+            WorkbenchAction.SetSourceColumnWidth(ThreadWidthClass.Studio, 10.dp),
         )
-        assertEquals(220.dp, state.panes.sourceColumnWidthFor(ThreadWidthClassV2.Studio))
+        assertEquals(220.dp, state.panes.sourceColumnWidthFor(ThreadWidthClass.Studio))
 
         state = reduce(
             state,
-            WorkbenchAction.SetSourceColumnWidth(ThreadWidthClassV2.Studio, 280.dp),
+            WorkbenchAction.SetSourceColumnWidth(ThreadWidthClass.Studio, 280.dp),
         )
         state = reduce(
             state,
-            WorkbenchAction.SetSourceColumnWidth(ThreadWidthClassV2.Desktop, 240.dp),
+            WorkbenchAction.SetSourceColumnWidth(ThreadWidthClass.Desktop, 240.dp),
         )
-        assertEquals(280.dp, state.panes.sourceColumnWidthFor(ThreadWidthClassV2.Studio))
-        assertEquals(240.dp, state.panes.sourceColumnWidthFor(ThreadWidthClassV2.Desktop))
+        assertEquals(280.dp, state.panes.sourceColumnWidthFor(ThreadWidthClass.Studio))
+        assertEquals(240.dp, state.panes.sourceColumnWidthFor(ThreadWidthClass.Desktop))
         // A class the user never dragged keeps the class default.
-        assertEquals(260.dp, state.panes.sourceColumnWidthFor(ThreadWidthClassV2.Tablet))
+        assertEquals(260.dp, state.panes.sourceColumnWidthFor(ThreadWidthClass.Tablet))
 
-        state = reduce(state, WorkbenchAction.ResetSourceColumnWidth(ThreadWidthClassV2.Studio))
-        assertEquals(260.dp, state.panes.sourceColumnWidthFor(ThreadWidthClassV2.Studio))
-        assertEquals(240.dp, state.panes.sourceColumnWidthFor(ThreadWidthClassV2.Desktop))
+        state = reduce(state, WorkbenchAction.ResetSourceColumnWidth(ThreadWidthClass.Studio))
+        assertEquals(260.dp, state.panes.sourceColumnWidthFor(ThreadWidthClass.Studio))
+        assertEquals(240.dp, state.panes.sourceColumnWidthFor(ThreadWidthClass.Desktop))
     }
 
     @Test
@@ -306,9 +306,9 @@ class WorkbenchNavReducerTest {
     @Test
     fun listRatioUsesThePaneContentWidth() {
         val panes = WorkbenchPaneState()
-        val ratio = panes.listRatioFor(ThreadWidthClassV2.Desktop, 1044.dp)
+        val ratio = panes.listRatioFor(ThreadWidthClass.Desktop, 1044.dp)
         assertEquals(380f / 1044f, ratio, 0.0001f)
-        assertEquals(0.5f, panes.listRatioFor(ThreadWidthClassV2.Desktop, 0.dp))
+        assertEquals(0.5f, panes.listRatioFor(ThreadWidthClass.Desktop, 0.dp))
     }
 
     @Test

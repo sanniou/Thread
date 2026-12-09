@@ -5,7 +5,7 @@ import ai.saniou.thread.domain.model.SourceCapabilities
 import ai.saniou.thread.domain.model.forum.Author
 import ai.saniou.thread.domain.model.forum.Channel
 import ai.saniou.thread.domain.model.forum.Topic
-import ai.saniou.thread.domain.model.forum.TopicHub
+import ai.saniou.thread.domain.model.forum.TopicHub as DomainTopicHub
 import ai.saniou.thread.domain.model.user.LoginStrategy
 import ai.saniou.thread.domain.repository.Source
 import ai.saniou.thread.domain.repository.SourceRepository
@@ -112,22 +112,22 @@ private class FakeTopicHubRepository(
         sourceId: String,
         topicId: String,
         topicName: String,
-    ): Result<TopicHub> = connector.getTopicHub(topicId, topicName)
+    ): Result<DomainTopicHub> = connector.getTopicHub(topicId, topicName)
 }
 
 private class FakeTopicHubConnector(
     override val sourceId: String = "tieba",
-    private val result: Result<TopicHub> = Result.success(testHub()),
+    private val result: Result<DomainTopicHub> = Result.success(testHub()),
 ) : TopicHubConnector {
     val calls = mutableListOf<String>()
 
-    override suspend fun getTopicHub(topicId: String, topicName: String): Result<TopicHub> {
+    override suspend fun getTopicHub(topicId: String, topicName: String): Result<DomainTopicHub> {
         calls += topicId
         return result
     }
 }
 
-private fun testHub(): TopicHub = TopicHub(
+private fun testHub(): DomainTopicHub = DomainTopicHub(
     id = "hub-1",
     name = "秋季摄影",
     description = "记录城市里的秋天。",

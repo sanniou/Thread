@@ -1,22 +1,22 @@
 package ai.saniou.thread.feature.shell
 
-import ai.saniou.coreui.v2.patterns.ThreadBreadcrumb
-import ai.saniou.coreui.v2.patterns.ThreadListRow
-import ai.saniou.coreui.v2.patterns.ThreadPaneHeader
-import ai.saniou.coreui.v2.patterns.ThreadFilmstripPaneV2
-import ai.saniou.coreui.v2.patterns.ThreadFilmstripV2
-import ai.saniou.coreui.v2.patterns.ThreadSectionHeader
-import ai.saniou.coreui.v2.patterns.ThreadSplitPane
-import ai.saniou.coreui.v2.primitives.ThreadChip
-import ai.saniou.coreui.v2.primitives.ThreadChipRow
-import ai.saniou.coreui.v2.primitives.ThreadDivider
-import ai.saniou.coreui.v2.primitives.ThreadDividerTone
-import ai.saniou.coreui.v2.primitives.ThreadEmptyReasonV2
-import ai.saniou.coreui.v2.primitives.ThreadEmptyState
-import ai.saniou.coreui.v2.primitives.ThreadIconButton
-import ai.saniou.coreui.v2.primitives.ThreadIconButtonSizeV2
-import ai.saniou.coreui.v2.primitives.ThreadSearchField
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.patterns.ThreadBreadcrumb
+import ai.saniou.coreui.components.patterns.ThreadListRow
+import ai.saniou.coreui.components.patterns.ThreadPaneHeader
+import ai.saniou.coreui.components.patterns.ThreadFilmstripPane
+import ai.saniou.coreui.components.patterns.ThreadFilmstrip
+import ai.saniou.coreui.components.patterns.ThreadSectionHeader
+import ai.saniou.coreui.components.patterns.ThreadSplitPane
+import ai.saniou.coreui.components.primitives.ThreadChip
+import ai.saniou.coreui.components.primitives.ThreadChipRow
+import ai.saniou.coreui.components.primitives.ThreadDivider
+import ai.saniou.coreui.components.primitives.ThreadDividerTone
+import ai.saniou.coreui.components.primitives.ThreadEmptyReason
+import ai.saniou.coreui.components.primitives.ThreadEmptyState
+import ai.saniou.coreui.components.primitives.ThreadIconButton
+import ai.saniou.coreui.components.primitives.ThreadIconButtonSize
+import ai.saniou.coreui.components.primitives.ThreadSearchField
+import ai.saniou.coreui.components.theme.ThreadTheme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -75,14 +75,14 @@ internal fun PaneRow(
     list: @Composable () -> Unit,
     reading: @Composable () -> Unit,
 ) {
-    val window = ThreadThemeV2.window
+    val window = ThreadTheme.window
     val panes = window.panes
     if (window.isPhone) {
         // Projection is a filmstrip (spec §4.4): opening a detail slides the pane in
         // over the list instead of swapping the whole viewport with no motion.
         val pane = when {
-            state.canGoBack -> ThreadFilmstripPaneV2.Detail
-            else -> ThreadFilmstripPaneV2.List
+            state.canGoBack -> ThreadFilmstripPane.Detail
+            else -> ThreadFilmstripPane.List
         }
         if (state.search != null) {
             SearchOverlay(
@@ -93,12 +93,12 @@ internal fun PaneRow(
                 onSearchSubmit = onSearchSubmit,
             )
         } else {
-            ThreadFilmstripV2(
+            ThreadFilmstrip(
                 pane = pane,
                 modifier = Modifier.fillMaxSize(),
             ) { target ->
                 when (target) {
-                    ThreadFilmstripPaneV2.Detail -> ReadingPane(
+                    ThreadFilmstripPane.Detail -> ReadingPane(
                         state = state,
                         chrome = chrome,
                         strings = strings,
@@ -108,7 +108,7 @@ internal fun PaneRow(
                         reading = reading,
                     )
 
-                    ThreadFilmstripPaneV2.List -> ListPane(
+                    ThreadFilmstripPane.List -> ListPane(
                         state = state,
                         chrome = chrome,
                         strings = strings,
@@ -268,7 +268,7 @@ internal fun ReadingPane(
     showHeader: Boolean,
     reading: @Composable () -> Unit,
 ) {
-    val colors = ThreadThemeV2.colors
+    val colors = ThreadTheme.colors
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -277,7 +277,7 @@ internal fun ReadingPane(
     ) {
         if (!showHeader) {
             // The page owns its chrome (thread reading header, settings sections).
-        } else if (ThreadThemeV2.window.isPhone) {
+        } else if (ThreadTheme.window.isPhone) {
             ThreadPaneHeader(
                 title = chrome.breadcrumb.lastOrNull()?.label ?: strings.readingEmptyTitle,
                 showDivider = true,
@@ -314,14 +314,14 @@ private fun ReadingBreadcrumbHeader(
     onAction: (WorkbenchAction) -> Unit,
     readingActions: (@Composable RowScope.() -> Unit)?,
 ) {
-    val colors = ThreadThemeV2.colors
-    val typography = ThreadThemeV2.typography
-    val spacing = ThreadThemeV2.spacing
+    val colors = ThreadTheme.colors
+    val typography = ThreadTheme.typography
+    val spacing = ThreadTheme.spacing
     Column {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = ThreadThemeV2.window.panes.headerHeight)
+                .heightIn(min = ThreadTheme.window.panes.headerHeight)
                 .padding(horizontal = spacing.s5),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(spacing.s3),
@@ -361,7 +361,7 @@ private fun ReadingEmpty(strings: WorkbenchStrings) {
         contentAlignment = Alignment.Center,
     ) {
         ThreadEmptyState(
-            reason = ThreadEmptyReasonV2.NoContent,
+            reason = ThreadEmptyReason.NoContent,
             title = strings.readingEmptyTitle,
             body = strings.readingEmptyBody,
         )
@@ -376,9 +376,9 @@ internal fun SearchOverlay(
     onAction: (WorkbenchAction) -> Unit,
     onSearchSubmit: (String) -> Unit,
 ) {
-    val colors = ThreadThemeV2.colors
-    val typography = ThreadThemeV2.typography
-    val spacing = ThreadThemeV2.spacing
+    val colors = ThreadTheme.colors
+    val typography = ThreadTheme.typography
+    val spacing = ThreadTheme.spacing
     val focusRequester = remember { FocusRequester() }
     LaunchedEffect(Unit) { focusRequester.requestFocus() }
     Column(
@@ -390,7 +390,7 @@ internal fun SearchOverlay(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = ThreadThemeV2.window.panes.headerHeight)
+                .heightIn(min = ThreadTheme.window.panes.headerHeight)
                 .padding(horizontal = spacing.s5),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(spacing.s3),
@@ -398,7 +398,7 @@ internal fun SearchOverlay(
             ThreadIconButton(
                 contentDescription = strings.close,
                 onClick = { onAction(WorkbenchAction.CloseSearch) },
-                size = ThreadIconButtonSizeV2.Compact,
+                size = ThreadIconButtonSize.Compact,
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Outlined.ArrowBack,

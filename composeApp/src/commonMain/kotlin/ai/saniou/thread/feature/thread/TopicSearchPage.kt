@@ -10,7 +10,7 @@ import androidx.compose.runtime.Immutable
  * 没有给出作者：页面不补名字，只少显示一行。
  */
 @Immutable
-data class TopicSearchHitV2(
+data class TopicSearchHit(
     val postNumber: Long,
     val postId: String,
     val blurb: String,
@@ -24,6 +24,6 @@ data class TopicSearchHitV2(
  */
 @Immutable
 data class TopicSearchPage(
-    val hits: List<TopicSearchHitV2> = emptyList(),
+    val hits: List<TopicSearchHit> = emptyList(),
     val nextToken: PageToken? = null,
 )

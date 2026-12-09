@@ -1,13 +1,13 @@
 package ai.saniou.thread.feature.thread
 
-import ai.saniou.coreui.v2.patterns.ThreadSheetScaffold
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.primitives.ThreadChip
-import ai.saniou.coreui.v2.primitives.ThreadTextField
-import ai.saniou.coreui.v2.primitives.ThreadTextFieldAppearanceV2
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.patterns.ThreadSheetScaffold
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonSize
+import ai.saniou.coreui.components.primitives.ThreadButtonVariant
+import ai.saniou.coreui.components.primitives.ThreadChip
+import ai.saniou.coreui.components.primitives.ThreadTextField
+import ai.saniou.coreui.components.primitives.ThreadTextFieldAppearance
+import ai.saniou.coreui.components.theme.ThreadTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
@@ -42,9 +42,9 @@ internal fun BoostComposerSheet(
     onDismiss: () -> Unit,
     onSubmit: () -> Unit,
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
 
     ThreadSheetScaffold(
         title = "发送 Boost",
@@ -78,7 +78,7 @@ internal fun BoostComposerSheet(
             singleLine = false,
             enabled = !composer.sending,
             imeAction = ImeAction.Send,
-            appearance = ThreadTextFieldAppearanceV2.Boxed,
+            appearance = ThreadTextFieldAppearance.Boxed,
             modifier = Modifier
                 .padding(top = spacing.s3)
                 .testTag(BOOST_COMPOSER_TAG),
@@ -105,9 +105,9 @@ internal fun BoostFlagSheet(
     onDismiss: () -> Unit,
     onSubmit: (flagTypeId: Int, message: String?) -> Unit,
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
     // No default selection: a pre-selected reason turns a stray tap on submit into a report
     // the reader never chose.
     var selectedId by remember(reasons) { mutableStateOf<Int?>(null) }
@@ -173,7 +173,7 @@ internal fun BoostFlagSheet(
             singleLine = false,
             enabled = !loading,
             maxLength = 500,
-            appearance = ThreadTextFieldAppearanceV2.Boxed,
+            appearance = ThreadTextFieldAppearance.Boxed,
             modifier = Modifier.padding(top = spacing.s3),
         )
         error?.let { text ->
@@ -199,8 +199,8 @@ internal fun BoostDeleteDialog(
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
     ThreadSheetScaffold(
         title = "删除这条 Boost？",
         onDismiss = onDismiss,
@@ -226,7 +226,7 @@ internal fun BoostDeleteDialog(
         ) {
             Text(
                 text = boost?.let { "来自 ${it.authorName}" } ?: "这条 Boost",
-                style = ThreadThemeV2.typography.uiBody,
+                style = ThreadTheme.typography.uiBody,
                 color = colors.inkSecondary,
             )
         }

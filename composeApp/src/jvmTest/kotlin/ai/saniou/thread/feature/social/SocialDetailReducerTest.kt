@@ -27,7 +27,7 @@ class SocialDetailReducerTest {
     ).state
 
     /** The post and conversation are both loaded, which is the steady detail state. */
-    private fun withReplies(vararg replies: SocialPostV2): SocialDetailState =
+    private fun withReplies(vararg replies: SocialPost): SocialDetailState =
         SocialDetailReducer.reduce(
             ready(),
             SocialDetailEvent.RepliesLoaded(replies.toList()),

@@ -2,7 +2,7 @@ package ai.saniou.thread.feature.wiring
 
 import ai.saniou.thread.domain.model.forum.Channel
 import ai.saniou.thread.domain.model.forum.Topic
-import ai.saniou.thread.domain.model.forum.TopicHub
+import ai.saniou.thread.domain.model.forum.TopicHub as DomainTopicHub
 import ai.saniou.thread.domain.repository.SourceRepository
 import ai.saniou.thread.domain.repository.TopicHubRepository
 import ai.saniou.thread.domain.source.ConnectorRegistry
@@ -12,7 +12,7 @@ import ai.saniou.thread.feature.topichub.TopicHubDependencies
 import ai.saniou.thread.feature.topichub.TopicHubForum
 import ai.saniou.thread.feature.topichub.TopicHubThread
 import ai.saniou.thread.feature.topichub.TopicHubUnsupportedException
-import ai.saniou.thread.feature.topichub.TopicHubV2
+import ai.saniou.thread.feature.topichub.TopicHub
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
 import kotlinx.coroutines.CancellationException
@@ -36,7 +36,7 @@ class DomainTopicHubDependencies(
         sourceId: String,
         topicId: String,
         topicName: String,
-    ): Result<TopicHubV2?> = try {
+    ): Result<TopicHub?> = try {
         val source = sourceRepository.getSource(sourceId)
             ?: throw TopicHubUnsupportedException("未知来源：$sourceId")
         if (!source.capabilities.supportsTopicHub) {
@@ -61,7 +61,7 @@ class DomainTopicHubDependencies(
 }
 
 @OptIn(ExperimentalTime::class)
-internal fun TopicHub.toTopicHub(nowMs: Long): TopicHubV2 = TopicHubV2(
+internal fun DomainTopicHub.toTopicHub(nowMs: Long): TopicHub = TopicHub(
     id = id,
     name = name,
     description = description,

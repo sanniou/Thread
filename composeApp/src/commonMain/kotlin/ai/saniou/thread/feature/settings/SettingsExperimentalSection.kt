@@ -1,9 +1,9 @@
 package ai.saniou.thread.feature.settings
 
-import ai.saniou.coreui.v2.patterns.ThreadSectionHeader
-import ai.saniou.coreui.v2.primitives.ThreadDivider
-import ai.saniou.coreui.v2.primitives.ThreadDividerInset
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.patterns.ThreadSectionHeader
+import ai.saniou.coreui.components.primitives.ThreadDivider
+import ai.saniou.coreui.components.primitives.ThreadDividerInset
+import ai.saniou.coreui.components.theme.ThreadTheme
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -24,9 +24,9 @@ internal fun SettingsExperimentalSection(
     onEvent: (SettingsExperimentalEvent) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val colors = ThreadThemeV2.colors
-    val typography = ThreadThemeV2.typography
-    val spacing = ThreadThemeV2.spacing
+    val colors = ThreadTheme.colors
+    val typography = ThreadTheme.typography
+    val spacing = ThreadTheme.spacing
     val enabled = state.controlsEnabled
     Column(modifier = modifier.fillMaxWidth()) {
         ThreadSectionHeader(title = "实验性")
@@ -81,10 +81,10 @@ internal fun SettingsExperimentalHint(
     if (state.unlocked || state.tapCount == 0) return
     Text(
         text = "再点击 ${state.tapsRemaining} 次打开实验性设置",
-        style = ThreadThemeV2.typography.meta,
-        color = ThreadThemeV2.colors.accent,
+        style = ThreadTheme.typography.meta,
+        color = ThreadTheme.colors.accent,
         modifier = modifier
-            .padding(horizontal = ThreadThemeV2.spacing.s5)
+            .padding(horizontal = ThreadTheme.spacing.s5)
             .testTag("settings-experimental-hint"),
     )
 }

@@ -1,14 +1,14 @@
 package ai.saniou.thread.feature.shell
 
-import ai.saniou.coreui.v2.patterns.ThreadListRow
-import ai.saniou.coreui.v2.patterns.ThreadPaneHeader
-import ai.saniou.coreui.v2.patterns.ThreadResizeHandle
-import ai.saniou.coreui.v2.primitives.ThreadBadge
-import ai.saniou.coreui.v2.primitives.ThreadBadgeTone
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.patterns.ThreadListRow
+import ai.saniou.coreui.components.patterns.ThreadPaneHeader
+import ai.saniou.coreui.components.patterns.ThreadResizeHandle
+import ai.saniou.coreui.components.primitives.ThreadBadge
+import ai.saniou.coreui.components.primitives.ThreadBadgeTone
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonSize
+import ai.saniou.coreui.components.primitives.ThreadButtonVariant
+import ai.saniou.coreui.components.theme.ThreadTheme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -62,8 +62,8 @@ fun WorkbenchSourceColumn(
     strings: WorkbenchStrings,
     onAction: (WorkbenchAction) -> Unit,
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
     Column(
         modifier = Modifier
             .width(width)
@@ -142,7 +142,7 @@ fun SourceColumnResizeHandle(
         onReset = onReset,
         testTag = testTag,
         contentDescription = contentDescription,
-        modifier = Modifier.width(ThreadThemeV2.window.panes.splitterHit).fillMaxHeight(),
+        modifier = Modifier.width(ThreadTheme.window.panes.splitterHit).fillMaxHeight(),
         progressPerDp = if (span <= 0f) 0f else 1f / span,
     )
 }

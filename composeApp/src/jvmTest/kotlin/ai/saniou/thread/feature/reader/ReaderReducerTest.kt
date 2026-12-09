@@ -1,6 +1,6 @@
 package ai.saniou.thread.feature.reader
 
-import ai.saniou.coreui.v2.primitives.ThreadEmptyReasonV2
+import ai.saniou.coreui.components.primitives.ThreadEmptyReason
 import ai.saniou.thread.domain.paging.PageAnchor
 import ai.saniou.thread.domain.paging.PageToken
 import kotlin.test.Test
@@ -265,7 +265,7 @@ class ReaderReducerTest {
         }
 
         assertTrue(state.isEmpty)
-        assertEquals(ThreadEmptyReasonV2.FilteredEmpty, state.emptyReason)
+        assertEquals(ThreadEmptyReason.FilteredEmpty, state.emptyReason)
     }
 
     @Test

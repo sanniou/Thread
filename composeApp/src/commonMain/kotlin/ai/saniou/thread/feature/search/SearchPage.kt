@@ -1,16 +1,16 @@
 package ai.saniou.thread.feature.search
 
-import ai.saniou.coreui.v2.patterns.ThreadSectionHeader
-import ai.saniou.coreui.v2.patterns.ThreadListRow
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.primitives.ThreadEmptyReasonV2
-import ai.saniou.coreui.v2.primitives.ThreadEmptyState
-import ai.saniou.coreui.v2.primitives.ThreadErrorState
-import ai.saniou.coreui.v2.primitives.ThreadSegmentedTabs
-import ai.saniou.coreui.v2.primitives.ThreadSkeletonRow
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.patterns.ThreadSectionHeader
+import ai.saniou.coreui.components.patterns.ThreadListRow
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonSize
+import ai.saniou.coreui.components.primitives.ThreadButtonVariant
+import ai.saniou.coreui.components.primitives.ThreadEmptyReason
+import ai.saniou.coreui.components.primitives.ThreadEmptyState
+import ai.saniou.coreui.components.primitives.ThreadErrorState
+import ai.saniou.coreui.components.primitives.ThreadSegmentedTabs
+import ai.saniou.coreui.components.primitives.ThreadSkeletonRow
+import ai.saniou.coreui.components.theme.ThreadTheme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -58,7 +58,7 @@ fun SearchPage(
     modifier: Modifier = Modifier,
     onBack: () -> Unit = {},
 ) {
-    val colors = ThreadThemeV2.colors
+    val colors = ThreadTheme.colors
     val focusRequester = remember { FocusRequester() }
 
     LaunchedEffect(Unit) {
@@ -139,9 +139,9 @@ private fun SearchIdle(
     state: SearchState,
     onEvent: (SearchEvent) -> Unit,
 ) {
-    val colors = ThreadThemeV2.colors
-    val typography = ThreadThemeV2.typography
-    val spacing = ThreadThemeV2.spacing
+    val colors = ThreadTheme.colors
+    val typography = ThreadTheme.typography
+    val spacing = ThreadTheme.spacing
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -189,7 +189,7 @@ private fun SearchIdle(
             }
         } else if (state.query.isBlank()) {
             ThreadEmptyState(
-                reason = ThreadEmptyReasonV2.NoContent,
+                reason = ThreadEmptyReason.NoContent,
                 title = "搜索帖子、回复和用户",
                 body = "输入关键词后按 Enter；结果会按主题、回复、用户和标签分组。" +
                     "纯数字会提供「跳转到 No.x」。",
@@ -204,9 +204,9 @@ private fun SearchSuggestions(
     state: SearchState,
     onEvent: (SearchEvent) -> Unit,
 ) {
-    val colors = ThreadThemeV2.colors
-    val typography = ThreadThemeV2.typography
-    val spacing = ThreadThemeV2.spacing
+    val colors = ThreadTheme.colors
+    val typography = ThreadTheme.typography
+    val spacing = ThreadTheme.spacing
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -237,7 +237,7 @@ private fun SearchSuggestions(
 
 @Composable
 private fun SearchSkeleton() {
-    val spacing = ThreadThemeV2.spacing
+    val spacing = ThreadTheme.spacing
     Column(Modifier.fillMaxSize()) {
         repeat(6) {
             ThreadSkeletonRow(
@@ -257,7 +257,7 @@ private fun SearchEmpty(state: SearchState, onEvent: (SearchEvent) -> Unit) {
     val unsupportedNames = state.unsupportedIssues.joinToString("、") { it.sourceName }
     val localOnly = state.selectedSource?.localOnly == true
     ThreadEmptyState(
-        reason = if (failed) ThreadEmptyReasonV2.Error else ThreadEmptyReasonV2.NoContent,
+        reason = if (failed) ThreadEmptyReason.Error else ThreadEmptyReason.NoContent,
         title = when {
             failed -> "搜索失败"
             unsupported -> "来源不支持搜索"
@@ -291,7 +291,7 @@ private fun SearchEmpty(state: SearchState, onEvent: (SearchEvent) -> Unit) {
 
 @Composable
 private fun SearchResults(state: SearchState, onEvent: (SearchEvent) -> Unit) {
-    val spacing = ThreadThemeV2.spacing
+    val spacing = ThreadTheme.spacing
     val rows = state.visibleRows
     val highlightTerms = remember(state.submittedQuery) { state.submittedQuery.highlightTerms() }
     val indexByKey = remember(rows) {

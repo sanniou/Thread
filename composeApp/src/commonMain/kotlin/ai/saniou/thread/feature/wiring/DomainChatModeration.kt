@@ -2,7 +2,7 @@ package ai.saniou.thread.feature.wiring
 
 import ai.saniou.thread.domain.source.ChatConnector
 import ai.saniou.thread.feature.chat.ChatFlagReason
-import ai.saniou.thread.feature.chat.ChatMemberV2
+import ai.saniou.thread.feature.chat.ChatMember
 
 /**
  * Member, flag and bookmark operations for [DomainChatDependencies], kept in their own file.
@@ -31,7 +31,7 @@ internal object DomainChatModeration {
         connector: ChatConnector,
         channelId: String,
         query: String?,
-    ): Result<List<ChatMemberV2>> = connector.getMembers(
+    ): Result<List<ChatMember>> = connector.getMembers(
         channelId = channelId,
         offset = 0,
         limit = MEMBER_LIMIT,

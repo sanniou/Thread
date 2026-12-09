@@ -26,16 +26,16 @@ data class SocialDetailState(
     val postId: String,
     val link: String? = null,
     val phase: SocialDetailPhase = SocialDetailPhase.Loading,
-    val post: SocialPostV2? = null,
+    val post: SocialPost? = null,
     /** Cached posts this one answers, nearest parent first. */
-    val parents: List<SocialPostV2> = emptyList(),
+    val parents: List<SocialPost> = emptyList(),
     /** Replies the server/cache returned for this post, oldest first. */
-    val replies: List<SocialPostV2> = emptyList(),
+    val replies: List<SocialPost> = emptyList(),
     val repliesPhase: SocialRepliesPhase = SocialRepliesPhase.Loading,
     val repliesError: String? = null,
     val errorMessage: String? = null,
     val pendingInteractions: Set<String> = emptySet(),
-    val interactionBackup: SocialPostV2? = null,
+    val interactionBackup: SocialPost? = null,
     val notice: String? = null,
     /** True when this source can really publish a reply (connector capability). */
     val replySupported: Boolean = false,
@@ -93,13 +93,13 @@ sealed interface SocialDetailEvent {
     data class LoadFailed(val message: String) : SocialDetailEvent
 
     /** Server/cache conversation answer for the current post. */
-    data class RepliesLoaded(val replies: List<SocialPostV2>) : SocialDetailEvent
+    data class RepliesLoaded(val replies: List<SocialPost>) : SocialDetailEvent
 
     data class RepliesFailed(val message: String) : SocialDetailEvent
     data object RetryReplies : SocialDetailEvent
 
     data class ToggleInteraction(val interaction: SocialInteraction) : SocialDetailEvent
-    data class InteractionSucceeded(val item: SocialPostV2) : SocialDetailEvent
+    data class InteractionSucceeded(val item: SocialPost) : SocialDetailEvent
     data class InteractionFailed(
         val interaction: SocialInteraction,
         val message: String,
@@ -139,7 +139,7 @@ sealed interface SocialDetailEvent {
     data object SubmitReply : SocialDetailEvent
 
     /** The server returned the published status; it is appended, never faked. */
-    data class ReplySucceeded(val item: SocialPostV2) : SocialDetailEvent
+    data class ReplySucceeded(val item: SocialPost) : SocialDetailEvent
 
     /** Publish failed; the draft and the server's message stay on screen. */
     data class ReplyFailed(val message: String) : SocialDetailEvent
@@ -153,19 +153,19 @@ sealed interface SocialDetailEffect {
     data class LoadReplies(val sourceId: String, val postId: String) : SocialDetailEffect
 
     data class PersistInteraction(
-        val item: SocialPostV2,
+        val item: SocialPost,
         val interaction: SocialInteraction,
         val enabled: Boolean,
     ) : SocialDetailEffect
 
-    data class OpenItem(val item: SocialPostV2) : SocialDetailEffect
+    data class OpenItem(val item: SocialPost) : SocialDetailEffect
     data class OpenExternal(val url: String) : SocialDetailEffect
     data class CopyToClipboard(val text: String) : SocialDetailEffect
     data class ShareItem(val title: String, val link: String) : SocialDetailEffect
 
     /** One real publish: the repository posts it and persists the returned status. */
     data class SendReply(
-        val target: SocialPostV2,
+        val target: SocialPost,
         val body: String,
         val contentWarning: String?,
     ) : SocialDetailEffect
@@ -345,10 +345,10 @@ object SocialDetailReducer {
     ).reduction(SocialDetailEffect.LoadReplies(state.sourceId, state.postId))
 
     private fun repliesWithoutDuplicates(
-        replies: List<SocialPostV2>,
+        replies: List<SocialPost>,
         postId: String,
-        parents: List<SocialPostV2>,
-    ): List<SocialPostV2> {
+        parents: List<SocialPost>,
+    ): List<SocialPost> {
         val excluded = buildSet {
             add(postId)
             parents.forEach { add(it.id) }

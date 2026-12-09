@@ -1,12 +1,12 @@
 package ai.saniou.thread.feature.chat
 
-import ai.saniou.coreui.v2.patterns.ThreadSheetScaffold
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.primitives.ThreadErrorState
-import ai.saniou.coreui.v2.primitives.ThreadSpinner
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.patterns.ThreadSheetScaffold
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonSize
+import ai.saniou.coreui.components.primitives.ThreadButtonVariant
+import ai.saniou.coreui.components.primitives.ThreadErrorState
+import ai.saniou.coreui.components.primitives.ThreadSpinner
+import ai.saniou.coreui.components.theme.ThreadTheme
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,8 +29,8 @@ internal fun ChatPinsSheet(
     state: ChatConversationState,
     onEvent: (ChatConversationEvent) -> Unit,
 ) {
-    val colors = ThreadThemeV2.colors
-    val spacing = ThreadThemeV2.spacing
+    val colors = ThreadTheme.colors
+    val spacing = ThreadTheme.spacing
     ThreadSheetScaffold(
         title = "置顶消息",
         onDismiss = { onEvent(ChatConversationEvent.TogglePins) },
@@ -58,7 +58,7 @@ internal fun ChatPinsSheet(
 
             state.pins.isEmpty() -> Text(
                 text = "这个频道还没有置顶消息。",
-                style = ThreadThemeV2.typography.uiBody,
+                style = ThreadTheme.typography.uiBody,
                 color = colors.inkMuted,
                 modifier = Modifier.padding(
                     horizontal = spacing.s6,
@@ -86,14 +86,14 @@ internal fun ChatPinsSheet(
                         Column(Modifier.weight(1f)) {
                             Text(
                                 text = pin.excerpt.ifBlank { pin.message.excerpt },
-                                style = ThreadThemeV2.typography.uiBody,
+                                style = ThreadTheme.typography.uiBody,
                                 color = colors.ink,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Text(
                                 text = pin.metaLabel,
-                                style = ThreadThemeV2.typography.micro,
+                                style = ThreadTheme.typography.micro,
                                 color = colors.inkMuted,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,

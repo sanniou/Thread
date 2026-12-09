@@ -9,7 +9,7 @@ package ai.saniou.thread.feature.article
  * in the store: a failing related read degrades to an empty list.
  */
 interface ArticleDependencies {
-    suspend fun load(articleId: String): Result<ArticleV2>
+    suspend fun load(articleId: String): Result<Article>
 
     suspend fun setBookmarked(articleId: String, bookmarked: Boolean): Result<Unit>
 
@@ -41,7 +41,7 @@ interface ArticleDependencies {
     /** Honest no-op port used by shell tests that never open the article route. */
     companion object {
         val Empty: ArticleDependencies = object : ArticleDependencies {
-            override suspend fun load(articleId: String): Result<ArticleV2> =
+            override suspend fun load(articleId: String): Result<Article> =
                 Result.failure(UnsupportedOperationException("文章读取尚未接入"))
 
             override suspend fun setBookmarked(articleId: String, bookmarked: Boolean): Result<Unit> =

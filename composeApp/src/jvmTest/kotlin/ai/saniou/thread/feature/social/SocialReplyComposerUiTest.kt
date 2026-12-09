@@ -28,7 +28,7 @@ class SocialReplyComposerUiTest {
 
     private fun dependencies(
         replySupported: Boolean = true,
-        onReply: suspend (SocialPostV2, String, String?) -> Result<SocialPostV2> = { item, body, _ ->
+        onReply: suspend (SocialPost, String, String?) -> Result<SocialPost> = { item, body, _ ->
             Result.success(testSocialPost(id = "reply-new", authorName = "我", body = "<p>$body</p>"))
         },
     ) = FakeSocialDependencies(

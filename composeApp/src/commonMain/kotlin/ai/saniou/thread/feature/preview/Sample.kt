@@ -1,6 +1,6 @@
 package ai.saniou.thread.feature.preview
 
-import ai.saniou.coreui.v2.theme.ThreadSourceV2
+import ai.saniou.coreui.components.theme.ThreadSource
 import ai.saniou.thread.domain.model.SourceCapabilities
 import ai.saniou.thread.domain.model.forum.FeedCapabilities
 import ai.saniou.thread.domain.model.forum.FeedFilter
@@ -100,9 +100,9 @@ internal val PreviewDiscourseCapabilities = SourceCapabilities(
 )
 
 internal val PreviewSources = listOf(
-    FeedSource("tieba", "贴吧", ThreadSourceV2.Tieba, PreviewTiebaCapabilities, unreadCount = 12),
-    FeedSource("discourse", "Linux.do", ThreadSourceV2.Discourse, PreviewDiscourseCapabilities),
-    FeedSource("nmb", "NMBXD", ThreadSourceV2.Nmbxd, SourceCapabilities(supportsFeedAggregation = true)),
+    FeedSource("tieba", "贴吧", ThreadSource.Tieba, PreviewTiebaCapabilities, unreadCount = 12),
+    FeedSource("discourse", "Linux.do", ThreadSource.Discourse, PreviewDiscourseCapabilities),
+    FeedSource("nmb", "NMBXD", ThreadSource.Nmbxd, SourceCapabilities(supportsFeedAggregation = true)),
 )
 
 internal fun previewFeedItem(
@@ -156,7 +156,7 @@ internal fun previewHeader(
     topicId = "1001",
     sourceId = if (capabilities.hasPoOnly) "tieba" else "discourse",
     sourceName = if (capabilities.hasPoOnly) "贴吧" else "Linux.do",
-    accent = if (capabilities.hasPoOnly) ThreadSourceV2.Tieba else ThreadSourceV2.Discourse,
+    accent = if (capabilities.hasPoOnly) ThreadSource.Tieba else ThreadSource.Discourse,
     channelName = "开发调优",
     title = "Thread 2.0 的阅读列应该多宽？",
     authorName = "alice",

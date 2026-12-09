@@ -1,6 +1,6 @@
 package ai.saniou.thread.feature.app
 
-import ai.saniou.coreui.v2.theme.ThreadSourceV2
+import ai.saniou.coreui.components.theme.ThreadSource as DesignThreadSource
 import ai.saniou.thread.domain.model.SourceCapabilities
 import ai.saniou.thread.domain.model.activity.ActivityCenterSnapshot
 import ai.saniou.thread.domain.model.activity.ActivityItem
@@ -63,7 +63,7 @@ class DomainWorkbenchHomeFeedTest {
         assertEquals(listOf("tieba"), unread.map { it.sourceId })
         assertEquals(4, unread.single().unread)
         assertEquals("贴吧", unread.single().name)
-        assertEquals(ThreadSourceV2.Tieba, unread.single().source)
+        assertEquals(DesignThreadSource.Tieba, unread.single().source)
     }
 
     @Test
@@ -98,7 +98,7 @@ class DomainWorkbenchHomeFeedTest {
         val discoveries = feed.observeDiscoveries().first()
 
         assertEquals(listOf("tieba", "nmb"), discoveries.map { it.id })
-        assertEquals(ThreadSourceV2.Tieba, discoveries.first().source)
+        assertEquals(DesignThreadSource.Tieba, discoveries.first().source)
         assertTrue(discoveries.first().detail.contains("搜索"))
         assertTrue(discoveries.last().detail.isNotBlank())
         assertEquals(0, discoveries.first().count)
@@ -188,7 +188,7 @@ class DomainWorkbenchHomeFeedTest {
         assertEquals(listOf("feed", "nmb"), rows.map { it.sourceId })
         assertEquals("文章一", rows.first().title)
         assertEquals("订阅源", rows.first().sourceName)
-        assertEquals(ThreadSourceV2.Nmbxd, rows.last().source)
+        assertEquals(DesignThreadSource.Nmbxd, rows.last().source)
         assertTrue(rows.all { it.progress == 0f })
         assertTrue(rows.all { it.meta.startsWith("最近阅读") })
         assertEquals(listOf(12), history.recentLimits)

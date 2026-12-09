@@ -1,6 +1,6 @@
 package ai.saniou.thread.feature.compose
 
-import ai.saniou.coreui.v2.theme.ThreadSourceV2
+import ai.saniou.coreui.components.theme.ThreadSource
 import ai.saniou.thread.domain.model.ComposerMarkup
 import androidx.compose.runtime.Immutable
 
@@ -10,7 +10,7 @@ import androidx.compose.runtime.Immutable
 data class ComposeSource(
     val id: String,
     val name: String,
-    val accent: ThreadSourceV2,
+    val accent: ThreadSource,
     /** Real capability gate: a source without it can never submit a topic here. */
     val supportsTopicCreation: Boolean = false,
     val requiresTitle: Boolean = false,

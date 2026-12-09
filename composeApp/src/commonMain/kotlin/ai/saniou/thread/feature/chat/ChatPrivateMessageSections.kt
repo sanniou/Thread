@@ -1,20 +1,20 @@
 package ai.saniou.thread.feature.chat
 
-import ai.saniou.coreui.v2.patterns.ThreadListRow
-import ai.saniou.coreui.v2.patterns.ThreadPopoverEntryV2
-import ai.saniou.coreui.v2.patterns.ThreadPopoverMenu
-import ai.saniou.coreui.v2.patterns.ThreadSectionHeader
-import ai.saniou.coreui.v2.primitives.ThreadButton
-import ai.saniou.coreui.v2.primitives.ThreadButtonSize
-import ai.saniou.coreui.v2.primitives.ThreadButtonVariant
-import ai.saniou.coreui.v2.primitives.ThreadEmptyReasonV2
-import ai.saniou.coreui.v2.primitives.ThreadEmptyState
-import ai.saniou.coreui.v2.primitives.ThreadErrorState
-import ai.saniou.coreui.v2.primitives.ThreadIconButton
-import ai.saniou.coreui.v2.primitives.ThreadIconButtonSizeV2
-import ai.saniou.coreui.v2.primitives.ThreadSegmentedTabs
-import ai.saniou.coreui.v2.primitives.ThreadSpinner
-import ai.saniou.coreui.v2.theme.ThreadThemeV2
+import ai.saniou.coreui.components.patterns.ThreadListRow
+import ai.saniou.coreui.components.patterns.ThreadPopoverEntry
+import ai.saniou.coreui.components.patterns.ThreadPopoverMenu
+import ai.saniou.coreui.components.patterns.ThreadSectionHeader
+import ai.saniou.coreui.components.primitives.ThreadButton
+import ai.saniou.coreui.components.primitives.ThreadButtonSize
+import ai.saniou.coreui.components.primitives.ThreadButtonVariant
+import ai.saniou.coreui.components.primitives.ThreadEmptyReason
+import ai.saniou.coreui.components.primitives.ThreadEmptyState
+import ai.saniou.coreui.components.primitives.ThreadErrorState
+import ai.saniou.coreui.components.primitives.ThreadIconButton
+import ai.saniou.coreui.components.primitives.ThreadIconButtonSize
+import ai.saniou.coreui.components.primitives.ThreadSegmentedTabs
+import ai.saniou.coreui.components.primitives.ThreadSpinner
+import ai.saniou.coreui.components.theme.ThreadTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -41,7 +41,7 @@ internal fun ChatPrivateMessageTabBody(
     state: ChatListState,
     onEvent: (ChatListEvent) -> Unit,
 ) {
-    val spacing = ThreadThemeV2.spacing
+    val spacing = ThreadTheme.spacing
     Column(Modifier.fillMaxSize()) {
         Row(
             modifier = Modifier
@@ -60,12 +60,12 @@ internal fun ChatPrivateMessageTabBody(
             ThreadIconButton(
                 contentDescription = "写私信",
                 onClick = { onEvent(ChatListEvent.ShowCompose) },
-                size = ThreadIconButtonSizeV2.Compact,
+                size = ThreadIconButtonSize.Compact,
             ) {
                 Text(
                     text = "+",
-                    style = ThreadThemeV2.typography.sectionTitle,
-                    color = ThreadThemeV2.colors.ink,
+                    style = ThreadTheme.typography.sectionTitle,
+                    color = ThreadTheme.colors.ink,
                 )
             }
         }
@@ -83,7 +83,7 @@ internal fun ChatPrivateMessageTabBody(
                     )
 
                 state.pmItems.isEmpty() -> ThreadEmptyState(
-                    reason = ThreadEmptyReasonV2.NoContent,
+                    reason = ThreadEmptyReason.NoContent,
                     title = when (state.pmFolder) {
                         ChatPmFolder.Inbox -> "收件箱是空的"
                         ChatPmFolder.Sent -> "还没有已发送的私信"
@@ -155,8 +155,8 @@ private fun ChatPrivateMessageRow(
     folder: ChatPmFolder,
     onEvent: (ChatListEvent) -> Unit,
 ) {
-    val colors = ThreadThemeV2.colors
-    val typography = ThreadThemeV2.typography
+    val colors = ThreadTheme.colors
+    val typography = ThreadTheme.typography
     var menuOpen by remember(message.topicId) { mutableStateOf(false) }
 
     ThreadListRow(
@@ -171,15 +171,15 @@ private fun ChatPrivateMessageRow(
                 expanded = menuOpen,
                 onDismissRequest = { menuOpen = false },
                 items = listOf(
-                    ThreadPopoverEntryV2.Item(
+                    ThreadPopoverEntry.Item(
                         label = "打开",
                         onClick = {
                             menuOpen = false
                             onEvent(ChatListEvent.OpenPrivateMessage(message.topicId))
                         },
                     ),
-                    ThreadPopoverEntryV2.Divider,
-                    ThreadPopoverEntryV2.Item(
+                    ThreadPopoverEntry.Divider,
+                    ThreadPopoverEntry.Item(
                         label = if (folder == ChatPmFolder.Archive) "移回收件箱" else "归档",
                         onClick = {
                             menuOpen = false
@@ -191,7 +191,7 @@ private fun ChatPrivateMessageRow(
                     ThreadIconButton(
                         contentDescription = "私信操作：${message.title}",
                         onClick = { menuOpen = true },
-                        size = ThreadIconButtonSizeV2.Compact,
+                        size = ThreadIconButtonSize.Compact,
                     ) {
                         Text(
                             text = "⋯",

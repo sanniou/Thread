@@ -97,7 +97,7 @@ Android API 37 已进入基线（AGP 9.5.3 / Kotlin 2.4.21 兼容矩阵内）；
 
 ## 已完成的 Feed/Reader 闭环（2026-07）
 
-- `Source.getFeedPage` 提供 channel-based Connector 的 common 默认实现，并允许 Connector 自定义游标。
+- `Source.getFeedPageByCursor` 提供 channel-based Connector 的 common 默认实现，并允许 Connector 自定义游标；`Source.getFeedPage(request, feedRequest)` 是令牌分页的聚合 Feed 入口。
 - `SourceRepository` 并行聚合多个来源，按来源隔离失败，稳定去重并按发布时间排序。
 - NGA、AcFun 等骨架 Connector 已退出运行目录和启动依赖，不再以“可选但不可用”的来源暴露给用户。
 - Feed 同时合并论坛主题和 Reader 文章，支持来源筛选、分页、刷新报告和详情跳转。
