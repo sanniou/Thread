@@ -38,6 +38,7 @@ import ai.saniou.thread.data.repository.InboxRepositoryImpl
 import ai.saniou.thread.data.repository.ContentLinkRepositoryImpl
 import ai.saniou.thread.data.repository.SmartCollectionRepositoryImpl
 import ai.saniou.thread.data.repository.AppearanceRepositoryImpl
+import ai.saniou.thread.data.repository.SearchHistoryRepositoryImpl
 import ai.saniou.thread.data.repository.SocialRepositoryImpl
 import ai.saniou.thread.data.repository.SubscriptionRepositoryImpl
 import ai.saniou.thread.data.repository.SyncRepositoryImpl
@@ -113,6 +114,7 @@ import ai.saniou.thread.domain.repository.LoginRepository
 import ai.saniou.thread.domain.repository.PostRepository
 import ai.saniou.thread.domain.repository.ReactionRepository
 import ai.saniou.thread.domain.repository.ReferenceRepository
+import ai.saniou.thread.domain.repository.SearchHistoryRepository
 import ai.saniou.thread.domain.repository.SettingsRepository
 import ai.saniou.thread.domain.repository.GlobalSearchRepository
 import ai.saniou.thread.domain.inbox.NotificationInboxSync
@@ -437,6 +439,8 @@ val dataModule = DI.Module("dataModule") {
     bind<ContentLinkRepository>() with singleton { ContentLinkRepositoryImpl(instance(), instance()) }
     bind<SmartCollectionRepository>() with singleton { SmartCollectionRepositoryImpl(instance(), instance()) }
     bind<AppearanceRepository>() with singleton { AppearanceRepositoryImpl(instance()) }
+    // 本机搜索词历史：一行 settings JSON，没有新表也没有 schema 迁移。
+    bind<SearchHistoryRepository>() with singleton { SearchHistoryRepositoryImpl(instance()) }
     bind<SocialRepository>() with singleton { SocialRepositoryImpl(instance(), instance()) }
     bind<IdentityRepository>() with singleton { IdentityRepositoryImpl(instance(), instance(), instance()) }
     bind<LoginRepository>() with singleton { LoginRepositoryImpl(instance(), instance(), instance()) }

@@ -224,7 +224,11 @@ fun ThreadApp(
                 connectorRegistry = repositories.connectorRegistry,
                 sourceRepository = repositories.sourceRepository,
             ),
-            searchDependencies = ThreadSearchDependencies(connectors = searchConnectors),
+            searchDependencies = ThreadSearchDependencies(
+                connectors = searchConnectors,
+                // 搜索空态的 热门搜索 读本机查询历史；没有历史时该段不渲染。
+                searchHistory = repositories.searchHistoryRepository,
+            ),
             profileLoader = profileLoader,
             sourcesDependencies = ThreadSourcesDependencies(
                 sourceRepository = repositories.sourceRepository,

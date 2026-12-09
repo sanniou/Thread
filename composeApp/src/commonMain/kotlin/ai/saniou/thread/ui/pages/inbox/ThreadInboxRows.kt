@@ -170,6 +170,7 @@ internal fun InboxRow(
     nowMs: Long,
     onClick: () -> Unit,
     onUnmuteClick: (() -> Unit)? = null,
+    selected: Boolean = false,
 ) {
     val colors = ThreadTheme.colors
     val spacing = ThreadTheme.spacing
@@ -186,6 +187,9 @@ internal fun InboxRow(
         variant = ThreadRowVariant.Notification,
         description = subline,
         unread = unread,
+        // The wide layout's detail column is fed by this row; the selection plate is
+        // the only affordance that says which event the third column is showing.
+        selected = selected,
         leading = {
             Row(
                 verticalAlignment = Alignment.CenterVertically,

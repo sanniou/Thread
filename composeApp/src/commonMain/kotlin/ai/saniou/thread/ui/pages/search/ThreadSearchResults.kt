@@ -1,6 +1,8 @@
 package ai.saniou.thread.ui.pages.search
 
 import ai.saniou.coreui.design.primitives.ThreadAvatar
+import ai.saniou.coreui.design.primitives.ThreadChip
+import ai.saniou.coreui.design.primitives.ThreadChipVariant
 import ai.saniou.coreui.design.primitives.ThreadSurface
 import ai.saniou.coreui.design.primitives.threadHovered
 import ai.saniou.coreui.design.tokens.ThreadLayout
@@ -25,6 +27,8 @@ import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -34,10 +38,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 
 internal enum class SearchKind { Topic, Comment, User, Channel }
+
+/** Test tags of the search surface: one for the empty-state history block. */
+object ThreadSearchTestTags {
+    const val RecentQueries = "thread-search-recent-queries"
+}
 
 /** One display row. Only [kind]'s matching entity is non-null; the rest stay null. */
 internal data class SearchRow(
@@ -125,15 +135,18 @@ internal fun SearchResultRow(
 /**
  * Pre-search prompt.
  *
- * There is deliberately no hot-search or related-channel rail here: the app persists no
- * search-query history (`HistoryRepository` stores reads, not queries), the only real
- * suggestion source (`ForumSearchRepository.suggest`) needs a typed query and is not part
- * of these dependencies, and the dependencies expose connectors, not a catalog of
- * channels. Chips built from any of those would be fabricated, so the prompt only names
- * the sources that will really be queried.
+ * [recentQueries] is the device's own search log (`SearchHistoryRepository`), newest first.
+ * When it is empty the 热门搜索 block is not painted at all: the app persists no other query
+ * signal, and a hot list assembled from anything else would be fabricated. The block is not
+ * labelled "热门" from server trends — it is this device's recent queries, and the header says so.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun SearchPrompt(sources: List<String>) {
+internal fun SearchPrompt(
+    sources: List<String>,
+    recentQueries: List<String> = emptyList(),
+    onPickRecent: ((String) -> Unit)? = null,
+) {
     val colors = ThreadTheme.colors
     val typography = ThreadTheme.typography
     val spacing = ThreadTheme.spacing
@@ -148,6 +161,29 @@ internal fun SearchPrompt(sources: List<String>) {
             style = typography.body.copy(color = colors.inkSecondary),
             modifier = Modifier.padding(top = spacing.s4),
         )
+        if (recentQueries.isNotEmpty()) {
+            BasicText(
+                text = "热门搜索",
+                style = typography.label.copy(color = colors.inkMuted),
+                modifier = Modifier.padding(top = spacing.s12),
+            )
+            FlowRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag(ThreadSearchTestTags.RecentQueries)
+                    .padding(top = spacing.s6),
+                horizontalArrangement = Arrangement.spacedBy(spacing.s6),
+                verticalArrangement = Arrangement.spacedBy(spacing.s6),
+            ) {
+                recentQueries.forEach { term ->
+                    ThreadChip(
+                        label = term,
+                        variant = ThreadChipVariant.Tag,
+                        onClick = onPickRecent?.let { pick -> { pick(term) } },
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -250,6 +286,8 @@ private fun topicRow(sourceId: String, sourceName: String, topic: Topic, nowMs: 
     meta = metaLine(
         sourceName,
         if (topic.commentCountKnown) "${compactCountLabel(topic.commentCount)} 回复" else null,
+        // 点赞数只在来源真的带了 agreeCount 时才出现；null 不是 0。
+        topic.agreeCount?.takeIf { it > 0 }?.let { "${compactCountLabel(it)} 赞" },
         relativeTimeLabel(nowMs, topic.createdAt.toEpochMilliseconds()),
     ),
     avatarName = topic.author.name,
@@ -270,6 +308,8 @@ private fun commentRow(
     meta = metaLine(
         sourceName,
         "回复",
+        // 楼层的赞数同样只在来源给出 agreeCount 时打印。
+        comment.agreeCount?.takeIf { it > 0 }?.let { "${compactCountLabel(it)} 赞" },
         relativeTimeLabel(nowMs, comment.createdAt.toEpochMilliseconds()),
     ),
     avatarName = comment.author.name,

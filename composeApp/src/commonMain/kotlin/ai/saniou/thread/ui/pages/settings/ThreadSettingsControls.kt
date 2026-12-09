@@ -1,7 +1,7 @@
 package ai.saniou.thread.ui.pages.settings
 
 import ai.saniou.coreui.design.tokens.ThreadTheme
-import androidx.compose.foundation.Canvas
+import ai.saniou.coreui.design.tokens.ThreadThemeMode
 import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -24,24 +24,31 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
+/**
+ * One theme card: deterministic board-style art plus the label of the behaviour it selects.
+ *
+ * The art is generated from the theme's own tokens by [ThemePreviewArt] — no photo asset,
+ * no gradient literal — so a card cannot advertise a palette the app does not paint.
+ * [secondary] is only set for 跟随系统, whose card shows both palettes because that is
+ * literally what the choice does.
+ */
 @Composable
 internal fun ThemeCard(
     label: String,
-    gradient: List<Color>?,
+    primary: ThreadThemeMode,
     selected: Boolean,
+    secondary: ThreadThemeMode? = null,
     onClick: () -> Unit,
 ) {
     val colors = ThreadTheme.colors
@@ -65,56 +72,24 @@ internal fun ThemeCard(
                     if (selected) {
                         Modifier.border(
                             width = 2.dp,
-                            color = ThreadTheme.colors.accent,
+                            color = colors.accent,
                             shape = RoundedCornerShape(ThreadTheme.radius.sm),
                         )
                     } else {
                         Modifier
                     },
-                )
-                .background(
-                    if (gradient == null) {
-                        Brush.linearGradient(
-                            listOf(colors.surfaceRaised, colors.surfaceSunken),
-                        )
-                    } else {
-                        Brush.linearGradient(gradient)
-                    },
                 ),
             contentAlignment = Alignment.Center,
         ) {
+            ThemePreviewArt(
+                primary = primary,
+                secondary = secondary,
+                modifier = Modifier.fillMaxSize(),
+            )
             if (selected) {
                 ThemeSelectedCheck(
                     modifier = Modifier.align(Alignment.TopEnd).padding(spacing.s6),
                 )
-            }
-            if (gradient == null) {
-                BasicText(
-                    "自动",
-                    style = typography.meta.copy(color = colors.inkSecondary),
-                )
-            } else {
-                // Board thumbnails are landscapes; a two-ridge silhouette keeps that
-                // read without shipping a photo asset per theme.
-                androidx.compose.foundation.Canvas(modifier = Modifier.fillMaxSize()) {
-                    val sky = Brush.verticalGradient(gradient)
-                    drawRect(brush = sky)
-                    val far = androidx.compose.ui.graphics.Path().apply {
-                        moveTo(0f, size.height * 0.72f)
-                        lineTo(size.width * 0.36f, size.height * 0.34f)
-                        lineTo(size.width * 0.62f, size.height * 0.72f)
-                        close()
-                    }
-                    drawPath(far, color = gradient.last().copy(alpha = 0.55f))
-                    val near = androidx.compose.ui.graphics.Path().apply {
-                        moveTo(size.width * 0.28f, size.height)
-                        lineTo(size.width * 0.58f, size.height * 0.48f)
-                        lineTo(size.width, size.height * 0.86f)
-                        lineTo(size.width, size.height)
-                        close()
-                    }
-                    drawPath(near, color = gradient.last().copy(alpha = 0.82f))
-                }
             }
         }
         BasicText(

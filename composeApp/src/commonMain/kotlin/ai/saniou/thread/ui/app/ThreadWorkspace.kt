@@ -145,6 +145,7 @@ fun ThreadWorkspace(
                     surface = null
                 },
                 onOpenUser = { _, _ -> surface = null },
+                searchHistory = deps.searchHistory,
                 onOpenChannel = { _, _ -> surface = null; destination = ThreadDestination.Channels },
                 onCancel = { surface = null },
             )
@@ -190,10 +191,16 @@ fun ThreadWorkspace(
     val chatDependencies = remember(chatConnectors) {
         ThreadChatDependencies(connectors = chatConnectors)
     }
-    val inboxDependencies = remember(inboxRepository, inboxPagingRepository) {
+    // The detail column names a source; the repository is the only place that knows the
+    // user-facing name, and a null answer omits the line instead of printing the id.
+    val inboxSourceLabel: ((String) -> String?)? = sourceRepository?.let { repository ->
+        { sourceId -> repository.getSource(sourceId)?.name }
+    }
+    val inboxDependencies = remember(inboxRepository, inboxPagingRepository, inboxSourceLabel) {
         ThreadInboxDependencies(
             inboxRepository = inboxRepository,
             inboxPagingRepository = inboxPagingRepository,
+            sourceLabel = inboxSourceLabel,
             onOpen = { event ->
                 inboxPendingTarget(event)?.let { target ->
                     pendingTopic = target

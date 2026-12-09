@@ -21,6 +21,7 @@ import ai.saniou.thread.domain.model.forum.Channel
 import ai.saniou.thread.domain.model.forum.Comment
 import ai.saniou.thread.domain.model.forum.Topic
 import ai.saniou.thread.domain.model.search.SearchTypeFilter
+import ai.saniou.thread.domain.repository.SearchHistoryRepository
 import ai.saniou.thread.domain.source.ForumSearchConnector
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -32,6 +33,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -58,6 +60,10 @@ class SourceSearchConnector(
  *
  * [sourceLabel] is the host's user-facing name for a source id (`discourse` → `Discourse`);
  * connectors stay label-free so no UI text leaks into the data layer.
+ *
+ * [searchHistory] is the device's own query log. It is the only honest source for the
+ * empty state's 热门搜索 row: when it is null or empty that row is omitted entirely, because
+ * the app persists no other query signal.
  */
 class ThreadSearchDependencies(
     val connectors: List<SourceSearchConnector> = emptyList(),
@@ -68,6 +74,7 @@ class ThreadSearchDependencies(
     val onOpenChannel: (sourceId: String, channel: Channel) -> Unit = { _, _ -> },
     /** Leaves the search surface; null clears the query in place instead. */
     val onCancel: (() -> Unit)? = null,
+    val searchHistory: SearchHistoryRepository? = null,
 )
 
 internal enum class SearchTab(
@@ -108,6 +115,10 @@ fun ThreadSearchPage(
     var loading by remember { mutableStateOf(false) }
     var searched by remember { mutableStateOf(false) }
     var requestSeq by remember { mutableStateOf(0) }
+    // 本机查询历史；空历史时 热门搜索 整段不渲染，而不是拿别的东西凑。
+    val recentQueries by (dependencies.searchHistory?.observeRecent()
+        ?: kotlinx.coroutines.flow.flowOf(emptyList()))
+        .collectAsState(initial = emptyList<String>())
 
     fun clearResults() {
         requestSeq += 1
@@ -125,6 +136,10 @@ fun ThreadSearchPage(
         submitted = normalized
         loading = true
         searched = true
+        // 真实提交才写历史；打字不写，避免把半截输入当查询记录。
+        dependencies.searchHistory?.let { history ->
+            runCatching { history.record(normalized) }
+        }
         val nowMs = Clock.System.now().toEpochMilliseconds()
         val outcomes = supervisorScope {
             dependencies.connectors.map { entry ->
@@ -251,6 +266,11 @@ fun ThreadSearchPage(
                         sources = dependencies.connectors
                             .map { dependencies.sourceLabel(it.sourceId) }
                             .distinct(),
+                        recentQueries = recentQueries,
+                        onPickRecent = { term ->
+                            query = term
+                            scope.launch { performSearch(term, tab) }
+                        },
                     )
                 }
             }

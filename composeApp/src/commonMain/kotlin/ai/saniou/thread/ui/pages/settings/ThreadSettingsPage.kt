@@ -5,6 +5,7 @@ import ai.saniou.coreui.design.primitives.ThreadIconName
 import ai.saniou.coreui.design.primitives.ThreadTabs
 import ai.saniou.coreui.design.primitives.ThreadTabItem
 import ai.saniou.coreui.design.tokens.ThreadTheme
+import ai.saniou.coreui.design.tokens.ThreadThemeMode
 import ai.saniou.thread.domain.model.settings.AppearancePreferences
 import ai.saniou.thread.domain.model.settings.InterfaceDensity
 import ai.saniou.thread.domain.model.settings.MotionMode
@@ -213,17 +214,36 @@ private fun AppearancePanel(
     val spacing = ThreadTheme.spacing
     PanelTitle("外观设置", "主题、字号与动效；改动立即生效")
     SectionLabel("主题")
+    // Four cards, one per persisted ThemeMode value; the labels name what the app really
+    // paints for each. 跟随系统 shows both palettes because it resolves to one of them.
     Row(horizontalArrangement = Arrangement.spacedBy(spacing.s12)) {
-        ThemeCard("跟随系统", null, prefs.themeMode == ThemeMode.SYSTEM) {
+        ThemeCard(
+            label = "跟随系统",
+            primary = ThreadThemeMode.Paper,
+            secondary = ThreadThemeMode.Graphite,
+            selected = prefs.themeMode == ThemeMode.SYSTEM,
+        ) {
             save(prefs.copy(themeMode = ThemeMode.SYSTEM))
         }
-        ThemeCard("浅色", listOf(Color(0xFFBFD8F5), Color(0xFFEAF2FC), Color(0xFFF7FAFF)), prefs.themeMode == ThemeMode.LIGHT) {
+        ThemeCard(
+            label = "浅色",
+            primary = ThreadThemeMode.Paper,
+            selected = prefs.themeMode == ThemeMode.LIGHT,
+        ) {
             save(prefs.copy(themeMode = ThemeMode.LIGHT))
         }
-        ThemeCard("深色", listOf(Color(0xFF1B2434), Color(0xFF2E3D55), Color(0xFF4E6B8C)), prefs.themeMode == ThemeMode.DARK) {
+        ThemeCard(
+            label = "深色",
+            primary = ThreadThemeMode.Graphite,
+            selected = prefs.themeMode == ThemeMode.DARK,
+        ) {
             save(prefs.copy(themeMode = ThemeMode.DARK))
         }
-        ThemeCard("山海", listOf(Color(0xFF10313A), Color(0xFF1E5B63), Color(0xFF7FD6C8)), prefs.themeMode == ThemeMode.AMOLED) {
+        ThemeCard(
+            label = "山海",
+            primary = ThreadThemeMode.Aurora,
+            selected = prefs.themeMode == ThemeMode.AMOLED,
+        ) {
             save(prefs.copy(themeMode = ThemeMode.AMOLED))
         }
     }

@@ -22,6 +22,7 @@ import ai.saniou.thread.domain.repository.ProductActionExecutor
 import ai.saniou.thread.domain.repository.ReactionRepository
 import ai.saniou.thread.domain.repository.ReadLaterRepository
 import ai.saniou.thread.domain.repository.ReaderRepository
+import ai.saniou.thread.domain.repository.SearchHistoryRepository
 import ai.saniou.thread.domain.repository.SettingsRepository
 import ai.saniou.thread.domain.repository.SocialRepository
 import ai.saniou.thread.domain.repository.Source
@@ -107,6 +108,8 @@ internal class ThreadRepositories(
     val getNoticeUseCase: GetNoticeUseCase?,
     val markNoticeAsReadUseCase: MarkNoticeAsReadUseCase?,
     val settingsRepository: SettingsRepository,
+    /** 本机搜索词历史；搜索空态的 热门搜索 只读它。 */
+    val searchHistoryRepository: SearchHistoryRepository,
     /**
      * 第三方服务 consent; the very object [ConsentTransportGate] consults.
      *
@@ -161,6 +164,7 @@ internal fun resolveThreadRepositories(di: DI): ThreadRepositories = ThreadRepos
     getNoticeUseCase = runCatching { di.direct.instance<GetNoticeUseCase>() }.getOrNull(),
     markNoticeAsReadUseCase = runCatching { di.direct.instance<MarkNoticeAsReadUseCase>() }.getOrNull(),
     settingsRepository = di.direct.instance(),
+    searchHistoryRepository = di.direct.instance(),
     consentRepository = di.direct.instance(),
     networkPolicy = runCatching { di.direct.instance<SettingsNetworkPolicyStore>() }.getOrNull(),
     cdnManager = runCatching { di.direct.instance<ai.saniou.thread.data.manager.CdnManager>() }.getOrNull(),
