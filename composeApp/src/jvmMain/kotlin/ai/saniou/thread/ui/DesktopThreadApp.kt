@@ -6,33 +6,75 @@ import ai.saniou.thread.platform.DesktopShareService
 import ai.saniou.thread.ui.app.ThreadApp
 import ai.saniou.thread.ui.shell.ThreadWindowActions
 import ai.saniou.thread.feature.app.shareLink
+import ai.saniou.thread.feature.desktop.AwtResizeTarget
+import ai.saniou.thread.feature.desktop.DesktopWindowGeometry
+import ai.saniou.thread.feature.desktop.DesktopWindowResizer
+import ai.saniou.thread.feature.desktop.DesktopWindowStateStore
+import ai.saniou.thread.feature.desktop.desktopScreenAreaPixels
+import ai.saniou.thread.feature.desktop.desktopScreenAreas
+import ai.saniou.thread.feature.desktop.desktopWindowDensity
 import ai.saniou.thread.feature.desktop.runExitStorageCleanup
+import ai.saniou.thread.feature.desktop.threadWindowPlacement
+import ai.saniou.thread.feature.desktop.windowPlacementForStore
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
+import androidx.compose.ui.window.WindowPlacement
+import androidx.compose.ui.window.WindowPosition
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import java.awt.Frame
 import kotlin.math.roundToInt
 
 /**
- * Desktop host: the undecorated window frame plus the three window buttons.
+ * Desktop host: the undecorated window frame, its resize affordances and the three
+ * window buttons.
  *
  * Everything inside the frame is [ThreadApp]; this file owns only what is genuinely
- * desktop (AWT drag/resize, minimize/maximize/close) and nothing about the product.
+ * desktop (AWT drag/resize, minimize/maximize/close, geometry persistence) and nothing
+ * about the product.
  */
 fun runThreadAppWindow(args: Array<String>) = application {
     val di = remember { createAppDi() }
     val shareService = remember { DesktopShareService() }
     val attachmentPicker = remember { DesktopAttachmentPicker() }
-    val windowState = rememberWindowState(width = 1440.dp, height = 900.dp)
+    val density = remember { desktopWindowDensity() }
+    val store = remember { DesktopWindowStateStore() }
+    // Clamp before measuring: a monitor unplugged since the last run must not open the
+    // window offscreen, and a corrupt document falls back to the centered default.
+    val restored = remember(store, density) {
+        DesktopWindowGeometry.clamp(
+            store.read() ?: DesktopWindowGeometry.Default,
+            desktopScreenAreas(density),
+        )
+    }
+    val windowState = rememberWindowState(
+        placement = if (restored.maximized) WindowPlacement.Maximized else WindowPlacement.Floating,
+        position = if (restored.x != null && restored.y != null) {
+            WindowPosition(restored.x.dp, restored.y.dp)
+        } else {
+            WindowPosition(Alignment.Center)
+        },
+        size = DpSize(restored.width.dp, restored.height.dp),
+    )
+    // The AWT frame only exists inside the Window content; the close callback needs it.
+    val frame = remember { java.util.concurrent.atomic.AtomicReference<java.awt.Window?>(null) }
+    fun persistGeometry() {
+        val live = frame.get() ?: return
+        store.write(windowPlacementForStore(live.threadWindowPlacement(density), store.read()))
+    }
 
     Window(
         onCloseRequest = {
+            persistGeometry()
             // Clear-on-exit may still block on the delete, so it runs before teardown.
             runExitStorageCleanup(di)
             exitApplication()
@@ -42,20 +84,52 @@ fun runThreadAppWindow(args: Array<String>) = application {
         undecorated = true,
         resizable = true,
     ) {
-        ThreadApp(
-            di = di,
-            attachmentPicker = attachmentPicker,
-            onShare = { title, link -> shareService.shareLink(title, link) },
-            titleBarModifier = Modifier.threadWindowDrag(window),
-            windowActions = ThreadWindowActions(
-                close = {
-                    runExitStorageCleanup(di)
-                    exitApplication()
+        frame.set(window)
+        val resizer = remember(window, density, store) {
+            DesktopWindowResizer(
+                target = AwtResizeTarget(window),
+                // The AWT frame is in device pixels; the clamp expects the same unit.
+                screens = { desktopScreenAreaPixels() },
+                minWidth = (DesktopWindowGeometry.MinWidth * density).roundToInt(),
+                minHeight = (DesktopWindowGeometry.MinHeight * density).roundToInt(),
+                onFinished = { bounds ->
+                    store.write(
+                        windowPlacementForStore(window.threadWindowPlacement(density), store.read()),
+                    )
+                    // Keep Compose's own window state in step with the frame the drag
+                    // just produced, so a later density/state change cannot snap it back.
+                    windowState.size = DpSize(
+                        (bounds.width / density).dp,
+                        (bounds.height / density).dp,
+                    )
+                    windowState.position = WindowPosition(
+                        (bounds.x / density).dp,
+                        (bounds.y / density).dp,
+                    )
                 },
-                minimize = { window.minimize() },
-                maximize = { window.toggleMaximized() },
-            ),
-        )
+            )
+        }
+
+        Box(modifier = Modifier.fillMaxSize()) {
+            ThreadApp(
+                di = di,
+                attachmentPicker = attachmentPicker,
+                onShare = { title, link -> shareService.shareLink(title, link) },
+                titleBarModifier = Modifier.threadWindowDrag(window),
+                windowActions = ThreadWindowActions(
+                    close = {
+                        persistGeometry()
+                        runExitStorageCleanup(di)
+                        exitApplication()
+                    },
+                    minimize = { window.minimize() },
+                    // Only the flag is stored at once; the live bounds of a maximized
+                    // frame are the screen's, so close/resize keeps the floating rect.
+                    maximize = { window.toggleMaximized() },
+                ),
+            )
+            DesktopResizeZones(resizer = resizer)
+        }
     }
 }
 

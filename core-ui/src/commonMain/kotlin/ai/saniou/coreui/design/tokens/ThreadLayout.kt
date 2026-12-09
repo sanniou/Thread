@@ -114,6 +114,13 @@ object ThreadLayout {
     /** The window is one 12dp `surfaceRaised` plate; panes are split by 1dp hairlines. */
     val paneRadius: Dp = 12.dp
 
+    /**
+     * Resize affordance of the undecorated window: 6dp of every side, 12dp at the
+     * corners where two strips meet. Invisible; only the cursor reveals it.
+     */
+    val windowResizeEdge: Dp = 6.dp
+    val windowResizeCorner: Dp = 12.dp
+
     /** Fixed workspace columns; only the reader absorbs the remaining width. */
     val channelDirectoryWidth: Dp = 240.dp
     val channelListWidth: Dp = 260.dp

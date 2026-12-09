@@ -33,6 +33,9 @@ fun desktopScreenAreas(density: Float = 1f): List<DesktopScreenArea> {
 }
 
 
+/** Monitor bounds in AWT device pixels — the unit `java.awt.Window.bounds` reports. */
+fun desktopScreenAreaPixels(): List<DesktopScreenArea> = desktopScreenAreas(density = 1f)
+
 /**
  * The AWT default screen's UI scale, used as the dp factor for window geometry.
  *

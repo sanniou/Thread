@@ -54,8 +54,8 @@ object DesktopWindowGeometry {
     const val DefaultHeight: Int = 820
 
     /** Below this the shell has no usable layout; a smaller saved size is grown. */
-    const val MinWidth: Int = 720
-    const val MinHeight: Int = 480
+    const val MinWidth: Int = 800
+    const val MinHeight: Int = 600
 
     /** How much of the window must remain on a monitor to count as reachable. */
     const val MinVisibleWidth: Int = 160
