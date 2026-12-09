@@ -7,14 +7,19 @@ import ai.saniou.coreui.design.tokens.ThreadLayout
 import ai.saniou.coreui.design.tokens.ThreadTheme
 import ai.saniou.coreui.design.tokens.threadReadingMeasure
 import ai.saniou.thread.v2.thread.ThreadEventV2
+import ai.saniou.thread.v2.thread.ThreadNestedReplyV2
 import ai.saniou.thread.v2.thread.ThreadPostV2
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -43,6 +48,8 @@ internal fun PostFloor(
     canReply: Boolean,
     supportsLike: Boolean,
     likeLabel: String,
+    nested: List<ThreadNestedReplyV2> = emptyList(),
+    nestedTotal: Int = 0,
     onEvent: (ThreadEventV2) -> Unit,
 ) {
     val colors = ThreadTheme.colors
@@ -138,6 +145,29 @@ internal fun PostFloor(
             // Real payload blocks (quote / images / poll / attachments). A floor without any
             // draws nothing, which is why this is not gated on a "has media" flag.
             PostContent(post = post, onEvent = onEvent)
+            // 楼中楼: the board indents the replies under the parent with an accent rule.
+            // The preview is the first page's head; loading the rest is an explicit action so
+            // the reader never sees a preview silently presented as the whole thread.
+            if (nested.isNotEmpty()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = ThreadLayout.avatarSmall + spacing.s12),
+                    verticalArrangement = Arrangement.spacedBy(spacing.s12),
+                ) {
+                    nested.forEach { reply -> NestedReplyRow(reply) }
+                    if (nestedTotal > nested.size) {
+                        BasicText(
+                            text = "查看全部 $nestedTotal 条楼中楼",
+                            style = typography.meta.copy(color = colors.accent),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(ThreadTheme.radius.sm))
+                                .clickable { onEvent(ThreadEventV2.LoadNestedReplies(post.id)) }
+                                .padding(vertical = spacing.s4),
+                        )
+                    }
+                }
+            }
         }
     }
 }
@@ -178,6 +208,56 @@ private fun FloorAction(
                 ),
                 maxLines = 1,
             )
+        }
+    }
+}
+
+
+/** One indented 楼中楼 row: accent rule, author, body, like count. */
+@Composable
+private fun NestedReplyRow(reply: ThreadNestedReplyV2) {
+    val colors = ThreadTheme.colors
+    val typography = ThreadTheme.typography
+    val spacing = ThreadTheme.spacing
+    Row(horizontalArrangement = Arrangement.spacedBy(spacing.s8)) {
+        Box(
+            modifier = Modifier
+                .width(spacing.s2)
+                .height(if (reply.body.length > 36) spacing.s40 else spacing.s24)
+                .background(colors.accent.copy(alpha = 0.45f)),
+        )
+        Column(verticalArrangement = Arrangement.spacedBy(spacing.s2)) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(spacing.s6),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                BasicText(
+                    text = reply.authorName.ifBlank { "匿名" },
+                    style = typography.bodyStrong.copy(color = colors.ink),
+                )
+                if (reply.replyToName != null) {
+                    BasicText(
+                        text = "回复 @${reply.replyToName}",
+                        style = typography.meta.copy(color = colors.inkMuted),
+                    )
+                }
+                if (reply.timeLabel.isNotBlank()) {
+                    BasicText(
+                        text = reply.timeLabel,
+                        style = typography.meta.copy(color = colors.inkMuted),
+                    )
+                }
+            }
+            BasicText(
+                text = reply.body,
+                style = typography.body.copy(color = colors.ink),
+            )
+            if (reply.likeCount > 0) {
+                BasicText(
+                    text = "赞 ${reply.likeCount}",
+                    style = typography.meta.copy(color = colors.inkMuted),
+                )
+            }
         }
     }
 }

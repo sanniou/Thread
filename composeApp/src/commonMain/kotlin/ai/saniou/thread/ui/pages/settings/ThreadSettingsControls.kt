@@ -2,6 +2,7 @@ package ai.saniou.thread.ui.pages.settings
 
 import ai.saniou.coreui.design.tokens.ThreadTheme
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -58,6 +59,17 @@ internal fun ThemeCard(
                 .fillMaxWidth()
                 .height(84.dp)
                 .clip(RoundedCornerShape(ThreadTheme.radius.sm))
+                .then(
+                    if (selected) {
+                        Modifier.border(
+                            width = 2.dp,
+                            color = ThreadTheme.colors.accent,
+                            shape = RoundedCornerShape(ThreadTheme.radius.sm),
+                        )
+                    } else {
+                        Modifier
+                    },
+                )
                 .background(
                     if (gradient == null) {
                         Brush.linearGradient(

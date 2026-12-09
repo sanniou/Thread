@@ -222,7 +222,7 @@ private fun AppearancePanel(
         ThemeCard("深色", listOf(Color(0xFF1B2434), Color(0xFF2E3D55), Color(0xFF4E6B8C)), prefs.themeMode == ThemeMode.DARK) {
             save(prefs.copy(themeMode = ThemeMode.DARK))
         }
-        ThemeCard("极光", listOf(Color(0xFF10313A), Color(0xFF1E5B63), Color(0xFF7FD6C8)), prefs.themeMode == ThemeMode.AMOLED) {
+        ThemeCard("山海", listOf(Color(0xFF10313A), Color(0xFF1E5B63), Color(0xFF7FD6C8)), prefs.themeMode == ThemeMode.AMOLED) {
             save(prefs.copy(themeMode = ThemeMode.AMOLED))
         }
     }

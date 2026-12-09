@@ -115,7 +115,9 @@ private fun PostImages(images: List<PostMediaV2>) {
     val spacing = ThreadTheme.spacing
     val radii = ThreadTheme.radius
     val shape = RoundedCornerShape(radii.md)
-    val visible = images.take(4)
+    // The board shows up to nine images (3 rows of 3 / 2-col grid); a tenth is
+    // represented by the +N badge on the last tile, never silently dropped.
+    val visible = images.take(9)
     val opener = LocalThreadImageOpener.current
     val urls = images.map { it.url }
     if (visible.size == 1) {

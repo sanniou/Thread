@@ -256,6 +256,8 @@ private fun ReaderFloors(state: ThreadStateV2, onEvent: (ThreadEventV2) -> Unit)
                     canReply = state.canCompose,
                     supportsLike = state.dialect.supportsLike,
                     likeLabel = state.dialect.likeLabel,
+                    nested = state.visibleNested(post),
+                    nestedTotal = post.nestedReplies.size,
                     onEvent = onEvent,
                 )
                 // The board separates floors with whitespace, not rules.
