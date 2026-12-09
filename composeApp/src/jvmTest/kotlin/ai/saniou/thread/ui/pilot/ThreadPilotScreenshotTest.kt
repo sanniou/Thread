@@ -9,8 +9,10 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toAwtImage
 import androidx.compose.ui.graphics.toPixelMap
+import java.awt.image.BufferedImage
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
@@ -41,6 +43,46 @@ class WorkspaceScreenshotTest {
 
     @Test
     fun graphiteFeedScreenshot() = shootFeed(ThreadThemeMode.Graphite, "workspace-feed-graphite.png")
+
+    /**
+     * Slice E3 proof: the composer, the dock it belongs to and the reader pane it is
+     * hosted by, captured from one composition so a palette or spacing divergence between
+     * the two token stacks would be visible as a seam. One PNG, three panels.
+     */
+    @Test
+    fun designTokenConvergenceScreenshot() = runDesktopComposeUiTest(width = 1440, height = 900) {
+        val source = threadTestSource.copy(
+            capabilities = threadTestSource.capabilities.copy(supportsTopicCreation = true),
+        )
+        val channels = WorkspaceChannelDependencies(source = source, supportsComposing = true)
+        val threads = WorkspaceThreadDependencies()
+        setContent {
+            WorkspaceTestHost(
+                channelDependencies = channels,
+                threadDependencies = threads,
+                mode = ThreadThemeMode.Paper,
+            )
+        }
+        waitForIdle()
+        onNodeWithText("综合版").performClick()
+        waitForIdle()
+        onNodeWithText("真实主题标题").performClick()
+        waitForIdle()
+
+        onNodeWithTag(ThreadChannelsTestTags.ComposerDock).assertExists()
+        val reader = onNodeWithTag(ThreadChannelsTestTags.Reader).captureToImage()
+        val dock = onNodeWithTag(ThreadChannelsTestTags.ComposerDock).captureToImage()
+
+        onAllNodesWithTag(ThreadChannelsTestTags.ComposeAction).onFirst().performClick()
+        waitForIdle()
+        onNodeWithTag(ThreadChannelsTestTags.ComposeCard).assertExists()
+        val composer = onNodeWithTag(ThreadChannelsTestTags.ComposeCard).captureToImage()
+
+        writeStrip(
+            name = "design-token-convergence.png",
+            panels = listOf(composer, dock, reader),
+        )
+    }
 
     /**
      * The Feed destination with a row really open: list on the left, the shared reader on the
@@ -113,10 +155,44 @@ class WorkspaceScreenshotTest {
         assertTrue(opaque > 0, "$name is fully transparent")
         assertTrue(colors.size > 1, "$name is a flat fill; the pilot did not render")
 
+        writeFile(image.toAwtImage(), name)
+    }
+
+    /**
+     * Lays the panels out left to right on one canvas. The compositor is the proof that
+     * the composer and the reader were painted by the same theme in the same frame.
+     */
+    private fun writeStrip(name: String, panels: List<ImageBitmap>) {
+        val gap = 16
+        val awt = panels.map { it.toAwtImage() }
+        val width = awt.sumOf { it.width } + gap * (awt.size - 1)
+        val height = awt.maxOf { it.height }
+        val sheet = BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB)
+        val graphics = sheet.createGraphics()
+        // The board's own canvas behind the panels, so the strip reads as one workspace.
+        graphics.color = java.awt.Color(0xE8, 0xE8, 0xFB)
+        graphics.fillRect(0, 0, width, height)
+        var x = 0
+        awt.forEach { panel ->
+            graphics.drawImage(panel, x, (height - panel.height) / 2, null)
+            x += panel.width + gap
+        }
+        graphics.dispose()
+        writeFile(sheet, name)
+    }
+
+    private fun writeFile(image: java.awt.image.BufferedImage, name: String) {
+        val colors = HashSet<Int>()
+        for (y in 0 until image.height) {
+            for (x in 0 until image.width) {
+                colors += image.getRGB(x, y)
+            }
+        }
+        assertTrue(colors.size > 1, "$name is a flat fill; the pilot did not render")
         val directory = File("build/reports/workspace")
         directory.mkdirs()
         val file = File(directory, name)
-        ImageIO.write(image.toAwtImage(), "png", file)
+        ImageIO.write(image, "png", file)
         assertTrue(file.length() > 0, "$name was not written")
     }
 }

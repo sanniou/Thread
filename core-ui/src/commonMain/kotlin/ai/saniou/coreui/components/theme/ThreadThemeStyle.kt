@@ -21,9 +21,9 @@ import kotlinx.coroutines.flow.asStateFlow
  * remaining states are derived in [ThreadColors.withAccent].
  */
 enum class ThreadAccent(val lightSeed: Color, val darkSeed: Color) {
-    Default(Color(0xFF2B4ED8), Color(0xFF93A7FF)),
+    Default(Color(0xFF2359DF), Color(0xFF8FAEFF)),
     Teal(Color(0xFF0F766E), Color(0xFF5EEAD4)),
-    Green(Color(0xFF1C7A4C), Color(0xFF5BD39A)),
+    Green(Color(0xFF196F45), Color(0xFF5BD39A)),
     Amber(Color(0xFF8F5B00), Color(0xFFE9B44C)),
     Rose(Color(0xFFBE2F27), Color(0xFFFF8A80)),
     Violet(Color(0xFF6344CE), Color(0xFFB6A2FF)),

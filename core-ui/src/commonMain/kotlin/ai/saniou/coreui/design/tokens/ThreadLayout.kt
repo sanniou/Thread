@@ -111,8 +111,8 @@ object ThreadLayout {
     /** The window's single soft shadow; the panes inside never cast one. */
     val windowShadow: Dp = 8.dp
 
-    /** The window is one 14dp `surfaceRaised` plate; panes are split by 1dp hairlines. */
-    val paneRadius: Dp = 14.dp
+    /** The window is one 12dp `surfaceRaised` plate; panes are split by 1dp hairlines. */
+    val paneRadius: Dp = 12.dp
 
     /** Fixed workspace columns; only the reader absorbs the remaining width. */
     val channelDirectoryWidth: Dp = 240.dp

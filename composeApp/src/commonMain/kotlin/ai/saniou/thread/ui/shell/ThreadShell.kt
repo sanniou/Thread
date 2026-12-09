@@ -89,7 +89,7 @@ fun ThreadShell(
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
-            .background(colors.surfaceSunken)
+            .background(colors.canvas)
             .testTag(ThreadShellTestTags.Shell),
     ) {
         val shellClass = classifyThreadShell(maxWidth)
@@ -97,7 +97,7 @@ fun ThreadShell(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(colors.surfaceSunken)
+                .background(colors.canvas)
                 .padding(ThreadLayout.canvasInset),
         ) {
             Column(

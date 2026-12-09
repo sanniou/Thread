@@ -85,18 +85,18 @@ class ThreadTokenInvariantsTest {
             assertTrue(high > low, "space scale must increase: $low -> $high")
         }
         assertEquals(0.dp, spacing.s0)
-        assertEquals(72.dp, spacing.s11)
+        assertEquals(48.dp, spacing.s11)
     }
 
     @Test
     fun semanticAliasesResolveToScaleValues() {
         val s = ThreadSpacing.Default
-        assertEquals(s.s5, s.gutterPagePhone)
-        assertEquals(s.s7, s.gutterPageWide)
-        assertEquals(s.s6, s.gutterPane)
-        assertEquals(s.s4, s.gapRow)
-        assertEquals(s.s8, s.gapSection)
-        assertEquals(s.s5, s.insetCard)
+        assertEquals(s.s6, s.gutterPagePhone)
+        assertEquals(s.s8, s.gutterPageWide)
+        assertEquals(s.s7, s.gutterPane)
+        assertEquals(s.s5, s.gapRow)
+        assertEquals(s.s9, s.gapSection)
+        assertEquals(s.s6, s.insetCard)
         assertEquals(16.dp, s.pageGutter(ThreadWindowGeometry.Phone))
         assertEquals(24.dp, s.pageGutter(ThreadWindowGeometry.Desktop))
     }
@@ -118,9 +118,9 @@ class ThreadTokenInvariantsTest {
     @Test
     fun radiiAreOrderedAndPillsAreFull() {
         val r = ThreadRadii()
-        assertEquals(listOf(4.dp, 8.dp, 12.dp, 16.dp), listOf(r.xs, r.sm, r.md, r.lg))
+        assertEquals(listOf(6.dp, 10.dp, 12.dp, 14.dp), listOf(r.xs, r.sm, r.md, r.lg))
         assertEquals(999.dp, r.full)
-        assertEquals(10.dp, r.focusRadius(r.sm))
+        assertEquals(12.dp, r.focusRadius(r.sm))
     }
 
     @Test

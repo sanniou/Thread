@@ -1,15 +1,19 @@
 package ai.saniou.coreui.components.theme
 
+import ai.saniou.coreui.design.tokens.ThreadAccent as DesignAccent
+import ai.saniou.coreui.design.tokens.ThreadColorScheme
+import ai.saniou.coreui.design.tokens.ThreadThemeMode as DesignThemeMode
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 
 /**
- * Thread 2.0 palette selector.
+ * Thread palette selector for the component set.
  *
- * [Paper] is the warm-paper light theme, [Graphite] the default dark theme and
- * [Amoled] pure black. AMOLED additionally disables shadows and shimmer
- * gradients (see [ThreadColors.shadowsEnabled] / [ThreadColors.shimmerEnabled]).
+ * [Paper] is the light board palette, [Graphite] the default dark theme and [Amoled]
+ * pure black. AMOLED additionally disables shadows and shimmer gradients (see
+ * [ThreadColors.shadowsEnabled] / [ThreadColors.shimmerEnabled]).
  */
 enum class ThreadThemeMode { Paper, Graphite, Amoled }
 
@@ -48,12 +52,16 @@ data class ThreadSourceAccents(
  * The complete color contract: 34 core roles + 10 source accents (spec §2.1–2.5).
  *
  * Hierarchy is deliberately *not* tonal: [surface] and [canvas] may sit within
- * 1.08–1.13:1. Anything that must be identified as a control uses [controlLine]
+ * 1.08–1.16:1. Anything that must be identified as a control uses [controlLine]
  * or [focusRing] at >= 3:1; anything read as content uses [ink]/[inkSecondary]
  * at >= 4.5:1. Decorative separators use [hairline] and may be low contrast.
  *
- * Only one palette is active at a time. Components must read colors through
- * [ThreadTheme.colors] and never construct their own.
+ * One ladder, two stacks: every role the design board samples ([canvas], [surface],
+ * [surfaceSunken], [surfaceRaised], [hairline], [ink]…, [accent], [accentSoft],
+ * [selection], [focusRing], [unread], [scrim], [skeletonBase], [shadow]) is a
+ * projection of `design.tokens.ThreadColorScheme` through [from]; only the roles the
+ * board has no sample for ([lineStrong], [controlLine], the status trio, the source
+ * accents) stay authored per mode. `ThreadTokenConvergenceTest` asserts the parity.
  */
 @Immutable
 data class ThreadColors(
@@ -110,103 +118,19 @@ data class ThreadColors(
     val shimmerEnabled: Boolean get() = mode != ThreadThemeMode.Amoled
 
     companion object {
-        val Paper: ThreadColors = ThreadColors(
-            mode = ThreadThemeMode.Paper,
-            canvas = Color(0xFFF2F2ED),
-            surface = Color(0xFFFFFFFF),
-            surfaceSunken = Color(0xFFE9E9E2),
-            surfaceRaised = Color(0xFFFFFFFF),
-            surfaceOverlay = Color(0xFFFFFFFF),
-            readingSurface = Color(0xFFFDFDFA),
-            hairline = Color(0xFFE1E1D9),
-            lineStrong = Color(0xFFCFCFC5),
-            controlLine = Color(0xFF7C7F87),
-            ink = Color(0xFF17181B),
-            inkSecondary = Color(0xFF45474D),
-            inkMuted = Color(0xFF686B72),
-            inkDisabled = Color(0xFFA2A5AB),
-            accent = Color(0xFF2B4ED8),
-            accentHover = Color(0xFF2342BC),
-            accentPressed = Color(0xFF1C369B),
-            onAccent = Color(0xFFFFFFFF),
-            accentSoft = Color(0xFFE8ECFB),
-            onAccentSoft = Color(0xFF1B2B6B),
-            selection = Color(0xFFD8E0FA),
-            focusRing = Color(0xFF2B4ED8),
-            ok = Color(0xFF1C7A4C),
-            okSoft = Color(0xFFE2F3EA),
-            warn = Color(0xFF8F5B00),
-            warnSoft = Color(0xFFF8EEDA),
-            danger = Color(0xFFBE2F27),
-            dangerSoft = Color(0xFFFBE6E3),
-            info = Color(0xFF1B5BB8),
-            infoSoft = Color(0xFFE6EEFA),
-            unread = Color(0xFF2B4ED8),
-            scrim = Color(0x6B141412),
-            skeletonBase = Color(0xFFE7E7DF),
-            skeletonSheen = Color(0xFFF4F4EE),
-            shadow = Color(0x1A181814),
-            sourceAccents = ThreadSourceAccents(
-                tieba = ThreadSourceAccent(Color(0xFF2C5AC8), Color(0xFFE7ECFA)),
-                nmbxd = ThreadSourceAccent(Color(0xFFA8462F), Color(0xFFF8E8E3)),
-                discourse = ThreadSourceAccent(Color(0xFF2A7460), Color(0xFFE3F2EC)),
-                feed = ThreadSourceAccent(Color(0xFF8A5F0E), Color(0xFFF7EEDC)),
-                social = ThreadSourceAccent(Color(0xFF6344CE), Color(0xFFEDE8FB)),
-            ),
-        )
+        /** Board palette: projected from the canonical Paper scheme, Indigo seed. */
+        val Paper: ThreadColors = from(ThreadColorScheme.of(DesignThemeMode.Paper, DesignAccent.Indigo))
 
-        val Graphite: ThreadColors = ThreadColors(
-            mode = ThreadThemeMode.Graphite,
-            canvas = Color(0xFF0D0F12),
-            surface = Color(0xFF15181D),
-            surfaceSunken = Color(0xFF0A0C0F),
-            surfaceRaised = Color(0xFF1B1F25),
-            surfaceOverlay = Color(0xFF1B1F25),
-            readingSurface = Color(0xFF12161B),
-            hairline = Color(0xFF242A31),
-            lineStrong = Color(0xFF333B45),
-            controlLine = Color(0xFF7A808A),
-            ink = Color(0xFFE8EAED),
-            inkSecondary = Color(0xFFB3B8C0),
-            inkMuted = Color(0xFF8B9099),
-            inkDisabled = Color(0xFF5C626B),
-            accent = Color(0xFF93A7FF),
-            accentHover = Color(0xFFAEBDFF),
-            accentPressed = Color(0xFFC6D1FF),
-            onAccent = Color(0xFF0B1020),
-            accentSoft = Color(0xFF1B2340),
-            onAccentSoft = Color(0xFFC9D4FF),
-            selection = Color(0xFF2A3556),
-            focusRing = Color(0xFFAEBDFF),
-            ok = Color(0xFF5BD39A),
-            okSoft = Color(0xFF12291F),
-            warn = Color(0xFFE9B44C),
-            warnSoft = Color(0xFF2A2113),
-            danger = Color(0xFFFF8A80),
-            dangerSoft = Color(0xFF2E1715),
-            info = Color(0xFF8AB4F8),
-            infoSoft = Color(0xFF131E2E),
-            unread = Color(0xFF93A7FF),
-            scrim = Color(0x9E000000),
-            skeletonBase = Color(0xFF1D222A),
-            skeletonSheen = Color(0xFF262D37),
-            shadow = Color(0x8C000000),
-            sourceAccents = ThreadSourceAccents(
-                tieba = ThreadSourceAccent(Color(0xFF8FA8FF), Color(0xFF171D33)),
-                nmbxd = ThreadSourceAccent(Color(0xFFE8967F), Color(0xFF2A1915)),
-                discourse = ThreadSourceAccent(Color(0xFF77C7AE), Color(0xFF12231E)),
-                feed = ThreadSourceAccent(Color(0xFFDCB264), Color(0xFF261E10)),
-                social = ThreadSourceAccent(Color(0xFFB6A2FF), Color(0xFF1D1830)),
-            ),
-        )
+        /** Board dark palette: projected from the canonical Graphite scheme, Indigo seed. */
+        val Graphite: ThreadColors =
+            from(ThreadColorScheme.of(DesignThemeMode.Graphite, DesignAccent.Indigo))
 
         /**
          * Pure black canvas; hierarchy comes from hairlines only.
          *
-         * Spec gap: §2.3 lists only canvas/surface/lines/ink/accent/soft and says
-         * statuses equal Dark. Hover/pressed/focus/selection/unread and onAccent
-         * are derived from the Dark palette (same hue family) so every state
-         * contract still has a token. Source accents reuse Dark values.
+         * The board has no AMOLED frame, so this palette keeps the authored spec values
+         * (§2.3): canvas `#000000` and the `#141A2E` accent plate. Statuses, lines and
+         * source accents reuse the dark theme.
          */
         val Amoled: ThreadColors = ThreadColors(
             mode = ThreadThemeMode.Amoled,
@@ -244,8 +168,60 @@ data class ThreadColors(
             skeletonBase = Color(0xFF101418),
             skeletonSheen = Color(0xFF181D23),
             shadow = Color.Transparent,
-            sourceAccents = Graphite.sourceAccents,
+            sourceAccents = DarkSourceAccents,
         )
+
+        /**
+         * Projects the canonical scheme onto the component contract.
+         *
+         * Roles the board samples are copied through unchanged, so a component hosted by
+         * `design.tokens.ThreadTheme` can be handed the same palette the reader paints with
+         * ([ThreadComponentsTokens] does exactly that). Hover/pressed are the only derived
+         * signal roles: the scheme carries no pressed state.
+         */
+        fun from(scheme: ThreadColorScheme): ThreadColors {
+            val mode = scheme.mode.toComponentsMode()
+            val chrome = chromeFor(mode)
+            val extreme = if (scheme.isDark) Color.White else Color.Black
+            return ThreadColors(
+                mode = mode,
+                canvas = scheme.canvas,
+                surface = scheme.surface,
+                surfaceSunken = scheme.surfaceSunken,
+                surfaceRaised = scheme.surfaceRaised,
+                surfaceOverlay = scheme.surfaceRaised,
+                readingSurface = scheme.surface,
+                hairline = scheme.hairline,
+                lineStrong = chrome.lineStrong,
+                controlLine = chrome.controlLine,
+                ink = scheme.ink,
+                inkSecondary = scheme.inkSecondary,
+                inkMuted = scheme.inkMuted,
+                inkDisabled = scheme.inkDisabled,
+                accent = scheme.accent,
+                accentHover = lerp(scheme.accent, extreme, 0.10f),
+                accentPressed = lerp(scheme.accent, extreme, 0.20f),
+                onAccent = scheme.onAccent,
+                accentSoft = scheme.accentSoft,
+                onAccentSoft = scheme.onAccentSoft,
+                selection = scheme.selection,
+                focusRing = scheme.focusRing,
+                ok = chrome.ok,
+                okSoft = chrome.okSoft,
+                warn = chrome.warn,
+                warnSoft = chrome.warnSoft,
+                danger = chrome.danger,
+                dangerSoft = chrome.dangerSoft,
+                info = chrome.info,
+                infoSoft = chrome.infoSoft,
+                unread = scheme.unread,
+                scrim = scheme.scrim,
+                skeletonBase = scheme.skeletonBase,
+                skeletonSheen = scheme.skeletonSheen,
+                shadow = scheme.shadow,
+                sourceAccents = chrome.sourceAccents,
+            )
+        }
 
         fun of(mode: ThreadThemeMode): ThreadColors = when (mode) {
             ThreadThemeMode.Paper -> Paper
@@ -254,6 +230,79 @@ data class ThreadColors(
         }
     }
 }
+
+/** The component set only ships three polarities; Aurora/Solaris reuse theirs. */
+private fun DesignThemeMode.toComponentsMode(): ThreadThemeMode = when (this) {
+    DesignThemeMode.Paper, DesignThemeMode.Solaris -> ThreadThemeMode.Paper
+    DesignThemeMode.Graphite, DesignThemeMode.Aurora -> ThreadThemeMode.Graphite
+}
+
+/** Roles the boards do not sample; authored once per component mode. */
+private class ThreadChrome(
+    val lineStrong: Color,
+    val controlLine: Color,
+    val ok: Color,
+    val okSoft: Color,
+    val warn: Color,
+    val warnSoft: Color,
+    val danger: Color,
+    val dangerSoft: Color,
+    val info: Color,
+    val infoSoft: Color,
+    val sourceAccents: ThreadSourceAccents,
+)
+
+private fun chromeFor(mode: ThreadThemeMode): ThreadChrome = when (mode) {
+    ThreadThemeMode.Paper -> PaperChrome
+    ThreadThemeMode.Graphite, ThreadThemeMode.Amoled -> GraphiteChrome
+}
+
+private val DarkSourceAccents = ThreadSourceAccents(
+    tieba = ThreadSourceAccent(Color(0xFF8FA8FF), Color(0xFF171D33)),
+    nmbxd = ThreadSourceAccent(Color(0xFFE8967F), Color(0xFF2A1915)),
+    discourse = ThreadSourceAccent(Color(0xFF77C7AE), Color(0xFF12231E)),
+    feed = ThreadSourceAccent(Color(0xFFDCB264), Color(0xFF261E10)),
+    social = ThreadSourceAccent(Color(0xFFB6A2FF), Color(0xFF1D1830)),
+)
+
+/**
+ * Light chrome. `ok` is the board's success green darkened to 5.1:1 on the `#E8E8FB`
+ * canvas (the authored `#1C7A4C` measured 4.41:1 there).
+ */
+private val PaperChrome = ThreadChrome(
+    lineStrong = Color(0xFFDCD6EA),
+    controlLine = Color(0xFF6E7286),
+    ok = Color(0xFF196F45),
+    okSoft = Color(0xFFE2F3EA),
+    warn = Color(0xFF8F5B00),
+    warnSoft = Color(0xFFF8EEDA),
+    danger = Color(0xFFBE2F27),
+    dangerSoft = Color(0xFFFBE6E3),
+    info = Color(0xFF1B5BB8),
+    infoSoft = Color(0xFFE6EEFA),
+    sourceAccents = ThreadSourceAccents(
+        tieba = ThreadSourceAccent(Color(0xFF2C5AC8), Color(0xFFE7ECFA)),
+        nmbxd = ThreadSourceAccent(Color(0xFFA8462F), Color(0xFFF8E8E3)),
+        discourse = ThreadSourceAccent(Color(0xFF2A7460), Color(0xFFE3F2EC)),
+        feed = ThreadSourceAccent(Color(0xFF8A5F0E), Color(0xFFF7EEDC)),
+        social = ThreadSourceAccent(Color(0xFF6344CE), Color(0xFFEDE8FB)),
+    ),
+)
+
+/** Dark chrome, shared by Graphite and the AMOLED spec rows. */
+private val GraphiteChrome = ThreadChrome(
+    lineStrong = Color(0xFF333B45),
+    controlLine = Color(0xFF7A808A),
+    ok = Color(0xFF5BD39A),
+    okSoft = Color(0xFF12291F),
+    warn = Color(0xFFE9B44C),
+    warnSoft = Color(0xFF2A2113),
+    danger = Color(0xFFFF8A80),
+    dangerSoft = Color(0xFF2E1715),
+    info = Color(0xFF8AB4F8),
+    infoSoft = Color(0xFF131E2E),
+    sourceAccents = DarkSourceAccents,
+)
 
 /** Provides the active palette; installed exactly once by [ThreadTheme]. */
 val LocalThreadColors = staticCompositionLocalOf { ThreadColors.Paper }

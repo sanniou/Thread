@@ -26,24 +26,29 @@ enum class ThreadDensity(
 /**
  * The 12-step space scale plus semantic aliases (spec §2.7).
  *
- * `s0…s11` are the only allowed numeric steps. Aliases resolve to scale values;
- * they are not extra steps. Use [pageGutter] for page padding so phone (16) and
- * every wider class (24) stay consistent.
+ * `s0…s11` are the only allowed numeric steps. The steps now carry the **design board
+ * ladder** — `2, 4, 6, 8, 12, 16, 20, 24, 32, 40, 48` — instead of the looser 2.0 draft
+ * (`… 56, 72`); `s0` stays the zero gap. A component and the reader therefore resolve the
+ * same rung to the same dp, which `ThreadTokenConvergenceTest` asserts against
+ * `design.tokens.ThreadSpacing`.
+ *
+ * Aliases resolve to scale values; they are not extra steps. Use [pageGutter] for page
+ * padding so phone (16) and every wider class (24) stay consistent.
  */
 @Immutable
 data class ThreadSpacing(
     val s0: Dp = 0.dp,
     val s1: Dp = 2.dp,
     val s2: Dp = 4.dp,
-    val s3: Dp = 8.dp,
-    val s4: Dp = 12.dp,
-    val s5: Dp = 16.dp,
-    val s6: Dp = 20.dp,
-    val s7: Dp = 24.dp,
-    val s8: Dp = 32.dp,
-    val s9: Dp = 40.dp,
-    val s10: Dp = 56.dp,
-    val s11: Dp = 72.dp,
+    val s3: Dp = 6.dp,
+    val s4: Dp = 8.dp,
+    val s5: Dp = 12.dp,
+    val s6: Dp = 16.dp,
+    val s7: Dp = 20.dp,
+    val s8: Dp = 24.dp,
+    val s9: Dp = 32.dp,
+    val s10: Dp = 40.dp,
+    val s11: Dp = 48.dp,
     val gutterPagePhone: Dp = 16.dp,
     val gutterPageWide: Dp = 24.dp,
     val gutterPane: Dp = 20.dp,

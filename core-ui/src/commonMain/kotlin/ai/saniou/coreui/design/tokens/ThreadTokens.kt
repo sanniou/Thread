@@ -69,6 +69,13 @@ data class ThreadColorScheme(
     val mode: ThreadThemeMode,
     val seed: ThreadAccent,
     val isDark: Boolean,
+
+    /**
+     * Backdrop the window floats on (board sample §6). Never a content fill: panes,
+     * lists and cards sit on [surface]/[surfaceRaised], so darkening the canvas cannot
+     * turn a screen flat.
+     */
+    val canvas: Color,
     val surface: Color,
     val surfaceRaised: Color,
     val surfaceSunken: Color,
@@ -119,6 +126,7 @@ data class ThreadColorScheme(
  */
 private class ThreadNeutrals(
     val isDark: Boolean,
+    canvas: Long,
     surface: Long,
     surfaceRaised: Long,
     surfaceSunken: Long,
@@ -132,6 +140,7 @@ private class ThreadNeutrals(
     skeletonSheen: Long,
     shadow: Long,
 ) {
+    val canvas = Color(canvas)
     val surface = Color(surface)
     val surfaceRaised = Color(surfaceRaised)
     val surfaceSunken = Color(surfaceSunken)
@@ -149,7 +158,10 @@ private class ThreadNeutrals(
 private val ThreadPaperNeutrals = ThreadNeutrals(
     isDark = false,
     // Board sampling (docs/design/thread-3.0-board-reference.md §6): cool lavender canvas,
-    // near-white window, #E8EBFE selection. Accent sits at #2563EB so 4.5:1 holds on white.
+    // near-white window, #E8EBFE accent plate. Canvas is the m30296–m30298 desktop sample
+    // #E8E8FB; the accent was darkened from the board's #2563EB by 4 % so links keep
+    // 4.5:1 on that canvas (4.87:1) as well as on white (5.64:1).
+    canvas = 0xFFE8E8FB,
     surface = 0xFFFCF9FD, surfaceRaised = 0xFFFFFFFF, surfaceSunken = 0xFFF1EDF8,
     hairline = 0xFFE3DEF0, ink = 0xFF1F222B, inkSecondary = 0xFF4E5566,
     inkMuted = 0xFF5B6070, inkDisabled = 0xFF9AA0AE, scrim = 0x7A1F222B,
@@ -163,6 +175,9 @@ private val ThreadPaperNeutrals = ThreadNeutrals(
 // ratios (measured: Graphite ink 13.5:1, inkSecondary 9.4:1, inkMuted 6.8:1; Aurora 14.2 / 9.9 / 7.3).
 private val ThreadGraphiteNeutrals = ThreadNeutrals(
     isDark = true,
+    // Board: the dark window body is #202534 and the rail behind it #1F2434, so the
+    // backdrop is authored between them instead of reusing the near-black hover step.
+    canvas = 0xFF1A1F2B,
     surface = 0xFF202534, surfaceRaised = 0xFF282F43, surfaceSunken = 0xFF171B26,
     hairline = 0xFF363E56, ink = 0xFFEEF1F8, inkSecondary = 0xFFC3CBDB,
     inkMuted = 0xFFA3AEC4, inkDisabled = 0xFF6C7690, scrim = 0xA60A0E18,
@@ -171,6 +186,7 @@ private val ThreadGraphiteNeutrals = ThreadNeutrals(
 
 private val ThreadAuroraNeutrals = ThreadNeutrals(
     isDark = true,
+    canvas = 0xFF121A28,
     surface = 0xFF17212E, surfaceRaised = 0xFF1F2B3B, surfaceSunken = 0xFF101826,
     hairline = 0xFF303E51, ink = 0xFFE9F1F9, inkSecondary = 0xFFBECCDA,
     inkMuted = 0xFF9FB0C2, inkDisabled = 0xFF65778B, scrim = 0xA6040A0F,
@@ -179,6 +195,7 @@ private val ThreadAuroraNeutrals = ThreadNeutrals(
 
 private val ThreadSolarisNeutrals = ThreadNeutrals(
     isDark = false,
+    canvas = 0xFFEDE3D4,
     surface = 0xFFFDF8EF, surfaceRaised = 0xFFFFFFFB, surfaceSunken = 0xFFF3EADA,
     hairline = 0xFFE6D9C2, ink = 0xFF241C10, inkSecondary = 0xFF4E422F,
     inkMuted = 0xFF6B5C46, inkDisabled = 0xFFA99B83, scrim = 0x7A241C10,
@@ -201,7 +218,7 @@ private fun neutralsFor(mode: ThreadThemeMode): ThreadNeutrals = when (mode) {
  */
 private val ThreadAccentColors: Map<ThreadThemeMode, List<Long>> = mapOf(
     ThreadThemeMode.Paper to listOf(
-        0xFF2563EB, 0xFF0F766E, 0xFF15803D, 0xFFB45309, 0xFFBE123C, 0xFF6D28D9,
+        0xFF2359DF, 0xFF0F766E, 0xFF15803D, 0xFFB45309, 0xFFBE123C, 0xFF6D28D9,
     ),
     ThreadThemeMode.Graphite to listOf(
         0xFF8FAEFF, 0xFF5EEAD4, 0xFF86EFAC, 0xFFFCD34D, 0xFFFDA4AF, 0xFFC4B5FD,
@@ -212,6 +229,16 @@ private val ThreadAccentColors: Map<ThreadThemeMode, List<Long>> = mapOf(
     ThreadThemeMode.Solaris to listOf(
         0xFF2C4FA8, 0xFF0F5F55, 0xFF3F6212, 0xFF8A4B00, 0xFFA61B32, 0xFF5B21B6,
     ),
+)
+
+/**
+ * Board-sampled accent plate ("selected nav pill / 投票卡" wash) for the identity seed.
+ *
+ * The five alternative seeds keep the derived 12 %/20 % mix: the board only ever paints
+ * the theme's own accent, so authoring a plate for an unmeasured seed would be a guess.
+ */
+private val ThreadIdentityAccentSoft: Map<ThreadThemeMode, Long> = mapOf(
+    ThreadThemeMode.Paper to 0xFFE8EBFE,
 )
 
 private fun accentOf(mode: ThreadThemeMode, seed: ThreadAccent): Color {
@@ -238,10 +265,14 @@ private fun buildThreadScheme(
     val accentSoftMix = if (n.isDark) 0.80f else 0.88f
     val selectionMix = if (n.isDark) 0.74f else 0.82f
     val soft = { base: Color -> lerp(base, n.surface, 0.88f) }
+    val boardSoft = ThreadIdentityAccentSoft[mode]
+        ?.takeIf { seed == mode.defaultAccent }
+        ?.let(::Color)
     return ThreadColorScheme(
         mode = mode,
         seed = seed,
         isDark = n.isDark,
+        canvas = n.canvas,
         surface = n.surface,
         surfaceRaised = n.surfaceRaised,
         surfaceSunken = n.surfaceSunken,
@@ -252,7 +283,7 @@ private fun buildThreadScheme(
         inkDisabled = n.inkDisabled,
         accent = accent,
         onAccent = onAccent,
-        accentSoft = lerp(accent, n.surface, accentSoftMix),
+        accentSoft = boardSoft ?: lerp(accent, n.surface, accentSoftMix),
         onAccentSoft = lerp(accent, n.ink, 0.25f),
         danger = rose,
         dangerSoft = soft(rose),

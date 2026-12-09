@@ -57,7 +57,9 @@ class NestedReplyActionsTest {
             nestedTotalKnown = true,
             nestedReplies = replies,
         )
-        return base.copy(posts = listOf(parent), nestedPages = nestedPages)
+        // One post and no continuation token: claiming a next page would let the footer's
+        // auto-pager add LoadNextPage to every event list in this class.
+        return base.copy(posts = listOf(parent), nestedPages = nestedPages, hasNext = false)
     }
 
     @Composable

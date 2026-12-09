@@ -1,5 +1,6 @@
 package ai.saniou.thread.ui.app
 
+import ai.saniou.coreui.components.theme.ThreadComponentsTokens
 import ai.saniou.coreui.design.tokens.ThreadAccent
 import ai.saniou.coreui.design.tokens.ThreadTheme
 import ai.saniou.coreui.design.tokens.ThreadThemeMode
@@ -237,6 +238,9 @@ fun ThreadWorkspace(
         )
     }
     ThreadTheme(mode = mode, accent = accent, reducedMotion = reducedMotion) {
+        // Components hosted by a design page (popovers, menus, toasts) read the same
+        // canonical palette instead of their static Paper default.
+        ThreadComponentsTokens {
         CompositionLocalProvider(LocalThreadImageOpener provides imageOpener) {
         ThreadShell(
             destination = destination,
@@ -316,6 +320,7 @@ fun ThreadWorkspace(
                     }
                 }
             }
+        }
         }
         }
     }

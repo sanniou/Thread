@@ -83,8 +83,8 @@ class ReadLaterBubbleTest {
         assertEquals(0, opened, "a drag must not count as a click")
 
         // Released past the middle of the window: snapped to the left margin
-        // (spacing.s4 = 12dp on this theme).
-        assertEquals(12f, after.left.value, 1.5f)
+        // (spacing.s4 = 8dp on the board ladder).
+        assertEquals(8f, after.left.value, 1.5f)
         assertTrue(store.read().isAtLeftEdge, "the snap was not persisted")
     }
 
@@ -103,7 +103,7 @@ class ReadLaterBubbleTest {
 
         val settled = onNodeWithTag(READ_LATER_BUBBLE_TAG).getBoundsInRoot()
         // Released before the middle: back to the right edge (window - spacing.s4).
-        assertEquals(1268f, settled.right.value, 1.5f)
+        assertEquals(1272f, settled.right.value, 1.5f)
         assertEquals(ReadLaterBubblePlacement.Default, store.read())
     }
 
@@ -124,7 +124,7 @@ class ReadLaterBubbleTest {
         waitForIdle()
 
         val settled = onNodeWithTag(READ_LATER_BUBBLE_TAG).getBoundsInRoot()
-        assertEquals(12f, settled.left.value, 1.5f)
+        assertEquals(8f, settled.left.value, 1.5f)
         assertTrue(store.read().isAtLeftEdge)
     }
 
@@ -138,9 +138,9 @@ class ReadLaterBubbleTest {
 
         val bounds = onNodeWithTag(READ_LATER_BUBBLE_TAG).getBoundsInRoot()
         // The node's right edge is the right-edge anchor plus the stored offset;
-        // spacing.s4 = 12dp and spacing.s5 = 16dp on this theme.
-        assertEquals(1268f - 400f, bounds.right.value, 1.5f)
-        assertEquals(784f - 60f, bounds.bottom.value, 1.5f)
+        // spacing.s4 = 8dp and spacing.s5 = 12dp on the board ladder.
+        assertEquals(1272f - 400f, bounds.right.value, 1.5f)
+        assertEquals(788f - 60f, bounds.bottom.value, 1.5f)
     }
 
     @Test
