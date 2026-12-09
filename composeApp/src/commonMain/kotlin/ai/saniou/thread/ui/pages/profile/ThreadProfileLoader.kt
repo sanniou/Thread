@@ -1,31 +1,289 @@
 package ai.saniou.thread.ui.pages.profile
 
+import ai.saniou.thread.domain.model.bookmark.BookmarkEntry
+import ai.saniou.thread.domain.model.forum.Account
+import ai.saniou.thread.domain.model.user.UserProfile
 import ai.saniou.thread.domain.repository.AccountRepository
 import ai.saniou.thread.domain.source.ConnectorRegistry
+import ai.saniou.thread.domain.source.UserProfileConnector
+import androidx.paging.PagingData
+import androidx.paging.PagingDataEvent
+import androidx.paging.PagingDataPresenter
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
- * Resolves the signed-in account's public profile through its source connector.
+ * Resolves one profile through the source connectors that really own each slice.
  *
- * A signed-in account whose source has no profile connector yields a dependency with a
- * null profile, which the page renders as "无资料" instead of an invented card. Loading
- * is on demand: the page is only built when the reader opens it.
+ * A load never invents a value: the profile comes from `UserProfileConnector.getProfile`,
+ * 主题 / 回复 from `UserContentConnector.getUserTopics/getUserComments`, and 收藏 from the
+ * only per-user bookmark API in the domain (`BookmarkConnector.getUserBookmarks`) — the local
+ * `BookmarkRepository` is this device's own shelf, not another account's server bookmarks, so
+ * it is not used here. A connector that is absent leaves its slice empty; a read that fails
+ * returns [ThreadProfileDependencies.errorMessage] instead of a half-filled card.
+ *
+ * ## Identity
+ *
+ * The domain connectors do not agree on one user id: Discourse resolves `/u/{username}.json`,
+ * Tieba's content endpoints take the numeric uid. An [Account] stores a display alias and a
+ * uid, but not the Discourse username, so the account's own identity candidates are tried in
+ * order ([accountLookupNames]) and the loaded profile's own `username` becomes the id for the
+ * list reads. Only values the account actually carries are tried; nothing is constructed.
+ *
+ * ## Self vs another user
+ *
+ * [load] without [userId] reads the signed-in account, so no follow target is offered (a self
+ * follow is never a valid write). [load] with [userId] targets another reader and supplies
+ * [ThreadProfileDependencies.followTarget] only when a `UserRelationConnector` exists **and**
+ * the server-reported follow state is known; otherwise the page keeps the button hidden.
  */
 class ThreadProfileLoader(
     private val accountRepository: AccountRepository,
     private val connectorRegistry: ConnectorRegistry,
 ) {
-    suspend fun load(): ThreadProfileDependencies {
-        val account = accountRepository.getCurrentAccounts().first().firstOrNull()
-            ?: return ThreadProfileDependencies(sourceName = "")
-        val connector = connectorRegistry.userProfile(account.sourceId)
-            ?: return ThreadProfileDependencies(sourceName = account.sourceId)
-        val username = account.alias ?: account.uid
-            ?: return ThreadProfileDependencies(sourceName = account.sourceId)
-        val profile = connector.getProfile(username).getOrNull()
-        return ThreadProfileDependencies(
-            profile = profile,
-            sourceName = account.sourceId,
-        )
+    /**
+     * @param sourceId account to open; `null` keeps the first signed-in account (the settings
+     *   surface's historical entry point). An unknown id never silently falls back to another
+     *   account's profile.
+     * @param userId another user on [sourceId]; `null` means the signed-in account itself.
+     */
+    suspend fun load(sourceId: String? = null, userId: String? = null): ThreadProfileDependencies {
+        val accounts = accountRepository.getCurrentAccounts().first()
+        val account = if (sourceId == null) {
+            accounts.firstOrNull()
+        } else {
+            accounts.firstOrNull { it.sourceId == sourceId }
+        }
+        val source = account?.sourceId ?: sourceId.orEmpty()
+        if (account == null && userId == null) {
+            return ThreadProfileDependencies(sourceName = source)
+        }
+        return try {
+            loadProfile(source = source, account = account, userId = userId)
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (failure: Throwable) {
+            ThreadProfileDependencies(
+                sourceName = source,
+                errorMessage = failure.message?.takeIf { it.isNotBlank() }
+                    ?: "读取资料失败，请稍后重试。",
+            )
+        }
+    }
+
+    /**
+     * Follow/unfollow through the source's relation connector.
+     *
+     * The state comes back from the connector as the server's own message; the caller only
+     * flips its local override when this returns success.
+     */
+    suspend fun setFollow(target: ThreadProfileFollowTarget, follow: Boolean): Result<Unit> {
+        val connector = connectorRegistry.userRelation(target.sourceId)
+            ?: return Result.failure(
+                UnsupportedOperationException("来源 ${target.sourceId} 不支持关注用户"),
+            )
+        return try {
+            val result = if (follow) {
+                connector.follow(target.userId)
+            } else {
+                connector.unfollow(target.userId)
+            }
+            result.map { }
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (failure: Throwable) {
+            Result.failure(failure)
+        }
+    }
+
+    private suspend fun loadProfile(
+        source: String,
+        account: Account?,
+        userId: String?,
+    ): ThreadProfileDependencies {
+        val ownProfile = userId == null
+        val candidates = if (userId != null) {
+            listOf(userId)
+        } else {
+            account?.accountLookupNames().orEmpty()
+        }
+        val profileConnector = connectorRegistry.userProfile(source)
+        val profile = when {
+            profileConnector == null || candidates.isEmpty() -> null
+            userId != null -> profileConnector.getProfile(userId).getOrElse { throw it }
+            else -> firstProfile(profileConnector, candidates, account)
+        }
+        // The server's own `username` is the one identity every user-content endpoint accepts;
+        // the account candidates are only the fallback for a source without a profile connector.
+        val identity = profile?.username?.takeIf { it.isNotBlank() }
+            ?: candidates.firstOrNull().orEmpty()
+
+        val userContent = connectorRegistry.userContent(source)
+        // The three slices are independent reads; run them together so the surface waits for
+        // the slowest one instead of paying three round trips in sequence.
+        return coroutineScope {
+            val topics = async {
+                userContent
+                    ?.let { connector -> connector.getUserTopics(identity).firstPageOrEmpty() }
+                    .orEmpty()
+            }
+            val replies = async {
+                userContent
+                    ?.let { connector -> connector.getUserComments(identity).firstPageOrEmpty() }
+                    .orEmpty()
+            }
+            // 收藏 is the signed-in reader's own server shelf (`/u/{username}/bookmarks.json` is
+            // a private route); another user's profile never asks the server for it.
+            val favorites = async {
+                if (ownProfile) loadFavorites(source, identity) else emptyList()
+            }
+
+            ThreadProfileDependencies(
+                profile = profile,
+                topics = topics.await(),
+                replies = replies.await(),
+                favorites = favorites.await(),
+                sourceName = source,
+                followTarget = if (ownProfile) null else followTarget(source, identity, profile),
+            )
+        }
+    }
+
+    /**
+     * Tries each identity the account carries until the server answers with that account's profile.
+     *
+     * A display `alias` can coincide with another member's username, so a profile whose numeric
+     * id disagrees with the account's uid is rejected instead of painted. A failure is only
+     * returned when every candidate failed; a site that resolves the numeric uid (or the
+     * username when `alias` happens to be it) still gets a card.
+     */
+    private suspend fun firstProfile(
+        connector: UserProfileConnector,
+        candidates: List<String>,
+        account: Account?,
+    ): UserProfile {
+        var lastFailure: Throwable? = null
+        for (candidate in candidates) {
+            val result = connector.getProfile(candidate)
+            result.getOrNull()?.let { profile ->
+                if (account == null || profile.belongsTo(account)) return profile
+                return@let
+            }
+            val failure = result.exceptionOrNull()
+            if (failure is CancellationException) throw failure
+            lastFailure = failure ?: lastFailure
+        }
+        throw lastFailure ?: IllegalStateException("没有匹配到该账号的资料")
+    }
+
+    /**
+     * Identity check for the account read: when both sides carry a numeric id they must agree.
+     * A non-numeric uid (the username fallback some sources store) cannot be compared here.
+     */
+    private fun UserProfile.belongsTo(account: Account): Boolean {
+        val profileId = id.toLongOrNull() ?: return true
+        val accountId = account.uid?.toLongOrNull() ?: return true
+        return profileId == accountId
+    }
+
+    private suspend fun loadFavorites(source: String, identity: String): List<BookmarkEntry> {
+        if (identity.isBlank()) return emptyList()
+        val connector = connectorRegistry.bookmarks(source) ?: return emptyList()
+        return try {
+            connector.getUserBookmarks(identity, page = 0, limit = FAVORITES_PAGE_SIZE)
+                .getOrNull()
+                ?.data
+                .orEmpty()
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (_: Throwable) {
+            // A site can refuse the route (staff-only or disabled); an empty tab is the honest answer.
+            emptyList()
+        }
+    }
+
+    /**
+     * A follow target exists only when the relation connector exists and the state is known.
+     * `UserProfile.isFollowed` is the profile payload's answer; the relation connector is the
+     * fallback for a deployment that registered no profile connector.
+     */
+    private suspend fun followTarget(
+        source: String,
+        identity: String,
+        profile: UserProfile?,
+    ): ThreadProfileFollowTarget? {
+        if (identity.isBlank()) return null
+        val relation = connectorRegistry.userRelation(source) ?: return null
+        val isFollowing = profile?.isFollowed ?: try {
+            relation.getProfile(identity).getOrNull()?.isFollowing
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (_: Throwable) {
+            null
+        }
+        return isFollowing?.let {
+            ThreadProfileFollowTarget(sourceId = source, userId = identity, isFollowing = it)
+        }
+    }
+
+    private fun Account.accountLookupNames(): List<String> =
+        listOfNotNull(alias, uid)
+            .map(String::trim)
+            .filter(String::isNotEmpty)
+            .distinct()
+
+    private companion object {
+        /** One page is what a static profile shows; the tabs are not paged. */
+        const val FAVORITES_PAGE_SIZE = 20
     }
 }
+
+/** A hung pager must not leave the profile in the loading state forever. */
+private const val FIRST_PAGE_TIMEOUT_MS = 10_000L
+
+/**
+ * Copies the first inserted page out of a connector pager.
+ *
+ * The connector contract only exposes `Flow<PagingData<T>>` and the profile is a static
+ * snapshot, not a scrolling list. Paging has no public `PagingData -> List` conversion, so the
+ * first page is read through [PagingDataPresenter] (public since Paging 3) with a no-op event
+ * sink. The subscription is armed with `UNDISPATCHED` before the collector starts, so the
+ * first `Insert` cannot be missed; a failed or empty refresh yields an empty list and the page
+ * never invents rows.
+ */
+private suspend fun <T : Any> Flow<PagingData<T>>.firstPage(): List<T> {
+    val paging = withTimeoutOrNull(FIRST_PAGE_TIMEOUT_MS) { first() } ?: return emptyList()
+    return coroutineScope {
+        val presenter = object : PagingDataPresenter<T>(Dispatchers.Main.immediate, paging) {
+            override suspend fun presentPagingDataEvent(event: PagingDataEvent<T>) = Unit
+        }
+        val updates = presenter.onPagesUpdatedFlow
+        val firstUpdate = async(start = CoroutineStart.UNDISPATCHED) { updates.first() }
+        val collection = launch { presenter.collectFrom(paging) }
+        try {
+            if (withTimeoutOrNull(FIRST_PAGE_TIMEOUT_MS) { firstUpdate.await() } == null) {
+                return@coroutineScope emptyList()
+            }
+            presenter.snapshot().items
+        } finally {
+            collection.cancel()
+            firstUpdate.cancel()
+        }
+    }
+}
+
+private suspend fun <T : Any> Flow<PagingData<T>>.firstPageOrEmpty(): List<T> =
+    try {
+        firstPage()
+    } catch (cancel: CancellationException) {
+        throw cancel
+    } catch (_: Throwable) {
+        emptyList()
+    }

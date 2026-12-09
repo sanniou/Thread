@@ -213,13 +213,17 @@ private fun ProfileAvatar(
  * 编辑资料 for the signed-in user, otherwise 关注/消息 for each callback the host
  * supplied. A follow button also requires the server to have allowed following
  * (`canFollow != false`); a callback without that permission hides the action
- * instead of offering a write the server would reject.
+ * instead of offering a write the server would reject. While the toggle is in
+ * flight the button keeps its label and disables, and a failure is printed below
+ * the row instead of silently flipping the label.
  */
 @Composable
 private fun ProfileActions(
     dependencies: ThreadProfileDependencies,
     profile: UserProfile,
 ) {
+    val colors = ThreadTheme.colors
+    val typography = ThreadTheme.typography
     val spacing = ThreadTheme.spacing
     val onEditProfile = dependencies.onEditProfile
     val onFollow = dependencies.onFollow?.takeIf { profile.canFollow != false }
@@ -233,30 +237,43 @@ private fun ProfileActions(
             modifier = Modifier.fillMaxWidth().padding(top = spacing.s16),
         )
 
-        onFollow != null || onMessage != null -> Row(
+        onFollow != null || onMessage != null -> Column(
             modifier = Modifier.fillMaxWidth().padding(top = spacing.s16),
-            horizontalArrangement = Arrangement.spacedBy(spacing.s8),
+            verticalArrangement = Arrangement.spacedBy(spacing.s8),
         ) {
-            if (onFollow != null) {
-                ThreadButton(
-                    text = if (profile.isFollowed == true) "已关注" else "关注",
-                    onClick = onFollow,
-                    variant = if (profile.isFollowed == true) {
-                        ThreadButtonVariant.Secondary
-                    } else {
-                        ThreadButtonVariant.Primary
-                    },
-                    size = ThreadButtonSize.Medium,
-                    modifier = Modifier.weight(1f),
-                )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(spacing.s8),
+            ) {
+                if (onFollow != null) {
+                    ThreadButton(
+                        text = if (profile.isFollowed == true) "已关注" else "关注",
+                        onClick = onFollow,
+                        variant = if (profile.isFollowed == true) {
+                            ThreadButtonVariant.Secondary
+                        } else {
+                            ThreadButtonVariant.Primary
+                        },
+                        size = ThreadButtonSize.Medium,
+                        enabled = !dependencies.followBusy,
+                        loading = dependencies.followBusy,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                if (onMessage != null) {
+                    ThreadButton(
+                        text = "消息",
+                        onClick = onMessage,
+                        variant = ThreadButtonVariant.Secondary,
+                        size = ThreadButtonSize.Medium,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
             }
-            if (onMessage != null) {
-                ThreadButton(
-                    text = "消息",
-                    onClick = onMessage,
-                    variant = ThreadButtonVariant.Secondary,
-                    size = ThreadButtonSize.Medium,
-                    modifier = Modifier.weight(1f),
+            dependencies.followError?.let { message ->
+                BasicText(
+                    text = message,
+                    style = typography.meta.copy(color = colors.danger),
                 )
             }
         }

@@ -1,6 +1,7 @@
 package ai.saniou.thread.ui.pages.profile
 
 import ai.saniou.coreui.design.primitives.ThreadEmpty
+import ai.saniou.coreui.design.primitives.ThreadEmptyKind
 import ai.saniou.coreui.design.primitives.ThreadTabs
 import ai.saniou.coreui.design.primitives.ThreadTabItem
 import ai.saniou.coreui.design.primitives.threadHovered
@@ -48,7 +49,8 @@ import kotlin.time.Clock
  * supplied for the signed-in user's own profile. [onFollow] and [onMessage] are supplied
  * for another user; each button is hidden when its callback is absent, and 关注 is also
  * hidden when the server says the reader may not follow (`canFollow == false`). A null
- * [profile] is the signed-out / no-profile state.
+ * [profile] is the signed-out / no-profile state unless [isLoading] or [errorMessage] says
+ * that the read is still running or failed; [onRetry] is then the honest way forward.
  */
 data class ThreadProfileDependencies(
     val profile: UserProfile? = null,
@@ -56,14 +58,34 @@ data class ThreadProfileDependencies(
     val replies: List<Comment> = emptyList(),
     val favorites: List<BookmarkEntry> = emptyList(),
     val sourceName: String = "",
+    /** True while the host is still reading the profile; paints a loading line, not an empty state. */
+    val isLoading: Boolean = false,
+    /** Load failure text. Rendered instead of the empty state; never a fake profile. */
+    val errorMessage: String? = null,
+    /**
+     * What a follow toggle would send, when the loader could prove it. Only supplied for a
+     * profile that is **not** the signed-in account and only when the follow state is known;
+     * null keeps the button hidden rather than guessing `关注`/`已关注`.
+     */
+    val followTarget: ThreadProfileFollowTarget? = null,
+    val followBusy: Boolean = false,
+    val followError: String? = null,
     val onEditProfile: (() -> Unit)? = null,
     val onFollow: (() -> Unit)? = null,
     val onMessage: (() -> Unit)? = null,
+    val onRetry: (() -> Unit)? = null,
     val onOpenTopic: (Topic) -> Unit = {},
     val onOpenReply: (Comment) -> Unit = {},
     val onOpenFavorite: (BookmarkEntry) -> Unit = {},
     val onLogin: (() -> Unit)? = null,
     val onClose: (() -> Unit)? = null,
+)
+
+/** One follow toggle: the source, the identity its connector resolves, and the known state. */
+data class ThreadProfileFollowTarget(
+    val sourceId: String,
+    val userId: String,
+    val isFollowing: Boolean,
 )
 
 private enum class ProfileTab(val id: String, val label: String) {
@@ -87,25 +109,71 @@ fun ThreadProfilePage(
     val spacing = ThreadTheme.spacing
     val profile = dependencies.profile
 
-    if (profile == null) {
-        Box(
-            modifier = modifier.fillMaxSize().padding(spacing.s24),
-            contentAlignment = Alignment.Center,
-        ) {
-            ThreadEmpty(
-                title = "未登录或没有资料",
-                message = "还没有读取到用户资料。登录后再打开个人主页。",
-                actionLabel = if (dependencies.onLogin != null) "去登录" else null,
-                onAction = dependencies.onLogin,
-            )
-        }
-        return
-    }
+    Box(modifier = modifier.fillMaxSize()) {
+        when {
+            dependencies.isLoading -> Box(
+                modifier = Modifier.fillMaxSize().padding(spacing.s24),
+                contentAlignment = Alignment.Center,
+            ) {
+                BasicText(
+                    text = "正在读取资料…",
+                    style = ThreadTheme.typography.meta.copy(
+                        color = ThreadTheme.colors.inkSecondary,
+                    ),
+                )
+            }
 
+            profile == null -> {
+                val error = dependencies.errorMessage
+                val retry = dependencies.onRetry
+                val login = dependencies.onLogin
+                Box(
+                    modifier = Modifier.fillMaxSize().padding(spacing.s24),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    ThreadEmpty(
+                        title = if (error != null) "读取资料失败" else "未登录或没有资料",
+                        message = error
+                            ?: "还没有读取到用户资料。登录后再打开个人主页。",
+                        kind = if (error != null) ThreadEmptyKind.Error else ThreadEmptyKind.Empty,
+                        actionLabel = if (error != null) {
+                            retry?.let { "重试" }
+                        } else {
+                            login?.let { "去登录" }
+                        },
+                        onAction = if (error != null) retry else login,
+                    )
+                }
+            }
+
+            else -> ProfileBody(profile = profile, dependencies = dependencies)
+        }
+        dependencies.onClose?.let { close ->
+            ai.saniou.coreui.design.primitives.ThreadIconButton(
+                contentDescription = "关闭个人主页",
+                onClick = close,
+                variant = ai.saniou.coreui.design.primitives.ThreadIconButtonVariant.Plain,
+                size = ai.saniou.coreui.design.primitives.ThreadIconButtonSize.Small,
+                modifier = Modifier.align(Alignment.TopEnd).padding(spacing.s8),
+            ) {
+                ai.saniou.coreui.design.primitives.ThreadIcon(
+                    name = ai.saniou.coreui.design.primitives.ThreadIconName.Close,
+                )
+            }
+        }
+    }
+}
+
+/** The loaded profile: hero, tabs and the static lists the loader copied out of the pagers. */
+@Composable
+private fun ProfileBody(
+    profile: UserProfile,
+    dependencies: ThreadProfileDependencies,
+) {
+    val spacing = ThreadTheme.spacing
     var tab by remember(profile.id) { mutableStateOf(ProfileTab.Topics) }
     val nowMs = remember(profile.id) { Clock.System.now().toEpochMilliseconds() }
 
-    Box(modifier = modifier.fillMaxSize()) {
     Column(modifier = Modifier.fillMaxSize().padding(horizontal = spacing.s24)) {
         ProfileHeader(
             profile = profile,
@@ -125,20 +193,6 @@ fun ThreadProfilePage(
             nowMs = nowMs,
             modifier = Modifier.weight(1f),
         )
-    }
-    dependencies.onClose?.let { close ->
-        ai.saniou.coreui.design.primitives.ThreadIconButton(
-            contentDescription = "关闭个人主页",
-            onClick = close,
-            variant = ai.saniou.coreui.design.primitives.ThreadIconButtonVariant.Plain,
-            size = ai.saniou.coreui.design.primitives.ThreadIconButtonSize.Small,
-            modifier = Modifier.align(Alignment.TopEnd).padding(spacing.s8),
-        ) {
-            ai.saniou.coreui.design.primitives.ThreadIcon(
-                name = ai.saniou.coreui.design.primitives.ThreadIconName.Close,
-            )
-        }
-    }
     }
 }
 

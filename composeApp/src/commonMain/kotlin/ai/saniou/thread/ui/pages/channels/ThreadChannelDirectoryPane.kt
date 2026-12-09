@@ -1,73 +1,68 @@
 package ai.saniou.thread.ui.pages.channels
 
+import ai.saniou.coreui.design.primitives.ThreadButton
+import ai.saniou.coreui.design.primitives.ThreadButtonSize
+import ai.saniou.coreui.design.primitives.ThreadButtonVariant
 import ai.saniou.coreui.design.primitives.ThreadChip
 import ai.saniou.coreui.design.primitives.ThreadChipVariant
 import ai.saniou.coreui.design.primitives.ThreadEmpty
 import ai.saniou.coreui.design.primitives.ThreadEmptyKind
-import ai.saniou.coreui.design.primitives.ThreadIcon
-import ai.saniou.coreui.design.primitives.ThreadIconName
-import ai.saniou.coreui.design.primitives.ThreadIconButton
-import ai.saniou.coreui.design.primitives.ThreadIconButtonSize
-import ai.saniou.coreui.design.primitives.ThreadIconButtonVariant
-import ai.saniou.coreui.design.primitives.ThreadPaneHeader
-import ai.saniou.coreui.design.primitives.ThreadRemoteImage
 import ai.saniou.coreui.design.primitives.ThreadSkeletonRow
 import ai.saniou.coreui.design.primitives.threadHovered
 import ai.saniou.coreui.design.tokens.ThreadLayout
 import ai.saniou.coreui.design.tokens.ThreadTheme
 import ai.saniou.thread.v2.channels.ChannelCatalogPhaseV2
 import ai.saniou.thread.v2.channels.ChannelEventV2
+import ai.saniou.thread.v2.channels.ChannelGroupV2
 import ai.saniou.thread.v2.channels.ChannelItemV2
 import ai.saniou.thread.v2.channels.ChannelSourceV2
 import ai.saniou.thread.v2.channels.ChannelStateV2
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 
 /**
- * Left column of the Channels workspace: the real channel catalog.
+ * Directory content of the 版块 modal: the source switcher, a category rail derived from the
+ * real catalog groups, and one row per real channel.
  *
- * Rows are the board's 56dp channel rows: a 36dp rounded tile painted from the catalog's
- * own `color` / `emoji` / `logoUrl`, the channel name at 15sp and a stats line at 11sp from
- * the real `topicCount` / `postCount` fields. The catalog carries no daily counter or
- * per-channel unread flag, so none is painted — a fabricated number is exactly what
- * contract §0.1 forbids.
+ * The category rail is not invented chrome: it is exactly `ChannelStateV2.groups` (the
+ * connector's own `groupName` buckets), plus 全部. Follow state is the catalog's own
+ * `isFollowed`, and 加入 dispatches the real `ToggleChannelFollow` event, which the store
+ * forwards to the source's `ChannelFollowConnector`. A source without that connector gets
+ * no button at all — the board's promise is not faked for a source that cannot keep it.
  */
 @Composable
-fun ThreadChannelDirectoryPane(
+internal fun ThreadChannelDirectoryContent(
     state: ChannelStateV2,
     onEvent: (ChannelEventV2) -> Unit,
     selectedChannelId: String?,
@@ -75,92 +70,102 @@ fun ThreadChannelDirectoryPane(
     modifier: Modifier = Modifier,
 ) {
     val colors = ThreadTheme.colors
+    val typography = ThreadTheme.typography
+    val spacing = ThreadTheme.spacing
+    val groups = remember(state.groups) { state.groups.filter { it.channels.isNotEmpty() } }
+    // Rail selection is presentation state; keyed on the source so a switch cannot carry a
+    // category id that belongs to the previous catalog.
+    var categoryId by remember(state.selectedSourceId) { mutableStateOf<String?>(null) }
+    LaunchedEffect(groups) {
+        if (categoryId != null && groups.none { it.id == categoryId }) categoryId = null
+    }
+
     Column(
-        modifier = modifier
-            .fillMaxHeight()
-            .testTag(ThreadChannelsTestTags.Directory),
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(spacing.s12),
     ) {
-        ThreadPaneHeader(
-            title = "板块",
-            subtitle = state.selectedSource?.name,
-            actions = {
-                ThreadIconButton(
-                    contentDescription = "刷新板块目录",
-                    onClick = { onEvent(ChannelEventV2.Refresh) },
-                    variant = ThreadIconButtonVariant.Plain,
-                    size = ThreadIconButtonSize.Small,
-                ) {
-                    ThreadIcon(name = ThreadIconName.Refresh)
-                }
-            },
-        )
-        SourceStrip(
-            sources = state.sources,
-            selected = state.selectedSource,
-            onSelect = { sourceId -> onEvent(ChannelEventV2.SelectSource(sourceId)) },
-        )
-        Box(modifier = Modifier.fillMaxSize()) {
-            when {
-                state.isCatalogLoading -> Column(modifier = Modifier.fillMaxWidth()) {
-                    repeat(7) { ThreadSkeletonRow() }
-                }
+        if (state.sources.size > 1) {
+            SourceSwitcher(
+                sources = state.sources,
+                selected = state.selectedSource,
+                onSelect = { sourceId -> onEvent(ChannelEventV2.SelectSource(sourceId)) },
+            )
+        }
+        val notice = state.followError ?: state.bannerMessage
+        if (!notice.isNullOrBlank()) {
+            BasicText(
+                text = notice,
+                style = typography.meta.copy(
+                    color = if (state.followError != null) colors.danger else colors.inkSecondary,
+                ),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = spacing.s2),
+            )
+        }
+        when {
+            state.isCatalogLoading -> Column(modifier = Modifier.fillMaxWidth()) {
+                repeat(5) { ThreadSkeletonRow() }
+            }
 
-                state.catalogPhase == ChannelCatalogPhaseV2.Error -> ThreadEmpty(
-                    title = "板块目录读取失败",
-                    message = state.catalogError ?: "来源没有返回目录，原因未知。",
-                    kind = ThreadEmptyKind.Error,
-                    actionLabel = "重试",
-                    onAction = { onEvent(ChannelEventV2.Retry) },
-                    modifier = Modifier.align(Alignment.Center),
+            state.catalogPhase == ChannelCatalogPhaseV2.Error -> ThreadEmpty(
+                title = "板块目录读取失败",
+                message = state.catalogError ?: "来源没有返回目录，原因未知。",
+                kind = ThreadEmptyKind.Error,
+                actionLabel = "重试",
+                onAction = { onEvent(ChannelEventV2.Retry) },
+            )
+
+            groups.isEmpty() -> ThreadEmpty(
+                title = "没有板块",
+                message = "来源返回了空目录。刷新会重新向来源请求一次。",
+                actionLabel = "刷新",
+                onAction = { onEvent(ChannelEventV2.Refresh) },
+            )
+
+            else -> Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = ThreadLayout.listRowHeight * 6),
+                horizontalArrangement = Arrangement.spacedBy(spacing.s12),
+            ) {
+                CategoryRail(
+                    groups = groups,
+                    selectedGroupId = categoryId,
+                    onSelectGroup = { id -> categoryId = id },
+                    modifier = Modifier.width(ThreadLayout.channelTile * 3),
                 )
-
-                state.groups.isEmpty() -> ThreadEmpty(
-                    title = "没有板块",
-                    message = "来源返回了空目录。刷新会重新向来源请求一次。",
-                    actionLabel = "刷新",
-                    onAction = { onEvent(ChannelEventV2.Refresh) },
-                    modifier = Modifier.align(Alignment.Center),
+                DirectoryChannelList(
+                    groups = if (categoryId == null) {
+                        groups
+                    } else {
+                        groups.filter { it.id == categoryId }
+                    },
+                    state = state,
+                    onEvent = onEvent,
+                    selectedChannelId = selectedChannelId,
+                    onSelectChannel = onSelectChannel,
+                    modifier = Modifier.weight(1f),
                 )
-
-                else -> LazyColumn(modifier = Modifier.fillMaxSize()) {
-                    state.groups.forEach { group ->
-                        item(key = "group-${group.id}") {
-                            GroupHeader(name = group.name, count = group.channelCount)
-                        }
-                        items(
-                            items = group.channels.flattenWithDepth(),
-                            key = { entry -> entry.channel.id },
-                        ) { entry ->
-                            ChannelRow(
-                                channel = entry.channel,
-                                depth = entry.depth,
-                                selected = entry.channel.id == selectedChannelId,
-                                onClick = { onSelectChannel(entry.channel.id) },
-                            )
-                        }
-                    }
-                }
             }
         }
     }
 }
 
+/** Source switching lives here, not in the list column header (board: 版块目录 header). */
 @Composable
-private fun SourceStrip(
+private fun SourceSwitcher(
     sources: List<ChannelSourceV2>,
     selected: ChannelSourceV2?,
     onSelect: (String) -> Unit,
 ) {
     val spacing = ThreadTheme.spacing
-    // One source cannot be switched away from, and the channel header already carries that
-    // source as a badge, so a single-source strip would only repeat itself.
-    if (sources.size <= 1) return
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = spacing.s16, vertical = spacing.s8),
-        verticalAlignment = Alignment.CenterVertically,
+            .horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(spacing.s6),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         sources.forEach { source ->
             ThreadChip(
@@ -173,54 +178,37 @@ private fun SourceStrip(
     }
 }
 
+/** Catalog groups as the board's left rail; every label is a real `Channel.groupName`. */
 @Composable
-private fun GroupHeader(name: String, count: Int) {
-    val colors = ThreadTheme.colors
-    val spacing = ThreadTheme.spacing
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(
-                start = spacing.s16,
-                end = spacing.s16,
-                top = spacing.s12,
-                bottom = spacing.s4,
-            ),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(spacing.s8),
-    ) {
-        BasicText(
-            text = name,
-            style = ThreadTheme.typography.label.copy(color = colors.inkMuted),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
-        BasicText(
-            text = count.toString(),
-            style = ThreadTheme.typography.label.copy(
-                color = colors.inkMuted,
-                fontFeatureSettings = "tnum",
-            ),
-        )
+private fun CategoryRail(
+    groups: List<ChannelGroupV2>,
+    selectedGroupId: String?,
+    onSelectGroup: (String?) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    LazyColumn(modifier = modifier.heightIn(max = ThreadLayout.listRowHeight * 6)) {
+        item(key = "all") {
+            CategoryItem(
+                label = "全部",
+                selected = selectedGroupId == null,
+                onClick = { onSelectGroup(null) },
+            )
+        }
+        items(items = groups, key = { group -> group.id }) { group ->
+            CategoryItem(
+                label = group.name,
+                selected = group.id == selectedGroupId,
+                onClick = { onSelectGroup(group.id) },
+            )
+        }
     }
 }
 
-/**
- * One 56dp channel row: real colour/logo/emoji tile, 15sp title, 11sp stats, selected row
- * filled with `accentSoft` (the board keeps the directory flat, so no accent bar here).
- */
 @Composable
-private fun ChannelRow(
-    channel: ChannelItemV2,
-    depth: Int,
-    selected: Boolean,
-    onClick: () -> Unit,
-) {
+private fun CategoryItem(label: String, selected: Boolean, onClick: () -> Unit) {
     val colors = ThreadTheme.colors
     val typography = ThreadTheme.typography
     val spacing = ThreadTheme.spacing
-    val motion = ThreadTheme.motion
     val radii = ThreadTheme.radius
     val interaction = remember { MutableInteractionSource() }
     val hovered = interaction.threadHovered()
@@ -230,31 +218,108 @@ private fun ChannelRow(
             hovered -> colors.surfaceSunken
             else -> Color.Transparent
         },
-        animationSpec = motion.tweenSpec(motion.feedbackMs, motion.easeOut),
-        label = "thread-channel-row-background",
+        animationSpec = ThreadTheme.motion.tweenSpec(
+            ThreadTheme.motion.feedbackMs,
+            ThreadTheme.motion.easeOut,
+        ),
+        label = "thread-directory-category-background",
     )
-    // The board prints compact figures above the row's 11sp stats line; the header below
-    // carries the labelled totals, so the directory never repeats that exact string.
-    val stats = listOfNotNull(
-        channel.topicCount?.let { threadCompactCount(it) },
-        channel.postCount?.let { threadCompactCount(it) },
-    ).joinToString(" · ").ifBlank { channel.description }
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = ThreadLayout.minTouchTarget)
+            .padding(vertical = spacing.s2)
+            .clip(RoundedCornerShape(radii.md))
+            .background(background)
+            .hoverable(interactionSource = interaction)
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                role = Role.Tab,
+                onClick = onClick,
+            )
+            .padding(horizontal = spacing.s12, vertical = spacing.s8)
+            .semantics { if (selected) this.selected = true },
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        BasicText(
+            text = label,
+            style = (if (selected) typography.bodyStrong else typography.body).copy(
+                color = if (selected) colors.accent else colors.inkSecondary,
+            ),
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun DirectoryChannelList(
+    groups: List<ChannelGroupV2>,
+    state: ChannelStateV2,
+    onEvent: (ChannelEventV2) -> Unit,
+    selectedChannelId: String?,
+    onSelectChannel: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val entries = remember(groups) {
+        groups.flatMap { group -> group.channels.flattenChannelsWithDepth() }
+    }
+    LazyColumn(modifier = modifier.heightIn(max = ThreadLayout.listRowHeight * 6)) {
+        items(items = entries, key = { entry -> entry.channel.id }) { entry ->
+            DirectoryChannelRow(
+                channel = entry.channel,
+                followed = state.isChannelFollowed(entry.channel.id),
+                pending = state.isFollowPending(entry.channel.id),
+                followSupported = state.selectedSource?.supportsChannelFollow == true,
+                selected = entry.channel.id == selectedChannelId,
+                onClick = { onSelectChannel(entry.channel.id) },
+                onToggleFollow = { onEvent(ChannelEventV2.ToggleChannelFollow(entry.channel.id)) },
+            )
+        }
+    }
+}
+
+/**
+ * One catalog row of the modal: 36dp artwork, name, description and the real topic/post
+ * counts under it. The board's “今日” figure does not exist in this catalog, so it is not
+ * printed; only `topicCount` / `postCount` reach the stats line.
+ */
+@Composable
+private fun DirectoryChannelRow(
+    channel: ChannelItemV2,
+    followed: Boolean?,
+    pending: Boolean,
+    followSupported: Boolean,
+    selected: Boolean,
+    onClick: () -> Unit,
+    onToggleFollow: () -> Unit,
+) {
+    val colors = ThreadTheme.colors
+    val typography = ThreadTheme.typography
+    val spacing = ThreadTheme.spacing
+    val radii = ThreadTheme.radius
+    val interaction = remember { MutableInteractionSource() }
+    val hovered = interaction.threadHovered()
+    val background by animateColorAsState(
+        targetValue = when {
+            selected -> colors.accentSoft
+            hovered -> colors.surfaceSunken
+            else -> Color.Transparent
+        },
+        animationSpec = ThreadTheme.motion.tweenSpec(
+            ThreadTheme.motion.feedbackMs,
+            ThreadTheme.motion.easeOut,
+        ),
+        label = "thread-directory-channel-background",
+    )
+    val stats = threadChannelStats(channel)
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(ThreadLayout.listRowHeight)
-            // The board insets the selected/hovered plate by 8/4 with the 10dp radius;
-            // the row's hit area stays the full column width.
-            .drawBehind {
-                val insetX = spacing.s8.toPx()
-                val insetY = spacing.s4.toPx()
-                drawRoundRect(
-                    color = background,
-                    topLeft = Offset(insetX, insetY),
-                    size = Size(size.width - insetX * 2, size.height - insetY * 2),
-                    cornerRadius = CornerRadius(radii.md.toPx()),
-                )
-            }
+            .heightIn(min = ThreadLayout.listRowHeight)
+            .clip(RoundedCornerShape(radii.md))
+            .background(background)
             .hoverable(interactionSource = interaction)
             .clickable(
                 interactionSource = interaction,
@@ -262,12 +327,12 @@ private fun ChannelRow(
                 role = Role.Button,
                 onClick = onClick,
             )
-            .padding(start = spacing.s16 + spacing.s16 * depth, end = spacing.s12)
+            .padding(horizontal = spacing.s8, vertical = spacing.s8)
             .semantics { if (selected) this.selected = true },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(spacing.s12),
     ) {
-        ChannelTile(channel = channel)
+        ThreadChannelArtwork(channel = channel, size = ThreadLayout.channelTile)
         Column(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(spacing.s2),
@@ -278,6 +343,14 @@ private fun ChannelRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            if (channel.description.isNotBlank()) {
+                BasicText(
+                    text = channel.description,
+                    style = typography.meta.copy(color = colors.inkMuted),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
             if (stats.isNotBlank()) {
                 BasicText(
                     text = stats,
@@ -290,80 +363,30 @@ private fun ChannelRow(
                 )
             }
         }
-    }
-}
-
-/** 36dp rounded tile: the source logo when it sent one, else its emoji on its own colour. */
-@Composable
-private fun ChannelTile(channel: ChannelItemV2) {
-    val colors = ThreadTheme.colors
-    val typography = ThreadTheme.typography
-    val radii = ThreadTheme.radius
-    val shape = RoundedCornerShape(radii.md)
-    val tileColor = threadChannelColor(channel.color) ?: colors.accentSoft
-    Box(
-        modifier = Modifier
-            .size(ThreadLayout.channelTile)
-            .clip(shape)
-            .background(tileColor),
-        contentAlignment = Alignment.Center,
-    ) {
-        when {
-            !channel.logoUrl.isNullOrBlank() -> ThreadRemoteImage(
-                url = channel.logoUrl,
-                contentDescription = null,
-                modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.Crop,
-            )
-
-            !channel.emoji.isNullOrBlank() -> BasicText(
-                text = channel.emoji,
-                style = typography.title.copy(color = colors.ink, lineHeight = typography.title.fontSize),
-                maxLines = 1,
-            )
-
-            else -> BasicText(
-                text = channel.title.take(1),
-                style = typography.heading.copy(color = colors.onAccentSoft),
-                maxLines = 1,
+        if (followSupported) {
+            FollowAction(
+                followed = followed == true,
+                pending = pending,
+                onToggleFollow = onToggleFollow,
             )
         }
     }
 }
 
 /**
- * Compact figure for the directory's 11sp stats line: `842`, `8.7k`, `12.5k`, `1.2m`.
- * Computed from the catalog's real counts, never a placeholder.
+ * 加入/已加入 both route through the real follow connector. 加入 follows immediately;
+ * 已加入 asks for confirmation because the reducer requires it before unfollowing, and the
+ * confirm dialog lives beside the modal (see [ThreadChannelFollowConfirmDialog]).
  */
-internal fun threadCompactCount(value: Long): String = when {
-    value < 1_000 -> value.toString()
-    value < 1_000_000 -> threadDecimal(value / 1_000.0) + "k"
-    else -> threadDecimal(value / 1_000_000.0) + "m"
+@Composable
+private fun FollowAction(followed: Boolean, pending: Boolean, onToggleFollow: () -> Unit) {
+    ThreadButton(
+        text = if (followed) "已加入" else "加入",
+        onClick = onToggleFollow,
+        variant = if (followed) ThreadButtonVariant.Ghost else ThreadButtonVariant.Secondary,
+        size = ThreadButtonSize.Small,
+        loading = pending,
+        enabled = !pending,
+        contentDescription = if (followed) "取消加入该板块" else "加入该板块",
+    )
 }
-
-private fun threadDecimal(value: Double): String {
-    val tenths = (value * 10).toLong()
-    return if (tenths % 10 == 0L) "${tenths / 10}" else "${tenths / 10}.${tenths % 10}"
-}
-
-/**
- * Parses the catalog's hex colour (`#RRGGBB` or `#AARRGGBB`, `#` optional). Anything else
- * returns null so the tile falls back to `accentSoft` instead of an invented hue.
- */
-internal fun threadChannelColor(hex: String?): Color? {
-    val cleaned = hex?.trim()?.removePrefix("#") ?: return null
-    val value = cleaned.toLongOrNull(16) ?: return null
-    return when (cleaned.length) {
-        6 -> Color(0xFF000000 or value)
-        8 -> Color(value)
-        else -> null
-    }
-}
-
-private class ChannelEntry(val channel: ChannelItemV2, val depth: Int)
-
-/** Flattens the real sub-channel tree so a nested category still renders one row each. */
-private fun List<ChannelItemV2>.flattenWithDepth(depth: Int = 0): List<ChannelEntry> =
-    flatMap { channel ->
-        listOf(ChannelEntry(channel, depth)) + channel.children.flattenWithDepth(depth + 1)
-    }

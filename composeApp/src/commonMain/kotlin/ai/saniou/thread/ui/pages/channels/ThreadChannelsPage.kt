@@ -38,7 +38,16 @@ import androidx.compose.ui.unit.dp
 /** Test tags of the Channels workspace, one per pane plus the composer dock. */
 object ThreadChannelsTestTags {
     const val Page: String = "thread-channels-page"
+
+    /**
+     * The left content column: the board's 推荐/关注 channel list. It replaces the old
+     * permanent directory column, whose tag moved to the 版块目录 modal.
+     */
+    const val ChannelList: String = "thread-channels-channel-list"
+
+    /** 版块目录 modal content; moved here from the old permanent third column. */
     const val Directory: String = "thread-channels-directory"
+
     const val TopicList: String = "thread-channels-topics"
     const val Reader: String = "thread-channels-reader"
     const val ComposerDock: String = "thread-composer-dock"
@@ -46,7 +55,13 @@ object ThreadChannelsTestTags {
     const val FloorCounter: String = "thread-floor-counter"
     const val ChannelBanner: String = "thread-channel-banner"
 
-    /** 发帖 action inside the channel header. */
+    /** 版块 button in the channel-list header; opens the directory modal. */
+    const val DirectoryAction: String = "thread-channels-directory-action"
+
+    /** The same 版块 action beside the reader (channel header of the topic list). */
+    const val ReaderDirectory: String = "thread-channels-reader-directory"
+
+    /** 发帖 action inside the channel header and the list header's `+`. */
     const val ComposeAction: String = "thread-channels-compose"
 
     /** Full-pane composer overlay that covers the panes while composing. */
@@ -54,16 +69,17 @@ object ThreadChannelsTestTags {
 }
 
 /**
- * The Stage 1 pilot: the three-pane forum workspace of contract §1/§7.
+ * The Channels workspace of the m30298 board: two live columns plus one overlay.
  *
- * Left is the real channel catalog, middle the selected channel's real topic page and
- * right the real thread reader. Everything is driven by the v2 stores
+ * Left is the real channel list (推荐/关注 over the source catalog, then the selected
+ * channel's real topic page); right is the real thread reader; the 版块目录 is a modal
+ * drawn over both, not a third column. Everything is driven by the v2 stores
  * (`ChannelStoreV2` for catalog + topic paging, `ThreadStoreV2` for floors + composer),
  * so paging, retry and posting keep the behaviour the product already ships; only the
  * chrome is thread.
  *
- * The shell decides how many panes fit; this page only decides which of the three it
- * shows. Two panes are directory + (topics or reader); one pane is a drill-down.
+ * A compact window keeps the drill-down: channel list → topic list → reader, one at a
+ * time. Any wider window always shows list + reader and never a permanent directory.
  *
  * @param pendingOpen a topic another page asked to open. It is handed to [selection]
  * and applied once the catalog has selected the request's source, the board's topics have
@@ -82,7 +98,6 @@ fun ThreadChannelsPage(
     pendingOpen: PendingTopicOpen? = null,
     onPendingConsumed: () -> Unit = {},
 ) {
-    val colors = ThreadTheme.colors
     val scope = rememberCoroutineScope()
     val store = remember(channelDependencies) {
         ChannelStoreV2(dependencies = channelDependencies, scope = scope)
@@ -211,12 +226,22 @@ fun ThreadChannelsPage(
     // an overlay that could publish to a selection which no longer exists.
     LaunchedEffect(canCompose) { if (!canCompose) composing = false }
 
-    val directory: @Composable (Modifier) -> Unit = { paneModifier ->
-        ThreadChannelDirectoryPane(
+    // 版块目录 is an overlay, not a column; it stays open across a catalog refresh.
+    var directoryOpen by remember { mutableStateOf(false) }
+    // 推荐/关注 is presentation state of the list column, reset when the source changes.
+    var channelScope by remember(state.selectedSourceId) {
+        mutableStateOf(ThreadChannelScope.Recommended)
+    }
+
+    val channelList: @Composable (Modifier) -> Unit = { paneModifier ->
+        ThreadChannelListPane(
             state = state,
             onEvent = store::dispatch,
             selectedChannelId = selectedChannelId,
             onSelectChannel = selectChannel,
+            onOpenDirectory = { directoryOpen = true },
+            scope = channelScope,
+            onScopeChange = { channelScope = it },
             modifier = paneModifier,
         )
     }
@@ -228,6 +253,7 @@ fun ThreadChannelsPage(
             onSelectTopic = selectTopic,
             modifier = paneModifier,
             onBack = onBack,
+            onOpenDirectory = { directoryOpen = true },
         )
     }
     val reader: @Composable (Modifier, (() -> Unit)?) -> Unit = { paneModifier, onBack ->
@@ -251,40 +277,59 @@ fun ThreadChannelsPage(
         LocalChannelComposeAffordance provides composeAffordance,
     ) {
         Box(modifier = modifier.fillMaxSize().testTag(ThreadChannelsTestTags.Page)) {
-            Row(modifier = Modifier.fillMaxSize()) {
-                when (shellClass.panes) {
-                    ThreadPaneCount.Three -> {
-                        directory(Modifier.width(ThreadLayout.channelDirectoryWidth).fillMaxHeight())
-                        PaneDivider()
-                        topics(Modifier.width(ThreadLayout.topicListWidth).fillMaxHeight(), null)
-                        PaneDivider()
-                        reader(Modifier.weight(1f).fillMaxHeight(), null)
+            if (shellClass.panes == ThreadPaneCount.One) {
+                // Compact drill-down: one column at a time; the directory is still an overlay.
+                when (selection.stage) {
+                    ThreadChannelsStage.Directory -> channelList(Modifier.fillMaxSize())
+                    ThreadChannelsStage.Topics -> topics(Modifier.fillMaxSize()) {
+                        selection.showDirectory()
                     }
 
-                    ThreadPaneCount.Two -> {
-                        directory(Modifier.width(ThreadLayout.channelDirectoryWidth).fillMaxHeight())
-                        PaneDivider()
-                        if (selection.topicId != null) {
-                            reader(Modifier.weight(1f).fillMaxHeight(), { selection.closeTopic() })
-                        } else {
-                            topics(Modifier.weight(1f).fillMaxHeight(), null)
-                        }
+                    ThreadChannelsStage.Reader -> reader(Modifier.fillMaxSize()) {
+                        selection.closeTopic()
                     }
-
-                    ThreadPaneCount.One -> when (selection.stage) {
-                        ThreadChannelsStage.Directory -> directory(Modifier.fillMaxSize())
-                        ThreadChannelsStage.Topics -> topics(Modifier.fillMaxSize()) {
-                            selection.showDirectory()
-                        }
-
-                        ThreadChannelsStage.Reader -> reader(Modifier.fillMaxSize()) {
-                            selection.closeTopic()
-                        }
+                }
+            } else {
+                // Medium/Regular/Wide: exactly two live columns, never a permanent directory.
+                Row(modifier = Modifier.fillMaxSize()) {
+                    val listModifier = Modifier
+                        .width(ThreadLayout.topicListWidth)
+                        .fillMaxHeight()
+                    if (selection.stage == ThreadChannelsStage.Directory) {
+                        channelList(listModifier)
+                    } else {
+                        topics(listModifier) { selection.showDirectory() }
                     }
+                    PaneDivider()
+                    reader(Modifier.weight(1f).fillMaxHeight(), null)
                 }
             }
 
-            // The composer is a full-pane overlay, not a fourth column: one window keeps three
+            // The 版块目录 floats over the workspace; it owns the source switcher and the
+            // real 加入 action, so neither lives in the list header any more.
+            ThreadChannelDirectoryModal(
+                visible = directoryOpen,
+                state = state,
+                onEvent = store::dispatch,
+                selectedChannelId = selectedChannelId,
+                onSelectChannel = { channelId ->
+                    directoryOpen = false
+                    selectChannel(channelId)
+                },
+                onDismiss = { directoryOpen = false },
+            )
+
+            // The reducer requires a confirmation before unfollowing; the modal's 已加入
+            // routes here so that request can never become a silent dead end.
+            val followConfirmId = state.followConfirmChannelId
+            ThreadChannelFollowConfirmDialog(
+                visible = followConfirmId != null,
+                channelName = followConfirmId?.let { channelId -> state.channel(channelId)?.title },
+                onConfirm = { store.dispatch(ChannelEventV2.ConfirmChannelFollow) },
+                onCancel = { store.dispatch(ChannelEventV2.CancelChannelFollow) },
+            )
+
+            // The composer is a full-pane overlay, not a fourth column: one window keeps two
             // panes, and 发帖 is a task that temporarily owns the workspace.
             if (composing && composeSource != null && composeChannel != null) {
                 ChannelComposeOverlay(

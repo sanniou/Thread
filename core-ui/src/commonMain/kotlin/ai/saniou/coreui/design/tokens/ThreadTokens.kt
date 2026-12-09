@@ -156,20 +156,25 @@ private val ThreadPaperNeutrals = ThreadNeutrals(
     skeletonBase = 0xFFEDE9F4, skeletonSheen = 0xFFF6F3FA, shadow = 0x1F2A2140,
 )
 
+// Dark neutrals are blue-slate, never near-black neutral: the board's dark window body is
+// #202534 with a #282F43 rail and a #222736 card. Graphite keeps that slate cast (hue ≈ 225),
+// Aurora leans ~11° toward cyan so its teal accent still reads as the theme's identity. Text
+// colours were re-derived against the lighter surfaces; `ThreadTokenParityTest` gates the
+// ratios (measured: Graphite ink 13.5:1, inkSecondary 9.4:1, inkMuted 6.8:1; Aurora 14.2 / 9.9 / 7.3).
 private val ThreadGraphiteNeutrals = ThreadNeutrals(
     isDark = true,
-    surface = 0xFF0F131A, surfaceRaised = 0xFF161B24, surfaceSunken = 0xFF090C11,
-    hairline = 0xFF242B36, ink = 0xFFEDF1F7, inkSecondary = 0xFFB6BFCE,
-    inkMuted = 0xFF98A2B3, inkDisabled = 0xFF616B7A, scrim = 0xA6050810,
-    skeletonBase = 0xFF181E28, skeletonSheen = 0xFF212836, shadow = 0x66000000,
+    surface = 0xFF202534, surfaceRaised = 0xFF282F43, surfaceSunken = 0xFF171B26,
+    hairline = 0xFF363E56, ink = 0xFFEEF1F8, inkSecondary = 0xFFC3CBDB,
+    inkMuted = 0xFFA3AEC4, inkDisabled = 0xFF6C7690, scrim = 0xA60A0E18,
+    skeletonBase = 0xFF262D3E, skeletonSheen = 0xFF313A50, shadow = 0x66000000,
 )
 
 private val ThreadAuroraNeutrals = ThreadNeutrals(
     isDark = true,
-    surface = 0xFF0B1119, surfaceRaised = 0xFF121A24, surfaceSunken = 0xFF060A0F,
-    hairline = 0xFF1E2A38, ink = 0xFFE8F1F8, inkSecondary = 0xFFB4C6D6,
-    inkMuted = 0xFF93A6B8, inkDisabled = 0xFF5A6E80, scrim = 0xA6040A0F,
-    skeletonBase = 0xFF121B25, skeletonSheen = 0xFF1B2634, shadow = 0x66000000,
+    surface = 0xFF17212E, surfaceRaised = 0xFF1F2B3B, surfaceSunken = 0xFF101826,
+    hairline = 0xFF303E51, ink = 0xFFE9F1F9, inkSecondary = 0xFFBECCDA,
+    inkMuted = 0xFF9FB0C2, inkDisabled = 0xFF65778B, scrim = 0xA6040A0F,
+    skeletonBase = 0xFF1E2937, skeletonSheen = 0xFF283545, shadow = 0x66000000,
 )
 
 private val ThreadSolarisNeutrals = ThreadNeutrals(
@@ -224,6 +229,14 @@ private fun buildThreadScheme(
     val rose = accentOf(mode, ThreadAccent.Rose)
     val green = accentOf(mode, ThreadAccent.Green)
     val amber = accentOf(mode, ThreadAccent.Amber)
+    // Semantic softs (danger/success/warning) keep the 12 % wash; the accent plate is the one
+    // that must read as "tinted" on a dark panel. At 12 % over #202534 a poll card is invisible,
+    // so dark themes carry 20 % accent (and 26 % for a focused/selected plate), while light
+    // themes keep the authored 12 % / 18 % so Paper and Solaris are byte-identical. 20 % is the
+    // ceiling for the accent plate: a Filter chip prints `accent` on `accentSoft`, and Graphite
+    // Indigo is the tightest pair at 4.70:1 (≥4.5) — a 22 % mix drops that to 4.50:1.
+    val accentSoftMix = if (n.isDark) 0.80f else 0.88f
+    val selectionMix = if (n.isDark) 0.74f else 0.82f
     val soft = { base: Color -> lerp(base, n.surface, 0.88f) }
     return ThreadColorScheme(
         mode = mode,
@@ -239,7 +252,7 @@ private fun buildThreadScheme(
         inkDisabled = n.inkDisabled,
         accent = accent,
         onAccent = onAccent,
-        accentSoft = soft(accent),
+        accentSoft = lerp(accent, n.surface, accentSoftMix),
         onAccentSoft = lerp(accent, n.ink, 0.25f),
         danger = rose,
         dangerSoft = soft(rose),
@@ -248,7 +261,7 @@ private fun buildThreadScheme(
         warning = amber,
         warningSoft = soft(amber),
         focusRing = if (n.isDark) lerp(accent, Color.White, 0.12f) else lerp(accent, n.ink, 0.08f),
-        selection = lerp(accent, n.surface, 0.82f),
+        selection = lerp(accent, n.surface, selectionMix),
         unread = accent,
         scrim = n.scrim,
         skeletonBase = n.skeletonBase,

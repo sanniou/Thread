@@ -48,7 +48,7 @@ class WorkspaceSmokeTest {
         waitForIdle()
         onNodeWithTag(ThreadChannelsTestTags.Page).assertExists()
 
-        // The real catalog answered with nothing, so the directory is just the empty state.
+        // The real catalog answered with nothing, so the list is just the empty state.
         onNodeWithText("没有板块").assertExists()
         // Right pane: no topic is open yet.
         onNodeWithText("没有打开的主题").assertExists()
@@ -104,9 +104,6 @@ class WorkspaceSmokeTest {
 
         onNodeWithTag(ThreadShellTestTags.railItem(ThreadDestination.Channels)).performClick()
         waitForIdle()
-        onNodeWithContentDescription("刷新板块目录").performClick()
-        waitForIdle()
-
         onNodeWithText("板块目录读取失败").assertExists()
         onNodeWithText("目录接口超时").assertExists()
     }
@@ -189,21 +186,17 @@ class WorkspaceSmokeTest {
 
             onNodeWithTag(ThreadShellTestTags.railItem(ThreadDestination.Channels)).performClick()
             waitForIdle()
-            // 720–1023: directory + one right pane, no reader yet.
-            onNodeWithTag(ThreadChannelsTestTags.Directory).assertExists()
-            onNodeWithTag(ThreadChannelsTestTags.TopicList).assertExists()
-            onNodeWithTag(ThreadChannelsTestTags.Reader).assertDoesNotExist()
+            // 720–1023: channel list + reader; the directory is a modal now.
+            onNodeWithTag(ThreadChannelsTestTags.ChannelList).assertExists()
+            onNodeWithTag(ThreadChannelsTestTags.Reader).assertExists()
 
             onNodeWithText("综合版").performClick()
             waitForIdle()
             onNodeWithText("真实主题标题").performClick()
             waitForIdle()
 
+            // Two live columns: the reader opens beside the topic list; the list stays.
             onNodeWithTag(ThreadChannelsTestTags.Reader).assertExists()
-            onNodeWithTag(ThreadChannelsTestTags.TopicList).assertDoesNotExist()
-
-            onNodeWithContentDescription("返回主题列表").performClick()
-            waitForIdle()
             onNodeWithTag(ThreadChannelsTestTags.TopicList).assertExists()
         }
 
@@ -217,17 +210,17 @@ class WorkspaceSmokeTest {
             onNodeWithTag(ThreadShellTestTags.Rail).assertDoesNotExist()
             onNodeWithContentDescription(ThreadDestination.Channels.label).performClick()
             waitForIdle()
-            onNodeWithTag(ThreadChannelsTestTags.Directory).assertExists()
+            onNodeWithTag(ThreadChannelsTestTags.ChannelList).assertExists()
             onNodeWithTag(ThreadChannelsTestTags.TopicList).assertDoesNotExist()
 
             onNodeWithText("综合版").performClick()
             waitForIdle()
             onNodeWithTag(ThreadChannelsTestTags.TopicList).assertExists()
-            onNodeWithTag(ThreadChannelsTestTags.Directory).assertDoesNotExist()
+            onNodeWithTag(ThreadChannelsTestTags.ChannelList).assertDoesNotExist()
 
-            onNodeWithContentDescription("返回板块目录").performClick()
+            onNodeWithContentDescription("返回频道列表").performClick()
             waitForIdle()
-            onNodeWithTag(ThreadChannelsTestTags.Directory).assertExists()
+            onNodeWithTag(ThreadChannelsTestTags.ChannelList).assertExists()
         }
 
     @Test

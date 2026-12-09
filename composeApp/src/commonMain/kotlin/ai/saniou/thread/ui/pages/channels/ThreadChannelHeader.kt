@@ -44,10 +44,10 @@ import androidx.compose.ui.text.style.TextOverflow
 /**
  * 发帖 offered by the workspace for the selected board.
  *
- * The header composable is rendered by the topic-list pane, which is not this change's file
- * scope; the workspace installing an ambient affordance keeps one header implementation
- * instead of a second, drifting copy of the channel band. `null` means "this host or this
- * board cannot be posted to", and the action is then absent rather than disabled.
+ * The header is rendered by the topic-list pane; the workspace installing an ambient
+ * affordance keeps one header implementation instead of a second, drifting copy of the
+ * channel band. `null` means "this host or this board cannot be posted to", and the action
+ * is then absent rather than disabled.
  */
 internal class ChannelComposeAffordance(val onClick: () -> Unit)
 
@@ -58,8 +58,13 @@ internal val LocalChannelComposeAffordance =
 /**
  * Middle-pane channel header of the m28171 board: a 12dp `accentSoft` panel that opens the
  * topic list. Its first band is exactly [ThreadLayout.toolbarHeight] tall, so the channel
- * name sits on the same line as the directory and reader pane headers; the counts and the
+ * name sits on the same line as the list and reader pane headers; the counts and the
  * description follow underneath.
+ *
+ * The source tag/dropdown is gone from this band: source switching belongs to the 版块目录
+ * modal header, so a board header never advertises a second, fixed scope. 发帖 is the only
+ * primary action here, and the 版块 button opens the same directory modal as the list
+ * header (tagged [ThreadChannelsTestTags.ReaderDirectory] on this side).
  *
  * Every number is a real catalog field (`topicCount` / `postCount`, or the loaded topic
  * total when the catalog omitted a count). There is no invented cover, gradient or daily
@@ -70,6 +75,7 @@ internal fun ChannelHeader(
     state: ChannelStateV2,
     onEvent: (ChannelEventV2) -> Unit,
     onBack: (() -> Unit)?,
+    onOpenDirectory: (() -> Unit)? = null,
 ) {
     val colors = ThreadTheme.colors
     val typography = ThreadTheme.typography
@@ -82,8 +88,11 @@ internal fun ChannelHeader(
         ThreadPaneHeader(
             title = "主题",
             onBack = onBack,
-            backContentDescription = "返回板块目录",
-            actions = { RefreshTopicsAction(onEvent) },
+            backContentDescription = "返回频道列表",
+            actions = {
+                DirectoryAction(onOpenDirectory)
+                RefreshTopicsAction(onEvent)
+            },
         )
         return
     }
@@ -115,7 +124,7 @@ internal fun ChannelHeader(
                 ) {
                     if (onBack != null) {
                         ThreadIconButton(
-                            contentDescription = "返回板块目录",
+                            contentDescription = "返回频道列表",
                             onClick = onBack,
                             variant = ThreadIconButtonVariant.Plain,
                             size = ThreadIconButtonSize.Medium,
@@ -133,9 +142,7 @@ internal fun ChannelHeader(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false),
                     )
-                    if (source != null && source.name.isNotBlank()) {
-                        ThreadChip(label = source.name, variant = ThreadChipVariant.Tag)
-                    }
+                    DirectoryAction(onOpenDirectory)
                     RefreshTopicsAction(onEvent)
                     // 44dp accent CTA: the primary action of this band. The 56dp toolbar
                     // row leaves it 6dp of breathing room on each side.
@@ -205,6 +212,20 @@ internal fun ChannelHeader(
                 onSelectClassify = { id -> onEvent(ChannelForumEventV2.SetClassify(id)) },
             )
         }
+    }
+}
+
+@Composable
+private fun DirectoryAction(onOpenDirectory: (() -> Unit)?) {
+    if (onOpenDirectory == null) return
+    ThreadIconButton(
+        contentDescription = "版块目录",
+        onClick = onOpenDirectory,
+        modifier = Modifier.testTag(ThreadChannelsTestTags.ReaderDirectory),
+        variant = ThreadIconButtonVariant.Plain,
+        size = ThreadIconButtonSize.Small,
+    ) {
+        ThreadIcon(name = ThreadIconName.Channels)
     }
 }
 

@@ -9,6 +9,7 @@ import ai.saniou.coreui.design.primitives.ThreadEmptyKind
 import ai.saniou.coreui.design.primitives.ThreadField
 import ai.saniou.coreui.design.primitives.ThreadFieldType
 import ai.saniou.coreui.design.primitives.ThreadKeycap
+import ai.saniou.coreui.design.primitives.ThreadRemoteImage
 import ai.saniou.coreui.design.primitives.ThreadSkeletonRow
 import ai.saniou.coreui.design.primitives.threadHovered
 import ai.saniou.coreui.design.tokens.ThreadLayout
@@ -36,6 +37,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -63,12 +65,13 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 
 /**
- * Middle column: the selected channel's real topic page.
+ * The selected channel's real topic page.
  *
  * The header (see [ChannelHeader]) is the board's tinted channel block; the rows below are
- * two-line rows of contract §4 — `bodyStrong` title, one meta line, no excerpt (the reader
- * carries the body). Paging stays the v2 store's own (`LoadMore` / `Retry`), so this pane
- * only renders the four states the store exposes.
+ * the board's 56dp topic rows: a real cover when the topic's channel carries one, else the
+ * author's initial disc, a 15sp title, one meta line and a right column with the real
+ * reply count, relative time and unread dot. Paging stays the v2 store's own
+ * (`LoadMore` / `Retry`), so this pane only renders the four states the store exposes.
  */
 @Composable
 fun ThreadTopicListPane(
@@ -78,13 +81,19 @@ fun ThreadTopicListPane(
     onSelectTopic: (String) -> Unit,
     modifier: Modifier = Modifier,
     onBack: (() -> Unit)? = null,
+    onOpenDirectory: (() -> Unit)? = null,
 ) {
     Column(
         modifier = modifier
             .fillMaxHeight()
             .testTag(ThreadChannelsTestTags.TopicList),
     ) {
-        ChannelHeader(state = state, onEvent = onEvent, onBack = onBack)
+        ChannelHeader(
+            state = state,
+            onEvent = onEvent,
+            onBack = onBack,
+            onOpenDirectory = onOpenDirectory,
+        )
         if (state.supportsSearch && state.selectedChannel != null) {
             TopicSearchField(state = state, onEvent = onEvent)
         }
@@ -108,6 +117,7 @@ fun ThreadTopicListPane(
                     items(items = state.searchResults, key = { topic -> topic.id }) { topic ->
                         TopicRow(
                             topic = topic,
+                            coverUrl = state.topicCoverUrl(topic),
                             selected = topic.topicId == selectedTopicId,
                             onClick = { onSelectTopic(topic.topicId) },
                         )
@@ -148,6 +158,7 @@ fun ThreadTopicListPane(
                     items(items = state.topics, key = { topic -> topic.id }) { topic ->
                         TopicRow(
                             topic = topic,
+                            coverUrl = state.topicCoverUrl(topic),
                             selected = topic.topicId == selectedTopicId,
                             onClick = { onSelectTopic(topic.topicId) },
                         )
@@ -228,12 +239,18 @@ private fun SearchFooter(state: ChannelStateV2, onEvent: (ChannelEventV2) -> Uni
 }
 
 /**
- * One 56dp topic row of the board: 28dp avatar, 15sp title, one meta line, and a right
- * column with the real reply count, the time and the unread dot. Selection is the
- * `accentSoft` fill plus a 2dp accent bar; hover is the 80ms `surfaceSunken` fade.
+ * One 56dp topic row of the board: 36dp cover (real channel artwork when the catalog has
+ * one, else the author's initial disc), 15sp title, one meta line, and a right column with
+ * the real reply count, the time and the unread dot. Selection is the `accentSoft` fill
+ * plus a 2dp accent bar; hover is the 80ms `surfaceSunken` fade.
  */
 @Composable
-private fun TopicRow(topic: ChannelTopicV2, selected: Boolean, onClick: () -> Unit) {
+private fun TopicRow(
+    topic: ChannelTopicV2,
+    coverUrl: String?,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
     val colors = ThreadTheme.colors
     val typography = ThreadTheme.typography
     val spacing = ThreadTheme.spacing
@@ -280,7 +297,22 @@ private fun TopicRow(topic: ChannelTopicV2, selected: Boolean, onClick: () -> Un
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(spacing.s12),
     ) {
-        ThreadAvatar(name = feed.authorName, size = ThreadLayout.avatarSmall)
+        if (!coverUrl.isNullOrBlank()) {
+            Box(
+                modifier = Modifier
+                    .size(ThreadLayout.channelTile)
+                    .clip(RoundedCornerShape(ThreadTheme.radius.sm))
+                    .background(colors.surfaceSunken),
+            ) {
+                ThreadRemoteImage(
+                    url = coverUrl,
+                    contentDescription = null,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        } else {
+            ThreadAvatar(name = feed.authorName, size = ThreadLayout.avatarSmall)
+        }
         Column(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(spacing.s2),
@@ -387,4 +419,17 @@ private fun TopicListFooter(state: ChannelStateV2, onEvent: (ChannelEventV2) -> 
             )
         }
     }
+}
+
+/**
+ * Real cover of a topic row: the channel's square logo, else its banner.
+ *
+ * The feed mapper carries no per-topic image today, so a topic whose board has no artwork
+ * keeps the author's initial disc instead of a fabricated picture.
+ */
+private fun ChannelStateV2.topicCoverUrl(topic: ChannelTopicV2): String? {
+    val channel = topic.feed.channelId.takeIf { it.isNotBlank() }?.let(::channel)
+        ?: selectedChannel
+    return channel?.logoUrl?.takeIf { it.isNotBlank() }
+        ?: channel?.bannerUrl?.takeIf { it.isNotBlank() }
 }

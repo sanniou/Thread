@@ -34,8 +34,8 @@ class WorkspaceLayoutTest {
         onNodeWithTag(ThreadShellTestTags.railItem(ThreadDestination.Channels))
             .assertWidthIsEqualTo(56.dp)
             .assertHeightIsEqualTo(56.dp)
-        onNodeWithTag(ThreadChannelsTestTags.Directory).assertWidthIsEqualTo(240.dp)
-        val directoryTop = onNodeWithTag(ThreadChannelsTestTags.Directory)
+        onNodeWithTag(ThreadChannelsTestTags.ChannelList).assertWidthIsEqualTo(320.dp)
+        val listTop = onNodeWithTag(ThreadChannelsTestTags.ChannelList)
             .fetchSemanticsNode().positionInRoot.y
 
         onNodeWithText("综合版").performClick()
@@ -46,8 +46,8 @@ class WorkspaceLayoutTest {
             .fetchSemanticsNode().positionInRoot.y
         val readerTop = onNodeWithTag(ThreadChannelsTestTags.Reader)
             .fetchSemanticsNode().positionInRoot.y
-        assertEquals(directoryTop, topicTop, "the directory and topic panes must share a top edge")
-        assertEquals(directoryTop, readerTop, "the reader pane must share the same top edge")
+        assertEquals(listTop, topicTop, "the list and topic panes must share a top edge")
+        assertEquals(listTop, readerTop, "the reader pane must share the same top edge")
 
         onNodeWithText(ThreadDestination.Feed.label).performClick()
         waitForIdle()
