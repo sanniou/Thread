@@ -28,10 +28,10 @@ import androidx.compose.ui.semantics.semantics
 const val ThreadPostImageTileTag: String = "thread-post-image-tile"
 
 /**
- * Image grid: one image fills the measure at its own ratio, two or more tile into rows of three.
- *
- * The board shows a single wide image above the poll; keeping the same measure means the
- * image never looks wider than the text it belongs to.
+ * Image grid: one image fills the measure at its own ratio; two tile 2×1, three 3×1,
+ * four 2×2 and five to nine fill a 3-column grid. The board shows a single wide image above
+ * the poll; keeping the same measure means the image never looks wider than the text it
+ * belongs to.
  *
  * The grid is also the only place that knows the viewer's paging list: it hands over every
  * image (URL plus the source's own alt text) and the index of the cell that was clicked, so
@@ -68,13 +68,19 @@ internal fun PostImages(images: List<PostMedia>) {
         )
         return
     }
+    val columns = when (visible.size) {
+        2 -> 2
+        3 -> 3
+        4 -> 2
+        else -> 3
+    }
     Column(verticalArrangement = Arrangement.spacedBy(spacing.s8)) {
-        visible.chunked(3).forEachIndexed { rowIndex, row ->
+        visible.chunked(columns).forEachIndexed { rowIndex, row ->
             Row(horizontalArrangement = Arrangement.spacedBy(spacing.s8)) {
                 row.forEachIndexed { columnIndex, image ->
                     // Index into the full list, not the visible window: the viewer must open
                     // on the image that was clicked and still page through the rest.
-                    val imageIndex = rowIndex * 3 + columnIndex
+                    val imageIndex = rowIndex * columns + columnIndex
                     ImageCell(
                         url = image.thumbnailUrl ?: image.url,
                         contentDescription = image.description,
@@ -101,7 +107,7 @@ internal fun PostImages(images: List<PostMedia>) {
                         }
                     }
                 }
-                repeat(3 - row.size) { Spacer(modifier = Modifier.weight(1f)) }
+                repeat(columns - row.size) { Spacer(modifier = Modifier.weight(1f)) }
             }
         }
     }

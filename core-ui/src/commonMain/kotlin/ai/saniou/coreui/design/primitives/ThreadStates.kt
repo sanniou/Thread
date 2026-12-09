@@ -65,8 +65,8 @@ fun ThreadEmpty(
         if (icon != null) icon()
         BasicText(
             text = title,
-            style = typography.display.copy(
-                color = if (kind == ThreadEmptyKind.Error) colors.danger else colors.ink,
+            style = typography.heading.copy(
+                color = colors.ink,
                 textAlign = TextAlign.Center,
             ),
         )
@@ -82,7 +82,7 @@ fun ThreadEmpty(
                 ThreadButton(
                     text = actionLabel,
                     onClick = onAction,
-                    variant = if (kind == ThreadEmptyKind.Error) ThreadButtonVariant.Danger else ThreadButtonVariant.Primary,
+                    variant = ThreadButtonVariant.Primary,
                 )
             }
             if (secondaryLabel != null && onSecondary != null) {

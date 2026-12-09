@@ -5,14 +5,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowUpward
-import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.ThumbUp as ThumbUpFilledIcon
 import androidx.compose.material.icons.outlined.AlternateEmail
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.CollectionsBookmark
 import androidx.compose.material.icons.outlined.EmojiEmotions
-import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Forum
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Home
@@ -20,6 +19,7 @@ import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.MailOutline
 import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.ThumbUp
 import androidx.compose.material.icons.outlined.Reply
 import androidx.compose.material.icons.outlined.RssFeed
 import androidx.compose.material.icons.outlined.Search
@@ -60,12 +60,13 @@ enum class ThreadIconName(val vector: ImageVector) {
     Image(Icons.Outlined.Image),
     Emoji(Icons.Outlined.EmojiEmotions),
     Preview(Icons.Outlined.Visibility),
+    Visibility(Icons.Outlined.Visibility),
     Mention(Icons.Outlined.AlternateEmail),
     Reply(Icons.Outlined.Reply),
     Comment(Icons.Outlined.ChatBubbleOutline),
     Send(Icons.Filled.ArrowUpward),
-    Like(Icons.Outlined.FavoriteBorder),
-    Liked(Icons.Filled.Favorite),
+    ThumbUp(Icons.Outlined.ThumbUp),
+    ThumbUpFilled(Icons.Filled.ThumbUpFilledIcon),
     Bookmark(Icons.Outlined.BookmarkBorder),
 }
 

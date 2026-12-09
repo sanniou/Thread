@@ -7,6 +7,7 @@ import ai.saniou.coreui.design.tokens.ThreadTheme
 import ai.saniou.coreui.design.tokens.ThreadThemeMode
 import ai.saniou.thread.ui.shell.ThreadDestination
 import ai.saniou.thread.ui.pages.channels.PostImages
+import ai.saniou.thread.ui.pages.channels.ThreadChannelsTestTags
 import ai.saniou.thread.ui.pages.channels.ThreadImageItem
 import ai.saniou.thread.ui.pages.channels.ThreadImageViewerHost
 import ai.saniou.thread.ui.pages.channels.ThreadImageViewerState
@@ -111,6 +112,26 @@ class DesignParityScreenshotTest {
         writePng(
             onNodeWithTag(ThreadShellTestTags.Shell).captureToImage(),
             "design-channels-three-pane.png",
+        )
+    }
+
+    @Test
+    fun readerParity() = runDesktopComposeUiTest(width = 1440, height = 900) {
+        setContent {
+            WorkspaceTestHost(
+                channelDependencies = WorkspaceChannelDependencies(),
+                threadDependencies = WorkspaceThreadDependencies(),
+            )
+        }
+        waitForIdle()
+        onNodeWithText("综合版").performClick()
+        waitForIdle()
+        onNodeWithText("真实主题标题").performClick()
+        waitForIdle()
+        onNodeWithTag(ThreadChannelsTestTags.Reader).assertExists()
+        writePng(
+            onNodeWithTag(ThreadChannelsTestTags.Reader).captureToImage(),
+            "design-reader-parity.png",
         )
     }
 

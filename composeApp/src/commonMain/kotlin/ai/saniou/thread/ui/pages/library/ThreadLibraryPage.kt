@@ -4,10 +4,9 @@ import ai.saniou.coreui.design.primitives.ThreadButton
 import ai.saniou.coreui.design.primitives.ThreadButtonSize
 import ai.saniou.coreui.design.primitives.ThreadButtonVariant
 import ai.saniou.coreui.design.primitives.ThreadDialog
-import ai.saniou.coreui.design.primitives.ThreadSurface
+import ai.saniou.coreui.design.primitives.ThreadEmpty
 import ai.saniou.coreui.design.primitives.ThreadTabs
 import ai.saniou.coreui.design.primitives.ThreadTabItem
-import ai.saniou.coreui.design.tokens.ThreadSurfaceLevel
 import ai.saniou.coreui.design.tokens.ThreadTheme
 import ai.saniou.thread.domain.model.forum.SavedPostDraft
 import ai.saniou.thread.domain.model.history.HistoryItem
@@ -38,6 +37,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import kotlin.time.Clock
 import kotlinx.coroutines.CancellationException
@@ -193,13 +193,10 @@ fun ThreadLibraryPage(
                         }
                         if (drafts.isEmpty()) {
                             item {
-                                ThreadSurface(
-                                    level = ThreadSurfaceLevel.Sunken,
-                                    modifier = Modifier.fillMaxWidth(),
-                                ) {
-                                    BasicText(
-                                        text = "草稿箱是空的。发帖时写了一半的内容会自动保存在这里。",
-                                        style = typography.body.copy(color = colors.inkSecondary),
+                                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                                    ThreadEmpty(
+                                        title = "草稿箱是空的",
+                                        message = "发帖时写了一半的内容会自动保存在这里。",
                                     )
                                 }
                             }
@@ -222,20 +219,18 @@ fun ThreadLibraryPage(
                     LibraryTab.History, LibraryTab.ReadLater -> {
                         if (rows.isEmpty() && !loading && error == null) {
                             item {
-                                ThreadSurface(
-                                    level = ThreadSurfaceLevel.Sunken,
-                                    modifier = Modifier.fillMaxWidth(),
-                                ) {
-                                    BasicText(
-                                        text = if (tab == LibraryTab.History) {
-                                            "还没有阅读记录。打开帖子或文章后会出现在这里。"
-                                        } else {
-                                            "稍后读是空的。在帖子里点收藏旁边的稍后读即可保存。"
-                                        },
-                                        style = typography.body.copy(
-                                            color = colors.inkSecondary,
-                                        ),
-                                    )
+                                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                                    if (tab == LibraryTab.History) {
+                                        ThreadEmpty(
+                                            title = "还没有阅读记录",
+                                            message = "打开帖子或文章后会出现在这里。",
+                                        )
+                                    } else {
+                                        ThreadEmpty(
+                                            title = "稍后读是空的",
+                                            message = "在帖子里点收藏旁边的稍后读即可保存。",
+                                        )
+                                    }
                                 }
                             }
                         }

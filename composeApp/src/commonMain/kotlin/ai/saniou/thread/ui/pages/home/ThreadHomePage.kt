@@ -2,6 +2,7 @@ package ai.saniou.thread.ui.pages.home
 
 import ai.saniou.coreui.design.primitives.ThreadIcon
 import ai.saniou.coreui.design.primitives.ThreadIconName
+import ai.saniou.coreui.design.primitives.ThreadEmpty
 import ai.saniou.coreui.design.primitives.ThreadAvatar
 import ai.saniou.coreui.design.primitives.ThreadRemoteImage
 import ai.saniou.coreui.design.primitives.ThreadRow
@@ -153,10 +154,10 @@ fun ThreadHomePage(
 
         if (recent.isEmpty()) {
             item {
-                ThreadSurface(level = ThreadSurfaceLevel.Sunken) {
-                    BasicText(
-                        "还没有阅读记录。打开一个帖子或文章后，这里会出现继续阅读。",
-                        style = typography.body.copy(color = colors.inkSecondary),
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    ThreadEmpty(
+                        title = "还没有阅读记录",
+                        message = "打开一个帖子或文章后，这里会出现继续阅读。",
                     )
                 }
             }

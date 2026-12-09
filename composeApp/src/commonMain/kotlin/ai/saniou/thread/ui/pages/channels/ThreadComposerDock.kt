@@ -8,6 +8,8 @@ import ai.saniou.coreui.design.primitives.ThreadIconName
 import ai.saniou.coreui.design.primitives.ThreadIconButton
 import ai.saniou.coreui.design.primitives.ThreadIconButtonSize
 import ai.saniou.coreui.design.primitives.ThreadIconButtonVariant
+import ai.saniou.coreui.design.primitives.ThreadSurface
+import ai.saniou.coreui.design.tokens.ThreadSurfaceLevel
 import ai.saniou.coreui.design.tokens.ThreadLayout
 import ai.saniou.coreui.design.tokens.ThreadTheme
 import ai.saniou.thread.feature.thread.ThreadEvent
@@ -56,10 +58,10 @@ import androidx.compose.ui.unit.dp
  * `maxPostLength` and the draft is within 20 characters of it; `Ctrl+Enter` sends from inside
  * the field.
  *
- * The field draws its own 2dp focus ring (`ThreadField` → `threadFocusRing`); the dock's only chrome
- * is the hairline on top, because the reader body scrolls under it. The emoji glyph sits in the
- * field's trailing slot (it inserts text, it is not a dock key), and the send key is the board's
- * 40dp accent circle with a paper-plane glyph.
+ * The field draws its own 2dp focus ring (`ThreadField` → `threadFocusRing`). The dock floats
+ * as a raised 12dp pill inset 16dp from the reader edges, so it has no flush top hairline. The
+ * emoji glyph sits in the field's trailing slot (it inserts text, it is not a dock key), and
+ * the send key is the board's 40dp accent circle with a paper-plane glyph.
  */
 @Composable
 internal fun ComposerDock(state: ThreadState, onEvent: (ThreadEvent) -> Unit) {
@@ -71,10 +73,10 @@ internal fun ComposerDock(state: ThreadState, onEvent: (ThreadEvent) -> Unit) {
     val canSend = composer.canSend(dialect, state.isLocked)
     val limit = dialect.maxPostLength
     val overLimit = composer.isOverLimit(dialect)
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .background(colors.surfaceRaised)
+            .padding(spacing.s16)
             .testTag(ThreadChannelsTestTags.ComposerDock)
             .onPreviewKeyEvent { event ->
                 val sends = event.type == KeyEventType.KeyDown &&
@@ -88,101 +90,108 @@ internal fun ComposerDock(state: ThreadState, onEvent: (ThreadEvent) -> Unit) {
                 }
             },
     ) {
-        ThreadHairline()
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(spacing.s12),
-            verticalArrangement = Arrangement.spacedBy(spacing.s6),
+        ThreadSurface(
+            modifier = Modifier.fillMaxWidth(),
+            level = ThreadSurfaceLevel.Raised,
+            shapeRadius = 12.dp,
+            showHairline = true,
+            contentPadding = spacing.s12,
         ) {
-            if (composer.replyToName != null) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(spacing.s6),
+            ) {
+                if (composer.replyToName != null) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(spacing.s8),
+                    ) {
+                        BasicText(
+                            text = "回复 @${composer.replyToName}",
+                            style = typography.meta.copy(color = colors.accent),
+                            modifier = Modifier.weight(1f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        ThreadIconButton(
+                            contentDescription = "取消回复目标",
+                            onClick = { onEvent(ThreadEvent.ClearComposerTarget) },
+                            variant = ThreadIconButtonVariant.Plain,
+                            size = ThreadIconButtonSize.Small,
+                        ) {
+                            ThreadIcon(name = ThreadIconName.Close)
+                        }
+                    }
+                }
+                // One dock row, exactly like the board: icon group · white pill field · blue send.
                 Row(
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(spacing.s8),
                 ) {
-                    BasicText(
-                        text = "回复 @${composer.replyToName}",
-                        style = typography.meta.copy(color = colors.accent),
-                        modifier = Modifier.weight(1f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    ThreadIconButton(
-                        contentDescription = "取消回复目标",
-                        onClick = { onEvent(ThreadEvent.ClearComposerTarget) },
-                        variant = ThreadIconButtonVariant.Plain,
-                        size = ThreadIconButtonSize.Small,
-                    ) {
-                        ThreadIcon(name = ThreadIconName.Close)
+                    // Only the tools the dialect really accepts: a glyph that opens nothing is
+                    // the kind of decoration the board never shows.
+                    if (dialect.supportsMediaAttachments || dialect.supportsComposer) {
+                        DockIcon(
+                            icon = ThreadIconName.Image,
+                            description = "附件与图片",
+                            enabled = !composer.sending,
+                            onClick = { onEvent(ThreadEvent.OpenAttachments) },
+                        )
                     }
-                }
-            }
-            // One dock row, exactly like the board: icon group · white pill field · blue send.
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(spacing.s8),
-            ) {
-                // Only the tools the dialect really accepts: a glyph that opens nothing is
-                // the kind of decoration the board never shows.
-                if (dialect.supportsMediaAttachments || dialect.supportsComposer) {
-                    DockIcon(
-                        icon = ThreadIconName.Image,
-                        description = "附件与图片",
+                    if (dialect.supportsMentions) {
+                        DockIcon(
+                            icon = ThreadIconName.Mention,
+                            description = "提及成员",
+                            enabled = !composer.sending,
+                            onClick = { onEvent(ThreadEvent.DraftChanged(insertMentionThread(composer.text))) },
+                        )
+                    }
+                    if (dialect.supportsComposer) {
+                        DockIcon(
+                            icon = ThreadIconName.Preview,
+                            description = "预览",
+                            enabled = !composer.sending,
+                            onClick = { onEvent(ThreadEvent.ToggleComposerPreview) },
+                        )
+                    }
+                    ThreadField(
+                        value = composer.text,
+                        onValueChange = { text -> onEvent(ThreadEvent.DraftChanged(text)) },
+                        modifier = Modifier.weight(1f),
+                        type = ThreadFieldType.SingleLine,
+                        placeholder = "说点什么…",
+                        errorMessage = composer.error,
                         enabled = !composer.sending,
-                        onClick = { onEvent(ThreadEvent.OpenAttachments) },
+                        fieldContentDescription = "回复内容",
+                        trailing = if (dialect.supportsEmoticonTokens) {
+                            {
+                                FieldEmojiGlyph(
+                                    enabled = !composer.sending,
+                                    onClick = { onEvent(ThreadEvent.ToggleEmojiPicker) },
+                                )
+                            }
+                        } else {
+                            null
+                        },
+                    )
+                    // The counter is a warning, not a readout: it appears only near the ceiling.
+                    if (limit != null && limit - composer.text.length <= 20) {
+                        BasicText(
+                            text = "${composer.text.length}/$limit",
+                            style = typography.meta.copy(
+                                color = if (overLimit) colors.danger else colors.inkMuted,
+                                fontFeatureSettings = "tnum",
+                            ),
+                            maxLines = 1,
+                        )
+                    }
+                    SendButton(
+                        enabled = canSend,
+                        sending = composer.sending,
+                        onClick = { onEvent(ThreadEvent.SendReply) },
                     )
                 }
-                if (dialect.supportsMentions) {
-                    DockIcon(
-                        icon = ThreadIconName.Mention,
-                        description = "提及成员",
-                        enabled = !composer.sending,
-                        onClick = { onEvent(ThreadEvent.DraftChanged(insertMentionThread(composer.text))) },
-                    )
-                }
-                if (dialect.supportsComposer) {
-                    DockIcon(
-                        icon = ThreadIconName.Preview,
-                        description = "预览",
-                        enabled = !composer.sending,
-                        onClick = { onEvent(ThreadEvent.ToggleComposerPreview) },
-                    )
-                }
-                ThreadField(
-                    value = composer.text,
-                    onValueChange = { text -> onEvent(ThreadEvent.DraftChanged(text)) },
-                    modifier = Modifier.weight(1f),
-                    type = ThreadFieldType.SingleLine,
-                    placeholder = "说点什么…",
-                    errorMessage = composer.error,
-                    enabled = !composer.sending,
-                    fieldContentDescription = "回复内容",
-                    trailing = if (dialect.supportsEmoticonTokens) {
-                        {
-                            FieldEmojiGlyph(
-                                enabled = !composer.sending,
-                                onClick = { onEvent(ThreadEvent.ToggleEmojiPicker) },
-                            )
-                        }
-                    } else {
-                        null
-                    },
-                )
-                // The counter is a warning, not a readout: it appears only near the ceiling.
-                if (limit != null && limit - composer.text.length <= 20) {
-                    BasicText(
-                        text = "${composer.text.length}/$limit",
-                        style = typography.meta.copy(
-                            color = if (overLimit) colors.danger else colors.inkMuted,
-                            fontFeatureSettings = "tnum",
-                        ),
-                        maxLines = 1,
-                    )
-                }
-                SendButton(
-                    enabled = canSend,
-                    sending = composer.sending,
-                    onClick = { onEvent(ThreadEvent.SendReply) },
-                )
             }
         }
     }

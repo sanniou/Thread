@@ -5,6 +5,8 @@ import ai.saniou.thread.feature.feed.FeedSourceFailure
 import ai.saniou.thread.ui.pages.feed.ThreadFeedTestTags
 import ai.saniou.thread.ui.shell.ThreadDestination
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -46,6 +48,29 @@ class WorkspaceFeedWiringTest {
             // The row prints the payload's own channel, time and count.
             onNodeWithText("综合版 · 2 小时前 · 12 回复").assertExists()
             onNodeWithTag(ThreadFeedTestTags.Rows).assertExists()
+        }
+
+    @Test
+    fun aSavedRowKeepsItsChannelMetaAndPrintsTheStar() =
+        runDesktopComposeUiTest(width = 1440, height = 900) {
+            val feeds = WorkspaceFeedDependencies(
+                page = { _, _ ->
+                    Result.success(threadTestFeedPage(items = threadTestFeedRows()))
+                },
+            )
+            setContent {
+                WorkspaceTestHost(
+                    channelDependencies = WorkspaceChannelDependencies(),
+                    feedDependencies = feeds,
+                )
+            }
+            waitForIdle()
+            onNodeWithText(ThreadDestination.Feed.label).performClick()
+            waitForIdle()
+
+            // The channel name leads the meta line, and the saved row alone carries the star.
+            onAllNodesWithText("综合版 · 2 小时前 · 12 回复").onFirst().assertExists()
+            onNodeWithContentDescription("已收藏").assertExists()
         }
 
     @Test

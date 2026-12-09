@@ -13,6 +13,7 @@ import ai.saniou.thread.domain.model.SourceCapabilities
 import ai.saniou.thread.feature.thread.ThreadDependencies
 import ai.saniou.thread.feature.thread.ThreadEvent
 import ai.saniou.thread.feature.thread.ThreadState
+import ai.saniou.thread.feature.thread.ThreadJumpDialog
 import ai.saniou.thread.feature.thread.ThreadStore
 import ai.saniou.thread.feature.threadInitialState
 import androidx.compose.animation.AnimatedContent
@@ -124,46 +125,62 @@ fun ThreadReaderPane(
     val colors = ThreadTheme.colors
     val motion = ThreadTheme.motion
     val header = state.header
+    // Wide workspaces compose the reader beside live lists and pass no back action; the
+    // compact drill-down always supplies one. Wide drops the 56dp bar so the title appears
+    // exactly once, in the body.
+    val wide = onBack == null
     val shift = with(LocalDensity.current) { ThreadLayout.readerSwapShift.roundToPx() }
-    Column(
+    Box(
         modifier = modifier
             .fillMaxHeight()
             .testTag(testTag),
     ) {
-        ReaderToolbar(
-            // Board crumb: board / topic. The large title lives in the body, so the bar keeps
-            // the reader oriented without repeating the 30sp heading.
-            title = header?.channelName?.takeIf { it.isNotBlank() }
-                ?: header?.sourceName?.takeIf { it.isNotBlank() }
-                ?: "阅读",
-            subtitle = header?.title?.takeIf { it.isNotBlank() },
-            onBack = onBack,
-            onRefresh = { onEvent(ThreadEvent.Refresh) },
-            backContentDescription = backContentDescription,
-        )
-        AnimatedContent(
-            targetState = state,
-            // Same topic ⇒ same content, so a floor, a like or a keystroke never re-runs the
-            // swap; a different topic is a new content key and gets the 180ms transition.
-            contentKey = { frame -> frame.header?.topicId },
-            modifier = Modifier.fillMaxWidth().weight(1f),
-            transitionSpec = {
-                if (motion.reducedMotion) {
-                    val fade = tween<Float>(motion.fadeMs(motion.standardMs))
-                    fadeIn(fade) togetherWith fadeOut(fade)
-                } else {
-                    val fade = motion.tweenSpec<Float>(motion.standardMs, motion.easeInOutCubic)
-                    val slide = motion.tweenSpec<IntOffset>(motion.standardMs, motion.easeInOutCubic)
-                    (fadeIn(fade) + slideInVertically(slide) { shift }) togetherWith fadeOut(fade)
-                }
-            },
-            label = "thread-reader-topic",
-        ) { current ->
-            ReaderBody(state = current, onEvent = onEvent, modifier = Modifier.fillMaxSize())
+        Column(modifier = Modifier.fillMaxSize()) {
+            if (!wide) {
+                ReaderToolbar(
+                    // Compact crumb: board / topic. The large title lives in the body, so
+                    // the bar keeps the reader oriented without repeating the heading.
+                    title = header?.channelName?.takeIf { it.isNotBlank() }
+                        ?: header?.sourceName?.takeIf { it.isNotBlank() }
+                        ?: "阅读",
+                    subtitle = header?.title?.takeIf { it.isNotBlank() },
+                    onBack = onBack,
+                    onRefresh = { onEvent(ThreadEvent.Refresh) },
+                    backContentDescription = backContentDescription,
+                )
+            }
+            AnimatedContent(
+                targetState = state,
+                // Same topic ⇒ same content, so a floor, a like or a keystroke never re-runs
+                // the swap; a different topic is a new content key and gets the transition.
+                contentKey = { frame -> frame.header?.topicId },
+                modifier = Modifier.fillMaxWidth().weight(1f),
+                transitionSpec = {
+                    if (motion.reducedMotion) {
+                        val fade = tween<Float>(motion.fadeMs(motion.standardMs))
+                        fadeIn(fade) togetherWith fadeOut(fade)
+                    } else {
+                        val fade =
+                            motion.tweenSpec<Float>(motion.standardMs, motion.easeInOutCubic)
+                        val slide =
+                            motion.tweenSpec<IntOffset>(motion.standardMs, motion.easeInOutCubic)
+                        (fadeIn(fade) +
+                            slideInVertically(slide) { shift }) togetherWith fadeOut(fade)
+                    }
+                },
+                label = "thread-reader-topic",
+            ) { current ->
+                ReaderBody(state = current, onEvent = onEvent, modifier = Modifier.fillMaxSize())
+            }
+            when {
+                state.canCompose -> ComposerDock(state = state, onEvent = onEvent)
+                state.isLocked -> LockedNotice()
+            }
         }
-        when {
-            state.canCompose -> ComposerDock(state = state, onEvent = onEvent)
-            state.isLocked -> LockedNotice()
+        // The title menu's jump reuses the reducer's own dialog; without this host it would
+        // be an event that changed a flag nobody draws.
+        if (state.jumpDialogOpen) {
+            ThreadJumpDialog(state = state, onEvent = onEvent)
         }
     }
 }
@@ -194,7 +211,6 @@ internal fun ReaderFloors(state: ThreadState, onEvent: (ThreadEvent) -> Unit) {
             itemsIndexed(items = posts, key = { _, post -> post.id }) { index, post ->
                 PostFloor(
                     post = post,
-                    canReply = state.canCompose,
                     supportsLike = state.dialect.supportsLike,
                     likeLabel = state.dialect.likeLabel,
                     nested = state.visibleNested(post),

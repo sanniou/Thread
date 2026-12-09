@@ -4,10 +4,9 @@ import ai.saniou.coreui.design.primitives.ThreadButton
 import ai.saniou.coreui.design.primitives.ThreadButtonSize
 import ai.saniou.coreui.design.primitives.ThreadButtonVariant
 import ai.saniou.coreui.design.primitives.ThreadDialog
-import ai.saniou.coreui.design.primitives.ThreadSurface
+import ai.saniou.coreui.design.primitives.ThreadEmpty
 import ai.saniou.coreui.design.primitives.ThreadTabs
 import ai.saniou.coreui.design.primitives.ThreadTabItem
-import ai.saniou.coreui.design.tokens.ThreadSurfaceLevel
 import ai.saniou.coreui.design.tokens.ThreadTheme
 import ai.saniou.thread.domain.model.inbox.InboxEvent
 import ai.saniou.thread.domain.model.inbox.InboxFilter
@@ -259,17 +258,14 @@ fun ThreadInboxPage(
             ) {
                 if (events.isEmpty() && !loading && error == null) {
                     item {
-                        ThreadSurface(
-                            level = ThreadSurfaceLevel.Sunken,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            BasicText(
-                                text = when (tab) {
-                                    InboxTab.All -> "消息箱是空的。"
-                                    InboxTab.Likes -> "没有点赞消息。"
-                                    else -> "没有${tab.label}消息。"
+                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                            ThreadEmpty(
+                                title = when (tab) {
+                                    InboxTab.All -> "消息箱是空的"
+                                    InboxTab.Likes -> "没有点赞消息"
+                                    else -> "没有${tab.label}消息"
                                 },
-                                style = typography.body.copy(color = colors.inkSecondary),
+                                message = "收到新的互动后会出现在这里。",
                             )
                         }
                     }

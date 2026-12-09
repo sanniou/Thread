@@ -21,6 +21,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
@@ -47,15 +49,15 @@ import androidx.compose.ui.window.PopupProperties
 /**
  * One floor of contract §7.2.
  *
- * The header is `#N` in `meta`, the author in `bodyStrong`, the server's own badges and time,
- * then the actions right-aligned: the like control paints the real `liked` flag as a filled
- * (Secondary) or outline (Ghost) button and prints the real count, and reply is ghost text.
- * The body stops at the 68-character measure and starts on the same 16dp gutter as the title.
+ * The header keeps `#N` in a fixed 32dp gutter left of the avatar, then the author in
+ * `bodyStrong`, the server's own badges and time, and the actions right-aligned: the like
+ * control paints the real `liked` flag as a filled or outline thumb and prints the real count.
+ * Reply lives in the dock, never as a per-floor glyph. The body stops at the 68-character
+ * measure and starts on the same 16dp gutter as the title.
  */
 @Composable
 internal fun PostFloor(
     post: ThreadPost,
-    canReply: Boolean,
     supportsLike: Boolean,
     likeLabel: String,
     nested: List<ThreadNestedReply> = emptyList(),
@@ -71,8 +73,21 @@ internal fun PostFloor(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = spacing.s16, vertical = spacing.s20),
-        horizontalArrangement = Arrangement.spacedBy(spacing.s12),
+        horizontalArrangement = Arrangement.spacedBy(spacing.s8),
     ) {
+        // Fixed 32dp gutter so avatars line up whether the floor number is 1 or 4 digits.
+        Box(modifier = Modifier.width(ThreadFloorGutter)) {
+            if (post.floor != null) {
+                BasicText(
+                    text = "#${post.floor}",
+                    style = typography.meta.copy(
+                        color = colors.inkMuted,
+                        fontFeatureSettings = "tnum",
+                    ),
+                    maxLines = 1,
+                )
+            }
+        }
         // The board gives every floor its author avatar; the OP's is the same size as a
         // reply's, because the title block already carries the larger byline.
         ThreadAvatar(name = post.authorName, size = ThreadLayout.avatarSmall)
@@ -104,20 +119,14 @@ internal fun PostFloor(
                         maxLines = 1,
                     )
                 }
-                if (post.floor != null) {
-                    BasicText(
-                        text = "#${post.floor}",
-                        style = typography.meta.copy(
-                            color = colors.inkMuted,
-                            fontFeatureSettings = "tnum",
-                        ),
-                        maxLines = 1,
-                    )
-                }
                 Spacer(modifier = Modifier.weight(1f))
                 if (supportsLike) {
                     FloorAction(
-                        icon = if (post.liked) ThreadIconName.Liked else ThreadIconName.Like,
+                        icon = if (post.liked) {
+                            ThreadIconName.ThumbUpFilled
+                        } else {
+                            ThreadIconName.ThumbUp
+                        },
                         label = if (post.likeCount > 0) post.likeCount.toString() else null,
                         tint = if (post.liked) colors.accent else colors.inkMuted,
                         contentDescription = buildString {
@@ -125,15 +134,6 @@ internal fun PostFloor(
                             post.floor?.let { append("第 $it 楼") }
                         },
                         onClick = { onEvent(ThreadEvent.ToggleLike(post.id)) },
-                    )
-                }
-                if (canReply) {
-                    FloorAction(
-                        icon = ThreadIconName.Reply,
-                        label = null,
-                        tint = colors.inkMuted,
-                        contentDescription = post.floor?.let { "回复第 $it 楼" } ?: "回复",
-                        onClick = { onEvent(ThreadEvent.ReplyTo(post.id)) },
                     )
                 }
                 FloorMenu(post = post, onEvent = onEvent)
@@ -188,6 +188,9 @@ internal fun PostFloor(
     }
 }
 
+/** Fixed width of the floor-number gutter, before the avatar. */
+internal val ThreadFloorGutter: androidx.compose.ui.unit.Dp = 32.dp
+
 /** Icon + optional count, no chrome: the board's floor actions are plain glyphs. */
 @Composable
 private fun FloorAction(
@@ -235,11 +238,15 @@ private fun NestedReplyRow(reply: ThreadNestedReply) {
     val colors = ThreadTheme.colors
     val typography = ThreadTheme.typography
     val spacing = ThreadTheme.spacing
-    Row(horizontalArrangement = Arrangement.spacedBy(spacing.s8)) {
+    Row(
+        modifier = Modifier.height(IntrinsicSize.Min),
+        horizontalArrangement = Arrangement.spacedBy(spacing.s8),
+    ) {
+        // The rule measures itself from the real row height: no character-count guess.
         Box(
             modifier = Modifier
                 .width(spacing.s2)
-                .height(if (reply.body.length > 36) spacing.s40 else spacing.s24)
+                .fillMaxHeight()
                 .background(colors.accent.copy(alpha = 0.45f)),
         )
         Column(verticalArrangement = Arrangement.spacedBy(spacing.s2)) {
