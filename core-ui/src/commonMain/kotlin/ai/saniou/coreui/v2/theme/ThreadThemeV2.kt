@@ -10,7 +10,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 
 /**
- * Installs the complete Thread 2.0 token set exactly once.
+ * Installs the complete token set exactly once.
  *
  * The shell must classify the window **above** this call and provide
  * [LocalThreadWindowGeometry]; the theme consumes the geometry instead of

@@ -26,9 +26,9 @@ object DesktopTrayMenuV2 {
 /**
  * Window callbacks the tray drives.
  *
- * The controller never touches the window directly: `runThreadV2DesktopWindow`
- * rebinds these lambdas once the AWT frame exists, so hiding/restoring works
- * without the tray knowing Compose's window lifecycle.
+ * The controller never touches the window directly: the desktop window rebinds
+ * these lambdas once the AWT frame exists, so hiding/restoring works without the
+ * tray knowing Compose's window lifecycle.
  */
 class DesktopTrayActionsV2 {
     var show: () -> Unit = {}

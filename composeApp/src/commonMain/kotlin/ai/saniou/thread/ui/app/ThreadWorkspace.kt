@@ -67,7 +67,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
 
 /**
- * The thread pilot behind `--ui=thread`: the real forum workspace.
+ * The thread workspace: the real forum workspace.
  *
  * The shell owns the window frame and the destination rail. Destinations are filled in one
  * at a time; one that has not been built yet says so and offers a real way back rather than

@@ -88,7 +88,7 @@ fun classifyThreadShell(width: Dp): ThreadShellClass = when {
 }
 
 /**
- * The Thread 3.0 window frame.
+ * The window frame.
  *
  * A 44dp title bar (drag area + the window-control slot the desktop host fills), then the
  * m28171 workspace: one 14dp rounded `surfaceRaised` window floating 12dp inside the

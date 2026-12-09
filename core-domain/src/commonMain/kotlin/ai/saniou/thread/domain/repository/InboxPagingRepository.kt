@@ -9,7 +9,7 @@ import ai.saniou.thread.domain.paging.PageRequest
 import kotlinx.coroutines.flow.Flow
 
 /**
- * Paged inbox reads for the Thread 2.0 Inbox surface.
+ * Paged inbox reads for the inbox surface.
  *
  * This is deliberately narrower than [InboxRepository]: a page is one explicit
  * SQL read with the matching row count, so the caller never wraps a bounded

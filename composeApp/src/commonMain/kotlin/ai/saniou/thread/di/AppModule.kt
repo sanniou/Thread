@@ -7,8 +7,8 @@ import org.kodein.di.bindSingleton
 import org.kodein.di.instance
 
 /**
- * Cross-surface bindings that survive the legacy shell: the Cloudflare challenge
- * handler is the only ViewModel-era singleton Thread 2.0 still resolves.
+ * Cross-surface bindings that outlive the old shell: the Cloudflare challenge
+ * handler is the only ViewModel-era singleton the app still resolves.
  */
 val appModule = DI.Module("appModule") {
     bindSingleton<UiChallengeHandler> { UiChallengeHandler(instance()) }

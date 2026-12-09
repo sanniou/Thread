@@ -22,13 +22,14 @@ specific to this repository and override generic examples where they conflict.
   counts first; if they are complete and green, rerun once serially. Do not treat
   the reporter error as a test failure and do not loop retries.
 
-## UI v2 ownership
+## UI ownership
 
-- Thread 2.0 under `composeApp/.../v2/` is the only UI. The legacy shell and the
-  `feature-forum` / `feature-reader` / `feature-feed` modules were deleted; there is
-  no `--legacy-ui` switch to fall back to. Behavioural references are the sibling
-  repositories (`TiebaLite-4.0-dev`, `lightdao`, `CFluxDo`).
-- Use `core-ui/v2` primitives/patterns and the v2 theme; do not add raw Material
+- The product UI lives in `composeApp/.../ui/` with `core-ui/design` tokens and
+  primitives. Desktop, Android, iOS and wasm all compose `ThreadApp`; there is no
+  `--legacy-ui` or per-version entry switch. The older `v2/` trees
+  (`composeApp/.../v2/`, `core-ui/.../v2/`) are a shrinking legacy layer: do not add
+  new product pages there.
+- Use `core-ui/design` primitives/patterns and `ThreadTheme`; do not add raw Material
   controls or a second token stack to product pages.
 - Real data over previews: a page is not done because a screenshot renders; wire
   the real connector/repository and state the unwired parts explicitly.

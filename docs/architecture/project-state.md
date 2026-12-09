@@ -1,6 +1,6 @@
 # Thread 项目实况（推翻重构前的盘点）
 
-> 2026-12 更新：v3 试点已改名为 `thread/ui` 与 `coreui/design`，桌面/Android/iOS 统一走 `ThreadApp`；本文的 v2/v3 分栏是当时的快照，不再是当前结构。
+> 2026-12 更新：v3 试点已改名为 `thread/ui` 与 `coreui/design`，桌面/Android/iOS 统一走 `ThreadApp`；`v3/` 代码已删除，v2 的 `ThreadV2App` 入口（桌面/wasm）已移除。本文的 v2/v3 分栏是当时的快照，不再是当前结构。
 
 
 > 全部数字都是本机实测：`2026-12-08`，`main` @ `c5cc8788`，JDK 21。
@@ -11,9 +11,9 @@
 
 ## 1. 一句话现状
 
-一个已经完成两轮重构的 KMP 桌面优先客户端：**协议层和数据层是资产，v2 是唯一在用的产品界面，
-v3 是照着设计板重做的第三个 UI 试点（只覆盖 2 / 7 个目的地）**。当前仓库里同时躺着
-两套 token/组件栈、两个 UI 版本、一份 9 MB 的 GPLv3 参考工程，以及 23 份描述已删除模块的旧文档。
+一个已经完成两轮重构的 KMP 桌面优先客户端：**协议层和数据层是资产，`ui/`（`ThreadApp`）是唯一在用的界面；
+`v2/` 只剩不再被任何入口引用的旧壳，正在按 slice 清理**。仓库里还躺着
+一份 9 MB 的 GPLv3 参考工程，以及 23 份描述已删除模块的旧文档。
 
 ---
 
@@ -49,15 +49,16 @@ v3 是照着设计板重做的第三个 UI 试点（只覆盖 2 / 7 个目的地
 | 栈 | 位置 | 规模 | 入口 | 状态 |
 |---|---|---|---|---|
 | v1（已删） | `feature-forum/reader/feed` | 72,234 行 | — | `fe11944f` 删除 |
-| **v2（产品）** | `composeApp/.../v2/` + `core-ui/.../v2/` | 553 文件 / 116,874 行；core-ui 68 / 11,009 | 默认（`runThreadV2Window`）；Android/iOS 入口也是它 | 唯一完整界面 |
-| **v3（设计板试点）** | `composeApp/.../v3/` + `core-ui/.../v3/` | 20 文件 / 4,848 行；core-ui 17 / 2,948 | `--ui=v3`（另有 `--ui=v3-kitchen`） | 只接了 板块 / 信息流 |
+| **`ui`（产品）** | `composeApp/.../ui/` + `core-ui/.../design/` | 迁移中 | `ThreadApp`；桌面/Android/iOS/wasm 的唯一入口 | 唯一在用的界面 |
+| **v2（旧壳）** | `composeApp/.../v2/` + `core-ui/.../v2/` | 见下方快照 | 无（`ThreadV2App` 已删除） | 清理中 |
+| v3（已删） | `composeApp/.../v3/` + `core-ui/.../v3/` | — | — | 试点已删除 |
 
-v2 的结构化程度（不是一坨页面）：37 个子目录、25 个 `*PageV2.kt`、28 个 `*StoreV2.kt`、
+v2 快照（2026-12-08）：37 个子目录、25 个 `*PageV2.kt`、28 个 `*StoreV2.kt`、
 46 个 `*Sheet*V2.kt`、62 个 `*ReducerV2.kt`、48 个 `*DependenciesV2.kt`、33 条路由常量。
 最大文件：`v2/wiring/DomainThreadDependenciesV2.kt` 1,583 行、`v2/profile/ProfilePageV2.kt` 1,385 行、
 `v2/channels/ChannelPageV2.kt` 969 行、`v2/thread/ThreadStoreV2.kt` 899 行。
 
-v3 覆盖度的硬事实：`v3/app/ThreadV3Pilot.kt` 只有两个分支落到真实页面，
+v3 覆盖度的硬事实（快照，代码已删除）：`v3/app/ThreadV3Pilot.kt` 只有两个分支落到真实页面，
 其余 5 个目的地（首页 / 书架 / 消息 / 聊天 / 设置）渲染 `V3Empty("还没迁移到 v3")`；
 v3 阅读器**正文是纯文本**（没有 `BodyMarkupV2` / `ThreadRichBodyV2`），
 楼中楼、reactions、voting、boosts、采纳答案、楼层 `⋯` 菜单在 v3 里一次都没出现（0 处引用）。
@@ -146,7 +147,7 @@ Kodein，`core-data/.../di/Di.kt` 889 行，151 处无类型 `instance()` + 45 �
 - 全部描述旧架构的 md、死依赖声明、空目录、`rememberParameterizedScreenModel`。
 
 **必须先决策，否则重写会再来一次**
-1. v3 是「最终 UI」还是「又一个试点」？→ 决定 v2 的 39 个模块是迁移还是丢弃。
+1. ~~v3 是「最终 UI」还是「又一个试点」？~~ 已定：v3 试点废弃，`ui/`（`ThreadApp`）是最终 UI；v2 的模块按 slice 迁移或丢弃。
 2. DI 换不换成编译期安全（kotlin-inject / 手写 container）？这是 0.56 至今唯一没动过的 P0。
 3. Paging3 是否彻底移除（数据层 100 处引用），只留自研 token 分页。
 4. 移动端（Android/iOS）是否继续保留在仓库与 CI 里 —— 目前 3% 平台代码、0 验证。
@@ -157,5 +158,5 @@ Kodein，`core-data/.../di/Di.kt` 889 行，151 处无类型 `instance()` + 45 �
 
 - `doc/PROJECT_OVERVIEW.md`：0.56.0 重构前基线，**仅作历史**，模块表已失效。
 - `docs/reference/absorption-status.md`：功能吸收台账（最新、最细），但测试数字与 `legacy-ui` 描述已过期。
-- `docs/design/thread-3.0-{ui-contract,board-reference}.md`：v3 的唯一版式依据，与实现一致。
+- `docs/design/thread-3.0-{ui-contract,board-reference}.md`：已废弃的 v3 试点的版式依据，仅作历史。
 - 本文：仓库实况，改动后请同步更新第 2、5 节。

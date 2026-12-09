@@ -58,7 +58,7 @@ class SettingsShellIntegrationTest {
                 libraryDependencies = SettingsShellLibraryDependencies,
                 inboxDependencies = SettingsShellInboxDependencies,
                 initialNavState = initialNavState,
-                // Mirrors ThreadV2App: the shell reads the same store the page writes.
+                // Mirrors the app root: the shell reads the same store the page writes.
                 appearance = state.appearance,
                 settingsDependencies = dependencies,
                 settingsStore = store,

@@ -272,7 +272,7 @@ internal suspend fun resolveWorkbenchEntryV2(
     contentLinks: ContentLinkRepository?,
 ): WorkbenchEntryTargetV2 {
     if (entry.source == AppEntrySource.FILE_IMPORT) {
-        return WorkbenchEntryTargetV2.Ignored("文件导入尚未迁移到 Thread 2.0")
+        return WorkbenchEntryTargetV2.Ignored("文件导入尚未支持")
     }
     return resolveWorkbenchUrlV2(entry.url, contentLinks)
 }

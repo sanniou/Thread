@@ -11,9 +11,9 @@ import org.kodein.di.bindSingleton
 /**
  * The application dependency graph.
  *
- * Thread 2.0 is the only UI, so the graph holds the domain/data modules plus the
- * cross-surface platform bindings; the legacy forum/reader/feed ViewModel modules
- * were deleted with the v1 shell.
+ * The product has one UI, so the graph holds the domain/data modules plus the
+ * cross-surface platform bindings; the forum/reader/feed ViewModel modules were
+ * deleted with the old shell.
  */
 fun createAppDi(databaseOverride: Database? = null) = DI {
     import(domainModule)

@@ -23,7 +23,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
- * Thread 3.0 token set. Every value here is executable: a component that needs a
+ * The token set. Every value here is executable: a component that needs a
  * colour, a type step, a gap, a radius or a duration reads it from this package and
  * never invents a literal (contract §1, §3, §5, §6).
  *

@@ -5,7 +5,7 @@ import ai.saniou.thread.domain.paging.Page
 import ai.saniou.thread.domain.paging.PageRequest
 
 /**
- * Database-filtered bookmark reads for the Thread 2.0 Library.
+ * Database-filtered bookmark reads for the library surface.
  *
  * [BookmarkRepository.getBookmarks] stays the Paging 3 surface the legacy
  * bookmark page collects. This port has two explicit reads: the legacy

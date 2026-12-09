@@ -46,7 +46,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 
 /**
- * The Thread 2.0 workbench shell (spec §3–§4).
+ * The workbench shell (spec §3–§4).
  *
  * Responsibilities:
  * 1. classify the window **before** theme installation and provide

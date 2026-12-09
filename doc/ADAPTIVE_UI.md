@@ -1,7 +1,8 @@
 # Thread 自适应 UI 架构
 
 > **⚠️ 历史文档。** 文中 `feature-forum` / `feature-reader` / `feature-feed` 三个模块
-> 已在 `fe11944f` 删除，界面现在全部在 `composeApp/.../v2`（产品）与 `v3`（设计板试点）。
+> 已在 `fe11944f` 删除，界面现在全部在 `composeApp/.../ui`（`ThreadApp`）与 `core-ui/design`；
+> 旧的 `v2/` 栈正在清理，`v3/` 已删除。
 > 当前实况见 [`docs/architecture/project-state.md`](../docs/architecture/project-state.md)。
 
 ## 产品目标

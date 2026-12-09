@@ -33,11 +33,11 @@
 只有 7 个 Gradle 模块（`feature-forum` / `feature-reader` / `feature-feed` 已随 v1 界面删除）：
 
 -   **`androidApp`**: Android 应用壳，只负责 `Application`、`Activity` 和平台初始化。
--   **`composeApp`**: 跨平台组合根 + 全部界面。产品界面在 `v2/`（553 文件 / 116,874 行），设计板试点在 `v3/`（20 文件 / 4,848 行，`--ui=v3`）。
+-   **`composeApp`**: 跨平台组合根 + 全部界面。产品界面在 `ui/`（`ThreadApp`），旧的 `v2/` 界面栈已退出所有平台入口、正在清理；`v3/` 设计板试点已删除。
 -   **`core-domain`**: **核心大脑**。定义通用模型、能力契约（`ConnectorRegistry` + `SourceCapabilities`）和 Repository 接口，不引用 Ktor、SQLDelight 或具体数据源 DTO。
 -   **`core-data`**: **数据引擎**。Source 实现（贴吧 / NMB / Discourse / Social）、Repository、SQLDelight（35 表 / schema v11）。
 -   **`core-network`**: 通用网络基础设施：DoH、CDN 策略、代理、请求调度、重定向守卫、第三方同意门。
--   **`core-ui`**: **设计系统**，当前有 `v2/`（产品）与 `v3/`（设计板试点）两套 token/组件。
+-   **`core-ui`**: **设计系统**：`design/`（产品 token 与组件）；旧 `v2/` 组件栈仍在清理中。
 -   **`core-common`**: 时间、MD5、UUID、Dispatcher 等最小工具。
 
 仓库实况、模块行数与债务清单见 [`docs/architecture/project-state.md`](docs/architecture/project-state.md)。
@@ -63,7 +63,7 @@
 2.  **注册**:
     -   在组合根把固定来源或 factory 注册进 `SourceCatalog`；Repository 始终从实时目录查询，不保存 Source 快照。
 3.  **UI**:
-    -   Thread 2.0 (`composeApp/src/**/v2/**`) 观察运行目录并按 `SourceCapabilities` 自动展示和降级。
+    -   界面 (`composeApp/src/**/ui/**`) 观察运行目录并按 `SourceCapabilities` 自动展示和降级。
 4.  **合约门禁**:
     -   `RuntimeSourceRegistration` 会强制校验能力声明和 Connector 一一对应；虚假能力或隐藏 Connector 会在组合根创建时立即失败。
     -   Desktop 组合测试必须解析 NMB、Tieba、Discourse 的真实运行注册，新增来源不能只提交空实现或样例入口。
@@ -132,9 +132,8 @@
     Ubuntu CI 额外执行 release 镜像 smoke 与 `:composeApp:packageReleaseDeb`。
 3.  **运行**:
     -   Android: Run `androidApp`.
-    -   Desktop: `./gradlew :composeApp:run`（默认 v2 界面）
-    -   Desktop 设计板试点: `./gradlew :composeApp:run --args="--ui=v3"`（只接了板块与信息流）
-    -   Desktop 组件总览: `./gradlew :composeApp:run --args="--ui=v3-kitchen"`
+    -   Desktop: `./gradlew :composeApp:run`
+    -   Desktop 启动自检: `./gradlew :composeApp:run --args="--smoke-check"`
 
 当前阶段采用 Desktop-first：先完成 common 架构和业务闭环，再按平台实现的实际价值补充 Android/iOS 验证。
 

@@ -71,8 +71,8 @@ import kotlinx.coroutines.CoroutineScope
 /**
  * The host-level values the wiring needs from the composition.
  *
- * Every field is a [ThreadV2App] parameter or a Compose local read once in that
- * composable (the coroutine scope, the clipboard, the platform share/file services).
+ * Every field is a composition-root parameter or a Compose local read once there
+ * (the coroutine scope, the clipboard, the platform share/file services).
  */
 
 /**
@@ -80,7 +80,7 @@ import kotlinx.coroutines.CoroutineScope
  * background coordinator and the state holders the rest of the graph hangs off.
  *
  * The `remember` calls are unchanged — same keys, same order — so moving them out of
- * the [ThreadV2App] body does not change identity, lifetime or side-effect order. The
+ * the app body does not change identity, lifetime or side-effect order. The
  * lifecycle effects that start/stop a holder travel with it.
  */
 

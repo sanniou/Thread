@@ -23,7 +23,7 @@ import androidx.compose.ui.Modifier
 /**
  * The app-level surfaces family 1.19 added, in one place.
  *
- * Extracted from `ThreadV2App` so that file does not grow: everything here is an
+ * Extracted from the app root so that file does not grow: everything here is an
  * overlay that composes above the shell and below the account sheet, and each one
  * is mounted only when the host installed the store behind it.
  *
