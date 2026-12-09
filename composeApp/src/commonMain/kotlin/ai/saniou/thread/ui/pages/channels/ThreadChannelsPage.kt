@@ -20,13 +20,16 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -42,6 +45,12 @@ object ThreadChannelsTestTags {
     const val FloorRail: String = "thread-floor-rail"
     const val FloorCounter: String = "thread-floor-counter"
     const val ChannelBanner: String = "thread-channel-banner"
+
+    /** 发帖 action inside the channel header. */
+    const val ComposeAction: String = "thread-channels-compose"
+
+    /** Full-pane composer overlay that covers the panes while composing. */
+    const val ComposeOverlay: String = "thread-channels-compose-overlay"
 }
 
 /**
@@ -185,6 +194,23 @@ fun ThreadChannelsPage(
     }
     val selectedChannel = selectedChannelId?.let { state.channel(it) }
 
+    // 发帖 is offered only where the host holds a posting port, the source declares topic
+    // creation, and the board did not refuse it. `canCreateTopic == null` means the source
+    // reported no flag at all, so the source's declaration is the only promise there is.
+    val composeSource = state.selectedSource
+    val composeChannel = selectedChannel
+    val canCompose = channelDependencies.supportsComposing &&
+        composeSource != null &&
+        composeChannel != null &&
+        composeSource.capabilities.supportsTopicCreation &&
+        composeChannel.canCreateTopic != false
+    // Keyed on the source so switching sources closes a form that was being written for the
+    // previous one, instead of carrying its text into another site's board.
+    var composing by remember(state.selectedSourceId) { mutableStateOf(false) }
+    // A refresh that drops the board or the source must close the composer rather than leave
+    // an overlay that could publish to a selection which no longer exists.
+    LaunchedEffect(canCompose) { if (!canCompose) composing = false }
+
     val directory: @Composable (Modifier) -> Unit = { paneModifier ->
         ThreadChannelDirectoryPane(
             state = state,
@@ -215,35 +241,67 @@ fun ThreadChannelsPage(
         )
     }
 
-    Row(modifier = modifier.fillMaxSize().testTag(ThreadChannelsTestTags.Page)) {
-        when (shellClass.panes) {
-            ThreadPaneCount.Three -> {
-                directory(Modifier.width(ThreadLayout.channelDirectoryWidth).fillMaxHeight())
-                PaneDivider()
-                topics(Modifier.width(ThreadLayout.topicListWidth).fillMaxHeight(), null)
-                PaneDivider()
-                reader(Modifier.weight(1f).fillMaxHeight(), null)
-            }
+    val composeAffordance: ChannelComposeAffordance? = if (canCompose) {
+        ChannelComposeAffordance { composing = true }
+    } else {
+        null
+    }
 
-            ThreadPaneCount.Two -> {
-                directory(Modifier.width(ThreadLayout.channelDirectoryWidth).fillMaxHeight())
-                PaneDivider()
-                if (selection.topicId != null) {
-                    reader(Modifier.weight(1f).fillMaxHeight(), { selection.closeTopic() })
-                } else {
-                    topics(Modifier.weight(1f).fillMaxHeight(), null)
+    CompositionLocalProvider(
+        LocalChannelComposeAffordance provides composeAffordance,
+    ) {
+        Box(modifier = modifier.fillMaxSize().testTag(ThreadChannelsTestTags.Page)) {
+            Row(modifier = Modifier.fillMaxSize()) {
+                when (shellClass.panes) {
+                    ThreadPaneCount.Three -> {
+                        directory(Modifier.width(ThreadLayout.channelDirectoryWidth).fillMaxHeight())
+                        PaneDivider()
+                        topics(Modifier.width(ThreadLayout.topicListWidth).fillMaxHeight(), null)
+                        PaneDivider()
+                        reader(Modifier.weight(1f).fillMaxHeight(), null)
+                    }
+
+                    ThreadPaneCount.Two -> {
+                        directory(Modifier.width(ThreadLayout.channelDirectoryWidth).fillMaxHeight())
+                        PaneDivider()
+                        if (selection.topicId != null) {
+                            reader(Modifier.weight(1f).fillMaxHeight(), { selection.closeTopic() })
+                        } else {
+                            topics(Modifier.weight(1f).fillMaxHeight(), null)
+                        }
+                    }
+
+                    ThreadPaneCount.One -> when (selection.stage) {
+                        ThreadChannelsStage.Directory -> directory(Modifier.fillMaxSize())
+                        ThreadChannelsStage.Topics -> topics(Modifier.fillMaxSize()) {
+                            selection.showDirectory()
+                        }
+
+                        ThreadChannelsStage.Reader -> reader(Modifier.fillMaxSize()) {
+                            selection.closeTopic()
+                        }
+                    }
                 }
             }
 
-            ThreadPaneCount.One -> when (selection.stage) {
-                ThreadChannelsStage.Directory -> directory(Modifier.fillMaxSize())
-                ThreadChannelsStage.Topics -> topics(Modifier.fillMaxSize()) {
-                    selection.showDirectory()
-                }
-
-                ThreadChannelsStage.Reader -> reader(Modifier.fillMaxSize()) {
-                    selection.closeTopic()
-                }
+            // The composer is a full-pane overlay, not a fourth column: one window keeps three
+            // panes, and 发帖 is a task that temporarily owns the workspace.
+            if (composing && composeSource != null && composeChannel != null) {
+                ChannelComposeOverlay(
+                    channelDependencies = channelDependencies,
+                    source = composeSource,
+                    channel = composeChannel,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag(ThreadChannelsTestTags.ComposeOverlay),
+                    onPublished = {
+                        composing = false
+                        // The new topic exists on the server; re-read the board's first page
+                        // instead of inserting a row the client would have had to invent.
+                        store.dispatch(ChannelEventV2.RefreshTopics)
+                    },
+                    onCancel = { composing = false },
+                )
             }
         }
     }

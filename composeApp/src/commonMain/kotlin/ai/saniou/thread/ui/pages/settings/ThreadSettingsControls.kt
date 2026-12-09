@@ -6,6 +6,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -242,6 +243,14 @@ internal fun ReadingWidthSlider(
                 .height(24.dp)
                 .onSizeChanged { trackWidth = it.width }
                 .pointerInput(Unit) {
+                    detectTapGestures { position ->
+                        if (trackWidth > 0) {
+                            val ratio = (position.x / trackWidth).coerceIn(0f, 1f)
+                            onValueChange((min + ratio * (max - min)).toInt())
+                        }
+                    }
+                }
+                .pointerInput(Unit) {
                     detectDragGestures { change, _ ->
                         if (trackWidth > 0) {
                             val ratio = (change.position.x / trackWidth).coerceIn(0f, 1f)
@@ -270,7 +279,11 @@ internal fun ReadingWidthSlider(
             )
             Box(
                 modifier = Modifier
-                    .offset(x = (trackWidth * fraction).dp.coerceAtMost((trackWidth - 16).dp))
+                    .offset(
+                        x = with(androidx.compose.ui.platform.LocalDensity.current) {
+                            (trackWidth * fraction).toDp() - 8.dp
+                        },
+                    )
                     .size(16.dp)
                     .clip(RoundedCornerShape(8.dp))
                     .background(colors.accent),

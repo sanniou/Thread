@@ -294,7 +294,7 @@ fun ThreadWorkspace(
                         }
 
                         WorkspaceSurface.Profile -> profileLoader?.let { loader ->
-                            ProfileSurface(loader)
+                            ProfileSurface(loader, onClose = { surface = null })
                         }
                     }
                 }
@@ -379,9 +379,9 @@ private fun historyPendingTarget(item: HistoryItem): PendingTopicOpen? = when (i
 
 /** Loads the signed-in profile on first composition and paints the page once it lands. */
 @Composable
-private fun ProfileSurface(loader: ThreadProfileLoader) {
+private fun ProfileSurface(loader: ThreadProfileLoader, onClose: () -> Unit) {
     val dependencies by androidx.compose.runtime.produceState<ThreadProfileDependencies?>(null) {
         value = loader.load()
     }
-    dependencies?.let { ThreadProfilePage(dependencies = it) }
+    dependencies?.let { ThreadProfilePage(dependencies = it.copy(onClose = onClose)) }
 }

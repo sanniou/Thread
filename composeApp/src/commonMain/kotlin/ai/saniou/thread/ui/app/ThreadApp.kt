@@ -69,6 +69,11 @@ fun ThreadApp(
     val repositories = remember(di) { resolveThreadV2Repositories(di) }
     val clipboard = rememberThreadClipboard()
     val inboxPagingRepository = remember(di) { di.direct.instance<InboxPagingRepository>() }
+    // One lookup for every surface that stores drafts: the composer inside the Channels
+    // workspace and the reader dock must write the same records, so they share one instance.
+    val postDraftRepository = remember(di) {
+        runCatching { di.direct.instance<PostDraftRepository>() }.getOrNull()
+    }
     // Chat exists only where a source registers a connector; the list is discovered
     // from the same registry the forum pages use, never from a hard-coded capability.
     val profileLoader = remember(di) {
@@ -102,15 +107,22 @@ fun ThreadApp(
     }
     val reducedMotion = preferences?.motionMode == MotionMode.REDUCED
     val share: (String, String) -> Unit = onShare ?: { _, _ -> }
-    val channelDependencies = remember(repositories, onShare) {
+    val channelDependencies = remember(
+        repositories,
+        onShare,
+        postDraftRepository,
+        attachmentPicker,
+    ) {
         DomainChannelDependenciesV2(
             sourceRepository = repositories.sourceRepository,
             registry = repositories.connectorRegistry,
             settings = repositories.settingsRepository,
             onShare = share,
+            postDraftRepository = postDraftRepository,
+            attachmentPicker = attachmentPicker,
         )
     }
-    val threadDependencies = remember(repositories, attachmentPicker, onShare) {
+    val threadDependencies = remember(repositories, attachmentPicker, onShare, postDraftRepository) {
         DomainThreadDependenciesV2(
             topicRepository = repositories.topicRepository,
             sourceRepository = repositories.sourceRepository,
@@ -119,9 +131,7 @@ fun ThreadApp(
             registry = repositories.connectorRegistry,
             bookmarkRepository = repositories.bookmarkRepository,
             contentBlockRepository = repositories.contentBlockRepository,
-            postDraftRepository = runCatching {
-                di.direct.instance<PostDraftRepository>()
-            }.getOrNull(),
+            postDraftRepository = postDraftRepository,
             attachmentPicker = attachmentPicker,
             onCopy = clipboard::copyText,
             onShare = share,
@@ -203,7 +213,7 @@ fun ThreadApp(
             inboxRepository = repositories.inboxRepository,
             inboxPagingRepository = inboxPagingRepository,
             readLaterRepository = repositories.readLaterRepository,
-            postDraftRepository = runCatching { di.direct.instance<PostDraftRepository>() }.getOrNull(),
+            postDraftRepository = postDraftRepository,
             sourceRepository = repositories.sourceRepository,
             chatConnectors = chatConnectors,
             modifier = modifier,

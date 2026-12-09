@@ -50,7 +50,7 @@ import kotlin.time.Clock
  * hidden when the server says the reader may not follow (`canFollow == false`). A null
  * [profile] is the signed-out / no-profile state.
  */
-class ThreadProfileDependencies(
+data class ThreadProfileDependencies(
     val profile: UserProfile? = null,
     val topics: List<Topic> = emptyList(),
     val replies: List<Comment> = emptyList(),
@@ -63,6 +63,7 @@ class ThreadProfileDependencies(
     val onOpenReply: (Comment) -> Unit = {},
     val onOpenFavorite: (BookmarkEntry) -> Unit = {},
     val onLogin: (() -> Unit)? = null,
+    val onClose: (() -> Unit)? = null,
 )
 
 private enum class ProfileTab(val id: String, val label: String) {
@@ -104,7 +105,8 @@ fun ThreadProfilePage(
     var tab by remember(profile.id) { mutableStateOf(ProfileTab.Topics) }
     val nowMs = remember(profile.id) { Clock.System.now().toEpochMilliseconds() }
 
-    Column(modifier = modifier.fillMaxSize().padding(horizontal = spacing.s24)) {
+    Box(modifier = modifier.fillMaxSize()) {
+    Column(modifier = Modifier.fillMaxSize().padding(horizontal = spacing.s24)) {
         ProfileHeader(
             profile = profile,
             dependencies = dependencies,
@@ -123,6 +125,20 @@ fun ThreadProfilePage(
             nowMs = nowMs,
             modifier = Modifier.weight(1f),
         )
+    }
+    dependencies.onClose?.let { close ->
+        ai.saniou.coreui.design.primitives.ThreadIconButton(
+            contentDescription = "关闭个人主页",
+            onClick = close,
+            variant = ai.saniou.coreui.design.primitives.ThreadIconButtonVariant.Plain,
+            size = ai.saniou.coreui.design.primitives.ThreadIconButtonSize.Small,
+            modifier = Modifier.align(Alignment.TopEnd).padding(spacing.s8),
+        ) {
+            ai.saniou.coreui.design.primitives.ThreadIcon(
+                name = ai.saniou.coreui.design.primitives.ThreadIconName.Close,
+            )
+        }
+    }
     }
 }
 

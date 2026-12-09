@@ -1,5 +1,8 @@
 package ai.saniou.thread.ui.pages.channels
 
+import ai.saniou.coreui.design.primitives.ThreadButton
+import ai.saniou.coreui.design.primitives.ThreadButtonSize
+import ai.saniou.coreui.design.primitives.ThreadButtonVariant
 import ai.saniou.coreui.design.primitives.ThreadChip
 import ai.saniou.coreui.design.primitives.ThreadChipVariant
 import ai.saniou.coreui.design.primitives.ThreadIcon
@@ -30,12 +33,27 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
+
+/**
+ * 发帖 offered by the workspace for the selected board.
+ *
+ * The header composable is rendered by the topic-list pane, which is not this change's file
+ * scope; the workspace installing an ambient affordance keeps one header implementation
+ * instead of a second, drifting copy of the channel band. `null` means "this host or this
+ * board cannot be posted to", and the action is then absent rather than disabled.
+ */
+internal class ChannelComposeAffordance(val onClick: () -> Unit)
+
+/** Ambient side of [ChannelComposeAffordance]; see the type for why it is ambient. */
+internal val LocalChannelComposeAffordance =
+    compositionLocalOf<ChannelComposeAffordance?> { null }
 
 /**
  * Middle-pane channel header of the m28171 board: a 12dp `accentSoft` panel that opens the
@@ -119,6 +137,17 @@ internal fun ChannelHeader(
                         ThreadChip(label = source.name, variant = ThreadChipVariant.Tag)
                     }
                     RefreshTopicsAction(onEvent)
+                    // 44dp accent CTA: the primary action of this band. The 56dp toolbar
+                    // row leaves it 6dp of breathing room on each side.
+                    LocalChannelComposeAffordance.current?.let { affordance ->
+                        ThreadButton(
+                            text = "发帖",
+                            onClick = affordance.onClick,
+                            modifier = Modifier.testTag(ThreadChannelsTestTags.ComposeAction),
+                            variant = ThreadButtonVariant.Primary,
+                            size = ThreadButtonSize.Large,
+                        )
+                    }
                 }
                 Column(
                     modifier = Modifier.padding(

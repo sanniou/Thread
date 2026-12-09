@@ -1,13 +1,19 @@
 package ai.saniou.thread.v2.wiring
 
+import ai.saniou.coreui.platform.AttachmentPicker
 import ai.saniou.thread.domain.model.TrendParams
 import ai.saniou.thread.domain.model.forum.Channel
 import ai.saniou.thread.domain.model.forum.ForumDetail
 import ai.saniou.thread.domain.model.forum.ForumMember
 import ai.saniou.thread.domain.model.forum.ForumRuleDetail
+import ai.saniou.thread.domain.model.forum.PostAttachment
+import ai.saniou.thread.domain.model.forum.PostDraft
+import ai.saniou.thread.domain.model.forum.PostDraftKey
+import ai.saniou.thread.domain.model.forum.SavedPostDraft
 import ai.saniou.thread.domain.paging.PageAnchor
 import ai.saniou.thread.domain.paging.PageRequest
 import ai.saniou.thread.domain.paging.PageToken
+import ai.saniou.thread.domain.repository.PostDraftRepository
 import ai.saniou.thread.domain.repository.SettingsRepository
 import ai.saniou.thread.domain.repository.SourceRepository
 import ai.saniou.thread.domain.repository.getValue
@@ -70,6 +76,15 @@ class DomainChannelDependenciesV2(
     private val nowMs: () -> Long = { currentTimeMs() },
     /** Platform share surface; `null` keeps the port honest for previews and tests. */
     private val onShare: ((String, String) -> Unit)? = null,
+    /**
+     * Local composer draft store.
+     *
+     * `null` keeps publishing fully usable but makes draft autosave fail honestly: the
+     * composer footer shows the real "没有接入草稿存储" sentence instead of claiming a save.
+     */
+    private val postDraftRepository: PostDraftRepository? = null,
+    /** Platform file picker; `null` hides the composer's attachment tile. */
+    private val attachmentPicker: AttachmentPicker? = null,
 ) : ChannelDependenciesV2 {
 
     override suspend fun sources(): List<ChannelSourceV2> = sourceRepository
@@ -222,6 +237,63 @@ class DomainChannelDependenciesV2(
     }
 
     override fun openThread(topic: ChannelTopicV2) = onOpenThread(topic)
+
+    // ---- composing a new topic ----
+
+    /**
+     * The host can compose only when it holds a registry at all; whether a *source* may be
+     * posted to is its own declaration (`supportsTopicCreation`) plus the board's
+     * `canCreateTopic`, checked by the page. A registry without a posting connector for the
+     * source fails [publishTopic] with its own message instead of a silent success.
+     */
+    override val supportsComposing: Boolean get() = registry != null
+
+    /**
+     * Real `PostingConnector.createThread`.
+     *
+     * Success requires the server to have named the new topic (or at least its first post);
+     * a connector answer carrying only prose is a failure whose message is surfaced verbatim,
+     * because a 「发布成功」 without an address would open an empty reader.
+     */
+    override suspend fun publishTopic(
+        sourceId: String,
+        channelId: String,
+        draft: PostDraft,
+    ): Result<String> {
+        val connector = registry?.posting(sourceId)
+            ?: return Result.failure(UnsupportedOperationException("来源 $sourceId 不支持发帖"))
+        return runCatching { connector.createThread(channelId, draft) }.mapCatching { result ->
+            result.postId?.takeIf { it.isNotBlank() }
+                ?: result.topicId?.takeIf { it.isNotBlank() }
+                ?: throw IllegalStateException(result.message ?: "发布失败")
+        }
+    }
+
+    override suspend fun saveComposeDraft(draft: SavedPostDraft): Result<Unit> {
+        val repository = postDraftRepository
+            ?: return Result.failure(UnsupportedOperationException("当前宿主没有接入草稿存储"))
+        return runCatching { repository.save(draft) }
+    }
+
+    override suspend fun discardComposeDraft(key: PostDraftKey): Result<Unit> {
+        val repository = postDraftRepository
+            ?: return Result.failure(UnsupportedOperationException("当前宿主没有接入草稿存储"))
+        return runCatching { repository.discard(key) }
+    }
+
+    /**
+     * The source's own file picker choice: media where the source uploads audio/video next to
+     * images, an image pick otherwise. A source that declares no attachment support (`0`
+     * files) or a host without a picker answers null, so the tile never appears.
+     */
+    override fun composeAttachmentPicker(sourceId: String): (suspend () -> PostAttachment?)? {
+        val picker = attachmentPicker ?: return null
+        val capabilities = sourceRepository.getSource(sourceId)?.capabilities ?: return null
+        if (capabilities.attachmentLimit <= 0) return null
+        return {
+            if (capabilities.supportsMediaAttachments) picker.pickMedia() else picker.pickImage()
+        }
+    }
 
     override fun openTopicHub(hub: ChannelTopicHubV2) = onOpenTopicHub(hub)
 

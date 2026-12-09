@@ -41,18 +41,16 @@ private val modifierKey = "Ctrl/⌘"
 
 /**
  * Only chords with a handler in the tree: the channel search box (`⌘K`), the reply dock
- * (`Ctrl+Enter`), the feed/list handlers (`J`/`K`, `Enter`, `O`), the page dismiss handler
- * (`Esc`) and the shortcut-reference chord (`?`). No row is included just because the
- * design board shows one.
+ * (`Ctrl+Enter`), the feed/list handlers (`J`/`K`, `Enter`) and the page dismiss handler
+ * (`Esc`). No row is included just because the design board shows one.
  */
 internal val implementedShortcutRows: List<ShortcutRow> = listOf(
     ShortcutRow("打开频道搜索", "频道", listOf(chord(modifierKey, "K"))),
     ShortcutRow("发送回复", "回复框", listOf(chord("Ctrl", "Enter"))),
-    ShortcutRow("移动到下一条 / 上一条", "列表", listOf(chord("J"), chord("K"))),
+    ShortcutRow("移动到下一条", "列表", listOf(chord("J"))),
+    ShortcutRow("移动到上一条", "列表", listOf(chord("K"))),
     ShortcutRow("打开选中条目", "列表", listOf(chord("Enter"))),
-    ShortcutRow("在阅读窗格中打开", "列表", listOf(chord("O"))),
     ShortcutRow("关闭浮层 / 返回", "页面", listOf(chord("Esc"))),
-    ShortcutRow("打开快捷键参考", "帮助", listOf(chord("?"))),
 )
 
 /**

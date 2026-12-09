@@ -1,6 +1,10 @@
 package ai.saniou.thread.v2.channels
 
 import ai.saniou.thread.domain.model.forum.ForumRuleDetail
+import ai.saniou.thread.domain.model.forum.PostAttachment
+import ai.saniou.thread.domain.model.forum.PostDraft
+import ai.saniou.thread.domain.model.forum.PostDraftKey
+import ai.saniou.thread.domain.model.forum.SavedPostDraft
 import ai.saniou.thread.domain.paging.PageToken
 import ai.saniou.thread.domain.source.ChannelNotifyLevel
 import ai.saniou.thread.domain.source.ChannelRoster
@@ -173,6 +177,57 @@ interface ChannelDependenciesV2 {
      */
     fun share(title: String, link: String): Result<Unit> =
         Result.failure(UnsupportedOperationException("当前宿主没有接入分享"))
+
+    // ---- composing a new topic in the selected channel ----
+
+    /**
+     * Whether this host can compose a topic at all.
+     *
+     * A false value keeps 发帖 off the channel header for every source. The page still
+     * re-checks the source's own declaration (`supportsTopicCreation`) and the channel's
+     * `canCreateTopic`, so this is the host-level switch, not a per-board promise.
+     */
+    val supportsComposing: Boolean get() = false
+
+    /**
+     * Publishes a new topic into [channelId] and returns its real address: the server's own
+     * topic id, or its first post id when that is the only id a connector reports.
+     *
+     * The default fails because a host that never wired a posting connector must not let the
+     * composer paint a success it did not earn. A real implementation must fail when the
+     * server returned neither a post id nor a topic id, even if it also returned a message.
+     */
+    suspend fun publishTopic(
+        sourceId: String,
+        channelId: String,
+        draft: PostDraft,
+    ): Result<String> = Result.failure(
+        UnsupportedOperationException("来源 $sourceId 不支持发帖"),
+    )
+
+    /**
+     * Persists the in-progress composer form under [SavedPostDraft.key].
+     *
+     * A `Result` because the composer's footer reports the failure instead of claiming a
+     * save; a host without a draft store keeps the default and the footer says so.
+     */
+    suspend fun saveComposeDraft(draft: SavedPostDraft): Result<Unit> = Result.failure(
+        UnsupportedOperationException("当前宿主没有接入草稿存储"),
+    )
+
+    /** Deletes the stored composer draft; see [saveComposeDraft] for the failure contract. */
+    suspend fun discardComposeDraft(key: PostDraftKey): Result<Unit> = Result.failure(
+        UnsupportedOperationException("当前宿主没有接入草稿存储"),
+    )
+
+    /**
+     * Platform file picker for the composer, or null when this host/source cannot attach.
+     *
+     * Returning null hides the add tile: a source that declares no attachments, or a
+     * platform without a picker, never shows a control that could only fail. The lambda
+     * itself returns null when the user cancels.
+     */
+    fun composeAttachmentPicker(sourceId: String): (suspend () -> PostAttachment?)? = null
 
     /** Honest empty port for previews/tests that do not exercise Channels. */
     object Empty : ChannelDependenciesV2 {
