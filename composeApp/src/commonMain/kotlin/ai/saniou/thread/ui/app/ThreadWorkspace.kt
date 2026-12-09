@@ -170,11 +170,12 @@ fun ThreadWorkspace(
             sources = settingsSources?.getAvailableSources(),
             onOpenLogin = loginDependencies?.let { { surface = WorkspaceSurface.Login } },
             onOpenSources = sourcesDependencies?.let { { surface = WorkspaceSurface.Sources } },
-            onOpenProfile = profileLoader?.let {
-                {
-                    // TODO(settings-row): pass the clicked account's sourceId here once
-                    // ThreadSettingsDependencies.onOpenProfile carries it.
-                    profileSourceId = null
+            onOpenProfile = profileLoader?.let { _ -> 
+                { sourceId ->
+                    // The settings row names the account it was clicked on. Null (a host with
+                    // no account id) stays null so the profile surface shows its honest
+                    // choose-account state instead of guessing an account.
+                    profileSourceId = sourceId
                     surface = WorkspaceSurface.Profile
                 }
             },
@@ -235,6 +236,7 @@ fun ThreadWorkspace(
                     destination = ThreadDestination.Channels
                 }
             },
+            onOpenChannel = { destination = ThreadDestination.Channels },
         )
     }
     ThreadTheme(mode = mode, accent = accent, reducedMotion = reducedMotion) {
@@ -315,7 +317,12 @@ fun ThreadWorkspace(
                         }
 
                         WorkspaceSurface.Profile -> profileLoader?.let { loader ->
-                            ProfileSurface(loader, profileSourceId, onClose = { surface = null })
+                            ProfileSurface(
+                                loader = loader,
+                                sourceId = profileSourceId,
+                                onClose = { surface = null },
+                                onChooseAccount = { chosen -> profileSourceId = chosen },
+                            )
                         }
                     }
                 }

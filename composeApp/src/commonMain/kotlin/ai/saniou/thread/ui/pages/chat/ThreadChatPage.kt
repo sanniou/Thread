@@ -3,13 +3,22 @@ package ai.saniou.thread.ui.pages.chat
 import ai.saniou.coreui.design.primitives.ThreadButton
 import ai.saniou.coreui.design.primitives.ThreadButtonSize
 import ai.saniou.coreui.design.primitives.ThreadButtonVariant
+import ai.saniou.coreui.design.primitives.ThreadEmpty
+import ai.saniou.coreui.design.primitives.ThreadIcon
+import ai.saniou.coreui.design.primitives.ThreadIconButton
+import ai.saniou.coreui.design.primitives.ThreadIconButtonSize
+import ai.saniou.coreui.design.primitives.ThreadIconButtonVariant
+import ai.saniou.coreui.design.primitives.ThreadIconName
+import ai.saniou.coreui.design.primitives.ThreadPaneHeader
 import ai.saniou.coreui.design.primitives.ThreadRow
 import ai.saniou.coreui.design.primitives.ThreadSurface
+import ai.saniou.coreui.design.tokens.ThreadLayout
 import ai.saniou.coreui.design.tokens.ThreadSurfaceLevel
 import ai.saniou.coreui.design.tokens.ThreadTheme
 import ai.saniou.thread.domain.model.chat.ChatChannel
 import ai.saniou.thread.domain.model.chat.ChatMessage
 import ai.saniou.thread.domain.source.ChatConnector
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -65,8 +74,9 @@ fun ThreadChatPage(
     var error by remember { mutableStateOf<String?>(null) }
     var draft by remember { mutableStateOf("") }
     var sending by remember { mutableStateOf(false) }
+    var reload by remember { mutableStateOf(0) }
 
-    LaunchedEffect(dependencies) {
+    LaunchedEffect(dependencies, reload) {
         val collected = mutableListOf<ChatChannelRow>()
         for (entry in dependencies.connectors) {
             entry.connector.getChannels().onSuccess { list ->
@@ -91,23 +101,43 @@ fun ThreadChatPage(
 
     Row(modifier = modifier.fillMaxSize()) {
         Column(
-            modifier = Modifier.width(300.dp).fillMaxHeight().padding(spacing.s16),
-            verticalArrangement = Arrangement.spacedBy(spacing.s4),
+            modifier = Modifier.width(ThreadLayout.channelListWidth).fillMaxHeight(),
         ) {
-            BasicText("聊天", style = typography.title.copy(color = colors.ink))
+            // Same pane-header grammar as the other list columns: heading, real subtitle,
+            // and a right-side action that re-runs the existing channel read.
+            ThreadPaneHeader(
+                title = "聊天",
+                subtitle = channels.size.takeIf { it > 0 }?.let { "$it 个频道" },
+                actions = {
+                    ThreadIconButton(
+                        contentDescription = "刷新聊天频道",
+                        onClick = { reload += 1 },
+                        variant = ThreadIconButtonVariant.Plain,
+                        size = ThreadIconButtonSize.Small,
+                    ) {
+                        ThreadIcon(name = ThreadIconName.Refresh)
+                    }
+                },
+            )
             if (channels.isEmpty()) {
-                ThreadSurface(level = ThreadSurfaceLevel.Sunken) {
-                    BasicText(
-                        if (dependencies.connectors.isEmpty()) {
+                Box(
+                    modifier = Modifier.fillMaxWidth().padding(spacing.s16),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    ThreadEmpty(
+                        title = "没有可显示的频道",
+                        message = if (dependencies.connectors.isEmpty()) {
                             "当前来源没有可用的聊天连接器。"
                         } else {
                             "还没有关注的频道，或登录后才能读取。"
                         },
-                        style = typography.body.copy(color = colors.inkSecondary),
                     )
                 }
             }
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(spacing.s2)) {
+            LazyColumn(
+                modifier = Modifier.padding(horizontal = spacing.s8),
+                verticalArrangement = Arrangement.spacedBy(spacing.s2),
+            ) {
                 items(channels.size) { index ->
                     val row = channels[index]
                     ThreadRow(
@@ -122,22 +152,31 @@ fun ThreadChatPage(
             }
         }
 
+        Box(
+            Modifier.fillMaxHeight().width(1.dp).background(colors.hairline),
+        )
         Column(
-            modifier = Modifier.weight(1f).fillMaxHeight().padding(spacing.s16),
+            modifier = Modifier.weight(1f).fillMaxHeight(),
             verticalArrangement = Arrangement.spacedBy(spacing.s8),
         ) {
             val current = selected
+            ThreadPaneHeader(
+                title = current?.channel?.title ?: "消息",
+                subtitle = current?.channel?.description?.takeIf { it.isNotBlank() },
+            )
             if (current == null) {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    BasicText(
-                        "选一个频道开始聊天。",
-                        style = typography.body.copy(color = colors.inkSecondary),
+                Box(
+                    modifier = Modifier.fillMaxSize().padding(spacing.s16),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    ThreadEmpty(
+                        title = "选一个频道开始聊天",
+                        message = "左侧列出的是各来源真实返回的已关注频道。",
                     )
                 }
             } else {
-                BasicText(current.channel.title, style = typography.title.copy(color = colors.ink))
                 LazyColumn(
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).padding(horizontal = spacing.s16),
                     contentPadding = PaddingValues(vertical = spacing.s8),
                     verticalArrangement = Arrangement.spacedBy(spacing.s8),
                 ) {
@@ -147,10 +186,11 @@ fun ThreadChatPage(
                     BasicText(
                         "读取失败：$it",
                         style = typography.meta.copy(color = colors.danger),
+                        modifier = Modifier.padding(horizontal = spacing.s16),
                     )
                 }
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().padding(spacing.s16),
                     verticalAlignment = Alignment.Bottom,
                     horizontalArrangement = Arrangement.spacedBy(spacing.s8),
                 ) {

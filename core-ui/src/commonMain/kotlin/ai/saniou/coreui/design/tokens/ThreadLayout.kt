@@ -135,6 +135,21 @@ object ThreadLayout {
     val breakpointTwoPane: Dp = 720.dp
     val breakpointThreePane: Dp = 1024.dp
     val breakpointWideRail: Dp = 1440.dp
+
+    /**
+     * Width at which Home adds its 320dp right rail beside the reading column.
+     *
+     * It is measured on the page's own width, not the window's: the 72dp destination rail
+     * and the window inset are already spent by the time Home lays out. Below this the rail
+     * is not painted at all instead of being squeezed into a second column.
+     */
+    val breakpointHomeRail: Dp = 1180.dp
+
+    /** Fixed width of Home's right rail (推荐 topics + optional 推荐关注). */
+    val homeRailWidth: Dp = 320.dp
+
+    /** Continue-reading grid: four 4:3 tiles per row on the board. */
+    val homeGridColumns: Int = 4
 }
 
 /**

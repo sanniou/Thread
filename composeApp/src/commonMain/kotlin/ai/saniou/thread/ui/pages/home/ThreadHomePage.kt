@@ -1,47 +1,51 @@
 package ai.saniou.thread.ui.pages.home
 
+import ai.saniou.coreui.design.primitives.ThreadAvatar
+import ai.saniou.coreui.design.primitives.ThreadEmpty
 import ai.saniou.coreui.design.primitives.ThreadIcon
 import ai.saniou.coreui.design.primitives.ThreadIconName
-import ai.saniou.coreui.design.primitives.ThreadEmpty
-import ai.saniou.coreui.design.primitives.ThreadAvatar
-import ai.saniou.coreui.design.primitives.ThreadRemoteImage
 import ai.saniou.coreui.design.primitives.ThreadRow
 import ai.saniou.coreui.design.primitives.ThreadSurface
+import ai.saniou.coreui.design.primitives.ThreadTabs
+import ai.saniou.coreui.design.primitives.ThreadTabItem
+import ai.saniou.coreui.design.tokens.ThreadLayout
 import ai.saniou.coreui.design.tokens.ThreadSurfaceLevel
 import ai.saniou.coreui.design.tokens.ThreadTheme
-import ai.saniou.thread.domain.model.history.HistoryArticle
+import ai.saniou.thread.domain.model.forum.Channel
+import ai.saniou.thread.domain.model.forum.FeedFilter
+import ai.saniou.thread.domain.model.forum.Topic
 import ai.saniou.thread.domain.model.history.HistoryItem
 import ai.saniou.thread.domain.model.history.HistoryPost
-import ai.saniou.thread.domain.model.history.HistoryReply
 import ai.saniou.thread.domain.repository.HistoryRepository
-import ai.saniou.thread.domain.model.forum.Topic
 import ai.saniou.thread.domain.repository.InboxRepository
 import ai.saniou.thread.domain.repository.SourceRepository
-import ai.saniou.thread.ui.shell.ThreadDestination
 import ai.saniou.thread.feature.format.relativeTimeLabel
+import ai.saniou.thread.ui.shell.ThreadDestination
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -50,7 +54,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlin.time.Clock
-import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.first
 
 /** Everything the home dashboard reads; all of it is persisted user data. */
 class ThreadHomeDependencies(
@@ -68,39 +72,182 @@ class ThreadHomeDependencies(
      * was opened.
      */
     val onOpenTopic: ((Topic) -> Unit)? = null,
+    /**
+     * Opens one channel of the rail's 推荐关注 section.
+     *
+     * The rows are a real following source's own `isFollowed == false` channels — the ones
+     * the reader has not joined yet — so this only has to route. Null keeps the row static: a
+     * host without a channel route must not offer a button that cannot go anywhere.
+     */
+    val onOpenChannel: ((Channel) -> Unit)? = null,
+)
+
+/** Home's two topic reads: the aggregated feed, and the same feed through 热门. */
+private enum class HomeTab(val id: String, val label: String) {
+    Recommended("recommended", "推荐"),
+    Hot("hot", "热门"),
+}
+
+/** One settled topic read; [error] carries the repository's own failure text. */
+private class HomeTopics(
+    val topics: List<Topic> = emptyList(),
+    val error: String? = null,
+    val loading: Boolean = true,
 )
 
 /**
- * 首页：继续阅读 + 未读概况 + 快捷入口。
+ * 首页：继续阅读 + 推荐 / 热门 + 未读概况 + 快捷入口，宽窗口加一条右栏。
  *
- * The cards are the reader's own history, not recommendations. When there is no
- * history the section says so instead of showing made-up topics.
+ * Every section reads persisted data. The continue-reading grid only shows rows that really
+ * carry a thumbnail — a history row without one is skipped rather than given invented art —
+ * and the rail's 推荐关注 exists only when a source declares channel following **and** its
+ * catalog shows the reader already follows something there.
  */
 @Composable
 fun ThreadHomePage(
     dependencies: ThreadHomeDependencies,
     modifier: Modifier = Modifier,
 ) {
-    val colors = ThreadTheme.colors
-    val typography = ThreadTheme.typography
-    val spacing = ThreadTheme.spacing
+    var tab by remember { mutableStateOf(HomeTab.Recommended) }
     val recent by produceState(initialValue = emptyList<HistoryItem>()) {
-        runCatching {
-            dependencies.historyRepository.observeRecent(limit = 8).collect { value = it }
+        try {
+            dependencies.historyRepository.observeRecent(limit = 12).collect { value = it }
+        } catch (cancellation: kotlinx.coroutines.CancellationException) {
+            throw cancellation
+        } catch (_: Throwable) {
+            // A store read that fails leaves the grid empty; an invented row would be worse.
         }
     }
     val inbox by dependencies.inboxRepository.observeSummary()
         .collectAsState(initial = null)
-    val recommended by produceState(initialValue = emptyList<Topic>()) {
-        dependencies.sourceRepository?.let { sources ->
-            runCatching { sources.getAggregatedFeed(page = 1) }.getOrNull()
-                ?.onSuccess { value = it.topics }
+    // 推荐 is read once and also feeds the rail; 热门 is the same aggregate through the
+    // sources' own HOT filter and is only read when that tab is selected.
+    val recommended by produceState(
+        initialValue = HomeTopics(),
+        dependencies.sourceRepository,
+    ) {
+        val repository = dependencies.sourceRepository ?: return@produceState
+        value = readTopics { repository.getAggregatedFeed(page = 1) }
+    }
+    val hot by produceState<HomeTopics?>(
+        initialValue = null,
+        tab,
+        dependencies.sourceRepository,
+    ) {
+        if (tab == HomeTab.Hot) {
+            val repository = dependencies.sourceRepository ?: return@produceState
+            value = readTopics {
+                repository.getAggregatedFeedFiltered(page = 1, filter = FeedFilter.HOT)
+            }
         }
     }
+    val topics = if (tab == HomeTab.Recommended) recommended else hot ?: HomeTopics()
+    // 推荐关注 needs a *real following source*: one that declares channel following **and**
+    // whose catalog says the reader already follows something there. Suggestions are that
+    // source's own not-yet-followed channels; a `null` follow state means the source did not
+    // say, so it is never turned into a suggestion. No such source → the section is omitted.
+    val suggestions by produceState(
+        initialValue = emptyList<Channel>(),
+        dependencies.sourceRepository,
+    ) {
+        val repository = dependencies.sourceRepository ?: return@produceState
+        value = runCatching {
+            repository.getAvailableSources()
+                .filter { it.capabilities.supportsChannelFollow }
+                .map { source -> source.observeChannels().first() }
+                .filter { channels -> channels.any { it.isFollowed == true } }
+                .flatMap { channels -> channels.filter { it.isFollowed == false } }
+                .distinctBy { "${it.sourceId}:${it.id}" }
+                .take(5)
+        }.getOrDefault(emptyList())
+    }
+
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        if (maxWidth < ThreadLayout.breakpointHomeRail) {
+            HomeMainColumn(
+                tab = tab,
+                onSelectTab = { tab = it },
+                topics = topics,
+                heroTopic = recommended.topics.firstOrNull(),
+                recent = recent,
+                unread = inbox?.unread ?: 0,
+                total = inbox?.total ?: 0,
+                muted = inbox?.muted ?: 0,
+                dependencies = dependencies,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            Row(Modifier.fillMaxSize()) {
+                HomeMainColumn(
+                    tab = tab,
+                    onSelectTab = { tab = it },
+                    topics = topics,
+                    heroTopic = recommended.topics.firstOrNull(),
+                    recent = recent,
+                    unread = inbox?.unread ?: 0,
+                    total = inbox?.total ?: 0,
+                    muted = inbox?.muted ?: 0,
+                    dependencies = dependencies,
+                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                )
+                Box(
+                    Modifier
+                        .fillMaxHeight()
+                        .width(1.dp)
+                        .background(ThreadTheme.colors.hairline),
+                )
+                HomeRail(
+                    topics = recommended.topics,
+                    suggestions = suggestions,
+                    onOpenTopic = dependencies.onOpenTopic,
+                    onOpenChannel = dependencies.onOpenChannel,
+                    modifier = Modifier
+                        .width(ThreadLayout.homeRailWidth)
+                        .fillMaxHeight(),
+                )
+            }
+        }
+    }
+}
+
+/** Turns one repository read into settled state; the failure text is the repository's. */
+private suspend fun readTopics(
+    read: suspend () -> Result<ai.saniou.thread.domain.model.feed.AggregatedFeedPage>,
+): HomeTopics = read().fold(
+    onSuccess = { page -> HomeTopics(topics = page.topics, loading = false) },
+    onFailure = { failure ->
+        HomeTopics(
+            error = failure.message?.takeIf { it.isNotBlank() } ?: "读取失败",
+            loading = false,
+        )
+    },
+)
+
+/**
+ * The scrolling reading column. It is one definition shared by both width branches so the
+ * narrow and wide layouts can never drift apart.
+ */
+@Composable
+private fun HomeMainColumn(
+    tab: HomeTab,
+    onSelectTab: (HomeTab) -> Unit,
+    topics: HomeTopics,
+    heroTopic: Topic?,
+    recent: List<HistoryItem>,
+    unread: Int,
+    total: Int,
+    muted: Int,
+    dependencies: ThreadHomeDependencies,
+    modifier: Modifier = Modifier,
+) {
+    val spacing = ThreadTheme.spacing
+    val typography = ThreadTheme.typography
+    val colors = ThreadTheme.colors
+    val nowMs = remember(recent, topics) { Clock.System.now().toEpochMilliseconds() }
 
     LazyColumn(
-        modifier = modifier.fillMaxSize(),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(
+        modifier = modifier,
+        contentPadding = PaddingValues(
             horizontal = spacing.s32,
             vertical = spacing.s24,
         ),
@@ -108,28 +255,85 @@ fun ThreadHomePage(
     ) {
         item {
             HomeHero(
-                topic = recommended.firstOrNull(),
+                topic = heroTopic,
                 onOpenTopic = dependencies.onOpenTopic,
             )
         }
 
-        if (recommended.isNotEmpty()) {
-            item { SectionHeader(title = "推荐") }
-            items(recommended.size) { index ->
-                val topic = recommended[index]
+        item {
+            SectionHeader(
+                title = "继续阅读",
+                action = "全部历史",
+                onAction = { dependencies.onOpenDestination(ThreadDestination.Library) },
+            )
+        }
+        item {
+            ContinueReadingGrid(
+                items = recent,
+                // A stored forum topic opens in the reader; anything else (an article, a
+                // reply row) has no reader route here, so it lands on the shelf that holds it.
+                onOpen = { item ->
+                    val openTopic = dependencies.onOpenTopic
+                    val post = item as? HistoryPost
+                    if (post != null && openTopic != null) {
+                        openTopic(post.post)
+                    } else {
+                        dependencies.onOpenDestination(ThreadDestination.Library)
+                    }
+                },
+            )
+        }
+
+        item {
+            ThreadTabs(
+                items = HomeTab.entries.map { ThreadTabItem(it.id, it.label) },
+                selectedId = tab.id,
+                onSelect = { id -> onSelectTab(HomeTab.entries.first { it.id == id }) },
+                stretch = false,
+            )
+        }
+
+        when {
+            topics.error != null -> item {
+                SectionNotice(
+                    title = "推荐读取失败",
+                    message = topics.error,
+                    tone = colors.danger,
+                )
+            }
+
+            topics.loading -> item {
+                BasicText(
+                    text = "正在读取…",
+                    style = typography.meta.copy(color = colors.inkMuted),
+                )
+            }
+
+            topics.topics.isEmpty() -> item {
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    ThreadEmpty(
+                        title = if (tab == HomeTab.Hot) "来源没有提供热门" else "还没有推荐内容",
+                        message = if (tab == HomeTab.Hot) {
+                            "已接入的来源都没有声明「热门」筛选，切回「推荐」查看最新话题。"
+                        } else {
+                            "登录来源并刷新后，聚合信息流会出现在这里。"
+                        },
+                    )
+                }
+            }
+
+            else -> items(topics.topics.size) { index ->
+                val topic = topics.topics[index]
                 ThreadRow(
-                    title = topic.title ?: "（无标题）",
+                    title = topic.title?.takeIf { it.isNotBlank() } ?: "（无标题）",
                     meta = buildString {
                         append(topic.sourceName)
-                        append(" · ")
-                        append("${topic.commentCount} 回复")
-                        append(" · ")
-                        append(
-                            relativeTimeLabel(
-                                nowEpochMs = Clock.System.now().toEpochMilliseconds(),
-                                thenEpochMs = topic.createdAt.toEpochMilliseconds(),
-                            ) ?: "",
+                        if (topic.commentCountKnown) append(" · ${topic.commentCount} 回复")
+                        val ago = relativeTimeLabel(
+                            nowEpochMs = nowMs,
+                            thenEpochMs = topic.createdAt.toEpochMilliseconds(),
                         )
+                        if (!ago.isNullOrBlank()) append(" · $ago")
                     },
                     leading = { ThreadAvatar(name = topic.author.name, size = 32.dp) },
                     onClick = {
@@ -145,48 +349,15 @@ fun ThreadHomePage(
         }
 
         item {
-            SectionHeader(
-                title = "继续阅读",
-                action = "全部历史",
-                onAction = { dependencies.onOpenDestination(ThreadDestination.Library) },
-            )
-        }
-
-        if (recent.isEmpty()) {
-            item {
-                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    ThreadEmpty(
-                        title = "还没有阅读记录",
-                        message = "打开一个帖子或文章后，这里会出现继续阅读。",
-                    )
-                }
-            }
-        } else {
-            item {
-                Row(
-                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(spacing.s12),
-                ) {
-                    recent.take(6).forEach { item ->
-                        HistoryCard(
-                            item = item,
-                            onClick = { dependencies.onOpenDestination(ThreadDestination.Library) },
-                        )
-                    }
-                }
-            }
-        }
-
-        item {
             SectionHeader(title = "未读", action = "打开消息") {
                 dependencies.onOpenDestination(ThreadDestination.Inbox)
             }
         }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(spacing.s12)) {
-                MetricCard("未读消息", inbox?.unread ?: 0, ThreadIconName.Inbox)
-                MetricCard("全部消息", inbox?.total ?: 0, ThreadIconName.Chat)
-                MetricCard("已静音", inbox?.muted ?: 0, ThreadIconName.Close)
+                MetricCard("未读消息", unread, ThreadIconName.Inbox)
+                MetricCard("全部消息", total, ThreadIconName.Chat)
+                MetricCard("已静音", muted, ThreadIconName.Close)
             }
         }
 
@@ -211,206 +382,5 @@ fun ThreadHomePage(
             }
         }
         item { Spacer(Modifier.height(spacing.s24)) }
-    }
-}
-
-/**
- * Board hero: the greeting over a real photo when the recommended feed carries one,
- * otherwise the original gradient wash.
- *
- * The photo is only ever `Topic.images.first().originalUrl` of the first recommended
- * topic — never a stock image, a generated illustration or a remote placeholder. When
- * there is no such image the gradient stays exactly as it was. A vertical wash from
- * transparent to the theme surface sits between the photo and the copy, so the greeting
- * keeps token colours and stays legible in every theme instead of inventing a white
- * overlay colour.
- */
-@Composable
-private fun HomeHero(
-    topic: Topic?,
-    onOpenTopic: ((Topic) -> Unit)?,
-) {
-    val colors = ThreadTheme.colors
-    val typography = ThreadTheme.typography
-    val spacing = ThreadTheme.spacing
-    val imageUrl = topic?.images?.firstOrNull()?.originalUrl?.takeIf { it.isNotBlank() }
-    val openTopic: (() -> Unit)? = if (topic != null) {
-        onOpenTopic?.let { open -> { open(topic) } }
-    } else {
-        null
-    }
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(168.dp)
-            .clip(RoundedCornerShape(ThreadTheme.radius.lg))
-            .then(
-                if (openTopic != null) {
-                    Modifier.clickable(role = Role.Button, onClick = openTopic)
-                } else {
-                    Modifier
-                },
-            ),
-    ) {
-        Box(
-            Modifier.matchParentSize().background(
-                androidx.compose.ui.graphics.Brush.linearGradient(
-                    listOf(
-                        colors.accentSoft,
-                        colors.surfaceRaised,
-                        colors.surfaceSunken,
-                    ),
-                ),
-            ),
-        )
-        if (imageUrl != null) {
-            ThreadRemoteImage(
-                url = imageUrl,
-                contentDescription = null,
-                modifier = Modifier.matchParentSize(),
-                contentScale = ContentScale.Crop,
-            )
-            Box(
-                Modifier.matchParentSize().background(
-                    androidx.compose.ui.graphics.Brush.verticalGradient(
-                        listOf(
-                            androidx.compose.ui.graphics.Color.Transparent,
-                            colors.surface.copy(alpha = 0.92f),
-                        ),
-                    ),
-                ),
-            )
-        }
-        Column(
-            modifier = Modifier.align(Alignment.BottomStart).padding(spacing.s24),
-            verticalArrangement = Arrangement.spacedBy(spacing.s4),
-        ) {
-            BasicText("首页", style = typography.display.copy(color = colors.ink))
-            BasicText(
-                "发现更多有趣的内容 · 接着上次的阅读",
-                style = typography.body.copy(color = colors.inkSecondary),
-            )
-            if (imageUrl != null) {
-                BasicText(
-                    text = "推荐 · ${topic?.title?.takeIf { it.isNotBlank() } ?: "（无标题）"}",
-                    style = typography.meta.copy(color = colors.inkMuted),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun SectionHeader(
-    title: String,
-    action: String? = null,
-    onAction: () -> Unit = {},
-) {
-    val colors = ThreadTheme.colors
-    val typography = ThreadTheme.typography
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        BasicText(title, style = typography.heading.copy(color = colors.ink))
-        Spacer(Modifier.weight(1f))
-        if (action != null) {
-            BasicText(
-                action,
-                style = typography.bodyStrong.copy(color = colors.accent),
-                modifier = Modifier
-                    .clip(RoundedCornerShape(ThreadTheme.radius.sm))
-                    .clickable(onClick = onAction)
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
-            )
-        }
-    }
-}
-
-@Composable
-private fun HistoryCard(item: HistoryItem, onClick: () -> Unit) {
-    val colors = ThreadTheme.colors
-    val typography = ThreadTheme.typography
-    val spacing = ThreadTheme.spacing
-    val title: String = when (item) {
-        is HistoryPost -> item.post.title
-        is HistoryArticle -> item.article.title
-        is HistoryReply -> item.topicTitle
-    } ?: ""
-    val source = when (item) {
-        is HistoryPost -> item.post.sourceName
-        is HistoryArticle -> item.sourceName
-        is HistoryReply -> item.sourceId
-    }
-    val detail = when (item) {
-        is HistoryPost -> item.position?.let { "读到第 $it 楼" } ?: "继续阅读"
-        is HistoryArticle -> "阅读文章"
-        is HistoryReply -> "我的回复"
-    }
-    val ago = relativeTimeLabel(
-        nowEpochMs = Clock.System.now().toEpochMilliseconds(),
-        thenEpochMs = item.accessTime.toEpochMilliseconds(),
-    )
-
-    ThreadSurface(
-        modifier = Modifier.width(260.dp).clickable(onClick = onClick),
-        level = ThreadSurfaceLevel.Raised,
-        contentPadding = spacing.s16,
-    ) {
-        BasicText(
-            title,
-            style = typography.bodyStrong.copy(color = colors.ink),
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Spacer(Modifier.height(spacing.s12))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            BasicText(
-                "$source · $detail",
-                style = typography.meta.copy(color = colors.inkMuted),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            BasicText(ago, style = typography.meta.copy(color = colors.inkMuted))
-        }
-    }
-}
-
-@Composable
-private fun MetricCard(label: String, value: Int, icon: ThreadIconName) {
-    val colors = ThreadTheme.colors
-    val typography = ThreadTheme.typography
-    val spacing = ThreadTheme.spacing
-    ThreadSurface(
-        modifier = Modifier.width(180.dp),
-        level = ThreadSurfaceLevel.Raised,
-        contentPadding = spacing.s16,
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            ThreadIcon(name = icon, size = 18.dp, tint = colors.accent)
-            Spacer(Modifier.width(spacing.s8))
-            BasicText(label, style = typography.meta.copy(color = colors.inkSecondary))
-        }
-        Spacer(Modifier.height(spacing.s8))
-        BasicText(value.toString(), style = typography.display.copy(color = colors.ink))
-    }
-}
-
-@Composable
-private fun QuickTile(label: String, icon: ThreadIconName, onClick: () -> Unit) {
-    val colors = ThreadTheme.colors
-    val typography = ThreadTheme.typography
-    val spacing = ThreadTheme.spacing
-    ThreadSurface(
-        modifier = Modifier.width(140.dp).clickable(onClick = onClick),
-        level = ThreadSurfaceLevel.Sunken,
-        contentPadding = spacing.s16,
-    ) {
-        ThreadIcon(name = icon, size = 22.dp, tint = colors.accent)
-        Spacer(Modifier.height(spacing.s8))
-        BasicText(label, style = typography.bodyStrong.copy(color = colors.ink))
     }
 }

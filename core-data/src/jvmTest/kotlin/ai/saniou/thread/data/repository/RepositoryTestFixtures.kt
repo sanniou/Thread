@@ -22,6 +22,7 @@ import ai.saniou.thread.domain.model.SourceCapabilities
 import ai.saniou.thread.domain.model.forum.Account
 import ai.saniou.thread.domain.model.forum.Channel
 import ai.saniou.thread.domain.model.forum.Comment
+import ai.saniou.thread.domain.model.forum.FeedRequest
 import ai.saniou.thread.domain.model.forum.Topic
 import ai.saniou.thread.domain.model.source.SourceDescriptor
 import ai.saniou.thread.domain.model.user.LoginStrategy
@@ -133,6 +134,9 @@ internal class TestSource(
     private val tokenCommentsPage: (PageRequest) -> Result<Page<Comment>> = {
         Result.failure(UnsupportedOperationException("no token comment fixture"))
     },
+    private val tokenFeedPage: (FeedRequest) -> Result<Page<Topic>> = {
+        Result.failure(UnsupportedOperationException("no token feed fixture"))
+    },
 ) : Source {
     override val isInitialized: Flow<Boolean> = flowOf(true)
     override val capabilities: SourceCapabilities = capabilitiesValue
@@ -156,6 +160,19 @@ internal class TestSource(
 
     override suspend fun getFeedPageByCursor(cursor: String?): Result<PagedResult<Topic>> = feedPage(cursor)
     override fun pagingProfile(surface: String): PagingProfile? = pagingProfileValue(surface)
+
+    /** Every token feed read, so a test can assert what the repository forwarded. */
+    val tokenFeedRequests = mutableListOf<FeedRequest>()
+    val tokenFeedPageRequests = mutableListOf<PageRequest>()
+
+    override suspend fun getFeedPage(
+        request: PageRequest,
+        feedRequest: FeedRequest,
+    ): Result<Page<Topic>> {
+        tokenFeedRequests += feedRequest
+        tokenFeedPageRequests += request
+        return tokenFeedPage(feedRequest)
+    }
 
     override suspend fun getTopicCommentsPage(
         threadId: String,

@@ -1,0 +1,215 @@
+package ai.saniou.thread.ui.pages.home
+
+import ai.saniou.coreui.design.primitives.ThreadAvatar
+import ai.saniou.coreui.design.primitives.ThreadRemoteImage
+import ai.saniou.coreui.design.primitives.ThreadRow
+import ai.saniou.coreui.design.tokens.ThreadTheme
+import ai.saniou.thread.domain.model.forum.Channel
+import ai.saniou.thread.domain.model.forum.Topic
+import ai.saniou.thread.domain.model.history.HistoryArticle
+import ai.saniou.thread.domain.model.history.HistoryItem
+import ai.saniou.thread.domain.model.history.HistoryPost
+import ai.saniou.thread.domain.model.history.HistoryReply
+import ai.saniou.thread.feature.format.relativeTimeLabel
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import kotlin.time.Clock
+
+/**
+ * The board's four-up 继续阅读 grid.
+ *
+ * Only history rows that really carry a thumbnail/cover are drawn — `HistoryReply` and a
+ * post/article without an image are skipped instead of receiving placeholder art. Rows are
+ * chunked into four equal 4:3 tiles, and a row of fewer than four keeps its natural width
+ * instead of stretching three pictures across the column.
+ */
+@Composable
+internal fun ContinueReadingGrid(
+    items: List<HistoryItem>,
+    onOpen: (HistoryItem) -> Unit,
+) {
+    val spacing = ThreadTheme.spacing
+    val colors = ThreadTheme.colors
+    val typography = ThreadTheme.typography
+    val nowMs = remember(items) { Clock.System.now().toEpochMilliseconds() }
+    val covered = remember(items) { items.filter { it.coverUrl() != null } }
+    if (covered.isEmpty()) {
+        BasicText(
+            text = "最近的阅读记录还没有带图的内容。",
+            style = typography.meta.copy(color = colors.inkMuted),
+        )
+        return
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(spacing.s16)) {
+        covered.chunked(4).forEach { rowItems ->
+            Row(horizontalArrangement = Arrangement.spacedBy(spacing.s12)) {
+                rowItems.forEach { item ->
+                    ContinueTile(
+                        item = item,
+                        nowMs = nowMs,
+                        onClick = { onOpen(item) },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                // Keep a short row left-aligned to the grid's own column width.
+                repeat(4 - rowItems.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+    }
+}
+
+/** One 4:3 cover with the item's title and access time beneath it. */
+@Composable
+private fun ContinueTile(
+    item: HistoryItem,
+    nowMs: Long,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val spacing = ThreadTheme.spacing
+    val colors = ThreadTheme.colors
+    val typography = ThreadTheme.typography
+    val url = item.coverUrl()
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(ThreadTheme.radius.md))
+            .clickable(role = Role.Button, onClick = onClick),
+        verticalArrangement = Arrangement.spacedBy(spacing.s8),
+    ) {
+        ThreadRemoteImage(
+            url = url,
+            contentDescription = null,
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(4f / 3f)
+                .clip(RoundedCornerShape(ThreadTheme.radius.md))
+                .background(colors.surfaceSunken),
+            contentScale = ContentScale.Crop,
+        )
+        BasicText(
+            text = item.homeTitle(),
+            style = typography.bodyStrong.copy(color = colors.ink),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        BasicText(
+            text = relativeTimeLabel(nowMs, item.accessTime.toEpochMilliseconds()),
+            style = typography.meta.copy(color = colors.inkMuted),
+            maxLines = 1,
+        )
+    }
+}
+
+/** The cover a history row really stores; null means there is no art to show. */
+internal fun HistoryItem.coverUrl(): String? = when (this) {
+    is HistoryPost -> post.images.firstOrNull()?.let { image ->
+        image.thumbnailUrl.takeIf { it.isNotBlank() } ?: image.originalUrl.takeIf { it.isNotBlank() }
+    }
+
+    is HistoryArticle -> article.imageUrl?.takeIf { it.isNotBlank() }
+    is HistoryReply -> null
+}
+
+/** A one-line home title; replies fall back to their topic title. */
+internal fun HistoryItem.homeTitle(): String = when (this) {
+    is HistoryPost -> post.title?.takeIf { it.isNotBlank() } ?: "（无标题）"
+    is HistoryArticle -> article.title.takeIf { it.isNotBlank() } ?: "（无标题）"
+    is HistoryReply -> topicTitle.takeIf { it.isNotBlank() } ?: "（无标题）"
+}
+
+/**
+ * Right rail at ≥1180dp: real recommended topics, then 推荐关注 only when a source really
+ * declares `SourceCapabilities.supportsChannelFollow` and its catalog yields a channel the
+ * reader does not follow yet.
+ *
+ * The 推荐关注 section is omitted — not emptied — when no such source/channel exists. Rows are
+ * real channels with their own topic counts; nothing here invents a suggestion or a follower
+ * number, and following still happens on the Channels page (the real write surface).
+ */
+@Composable
+internal fun HomeRail(
+    topics: List<Topic>,
+    suggestions: List<Channel>,
+    onOpenTopic: ((Topic) -> Unit)?,
+    onOpenChannel: ((Channel) -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
+    val spacing = ThreadTheme.spacing
+    val colors = ThreadTheme.colors
+    val typography = ThreadTheme.typography
+    LazyColumn(
+        modifier = modifier,
+        contentPadding = PaddingValues(
+            start = spacing.s20,
+            end = spacing.s20,
+            top = spacing.s24,
+            bottom = spacing.s24,
+        ),
+        verticalArrangement = Arrangement.spacedBy(spacing.s12),
+    ) {
+        item {
+            BasicText("推荐话题", style = typography.heading.copy(color = colors.ink))
+        }
+        if (topics.isEmpty()) {
+            item {
+                BasicText(
+                    text = "来源没有返回推荐话题。",
+                    style = typography.meta.copy(color = colors.inkMuted),
+                )
+            }
+        } else {
+            items(topics.size) { index ->
+                val topic = topics[index]
+                ThreadRow(
+                    title = topic.title?.takeIf { it.isNotBlank() } ?: "（无标题）",
+                    meta = buildString {
+                        append(topic.sourceName)
+                        if (topic.commentCountKnown) append(" · ${topic.commentCount} 回复")
+                    },
+                    leading = { ThreadAvatar(name = topic.author.name, size = 28.dp) },
+                    onClick = onOpenTopic?.let { open -> { open(topic) } },
+                )
+            }
+        }
+        if (suggestions.isNotEmpty()) {
+            item {
+                BasicText(
+                    "推荐关注",
+                    style = typography.heading.copy(color = colors.ink),
+                    modifier = Modifier.padding(top = spacing.s20),
+                )
+            }
+            items(suggestions.size) { index ->
+                val channel = suggestions[index]
+                ThreadRow(
+                    title = channel.displayName?.takeIf { it.isNotBlank() } ?: channel.name,
+                    meta = buildString {
+                        append(channel.sourceName)
+                        channel.topicCount?.let { append(" · $it 主题") }
+                    },
+                    leading = { ThreadAvatar(name = channel.name, size = 28.dp) },
+                    onClick = onOpenChannel?.let { open -> { open(channel) } },
+                )
+            }
+        }
+    }
+}

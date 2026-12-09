@@ -1,11 +1,20 @@
 package ai.saniou.thread.data.repository
 
+import ai.saniou.thread.data.paging.PagingSurfaces
 import ai.saniou.thread.domain.model.PagedResult
 import ai.saniou.thread.domain.model.SourceCapabilities
 import ai.saniou.thread.domain.model.forum.Author
+import ai.saniou.thread.domain.model.forum.FeedCapabilities
+import ai.saniou.thread.domain.model.forum.FeedFilter
+import ai.saniou.thread.domain.model.forum.FeedRequest
 import ai.saniou.thread.domain.model.forum.Topic
 import ai.saniou.thread.domain.model.source.SourceDescriptor
 import ai.saniou.thread.domain.model.source.SourceType
+import ai.saniou.thread.domain.paging.Page
+import ai.saniou.thread.domain.paging.PageAnchor
+import ai.saniou.thread.domain.paging.PageRequest
+import ai.saniou.thread.domain.paging.PagingKind
+import ai.saniou.thread.domain.paging.PagingProfile
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
@@ -149,6 +158,75 @@ class SourceRepositoryImplTest {
         assertEquals(listOf("alpha"), repository.observeAvailableSources().first().map { it.id })
         assertSame(alpha, repository.getSource("alpha"))
         assertEquals(null, repository.getSource("missing"))
+    }
+
+    @Test
+    fun filteredAggregateSkipsSourcesThatDoNotDeclareTheFilter() = runBlocking {
+        val withHot = TestSource(
+            id = "hot",
+            name = "Hot",
+            capabilitiesValue = SourceCapabilities(
+                supportsFeedAggregation = true,
+                feed = FeedCapabilities(filters = setOf(FeedFilter.LATEST, FeedFilter.HOT)),
+            ),
+            pagingProfileValue = { PagingProfile(kind = PagingKind.NUMBERED, pageSize = 20, pageBase = 0) },
+            tokenFeedPage = { request ->
+                Result.success(Page(items = listOf(topic("hot", "1", createdAt = 10))))
+            },
+        )
+        val latestOnly = source("latest", topic("latest", "2", createdAt = 20))
+        val repository = SourceRepositoryImpl(
+            TestSourceCatalog(
+                descriptors = listOf(descriptor("hot"), descriptor("latest")),
+                sources = listOf(withHot, latestOnly),
+            ),
+        )
+
+        val page = repository.getAggregatedFeedFiltered(page = 1, filter = FeedFilter.HOT).getOrThrow()
+
+        // Only the declaring source was read; the latest-only one is skipped, not failed.
+        assertEquals(listOf("1"), page.topics.map(Topic::id))
+        assertEquals(emptyList(), page.failures)
+        assertEquals(1, withHot.tokenFeedRequests.size)
+        val request = withHot.tokenFeedRequests.single()
+        assertEquals(FeedFilter.HOT, request.filter)
+        // The page number stays connector-owned: the repository never does page arithmetic,
+        // it hands the 1-based index to the token primitive.
+        assertEquals(0, request.page)
+        assertEquals(PageAnchor.Index(1), withHot.tokenFeedPageRequests.single().anchor)
+    }
+
+    @Test
+    fun filteredAggregateWithNoDeclaringSourceIsAnEmptyPageNotAFailure() = runBlocking {
+        val repository = SourceRepositoryImpl(
+            TestSourceCatalog(
+                descriptors = listOf(descriptor("latest")),
+                sources = listOf(source("latest", topic("latest", "2", createdAt = 20))),
+            ),
+        )
+
+        val page = repository.getAggregatedFeedFiltered(page = 1, filter = FeedFilter.HOT).getOrThrow()
+
+        assertTrue(page.topics.isEmpty())
+        assertEquals(emptyList(), page.failures)
+    }
+
+    @Test
+    fun theDomainDefaultFailsHonestlyInsteadOfPretendingToFilter() = runBlocking {
+        val stub = object : ai.saniou.thread.domain.repository.SourceRepository {
+            override suspend fun getAggregatedFeed(
+                page: Int,
+                sourceIds: Set<String>?,
+            ) = Result.success(ai.saniou.thread.domain.model.feed.AggregatedFeedPage(emptyList()))
+
+            override fun getAvailableSources() = emptyList<ai.saniou.thread.domain.repository.Source>()
+            override fun observeAvailableSources() = kotlinx.coroutines.flow.flowOf(emptyList<ai.saniou.thread.domain.repository.Source>())
+            override fun getSource(sourceId: String) = null
+        }
+
+        val failure = stub.getAggregatedFeedFiltered(page = 1, filter = FeedFilter.HOT)
+            .exceptionOrNull()
+        assertTrue(failure is UnsupportedOperationException)
     }
 
     private fun source(id: String, topic: Topic, capabilities: SourceCapabilities = SourceCapabilities()) =

@@ -48,6 +48,9 @@ class ThreadProfileLoader(
     private val accountRepository: AccountRepository,
     private val connectorRegistry: ConnectorRegistry,
 ) {
+    /** The real signed-in accounts, for the choose-account state when no id was supplied. */
+    suspend fun accounts(): List<Account> = accountRepository.getCurrentAccounts().first()
+
     /**
      * @param sourceId account to open; `null` keeps the first signed-in account (the settings
      *   surface's historical entry point). An unknown id never silently falls back to another

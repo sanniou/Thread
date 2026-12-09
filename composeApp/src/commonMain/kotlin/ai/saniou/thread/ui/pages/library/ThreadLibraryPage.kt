@@ -5,8 +5,6 @@ import ai.saniou.coreui.design.primitives.ThreadButtonSize
 import ai.saniou.coreui.design.primitives.ThreadButtonVariant
 import ai.saniou.coreui.design.primitives.ThreadDialog
 import ai.saniou.coreui.design.primitives.ThreadEmpty
-import ai.saniou.coreui.design.primitives.ThreadTabs
-import ai.saniou.coreui.design.primitives.ThreadTabItem
 import ai.saniou.coreui.design.tokens.ThreadTheme
 import ai.saniou.thread.domain.model.forum.SavedPostDraft
 import ai.saniou.thread.domain.model.history.HistoryItem
@@ -19,13 +17,17 @@ import ai.saniou.thread.domain.paging.PageToken
 import ai.saniou.thread.domain.repository.HistoryRepository
 import ai.saniou.thread.domain.repository.PostDraftRepository
 import ai.saniou.thread.domain.repository.ReadLaterRepository
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.BasicText
@@ -39,6 +41,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import kotlin.time.Clock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -80,12 +83,6 @@ class ThreadLibraryDependencies(
     val onOpen: ((HistoryItem) -> Unit)? = null,
 )
 
-private enum class LibraryTab(val label: String, val id: String) {
-    History("历史", "history"),
-    ReadLater("稍后读", "read-later"),
-    Drafts("草稿箱", "drafts"),
-}
-
 private sealed interface LibraryRow {
     data class History(val item: HistoryItem) : LibraryRow
     data class Saved(val item: ReadLaterItem) : LibraryRow
@@ -108,13 +105,21 @@ fun ThreadLibraryPage(
     val typography = ThreadTheme.typography
     val spacing = ThreadTheme.spacing
     val scope = rememberCoroutineScope()
-    var tab by remember { mutableStateOf(LibraryTab.History) }
+    var section by remember { mutableStateOf(LibrarySection.History) }
     var rows by remember { mutableStateOf(emptyList<LibraryRow>()) }
     var next by remember { mutableStateOf<PageToken?>(null) }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var pendingDelete by remember { mutableStateOf<SavedPostDraft?>(null) }
     var draftError by remember { mutableStateOf<String?>(null) }
+    // Real page totals reported by the stores; absent until the first page settles.
+    var historyTotal by remember { mutableStateOf<Long?>(null) }
+    var readLaterTotal by remember { mutableStateOf<Long?>(null) }
+    // The store's own count is readable without loading the first page, so the rail can
+    // show 稍后读's real size before that section is ever opened.
+    val readLaterCount by androidx.compose.runtime.produceState<Long?>(null) {
+        dependencies.readLaterRepository.observeCount().collect { value = it }
+    }
     val canDeleteDraft = dependencies.onDeleteDraft != null ||
         dependencies.postDraftRepository != null
     val drafts by (dependencies.postDraftRepository?.observeAll()
@@ -131,21 +136,30 @@ fun ThreadLibraryPage(
             val request = PageRequest(
                 anchor = anchor,
                 limit = 30,
-                queryFingerprint = "library-${tab.id}",
+                queryFingerprint = "library-${section.id}",
             )
-            val result = when (tab) {
-                LibraryTab.History -> dependencies.historyRepository
+            val result = when (section) {
+                LibrarySection.History -> dependencies.historyRepository
                     .getHistoryPage(typeFilter = null, request = request)
-                    .map { page -> page.items.map { LibraryRow.History(it) } to page.next }
-                LibraryTab.ReadLater -> dependencies.readLaterRepository
+                    .map { page ->
+                        Triple(page.items.map { LibraryRow.History(it) }, page.next, page.totalItems)
+                    }
+                LibrarySection.ReadLater -> dependencies.readLaterRepository
                     .getPage(request)
-                    .map { page -> page.items.map { LibraryRow.Saved(it) } to page.next }
-                LibraryTab.Drafts -> return
+                    .map { page ->
+                        Triple(page.items.map { LibraryRow.Saved(it) }, page.next, page.totalItems)
+                    }
+                LibrarySection.Drafts -> return
             }
             result.fold(
-                onSuccess = { (pageRows, token) ->
+                onSuccess = { (pageRows, token, total) ->
                     rows = if (append) rows + pageRows else pageRows
                     next = token
+                    if (section == LibrarySection.History) {
+                        historyTotal = total
+                    } else if (section == LibrarySection.ReadLater) {
+                        readLaterTotal = total
+                    }
                 },
                 onFailure = { failure -> error = failure.message ?: "读取失败" },
             )
@@ -156,137 +170,152 @@ fun ThreadLibraryPage(
         }
     }
 
-    LaunchedEffect(tab) {
+    LaunchedEffect(section) {
         rows = emptyList()
         next = null
         draftError = null
-        if (tab != LibraryTab.Drafts) load(append = false)
+        if (section != LibrarySection.Drafts) load(append = false)
     }
 
     Box(modifier = modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().padding(horizontal = spacing.s24)) {
-            BasicText(
-                text = "书架",
-                style = typography.display.copy(color = colors.ink),
-                modifier = Modifier.padding(top = spacing.s16, bottom = spacing.s12),
+        Row(Modifier.fillMaxSize()) {
+            LibrarySectionRail(
+                selected = section,
+                counts = buildMap {
+                    historyTotal?.let { put(LibrarySection.History, it) }
+                    (readLaterCount ?: readLaterTotal)?.let { put(LibrarySection.ReadLater, it) }
+                    // Drafts are observed as a whole list, so its size is the real count.
+                    put(LibrarySection.Drafts, drafts.size.toLong())
+                },
+                onSelect = { next -> section = next },
             )
-            ThreadTabs(
-                items = LibraryTab.entries.map { ThreadTabItem(it.id, it.label) },
-                selectedId = tab.id,
-                onSelect = { id -> tab = LibraryTab.entries.first { it.id == id } },
-                stretch = false,
+            Box(
+                Modifier
+                    .fillMaxHeight()
+                    .width(1.dp)
+                    .background(ThreadTheme.colors.hairline),
             )
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(vertical = spacing.s8),
-                verticalArrangement = Arrangement.spacedBy(spacing.s2),
-            ) {
-                when (tab) {
-                    LibraryTab.Drafts -> {
-                        if (draftError != null) {
-                            item {
-                                BasicText(
-                                    text = "删除失败：$draftError",
-                                    style = typography.meta.copy(color = colors.danger),
-                                )
-                            }
-                        }
-                        if (drafts.isEmpty()) {
-                            item {
-                                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                                    ThreadEmpty(
-                                        title = "草稿箱是空的",
-                                        message = "发帖时写了一半的内容会自动保存在这里。",
+            Column(Modifier.fillMaxSize().padding(horizontal = spacing.s24)) {
+                LibrarySectionHeader(
+                    section = section,
+                    count = when (section) {
+                        LibrarySection.History -> historyTotal
+                        LibrarySection.ReadLater -> readLaterCount ?: readLaterTotal
+                        LibrarySection.Drafts -> drafts.size.toLong()
+                    },
+                )
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(vertical = spacing.s8),
+                    verticalArrangement = Arrangement.spacedBy(spacing.s2),
+                ) {
+                    when (section) {
+                        LibrarySection.Drafts -> {
+                            if (draftError != null) {
+                                item {
+                                    BasicText(
+                                        text = "删除失败：$draftError",
+                                        style = typography.meta.copy(color = colors.danger),
                                     )
                                 }
                             }
-                        } else {
-                            items(drafts, key = { it.key.stableKey }) { draft ->
-                                DraftLibraryRow(
-                                    draft = draft,
-                                    nowMs = nowMs,
-                                    onResume = dependencies.onResumeDraft,
-                                    onRequestDelete = if (canDeleteDraft) {
-                                        { target: SavedPostDraft -> pendingDelete = target }
-                                    } else {
-                                        null
-                                    },
-                                )
-                            }
-                        }
-                    }
-
-                    LibraryTab.History, LibraryTab.ReadLater -> {
-                        if (rows.isEmpty() && !loading && error == null) {
-                            item {
-                                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                                    if (tab == LibraryTab.History) {
+                            if (drafts.isEmpty()) {
+                                item {
+                                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                                         ThreadEmpty(
-                                            title = "还没有阅读记录",
-                                            message = "打开帖子或文章后会出现在这里。",
-                                        )
-                                    } else {
-                                        ThreadEmpty(
-                                            title = "稍后读是空的",
-                                            message = "在帖子里点收藏旁边的稍后读即可保存。",
+                                            title = "草稿箱是空的",
+                                            message = "发帖时写了一半的内容会自动保存在这里。",
                                         )
                                     }
                                 }
-                            }
-                        }
-                        items(rows.size) { index ->
-                            when (val row = rows[index]) {
-                                is LibraryRow.History -> HistoryLibraryRow(
-                                    item = row.item,
-                                    sourceLabel = dependencies.sourceLabel,
-                                    nowMs = nowMs,
-                                    onClick = dependencies.onOpen?.let { open ->
-                                        if (row.item is HistoryPost || row.item is HistoryReply) {
-                                            { open(row.item) }
+                            } else {
+                                items(drafts, key = { it.key.stableKey }) { draft ->
+                                    DraftLibraryRow(
+                                        draft = draft,
+                                        nowMs = nowMs,
+                                        onResume = dependencies.onResumeDraft,
+                                        onRequestDelete = if (canDeleteDraft) {
+                                            { target: SavedPostDraft -> pendingDelete = target }
                                         } else {
                                             null
-                                        }
-                                    },
-                                )
-
-                                is LibraryRow.Saved -> ReadLaterLibraryRow(
-                                    item = row.item,
-                                    sourceLabel = dependencies.sourceLabel,
-                                    nowMs = nowMs,
-                                )
+                                        },
+                                    )
+                                }
                             }
                         }
-                        item {
-                            when {
-                                error != null -> Column {
-                                    BasicText(
-                                        text = "读取失败：$error",
-                                        style = typography.meta.copy(color = colors.danger),
+
+                        LibrarySection.History, LibrarySection.ReadLater -> {
+                            if (rows.isEmpty() && !loading && error == null) {
+                                item {
+                                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                                        if (section == LibrarySection.History) {
+                                            ThreadEmpty(
+                                                title = "还没有阅读记录",
+                                                message = "打开帖子或文章后会出现在这里。",
+                                            )
+                                        } else {
+                                            ThreadEmpty(
+                                                title = "稍后读是空的",
+                                                message = "在帖子里点收藏旁边的稍后读即可保存。",
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            items(rows.size) { index ->
+                                when (val row = rows[index]) {
+                                    is LibraryRow.History -> HistoryLibraryRow(
+                                        item = row.item,
+                                        sourceLabel = dependencies.sourceLabel,
+                                        nowMs = nowMs,
+                                        onClick = dependencies.onOpen?.let { open ->
+                                            if (row.item is HistoryPost || row.item is HistoryReply) {
+                                                { open(row.item) }
+                                            } else {
+                                                null
+                                            }
+                                        },
                                     )
-                                    ThreadButton(
-                                        text = "重试",
-                                        onClick = { scope.launch { load(append = false) } },
+
+                                    is LibraryRow.Saved -> ReadLaterLibraryRow(
+                                        item = row.item,
+                                        sourceLabel = dependencies.sourceLabel,
+                                        nowMs = nowMs,
+                                    )
+                                }
+                            }
+                            item {
+                                when {
+                                    error != null -> Column {
+                                        BasicText(
+                                            text = "读取失败：$error",
+                                            style = typography.meta.copy(color = colors.danger),
+                                        )
+                                        ThreadButton(
+                                            text = "重试",
+                                            onClick = { scope.launch { load(append = false) } },
+                                            variant = ThreadButtonVariant.Secondary,
+                                            size = ThreadButtonSize.Small,
+                                        )
+                                    }
+
+                                    loading -> BasicText(
+                                        text = "正在读取…",
+                                        style = typography.meta.copy(color = colors.inkMuted),
+                                    )
+
+                                    next != null -> ThreadButton(
+                                        text = "加载更多",
+                                        onClick = { scope.launch { load(append = true) } },
                                         variant = ThreadButtonVariant.Secondary,
                                         size = ThreadButtonSize.Small,
                                     )
+
+                                    rows.isNotEmpty() -> BasicText(
+                                        text = "没有更多了",
+                                        style = typography.meta.copy(color = colors.inkMuted),
+                                    )
                                 }
-
-                                loading -> BasicText(
-                                    text = "正在读取…",
-                                    style = typography.meta.copy(color = colors.inkMuted),
-                                )
-
-                                next != null -> ThreadButton(
-                                    text = "加载更多",
-                                    onClick = { scope.launch { load(append = true) } },
-                                    variant = ThreadButtonVariant.Secondary,
-                                    size = ThreadButtonSize.Small,
-                                )
-
-                                rows.isNotEmpty() -> BasicText(
-                                    text = "没有更多了",
-                                    style = typography.meta.copy(color = colors.inkMuted),
-                                )
                             }
                         }
                     }

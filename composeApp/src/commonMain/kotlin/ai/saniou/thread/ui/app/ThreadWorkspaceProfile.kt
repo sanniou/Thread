@@ -1,8 +1,19 @@
 package ai.saniou.thread.ui.app
 
+import ai.saniou.coreui.design.primitives.ThreadAvatar
+import ai.saniou.coreui.design.primitives.ThreadPaneHeader
+import ai.saniou.coreui.design.primitives.ThreadRow
+import ai.saniou.coreui.design.tokens.ThreadTheme
+import ai.saniou.thread.domain.model.forum.Account
 import ai.saniou.thread.ui.pages.profile.ThreadProfileDependencies
 import ai.saniou.thread.ui.pages.profile.ThreadProfileLoader
 import ai.saniou.thread.ui.pages.profile.ThreadProfilePage
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -10,7 +21,61 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
+
+/**
+ * The choose-account state shown when no account id was supplied.
+ *
+ * It lists the real signed-in accounts the loader can read; it never picks one silently and
+ * never paints a profile. An empty list is the honest signed-out state.
+ */
+@Composable
+private fun AccountChooser(
+    loader: ThreadProfileLoader,
+    onChoose: (String) -> Unit,
+    onClose: () -> Unit,
+) {
+    val spacing = ThreadTheme.spacing
+    val accounts by androidx.compose.runtime.produceState<List<Account>?>(null, loader) {
+        value = loader.accounts()
+    }
+    val loaded = accounts
+    if (loaded == null) {
+        ThreadProfilePage(
+            dependencies = ThreadProfileDependencies(isLoading = true, onClose = onClose),
+        )
+        return
+    }
+    if (loaded.isEmpty()) {
+        ThreadProfilePage(
+            dependencies = ThreadProfileDependencies(
+                sourceName = "",
+                onClose = onClose,
+            ),
+        )
+        return
+    }
+    Column(Modifier.fillMaxSize()) {
+        ThreadPaneHeader(title = "选择账号", subtitle = "查看哪个账号的个人资料")
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().padding(horizontal = spacing.s16),
+            verticalArrangement = Arrangement.spacedBy(spacing.s2),
+        ) {
+            items(loaded, key = { it.id }) { account ->
+                val name = account.alias?.takeIf { it.isNotBlank() } ?: "账号 ${account.id.take(6)}"
+                ThreadRow(
+                    title = name,
+                    meta = account.sourceId,
+                    variant = ai.saniou.coreui.design.primitives.ThreadRowVariant.Setting,
+                    leading = { ThreadAvatar(name = name, size = 36.dp) },
+                    onClick = { onChoose(account.sourceId) },
+                )
+            }
+        }
+    }
+}
 
 /**
  * Loads the signed-in profile in a coroutine and paints the page once the read settles.
@@ -26,7 +91,12 @@ internal fun ProfileSurface(
     loader: ThreadProfileLoader,
     sourceId: String?,
     onClose: () -> Unit,
+    onChooseAccount: (String) -> Unit = {},
 ) {
+    if (sourceId == null) {
+        AccountChooser(loader = loader, onChoose = onChooseAccount, onClose = onClose)
+        return
+    }
     val scope = rememberCoroutineScope()
     var attempt by remember(sourceId) { mutableStateOf(0) }
     var followOverride by remember(sourceId) { mutableStateOf<Boolean?>(null) }

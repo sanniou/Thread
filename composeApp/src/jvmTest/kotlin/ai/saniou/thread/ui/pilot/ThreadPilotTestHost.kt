@@ -39,6 +39,8 @@ internal fun WorkspaceTestHost(
     readLaterRepository: ai.saniou.thread.domain.repository.ReadLaterRepository =
         remember { WorkspaceReadLaterRepository() }.let { it },
     chatConnectors: List<ai.saniou.thread.ui.pages.chat.SourceChatConnector> = emptyList(),
+    sourceRepository: ai.saniou.thread.domain.repository.SourceRepository? = null,
+    profileLoader: ai.saniou.thread.ui.pages.profile.ThreadProfileLoader? = null,
     unreadBadges: Map<ThreadDestination, Int> = emptyMap(),
     initialDestination: ThreadDestination = ThreadDestination.Channels,
     searchDependencies: ThreadSearchDependencies = remember { ThreadSearchDependencies() },
@@ -67,6 +69,8 @@ internal fun WorkspaceTestHost(
             readLaterRepository = readLaterRepository,
             postDraftRepository = remember { WorkspaceDraftRepository() },
             chatConnectors = chatConnectors,
+            sourceRepository = sourceRepository,
+            profileLoader = profileLoader,
             initialDestination = initialDestination,
             mode = mode,
             reducedMotion = true,
