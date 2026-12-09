@@ -41,10 +41,18 @@ import androidx.compose.ui.unit.dp
 import kotlin.time.Clock
 import kotlinx.coroutines.launch
 
-/** Inbox storage: the paged read plus the writes the page performs. */
+/** Inbox storage and the one navigation callback a row needs. */
 class ThreadInboxDependencies(
     val inboxRepository: InboxRepository,
     val inboxPagingRepository: InboxPagingRepository,
+    /**
+     * Opens the event's real target when one exists.
+     *
+     * The page still marks the row read first; opening is an additional action, never a
+     * replacement for that write. The host decides which [InboxEvent.reference] kinds map
+     * to a forum topic and simply does nothing for a kind it cannot route.
+     */
+    val onOpen: ((InboxEvent) -> Unit)? = null,
 )
 
 private enum class InboxTab(val id: String, val label: String, val unreadOnly: Boolean) {
@@ -145,10 +153,18 @@ fun ThreadInboxPage(
                 InboxRow(
                     event = event,
                     onClick = {
+                        val open = dependencies.onOpen
                         scope.launch {
-                            dependencies.inboxRepository.markRead(event.id, true)
-                            events = events.map {
-                                if (it.id == event.id) it.copy(readAt = Clock.System.now()) else it
+                            try {
+                                dependencies.inboxRepository.markRead(event.id, true)
+                                events = events.map {
+                                    if (it.id == event.id) it.copy(readAt = Clock.System.now()) else it
+                                }
+                            } finally {
+                                // Navigation happens after the write: leaving this composable
+                                // cancels [scope], so doing it first could drop the mark-read.
+                                // `finally` still opens the row if the write itself failed.
+                                open?.invoke(event)
                             }
                         }
                     },

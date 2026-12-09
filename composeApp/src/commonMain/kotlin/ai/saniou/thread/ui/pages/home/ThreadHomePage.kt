@@ -56,6 +56,14 @@ class ThreadHomeDependencies(
     val sourceRepository: SourceRepository? = null,
     val onOpenDestination: (ThreadDestination) -> Unit,
     val onOpenSearch: (() -> Unit)? = null,
+    /**
+     * Opens one recommended topic in the Channels reader.
+     *
+     * A [Topic] already carries source, board and topic ids, so the host only has to route
+     * it. Null keeps previews on the old destination switch instead of pretending a topic
+     * was opened.
+     */
+    val onOpenTopic: ((Topic) -> Unit)? = null,
 )
 
 /**
@@ -142,7 +150,14 @@ fun ThreadHomePage(
                         )
                     },
                     leading = { ThreadAvatar(name = topic.author.name, size = 32.dp) },
-                    onClick = { dependencies.onOpenDestination(ThreadDestination.Channels) },
+                    onClick = {
+                        val open = dependencies.onOpenTopic
+                        if (open != null) {
+                            open(topic)
+                        } else {
+                            dependencies.onOpenDestination(ThreadDestination.Channels)
+                        }
+                    },
                 )
             }
         }

@@ -1,7 +1,14 @@
 package ai.saniou.thread.ui.app
 
+import ai.saniou.coreui.design.tokens.LocalThreadDensity
+import ai.saniou.coreui.design.tokens.LocalThreadFontScale
+import ai.saniou.coreui.design.tokens.LocalThreadReadingLineHeight
+import ai.saniou.coreui.design.tokens.LocalThreadReadingWidth
+import ai.saniou.coreui.design.tokens.LocalThreadShowPostImages
+import ai.saniou.coreui.design.tokens.ThreadDensity
 import ai.saniou.coreui.design.tokens.ThreadThemeMode
 import ai.saniou.coreui.interaction.rememberThreadClipboard
+import ai.saniou.thread.domain.model.settings.InterfaceDensity
 import ai.saniou.thread.domain.model.settings.MotionMode
 import ai.saniou.thread.domain.model.settings.ThemeMode
 import ai.saniou.thread.ui.pages.account.ThreadLoginDependencies
@@ -25,11 +32,13 @@ import ai.saniou.thread.v2.wiring.PostBookmarkWriterV2
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.first
 import org.kodein.di.DI
@@ -157,41 +166,64 @@ fun ThreadApp(
         }
     }
 
-    ThreadWorkspace(
-        channelDependencies = channelDependencies,
-        threadDependencies = threadDependencies,
-        feedDependencies = feedDependencies,
-        settingsDependencies = ThreadSettingsDependencies(
-            appearanceRepository = repositories.appearanceRepository,
-            settingsRepository = repositories.settingsRepository,
-            accountRepository = repositories.accountRepository,
-        ),
-        loginDependencies = ThreadLoginDependencies(
-            loginRepository = repositories.loginRepository,
-            accountRepository = repositories.accountRepository,
-            connectorRegistry = repositories.connectorRegistry,
+    // Appearance preferences are installed as composition locals above the workspace:
+    // `ThreadTheme` and the reader pages consume them without every page signature
+    // carrying fontScale / width / line height / image visibility. Until the document's
+    // first frame lands, each local keeps the pre-preference rendering.
+    CompositionLocalProvider(
+        LocalThreadFontScale provides (preferences?.fontScale ?: 1f),
+        LocalThreadDensity provides threadDensityOf(preferences?.density),
+        LocalThreadReadingWidth provides preferences?.readerWidthDp?.dp,
+        LocalThreadReadingLineHeight provides preferences?.readerLineHeight,
+        LocalThreadShowPostImages provides (preferences?.showPostImages ?: true),
+    ) {
+        ThreadWorkspace(
+            channelDependencies = channelDependencies,
+            threadDependencies = threadDependencies,
+            feedDependencies = feedDependencies,
+            settingsDependencies = ThreadSettingsDependencies(
+                appearanceRepository = repositories.appearanceRepository,
+                settingsRepository = repositories.settingsRepository,
+                accountRepository = repositories.accountRepository,
+            ),
+            loginDependencies = ThreadLoginDependencies(
+                loginRepository = repositories.loginRepository,
+                accountRepository = repositories.accountRepository,
+                connectorRegistry = repositories.connectorRegistry,
+                sourceRepository = repositories.sourceRepository,
+            ),
+            searchDependencies = ThreadSearchDependencies(connectors = searchConnectors),
+            profileLoader = profileLoader,
+            sourcesDependencies = ThreadSourcesDependencies(
+                sourceRepository = repositories.sourceRepository,
+                accountRepository = repositories.accountRepository,
+                connectorRegistry = repositories.connectorRegistry,
+            ),
+            historyRepository = repositories.historyRepository,
+            inboxRepository = repositories.inboxRepository,
+            inboxPagingRepository = inboxPagingRepository,
+            readLaterRepository = repositories.readLaterRepository,
+            postDraftRepository = runCatching { di.direct.instance<PostDraftRepository>() }.getOrNull(),
             sourceRepository = repositories.sourceRepository,
-        ),
-        searchDependencies = ThreadSearchDependencies(connectors = searchConnectors),
-        profileLoader = profileLoader,
-        sourcesDependencies = ThreadSourcesDependencies(
-            sourceRepository = repositories.sourceRepository,
-            accountRepository = repositories.accountRepository,
-            connectorRegistry = repositories.connectorRegistry,
-        ),
-        historyRepository = repositories.historyRepository,
-        inboxRepository = repositories.inboxRepository,
-        inboxPagingRepository = inboxPagingRepository,
-        readLaterRepository = repositories.readLaterRepository,
-        postDraftRepository = runCatching { di.direct.instance<PostDraftRepository>() }.getOrNull(),
-        sourceRepository = repositories.sourceRepository,
-        chatConnectors = chatConnectors,
-        modifier = modifier,
-        mode = effectiveMode,
-        reducedMotion = reducedMotion,
-        unreadBadges = if (unread > 0) mapOf(ThreadDestination.Inbox to unread) else emptyMap(),
-        titleBarModifier = titleBarModifier,
-        windowActions = windowActions,
-        windowControls = windowControls,
-    )
+            chatConnectors = chatConnectors,
+            modifier = modifier,
+            mode = effectiveMode,
+            reducedMotion = reducedMotion,
+            unreadBadges = if (unread > 0) mapOf(ThreadDestination.Inbox to unread) else emptyMap(),
+            titleBarModifier = titleBarModifier,
+            windowActions = windowActions,
+            windowControls = windowControls,
+        )
+    }
+}
+
+/**
+ * Persisted 界面密度 → the 3.0 row ladder. `null` (preferences not loaded yet) keeps the
+ * comfortable rhythm the workspace painted before this preference was consumed.
+ */
+private fun threadDensityOf(density: InterfaceDensity?): ThreadDensity = when (density) {
+    InterfaceDensity.COMPACT -> ThreadDensity.Compact
+    InterfaceDensity.COMFORTABLE -> ThreadDensity.Comfortable
+    InterfaceDensity.SPACIOUS -> ThreadDensity.Spacious
+    null -> ThreadDensity.Comfortable
 }

@@ -304,7 +304,61 @@ data class ThreadTypography(
             listTitle = listTitle.copy(fontFamily = family),
             railLabel = railLabel.copy(fontFamily = family),
         )
+
+    /**
+     * Applies the persisted type scale (Settings ▸ 字体大小) to every step.
+     *
+     * Size and line height are multiplied by the same factor, so each step keeps its
+     * authored leading ratio (body stays 26/15, meta 18/12). The scale is clamped to
+     * [MIN_THREAD_FONT_SCALE]..[MAX_THREAD_FONT_SCALE] so a hand-edited preferences
+     * file cannot render unreadable text. 1f returns `this` unchanged, which keeps the
+     * default token instance stable for every preview and test that never scales.
+     *
+     * [tabular] only sets the `tnum` feature flag on an already-scaled step, so numeral
+     * helpers inherit the scale instead of being scaled a second time.
+     */
+    fun scaled(fontScale: Float): ThreadTypography {
+        val scale = threadFontScale(fontScale)
+        if (scale == 1f) return this
+        return copy(
+            display = display.scaledBy(scale),
+            title = title.scaledBy(scale),
+            heading = heading.scaledBy(scale),
+            body = body.scaledBy(scale),
+            bodyStrong = bodyStrong.scaledBy(scale),
+            meta = meta.scaledBy(scale),
+            label = label.scaledBy(scale),
+            listTitle = listTitle.scaledBy(scale),
+            railLabel = railLabel.scaledBy(scale),
+        )
+    }
 }
+
+/**
+ * Multiplies one step's size and line height by [scale], keeping the authored leading
+ * ratio intact. A step whose metrics are not in sp (e.g. an em-based override) is left
+ * untouched rather than being mixed into px unexpectedly.
+ */
+private fun TextStyle.scaledBy(scale: Float): TextStyle {
+    val size = fontSize
+    if (!size.isSp) return this
+    val leading = lineHeight
+    return copy(
+        fontSize = size * scale,
+        lineHeight = if (leading.isSp) leading * scale else leading,
+    )
+}
+
+/**
+ * Clamps the persisted type scale to the range the Settings stepper writes (85–130 %).
+ * Out-of-range values are clamped instead of rejected: the reading surface must stay
+ * legible even when the preferences file was edited by hand.
+ */
+fun threadFontScale(fontScale: Float): Float =
+    if (fontScale.isNaN()) 1f else fontScale.coerceIn(MIN_THREAD_FONT_SCALE, MAX_THREAD_FONT_SCALE)
+
+const val MIN_THREAD_FONT_SCALE: Float = 0.85f
+const val MAX_THREAD_FONT_SCALE: Float = 1.30f
 
 private fun threadTypeStep(size: Int, lineHeight: Int, weight: FontWeight): TextStyle = TextStyle(
     fontFamily = FontFamily.SansSerif,
@@ -405,7 +459,10 @@ data class ThreadMotion(
     }
 }
 
-/** Row breathing: comfortable 64dp (two lines) / compact 52dp (single line). */
+/**
+ * Row breathing: compact 52dp (single line) / comfortable 64dp (two lines) /
+ * spacious 76dp (the same 4dp-scale step the settings 宽松 row asks for).
+ */
 enum class ThreadDensity(
     val rowHeight: Dp,
     val rowPaddingHorizontal: Dp = 16.dp,
@@ -413,6 +470,7 @@ enum class ThreadDensity(
 ) {
     Comfortable(rowHeight = 64.dp),
     Compact(rowHeight = 52.dp),
+    Spacious(rowHeight = 76.dp, rowPaddingHorizontal = 20.dp, rowIconGap = 16.dp),
 }
 
 val LocalThreadColors = staticCompositionLocalOf {
@@ -425,26 +483,54 @@ val LocalThreadMotion = staticCompositionLocalOf { ThreadMotion.Default }
 val LocalThreadDensity = staticCompositionLocalOf { ThreadDensity.Comfortable }
 
 /**
- * Installs the token set once. The theme owns no window geometry and no typography
- * scaling: those are shell/page concerns, so a thread page renders identically in the
- * kitchen sink, a screenshot test and the product shell.
+ * Effective type scale installed by [ThreadTheme]; 1f outside a theme.
+ *
+ * The shell can provide the persisted preference **above** `ThreadTheme`; the theme reads
+ * it as its default, clamps it, and re-provides the effective value so descendants and
+ * [ThreadTheme.fontScale] always see the number that actually paints.
+ */
+val LocalThreadFontScale = staticCompositionLocalOf { 1f }
+
+/**
+ * Persisted 「显示帖子图片」; true keeps the authored rendering.
+ *
+ * The reader's `PostImages` block consumes this local (one guard line), so the setting
+ * lives above the pages instead of being copied into every page signature.
+ */
+val LocalThreadShowPostImages = staticCompositionLocalOf { true }
+
+/**
+ * Installs the token set once. Window geometry stays a shell concern, so a thread page
+ * renders identically in the kitchen sink, a screenshot test and the product shell.
+ * Typography scaling, however, belongs here: [fontScale] is the single persisted type
+ * scale, applied to every type step through [ThreadTypography.scaled].
+ *
+ * @param fontScale persisted type scale (Settings ▸ 字体大小). Clamped to
+ *   [MIN_THREAD_FONT_SCALE]..[MAX_THREAD_FONT_SCALE] and applied through
+ *   [ThreadTypography.scaled]. Defaults to the scale already installed by a parent shell
+ *   (1f when there is none), so previews and tests keep the authored type step.
+ * @param density row ladder; defaults to the density a parent shell installed, which lets
+ *   a shell supply the persisted 界面密度 once instead of every page forwarding it.
  */
 @Composable
 fun ThreadTheme(
     mode: ThreadThemeMode = ThreadThemeMode.Paper,
     accent: ThreadAccent = mode.defaultAccent,
-    density: ThreadDensity = ThreadDensity.Comfortable,
+    density: ThreadDensity = LocalThreadDensity.current,
     reducedMotion: Boolean = false,
+    fontScale: Float = LocalThreadFontScale.current,
     typography: ThreadTypography = threadTypography(),
     content: @Composable () -> Unit,
 ) {
+    val effectiveFontScale = threadFontScale(fontScale)
     CompositionLocalProvider(
         LocalThreadColors provides ThreadColorScheme.of(mode, accent),
-        LocalThreadTypography provides typography,
+        LocalThreadTypography provides typography.scaled(effectiveFontScale),
         LocalThreadSpacing provides ThreadSpacing.Default,
         LocalThreadRadius provides ThreadRadius(),
         LocalThreadMotion provides if (reducedMotion) ThreadMotion.Reduced else ThreadMotion.Default,
         LocalThreadDensity provides density,
+        LocalThreadFontScale provides effectiveFontScale,
         content = content,
     )
 }
@@ -468,4 +554,12 @@ object ThreadTheme {
 
     val density: ThreadDensity
         @Composable @ReadOnlyComposable get() = LocalThreadDensity.current
+
+    /** The clamped type scale currently applied to [typography]. */
+    val fontScale: Float
+        @Composable @ReadOnlyComposable get() = LocalThreadFontScale.current
+
+    /** Whether post images are rendered by the reader. */
+    val showPostImages: Boolean
+        @Composable @ReadOnlyComposable get() = LocalThreadShowPostImages.current
 }

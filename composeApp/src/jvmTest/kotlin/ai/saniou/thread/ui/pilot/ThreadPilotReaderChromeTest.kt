@@ -110,12 +110,13 @@ class WorkspaceReaderChromeTest {
         runDesktopComposeUiTest(width = 1440, height = 900) {
             openTopic(WorkspaceThreadDependencies())
 
-            onNodeWithText("0/500").assertExists()
+            // The board hides the counter until the draft is close to the limit.
+            onNodeWithText("0/500").assertDoesNotExist()
 
-            onNodeWithContentDescription("回复内容").performTextInput("你好")
+            onNodeWithContentDescription("回复内容").performTextInput("x".repeat(485))
             waitForIdle()
 
-            onNodeWithText("2/500").assertExists()
+            onNodeWithText("485/500").assertExists()
         }
 
     @Test

@@ -17,6 +17,7 @@ import ai.saniou.coreui.design.primitives.ThreadIconButtonVariant
 import ai.saniou.coreui.design.primitives.ThreadSkeleton
 import ai.saniou.coreui.design.primitives.ThreadSkeletonRow
 import ai.saniou.coreui.design.primitives.ThreadPaneHeader
+import ai.saniou.coreui.design.tokens.LocalThreadReadingWidth
 import ai.saniou.coreui.design.tokens.ThreadLayout
 import ai.saniou.coreui.design.tokens.ThreadTheme
 import ai.saniou.coreui.design.tokens.threadReadingMeasure
@@ -385,7 +386,9 @@ private fun ReaderTitleBlock(state: ThreadStateV2, onEvent: (ThreadEventV2) -> U
     val typography = ThreadTheme.typography
     val spacing = ThreadTheme.spacing
     val header = state.header ?: return
-    val measure = threadReadingMeasure()
+    // The persisted 阅读宽度, when set; the 68-character ceiling is the fallback inside
+    // `threadReadingMeasure`, so a preview or a host without preferences is unchanged.
+    val measure = threadReadingMeasure(width = LocalThreadReadingWidth.current)
     val original = state.posts.firstOrNull { it.kind == PostKindV2.Original }
     val bylineTime = original?.timeLabel?.takeIf { it.isNotBlank() }
         ?: header.lastReplyLabel.orEmpty()

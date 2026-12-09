@@ -57,6 +57,16 @@ class ThreadLibraryDependencies(
     val historyRepository: HistoryRepository,
     val readLaterRepository: ReadLaterRepository,
     val postDraftRepository: PostDraftRepository? = null,
+    /**
+     * Opens one history row's target when the host can route it.
+     *
+     * The item is handed over as-is: a post carries its board and topic ids, a reply
+     * carries a topic id but no board, and an article is not a forum topic at all. Only the
+     * two forum kinds are made clickable; an article row stays inert rather than offering a
+     * button that could not open anything. Drafts and 稍后读 deliberately stay
+     * non-navigable.
+     */
+    val onOpen: ((HistoryItem) -> Unit)? = null,
 )
 
 private enum class LibraryTab(val label: String, val id: String) {
@@ -177,7 +187,17 @@ fun ThreadLibraryPage(
             if (tab != LibraryTab.Drafts) {
             items(rows.size) { index ->
                 when (val row = rows[index]) {
-                    is LibraryRow.History -> HistoryRow(row.item)
+                    is LibraryRow.History -> HistoryRow(
+                        item = row.item,
+                        onClick = dependencies.onOpen?.let { open ->
+                            if (row.item is HistoryPost || row.item is HistoryReply) {
+                                { open(row.item) }
+                            } else {
+                                null
+                            }
+                        },
+                    )
+
                     is LibraryRow.Saved -> SavedRow(row.item)
                 }
             }
@@ -240,7 +260,7 @@ private fun DraftRow(draft: SavedPostDraft) {
 }
 
 @Composable
-private fun HistoryRow(item: HistoryItem) {
+private fun HistoryRow(item: HistoryItem, onClick: (() -> Unit)?) {
     val colors = ThreadTheme.colors
     val title: String = when (item) {
         is HistoryPost -> item.post.title
@@ -283,7 +303,7 @@ private fun HistoryRow(item: HistoryItem) {
                 )
             }
         },
-        onClick = null,
+        onClick = onClick,
     )
 }
 

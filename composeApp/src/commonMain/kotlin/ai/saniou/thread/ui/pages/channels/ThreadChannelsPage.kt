@@ -3,10 +3,12 @@ package ai.saniou.thread.ui.pages.channels
 import ai.saniou.coreui.design.primitives.ThreadEmpty
 import ai.saniou.coreui.design.tokens.ThreadLayout
 import ai.saniou.coreui.design.tokens.ThreadTheme
+import ai.saniou.thread.v2.channels.ChannelCatalogPhaseV2
 import ai.saniou.thread.v2.channels.ChannelDependenciesV2
 import ai.saniou.thread.v2.channels.ChannelEventV2
 import ai.saniou.thread.v2.channels.ChannelItemV2
 import ai.saniou.thread.v2.channels.ChannelStoreV2
+import ai.saniou.thread.v2.channels.ChannelTopicsPhaseV2
 import ai.saniou.thread.v2.thread.ThreadDependenciesV2
 import ai.saniou.thread.ui.shell.ThreadPaneCount
 import ai.saniou.thread.ui.shell.ThreadShellClass
@@ -24,6 +26,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -52,6 +55,14 @@ object ThreadChannelsTestTags {
  *
  * The shell decides how many panes fit; this page only decides which of the three it
  * shows. Two panes are directory + (topics or reader); one pane is a drill-down.
+ *
+ * @param pendingOpen a topic another page asked to open. It is handed to [selection]
+ * and applied once the catalog has selected the request's source, the board's topics have
+ * settled, and the reader can be opened. A topic absent from the loaded page still opens
+ * the reader with its id: the reader loads the topic by id, so the list is only a shortcut.
+ * @param onPendingConsumed called once after [pendingOpen] was applied (or proven
+ * unopenable because the source no longer exists), so the host can clear its request and
+ * a later recomposition cannot reopen the same topic.
  */
 @Composable
 fun ThreadChannelsPage(
@@ -59,6 +70,8 @@ fun ThreadChannelsPage(
     threadDependencies: ThreadDependenciesV2,
     shellClass: ThreadShellClass,
     modifier: Modifier = Modifier,
+    pendingOpen: PendingTopicOpen? = null,
+    onPendingConsumed: () -> Unit = {},
 ) {
     val colors = ThreadTheme.colors
     val scope = rememberCoroutineScope()
@@ -69,10 +82,92 @@ fun ThreadChannelsPage(
     DisposableEffect(store) { onDispose { store.stop() } }
     val state by store.state.collectAsState()
     val selection = remember { ThreadChannelsSelection() }
+    val currentOnPendingConsumed by rememberUpdatedState(onPendingConsumed)
 
     // A catalog refresh that drops the selected channel must not keep a dead selection.
     LaunchedEffect(state.groups) {
         selection.retainChannels(state.groups.flatMap { group -> group.channels }.allChannelIds())
+    }
+
+    // The host's request is one-shot input, not selection state: copy it into the page
+    // when it arrives, then let the application effect below consume it. Keeping the two
+    // apart means a recomposition of the host with the same non-null request cannot
+    // restart an already-applied open.
+    LaunchedEffect(pendingOpen) {
+        if (pendingOpen != null) selection.requestOpen(pendingOpen)
+    }
+
+    LaunchedEffect(
+        selection.pendingOpen,
+        state.sources,
+        state.selectedSourceId,
+        state.catalogPhase,
+        state.selectedChannelId,
+        state.topicsPhase,
+        state.topics,
+    ) {
+        val pending = selection.pendingOpen ?: return@LaunchedEffect
+        if (state.sources.isEmpty()) return@LaunchedEffect
+
+        // A source that is no longer wired cannot be opened. Consume the request so the
+        // page does not retry forever; the destination switch alone is the honest result.
+        if (state.sources.none { it.id == pending.sourceId }) {
+            selection.consumePendingOpen()
+            currentOnPendingConsumed()
+            return@LaunchedEffect
+        }
+
+        if (state.selectedSourceId != pending.sourceId) {
+            store.dispatch(ChannelEventV2.SelectSource(pending.sourceId))
+            return@LaunchedEffect
+        }
+
+        val channelId = pending.channelId
+        if (channelId != null) {
+            val channelInCatalog = state.channel(channelId) != null
+            if (!channelInCatalog) {
+                // Wait for the catalog before deciding the board is gone: an empty group
+                // list here otherwise reads as "unknown board" while it is still loading.
+                if (state.catalogPhase == ChannelCatalogPhaseV2.Loading ||
+                    state.catalogPhase == ChannelCatalogPhaseV2.Refreshing
+                ) {
+                    return@LaunchedEffect
+                }
+            } else {
+                if (state.selectedChannelId != channelId) {
+                    selection.selectChannel(channelId)
+                    store.dispatch(ChannelEventV2.SelectChannel(channelId))
+                    return@LaunchedEffect
+                }
+                when (state.topicsPhase) {
+                    ChannelTopicsPhaseV2.Idle -> {
+                        store.dispatch(ChannelEventV2.SelectChannel(channelId))
+                        return@LaunchedEffect
+                    }
+
+                    ChannelTopicsPhaseV2.Loading,
+                    ChannelTopicsPhaseV2.Refreshing,
+                    ChannelTopicsPhaseV2.LoadingMore -> return@LaunchedEffect
+
+                    // Ready or Error: either way the reader is opened by topic id. A read
+                    // failure is not a reason to hide a topic the reader can still fetch.
+                    ChannelTopicsPhaseV2.Ready -> Unit
+                }
+            }
+        }
+
+        val boardIsOpen = channelId != null &&
+            state.channel(channelId) != null &&
+            state.selectedChannelId == channelId
+        if (boardIsOpen) {
+            selection.selectTopic(pending.topicId)
+        } else {
+            // The board is unknown/absent or the request named none. Seed the reader with
+            // the id only; the existing ThreadReaderHost loads the topic from its source.
+            selection.openWithoutChannel(pending.topicId)
+        }
+        selection.consumePendingOpen()
+        currentOnPendingConsumed()
     }
 
     val selectChannel: (String) -> Unit = { channelId ->
@@ -80,7 +175,14 @@ fun ThreadChannelsPage(
         store.dispatch(ChannelEventV2.SelectChannel(channelId))
     }
     val selectTopic: (String) -> Unit = { topicId -> selection.selectTopic(topicId) }
-    val selectedChannelId = selection.channelId ?: state.selectedChannelId
+    // While the reader is open the board label must come from the selection. Falling back
+    // to the store's channel here would label a topic opened from Inbox/Library (which
+    // name no board) with whatever board happened to be selected before.
+    val selectedChannelId = if (selection.stage == ThreadChannelsStage.Reader) {
+        selection.channelId
+    } else {
+        selection.channelId ?: state.selectedChannelId
+    }
     val selectedChannel = selectedChannelId?.let { state.channel(it) }
 
     val directory: @Composable (Modifier) -> Unit = { paneModifier ->

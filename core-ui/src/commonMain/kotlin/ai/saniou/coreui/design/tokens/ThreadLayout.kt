@@ -1,7 +1,9 @@
 package ai.saniou.coreui.design.tokens
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
@@ -126,23 +128,82 @@ object ThreadLayout {
 }
 
 /**
- * Reader measure of contract §2: at most 68 characters of body text.
+ * Persisted reader measure (Settings ▸ 阅读宽度) in dp; null keeps the 68-character
+ * derivation of [threadReadingMeasure].
  *
- * The ceiling is derived from the *body step itself* instead of a frozen dp literal: a
- * Latin glyph averages ~0.52em, so 68 characters stop at 68 × 0.52 × fontSize. At the
- * default 14sp body that is ≈496dp, and a theme that grows the body step widens the
- * measure with it. It is a ceiling, not a width — a narrower pane keeps its own width
+ * Provided once by the shell above the pages so the reader, the floor body and the
+ * title block all agree without threading a new parameter through every page signature.
+ * Dynamic rather than static: the width slider writes on every drag step, and only the
+ * composables that actually read a measure should recompose while it moves.
+ */
+val LocalThreadReadingWidth = compositionLocalOf<Dp?> { null }
+
+/**
+ * Persisted reader line-height multiplier (Settings ▸ 行高), relative to the body font
+ * size; null keeps the authored body rhythm of [ThreadTypography.body]. Dynamic for the
+ * same reason as [LocalThreadReadingWidth] — the 行高 tabs re-measure body text only.
+ */
+val LocalThreadReadingLineHeight = compositionLocalOf<Float?> { null }
+
+/**
+ * Reader measure of contract §2: at most 68 characters of body text when the reader has
+ * not chosen a width.
+ *
+ * The fallback ceiling is derived from the *body step itself* instead of a frozen dp
+ * literal: a Latin glyph averages ~0.52em, so 68 characters stop at 68 × 0.52 × fontSize.
+ * At the authored 15sp body that is ≈530dp, and a theme that grows the body step widens
+ * the measure with it. It is a ceiling, not a width — a narrower pane keeps its own width
  * and only the excess becomes whitespace.
+ *
+ * @param characters fallback ceiling in characters, used when no reader width is
+ *   installed or the caller passes `width = null`.
+ * @param style the body step the character ceiling is derived from.
+ * @param width persisted reader width (Settings ▸ 阅读宽度) in dp. When non-null it is
+ *   the preferred ceiling and [characters]/[style] are ignored; when null the 68-character
+ *   derivation above applies, so every existing call site keeps today's rendering.
  */
 @Composable
 fun threadReadingMeasure(
     characters: Int = 68,
     style: TextStyle = ThreadTheme.typography.body,
+    width: Dp? = LocalThreadReadingWidth.current,
 ): Dp {
     val density = LocalDensity.current
-    return remember(style.fontSize, characters, density) {
-        with(density) { (style.fontSize * (characters * Thread_AVERAGE_LATIN_EM)).toDp() }
+    val configuredWidth = width?.takeIf { it > 0.dp }
+    return remember(configuredWidth, style.fontSize, characters, density) {
+        configuredWidth ?: with(density) {
+            (style.fontSize * (characters * Thread_AVERAGE_LATIN_EM)).toDp()
+        }
     }
 }
+
+/**
+ * Applies the persisted reader line height to a body step.
+ *
+ * `readerLineHeight` is a multiplier of the font size (1.65 by default in Settings ▸
+ * 行高), not a raw sp value: growing the type scale must grow the leading with it.
+ * Null keeps the step's authored rhythm, which is what previews and screenshot tests see.
+ */
+@Composable
+fun threadReadingBodyStyle(
+    style: TextStyle = ThreadTheme.typography.body,
+): TextStyle {
+    val multiplier = LocalThreadReadingLineHeight.current ?: return style
+    val size = style.fontSize
+    if (!size.isSp) return style
+    return style.copy(lineHeight = size * threadReaderLineHeight(multiplier))
+}
+
+/** Clamps a persisted reader line-height multiplier to the range Settings writes. */
+fun threadReaderLineHeight(lineHeight: Float): Float =
+    if (lineHeight.isNaN()) {
+        Thread_READER_LINE_HEIGHT_DEFAULT
+    } else {
+        lineHeight.coerceIn(Thread_READER_LINE_HEIGHT_MIN, Thread_READER_LINE_HEIGHT_MAX)
+    }
+
+const val Thread_READER_LINE_HEIGHT_MIN = 1.2f
+const val Thread_READER_LINE_HEIGHT_MAX = 2.2f
+const val Thread_READER_LINE_HEIGHT_DEFAULT = 1.65f
 
 private const val Thread_AVERAGE_LATIN_EM = 0.52f

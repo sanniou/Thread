@@ -3,6 +3,11 @@ package ai.saniou.thread.ui.app
 import ai.saniou.coreui.design.tokens.ThreadAccent
 import ai.saniou.coreui.design.tokens.ThreadTheme
 import ai.saniou.coreui.design.tokens.ThreadThemeMode
+import ai.saniou.thread.domain.model.content.ContentReferenceKind
+import ai.saniou.thread.domain.model.history.HistoryItem
+import ai.saniou.thread.domain.model.history.HistoryPost
+import ai.saniou.thread.domain.model.history.HistoryReply
+import ai.saniou.thread.domain.model.inbox.InboxEvent
 import ai.saniou.thread.domain.repository.HistoryRepository
 import ai.saniou.thread.domain.repository.InboxPagingRepository
 import ai.saniou.thread.domain.repository.InboxRepository
@@ -13,6 +18,7 @@ import ai.saniou.thread.v2.channels.ChannelDependenciesV2
 import ai.saniou.thread.v2.feed.FeedDependenciesV2
 import ai.saniou.thread.v2.thread.ThreadDependenciesV2
 import ai.saniou.thread.ui.pages.channels.LocalThreadImageOpener
+import ai.saniou.thread.ui.pages.channels.PendingTopicOpen
 import ai.saniou.thread.ui.pages.channels.ThreadChannelsPage
 import ai.saniou.thread.ui.pages.channels.ThreadImageOpener
 import ai.saniou.thread.ui.pages.channels.ThreadImageViewerHost
@@ -95,6 +101,9 @@ fun ThreadWorkspace(
 ) {
     var destination by remember { mutableStateOf(initialDestination) }
     var surface by remember { mutableStateOf<WorkspaceSurface?>(null) }
+    // A topic another destination asked to open. Channels owns the reader, so the request
+    // rides through this one state slot and is cleared by the page after it is applied.
+    var pendingTopic by remember { mutableStateOf<PendingTopicOpen?>(null) }
     val imageViewer = remember { ThreadImageViewerState() }
     val imageOpener = remember(imageViewer) { ThreadImageOpener(imageViewer::open) }
     val search = remember(searchDependencies) {
@@ -102,8 +111,31 @@ fun ThreadWorkspace(
             ThreadSearchDependencies(
                 connectors = deps.connectors,
                 sourceLabel = deps.sourceLabel,
-                onOpenTopic = { _, _ -> surface = null; destination = ThreadDestination.Channels },
-                onOpenComment = { _, _ -> surface = null; destination = ThreadDestination.Channels },
+                onOpenTopic = { sourceId, topic ->
+                    pendingTopicOpenOrNull(
+                        sourceId = sourceId,
+                        channelId = topic.channelId,
+                        topicId = topic.id,
+                    )?.let { target ->
+                        pendingTopic = target
+                        destination = ThreadDestination.Channels
+                    }
+                    surface = null
+                },
+                onOpenComment = { sourceId, comment ->
+                    // A comment reference names its parent topic but not the board; the
+                    // reader can open the topic root from source + topic alone. No floor
+                    // is carried because ThreadReaderHost exposes no JumpToFloor entry.
+                    pendingTopicOpenOrNull(
+                        sourceId = sourceId,
+                        channelId = null,
+                        topicId = comment.topicId,
+                    )?.let { target ->
+                        pendingTopic = target
+                        destination = ThreadDestination.Channels
+                    }
+                    surface = null
+                },
                 onOpenUser = { _, _ -> surface = null },
                 onOpenChannel = { _, _ -> surface = null; destination = ThreadDestination.Channels },
                 onCancel = { surface = null },
@@ -144,6 +176,12 @@ fun ThreadWorkspace(
         ThreadInboxDependencies(
             inboxRepository = inboxRepository,
             inboxPagingRepository = inboxPagingRepository,
+            onOpen = { event ->
+                inboxPendingTarget(event)?.let { target ->
+                    pendingTopic = target
+                    destination = ThreadDestination.Channels
+                }
+            },
         )
     }
     val libraryDependencies = remember(historyRepository, readLaterRepository, postDraftRepository) {
@@ -151,6 +189,12 @@ fun ThreadWorkspace(
             historyRepository = historyRepository,
             readLaterRepository = readLaterRepository,
             postDraftRepository = postDraftRepository,
+            onOpen = { item ->
+                historyPendingTarget(item)?.let { target ->
+                    pendingTopic = target
+                    destination = ThreadDestination.Channels
+                }
+            },
         )
     }
     val homeDependencies = remember(historyRepository, inboxRepository, sourceRepository) {
@@ -163,6 +207,16 @@ fun ThreadWorkspace(
                 { surface = WorkspaceSurface.Search }
             } else {
                 null
+            },
+            onOpenTopic = { topic ->
+                pendingTopicOpenOrNull(
+                    sourceId = topic.sourceId,
+                    channelId = topic.channelId,
+                    topicId = topic.id,
+                )?.let { target ->
+                    pendingTopic = target
+                    destination = ThreadDestination.Channels
+                }
             },
         )
     }
@@ -184,6 +238,8 @@ fun ThreadWorkspace(
                     channelDependencies = channelDependencies,
                     threadDependencies = threadDependencies,
                     shellClass = shellClass,
+                    pendingOpen = pendingTopic,
+                    onPendingConsumed = { pendingTopic = null },
                 )
 
                 ThreadDestination.Feed -> ThreadFeedPage(
@@ -248,6 +304,77 @@ fun ThreadWorkspace(
 }
 
 private enum class WorkspaceSurface { Login, Sources, Search, Profile }
+
+/**
+ * A pending open is built only from ids the origin actually carried.
+ *
+ * A blank source/topic id is treated as "not routable" rather than replaced with a
+ * default: the old behaviour of switching to Channels was exactly what a fabricated
+ * target would look like, and it left the reader on an unrelated topic.
+ */
+private fun pendingTopicOpenOrNull(
+    sourceId: String,
+    channelId: String?,
+    topicId: String,
+): PendingTopicOpen? {
+    if (sourceId.isBlank() || topicId.isBlank()) return null
+    return PendingTopicOpen(
+        sourceId = sourceId,
+        channelId = channelId?.takeIf { it.isNotBlank() },
+        topicId = topicId,
+    )
+}
+
+/**
+ * Maps an inbox row to a forum topic, or null for kinds this workspace cannot open.
+ *
+ * A `COMMENT` reference names its parent topic in `parentId` but carries no board; the
+ * reader opens the topic root. `ARTICLE`, `SOCIAL_POST` and `EXTERNAL_URL` are not forum
+ * topics and are deliberately left to their own surfaces.
+ */
+private fun inboxPendingTarget(event: InboxEvent): PendingTopicOpen? {
+    val reference = event.reference ?: return null
+    val sourceId = reference.sourceId ?: event.sourceId
+    return when (reference.kind) {
+        ContentReferenceKind.TOPIC -> pendingTopicOpenOrNull(
+            sourceId = sourceId,
+            channelId = null,
+            topicId = reference.id,
+        )
+
+        ContentReferenceKind.COMMENT -> pendingTopicOpenOrNull(
+            sourceId = sourceId,
+            channelId = null,
+            topicId = reference.parentId ?: return null,
+        )
+
+        else -> null
+    }
+}
+
+/**
+ * Maps one history row to a forum topic.
+ *
+ * A post carries its board, so the Channels page can select that board and load its
+ * topics. A local reply carries only source + topic; its `floor` is not carried because
+ * `ThreadReaderHost` exposes no `JumpToFloor` entry, so it opens the topic root. An article
+ * is not a forum topic and stays in the shelf.
+ */
+private fun historyPendingTarget(item: HistoryItem): PendingTopicOpen? = when (item) {
+    is HistoryPost -> pendingTopicOpenOrNull(
+        sourceId = item.post.sourceId,
+        channelId = item.post.channelId,
+        topicId = item.post.id,
+    )
+
+    is HistoryReply -> pendingTopicOpenOrNull(
+        sourceId = item.sourceId,
+        channelId = null,
+        topicId = item.topicId,
+    )
+
+    else -> null
+}
 
 /** Loads the signed-in profile on first composition and paints the page once it lands. */
 @Composable

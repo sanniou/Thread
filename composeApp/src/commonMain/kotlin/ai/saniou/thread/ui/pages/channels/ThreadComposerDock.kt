@@ -1,8 +1,5 @@
 package ai.saniou.thread.ui.pages.channels
 
-import ai.saniou.coreui.design.primitives.ThreadButton
-import ai.saniou.coreui.design.primitives.ThreadButtonSize
-import ai.saniou.coreui.design.primitives.ThreadButtonVariant
 import ai.saniou.coreui.design.primitives.ThreadField
 import ai.saniou.coreui.design.primitives.ThreadFieldType
 import ai.saniou.coreui.design.primitives.ThreadHairline
@@ -15,16 +12,17 @@ import ai.saniou.coreui.design.tokens.ThreadLayout
 import ai.saniou.coreui.design.tokens.ThreadTheme
 import ai.saniou.thread.v2.thread.ThreadEventV2
 import ai.saniou.thread.v2.thread.ThreadStateV2
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.BasicText
@@ -32,6 +30,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -44,6 +43,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 
 /**
  * The one composer dock of the reader template (contract §7.2).
@@ -53,10 +53,13 @@ import androidx.compose.ui.text.style.TextOverflow
  * uses. The send button's enabled state is the store's own `canSend` rule (blank draft,
  * over-limit draft, failed attachment, locked topic, in-flight send), so it is never a
  * decorative disabled button. The character count appears only when the source declares a
- * `maxPostLength`; `Ctrl+Enter` sends from inside the field.
+ * `maxPostLength` and the draft is within 20 characters of it; `Ctrl+Enter` sends from inside
+ * the field.
  *
  * The field draws its own 2dp focus ring (`ThreadField` → `threadFocusRing`); the dock's only chrome
- * is the hairline on top, because the reader body scrolls under it.
+ * is the hairline on top, because the reader body scrolls under it. The emoji glyph sits in the
+ * field's trailing slot (it inserts text, it is not a dock key), and the send key is the board's
+ * 40dp accent circle with a paper-plane glyph.
  */
 @Composable
 internal fun ComposerDock(state: ThreadStateV2, onEvent: (ThreadEventV2) -> Unit) {
@@ -128,14 +131,6 @@ internal fun ComposerDock(state: ThreadStateV2, onEvent: (ThreadEventV2) -> Unit
                         onClick = { onEvent(ThreadEventV2.OpenAttachments) },
                     )
                 }
-                if (dialect.supportsEmoticonTokens) {
-                    DockIcon(
-                        icon = ThreadIconName.Emoji,
-                        description = "表情",
-                        enabled = !composer.sending,
-                        onClick = { onEvent(ThreadEventV2.ToggleEmojiPicker) },
-                    )
-                }
                 if (dialect.supportsMentions) {
                     DockIcon(
                         icon = ThreadIconName.Mention,
@@ -157,12 +152,23 @@ internal fun ComposerDock(state: ThreadStateV2, onEvent: (ThreadEventV2) -> Unit
                     onValueChange = { text -> onEvent(ThreadEventV2.DraftChanged(text)) },
                     modifier = Modifier.weight(1f),
                     type = ThreadFieldType.SingleLine,
-                    placeholder = "写一条回复…",
+                    placeholder = "说点什么…",
                     errorMessage = composer.error,
                     enabled = !composer.sending,
                     fieldContentDescription = "回复内容",
+                    trailing = if (dialect.supportsEmoticonTokens) {
+                        {
+                            FieldEmojiGlyph(
+                                enabled = !composer.sending,
+                                onClick = { onEvent(ThreadEventV2.ToggleEmojiPicker) },
+                            )
+                        }
+                    } else {
+                        null
+                    },
                 )
-                if (limit != null) {
+                // The counter is a warning, not a readout: it appears only near the ceiling.
+                if (limit != null && limit - composer.text.length <= 20) {
                     BasicText(
                         text = "${composer.text.length}/$limit",
                         style = typography.meta.copy(
@@ -221,15 +227,43 @@ private fun DockIcon(
 }
 
 /**
- * Blue rounded-square send key. Disabled keeps the shape but drops to `accentMuted`, so the
- * dock never changes height when the draft becomes sendable.
+ * Emoji glyph inside the field's trailing slot. It is the same `ToggleEmojiPicker` event as
+ * before, just placed where the board puts it: inside the pill, after the draft.
+ */
+@Composable
+private fun FieldEmojiGlyph(enabled: Boolean, onClick: () -> Unit) {
+    val colors = ThreadTheme.colors
+    val radii = ThreadTheme.radius
+    val interaction = remember { MutableInteractionSource() }
+    Box(
+        modifier = Modifier
+            .size(28.dp)
+            .clip(RoundedCornerShape(radii.sm))
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                enabled = enabled,
+                role = Role.Button,
+                onClick = onClick,
+            )
+            .semantics { contentDescription = "表情" },
+        contentAlignment = Alignment.Center,
+    ) {
+        ThreadIcon(
+            name = ThreadIconName.Emoji,
+            tint = if (enabled) colors.inkMuted else colors.inkDisabled,
+        )
+    }
+}
+
+/**
+ * 40dp accent circle with a paper-plane glyph. Disabled keeps the shape but drops to a
+ * translucent accent, so the dock never changes height when the draft becomes sendable.
  */
 @Composable
 private fun SendButton(enabled: Boolean, sending: Boolean, onClick: () -> Unit) {
     val colors = ThreadTheme.colors
     val typography = ThreadTheme.typography
-    val spacing = ThreadTheme.spacing
-    val radii = ThreadTheme.radius
     val interaction = remember { MutableInteractionSource() }
     val background = when {
         sending -> colors.accent.copy(alpha = 0.65f)
@@ -238,8 +272,8 @@ private fun SendButton(enabled: Boolean, sending: Boolean, onClick: () -> Unit) 
     }
     Box(
         modifier = Modifier
-            .size(ThreadLayout.sendButton)
-            .clip(RoundedCornerShape(radii.md))
+            .size(40.dp)
+            .clip(CircleShape)
             .background(background)
             .clickable(
                 interactionSource = interaction,
@@ -257,7 +291,19 @@ private fun SendButton(enabled: Boolean, sending: Boolean, onClick: () -> Unit) 
                 style = typography.heading.copy(color = colors.onAccent),
             )
         } else {
-            ThreadIcon(name = ThreadIconName.Send, tint = colors.onAccent)
+            Canvas(modifier = Modifier.size(18.dp)) {
+                val unit = size.minDimension / 24f
+                val plane = Path().apply {
+                    moveTo(2f * unit, 21f * unit)
+                    lineTo(23f * unit, 12f * unit)
+                    lineTo(2f * unit, 3f * unit)
+                    lineTo(2f * unit, 10f * unit)
+                    lineTo(17f * unit, 12f * unit)
+                    lineTo(2f * unit, 14f * unit)
+                    close()
+                }
+                drawPath(path = plane, color = colors.onAccent)
+            }
         }
     }
 }
