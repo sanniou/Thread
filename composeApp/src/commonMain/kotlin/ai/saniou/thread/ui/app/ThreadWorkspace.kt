@@ -103,9 +103,7 @@ fun ThreadWorkspace(
 ) {
     var destination by remember { mutableStateOf(initialDestination) }
     var surface by remember { mutableStateOf<WorkspaceSurface?>(null) }
-    // Which account the profile surface opens. The loader accepts the source id, but the
-    // settings account row currently hands over a no-argument callback, so the slot stays
-    // null (= first signed-in account) until that row forwards `account.sourceId`.
+    // Which account the profile surface opens; null falls back to the first signed-in one.
     var profileSourceId by remember { mutableStateOf<String?>(null) }
     // A topic another destination asked to open. Channels owns the reader, so the request
     // rides through this one state slot and is cleared by the page after it is applied.

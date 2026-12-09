@@ -53,7 +53,7 @@ class ThreadSettingsDependencies(
     /** Null keeps the action hidden on hosts that do not own that surface. */
     val onOpenLogin: (() -> Unit)? = null,
     val onOpenSources: (() -> Unit)? = null,
-    val onOpenProfile: (() -> Unit)? = null,
+    val onOpenProfile: ((String?) -> Unit)? = null,
     val onOpenSearch: (() -> Unit)? = null,
     /**
      * Opens the source site's own account-security page. Thread owns no password or second

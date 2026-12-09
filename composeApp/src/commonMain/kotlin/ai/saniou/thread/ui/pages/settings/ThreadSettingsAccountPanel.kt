@@ -75,7 +75,7 @@ internal fun AccountPanel(dependencies: ThreadSettingsDependencies) {
 }
 
 @Composable
-private fun AccountIdentityRow(account: Account, onOpenProfile: (() -> Unit)?) {
+private fun AccountIdentityRow(account: Account, onOpenProfile: ((String?) -> Unit)?) {
     val displayName = account.alias?.takeIf { it.isNotBlank() } ?: "账号 ${account.id.take(6)}"
     ThreadRow(
         title = displayName,
@@ -87,7 +87,7 @@ private fun AccountIdentityRow(account: Account, onOpenProfile: (() -> Unit)?) {
         } else {
             null
         },
-        onClick = onOpenProfile,
+        onClick = onOpenProfile?.let { open -> { open(account.sourceId) } },
     )
 }
 
