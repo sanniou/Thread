@@ -1,9 +1,13 @@
 package ai.saniou.thread.ui.pilot
 
+import ai.saniou.coreui.design.primitives.LocalThreadRemoteImageLoad
+import ai.saniou.coreui.design.primitives.ThreadImagePhase
+import ai.saniou.coreui.design.primitives.ThreadRemoteImageLoad
 import ai.saniou.coreui.design.tokens.ThreadTheme
 import ai.saniou.coreui.design.tokens.ThreadThemeMode
 import ai.saniou.thread.ui.shell.ThreadDestination
 import ai.saniou.thread.ui.pages.channels.PostImages
+import ai.saniou.thread.ui.pages.channels.ThreadImageItem
 import ai.saniou.thread.ui.pages.channels.ThreadImageViewerHost
 import ai.saniou.thread.ui.pages.channels.ThreadImageViewerState
 import ai.saniou.thread.v2.thread.PostMediaV2
@@ -11,6 +15,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toArgb
@@ -19,7 +24,9 @@ import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
@@ -80,12 +87,57 @@ class DesignParityScreenshotTest {
     }
 
     @Test
+    fun imageGridTenImages() = runDesktopComposeUiTest(width = 720, height = 760) {
+        val media = (1..10).map { index ->
+            PostMediaV2(
+                id = "m$index",
+                url = "https://example.com/image-$index.jpg",
+                width = 1600,
+                height = 900,
+                description = "示例图片 $index",
+            )
+        }
+        setContent {
+            ThreadTheme(mode = ThreadThemeMode.Paper) {
+                // The loader is pinned to its real loading phase so the shot does not depend
+                // on the network: nine skeleton tiles and the +1 badge on the ninth cell.
+                CompositionLocalProvider(
+                    LocalThreadRemoteImageLoad provides { url ->
+                        ThreadRemoteImageLoad(ThreadImagePhase.Loading) { }
+                    },
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(ThreadTheme.colors.surface)
+                            .padding(24.dp)
+                            .testTag("image-grid-10"),
+                    ) {
+                        PostImages(media)
+                    }
+                }
+            }
+        }
+        waitForIdle()
+        onNodeWithText("+1").assertExists()
+        writePng(onNodeWithTag("image-grid-10").captureToImage(), "design-image-grid-10.png")
+    }
+
+    @Test
     fun imageViewer() = runDesktopComposeUiTest(width = 1200, height = 800) {
         setContent {
             ThreadTheme(mode = ThreadThemeMode.Paper) {
                 val state = androidx.compose.runtime.remember {
                     ThreadImageViewerState().apply {
-                        open((1..3).map { "https://example.com/view-$it.jpg" }, 0)
+                        open(
+                            items = (1..3).map {
+                                ThreadImageItem(
+                                    url = "https://example.com/view-$it.jpg",
+                                    description = "示例大图 $it",
+                                )
+                            },
+                            index = 0,
+                        )
                     }
                 }
                 ThreadImageViewerHost(state)
@@ -93,6 +145,29 @@ class DesignParityScreenshotTest {
         }
         waitForIdle()
         writePng(onRoot().captureToImage(), "design-image-viewer.png")
+    }
+
+    @Test
+    fun threadLoadError() = runDesktopComposeUiTest(width = 1440, height = 900) {
+        val threads = WorkspaceThreadDependencies(
+            page = { Result.failure(IllegalStateException("楼层接口超时")) },
+        )
+        setContent {
+            WorkspaceTestHost(
+                channelDependencies = WorkspaceChannelDependencies(),
+                threadDependencies = threads,
+            )
+        }
+        waitForIdle()
+        onNodeWithText("综合版").performClick()
+        waitForIdle()
+        onNodeWithText("真实主题标题").performClick()
+        waitForIdle()
+        onNodeWithText("楼层读取失败").assertExists()
+        writePng(
+            onNodeWithTag(ThreadShellTestTags.Shell).captureToImage(),
+            "design-thread-error.png",
+        )
     }
 
     private fun shoot(

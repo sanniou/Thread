@@ -53,6 +53,12 @@ object ThreadChannelsTestTags {
     const val ComposerDock: String = "thread-composer-dock"
     const val FloorRail: String = "thread-floor-rail"
     const val FloorCounter: String = "thread-floor-counter"
+
+    /** Full-pane initial-load failure: title + the dependency's own message + 重试. */
+    const val ReaderError: String = "thread-channels-reader-error"
+
+    /** Full-pane empty state: no topic on the route, or the topic returned no floors. */
+    const val ReaderEmpty: String = "thread-channels-reader-empty"
     const val ChannelBanner: String = "thread-channel-banner"
 
     /** 版块 button in the channel-list header; opens the directory modal. */

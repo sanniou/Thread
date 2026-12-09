@@ -2,12 +2,10 @@ package ai.saniou.thread.ui.pages.channels
 
 import ai.saniou.coreui.design.primitives.ThreadChip
 import ai.saniou.coreui.design.primitives.ThreadChipVariant
-import ai.saniou.coreui.design.primitives.ThreadRemoteImage
 import ai.saniou.coreui.design.tokens.ThreadTheme
 import ai.saniou.coreui.design.tokens.threadReadingMeasure
 import ai.saniou.coreui.v2.media.MediaKindV2
 import ai.saniou.coreui.v2.media.MediaRefV2
-import ai.saniou.thread.v2.thread.PostMediaV2
 import ai.saniou.thread.v2.thread.PostQuoteV2
 import ai.saniou.thread.v2.thread.ThreadEventV2
 import ai.saniou.thread.v2.thread.ThreadPollOptionV2
@@ -22,9 +20,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -42,9 +38,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
@@ -118,93 +112,6 @@ private fun QuoteBlock(quote: PostQuoteV2) {
             )
         }
     }
-}
-
-/**
- * Image grid: one image fills the measure at its own ratio, two or more tile into rows of two.
- *
- * The board shows a single wide image above the poll; keeping the same measure means the
- * image never looks wider than the text it belongs to.
- */
-@Composable
-internal fun PostImages(images: List<PostMediaV2>) {
-    if (images.isEmpty()) return
-    // The appearance document can hide inline images; the reader still shows the
-    // attachment rows so a file is not silently lost.
-    if (!ThreadTheme.showPostImages) return
-    val colors = ThreadTheme.colors
-    val typography = ThreadTheme.typography
-    val spacing = ThreadTheme.spacing
-    val radii = ThreadTheme.radius
-    val shape = RoundedCornerShape(radii.md)
-    // The board shows up to nine images in a 3-column grid; a tenth is represented
-    // by the +N badge on the last tile, never silently dropped.
-    val visible = images.take(9)
-    val hidden = images.size - visible.size
-    val opener = LocalThreadImageOpener.current
-    val urls = images.map { it.url }
-    if (visible.size == 1) {
-        val single = visible.first()
-        val ratio = single.aspectRatio()
-        ThreadRemoteImage(
-            url = single.url,
-            contentDescription = single.description,
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(ratio)
-                .clip(shape)
-                .clickable { opener?.open(urls, 0) },
-        )
-        return
-    }
-    Column(verticalArrangement = Arrangement.spacedBy(spacing.s8)) {
-        visible.chunked(3).forEachIndexed { rowIndex, row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(spacing.s8)) {
-                row.forEachIndexed { columnIndex, image ->
-                    // Index into the full list, not the visible window: the viewer must open
-                    // on the image that was clicked and still page through the rest.
-                    val imageIndex = rowIndex * 3 + columnIndex
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .aspectRatio(16f / 9f)
-                            .clip(shape)
-                            .clickable { opener?.open(urls, imageIndex) },
-                    ) {
-                        ThreadRemoteImage(
-                            url = image.thumbnailUrl ?: image.url,
-                            contentDescription = image.description,
-                            modifier = Modifier.fillMaxSize(),
-                            contentScale = ContentScale.Crop,
-                        )
-                        if (hidden > 0 && imageIndex == visible.lastIndex) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .background(colors.scrim.copy(alpha = 0.55f))
-                                    .semantics { contentDescription = "还有 $hidden 张图片" },
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                BasicText(
-                                    text = "+$hidden",
-                                    style = typography.heading.copy(color = colors.onAccent),
-                                )
-                            }
-                        }
-                    }
-                }
-                repeat(3 - row.size) { Spacer(modifier = Modifier.weight(1f)) }
-            }
-        }
-    }
-}
-
-/** Server-provided ratio, clamped so a corrupt pair cannot collapse the layout. */
-private fun PostMediaV2.aspectRatio(): Float {
-    val w = width ?: return 16f / 9f
-    val h = height ?: return 16f / 9f
-    if (w <= 0 || h <= 0) return 16f / 9f
-    return (w.toFloat() / h.toFloat()).coerceIn(0.6f, 2.4f)
 }
 
 /**

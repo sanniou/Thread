@@ -30,6 +30,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
@@ -59,41 +60,60 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 
+/**
+ * One viewer entry: the URL plus the source's own alt text when the payload carried one.
+ *
+ * The grid hands the viewer the whole post, so the description travels with the URL instead
+ * of being re-derived from the visible cell: a page-2 image keeps its alt text too.
+ */
+@Immutable
+data class ThreadImageItem(
+    val url: String,
+    val description: String? = null,
+) {
+    /**
+     * What the viewer announces for this entry: the source's description when it sent one,
+     * otherwise the real position label `图片 N` (never invented alt text).
+     */
+    fun contentDescription(index: Int): String =
+        description?.takeIf { it.isNotBlank() } ?: "图片 ${index + 1}"
+}
+
 /** Opens a set of images at [index]; provided by the workspace, consumed by post media. */
 fun interface ThreadImageOpener {
-    fun open(urls: List<String>, index: Int)
+    fun open(items: List<ThreadImageItem>, index: Int)
 }
 
 val LocalThreadImageOpener = compositionLocalOf<ThreadImageOpener?> { null }
 
 /** Backing state of the fullscreen image viewer; the workspace owns one instance. */
 class ThreadImageViewerState {
-    var urls by mutableStateOf<List<String>>(emptyList())
+    var items by mutableStateOf<List<ThreadImageItem>>(emptyList())
         private set
     var index by mutableStateOf(0)
         private set
 
-    fun open(urls: List<String>, index: Int) {
-        if (urls.isEmpty()) return
-        this.urls = urls
-        this.index = index.coerceIn(urls.indices)
+    fun open(items: List<ThreadImageItem>, index: Int) {
+        if (items.isEmpty()) return
+        this.items = items
+        this.index = index.coerceIn(items.indices)
     }
 
     fun close() {
-        urls = emptyList()
+        items = emptyList()
         index = 0
     }
 
     fun select(index: Int) {
-        if (urls.isNotEmpty()) this.index = index.coerceIn(urls.indices)
+        if (items.isNotEmpty()) this.index = index.coerceIn(items.indices)
     }
 
     fun previous() {
-        if (urls.isNotEmpty()) index = (index - 1 + urls.size) % urls.size
+        if (items.isNotEmpty()) index = (index - 1 + items.size) % items.size
     }
 
     fun next() {
-        if (urls.isNotEmpty()) index = (index + 1) % urls.size
+        if (items.isNotEmpty()) index = (index + 1) % items.size
     }
 }
 
@@ -109,7 +129,7 @@ private val ViewerChromeStrong = Color(0xE6324165)
 
 @Composable
 internal fun ThreadImageViewerHost(state: ThreadImageViewerState) {
-    if (state.urls.isEmpty()) return
+    if (state.items.isEmpty()) return
     val colors = ThreadTheme.colors
     val typography = ThreadTheme.typography
     val spacing = ThreadTheme.spacing
@@ -117,7 +137,8 @@ internal fun ThreadImageViewerHost(state: ThreadImageViewerState) {
     val interaction = remember { MutableInteractionSource() }
     val focusRequester = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focusRequester.requestFocus() } }
-    val multiple = state.urls.size > 1
+    val multiple = state.items.size > 1
+    val current = state.items.getOrNull(state.index) ?: return
     // Leave room for the filmstrip so the image never sits under the thumbnails.
     val imageBottomInset = if (multiple) spacing.s48 + spacing.s40 + spacing.s8 else spacing.s24
     Box(
@@ -148,8 +169,8 @@ internal fun ThreadImageViewerHost(state: ThreadImageViewerState) {
         contentAlignment = Alignment.Center,
     ) {
         ThreadRemoteImage(
-            url = state.urls[state.index],
-            contentDescription = "图片 ${state.index + 1}",
+            url = current.url,
+            contentDescription = current.contentDescription(state.index),
             modifier = Modifier
                 .fillMaxSize()
                 .padding(
@@ -161,6 +182,7 @@ internal fun ThreadImageViewerHost(state: ThreadImageViewerState) {
                 // The photo itself must not dismiss the viewer; only the scrim behind it does.
                 .pointerInput(Unit) { detectTapGestures { } },
             contentScale = ContentScale.Fit,
+            showLoadStates = true,
         )
         Row(
             modifier = Modifier
@@ -177,7 +199,7 @@ internal fun ThreadImageViewerHost(state: ThreadImageViewerState) {
                         .padding(horizontal = spacing.s12, vertical = spacing.s6),
                 ) {
                     BasicText(
-                        text = "${state.index + 1} / ${state.urls.size}",
+                        text = "${state.index + 1} / ${state.items.size}",
                         style = typography.meta.copy(
                             color = Color.White,
                             fontFeatureSettings = "tnum",
@@ -227,7 +249,7 @@ internal fun ThreadImageViewerHost(state: ThreadImageViewerState) {
                 horizontalArrangement = Arrangement.spacedBy(spacing.s8),
                 verticalAlignment = Alignment.Bottom,
             ) {
-                itemsIndexed(state.urls) { itemIndex, url ->
+                itemsIndexed(state.items) { itemIndex, item ->
                     val selected = itemIndex == state.index
                     val thumbShape = RoundedCornerShape(radii.sm)
                     // The image is inset by the ring width so the selected accent outline is
@@ -251,7 +273,7 @@ internal fun ThreadImageViewerHost(state: ThreadImageViewerState) {
                             },
                     ) {
                         ThreadRemoteImage(
-                            url = url,
+                            url = item.url,
                             contentDescription = null,
                             modifier = Modifier
                                 .fillMaxSize()

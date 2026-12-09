@@ -104,6 +104,7 @@ class WorkspaceWiringTest {
         onNodeWithText("真实主题标题").performClick()
         waitForIdle()
 
+        onNodeWithTag(ThreadChannelsTestTags.ReaderError).assertExists()
         onNodeWithText("楼层读取失败").assertExists()
         onNodeWithText("楼层接口超时").assertExists()
 
@@ -113,6 +114,33 @@ class WorkspaceWiringTest {
 
         assertTrue(threads.requests.size >= 2, "retry must call the thread loader again")
         onNodeWithText("这是楼主的第一层正文，长度足够验证 68 字符的阅读行宽。").assertExists()
+    }
+
+    @Test
+    fun anEmptyFloorPageShowsTheEmptySurfaceNotTheErrorSurface() = runDesktopComposeUiTest(width = 1440, height = 900) {
+        val threads = WorkspaceThreadDependencies(
+            page = { request ->
+                Result.success(
+                    threadTestThreadPage(request.topicId).copy(posts = emptyList(), totalItems = 0),
+                )
+            },
+        )
+        setContent {
+            WorkspaceTestHost(
+                channelDependencies = WorkspaceChannelDependencies(),
+                threadDependencies = threads,
+            )
+        }
+        waitForIdle()
+        onNodeWithText("综合版").performClick()
+        waitForIdle()
+        onNodeWithText("真实主题标题").performClick()
+        waitForIdle()
+
+        onNodeWithTag(ThreadChannelsTestTags.ReaderEmpty).assertExists()
+        onNodeWithText("这个主题还没有楼层").assertExists()
+        // An answered-but-empty window is not a failure: no error surface, no invented reason.
+        onNodeWithTag(ThreadChannelsTestTags.ReaderError).assertDoesNotExist()
     }
 
     @Test

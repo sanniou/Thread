@@ -97,6 +97,34 @@ fun ThreadEmpty(
 }
 
 /**
+ * The one skeleton fill of the system: a diagonal sheen travelling across the token set's
+ * `skeletonBase` / `skeletonSheen` colours. Under reduced motion it is a flat base fill, so
+ * a placeholder never animates — image tiles and text skeletons share this exact brush.
+ */
+@Composable
+fun threadSkeletonBrush(): Brush {
+    val colors = ThreadTheme.colors
+    val motion = ThreadTheme.motion
+    if (!motion.shimmerEnabled) return SolidColor(colors.skeletonBase)
+    val transition = rememberInfiniteTransition(label = "thread-skeleton")
+    val progress by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1200, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "thread-skeleton-sheen",
+    )
+    val travel = 320f
+    return Brush.linearGradient(
+        colors = listOf(colors.skeletonBase, colors.skeletonSheen, colors.skeletonBase),
+        start = Offset(progress * travel * 2f - travel, 0f),
+        end = Offset(progress * travel * 2f, travel),
+    )
+}
+
+/**
  * Skeleton block (contract §4). [height] must equal the height of the real content
  * it replaces, so "loading → content" never collapses or jumps. The shimmer is the
  * only permitted loop and it stops entirely under reduced motion.
@@ -108,29 +136,8 @@ fun ThreadSkeleton(
     height: Dp = ThreadLayout.skeletonBlock,
     shapeRadius: Dp = ThreadTheme.radius.md,
 ) {
-    val colors = ThreadTheme.colors
-    val motion = ThreadTheme.motion
     val shape = RoundedCornerShape(shapeRadius)
-    val brush = if (motion.shimmerEnabled) {
-        val transition = rememberInfiniteTransition(label = "thread-skeleton")
-        val progress by transition.animateFloat(
-            initialValue = 0f,
-            targetValue = 1f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 1200, easing = LinearEasing),
-                repeatMode = RepeatMode.Restart,
-            ),
-            label = "thread-skeleton-sheen",
-        )
-        val travel = 320f
-        Brush.linearGradient(
-            colors = listOf(colors.skeletonBase, colors.skeletonSheen, colors.skeletonBase),
-            start = Offset(progress * travel * 2f - travel, 0f),
-            end = Offset(progress * travel * 2f, travel),
-        )
-    } else {
-        SolidColor(colors.skeletonBase)
-    }
+    val brush = threadSkeletonBrush()
     Box(
         modifier = modifier
             .then(if (width != null) Modifier.width(width) else Modifier)
