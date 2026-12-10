@@ -3,12 +3,16 @@ package ai.saniou.thread.ui.app
 import ai.saniou.coreui.design.primitives.ThreadAvatar
 import ai.saniou.coreui.design.primitives.ThreadPaneHeader
 import ai.saniou.coreui.design.primitives.ThreadRow
+import ai.saniou.coreui.design.primitives.ThreadToast
+import ai.saniou.coreui.design.primitives.ThreadToastMessage
+import ai.saniou.coreui.design.primitives.ThreadToastTone
 import ai.saniou.coreui.design.tokens.ThreadTheme
 import ai.saniou.thread.domain.model.forum.Account
 import ai.saniou.thread.ui.pages.profile.ThreadProfileDependencies
 import ai.saniou.thread.ui.pages.profile.ThreadProfileLoader
 import ai.saniou.thread.ui.pages.profile.ThreadProfilePage
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -102,6 +106,7 @@ internal fun ProfileSurface(
     var followOverride by remember(sourceId) { mutableStateOf<Boolean?>(null) }
     var followBusy by remember(sourceId) { mutableStateOf(false) }
     var followError by remember(sourceId) { mutableStateOf<String?>(null) }
+    var saveMessage by remember(sourceId) { mutableStateOf<String?>(null) }
     val dependencies by androidx.compose.runtime.produceState<ThreadProfileDependencies?>(
         null,
         loader,
@@ -143,15 +148,30 @@ internal fun ProfileSurface(
             }
         }
     }
-    ThreadProfilePage(
-        dependencies = loaded.copy(
-            profile = profile?.copy(isFollowed = isFollowing),
-            isLoading = false,
-            followBusy = followBusy,
-            followError = followError,
-            onFollow = onFollow,
-            onRetry = { attempt += 1 },
-            onClose = onClose,
-        ),
-    )
+    Box(Modifier.fillMaxSize()) {
+        ThreadProfilePage(
+            dependencies = loaded.copy(
+                profile = profile?.copy(isFollowed = isFollowing),
+                isLoading = false,
+                followBusy = followBusy,
+                followError = followError,
+                onFollow = onFollow,
+                onRetry = { attempt += 1 },
+                onClose = onClose,
+                // A save re-reads the profile instead of patching local strings, so the
+                // header always shows what the server now returns.
+                onProfileSaved = { message ->
+                    saveMessage = message
+                    attempt += 1
+                },
+            ),
+        )
+        ThreadToast(
+            message = saveMessage?.let { text ->
+                ThreadToastMessage(text = text, tone = ThreadToastTone.Success, id = attempt.toLong())
+            },
+            onDismiss = { saveMessage = null },
+            modifier = Modifier.fillMaxSize(),
+        )
+    }
 }

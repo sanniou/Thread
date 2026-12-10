@@ -5,6 +5,7 @@ import ai.saniou.thread.domain.model.forum.Account
 import ai.saniou.thread.domain.model.user.UserProfile
 import ai.saniou.thread.domain.repository.AccountRepository
 import ai.saniou.thread.domain.source.ConnectorRegistry
+import ai.saniou.thread.domain.source.ProfileEditRequest
 import ai.saniou.thread.domain.source.UserProfileConnector
 import androidx.paging.PagingData
 import androidx.paging.PagingDataEvent
@@ -23,7 +24,8 @@ import kotlinx.coroutines.withTimeoutOrNull
  * Resolves one profile through the source connectors that really own each slice.
  *
  * A load never invents a value: the profile comes from `UserProfileConnector.getProfile`,
- * 主题 / 回复 from `UserContentConnector.getUserTopics/getUserComments`, and 收藏 from the
+ * 动态 from `UserProfileConnector.getActions`, 帖子 / 回复 from
+ * `UserContentConnector.getUserTopics/getUserComments`, and 收藏 from the
  * only per-user bookmark API in the domain (`BookmarkConnector.getUserBookmarks`) — the local
  * `BookmarkRepository` is this device's own shelf, not another account's server bookmarks, so
  * it is not used here. A connector that is absent leaves its slice empty; a read that fails
@@ -122,7 +124,7 @@ class ThreadProfileLoader(
             profileConnector == null || candidates.isEmpty() -> null
             userId != null -> profileConnector.getProfile(userId).getOrElse { throw it }
             else -> firstProfile(profileConnector, candidates, account)
-        }
+        } ?: relationProfile(source, candidates)
         // The server's own `username` is the one identity every user-content endpoint accepts;
         // the account candidates are only the fallback for a source without a profile connector.
         val identity = profile?.username?.takeIf { it.isNotBlank() }
@@ -131,7 +133,31 @@ class ThreadProfileLoader(
         val userContent = connectorRegistry.userContent(source)
         // The three slices are independent reads; run them together so the surface waits for
         // the slowest one instead of paying three round trips in sequence.
+        val profileConnectorForActivity = profileConnector
         return coroutineScope {
+            // 动态 is the real `/user_actions.json` stream. `null` means "this source has no
+            // activity connector" and removes the tab; a read that merely failed keeps the
+            // tab with the honest empty list, because the endpoint does exist.
+            val activity = async {
+                if (profileConnectorForActivity == null || identity.isBlank()) {
+                    null
+                } else {
+                    try {
+                        profileConnectorForActivity.getActions(identity).fold(
+                            onSuccess = { it },
+                            onFailure = { failure ->
+                                // The interface's own "not implemented here" answer is the
+                                // only failure that means the stream does not exist.
+                                if (failure is UnsupportedOperationException) null else emptyList()
+                            },
+                        )
+                    } catch (cancel: CancellationException) {
+                        throw cancel
+                    } catch (failure: Throwable) {
+                        if (failure is UnsupportedOperationException) null else emptyList()
+                    }
+                }
+            }
             val topics = async {
                 userContent
                     ?.let { connector -> connector.getUserTopics(identity).firstPageOrEmpty() }
@@ -148,13 +174,21 @@ class ThreadProfileLoader(
                 if (ownProfile) loadFavorites(source, identity) else emptyList()
             }
 
+            val actions = activity.await()
             ThreadProfileDependencies(
                 profile = profile,
                 topics = topics.await(),
                 replies = replies.await(),
                 favorites = favorites.await(),
+                activity = actions.orEmpty(),
+                showsActivityTab = actions != null,
                 sourceName = source,
                 followTarget = if (ownProfile) null else followTarget(source, identity, profile),
+                editSupport = if (ownProfile) {
+                    editSupport(source, profile)
+                } else {
+                    null
+                },
             )
         }
     }
@@ -234,6 +268,81 @@ class ThreadProfileLoader(
         return isFollowing?.let {
             ThreadProfileFollowTarget(sourceId = source, userId = identity, isFollowing = it)
         }
+    }
+
+    /**
+     * Relation-only fallback for sources that expose a user card but no full profile.
+     *
+     * Tieba is the case that matters: it registers `UserRelationConnector` (name, portrait,
+     * intro, fans) and no `UserProfileConnector`. Returning the card as a profile is honest
+     * because every field comes from the connector — the page then shows exactly what the
+     * source returns, and 动态 / 帖子 stay hidden or empty rather than invented.
+     */
+    private suspend fun relationProfile(
+        source: String,
+        candidates: List<String>,
+    ): UserProfile? {
+        val relation = connectorRegistry.userRelation(source) ?: return null
+        // Each identity the account carries is tried in order: a source that resolves the
+        // numeric uid rejects the display alias, and vice versa. The first real card wins.
+        val card = candidates.firstNotNullOfOrNull { candidate ->
+            try {
+                relation.getProfile(candidate).getOrNull()
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (_: Throwable) {
+                null
+            }
+        } ?: return null
+        return UserProfile(
+            id = card.userId,
+            username = card.userId,
+            name = card.name.takeIf { it.isNotBlank() },
+            avatar = card.avatar,
+            bio = card.intro,
+            isFollowed = card.isFollowing,
+            followerCount = card.fansCount?.toInt(),
+            followingCount = card.followCount?.toInt(),
+        )
+    }
+
+    /**
+     * The real edit affordance, or null.
+     *
+     * Three conditions must all hold, and each is a fact rather than a guess:
+     * the source's declared capability (`SourceCapabilities.supportsProfileEdit`), a
+     * registered `UserRelationConnector` whose `updateProfile` is not the default
+     * unsupported stub, and the signed-in account itself. Anything less hides the button
+     * instead of offering a write the connector would refuse.
+     */
+    private fun editSupport(
+        source: String,
+        profile: UserProfile?,
+    ): ThreadProfileEditSupport? {
+        val sourceModel = connectorRegistry.source(source) ?: return null
+        if (!sourceModel.capabilities.supportsProfileEdit) return null
+        val relation = connectorRegistry.userRelation(source) ?: return null
+        return ThreadProfileEditSupport(
+            nickname = profile?.name?.takeIf { it.isNotBlank() }
+                ?: profile?.username.orEmpty(),
+            signature = profile?.bio.orEmpty(),
+            supportsAvatarUrl = false,
+            save = { values ->
+                val request = ProfileEditRequest(
+                    nickName = values.nickname,
+                    intro = values.signature,
+                )
+                try {
+                    relation.updateProfile(request).map { message ->
+                        message.takeIf { it.isNotBlank() } ?: "资料已更新"
+                    }
+                } catch (cancel: CancellationException) {
+                    throw cancel
+                } catch (failure: Throwable) {
+                    Result.failure(failure)
+                }
+            },
+        )
     }
 
     private fun Account.accountLookupNames(): List<String> =

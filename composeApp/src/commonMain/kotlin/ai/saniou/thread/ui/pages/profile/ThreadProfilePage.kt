@@ -4,19 +4,12 @@ import ai.saniou.coreui.design.primitives.ThreadEmpty
 import ai.saniou.coreui.design.primitives.ThreadEmptyKind
 import ai.saniou.coreui.design.primitives.ThreadTabs
 import ai.saniou.coreui.design.primitives.ThreadTabItem
-import ai.saniou.coreui.design.primitives.threadHovered
 import ai.saniou.coreui.design.tokens.ThreadTheme
 import ai.saniou.thread.domain.model.bookmark.BookmarkEntry
-import ai.saniou.thread.domain.model.bookmark.BookmarkableType
 import ai.saniou.thread.domain.model.forum.Comment
 import ai.saniou.thread.domain.model.forum.Topic
+import ai.saniou.thread.domain.model.user.UserActionItem
 import ai.saniou.thread.domain.model.user.UserProfile
-import ai.saniou.thread.feature.format.compactCountLabel
-import ai.saniou.thread.feature.format.relativeTimeLabel
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.hoverable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,7 +19,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -35,18 +27,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.style.TextOverflow
 import kotlin.time.Clock
 
 /**
  * What the profile page needs. The host has already loaded the profile and its lists;
  * this page never issues a request and never fabricates a stat or a row.
  *
- * [favorites] is the real bookmark list (`BookmarkConnector.getUserBookmarks`) the host
- * chose to show under 收藏; an empty list is an honest empty tab. [onEditProfile] is only
- * supplied for the signed-in user's own profile. [onFollow] and [onMessage] are supplied
+ * [activity] is the real user-actions stream (`UserProfileConnector.getActions`) the host
+ * read for 动态; [showsActivityTab] is false only when the source registers no activity
+ * connector, and then the tab is absent instead of an empty one. [favorites] is the real
+ * bookmark list (`BookmarkConnector.getUserBookmarks`) the host chose to show under 收藏; an
+ * empty list is an honest empty tab. [onEditProfile] is only supplied for the signed-in
+ * user's own profile. [onFollow] and [onMessage] are supplied
  * for another user; each button is hidden when its callback is absent, and 关注 is also
  * hidden when the server says the reader may not follow (`canFollow == false`). A null
  * [profile] is the signed-out / no-profile state unless [isLoading] or [errorMessage] says
@@ -57,6 +49,13 @@ data class ThreadProfileDependencies(
     val topics: List<Topic> = emptyList(),
     val replies: List<Comment> = emptyList(),
     val favorites: List<BookmarkEntry> = emptyList(),
+    /** The real `/user_actions.json` rows; empty is an honest empty 动态 tab. */
+    val activity: List<UserActionItem> = emptyList(),
+    /**
+     * False only when this source has no activity connector at all. The 动态 tab is then
+     * absent — never an empty tab that pretends the stream exists and is empty.
+     */
+    val showsActivityTab: Boolean = true,
     val sourceName: String = "",
     /** True while the host is still reading the profile; paints a loading line, not an empty state. */
     val isLoading: Boolean = false,
@@ -70,6 +69,15 @@ data class ThreadProfileDependencies(
     val followTarget: ThreadProfileFollowTarget? = null,
     val followBusy: Boolean = false,
     val followError: String? = null,
+    /**
+     * The real profile writer for the signed-in account, or null when the source declares no
+     * `supportsProfileEdit` / registers no `updateProfile`. Non-null is what makes 编辑资料
+     * appear; the sheet then saves through [ThreadProfileEditSupport.save] and the host
+     * re-reads the profile so the header shows the server's own values.
+     */
+    val editSupport: ThreadProfileEditSupport? = null,
+    /** Called with the server's success message after a save, so the host can refresh. */
+    val onProfileSaved: (String) -> Unit = {},
     val onEditProfile: (() -> Unit)? = null,
     val onFollow: (() -> Unit)? = null,
     val onMessage: (() -> Unit)? = null,
@@ -77,6 +85,7 @@ data class ThreadProfileDependencies(
     val onOpenTopic: (Topic) -> Unit = {},
     val onOpenReply: (Comment) -> Unit = {},
     val onOpenFavorite: (BookmarkEntry) -> Unit = {},
+    val onOpenActivity: (UserActionItem) -> Unit = {},
     val onLogin: (() -> Unit)? = null,
     val onClose: (() -> Unit)? = null,
 )
@@ -89,13 +98,14 @@ data class ThreadProfileFollowTarget(
 )
 
 private enum class ProfileTab(val id: String, val label: String) {
-    Topics("topics", "主题"),
+    Activity("activity", "动态"),
+    Topics("topics", "帖子"),
     Replies("replies", "回复"),
     Favorites("favorites", "收藏"),
 }
 
 /**
- * 用户主页：封面 + 重叠头像 + 资料 + 主题 / 回复 / 收藏。
+ * 用户主页：封面 + 重叠头像 + 资料 + 动态 / 帖子 / 回复 / 收藏。
  *
  * The header reads only [UserProfile] fields the source returned; a nullable statistic
  * is absent, never `0` or `—`. With no profile the page shows the signed-out state
@@ -108,6 +118,7 @@ fun ThreadProfilePage(
 ) {
     val spacing = ThreadTheme.spacing
     val profile = dependencies.profile
+    var editing by remember(profile?.id) { mutableStateOf(false) }
 
     Box(modifier = modifier.fillMaxSize()) {
         when {
@@ -146,7 +157,14 @@ fun ThreadProfilePage(
                 }
             }
 
-            else -> ProfileBody(profile = profile, dependencies = dependencies)
+            else -> ProfileBody(
+                profile = profile,
+                dependencies = if (dependencies.editSupport == null) {
+                    dependencies
+                } else {
+                    dependencies.copy(onEditProfile = { editing = true })
+                },
+            )
         }
         dependencies.onClose?.let { close ->
             ai.saniou.coreui.design.primitives.ThreadIconButton(
@@ -161,6 +179,16 @@ fun ThreadProfilePage(
                 )
             }
         }
+        if (editing) {
+            ThreadProfileEditSheet(
+                support = dependencies.editSupport,
+                onDismiss = { editing = false },
+                onSaved = { message ->
+                    editing = false
+                    dependencies.onProfileSaved(message)
+                },
+            )
+        }
     }
 }
 
@@ -171,7 +199,14 @@ private fun ProfileBody(
     dependencies: ThreadProfileDependencies,
 ) {
     val spacing = ThreadTheme.spacing
-    var tab by remember(profile.id) { mutableStateOf(ProfileTab.Topics) }
+    // Only the tabs this source can really fill: a missing activity connector removes 动态
+    // instead of showing an empty list that looks like "this user did nothing".
+    val tabs = remember(dependencies.showsActivityTab) {
+        ProfileTab.entries.filter { it != ProfileTab.Activity || dependencies.showsActivityTab }
+    }
+    var tab by remember(profile.id, dependencies.showsActivityTab) {
+        mutableStateOf(tabs.first())
+    }
     val nowMs = remember(profile.id) { Clock.System.now().toEpochMilliseconds() }
 
     Column(modifier = Modifier.fillMaxSize().padding(horizontal = spacing.s24)) {
@@ -181,9 +216,9 @@ private fun ProfileBody(
             modifier = Modifier.padding(top = spacing.s16),
         )
         ThreadTabs(
-            items = ProfileTab.entries.map { ThreadTabItem(it.id, it.label) },
+            items = tabs.map { ThreadTabItem(it.id, it.label) },
             selectedId = tab.id,
-            onSelect = { id -> tab = ProfileTab.entries.first { it.id == id } },
+            onSelect = { id -> tab = tabs.first { it.id == id } },
             stretch = false,
             modifier = Modifier.padding(top = spacing.s8),
         )
@@ -205,6 +240,7 @@ private fun ProfileTabContent(
 ) {
     val spacing = ThreadTheme.spacing
     val empty = when (tab) {
+        ProfileTab.Activity -> dependencies.activity.isEmpty()
         ProfileTab.Topics -> dependencies.topics.isEmpty()
         ProfileTab.Replies -> dependencies.replies.isEmpty()
         ProfileTab.Favorites -> dependencies.favorites.isEmpty()
@@ -222,7 +258,8 @@ private fun ProfileTabContent(
                 ) {
                     ThreadEmpty(
                         title = when (tab) {
-                            ProfileTab.Topics -> "还没有主题"
+                            ProfileTab.Activity -> "还没有动态"
+                            ProfileTab.Topics -> "还没有帖子"
                             ProfileTab.Replies -> "还没有回复"
                             ProfileTab.Favorites -> "还没有收藏"
                         },
@@ -232,6 +269,18 @@ private fun ProfileTabContent(
             }
         } else {
             when (tab) {
+                ProfileTab.Activity -> items(
+                    dependencies.activity,
+                    key = { "activity:${it.topicId}:${it.postNumber}:${it.postId.orEmpty()}" },
+                ) { action ->
+                    ProfileRow(
+                        title = actionTitle(action),
+                        excerpt = action.excerpt.plainExcerpt().takeIf { it.isNotBlank() },
+                        meta = actionMeta(action, dependencies.sourceName, nowMs),
+                        onClick = { dependencies.onOpenActivity(action) },
+                    )
+                }
+
                 ProfileTab.Topics -> items(
                     dependencies.topics,
                     key = { "${it.sourceId}:${it.id}" },
@@ -273,104 +322,4 @@ private fun ProfileTabContent(
             }
         }
     }
-}
-
-/** Title, one-line excerpt, meta — the same three-line rhythm as the search rows. */
-@Composable
-private fun ProfileRow(
-    title: String,
-    excerpt: String?,
-    meta: String,
-    onClick: () -> Unit,
-) {
-    val colors = ThreadTheme.colors
-    val typography = ThreadTheme.typography
-    val spacing = ThreadTheme.spacing
-    val density = ThreadTheme.density
-    val interaction = remember { MutableInteractionSource() }
-    val hovered = interaction.threadHovered()
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(ThreadTheme.radius.sm))
-            .background(if (hovered) colors.surfaceSunken else colors.surface.copy(alpha = 0f))
-            .hoverable(interactionSource = interaction)
-            .clickable(
-                interactionSource = interaction,
-                indication = null,
-                role = Role.Button,
-                onClick = onClick,
-            )
-            .padding(horizontal = density.rowPaddingHorizontal, vertical = spacing.s12),
-        verticalArrangement = Arrangement.spacedBy(spacing.s2),
-    ) {
-        BasicText(
-            text = title,
-            style = typography.bodyStrong.copy(color = colors.ink),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        if (excerpt != null) {
-            BasicText(
-                text = excerpt,
-                style = typography.meta.copy(color = colors.inkSecondary),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        BasicText(
-            text = meta,
-            style = typography.label.copy(color = colors.inkMuted),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
-}
-
-private fun topicMeta(topic: Topic, sourceName: String, nowMs: Long): String = metaLine(
-    sourceName,
-    if (topic.commentCountKnown) "${compactCountLabel(topic.commentCount)} 回复" else null,
-    relativeTimeLabel(nowMs, topic.createdAt.toEpochMilliseconds()),
-)
-
-private fun replyMeta(reply: Comment, sourceName: String, nowMs: Long): String = metaLine(
-    sourceName,
-    "回复",
-    relativeTimeLabel(nowMs, reply.createdAt.toEpochMilliseconds()),
-)
-
-private fun replyTitle(reply: Comment): String =
-    if (reply.floor > 0) "回复 #${reply.floor}" else "（回复）"
-
-private fun bookmarkTitle(entry: BookmarkEntry): String =
-    entry.title?.takeIf { it.isNotBlank() }
-        ?: entry.name?.takeIf { it.isNotBlank() }
-        ?: "（收藏）"
-
-private fun bookmarkMeta(entry: BookmarkEntry, sourceName: String, nowMs: Long): String {
-    val kind = when (entry.type) {
-        BookmarkableType.TOPIC -> "主题"
-        BookmarkableType.POST -> "回复"
-        BookmarkableType.CHAT_MESSAGE -> "聊天"
-    }
-    val time = entry.createdAt?.let {
-        relativeTimeLabel(nowMs, it.toEpochMilliseconds())
-    }
-    return metaLine(sourceName, kind, time)
-}
-
-private fun metaLine(vararg parts: String?): String =
-    parts.filterNotNull().filter { it.isNotBlank() }.joinToString(" · ")
-
-/** Server payloads are markup; a list excerpt is plain text with tags collapsed. */
-private fun String.plainExcerpt(limit: Int = 160): String {
-    val text = replace(Regex("<[^>]*>"), " ")
-        .replace("&nbsp;", " ")
-        .replace("&amp;", "&")
-        .replace("&lt;", "<")
-        .replace("&gt;", ">")
-        .replace("&quot;", "\"")
-        .replace(Regex("\\s+"), " ")
-        .trim()
-    return if (text.length <= limit) text else text.take(limit).trimEnd() + "…"
 }
