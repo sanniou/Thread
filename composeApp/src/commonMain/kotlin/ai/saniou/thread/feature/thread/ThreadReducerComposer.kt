@@ -53,6 +53,8 @@ internal object ThreadReducerComposer {
         is ThreadEvent.AttachmentRetried -> onAttachmentRetried(state, event.index)
         is ThreadEvent.ComposerWaterChanged ->
             ThreadReducerComposerExtras.onWaterChanged(state, event.water)
+        is ThreadEvent.ComposerOriginalChanged ->
+            ThreadReducerComposerExtras.onOriginalChanged(state, event.original)
         is ThreadEvent.ComposerAuthorChanged ->
             ThreadReducerComposerExtras.onAuthorChanged(state, event.name)
         is ThreadEvent.ComposerPollChanged ->
@@ -354,6 +356,7 @@ internal object ThreadReducerComposer {
                     quotePostId = composer.quotePostId,
                     attachments = composer.attachments.map { it.attachment },
                     water = composer.water,
+                    original = composer.original,
                     authorName = composer.authorName.trim(),
                     poll = composer.poll?.toDraft(),
                 ),
@@ -398,6 +401,7 @@ internal object ThreadReducerComposer {
             composer = ComposerState(
                 phrases = state.composer.phrases,
                 water = state.dialect.supportsWatermark,
+                original = false,
             ),
             phase = ThreadPhase.Ready,
         )
@@ -449,6 +453,7 @@ internal object ThreadReducerComposer {
             composer = ComposerState(
                 phrases = state.composer.phrases,
                 water = state.dialect.supportsWatermark,
+                original = false,
             ),
         )
         return if (topicId != null) {

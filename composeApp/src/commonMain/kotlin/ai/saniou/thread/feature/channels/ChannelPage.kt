@@ -889,7 +889,7 @@ private fun ChannelDetailAction(
  * says so instead of showing invented rows.
  */
 @Composable
-private fun ChannelDetailSheet(
+internal fun ChannelDetailSheet(
     state: ChannelState,
     onEvent: (ChannelEvent) -> Unit,
 ) {

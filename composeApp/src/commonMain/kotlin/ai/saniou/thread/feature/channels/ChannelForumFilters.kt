@@ -183,6 +183,12 @@ private fun ChannelForumMoreAction(
                     onClick = { onEvent(ChannelForumEvent.OpenBatchSign) },
                 ),
             )
+            add(
+                ThreadPopoverEntry.Item(
+                    label = if (state.forums.autoSignEnabled) "关闭自动签到" else "开启自动签到",
+                    onClick = { onEvent(ChannelForumEvent.ToggleAutoSign) },
+                ),
+            )
         }
         if (isNotEmpty()) add(ThreadPopoverEntry.Divider)
         add(

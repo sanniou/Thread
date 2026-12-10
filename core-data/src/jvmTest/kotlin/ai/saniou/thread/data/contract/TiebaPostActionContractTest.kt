@@ -6,6 +6,7 @@ import ai.saniou.thread.data.source.tieba.TiebaSource
 import ai.saniou.thread.data.source.tieba.remote.createMiniTiebaApi
 import ai.saniou.thread.data.source.tieba.remote.createWebTiebaApi
 import ai.saniou.thread.data.source.tieba.remote.createOfficialProtobufTiebaApi
+import ai.saniou.thread.data.source.tieba.remote.createOfficialTiebaApi
 import io.ktor.http.HttpMethod
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -50,6 +51,7 @@ class TiebaPostActionContractTest {
                 val connector = TiebaPostActionConnector(
                     source = tiebaSource(db, contract, parameterProvider),
                     api = contract.ktorfit.createMiniTiebaApi(),
+                    officialApi = contract.ktorfit.createOfficialTiebaApi(),
                     webApi = contract.ktorfit.createWebTiebaApi(),
                     parameterProvider = parameterProvider,
                 )
@@ -89,6 +91,7 @@ class TiebaPostActionContractTest {
                 val connector = TiebaPostActionConnector(
                     source = tiebaSource(db, contract, parameterProvider),
                     api = contract.ktorfit.createMiniTiebaApi(),
+                    officialApi = contract.ktorfit.createOfficialTiebaApi(),
                     webApi = contract.ktorfit.createWebTiebaApi(),
                     parameterProvider = parameterProvider,
                 )
@@ -116,6 +119,7 @@ class TiebaPostActionContractTest {
                 val connector = TiebaPostActionConnector(
                     source = tiebaSource(db, contract, parameterProvider),
                     api = contract.ktorfit.createMiniTiebaApi(),
+                    officialApi = contract.ktorfit.createOfficialTiebaApi(),
                     webApi = contract.ktorfit.createWebTiebaApi(),
                     parameterProvider = parameterProvider,
                 )
@@ -136,6 +140,7 @@ class TiebaPostActionContractTest {
                 val connector = TiebaPostActionConnector(
                     source = tiebaSource(db, contract, parameterProvider),
                     api = contract.ktorfit.createMiniTiebaApi(),
+                    officialApi = contract.ktorfit.createOfficialTiebaApi(),
                     webApi = contract.ktorfit.createWebTiebaApi(),
                     parameterProvider = parameterProvider,
                 )
@@ -145,6 +150,126 @@ class TiebaPostActionContractTest {
                     ai.saniou.thread.domain.model.forum.PostReport(postId = "101", reasonId = 1),
                 ).isFailure)
                 assertTrue(connector.deletePost("101").isFailure)
+            }
+        }
+    }
+
+    @Test
+    fun deletingOwnThreadSendsForumContextAndDeleteMyThreadFlag() = runTest {
+        tiebaKtorfitContract(
+            FixtureExchange(
+                HttpMethod.Post,
+                "/c/c/bawu/delthread",
+                status = 200,
+                body = """{"error_code":0,"error_msg":""}""",
+            ),
+        ).use { contract ->
+            TestDb().use { db ->
+                val parameterProvider = fixtureTiebaParameterProvider(tbs = "fixture-tbs")
+                val connector = TiebaPostActionConnector(
+                    source = tiebaSource(db, contract, parameterProvider),
+                    api = contract.ktorfit.createMiniTiebaApi(),
+                    officialApi = contract.ktorfit.createOfficialTiebaApi(),
+                    webApi = contract.ktorfit.createWebTiebaApi(),
+                    parameterProvider = parameterProvider,
+                )
+
+                connector.deleteOwnPost(
+                    topicId = "100",
+                    postId = "100",
+                    isOriginalPost = true,
+                    channelId = "42",
+                    channelName = "测试吧",
+                ).getOrThrow()
+
+                val request = contract.harness.requests.single()
+                assertEquals("/c/c/bawu/delthread", request.path)
+                val fields = request.formFields()
+                assertEquals("42", fields["fid"])
+                assertEquals("测试吧", fields["word"])
+                assertEquals("100", fields["z"])
+                // 1 is "this is mine", exactly what the reference sends for self threads.
+                assertEquals("1", fields["delete_my_thread"])
+                assertEquals("fixture-tbs", fields["tbs"])
+            }
+        }
+    }
+
+    @Test
+    fun deletingOwnFloorSendsPostIdAndDeleteMyPostFlag() = runTest {
+        tiebaKtorfitContract(
+            FixtureExchange(
+                HttpMethod.Post,
+                "/c/c/bawu/delpost",
+                status = 200,
+                body = """{"error_code":0,"error_msg":""}""",
+            ),
+        ).use { contract ->
+            TestDb().use { db ->
+                val parameterProvider = fixtureTiebaParameterProvider(tbs = "fixture-tbs")
+                val connector = TiebaPostActionConnector(
+                    source = tiebaSource(db, contract, parameterProvider),
+                    api = contract.ktorfit.createMiniTiebaApi(),
+                    officialApi = contract.ktorfit.createOfficialTiebaApi(),
+                    webApi = contract.ktorfit.createWebTiebaApi(),
+                    parameterProvider = parameterProvider,
+                )
+
+                connector.deleteOwnPost(
+                    topicId = "100",
+                    postId = "101",
+                    isOriginalPost = false,
+                    channelId = "42",
+                    channelName = "测试吧",
+                ).getOrThrow()
+
+                val request = contract.harness.requests.single()
+                assertEquals("/c/c/bawu/delpost", request.path)
+                val fields = request.formFields()
+                assertEquals("42", fields["fid"])
+                assertEquals("测试吧", fields["word"])
+                assertEquals("100", fields["z"])
+                assertEquals("101", fields["pid"])
+                assertEquals("0", fields["isfloor"])
+                assertEquals("1", fields["delete_my_post"])
+                assertEquals("fixture-tbs", fields["tbs"])
+            }
+        }
+    }
+
+    @Test
+    fun aRefusedDeleteSurfacesTheServerMessage() = runTest {
+        tiebaKtorfitContract(
+            FixtureExchange(
+                HttpMethod.Post,
+                "/c/c/bawu/delpost",
+                status = 200,
+                body = """{"error_code":4,"error_msg":"只能删除自己的帖子"}""",
+            ),
+        ).use { contract ->
+            TestDb().use { db ->
+                val parameterProvider = fixtureTiebaParameterProvider()
+                val connector = TiebaPostActionConnector(
+                    source = tiebaSource(db, contract, parameterProvider),
+                    api = contract.ktorfit.createMiniTiebaApi(),
+                    officialApi = contract.ktorfit.createOfficialTiebaApi(),
+                    webApi = contract.ktorfit.createWebTiebaApi(),
+                    parameterProvider = parameterProvider,
+                )
+
+                val error = connector.deleteOwnPost(
+                    topicId = "100",
+                    postId = "101",
+                    isOriginalPost = false,
+                    channelId = "42",
+                    channelName = "测试吧",
+                ).exceptionOrNull()
+
+                assertTrue(error is IllegalStateException, error?.toString().orEmpty())
+                assertTrue(
+                    error.message.orEmpty().contains("只能删除自己的帖子"),
+                    error.message.orEmpty(),
+                )
             }
         }
     }

@@ -44,6 +44,19 @@ internal object ChannelForumCoreReducer {
         ).reduction(effects)
     }
 
+    /**
+     * The auto-sign toggle is source-wide and only exists where a sign connector is real.
+     * The state flips optimistically; a failed write is reported through the preferences
+     * banner and the persisted set is re-read, so the chip never keeps a value nobody stored.
+     */
+    fun toggleAutoSign(state: ChannelState): ChannelReduction {
+        if (state.selectedSource?.supportsChannelSign != true) return state.reduction()
+        val sourceId = state.selectedSourceId ?: return state.reduction()
+        val enabled = !state.forums.autoSignEnabled
+        return state.copy(forums = state.forums.copy(autoSignEnabled = enabled))
+            .reduction(ChannelForumEffect.PersistAutoSign(sourceId, enabled))
+    }
+
     fun setClassify(state: ChannelState, classifyId: String?): ChannelReduction {
         if (state.selectedSource?.supportsChannelSort != true) return state.reduction()
         if (classifyId != null && state.forums.classifies.none { it.id == classifyId }) {

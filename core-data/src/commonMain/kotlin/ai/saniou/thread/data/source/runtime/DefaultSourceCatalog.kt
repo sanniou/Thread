@@ -8,6 +8,7 @@ import ai.saniou.thread.domain.repository.Source
 import ai.saniou.thread.domain.source.BoostConnector
 import ai.saniou.thread.domain.source.BookmarkConnector
 import ai.saniou.thread.domain.source.ChannelFollowConnector
+import ai.saniou.thread.domain.source.ChannelHistoryConnector
 import ai.saniou.thread.domain.source.ChannelNotifyLevelConnector
 import ai.saniou.thread.domain.source.ChannelRosterConnector
 import ai.saniou.thread.domain.source.ChannelSignConnector
@@ -124,6 +125,8 @@ class DefaultSourceCatalog(
         activeRegistrations[sourceId]?.channelNotifyLevel
     override fun channelRoster(sourceId: String): ChannelRosterConnector? =
         activeRegistrations[sourceId]?.channelRoster
+    override fun channelHistory(sourceId: String): ChannelHistoryConnector? =
+        activeRegistrations[sourceId]?.channelHistory
     override fun feed(sourceId: String): FeedConnector? = activeRegistrations[sourceId]?.feed
     override fun topicStream(sourceId: String): TopicStreamConnector? = activeRegistrations[sourceId]?.topicStream
     override fun pollVoting(sourceId: String): PollVotingConnector? =

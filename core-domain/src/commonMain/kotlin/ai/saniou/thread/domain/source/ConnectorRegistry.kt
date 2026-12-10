@@ -480,6 +480,25 @@ interface PostActionConnector : SourceConnector {
 
     suspend fun deletePost(postId: String): Result<Unit>
 
+    /**
+     * Delete **one's own** post, carrying the parent topic's context.
+     *
+     * Some protocols cannot address a delete by post id alone: Tieba's
+     * `bawu/delpost` needs `fid`/`word`/`z`/`pid` and `delete_my_post=1`, and the
+     * thread itself goes through `bawu/delthread` with `delete_my_thread=1`.
+     * [isOriginalPost] is the adapter's own knowledge (the presented `op-<topic>`
+     * row) because a thread delete and a floor delete are different requests.
+     *
+     * Defaults to [deletePost] for sources that address a post globally.
+     */
+    suspend fun deleteOwnPost(
+        topicId: String,
+        postId: String,
+        isOriginalPost: Boolean,
+        channelId: String?,
+        channelName: String?,
+    ): Result<Unit> = deletePost(postId)
+
     suspend fun recoverPost(postId: String): Result<Unit>
 
     /**
@@ -793,6 +812,7 @@ interface ConnectorRegistry {
 
     /** Forum staff roster; null hides 吧务. */
     fun channelRoster(sourceId: String): ChannelRosterConnector? = null
+    fun channelHistory(sourceId: String): ChannelHistoryConnector? = null
 
     // Optional capability lookups default to null so lightweight catalogs only implement what
     // they wire; SourceConformance still requires a connector for every advertised capability.
@@ -863,6 +883,7 @@ class DefaultConnectorRegistry(
     channelSignConnectors: Set<ChannelSignConnector> = emptySet(),
     channelNotifyLevelConnectors: Set<ChannelNotifyLevelConnector> = emptySet(),
     channelRosterConnectors: Set<ChannelRosterConnector> = emptySet(),
+    channelHistoryConnectors: Set<ChannelHistoryConnector> = emptySet(),
     feedConnectors: Set<FeedConnector> = emptySet(),
     topicStreamConnectors: Set<TopicStreamConnector> = emptySet(),
     topicTrackingConnectors: Set<TopicTrackingConnector> = emptySet(),
@@ -911,6 +932,8 @@ class DefaultConnectorRegistry(
         channelNotifyLevelConnectors.uniqueBySourceId("channel notify level") { it.sourceId }
     private val channelRosters =
         channelRosterConnectors.uniqueBySourceId("channel roster") { it.sourceId }
+    private val channelHistories =
+        channelHistoryConnectors.uniqueBySourceId("channel history") { it.sourceId }
     private val feeds = feedConnectors.uniqueBySourceId("feed") { it.sourceId }
     private val topicStreams = topicStreamConnectors.uniqueBySourceId("topic stream") { it.sourceId }
     private val topicTrackings = topicTrackingConnectors.uniqueBySourceId("topic tracking") { it.sourceId }
@@ -960,6 +983,7 @@ class DefaultConnectorRegistry(
     override fun channelNotifyLevel(sourceId: String): ChannelNotifyLevelConnector? =
         channelNotifyLevels[sourceId]
     override fun channelRoster(sourceId: String): ChannelRosterConnector? = channelRosters[sourceId]
+    override fun channelHistory(sourceId: String): ChannelHistoryConnector? = channelHistories[sourceId]
     override fun feed(sourceId: String): FeedConnector? = feeds[sourceId]
     override fun topicStream(sourceId: String): TopicStreamConnector? = topicStreams[sourceId]
     override fun topicTracking(sourceId: String): TopicTrackingConnector? = topicTrackings[sourceId]

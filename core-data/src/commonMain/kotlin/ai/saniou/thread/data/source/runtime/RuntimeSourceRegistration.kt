@@ -6,6 +6,7 @@ import ai.saniou.thread.domain.source.AssignConnector
 import ai.saniou.thread.domain.source.BoostConnector
 import ai.saniou.thread.domain.source.BookmarkConnector
 import ai.saniou.thread.domain.source.ChannelFollowConnector
+import ai.saniou.thread.domain.source.ChannelHistoryConnector
 import ai.saniou.thread.domain.source.ChannelNotifyLevelConnector
 import ai.saniou.thread.domain.source.ChannelRosterConnector
 import ai.saniou.thread.domain.source.ChannelSignConnector
@@ -65,6 +66,7 @@ data class RuntimeSourceRegistration(
     val channelSign: ChannelSignConnector? = null,
     val channelNotifyLevel: ChannelNotifyLevelConnector? = null,
     val channelRoster: ChannelRosterConnector? = null,
+    val channelHistory: ChannelHistoryConnector? = null,
     val feed: FeedConnector? = null,
     val topicStream: TopicStreamConnector? = null,
     val pollVoting: PollVotingConnector? = null,
@@ -126,6 +128,7 @@ data class RuntimeSourceRegistration(
             channelSign,
             channelNotifyLevel,
             channelRoster,
+            channelHistory,
             feed,
             topicStream,
             pollVoting,

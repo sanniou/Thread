@@ -2,6 +2,7 @@ package ai.saniou.thread.data.contract
 
 import ai.saniou.thread.data.repository.TestDb
 import ai.saniou.thread.data.source.tieba.TiebaChannelBrowse
+import ai.saniou.thread.data.source.tieba.TiebaChannelHistory
 import ai.saniou.thread.data.source.tieba.TiebaChannelRoster
 import ai.saniou.thread.data.source.tieba.TiebaChannelSign
 import ai.saniou.thread.data.source.tieba.remote.createMiniTiebaApi
@@ -14,6 +15,7 @@ import com.huanchengfly.tieba.post.api.models.protos.BawuRoleDes
 import com.huanchengfly.tieba.post.api.models.protos.BawuRoleInfoPub
 import com.huanchengfly.tieba.post.api.models.protos.BawuTeam
 import com.huanchengfly.tieba.post.api.models.protos.Error
+import com.huanchengfly.tieba.post.api.models.protos.HistoryForumInfo
 import com.huanchengfly.tieba.post.api.models.protos.Page
 import com.huanchengfly.tieba.post.api.models.protos.ThreadInfo
 import com.huanchengfly.tieba.post.api.models.protos.frsPage.Classify
@@ -26,6 +28,9 @@ import com.huanchengfly.tieba.post.api.models.protos.frsPage.SignUser
 import com.huanchengfly.tieba.post.api.models.protos.getBawuInfo.GetBawuInfoRequest
 import com.huanchengfly.tieba.post.api.models.protos.getBawuInfo.GetBawuInfoResponse
 import com.huanchengfly.tieba.post.api.models.protos.getBawuInfo.GetBawuInfoResponseData
+import com.huanchengfly.tieba.post.api.models.protos.getHistoryForum.GetHistoryForumRequest
+import com.huanchengfly.tieba.post.api.models.protos.getHistoryForum.GetHistoryForumResponse
+import com.huanchengfly.tieba.post.api.models.protos.getHistoryForum.GetHistoryForumResponseData
 import io.ktor.http.ContentType
 import io.ktor.http.HttpMethod
 import kotlinx.coroutines.runBlocking
@@ -205,6 +210,49 @@ class TiebaChannelForumContractTest {
             assertEquals("11", member.userId)
             assertEquals(5, member.level)
             assertEquals(1, result.totalStaff)
+            contract.harness.assertExhausted()
+        }
+    }
+
+    // ---- gethistoryforum: cmd + empty history param, rows mapped to 最近访问 ----
+
+    @Test
+    fun historyForumSendsCmdAndMapsRecentBoards() = runBlocking {
+        val provider = fixtureTiebaParameterProvider()
+        ktorfitContract(
+            protobuf(
+                "/c/f/forum/gethistoryforum",
+                GetHistoryForumResponse(
+                    error = Error(error_code = 0),
+                    data_ = GetHistoryForumResponseData(
+                        history_forum = listOf(
+                            HistoryForumInfo(forum_id = 42, forum_name = "测试吧", avatar = "abc"),
+                        ),
+                        this_week_forums = listOf(
+                            HistoryForumInfo(forum_id = 43, forum_name = "周榜吧"),
+                        ),
+                    ),
+                ),
+            ),
+        ).use { contract ->
+            val history = TiebaChannelHistory(
+                protobufApi = contract.ktorfit.createOfficialProtobufTiebaApi(),
+                parameterProvider = provider,
+            )
+
+            val result = history.getRecentChannels().getOrThrow()
+
+            val recorded = contract.harness.requests.single()
+            assertEquals("/c/f/forum/gethistoryforum", recorded.path)
+            assertEquals("cmd=309601&format=protobuf", recorded.query)
+            val proto = recorded.multipartProto(GetHistoryForumRequest.ADAPTER).data_
+            assertNotNull(proto)
+            assertEquals("", proto.history)
+            assertNotNull(proto.common, "gethistoryforum must carry `common` and stoken")
+
+            assertEquals(listOf("42", "43"), result.map { it.id })
+            assertEquals("测试吧", result.first().name)
+            assertEquals("最近访问", result.first().groupName)
             contract.harness.assertExhausted()
         }
     }

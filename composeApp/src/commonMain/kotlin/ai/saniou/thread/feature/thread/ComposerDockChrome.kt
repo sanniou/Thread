@@ -75,6 +75,7 @@ internal fun ComposerAttachmentChips(
 @Composable
 internal fun ComposerOptionsRow(
     composer: ComposerState,
+    availability: ai.saniou.thread.feature.compose.ComposerToolAvailability,
     onEvent: (ThreadEvent) -> Unit,
 ) {
     val spacing = ThreadTheme.spacing
@@ -85,24 +86,35 @@ internal fun ComposerOptionsRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(spacing.s2),
     ) {
-        ai.saniou.coreui.components.primitives.ThreadChip(
-            label = "添加水印",
-            selected = composer.water,
-            onClick = { onEvent(ThreadEvent.ComposerWaterChanged(!composer.water)) },
-        )
-        ai.saniou.coreui.components.primitives.ThreadTextField(
-            value = composer.authorName,
-            onValueChange = { onEvent(ThreadEvent.ComposerAuthorChanged(it)) },
-            placeholder = "作者（可选）",
-            singleLine = true,
-            maxLength = 40,
-            modifier = Modifier.weight(1f),
-        )
-        Text(
-            text = "留空用当前账号",
-            style = typography.micro,
-            color = colors.inkMuted,
-        )
+        if (availability.watermark) {
+            ai.saniou.coreui.components.primitives.ThreadChip(
+                label = "添加水印",
+                selected = composer.water,
+                onClick = { onEvent(ThreadEvent.ComposerWaterChanged(!composer.water)) },
+            )
+        }
+        if (availability.originalImage) {
+            ai.saniou.coreui.components.primitives.ThreadChip(
+                label = "原图",
+                selected = composer.original,
+                onClick = { onEvent(ThreadEvent.ComposerOriginalChanged(!composer.original)) },
+            )
+        }
+        if (availability.author) {
+            ai.saniou.coreui.components.primitives.ThreadTextField(
+                value = composer.authorName,
+                onValueChange = { onEvent(ThreadEvent.ComposerAuthorChanged(it)) },
+                placeholder = "作者（可选）",
+                singleLine = true,
+                maxLength = 40,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                text = "留空用当前账号",
+                style = typography.micro,
+                color = colors.inkMuted,
+            )
+        }
     }
 }
 

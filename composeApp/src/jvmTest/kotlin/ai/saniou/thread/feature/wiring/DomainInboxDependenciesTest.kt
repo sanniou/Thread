@@ -159,6 +159,26 @@ class DomainInboxDependenciesTest {
     }
 
     @Test
+    fun aSourceWithoutANotificationConnectorStaysLocalAndClaimsNoServerSync() = runTest {
+        val inbox = FakeInboxRepository()
+        val sourcesOnly = ai.saniou.thread.domain.source.DefaultConnectorRegistry(
+            sources = setOf(inboxSource("tieba", "贴吧", supportsNotifications = false)),
+        )
+        val dependencies = dependencies(
+            paging = FakeInboxPaging(),
+            inbox = inbox,
+            registry = sourcesOnly,
+        )
+
+        // Tieba exposes no mark-read endpoint in the reference client, so this must be a
+        // plain local write: no connector call, no server-failure report pretending one.
+        dependencies.markRead("tieba:reply:1", "tieba").getOrThrow()
+        dependencies.markAllRead(InboxFilterKind.All).getOrThrow()
+
+        assertEquals(listOf("tieba:reply:1" to true), inbox.markReadCalls)
+    }
+
+    @Test
     fun aServerReadFailureKeepsTheLocalWriteAndNamesTheServerCall() = runTest {
         val inbox = FakeInboxRepository()
         val connector = FakeNotificationConnector("discourse", failMarkRead = true)

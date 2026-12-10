@@ -1,6 +1,7 @@
 package ai.saniou.thread.data.source.tieba
 
 import ai.saniou.thread.data.source.tieba.remote.MiniTiebaApi
+import ai.saniou.thread.data.source.tieba.remote.OfficialTiebaApi
 import ai.saniou.thread.data.source.tieba.remote.WebTiebaApi
 import ai.saniou.thread.domain.model.forum.PostFlagReason
 import ai.saniou.thread.domain.model.forum.PostReport
@@ -15,14 +16,19 @@ import ai.saniou.thread.domain.source.PostActionConnector
  * - liking a **floor** sends `obj_type = 1`; a 楼中楼 sends `obj_type = 2`;
  * - `op_type = 0` agrees, `op_type = 1` cancels.
  *
- * Tieba has no per-post delete or recover endpoint for the author (deletion is a 吧务
- * action), so this connector refuses both explicitly instead of pretending success.
+ * Author-side deletion reuses the 吧务 endpoints with `delete_my_thread=1` /
+ * `delete_my_post=1`, exactly like the reference client (`ThreadPage.kt:786,798`):
+ * the server decides whether the signed-in account may delete, so this connector
+ * never guesses a privilege. The endpoints still require the forum id and name,
+ * which is why the delete entry point is [deleteOwnPost] and not [deletePost].
+ * `recoverPost` stays a failure: Tieba has no author restore endpoint.
  * `report` is refused here as well: reporting goes through [TiebaReportService], which
  * returns the official report page.
  */
 class TiebaPostActionConnector(
     private val source: TiebaSource,
     private val api: MiniTiebaApi,
+    private val officialApi: OfficialTiebaApi,
     private val webApi: WebTiebaApi,
     private val parameterProvider: TiebaParameterProvider,
 ) : PostActionConnector {
@@ -51,7 +57,67 @@ class TiebaPostActionConnector(
         )
 
     override suspend fun deletePost(postId: String): Result<Unit> =
-        Result.failure(UnsupportedOperationException("贴吧仅允许吧务删除回复"))
+        Result.failure(
+            UnsupportedOperationException("贴吧删除需要主题与版块上下文，请从帖子页删除"),
+        )
+
+    /**
+     * Delete one of the reader's own posts (thread or floor) through the official endpoint.
+     *
+     * `delete_my_thread=1` / `delete_my_post=1` is the reference's "this is mine" flag.
+     * A 吧务 deleting someone else's post would have to pass 0 and prove the role from
+     * `is_bawu`; this connector only offers the own-content path, so no privilege is
+     * inferred client-side and a refusal from the server is surfaced verbatim.
+     */
+    override suspend fun deleteOwnPost(
+        topicId: String,
+        postId: String,
+        isOriginalPost: Boolean,
+        channelId: String?,
+        channelName: String?,
+    ): Result<Unit> = runCatching {
+        require(topicId.isNotBlank() && postId.isNotBlank()) { "删除需要主题与楼层 ID" }
+        val forumId = channelId?.toLongOrNull()
+            ?: throw IllegalStateException("贴吧删除缺少版块 ID")
+        val forumName = channelName?.takeIf(String::isNotBlank)
+            ?: throw IllegalStateException("贴吧删除缺少吧名")
+        val threadId = topicId.toLongOrNull()
+            ?: throw IllegalStateException("贴吧主题 ID 不是数字")
+        val tbs = parameterProvider.ensureTbs(webApi)
+        val response = if (isOriginalPost) {
+            officialApi.delThread(
+                forumId = forumId,
+                forumName = forumName,
+                threadId = threadId,
+                tbs = tbs,
+                src = 1,
+                isVipDel = 0,
+                deleteMyThread = 1,
+                isFrsMask = 0,
+            )
+        } else {
+            val floorId = postId.toLongOrNull()
+                ?: throw IllegalStateException("贴吧楼层 ID 不是数字")
+            officialApi.delPost(
+                forumId = forumId,
+                forumName = forumName,
+                threadId = threadId,
+                postId = floorId,
+                // A top-level floor is not a 楼中楼: src=1, isfloor=0.
+                isFloor = 0,
+                src = 1,
+                isVipDel = 0,
+                deleteMyPost = 1,
+                tbs = tbs,
+            )
+        }
+        if (response.errorCode != 0) {
+            throw IllegalStateException(
+                response.errorMsg.takeIf(String::isNotBlank)
+                    ?: "贴吧删除失败 (${response.errorCode})",
+            )
+        }
+    }
 
     override suspend fun recoverPost(postId: String): Result<Unit> =
         Result.failure(UnsupportedOperationException("贴吧不支持恢复回复"))

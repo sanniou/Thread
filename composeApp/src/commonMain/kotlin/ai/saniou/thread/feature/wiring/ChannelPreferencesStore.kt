@@ -1,5 +1,6 @@
 package ai.saniou.thread.feature.wiring
 
+import ai.saniou.thread.domain.channels.ChannelAutoSignSettings
 import ai.saniou.thread.domain.repository.SettingsRepository
 import ai.saniou.thread.domain.repository.getValue
 import ai.saniou.thread.domain.repository.saveValue
@@ -22,6 +23,9 @@ internal object ChannelPreferencesStore {
         if (store == null) return ChannelPreferences()
         val sorts = runCatching { store.getValue<String>(sortsKey(sourceId)) }.getOrNull()
         val pins = runCatching { store.getValue<String>(pinsKey(sourceId)) }.getOrNull()
+        val autoSign = runCatching {
+            store.getValue<Boolean>(ChannelAutoSignSettings.ENABLED_KEY)
+        }.getOrNull() == true
         return ChannelPreferences(
             pinnedChannelIds = pins.decodeLines().filter(String::isNotBlank).toSet(),
             sorts = sorts.decodeLines().mapNotNull { line ->
@@ -33,6 +37,7 @@ internal object ChannelPreferencesStore {
                     ?: return@mapNotNull null
                 channelId to sort
             }.toMap(),
+            autoSignEnabled = autoSign,
         )
     }
 
@@ -70,6 +75,19 @@ internal object ChannelPreferencesStore {
                 .getOrNull().decodeLines().filter(String::isNotBlank).toMutableSet()
             if (pinned) current.add(channelId) else current.remove(channelId)
             store.saveValue(pinsKey(sourceId), current.joinToString("\n"))
+        }
+    }
+
+    /** Writes the same key the background `ChannelAutoSign` worker reads. */
+    suspend fun saveAutoSign(
+        store: SettingsRepository?,
+        enabled: Boolean,
+    ): Result<Unit> {
+        if (store == null) {
+            return Result.failure(IllegalStateException("当前宿主没有设置存储，自动签到未保存"))
+        }
+        return write("自动签到未保存") {
+            store.saveValue(ChannelAutoSignSettings.ENABLED_KEY, enabled)
         }
     }
 

@@ -136,6 +136,8 @@ data class ThreadDialect(
     val supportsEmoticonTokens: Boolean,
     /** Per-post watermark toggle (Tieba `pic_water_type`, NMB `water`). */
     val supportsWatermark: Boolean = false,
+    /** Per-post 原图 upload (Tieba `saveOrigin`); absent elsewhere. */
+    val supportsOriginalImage: Boolean = false,
     /** Optional anonymous display name (`name_show` / NMB `name`). */
     val supportsAnonymousAuthor: Boolean = false,
     /** `[a,b]` dice grammar the source's own parser understands. */
@@ -278,6 +280,7 @@ fun threadDialect(capabilities: SourceCapabilities): ThreadDialect {
         // Markdown/HTML and would store the token as literal text.
         supportsEmoticonTokens = capabilities.supportsEmoticonTokens,
         supportsWatermark = capabilities.supportsWatermark,
+        supportsOriginalImage = capabilities.supportsOriginalImage,
         supportsAnonymousAuthor = capabilities.supportsAnonymousAuthor,
         supportsDice = capabilities.supportsDice,
         composerMarkup = capabilities.composerMarkup,

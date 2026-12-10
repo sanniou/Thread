@@ -1,6 +1,7 @@
 package ai.saniou.thread.data.reader
 
 import ai.saniou.corecommon.coroutines.ioDispatcher
+import ai.saniou.thread.domain.channels.ChannelAutoSign
 import ai.saniou.thread.domain.model.reader.FeedSource
 import ai.saniou.thread.domain.model.reader.ReaderRefreshReport
 import ai.saniou.thread.domain.model.reader.ReaderSchedulerState
@@ -26,6 +27,11 @@ import kotlin.time.Clock
 
 class DefaultReaderRefreshScheduler(
     private val repository: ReaderRepository,
+    /**
+     * Daily 一键签到, run from this loop (the app's always-on background tick).
+     * Null keeps the scheduler a pure feed refresher for tests and graphs without it.
+     */
+    private val autoSign: ChannelAutoSign? = null,
 ) : ReaderRefreshScheduler {
     private val scope = CoroutineScope(SupervisorJob() + ioDispatcher)
     private val refreshMutex = Mutex()
@@ -50,6 +56,7 @@ class DefaultReaderRefreshScheduler(
         loopJob = scope.launch {
             while (coroutineContext.isActive) {
                 refreshDueNow()
+                runAutoSign()
                 delay(nextCheckDelayMillis(sources))
             }
         }
@@ -89,6 +96,22 @@ class DefaultReaderRefreshScheduler(
                 result.exceptionOrNull()?.let { error -> id to (error.message ?: "Unknown error") }
             }.toMap(),
         )
+    }
+
+    /**
+     * The sign pass is isolated: a source failure is reported inside its own
+     * [ai.saniou.thread.domain.channels.ChannelAutoSignReport] and must never take the
+     * feed refresh loop (or the scheduler state) down with it.
+     */
+    private suspend fun runAutoSign() {
+        val sign = autoSign ?: return
+        try {
+            sign.runIfDue()
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Throwable) {
+            // The worker already records its own failures; a background tick has no surface.
+        }
     }
 
     internal fun dueSources(

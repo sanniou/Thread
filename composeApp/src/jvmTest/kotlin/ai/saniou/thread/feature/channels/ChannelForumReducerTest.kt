@@ -311,6 +311,31 @@ class ChannelForumReducerTest {
         assertTrue(unchanged.effects.isEmpty())
     }
 
+    @Test
+    fun autoSignToggleWritesTheSharedSettingAndIsAbsentWithoutASignConnector() {
+        val on = reduce(base, ChannelForumEvent.ToggleAutoSign)
+        assertTrue(on.state.forums.autoSignEnabled)
+        assertEquals(
+            listOf(ChannelForumEffect.PersistAutoSign("nmb", true)),
+            on.effects,
+        )
+
+        val off = reduce(on.state, ChannelForumEvent.ToggleAutoSign)
+        assertFalse(off.state.forums.autoSignEnabled)
+        assertEquals(
+            listOf(ChannelForumEffect.PersistAutoSign("nmb", false)),
+            off.effects,
+        )
+
+        val noSignSource = fullSource.copy(supportsChannelSign = false)
+        val unsupported = reduce(
+            base.copy(sources = listOf(noSignSource)),
+            ChannelForumEvent.ToggleAutoSign,
+        )
+        assertFalse(unsupported.state.forums.autoSignEnabled)
+        assertTrue(unsupported.effects.isEmpty())
+    }
+
     private fun reduce(state: ChannelState, event: ChannelForumEvent): ChannelReduction =
         ChannelForumReducer.reduce(state, event)
 }

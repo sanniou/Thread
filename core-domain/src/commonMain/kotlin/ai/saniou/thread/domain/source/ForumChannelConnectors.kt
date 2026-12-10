@@ -1,5 +1,6 @@
 package ai.saniou.thread.domain.source
 
+import ai.saniou.thread.domain.model.forum.Channel
 import ai.saniou.thread.domain.model.forum.ForumRuleDetail
 import ai.saniou.thread.domain.model.forum.Topic
 import ai.saniou.thread.domain.paging.Page
@@ -156,4 +157,19 @@ data class ChannelRoster(
 interface ChannelRosterConnector : SourceConnector {
     suspend fun getRoster(channelId: String): Result<ChannelRoster>
 }
+
+/**
+ * Recently visited boards (`c/f/forum/gethistoryforum`, cmd=309601).
+ *
+ * A read used by the 版块目录's 「最近访问」 section. Returning the source's own
+ * `history_forum`/`this_week_forums` rows means the client never has to invent a visit
+ * history from its local topic cache.
+ */
+interface ChannelHistoryConnector : SourceConnector {
+    suspend fun getRecentChannels(): Result<List<Channel>>
+}
+
+/** Group id/name every history connector's rows carry into the 版块目录. */
+const val RECENT_FORUM_GROUP_ID: String = "recent-forums"
+const val RECENT_FORUM_GROUP_NAME: String = "最近访问"
 

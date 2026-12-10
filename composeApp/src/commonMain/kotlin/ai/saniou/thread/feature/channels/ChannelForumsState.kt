@@ -17,6 +17,8 @@ data class ChannelPreferences(
     val pinnedChannelIds: Set<String> = emptySet(),
     /** Per-channel persisted ordering; the key is the channel id inside this one source. */
     val sorts: Map<String, ChannelTopicSort> = emptyMap(),
+    /** Daily automatic 一键签到, read by the background worker through the same setting. */
+    val autoSignEnabled: Boolean = false,
 )
 
 /** Lifecycle shared by the forum-family sheets (rules / roster / notify level). */
@@ -88,6 +90,8 @@ data class ChannelForumsState(
     val signedIn: Boolean? = null,
     val signStreakDays: Int? = null,
     val signPhase: ChannelSignPhase = ChannelSignPhase.Idle,
+    /** The reader's persisted 「每日自动签到」 choice (source-wide, not per forum). */
+    val autoSignEnabled: Boolean = false,
     val rules: ChannelRulesSheet? = null,
     val roster: ChannelRosterSheet? = null,
     val notify: ChannelNotifySheet? = null,
@@ -123,12 +127,16 @@ data class ChannelForumsState(
             preferencesSourceId = sourceId,
             pinnedChannelIds = preferences.pinnedChannelIds,
             sorts = preferences.sorts,
+            autoSignEnabled = preferences.autoSignEnabled,
         )
 }
 
 /** Forum-family events. Kept apart so the core list reducer stays readable. */
 sealed interface ChannelForumEvent : ChannelEvent {
     data class SetSort(val sort: ChannelTopicSort) : ChannelForumEvent
+
+    /** Toggles the persisted daily 签到 worker; refused for a source without a sign connector. */
+    data object ToggleAutoSign : ChannelForumEvent
 
     /** null selects 「全部」. */
     data class SetClassify(val classifyId: String?) : ChannelForumEvent
@@ -216,6 +224,7 @@ sealed interface ChannelForumEffect : ChannelEffect {
         val channelId: String,
         val sort: ChannelTopicSort,
     ) : ChannelForumEffect
+    data class PersistAutoSign(val sourceId: String, val enabled: Boolean) : ChannelForumEffect
     data class PersistPin(
         val sourceId: String,
         val channelId: String,

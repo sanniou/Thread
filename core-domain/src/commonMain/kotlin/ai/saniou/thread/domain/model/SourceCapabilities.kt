@@ -123,15 +123,16 @@ data class SourceCapabilities(
      * Deleting/restoring one's own post (Discourse `DELETE /posts/{id}` and recover).
      *
      * Split from [supportsPostActions] because a source can expose like and report while
-     * leaving deletion to moderators (Tieba). The reader hides 删除 instead of calling a
-     * connector method that can only fail.
+     * having no delete route at all. Tieba has one only for the author's own post (the
+     * `bawu` endpoint with `delete_my_*`), so it declares this true but offers no
+     * moderator delete. The reader hides 删除 instead of calling a method that can only fail.
      */
     val supportsPostDeletion: Boolean = false,
     /**
      * Editing one's own post in place (Discourse `PUT /posts/{id}`).
      *
-     * Tieba has no edit endpoint at all, so the reader must not offer 编辑 there even
-     * though it has a post-action connector for likes and reports.
+     * Tieba has no author edit endpoint at all, so the reader must not offer 编辑 there
+     * even though it has a post-action connector for likes, reports and deletes.
      */
     val supportsPostEditing: Boolean = false,
     /**

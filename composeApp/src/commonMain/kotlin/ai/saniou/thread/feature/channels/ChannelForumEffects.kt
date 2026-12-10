@@ -45,6 +45,7 @@ internal class ChannelForumEffects(
             is ChannelForumEffect.SignOne -> signOne(effect)
             is ChannelForumEffect.SignAll -> signAll(effect)
             is ChannelForumEffect.PersistSort -> persistSort(effect)
+            is ChannelForumEffect.PersistAutoSign -> persistAutoSign(effect)
             is ChannelForumEffect.PersistPin -> persistPin(effect)
             is ChannelForumEffect.ReloadPreferences -> loadPreferences(effect.sourceId)
         }
@@ -199,6 +200,20 @@ internal class ChannelForumEffects(
                     dispatch(
                         ChannelForumEvent.PreferencesSaveFailed(
                             error.message ?: "排序未保存",
+                        ),
+                    )
+                }
+        }
+    }
+
+    /** A failed auto-sign write re-reads preferences so the chip reflects the stored value. */
+    fun persistAutoSign(effect: ChannelForumEffect.PersistAutoSign) {
+        scope.launch {
+            dependencies.saveChannelAutoSign(effect.sourceId, effect.enabled)
+                .onFailure { error ->
+                    dispatch(
+                        ChannelForumEvent.PreferencesSaveFailed(
+                            error.message ?: "自动签到设置未保存",
                         ),
                     )
                 }

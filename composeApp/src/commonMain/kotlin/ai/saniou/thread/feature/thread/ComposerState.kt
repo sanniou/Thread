@@ -55,6 +55,8 @@ data class ComposerState(
      * `pic_water_type` default is 2 and NMB's reference composer sends `water=1`.
      */
     val water: Boolean = false,
+    /** Per-post 原图 upload; only forwarded where the dialect declares `saveOrigin`. */
+    val original: Boolean = false,
     /** Optional anonymous display name; blank posts as the signed-in account. */
     val authorName: String = "",
     /** Inline poll for a reply where the source accepts one. */
@@ -142,6 +144,7 @@ data class ComposerState(
             drafts = false,
             warning = dialect.requiresPostWarning,
             watermark = dialect.supportsWatermark,
+            originalImage = dialect.supportsOriginalImage,
             author = dialect.supportsAnonymousAuthor,
         )
 

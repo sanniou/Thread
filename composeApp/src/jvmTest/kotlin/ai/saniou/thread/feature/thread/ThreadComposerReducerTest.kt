@@ -312,27 +312,36 @@ class ThreadComposerReducerTest {
     fun waterAndAnonymousAuthorRideTheReplyWhereTheDialectDeclaresThem() {
         val capabilities = PreviewTiebaCapabilities.copy(
             supportsWatermark = true,
+            supportsOriginalImage = true,
             supportsAnonymousAuthor = true,
         )
         val base = threadState(capabilities = capabilities)
             .copy(composer = ComposerState(expanded = true, text = "正文"))
 
         val withOptions = ThreadReducer.reduce(
-            ThreadReducer.reduce(base, ThreadEvent.ComposerWaterChanged(true)).state,
+            ThreadReducer.reduce(
+                ThreadReducer.reduce(base, ThreadEvent.ComposerWaterChanged(true)).state,
+                ThreadEvent.ComposerOriginalChanged(true),
+            ).state,
             ThreadEvent.ComposerAuthorChanged(" 路人甲 "),
         ).state
         val sent = ThreadReducer.reduce(withOptions, ThreadEvent.SendReply)
         val draft = sent.effects.filterIsInstance<ThreadEffect.SendReply>().single().draft
 
         assertTrue(draft.water)
+        assertTrue(draft.original)
         assertEquals("路人甲", draft.authorName)
 
         val plain = threadState().copy(composer = ComposerState(expanded = true, text = "正文"))
         val ignored = ThreadReducer.reduce(
-            ThreadReducer.reduce(plain, ThreadEvent.ComposerWaterChanged(true)).state,
+            ThreadReducer.reduce(
+                ThreadReducer.reduce(plain, ThreadEvent.ComposerWaterChanged(true)).state,
+                ThreadEvent.ComposerOriginalChanged(true),
+            ).state,
             ThreadEvent.ComposerAuthorChanged("名字"),
         ).state
         assertFalse(ignored.composer.water)
+        assertFalse(ignored.composer.original)
         assertEquals("", ignored.composer.authorName)
     }
 

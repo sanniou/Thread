@@ -10,6 +10,8 @@ import ai.saniou.coreui.design.primitives.ThreadIconName
 import ai.saniou.coreui.design.primitives.ThreadIconButton
 import ai.saniou.coreui.design.primitives.ThreadIconButtonSize
 import ai.saniou.coreui.design.primitives.ThreadIconButtonVariant
+import ai.saniou.coreui.components.patterns.ThreadPopoverEntry
+import ai.saniou.coreui.components.patterns.ThreadPopoverMenu
 import ai.saniou.coreui.design.primitives.ThreadPaneHeader
 import ai.saniou.coreui.design.primitives.ThreadTabItem
 import ai.saniou.coreui.design.primitives.ThreadTabs
@@ -34,6 +36,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -150,6 +156,7 @@ internal fun ChannelHeader(
                     // 吧内搜索 lives in the header: it focuses the source's own searchChannelPage
                     // field below. Absent when the connector has no in-forum endpoint.
                     SearchAction(state, onOpenSearch)
+                    BoardMoreAction(state = state, channel = channel, onEvent = onEvent)
                     // 44dp accent CTA: the primary action of this band. The 56dp toolbar
                     // row leaves it 6dp of breathing room on each side.
                     LocalChannelComposeAffordance.current?.let { affordance ->
@@ -218,8 +225,134 @@ internal fun ChannelHeader(
                 onSelectClassify = { id -> onEvent(ChannelForumEvent.SetClassify(id)) },
             )
         }
+        if (source?.supportsChannelSign == true) {
+            SignRow(state = state, onEvent = onEvent)
+        }
     }
 }
+
+/**
+ * 签到 / 一键签到 / 每日自动签到.
+ *
+ * The chip's label is the server's own sign state (`signedIn`, streak) reported by the
+ * forum page; a source that reported nothing keeps the neutral 「签到」 instead of
+ * pretending the reader has not signed. The auto-sign toggle writes the same setting the
+ * background worker reads, so turning it off really stops tomorrow's request.
+ */
+@Composable
+private fun SignRow(
+    state: ChannelState,
+    onEvent: (ChannelEvent) -> Unit,
+) {
+    val spacing = ThreadTheme.spacing
+    val signed = state.forums.signedIn == true
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = spacing.s16, vertical = spacing.s6),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(spacing.s6),
+    ) {
+        ThreadChip(
+            label = when {
+                state.forums.signPhase == ai.saniou.thread.feature.channels.ChannelSignPhase.Signing -> "签到中…"
+                signed -> state.forums.signStreakDays?.let { "已签 $it 天" } ?: "已签到"
+                else -> "签到"
+            },
+            selected = signed,
+            onClick = { onEvent(ChannelForumEvent.SignChannel) },
+            enabled = !signed &&
+                state.forums.signPhase != ai.saniou.thread.feature.channels.ChannelSignPhase.Signing,
+        )
+        ThreadChip(
+            label = "一键签到",
+            variant = ThreadChipVariant.Filter,
+            selected = false,
+            onClick = { onEvent(ChannelForumEvent.OpenBatchSign) },
+        )
+        ThreadChip(
+            label = if (state.forums.autoSignEnabled) "自动签到 · 开" else "自动签到",
+            selected = state.forums.autoSignEnabled,
+            onClick = { onEvent(ChannelForumEvent.ToggleAutoSign) },
+        )
+    }
+}
+
+/**
+ * 板块详情 / 版规 / 吧务名单, each gated on the connector the catalog really registered.
+ *
+ * The actions are grouped in one overflow instead of five header buttons: the header has
+ * one primary action (发帖), and a board without a rules or roster payload must show no
+ * entry at all instead of a disabled one.
+ */
+@Composable
+private fun BoardMoreAction(
+    state: ChannelState,
+    channel: ai.saniou.thread.feature.channels.ChannelItem,
+    onEvent: (ChannelEvent) -> Unit,
+) {
+    val source = state.selectedSource ?: return
+    var expanded by remember(channel.id) { mutableStateOf(false) }
+    val colors = ThreadTheme.colors
+    val items = buildList {
+        if (source.supportsForumDetail) {
+            add(
+                ThreadPopoverEntry.Item(
+                    label = "板块详情",
+                    onClick = {
+                        expanded = false
+                        onEvent(ChannelEvent.OpenChannelDetail(channel.id))
+                    },
+                ),
+            )
+        }
+        if (source.supportsForumRules) {
+            add(
+                ThreadPopoverEntry.Item(
+                    label = "吧规",
+                    onClick = {
+                        expanded = false
+                        onEvent(ChannelForumEvent.OpenRules)
+                    },
+                ),
+            )
+        }
+        if (source.supportsChannelRoster) {
+            add(
+                ThreadPopoverEntry.Item(
+                    label = "吧务名单",
+                    onClick = {
+                        expanded = false
+                        onEvent(ChannelForumEvent.OpenRoster)
+                    },
+                ),
+            )
+        }
+    }
+    if (items.isEmpty()) return
+    ThreadPopoverMenu(
+        expanded = expanded,
+        onDismissRequest = { expanded = false },
+        items = items,
+        anchor = {
+            ThreadIconButton(
+                contentDescription = "板块信息",
+                onClick = { expanded = true },
+                modifier = Modifier.testTag(ThreadChannelsTestTags.ChannelMore),
+                variant = ThreadIconButtonVariant.Plain,
+                size = ThreadIconButtonSize.Small,
+            ) {
+                BasicText(
+                    text = "⋯",
+                    style = typographyForMore(),
+                )
+            }
+        },
+    )
+}
+
+@Composable
+private fun typographyForMore() = ThreadTheme.typography.title.copy(color = ThreadTheme.colors.inkMuted)
 
 @Composable
 private fun SearchAction(state: ChannelState, onOpenSearch: (() -> Unit)?) {

@@ -261,8 +261,8 @@ internal fun ComposerDock(
                     enabled = !composer.sending,
                 )
             }
-            if (composer.expanded && (availability.watermark || availability.author)) {
-                ComposerOptionsRow(composer = composer, onEvent = onEvent)
+            if (composer.expanded && (availability.watermark || availability.originalImage || availability.author)) {
+                ComposerOptionsRow(composer = composer, availability = availability, onEvent = onEvent)
             }
             Row(
                 modifier = Modifier.fillMaxWidth(),

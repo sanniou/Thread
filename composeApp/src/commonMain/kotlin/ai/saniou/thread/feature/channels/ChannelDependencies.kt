@@ -118,6 +118,24 @@ interface ChannelDependencies {
         UnsupportedOperationException("来源 $sourceId 未接入本地设置存储"),
     )
 
+    /**
+     * Persists the daily auto-sign choice. [sourceId] is the catalog source whose
+     * `ChannelSignConnector` the background worker will use; failures are reported, never
+     * swallowed, because the toggle is an optimistic local edit.
+     */
+    suspend fun saveChannelAutoSign(sourceId: String, enabled: Boolean): Result<Unit> =
+        Result.failure(UnsupportedOperationException("来源 $sourceId 未接入本地设置存储"))
+
+    /**
+     * 最近访问 boards from the source's own history endpoint.
+     *
+     * Default is an empty success: a source without such an endpoint (or one whose
+     * catalogue is already complete) simply has no section, and the directory hides it.
+     * A real failure stays a failure so the page can tell "no history" from "read failed".
+     */
+    suspend fun recentChannels(sourceId: String): Result<List<ChannelItem>> =
+        Result.success(emptyList())
+
     /** Read-only 版规; sources without a rules connector never reach this port. */
     suspend fun forumRules(sourceId: String, channelId: String): Result<ForumRuleDetail> =
         Result.failure(UnsupportedOperationException("来源 $sourceId 不支持吧规"))

@@ -34,6 +34,8 @@ internal fun ThreadChannelDirectoryModal(
     selectedChannelId: String?,
     onSelectChannel: (String) -> Unit,
     onDismiss: () -> Unit,
+    /** 最近访问; empty hides the section instead of showing an invented history. */
+    recentChannels: List<ai.saniou.thread.feature.channels.ChannelItem> = emptyList(),
     modifier: Modifier = Modifier,
 ) {
     ThreadDialog(
@@ -49,6 +51,7 @@ internal fun ThreadChannelDirectoryModal(
             onEvent = onEvent,
             selectedChannelId = selectedChannelId,
             onSelectChannel = onSelectChannel,
+            recentChannels = recentChannels,
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag(ThreadChannelsTestTags.Directory),

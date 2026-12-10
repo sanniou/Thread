@@ -149,6 +149,7 @@ class DomainThreadComposerDependenciesTest {
             supportsReplies = true,
             supportsPollCreation = true,
             supportsWatermark = true,
+            supportsOriginalImage = true,
             supportsAnonymousAuthor = true,
         )
         val dependencies = threadDependencies(
@@ -163,6 +164,7 @@ class DomainThreadComposerDependenciesTest {
                 sourceId = "discourse",
                 text = "附带投票",
                 water = true,
+                original = true,
                 authorName = " 路人甲 ",
                 poll = PostPollDraft(
                     question = "Q",
@@ -177,6 +179,7 @@ class DomainThreadComposerDependenciesTest {
 
         val draft = postRepository.drafts.single()
         assertTrue(draft.water)
+        assertTrue(draft.original)
         assertEquals("路人甲", draft.name)
         assertEquals("Q", draft.poll?.question)
         assertEquals(PollChartType.Donut, draft.poll?.chartType)
@@ -193,6 +196,7 @@ class DomainThreadComposerDependenciesTest {
                 sourceId = "tieba",
                 text = "普通回复",
                 water = true,
+                original = true,
                 authorName = "冒名",
                 poll = PostPollDraft("Q", listOf("A", "B")),
             ),
@@ -200,6 +204,7 @@ class DomainThreadComposerDependenciesTest {
 
         val strippedDraft = plainPosts.drafts.single()
         assertFalse(strippedDraft.water, "a source without the flag must not receive water=true")
+        assertFalse(strippedDraft.original, "a source without saveOrigin must not receive original=true")
         assertNull(strippedDraft.name)
         assertNull(strippedDraft.poll)
     }

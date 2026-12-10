@@ -11,6 +11,8 @@ import ai.saniou.coreui.design.primitives.ThreadSkeletonRow
 import ai.saniou.coreui.design.primitives.threadHovered
 import ai.saniou.coreui.design.tokens.ThreadLayout
 import ai.saniou.coreui.design.tokens.ThreadTheme
+import ai.saniou.thread.domain.source.RECENT_FORUM_GROUP_ID
+import ai.saniou.thread.domain.source.RECENT_FORUM_GROUP_NAME
 import ai.saniou.thread.feature.channels.ChannelCatalogPhase
 import ai.saniou.thread.feature.channels.ChannelEvent
 import ai.saniou.thread.feature.channels.ChannelGroup
@@ -73,12 +75,29 @@ internal fun ThreadChannelDirectoryContent(
     onEvent: (ChannelEvent) -> Unit,
     selectedChannelId: String?,
     onSelectChannel: (String) -> Unit,
+    /** 最近访问 from the source's history payload; empty keeps the section absent. */
+    recentChannels: List<ChannelItem> = emptyList(),
     modifier: Modifier = Modifier,
 ) {
     val colors = ThreadTheme.colors
     val typography = ThreadTheme.typography
     val spacing = ThreadTheme.spacing
-    val groups = remember(state.groups) { state.groups.filter { it.channels.isNotEmpty() } }
+    val groups = remember(state.groups, recentChannels, state.selectedSourceId) {
+        val catalog = state.groups.filter { it.channels.isNotEmpty() }
+        val knownIds = catalog.flatMap { group -> group.channels }.mapTo(mutableSetOf()) { it.id }
+        val recent = recentChannels.filterNot { it.id in knownIds }
+        if (recent.isEmpty()) {
+            catalog
+        } else {
+            listOf(
+                ChannelGroup(
+                    id = RECENT_FORUM_GROUP_ID,
+                    name = RECENT_FORUM_GROUP_NAME,
+                    channels = recent,
+                ),
+            ) + catalog
+        }
+    }
     // Rail selection is presentation state; keyed on the source so a switch cannot carry a
     // category id that belongs to the previous catalog.
     var categoryId by remember(state.selectedSourceId) { mutableStateOf<String?>(null) }

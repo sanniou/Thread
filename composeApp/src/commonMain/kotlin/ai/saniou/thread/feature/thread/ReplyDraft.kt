@@ -27,6 +27,8 @@ data class ReplyDraft(
     val attachments: List<PostAttachment> = emptyList(),
     /** Per-post watermark forwarded to `PostDraft.water`. */
     val water: Boolean = false,
+    /** Per-post 原图 forwarded to `PostDraft.original` (Tieba `saveOrigin`). */
+    val original: Boolean = false,
     /** Anonymous display name, blank for the signed-in account. */
     val authorName: String = "",
     /** Optional reply poll (Discourse accepts one; gated by the dialect). */

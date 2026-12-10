@@ -25,6 +25,7 @@ internal object ChannelForumReducer {
             ChannelForumCoreReducer.preferencesSaveFailed(state, event.message)
         ChannelForumEvent.DismissPreferencesError ->
             ChannelForumCoreReducer.dismissPreferencesError(state)
+        ChannelForumEvent.ToggleAutoSign -> ChannelForumCoreReducer.toggleAutoSign(state)
 
         ChannelForumEvent.OpenRules -> openRules(state)
         ChannelForumEvent.CloseRules -> closeRules(state)

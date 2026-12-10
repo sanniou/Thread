@@ -293,6 +293,9 @@ sealed interface ThreadEvent {
     /** Per-post watermark toggle. */
     data class ComposerWaterChanged(val water: Boolean) : ThreadEvent
 
+    /** Per-post 原图 toggle; refused for a source without `saveOrigin`. */
+    data class ComposerOriginalChanged(val original: Boolean) : ThreadEvent
+
     /** Anonymous display name typed into the dock's author field. */
     data class ComposerAuthorChanged(val name: String) : ThreadEvent
 

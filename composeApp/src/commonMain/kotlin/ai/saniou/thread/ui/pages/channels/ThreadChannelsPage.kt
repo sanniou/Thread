@@ -2,7 +2,11 @@ package ai.saniou.thread.ui.pages.channels
 
 import ai.saniou.coreui.design.primitives.ThreadEmpty
 import ai.saniou.coreui.components.primitives.ThreadToastHostState
+import ai.saniou.thread.feature.channels.ChannelBatchSignSheet
 import ai.saniou.thread.feature.channels.ChannelCatalogPhase
+import ai.saniou.thread.feature.channels.ChannelDetailSheet
+import ai.saniou.thread.feature.channels.ChannelRulesSheet
+import ai.saniou.thread.feature.channels.ChannelRosterSheet
 import ai.saniou.thread.feature.channels.ChannelDependencies
 import ai.saniou.thread.feature.channels.ChannelEvent
 import ai.saniou.thread.feature.channels.ChannelItem
@@ -85,6 +89,9 @@ object ThreadChannelsTestTags {
 
     /** Secondary catalog filter toggle beside the search entry. */
     const val FilterToggle: String = "thread-channels-filter-toggle"
+
+    /** 板块详情 / 版规 / 吧务名单 overflow in the board header. */
+    const val ChannelMore: String = "thread-channels-channel-more"
 
     /** 吧内搜索 entry in the channel header; opens the source's in-forum search field. */
     const val ChannelSearch: String = "thread-channels-channel-search"
@@ -289,6 +296,17 @@ fun ThreadChannelsPage(
 
     // 版块目录 is an overlay, not a column; it stays open across a catalog refresh.
     var directoryOpen by remember { mutableStateOf(false) }
+    // 最近访问 is read on open, not held forever: the server's own list is what the
+    // section shows, and a source without a history connector keeps it absent.
+    var recentChannels by remember(state.selectedSourceId) {
+        mutableStateOf<List<ChannelItem>>(emptyList())
+    }
+    LaunchedEffect(directoryOpen, state.selectedSourceId) {
+        if (!directoryOpen) return@LaunchedEffect
+        val sourceId = state.selectedSourceId ?: return@LaunchedEffect
+        channelDependencies.recentChannels(sourceId)
+            .onSuccess { channels -> recentChannels = channels }
+    }
     // 推荐/关注 is presentation state of the list column, reset when the source changes.
     var channelScope by remember(state.selectedSourceId) {
         mutableStateOf(ThreadChannelScope.Recommended)
@@ -365,6 +383,7 @@ fun ThreadChannelsPage(
                     selectChannel(channelId)
                 },
                 onDismiss = { directoryOpen = false },
+                recentChannels = recentChannels,
             )
 
             // The reducer requires a confirmation before unfollowing; the modal's 已加入
@@ -376,6 +395,19 @@ fun ThreadChannelsPage(
                 onConfirm = { store.dispatch(ChannelEvent.ConfirmChannelFollow) },
                 onCancel = { store.dispatch(ChannelEvent.CancelChannelFollow) },
             )
+
+            if (state.forums.isRulesOpen) {
+                ChannelRulesSheet(state = state, onEvent = store::dispatch)
+            }
+            if (state.forums.isRosterOpen) {
+                ChannelRosterSheet(state = state, onEvent = store::dispatch)
+            }
+            if (state.forums.isBatchSignOpen) {
+                ChannelBatchSignSheet(state = state, onEvent = store::dispatch)
+            }
+            if (state.detailChannelId != null) {
+                ChannelDetailSheet(state = state, onEvent = store::dispatch)
+            }
 
             // The composer is a full-pane overlay, not a fourth column: one window keeps two
             // panes, and 发帖 is a task that temporarily owns the workspace.

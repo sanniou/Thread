@@ -828,6 +828,7 @@ class DomainThreadDependencies(
                     it.isNotBlank() && source?.capabilities?.supportsAnonymousAuthor == true
                 },
                 water = draft.water && source?.capabilities?.supportsWatermark == true,
+                original = draft.original && source?.capabilities?.supportsOriginalImage == true,
                 quotePostId = draft.quotePostId?.let { serverPostId(draft.topicId, it) },
                 quotePostFloor = floorOf(draft.topicId, draft.quotePostId),
                 subPostId = draft.replyToPostId,
@@ -1042,7 +1043,29 @@ class DomainThreadDependencies(
             ?: return Result.failure(IllegalStateException("尚未加载帖子来源"))
         val actions = registry?.postActions(sourceId)
             ?: return Result.failure(UnsupportedOperationException("删除通道未接入"))
-        val result = actions.deletePost(serverPostId(topicId, postId))
+        val original = isOriginalPost(topicId, postId)
+        // The delete endpoints need `fid`/`word`. The cached metadata row carries the id;
+        // its `channelName` can be blank (the DB topic row has no name column), so the
+        // header of the loaded thread is the fallback for the forum name.
+        val metadata = runCatching {
+            topicRepository.getTopicMetadata(sourceId, topicId).first()
+        }.getOrNull()
+        val header = threadHeaders[topicId]
+        val channelId = metadata?.channelId?.takeIf(String::isNotBlank) ?: header?.channelId
+        val channelName = header?.channelName?.takeIf(String::isNotBlank)
+            ?: metadata?.channelName?.takeIf(String::isNotBlank)
+        if (channelId.isNullOrBlank() || channelName.isNullOrBlank()) {
+            return Result.failure(
+                IllegalStateException("尚未缓存帖子所在版块，无法删除"),
+            )
+        }
+        val result = actions.deleteOwnPost(
+            topicId = topicId,
+            postId = serverPostId(topicId, postId),
+            isOriginalPost = original,
+            channelId = channelId,
+            channelName = channelName,
+        )
         if (result.isSuccess) bookmarkWriter.forget(sourceId, topicId, postId)
         return result
     }

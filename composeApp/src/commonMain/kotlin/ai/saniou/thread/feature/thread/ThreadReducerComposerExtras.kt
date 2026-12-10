@@ -13,6 +13,11 @@ internal object ThreadReducerComposerExtras {
         return state.copy(composer = state.composer.copy(water = water)).reduction()
     }
 
+    internal fun onOriginalChanged(state: ThreadState, original: Boolean): ThreadReduction {
+        if (!state.dialect.supportsOriginalImage) return state.reduction()
+        return state.copy(composer = state.composer.copy(original = original)).reduction()
+    }
+
     internal fun onAuthorChanged(state: ThreadState, name: String): ThreadReduction {
         if (!state.dialect.supportsAnonymousAuthor) return state.reduction()
         return state.copy(composer = state.composer.copy(authorName = name)).reduction()

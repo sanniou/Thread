@@ -154,6 +154,7 @@ object ThreadReducer {
         is ThreadEvent.AttachmentRemoved,
         is ThreadEvent.AttachmentRetried,
         is ThreadEvent.ComposerWaterChanged,
+        is ThreadEvent.ComposerOriginalChanged,
         is ThreadEvent.ComposerAuthorChanged,
         is ThreadEvent.ComposerPollChanged,
         ThreadEvent.ToggleComposerPreview,

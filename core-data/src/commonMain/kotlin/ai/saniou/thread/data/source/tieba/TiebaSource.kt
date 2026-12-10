@@ -108,8 +108,14 @@ class TiebaSource(
         // save to the official addstore/rmstore endpoints (TiebaThreadStoreSync).
         supportsBookmarks = true,
         // Like/unlike is a post action (opAgree with obj_type 3 for the thread, 1 for a
-        // floor). Tieba exposes no author-side delete or edit endpoint.
+        // floor). Author-side deletion reuses `bawu/delthread|delpost` with the
+        // `delete_my_thread=1` / `delete_my_post=1` flag (reference `ThreadPage.kt:786,798`);
+        // `recoverPost` stays unsupported because Tieba has no restore endpoint.
         supportsPostActions = true,
+        supportsPostDeletion = true,
+        // No author edit endpoint exists on the official JSON/protobuf clients, so 编辑
+        // stays hidden instead of calling something that would fail.
+        supportsPostEditing = false,
         // Tieba's own composer grammar renders `#(name)` as an inline emoticon image; no
         // other source parses that token, so only this one advertises it.
         supportsEmoticonTokens = true,

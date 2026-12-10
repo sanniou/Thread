@@ -81,12 +81,14 @@ import ai.saniou.thread.data.source.tieba.TiebaThreadStoreSync
 import ai.saniou.thread.data.source.tieba.TiebaInboxSync
 import ai.saniou.thread.data.source.tieba.TiebaUserLikeForumSync
 import ai.saniou.thread.data.source.tieba.TiebaChannelBrowse
+import ai.saniou.thread.data.source.tieba.TiebaChannelHistory
 import ai.saniou.thread.data.source.tieba.TiebaChannelRoster
 import ai.saniou.thread.data.source.tieba.TiebaChannelSign
 import ai.saniou.thread.data.source.tieba.TiebaForumRuleService
 import ai.saniou.thread.data.source.tieba.TiebaForumDetailService
 import ai.saniou.thread.data.source.tieba.TiebaTopicHubService
 import ai.saniou.thread.data.source.tieba.TiebaReportService
+import ai.saniou.thread.data.channels.DefaultChannelAutoSign
 import ai.saniou.thread.data.repository.ChannelActionRepositoryImpl
 import ai.saniou.thread.domain.repository.ChannelActionRepository
 import ai.saniou.thread.data.source.runtime.DefaultSourceCatalog
@@ -158,6 +160,7 @@ import ai.saniou.thread.domain.refresh.RefreshCoordinator
 import ai.saniou.thread.domain.refresh.RefreshHistoryRepository
 import ai.saniou.thread.domain.cache.CachePolicyProvider
 import ai.saniou.thread.domain.cache.DefaultCachePolicyProvider
+import ai.saniou.thread.domain.channels.ChannelAutoSign
 import ai.saniou.thread.domain.source.ConnectorRegistry
 import ai.saniou.thread.domain.source.SourceCatalog
 import ai.saniou.thread.domain.usecase.reader.GetArticleCountsUseCase
@@ -252,7 +255,7 @@ val dataModule = DI.Module("dataModule") {
     }
     bindSingleton { TiebaLoginConnector(instance(), instance(), instance()) }
     bindSingleton { TiebaReactionConnector(instance(), instance(), instance(), instance(), instance()) }
-    bindSingleton { TiebaPostActionConnector(instance(), instance(), instance(), instance()) }
+    bindSingleton { TiebaPostActionConnector(instance(), instance(), instance(), instance(), instance()) }
     bindSingleton { TiebaUserRelationConnector(instance(), instance(), instance(), instance(), instance()) }
     bindSingleton { TiebaChannelMembership(instance(), instance(), instance()) }
     bindSingleton { TiebaThreadStoreSync(instance(), instance(), instance()) }
@@ -284,6 +287,13 @@ val dataModule = DI.Module("dataModule") {
     bindSingleton {
         // getBawuInfo (cmd=301007) 同样是 V12 + `common` + stoken。
         TiebaChannelRoster(
+            protobufApi = instance(tag = "V12"),
+            parameterProvider = instance(),
+        )
+    }
+    bindSingleton {
+        // getHistoryForum (cmd=309601) is a V12 + stoken read; its rows feed 最近访问.
+        TiebaChannelHistory(
             protobufApi = instance(tag = "V12"),
             parameterProvider = instance(),
         )
@@ -363,6 +373,7 @@ val dataModule = DI.Module("dataModule") {
                     channelTopics = instance<TiebaChannelBrowse>(),
                     channelSign = instance<TiebaChannelSign>(),
                     channelRoster = instance<TiebaChannelRoster>(),
+                    channelHistory = instance<TiebaChannelHistory>(),
                     postActions = instance<TiebaPostActionConnector>(),
                     // Tieba saves through the local store, which mirrors topic saves to the
                     // official addstore/rmstore endpoints.
@@ -580,7 +591,28 @@ val dataModule = DI.Module("dataModule") {
     bind<ActivityCenterRepository>() with singleton {
         ActivityCenterRepositoryImpl(instance(), instance(), instance(), instance(), instance())
     }
-    bind<ReaderRefreshScheduler>() with singleton { DefaultReaderRefreshScheduler(instance()) }
+    bind<ChannelAutoSign>() with singleton {
+        DefaultChannelAutoSign(
+            settings = instance(),
+            signingSourceIds = {
+                val sources = instance<SourceRepository>().observeAvailableSources().first()
+                val registry = instance<ai.saniou.thread.domain.source.ConnectorRegistry>()
+                sources.map { it.id }.filter { sourceId -> registry.channelSign(sourceId) != null }
+            },
+            signAll = { sourceId ->
+                val connector = instance<ai.saniou.thread.domain.source.ConnectorRegistry>()
+                    .channelSign(sourceId)
+                if (connector == null) {
+                    Result.failure(IllegalStateException("来源 $sourceId 不支持签到"))
+                } else {
+                    connector.signAll(slowMode = false, onProgress = {})
+                }
+            },
+        )
+    }
+    bind<ReaderRefreshScheduler>() with singleton {
+        DefaultReaderRefreshScheduler(instance(), instance<ChannelAutoSign>())
+    }
 
     // Tieba Infrastructure
     bindSingleton { ai.saniou.thread.data.source.tieba.TiebaParameterProvider(instance()) }

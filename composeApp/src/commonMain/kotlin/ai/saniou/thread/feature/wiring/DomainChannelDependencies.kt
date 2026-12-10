@@ -460,6 +460,16 @@ class DomainChannelDependencies(
         pinned: Boolean,
     ): Result<Unit> = ChannelPreferencesStore.savePin(settings, sourceId, channelId, pinned)
 
+    override suspend fun saveChannelAutoSign(
+        sourceId: String,
+        enabled: Boolean,
+    ): Result<Unit> = ChannelPreferencesStore.saveAutoSign(settings, enabled)
+
+    override suspend fun recentChannels(sourceId: String): Result<List<ChannelItem>> {
+        val connector = registry?.channelHistory(sourceId) ?: return Result.success(emptyList())
+        return connector.getRecentChannels().map { channels -> channels.map { it.toChannelItem() } }
+    }
+
     override suspend fun forumDetail(
         sourceId: String,
         channelId: String,
