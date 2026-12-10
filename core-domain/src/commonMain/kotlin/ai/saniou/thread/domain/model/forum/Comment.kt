@@ -67,4 +67,11 @@ data class Comment(
      * nobody can restore, which is the honest default.
      */
     val canRecover: Boolean = false,
+    /**
+     * 悄悄话（Discourse `post_type == 4`）：只有版主/管理员看得到的楼层。
+     *
+     * 服务端已经把非员工看不到的楼层过滤掉了；能收到这一位只说明读者有查看权限，
+     * 页面据此画「悄悄话」标记，绝不把它当成“所有人可见”。
+     */
+    val isWhisper: Boolean = false,
 )

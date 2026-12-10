@@ -20,6 +20,8 @@ import ai.saniou.thread.feature.thread.PostKind
 import ai.saniou.thread.feature.thread.ThreadPost
 import ai.saniou.thread.feature.thread.ThreadEvent
 import ai.saniou.thread.feature.thread.ThreadState
+import ai.saniou.thread.feature.feed.LocalThreadTagOpener
+import ai.saniou.thread.feature.feed.ThreadTagTarget
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -247,12 +249,20 @@ internal fun ReaderTitleBlock(
             }
         }
         if (header.tags.isNotEmpty()) {
+            val openTag = LocalThreadTagOpener.current
             Row(
                 modifier = Modifier.widthIn(max = measure),
                 horizontalArrangement = Arrangement.spacedBy(spacing.s6),
             ) {
                 header.tags.take(4).forEach { tag ->
-                    ThreadChip(label = "#$tag", variant = ThreadChipVariant.Tag)
+                    ThreadChip(
+                        label = "#$tag",
+                        variant = ThreadChipVariant.Tag,
+                        // No opener (preview/test) keeps the chip a label, never a dead button.
+                        onClick = openTag?.let { open ->
+                            { open(ThreadTagTarget(header.sourceId, tag)) }
+                        },
+                    )
                 }
             }
         }

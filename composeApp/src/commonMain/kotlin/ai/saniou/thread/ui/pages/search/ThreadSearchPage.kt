@@ -72,6 +72,8 @@ class ThreadSearchDependencies(
     val onOpenComment: (sourceId: String, comment: Comment) -> Unit = { _, _ -> },
     val onOpenUser: (sourceId: String, author: Author) -> Unit = { _, _ -> },
     val onOpenChannel: (sourceId: String, channel: Channel) -> Unit = { _, _ -> },
+    /** A 标签 row opens the tag page of the source that answered it. */
+    val onOpenTag: (sourceId: String, tag: String) -> Unit = { _, _ -> },
     /** Leaves the search surface; null clears the query in place instead. */
     val onCancel: (() -> Unit)? = null,
     val searchHistory: SearchHistoryRepository? = null,
@@ -291,15 +293,8 @@ fun ThreadSearchPage(
 
             items(rows, key = { it.key }) { row ->
                 SearchResultRow(row = row, onClick = {
-                    // A tag is a search term, not a destination: clicking it re-runs 全部
-                    // with the tag as the query, the same thing the tag chip means.
-                    val tag = row.tag
-                    if (row.kind == SearchKind.Tag && tag != null) {
-                        query = tag
-                        scope.launch { performSearch(tag, SearchTab.All) }
-                    } else {
-                        openRow(row, dependencies)
-                    }
+                    // 标签 rows and chips now share one destination: the real tag page.
+                    openRow(row, dependencies)
                 })
             }
 

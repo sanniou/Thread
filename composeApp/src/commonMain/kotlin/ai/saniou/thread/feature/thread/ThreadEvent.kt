@@ -305,6 +305,9 @@ sealed interface ThreadEvent {
     /** Anonymous display name typed into the dock's author field. */
     data class ComposerAuthorChanged(val name: String) : ThreadEvent
 
+    /** 悄悄话开关；只有员工（服务端确认）才看得到这个控件。 */
+    data class ComposerWhisperChanged(val whisper: Boolean) : ThreadEvent
+
     /** Adds a poll, or replaces the current one (the builder sends the whole edited poll). */
     data class ComposerPollChanged(val poll: ComposePoll?) : ThreadEvent
 

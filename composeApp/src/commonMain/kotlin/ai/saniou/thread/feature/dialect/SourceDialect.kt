@@ -140,6 +140,12 @@ data class ThreadDialect(
     val supportsOriginalImage: Boolean = false,
     /** Optional anonymous display name (`name_show` / NMB `name`). */
     val supportsAnonymousAuthor: Boolean = false,
+    /**
+     * 悄悄话开关：仅当服务端确认当前账号是员工（管理员/版主）时为 true。
+     *
+     * 它不在静态能力里，而是按读者解析（Discourse composer 的 `canWhisper = currentUser.staff`）。
+     */
+    val supportsWhisper: Boolean = false,
     /** `[a,b]` dice grammar the source's own parser understands. */
     val supportsDice: Boolean = false,
     /** Grammar the source's parser accepts; only Markdown gets the formatting toolbar. */

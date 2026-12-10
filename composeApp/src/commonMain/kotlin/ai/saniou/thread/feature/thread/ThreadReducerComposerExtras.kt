@@ -23,6 +23,12 @@ internal object ThreadReducerComposerExtras {
         return state.copy(composer = state.composer.copy(authorName = name)).reduction()
     }
 
+    /** 悄悄话：dialect 只在该账号被服务端确认为员工时才打开这项。 */
+    internal fun onWhisperChanged(state: ThreadState, whisper: Boolean): ThreadReduction {
+        if (!state.dialect.supportsWhisper) return state.reduction()
+        return state.copy(composer = state.composer.copy(whisper = whisper)).reduction()
+    }
+
     internal fun onPollChanged(
         state: ThreadState,
         event: ThreadEvent.ComposerPollChanged,

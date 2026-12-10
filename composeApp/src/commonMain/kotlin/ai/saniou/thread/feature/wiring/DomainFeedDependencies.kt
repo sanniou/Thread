@@ -2,6 +2,8 @@ package ai.saniou.thread.feature.wiring
 
 import ai.saniou.thread.domain.model.block.ContentBlockMatcher
 import ai.saniou.thread.domain.model.block.ContentBlockTarget
+import ai.saniou.thread.domain.model.forum.FeedRequest
+import ai.saniou.thread.domain.model.forum.TopicNotificationLevel
 import ai.saniou.thread.domain.repository.SettingsRepository
 import ai.saniou.thread.domain.repository.getValue
 import ai.saniou.thread.domain.repository.saveValue
@@ -152,6 +154,47 @@ class DomainFeedDependencies(
 
     override suspend fun hideNotInterested(item: FeedItem): Result<Unit> =
         onNotInterested(item)
+
+    /**
+     * 标签页的一页：真实 `getTagFeed`（`GET /tag/{tag}/l/latest.json?page=n`）。
+     *
+     * 复用与信息流同一个 [Topic.toFeedItem] 投影，所以标签页的行、时间标签和后续
+     * 跳转与信息流一致；页号就是标签页自己的页码，不做 token 猜测。
+     */
+    override suspend fun loadTagPage(
+        sourceId: String,
+        tag: String,
+        page: Int,
+    ): Result<FeedPageData> {
+        if (tag.isBlank()) return Result.failure(IllegalArgumentException("标签不能为空"))
+        if (page < 0) return Result.failure(IllegalArgumentException("页码不能为负"))
+        val connector = registry?.feed(sourceId) ?: return Result.failure(
+            UnsupportedOperationException("来源 $sourceId 没有标签页"),
+        )
+        return connector.getFeedPage(
+            FeedRequest(page = page, tags = listOf(tag.trim())),
+        ).map { read ->
+            FeedPageData(
+                items = read.data.map { it.toFeedItem(nowMs()) },
+                hasMore = read.nextCursor != null,
+            )
+        }
+    }
+
+    override suspend fun tagNotificationLevel(
+        sourceId: String,
+        tag: String,
+    ): Result<TopicNotificationLevel> = registry?.tag(sourceId)
+        ?.notificationLevel(tag)
+        ?: Result.failure(UnsupportedOperationException("来源 $sourceId 未接入标签通知设置"))
+
+    override suspend fun setTagNotificationLevel(
+        sourceId: String,
+        tag: String,
+        level: TopicNotificationLevel,
+    ): Result<Unit> = registry?.tag(sourceId)
+        ?.setNotificationLevel(tag, level)
+        ?: Result.failure(UnsupportedOperationException("来源 $sourceId 未接入标签通知设置"))
 
     /**
      * Saves the whole topic row through the same writer the reader uses, so a save

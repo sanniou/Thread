@@ -54,6 +54,8 @@ class DiscoursePostingConnector internal constructor(
             ?: throw IllegalArgumentException("Discourse topics require a title")
         val raw = prepareRaw(draft, onUploadProgress)
         require(raw.isNotBlank()) { "主题内容和附件不能同时为空" }
+        // Discourse refuses a whisper first post, so a stale flag must never reach a new topic.
+        require(!draft.whisper) { "Discourse 主题首楼不能是悄悄话" }
         return transport.createPost(
             raw = raw,
             title = title,
@@ -96,6 +98,7 @@ class DiscoursePostingConnector internal constructor(
             // Answering the original post is a reply to the thread, so it carries no floor.
             replyToPostNumber = draft.quotePostFloor?.toInt(),
             draftKey = replyDraftKey(topicId),
+            whisper = draft.whisper,
         ).toPostResult()
     }
 
@@ -232,6 +235,8 @@ internal interface DiscoursePostTransport {
         replyToPostNumber: Int? = null,
         draftKey: String? = null,
         tags: List<String> = emptyList(),
+        /** `whisper=true` only reaches a staff reply; the server enforces the permission. */
+        whisper: Boolean = false,
     ): DiscourseCreatePostResponse
 }
 
@@ -270,6 +275,7 @@ private class ApiDiscoursePostTransport(
         replyToPostNumber: Int?,
         draftKey: String?,
         tags: List<String>,
+        whisper: Boolean,
     ): DiscourseCreatePostResponse = api.createPost(
         raw = raw,
         title = title,
@@ -278,6 +284,7 @@ private class ApiDiscoursePostTransport(
         replyToPostNumber = replyToPostNumber,
         draftKey = draftKey,
         tags = tags,
+        whisper = whisper.takeIf { it },
     ).dataOrThrow()
 
     private fun <T> SaniouResult<T>.dataOrThrow(): T = when (this) {

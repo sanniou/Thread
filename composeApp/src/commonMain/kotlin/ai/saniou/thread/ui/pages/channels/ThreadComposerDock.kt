@@ -1,5 +1,7 @@
 package ai.saniou.thread.ui.pages.channels
 
+import ai.saniou.coreui.design.primitives.ThreadChip
+import ai.saniou.coreui.design.primitives.ThreadChipVariant
 import ai.saniou.coreui.design.primitives.ThreadField
 import ai.saniou.coreui.design.primitives.ThreadFieldType
 import ai.saniou.coreui.design.primitives.ThreadHairline
@@ -121,6 +123,28 @@ internal fun ComposerDock(state: ThreadState, onEvent: (ThreadEvent) -> Unit) {
                         ) {
                             ThreadIcon(name = ThreadIconName.Close)
                         }
+                    }
+                }
+                // 悄悄话只在该账号被服务端确认为员工时才出现；静态能力不参与判断。
+                if (dialect.supportsWhisper) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(spacing.s6),
+                    ) {
+                        ThreadChip(
+                            label = "悄悄话",
+                            variant = ThreadChipVariant.Filter,
+                            selected = composer.whisper,
+                            enabled = !composer.sending,
+                            onClick = {
+                                onEvent(ThreadEvent.ComposerWhisperChanged(!composer.whisper))
+                            },
+                        )
+                        BasicText(
+                            text = "仅版主与管理员可见",
+                            style = typography.label.copy(color = colors.inkMuted),
+                            maxLines = 1,
+                        )
                     }
                 }
                 // One dock row, exactly like the board: icon group · white pill field · blue send.

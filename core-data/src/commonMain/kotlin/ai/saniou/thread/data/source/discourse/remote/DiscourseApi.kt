@@ -58,6 +58,7 @@ import ai.saniou.thread.data.source.discourse.remote.dto.DiscoursePostActionResu
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscoursePostActionTypesResponse
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseProfileFlagResult
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseRecentSearchesResponse
+import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseTagNotificationResponse
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseTagSearchResponse
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseTopicDetailResponse
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseTopicPostsResponse
@@ -1132,6 +1133,31 @@ interface DiscourseApi {
     ): SaniouResult<Unit>
 
     /**
+     * Current tag notification level (`GET /tag/{tag}/notifications.json`).
+     *
+     * Verified from the reference client (CFluxDo `lib/services/discourse/_categories.dart:151-158`)
+     * and `TagsController#notifications`, which answers `{tag_notification: {notification_level}}`
+     * and defaults an unset tag to `regular` (1).
+     */
+    @GET("tag/{tag}/notifications.json")
+    suspend fun getTagNotification(
+        @Path("tag") tag: String,
+    ): SaniouResult<DiscourseTagNotificationResponse>
+
+    /**
+     * Set the tag notification level (`PUT /tag/{tag}/notifications.json`).
+     *
+     * The reference client sends the level nested under `tag_notification`; the controller
+     * reads `params[:tag_notification][:notification_level]` (`TagsController#update_notifications`).
+     */
+    @PUT("tag/{tag}/notifications.json")
+    @FormUrlEncoded
+    suspend fun setTagNotificationLevel(
+        @Path("tag") tag: String,
+        @Field("tag_notification[notification_level]") notificationLevel: Int,
+    ): SaniouResult<Unit>
+
+    /**
      * Create a topic or a reply.
      *
      * - `reply_to_post_number` threads a reply under the quoted **floor**; without it every reply
@@ -1152,6 +1178,13 @@ interface DiscourseApi {
         @Field("reply_to_post_number") replyToPostNumber: Int? = null,
         @Field("draft_key") draftKey: String? = null,
         @Field("tags[]") tags: List<String> = emptyList(),
+        /**
+         * Discourse 悄悄话开关。
+         *
+         * `PostsController#create_params` 读的是布尔 `whisper`（不是 `post_type`），并且由
+         * `guardian.can_create_whisper?` 决定是否接受；首帖不允许带它。
+         */
+        @Field("whisper") whisper: Boolean? = null,
     ): SaniouResult<DiscourseCreatePostResponse>
 
     /** Upload a temporary composer asset and return its Markdown-compatible URL. */

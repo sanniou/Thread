@@ -100,6 +100,13 @@ internal fun ComposerOptionsRow(
                 onClick = { onEvent(ThreadEvent.ComposerOriginalChanged(!composer.original)) },
             )
         }
+        if (availability.whisper) {
+            ai.saniou.coreui.components.primitives.ThreadChip(
+                label = "悄悄话",
+                selected = composer.whisper,
+                onClick = { onEvent(ThreadEvent.ComposerWhisperChanged(!composer.whisper)) },
+            )
+        }
         if (availability.author) {
             ai.saniou.coreui.components.primitives.ThreadTextField(
                 value = composer.authorName,

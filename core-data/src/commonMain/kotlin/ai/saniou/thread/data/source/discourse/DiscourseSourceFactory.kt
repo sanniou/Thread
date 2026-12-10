@@ -167,6 +167,8 @@ class DiscourseSourceFactory(
             ),
             topicLive = live,
             store = store,
+            // 标签通知级别与当前账号是否员工，供标签页与悄悄话开关使用。
+            tag = DiscourseTagConnector(connectorContext),
             miniApps = DiscourseMiniAppConnector(
                 context = connectorContext,
                 sourceType = descriptor.type,

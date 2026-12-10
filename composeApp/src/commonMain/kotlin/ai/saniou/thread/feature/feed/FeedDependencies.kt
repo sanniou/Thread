@@ -1,6 +1,7 @@
 package ai.saniou.thread.feature.feed
 
 import ai.saniou.thread.domain.paging.PageToken
+import ai.saniou.thread.domain.model.forum.TopicNotificationLevel
 import androidx.compose.runtime.Immutable
 
 /** One failed source in a partial feed read, in presentation form. */
@@ -144,6 +145,37 @@ interface FeedDependencies {
      */
     suspend fun savePreferences(preferences: FeedPreferences): Result<Unit> = Result.failure(
         UnsupportedOperationException("当前宿主没有视图设置存储"),
+    )
+
+    /**
+     * 标签页的一页话题：真实 `GET /tag/{tag}/l/latest.json?page=n` 的投影。
+     *
+     * 标签页不是新的 feed 语法：它就是带 `tags` 的普通分页，复用 [FeedItem] 行，
+     * 所以分页、去重和行样式与信息流一致。默认失败，不伪造空列表。
+     */
+    suspend fun loadTagPage(
+        sourceId: String,
+        tag: String,
+        page: Int,
+    ): Result<FeedPageData> = Result.failure(
+        UnsupportedOperationException("该来源没有可用的标签页"),
+    )
+
+    /** 当前读者对标签的通知级别（Discourse `TagUser.notification_level`）。 */
+    suspend fun tagNotificationLevel(
+        sourceId: String,
+        tag: String,
+    ): Result<TopicNotificationLevel> = Result.failure(
+        UnsupportedOperationException("该来源未接入标签通知设置"),
+    )
+
+    /** 写入标签通知级别；失败时必须报错，不能假装已保存。 */
+    suspend fun setTagNotificationLevel(
+        sourceId: String,
+        tag: String,
+        level: TopicNotificationLevel,
+    ): Result<Unit> = Result.failure(
+        UnsupportedOperationException("该来源未接入标签通知设置"),
     )
 
     /** The reader's own block rules, as the “已隐藏 N 条” manager lists them. */

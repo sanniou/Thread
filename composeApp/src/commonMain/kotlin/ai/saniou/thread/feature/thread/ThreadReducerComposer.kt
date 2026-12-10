@@ -57,6 +57,8 @@ internal object ThreadReducerComposer {
             ThreadReducerComposerExtras.onOriginalChanged(state, event.original)
         is ThreadEvent.ComposerAuthorChanged ->
             ThreadReducerComposerExtras.onAuthorChanged(state, event.name)
+        is ThreadEvent.ComposerWhisperChanged ->
+            ThreadReducerComposerExtras.onWhisperChanged(state, event.whisper)
         is ThreadEvent.ComposerPollChanged ->
             ThreadReducerComposerExtras.onPollChanged(state, event)
         ThreadEvent.ToggleComposerPreview -> ThreadReducerComposerExtras.onTogglePreview(state)
@@ -359,6 +361,7 @@ internal object ThreadReducerComposer {
                     original = composer.original,
                     authorName = composer.authorName.trim(),
                     poll = composer.poll?.toDraft(),
+                    whisper = composer.whisper,
                 ),
             ),
         )

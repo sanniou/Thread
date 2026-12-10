@@ -65,6 +65,12 @@ data class ThreadPageData(
      * offers to reveal them, instead of showing a numbering jump with no reason.
      */
     val blockedCount: Int = 0,
+    /**
+     * 服务端确认当前账号是员工（`admin`/`moderator`），所以回复可以是悄悄话。
+     *
+     * 默认 false：没有会话探测就绝不把开关画出来，免得非员工发出一条服务器实际公开的回复。
+     */
+    val canWhisper: Boolean = false,
 ) {
     /**
      * Reading grammar for this page.
@@ -75,7 +81,10 @@ data class ThreadPageData(
      */
     val dialect: ThreadDialect
         get() = threadDialect(capabilities).let { dialect ->
-            if (serverWindows) dialect.copy(supportsReverse = false) else dialect
+            var resolved = dialect
+            if (serverWindows) resolved = resolved.copy(supportsReverse = false)
+            if (canWhisper) resolved = resolved.copy(supportsWhisper = true)
+            resolved
         }
 }
 

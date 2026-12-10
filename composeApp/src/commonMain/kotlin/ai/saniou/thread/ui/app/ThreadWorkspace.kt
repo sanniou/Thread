@@ -22,6 +22,8 @@ import ai.saniou.thread.domain.repository.SourceRepository
 import ai.saniou.thread.domain.repository.SubscriptionRepository
 import ai.saniou.thread.feature.channels.ChannelDependencies
 import ai.saniou.thread.feature.feed.FeedDependencies
+import ai.saniou.thread.feature.feed.LocalThreadTagOpener
+import ai.saniou.thread.feature.feed.ThreadTagTarget
 import ai.saniou.thread.feature.thread.ThreadDependencies
 import ai.saniou.thread.ui.pages.channels.LocalThreadImageOpener
 import ai.saniou.thread.ui.pages.channels.PendingTopicOpen
@@ -131,6 +133,9 @@ fun ThreadWorkspace(
 ) {
     var destination by remember { mutableStateOf(initialDestination) }
     var surface by remember { mutableStateOf<WorkspaceSurface?>(null) }
+    // Tag page target, paired with [WorkspaceSurface.Tag]; kept out of the enum so the
+    // surface itself stays a constant.
+    var tagTarget by remember { mutableStateOf<ThreadTagTarget?>(null) }
     // Which profile the surface shows; null source falls back to the first signed-in account.
     val profile = remember { WorkspaceProfileState() }
     val openProfile: ((String, String?) -> Unit)? = profileLoader?.let { _ ->
@@ -179,6 +184,11 @@ fun ThreadWorkspace(
                 onOpenUser = { _, _ -> surface = null },
                 searchHistory = deps.searchHistory,
                 onOpenChannel = { _, _ -> surface = null; destination = ThreadDestination.Channels },
+                // A 标签 hit opens the real tag page on the source that returned it.
+                onOpenTag = { sourceId, tag ->
+                    tagTarget = ThreadTagTarget(sourceId, tag)
+                    surface = WorkspaceSurface.Tag
+                },
                 onCancel = { surface = null },
             )
         }
@@ -293,6 +303,12 @@ fun ThreadWorkspace(
         CompositionLocalProvider(
             LocalThreadImageOpener provides imageOpener,
             LocalThreadTextInputFocusTracker provides textInputFocus,
+            // Any tag chip under the workspace opens the real tag page; a preview without a
+            // feed surface leaves the local null and the chip stays a label.
+            LocalThreadTagOpener provides { target ->
+                tagTarget = target
+                surface = WorkspaceSurface.Tag
+            },
         ) {
         // ONE preview handler for the whole product tree: it sees a chord before the page
         // below consumes it, reads the persisted overrides, and stands down while a text
@@ -436,6 +452,20 @@ fun ThreadWorkspace(
             profileSourceId = profile.sourceId,
             profileUserId = profile.userId,
             onChooseProfileAccount = profile::choose,
+            tagTarget = tagTarget,
+            feedDependencies = feedDependencies,
+            onOpenTagTopic = { sourceId, item ->
+                pendingTopicOpenOrNull(
+                    sourceId = sourceId,
+                    channelId = item.channelId.ifBlank { null },
+                    topicId = item.id.substringAfter(':'),
+                )?.let { target ->
+                    pendingTopic = target
+                    destination = ThreadDestination.Channels
+                }
+                surface = null
+            },
+            onCloseTag = { surface = null },
         )
         // The toast is the last layer of the workspace so it is never covered by a
         // surface. Both its alignment and the compact lift live in the toast host itself.

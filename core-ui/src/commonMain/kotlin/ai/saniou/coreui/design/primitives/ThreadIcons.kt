@@ -20,6 +20,7 @@ import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.MailOutline
 import androidx.compose.material.icons.outlined.MoreHoriz
+import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.ThumbUp
 import androidx.compose.material.icons.outlined.Reply
@@ -63,6 +64,8 @@ enum class ThreadIconName(val vector: ImageVector) {
     More(Icons.Outlined.MoreHoriz),
     Image(Icons.Outlined.Image),
     Emoji(Icons.Outlined.EmojiEmotions),
+    /** 通知 / 订阅级别（标签页关注铃铛）。 */
+    Notification(Icons.Outlined.Notifications),
     Preview(Icons.Outlined.Visibility),
     Visibility(Icons.Outlined.Visibility),
     Mention(Icons.Outlined.AlternateEmail),

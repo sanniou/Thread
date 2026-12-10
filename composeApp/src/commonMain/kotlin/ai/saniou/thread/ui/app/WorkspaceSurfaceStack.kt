@@ -8,6 +8,10 @@ import ai.saniou.thread.ui.pages.search.ThreadSearchDependencies
 import ai.saniou.thread.ui.pages.search.ThreadSearchPage
 import ai.saniou.thread.ui.pages.sources.ThreadSourcesDependencies
 import ai.saniou.thread.ui.pages.sources.ThreadSourcesPage
+import ai.saniou.thread.ui.pages.tag.ThreadTagPage
+import ai.saniou.thread.feature.feed.FeedDependencies
+import ai.saniou.thread.feature.feed.FeedItem
+import ai.saniou.thread.feature.feed.ThreadTagTarget
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -38,6 +42,12 @@ internal fun WorkspaceSurfaceStack(
     /** Another reader to show on [profileSourceId]; null keeps the signed-in account. */
     profileUserId: String? = null,
     onChooseProfileAccount: (String?) -> Unit,
+    /** 标签页的目标；null 时不渲染标签面。 */
+    tagTarget: ThreadTagTarget? = null,
+    feedDependencies: FeedDependencies? = null,
+    /** 标签页里点一行就开话题；宿主负责关 overlay 并切到 Channels。 */
+    onOpenTagTopic: (String, FeedItem) -> Unit = { _, _ -> },
+    onCloseTag: () -> Unit = {},
 ) {
     val open = surface ?: return
     Box(
@@ -81,6 +91,19 @@ internal fun WorkspaceSurfaceStack(
                         onClose = onDismiss,
                         onChooseAccount = onChooseProfileAccount,
                     )
+                }
+
+                WorkspaceSurface.Tag -> {
+                    val target = tagTarget
+                    val feeds = feedDependencies
+                    if (target != null && feeds != null) {
+                        ThreadTagPage(
+                            target = target,
+                            dependencies = feeds,
+                            onOpenTopic = onOpenTagTopic,
+                            onClose = onCloseTag,
+                        )
+                    }
                 }
             }
         }

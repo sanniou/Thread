@@ -88,6 +88,8 @@ data class ComposerToolAvailability(
     val watermark: Boolean = false,
     val originalImage: Boolean = false,
     val author: Boolean = false,
+    /** 悄悄话开关：只有服务端确认当前账号是员工时才为 true。 */
+    val whisper: Boolean = false,
 ) {
     fun shows(tool: ComposerTool): Boolean = when (tool) {
         ComposerTool.Bold,

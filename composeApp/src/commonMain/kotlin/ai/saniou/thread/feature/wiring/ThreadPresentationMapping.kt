@@ -207,6 +207,9 @@ internal fun Comment.toReplyPost(
     val badges = buildList {
         if (isPo) add(PostIdentityBadge("楼主", PostBadgeTone.Accent))
         if (isAdmin) add(PostIdentityBadge("吧务", PostBadgeTone.Warn))
+        // Discourse whisper: only staff see this floor at all, so the badge says what it is
+        // rather than implying the reply is public.
+        if (isWhisper) add(PostIdentityBadge("悄悄话", PostBadgeTone.Warn))
         authorLevel?.let { add(PostIdentityBadge("LV$it", PostBadgeTone.Neutral)) }
     }
     val quote = replyToId?.let { targetId -> byId[targetId] }?.let { target ->

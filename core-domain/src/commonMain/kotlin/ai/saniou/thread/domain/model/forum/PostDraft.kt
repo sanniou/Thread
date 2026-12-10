@@ -58,6 +58,14 @@ data class PostDraft(
      * publish the topic with the tags silently dropped; replies never carry tags.
      */
     val tags: List<String> = emptyList(),
+    /**
+     * Discourse 悄悄话（whisper）：仅版主/管理员可见的回复。
+     *
+     * 首楼不能是悄悄话（`PostsController#post_type` 明确拒绝把首帖改成 whisper），所以只有
+     * 回复发送它。服务端自己校验 `can_create_whisper?`；客户端只负责把读者选中的值送上
+     * wire（`whisper=true`），不据此声明权限。
+     */
+    val whisper: Boolean = false,
 ) {
     /**
      * Files this draft actually carries: [attachments] in order, then the legacy single

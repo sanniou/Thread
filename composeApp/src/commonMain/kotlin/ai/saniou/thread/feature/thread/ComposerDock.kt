@@ -261,7 +261,7 @@ internal fun ComposerDock(
                     enabled = !composer.sending,
                 )
             }
-            if (composer.expanded && (availability.watermark || availability.originalImage || availability.author)) {
+            if (composer.expanded && (availability.watermark || availability.originalImage || availability.whisper || availability.author)) {
                 ComposerOptionsRow(composer = composer, availability = availability, onEvent = onEvent)
             }
             Row(

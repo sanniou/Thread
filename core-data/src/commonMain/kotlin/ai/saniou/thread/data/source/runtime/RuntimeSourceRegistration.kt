@@ -21,6 +21,7 @@ import ai.saniou.thread.domain.source.InviteConnector
 import ai.saniou.thread.domain.source.LoginConnector
 import ai.saniou.thread.domain.source.MiniAppConnector
 import ai.saniou.thread.domain.source.StoreConnector
+import ai.saniou.thread.domain.source.TagConnector
 import ai.saniou.thread.domain.source.NestedThreadConnector
 import ai.saniou.thread.domain.source.NotificationConnector
 import ai.saniou.thread.domain.source.PostActionConnector
@@ -104,6 +105,8 @@ data class RuntimeSourceRegistration(
     val miniApps: MiniAppConnector? = null,
     /** 第三方商城；能力 [SourceCapabilities.supportsStore] 为 true 时必须注册。 */
     val store: StoreConnector? = null,
+    /** 标签通知级别与员工身份（Discourse `/tag/{tag}/notifications`）。 */
+    val tag: TagConnector? = null,
     /** `discourse-assign`；能力 [SourceCapabilities.supportsAssign] 为 true 时必须注册。 */
     val assign: AssignConnector? = null,
     /** `discourse-policy`；能力 [SourceCapabilities.supportsPolicy] 为 true 时必须注册。 */
@@ -154,6 +157,7 @@ data class RuntimeSourceRegistration(
             topicLive,
             miniApps,
             store,
+            tag,
             assign,
             policy,
         ).forEach { connector ->

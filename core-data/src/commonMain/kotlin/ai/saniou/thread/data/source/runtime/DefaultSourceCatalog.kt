@@ -39,6 +39,7 @@ import ai.saniou.thread.domain.source.ReportConnector
 import ai.saniou.thread.domain.source.SolvedConnector
 import ai.saniou.thread.domain.source.SourceCatalog
 import ai.saniou.thread.domain.source.SubCommentConnector
+import ai.saniou.thread.domain.source.TagConnector
 import ai.saniou.thread.domain.source.TopicHubConnector
 import ai.saniou.thread.domain.source.TopicSearchConnector
 import ai.saniou.thread.domain.source.TopicStreamConnector
@@ -164,6 +165,8 @@ class DefaultSourceCatalog(
         activeRegistrations[sourceId]?.miniApps
     override fun store(sourceId: String): StoreConnector? =
         activeRegistrations[sourceId]?.store
+    override fun tag(sourceId: String): TagConnector? =
+        activeRegistrations[sourceId]?.tag
 
     override suspend fun upsert(descriptor: SourceDescriptor) = updateMutex.withLock {
         val existing = mutableDescriptors.value.firstOrNull { it.id == descriptor.id }

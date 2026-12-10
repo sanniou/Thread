@@ -202,6 +202,17 @@ class DomainThreadDependencies(
     private val trackedVisits = mutableSetOf<String>()
 
     /**
+     * 员工身份按来源缓存：一条会话探测就够，分页/窗口重读不应重复打 `/session/current`。
+     *
+     * 只认本地连接器给出的 true；没有 TagConnector 或探测失败时保持 false。
+     */
+    private val staffBySource = mutableMapOf<String, Boolean>()
+
+    private suspend fun canWhisperOn(sourceId: String): Boolean = staffBySource[sourceId]
+        ?: (registry?.tag(sourceId)?.isCurrentUserStaff()?.getOrNull() == true)
+            .also { resolved -> staffBySource[sourceId] = resolved }
+
+    /**
      * Header of the last full topic window per topic.
      *
      * `/t/{id}/posts.json` (earlier/later/floor windows) has no topic payload, and replacing the
@@ -510,6 +521,7 @@ class DomainThreadDependencies(
                 },
                 isQa = window.topic?.voting?.isQa == true,
                 blockedCount = blockedReasons.size,
+                canWhisper = canWhisperOn(request.sourceId),
             ),
         )
     }
@@ -860,6 +872,9 @@ class DomainThreadDependencies(
                 },
                 water = draft.water && source?.capabilities?.supportsWatermark == true,
                 original = draft.original && source?.capabilities?.supportsOriginalImage == true,
+                // The server owns whisper permission; the client only forwards the reader's
+                // choice, and no connector other than Discourse maps this flag.
+                whisper = draft.whisper,
                 quotePostId = draft.quotePostId?.let { serverPostId(draft.topicId, it) },
                 quotePostFloor = floorOf(draft.topicId, draft.quotePostId),
                 subPostId = draft.replyToPostId,
@@ -1692,6 +1707,7 @@ class DomainThreadDependencies(
             firstUnreadPostId = metadata?.lastViewedCommentId ?: topic?.lastViewedCommentId,
             jumpCapability = jumpCapability,
             blockedCount = blockedReasons.size,
+            canWhisper = canWhisperOn(request.sourceId),
         )
     }
 }

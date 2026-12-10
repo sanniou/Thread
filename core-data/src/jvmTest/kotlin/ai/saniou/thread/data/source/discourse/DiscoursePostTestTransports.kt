@@ -7,6 +7,7 @@ import ai.saniou.thread.domain.model.forum.UploadProgress
 
 internal class ProgressDiscoursePostTransport : DiscoursePostTransport {
     var lastRaw: String = ""
+    var lastWhisper: Boolean = false
 
     override suspend fun upload(attachment: PostAttachment): DiscourseUploadResponse =
         error("the progress-aware path must be used")
@@ -35,8 +36,10 @@ internal class ProgressDiscoursePostTransport : DiscoursePostTransport {
         replyToPostNumber: Int?,
         draftKey: String?,
         tags: List<String>,
+        whisper: Boolean,
     ): DiscourseCreatePostResponse {
         lastRaw = raw
+        lastWhisper = whisper
         return DiscourseCreatePostResponse(id = 9, topicId = 8, postNumber = 2)
     }
 }
@@ -55,6 +58,7 @@ internal class RecordingDiscoursePostTransport(
     var lastReplyToPostNumber: Int? = null
     var lastDraftKey: String? = null
     var lastTags: List<String> = emptyList()
+    var lastWhisper: Boolean = false
 
     override suspend fun upload(attachment: PostAttachment): DiscourseUploadResponse {
         calls += "upload"
@@ -77,6 +81,7 @@ internal class RecordingDiscoursePostTransport(
         replyToPostNumber: Int?,
         draftKey: String?,
         tags: List<String>,
+        whisper: Boolean,
     ): DiscourseCreatePostResponse {
         calls += "post"
         lastRaw = raw
@@ -86,6 +91,7 @@ internal class RecordingDiscoursePostTransport(
         lastReplyToPostNumber = replyToPostNumber
         lastDraftKey = draftKey
         lastTags = tags
+        lastWhisper = whisper
         return DiscourseCreatePostResponse(
             id = 9,
             topicId = topicId?.toLong() ?: 8,

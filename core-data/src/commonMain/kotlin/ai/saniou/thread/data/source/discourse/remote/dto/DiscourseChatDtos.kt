@@ -427,6 +427,9 @@ data class DiscourseCurrentUser(
     val name: String? = null,
     @SerialName("avatar_template")
     val avatarTemplate: String? = null,
+    /** `CurrentUserSerializer` serializes the role flags; staff = admin || moderator. */
+    val admin: Boolean = false,
+    val moderator: Boolean = false,
     @SerialName("chat_drafts")
     val chatDrafts: List<DiscourseChatDraft> = emptyList(),
 )

@@ -36,6 +36,28 @@ internal fun BodyBuilder.appendMarkdown(source: String) {
         when {
             line.isBlank() -> blockBreak()
 
+            isMarkdownTableRow(line) -> {
+                blockBreak()
+                var header = true
+                while (index < lines.size && isMarkdownTableRow(lines[index])) {
+                    val row = lines[index]
+                    if (!isTableSeparator(row)) {
+                        val cells = tableCells(row)
+                        val start = output.length
+                        cells.forEachIndexed { cellIndex, cell ->
+                            if (cellIndex > 0) appendRaw("  │  ")
+                            appendMarkdownInline(cell)
+                        }
+                        if (header) spans += SpanRun(start, output.length, boldStyle())
+                        newline()
+                        header = false
+                    }
+                    index += 1
+                }
+                blockBreak()
+                continue
+            }
+
             HEADING.matches(line) -> {
                 blockBreak()
                 val level = line.takeWhile { it == '#' }.length.coerceIn(1, 6)
@@ -193,3 +215,24 @@ private fun indexOfFirstSpecial(text: String, from: Int): Int {
 private val HEADING = Regex("^#{1,6}\\s+.*")
 private val BULLET_ITEM = Regex("^\\s*[-*+]\\s+.*")
 private val ORDERED_ITEM = Regex("^\\s*(\\d{1,3})[.)]\\s+(.*)$")
+
+/** A GFM table row: opens and closes with a pipe, e.g. `| a | b |`. */
+private fun isMarkdownTableRow(line: String): Boolean {
+    val trimmed = line.trim()
+    return trimmed.length >= 2 && trimmed.startsWith('|') && trimmed.endsWith('|')
+}
+
+/** The `| --- | :---: |` alignment row, which carries no cell text. */
+private fun isTableSeparator(line: String): Boolean {
+    val cells = tableCells(line)
+    return cells.isNotEmpty() && cells.all { cell ->
+        cell.matches(Regex("^:?-{3,}:?$"))
+    }
+}
+
+/** Cell text between the outer pipes, trimmed; an escaped `\\|` stays inside its cell. */
+private fun tableCells(line: String): List<String> = line.trim()
+    .removePrefix("|")
+    .removeSuffix("|")
+    .split('|')
+    .map { it.trim() }

@@ -229,6 +229,36 @@ interface UserContentConnector : SourceConnector {
 }
 
 /**
+ * Tag-level state the signed-in reader owns: its notification level and whether the server
+ * treats this account as staff.
+ *
+ * Discourse stores a tag subscription as `TagUser.notification_level` (`/tag/{tag}/notifications`);
+ * tag *topics* stay on [FeedConnector] because they are the ordinary paged feed with a tag filter.
+ * The staff answer rides here because it is the same signed-in session that owns the tag level
+ * and it gates the whisper composer: `CurrentUserSerializer` serializes `staff?`, and Discourse's
+ * own composer computes `canWhisper` from it.
+ */
+interface TagConnector : SourceConnector {
+    /** Current level, defaulting to [TopicNotificationLevel.REGULAR] like the server does. */
+    suspend fun notificationLevel(tag: String): Result<TopicNotificationLevel> = Result.failure(
+        UnsupportedOperationException("Source '$sourceId' does not expose tag notifications"),
+    )
+
+    suspend fun setNotificationLevel(tag: String, level: TopicNotificationLevel): Result<Unit> =
+        Result.failure(
+            UnsupportedOperationException("Source '$sourceId' does not expose tag notifications"),
+        )
+
+    /**
+     * Whether the signed-in account is staff (`admin` or `moderator`).
+     *
+     * The default is `false`, never a guessed `true`: a source without a session probe must
+     * keep the whisper toggle hidden rather than let a non-staff reader send one.
+     */
+    suspend fun isCurrentUserStaff(): Result<Boolean> = Result.success(false)
+}
+
+/**
  * Paged topic feeds with source-declared filters (latest/new/unread/unseen/hot/top, category,
  * tag and generic read filters). Dismissing new/unread topics lives here because it is a feed
  * action, not a topic read.
@@ -880,6 +910,9 @@ interface ConnectorRegistry {
 
     /** 第三方商城；只有真的开通了商城的来源才有连接器。 */
     fun store(sourceId: String): StoreConnector? = null
+
+    /** 标签通知级别与员工身份；null 时标签页不画关注铃铛与悄悄话开关。 */
+    fun tag(sourceId: String): TagConnector? = null
 }
 
 class DefaultConnectorRegistry(
@@ -923,6 +956,7 @@ class DefaultConnectorRegistry(
     topicLiveConnectors: Set<TopicLiveConnector> = emptySet(),
     miniAppConnectors: Set<MiniAppConnector> = emptySet(),
     storeConnectors: Set<StoreConnector> = emptySet(),
+    tagConnectors: Set<TagConnector> = emptySet(),
     assignConnectors: Set<AssignConnector> = emptySet(),
     policyConnectors: Set<PolicyConnector> = emptySet(),
 ) : ConnectorRegistry {
@@ -979,6 +1013,7 @@ class DefaultConnectorRegistry(
         topicLiveConnectors.uniqueBySourceId("topic live") { it.sourceId }
     private val miniApps = miniAppConnectors.uniqueBySourceId("mini app") { it.sourceId }
     private val stores = storeConnectors.uniqueBySourceId("store") { it.sourceId }
+    private val tags = tagConnectors.uniqueBySourceId("tag") { it.sourceId }
     private val assigns = assignConnectors.uniqueBySourceId("assign") { it.sourceId }
     private val policies = policyConnectors.uniqueBySourceId("policy") { it.sourceId }
 
@@ -1025,6 +1060,7 @@ class DefaultConnectorRegistry(
     override fun topicLive(sourceId: String): TopicLiveConnector? = topicLives[sourceId]
     override fun miniApps(sourceId: String): MiniAppConnector? = miniApps[sourceId]
     override fun store(sourceId: String): StoreConnector? = stores[sourceId]
+    override fun tag(sourceId: String): TagConnector? = tags[sourceId]
     override fun assign(sourceId: String): AssignConnector? = assigns[sourceId]
     override fun policy(sourceId: String): PolicyConnector? = policies[sourceId]
 }

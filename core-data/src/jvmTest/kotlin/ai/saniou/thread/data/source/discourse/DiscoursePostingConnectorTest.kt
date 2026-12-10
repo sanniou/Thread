@@ -34,6 +34,26 @@ class DiscoursePostingConnectorTest {
     }
 
     @Test
+    fun aWhisperReplyCarriesWhisperAndANewTopicRefusesIt() = runBlocking {
+        val transport = RecordingDiscoursePostTransport()
+        val connector = DiscoursePostingConnector("forum", transport)
+
+        connector.createReply(
+            topicId = "42",
+            draft = PostDraft(content = "内部备注", whisper = true),
+        )
+        assertTrue(transport.lastWhisper, "a staff whisper must reach the wire as whisper=true")
+
+        assertFailsWith<IllegalArgumentException> {
+            connector.createThread(
+                channelId = "5",
+                draft = PostDraft(title = "标题", content = "正文", whisper = true),
+            )
+        }
+        assertEquals(listOf("post"), transport.calls, "the refused topic must not be sent")
+    }
+
+    @Test
     fun uploadFailurePreventsPostSideEffect() = runBlocking {
         val transport = RecordingDiscoursePostTransport(failUpload = true)
         val connector = DiscoursePostingConnector("forum", transport)

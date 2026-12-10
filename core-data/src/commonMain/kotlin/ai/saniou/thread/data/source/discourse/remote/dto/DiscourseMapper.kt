@@ -105,8 +105,12 @@ internal fun DiscoursePost.toDomainComment(
         },
         isDeleted = deleted,
         canRecover = canRecover,
+        isWhisper = postType == DISCOURSE_WHISPER_POST_TYPE,
     )
 }
+
+/** `Post.types[:whisper]` in Discourse (`post_type == 4`). */
+internal const val DISCOURSE_WHISPER_POST_TYPE: Int = 4
 
 /**
  * Post payload -> [PostVoting], or `null` when there is nothing truthful to show.

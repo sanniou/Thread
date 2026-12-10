@@ -54,8 +54,8 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
-/** The seven formatting keys of the board's 富文本发帖 toolbar. */
-internal enum class ComposeMarkupTool { Bold, Italic, Link, Image, Code, Quote, List }
+/** The formatting keys of the board's 富文本发帖 toolbar. */
+internal enum class ComposeMarkupTool { Bold, Italic, Link, Image, Code, Quote, List, Table }
 
 /**
  * Applies one toolbar key to the real buffer.
@@ -67,6 +67,8 @@ internal enum class ComposeMarkupTool { Bold, Italic, Link, Image, Code, Quote, 
  * - Code is inline for a caret/single line and fenced when the selection already spans lines.
  * - Quote/list are line grammars: every touched line is prefixed once, and an already
  *   prefixed line is left alone, so a second press cannot stack `> > >`.
+ * - Table inserts a complete GFM skeleton on its own block and selects the first header cell,
+ *   so the very next typing replaces the placeholder instead of appending after it.
  */
 internal fun applyComposeTool(value: TextFieldValue, tool: ComposeMarkupTool): TextFieldValue =
     when (tool) {
@@ -84,7 +86,28 @@ internal fun applyComposeTool(value: TextFieldValue, tool: ComposeMarkupTool): T
         }
         ComposeMarkupTool.Quote -> composePrefixLines(value, prefix = "> ")
         ComposeMarkupTool.List -> composePrefixLines(value, prefix = "- ")
+        ComposeMarkupTool.Table -> composeInsertTable(value)
     }
+
+/**
+ * Inserts the GFM table skeleton at the caret.
+ *
+ * The block is separated from neighbouring text by blank lines (if needed) because Discourse's
+ * Markdown parser only recognises a table that starts on its own line; without the separator the
+ * first row would be read as a paragraph with pipes. The first header cell comes back selected.
+ */
+internal fun composeInsertTable(value: TextFieldValue): TextFieldValue {
+    val (start, end) = composeSelection(value)
+    val needsLead = start > 0 && value.text[start - 1] != '\n'
+    val needsTrail = end < value.text.length && value.text[end] != '\n'
+    val prefix = if (needsLead) "\n\n" else ""
+    val suffix = if (needsTrail) "\n\n" else ""
+    val snippet = "| 列 1 | 列 2 |\n| --- | --- |\n| 内容 | 内容 |"
+    val inserted = prefix + snippet + suffix
+    val next = value.text.substring(0, start) + inserted + value.text.substring(end)
+    val headerStart = start + prefix.length + 2
+    return TextFieldValue(next, TextRange(headerStart, headerStart + 3))
+}
 
 /** Inserts [snippet] at the caret or replaces the selection. */
 internal fun composeInsert(value: TextFieldValue, snippet: String): TextFieldValue {
@@ -320,6 +343,7 @@ private val ComposeMarkupTool.description: String
         ComposeMarkupTool.Code -> "插入代码"
         ComposeMarkupTool.Quote -> "引用"
         ComposeMarkupTool.List -> "无序列表"
+        ComposeMarkupTool.Table -> "插入表格"
     }
 
 /** Closed rail glyphs: typographic B/I/`</>` plus line art for link/quote/list. */
@@ -402,6 +426,11 @@ private fun ComposeToolGlyph(tool: ComposeMarkupTool, tint: Color) {
                 )
             }
         }
+        ComposeMarkupTool.Table -> BasicText(
+            text = "▦",
+            style = typography.title.copy(color = tint),
+            maxLines = 1,
+        )
     }
 }
 

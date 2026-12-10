@@ -45,6 +45,36 @@ import kotlin.test.assertTrue
 class DiscourseCapabilityContractTest {
 
     @Test
+    fun tagNotificationRoutesAndStaffComeFromTheRealDiscourseContract() = runBlocking {
+        contract(
+            FixtureExchange(
+                HttpMethod.Get,
+                "/tag/kotlin/notifications.json",
+                200,
+                body = """{"tag_notification":{"id":3,"name":"kotlin","notification_level":2}}""",
+            ),
+            FixtureExchange(HttpMethod.Put, "/tag/kotlin/notifications.json", 200, body = "{}"),
+            FixtureExchange(
+                HttpMethod.Get,
+                "/session/current.json",
+                200,
+                body = """{"current_user":{"id":42,"username":"alice","admin":false,"moderator":true}}""",
+            ),
+        ).use { contract ->
+            val connector = contract.tagConnector()
+
+            assertEquals(
+                TopicNotificationLevel.TRACKING,
+                connector.notificationLevel("kotlin").getOrThrow(),
+            )
+            connector.setNotificationLevel("kotlin", TopicNotificationLevel.WATCHING).getOrThrow()
+            val put = contract.harness.requests.first { it.method == "PUT" }
+            assertEquals("3", put.formFields()["tag_notification[notification_level]"])
+            assertTrue(connector.isCurrentUserStaff().getOrThrow())
+        }
+    }
+
+    @Test
     fun feedFiltersUseDiscoursePathsAndQueryContract() = runBlocking {
         contract(
             FixtureExchange(HttpMethod.Get, "/new.json", 200, "discourse/latest-success.json"),
@@ -910,6 +940,7 @@ class DiscourseCapabilityContractTest {
     }
 
     private fun KtorfitContract.feedConnector() = DiscourseFeedConnector(context())
+    private fun KtorfitContract.tagConnector() = DiscourseTagConnector(context())
     private fun KtorfitContract.topicStreamConnector() = DiscourseTopicStreamConnector(context())
     private fun KtorfitContract.topicTrackingConnector() = DiscourseTopicTrackingConnector(context())
     private fun KtorfitContract.notificationConnector() = DiscourseNotificationConnector(context())
@@ -951,6 +982,7 @@ private class ContractDiscoursePostTransport(
         replyToPostNumber: Int?,
         draftKey: String?,
         tags: List<String>,
+        whisper: Boolean,
     ): DiscourseCreatePostResponse = when (
         val result = api.createPost(
             raw = raw,
@@ -960,6 +992,7 @@ private class ContractDiscoursePostTransport(
             replyToPostNumber = replyToPostNumber,
             draftKey = draftKey,
             tags = tags,
+            whisper = whisper.takeIf { it },
         )
     ) {
         is SaniouResult.Success -> result.data

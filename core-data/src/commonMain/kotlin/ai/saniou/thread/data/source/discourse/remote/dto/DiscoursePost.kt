@@ -23,6 +23,14 @@ data class DiscoursePost(
     val updatedAt: String? = null,
     @SerialName("post_number")
     val postNumber: Int = 1,
+    /**
+     * Discourse post type: 1 regular, 2 moderator action, 3 small action, 4 whisper.
+     *
+     * Serialized on every post; `4` is the only value the reader paints a 悄悄话 badge for
+     * (CFluxDo `lib/widgets/post/small_action_item.dart:54`).
+     */
+    @SerialName("post_type")
+    val postType: Int = 1,
     @SerialName("reply_to_post_number")
     val replyToPostNumber: Int? = null,
     @SerialName("topic_id")

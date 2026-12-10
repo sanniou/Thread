@@ -68,6 +68,26 @@ class BodyMarkupTest {
     }
 
     @Test
+    fun markdownTableRendersCellsAndDropsTheAlignmentRow() {
+        val text = BodyMarkup.parse(
+            "| 名称 | 数量 |\n| --- | :---: |\n| 苹果 | 3 |\n| 香蕉 | 5 |",
+        )
+
+        assertTrue(text.text.contains("名称"), text.text)
+        assertTrue(text.text.contains("│"), "cells must stay on one readable row: ${text.text}")
+        assertTrue(text.text.contains("苹果") && text.text.contains("香蕉"), text.text)
+        assertFalse(text.text.contains("---"), "the separator row is grammar, not content")
+        val header = text.text.lineSequence().first()
+        val headerStart = text.text.indexOf(header)
+        assertTrue(
+            text.spanStyles.any {
+                it.start == headerStart && it.item.fontWeight == FontWeight.SemiBold
+            },
+            "the first row is the table header",
+        )
+    }
+
+    @Test
     fun markdownHeadingsQuotesAndListsGetBlockShape() {
         val text = BodyMarkup.parse(
             "# 标题\n\n> 引用\n\n- 一\n- 二\n\n1. 第一\n2. 第二",

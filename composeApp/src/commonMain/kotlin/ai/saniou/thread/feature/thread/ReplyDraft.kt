@@ -33,6 +33,8 @@ data class ReplyDraft(
     val authorName: String = "",
     /** Optional reply poll (Discourse accepts one; gated by the dialect). */
     val poll: PostPollDraft? = null,
+    /** 悄悄话：仅员工可选，服务端再校 `can_create_whisper?`。 */
+    val whisper: Boolean = false,
 ) {
     /** Legacy single-file view. */
     val attachment: PostAttachment? get() = attachments.singleOrNull()

@@ -229,8 +229,8 @@ internal fun openRow(row: SearchRow, dependencies: ThreadSearchDependencies) {
         SearchKind.Comment -> row.comment?.let { dependencies.onOpenComment(row.sourceId, it) }
         SearchKind.User -> row.user?.let { dependencies.onOpenUser(row.sourceId, it) }
         SearchKind.Channel -> row.channel?.let { dependencies.onOpenChannel(row.sourceId, it) }
-        // A tag has no page of its own; ThreadSearchPage turns the click into a new query.
-        SearchKind.Tag -> Unit
+        // A tag has a real page now: the chip and this row open the same surface.
+        SearchKind.Tag -> row.tag?.let { dependencies.onOpenTag(row.sourceId, it) }
     }
 }
 

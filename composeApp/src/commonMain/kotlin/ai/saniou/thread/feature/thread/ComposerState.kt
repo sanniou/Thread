@@ -59,6 +59,8 @@ data class ComposerState(
     val original: Boolean = false,
     /** Optional anonymous display name; blank posts as the signed-in account. */
     val authorName: String = "",
+    /** 悄悄话：只有服务端确认员工时才由 UI 打开，随回复上行。 */
+    val whisper: Boolean = false,
     /** Inline poll for a reply where the source accepts one. */
     val poll: ComposePoll? = null,
     /** Rendered preview replaces the field; the buffer is untouched. */
@@ -146,6 +148,7 @@ data class ComposerState(
             watermark = dialect.supportsWatermark,
             originalImage = dialect.supportsOriginalImage,
             author = dialect.supportsAnonymousAuthor,
+            whisper = dialect.supportsWhisper,
         )
 
     val attachmentLabel: String?

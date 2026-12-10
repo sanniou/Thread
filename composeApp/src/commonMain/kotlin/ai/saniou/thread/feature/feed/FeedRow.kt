@@ -111,6 +111,9 @@ private fun FeedRowBody(
     val colors = ThreadTheme.colors
     val typography = ThreadTheme.typography
     val window = ThreadTheme.window
+    // A tag chip in a feed row is a route like the topic header's chips; without a host
+    // opener it stays the plain label it always was.
+    val openTag = LocalThreadTagOpener.current
     // 版面 chip: only a row whose source declared a board identity *and* a host that can
     // route it. Every other row keeps the channel name as the plain meta text it always had.
     val channelChip = state.supportsChannelNavigation &&
@@ -179,7 +182,16 @@ private fun FeedRowBody(
             if (item.pinned) {
                 ThreadBadge(text = "置顶", tone = ThreadBadgeTone.Accent)
             }
-            item.tags.take(2).forEach { tag -> ThreadTag(text = tag) }
+            item.tags.take(2).forEach { tag ->
+                ThreadTag(
+                    text = tag,
+                    modifier = if (openTag != null) {
+                        Modifier.clickable { openTag(ThreadTagTarget(item.sourceId, tag)) }
+                    } else {
+                        Modifier
+                    },
+                )
+            }
             if (!item.unread && item.visited) {
                 ThreadBadgeDot(tone = ThreadBadgeTone.Neutral, size = 5.dp)
             }
