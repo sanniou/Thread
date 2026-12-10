@@ -138,7 +138,10 @@ internal fun ComposeBodySection(
                 Text(
                     text = state.draftStatusLabel,
                     style = typography.meta,
-                    color = if (state.draftStatus == ComposeDraftStatus.Error) {
+                    color = if (
+                        state.draftStatus == ComposeDraftStatus.Error ||
+                        state.draftStatus == ComposeDraftStatus.Conflict
+                    ) {
                         colors.danger
                     } else {
                         colors.inkMuted

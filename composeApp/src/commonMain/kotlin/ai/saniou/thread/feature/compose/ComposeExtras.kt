@@ -31,6 +31,11 @@ import ai.saniou.coreui.components.theme.ThreadTheme
 internal const val COMPOSE_OPTIONS_TAG = "thread-compose-options"
 internal const val COMPOSE_WARNING_TAG = "thread-compose-warning"
 internal const val COMPOSE_DRAFTS_TAG = "thread-compose-drafts"
+internal const val COMPOSE_DRAFT_CONFLICT_TAG = "thread-compose-draft-conflict"
+internal const val COMPOSE_CONFLICT_KEEP_LOCAL_TAG = "thread-compose-conflict-keep-local"
+internal const val COMPOSE_CONFLICT_USE_REMOTE_TAG = "thread-compose-conflict-use-remote"
+internal const val COMPOSE_CONFLICT_MERGE_TAG = "thread-compose-conflict-merge"
+internal const val COMPOSE_CONFLICT_CANCEL_TAG = "thread-compose-conflict-cancel"
 internal const val COMPOSE_FULLSCREEN_TAG = "thread-compose-fullscreen"
 
 /** Test tag for the 原图 row, so a smoke test can press it without matching the label. */
@@ -156,6 +161,112 @@ internal fun ComposeWarningSheet(
             color = colors.inkSecondary,
         )
     }
+}
+
+/**
+ * 草稿版本冲突: the server advanced the sequence under this draft.
+ *
+ * The dialog shows every version it actually has. [ComposeDraftConflict.base] is null when
+ * this session never synced that key, and the sheet says so rather than inventing a third
+ * text. 保留本地 needs a connector that accepts `force_save`; 合并 needs that and a
+ * baseline, because without one there is nothing to merge against. Without `force_save`
+ * the only safe action is taking the server version (plus 取消, which keeps the local text).
+ */
+@Composable
+internal fun ComposeDraftConflictSheet(
+    conflict: ComposeDraftConflict,
+    onEvent: (ComposeEvent) -> Unit,
+) {
+    val spacing = ThreadTheme.spacing
+    ThreadSheetScaffold(
+        title = "草稿版本冲突",
+        subtitle = "服务器上的草稿已在别处更新",
+        onDismiss = { onEvent(ComposeEvent.DraftConflictDismissed) },
+        modifier = Modifier.testTag(COMPOSE_DRAFT_CONFLICT_TAG),
+        actions = {
+            ThreadButton(
+                onClick = { onEvent(ComposeEvent.DraftConflictDismissed) },
+                text = "取消",
+                variant = ThreadButtonVariant.Quiet,
+                size = ThreadButtonSize.Compact,
+                modifier = Modifier.testTag(COMPOSE_CONFLICT_CANCEL_TAG),
+            )
+            if (conflict.canForce) {
+                ThreadButton(
+                    onClick = { onEvent(ComposeEvent.DraftConflictKeepLocal) },
+                    text = "保留本地",
+                    variant = ThreadButtonVariant.Secondary,
+                    size = ThreadButtonSize.Compact,
+                    modifier = Modifier.testTag(COMPOSE_CONFLICT_KEEP_LOCAL_TAG),
+                )
+            }
+            ThreadButton(
+                onClick = { onEvent(ComposeEvent.DraftConflictUseServer) },
+                text = "用服务器版本",
+                variant = ThreadButtonVariant.Secondary,
+                size = ThreadButtonSize.Compact,
+                modifier = Modifier.testTag(COMPOSE_CONFLICT_USE_REMOTE_TAG),
+            )
+            if (conflict.canMerge) {
+                ThreadButton(
+                    onClick = { onEvent(ComposeEvent.DraftConflictMerge) },
+                    text = "合并",
+                    size = ThreadButtonSize.Compact,
+                    modifier = Modifier.testTag(COMPOSE_CONFLICT_MERGE_TAG),
+                )
+            }
+        },
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = spacing.s6),
+            verticalArrangement = Arrangement.spacedBy(spacing.s3),
+        ) {
+            conflict.base?.let { base ->
+                DraftConflictVersion("上次同步的服务器版本", base)
+            } ?: Text(
+                text = "本次会话没有同步过服务器版本，无法显示基线。",
+                style = ThreadTheme.typography.meta,
+                color = ThreadTheme.colors.inkMuted,
+            )
+            DraftConflictVersion("本机版本", conflict.local)
+            DraftConflictVersion("服务器当前版本", conflict.remote)
+            Text(
+                text = when {
+                    conflict.canMerge ->
+                        "「保留本地」会用本机内容覆盖服务器版本；「合并」保留本机改过的字段，" +
+                            "未改动的字段取服务器版本。"
+                    conflict.canForce ->
+                        "「保留本地」会用本机内容覆盖服务器版本；本次会话没有基线，" +
+                            "无法只取未改动的字段，只能整体覆盖或改用服务器版本。"
+                    else ->
+                        "当前来源不支持强制覆盖服务器草稿，只能改用服务器版本或取消。"
+                },
+                style = ThreadTheme.typography.meta,
+                color = ThreadTheme.colors.inkMuted,
+            )
+        }
+    }
+}
+
+@Composable
+private fun DraftConflictVersion(label: String, draft: ComposeDraft) {
+    Text(
+        text = label,
+        style = ThreadTheme.typography.label,
+        color = ThreadTheme.colors.ink,
+    )
+    Text(
+        text = buildString {
+            draft.title.takeIf(String::isNotBlank)?.let { append(it).append("\n") }
+            append(draft.body.trim().take(240).ifBlank { "（无正文）" })
+            if (draft.attachments.isNotEmpty()) {
+                append(" · ").append("${draft.attachments.size} 个附件")
+            }
+            if (draft.poll != null) append(" · 含投票")
+        },
+        style = ThreadTheme.typography.meta,
+        color = ThreadTheme.colors.inkSecondary,
+    )
 }
 
 /**

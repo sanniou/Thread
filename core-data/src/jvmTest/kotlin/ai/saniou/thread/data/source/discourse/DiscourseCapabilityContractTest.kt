@@ -32,7 +32,9 @@ import ai.saniou.thread.network.SaniouResult
 import io.ktor.http.HttpMethod
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
@@ -529,6 +531,39 @@ class DiscourseCapabilityContractTest {
     }
 
     @Test
+    fun aStaleDraftSequenceSurfacesAsRemoteDraftConflict() = runBlocking {
+        contract(
+            FixtureExchange(
+                HttpMethod.Post,
+                "/drafts.json",
+                409,
+                body = """{"errors":["Draft is out of date"]}""",
+            ),
+        ).use { contract ->
+            val connector = contract.draftConnector()
+
+            val result = connector.saveDraft(
+                key = "thread:new:5",
+                data = """{"reply":"local"}""",
+                sequence = 2,
+            )
+
+            assertTrue(result.isFailure)
+            assertTrue(result.exceptionOrNull() is ai.saniou.thread.domain.model.forum.RemoteDraftConflictException)
+            // The local payload and sequence travelled unchanged; no force_save was invented.
+            assertEquals(
+                mapOf(
+                    "draft_key" to "thread:new:5",
+                    "data" to """{"reply":"local"}""",
+                    "sequence" to "2",
+                ),
+                contract.harness.requests.single().formFields(),
+            )
+            assertExhausted(contract)
+        }
+    }
+
+    @Test
     fun draftsCoverListGetSaveAndDelete() = runBlocking {
         contract(
             FixtureExchange(HttpMethod.Get, "/drafts.json", 200, "discourse/drafts.json"),
@@ -803,6 +838,23 @@ class DiscourseCapabilityContractTest {
                 requests[1].queryParameters(),
                 "a specific floor travels as `post_number`, never as `page`",
             )
+            assertExhausted(contract)
+        }
+    }
+
+    @Test
+    fun discourseHasNoNativeProfileWriterButExposesItsPreferencesPage() = runBlocking {
+        contract().use { contract ->
+            val source = contract.source()
+
+            // The connector has no `updateProfile`, so the native 编辑资料 sheet must stay
+            // hidden; the site's own account page is the honest alternative.
+            assertFalse(source.capabilities.supportsProfileEdit)
+            assertEquals(
+                "https://fixture.thread.test/u/alice/preferences/account",
+                source.profilePreferencesUrl("alice"),
+            )
+            assertNull(source.profilePreferencesUrl("  "))
             assertExhausted(contract)
         }
     }

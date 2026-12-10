@@ -7,6 +7,8 @@ import ai.saniou.thread.domain.model.forum.PostDraft
 import ai.saniou.thread.domain.model.forum.PostDraftKey
 import ai.saniou.thread.domain.model.forum.PostDraftTargetKind
 import ai.saniou.thread.domain.model.forum.PostPollDraft
+import ai.saniou.thread.domain.model.forum.RemoteDraft
+import ai.saniou.thread.domain.model.forum.RemoteDraftConflictException
 import ai.saniou.thread.domain.model.forum.SavedPostDraft
 import ai.saniou.thread.domain.model.search.ForumSearchRequest
 import ai.saniou.thread.domain.model.search.SearchTypeFilter
@@ -16,6 +18,7 @@ import ai.saniou.thread.domain.repository.PostRepository
 import ai.saniou.thread.domain.repository.Source
 import ai.saniou.thread.domain.repository.SourceRepository
 import ai.saniou.thread.domain.source.ConnectorRegistry
+import ai.saniou.thread.domain.source.DraftConnector
 import ai.saniou.thread.feature.compose.ComposeChannelGroup
 import ai.saniou.thread.feature.compose.ComposeChannel
 import ai.saniou.thread.feature.compose.ComposeDependencies
@@ -26,6 +29,9 @@ import ai.saniou.thread.feature.compose.ComposerDirectory
 import ai.saniou.thread.feature.compose.ComposerPerson
 import ai.saniou.thread.feature.compose.ComposerPhraseLibrary
 import ai.saniou.thread.feature.compose.ComposeDraftRecord
+import ai.saniou.thread.feature.compose.ComposeDraftOrigin
+import ai.saniou.thread.feature.compose.ComposeDraftSaveOutcome
+import ai.saniou.thread.feature.compose.ComposeStoredDraft
 import ai.saniou.thread.feature.compose.FileComposerPhraseStore
 import ai.saniou.thread.feature.compose.MentionValidation
 import ai.saniou.thread.feature.dialect.SourceIdentityTable
@@ -33,6 +39,12 @@ import ai.saniou.thread.feature.format.relativeTimeLabel
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
 import kotlinx.coroutines.flow.first
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
 
 /**
  * Production adapter from `SourceRepository`/`PostRepository` to the Compose port.
@@ -63,6 +75,8 @@ class DomainComposeDependencies(
     private val nowMs: () -> Long = { currentTimeMillis() },
     /** Mention validation goes through the search connectors' `checkMentions`. */
     private val searchConnectorRegistry: ConnectorRegistry? = null,
+    /** Server-draft connector lookup; absent leaves the composer local-only. */
+    private val draftConnectorRegistry: ConnectorRegistry? = null,
     /** Local phrase file; the desktop port persists, mobile honestly keeps a session copy. */
     private val phraseStore: FileComposerPhraseStore = FileComposerPhraseStore(),
 ) : ComposeDependencies {
@@ -239,13 +253,66 @@ class DomainComposeDependencies(
         val repository = draftRepository ?: return null
         val saved = runCatching { repository.get(draftKey(sourceId, channelId)) }.getOrNull()
             ?: return null
-        return ComposeDraft(
-            title = saved.draft.title.orEmpty(),
-            body = saved.draft.content,
-            attachments = saved.draft.resolvedAttachments,
-            poll = saved.draft.poll,
-            water = saved.draft.water,
-            authorName = saved.draft.name.orEmpty(),
+        return saved.toComposeDraft()
+    }
+
+    /**
+     * Merges the local draft with the source's own composer draft.
+     *
+     * The server copy wins only when its `updated_at` is newer than the local save (or when
+     * the server does not publish a timestamp, in which case it is authoritative). A draft
+     * that exists only locally stays usable; a draft that exists only on the server is
+     * offered with its sequence so the next save advances instead of colliding. Attachments
+     * and polls are client-only, so they survive a server takeover.
+     */
+    override suspend fun loadStoredDraft(
+        sourceId: String,
+        channelId: String,
+    ): ComposeStoredDraft? {
+        val repository = draftRepository
+        val localSaved = repository?.let {
+            runCatching { it.get(draftKey(sourceId, channelId)) }.getOrNull()
+        }
+        val localDraft = localSaved?.toComposeDraft()
+        val connector = composeDraftConnector(sourceId)
+        val key = connector?.composerDraftKey(PostDraftTargetKind.CHANNEL, channelId)
+        if (connector == null || key == null) {
+            return localDraft?.let { ComposeStoredDraft(draft = it) }
+        }
+        val remoteDoc = runCatching { connector.getDraft(key) }.getOrNull()?.getOrNull()
+        val remoteDraft = remoteDoc?.let { decodeServerDraft(it) }?.takeIf { !it.isEmpty }
+        if (remoteDraft == null) {
+            return localDraft?.let { ComposeStoredDraft(draft = it) }
+        }
+        if (localDraft == null || localSaved == null) {
+            return ComposeStoredDraft(
+                draft = remoteDraft,
+                remoteSequence = remoteDoc.sequence,
+                baseDraft = remoteDraft,
+                origin = ComposeDraftOrigin.Server,
+            )
+        }
+        val remoteUpdatedAt = remoteUpdatedAt(connector, key)
+        val serverNewer = remoteUpdatedAt == null ||
+            remoteUpdatedAt > localSaved.updatedAtEpochMillis
+        if (!serverNewer) {
+            return ComposeStoredDraft(
+                draft = localDraft,
+                remoteSequence = remoteDoc.sequence,
+                baseDraft = remoteDraft,
+                origin = ComposeDraftOrigin.Local,
+            )
+        }
+        val merged = remoteDraft.withClientOnlyFieldsFrom(localDraft)
+        return ComposeStoredDraft(
+            draft = merged,
+            remoteSequence = remoteDoc.sequence,
+            baseDraft = remoteDraft,
+            origin = if (merged == remoteDraft) {
+                ComposeDraftOrigin.Server
+            } else {
+                ComposeDraftOrigin.Merged
+            },
         )
     }
 
@@ -274,6 +341,85 @@ class DomainComposeDependencies(
 
     override suspend fun discardDraft(sourceId: String, channelId: String) {
         draftRepository?.discard(draftKey(sourceId, channelId))
+    }
+
+    /**
+     * Saves the local copy first, then the server draft for a source that serves one.
+     *
+     * A 409 is returned as a real choice instead of being retried with `force_save`; the
+     * local copy is already durable, so cancelling the dialog loses nothing typed here.
+     */
+    override suspend fun saveStoredDraft(
+        sourceId: String,
+        channelId: String,
+        draft: ComposeDraft,
+        remoteSequence: Int?,
+        baseDraft: ComposeDraft?,
+        force: Boolean,
+    ): ComposeDraftSaveOutcome {
+        try {
+            saveDraft(sourceId, channelId, draft)
+        } catch (cancel: kotlinx.coroutines.CancellationException) {
+            throw cancel
+        } catch (failure: Throwable) {
+            return ComposeDraftSaveOutcome.Failed(failure.message ?: "草稿保存失败")
+        }
+        val connector = composeDraftConnector(sourceId)
+        val key = connector?.composerDraftKey(PostDraftTargetKind.CHANNEL, channelId)
+        if (connector == null || key == null) {
+            return ComposeDraftSaveOutcome.Saved()
+        }
+        val saved = try {
+            connector.saveDraft(
+                key = key,
+                data = encodeServerDraft(draft, channelId),
+                sequence = remoteSequence ?: 0,
+                force = force,
+            )
+        } catch (cancel: kotlinx.coroutines.CancellationException) {
+            throw cancel
+        } catch (failure: Throwable) {
+            return ComposeDraftSaveOutcome.Failed(failure.message ?: "服务器草稿保存失败")
+        }
+        return saved.fold(
+            onSuccess = { ComposeDraftSaveOutcome.Saved(it.sequence) },
+            onFailure = { failure ->
+                if (failure !is RemoteDraftConflictException) {
+                    return@fold ComposeDraftSaveOutcome.Failed(
+                        failure.message ?: "服务器草稿保存失败",
+                    )
+                }
+                val remoteDoc = try {
+                    connector.getDraft(key).getOrNull()
+                } catch (cancel: kotlinx.coroutines.CancellationException) {
+                    throw cancel
+                } catch (_: Throwable) {
+                    null
+                } ?: return@fold ComposeDraftSaveOutcome.Failed(
+                    "服务器草稿已在别处更新，但读取服务器版本失败；本机内容已保存",
+                )
+                ComposeDraftSaveOutcome.Conflict(
+                    base = baseDraft,
+                    local = draft,
+                    remote = remoteDoc.let(::decodeServerDraft),
+                    remoteSequence = remoteDoc.sequence,
+                    canForce = connector.supportsForceSave,
+                )
+            },
+        )
+    }
+
+    override suspend fun discardStoredDraft(
+        sourceId: String,
+        channelId: String,
+        remoteSequence: Int?,
+    ) {
+        runCatching { discardDraft(sourceId, channelId) }
+        val connector = composeDraftConnector(sourceId) ?: return
+        val key = connector.composerDraftKey(PostDraftTargetKind.CHANNEL, channelId) ?: return
+        // Best-effort: sending or clearing already succeeded locally, and a stale server
+        // copy is less harmful than turning a successful post into a failure dialog.
+        runCatching { connector.deleteDraft(key, remoteSequence ?: 0) }
     }
 
     override suspend fun pickAttachment(): PostAttachment? = attachmentPicker?.pickImage()
@@ -379,6 +525,24 @@ class DomainComposeDependencies(
     private fun draftKey(sourceId: String, channelId: String): PostDraftKey =
         PostDraftKey(sourceId, PostDraftTargetKind.CHANNEL, channelId)
 
+    /**
+     * The server draft connector, only when the source declares the capability.
+     *
+     * A connector that exists while the source denies the capability is a wiring mismatch;
+     * the composer must not write a draft the source says it cannot serve.
+     */
+    private fun composeDraftConnector(sourceId: String): DraftConnector? {
+        val registry = draftConnectorRegistry ?: return null
+        val source = runCatching { sourceRepository.getSource(sourceId) }.getOrNull() ?: return null
+        if (!source.capabilities.supportsServerDrafts) return null
+        return registry.drafts(sourceId)
+    }
+
+    private suspend fun remoteUpdatedAt(connector: DraftConnector, key: String): Long? =
+        runCatching { connector.getDrafts(0, DRAFT_LOOKUP_LIMIT) }.getOrNull()?.getOrNull()
+            ?.firstOrNull { it.key == key }
+            ?.updatedAtEpochMillis
+
     private companion object {
         /**
          * Discourse's handle grammar. Anything else is not a mention the endpoint would
@@ -422,3 +586,48 @@ private fun List<Channel>.flattenChannels(): List<Channel> =
     flatMap { channel -> listOf(channel) + channel.children.flattenChannels() }
 
 private const val UNGROUPED_COMPOSE = "未分组"
+
+/** Maps a persisted local draft into the composer's payload (attachments included). */
+private fun SavedPostDraft.toComposeDraft(): ComposeDraft = ComposeDraft(
+    title = draft.title.orEmpty(),
+    body = draft.content,
+    attachments = draft.resolvedAttachments,
+    poll = draft.poll,
+    water = draft.water,
+    original = draft.original,
+    authorName = draft.name.orEmpty(),
+)
+
+/** Writer payload for the Discourse composer draft (`reply`/`title`/`categoryId`). */
+private fun encodeServerDraft(draft: ComposeDraft, channelId: String): String =
+    buildJsonObject {
+        put("reply", draft.body)
+        put("title", draft.title)
+        put("action", "create_topic")
+        channelId.toIntOrNull()?.let { put("categoryId", it) }
+    }.toString()
+
+/**
+ * Reads only the fields the composer owns from a server payload.
+ *
+ * A source that stores a different JSON shape yields an empty draft instead of an
+ * exception; the empty draft is then ignored and the local copy stays authoritative.
+ */
+private fun decodeServerDraft(remote: RemoteDraft): ComposeDraft {
+    val body = runCatching { Json.parseToJsonElement(remote.data).jsonObject }.getOrNull()
+        ?: return ComposeDraft()
+    fun text(key: String): String =
+        body[key]?.jsonPrimitive?.contentOrNull.orEmpty()
+    return ComposeDraft(title = text("title"), body = text("reply"))
+}
+
+/** Server drafts cannot carry files, polls or author overrides; the local copy keeps them. */
+private fun ComposeDraft.withClientOnlyFieldsFrom(local: ComposeDraft): ComposeDraft = copy(
+    attachments = local.attachments,
+    poll = local.poll,
+    water = local.water,
+    original = local.original,
+    authorName = local.authorName,
+)
+
+private const val DRAFT_LOOKUP_LIMIT = 50

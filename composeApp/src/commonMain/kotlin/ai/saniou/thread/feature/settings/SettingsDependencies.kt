@@ -200,7 +200,9 @@ interface SettingsDependencies {
     suspend fun saveWebDavConfig(config: WebDavConfig?): Result<Unit> =
         Result.failure(backupNotWired())
 
-    suspend fun backupToWebDav(): Result<UserDataExport> = Result.failure(backupNotWired())
+    /** [force] overwrites a remote file this device did not last read. */
+    suspend fun backupToWebDav(force: Boolean = false): Result<UserDataExport> =
+        Result.failure(backupNotWired())
 
     suspend fun restoreFromWebDav(): Result<UserDataImportReport> =
         Result.failure(backupNotWired())

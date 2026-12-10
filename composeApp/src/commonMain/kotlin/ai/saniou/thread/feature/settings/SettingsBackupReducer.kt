@@ -121,6 +121,21 @@ internal object SettingsBackupReducer {
                 it.copy(running = null, feedback = BackupFeedback(event.message ?: "备份失败", isError = true))
             }
 
+            SettingsBackupEvent.BackupToWebDavConflict -> withBackup(state) {
+                it.copy(
+                    running = null,
+                    webDavConflict = true,
+                    feedback = BackupFeedback("远程备份已更新，请选择保留本机或使用远程版本"),
+                )
+            }
+
+            SettingsBackupEvent.CancelWebDavConflict -> withBackup(state) {
+                it.copy(webDavConflict = false)
+            }
+
+            SettingsBackupEvent.WebDavKeepLocal -> onWebDavKeepLocal(state)
+            SettingsBackupEvent.WebDavUseRemote -> onWebDavUseRemote(state)
+
             SettingsBackupEvent.RestoreRequested -> onRestoreRequested(state)
             SettingsBackupEvent.CancelRestore -> withBackup(state) { it.copy(restoreConfirm = false) }
 
@@ -395,7 +410,30 @@ internal object SettingsBackupReducer {
         val next = state.copy(
             backup = backup.copy(running = BackupOperation.Backup, feedback = null),
         )
-        return SettingsReduction(next, listOf(SettingsBackupEffect.BackupToWebDav))
+        return SettingsReduction(next, listOf(SettingsBackupEffect.BackupToWebDav()))
+    }
+
+    /** 保留本机: explicit force backup, the only path that overwrites without If-Match. */
+    private fun onWebDavKeepLocal(state: SettingsState): SettingsReduction {
+        val backup = state.backup
+        if (backup.running != null || !backup.webDavConflict) return state.reduction()
+        val next = state.copy(
+            backup = backup.copy(
+                webDavConflict = false,
+                running = BackupOperation.Backup,
+                feedback = null,
+            ),
+        )
+        return SettingsReduction(next, listOf(SettingsBackupEffect.BackupToWebDav(force = true)))
+    }
+
+    /** 使用远程: the normal restore confirm path, so the overwrite stays explicit. */
+    private fun onWebDavUseRemote(state: SettingsState): SettingsReduction {
+        val backup = state.backup
+        if (backup.running != null || !backup.webDavConflict) return state.reduction()
+        return withBackup(state) {
+            it.copy(webDavConflict = false, restoreConfirm = true)
+        }
     }
 
     private fun onRestoreRequested(state: SettingsState): SettingsReduction {

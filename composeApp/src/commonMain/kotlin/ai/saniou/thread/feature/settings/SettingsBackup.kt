@@ -111,6 +111,8 @@ data class SettingsBackup(
     val payloadCheck: BackupPayloadCheck = BackupPayloadCheck.Empty,
     val importConfirm: String? = null,
     val restoreConfirm: Boolean = false,
+    /** 远程已更新 dialog: the remote ETag no longer matches this device's. */
+    val webDavConflict: Boolean = false,
     val clearConfigConfirm: Boolean = false,
     val lastExport: BackupSummary? = null,
     val lastExportDestination: String? = null,
@@ -293,6 +295,12 @@ sealed interface SettingsBackupEvent : SettingsEvent {
     data class BackupToWebDavSucceeded(val summary: BackupSummary) : SettingsBackupEvent
     data class BackupToWebDavFailed(val message: String?) : SettingsBackupEvent
 
+    /** HTTP 412: the remote file changed; ask keep-local vs use-remote instead of overwriting. */
+    data object BackupToWebDavConflict : SettingsBackupEvent
+    data object WebDavKeepLocal : SettingsBackupEvent
+    data object WebDavUseRemote : SettingsBackupEvent
+    data object CancelWebDavConflict : SettingsBackupEvent
+
     data object RestoreRequested : SettingsBackupEvent
     data object CancelRestore : SettingsBackupEvent
     data object ConfirmRestore : SettingsBackupEvent
@@ -312,6 +320,6 @@ sealed interface SettingsBackupEffect : SettingsEffect {
     data class Import(val payload: String) : SettingsBackupEffect
 
     data object ReadImportFile : SettingsBackupEffect
-    data object BackupToWebDav : SettingsBackupEffect
+    data class BackupToWebDav(val force: Boolean = false) : SettingsBackupEffect
     data object RestoreFromWebDav : SettingsBackupEffect
 }

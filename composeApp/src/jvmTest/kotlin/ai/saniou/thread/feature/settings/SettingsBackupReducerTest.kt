@@ -131,6 +131,34 @@ class SettingsBackupReducerTest {
     }
 
     @Test
+    fun aRemoteUpdateOffersKeepLocalOrUseRemote() {
+        val running = loadedBackupState(stored).let {
+            backupReduce(it, SettingsBackupEvent.BackupToWebDavRequested)
+        }
+        assertIs<SettingsBackupEffect.BackupToWebDav>(running.effects.single())
+        assertFalse(running.effects.single().let { (it as SettingsBackupEffect.BackupToWebDav).force })
+
+        val conflict = backupReduce(running.state, SettingsBackupEvent.BackupToWebDavConflict)
+        assertTrue(conflict.state.backup.webDavConflict)
+        assertNull(conflict.state.backup.running)
+
+        // 保留本机 is an explicit force backup, not a silent retry.
+        val keep = backupReduce(conflict.state, SettingsBackupEvent.WebDavKeepLocal)
+        assertFalse(keep.state.backup.webDavConflict)
+        val force = assertIs<SettingsBackupEffect.BackupToWebDav>(keep.effects.single())
+        assertTrue(force.force)
+
+        // 使用远程 goes through the normal restore confirm.
+        val useRemote = backupReduce(conflict.state, SettingsBackupEvent.WebDavUseRemote)
+        assertTrue(useRemote.state.backup.restoreConfirm)
+        assertTrue(useRemote.effects.isEmpty())
+
+        val cancelled = backupReduce(conflict.state, SettingsBackupEvent.CancelWebDavConflict)
+        assertFalse(cancelled.state.backup.webDavConflict)
+        assertTrue(cancelled.effects.isEmpty())
+    }
+
+    @Test
     fun restoreRequiresASavedConfigAndAnExplicitConfirm() {
         val withoutConfig = backupReduce(loadedBackupState(config = null), SettingsBackupEvent.RestoreRequested)
         assertTrue(withoutConfig.effects.isEmpty())

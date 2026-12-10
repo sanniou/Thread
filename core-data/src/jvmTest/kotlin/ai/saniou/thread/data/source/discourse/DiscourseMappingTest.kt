@@ -3,6 +3,7 @@ package ai.saniou.thread.data.source.discourse
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseBookmark
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseDraft
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseDraftsResponse
+import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseNotification
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscourseNotificationsResponse
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscoursePost
 import ai.saniou.thread.data.source.discourse.remote.dto.DiscoursePostActionType
@@ -173,6 +174,39 @@ class DiscourseMappingTest {
         assertEquals("1", first.data["count"])
         assertEquals(12, page.totalRowsNotifications)
         assertEquals(8999L, page.seenNotificationId)
+    }
+
+    @Test
+    fun chatNotificationIdsComeOnlyFromThePayload() {
+        val notification = DiscourseNotification(
+            id = 7,
+            notificationType = 30,
+            read = false,
+            createdAt = "2026-01-02T00:00:00Z",
+            data = buildJsonObject {
+                put("chat_channel_id", JsonPrimitive(15))
+                put("chat_message_id", JsonPrimitive(99))
+                put("display_username", JsonPrimitive("alice"))
+            },
+        ).toDomain("https://forum.example")
+
+        assertEquals(30, notification.typeId)
+        assertEquals("15", notification.chatChannelId)
+        assertEquals("99", notification.chatMessageId)
+        assertNull(notification.chatThreadId)
+
+        val plain = DiscourseNotification(
+            id = 8,
+            notificationType = 2,
+            read = false,
+            createdAt = "2026-01-02T00:00:00Z",
+            data = buildJsonObject { put("topic_title", JsonPrimitive("普通回复")) },
+        ).toDomain("https://forum.example")
+
+        // No chat keys in the payload means no invented deep-link ids.
+        assertNull(plain.chatChannelId)
+        assertNull(plain.chatMessageId)
+        assertNull(plain.chatThreadId)
     }
 
     @Test

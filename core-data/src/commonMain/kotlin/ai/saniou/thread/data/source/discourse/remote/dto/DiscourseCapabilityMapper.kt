@@ -223,6 +223,9 @@ internal fun DiscourseNotification.toDomain(sourceBaseUrl: String): Notification
         title = fancyTitle ?: dataObject["topic_title"],
         actorUsername = actor,
         actorAvatar = avatarTemplate?.avatarUrl()?.resolveDiscourseUrl(sourceBaseUrl),
+        chatChannelId = dataObject["chat_channel_id"]?.takeIf(String::isNotBlank),
+        chatMessageId = dataObject["chat_message_id"]?.takeIf(String::isNotBlank),
+        chatThreadId = dataObject["chat_thread_id"]?.takeIf(String::isNotBlank),
         canonicalUrl = topicId?.let { id ->
             buildString {
                 append(sourceBaseUrl.trimEnd('/'))

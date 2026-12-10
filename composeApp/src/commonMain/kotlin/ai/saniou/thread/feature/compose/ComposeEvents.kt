@@ -118,6 +118,8 @@ sealed interface ComposeEvent {
         val sourceId: String,
         val channelId: String,
         val draft: ComposeDraft,
+        /** Server-backed drafts say so in the restore prompt; local-only keeps null/Local. */
+        val origin: ComposeDraftOrigin? = null,
     ) : ComposeEvent
 
     /** Explicit restore of [ComposeState.pendingDraft]. */
@@ -131,6 +133,21 @@ sealed interface ComposeEvent {
     data object DraftSaved : ComposeEvent
 
     data class DraftSaveFailed(val message: String) : ComposeEvent
+
+    /** The server advanced the draft sequence (HTTP 409); nothing is overwritten yet. */
+    data class DraftConflictDetected(val conflict: ComposeDraftConflict) : ComposeEvent
+
+    /** 保留本地: force-save the local text over the server draft. */
+    data object DraftConflictKeepLocal : ComposeEvent
+
+    /** 用服务器: adopt the server text, keeping client-only attachments/poll. */
+    data object DraftConflictUseServer : ComposeEvent
+
+    /** 合并: take the server side of fields the local edit did not change, then force-save. */
+    data object DraftConflictMerge : ComposeEvent
+
+    /** 取消: keep the local text and stop retrying until the next edit. */
+    data object DraftConflictDismissed : ComposeEvent
 
     /** Explicit "清除草稿": clears the form and deletes the persisted copy. */
     data object ClearDraft : ComposeEvent
@@ -216,6 +233,22 @@ sealed interface ComposeEffect {
         val original: Boolean = false,
         /** Anonymous display name; blank means the signed-in account. */
         val authorName: String = "",
+    ) : ComposeEffect
+
+    /** Force-save after 保留本地 / 合并; [remoteSequence] is the sequence seen in the conflict. */
+    data class SaveDraftForced(
+        val sourceId: String,
+        val channelId: String,
+        val draft: ComposeDraft,
+        val remoteSequence: Int,
+    ) : ComposeEffect
+
+    /** Write the adopted server text locally and advance the sequence; no server write. */
+    data class AdoptRemoteDraft(
+        val sourceId: String,
+        val channelId: String,
+        val remote: ComposeDraft,
+        val remoteSequence: Int,
     ) : ComposeEffect
 
     /** Debounced by the store (800 ms); an empty payload discards the stored copy. */

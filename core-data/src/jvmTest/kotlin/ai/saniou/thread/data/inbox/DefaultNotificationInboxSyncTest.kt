@@ -129,9 +129,16 @@ class DefaultNotificationInboxSyncTest {
         // 5 = liked, 19 = liked_consolidated: both are a real like on the reader's post.
         assertEquals(InboxKind.LIKE, inboxKindForNotificationType(5))
         assertEquals(InboxKind.LIKE, inboxKindForNotificationType(19))
-        // 25 = reaction: discourse-reactions is plugin-owned and may be any emoji, so the
-        // mapper keeps the honest SYSTEM fallback instead of claiming a like.
-        assertEquals(InboxKind.SYSTEM, inboxKindForNotificationType(25))
+        // 25 = reaction: it is a real emoji response, but not the same claim as a like.
+        assertEquals(InboxKind.REACTION, inboxKindForNotificationType(25))
+        assertEquals(InboxKind.BOOST, inboxKindForNotificationType(43))
+        assertEquals(InboxKind.BOOKMARK_REMINDER, inboxKindForNotificationType(24))
+        // Chat ids map to their own kind; 40 is chat_watched_thread, not following_replied.
+        assertEquals(InboxKind.MENTION, inboxKindForNotificationType(32))
+        assertEquals(InboxKind.CHAT, inboxKindForNotificationType(30))
+        assertEquals(InboxKind.CHAT, inboxKindForNotificationType(31))
+        assertEquals(InboxKind.CHAT, inboxKindForNotificationType(33))
+        assertEquals(InboxKind.CHAT, inboxKindForNotificationType(40))
     }
 
     @Test

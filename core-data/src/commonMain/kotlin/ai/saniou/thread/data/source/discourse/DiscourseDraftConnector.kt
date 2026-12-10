@@ -3,6 +3,7 @@ package ai.saniou.thread.data.source.discourse
 import ai.saniou.thread.data.source.discourse.remote.dto.toDomain
 import ai.saniou.thread.domain.model.forum.RemoteDraft
 import ai.saniou.thread.domain.model.forum.RemoteDraftConflictException
+import ai.saniou.thread.domain.model.forum.PostDraftTargetKind
 import ai.saniou.thread.domain.model.forum.RemoteDraftSaveResult
 import ai.saniou.thread.domain.source.DraftConnector
 
@@ -11,6 +12,14 @@ class DiscourseDraftConnector internal constructor(
     private val context: DiscourseConnectorContext,
 ) : DraftConnector {
     override val sourceId: String get() = context.sourceId
+
+    override val supportsForceSave: Boolean get() = true
+
+    override fun composerDraftKey(targetKind: PostDraftTargetKind, targetId: String): String? =
+        when (targetKind) {
+            PostDraftTargetKind.CHANNEL -> newTopicDraftKey(targetId)
+            PostDraftTargetKind.TOPIC -> replyDraftKey(context.sourceId, targetId)
+        }
 
     override suspend fun getDrafts(offset: Int, limit: Int): Result<List<RemoteDraft>> =
         discourseCall { context.api.getDrafts(offset, limit) }
@@ -82,3 +91,8 @@ class DiscourseDraftConnector internal constructor(
         Result.failure(error)
     }
 }
+
+/** Stable composer draft keys; the posting connector and the draft connector share them. */
+internal fun newTopicDraftKey(channelId: String): String = "thread:new:$channelId"
+
+internal fun replyDraftKey(sourceId: String, topicId: String): String = "thread:$sourceId:$topicId"

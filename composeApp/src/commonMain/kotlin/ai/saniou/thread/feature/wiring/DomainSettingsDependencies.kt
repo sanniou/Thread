@@ -259,8 +259,8 @@ class DomainSettingsDependencies(
         // SyncRepository returns Unit; the Result wrapper is this port's contract.
         syncPort { runCatching { it.saveWebDavConfig(config) } }
 
-    override suspend fun backupToWebDav(): Result<UserDataExport> =
-        syncPort { it.backupToWebDav() }
+    override suspend fun backupToWebDav(force: Boolean): Result<UserDataExport> =
+        syncPort { it.backupToWebDav(force) }
 
     override suspend fun restoreFromWebDav(): Result<UserDataImportReport> =
         syncPort { it.restoreFromWebDav() }

@@ -24,6 +24,18 @@ enum class InboxKind {
      */
     LIKE,
 
+    /** An emoji reaction (`notification_type` 25); plugin-owned, not a like. */
+    REACTION,
+
+    /** A boost (`notification_type` 43, discourse-boosts). */
+    BOOST,
+
+    /** A bookmark reminder (`notification_type` 24). */
+    BOOKMARK_REMINDER,
+
+    /** Any Discourse chat notification (mention, message, invitation, ...). */
+    CHAT,
+
     SUBSCRIPTION_UPDATE,
     READER_UPDATE,
     SYSTEM,

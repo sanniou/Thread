@@ -200,6 +200,11 @@ class ThreadProfileLoader(
                 } else {
                     null
                 },
+                sitePreferencesUrl = if (ownProfile) {
+                    sitePreferencesUrl(source, profile)
+                } else {
+                    null
+                },
             )
         }
     }
@@ -317,6 +322,17 @@ class ThreadProfileLoader(
             followerCount = card.fansCount?.toInt(),
             followingCount = card.followCount?.toInt(),
         )
+    }
+
+    /**
+     * The source's own account page for the signed-in user.
+     *
+     * Only a source that answers a real URL gets the affordance; the username comes from
+     * the loaded profile, never from a guess (a blank profile has no page).
+     */
+    private fun sitePreferencesUrl(source: String, profile: UserProfile?): String? {
+        val username = profile?.username?.takeIf { it.isNotBlank() } ?: return null
+        return connectorRegistry.source(source)?.profilePreferencesUrl(username)
     }
 
     /**

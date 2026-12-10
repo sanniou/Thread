@@ -49,6 +49,9 @@ class ComposeStore(
     private var tagsJob: Job? = null
     private var loadedDraftKey: String? = null
     private var started: Boolean = false
+    /** Per source/channel: server sequence + the version it represented (in-memory only). */
+    private val remoteSequences = mutableMapOf<String, Int>()
+    private val baseDrafts = mutableMapOf<String, ComposeDraft>()
 
     fun start() {
         if (started) return
@@ -111,6 +114,8 @@ class ComposeStore(
             is ComposeEffect.RefreshChannels -> refreshChannels(effect.sourceId)
             is ComposeEffect.Submit -> submit(effect)
             is ComposeEffect.PersistDraft -> scheduleDraftSave(effect)
+            is ComposeEffect.SaveDraftForced -> saveForced(effect)
+            is ComposeEffect.AdoptRemoteDraft -> adoptRemote(effect)
             is ComposeEffect.DiscardDraft -> discardDraft(effect)
             ComposeEffect.PickAttachment -> pickAttachment(media = false)
             ComposeEffect.PickMedia -> pickAttachment(media = true)
@@ -264,10 +269,19 @@ class ComposeStore(
         loadedDraftKey = key
         draftLoadJob?.cancel()
         draftLoadJob = scope.launch {
-            val draft = runCatching { dependencies.loadDraft(sourceId, channelId) }.getOrNull()
-            if (draft != null) {
-                dispatch(ComposeEvent.DraftLoaded(sourceId, channelId, draft))
-            }
+            val stored = runCatching { dependencies.loadStoredDraft(sourceId, channelId) }
+                .getOrNull()
+            if (stored == null) return@launch
+            stored.remoteSequence?.let { remoteSequences[key] = it }
+            stored.baseDraft?.let { baseDrafts[key] = it }
+            dispatch(
+                ComposeEvent.DraftLoaded(
+                    sourceId = sourceId,
+                    channelId = channelId,
+                    draft = stored.draft,
+                    origin = stored.origin,
+                ),
+            )
         }
     }
 
@@ -281,27 +295,124 @@ class ComposeStore(
 
     private suspend fun persist(effect: ComposeEffect.PersistDraft) {
         if (mutableState.value.success != null) return
+        // A conflict is resolved by the reader, never by the next debounce tick.
+        if (mutableState.value.draftConflict != null) return
         if (effect.draft.isEmpty) {
             // An emptied form must not leave a stored draft behind.
-            runCatching { dependencies.discardDraft(effect.sourceId, effect.channelId) }
+            val storageKey = key(effect.sourceId, effect.channelId)
+            runCatching {
+                dependencies.discardStoredDraft(
+                    sourceId = effect.sourceId,
+                    channelId = effect.channelId,
+                    remoteSequence = remoteSequences[storageKey],
+                )
+            }
+            remoteSequences.remove(storageKey)
+            baseDrafts.remove(storageKey)
             dispatch(ComposeEvent.DraftSaved)
             return
         }
         dispatch(ComposeEvent.DraftSaveStarted)
-        runCatching {
-            dependencies.saveDraft(effect.sourceId, effect.channelId, effect.draft)
-        }.fold(
-            onSuccess = { dispatch(ComposeEvent.DraftSaved) },
-            onFailure = { error ->
-                dispatch(ComposeEvent.DraftSaveFailed(error.message ?: "草稿保存失败"))
-            },
-        )
+        val storageKey = key(effect.sourceId, effect.channelId)
+        val outcome = runCatching {
+            dependencies.saveStoredDraft(
+                sourceId = effect.sourceId,
+                channelId = effect.channelId,
+                draft = effect.draft,
+                remoteSequence = remoteSequences[storageKey],
+                baseDraft = baseDrafts[storageKey],
+            )
+        }.getOrElse { error ->
+            ComposeDraftSaveOutcome.Failed(error.message ?: "草稿保存失败")
+        }
+        applySaveOutcome(storageKey, effect.draft, outcome)
+    }
+
+    private fun saveForced(effect: ComposeEffect.SaveDraftForced) {
+        draftSaveJob?.cancel()
+        draftSaveJob = scope.launch {
+            val storageKey = key(effect.sourceId, effect.channelId)
+            dispatch(ComposeEvent.DraftSaveStarted)
+            val outcome = runCatching {
+                dependencies.saveStoredDraft(
+                    sourceId = effect.sourceId,
+                    channelId = effect.channelId,
+                    draft = effect.draft,
+                    remoteSequence = effect.remoteSequence,
+                    baseDraft = baseDrafts[storageKey],
+                    force = true,
+                )
+            }.getOrElse { error ->
+                ComposeDraftSaveOutcome.Failed(error.message ?: "草稿保存失败")
+            }
+            applySaveOutcome(storageKey, effect.draft, outcome)
+        }
+    }
+
+    /** Applies one save outcome: sequence bookkeeping, saved status or a real conflict. */
+    private fun applySaveOutcome(
+        storageKey: String,
+        draft: ComposeDraft,
+        outcome: ComposeDraftSaveOutcome,
+    ) {
+        when (outcome) {
+            is ComposeDraftSaveOutcome.Saved -> {
+                outcome.remoteSequence?.let { remoteSequences[storageKey] = it }
+                baseDrafts[storageKey] = draft
+                dispatch(ComposeEvent.DraftSaved)
+            }
+
+            is ComposeDraftSaveOutcome.Conflict -> dispatch(
+                ComposeEvent.DraftConflictDetected(
+                    ComposeDraftConflict(
+                        base = outcome.base,
+                        local = outcome.local,
+                        remote = outcome.remote,
+                        remoteSequence = outcome.remoteSequence,
+                        canForce = outcome.canForce,
+                    ),
+                ),
+            )
+
+            is ComposeDraftSaveOutcome.Failed ->
+                dispatch(ComposeEvent.DraftSaveFailed(outcome.message))
+        }
+    }
+
+    /**
+     * Adopts the server text without writing it back: the server already has it, only this
+     * device's mirror and sequence need to advance.
+     */
+    private fun adoptRemote(effect: ComposeEffect.AdoptRemoteDraft) {
+        draftSaveJob?.cancel()
+        scope.launch {
+            val storageKey = key(effect.sourceId, effect.channelId)
+            remoteSequences[storageKey] = effect.remoteSequence
+            baseDrafts[storageKey] = effect.remote
+            runCatching {
+                dependencies.saveDraft(effect.sourceId, effect.channelId, effect.remote)
+            }.fold(
+                onSuccess = { dispatch(ComposeEvent.DraftSaved) },
+                onFailure = { error ->
+                    dispatch(ComposeEvent.DraftSaveFailed(error.message ?: "草稿保存失败"))
+                },
+            )
+        }
     }
 
     private fun discardDraft(effect: ComposeEffect.DiscardDraft) {
         draftSaveJob?.cancel()
         scope.launch {
-            runCatching { dependencies.discardDraft(effect.sourceId, effect.channelId) }
+            val storageKey = key(effect.sourceId, effect.channelId)
+            runCatching {
+                dependencies.discardStoredDraft(
+                    sourceId = effect.sourceId,
+                    channelId = effect.channelId,
+                    remoteSequence = remoteSequences[storageKey],
+                )
+            }
+            remoteSequences.remove(storageKey)
+            baseDrafts.remove(storageKey)
             dispatch(ComposeEvent.DraftSaved)
         }
     }
@@ -335,8 +446,19 @@ class ComposeStore(
         val snapshot = mutableState.value
         val sourceId = snapshot.selectedSourceId ?: return
         val channelId = snapshot.selectedChannelId ?: return
-        runCatching { dependencies.discardDraft(sourceId, channelId) }
+        val storageKey = key(sourceId, channelId)
+        runCatching {
+            dependencies.discardStoredDraft(
+                sourceId = sourceId,
+                channelId = channelId,
+                remoteSequence = remoteSequences[storageKey],
+            )
+        }
+        remoteSequences.remove(storageKey)
+        baseDrafts.remove(storageKey)
     }
+
+    private fun key(sourceId: String, channelId: String): String = "$sourceId|$channelId"
 
     private fun loadPhrases() {
         scope.launch {

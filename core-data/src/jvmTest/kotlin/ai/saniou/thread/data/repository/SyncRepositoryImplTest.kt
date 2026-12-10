@@ -3,11 +3,15 @@ package ai.saniou.thread.data.repository
 import ai.saniou.thread.data.database.createDatabase
 import ai.saniou.thread.data.mapper.toEntity
 import ai.saniou.thread.data.sync.webdav.UserDataRemoteTransport
+import ai.saniou.thread.data.sync.webdav.WebDavDocument
+import ai.saniou.thread.data.sync.webdav.WebDavPrecondition
+import ai.saniou.thread.data.sync.webdav.WebDavWriteResult
 import ai.saniou.thread.db.Database
 import ai.saniou.thread.domain.model.bookmark.Bookmark
 import ai.saniou.thread.domain.model.source.SourceDescriptor
 import ai.saniou.thread.domain.model.source.SourceType
 import ai.saniou.thread.domain.model.sync.WebDavConfig
+import ai.saniou.thread.domain.model.sync.WebDavRemoteChangedException
 import ai.saniou.thread.domain.repository.Source
 import ai.saniou.thread.domain.source.ForumDetailConnector
 import ai.saniou.thread.domain.source.ForumSearchConnector
@@ -23,6 +27,7 @@ import ai.saniou.thread.domain.source.UserRelationConnector
 import app.cash.sqldelight.async.coroutines.synchronous
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
@@ -75,6 +80,43 @@ class SyncRepositoryImplTest {
         target.close()
     }
 
+    @Test
+    fun aRemoteChangeIsAConflictAndForceIsAnExplicitOverwrite() = runBlocking {
+        val db = testDatabase()
+        val transport = MemoryTransport()
+        val repository = SyncRepositoryImpl(db.database, TestCatalog(), transport)
+        val config = WebDavConfig("https://dav.example.com/thread.json", "dev", "test")
+        repository.saveWebDavConfig(config)
+
+        // First backup creates the file and stores its ETag.
+        repository.backupToWebDav().getOrThrow()
+        assertEquals(WebDavPrecondition.CreateOnly, transport.lastPrecondition)
+        val storedEtag = repository.observeWebDavConfig().first()?.etag
+        assertTrue(storedEtag != null)
+
+        // Another device advances the file: our stored ETag no longer matches.
+        transport.etag = "\"other-device\""
+        val conflict = repository.backupToWebDav()
+        assertTrue(conflict.isFailure)
+        assertTrue(conflict.exceptionOrNull() is WebDavRemoteChangedException)
+
+        // 保留本机 is the only path that writes without If-Match.
+        repository.backupToWebDav(force = true).getOrThrow()
+        assertEquals(WebDavPrecondition.None, transport.lastPrecondition)
+
+        // 使用远程 records the version it read, so the next backup uses If-Match.
+        transport.etag = "\"third-device\""
+        repository.restoreFromWebDav().getOrThrow()
+        assertEquals("\"third-device\"", repository.observeWebDavConfig().first()?.etag)
+        repository.backupToWebDav().getOrThrow()
+        assertEquals(
+            WebDavPrecondition.Match("\"third-device\""),
+            transport.lastPrecondition,
+        )
+
+        db.close()
+    }
+
     private fun testDatabase(): TestDatabase {
         val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
         Database.Schema.synchronous().create(driver)
@@ -91,14 +133,25 @@ private data class TestDatabase(
 
 private class MemoryTransport : UserDataRemoteTransport {
     var payload: String? = null
+    var etag: String? = null
+    var lastPrecondition: WebDavPrecondition? = null
 
-    override suspend fun write(config: WebDavConfig, payload: String): Result<Unit> {
+    override suspend fun write(
+        config: WebDavConfig,
+        payload: String,
+        precondition: WebDavPrecondition,
+    ): Result<WebDavWriteResult> {
+        lastPrecondition = precondition
+        if (precondition is WebDavPrecondition.Match && precondition.etag != etag) {
+            return Result.failure(WebDavRemoteChangedException())
+        }
         this.payload = payload
-        return Result.success(Unit)
+        etag = "\"v${(etag?.hashCode() ?: 0) + payload.length}\""
+        return Result.success(WebDavWriteResult(etag))
     }
 
-    override suspend fun read(config: WebDavConfig): Result<String> =
-        payload?.let { Result.success(it) }
+    override suspend fun read(config: WebDavConfig): Result<WebDavDocument> =
+        payload?.let { Result.success(WebDavDocument(it, etag)) }
             ?: Result.failure(IllegalStateException("No backup"))
 }
 

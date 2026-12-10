@@ -21,6 +21,16 @@ data class NotificationItem(
     val actorUsername: String? = null,
     val actorAvatar: String? = null,
     /**
+     * Chat destination ids, present only when the notification payload carries them.
+     *
+     * Discourse chat notifications write `chat_channel_id` (and sometimes a message/thread
+     * id) into `data`; a non-chat notification leaves these null instead of borrowing a
+     * topic id that would open the wrong page.
+     */
+    val chatChannelId: String? = null,
+    val chatMessageId: String? = null,
+    val chatThreadId: String? = null,
+    /**
      * Canonical page for this notification, when the source can build one from real
      * payload fields (Discourse: `{base}/t/{slug}/{topicId}[/{postNumber}]`). Null means
      * the source did not report an addressable page.

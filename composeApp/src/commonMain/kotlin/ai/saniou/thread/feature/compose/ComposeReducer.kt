@@ -98,6 +98,12 @@ object ComposeReducer {
         ComposeEvent.DraftSaveStarted -> ComposeDraftReducer.saveStarted(state)
         ComposeEvent.DraftSaved -> ComposeDraftReducer.saved(state)
         is ComposeEvent.DraftSaveFailed -> ComposeDraftReducer.saveFailed(state, event.message)
+        is ComposeEvent.DraftConflictDetected ->
+            conflictDetected(state, event.conflict)
+        ComposeEvent.DraftConflictKeepLocal -> conflictKeepLocal(state)
+        ComposeEvent.DraftConflictUseServer -> conflictUseServer(state)
+        ComposeEvent.DraftConflictMerge -> conflictMerge(state)
+        ComposeEvent.DraftConflictDismissed -> conflictDismissed(state)
 
         ComposeEvent.ClearDraft -> ComposeDraftReducer.clear(state)
         ComposeEvent.DraftRestoreAccepted -> ComposeDraftReducer.restoreAccepted(state)

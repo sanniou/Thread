@@ -8,6 +8,7 @@ import ai.saniou.thread.data.sync.UserDataBundle
 import ai.saniou.thread.data.sync.toDomain
 import ai.saniou.thread.data.sync.toSnapshot
 import ai.saniou.thread.data.sync.webdav.UserDataRemoteTransport
+import ai.saniou.thread.data.sync.webdav.WebDavPrecondition
 import ai.saniou.thread.db.Database
 import ai.saniou.thread.db.table.BookmarkTag
 import ai.saniou.thread.domain.model.reader.FeedSource
@@ -107,23 +108,71 @@ class SyncRepositoryImpl(
                 }
             }
 
-    override suspend fun saveWebDavConfig(config: WebDavConfig?) = withContext(ioDispatcher) {
+    private suspend fun currentWebDavConfigSnapshot(): WebDavConfigSnapshot? =
+        database.keyValueQueries.getKeyValue(WEBDAV_CONFIG_KEY)
+            .executeAsOneOrNull()
+            ?.content
+            ?.let { runCatching { json.decodeFromString<WebDavConfigSnapshot>(it) }.getOrNull() }
+
+    override suspend fun saveWebDavConfig(config: WebDavConfig?) =
+        persistWebDavConfig(config, preserveEtag = true)
+
+    /**
+     * [preserveEtag] keeps the stored validator when the settings form submits an
+     * unchanged endpoint (its draft has no ETag field). Transport-driven writes pass
+     * false so a server without ETag really clears the old one.
+     */
+    private suspend fun persistWebDavConfig(
+        config: WebDavConfig?,
+        preserveEtag: Boolean,
+    ) = withContext(ioDispatcher) {
         if (config == null) {
             database.keyValueQueries.deleteKeyValue(WEBDAV_CONFIG_KEY)
         } else {
+            val saved = if (preserveEtag) {
+                val current = currentWebDavConfigSnapshot()
+                if (current != null && current.endpoint == config.endpoint) {
+                    config.copy(etag = config.etag ?: current.etag)
+                } else {
+                    config.copy(etag = null)
+                }
+            } else {
+                config
+            }
             database.keyValueQueries.insertKeyValue(
                 WEBDAV_CONFIG_KEY,
-                json.encodeToString(WebDavConfigSnapshot.fromDomain(config)),
+                json.encodeToString(WebDavConfigSnapshot.fromDomain(saved)),
             )
         }
         Unit
     }
 
-    override suspend fun backupToWebDav(): Result<UserDataExport> {
+    override suspend fun backupToWebDav(force: Boolean): Result<UserDataExport> {
         val config = currentWebDavConfig()
             ?: return Result.failure(IllegalStateException("请先配置 WebDAV"))
         return exportUserData().fold(
-            onSuccess = { export -> webDav.write(config, export.payload).map { export } },
+            onSuccess = { export ->
+                val knownEtag = config.etag
+                val precondition = when {
+                    force -> WebDavPrecondition.None
+                    // A weak validator cannot satisfy If-Match (strong comparison), so it
+                    // degrades to create-only: an existing file is a conflict, never a
+                    // silent overwrite.
+                    knownEtag != null && !knownEtag.startsWith("W/") ->
+                        WebDavPrecondition.Match(knownEtag)
+
+                    else -> WebDavPrecondition.CreateOnly
+                }
+                webDav.write(config, export.payload, precondition).fold(
+                    onSuccess = { written ->
+                        // Persist the new validator; a server without ETag keeps null so the
+                        // next backup is create-only again instead of trusting a stale tag.
+                        persistWebDavConfig(config.copy(etag = written.etag), preserveEtag = false)
+                        Result.success(export)
+                    },
+                    onFailure = { Result.failure(it) },
+                )
+            },
             onFailure = { Result.failure(it) },
         )
     }
@@ -132,7 +181,12 @@ class SyncRepositoryImpl(
         val config = currentWebDavConfig()
             ?: return Result.failure(IllegalStateException("请先配置 WebDAV"))
         return webDav.read(config).fold(
-            onSuccess = { importUserData(it) },
+            onSuccess = { document ->
+                importUserData(document.payload).onSuccess {
+                    // The file this device now mirrors is the one it just read.
+                    persistWebDavConfig(config.copy(etag = document.etag), preserveEtag = false)
+                }
+            },
             onFailure = { Result.failure(it) },
         )
     }
@@ -300,11 +354,13 @@ private data class WebDavConfigSnapshot(
     val endpoint: String,
     val username: String,
     val password: String,
+    /** Missing in version-1 documents; null means the next write is create-only. */
+    val etag: String? = null,
 ) {
-    fun toDomain() = WebDavConfig(endpoint, username, password)
+    fun toDomain() = WebDavConfig(endpoint, username, password, etag)
 
     companion object {
         fun fromDomain(value: WebDavConfig) =
-            WebDavConfigSnapshot(value.endpoint, value.username, value.password)
+            WebDavConfigSnapshot(value.endpoint, value.username, value.password, value.etag)
     }
 }

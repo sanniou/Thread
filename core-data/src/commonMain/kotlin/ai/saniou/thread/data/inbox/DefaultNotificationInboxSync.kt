@@ -190,25 +190,28 @@ internal fun notificationEventId(sourceId: String, notificationId: String): Stri
     "$sourceId:notif:$notificationId"
 
 /**
- * Discourse `notification_type` → [InboxKind]. Only types whose meaning is
- * documented are mapped; every other type (badges, bookmarks, reminders, reactions,
- * plugin-owned ids) and every unknown id falls back to [InboxKind.SYSTEM] instead
- * of being guessed into a reply or a mention.
+ * Discourse `notification_type` → [InboxKind].
  *
- * 1 mentioned · 15 group_mentioned · 29 chat_mention → MENTION
- * 2 replied · 3 quoted · 40 following_replied → REPLY
+ * 1 mentioned · 15 group_mentioned · 29 chat_mention · 32 chat_group_mention → MENTION
+ * 2 replied · 3 quoted → REPLY
  * 5 liked · 19 liked_consolidated → LIKE
+ * 25 reaction → REACTION (an emoji, not a like)
+ * 43 boost → BOOST
+ * 24 bookmark_reminder → BOOKMARK_REMINDER
+ * 30 chat_message · 31 chat_invitation · 33 chat_quoted_post · 40 chat_watched_thread → CHAT
  * 9 posted · 13 invited_to_topic · 17 watching_first_post · 18 topic_reminder ·
  * 41 following_created_topic · 42 circles_new_topic → SUBSCRIPTION_UPDATE
  *
- * 25 `reaction` deliberately stays SYSTEM: discourse-reactions is a plugin whose
- * payload may be any emoji, so "a reaction happened" is not the same claim as
- * "someone liked your post".
+ * Unknown ids stay [InboxKind.SYSTEM]. 40 is chat_watched_thread, not following_replied.
  */
 internal fun inboxKindForNotificationType(typeId: Int): InboxKind = when (typeId) {
-    1, 15, 29 -> InboxKind.MENTION
-    2, 3, 40 -> InboxKind.REPLY
+    1, 15, 29, 32 -> InboxKind.MENTION
+    2, 3 -> InboxKind.REPLY
     5, 19 -> InboxKind.LIKE
+    25 -> InboxKind.REACTION
+    43 -> InboxKind.BOOST
+    24 -> InboxKind.BOOKMARK_REMINDER
+    30, 31, 33, 40 -> InboxKind.CHAT
     9, 13, 17, 18, 41, 42 -> InboxKind.SUBSCRIPTION_UPDATE
     else -> InboxKind.SYSTEM
 }

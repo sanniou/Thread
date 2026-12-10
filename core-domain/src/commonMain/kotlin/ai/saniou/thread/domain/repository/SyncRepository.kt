@@ -12,6 +12,7 @@ interface SyncRepository {
 
     fun observeWebDavConfig(): Flow<WebDavConfig?>
     suspend fun saveWebDavConfig(config: WebDavConfig?)
-    suspend fun backupToWebDav(): Result<UserDataExport>
+    /** [force] overwrites a file this device did not last read; without it a change is a conflict. */
+    suspend fun backupToWebDav(force: Boolean = false): Result<UserDataExport>
     suspend fun restoreFromWebDav(): Result<UserDataImportReport>
 }

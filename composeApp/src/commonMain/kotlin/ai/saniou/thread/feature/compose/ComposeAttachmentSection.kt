@@ -142,7 +142,11 @@ internal fun ComposeDraftPrompt(
             verticalArrangement = Arrangement.spacedBy(spacing.s2),
         ) {
             Text(
-                text = "发现未发布的草稿",
+                text = when (state.pendingDraftOrigin) {
+                    ComposeDraftOrigin.Server -> "发现服务器上的未发布草稿"
+                    ComposeDraftOrigin.Merged -> "发现草稿（已合并服务器与本机内容）"
+                    else -> "发现未发布的草稿"
+                },
                 style = typography.label,
                 color = colors.ink,
             )

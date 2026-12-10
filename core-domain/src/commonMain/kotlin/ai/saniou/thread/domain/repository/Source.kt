@@ -148,6 +148,16 @@ interface Source {
     val publicBaseUrl: String get() = ""
 
     /**
+     * The site's own account-preferences page for [username], when it has one.
+     *
+     * Discourse exposes `/u/{username}/preferences/account`, which is the only profile
+     * writer it supports (there is no `updateProfile` on its connector). The host opens
+     * this in the existing in-app WebView instead of showing a native edit sheet that
+     * could only fail. Sources without such a page return null.
+     */
+    fun profilePreferencesUrl(username: String): String? = null
+
+    /**
      * 获取板块详情
      */
     fun getChannel(channelId: String): Flow<Channel?>

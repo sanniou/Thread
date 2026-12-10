@@ -75,6 +75,21 @@ data class ComposeDraftSaveCall(
     val draft: ComposeDraft,
 )
 
+data class ComposeStoredSaveCall(
+    val sourceId: String,
+    val channelId: String,
+    val draft: ComposeDraft,
+    val remoteSequence: Int?,
+    val baseDraft: ComposeDraft?,
+    val force: Boolean,
+)
+
+data class ComposeStoredDiscardCall(
+    val sourceId: String,
+    val channelId: String,
+    val remoteSequence: Int?,
+)
+
 class FakeComposeDependencies(
     private val sourceList: List<ComposeSource> = testComposeSources,
     private val groups: List<ComposeChannelGroup> = testComposeChannelGroups,
@@ -107,6 +122,12 @@ class FakeComposeDependencies(
     val draftLoads: MutableList<Pair<String, String>> = mutableListOf()
     val draftSaves: MutableList<ComposeDraftSaveCall> = mutableListOf()
     val draftDiscards: MutableList<Pair<String, String>> = mutableListOf()
+    /** When set, [loadStoredDraft] returns this instead of wrapping the local draft. */
+    var storedDraft: ComposeStoredDraft? = null
+    /** When set, [saveStoredDraft] reports this after persisting the local copy. */
+    var storedSaveOutcome: ComposeDraftSaveOutcome? = null
+    val storedSaves: MutableList<ComposeStoredSaveCall> = mutableListOf()
+    val storedDiscards: MutableList<ComposeStoredDiscardCall> = mutableListOf()
     var pickCalls: Int = 0
     val mentionCalls: MutableList<Pair<String, String>> = mutableListOf()
 
@@ -204,6 +225,43 @@ class FakeComposeDependencies(
     override suspend fun discardDraft(sourceId: String, channelId: String) {
         draftDiscards += sourceId to channelId
         drafts.remove(key(sourceId, channelId))
+    }
+
+    override suspend fun loadStoredDraft(
+        sourceId: String,
+        channelId: String,
+    ): ComposeStoredDraft? {
+        storedDraft?.let { return it }
+        return loadDraft(sourceId, channelId)?.let { ComposeStoredDraft(draft = it) }
+    }
+
+    override suspend fun saveStoredDraft(
+        sourceId: String,
+        channelId: String,
+        draft: ComposeDraft,
+        remoteSequence: Int?,
+        baseDraft: ComposeDraft?,
+        force: Boolean,
+    ): ComposeDraftSaveOutcome {
+        saveDraft(sourceId, channelId, draft)
+        storedSaves += ComposeStoredSaveCall(
+            sourceId = sourceId,
+            channelId = channelId,
+            draft = draft,
+            remoteSequence = remoteSequence,
+            baseDraft = baseDraft,
+            force = force,
+        )
+        return storedSaveOutcome ?: ComposeDraftSaveOutcome.Saved()
+    }
+
+    override suspend fun discardStoredDraft(
+        sourceId: String,
+        channelId: String,
+        remoteSequence: Int?,
+    ) {
+        discardDraft(sourceId, channelId)
+        storedDiscards += ComposeStoredDiscardCall(sourceId, channelId, remoteSequence)
     }
 
     override suspend fun pickAttachment(): PostAttachment? {

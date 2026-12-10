@@ -225,6 +225,7 @@ private fun ProfileActions(
     val typography = ThreadTheme.typography
     val spacing = ThreadTheme.spacing
     val onEditProfile = dependencies.onEditProfile
+    val onEditInSite = dependencies.onOpenSitePreferences
     val onFollow = dependencies.onFollow?.takeIf { profile.canFollow != false }
     val onMessage = dependencies.onMessage
 
@@ -232,6 +233,13 @@ private fun ProfileActions(
         onEditProfile != null -> ThreadButton(
             text = "编辑资料",
             onClick = onEditProfile,
+            variant = ThreadButtonVariant.Secondary,
+            modifier = Modifier.fillMaxWidth().padding(top = spacing.s16),
+        )
+
+        onEditInSite != null -> ThreadButton(
+            text = "在站点中编辑",
+            onClick = onEditInSite,
             variant = ThreadButtonVariant.Secondary,
             modifier = Modifier.fillMaxWidth().padding(top = spacing.s16),
         )

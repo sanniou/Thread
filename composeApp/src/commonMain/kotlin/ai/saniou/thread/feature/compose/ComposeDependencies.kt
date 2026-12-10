@@ -3,6 +3,49 @@ package ai.saniou.thread.feature.compose
 import ai.saniou.thread.domain.model.forum.PostAttachment
 import ai.saniou.thread.domain.model.forum.PostPollDraft
 import ai.saniou.thread.domain.model.forum.UploadProgress
+import androidx.compose.runtime.Immutable
+
+/**
+ * Where the draft offered for restore came from.
+ *
+ * [Server] and [Merged] only appear for a source that really serves server drafts; the
+ * composer prints the origin instead of claiming a local copy when the text came from
+ * another device.
+ */
+enum class ComposeDraftOrigin { Local, Server, Merged }
+
+/** One stored draft plus the server-side bookkeeping the composer needs to save it again. */
+@Immutable
+data class ComposeStoredDraft(
+    val draft: ComposeDraft,
+    /** Null when the source has no server draft route (local-only stores). */
+    val remoteSequence: Int? = null,
+    /** Last version this client synced with the server; null when unknown. */
+    val baseDraft: ComposeDraft? = null,
+    val origin: ComposeDraftOrigin = ComposeDraftOrigin.Local,
+)
+
+/** Outcome of saving one draft, including the server's optimistic-lock conflict. */
+sealed interface ComposeDraftSaveOutcome {
+    /** [remoteSequence] is the new server sequence; null for a local-only store. */
+    data class Saved(val remoteSequence: Int? = null) : ComposeDraftSaveOutcome
+
+    data class Failed(val message: String) : ComposeDraftSaveOutcome
+
+    /**
+     * The server advanced the sequence before this save (HTTP 409).
+     *
+     * [base] is the last version this client believed the server had; it is null when the
+     * session never synced that key, and the dialog must then say so instead of inventing one.
+     */
+    data class Conflict(
+        val base: ComposeDraft?,
+        val local: ComposeDraft,
+        val remote: ComposeDraft,
+        val remoteSequence: Int,
+        val canForce: Boolean,
+    ) : ComposeDraftSaveOutcome
+}
 
 /**
  * The narrow port the Compose surface needs.
@@ -83,10 +126,44 @@ interface ComposeDependencies {
     /** The stored draft for this source/channel, or null when none exists. */
     suspend fun loadDraft(sourceId: String, channelId: String): ComposeDraft? = null
 
+    /**
+     * Local + server drafts already merged by the adapter (server wins when newer; a
+     * local-only draft stays usable). Defaults to the local store, so a fake that only
+     * overrides [loadDraft] keeps working.
+     */
+    suspend fun loadStoredDraft(sourceId: String, channelId: String): ComposeStoredDraft? =
+        loadDraft(sourceId, channelId)?.let { ComposeStoredDraft(draft = it) }
+
     /** Persists the draft; an empty payload must delete the stored copy instead. */
     suspend fun saveDraft(sourceId: String, channelId: String, draft: ComposeDraft) = Unit
 
+    /**
+     * Saves local and (when the source serves them) server drafts.
+     *
+     * [remoteSequence] is the sequence this client last saw; [baseDraft] is the content
+     * that sequence represented, used to describe a conflict. [force] may only be true
+     * when a previous outcome reported [ComposeDraftSaveOutcome.Conflict.canForce].
+     */
+    suspend fun saveStoredDraft(
+        sourceId: String,
+        channelId: String,
+        draft: ComposeDraft,
+        remoteSequence: Int?,
+        baseDraft: ComposeDraft?,
+        force: Boolean = false,
+    ): ComposeDraftSaveOutcome = runCatching { saveDraft(sourceId, channelId, draft) }.fold(
+        onSuccess = { ComposeDraftSaveOutcome.Saved() },
+        onFailure = { ComposeDraftSaveOutcome.Failed(it.message ?: "草稿保存失败") },
+    )
+
     suspend fun discardDraft(sourceId: String, channelId: String) = Unit
+
+    /** Deletes the local copy and, when present, the server draft at [remoteSequence]. */
+    suspend fun discardStoredDraft(
+        sourceId: String,
+        channelId: String,
+        remoteSequence: Int? = null,
+    ) = discardDraft(sourceId, channelId)
 
     /** Platform file picker; null when unavailable or cancelled. */
     suspend fun pickAttachment(): PostAttachment? = null

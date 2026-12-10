@@ -39,6 +39,8 @@ fun LoginWebView(
     strategy: LoginStrategy.WebView,
     onDismissRequest: () -> Unit,
     onCookieCaptured: (Map<String, String>) -> Unit,
+    /** Header title; 在站点中编辑 reuses this surface without claiming to be a login. */
+    title: String = "网页登录",
 ) {
     val state = rememberWebViewState(url = strategy.url)
     val navigator = rememberWebViewNavigator()
@@ -58,7 +60,11 @@ fun LoginWebView(
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        LoginWebViewHeader(strategy = strategy, onDismissRequest = onDismissRequest)
+        LoginWebViewHeader(
+            strategy = strategy,
+            title = title,
+            onDismissRequest = onDismissRequest,
+        )
         WebView(
             state = state,
             navigator = navigator,
@@ -70,6 +76,7 @@ fun LoginWebView(
 @Composable
 private fun LoginWebViewHeader(
     strategy: LoginStrategy.WebView,
+    title: String,
     onDismissRequest: () -> Unit,
 ) {
     val colors = ThreadTheme.colors
@@ -94,7 +101,7 @@ private fun LoginWebViewHeader(
         )
         Column(modifier = Modifier.padding(start = spacing.s2)) {
             Text(
-                text = "网页登录",
+                text = title,
                 style = typography.sectionTitle,
                 color = colors.ink,
             )

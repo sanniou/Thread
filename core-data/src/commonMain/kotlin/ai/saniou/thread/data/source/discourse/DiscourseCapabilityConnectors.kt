@@ -194,10 +194,12 @@ class DiscoursePostingConnector internal constructor(
     }
 
     /** Stable composer draft key for a reply; the server advances this draft's sequence. */
-    private fun replyDraftKey(topicId: String): String = "thread:$sourceId:$topicId"
+    private fun replyDraftKey(topicId: String): String =
+        ai.saniou.thread.data.source.discourse.replyDraftKey(sourceId, topicId)
 
     /** Stable composer draft key for a new topic. */
-    private fun newTopicDraftKey(channelId: String): String = "thread:new:$channelId"
+    private fun newTopicDraftKey(channelId: String): String =
+        ai.saniou.thread.data.source.discourse.newTopicDraftKey(channelId)
 
     private companion object {
         /**

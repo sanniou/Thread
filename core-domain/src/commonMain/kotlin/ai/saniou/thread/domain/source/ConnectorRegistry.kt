@@ -11,6 +11,7 @@ import ai.saniou.thread.domain.model.forum.Comment
 import ai.saniou.thread.domain.model.forum.FeedRequest
 import ai.saniou.thread.domain.model.forum.Poll
 import ai.saniou.thread.domain.model.forum.PostDraft
+import ai.saniou.thread.domain.model.forum.PostDraftTargetKind
 import ai.saniou.thread.domain.model.forum.PostFlagReason
 import ai.saniou.thread.domain.model.forum.PostReaction
 import ai.saniou.thread.domain.model.forum.PostReport
@@ -434,6 +435,22 @@ interface InviteConnector : SourceConnector {
 
 /** Server drafts (list/save/get/delete) with optimistic-lock sequences. */
 interface DraftConnector : SourceConnector {
+    /**
+     * `true` when [saveDraft] honours `force` and overwrites a conflicting server draft.
+     *
+     * A source without a force flag cannot resolve a conflict by keeping the local text;
+     * the composer then offers only the server version.
+     */
+    val supportsForceSave: Boolean get() = false
+
+    /**
+     * Server draft key for a composer target, or `null` when this connector has no such key.
+     *
+     * The key is the source's own routing string (`thread:new:{channelId}` for Discourse);
+     * callers must not derive it from the target id themselves.
+     */
+    fun composerDraftKey(targetKind: PostDraftTargetKind, targetId: String): String? = null
+
     suspend fun getDrafts(offset: Int = 0, limit: Int = 20): Result<List<RemoteDraft>>
 
     /** One draft; `null` when the server has no draft for [key]. */

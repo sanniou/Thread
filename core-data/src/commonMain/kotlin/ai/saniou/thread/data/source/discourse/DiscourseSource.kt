@@ -84,6 +84,12 @@ class DiscourseSource(
     override fun pagingProfile(surface: String): PagingProfile = pagingFamily.profile(surface)
     override fun topicUrl(topicId: String): String = "$baseUrl/t/$topicId"
     override val publicBaseUrl: String get() = baseUrl
+
+    override fun profilePreferencesUrl(username: String): String? {
+        val name = username.trim()
+        if (name.isBlank()) return null
+        return "$baseUrl/u/$name/preferences/account"
+    }
     override fun getFeedCursor(page: Int): String? = if (page <= 1) null else (page - 1).toString()
 
     override val isInitialized: Flow<Boolean> =

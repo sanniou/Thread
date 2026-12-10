@@ -13,6 +13,7 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -416,6 +417,128 @@ class ComposeStoreTest {
         assertTrue(dependencies.submitCalls.isEmpty(), "an unchecked draft must not post")
         assertEquals("@提及校验失败：网络超时", store.state.value.error)
         assertFalse(store.state.value.submitting)
+        store.stop()
+    }
+
+    @Test
+    fun aDraftConflictOffersKeepLocalUseServerAndMerge() = runTest {
+        val conflict = ComposeDraftConflict(
+            base = ComposeDraft(title = "基线标题", body = "基线正文"),
+            local = ComposeDraft(title = "本机标题", body = "本机正文"),
+            remote = ComposeDraft(title = "远端标题", body = "远端正文"),
+            remoteSequence = 7,
+            canForce = true,
+        )
+        val dependencies = FakeComposeDependencies()
+
+        // 保留本地: force-save the local text at the sequence the server reported.
+        val keep = createStore(dependencies, this)
+        keep.start()
+        advanceUntilIdle()
+        keep.dispatch(ComposeEvent.BodyChanged("本机正文"))
+        keep.dispatch(ComposeEvent.DraftConflictDetected(conflict))
+        assertEquals(ComposeDraftStatus.Conflict, keep.state.value.draftStatus)
+        keep.dispatch(ComposeEvent.DraftConflictKeepLocal)
+        advanceUntilIdle()
+        assertTrue(dependencies.storedSaves.last().force)
+        assertEquals(7, dependencies.storedSaves.last().remoteSequence)
+        assertEquals("本机正文", dependencies.storedSaves.last().draft.body)
+        keep.stop()
+
+        // 用服务器: the form shows the remote text and the local mirror follows it.
+        val useRemoteDependencies = FakeComposeDependencies()
+        val useRemote = createStore(useRemoteDependencies, this)
+        useRemote.start()
+        advanceUntilIdle()
+        useRemote.dispatch(ComposeEvent.BodyChanged("本机正文"))
+        useRemote.dispatch(ComposeEvent.DraftConflictDetected(conflict))
+        useRemote.dispatch(ComposeEvent.DraftConflictUseServer)
+        advanceUntilIdle()
+        assertEquals("远端正文", useRemote.state.value.body)
+        assertEquals("远端标题", useRemote.state.value.title)
+        assertEquals("远端正文", useRemoteDependencies.drafts["tieba:1"]?.body)
+        useRemote.stop()
+
+        // 合并: unchanged body takes the server text, changed title keeps the local one.
+        val mergeDependencies = FakeComposeDependencies()
+        val merge = createStore(mergeDependencies, this)
+        merge.start()
+        advanceUntilIdle()
+        merge.dispatch(ComposeEvent.TitleChanged("本机标题"))
+        merge.dispatch(ComposeEvent.BodyChanged("基线正文"))
+        merge.dispatch(
+            ComposeEvent.DraftConflictDetected(
+                conflict.copy(local = ComposeDraft(title = "本机标题", body = "基线正文")),
+            ),
+        )
+        merge.dispatch(ComposeEvent.DraftConflictMerge)
+        advanceUntilIdle()
+        assertTrue(mergeDependencies.storedSaves.last().force)
+        assertEquals("本机标题", mergeDependencies.storedSaves.last().draft.title)
+        assertEquals("远端正文", mergeDependencies.storedSaves.last().draft.body)
+        merge.stop()
+    }
+
+    @Test
+    fun aConflictWithoutForceOffersOnlyTheServerVersion() = runTest {
+        val store = createStore(FakeComposeDependencies(), this)
+        store.start()
+        advanceUntilIdle()
+        store.dispatch(ComposeEvent.BodyChanged("本机正文"))
+        store.dispatch(
+            ComposeEvent.DraftConflictDetected(
+                ComposeDraftConflict(
+                    local = ComposeDraft(body = "本机正文"),
+                    remote = ComposeDraft(body = "远端正文"),
+                    remoteSequence = 2,
+                    canForce = false,
+                ),
+            ),
+        )
+
+        // Neither 保留本地 nor 合并 may run for a connector without force_save.
+        store.dispatch(ComposeEvent.DraftConflictKeepLocal)
+        store.dispatch(ComposeEvent.DraftConflictMerge)
+        assertEquals(ComposeDraftStatus.Conflict, store.state.value.draftStatus)
+
+        store.dispatch(ComposeEvent.DraftConflictUseServer)
+        advanceUntilIdle()
+        assertEquals("远端正文", store.state.value.body)
+        assertNull(store.state.value.draftConflict)
+        store.stop()
+    }
+
+    /**
+     * Opened offline: this session never synced the key, so the first save returns a 409
+     * with no baseline. Every field is then unjudgeable, and the merge must keep what the
+     * reader typed instead of adopting the server text wholesale.
+     */
+    @Test
+    fun aConflictWithoutABaselineKeepsTheLocalTextAndCannotOfferMerge() = runTest {
+        val dependencies = FakeComposeDependencies()
+        val store = createStore(dependencies, this)
+        store.start()
+        advanceUntilIdle()
+        store.dispatch(ComposeEvent.TitleChanged("本机标题"))
+        store.dispatch(ComposeEvent.BodyChanged("本机正文"))
+        val conflict = ComposeDraftConflict(
+            base = null,
+            local = ComposeDraft(title = "本机标题", body = "本机正文"),
+            remote = ComposeDraft(title = "远端标题", body = "远端正文"),
+            remoteSequence = 9,
+            canForce = true,
+        )
+        assertFalse(conflict.canMerge, "a conflict with no baseline must not offer 合并")
+        store.dispatch(ComposeEvent.DraftConflictDetected(conflict))
+        store.dispatch(ComposeEvent.DraftConflictMerge)
+        advanceUntilIdle()
+
+        val saved = dependencies.storedSaves.last()
+        assertTrue(saved.force)
+        assertEquals("本机标题", saved.draft.title)
+        assertEquals("本机正文", saved.draft.body)
+        assertEquals("本机标题", store.state.value.title)
+        assertEquals("本机正文", store.state.value.body)
         store.stop()
     }
 }

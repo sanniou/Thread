@@ -348,7 +348,7 @@ private class ExecutorFakeSyncRepository : SyncRepository {
 
     override suspend fun saveWebDavConfig(config: WebDavConfig?) = Unit
 
-    override suspend fun backupToWebDav(): Result<UserDataExport> =
+    override suspend fun backupToWebDav(force: Boolean): Result<UserDataExport> =
         Result.failure(UnsupportedOperationException("not used"))
 
     override suspend fun restoreFromWebDav(): Result<UserDataImportReport> =

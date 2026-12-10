@@ -8,6 +8,8 @@ import ai.saniou.coreui.design.primitives.ThreadToastMessage
 import ai.saniou.coreui.design.primitives.ThreadToastTone
 import ai.saniou.coreui.design.tokens.ThreadTheme
 import ai.saniou.thread.domain.model.forum.Account
+import ai.saniou.thread.domain.model.user.LoginStrategy
+import ai.saniou.thread.feature.account.login.LoginWebView
 import ai.saniou.thread.ui.pages.profile.ThreadProfileDependencies
 import ai.saniou.thread.ui.pages.profile.ThreadProfileLoader
 import ai.saniou.thread.ui.pages.profile.ThreadProfilePage
@@ -27,6 +29,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.launch
 
 /**
@@ -134,6 +138,7 @@ internal fun ProfileSurface(
     var followBusy by remember(sourceId, userId) { mutableStateOf(false) }
     var followError by remember(sourceId, userId) { mutableStateOf<String?>(null) }
     var saveMessage by remember(sourceId, userId) { mutableStateOf<String?>(null) }
+    var openSiteUrl by remember(sourceId, userId) { mutableStateOf<String?>(null) }
     val dependencies by androidx.compose.runtime.produceState<ThreadProfileDependencies?>(
         null,
         loader,
@@ -192,6 +197,8 @@ internal fun ProfileSurface(
                     saveMessage = message
                     attempt += 1
                 },
+                onOpenSitePreferences = loaded.sitePreferencesUrl
+                    ?.let { url -> { openSiteUrl = url } },
             ),
         )
         ThreadToast(
@@ -201,5 +208,22 @@ internal fun ProfileSurface(
             onDismiss = { saveMessage = null },
             modifier = Modifier.fillMaxSize(),
         )
+        openSiteUrl?.let { url ->
+            // Reuses the login WebView route: the site's own preferences page keeps the
+            // signed-in cookies, and an empty target-key list means this is not a login.
+            Dialog(
+                onDismissRequest = { openSiteUrl = null },
+                properties = DialogProperties(usePlatformDefaultWidth = false),
+            ) {
+                Box(Modifier.fillMaxSize()) {
+                    LoginWebView(
+                        strategy = LoginStrategy.WebView(url = url),
+                        onDismissRequest = { openSiteUrl = null },
+                        onCookieCaptured = {},
+                        title = "在站点中编辑",
+                    )
+                }
+            }
+        }
     }
 }

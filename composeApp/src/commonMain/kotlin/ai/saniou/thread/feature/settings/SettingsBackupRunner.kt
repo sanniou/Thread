@@ -1,5 +1,7 @@
 package ai.saniou.thread.feature.settings
 
+import ai.saniou.thread.domain.model.sync.WebDavRemoteChangedException
+
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -46,7 +48,7 @@ internal class SettingsBackupRunner(
             is SettingsBackupEffect.Export -> export(effect.destination)
             is SettingsBackupEffect.Import -> import(effect.payload)
             SettingsBackupEffect.ReadImportFile -> readImportFile()
-            SettingsBackupEffect.BackupToWebDav -> backupToWebDav()
+            is SettingsBackupEffect.BackupToWebDav -> backupToWebDav(effect.force)
             SettingsBackupEffect.RestoreFromWebDav -> restoreFromWebDav()
         }
     }
@@ -156,8 +158,8 @@ internal class SettingsBackupRunner(
         )
     }
 
-    private suspend fun backupToWebDav() {
-        guarded { dependencies.backupToWebDav() }.fold(
+    private suspend fun backupToWebDav(force: Boolean) {
+        guarded { dependencies.backupToWebDav(force) }.fold(
             onSuccess = { export ->
                 dispatch(
                     SettingsBackupEvent.BackupToWebDavSucceeded(
@@ -166,7 +168,13 @@ internal class SettingsBackupRunner(
                 )
             },
             onFailure = { error ->
-                dispatch(SettingsBackupEvent.BackupToWebDavFailed(error.message))
+                if (!force && error is WebDavRemoteChangedException) {
+                    // Not a failure the reader can retry blindly: the remote has a version
+                    // this device never saw, so both sides must be named before writing.
+                    dispatch(SettingsBackupEvent.BackupToWebDavConflict)
+                } else {
+                    dispatch(SettingsBackupEvent.BackupToWebDavFailed(error.message))
+                }
             },
         )
     }

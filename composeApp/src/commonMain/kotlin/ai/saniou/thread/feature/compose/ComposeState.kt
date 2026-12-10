@@ -60,7 +60,31 @@ enum class ComposeChannelsPhase { Idle, Loading, Refreshing, Ready, Error }
  * host supplies a store; without one the surface stays [Untouched]/[Unsaved] and never
  * claims a save that did not happen.
  */
-enum class ComposeDraftStatus { Untouched, Unsaved, Saving, Saved, Error, Submitting, Submitted }
+enum class ComposeDraftStatus { Untouched, Unsaved, Saving, Saved, Error, Conflict, Submitting, Submitted }
+
+/**
+ * A 409 on the server draft: the version this client tried to write is stale.
+ *
+ * [base] is the last version this session synced with the server; null means the session
+ * never saw it and the dialog must not pretend to know it. [canForce] is the connector's
+ * own answer to "can I overwrite the server draft", not the page's guess.
+ */
+@Immutable
+data class ComposeDraftConflict(
+    val base: ComposeDraft? = null,
+    val local: ComposeDraft = ComposeDraft(),
+    val remote: ComposeDraft = ComposeDraft(),
+    val remoteSequence: Int = 0,
+    val canForce: Boolean = false,
+) {
+    /**
+     * Field-level merge needs all three versions. Without [base] there is no way to tell
+     * an untouched field from an edited one, so merging would silently replace the local
+     * text: only 保留本地 / 用服务器版本 are honest then.
+     */
+    val canMerge: Boolean
+        get() = canForce && base != null
+}
 
 /**
  * Poll editor state. Null on [ComposeState.poll] means "no poll"; an existing value
@@ -139,6 +163,10 @@ data class ComposeState(
     val draftError: String? = null,
     /** A stored draft found on open, offered for restore; the form stays untouched until chosen. */
     val pendingDraft: ComposeDraft? = null,
+    /** Where [pendingDraft] came from; null when nothing was offered. */
+    val pendingDraftOrigin: ComposeDraftOrigin? = null,
+    /** A real server conflict waiting for the reader's choice; autosave is held while set. */
+    val draftConflict: ComposeDraftConflict? = null,
     /** Recorded restore decision for the current stored draft (see [ComposeDraftDecision]). */
     val draftDecision: ComposeDraftDecision? = null,
     val attachments: List<ComposeAttachment> = emptyList(),
@@ -383,6 +411,7 @@ data class ComposeState(
             ComposeDraftStatus.Saving -> "草稿保存中…"
             ComposeDraftStatus.Saved -> "草稿已保存"
             ComposeDraftStatus.Error -> draftError?.let { "草稿保存失败：$it" } ?: "草稿保存失败"
+            ComposeDraftStatus.Conflict -> "草稿冲突，等待处理"
             ComposeDraftStatus.Submitting -> "正在发布…"
             ComposeDraftStatus.Submitted -> "已发布"
         }

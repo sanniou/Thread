@@ -521,6 +521,7 @@ class FakeSyncRepository : SyncRepository {
     var exportCount = 0
     var backupCount = 0
     var restoreCount = 0
+    val backupForces = mutableListOf<Boolean>()
 
     override suspend fun exportUserData(): Result<UserDataExport> {
         exportCount += 1
@@ -538,8 +539,9 @@ class FakeSyncRepository : SyncRepository {
         savedConfigs += config
     }
 
-    override suspend fun backupToWebDav(): Result<UserDataExport> {
+    override suspend fun backupToWebDav(force: Boolean): Result<UserDataExport> {
         backupCount += 1
+        backupForces += force
         return backupResult
     }
 

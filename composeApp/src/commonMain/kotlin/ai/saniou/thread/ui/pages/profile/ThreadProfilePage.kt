@@ -76,9 +76,19 @@ data class ThreadProfileDependencies(
      * re-reads the profile so the header shows the server's own values.
      */
     val editSupport: ThreadProfileEditSupport? = null,
+    /**
+     * The site's own preferences page for the signed-in account, when the source has one.
+     *
+     * Discourse exposes only this page (no `updateProfile`); the profile shows
+     * 在站点中编辑 and opens it in the existing in-app WebView instead of a dead
+     * native sheet.
+     */
+    val sitePreferencesUrl: String? = null,
     /** Called with the server's success message after a save, so the host can refresh. */
     val onProfileSaved: (String) -> Unit = {},
     val onEditProfile: (() -> Unit)? = null,
+    /** Opens [sitePreferencesUrl] in the in-app WebView; null hides 在站点中编辑. */
+    val onOpenSitePreferences: (() -> Unit)? = null,
     val onFollow: (() -> Unit)? = null,
     val onMessage: (() -> Unit)? = null,
     val onRetry: (() -> Unit)? = null,

@@ -239,6 +239,7 @@ internal fun rememberThreadSurfaceDependencies(
     val composeDependencies = remember(
             core.repositories.sourceRepository,
             core.repositories.postRepository,
+            core.repositories.connectorRegistry,
             core.drafts,
             host.attachmentPicker,
         ) {
@@ -248,6 +249,7 @@ internal fun rememberThreadSurfaceDependencies(
                 draftRepository = core.drafts,
                 attachmentPicker = host.attachmentPicker,
                 searchConnectorRegistry = core.repositories.connectorRegistry,
+                draftConnectorRegistry = core.repositories.connectorRegistry,
             )
         }
 

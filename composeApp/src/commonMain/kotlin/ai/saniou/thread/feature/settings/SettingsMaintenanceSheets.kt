@@ -59,6 +59,14 @@ internal fun SettingsMaintenanceSheets(
         )
     }
 
+    if (backup.webDavConflict) {
+        WebDavConflictSheet(
+            onDismiss = { onEvent(SettingsBackupEvent.CancelWebDavConflict) },
+            onKeepLocal = { onEvent(SettingsBackupEvent.WebDavKeepLocal) },
+            onUseRemote = { onEvent(SettingsBackupEvent.WebDavUseRemote) },
+        )
+    }
+
     if (backup.clearConfigConfirm) {
         SettingsConfirmSheet(
             title = "清除 WebDAV 配置？",
@@ -125,6 +133,59 @@ private fun SettingsConfirmSheet(
     ) {
         Text(
             text = body,
+            style = ThreadTheme.typography.uiBody,
+            color = ThreadTheme.colors.inkSecondary,
+            modifier = Modifier.padding(
+                horizontal = ThreadTheme.spacing.s6,
+                vertical = ThreadTheme.spacing.s4,
+            ),
+        )
+    }
+}
+
+/**
+ * 远程已更新: the file this device wanted to overwrite is not the one it last read.
+ *
+ * Both choices are explicit — keeping the local export overwrites the other device's
+ * file, using the remote one replaces local data after the normal restore confirm.
+ */
+@Composable
+private fun WebDavConflictSheet(
+    onDismiss: () -> Unit,
+    onKeepLocal: () -> Unit,
+    onUseRemote: () -> Unit,
+) {
+    ThreadSheetScaffold(
+        title = "远程备份已更新",
+        subtitle = "另一台设备写过这个文件",
+        onDismiss = onDismiss,
+        dismissContentDescription = "取消",
+        modifier = Modifier.testTag("settings-backup-webdav-conflict"),
+        actions = {
+            ThreadButton(
+                onClick = onDismiss,
+                text = "取消",
+                variant = ThreadButtonVariant.Quiet,
+                size = ThreadButtonSize.Compact,
+            )
+            ThreadButton(
+                onClick = onKeepLocal,
+                text = "保留本机并覆盖",
+                variant = ThreadButtonVariant.Destructive,
+                size = ThreadButtonSize.Compact,
+                modifier = Modifier.testTag("settings-backup-webdav-keep-local"),
+            )
+            ThreadButton(
+                onClick = onUseRemote,
+                text = "使用远程版本",
+                size = ThreadButtonSize.Compact,
+                modifier = Modifier.testTag("settings-backup-webdav-use-remote"),
+            )
+        },
+    ) {
+        Text(
+            text = "服务器上的备份文件已被其他设备更新。选择「保留本机并覆盖」会用这台设备的数据覆盖它；" +
+                "选择「使用远程版本」会先确认，再下载并覆盖同 id 的本机记录。",
             style = ThreadTheme.typography.uiBody,
             color = ThreadTheme.colors.inkSecondary,
             modifier = Modifier.padding(

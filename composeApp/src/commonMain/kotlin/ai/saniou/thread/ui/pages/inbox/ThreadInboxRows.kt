@@ -257,6 +257,9 @@ internal fun inboxSentence(event: InboxEvent): String {
         InboxKind.REPLY -> actor?.let { "$it 回复了你的帖子" } ?: event.title
         InboxKind.MENTION -> actor?.let { "$it 在帖子中提到了你" } ?: event.title
         InboxKind.LIKE -> actor?.let { "$it 赞了你的帖子" } ?: event.title
+        InboxKind.REACTION -> actor?.let { "$it 用表情回应了你的帖子" } ?: event.title
+        InboxKind.BOOST -> actor?.let { "$it Boost 了你的帖子" } ?: event.title
+        InboxKind.CHAT -> actor?.let { "$it 发来聊天消息" } ?: event.title
         InboxKind.SYSTEM -> when {
             // Rows synced before InboxKind.LIKE existed kept SYSTEM; their title is the
             // only evidence left, so it is read as a like instead of printed raw.
@@ -267,6 +270,7 @@ internal fun inboxSentence(event: InboxEvent): String {
         }
 
         InboxKind.ANNOUNCEMENT,
+        InboxKind.BOOKMARK_REMINDER,
         InboxKind.SUBSCRIPTION_UPDATE,
         InboxKind.READER_UPDATE,
         -> event.title

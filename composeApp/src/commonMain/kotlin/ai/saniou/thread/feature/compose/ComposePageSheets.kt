@@ -60,6 +60,9 @@ internal fun ComposePageSheets(
     if (state.draftListOpen) {
         ComposeDraftManagerSheet(state = state, onEvent = onEvent)
     }
+    state.draftConflict?.let { conflict ->
+        ComposeDraftConflictSheet(conflict = conflict, onEvent = onEvent)
+    }
     if (state.warningOpen) {
         ComposeWarningSheet(
             onDismiss = { onEvent(ComposeEvent.WarningDismissed) },

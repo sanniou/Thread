@@ -41,6 +41,7 @@ class FakeMaintenanceDependencies(
     val imports: MutableList<String> = mutableListOf()
     var backupCalls: Int = 0
         private set
+    val backupForces: MutableList<Boolean> = mutableListOf()
     var restoreCalls: Int = 0
         private set
     var clearImageCacheCalls: Int = 0
@@ -82,8 +83,9 @@ class FakeMaintenanceDependencies(
         return configSaveResult.onSuccess { webDav.value = config }
     }
 
-    override suspend fun backupToWebDav(): Result<UserDataExport> {
+    override suspend fun backupToWebDav(force: Boolean): Result<UserDataExport> {
         backupCalls += 1
+        backupForces += force
         return backupResult
     }
 
