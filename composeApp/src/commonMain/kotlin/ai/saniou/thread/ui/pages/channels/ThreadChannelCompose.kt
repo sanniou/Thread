@@ -117,6 +117,7 @@ internal fun ChannelComposeOverlay(
                 channelId = channelId,
                 channelName = channel.title,
                 supportsPoll = capabilities.supportsPollCreation,
+                supportsTags = capabilities.supportsTags,
                 // The page only paints success or the failure's own sentence; the new topic's
                 // id belongs to the host, which re-reads the list instead of opening it blind.
                 onSubmit = { submission ->
@@ -240,6 +241,7 @@ internal fun SavedPostDraft.toInitialDraft(
     // without byte-identical duplicates.
     attachments = draft.resolvedAttachments,
     poll = draft.poll,
+    tags = draft.tags,
 ).takeUnless { it.isEmpty }
 
 /** What 发布 actually sends: the raw editor text plus the already-normalized poll. */
@@ -248,6 +250,7 @@ internal fun ComposeSubmission.toPostDraft(): PostDraft = postDraftOf(
     body = body,
     attachments = attachments,
     poll = poll,
+    tags = tags,
 )
 
 /**
@@ -259,6 +262,7 @@ internal fun ComposeDraftState.toPostDraft(): PostDraft = postDraftOf(
     body = body,
     attachments = attachments,
     poll = poll,
+    tags = tags,
 )
 
 /** The one projection both composer payloads share; nothing is trimmed or repaired here. */
@@ -267,6 +271,7 @@ private fun postDraftOf(
     body: String,
     attachments: List<PostAttachment>,
     poll: PostPollDraft?,
+    tags: List<String>,
 ): PostDraft = PostDraft(
     content = body,
     title = title.takeIf { it.isNotBlank() },
@@ -275,4 +280,5 @@ private fun postDraftOf(
     attachment = attachments.singleOrNull(),
     attachments = attachments,
     poll = poll,
+    tags = tags,
 )

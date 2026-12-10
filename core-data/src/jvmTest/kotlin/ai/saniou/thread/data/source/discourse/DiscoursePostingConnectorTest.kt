@@ -336,6 +336,27 @@ class DiscoursePostingConnectorTest {
 
     /** A new topic has no floor to answer and uses its own channel-scoped draft key. */
     @Test
+    fun aNewTopicSendsItsTagsAndARepliesTagsAreRejected() = runBlocking {
+        val transport = RecordingDiscoursePostTransport()
+        val connector = DiscoursePostingConnector("forum", transport)
+
+        connector.createThread(
+            channelId = "5",
+            draft = PostDraft(title = "标题", content = "正文", tags = listOf("Kotlin", "中文")),
+        )
+
+        assertEquals(listOf("Kotlin", "中文"), transport.lastTags)
+
+        val error = assertFailsWith<IllegalArgumentException> {
+            connector.createReply(
+                topicId = "42",
+                draft = PostDraft(content = "回复", tags = listOf("Kotlin")),
+            )
+        }
+        assertTrue(error.message.orEmpty().contains("回复不能带标签"), error.message.orEmpty())
+    }
+
+    @Test
     fun aNewTopicSendsNoReplyFloorAndTheChannelDraftKey() = runBlocking {
         val transport = RecordingDiscoursePostTransport()
         val connector = DiscoursePostingConnector("forum", transport)

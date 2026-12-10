@@ -47,6 +47,14 @@ data class PostDraft(
     val subPostId: String? = null,
     /** Optional poll for a new topic. Replies never carry one. */
     val poll: PostPollDraft? = null,
+    /**
+     * Server tags carried by a **new topic**, in the author's order.
+     *
+     * Only a source that declares [ai.saniou.thread.domain.model.SourceCapabilities.supportsTags]
+     * reads this. Connectors without that capability must reject a non-empty list rather than
+     * publish the topic with the tags silently dropped; replies never carry tags.
+     */
+    val tags: List<String> = emptyList(),
 ) {
     /**
      * Files this draft actually carries: [attachments] in order, then the legacy single

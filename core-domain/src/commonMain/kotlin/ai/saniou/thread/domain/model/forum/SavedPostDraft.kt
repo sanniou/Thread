@@ -23,9 +23,10 @@ data class SavedPostDraft(
 ) {
     companion object {
         /**
-         * Version 2 stores an ordered attachment list. Version 1 documents (one optional
-         * `attachment`) still decode: their single file becomes the list's first entry.
+         * Version 3 adds topic tags. Version 2 stores an ordered attachment list; version 1
+         * documents (one optional `attachment`) still decode: their single file becomes the
+         * list's first entry. Missing tag fields decode as an empty list.
          */
-        const val CURRENT_VERSION = 2
+        const val CURRENT_VERSION = 3
     }
 }

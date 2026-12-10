@@ -98,6 +98,7 @@ fun ThreadComposePage(
         mutableStateOf(seedDraft?.attachments.orEmpty())
     }
     var poll by remember(editorKey) { mutableStateOf(seedDraft?.poll) }
+    var tags by remember(editorKey) { mutableStateOf(seedDraft?.tags.orEmpty()) }
     var edited by remember(editorKey) { mutableStateOf(false) }
     var submitting by remember(editorKey) { mutableStateOf(false) }
     var published by remember(editorKey) { mutableStateOf(false) }
@@ -115,7 +116,6 @@ fun ThreadComposePage(
     // never saved, and 取消 must not rewrite a payload the store already holds.
     var hasSavedDraft by remember(editorKey) { mutableStateOf(seedDraft != null) }
     var lastSavedDraft by remember(editorKey) { mutableStateOf(seedDraft) }
-
     val draftPayload = ComposeDraftState(
         sourceId = dependencies.sourceId,
         channelId = dependencies.channelId,
@@ -124,6 +124,7 @@ fun ThreadComposePage(
         body = bodyValue.text,
         attachments = attachments,
         poll = poll,
+        tags = tags,
     )
     val titleTooLong = title.length > ComposeLimits.TITLE_MAX_LENGTH
     val counterLimit = dependencies.maxBodyLength
@@ -138,7 +139,6 @@ fun ThreadComposePage(
         !published &&
         !closing &&
         !pickingAttachment
-
     val counterContent: (@Composable () -> Unit)? = if (
         counterLimit != null &&
         counterLimit - bodyValue.text.length <= ComposeLimits.COUNTER_PROXIMITY
@@ -194,7 +194,6 @@ fun ThreadComposePage(
             },
         )
     }
-
     fun publishNow() {
         if (!canPublish || submitting || published || closing) return
         submitting = true
@@ -205,6 +204,7 @@ fun ThreadComposePage(
                 body = bodyValue.text.trim(),
                 attachments = attachments,
                 poll = poll?.normalizedPoll(),
+                tags = tags.takeIf { dependencies.supportsTags }.orEmpty(),
             )
             val outcome = runSubmitStep { dependencies.onSubmit(submission) }
             outcome.fold(
@@ -265,13 +265,11 @@ fun ThreadComposePage(
             }
         }
     }
-
     fun editBody(next: TextFieldValue) {
         bodyValue = next
         edited = true
         submitError = null
     }
-
     /**
      * Appends a picked file. A cancelled pick changes nothing; a byte-identical duplicate is
      * rejected with a message instead of uploading twice, and [ThreadComposeDependencies.maxAttachments]
@@ -304,7 +302,6 @@ fun ThreadComposePage(
             }
         }
     }
-
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -415,6 +412,17 @@ fun ThreadComposePage(
                         },
                     )
                 }
+
+                ThreadComposeTagSection(
+                    tags = tags,
+                    supportsTags = dependencies.supportsTags,
+                    enabled = !submitting,
+                    onChange = { next ->
+                        tags = next
+                        edited = true
+                        submitError = null
+                    },
+                )
 
                 ThreadComposePollSection(
                     poll = poll,

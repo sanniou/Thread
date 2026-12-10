@@ -1138,6 +1138,7 @@ interface DiscourseApi {
      *   is stored flat and the notification chain is lost.
      * - `draft_key` lets the server advance `DraftSequence` for the composer draft; without it the
      *   saved draft resurrects after publishing and later saves hit 409.
+     * - `tags[]` is the new-topic tag list (Discourse `Topic#tags`); replies have no tag field.
      */
     @POST("posts.json")
     @FormUrlEncoded
@@ -1150,6 +1151,7 @@ interface DiscourseApi {
         @Field("target_recipients") targetRecipients: String? = null,
         @Field("reply_to_post_number") replyToPostNumber: Int? = null,
         @Field("draft_key") draftKey: String? = null,
+        @Field("tags[]") tags: List<String> = emptyList(),
     ): SaniouResult<DiscourseCreatePostResponse>
 
     /** Upload a temporary composer asset and return its Markdown-compatible URL. */

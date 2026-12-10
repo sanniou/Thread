@@ -34,6 +34,7 @@ internal class ProgressDiscoursePostTransport : DiscoursePostTransport {
         topicId: String?,
         replyToPostNumber: Int?,
         draftKey: String?,
+        tags: List<String>,
     ): DiscourseCreatePostResponse {
         lastRaw = raw
         return DiscourseCreatePostResponse(id = 9, topicId = 8, postNumber = 2)
@@ -53,6 +54,7 @@ internal class RecordingDiscoursePostTransport(
     var lastTopicId: String? = null
     var lastReplyToPostNumber: Int? = null
     var lastDraftKey: String? = null
+    var lastTags: List<String> = emptyList()
 
     override suspend fun upload(attachment: PostAttachment): DiscourseUploadResponse {
         calls += "upload"
@@ -74,6 +76,7 @@ internal class RecordingDiscoursePostTransport(
         topicId: String?,
         replyToPostNumber: Int?,
         draftKey: String?,
+        tags: List<String>,
     ): DiscourseCreatePostResponse {
         calls += "post"
         lastRaw = raw
@@ -82,6 +85,7 @@ internal class RecordingDiscoursePostTransport(
         lastTopicId = topicId
         lastReplyToPostNumber = replyToPostNumber
         lastDraftKey = draftKey
+        lastTags = tags
         return DiscourseCreatePostResponse(
             id = 9,
             topicId = topicId?.toLong() ?: 8,

@@ -37,6 +37,22 @@ class NmbPostingConnectorTest {
     }
 
     @Test
+    fun tagsAreRejectedBeforeAnyRequest() = runBlocking {
+        val api = FakeNmbXdApi()
+        val connector = NmbPostingConnector(api)
+
+        val error = assertFailsWith<IllegalArgumentException> {
+            connector.createThread(
+                channelId = "1",
+                draft = PostDraft(content = "正文", tags = listOf("Kotlin")),
+            )
+        }
+
+        assertTrue(error.message.orEmpty().contains("不支持话题标签"), error.message.orEmpty())
+        assertTrue(api.postThreadCalls.isEmpty(), "a tag the wire cannot carry must not be dropped")
+    }
+
+    @Test
     fun oneLegacyAttachmentStillPostsAsTheSingleImagePart() = runBlocking {
         val api = FakeNmbXdApi(onPostThread = { SUCCESS_PAGE })
         val connector = NmbPostingConnector(api)

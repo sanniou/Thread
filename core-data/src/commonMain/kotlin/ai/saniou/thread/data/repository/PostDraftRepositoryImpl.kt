@@ -106,6 +106,9 @@ class PostDraftRepositoryImpl(
     }
 }
 
+/** A tag never grows into a second paragraph; the composer's own cap is stricter. */
+private const val MAX_TAG_LENGTH = 50
+
 @Serializable
 private data class PersistedDraftIndexEntry(
     val sourceId: String,
@@ -129,7 +132,7 @@ private data class PersistedDraftIndexEntry(
 
 private fun PostDraft.isEmpty() =
     content.isBlank() && name.isNullOrBlank() && title.isNullOrBlank() &&
-        resolvedAttachments.isEmpty() && poll == null
+        resolvedAttachments.isEmpty() && poll == null && tags.isEmpty()
 
 @Serializable
 private data class PersistedPostDraft(
@@ -145,6 +148,8 @@ private data class PersistedPostDraft(
     val attachment: PersistedPostAttachment? = null,
     /** Version 2 ordered list; a version 1 document has none and uses [attachment]. */
     val attachments: List<PersistedPostAttachment> = emptyList(),
+    /** Version 3 topic tags; older documents have none and decode as empty. */
+    val tags: List<String> = emptyList(),
     val updatedAtEpochMillis: Long,
 ) {
     fun toDomain(expectedKey: PostDraftKey): SavedPostDraft {
@@ -174,6 +179,7 @@ private data class PersistedPostDraft(
                 // reader keeps seeing one; the ordered list stays authoritative.
                 attachment = files.firstOrNull(),
                 attachments = files,
+                tags = tags,
             ),
             updatedAtEpochMillis = updatedAtEpochMillis,
         )
@@ -193,6 +199,7 @@ private data class PersistedPostDraft(
             // single one, so a document never stores the same bytes twice.
             attachment = null,
             attachments = value.draft.resolvedAttachments.map(PersistedPostAttachment::fromDomain),
+            tags = value.draft.tags.map { it.take(MAX_TAG_LENGTH) },
             updatedAtEpochMillis = value.updatedAtEpochMillis,
         )
     }

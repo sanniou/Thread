@@ -36,6 +36,9 @@ class TiebaPollCapabilityTest {
                 assertFalse(source.capabilities.supportsPollVoting)
                 // Poll creation stays Discourse-only: the Tieba composer rejects a poll draft.
                 assertFalse(source.capabilities.supportsPollCreation)
+                // Tieba's addPost has no tag field; the composer hides 添加标签 and the
+                // connector rejects a tagged draft instead of dropping it.
+                assertFalse(source.capabilities.supportsTags)
             }
         }
     }

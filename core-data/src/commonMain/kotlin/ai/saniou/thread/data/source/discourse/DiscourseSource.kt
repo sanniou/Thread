@@ -793,6 +793,9 @@ internal val discourseSourceCapabilities = SourceCapabilities(
     supportsPrivateMessages = true,
     supportsPollCreation = true,
     supportsPollVoting = true,
+    // `POST /posts.json` for a new topic carries repeated `tags[]` form fields; replies have
+    // no tag field, so the composer gates the row on `supportsTopicCreation`.
+    supportsTags = true,
     supportsPostReactions = true,
     supportsTopicVote = true,
     supportsAcceptedAnswer = true,

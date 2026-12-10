@@ -898,6 +898,7 @@ private class ContractDiscoursePostTransport(
         topicId: String?,
         replyToPostNumber: Int?,
         draftKey: String?,
+        tags: List<String>,
     ): DiscourseCreatePostResponse = when (
         val result = api.createPost(
             raw = raw,
@@ -906,6 +907,7 @@ private class ContractDiscoursePostTransport(
             topicId = topicId,
             replyToPostNumber = replyToPostNumber,
             draftKey = draftKey,
+            tags = tags,
         )
     ) {
         is SaniouResult.Success -> result.data

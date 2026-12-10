@@ -26,6 +26,8 @@ class NmbPostingConnector(
     override val sourceId: String = NMBSourceId
 
     override suspend fun createThread(channelId: String, draft: PostDraft): PostResult {
+        require(draft.tags.isEmpty()) { "A岛不支持话题标签" }
+        require(draft.poll == null) { "A岛不支持投票" }
         val forumId = channelId.toIntOrNull()
             ?: throw IllegalArgumentException("Invalid NMB channel id: $channelId")
         val file = draft.requireAttachmentsWithinLimit(DRAFT_LABEL, limit = 1).singleOrNull()
@@ -42,6 +44,7 @@ class NmbPostingConnector(
     }
 
     override suspend fun createReply(topicId: String, draft: PostDraft): PostResult {
+        require(draft.tags.isEmpty()) { "A岛不支持话题标签" }
         val replyTopicId = topicId.toIntOrNull()
             ?: throw IllegalArgumentException("Invalid NMB topic id: $topicId")
         val file = draft.requireAttachmentsWithinLimit(DRAFT_LABEL, limit = 1).singleOrNull()

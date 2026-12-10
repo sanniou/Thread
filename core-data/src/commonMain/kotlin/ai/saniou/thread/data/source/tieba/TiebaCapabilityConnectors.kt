@@ -85,6 +85,7 @@ class TiebaPostingConnector internal constructor(
         onUploadProgress: (UploadProgress) -> Unit,
     ): PostResult {
         require(draft.poll == null) { "贴吧不支持投票" }
+        require(draft.tags.isEmpty()) { "贴吧不支持话题标签" }
         // Tieba's addPost carries one inline image markup; a longer list must fail loudly.
         val files = draft.requireAttachmentsWithinLimit(DRAFT_LABEL, limit = 1)
         require(draft.content.isNotBlank() || files.isNotEmpty() || !draft.title.isNullOrBlank()) {
@@ -127,6 +128,7 @@ class TiebaPostingConnector internal constructor(
         onUploadProgress: (UploadProgress) -> Unit,
     ): PostResult {
         require(draft.poll == null) { "贴吧不支持投票" }
+        require(draft.tags.isEmpty()) { "贴吧不支持话题标签" }
         val files = draft.requireAttachmentsWithinLimit(DRAFT_LABEL, limit = 1)
         require(draft.content.isNotBlank() || files.isNotEmpty()) { "回复内容和图片不能同时为空" }
 

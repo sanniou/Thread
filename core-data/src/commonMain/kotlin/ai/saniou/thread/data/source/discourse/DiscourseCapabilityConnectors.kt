@@ -59,6 +59,7 @@ class DiscoursePostingConnector internal constructor(
             title = title,
             category = channelId,
             draftKey = newTopicDraftKey(channelId),
+            tags = draft.tags,
         ).toPostResult()
     }
 
@@ -72,6 +73,7 @@ class DiscoursePostingConnector internal constructor(
     ): PostResult {
         // Discourse accepts `[poll]` in a reply as well; the capability is the source's,
         // not the surface's. The composer only offers the builder where it is declared.
+        require(draft.tags.isEmpty()) { "回复不能带标签" }
         val raw = prepareRaw(draft, onUploadProgress)
         require(raw.isNotBlank()) { "回复内容和附件不能同时为空" }
         return transport.createPost(
@@ -210,6 +212,7 @@ internal interface DiscoursePostTransport {
         topicId: String? = null,
         replyToPostNumber: Int? = null,
         draftKey: String? = null,
+        tags: List<String> = emptyList(),
     ): DiscourseCreatePostResponse
 }
 
@@ -247,6 +250,7 @@ private class ApiDiscoursePostTransport(
         topicId: String?,
         replyToPostNumber: Int?,
         draftKey: String?,
+        tags: List<String>,
     ): DiscourseCreatePostResponse = api.createPost(
         raw = raw,
         title = title,
@@ -254,6 +258,7 @@ private class ApiDiscoursePostTransport(
         topicId = topicId,
         replyToPostNumber = replyToPostNumber,
         draftKey = draftKey,
+        tags = tags,
     ).dataOrThrow()
 
     private fun <T> SaniouResult<T>.dataOrThrow(): T = when (this) {

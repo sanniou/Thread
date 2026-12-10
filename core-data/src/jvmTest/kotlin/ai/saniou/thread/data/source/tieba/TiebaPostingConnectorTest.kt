@@ -38,6 +38,20 @@ class TiebaPostingConnectorTest {
     }
 
     @Test
+    fun tagsAreRejectedBecauseTheComposerHidesTheRow() = runBlocking {
+        val connector = connector()
+
+        val error = assertFailsWith<IllegalArgumentException> {
+            connector.createThread(
+                channelId = "42",
+                draft = PostDraft(content = "正文", tags = listOf("Kotlin")),
+            )
+        }
+
+        assertTrue(error.message.orEmpty().contains("不支持话题标签"), error.message.orEmpty())
+    }
+
+    @Test
     fun aReplyWithTwoImagesIsRejectedToo() = runBlocking {
         val connector = connector()
 

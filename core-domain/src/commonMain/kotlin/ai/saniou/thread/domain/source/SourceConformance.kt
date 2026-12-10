@@ -225,6 +225,12 @@ object SourceConformance {
             if (capabilities.supportsPollCreation && posting == null) {
                 add("poll creation is advertised without a posting connector")
             }
+            if (capabilities.supportsTags && posting == null) {
+                add("topic tags are advertised without a posting connector")
+            }
+            if (capabilities.supportsTags && !capabilities.supportsTopicCreation) {
+                add("topic tags require topic creation")
+            }
         }
         return SourceConformanceReport(source.id, violations)
     }

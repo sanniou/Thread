@@ -244,6 +244,14 @@ data class SourceCapabilities(
     val supportsPrivateMessages: Boolean = false,
     /** Composer poll creation (Discourse `[poll]` block); not every poll-reading source can create one. */
     val supportsPollCreation: Boolean = false,
+    /**
+     * A **new topic** may carry server tags the connector really sends (`tags[]` on Discourse).
+     *
+     * This is a publish-side capability, not the read-side [FeedCapabilities.supportsTags]: a
+     * source can filter by tags without letting the composer choose them. A false value hides the
+     * composer's 添加标签 row instead of offering a field the connector would drop.
+     */
+    val supportsTags: Boolean = false,
     /** Voting on a server-side poll (`PUT /polls/vote`), independent of poll creation. */
     val supportsPollVoting: Boolean = false,
     /** Emoji reaction palette on posts; the site may still have the plugin switched off. */

@@ -27,6 +27,8 @@ import androidx.compose.ui.unit.dp
  * @param channelName the board name shown beside the page title. Blank means "no board".
  * @param supportsPoll the source's real poll-creation capability. A false value must hide
  *   the whole poll builder, not render a disabled one.
+ * @param supportsTags the source's real new-topic tag capability. A false value hides the
+ *   whole 添加标签 row; the page never offers a field the connector would drop.
  * @param onSubmit publishes the topic; a failure's [Throwable.message] becomes the inline
  *   error verbatim, so the host should put a user-readable sentence there.
  * @param onSaveDraft persists the in-progress form. Called after 800 ms of quiet and once
@@ -44,7 +46,7 @@ import androidx.compose.ui.unit.dp
  * @param maxAttachments source-declared upload ceiling. Default 1 is the conservative
  *   server contract shared by the legacy single-attachment path.
  * @param initialDraft a draft the host already read from its store, or null for a blank
- *   composer. The page seeds title/body/attachments/poll from it, treats the copy as already
+ *   composer. The page seeds title/body/attachments/poll/tags from it, treats the copy as already
  *   stored (so leaving the page does not rewrite it) and never saves an empty payload over
  *   it. A draft naming another source/channel is ignored rather than restored into the wrong
  *   target.
@@ -54,6 +56,7 @@ class ThreadComposeDependencies(
     val channelId: String?,
     val channelName: String,
     val supportsPoll: Boolean,
+    val supportsTags: Boolean = false,
     val onSubmit: suspend (ComposeSubmission) -> Result<Unit>,
     val onSaveDraft: suspend (ComposeDraftState) -> Unit,
     val onDiscardDraft: suspend () -> Unit,
@@ -66,14 +69,16 @@ class ThreadComposeDependencies(
 
 /**
  * Exactly what 发布 sends. The source/channel live in [ThreadComposeDependencies], so the
- * payload stays the four things the editor actually edited. A poll is already normalized
- * (trimmed question/options, no blanks); null means the topic has no poll.
+ * payload stays the things the editor actually edited. A poll is already normalized
+ * (trimmed question/options, no blanks); null means the topic has no poll. Tags are trimmed,
+ * non-blank and unique, in the author's order.
  */
 data class ComposeSubmission(
     val title: String,
     val body: String,
     val attachments: List<PostAttachment> = emptyList(),
     val poll: PostPollDraft? = null,
+    val tags: List<String> = emptyList(),
 )
 
 /**
@@ -91,13 +96,15 @@ data class ComposeDraftState(
     val body: String = "",
     val attachments: List<PostAttachment> = emptyList(),
     val poll: PostPollDraft? = null,
+    val tags: List<String> = emptyList(),
 ) {
     /** True when there is nothing worth storing; the page then deletes the old copy. */
     val isEmpty: Boolean
         get() = title.isBlank() &&
             body.isBlank() &&
             attachments.isEmpty() &&
-            poll == null
+            poll == null &&
+            tags.isEmpty()
 }
 
 /**
@@ -135,6 +142,9 @@ internal object ThreadComposeLayout {
     /** One filename never pushes the remove key off the chip. */
     val AttachmentNameMaxWidth: Dp = 220.dp
 
+    /** One tag never pushes the remove key off the chip. */
+    val TagMaxWidth: Dp = 180.dp
+
     /** 1dp rule of the token set, reused by the attachment tile's outline. */
     val HairlineWidth: Dp = 1.dp
 }
@@ -150,6 +160,10 @@ object ThreadComposeTestTags {
     const val AttachmentAdd: String = "thread-compose-attachment-add"
     const val Poll: String = "thread-compose-poll"
     const val PollQuestion: String = "thread-compose-poll-question"
+    const val Tags: String = "thread-compose-tags"
+    const val TagAdd: String = "thread-compose-tag-add"
+    const val TagField: String = "thread-compose-tag-field"
+    const val TagError: String = "thread-compose-tag-error"
     const val Cancel: String = "thread-compose-cancel"
     const val Publish: String = "thread-compose-publish"
     const val DraftStatus: String = "thread-compose-draft-status"
@@ -157,4 +171,7 @@ object ThreadComposeTestTags {
 
     /** Option row tag, 0-based like the editor state. */
     fun pollOption(index: Int): String = "thread-compose-poll-option-$index"
+
+    /** One selected tag chip, in the author's order. */
+    fun tag(index: Int): String = "thread-compose-tag-$index"
 }

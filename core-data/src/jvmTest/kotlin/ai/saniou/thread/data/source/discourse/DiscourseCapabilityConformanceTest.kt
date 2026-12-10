@@ -93,6 +93,7 @@ class DiscourseCapabilityConformanceTest {
 
         assertTrue(report.isValid, report.violations.joinToString("; "))
         report.requireValid()
+        assertTrue(source.capabilities.supportsTags)
         assertTrue(source.capabilities.supportsFeedFilters)
         assertTrue(source.capabilities.supportsNotifications)
         assertTrue(source.capabilities.supportsChannelNotifyLevel)
