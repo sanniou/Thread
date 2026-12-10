@@ -75,8 +75,9 @@ class WorkspaceScreenshotTest {
 
         onAllNodesWithTag(ThreadChannelsTestTags.ComposeAction).onFirst().performClick()
         waitForIdle()
-        onNodeWithTag(ThreadChannelsTestTags.ComposeCard).assertExists()
-        val composer = onNodeWithTag(ThreadChannelsTestTags.ComposeCard).captureToImage()
+        // 1440dp is the wide shell class, where 发帖 owns the pane instead of floating.
+        onNodeWithTag(ThreadChannelsTestTags.ComposeFullPane).assertExists()
+        val composer = onNodeWithTag(ThreadChannelsTestTags.ComposeFullPane).captureToImage()
 
         writeStrip(
             name = "design-token-convergence.png",

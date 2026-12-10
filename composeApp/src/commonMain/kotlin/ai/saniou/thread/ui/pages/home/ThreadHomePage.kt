@@ -88,11 +88,15 @@ private enum class HomeTab(val id: String, val label: String) {
     Hot("hot", "热门"),
 }
 
-/** One settled topic read; [error] carries the repository's own failure text. */
+/**
+ * One settled topic read; [error] carries the repository's own failure text and [hasMore]
+ * carries the repository's own answer about whether a further aggregate page exists.
+ */
 private class HomeTopics(
     val topics: List<Topic> = emptyList(),
     val error: String? = null,
     val loading: Boolean = true,
+    val hasMore: Boolean = true,
 )
 
 /**
@@ -122,12 +126,44 @@ fun ThreadHomePage(
         .collectAsState(initial = null)
     // 推荐 is read once and also feeds the rail; 热门 is the same aggregate through the
     // sources' own HOT filter and is only read when that tab is selected.
+    // 换一批 is a real next batch: the hero holds a 1-based aggregate page cursor and asks
+    // the repository for the next page, not a re-read of page 1. The read is keyed by the
+    // click counter so settling the cursor can never trigger a second read of the same page.
+    // A page that comes back empty is the end of the aggregate, so the batch wraps back to
+    // page 1; if that wrap cannot produce rows different from the ones already on screen,
+    // the hero says 没有更多推荐 instead of pretending another batch exists. The repository's
+    // own `hasMore` is the third end-of-aggregate signal: when a settled page says there is
+    // no further page, the hero stops offering 换一批 instead of asking for one more.
+    var batchPage by remember { mutableStateOf(1) }
+    var batchReads by remember { mutableStateOf(0) }
+    var batchLoading by remember { mutableStateOf(false) }
+    var noMoreBatches by remember { mutableStateOf(false) }
+    // Identity of the batch currently on screen, so "a different page" is a fact, not a hope.
+    var shownBatch by remember { mutableStateOf<List<String>>(emptyList()) }
     val recommended by produceState(
         initialValue = HomeTopics(),
         dependencies.sourceRepository,
+        batchReads,
     ) {
         val repository = dependencies.sourceRepository ?: return@produceState
-        value = readTopics { repository.getAggregatedFeed(page = 1) }
+        val requested = batchPage
+        var served = requested
+        var read = readTopics { repository.getAggregatedFeed(page = requested) }
+        // An empty page past the first wraps to page 1: the reader keeps a carousel instead
+        // of an empty hero, and page 1 is a page the repository really answered.
+        if (read.error == null && requested > 1 && read.topics.isEmpty()) {
+            served = 1
+            read = readTopics { repository.getAggregatedFeed(page = 1) }
+        }
+        batchLoading = false
+        val keys = read.topics.map { "${it.sourceId}:${it.id}" }
+        noMoreBatches = read.error == null &&
+            (keys.isEmpty() || keys == shownBatch || !read.hasMore)
+        if (keys.isNotEmpty()) shownBatch = keys
+        // The cursor follows the page that was actually served, so a wrap continues at page
+        // 2 rather than marching past pages the repository already refused.
+        batchPage = if (noMoreBatches) 1 else served + 1
+        value = read
     }
     val hot by produceState<HomeTopics?>(
         initialValue = null,
@@ -142,6 +178,19 @@ fun ThreadHomePage(
         }
     }
     val topics = if (tab == HomeTab.Recommended) recommended else hot ?: HomeTopics()
+    // 换一批 is only offered while a *different* page can still be asked for; once the
+    // aggregate is exhausted the hero says 没有更多推荐 instead of re-reading the same rows.
+    val onShuffle: (() -> Unit)? = when {
+        dependencies.sourceRepository == null || noMoreBatches -> null
+        else -> {
+            {
+                if (!batchLoading) {
+                    batchLoading = true
+                    batchReads += 1
+                }
+            }
+        }
+    }
     // 推荐关注 needs a *real following source*: one that declares channel following **and**
     // whose catalog says the reader already follows something there. Suggestions are that
     // source's own not-yet-followed channels; a `null` follow state means the source did not
@@ -168,7 +217,10 @@ fun ThreadHomePage(
                 tab = tab,
                 onSelectTab = { tab = it },
                 topics = topics,
-                heroTopic = recommended.topics.firstOrNull(),
+                heroTopics = recommended.topics,
+                shuffling = batchLoading,
+                noMoreBatches = noMoreBatches,
+                onShuffle = onShuffle,
                 recent = recent,
                 unread = inbox?.unread ?: 0,
                 total = inbox?.total ?: 0,
@@ -182,7 +234,10 @@ fun ThreadHomePage(
                     tab = tab,
                     onSelectTab = { tab = it },
                     topics = topics,
-                    heroTopic = recommended.topics.firstOrNull(),
+                    heroTopics = recommended.topics,
+                    shuffling = batchLoading,
+                    noMoreBatches = noMoreBatches,
+                    onShuffle = onShuffle,
                     recent = recent,
                     unread = inbox?.unread ?: 0,
                     total = inbox?.total ?: 0,
@@ -214,7 +269,9 @@ fun ThreadHomePage(
 private suspend fun readTopics(
     read: suspend () -> Result<ai.saniou.thread.domain.model.feed.AggregatedFeedPage>,
 ): HomeTopics = read().fold(
-    onSuccess = { page -> HomeTopics(topics = page.topics, loading = false) },
+    onSuccess = { page ->
+        HomeTopics(topics = page.topics, loading = false, hasMore = page.hasMore)
+    },
     onFailure = { failure ->
         HomeTopics(
             error = failure.message?.takeIf { it.isNotBlank() } ?: "读取失败",
@@ -232,7 +289,10 @@ private fun HomeMainColumn(
     tab: HomeTab,
     onSelectTab: (HomeTab) -> Unit,
     topics: HomeTopics,
-    heroTopic: Topic?,
+    heroTopics: List<Topic>,
+    shuffling: Boolean,
+    noMoreBatches: Boolean,
+    onShuffle: (() -> Unit)?,
     recent: List<HistoryItem>,
     unread: Int,
     total: Int,
@@ -255,8 +315,11 @@ private fun HomeMainColumn(
     ) {
         item {
             HomeHero(
-                topic = heroTopic,
+                topics = heroTopics,
                 onOpenTopic = dependencies.onOpenTopic,
+                onShuffle = onShuffle,
+                shuffling = shuffling,
+                noMoreBatches = noMoreBatches,
             )
         }
 
@@ -335,7 +398,13 @@ private fun HomeMainColumn(
                         )
                         if (!ago.isNullOrBlank()) append(" · $ago")
                     },
-                    leading = { ThreadAvatar(name = topic.author.name, size = 32.dp) },
+                    leading = {
+                        ThreadAvatar(
+                            name = topic.author.name,
+                            size = 32.dp,
+                            url = topic.author.avatar,
+                        )
+                    },
                     onClick = {
                         val open = dependencies.onOpenTopic
                         if (open != null) {

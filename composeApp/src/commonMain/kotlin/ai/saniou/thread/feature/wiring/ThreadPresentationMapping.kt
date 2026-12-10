@@ -69,6 +69,7 @@ internal fun buildThreadHeader(
         channelName = topic?.channelName ?: metadata?.channelName.orEmpty(),
         title = metadata?.title ?: topic?.title.orEmpty(),
         authorName = topic?.author?.name ?: metadata?.author?.name.orEmpty(),
+        authorAvatarUrl = (topic?.author ?: metadata?.author)?.avatar.orEmpty(),
         replyCount = metadata?.commentCount ?: topic?.commentCount ?: comments.size.toLong(),
         lastReplyLabel = comments.maxByOrNull { it.floor }
             ?.let { relativeTimeLabel(now, it.createdAt.toEpochMilliseconds()) }
@@ -139,6 +140,7 @@ internal fun Topic.toOriginalPost(
         canViewEditHistory = capabilities.supportsPostRevisions && extras.canViewEditHistory,
         authorId = author.id,
         authorName = author.name,
+        authorAvatarUrl = author.avatar.orEmpty(),
         identityBadges = badges,
         timeLabel = relativeTimeLabel(now, createdAt.toEpochMilliseconds()),
         body = content,
@@ -242,6 +244,7 @@ internal fun Comment.toReplyPost(
         canViewEditHistory = capabilities.supportsPostRevisions && extras.canViewEditHistory,
         authorId = author.id,
         authorName = author.name,
+        authorAvatarUrl = author.avatar.orEmpty(),
         identityBadges = badges,
         timeLabel = relativeTimeLabel(now, createdAt.toEpochMilliseconds()),
         body = content,
@@ -300,6 +303,7 @@ internal fun Comment.toNestedReply(
 ): ThreadNestedReply = ThreadNestedReply(
     id = id,
     authorName = author.name,
+    authorAvatarUrl = author.avatar.orEmpty(),
     body = content,
     floor = floor,
     timeLabel = relativeTimeLabel(now, createdAt.toEpochMilliseconds()),

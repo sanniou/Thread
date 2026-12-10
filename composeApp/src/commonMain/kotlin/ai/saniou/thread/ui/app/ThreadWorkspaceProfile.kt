@@ -69,7 +69,7 @@ private fun AccountChooser(
                     title = name,
                     meta = account.sourceId,
                     variant = ai.saniou.coreui.design.primitives.ThreadRowVariant.Setting,
-                    leading = { ThreadAvatar(name = name, size = 36.dp) },
+                    leading = { ThreadAvatar(name = name, size = 36.dp, url = account.avatar) },
                     onClick = { onChoose(account.sourceId) },
                 )
             }

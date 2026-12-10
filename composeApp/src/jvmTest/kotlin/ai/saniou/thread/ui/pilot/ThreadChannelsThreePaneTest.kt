@@ -92,8 +92,12 @@ class ThreadChannelsThreePaneTest {
         onNodeWithText("搜索帖子、用户或板块…").assertExists()
     }
 
+    /**
+     * E7 moved 发帖 by width: the board's 站帖 panel owns the whole pane at a wide window, and
+     * only medium/compact keep the floating 560dp card. This is the wide half.
+     */
     @Test
-    fun composeIsAFloatingCardNotAPaneReplacement() = runDesktopComposeUiTest(width = 1440, height = 900) {
+    fun composeOwnsTheFullPaneAtAWideWindow() = runDesktopComposeUiTest(width = 1440, height = 900) {
         val source = threadTestSource.copy(
             capabilities = threadTestSource.capabilities.copy(supportsTopicCreation = true),
         )
@@ -109,8 +113,9 @@ class ThreadChannelsThreePaneTest {
         // Both the list header and the channel header offer 发帖; either opens the same card.
         onAllNodesWithTag(ThreadChannelsTestTags.ComposeAction).onFirst().performClick()
         waitForIdle()
-        onNodeWithTag(ThreadChannelsTestTags.ComposeCard).assertWidthIsEqualTo(560.dp)
-        // The live panes stay composed behind the card.
+        onNodeWithTag(ThreadChannelsTestTags.ComposeFullPane).assertExists()
+        onNodeWithTag(ThreadChannelsTestTags.ComposeCard).assertDoesNotExist()
+        // The live panes stay composed behind the overlay.
         onNodeWithTag(ThreadChannelsTestTags.ChannelList).assertExists()
         onNodeWithTag(ThreadChannelsTestTags.TopicList).assertExists()
         onNodeWithTag(ThreadChannelsTestTags.Reader).assertExists()

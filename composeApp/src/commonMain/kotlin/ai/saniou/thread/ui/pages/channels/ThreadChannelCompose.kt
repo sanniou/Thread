@@ -17,6 +17,7 @@ import ai.saniou.thread.ui.pages.compose.ThreadComposePage
 import ai.saniou.thread.feature.channels.ChannelDependencies
 import ai.saniou.thread.feature.channels.ChannelItem
 import ai.saniou.thread.feature.channels.ChannelSource
+import ai.saniou.thread.feature.channels.PublishedTopic
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -66,7 +67,7 @@ internal fun ChannelComposeOverlay(
     channel: ChannelItem,
     modifier: Modifier = Modifier,
     nowMs: () -> Long = { Clock.System.now().toEpochMilliseconds() },
-    onPublished: () -> Unit,
+    onPublished: (PublishedTopic) -> Unit,
     onCancel: () -> Unit,
 ) {
     val sourceId = source.id
@@ -77,6 +78,9 @@ internal fun ChannelComposeOverlay(
     }
     var attempt by remember(draftKey) { mutableStateOf(0) }
     var load by remember(draftKey) { mutableStateOf<ComposeDraftLoad>(ComposeDraftLoad.Loading) }
+    // The server's own answer, kept so `onPublished` can carry the id instead of a bare
+    // "it worked". A success without an id never reaches here: the port fails first.
+    var publishedTopic by remember(draftKey) { mutableStateOf<PublishedTopic?>(null) }
 
     LaunchedEffect(draftKey, attempt) {
         load = ComposeDraftLoad.Loading
@@ -117,8 +121,8 @@ internal fun ChannelComposeOverlay(
                 // id belongs to the host, which re-reads the list instead of opening it blind.
                 onSubmit = { submission ->
                     channelDependencies
-                        .publishTopic(sourceId, channelId, submission.toPostDraft())
-                        .map { }
+                        .publishTopicResult(sourceId, channelId, submission.toPostDraft())
+                        .map { published -> publishedTopic = published }
                 },
                 onSaveDraft = { state ->
                     channelDependencies.saveComposeDraft(
@@ -141,7 +145,9 @@ internal fun ChannelComposeOverlay(
                 initialDraft = phase.draft,
             ),
             modifier = modifier,
-            onPublished = onPublished,
+            // The composer only reports "the submit succeeded"; the address comes from the
+            // port's own answer, so the host never invents an id to open.
+            onPublished = { publishedTopic?.let(onPublished) },
         )
     }
 }

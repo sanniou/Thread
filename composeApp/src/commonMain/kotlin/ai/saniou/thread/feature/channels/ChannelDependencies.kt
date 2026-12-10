@@ -196,7 +196,18 @@ interface ChannelDependencies {
      * The default fails because a host that never wired a posting connector must not let the
      * composer paint a success it did not earn. A real implementation must fail when the
      * server returned neither a post id nor a topic id, even if it also returned a message.
+     *
+     * The full [PublishedTopic] is what the workspace toast needs: 「发布成功」 has to carry
+     * the server's own id so 「查看帖子 →」 can open the topic that was actually created.
      */
+    suspend fun publishTopicResult(
+        sourceId: String,
+        channelId: String,
+        draft: PostDraft,
+    ): Result<PublishedTopic> = publishTopic(sourceId, channelId, draft).map { id ->
+        PublishedTopic(sourceId = sourceId, channelId = channelId, topicId = id)
+    }
+
     suspend fun publishTopic(
         sourceId: String,
         channelId: String,
@@ -256,3 +267,17 @@ interface ChannelDependencies {
         ): Result<ChannelTopicPage> = Result.success(ChannelTopicPage(emptyList()))
     }
 }
+
+/**
+ * A topic the server accepted, in the shape the workspace toast needs.
+ *
+ * [topicId] is never blank: it is the id a `publishTopic` success was required to name, and
+ * it is exactly what 「查看帖子 →」 routes. [postId] is filled only when the source reports a
+ * distinct first-post id (`PostResult.postId`); it is not a substitute for the topic id.
+ */
+data class PublishedTopic(
+    val sourceId: String,
+    val channelId: String,
+    val topicId: String,
+    val postId: String? = null,
+)

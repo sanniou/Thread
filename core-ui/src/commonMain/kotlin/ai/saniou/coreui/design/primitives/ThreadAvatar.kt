@@ -14,16 +14,28 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 
+/** Test tag on the initials disc an avatar keeps under (and instead of) a real picture. */
+const val ThreadAvatarInitialsTestTag: String = "thread-avatar-initials"
+
 /**
- * Initials avatar: a deterministic tint from the name, never a random or downloaded image.
+ * Avatar: the author's real picture when the model carries one, otherwise the initials disc.
  *
- * The tint is one of the six authored accent pairs of the *active* theme, so the pair
- * `onAccentSoft` on `accentSoft` is exactly the combination `ThreadTokenParityTest` asserts
- * for all 24 schemes. Nothing here invents a colour or a gradient.
+ * [url] is only ever a value the source reported — floors, inbox rows, search hits, feed and
+ * channel rows and the profile each pass their own field, and a model without an avatar field
+ * keeps its initials rather than an invented URL. The picture is drawn over the initials
+ * through [ThreadRemoteImage]'s fallback slot, so a request in flight, a failed request and a
+ * blank URL all leave exactly the same legible disc on screen instead of a grey rectangle.
+ *
+ * The initials tint is a deterministic hash of [name] into the six authored accent pairs of
+ * the *active* theme, so the pair `onAccentSoft` on `accentSoft` is exactly the combination
+ * `ThreadTokenParityTest` asserts for all 24 schemes. Nothing here invents a colour or a
+ * gradient.
  *
  * The initial is decorative when the author name is printed next to it; pass
  * [contentDescription] only when the avatar stands alone.
@@ -34,7 +46,35 @@ fun ThreadAvatar(
     modifier: Modifier = Modifier,
     size: Dp = ThreadLayout.rowAvatar,
     contentDescription: String? = null,
+    url: String? = null,
 ) {
+    val initials: @Composable () -> Unit = { ThreadAvatarInitials(name = name, size = size) }
+    val picture = url?.takeIf { it.isNotBlank() }
+    Box(
+        modifier = modifier
+            .size(size)
+            .clip(CircleShape)
+            .semantics {
+                if (contentDescription != null) this.contentDescription = contentDescription
+            },
+    ) {
+        if (picture == null) {
+            initials()
+        } else {
+            ThreadRemoteImage(
+                url = picture,
+                contentDescription = null,
+                modifier = Modifier.size(size),
+                contentScale = ContentScale.Crop,
+                fallback = initials,
+            )
+        }
+    }
+}
+
+/** The deterministic initials disc; the one place the avatar's tint is computed. */
+@Composable
+private fun ThreadAvatarInitials(name: String, size: Dp) {
     val colors = ThreadTheme.colors
     val typography = ThreadTheme.typography
     val palette = remember(colors.mode) {
@@ -42,13 +82,11 @@ fun ThreadAvatar(
     }
     val tint = palette[threadStableHash(name) % palette.size]
     Box(
-        modifier = modifier
+        modifier = Modifier
             .size(size)
             .clip(CircleShape)
             .background(tint.accentSoft)
-            .semantics {
-                if (contentDescription != null) this.contentDescription = contentDescription
-            },
+            .testTag(ThreadAvatarInitialsTestTag),
         contentAlignment = Alignment.Center,
     ) {
         BasicText(

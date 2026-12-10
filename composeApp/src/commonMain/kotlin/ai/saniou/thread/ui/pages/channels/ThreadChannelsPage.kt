@@ -7,6 +7,7 @@ import ai.saniou.thread.feature.channels.ChannelEvent
 import ai.saniou.thread.feature.channels.ChannelItem
 import ai.saniou.thread.feature.channels.ChannelStore
 import ai.saniou.thread.feature.channels.ChannelTopicsPhase
+import ai.saniou.thread.feature.channels.PublishedTopic
 import ai.saniou.thread.feature.thread.ThreadDependencies
 import ai.saniou.thread.ui.shell.ThreadShellClass
 import androidx.compose.foundation.layout.Box
@@ -62,9 +63,18 @@ object ThreadChannelsTestTags {
     /** 发帖 action inside the channel header and the list header's `+`. */
     const val ComposeAction: String = "thread-channels-compose"
 
-    /** Floating 560dp composer card over the live panes. */
+    /** Floating 560dp composer card over the live panes (medium/compact windows). */
     const val ComposeOverlay: String = "thread-channels-compose-overlay"
     const val ComposeCard: String = "thread-channels-compose-card"
+
+    /** The same composer owning the whole pane at a wide window. */
+    const val ComposeFullPane: String = "thread-channels-compose-full-pane"
+
+    /** 我的关注 / 推荐 filter rows of the directory, present only with real follow data. */
+    const val DirectoryScope: String = "thread-channels-directory-scope"
+    const val DirectoryBanner: String = "thread-channels-directory-banner"
+
+    fun directoryScopeRow(id: String): String = "thread-channels-directory-scope-$id"
 
     /** Text + chevron 推荐/关注 scope popup. */
     const val ScopeControl: String = "thread-channels-scope"
@@ -116,6 +126,11 @@ fun ThreadChannelsPage(
     paneWidths: ThreadChannelsPaneWidths = ThreadChannelsPaneWidths(),
     onPaneWidthsChange: (ThreadChannelsPaneWidths) -> Unit = {},
     onOpenSearch: (() -> Unit)? = null,
+    /**
+     * A topic the server accepted, handed to the workspace so it can toast 发布成功 and
+     * route 「查看帖子 →」. The page keeps no copy of it: the toast belongs to the host.
+     */
+    onTopicPublished: (PublishedTopic) -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
     val store = remember(channelDependencies) {
@@ -340,11 +355,15 @@ fun ThreadChannelsPage(
                     channelDependencies = channelDependencies,
                     source = composeSource,
                     channel = composeChannel,
-                    onPublished = {
+                    shellClass = shellClass,
+                    onPublished = { published ->
                         composing = false
                         // The new topic exists on the server; re-read the board's first page
                         // instead of inserting a row the client would have had to invent.
                         store.dispatch(ChannelEvent.RefreshTopics)
+                        // The workspace toast names the real topic the server created and
+                        // routes it; the page only forwards the address it was handed.
+                        onTopicPublished(published)
                     },
                     onCancel = { composing = false },
                     modifier = Modifier

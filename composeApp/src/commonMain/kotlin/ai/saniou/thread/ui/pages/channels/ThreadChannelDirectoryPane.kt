@@ -24,7 +24,6 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -37,11 +36,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -52,14 +51,21 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 
 /**
- * Directory content of the 版块 modal: the source switcher, a category rail derived from the
- * real catalog groups, and one row per real channel.
+ * Directory content of the 版块 modal: the source switcher, 我的关注 / 推荐 filter rows, a
+ * banner drawn only from real artwork, a category rail derived from the real catalog groups,
+ * and one row per real channel.
  *
- * The category rail is not invented chrome: it is exactly `ChannelState.groups` (the
- * connector's own `groupName` buckets), plus 全部. Follow state is the catalog's own
- * `isFollowed`, and 加入 dispatches the real `ToggleChannelFollow` event, which the store
- * forwards to the source's `ChannelFollowConnector`. A source without that connector gets
- * no button at all — the board's promise is not faked for a source that cannot keep it.
+ * The 我的关注 / 推荐 rows appear only when the catalog really reports follow state — a source
+ * without a follow connector (or one that sent no `isFollowed` at all) has no 关注 list to
+ * filter, so it keeps the plain grouped directory instead of an empty tab.
+ *
+ * The banner is the board's 发现更多板块 panel, and it is drawn only when a channel actually
+ * carries `bannerUrl`: a gradient behind a title with no picture would be an invented hero.
+ * The category rail is not invented chrome either: it is exactly `ChannelState.groups` (the
+ * connector's own `groupName` buckets), plus 全部. 加入 dispatches the real
+ * `ToggleChannelFollow` event, which the store forwards to the source's
+ * `ChannelFollowConnector`. A source without that connector gets no button at all — the
+ * board's promise is not faked for a source that cannot keep it.
  */
 @Composable
 internal fun ThreadChannelDirectoryContent(
@@ -79,6 +85,34 @@ internal fun ThreadChannelDirectoryContent(
     LaunchedEffect(groups) {
         if (categoryId != null && groups.none { it.id == categoryId }) categoryId = null
     }
+    // Follow data is what makes 我的关注 a real tab; without it the rows are omitted entirely.
+    val followData = remember(groups) {
+        groups.flatMap { group -> group.channels.flattenChannelsWithDepth() }
+            .map { entry -> entry.channel.isFollowed }
+            .any { it != null }
+    }
+    var scope by remember(state.selectedSourceId) { mutableStateOf(ThreadChannelScope.Recommended) }
+    LaunchedEffect(followData) {
+        if (!followData) scope = ThreadChannelScope.Recommended
+    }
+    val visibleGroups = remember(groups, scope) {
+        if (scope == ThreadChannelScope.Followed) {
+            groups.mapNotNull { group ->
+                val followed = group.channels.filter { it.isFollowed == true }
+                followed.takeIf { it.isNotEmpty() }?.let { group.copy(channels = it) }
+            }
+        } else {
+            groups
+        }
+    }
+    // The banner names a real board with real artwork: the selected one when it has a banner,
+    // else the first in the visible groups. No banner URL anywhere → no banner at all.
+    val bannerChannel = remember(visibleGroups, selectedChannelId) {
+        val all = visibleGroups.flatMap { group -> group.channels.flattenChannelsWithDepth() }
+        all.firstOrNull { it.channel.id == selectedChannelId && !it.channel.bannerUrl.isNullOrBlank() }
+            ?.channel
+            ?: all.firstOrNull { !it.channel.bannerUrl.isNullOrBlank() }?.channel
+    }
 
     Column(
         modifier = modifier,
@@ -90,6 +124,16 @@ internal fun ThreadChannelDirectoryContent(
                 selected = state.selectedSource,
                 onSelect = { sourceId -> onEvent(ChannelEvent.SelectSource(sourceId)) },
             )
+        }
+        if (followData) {
+            ChannelScopeRows(
+                scope = scope,
+                onScopeChange = { scope = it },
+                followedCount = visibleGroups.sumOf { group -> group.channels.size },
+            )
+        }
+        bannerChannel?.let { channel ->
+            DirectoryBanner(channel = channel, onOpen = { onSelectChannel(channel.id) })
         }
         val notice = state.followError ?: state.bannerMessage
         if (!notice.isNullOrBlank()) {
@@ -116,6 +160,13 @@ internal fun ThreadChannelDirectoryContent(
                 onAction = { onEvent(ChannelEvent.Retry) },
             )
 
+            visibleGroups.isEmpty() && scope == ThreadChannelScope.Followed -> ThreadEmpty(
+                title = "还没有加入任何板块",
+                message = "在推荐里点「加入」，板块就会出现在这里。",
+                actionLabel = "看看推荐",
+                onAction = { scope = ThreadChannelScope.Recommended },
+            )
+
             groups.isEmpty() -> ThreadEmpty(
                 title = "没有板块",
                 message = "来源返回了空目录。刷新会重新向来源请求一次。",
@@ -130,16 +181,16 @@ internal fun ThreadChannelDirectoryContent(
                 horizontalArrangement = Arrangement.spacedBy(spacing.s12),
             ) {
                 CategoryRail(
-                    groups = groups,
+                    groups = visibleGroups,
                     selectedGroupId = categoryId,
                     onSelectGroup = { id -> categoryId = id },
                     modifier = Modifier.width(ThreadLayout.channelTile * 3),
                 )
                 DirectoryChannelList(
                     groups = if (categoryId == null) {
-                        groups
+                        visibleGroups
                     } else {
-                        groups.filter { it.id == categoryId }
+                        visibleGroups.filter { it.id == categoryId }
                     },
                     state = state,
                     onEvent = onEvent,
@@ -175,81 +226,6 @@ private fun SourceSwitcher(
                 onClick = { onSelect(source.id) },
             )
         }
-    }
-}
-
-/** Catalog groups as the board's left rail; every label is a real `Channel.groupName`. */
-@Composable
-private fun CategoryRail(
-    groups: List<ChannelGroup>,
-    selectedGroupId: String?,
-    onSelectGroup: (String?) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    LazyColumn(modifier = modifier.heightIn(max = ThreadLayout.listRowHeight * 6)) {
-        item(key = "all") {
-            CategoryItem(
-                label = "全部",
-                selected = selectedGroupId == null,
-                onClick = { onSelectGroup(null) },
-            )
-        }
-        items(items = groups, key = { group -> group.id }) { group ->
-            CategoryItem(
-                label = group.name,
-                selected = group.id == selectedGroupId,
-                onClick = { onSelectGroup(group.id) },
-            )
-        }
-    }
-}
-
-@Composable
-private fun CategoryItem(label: String, selected: Boolean, onClick: () -> Unit) {
-    val colors = ThreadTheme.colors
-    val typography = ThreadTheme.typography
-    val spacing = ThreadTheme.spacing
-    val radii = ThreadTheme.radius
-    val interaction = remember { MutableInteractionSource() }
-    val hovered = interaction.threadHovered()
-    val background by animateColorAsState(
-        targetValue = when {
-            selected -> colors.accentSoft
-            hovered -> colors.surfaceSunken
-            else -> Color.Transparent
-        },
-        animationSpec = ThreadTheme.motion.tweenSpec(
-            ThreadTheme.motion.feedbackMs,
-            ThreadTheme.motion.easeOut,
-        ),
-        label = "thread-directory-category-background",
-    )
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = ThreadLayout.minTouchTarget)
-            .padding(vertical = spacing.s2)
-            .clip(RoundedCornerShape(radii.md))
-            .background(background)
-            .hoverable(interactionSource = interaction)
-            .clickable(
-                interactionSource = interaction,
-                indication = null,
-                role = Role.Tab,
-                onClick = onClick,
-            )
-            .padding(horizontal = spacing.s12, vertical = spacing.s8)
-            .semantics { if (selected) this.selected = true },
-        contentAlignment = Alignment.CenterStart,
-    ) {
-        BasicText(
-            text = label,
-            style = (if (selected) typography.bodyStrong else typography.body).copy(
-                color = if (selected) colors.accent else colors.inkSecondary,
-            ),
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
     }
 }
 

@@ -58,6 +58,8 @@ internal data class SearchRow(
     val excerpt: String,
     val meta: String,
     val avatarName: String?,
+    /** Real avatar URL the source reported for this row's entity, or null. */
+    val avatarUrl: String? = null,
     val topic: Topic? = null,
     val comment: Comment? = null,
     val user: Author? = null,
@@ -103,7 +105,11 @@ internal fun SearchResultRow(
             .padding(horizontal = density.rowPaddingHorizontal, vertical = spacing.s12),
         horizontalArrangement = Arrangement.spacedBy(density.rowIconGap),
     ) {
-        ThreadAvatar(name = row.avatarName ?: row.title, size = ThreadLayout.avatarMedium)
+        ThreadAvatar(
+            name = row.avatarName ?: row.title,
+            size = ThreadLayout.avatarMedium,
+            url = row.avatarUrl,
+        )
         Column(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(spacing.s2),
@@ -291,6 +297,7 @@ private fun topicRow(sourceId: String, sourceName: String, topic: Topic, nowMs: 
         relativeTimeLabel(nowMs, topic.createdAt.toEpochMilliseconds()),
     ),
     avatarName = topic.author.name,
+    avatarUrl = topic.author.avatar,
     topic = topic,
 )
 
@@ -313,6 +320,7 @@ private fun commentRow(
         relativeTimeLabel(nowMs, comment.createdAt.toEpochMilliseconds()),
     ),
     avatarName = comment.author.name,
+    avatarUrl = comment.author.avatar,
     comment = comment,
 )
 
@@ -324,6 +332,7 @@ private fun userRow(sourceId: String, sourceName: String, user: Author) = Search
     excerpt = user.intro.orEmpty().plainExcerpt(),
     meta = metaLine(sourceName, user.level?.takeIf { it > 0 }?.let { "Lv.$it" }, "用户"),
     avatarName = user.name,
+    avatarUrl = user.avatar,
     user = user,
 )
 
@@ -340,6 +349,9 @@ private fun channelRow(sourceId: String, sourceName: String, channel: Channel) =
         "板块",
     ),
     avatarName = channel.name,
+    // `Channel` has no avatar field: its own artwork is `logoUrl`, which is what the
+    // directory draws too. A channel without one keeps its initials.
+    avatarUrl = channel.logoUrl,
     channel = channel,
 )
 

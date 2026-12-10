@@ -10,6 +10,7 @@ import ai.saniou.thread.domain.model.readlater.ReadLaterItem
 import ai.saniou.thread.domain.paging.Page
 import ai.saniou.thread.domain.paging.PageRequest
 import ai.saniou.thread.domain.model.forum.Account
+import ai.saniou.thread.domain.model.forum.PostDraft
 import ai.saniou.thread.domain.model.forum.PostDraftKey
 import ai.saniou.thread.domain.model.forum.SavedPostDraft
 import ai.saniou.thread.domain.model.settings.AppearancePreferences
@@ -37,6 +38,7 @@ import ai.saniou.thread.feature.channels.ChannelDependencies
 import ai.saniou.thread.feature.channels.ChannelItem
 import ai.saniou.thread.feature.channels.ChannelSource
 import ai.saniou.thread.feature.channels.ChannelTopicPage
+import ai.saniou.thread.feature.channels.PublishedTopic
 import ai.saniou.thread.feature.channels.ChannelTopic
 import ai.saniou.thread.feature.feed.FeedDependencies
 import ai.saniou.thread.feature.feed.FeedItem
@@ -117,7 +119,18 @@ internal class WorkspaceChannelDependencies(
     var topicsError: String? = null,
     /** Wired only by tests that exercise the 发帖 card; the default keeps it absent. */
     override val supportsComposing: Boolean = false,
+    /** The real answer a publish returns; a failure keeps the composer open. */
+    private val publishOutcome: Result<PublishedTopic> = Result.success(
+        PublishedTopic(sourceId = "nmb", channelId = "c1", topicId = "new-topic", postId = "new-post"),
+    ),
 ) : ChannelDependencies {
+    val published = mutableListOf<PublishedTopic>()
+
+    override suspend fun publishTopicResult(
+        sourceId: String,
+        channelId: String,
+        draft: PostDraft,
+    ): Result<PublishedTopic> = publishOutcome.onSuccess { published += it }
     val topicRequests = mutableListOf<Triple<String, String, PageToken?>>()
     val sortRequests = mutableListOf<ChannelTopicSort?>()
 

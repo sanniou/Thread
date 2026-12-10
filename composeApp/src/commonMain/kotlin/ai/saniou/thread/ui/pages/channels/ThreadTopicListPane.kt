@@ -311,7 +311,11 @@ private fun TopicRow(
                 )
             }
         } else {
-            ThreadAvatar(name = feed.authorName, size = ThreadLayout.avatarSmall)
+            ThreadAvatar(
+                name = feed.authorName,
+                size = ThreadLayout.avatarSmall,
+                url = feed.authorAvatarUrl,
+            )
         }
         Column(
             modifier = Modifier.weight(1f),

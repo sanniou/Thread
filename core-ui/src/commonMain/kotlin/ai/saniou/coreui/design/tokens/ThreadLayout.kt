@@ -105,6 +105,12 @@ object ThreadLayout {
     /** Contract: the selected rail plate spans the full rail with a 3dp accent edge bar. */
     val railAccentBar: Dp = 3.dp
 
+    /**
+     * Compact shell's bottom navigation: 4dp padding + the 44dp icon button + its label,
+     * measured at 68dp. Floating overlays (the toast) clear this much instead of guessing.
+     */
+    val bottomBarHeight: Dp = 68.dp
+
     /** The workspace window floats 12dp in from the shell's sunken canvas. */
     val canvasInset: Dp = 12.dp
 
@@ -137,6 +143,9 @@ object ThreadLayout {
     /** Banner hero on the right of the channel header; hidden entirely when absent. */
     val channelHeaderHeight: Dp = 112.dp
     val channelBannerWidth: Dp = 112.dp
+
+    /** 版块目录 hero: the board's 发现更多板块 strip, only drawn from real artwork. */
+    val channelBannerHeight: Dp = 96.dp
 
     /** Shell breakpoints, measured on the window width (contract §1). */
     val breakpointTwoPane: Dp = 720.dp

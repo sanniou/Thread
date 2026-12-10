@@ -123,7 +123,7 @@ private fun AccountIdentityRow(account: Account, onOpenProfile: ((String?) -> Un
         title = displayName,
         meta = "UID ${account.uid ?: "来源未返回"} · ${account.sourceId}",
         variant = ThreadRowVariant.Setting,
-        leading = { ThreadAvatar(name = displayName, size = 36.dp) },
+        leading = { ThreadAvatar(name = displayName, size = 36.dp, url = account.avatar) },
         trailing = if (account.uid != null) {
             { VerifiedBadge() }
         } else {

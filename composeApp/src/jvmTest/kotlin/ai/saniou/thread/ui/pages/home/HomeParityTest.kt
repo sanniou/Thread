@@ -19,6 +19,9 @@ import ai.saniou.thread.domain.repository.Source
 import ai.saniou.thread.domain.repository.SourceRepository
 import ai.saniou.thread.ui.pilot.WorkspaceInboxRepository
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
@@ -63,6 +66,150 @@ class HomeParityTest {
         onNodeWithText("没有封面的帖子").assertDoesNotExist()
         onNodeWithText("一条回复记录").assertDoesNotExist()
     }
+
+    @Test
+    fun heroDotsFollowTheShownTopicAndShuffleAsksForTheNextPage() =
+        runDesktopComposeUiTest(width = 1440, height = 900) {
+            val sources = ParitySourceRepository(
+                pages = mapOf(
+                    1 to listOf(
+                        parityTopic("rec-1", "推荐话题一"),
+                        parityTopic("rec-2", "推荐话题二"),
+                        parityTopic("rec-3", "推荐话题三"),
+                        parityTopic("rec-4", "推荐话题四"),
+                    ),
+                    2 to listOf(parityTopic("rec-5", "第二批话题")),
+                    3 to listOf(parityTopic("rec-6", "第三批话题")),
+                ),
+            )
+            setContent {
+                ThreadTheme(mode = ThreadThemeMode.Paper, reducedMotion = true) {
+                    ThreadHomePage(dependencies = homeDependencies(sources = sources))
+                }
+            }
+            waitForIdle()
+
+            // Exactly three dots for `topics.take(3)`; the fourth topic is not a page.
+            onNodeWithTag(HomeHeroTestTags.dot(0)).assertExists()
+            onNodeWithTag(HomeHeroTestTags.dot(2)).assertExists()
+            onNodeWithTag(HomeHeroTestTags.dot(3)).assertDoesNotExist()
+            onNodeWithTag(HomeHeroTestTags.dot(0)).assertIsSelected()
+            onNodeWithText("推荐 · 推荐话题一").assertExists()
+
+            // The visible mark stays 6/8dp, but the hit target is the 44dp minimum: a 6dp
+            // dot is not a control anyone can hit.
+            val dot = onNodeWithTag(HomeHeroTestTags.dot(1)).getBoundsInRoot()
+            assertTrue(
+                dot.right.value - dot.left.value >= 44f,
+                "dot hit target must be at least 44dp wide, was ${dot.right.value - dot.left.value}",
+            )
+            assertTrue(
+                dot.bottom.value - dot.top.value >= 44f,
+                "dot hit target must be at least 44dp tall, was ${dot.bottom.value - dot.top.value}",
+            )
+
+            // The dot names the topic it selects; the label follows the shown page.
+            onNodeWithTag(HomeHeroTestTags.dot(1)).performClick()
+            waitForIdle()
+            onNodeWithTag(HomeHeroTestTags.dot(1)).assertIsSelected()
+            onNodeWithText("推荐 · 推荐话题二").assertExists()
+
+            // 换一批 asks for the *next* anchor, and the hero shows that page's rows.
+            assertEquals(listOf(1), sources.requestedPages)
+            onNodeWithTag(HomeHeroTestTags.Shuffle).performClick()
+            waitForIdle()
+            assertEquals(
+                listOf(1, 2),
+                sources.requestedPages,
+                "换一批 must request the next aggregate page, not re-read page 1",
+            )
+            onNodeWithText("推荐 · 第二批话题").assertExists()
+
+            // A second click advances again: the cursor follows the served page, so the
+            // aggregate is walked page by page instead of re-reading page 1 forever.
+            onNodeWithTag(HomeHeroTestTags.Shuffle).performClick()
+            waitForIdle()
+            assertEquals(listOf(1, 2, 3), sources.requestedPages)
+            onNodeWithText("推荐 · 第三批话题").assertExists()
+        }
+
+    @Test
+    fun shuffleWrapsToPageOneWhenTheNextPageIsEmpty() =
+        runDesktopComposeUiTest(width = 1440, height = 900) {
+            val sources = ParitySourceRepository(
+                pages = mapOf(
+                    1 to listOf(parityTopic("rec-1", "推荐话题一"), parityTopic("rec-2", "推荐话题二")),
+                    2 to emptyList(),
+                ),
+            )
+            setContent {
+                ThreadTheme(mode = ThreadThemeMode.Paper, reducedMotion = true) {
+                    ThreadHomePage(dependencies = homeDependencies(sources = sources))
+                }
+            }
+            waitForIdle()
+
+            onNodeWithTag(HomeHeroTestTags.Shuffle).performClick()
+            waitForIdle()
+
+            // The empty page 2 wrapped back to page 1 in the same click: the carousel still
+            // shows real rows rather than an empty hero.
+            assertEquals(listOf(1, 2, 1), sources.requestedPages)
+            onNodeWithText("推荐 · 推荐话题一").assertExists()
+            // The wrap returned the rows already on screen, so 换一批 stops pretending and
+            // says so instead of offering another identical batch.
+            onNodeWithText("没有更多推荐").assertExists()
+            onNodeWithTag(HomeHeroTestTags.Shuffle).assertDoesNotExist()
+        }
+
+    @Test
+    fun aPageThatSaysThereIsNoMoreEndsTheAggregateWithoutAThirdRequest() =
+        runDesktopComposeUiTest(width = 1440, height = 900) {
+            val sources = ParitySourceRepository(
+                pages = mapOf(
+                    1 to listOf(parityTopic("rec-1", "推荐话题一"), parityTopic("rec-2", "推荐话题二")),
+                    2 to listOf(parityTopic("rec-3", "第二批话题")),
+                ),
+                // Page 2 really has rows, but the repository also says it is the last page.
+                hasMorePages = mapOf(2 to false),
+            )
+            setContent {
+                ThreadTheme(mode = ThreadThemeMode.Paper, reducedMotion = true) {
+                    ThreadHomePage(dependencies = homeDependencies(sources = sources))
+                }
+            }
+            waitForIdle()
+
+            onNodeWithTag(HomeHeroTestTags.Shuffle).performClick()
+            waitForIdle()
+
+            // The page that ended the aggregate stays on screen, and the hero stops offering
+            // a next batch because the repository already said there is none.
+            onNodeWithText("推荐 · 第二批话题").assertExists()
+            onNodeWithText("没有更多推荐").assertExists()
+            onNodeWithTag(HomeHeroTestTags.Shuffle).assertDoesNotExist()
+            assertEquals(
+                listOf(1, 2),
+                sources.requestedPages,
+                "hasMore == false must not be followed by a third request",
+            )
+        }
+
+    @Test
+    fun anEmptyFirstPageSaysThereIsNothingMoreInsteadOfReReading() =
+        runDesktopComposeUiTest(width = 1440, height = 900) {
+            val sources = ParitySourceRepository(pages = mapOf(1 to emptyList()))
+            setContent {
+                ThreadTheme(mode = ThreadThemeMode.Paper, reducedMotion = true) {
+                    ThreadHomePage(dependencies = homeDependencies(sources = sources))
+                }
+            }
+            waitForIdle()
+
+            onNodeWithText("没有更多推荐").assertExists()
+            onNodeWithTag(HomeHeroTestTags.Shuffle).assertDoesNotExist()
+            assertEquals(listOf(1), sources.requestedPages, "no batch exists, so nothing may be re-read")
+        }
 
     @Test
     fun railOnlyAppearsAtTheWideBreakpoint() = runDesktopComposeUiTest(width = 1000, height = 800) {
@@ -240,12 +387,23 @@ internal fun parityChannel(id: String, name: String, followed: Boolean?) = Chann
     isFollowed = followed,
 )
 
-/** Repository double that records which aggregate read the page asked for. */
+/**
+ * Repository double that records the exact aggregate anchors the page asked for.
+ *
+ * [pages] is the paging the repository really serves: a page number missing from the map is
+ * an empty page, which is how the end of the aggregate is expressed. The read counter alone
+ * cannot prove 换一批 advanced, so the anchors themselves are asserted.
+ */
 internal class ParitySourceRepository(
     followable: Boolean = false,
     followsNothing: Boolean = false,
     private val recommendedTopics: List<Topic> = listOf(parityTopic("rec-1", "推荐话题一")),
     private val hotTopics: List<Topic> = emptyList(),
+    private val pages: Map<Int, List<Topic>>? = null,
+    // The repository's own answer about a further page. It is what the page must honour, so
+    // it is supplied by the test instead of being hardcoded false in every read.
+    private val hasMorePages: Map<Int, Boolean> = emptyMap(),
+    private val defaultHasMore: Boolean = true,
 ) : SourceRepository {
     var hotReads: Int = 0
     var lastFilter: FeedFilter? = null
@@ -266,12 +424,18 @@ internal class ParitySourceRepository(
         ),
     )
 
+    /** Every aggregate page the page asked for, in order. */
+    val requestedPages: MutableList<Int> = mutableListOf()
+
     override suspend fun getAggregatedFeed(
         page: Int,
         sourceIds: Set<String>?,
-    ): Result<AggregatedFeedPage> = Result.success(
-        AggregatedFeedPage(topics = recommendedTopics, hasMore = false),
-    )
+    ): Result<AggregatedFeedPage> {
+        requestedPages += page
+        val served = pages?.let { it[page].orEmpty() } ?: recommendedTopics
+        val hasMore = hasMorePages[page] ?: defaultHasMore
+        return Result.success(AggregatedFeedPage(topics = served, hasMore = hasMore))
+    }
 
     override suspend fun getAggregatedFeedFiltered(
         page: Int,

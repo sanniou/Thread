@@ -1,7 +1,12 @@
 package ai.saniou.thread.ui.app
 
 import ai.saniou.coreui.components.theme.ThreadComponentsTokens
+import ai.saniou.coreui.design.primitives.ThreadToast
+import ai.saniou.coreui.design.primitives.ThreadToastAction
+import ai.saniou.coreui.design.primitives.ThreadToastMessage
+import ai.saniou.coreui.design.primitives.ThreadToastTone
 import ai.saniou.coreui.design.tokens.ThreadAccent
+import ai.saniou.coreui.design.tokens.ThreadLayout
 import ai.saniou.coreui.design.tokens.ThreadTheme
 import ai.saniou.coreui.design.tokens.ThreadThemeMode
 import ai.saniou.thread.domain.model.content.ContentReferenceKind
@@ -49,12 +54,16 @@ import ai.saniou.thread.ui.pages.sources.ThreadSourcesDependencies
 import ai.saniou.thread.ui.pages.sources.ThreadSourcesPage
 import ai.saniou.thread.ui.shell.ThreadDestination
 import ai.saniou.thread.ui.shell.ThreadShell
+import ai.saniou.thread.ui.shell.ThreadShellClass
+import ai.saniou.thread.ui.shell.classifyThreadShell
 import ai.saniou.thread.ui.shell.ThreadWindowActions
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -66,6 +75,7 @@ import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.unit.dp
 
 /**
  * The thread workspace: the real forum workspace.
@@ -112,6 +122,10 @@ fun ThreadWorkspace(
     // A topic another destination asked to open. Channels owns the reader, so the request
     // rides through this one state slot and is cleared by the page after it is applied.
     var pendingTopic by remember { mutableStateOf<PendingTopicOpen?>(null) }
+    // Workspace-level toast. It lives here, not in the login page: publishing a topic is a
+    // workspace event, and its 「查看帖子 →」 has to route the reader like any other open.
+    var toast by remember { mutableStateOf<ThreadToastMessage?>(null) }
+    var toastId by remember { mutableStateOf(0L) }
     val imageViewer = remember { ThreadImageViewerState() }
     val imageOpener = remember(imageViewer) { ThreadImageOpener(imageViewer::open) }
     val search = remember(searchDependencies) {
@@ -251,13 +265,18 @@ fun ThreadWorkspace(
         // canonical palette instead of their static Paper default.
         ThreadComponentsTokens {
         CompositionLocalProvider(LocalThreadImageOpener provides imageOpener) {
+        // One root Box owns the stacking: the shell fills it, and the surfaces and the toast
+        // are siblings on top of it. Without this the toast had no alignment parent and
+        // landed in the top-left corner, over the titlebar.
+        BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val rootShellClass = classifyThreadShell(maxWidth)
         ThreadShell(
             destination = destination,
             onDestinationChange = { next -> destination = next },
             unreadBadges = unreadBadges,
             titleBarModifier = titleBarModifier,
             windowActions = windowActions,
-            modifier = modifier,
+            modifier = Modifier.fillMaxSize(),
         ) { shellClass ->
             when (destination) {
                 ThreadDestination.Home -> ThreadHomePage(dependencies = homeDependencies)
@@ -271,6 +290,26 @@ fun ThreadWorkspace(
                     paneWidths = channelsPaneWidths,
                     onPaneWidthsChange = onChannelsPaneWidthsChange,
                     onOpenSearch = search?.let { { surface = WorkspaceSurface.Search } },
+                    onTopicPublished = { published ->
+                        // 「发布成功」 carries the server's own id; the action opens exactly
+                        // that topic through the same pending-open route every list uses.
+                        toastId += 1
+                        toast = ThreadToastMessage(
+                            text = "发布成功",
+                            tone = ThreadToastTone.Success,
+                            id = toastId,
+                            action = ThreadToastAction("查看帖子 →") {
+                                pendingTopicOpenOrNull(
+                                    sourceId = published.sourceId,
+                                    channelId = published.channelId,
+                                    topicId = published.topicId,
+                                )?.let { target ->
+                                    pendingTopic = target
+                                    destination = ThreadDestination.Channels
+                                }
+                            },
+                        )
+                    },
                 )
 
                 ThreadDestination.Feed -> ThreadFeedPage(
@@ -335,12 +374,45 @@ fun ThreadWorkspace(
                 }
             }
         }
+        // The toast is the last layer of the workspace so it is never covered by a surface.
+        // Desktop/medium put it over the workspace's bottom-left corner (24dp in); a compact
+        // window centres it above the bottom navigation. Above the composer in both cases.
+        ThreadToast(
+            message = toast,
+            onDismiss = { toast = null },
+            alignment = toastAlignment(rootShellClass),
+            modifier = Modifier
+                .align(toastAlignment(rootShellClass))
+                // ThreadToast already pads 24dp inside its own box, which is the desktop
+                // offset from the window corner. A compact window has the bottom navigation
+                // under the content, so the toast is lifted clear of it.
+                .padding(
+                    bottom = if (rootShellClass == ThreadShellClass.Compact) {
+                        ThreadLayout.bottomBarHeight
+                    } else {
+                        0.dp
+                    },
+                ),
+        )
+        }
         }
         }
     }
 }
 
 private enum class WorkspaceSurface { Login, Sources, Search, Profile }
+
+/**
+ * Where the workspace toast sits: the board puts it over the workspace's bottom-left corner
+ * on a desktop window, and a compact window centres it above the bottom navigation.
+ *
+ * The toast never overlaps the titlebar because it is anchored to the bottom of the same
+ * root box the shell fills.
+ */
+private fun toastAlignment(shellClass: ThreadShellClass): Alignment = when (shellClass) {
+    ThreadShellClass.Compact -> Alignment.BottomCenter
+    else -> Alignment.BottomStart
+}
 
 /**
  * A pending open is built only from ids the origin actually carried.

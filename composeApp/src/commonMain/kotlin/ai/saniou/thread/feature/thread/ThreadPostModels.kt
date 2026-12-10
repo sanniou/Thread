@@ -102,6 +102,8 @@ data class ThreadNestedReply(
      * the 已屏蔽 placeholder until the reader reveals it; the body is never printed before that.
      */
     val blockedReason: String? = null,
+    /** The reply author's real avatar URL, or blank when the source reported none. */
+    val authorAvatarUrl: String = "",
 )
 
 /**
@@ -224,6 +226,14 @@ data class ThreadPost(
      * call never shows the button.
      */
     val policy: ThreadPolicy? = null,
+    /**
+     * The author's real avatar as the source reported it, or blank.
+     *
+     * Floors come from `Comment.author` / `Topic.author`, both of which carry the source's
+     * own portrait URL; a source that reports none leaves this blank and the floor keeps its
+     * initials disc.
+     */
+    val authorAvatarUrl: String = "",
 ) {
     val showsNested: Boolean get() = nestedReplies.isNotEmpty() || nestedTotal > 0
     val authorInitial: String get() = authorName.trim().take(1).uppercase()

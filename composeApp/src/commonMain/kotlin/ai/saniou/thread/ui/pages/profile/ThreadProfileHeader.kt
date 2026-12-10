@@ -190,23 +190,22 @@ private fun ProfileCover(url: String?, modifier: Modifier = Modifier) {
     }
 }
 
-/** The user's real avatar when the profile carries one, initials otherwise. */
+/**
+ * The user's real avatar when the profile carries one, initials otherwise.
+ *
+ * The picture rides [ThreadAvatar]'s fallback slot, so a request in flight or a failed one
+ * keeps the initials disc on screen instead of leaving an empty ring.
+ */
 @Composable
 private fun ProfileAvatar(
     profile: UserProfile,
     displayName: String,
 ) {
-    val url = profile.avatar?.takeIf { it.isNotBlank() }
-    if (url == null) {
-        ThreadAvatar(name = displayName, size = avatarSize)
-    } else {
-        ThreadRemoteImage(
-            url = url,
-            contentDescription = null,
-            modifier = Modifier.size(avatarSize).clip(CircleShape),
-            contentScale = ContentScale.Crop,
-        )
-    }
+    ThreadAvatar(
+        name = displayName,
+        size = avatarSize,
+        url = profile.avatar,
+    )
 }
 
 /**

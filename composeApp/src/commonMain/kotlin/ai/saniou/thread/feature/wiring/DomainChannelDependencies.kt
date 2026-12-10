@@ -34,6 +34,7 @@ import ai.saniou.thread.feature.channels.ChannelSource
 import ai.saniou.thread.feature.channels.ChannelTopicHub
 import ai.saniou.thread.feature.channels.ChannelTopicPage
 import ai.saniou.thread.feature.channels.ChannelTopic
+import ai.saniou.thread.feature.channels.PublishedTopic
 import ai.saniou.thread.feature.dialect.SourceIdentityTable
 import ai.saniou.thread.data.paging.PagingSurfaces
 import ai.saniou.thread.data.paging.pagingQueryFingerprint
@@ -259,13 +260,32 @@ class DomainChannelDependencies(
         sourceId: String,
         channelId: String,
         draft: PostDraft,
-    ): Result<String> {
+    ): Result<String> = publishTopicResult(sourceId, channelId, draft).map { it.topicId }
+
+    /**
+     * The same real `PostingConnector.createThread`, keeping every id the server named.
+     *
+     * `topicId` wins over `postId` for routing (a post id alone is still a real address the
+     * reader accepts, so it is used when the source named no topic), and `postId` is carried
+     * separately for the toast rather than being conflated with the topic id.
+     */
+    override suspend fun publishTopicResult(
+        sourceId: String,
+        channelId: String,
+        draft: PostDraft,
+    ): Result<PublishedTopic> {
         val connector = registry?.posting(sourceId)
             ?: return Result.failure(UnsupportedOperationException("来源 $sourceId 不支持发帖"))
         return runCatching { connector.createThread(channelId, draft) }.mapCatching { result ->
-            result.postId?.takeIf { it.isNotBlank() }
-                ?: result.topicId?.takeIf { it.isNotBlank() }
+            val postId = result.postId?.takeIf { it.isNotBlank() }
+            val topicId = result.topicId?.takeIf { it.isNotBlank() } ?: postId
                 ?: throw IllegalStateException(result.message ?: "发布失败")
+            PublishedTopic(
+                sourceId = sourceId,
+                channelId = channelId,
+                topicId = topicId,
+                postId = postId,
+            )
         }
     }
 

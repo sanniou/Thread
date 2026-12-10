@@ -48,6 +48,13 @@ data class FeedItem(
     val title: String,
     val excerpt: String = "",
     val authorName: String = "",
+    /**
+     * The author's real avatar as the source reported it, or blank.
+     *
+     * Trend payloads carry no avatar field at all, so a trend row keeps its initials disc
+     * rather than borrowing the channel's artwork.
+     */
+    val authorAvatarUrl: String = "",
     val replyCount: Long = 0,
     /**
      * `false` when the read did not carry a reply count.

@@ -185,7 +185,13 @@ internal fun HomeRail(
                         append(topic.sourceName)
                         if (topic.commentCountKnown) append(" · ${topic.commentCount} 回复")
                     },
-                    leading = { ThreadAvatar(name = topic.author.name, size = 28.dp) },
+                    leading = {
+                        ThreadAvatar(
+                            name = topic.author.name,
+                            size = 28.dp,
+                            url = topic.author.avatar,
+                        )
+                    },
                     onClick = onOpenTopic?.let { open -> { open(topic) } },
                 )
             }
@@ -206,7 +212,14 @@ internal fun HomeRail(
                         append(channel.sourceName)
                         channel.topicCount?.let { append(" · $it 主题") }
                     },
-                    leading = { ThreadAvatar(name = channel.name, size = 28.dp) },
+                    leading = {
+                        ThreadAvatar(
+                            name = channel.name,
+                            size = 28.dp,
+                            // `Channel` has no avatar; its own artwork is `logoUrl`.
+                            url = channel.logoUrl,
+                        )
+                    },
                     onClick = onOpenChannel?.let { open -> { open(channel) } },
                 )
             }

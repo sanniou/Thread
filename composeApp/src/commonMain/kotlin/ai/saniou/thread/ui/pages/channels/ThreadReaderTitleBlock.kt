@@ -99,7 +99,11 @@ internal fun ReaderTitleBlock(state: ThreadState, onEvent: (ThreadEvent) -> Unit
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(spacing.s12),
         ) {
-            ThreadAvatar(name = header.authorName, size = ThreadLayout.avatarMedium)
+            ThreadAvatar(
+                name = header.authorName,
+                size = ThreadLayout.avatarMedium,
+                url = header.authorAvatarUrl,
+            )
             Column(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(spacing.s2),

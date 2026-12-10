@@ -8,6 +8,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,19 +23,38 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import ai.saniou.coreui.design.tokens.ThreadLayout
 import ai.saniou.coreui.design.tokens.ThreadTheme
 import kotlinx.coroutines.delay
 
+/** Test tags of the toast host: the chip that carries the message. */
+object ThreadToastTestTags {
+    const val Card: String = "thread-toast-card"
+}
+
 /** Tone of a toast; colour comes from the scheme, never from the caller. */
 enum class ThreadToastTone { Neutral, Success, Danger }
+
+/**
+ * The one optional affordance of a toast, e.g. 「查看帖子 →」 after a publish.
+ *
+ * [onClick] is the real route the host wired; a message without an action simply draws no
+ * link, so a toast never offers a tap that goes nowhere. Clicking it dismisses the toast.
+ */
+data class ThreadToastAction(
+    val label: String,
+    val onClick: () -> Unit,
+)
 
 /** One toast message. A new [id] restarts the dwell timer. */
 data class ThreadToastMessage(
     val text: String,
     val tone: ThreadToastTone = ThreadToastTone.Neutral,
     val id: Long = 0L,
+    val action: ThreadToastAction? = null,
 )
 
 /**
@@ -43,12 +63,17 @@ data class ThreadToastMessage(
  *
  * Place it last in a full-size `Box`. The host owns the auto-dismiss timer; the
  * caller only clears the message in [onDismiss].
+ *
+ * [alignment] only moves the chip inside the host box (desktop puts it BottomStart over the
+ * workspace's own corner, a compact window centres it); the chip's own surface, padding and
+ * motion are unchanged.
  */
 @Composable
 fun ThreadToast(
     message: ThreadToastMessage?,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    alignment: Alignment = Alignment.BottomCenter,
 ) {
     val colors = ThreadTheme.colors
     val typography = ThreadTheme.typography
@@ -71,7 +96,7 @@ fun ThreadToast(
 
     Box(
         modifier = modifier.fillMaxWidth().padding(spacing.s24),
-        contentAlignment = Alignment.BottomCenter,
+        contentAlignment = alignment,
     ) {
         AnimatedVisibility(
             visible = message != null,
@@ -86,6 +111,8 @@ fun ThreadToast(
             message?.let { current ->
                 Row(
                     modifier = Modifier
+                        // The chip itself, so a host test can measure where it landed.
+                        .testTag(ThreadToastTestTags.Card)
                         .widthIn(max = ThreadLayout.dialogMaxWidth)
                         .shadow(
                             elevation = ThreadLayout.overlayShadow,
@@ -108,8 +135,23 @@ fun ThreadToast(
                     )
                     BasicText(
                         text = current.text,
+                        modifier = Modifier.weight(1f, fill = false),
                         style = typography.body.copy(color = colors.ink),
                     )
+                    current.action?.let { action ->
+                        BasicText(
+                            text = action.label,
+                            modifier = Modifier
+                                .padding(start = spacing.s12)
+                                .clip(RoundedCornerShape(radii.sm))
+                                .clickable(role = Role.Button) {
+                                    action.onClick()
+                                    onDismiss()
+                                }
+                                .padding(horizontal = spacing.s4, vertical = spacing.s2),
+                            style = typography.bodyStrong.copy(color = colors.accent),
+                        )
+                    }
                 }
             }
         }

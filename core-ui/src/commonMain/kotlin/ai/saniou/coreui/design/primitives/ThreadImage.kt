@@ -70,6 +70,11 @@ val LocalThreadRemoteImageLoad = compositionLocalOf<((String) -> ThreadRemoteIma
  * error it draws the broken-image body with a 重试 control whose click calls the loader's own
  * retry — the same URL is requested again. Without the flag the slot keeps the legacy flat
  * fill (avatars, banner logos and the filmstrip do not need a state machine of their own).
+ *
+ * [fallback] is the third honest answer: a slot that has something real to show when the
+ * picture is not there (an initials disc). It is drawn beneath the image and stays visible
+ * while the request is in flight and after it failed; the loader then paints neither its
+ * placeholder nor its broken body, because the fallback already says what this cell is.
  */
 @Composable
 fun ThreadRemoteImage(
@@ -80,8 +85,19 @@ fun ThreadRemoteImage(
     showLoadStates: Boolean = false,
     loadErrorLabel: String = "图片加载失败",
     loadRetryLabel: String = "重试",
+    fallback: (@Composable () -> Unit)? = null,
 ) {
     if (url.isNullOrBlank()) return
+    if (fallback != null) {
+        ThreadRemoteImageWithFallback(
+            url = url,
+            contentDescription = contentDescription,
+            contentScale = contentScale,
+            modifier = modifier,
+            fallback = fallback,
+        )
+        return
+    }
     val colors = ThreadTheme.colors
     val state = rememberAsyncImageState(
         ComposableImageOptions {
@@ -134,6 +150,39 @@ fun ThreadRemoteImage(
             )
             ThreadImagePhase.Loaded -> Unit
         }
+    }
+}
+
+/**
+ * Image over a caller-owned fallback. The image bytes are painted only once the loader has
+ * them: while loading and after a failure the fallback is what the cell shows, so an avatar
+ * never turns into a grey rectangle or a retry panel it cannot use.
+ */
+@Composable
+private fun ThreadRemoteImageWithFallback(
+    url: String,
+    contentDescription: String?,
+    contentScale: ContentScale,
+    modifier: Modifier,
+    fallback: @Composable () -> Unit,
+) {
+    val state = rememberAsyncImageState(
+        ComposableImageOptions {
+            placeholder(ColorPainterStateImage(androidx.compose.ui.graphics.Color.Transparent))
+            error(ColorPainterStateImage(androidx.compose.ui.graphics.Color.Transparent))
+            crossfade()
+            resizeOnDraw()
+        },
+    )
+    Box(modifier = modifier) {
+        fallback()
+        AsyncImage(
+            uri = url,
+            contentDescription = contentDescription,
+            modifier = Modifier.fillMaxSize(),
+            contentScale = contentScale,
+            state = state,
+        )
     }
 }
 

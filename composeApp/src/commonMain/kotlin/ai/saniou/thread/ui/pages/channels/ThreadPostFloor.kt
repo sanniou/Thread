@@ -90,7 +90,11 @@ internal fun PostFloor(
         }
         // The board gives every floor its author avatar; the OP's is the same size as a
         // reply's, because the title block already carries the larger byline.
-        ThreadAvatar(name = post.authorName, size = ThreadLayout.avatarSmall)
+        ThreadAvatar(
+            name = post.authorName,
+            size = ThreadLayout.avatarSmall,
+            url = post.authorAvatarUrl,
+        )
         Column(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(spacing.s8),

@@ -22,6 +22,8 @@ data class ThreadHeader(
     val channelName: String = "",
     val title: String = "",
     val authorName: String = "",
+    /** The topic author's real avatar URL, or blank when the source reported none. */
+    val authorAvatarUrl: String = "",
     val replyCount: Long = 0,
     val viewCount: Long? = null,
     val lastReplyLabel: String? = null,

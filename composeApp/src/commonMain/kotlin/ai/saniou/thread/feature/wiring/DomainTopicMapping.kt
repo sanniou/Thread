@@ -21,6 +21,9 @@ internal fun Topic.toFeedItem(nowMs: Long): FeedItem = FeedItem(
     title = title ?: content.lineSequence().firstOrNull().orEmpty().take(80),
     excerpt = summary ?: content.replace('\n', ' ').take(120),
     authorName = author.name,
+    // `Author.avatar` is the source's own portrait URL; a source that reports none keeps
+    // the initials disc instead of a guessed path.
+    authorAvatarUrl = author.avatar.orEmpty(),
     replyCount = commentCount,
     replyCountKnown = commentCountKnown,
     timeLabel = if (createdAtKnown) {

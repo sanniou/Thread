@@ -109,6 +109,7 @@ internal fun ThreadFeedRow(
         ThreadAvatar(
             name = item.authorName,
             size = ThreadLayout.avatarSmall,
+            url = item.authorAvatarUrl,
             contentDescription = item.authorName.takeIf { it.isNotBlank() }?.let { "作者 $it" },
         )
         Column(
