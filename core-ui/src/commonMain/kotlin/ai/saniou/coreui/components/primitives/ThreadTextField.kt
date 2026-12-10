@@ -48,6 +48,8 @@ import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import ai.saniou.coreui.components.theme.ThreadTheme
 import ai.saniou.coreui.design.primitives.rememberThreadTextInputFocusTracker
@@ -85,6 +87,12 @@ fun ThreadTextField(
     contentDescription: String? = null,
     fieldModifier: Modifier = Modifier,
     visualTransformation: VisualTransformation = VisualTransformation.None,
+    /**
+     * Credential mode: masks the value with [PasswordVisualTransformation] and asks the IME
+     * for a password keyboard. Call sites should prefer this over passing a transformation, so
+     * a secret input cannot be left in plaintext by accident.
+     */
+    secret: Boolean = false,
 ) {
     val colors = ThreadTheme.colors
     val typography = ThreadTheme.typography
@@ -202,7 +210,11 @@ fun ThreadTextField(
                                 onValueChange(next)
                             }
                         },
-                        visualTransformation = visualTransformation,
+                        visualTransformation = if (secret) {
+                            PasswordVisualTransformation()
+                        } else {
+                            visualTransformation
+                        },
                         modifier = fieldModifier
                             .fillMaxWidth()
                             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
@@ -218,7 +230,10 @@ fun ThreadTextField(
                         singleLine = singleLine,
                         minLines = if (singleLine) 1 else 2,
                         maxLines = if (singleLine) 1 else 8,
-                        keyboardOptions = KeyboardOptions(imeAction = imeAction),
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = if (secret) KeyboardType.Password else KeyboardType.Unspecified,
+                            imeAction = imeAction,
+                        ),
                         keyboardActions = KeyboardActions(
                             onSearch = { onImeAction?.invoke() },
                             onGo = { onImeAction?.invoke() },

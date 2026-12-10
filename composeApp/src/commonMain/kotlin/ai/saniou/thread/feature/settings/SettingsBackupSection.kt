@@ -18,7 +18,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
@@ -270,7 +269,7 @@ private fun BackupWebDavRows(
             helper = backup.passwordHint,
             enabled = canWrite,
             appearance = ThreadTextFieldAppearance.Boxed,
-            visualTransformation = PasswordVisualTransformation(),
+            secret = true,
             contentDescription = "WebDAV 密码",
             modifier = Modifier.testTag("settings-backup-password"),
         )

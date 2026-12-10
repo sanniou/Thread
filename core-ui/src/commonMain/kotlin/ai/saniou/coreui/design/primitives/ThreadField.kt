@@ -37,6 +37,8 @@ import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import ai.saniou.coreui.design.tokens.ThreadLayout
@@ -64,6 +66,13 @@ fun ThreadField(
     errorMessage: String? = null,
     enabled: Boolean = true,
     onClear: (() -> Unit)? = null,
+    /**
+     * Credential mode: masks the value with Compose's [PasswordVisualTransformation] and asks
+     * the IME for a password keyboard. It is orthogonal to [type], because a multiline pasted
+     * key or cookie is still a secret; caret movement and selection keep working because the
+     * transformation only changes the painted glyphs, never the field's text value.
+     */
+    secret: Boolean = false,
     fieldContentDescription: String? = null,
     /** Slot after the text, e.g. the board's `⌘K` keycap. Never a control. */
     trailing: (@Composable () -> Unit)? = null,
@@ -171,8 +180,13 @@ fun ThreadField(
                         singleLine = !multiline,
                         minLines = if (multiline) 3 else 1,
                         maxLines = if (multiline) Int.MAX_VALUE else 1,
+                        visualTransformation = if (secret) {
+                            PasswordVisualTransformation()
+                        } else {
+                            VisualTransformation.None
+                        },
                         keyboardOptions = KeyboardOptions(
-                            keyboardType = KeyboardType.Text,
+                            keyboardType = if (secret) KeyboardType.Password else KeyboardType.Text,
                             imeAction = if (type == ThreadFieldType.Search) ImeAction.Search else ImeAction.Default,
                         ),
                     )

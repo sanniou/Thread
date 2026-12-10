@@ -22,7 +22,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 
 private const val PROXY_SEGMENT_MAX_WIDTH_DP = 280
@@ -109,7 +108,7 @@ private fun ProxyControl(
             helper = "只保存在本机设置仓库",
             enabled = enabled,
             imeAction = ImeAction.Next,
-            visualTransformation = PasswordVisualTransformation(),
+            secret = true,
             modifier = Modifier.testTag("settings-proxy-password"),
             fieldModifier = Modifier.testTag("settings-proxy-password-input"),
         )

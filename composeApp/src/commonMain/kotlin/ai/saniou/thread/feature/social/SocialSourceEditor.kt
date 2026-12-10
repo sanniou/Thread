@@ -16,7 +16,6 @@ import ai.saniou.coreui.components.primitives.ThreadSpinner
 import ai.saniou.coreui.components.primitives.ThreadSurface
 import ai.saniou.coreui.components.primitives.ThreadTextField
 import ai.saniou.coreui.components.theme.ThreadTheme
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -103,7 +102,7 @@ internal fun SocialSourceEditor(
         },
         enabled = !state.saving,
         singleLine = true,
-        visualTransformation = PasswordVisualTransformation(),
+        secret = true,
         fieldModifier = Modifier.testTag(SOCIAL_SOURCE_TOKEN_TAG),
     )
 

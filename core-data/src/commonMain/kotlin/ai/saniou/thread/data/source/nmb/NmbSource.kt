@@ -174,7 +174,8 @@ class NmbSource(
                 key = "cookie",
                 label = "饼干 (Cookie)",
                 hint = "例如：H4k...z9a",
-                isMultiline = true
+                isMultiline = true,
+                isSecret = true,
             )
         )
     )

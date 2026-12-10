@@ -92,7 +92,7 @@ internal val E11PasswordStrategy = LoginStrategy.Api(
     description = "使用站点自己的账号登录",
     fields = listOf(
         LoginField(key = "username", label = "用户名", hint = ""),
-        LoginField(key = "password", label = "密码", hint = ""),
+        LoginField(key = "password", label = "密码", hint = "", isSecret = true),
     ),
 )
 

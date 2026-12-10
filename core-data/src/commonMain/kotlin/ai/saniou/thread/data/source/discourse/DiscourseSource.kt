@@ -94,7 +94,10 @@ class DiscourseSource(
         title = "Discourse API 登录",
         description = "输入 User API Key；测试凭据仍作为默认值保留，可在这里随时覆盖。",
         fields = listOf(
-            LoginField("apiKey", "User API Key", "粘贴 Discourse User API Key", isMultiline = true),
+            LoginField(
+                "apiKey", "User API Key", "粘贴 Discourse User API Key",
+                isMultiline = true, isSecret = true,
+            ),
             LoginField("alias", "账号备注", "例如：Linux.do 测试账号", isRequired = false),
         ),
     )

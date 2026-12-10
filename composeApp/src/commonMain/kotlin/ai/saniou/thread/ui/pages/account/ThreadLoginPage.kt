@@ -228,6 +228,7 @@ fun ThreadLoginPage(
                             placeholder = field.label,
                             helper = field.hint.takeIf { it.isNotBlank() },
                             enabled = !submitting,
+                            secret = field.isSecret,
                             fieldContentDescription = field.label,
                         )
                     }

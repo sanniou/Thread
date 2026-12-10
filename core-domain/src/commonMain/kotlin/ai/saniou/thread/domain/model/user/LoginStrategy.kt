@@ -26,5 +26,11 @@ data class LoginField(
     val label: String,
     val hint: String,
     val isMultiline: Boolean = false,
-    val isRequired: Boolean = true
+    val isRequired: Boolean = true,
+    /**
+     * Credential input: the login form masks it with `PasswordVisualTransformation` so the
+     * secret is never painted as plaintext. Orthogonal to [isMultiline], because a pasted
+     * API key or cookie is still a credential.
+     */
+    val isSecret: Boolean = false,
 )
