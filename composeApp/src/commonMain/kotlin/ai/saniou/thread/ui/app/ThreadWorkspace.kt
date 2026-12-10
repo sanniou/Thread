@@ -42,6 +42,7 @@ import ai.saniou.thread.ui.pages.settings.ThreadSettingsDependencies
 import ai.saniou.thread.ui.pages.search.ThreadSearchDependencies
 import ai.saniou.thread.ui.pages.profile.ThreadProfileDependencies
 import ai.saniou.thread.ui.pages.profile.ThreadProfileLoader
+import ai.saniou.thread.ui.pages.profile.ThreadModerationSupport
 import ai.saniou.thread.ui.pages.profile.ThreadProfilePage
 import ai.saniou.thread.ui.pages.settings.ThreadSettingsPage
 import ai.saniou.thread.ui.pages.settings.threadAccountSecurityOpener
@@ -181,6 +182,16 @@ fun ThreadWorkspace(
     // through the same repository; the security URL rule itself lives in `ui/pages/settings`.
     val settingsUriHandler = LocalUriHandler.current
     val settingsSources = sourceRepository
+    // The review queue is resolved asynchronously: the source capability and the profile
+    // connector are both facts about the signed-in account, and neither is known synchronously.
+    // Null keeps the 举报与审核 section out of the index entirely.
+    val moderationSupport by androidx.compose.runtime.produceState<ThreadModerationSupport?>(
+        null,
+        profileLoader,
+        refreshTick,
+    ) {
+        value = profileLoader?.moderationSupport()
+    }
     val settings = remember(
         settingsDependencies,
         loginDependencies,
@@ -189,12 +200,14 @@ fun ThreadWorkspace(
         profileLoader,
         settingsSources,
         settingsUriHandler,
+        moderationSupport,
     ) {
         ThreadSettingsDependencies(
             appearanceRepository = settingsDependencies.appearanceRepository,
             settingsRepository = settingsDependencies.settingsRepository,
             accountRepository = settingsDependencies.accountRepository,
             sources = settingsSources?.getAvailableSources(),
+            moderation = moderationSupport,
             onOpenLogin = loginDependencies?.let { { surface = WorkspaceSurface.Login } },
             onOpenSources = sourcesDependencies?.let { { surface = WorkspaceSurface.Sources } },
             onOpenProfile = profileLoader?.let { _ -> 

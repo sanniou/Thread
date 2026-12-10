@@ -50,6 +50,17 @@ class ThreadProfileLoader(
     private val accountRepository: AccountRepository,
     private val connectorRegistry: ConnectorRegistry,
 ) {
+    private val moderation = ThreadModerationResolver(accountRepository, connectorRegistry)
+
+    /**
+     * The signed-in account's own review queue, or `null` when nothing can serve it.
+     *
+     * Delegates to [ThreadModerationResolver], which owns the four-part gate; the workspace calls
+     * this through the loader because the loader already holds the account and registry.
+     */
+    suspend fun moderationSupport(sourceId: String? = null): ThreadModerationSupport? =
+        moderation.support(sourceId)
+
     /** The real signed-in accounts, for the choose-account state when no id was supplied. */
     suspend fun accounts(): List<Account> = accountRepository.getCurrentAccounts().first()
 
@@ -344,12 +355,6 @@ class ThreadProfileLoader(
             },
         )
     }
-
-    private fun Account.accountLookupNames(): List<String> =
-        listOfNotNull(alias, uid)
-            .map(String::trim)
-            .filter(String::isNotEmpty)
-            .distinct()
 
     private companion object {
         /** One page is what a static profile shows; the tabs are not paged. */

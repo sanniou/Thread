@@ -14,6 +14,7 @@ import ai.saniou.thread.domain.repository.AccountRepository
 import ai.saniou.thread.domain.repository.AppearanceRepository
 import ai.saniou.thread.domain.repository.SettingsRepository
 import ai.saniou.thread.domain.repository.Source
+import ai.saniou.thread.ui.pages.profile.ThreadModerationSupport
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -67,6 +68,13 @@ class ThreadSettingsDependencies(
      * entirely; there is no standalone plugin registry to fall back to.
      */
     val sources: List<Source>? = null,
+    /**
+     * The signed-in account's own review queue, or null when nothing can serve it.
+     *
+     * The host resolves it through the source capability **and** the profile connector; a null
+     * value removes the 举报与审核 section instead of showing a queue that can only fail.
+     */
+    val moderation: ThreadModerationSupport? = null,
 )
 
 private enum class SettingsSection(val label: String, val icon: ThreadIconName) {
@@ -76,6 +84,7 @@ private enum class SettingsSection(val label: String, val icon: ThreadIconName) 
     Notifications("通知", ThreadIconName.Inbox),
     Shortcuts("快捷键", ThreadIconName.Search),
     Account("账号", ThreadIconName.Chat),
+    Moderation("举报与审核", ThreadIconName.Comment),
     Extensions("扩展", ThreadIconName.Channels),
     About("关于", ThreadIconName.Comment),
 }
@@ -99,6 +108,17 @@ fun ThreadSettingsPage(
     val stored by dependencies.appearanceRepository.observe()
         .collectAsState(initial = AppearancePreferences())
     var section by remember { mutableStateOf(SettingsSection.Appearance) }
+    // The review section exists only where the account can really read its queue. The active
+    // section falls back to 外观 so a source that lost the capability mid-session never leaves
+    // the detail pane on an entry the index no longer lists.
+    val moderation = dependencies.moderation
+    val visibleSections = remember(moderation, dependencies.sources) {
+        SettingsSection.entries.filter { entry ->
+            (entry != SettingsSection.Moderation || moderation != null) &&
+                (entry != SettingsSection.Extensions || dependencies.sources != null)
+        }
+    }
+    val activeSection = section.takeIf { it in visibleSections } ?: SettingsSection.Appearance
 
     fun save(next: AppearancePreferences) {
         scope.launch { dependencies.appearanceRepository.save(next) }
@@ -117,12 +137,10 @@ fun ThreadSettingsPage(
                 style = typography.title.copy(color = colors.ink),
                 modifier = Modifier.padding(horizontal = spacing.s12, vertical = spacing.s12),
             )
-            SettingsSection.entries
-                .filter { entry -> entry != SettingsSection.Extensions || dependencies.sources != null }
-                .forEach { entry ->
+            visibleSections.forEach { entry ->
                 SettingsNavRow(
                     section = entry,
-                    selected = section == entry,
+                    selected = activeSection == entry,
                     onClick = { section = entry },
                 )
             }
@@ -139,7 +157,7 @@ fun ThreadSettingsPage(
                 modifier = Modifier.fillMaxWidth().widthIn(max = 720.dp),
                 verticalArrangement = Arrangement.spacedBy(spacing.s20),
             ) {
-                when (section) {
+                when (activeSection) {
                     SettingsSection.Appearance -> AppearancePanel(stored, ::save)
                     SettingsSection.General -> GeneralPanel(stored, ::save)
                     SettingsSection.Reading -> ReadingPanel(stored, ::save)
@@ -151,6 +169,9 @@ fun ThreadSettingsPage(
                         },
                     )
                     SettingsSection.Account -> AccountPanel(dependencies)
+                    SettingsSection.Moderation -> moderation?.let { support ->
+                        ModerationPanel(support = support)
+                    }
                     SettingsSection.Extensions -> ExtensionsPanel(dependencies.sources.orEmpty())
                     SettingsSection.About -> AboutPanel()
                 }
