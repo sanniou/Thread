@@ -100,6 +100,8 @@ private sealed interface LibraryRow {
 fun ThreadLibraryPage(
     dependencies: ThreadLibraryDependencies,
     modifier: Modifier = Modifier,
+    /** ⌘R / F5 from the workspace key handler: re-read the open section. */
+    refreshRequest: Int = 0,
 ) {
     val colors = ThreadTheme.colors
     val typography = ThreadTheme.typography
@@ -170,6 +172,9 @@ fun ThreadLibraryPage(
         }
     }
 
+    LaunchedEffect(refreshRequest) {
+        if (refreshRequest != 0 && section != LibrarySection.Drafts) load(append = false)
+    }
     LaunchedEffect(section) {
         rows = emptyList()
         next = null

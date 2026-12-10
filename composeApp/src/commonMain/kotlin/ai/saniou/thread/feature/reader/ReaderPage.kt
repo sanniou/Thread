@@ -16,7 +16,7 @@ import ai.saniou.coreui.components.primitives.ThreadIconButton
 import ai.saniou.coreui.components.primitives.ThreadIconButtonSize
 import ai.saniou.coreui.components.primitives.ThreadSegmentedTabs
 import ai.saniou.coreui.components.primitives.ThreadSpinner
-import ai.saniou.coreui.components.primitives.rememberThreadTextInputFocusTracker
+import ai.saniou.coreui.design.primitives.rememberThreadTextInputFocusTracker
 import ai.saniou.coreui.components.theme.ThreadTheme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable

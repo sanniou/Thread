@@ -87,6 +87,7 @@ enum class WorkbenchShortcutId(val stableId: String) {
     NewTopic("new-topic"),
     QuickPanel("quick-panel"),
     PaneFocus("pane-focus"),
+    NewWindow("new-window"),
 }
 
 /** A resolved chord: which action, and for [WorkbenchShortcutId.Destination] which slot. */
@@ -174,6 +175,15 @@ object WorkbenchShortcuts {
             category = WorkbenchShortcutCategory.Navigation,
             action = "设置",
             chords = listOf(WorkbenchShortcutChord(Key.Comma, primaryModifier = true)),
+        ),
+        WorkbenchShortcutEntry(
+            id = WorkbenchShortcutId.NewWindow,
+            category = WorkbenchShortcutCategory.Chrome,
+            action = "新建窗口",
+            // The desktop tab equivalent: the product window is one workspace, so ⌘T opens a
+            // second one instead of inventing an in-window tab strip the shell never had.
+            // A host without a window port (phone targets, previews) leaves it unhandled.
+            chords = listOf(WorkbenchShortcutChord(Key.T, primaryModifier = true)),
         ),
         WorkbenchShortcutEntry(
             id = WorkbenchShortcutId.Back,

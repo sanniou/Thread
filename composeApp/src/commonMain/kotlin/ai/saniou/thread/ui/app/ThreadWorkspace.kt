@@ -5,15 +5,12 @@ import ai.saniou.coreui.design.primitives.ThreadToast
 import ai.saniou.coreui.design.primitives.ThreadToastAction
 import ai.saniou.coreui.design.primitives.ThreadToastMessage
 import ai.saniou.coreui.design.primitives.ThreadToastTone
+import ai.saniou.coreui.design.primitives.LocalThreadTextInputFocusTracker
+import ai.saniou.coreui.design.primitives.rememberThreadTextInputFocusTracker
 import ai.saniou.coreui.design.tokens.ThreadAccent
 import ai.saniou.coreui.design.tokens.ThreadLayout
 import ai.saniou.coreui.design.tokens.ThreadTheme
 import ai.saniou.coreui.design.tokens.ThreadThemeMode
-import ai.saniou.thread.domain.model.content.ContentReferenceKind
-import ai.saniou.thread.domain.model.history.HistoryItem
-import ai.saniou.thread.domain.model.history.HistoryPost
-import ai.saniou.thread.domain.model.history.HistoryReply
-import ai.saniou.thread.domain.model.inbox.InboxEvent
 import ai.saniou.thread.domain.repository.HistoryRepository
 import ai.saniou.thread.domain.repository.InboxPagingRepository
 import ai.saniou.thread.domain.repository.InboxRepository
@@ -33,7 +30,6 @@ import ai.saniou.thread.ui.pages.channels.ThreadImageViewerState
 import ai.saniou.thread.ui.pages.chat.SourceChatConnector
 import ai.saniou.thread.ui.pages.chat.ThreadChatDependencies
 import ai.saniou.thread.ui.pages.account.ThreadLoginDependencies
-import ai.saniou.thread.ui.pages.account.ThreadLoginPage
 import ai.saniou.thread.ui.pages.chat.ThreadChatPage
 import ai.saniou.thread.ui.pages.feed.ThreadFeedPage
 import ai.saniou.thread.ui.pages.home.ThreadHomeDependencies
@@ -47,33 +43,33 @@ import ai.saniou.thread.ui.pages.search.ThreadSearchDependencies
 import ai.saniou.thread.ui.pages.profile.ThreadProfileDependencies
 import ai.saniou.thread.ui.pages.profile.ThreadProfileLoader
 import ai.saniou.thread.ui.pages.profile.ThreadProfilePage
-import ai.saniou.thread.ui.pages.search.ThreadSearchPage
 import ai.saniou.thread.ui.pages.settings.ThreadSettingsPage
 import ai.saniou.thread.ui.pages.settings.threadAccountSecurityOpener
 import ai.saniou.thread.ui.pages.sources.ThreadSourcesDependencies
-import ai.saniou.thread.ui.pages.sources.ThreadSourcesPage
+import ai.saniou.thread.feature.shell.WorkbenchShortcuts
 import ai.saniou.thread.ui.shell.ThreadDestination
 import ai.saniou.thread.ui.shell.ThreadShell
 import ai.saniou.thread.ui.shell.ThreadShellClass
 import ai.saniou.thread.ui.shell.classifyThreadShell
 import ai.saniou.thread.ui.shell.ThreadWindowActions
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.launch
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.focusable
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 
@@ -114,6 +110,16 @@ fun ThreadWorkspace(
     windowActions: ThreadWindowActions? = null,
     channelsPaneWidths: ThreadChannelsPaneWidths = ThreadChannelsPaneWidths(),
     onChannelsPaneWidthsChange: (ThreadChannelsPaneWidths) -> Unit = {},
+    /**
+     * The reader's persisted chord overrides; the workspace dispatches through
+     * [WorkbenchShortcuts.resolve] with them so a rebound chord really works.
+     */
+    shortcutOverrides: Map<String, String> = emptyMap(),
+    /**
+     * Opens a second product window. Desktop passes the real window factory; a target
+     * without windows leaves it null and ⌘T is then not consumed.
+     */
+    onNewWindow: (() -> Unit)? = null,
 ) {
     var destination by remember { mutableStateOf(initialDestination) }
     var surface by remember { mutableStateOf<WorkspaceSurface?>(null) }
@@ -126,6 +132,12 @@ fun ThreadWorkspace(
     // workspace event, and its 「查看帖子 →」 has to route the reader like any other open.
     var toast by remember { mutableStateOf<ThreadToastMessage?>(null) }
     var toastId by remember { mutableStateOf(0L) }
+    // One counter for every text field under the workspace: the key handler stands down
+    // while it is non-zero, so `/` and `` ` `` stay characters instead of commands.
+    val textInputFocus = rememberThreadTextInputFocusTracker()
+    // Bumped by the refresh chord; every mounted page reloads itself through this key.
+    var refreshTick by remember { mutableStateOf(0) }
+    var pendingCompose by remember { mutableStateOf(false) }
     val imageViewer = remember { ThreadImageViewerState() }
     val imageOpener = remember(imageViewer) { ThreadImageOpener(imageViewer::open) }
     val search = remember(searchDependencies) {
@@ -264,11 +276,64 @@ fun ThreadWorkspace(
         // Components hosted by a design page (popovers, menus, toasts) read the same
         // canonical palette instead of their static Paper default.
         ThreadComponentsTokens {
-        CompositionLocalProvider(LocalThreadImageOpener provides imageOpener) {
-        // One root Box owns the stacking: the shell fills it, and the surfaces and the toast
-        // are siblings on top of it. Without this the toast had no alignment parent and
-        // landed in the top-left corner, over the titlebar.
-        BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        // The tracker is provided, not merely remembered: the handler below and every field
+        // under it must read the same counter, or a chord would fire while typing.
+        CompositionLocalProvider(
+            LocalThreadImageOpener provides imageOpener,
+            LocalThreadTextInputFocusTracker provides textInputFocus,
+        ) {
+        // ONE preview handler for the whole product tree: it sees a chord before the page
+        // below consumes it, reads the persisted overrides, and stands down while a text
+        // field holds focus. The viewer, pages and sheets keep their own Esc handling
+        // because this handler only claims Back when an overlay is actually open.
+        val shortcutActions = ThreadWorkspaceShortcutActions(
+            openSearch = {
+                if (search != null) surface = WorkspaceSurface.Search
+            },
+            compose = {
+                destination = ThreadDestination.Channels
+                pendingCompose = true
+            },
+            refresh = { refreshTick += 1 },
+            newWindow = onNewWindow,
+            openSettings = {
+                surface = null
+                destination = ThreadDestination.Settings
+            },
+            closeOverlay = {
+                val open = surface != null || imageViewer.items.isNotEmpty()
+                if (open) {
+                    if (imageViewer.items.isNotEmpty()) imageViewer.close() else surface = null
+                }
+                open
+            },
+        )
+        // The handler must own keyboard focus for a preview to see any key: the pages are
+        // scroll containers, not focus targets, so without this the root box never receives
+        // an event and every chord would be dead. `focusable` is on the *root*, so a focused
+        // field deeper in the tree still wins the event first (preview walks root -> leaf).
+        val shortcutFocus = remember { FocusRequester() }
+        LaunchedEffect(Unit) { runCatching { shortcutFocus.requestFocus() } }
+        // Navigating replaces the page, which drops the focused node with it. Take the keys
+        // back for the new page — but never while a text field holds focus, or the caret
+        // would jump out of the field the reader is typing in.
+        LaunchedEffect(destination, surface) {
+            if (!textInputFocus.isFocused) runCatching { shortcutFocus.requestFocus() }
+        }
+        BoxWithConstraints(
+            modifier = modifier
+                .fillMaxSize()
+                .focusRequester(shortcutFocus)
+                .focusable()
+                .onPreviewKeyEvent { event ->
+                    handleThreadWorkspaceKey(
+                        event = event,
+                        textInputFocus = textInputFocus,
+                        shortcutOverrides = shortcutOverrides,
+                        actions = shortcutActions,
+                    )
+                },
+        ) {
         val rootShellClass = classifyThreadShell(maxWidth)
         ThreadShell(
             destination = destination,
@@ -279,7 +344,10 @@ fun ThreadWorkspace(
             modifier = Modifier.fillMaxSize(),
         ) { shellClass ->
             when (destination) {
-                ThreadDestination.Home -> ThreadHomePage(dependencies = homeDependencies)
+                ThreadDestination.Home -> ThreadHomePage(
+                    dependencies = homeDependencies,
+                    refreshRequest = refreshTick,
+                )
 
                 ThreadDestination.Channels -> ThreadChannelsPage(
                     channelDependencies = channelDependencies,
@@ -287,6 +355,9 @@ fun ThreadWorkspace(
                     shellClass = shellClass,
                     pendingOpen = pendingTopic,
                     onPendingConsumed = { pendingTopic = null },
+                    composeRequest = pendingCompose,
+                    onComposeRequestConsumed = { pendingCompose = false },
+                    refreshRequest = refreshTick,
                     paneWidths = channelsPaneWidths,
                     onPaneWidthsChange = onChannelsPaneWidthsChange,
                     onOpenSearch = search?.let { { surface = WorkspaceSurface.Search } },
@@ -316,64 +387,38 @@ fun ThreadWorkspace(
                     feedDependencies = feedDependencies,
                     threadDependencies = threadDependencies,
                     shellClass = shellClass,
+                    refreshRequest = refreshTick,
                 )
 
-                ThreadDestination.Library -> ThreadLibraryPage(dependencies = libraryDependencies)
+                ThreadDestination.Library -> ThreadLibraryPage(
+                    dependencies = libraryDependencies,
+                    refreshRequest = refreshTick,
+                )
 
-                ThreadDestination.Inbox -> ThreadInboxPage(dependencies = inboxDependencies)
+                ThreadDestination.Inbox -> ThreadInboxPage(
+                    dependencies = inboxDependencies,
+                    refreshRequest = refreshTick,
+                )
 
-                ThreadDestination.Chat -> ThreadChatPage(dependencies = chatDependencies)
+                ThreadDestination.Chat -> ThreadChatPage(
+                    dependencies = chatDependencies,
+                    refreshRequest = refreshTick,
+                )
 
                 ThreadDestination.Settings -> ThreadSettingsPage(dependencies = settings)
             }
         }
         ThreadImageViewerHost(state = imageViewer)
-        surface?.let { open ->
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(ThreadTheme.colors.scrim.copy(alpha = 0.55f))
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = { surface = null },
-                    ),
-                contentAlignment = Alignment.Center,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                            onClick = {},
-                        ),
-                ) {
-                    when (open) {
-                        WorkspaceSurface.Login -> loginDependencies?.let {
-                            ThreadLoginPage(dependencies = it)
-                        }
-
-                        WorkspaceSurface.Sources -> sourcesDependencies?.let {
-                            ThreadSourcesPage(dependencies = it)
-                        }
-
-                        WorkspaceSurface.Search -> search?.let {
-                            ThreadSearchPage(dependencies = it)
-                        }
-
-                        WorkspaceSurface.Profile -> profileLoader?.let { loader ->
-                            ProfileSurface(
-                                loader = loader,
-                                sourceId = profileSourceId,
-                                onClose = { surface = null },
-                                onChooseAccount = { chosen -> profileSourceId = chosen },
-                            )
-                        }
-                    }
-                }
-            }
-        }
+        WorkspaceSurfaceStack(
+            surface = surface,
+            onDismiss = { surface = null },
+            loginDependencies = loginDependencies,
+            sourcesDependencies = sourcesDependencies,
+            searchDependencies = search,
+            profileLoader = profileLoader,
+            profileSourceId = profileSourceId,
+            onChooseProfileAccount = { chosen -> profileSourceId = chosen },
+        )
         // The toast is the last layer of the workspace so it is never covered by a surface.
         // Desktop/medium put it over the workspace's bottom-left corner (24dp in); a compact
         // window centres it above the bottom navigation. Above the composer in both cases.
@@ -398,89 +443,4 @@ fun ThreadWorkspace(
         }
         }
     }
-}
-
-private enum class WorkspaceSurface { Login, Sources, Search, Profile }
-
-/**
- * Where the workspace toast sits: the board puts it over the workspace's bottom-left corner
- * on a desktop window, and a compact window centres it above the bottom navigation.
- *
- * The toast never overlaps the titlebar because it is anchored to the bottom of the same
- * root box the shell fills.
- */
-private fun toastAlignment(shellClass: ThreadShellClass): Alignment = when (shellClass) {
-    ThreadShellClass.Compact -> Alignment.BottomCenter
-    else -> Alignment.BottomStart
-}
-
-/**
- * A pending open is built only from ids the origin actually carried.
- *
- * A blank source/topic id is treated as "not routable" rather than replaced with a
- * default: the old behaviour of switching to Channels was exactly what a fabricated
- * target would look like, and it left the reader on an unrelated topic.
- */
-private fun pendingTopicOpenOrNull(
-    sourceId: String,
-    channelId: String?,
-    topicId: String,
-): PendingTopicOpen? {
-    if (sourceId.isBlank() || topicId.isBlank()) return null
-    return PendingTopicOpen(
-        sourceId = sourceId,
-        channelId = channelId?.takeIf { it.isNotBlank() },
-        topicId = topicId,
-    )
-}
-
-/**
- * Maps an inbox row to a forum topic, or null for kinds this workspace cannot open.
- *
- * A `COMMENT` reference names its parent topic in `parentId` but carries no board; the
- * reader opens the topic root. `ARTICLE`, `SOCIAL_POST` and `EXTERNAL_URL` are not forum
- * topics and are deliberately left to their own surfaces.
- */
-private fun inboxPendingTarget(event: InboxEvent): PendingTopicOpen? {
-    val reference = event.reference ?: return null
-    val sourceId = reference.sourceId ?: event.sourceId
-    return when (reference.kind) {
-        ContentReferenceKind.TOPIC -> pendingTopicOpenOrNull(
-            sourceId = sourceId,
-            channelId = null,
-            topicId = reference.id,
-        )
-
-        ContentReferenceKind.COMMENT -> pendingTopicOpenOrNull(
-            sourceId = sourceId,
-            channelId = null,
-            topicId = reference.parentId ?: return null,
-        )
-
-        else -> null
-    }
-}
-
-/**
- * Maps one history row to a forum topic.
- *
- * A post carries its board, so the Channels page can select that board and load its
- * topics. A local reply carries only source + topic; its `floor` is not carried because
- * `ThreadReaderHost` exposes no `JumpToFloor` entry, so it opens the topic root. An article
- * is not a forum topic and stays in the shelf.
- */
-private fun historyPendingTarget(item: HistoryItem): PendingTopicOpen? = when (item) {
-    is HistoryPost -> pendingTopicOpenOrNull(
-        sourceId = item.post.sourceId,
-        channelId = item.post.channelId,
-        topicId = item.post.id,
-    )
-
-    is HistoryReply -> pendingTopicOpenOrNull(
-        sourceId = item.sourceId,
-        channelId = null,
-        topicId = item.topicId,
-    )
-
-    else -> null
 }

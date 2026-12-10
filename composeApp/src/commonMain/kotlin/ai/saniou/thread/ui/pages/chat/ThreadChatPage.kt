@@ -63,6 +63,8 @@ private data class ChatChannelRow(val sourceId: String, val channel: ChatChannel
 fun ThreadChatPage(
     dependencies: ThreadChatDependencies,
     modifier: Modifier = Modifier,
+    /** ⌘R / F5 from the workspace key handler: reload the channel list. */
+    refreshRequest: Int = 0,
 ) {
     val colors = ThreadTheme.colors
     val typography = ThreadTheme.typography
@@ -76,6 +78,9 @@ fun ThreadChatPage(
     var sending by remember { mutableStateOf(false) }
     var reload by remember { mutableStateOf(0) }
 
+    LaunchedEffect(refreshRequest) {
+        if (refreshRequest != 0) reload += 1
+    }
     LaunchedEffect(dependencies, reload) {
         val collected = mutableListOf<ChatChannelRow>()
         for (entry in dependencies.connectors) {

@@ -50,6 +50,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import ai.saniou.coreui.components.theme.ThreadTheme
+import ai.saniou.coreui.design.primitives.rememberThreadTextInputFocusTracker
 
 /** The four text-field appearances from spec P07. */
 enum class ThreadTextFieldAppearance { Inline, Boxed, Search, Composer }
@@ -95,9 +96,12 @@ fun ThreadTextField(
     var focused by remember { mutableStateOf(false) }
     // Global single-key shortcuts must stand down while this field is focused.
     val textInputFocus = rememberThreadTextInputFocusTracker()
+    // Capture the value: `onDispose` must release what this effect acquired, not what the
+    // delegated `focused` reads at dispose time (that is already the new value).
     DisposableEffect(focused) {
-        if (focused) textInputFocus.acquire()
-        onDispose { if (focused) textInputFocus.release() }
+        val active = focused
+        if (active) textInputFocus.acquire()
+        onDispose { if (active) textInputFocus.release() }
     }
     val focusedState by interactionSource.collectIsFocusedAsState()
     val hovered by interactionSource.collectIsHoveredAsState()

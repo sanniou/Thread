@@ -1,0 +1,85 @@
+package ai.saniou.thread.ui.app
+
+import ai.saniou.coreui.design.tokens.ThreadTheme
+import ai.saniou.thread.ui.pages.account.ThreadLoginDependencies
+import ai.saniou.thread.ui.pages.account.ThreadLoginPage
+import ai.saniou.thread.ui.pages.profile.ThreadProfileLoader
+import ai.saniou.thread.ui.pages.search.ThreadSearchDependencies
+import ai.saniou.thread.ui.pages.search.ThreadSearchPage
+import ai.saniou.thread.ui.pages.sources.ThreadSourcesDependencies
+import ai.saniou.thread.ui.pages.sources.ThreadSourcesPage
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+
+/**
+ * The workspace's overlay layer: login, sources, search and profile, one at a time.
+ *
+ * Extracted from [ThreadWorkspace] so the workspace reads as state plus layers. The scrim
+ * dismisses; the inner box swallows clicks so a tap inside a surface never closes it. A
+ * surface whose dependency the host did not wire composes nothing — the scrim would have
+ * nothing to show, and an empty overlay is worse than no overlay.
+ */
+@Composable
+internal fun WorkspaceSurfaceStack(
+    surface: WorkspaceSurface?,
+    onDismiss: () -> Unit,
+    loginDependencies: ThreadLoginDependencies?,
+    sourcesDependencies: ThreadSourcesDependencies?,
+    searchDependencies: ThreadSearchDependencies?,
+    profileLoader: ThreadProfileLoader?,
+    profileSourceId: String?,
+    onChooseProfileAccount: (String?) -> Unit,
+) {
+    val open = surface ?: return
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(ThreadTheme.colors.scrim.copy(alpha = 0.55f))
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onDismiss,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = {},
+                ),
+        ) {
+            when (open) {
+                WorkspaceSurface.Login -> loginDependencies?.let {
+                    ThreadLoginPage(dependencies = it)
+                }
+
+                WorkspaceSurface.Sources -> sourcesDependencies?.let {
+                    ThreadSourcesPage(dependencies = it)
+                }
+
+                WorkspaceSurface.Search -> searchDependencies?.let {
+                    ThreadSearchPage(dependencies = it)
+                }
+
+                WorkspaceSurface.Profile -> profileLoader?.let { loader ->
+                    ProfileSurface(
+                        loader = loader,
+                        sourceId = profileSourceId,
+                        onClose = onDismiss,
+                        onChooseAccount = onChooseProfileAccount,
+                    )
+                }
+            }
+        }
+    }
+}

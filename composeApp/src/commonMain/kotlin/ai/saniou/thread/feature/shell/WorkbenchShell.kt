@@ -2,8 +2,8 @@ package ai.saniou.thread.feature.shell
 
 import ai.saniou.coreui.components.patterns.LocalThreadBackAction
 import ai.saniou.coreui.components.patterns.threadPointerActions
-import ai.saniou.coreui.components.primitives.LocalThreadTextInputFocusTracker
-import ai.saniou.coreui.components.primitives.ThreadTextInputFocusTracker
+import ai.saniou.coreui.design.primitives.LocalThreadTextInputFocusTracker
+import ai.saniou.coreui.design.primitives.ThreadTextInputFocusTracker
 import ai.saniou.coreui.components.primitives.ThreadToastHost
 import ai.saniou.coreui.components.primitives.ThreadToastHostState
 import ai.saniou.coreui.components.theme.LocalReadingMeasure

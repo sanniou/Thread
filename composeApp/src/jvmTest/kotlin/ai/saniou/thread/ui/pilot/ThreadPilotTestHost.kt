@@ -46,6 +46,9 @@ internal fun WorkspaceTestHost(
     searchDependencies: ThreadSearchDependencies = remember { ThreadSearchDependencies() },
     channelsPaneWidths: ThreadChannelsPaneWidths = ThreadChannelsPaneWidths(),
     onChannelsPaneWidthsChange: (ThreadChannelsPaneWidths) -> Unit = {},
+    /** Persisted rebinds, so a test can prove the workspace dispatches through them. */
+    shortcutOverrides: Map<String, String> = emptyMap(),
+    onNewWindow: (() -> Unit)? = null,
 ) {
     val feeds = feedDependencies ?: remember { WorkspaceFeedDependencies() }
     val settings = settingsDependencies
@@ -77,6 +80,8 @@ internal fun WorkspaceTestHost(
             unreadBadges = unreadBadges,
             channelsPaneWidths = channelsPaneWidths,
             onChannelsPaneWidthsChange = onChannelsPaneWidthsChange,
+            shortcutOverrides = shortcutOverrides,
+            onNewWindow = onNewWindow,
         )
     }
 }

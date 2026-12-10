@@ -78,6 +78,8 @@ private const val CLEAR_MAX_BATCHES = 20
 fun ThreadInboxPage(
     dependencies: ThreadInboxDependencies,
     modifier: Modifier = Modifier,
+    /** ⌘R / F5 from the workspace key handler: re-read the open tab. */
+    refreshRequest: Int = 0,
 ) {
     val colors = ThreadTheme.colors
     val typography = ThreadTheme.typography
@@ -169,6 +171,9 @@ fun ThreadInboxPage(
         }
     }
 
+    LaunchedEffect(refreshRequest) {
+        if (refreshRequest != 0) load(append = false)
+    }
     LaunchedEffect(tab) {
         events = emptyList()
         next = null

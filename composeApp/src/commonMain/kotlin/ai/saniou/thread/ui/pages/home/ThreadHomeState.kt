@@ -1,0 +1,36 @@
+package ai.saniou.thread.ui.pages.home
+
+import ai.saniou.thread.domain.model.feed.AggregatedFeedPage
+import ai.saniou.thread.domain.model.forum.Topic
+
+/** Home's two topic reads: the aggregated feed, and the same feed through 热门. */
+internal enum class HomeTab(val id: String, val label: String) {
+    Recommended("recommended", "推荐"),
+    Hot("hot", "热门"),
+}
+
+/**
+ * One settled topic read; [error] carries the repository's own failure text and [hasMore]
+ * carries the repository's own answer about whether a further aggregate page exists.
+ */
+internal class HomeTopics(
+    val topics: List<Topic> = emptyList(),
+    val error: String? = null,
+    val loading: Boolean = true,
+    val hasMore: Boolean = true,
+)
+
+/** Turns one repository read into settled state; the failure text is the repository's. */
+internal suspend fun readTopics(
+    read: suspend () -> Result<AggregatedFeedPage>,
+): HomeTopics = read().fold(
+    onSuccess = { page ->
+        HomeTopics(topics = page.topics, loading = false, hasMore = page.hasMore)
+    },
+    onFailure = { failure ->
+        HomeTopics(
+            error = failure.message?.takeIf { it.isNotBlank() } ?: "读取失败",
+            loading = false,
+        )
+    },
+)

@@ -3,7 +3,7 @@ package ai.saniou.thread.feature.shell
 import ai.saniou.coreui.components.patterns.ThreadCommandItem
 import ai.saniou.coreui.components.patterns.ThreadCommandPaletteSurface
 import ai.saniou.coreui.components.patterns.ThreadCommandSection
-import ai.saniou.coreui.components.primitives.ThreadTextInputFocusTracker
+import ai.saniou.coreui.design.primitives.ThreadTextInputFocusTracker
 import ai.saniou.coreui.components.theme.ThreadTheme
 import ai.saniou.thread.feature.store.StoreEntry
 import androidx.compose.foundation.background
@@ -382,6 +382,11 @@ internal fun handleWorkbenchKey(
             onAction(WorkbenchAction.Back)
             true
         }
+
+        // The preview tree has no window port: ⌘T is advertised by the registry (the
+        // desktop product tree really opens a second window) but is not consumed here,
+        // so the key bubbles instead of being silently swallowed.
+        WorkbenchShortcutId.NewWindow -> false
 
         WorkbenchShortcutId.Search -> {
             if (state.search == null &&

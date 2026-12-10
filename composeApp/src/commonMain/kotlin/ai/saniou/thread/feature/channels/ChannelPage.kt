@@ -23,7 +23,7 @@ import ai.saniou.coreui.components.primitives.ThreadSearchField
 import ai.saniou.coreui.components.primitives.ThreadSkeletonRow
 import ai.saniou.coreui.components.primitives.ThreadSpinner
 import ai.saniou.coreui.components.primitives.ThreadTag
-import ai.saniou.coreui.components.primitives.rememberThreadTextInputFocusTracker
+import ai.saniou.coreui.design.primitives.rememberThreadTextInputFocusTracker
 import ai.saniou.coreui.components.theme.ThreadSource
 import ai.saniou.coreui.components.theme.ThreadTheme
 import ai.saniou.thread.feature.format.compactCountLabel

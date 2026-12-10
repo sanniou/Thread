@@ -40,7 +40,7 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
-import ai.saniou.coreui.components.primitives.rememberThreadTextInputFocusTracker
+import ai.saniou.coreui.design.primitives.rememberThreadTextInputFocusTracker
 import kotlinx.coroutines.flow.distinctUntilChanged
 
 private const val THREAD_PAGE_TAG = "thread-thread-page"

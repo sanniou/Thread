@@ -1,7 +1,7 @@
 package ai.saniou.thread.feature.thread
 
-import ai.saniou.coreui.components.primitives.LocalThreadTextInputFocusTracker
-import ai.saniou.coreui.components.primitives.ThreadTextInputFocusTracker
+import ai.saniou.coreui.design.primitives.LocalThreadTextInputFocusTracker
+import ai.saniou.coreui.design.primitives.ThreadTextInputFocusTracker
 import ai.saniou.thread.feature.TestTheme
 import ai.saniou.thread.feature.preview.PreviewDiscourseCapabilities
 import ai.saniou.thread.feature.preview.PreviewTiebaCapabilities

@@ -127,6 +127,17 @@ fun ThreadChannelsPage(
     onPaneWidthsChange: (ThreadChannelsPaneWidths) -> Unit = {},
     onOpenSearch: (() -> Unit)? = null,
     /**
+     * A 发帖 request from the workspace's ⌘N handler. The page owns the composer, so the
+     * chord is a one-shot request here instead of a second composer implementation.
+     */
+    composeRequest: Boolean = false,
+    onComposeRequestConsumed: () -> Unit = {},
+    /**
+     * A refresh request from the workspace's ⌘R handler (F5 / ⌘R). Only the mounted page
+     * knows which of its columns is the one on screen, so the chord is a counter here.
+     */
+    refreshRequest: Int = 0,
+    /**
      * A topic the server accepted, handed to the workspace so it can toast 发布成功 and
      * route 「查看帖子 →」. The page keeps no copy of it: the toast belongs to the host.
      */
@@ -259,6 +270,19 @@ fun ThreadChannelsPage(
     // A refresh that drops the board or the source must close the composer rather than leave
     // an overlay that could publish to a selection which no longer exists.
     LaunchedEffect(canCompose) { if (!canCompose) composing = false }
+
+    // ⌘N / ⌘R arrive from the workspace key handler; the page turns them into its own
+    // composer state and its own column refresh.
+    ThreadChannelsHostRequests(
+        composeRequest = composeRequest,
+        canCompose = canCompose,
+        catalogPhase = state.catalogPhase,
+        onCompose = { composing = true },
+        onComposeConsumed = onComposeRequestConsumed,
+        refreshRequest = refreshRequest,
+        stage = selection.stage,
+        onRefresh = store::dispatch,
+    )
 
     // 版块目录 is an overlay, not a column; it stays open across a catalog refresh.
     var directoryOpen by remember { mutableStateOf(false) }

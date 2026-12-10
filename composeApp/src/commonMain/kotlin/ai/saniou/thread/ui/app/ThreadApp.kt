@@ -19,6 +19,8 @@ import ai.saniou.thread.ui.pages.search.ThreadSearchDependencies
 import ai.saniou.thread.ui.pages.sources.ThreadSourcesDependencies
 import ai.saniou.thread.ui.pages.settings.ThreadSettingsDependencies
 import ai.saniou.coreui.platform.AttachmentPicker
+import ai.saniou.coreui.platform.LocalMediaFileService
+import ai.saniou.thread.feature.media.rememberPlatformMediaFileService
 import ai.saniou.thread.domain.repository.InboxPagingRepository
 import ai.saniou.thread.domain.repository.PostDraftRepository
 import ai.saniou.thread.ui.pages.channels.ThreadChannelsPaneWidths
@@ -67,10 +69,23 @@ fun ThreadApp(
     onShare: ((title: String, link: String) -> Unit)? = null,
     titleBarModifier: Modifier = Modifier,
     windowActions: ThreadWindowActions? = null,
+    /**
+     * Opens a second product window (⌘T). Only a host that really owns windows can do
+     * this, so it is a callback: a target without windows passes null and the chord is
+     * then left unhandled instead of being swallowed by a no-op.
+     */
+    onNewWindow: (() -> Unit)? = null,
 ) {
     val repositories = remember(di) { resolveThreadRepositories(di) }
     val appearanceScope = rememberCoroutineScope()
     val clipboard = rememberThreadClipboard()
+    // The image viewer's save/copy port. `rememberPlatformMediaFileService` is the only
+    // implementation of the platform contract (desktop writes through the real save dialog;
+    // Android/iOS return null and the viewer then hides the action). It was never provided,
+    // so `LocalMediaFileService` stayed null and every viewer save was unreachable.
+    val mediaFileService = rememberPlatformMediaFileService(
+        networkPolicy = repositories.networkPolicy,
+    )
     val inboxPagingRepository = remember(di) { di.direct.instance<InboxPagingRepository>() }
     // One lookup for every surface that stores drafts: the composer inside the Channels
     // workspace and the reader dock must write the same records, so they share one instance.
@@ -208,6 +223,7 @@ fun ThreadApp(
         LocalThreadReadingWidth provides preferences?.readerWidthDp?.dp,
         LocalThreadReadingLineHeight provides preferences?.readerLineHeight,
         LocalThreadShowPostImages provides (preferences?.showPostImages ?: true),
+        LocalMediaFileService provides mediaFileService,
     ) {
         ThreadWorkspace(
             channelDependencies = channelDependencies,
@@ -250,6 +266,9 @@ fun ThreadApp(
             windowActions = windowActions,
             channelsPaneWidths = channelsPaneWidths,
             onChannelsPaneWidthsChange = saveChannelsPaneWidths,
+            // The persisted rebinds, so a chord changed in Settings really dispatches.
+            shortcutOverrides = preferences?.shortcutOverrides.orEmpty(),
+            onNewWindow = onNewWindow,
         )
     }
 }

@@ -7,6 +7,8 @@ import ai.saniou.coreui.design.primitives.ThreadIconButtonVariant
 import ai.saniou.coreui.design.primitives.ThreadIconName
 import ai.saniou.coreui.design.primitives.ThreadRemoteImage
 import ai.saniou.coreui.design.tokens.ThreadTheme
+import ai.saniou.coreui.platform.LocalMediaFileService
+import ai.saniou.coreui.platform.MediaFileService
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -16,6 +18,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -36,6 +39,7 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -59,6 +63,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 
 /**
  * One viewer entry: the URL plus the source's own alt text when the payload carried one.
@@ -124,11 +129,19 @@ class ThreadImageViewerState {
  * The overlay takes keyboard focus on open: Esc closes, ArrowLeft/ArrowRight move the
  * selection (wrapping). The scrim click still closes; the filmstrip selects directly.
  */
-private val ViewerChrome = Color(0xCC3A4566)
-private val ViewerChromeStrong = Color(0xE6324165)
+internal val ViewerChrome = Color(0xCC3A4566)
+internal val ViewerChromeStrong = Color(0xE6324165)
 
+/**
+ * @param mediaFileService the platform save path; [LocalMediaFileService] by default, so the
+ * desktop host's `DesktopMediaFileService` is the one that runs. Null hides the download key
+ * instead of offering a button that cannot write anything.
+ */
 @Composable
-internal fun ThreadImageViewerHost(state: ThreadImageViewerState) {
+internal fun ThreadImageViewerHost(
+    state: ThreadImageViewerState,
+    mediaFileService: MediaFileService? = LocalMediaFileService.current,
+) {
     if (state.items.isEmpty()) return
     val colors = ThreadTheme.colors
     val typography = ThreadTheme.typography
@@ -136,9 +149,13 @@ internal fun ThreadImageViewerHost(state: ThreadImageViewerState) {
     val radii = ThreadTheme.radius
     val interaction = remember { MutableInteractionSource() }
     val focusRequester = remember { FocusRequester() }
+    val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) { runCatching { focusRequester.requestFocus() } }
     val multiple = state.items.size > 1
     val current = state.items.getOrNull(state.index) ?: return
+    val saveController = remember(mediaFileService) { ThreadViewerSaveController(mediaFileService) }
+    // The result names one file; it must not follow the reader onto the next image.
+    LaunchedEffect(current.url) { saveController.clearFeedback() }
     // Leave room for the filmstrip so the image never sits under the thumbnails.
     val imageBottomInset = if (multiple) spacing.s48 + spacing.s40 + spacing.s8 else spacing.s24
     Box(
@@ -184,40 +201,52 @@ internal fun ThreadImageViewerHost(state: ThreadImageViewerState) {
             contentScale = ContentScale.Fit,
             showLoadStates = true,
         )
-        Row(
+        Column(
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .padding(spacing.s16),
-            horizontalArrangement = Arrangement.spacedBy(spacing.s8),
-            verticalAlignment = Alignment.CenterVertically,
+            horizontalAlignment = Alignment.End,
+            verticalArrangement = Arrangement.spacedBy(spacing.s8),
         ) {
-            if (multiple) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(spacing.s8),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (multiple) {
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(ViewerChrome)
+                            .padding(horizontal = spacing.s12, vertical = spacing.s6),
+                    ) {
+                        BasicText(
+                            text = "${state.index + 1} / ${state.items.size}",
+                            style = typography.meta.copy(
+                                color = Color.White,
+                                fontFeatureSettings = "tnum",
+                            ),
+                        )
+                    }
+                }
                 Box(
                     modifier = Modifier
+                        .size(40.dp)
                         .clip(CircleShape)
-                        .background(ViewerChrome)
-                        .padding(horizontal = spacing.s12, vertical = spacing.s6),
+                        .background(ViewerChromeStrong)
+                        .clickable(role = Role.Button, onClick = { state.close() })
+                        .semantics { contentDescription = "关闭图片" },
+                    contentAlignment = Alignment.Center,
                 ) {
-                    BasicText(
-                        text = "${state.index + 1} / ${state.items.size}",
-                        style = typography.meta.copy(
-                            color = Color.White,
-                            fontFeatureSettings = "tnum",
-                        ),
-                    )
+                    ThreadIcon(name = ThreadIconName.Close, tint = Color.White)
                 }
+                // The board's download glyph, wired to the platform service. Absent where
+                // the platform has no save path, because a key that cannot write is a lie.
+                ViewerSaveAction(
+                    controller = saveController,
+                    onClick = { scope.launch { saveController.save(current.url) } },
+                )
             }
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .background(ViewerChromeStrong)
-                    .clickable(role = Role.Button, onClick = { state.close() })
-                    .semantics { contentDescription = "关闭图片" },
-                contentAlignment = Alignment.Center,
-            ) {
-                ThreadIcon(name = ThreadIconName.Close, tint = Color.White)
-            }
+            ViewerSaveFeedbackPill(feedback = saveController.feedback)
         }
         if (multiple) {
             ViewerArrow(

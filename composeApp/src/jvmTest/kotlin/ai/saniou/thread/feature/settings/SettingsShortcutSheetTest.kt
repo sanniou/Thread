@@ -114,6 +114,12 @@ class SettingsShortcutSheetTest {
                             chord.label,
                         )
 
+                    // The preview tree has no window port, so ⌘T must bubble untouched.
+                    WorkbenchShortcutId.NewWindow -> assertTrue(
+                        actions.isEmpty(),
+                        "⌘T has no window port here: ${chord.label}",
+                    )
+
                     WorkbenchShortcutId.Search ->
                         assertEquals<List<WorkbenchAction>>(
                             listOf(WorkbenchAction.OpenSearch),

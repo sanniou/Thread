@@ -16,6 +16,7 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -78,6 +79,18 @@ fun ThreadField(
     val spacing = ThreadTheme.spacing
     val shape = RoundedCornerShape(radii.md)
     var focused by remember { mutableStateOf(false) }
+    // Global single-key shortcuts (`/`, digits, `?`) must stand down while this field holds
+    // focus; the shell's key handler reads the same tracker through the composition local.
+    val textInputFocus = rememberThreadTextInputFocusTracker()
+    // The disposed effect must release exactly what it acquired. Reading the delegated
+    // `focused` inside `onDispose` would see the *new* value (the property is a snapshot
+    // read, not a captured local), so blur would release nothing and the counter would
+    // never fall back to zero — every later chord would stand down forever.
+    DisposableEffect(focused) {
+        val active = focused
+        if (active) textInputFocus.acquire()
+        onDispose { if (active) textInputFocus.release() }
+    }
     val keyboardFocus = threadKeyboardFocusVisible(focused)
     val multiline = type == ThreadFieldType.Multiline
     val outline = when {

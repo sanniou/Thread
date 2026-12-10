@@ -79,12 +79,17 @@ fun ThreadFeedPage(
     threadDependencies: ThreadDependencies,
     shellClass: ThreadShellClass,
     modifier: Modifier = Modifier,
+    /** ⌘R / F5 from the workspace key handler: re-read this page, not some other one. */
+    refreshRequest: Int = 0,
 ) {
     val scope = rememberCoroutineScope()
     val store = remember(feedDependencies) {
         FeedStore(dependencies = feedDependencies, scope = scope)
     }
     LaunchedEffect(store) { store.start() }
+    LaunchedEffect(refreshRequest) {
+        if (refreshRequest != 0) store.dispatch(FeedEvent.Refresh)
+    }
     val state by store.state.collectAsState()
     val selection = remember { ThreadFeedSelection() }
     val listState = rememberLazyListState()

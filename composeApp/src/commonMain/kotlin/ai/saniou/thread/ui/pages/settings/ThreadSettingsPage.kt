@@ -144,7 +144,12 @@ fun ThreadSettingsPage(
                     SettingsSection.General -> GeneralPanel(stored, ::save)
                     SettingsSection.Reading -> ReadingPanel(stored, ::save)
                     SettingsSection.Notifications -> NoticePanel()
-                    SettingsSection.Shortcuts -> ShortcutPanel()
+                    SettingsSection.Shortcuts -> ShortcutPanel(
+                        overrides = stored.shortcutOverrides,
+                        onOverridesChange = { overrides ->
+                            save(stored.copy(shortcutOverrides = overrides))
+                        },
+                    )
                     SettingsSection.Account -> AccountPanel(dependencies)
                     SettingsSection.Extensions -> ExtensionsPanel(dependencies.sources.orEmpty())
                     SettingsSection.About -> AboutPanel()

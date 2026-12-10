@@ -40,6 +40,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -82,23 +83,6 @@ class ThreadHomeDependencies(
     val onOpenChannel: ((Channel) -> Unit)? = null,
 )
 
-/** Home's two topic reads: the aggregated feed, and the same feed through 热门. */
-private enum class HomeTab(val id: String, val label: String) {
-    Recommended("recommended", "推荐"),
-    Hot("hot", "热门"),
-}
-
-/**
- * One settled topic read; [error] carries the repository's own failure text and [hasMore]
- * carries the repository's own answer about whether a further aggregate page exists.
- */
-private class HomeTopics(
-    val topics: List<Topic> = emptyList(),
-    val error: String? = null,
-    val loading: Boolean = true,
-    val hasMore: Boolean = true,
-)
-
 /**
  * 首页：继续阅读 + 推荐 / 热门 + 未读概况 + 快捷入口，宽窗口加一条右栏。
  *
@@ -111,6 +95,11 @@ private class HomeTopics(
 fun ThreadHomePage(
     dependencies: ThreadHomeDependencies,
     modifier: Modifier = Modifier,
+    /**
+     * The workspace's ⌘R / F5 counter. A new value re-reads the aggregate the hero is on,
+     * exactly like 换一批, so the chord refreshes what is actually on screen.
+     */
+    refreshRequest: Int = 0,
 ) {
     var tab by remember { mutableStateOf(HomeTab.Recommended) }
     val recent by produceState(initialValue = emptyList<HistoryItem>()) {
@@ -138,6 +127,10 @@ fun ThreadHomePage(
     var batchReads by remember { mutableStateOf(0) }
     var batchLoading by remember { mutableStateOf(false) }
     var noMoreBatches by remember { mutableStateOf(false) }
+    // ⌘R: the same re-read 换一批 performs, so the hero reloads the page it is showing.
+    LaunchedEffect(refreshRequest) {
+        if (refreshRequest != 0 && !batchLoading) batchReads += 1
+    }
     // Identity of the batch currently on screen, so "a different page" is a fact, not a hope.
     var shownBatch by remember { mutableStateOf<List<String>>(emptyList()) }
     val recommended by produceState(
@@ -264,21 +257,6 @@ fun ThreadHomePage(
         }
     }
 }
-
-/** Turns one repository read into settled state; the failure text is the repository's. */
-private suspend fun readTopics(
-    read: suspend () -> Result<ai.saniou.thread.domain.model.feed.AggregatedFeedPage>,
-): HomeTopics = read().fold(
-    onSuccess = { page ->
-        HomeTopics(topics = page.topics, loading = false, hasMore = page.hasMore)
-    },
-    onFailure = { failure ->
-        HomeTopics(
-            error = failure.message?.takeIf { it.isNotBlank() } ?: "读取失败",
-            loading = false,
-        )
-    },
-)
 
 /**
  * The scrolling reading column. It is one definition shared by both width branches so the

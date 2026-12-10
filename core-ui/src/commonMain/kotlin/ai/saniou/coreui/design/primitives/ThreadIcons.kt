@@ -11,6 +11,7 @@ import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.CollectionsBookmark
+import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.EmojiEmotions
 import androidx.compose.material.icons.outlined.Forum
 import androidx.compose.material.icons.outlined.GridView
@@ -68,6 +69,9 @@ enum class ThreadIconName(val vector: ImageVector) {
     ThumbUp(Icons.Outlined.ThumbUp),
     ThumbUpFilled(Icons.Filled.ThumbUpFilledIcon),
     Bookmark(Icons.Outlined.BookmarkBorder),
+
+    /** Save the opened image to disk (the viewer's top-right download glyph). */
+    Download(Icons.Outlined.Download),
 }
 
 /**

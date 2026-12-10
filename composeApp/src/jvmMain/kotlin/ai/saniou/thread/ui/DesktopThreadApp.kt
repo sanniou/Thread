@@ -20,6 +20,8 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,6 +45,13 @@ import kotlin.math.roundToInt
  * about the product.
  */
 fun runThreadAppWindow(args: Array<String>) = application {
+    // ⌘T opens a second window. Every window is a full product shell over the same DI, so a
+    // second window is a second view of the same repositories, not a duplicated backend.
+    // Kept in one small list because `application` owns the window set: closing the last
+    // window has to end the process, and each window's close path already does.
+    val extraWindows = remember { mutableStateListOf<Int>() }
+    // Monotonic, so closing window 2 and opening another cannot reuse its key.
+    val nextWindowId = remember { intArrayOf(1) }
     val di = remember { createAppDi() }
     val shareService = remember { DesktopShareService() }
     val attachmentPicker = remember { DesktopAttachmentPicker() }
@@ -127,8 +136,28 @@ fun runThreadAppWindow(args: Array<String>) = application {
                     // frame are the screen's, so close/resize keeps the floating rect.
                     maximize = { window.toggleMaximized() },
                 ),
+                onNewWindow = { extraWindows.add(nextWindowId[0]++) },
             )
             DesktopResizeZones(resizer = resizer)
+        }
+    }
+    // ⌘T: a second undecorated window over the same DI, so it is another view of the same
+    // repositories rather than a second backend. It is deliberately not restored on the
+    // next launch — geometry persistence owns the primary window only.
+    extraWindows.forEach { id ->
+        key(id) {
+            Window(
+                onCloseRequest = { extraWindows.remove(id) },
+                title = "Thread",
+                state = rememberWindowState(size = DpSize(1280.dp, 860.dp)),
+                undecorated = true,
+            ) {
+                ThreadApp(
+                    di = di,
+                    attachmentPicker = attachmentPicker,
+                    onShare = { title, link -> shareService.shareLink(title, link) },
+                )
+            }
         }
     }
 }
