@@ -1,8 +1,11 @@
 package ai.saniou.thread.data.source.tieba
 
 import ai.saniou.thread.data.source.tieba.model.UserPostBean
+import ai.saniou.thread.data.source.tieba.remote.ClientVersion
 import ai.saniou.thread.data.source.tieba.remote.MiniTiebaApi
+import ai.saniou.thread.data.source.tieba.remote.OfficialProtobufTiebaApi
 import ai.saniou.thread.data.source.tieba.remote.OfficialTiebaApi
+import ai.saniou.thread.data.source.tieba.remote.TiebaProtoBuilder
 import ai.saniou.thread.data.source.tieba.remote.WebTiebaApi
 import ai.saniou.thread.db.Database
 import ai.saniou.thread.data.source.requireAttachmentsWithinLimit
@@ -20,6 +23,8 @@ import androidx.paging.Pager
 import androidx.paging.PagingData
 import androidx.paging.PagingSource
 import androidx.paging.PagingState
+import com.huanchengfly.tieba.post.api.models.protos.addPost.AddPostRequest
+import com.huanchengfly.tieba.post.api.models.protos.addPost.AddPostRequestData
 import kotlinx.coroutines.flow.Flow
 import kotlin.time.Instant
 
@@ -56,6 +61,7 @@ class TiebaPostingConnector internal constructor(
     private val database: Database,
     private val parameterProvider: TiebaParameterProvider,
     private val imageUploader: TiebaImageUploader,
+    private val protobufApi: OfficialProtobufTiebaApi,
 ) : ProgressAwarePostingConnector {
     constructor(
         source: TiebaSource,
@@ -63,12 +69,14 @@ class TiebaPostingConnector internal constructor(
         webApi: WebTiebaApi,
         database: Database,
         parameterProvider: TiebaParameterProvider,
+        protobufApi: OfficialProtobufTiebaApi,
     ) : this(
         sourceId = source.id,
         api = api,
         webApi = webApi,
         database = database,
         parameterProvider = parameterProvider,
+        protobufApi = protobufApi,
         imageUploader = TiebaImageUploader(
             client = TiebaPictureUploadClient { body ->
                 api.uploadPicture(body = body, cookie = "ka=open")
@@ -151,6 +159,24 @@ class TiebaPostingConnector internal constructor(
             }
         }.joinToString("\n")
         val quoteId = draft.quotePostId?.takeIf(String::isNotBlank)
+        val subPostId = draft.subPostId?.takeIf(String::isNotBlank)
+        // The JSON form (`c/c/post/add`) has no sub-post field — verified against the reference,
+        // whose only posting path is the protobuf endpoint — so a 楼中楼 target has to travel
+        // there. A plain or quoted reply keeps the JSON shape it already had.
+        if (subPostId != null) {
+            return submitAddPostFlow(
+                content = content,
+                forumId = topic.channelId,
+                forumName = channel.name,
+                threadId = topicId,
+                nameShow = draft.name,
+                failureLabel = "贴吧楼中楼回复失败",
+                fallbackTopicId = topicId,
+                quoteId = quoteId,
+                subPostId = subPostId,
+                replyUserId = draft.replyUserId?.takeIf(String::isNotBlank),
+            )
+        }
         return submitAddPost(
             content = content,
             forumId = topic.channelId,
@@ -199,6 +225,86 @@ class TiebaPostingConnector internal constructor(
             postId = response.pid.takeIf(String::isNotBlank),
             topicId = response.tid.takeIf(String::isNotBlank) ?: fallbackTopicId,
             message = response.msg.takeIf(String::isNotBlank),
+        )
+    }
+
+    /**
+     * Posts through the protobuf endpoint (cmd=309731, V12 client).
+     *
+     * This is the shape `MixedTiebaApiImpl` posts every reply with, and the only one that carries
+     * `sub_post_id`: the legacy form has no way to say "under that 楼中楼", which is how a targeted
+     * answer used to land as an unanchored top-level reply.
+     */
+    private suspend fun submitAddPostFlow(
+        content: String,
+        forumId: String,
+        forumName: String,
+        threadId: String,
+        nameShow: String?,
+        failureLabel: String,
+        fallbackTopicId: String? = null,
+        quoteId: String? = null,
+        subPostId: String? = null,
+        replyUserId: String? = null,
+    ): PostResult {
+        val tbs = ensureTbs()
+        val hasQuotedFloor = !quoteId.isNullOrEmpty()
+        val request = AddPostRequest(
+            AddPostRequestData(
+                anonymous = "1",
+                // The reference omits these when the target has no quoted floor above it.
+                barrage_time = "0".takeIf { !hasQuotedFloor },
+                can_no_forum = "0",
+                common = TiebaProtoBuilder.buildCommonRequest(
+                    parameterProvider,
+                    ClientVersion.TIEBA_V12_POST,
+                    tbs = tbs,
+                ),
+                content = content,
+                entrance_type = "0",
+                fid = forumId,
+                floor_num = "0",
+                is_ad = "0",
+                is_addition = "0",
+                is_barrage = "0",
+                is_feedback = "0",
+                is_giftpost = "0",
+                is_pictxt = "0",
+                is_show_bless = 0,
+                is_twzhibo_thread = "0",
+                kw = forumName,
+                name_show = nameShow.orEmpty(),
+                new_vcode = "1",
+                post_from = "0".takeIf { hasQuotedFloor },
+                quote_id = quoteId,
+                reply_uid = replyUserId.takeIf { hasQuotedFloor },
+                repostid = quoteId,
+                show_custom_figure = 0,
+                sub_post_id = subPostId,
+                takephoto_num = "0",
+                tid = threadId,
+                v_fid = "".takeIf { !hasQuotedFloor },
+                v_fname = "".takeIf { !hasQuotedFloor },
+                vcode_tag = "12",
+            ),
+        )
+        val body = TiebaProtoBuilder.buildProtobufFormBody(
+            data = request,
+            clientVersion = ClientVersion.TIEBA_V12_POST,
+            parameterProvider = parameterProvider,
+        )
+        val response = protobufApi.addPostFlow(body)
+        response.error?.takeIf { it.error_code != 0 }?.let { error ->
+            throw IllegalStateException(
+                error.error_msg.ifBlank { "$failureLabel (${error.error_code})" },
+            )
+        }
+        val data = response.data_
+        return PostResult(
+            sourceId = sourceId,
+            postId = data?.pid?.takeIf(String::isNotBlank),
+            topicId = data?.tid?.takeIf(String::isNotBlank) ?: fallbackTopicId,
+            message = data?.msg?.takeIf(String::isNotBlank),
         )
     }
 

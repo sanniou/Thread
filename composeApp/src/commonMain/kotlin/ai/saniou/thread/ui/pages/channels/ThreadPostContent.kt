@@ -51,17 +51,16 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 
 /**
- * The non-text content a floor can carry: quote, images, poll, attachments.
- *
- * Every branch renders a real payload field (`PostQuote`, `PostMedia`, `ThreadPoll`);
- * a floor without one draws nothing. This is what makes the reading pane look like the board
- * instead of a wall of text — the board's "richness" is these blocks, not decoration.
+ * The non-text content a floor can carry: quote, images, poll, attachments. A floor
+ * without one draws nothing.
  */
 @Composable
 internal fun PostContent(
     post: ai.saniou.thread.feature.thread.ThreadPost,
     onEvent: (ThreadEvent) -> Unit,
     modifier: Modifier = Modifier,
+    /** The dialect's real vote capability; false makes the poll a read-only result card. */
+    canVotePoll: Boolean = true,
 ) {
     val spacing = ThreadTheme.spacing
     val measure = threadReadingMeasure()
@@ -74,12 +73,14 @@ internal fun PostContent(
     ) {
         post.quote?.let { QuoteBlock(it) }
         PostImages(images = post.images.filter { it.kind == MediaKind.Image })
-        post.poll?.let { PollCard(postId = post.id, poll = it, onEvent = onEvent) }
+        post.poll?.let {
+            PollCard(postId = post.id, poll = it, canVote = canVotePoll, onEvent = onEvent)
+        }
         PostAttachments(media = post.media.filter { it.kind != MediaKind.Image })
     }
 }
 
-/** Quote / `>>No.x` reference: accent bar on the left, author and excerpt, no card border. */
+/** Quote / `>>No.x` reference: accent bar, author and excerpt, no card border. */
 @Composable
 private fun QuoteBlock(quote: PostQuote) {
     val colors = ThreadTheme.colors
@@ -123,12 +124,16 @@ private fun QuoteBlock(quote: PostQuote) {
  * Poll card of the board: soft accent panel, plain option rows with a 4dp track and the real
  * percentage, and a right-aligned footer *outside* the panel.
  *
- * Nothing is invented: when the server withheld results (`resultsVisible == false`) the bars
- * are not drawn at all, and a closed poll says so instead of hiding the fact. The `更新投票`
- * chip exists only when this reader already voted and the poll is still open.
+ * Nothing is invented: withheld results draw no bars, and a closed poll says so. The
+ * `更新投票` chip is open-only; a source without a vote endpoint says why it is read-only.
  */
 @Composable
-private fun PollCard(postId: String, poll: ThreadPoll, onEvent: (ThreadEvent) -> Unit) {
+private fun PollCard(
+    postId: String,
+    poll: ThreadPoll,
+    canVote: Boolean,
+    onEvent: (ThreadEvent) -> Unit,
+) {
     val colors = ThreadTheme.colors
     val typography = ThreadTheme.typography
     val spacing = ThreadTheme.spacing
@@ -176,6 +181,7 @@ private fun PollCard(postId: String, poll: ThreadPoll, onEvent: (ThreadEvent) ->
                         postId = postId,
                         poll = poll,
                         option = option,
+                        enabled = canVote && !poll.closed,
                         onEvent = onEvent,
                     )
                 }
@@ -187,7 +193,7 @@ private fun PollCard(postId: String, poll: ThreadPoll, onEvent: (ThreadEvent) ->
             if (!poll.resultsVisible) add("结果暂不可见")
             if (poll.multiSelect) add("可多选")
         }.joinToString(" · ")
-        if (footer.isNotBlank() || (!poll.closed && poll.voted)) {
+        if (footer.isNotBlank() || (!poll.closed && poll.voted) || !canVote) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(spacing.s12, Alignment.End),
@@ -202,7 +208,13 @@ private fun PollCard(postId: String, poll: ThreadPoll, onEvent: (ThreadEvent) ->
                         ),
                     )
                 }
-                if (!poll.closed && poll.voted) {
+                if (!canVote) {
+                    BasicText(
+                        text = "当前来源不支持应用内投票",
+                        style = typography.meta.copy(color = colors.inkMuted),
+                        modifier = Modifier.testTag(ThreadPostContentTestTags.PollReadOnly),
+                    )
+                } else if (!poll.closed && poll.voted) {
                     ThreadChip(
                         label = "更新投票",
                         variant = ThreadChipVariant.Filter,
@@ -214,16 +226,15 @@ private fun PollCard(postId: String, poll: ThreadPoll, onEvent: (ThreadEvent) ->
     }
 }
 
-/**
- * Below this row width the option label gets its own line and the result bar sits under it.
- * 420dp is the width at which "Thunderbird" plus a 44dp percentage stop fitting beside a
- * track; a narrower row stacks instead of truncating.
- */
+/** Below this width the label and result track stack instead of truncating. */
 private val POLL_INLINE_MIN_WIDTH = 420.dp
 
 /** Test tags of the non-text blocks, so a width assertion names the block it measured. */
 object ThreadPostContentTestTags {
     const val PollCard = "thread-poll-card"
+    const val PollReadOnly = "thread-poll-readonly"
+
+    fun pollOption(id: String): String = "thread-poll-option-$id"
 }
 
 /** One option: radio ring, label, 4dp result track, right-aligned percentage. */
@@ -232,6 +243,7 @@ private fun PollOptionRow(
     postId: String,
     poll: ThreadPoll,
     option: ThreadPollOption,
+    enabled: Boolean,
     onEvent: (ThreadEvent) -> Unit,
 ) {
     val colors = ThreadTheme.colors
@@ -254,11 +266,12 @@ private fun PollOptionRow(
             .fillMaxWidth()
             .clip(RoundedCornerShape(radii.sm))
             .clickable(
-                enabled = !poll.closed,
+                enabled = enabled,
                 role = Role.RadioButton,
                 onClick = { onEvent(ThreadEvent.TogglePollOption(postId, option.id)) },
             )
             .semantics { this.selected = selected }
+            .testTag(ThreadPostContentTestTags.pollOption(option.id))
             .padding(vertical = spacing.s4),
     ) {
         val stacked = maxWidth < POLL_INLINE_MIN_WIDTH

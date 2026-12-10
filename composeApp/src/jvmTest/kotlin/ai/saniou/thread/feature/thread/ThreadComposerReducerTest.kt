@@ -27,6 +27,87 @@ import kotlin.test.assertTrue
 class ThreadComposerReducerTest {
 
     @Test
+    fun aNestedReplyTargetIsTheSubReplyAndItsFloorIsTheAnchor() {
+        val parent = previewPosts()[1]
+        val nested = ThreadNestedReply(
+            id = "r2-1",
+            authorName = "alice",
+            body = "楼中楼",
+            depth = 0,
+        )
+        val state = threadState(
+            capabilities = PreviewTiebaCapabilities.copy(supportsReplies = true),
+            posts = listOf(
+                previewPosts()[0],
+                parent.copy(nestedReplies = listOf(nested)),
+            ),
+        )
+
+        val targeted = ThreadReducer.reduce(state, ThreadEvent.ReplyTo(nested.id)).state
+        assertEquals(nested.id, targeted.composer.replyToPostId)
+        assertEquals("alice", targeted.composer.replyToName)
+        // Tieba needs the pair: the 楼中楼 target plus the floor it hangs under.
+        assertEquals(parent.id, targeted.composer.quotePostId)
+
+        val sending = ThreadReducer.reduce(
+            targeted.copy(composer = targeted.composer.copy(text = "收到")),
+            ThreadEvent.SendReply,
+        )
+        val draft = sending.effects.filterIsInstance<ThreadEffect.SendReply>().single().draft
+        assertEquals(nested.id, draft.replyToPostId)
+        assertEquals(parent.id, draft.quotePostId)
+    }
+
+    /**
+     * A reply to a floor is not a 楼中楼: the floor itself is the anchor the connectors thread
+     * by, so it must not travel in the sub-reply slot (which would send its id as `sub_post_id`).
+     */
+    @Test
+    fun aFloorReplyAnchorsOnThatFloorAndSendsNoSubReplyTarget() {
+        val floor = previewPosts()[1]
+        val state = threadState(
+            capabilities = PreviewTiebaCapabilities.copy(supportsReplies = true),
+            posts = previewPosts(),
+        )
+
+        val targeted = ThreadReducer.reduce(state, ThreadEvent.ReplyTo(floor.id)).state
+        assertEquals(floor.id, targeted.composer.quotePostId)
+        assertNull(targeted.composer.replyToPostId)
+        assertEquals(floor.authorName, targeted.composer.replyToName)
+
+        val sending = ThreadReducer.reduce(
+            targeted.copy(composer = targeted.composer.copy(text = "回复这层")),
+            ThreadEvent.SendReply,
+        )
+        val draft = sending.effects.filterIsInstance<ThreadEffect.SendReply>().single().draft
+        assertEquals(floor.id, draft.quotePostId)
+        assertNull(draft.replyToPostId)
+    }
+
+    @Test
+    fun aWatermarkCapableThreadStartsWithTheReferenceDefault() {
+        val on = ai.saniou.thread.feature.threadInitialState(
+            topicId = "t1",
+            sourceId = "nmb",
+            sourceName = "NMB",
+            accent = ai.saniou.coreui.components.theme.ThreadSource.Nmbxd,
+            capabilities = ai.saniou.thread.domain.model.SourceCapabilities(
+                supportsWatermark = true,
+            ),
+        )
+        assertTrue(on.composer.water)
+
+        val off = ai.saniou.thread.feature.threadInitialState(
+            topicId = "t1",
+            sourceId = "discourse",
+            sourceName = "Linux.do",
+            accent = ai.saniou.coreui.components.theme.ThreadSource.Discourse,
+            capabilities = PreviewDiscourseCapabilities,
+        )
+        assertFalse(off.composer.water)
+    }
+
+    @Test
     fun anAttachmentIsPickedRemovedAndCarriedIntoTheReply() {
         val attachment = PostAttachment("pic.png", byteArrayOf(1), "image/png")
         val empty = threadState().copy(composer = ComposerState(expanded = true, text = "看图"))

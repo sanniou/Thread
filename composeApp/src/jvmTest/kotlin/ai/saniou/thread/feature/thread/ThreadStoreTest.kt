@@ -1,5 +1,6 @@
 package ai.saniou.thread.feature.thread
 
+import ai.saniou.coreui.components.primitives.ThreadToastHostState
 import ai.saniou.thread.domain.model.forum.PostAttachment
 import ai.saniou.thread.feature.preview.PreviewDiscourseCapabilities
 import ai.saniou.thread.feature.preview.PreviewTiebaCapabilities
@@ -34,6 +35,9 @@ class ThreadStoreTest {
         var pickerFailure: Throwable? = null,
         var saveFailure: Throwable? = null,
         var editResult: Result<Unit> = Result.success(Unit),
+        var copyResult: Result<Unit> = Result.success(Unit),
+        var reportResult: Result<ReportOutcome> =
+            Result.failure(IllegalStateException("举报失败")),
     ) : ThreadDependencies {
         val savedDrafts = mutableListOf<Pair<String, String>>()
         val discarded = mutableListOf<String>()
@@ -88,6 +92,11 @@ class ThreadStoreTest {
             pickerFailure?.let { throw it }
             return pickerResult
         }
+
+        override fun copyText(text: String): Result<Unit> = copyResult
+
+        override suspend fun reportPost(topicId: String, postId: String): Result<ReportOutcome> =
+            reportResult
     }
 
     private fun createStore(
@@ -98,11 +107,38 @@ class ThreadStoreTest {
             posts = emptyList(),
             composer = ComposerState(),
         ),
+        toastHost: ThreadToastHostState? = null,
     ): ThreadStore = ThreadStore(
         dependencies = dependencies,
         scope = scope,
         initialState = initialState,
+        toastHost = toastHost,
     )
+
+    @Test
+    fun readerNotificationsReachTheWorkspaceToastHost() = runTest {
+        val post = previewPosts()[1].copy(canReport = true, link = "https://example.test/2")
+        val dependencies = FakeThreadDependencies()
+        val toastHost = ThreadToastHostState()
+        val store = createStore(
+            dependencies = dependencies,
+            scope = this,
+            initialState = previewThreadState().copy(
+                phase = ThreadPhase.Ready,
+                posts = listOf(post),
+            ),
+            toastHost = toastHost,
+        )
+
+        store.dispatch(ThreadEvent.CopyPostLink(post.id))
+        advanceUntilIdle()
+        assertTrue(toastHost.toasts.any { it.message == "已复制" })
+
+        store.dispatch(ThreadEvent.ReportPost(post.id))
+        advanceUntilIdle()
+        assertTrue(toastHost.toasts.any { it.message == "举报失败" })
+        store.stop()
+    }
 
     @Test
     fun startLoadsTheStoredDraftAndTheFirstPage() = runTest {

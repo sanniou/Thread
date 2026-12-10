@@ -22,10 +22,16 @@ object ThreadReducerJump {
             state.copy(jumpInput = event.input, jumpError = null).reduction()
         ThreadEvent.SubmitJump -> onSubmitJump(state)
         is ThreadEvent.JumpToFloor -> onSubmitJump(state.copy(jumpInput = event.input))
+        is ThreadEvent.RevealPost -> onRevealPost(state, event.postId)
         ThreadEvent.DismissJumpDialog ->
             state.copy(jumpDialogOpen = false, jumpError = null).reduction()
         else -> state.reduction()
     }
+
+private fun onRevealPost(state: ThreadState, postId: String): ThreadReduction {
+    val post = state.post(postId) ?: return state.reduction()
+    return state.withScroll(post.id).reduction(ThreadEffect.ScrollToPost(post.id))
+}
 
 private fun onJumpToFirstUnread(state: ThreadState): ThreadReduction {
     val targetId = state.firstUnreadPostId

@@ -159,7 +159,14 @@ fun ThreadApp(
             }
         }
     }
-    val share: (String, String) -> Unit = onShare ?: { _, _ -> }
+    // The reader resolves `>>No.x` quotes through the source's reference endpoint. NMB is
+    // the only graph that binds it; a graph without the binding keeps the floor-jump path.
+    val referenceRepository = repositories.referenceRepository
+    // No platform share sheet (Android/iOS entry): copy the link instead of pretending
+    // something was shared. A refused clipboard write propagates to the store as a failure.
+    val share: (String, String) -> Unit = threadShareAction(onShare) { link ->
+        runCatching { clipboard.copyText(link) }
+    }
     val channelDependencies = remember(
         repositories,
         onShare,
@@ -175,7 +182,13 @@ fun ThreadApp(
             attachmentPicker = attachmentPicker,
         )
     }
-    val threadDependencies = remember(repositories, attachmentPicker, onShare, postDraftRepository) {
+    val threadDependencies = remember(
+        repositories,
+        attachmentPicker,
+        onShare,
+        postDraftRepository,
+        referenceRepository,
+    ) {
         DomainThreadDependencies(
             topicRepository = repositories.topicRepository,
             sourceRepository = repositories.sourceRepository,
@@ -188,6 +201,8 @@ fun ThreadApp(
             attachmentPicker = attachmentPicker,
             onCopy = clipboard::copyText,
             onShare = share,
+            shareUsesClipboard = onShare == null,
+            referenceRepository = referenceRepository,
             // The reader asks the same account store the old shell asked, so "my floor"
             // stays true instead of silently turning every own post into someone else's.
             currentUserIdFor = { sourceId ->
@@ -251,6 +266,7 @@ fun ThreadApp(
         LocalThreadShowPostImages provides (preferences?.showPostImages ?: true),
         LocalMediaFileService provides mediaFileService,
     ) {
+        ThreadImageCdnProvider(repositories.settingsRepository) {
         ThreadWorkspace(
             channelDependencies = channelDependencies,
             threadDependencies = threadDependencies,
@@ -297,6 +313,7 @@ fun ThreadApp(
             onNewWindow = onNewWindow,
             onCycleTheme = cycleTheme,
         )
+        }
     }
 }
 
@@ -330,3 +347,13 @@ private fun threadDensityOf(density: InterfaceDensity?): ThreadDensity = when (d
     InterfaceDensity.SPACIOUS -> ThreadDensity.Spacious
     null -> ThreadDensity.Comfortable
 }
+
+/**
+ * The one 分享 action: the platform sheet when the host has one, otherwise a real copy of
+ * the link. A clipboard that refuses throws, so the store reports 分享失败 instead of a
+ * success nobody can see.
+ */
+internal fun threadShareAction(
+    onShare: ((String, String) -> Unit)?,
+    copyText: (String) -> Result<Unit>,
+): (String, String) -> Unit = onShare ?: { _, link -> copyText(link).getOrThrow() }

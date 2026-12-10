@@ -1,6 +1,7 @@
 package ai.saniou.thread.ui.pages.channels
 
 import ai.saniou.coreui.design.primitives.ThreadEmpty
+import ai.saniou.coreui.components.primitives.ThreadToastHostState
 import ai.saniou.thread.feature.channels.ChannelCatalogPhase
 import ai.saniou.thread.feature.channels.ChannelDependencies
 import ai.saniou.thread.feature.channels.ChannelEvent
@@ -119,6 +120,8 @@ object ThreadChannelsTestTags {
 fun ThreadChannelsPage(
     channelDependencies: ChannelDependencies,
     threadDependencies: ThreadDependencies,
+    /** Workspace toast host handed to the reader store, so its Notify effects are painted. */
+    toastHost: ThreadToastHostState? = null,
     shellClass: ThreadShellClass,
     modifier: Modifier = Modifier,
     pendingOpen: PendingTopicOpen? = null,
@@ -137,10 +140,7 @@ fun ThreadChannelsPage(
      * knows which of its columns is the one on screen, so the chord is a counter here.
      */
     refreshRequest: Int = 0,
-    /**
-     * A topic the server accepted, handed to the workspace so it can toast 发布成功 and
-     * route 「查看帖子 →」. The page keeps no copy of it: the toast belongs to the host.
-     */
+    /** A topic the server accepted; the host toasts 发布成功 and routes it. */
     onTopicPublished: (PublishedTopic) -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
@@ -158,10 +158,8 @@ fun ThreadChannelsPage(
         selection.retainChannels(state.groups.flatMap { group -> group.channels }.allChannelIds())
     }
 
-    // The host's request is one-shot input, not selection state: copy it into the page
-    // when it arrives, then let the application effect below consume it. Keeping the two
-    // apart means a recomposition of the host with the same non-null request cannot
-    // restart an already-applied open.
+    // One-shot input, not selection state: copy it in, then consume it below so a
+    // recomposition cannot restart an already-applied open.
     LaunchedEffect(pendingOpen) {
         if (pendingOpen != null) selection.requestOpen(pendingOpen)
     }
@@ -320,6 +318,7 @@ fun ThreadChannelsPage(
             state = state,
             selection = selection,
             threadDependencies = threadDependencies,
+            toastHost = toastHost,
             channel = selectedChannel,
             modifier = paneModifier,
             onBack = onBack,
@@ -404,6 +403,7 @@ private fun ReaderSlot(
     state: ai.saniou.thread.feature.channels.ChannelState,
     selection: ThreadChannelsSelection,
     threadDependencies: ThreadDependencies,
+    toastHost: ThreadToastHostState?,
     channel: ChannelItem?,
     modifier: Modifier,
     onBack: (() -> Unit)?,
@@ -439,6 +439,7 @@ private fun ReaderSlot(
         capabilities = source.capabilities,
         channelName = channel?.title.orEmpty(),
         dependencies = threadDependencies,
+        toastHost = toastHost,
         modifier = modifier,
         onBack = onBack,
     )

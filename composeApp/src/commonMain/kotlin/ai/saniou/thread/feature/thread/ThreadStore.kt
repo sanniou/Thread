@@ -167,8 +167,14 @@ class ThreadStore(
                 onFailure = { notify(it.message ?: "复制失败") },
             )
 
-            is ThreadEffect.ShareThread -> dependencies.share(effect.title, effect.link)
-                .onFailure { notify(it.message ?: "分享失败") }
+            is ThreadEffect.ShareThread -> dependencies.share(effect.title, effect.link).fold(
+                onSuccess = {
+                    // A clipboard fallback is a real action, but it is not a share sheet;
+                    // say what happened instead of claiming one opened.
+                    if (dependencies.shareCopiesToClipboard) notify("已复制链接")
+                },
+                onFailure = { notify(it.message ?: "分享失败") },
+            )
 
             is ThreadEffect.OpenExternal -> dependencies.openExternal(effect.url)
                 .onFailure { notify(it.message ?: "无法打开链接") }

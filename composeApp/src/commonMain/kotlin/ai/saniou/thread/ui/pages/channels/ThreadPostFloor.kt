@@ -52,14 +52,18 @@ import androidx.compose.ui.window.PopupProperties
  * The header keeps `#N` in a fixed 32dp gutter left of the avatar, then the author in
  * `bodyStrong`, the server's own badges and time, and the actions right-aligned: the like
  * control paints the real `liked` flag as a filled or outline thumb and prints the real count.
- * Reply lives in the dock, never as a per-floor glyph. The body stops at the 68-character
- * measure and starts on the same 16dp gutter as the title.
+ * A per-floor 回复 glyph targets that floor; the dock shows the chosen target. The body stops
+ * at the 68-character measure and starts on the same 16dp gutter as the title.
  */
 @Composable
 internal fun PostFloor(
     post: ThreadPost,
     supportsLike: Boolean,
     likeLabel: String,
+    /** True when the dialect has a reply endpoint; hides the per-floor 回复 glyph otherwise. */
+    canReply: Boolean = false,
+    /** The dialect's poll-vote capability; false renders the poll read-only. */
+    supportsPollVoting: Boolean = true,
     nested: List<ThreadNestedReply> = emptyList(),
     nestedTotal: Int = 0,
     canLoadNested: Boolean = false,
@@ -124,6 +128,15 @@ internal fun PostFloor(
                     )
                 }
                 Spacer(modifier = Modifier.weight(1f))
+                if (canReply) {
+                    FloorAction(
+                        icon = ThreadIconName.Reply,
+                        label = null,
+                        tint = colors.inkMuted,
+                        contentDescription = post.floor?.let { "回复第 $it 楼" } ?: "回复本楼",
+                        onClick = { onEvent(ThreadEvent.ReplyTo(post.id)) },
+                    )
+                }
                 if (supportsLike) {
                     FloorAction(
                         icon = if (post.liked) {
@@ -160,7 +173,11 @@ internal fun PostFloor(
             }
             // Real payload blocks (quote / images / poll / attachments). A floor without any
             // draws nothing, which is why this is not gated on a "has media" flag.
-            PostContent(post = post, onEvent = onEvent)
+            PostContent(
+                post = post,
+                onEvent = onEvent,
+                canVotePoll = supportsPollVoting,
+            )
             // 楼中楼: the board indents the replies under the parent with an accent rule.
             // The preview is the first page's head; loading the rest is an explicit action so
             // the reader never sees a preview silently presented as the whole thread.
@@ -171,7 +188,13 @@ internal fun PostFloor(
                         .padding(start = ThreadLayout.avatarSmall + spacing.s12),
                     verticalArrangement = Arrangement.spacedBy(spacing.s12),
                 ) {
-                    nested.forEach { reply -> NestedReplyRow(reply) }
+                    nested.forEach { reply ->
+                        NestedReplyRow(
+                            reply = reply,
+                            canReply = canReply,
+                            onReply = { onEvent(ThreadEvent.ReplyTo(reply.id)) },
+                        )
+                    }
                     if (canLoadNested) {
                         BasicText(
                             text = if (nestedTotal > nested.size) {
@@ -236,9 +259,13 @@ private fun FloorAction(
 }
 
 
-/** One indented 楼中楼 row: accent rule, author, body, like count. */
+/** One indented 楼中楼 row: accent rule, author, body, like count, reply target. */
 @Composable
-private fun NestedReplyRow(reply: ThreadNestedReply) {
+private fun NestedReplyRow(
+    reply: ThreadNestedReply,
+    canReply: Boolean,
+    onReply: () -> Unit,
+) {
     val colors = ThreadTheme.colors
     val typography = ThreadTheme.typography
     val spacing = ThreadTheme.spacing
@@ -283,6 +310,17 @@ private fun NestedReplyRow(reply: ThreadNestedReply) {
                 BasicText(
                     text = "赞 ${reply.likeCount}",
                     style = typography.meta.copy(color = colors.inkMuted),
+                )
+            }
+            if (canReply) {
+                BasicText(
+                    text = "回复",
+                    style = typography.meta.copy(color = colors.accent),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(ThreadTheme.radius.sm))
+                        .clickable(onClick = onReply)
+                        .semantics { contentDescription = "回复 ${reply.authorName}" }
+                        .padding(vertical = spacing.s2),
                 )
             }
         }

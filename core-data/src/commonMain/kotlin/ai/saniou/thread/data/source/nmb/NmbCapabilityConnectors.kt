@@ -45,12 +45,20 @@ class NmbPostingConnector(
 
     override suspend fun createReply(topicId: String, draft: PostDraft): PostResult {
         require(draft.tags.isEmpty()) { "A岛不支持话题标签" }
+        // A岛协议只有 `resto`（整串）：没有“回复某一条回复”的字段，所以定向回复楼中楼只能
+        // 明确失败，而不是静默发成顶层回复。
+        require(draft.subPostId == null) {
+            "A岛没有楼中楼，无法把回复挂到 ${draft.subPostId} 上"
+        }
         val replyTopicId = topicId.toIntOrNull()
             ?: throw IllegalArgumentException("Invalid NMB topic id: $topicId")
         val file = draft.requireAttachmentsWithinLimit(DRAFT_LABEL, limit = 1).singleOrNull()
         val html = api.postReply(
             nmbPostBody(
-                fields = listOf("resto" to replyTopicId.toString(), "content" to draft.content),
+                fields = listOf(
+                    "resto" to replyTopicId.toString(),
+                    "content" to nmbReplyContent(draft.content, draft.quotePostId),
+                ),
                 draft = draft,
                 file = file,
             )
@@ -98,6 +106,16 @@ class NmbPostingConnector(
  * `water` 按参考实现始终以 `"1"`/`"0"` 发送（服务端按 PHP 的 bool 规则解释），
  * 不在关闭水印时省略字段。
  */
+/**
+ * 定向回复的正文：A岛没有“回复某条”的字段，`resto` 只表示整串。参考客户端表达“回复这一条”
+ * 的办法是把 `>>No.<id>\n` 插进输入框（docs/reference/lightdao-inventory.md:769），所以连接器
+ * 发出同样的前缀，而不是把用户的定向回复悄悄降级成顶层回复。
+ */
+internal fun nmbReplyContent(content: String, quotePostId: String?): String {
+    val target = quotePostId?.takeIf(String::isNotBlank) ?: return content
+    return ">>No.$target\n$content"
+}
+
 internal fun nmbPostBody(
     fields: List<Pair<String, String>>,
     draft: PostDraft,

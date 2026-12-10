@@ -10,6 +10,7 @@ import io.ktor.http.HttpMethod
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
@@ -99,6 +100,62 @@ class NmbPostingContractTest {
             assertEquals("0", parts["water"]?.decodeToString())
             assertFalse(parts.containsKey("fid"), "a reply is addressed by resto, not fid")
             assertFalse(parts.containsKey(""), "no part may be sent under an empty form name")
+        }
+    }
+
+    /**
+     * A targeted reply: the protocol has no “answer that post” field, and the reference expresses
+     * it with the `>>No.<id>` quote markup in the body, so the connector sends the same prefix
+     * instead of quietly turning the answer into a top-level reply.
+     */
+    @Test
+    fun aTargetedReplyQuotesItsTargetInTheBody() = runTest {
+        ktorfitContract(
+            FixtureExchange(
+                method = HttpMethod.Post,
+                path = "/home/forum/doReplyThread.html",
+                status = 200,
+                body = SUCCESS_PAGE,
+                contentType = ContentType.Text.Html,
+            ),
+            baseUrl = "https://www.nmbxd1.com/",
+        ).use { contract ->
+            val api = contract.ktorfit.createNmbXdApi()
+            NmbPostingConnector(api).createReply(
+                topicId = "1001",
+                draft = PostDraft(content = "回复内容", quotePostId = "12345"),
+            )
+
+            val parts = contract.harness.requests.single().multipartParts()
+            assertEquals("1001", parts["resto"]?.decodeToString())
+            assertEquals(">>No.12345\n回复内容", parts["content"]?.decodeToString())
+        }
+    }
+
+    /** A楼中楼 target has no field on this protocol: refuse rather than post it top-level. */
+    @Test
+    fun aSubReplyTargetIsRefusedBeforeTheRequest() = runTest {
+        ktorfitContract(
+            FixtureExchange(
+                method = HttpMethod.Post,
+                path = "/home/forum/doReplyThread.html",
+                status = 200,
+                body = SUCCESS_PAGE,
+                contentType = ContentType.Text.Html,
+            ),
+            baseUrl = "https://www.nmbxd1.com/",
+        ).use { contract ->
+            val api = contract.ktorfit.createNmbXdApi()
+
+            val error = assertFailsWith<IllegalArgumentException> {
+                NmbPostingConnector(api).createReply(
+                    topicId = "1001",
+                    draft = PostDraft(content = "回复内容", subPostId = "777"),
+                )
+            }
+
+            assertTrue(error.message.orEmpty().contains("没有楼中楼"), error.message.orEmpty())
+            assertTrue(contract.harness.requests.isEmpty(), "nothing may be posted")
         }
     }
 

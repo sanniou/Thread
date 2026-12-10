@@ -316,6 +316,20 @@ data class ThreadState(
 
     fun post(id: String): ThreadPost? = posts.firstOrNull { it.id == id }
 
+    /** A nested reply by id, from the inline preview or a loaded server page. */
+    fun nestedReply(id: String): ThreadNestedReply? =
+        posts.firstNotNullOfOrNull { post -> post.nestedReplies.firstOrNull { it.id == id } }
+            ?: nestedPages.values.firstNotNullOfOrNull { page ->
+                page.replies.firstOrNull { it.id == id }
+            }
+
+    /** The floor a nested reply hangs under, from the inline preview or a loaded page. */
+    fun nestedParent(nestedReplyId: String): ThreadPost? =
+        posts.firstOrNull { post -> post.nestedReplies.any { it.id == nestedReplyId } }
+            ?: posts.firstOrNull { post ->
+                nestedPages[post.id]?.replies?.any { it.id == nestedReplyId } == true
+            }
+
     /** Nested replies after applying preview count and dialect depth cap. */
     fun visibleNested(post: ThreadPost): List<ThreadNestedReply> {
         if (!nestedVisible || !dialect.showsNestedReplies) return emptyList()

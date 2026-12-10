@@ -6,6 +6,7 @@ import ai.saniou.coreui.design.primitives.ThreadIconButton
 import ai.saniou.coreui.design.primitives.ThreadIconButtonSize
 import ai.saniou.coreui.design.primitives.ThreadIconButtonVariant
 import ai.saniou.coreui.design.primitives.ThreadPaneHeader
+import ai.saniou.coreui.components.primitives.ThreadToastHostState
 import ai.saniou.coreui.design.tokens.ThreadLayout
 import ai.saniou.coreui.design.tokens.ThreadTheme
 import ai.saniou.coreui.components.theme.ThreadSource
@@ -72,6 +73,8 @@ fun ThreadReaderHost(
     capabilities: SourceCapabilities,
     channelName: String,
     dependencies: ThreadDependencies,
+    /** The workspace toast host; null keeps notifications local to the store (tests/previews). */
+    toastHost: ThreadToastHostState? = null,
     modifier: Modifier = Modifier,
     onBack: (() -> Unit)? = null,
     /** Pane tag; a page that composes the reader in its own workspace names it locally. */
@@ -89,8 +92,13 @@ fun ThreadReaderHost(
             channelName = channelName,
         )
     }
-    val store = remember(dependencies, initialState) {
-        ThreadStore(dependencies = dependencies, scope = scope, initialState = initialState)
+    val store = remember(dependencies, initialState, toastHost) {
+        ThreadStore(
+            dependencies = dependencies,
+            scope = scope,
+            initialState = initialState,
+            toastHost = toastHost,
+        )
     }
     LaunchedEffect(store) { store.start() }
     DisposableEffect(store) { onDispose { store.stop() } }
@@ -213,6 +221,8 @@ internal fun ReaderFloors(state: ThreadState, onEvent: (ThreadEvent) -> Unit) {
                     post = post,
                     supportsLike = state.dialect.supportsLike,
                     likeLabel = state.dialect.likeLabel,
+                    canReply = state.canCompose,
+                    supportsPollVoting = state.dialect.supportsPollVoting,
                     nested = state.visibleNested(post),
                     nestedTotal = state.nestedTotal(post),
                     canLoadNested = state.canLoadMoreNested(post),

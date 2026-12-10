@@ -48,7 +48,16 @@ internal fun ThreadReadingHost(
     val actions = remember(reading.immersive, reading.tocFocus, state.header?.topicId, store, bodyScale) {
         ThreadReadingActions(
             immersive = reading.immersive,
-            quoteRefJump = { floor -> onEvent(ThreadEvent.JumpToFloor(floor.toString())) },
+            quoteRefJump = { ref ->
+                val readingStore = store
+                if (readingStore != null &&
+                    readingStore.dependencies.resolvesReferences(state.header?.sourceId.orEmpty())
+                ) {
+                    readingStore.openQuoteReference(ref)
+                } else {
+                    onEvent(ThreadEvent.JumpToFloor(ref.toString()))
+                }
+            },
             openNestedSheet = { post -> store?.openNestedSheet(post) },
             nestedSheetAvailable = store != null,
             openRevisions = { post -> store?.openRevisions(post) },

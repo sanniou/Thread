@@ -5,6 +5,8 @@ import ai.saniou.coreui.design.primitives.ThreadToast
 import ai.saniou.coreui.design.primitives.ThreadToastAction
 import ai.saniou.coreui.design.primitives.ThreadToastMessage
 import ai.saniou.coreui.design.primitives.ThreadToastTone
+import ai.saniou.coreui.components.primitives.ThreadToastHost
+import ai.saniou.coreui.components.primitives.rememberThreadToastHostState
 import ai.saniou.coreui.design.primitives.LocalThreadTextInputFocusTracker
 import ai.saniou.coreui.design.primitives.rememberThreadTextInputFocusTracker
 import ai.saniou.coreui.design.tokens.ThreadAccent
@@ -118,16 +120,9 @@ fun ThreadWorkspace(
      * [WorkbenchShortcuts.resolve] with them so a rebound chord really works.
      */
     shortcutOverrides: Map<String, String> = emptyMap(),
-    /**
-     * Opens a second product window (⌘⇧T). Desktop passes the real window factory; a
-     * target without windows leaves it null and the chord is then not consumed.
-     */
+    /** Real window factory; null leaves ⌘⇧T unhandled. */
     onNewWindow: (() -> Unit)? = null,
-    /**
-     * ⌘T — advances the reader's palette one step (Paper → Graphite → AMOLED → Paper).
-     * The shell owns no theme document, so the host supplies the cycle; a host without
-     * one leaves the chord unhandled rather than swallowing it.
-     */
+    /** Theme cycle supplied by the host; null leaves ⌘T unhandled. */
     onCycleTheme: (() -> Unit)? = null,
 ) {
     var destination by remember { mutableStateOf(initialDestination) }
@@ -148,6 +143,8 @@ fun ThreadWorkspace(
     var refreshTick by remember { mutableStateOf(0) }
     var pendingCompose by remember { mutableStateOf(false) }
     val imageViewer = remember { ThreadImageViewerState() }
+    // Reader Notify effects (已复制 / 举报失败) need this host, or the store drops them.
+    val readerToastHost = rememberThreadToastHostState()
     val imageOpener = remember(imageViewer) { ThreadImageOpener(imageViewer::open) }
     val search = remember(searchDependencies) {
         searchDependencies?.let { deps ->
@@ -372,6 +369,7 @@ fun ThreadWorkspace(
                 ThreadDestination.Channels -> ThreadChannelsPage(
                     channelDependencies = channelDependencies,
                     threadDependencies = threadDependencies,
+                    toastHost = readerToastHost,
                     shellClass = shellClass,
                     pendingOpen = pendingTopic,
                     onPendingConsumed = { pendingTopic = null },
@@ -406,6 +404,7 @@ fun ThreadWorkspace(
                 ThreadDestination.Feed -> ThreadFeedPage(
                     feedDependencies = feedDependencies,
                     threadDependencies = threadDependencies,
+                    toastHost = readerToastHost,
                     shellClass = shellClass,
                     refreshRequest = refreshTick,
                 )
@@ -442,6 +441,7 @@ fun ThreadWorkspace(
         // The toast is the last layer of the workspace so it is never covered by a
         // surface. Both its alignment and the compact lift live in the toast host itself.
         WorkspaceToast(message = toast, shellClass = rootShellClass, onDismiss = { toast = null })
+        ThreadToastHost(state = readerToastHost)
         }
         }
         }

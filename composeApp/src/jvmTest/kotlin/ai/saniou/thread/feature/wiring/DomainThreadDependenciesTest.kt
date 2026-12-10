@@ -75,6 +75,14 @@ import kotlin.time.Instant
 class DomainThreadDependenciesTest {
 
     @Test
+    fun shareWithoutAPlatformPortFailsInsteadOfPretending() {
+        val result = threadDependencies().share("标题", "https://example.test/t/1")
+
+        assertTrue(result.isFailure)
+        assertEquals("当前宿主没有接入分享", result.exceptionOrNull()?.message)
+    }
+
+    @Test
     fun likeAndUnlikeCallThePostActionConnector() = runTest {
         val actions = FakePostActions("discourse")
         val dependencies = threadDependencies(actions = actions)

@@ -239,7 +239,17 @@ val dataModule = DI.Module("dataModule") {
     bindSingleton { NmbLoginConnector(instance(), instance()) }
     bindSingleton { TiebaUserContentConnector(instance(), instance()) }
     bindSingleton { TiebaSearchConnector(instance(), instance(), instance(), instance(tag = "V12"), instance()) }
-    bindSingleton { TiebaPostingConnector(instance(), instance(), instance(), instance(), instance()) }
+    bindSingleton {
+        TiebaPostingConnector(
+            instance(),
+            instance(),
+            instance(),
+            instance(),
+            instance(),
+            // The V12 protobuf client: the only posting endpoint that carries `sub_post_id`.
+            protobufApi = instance(tag = "V12"),
+        )
+    }
     bindSingleton { TiebaLoginConnector(instance(), instance(), instance()) }
     bindSingleton { TiebaReactionConnector(instance(), instance(), instance(), instance(), instance()) }
     bindSingleton { TiebaPostActionConnector(instance(), instance(), instance(), instance()) }

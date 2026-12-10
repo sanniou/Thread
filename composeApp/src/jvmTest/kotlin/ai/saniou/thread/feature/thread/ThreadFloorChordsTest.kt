@@ -191,7 +191,10 @@ class ThreadFloorChordPageTest {
         runOnIdle {
             assertTrue(harness.state.composer.expanded)
             // J starts at the first post and moves one further, so the focused floor is r2.
-            assertEquals("r2", harness.state.composer.replyToPostId)
+            // The floor is the *anchor* (`quotePostId`), the id the connectors thread by;
+            // `replyToPostId` is reserved for 楼中楼 targets and stays empty here.
+            assertEquals("r2", harness.state.composer.quotePostId)
+            assertEquals(null, harness.state.composer.replyToPostId)
         }
     }
 

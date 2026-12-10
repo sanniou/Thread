@@ -156,7 +156,12 @@ data class ComposeState(
     val confirmDiscard: Boolean = false,
     /** One-shot preselection requested by the shell; consumed once channels load. */
     val preferredChannelId: String? = null,
-    /** Per-post watermark toggle; only rendered where the source declares one. */
+    /**
+     * Per-post watermark toggle; only rendered where the source declares one.
+     *
+     * Starts `true` for a watermark-capable source: the reference clients default to
+     * stamping (Tieba `pic_water_type=2`, NMB `water=1`).
+     */
     val water: Boolean = false,
     /** Per-post 原图 choice; only rendered where the source's upload form has `saveOrigin`. */
     val original: Boolean = false,

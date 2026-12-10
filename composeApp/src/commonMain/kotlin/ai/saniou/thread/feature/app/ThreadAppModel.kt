@@ -24,6 +24,7 @@ import ai.saniou.thread.domain.repository.ProductActionExecutor
 import ai.saniou.thread.domain.repository.ReactionRepository
 import ai.saniou.thread.domain.repository.ReadLaterRepository
 import ai.saniou.thread.domain.repository.ReaderRepository
+import ai.saniou.thread.domain.repository.ReferenceRepository
 import ai.saniou.thread.domain.repository.SearchHistoryRepository
 import ai.saniou.thread.domain.repository.SettingsRepository
 import ai.saniou.thread.domain.repository.SocialRepository
@@ -142,6 +143,8 @@ internal class ThreadRepositories(
     val globalSearchRepository: GlobalSearchRepository?,
     /** Release checks; null only for a graph built without the update binding. */
     val updateRepository: UpdateRepository?,
+    /** NMB's `GET /Home/Forum/ref`; null on graphs without the binding. */
+    val referenceRepository: ReferenceRepository?,
 )
 
 internal fun resolveThreadRepositories(di: DI): ThreadRepositories = ThreadRepositories(
@@ -191,6 +194,7 @@ internal fun resolveThreadRepositories(di: DI): ThreadRepositories = ThreadRepos
         di.direct.instance<GlobalSearchRepository>()
     }.getOrNull(),
     updateRepository = runCatching { di.direct.instance<UpdateRepository>() }.getOrNull(),
+    referenceRepository = runCatching { di.direct.instance<ReferenceRepository>() }.getOrNull(),
 )
 
 @Composable

@@ -334,6 +334,63 @@ class DiscoursePostingConnectorTest {
         assertEquals("42", transport.lastTopicId)
     }
 
+    /**
+     * Discourse threads by floor, so a target the loaded thread gave no floor to has nowhere to
+     * hang: posting it anyway would publish a reply that is not an answer to the post clicked.
+     */
+    @Test
+    fun anUnresolvableReplyTargetFailsInsteadOfPostingUnthreaded() = runBlocking {
+        val transport = RecordingDiscoursePostTransport()
+        val connector = DiscoursePostingConnector("forum", transport)
+
+        val error = assertFailsWith<IllegalStateException> {
+            connector.createReply(
+                topicId = "42",
+                draft = PostDraft(content = "回复", quotePostId = "999"),
+            )
+        }
+
+        assertTrue(error.message.orEmpty().contains("#999"), error.message.orEmpty())
+        assertTrue(transport.calls.isEmpty(), transport.calls.toString())
+    }
+
+    /** Answering the original post is a reply to the thread, so it carries no floor. */
+    @Test
+    fun answeringTheOriginalPostPostsWithoutAReplyFloor() = runBlocking {
+        val transport = RecordingDiscoursePostTransport()
+        val connector = DiscoursePostingConnector("forum", transport)
+
+        connector.createReply(
+            topicId = "42",
+            draft = PostDraft(content = "回复", quotePostId = "op-42"),
+        )
+
+        assertEquals(null, transport.lastReplyToPostNumber)
+        assertEquals(listOf("post"), transport.calls)
+    }
+
+    /** Discourse has no 楼中楼; a nested target cannot be expressed and must not be dropped. */
+    @Test
+    fun aNestedReplyTargetIsRefusedInsteadOfBecomingATopLevelReply() = runBlocking {
+        val transport = RecordingDiscoursePostTransport()
+        val connector = DiscoursePostingConnector("forum", transport)
+
+        val error = assertFailsWith<IllegalArgumentException> {
+            connector.createReply(
+                topicId = "42",
+                draft = PostDraft(
+                    content = "回复",
+                    quotePostId = "102",
+                    quotePostFloor = 7L,
+                    subPostId = "103",
+                ),
+            )
+        }
+
+        assertTrue(error.message.orEmpty().contains("没有楼中楼"), error.message.orEmpty())
+        assertTrue(transport.calls.isEmpty(), transport.calls.toString())
+    }
+
     /** A new topic has no floor to answer and uses its own channel-scoped draft key. */
     @Test
     fun aNewTopicSendsItsTagsAndARepliesTagsAreRejected() = runBlocking {

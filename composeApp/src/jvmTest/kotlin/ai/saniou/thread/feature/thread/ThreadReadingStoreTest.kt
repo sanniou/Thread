@@ -1,5 +1,7 @@
 package ai.saniou.thread.feature.thread
 
+import ai.saniou.thread.domain.model.forum.Author
+import ai.saniou.thread.domain.model.forum.Comment
 import ai.saniou.thread.feature.preview.PreviewDiscourseCapabilities
 import ai.saniou.thread.feature.preview.previewHeader
 import ai.saniou.thread.feature.preview.previewPosts
@@ -15,6 +17,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
+import kotlin.time.Instant
 
 /**
  * Reading tools store: TOC extraction, cached-vs-generated summary, revision navigation and
@@ -31,6 +34,9 @@ class ThreadReadingStoreTest {
         var generated: Result<ThreadSummary> = Result.success(ThreadSummary(text = "生成摘要")),
         var revision: Result<ThreadRevision> = Result.success(revision()),
         var presence: Result<ThreadPresence> = Result.success(ThreadPresence(emptyList())),
+        var reference: Result<Comment> = Result.failure(
+            UnsupportedOperationException("该来源没有引用接口"),
+        ),
         val polls: MutableList<Result<ThreadLivePoll>> = mutableListOf(),
     ) : ThreadDependencies {
         val cachedCalls = mutableListOf<String>()
@@ -82,6 +88,11 @@ class ThreadReadingStoreTest {
 
         override suspend fun reportTyping(sourceId: String, topicId: String): Result<Unit> =
             Result.success(Unit)
+
+        override fun resolvesReferences(sourceId: String): Boolean = true
+
+        override suspend fun resolveReference(sourceId: String, id: Long): Result<Comment> =
+            reference
     }
 
     private fun stateWith(body: String = previewPosts().first().body): ThreadState {
@@ -110,6 +121,48 @@ class ThreadReadingStoreTest {
         mainState = MutableStateFlow(state),
         onEvent = onEvent,
     )
+
+    @Test
+    fun aQuoteReferenceOpensTheResolvedPostInsteadOfAPageJump() = runTest {
+        val target = previewPosts()[1]
+        val dependencies = FakeReadingDependencies(
+            reference = Result.success(
+                Comment(
+                    id = target.id,
+                    topicId = "1001",
+                    author = Author(id = "u2", name = "bob"),
+                    createdAt = Instant.fromEpochMilliseconds(0),
+                    title = null,
+                    content = "正文",
+                    isAdmin = false,
+                    floor = target.floor ?: 2,
+                ),
+            ),
+        )
+        val events = mutableListOf<ThreadEvent>()
+        val store = store(dependencies, this, onEvent = { events += it })
+
+        store.openQuoteReference(42)
+        advanceUntilIdle()
+
+        assertEquals(listOf<ThreadEvent>(ThreadEvent.RevealPost(target.id)), events)
+        assertTrue(events.none { it is ThreadEvent.JumpToFloor })
+    }
+
+    @Test
+    fun anUnresolvableQuoteShowsAnHonestUnavailableState() = runTest {
+        val dependencies = FakeReadingDependencies(
+            reference = Result.failure(UnsupportedOperationException("该来源没有引用接口")),
+        )
+        val events = mutableListOf<ThreadEvent>()
+        val store = store(dependencies, this, onEvent = { events += it })
+
+        store.openQuoteReference(42)
+        advanceUntilIdle()
+
+        val notice = events.single() as ShowNotice
+        assertTrue(notice.message.startsWith("引用不可用"))
+    }
 
     @Test
     fun tocComesFromTheOriginalPostHeadings() = runTest {

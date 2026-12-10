@@ -27,13 +27,7 @@ data class ThreadRequest(
     val postNumber: Int? = null,
     val postIds: List<String> = emptyList(),
     val jump: JumpRequest? = null,
-    /**
-     * Server-side post filter for a Q&A topic's order switch.
-     *
-     * `"activity"` is the chronological order of `discourse-post-voting` (the plugin's own
-     * 排序 nav sends exactly this); `null` keeps the server's default, which for a Q&A topic is
-     * by vote count. Sources that cannot honour a filter ignore it.
-     */
+    /** Server-side post filter for a Q&A order switch; null keeps the server default. */
     val filter: String? = null,
     /** `username_filters` — 只看某人; only sent when the reader picked a real user. */
     val usernameFilters: String? = null,
@@ -72,7 +66,7 @@ sealed interface ReportOutcome {
  * The narrow port the thread page needs. Wiring adapts `TopicRepository` /
  * `PostRepository` to this; previews and tests use fakes.
  */
-interface ThreadDependencies : ComposerDependencies {
+interface ThreadDependencies : ComposerDependencies, ThreadReferencePort {
     suspend fun loadThread(request: ThreadRequest): Result<ThreadPageData>
 
     /**
@@ -160,11 +154,7 @@ interface ThreadDependencies : ComposerDependencies {
     suspend fun setPostDownvoted(topicId: String, postId: String): Result<Unit> =
         Result.failure(UnsupportedOperationException("该来源未接入点踩"))
 
-    /**
-     * Upvote / withdraw the topic itself (`discourse-topic-voting`).
-     *
-     * The result is the plugin's own `vote_count`, never a locally adjusted number.
-     */
+    /** Upvote / withdraw the topic (`discourse-topic-voting`); the result is the server count. */
     suspend fun setTopicVoted(topicId: String, voted: Boolean): Result<ThreadTopicVote> =
         Result.failure(UnsupportedOperationException("该来源未接入话题投票"))
 
@@ -353,6 +343,9 @@ interface ThreadDependencies : ComposerDependencies {
      */
     fun share(title: String, link: String): Result<Unit> =
         Result.failure(UnsupportedOperationException("当前宿主没有接入分享"))
+
+    /** True when [share] copies to the clipboard instead of opening a platform share sheet. */
+    val shareCopiesToClipboard: Boolean get() = false
 
     /** Opens a source-owned page (Tieba's official report form) in the platform browser. */
     fun openExternal(url: String): Result<Unit> =

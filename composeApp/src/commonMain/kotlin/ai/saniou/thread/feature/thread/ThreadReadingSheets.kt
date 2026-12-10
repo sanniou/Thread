@@ -162,9 +162,11 @@ import kotlinx.coroutines.launch
      * Sends the sheet's draft as a nested answer.
      *
      * The target is the nested reply when one was picked, otherwise the parent floor; the reply
-     * travels through the same `sendReply` port the dock uses ([ReplyDraft.replyToPostId] is
-     * the nested target). On success the sheet reloads the first server page, so the new row is
-     * the server's own row rather than a locally invented one.
+     * travels through the same `sendReply` port the dock uses: [ReplyDraft.replyToPostId] is
+     * the nested target, [ReplyDraft.quotePostId] the floor it hangs under, so the connectors
+     * can thread the answer instead of posting it as a new top-level reply. On success the sheet
+     * reloads the first server page, so the new row is the server's own row rather than a
+     * locally invented one.
      */
     fun ThreadReadingStore.sendNestedReply() {
         val header = mainState.value.header ?: return
@@ -182,7 +184,7 @@ import kotlinx.coroutines.launch
                     sourceId = header.sourceId,
                     text = text,
                     replyToPostId = sheet.targetReplyId,
-                    quotePostId = sheet.targetReplyId,
+                    quotePostId = sheet.postId,
                 ),
             )
             val current = mutableState.value

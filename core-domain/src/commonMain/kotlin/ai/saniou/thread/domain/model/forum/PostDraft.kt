@@ -43,7 +43,10 @@ data class PostDraft(
     val quotePostFloor: Long? = null,
     /** Target user id for the quoted floor (Tieba reply_uid). */
     val replyUserId: String? = null,
-    /** Optional nested sub-post id when replying inside 楼中楼 (Tieba spid family). */
+    /**
+     * A nested 楼中楼 target (Tieba `sub_post_id`). No connector may ignore it: one that cannot
+     * express a nested target refuses the reply instead of posting it as a top-level answer.
+     */
     val subPostId: String? = null,
     /** Optional poll for a new topic. Replies never carry one. */
     val poll: PostPollDraft? = null,

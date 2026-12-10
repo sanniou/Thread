@@ -1,6 +1,7 @@
 package ai.saniou.thread.ui.pages.feed
 
 import ai.saniou.coreui.design.primitives.ThreadEmpty
+import ai.saniou.coreui.components.primitives.ThreadToastHostState
 import ai.saniou.coreui.design.tokens.ThreadLayout
 import ai.saniou.coreui.design.tokens.ThreadTheme
 import ai.saniou.thread.feature.feed.FeedDependencies
@@ -78,6 +79,8 @@ fun ThreadFeedPage(
     feedDependencies: FeedDependencies,
     threadDependencies: ThreadDependencies,
     shellClass: ThreadShellClass,
+    /** Workspace toast host, so the reader's 已复制 / 举报失败 effects are painted. */
+    toastHost: ThreadToastHostState? = null,
     modifier: Modifier = Modifier,
     /** ⌘R / F5 from the workspace key handler: re-read this page, not some other one. */
     refreshRequest: Int = 0,
@@ -149,6 +152,7 @@ fun ThreadFeedPage(
                     FeedReaderSlot(
                         target = target,
                         threadDependencies = threadDependencies,
+                        toastHost = toastHost,
                         modifier = Modifier.fillMaxSize(),
                         onBack = closeReader,
                     )
@@ -179,6 +183,7 @@ fun ThreadFeedPage(
                 FeedReaderSlot(
                     target = selection.target,
                     threadDependencies = threadDependencies,
+                    toastHost = toastHost,
                     modifier = Modifier.weight(1f).fillMaxHeight(),
                     onBack = null,
                 )
@@ -245,6 +250,7 @@ private fun feedShortcutsThread(
 private fun FeedReaderSlot(
     target: ThreadFeedTarget?,
     threadDependencies: ThreadDependencies,
+    toastHost: ThreadToastHostState?,
     modifier: Modifier,
     onBack: (() -> Unit)?,
 ) {
@@ -272,6 +278,7 @@ private fun FeedReaderSlot(
         capabilities = target.capabilities,
         channelName = target.channelName,
         dependencies = threadDependencies,
+        toastHost = toastHost,
         modifier = modifier,
         onBack = onBack,
         testTag = ThreadFeedTestTags.Reader,

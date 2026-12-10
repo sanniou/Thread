@@ -228,7 +228,34 @@ class DomainThreadComposerDependenciesTest {
         assertEquals(3L, draft.quotePostFloor)
     }
 
-    /** A quote target outside the loaded window posts unthreaded instead of claiming a floor. */
+    /** The 楼中楼 target crosses the seam as `subPostId`, with its floor kept as the anchor. */
+    @Test
+    fun sendReplyCarriesTheNestedTargetAsASubPostId() = runTest {
+        val postRepository = FakeReplyPostRepository()
+        val dependencies = threadDependencies(postRepository = postRepository)
+        dependencies.loadThread(threadRequest()).getOrThrow()
+
+        dependencies.sendReply(
+            ReplyDraft(
+                topicId = "t1",
+                sourceId = "discourse",
+                text = "回楼中楼",
+                replyToPostId = "p3-1",
+                quotePostId = "p3",
+            ),
+        ).getOrThrow()
+
+        val draft = postRepository.drafts.single()
+        assertEquals("p3-1", draft.subPostId)
+        assertEquals("p3", draft.quotePostId)
+        assertEquals(3L, draft.quotePostFloor)
+    }
+
+    /**
+     * A quote target outside the loaded window keeps its id but resolves to no floor: the adapter
+     * says so instead of claiming a wrong floor, and each connector decides what that means
+     * (Discourse refuses, Tieba/NMB still carry their own anchor fields).
+     */
     @Test
     fun aQuoteTargetOutsideTheLoadedWindowSendsNoFloor() = runTest {
         val postRepository = FakeReplyPostRepository()

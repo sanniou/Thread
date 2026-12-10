@@ -159,6 +159,7 @@ object ComposeReducer {
                 channelsError = null,
                 validation = ComposeValidation(),
                 preferredChannelId = event.preferredChannelId,
+                water = event.sources.firstOrNull { it.id == chosen }?.supportsWatermark == true,
             )
         } else {
             state.copy(
@@ -196,6 +197,8 @@ object ComposeReducer {
             preferredChannelId = null,
             validation = ComposeValidation(),
             poll = state.poll.takeIf { source.supportsPollCreation },
+            // The reference default for both watermark-capable sources is "stamp".
+            water = source.supportsWatermark,
             attachments = kept,
             attachmentNotice = when {
                 dropped <= 0 -> state.attachmentNotice

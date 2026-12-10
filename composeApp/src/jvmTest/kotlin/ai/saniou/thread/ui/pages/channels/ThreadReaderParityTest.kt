@@ -123,7 +123,7 @@ class ThreadReaderParityTest {
         }
 
     @Test
-    fun floorsKeepTheirNumberInAGutterAndDropTheReplyGlyph() =
+    fun floorsKeepTheirNumberInAGutterAndOfferTheReplyGlyph() =
         runDesktopComposeUiTest(width = 1200, height = 900) {
             val base = previewThreadState()
             val state = base.copy(
@@ -134,7 +134,7 @@ class ThreadReaderParityTest {
             showReader(state = state)
             onAllNodesWithText("#1").assertCountEquals(1)
             onAllNodesWithText("#2").assertCountEquals(1)
-            onNodeWithContentDescription("回复第 1 楼").assertDoesNotExist()
+            onNodeWithContentDescription("回复第 1 楼").assertExists()
             onNodeWithContentDescription("第 1 楼更多操作").assertExists()
         }
 

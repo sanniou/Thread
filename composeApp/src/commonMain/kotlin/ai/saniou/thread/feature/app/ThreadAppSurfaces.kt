@@ -195,6 +195,7 @@ internal fun rememberThreadSurfaceDependencies(
                 attachmentPicker = host.attachmentPicker,
                 onCopy = host.clipboard::copyText,
                 onShare = { title, link -> host.shareService.shareLink(title, link) },
+                referenceRepository = core.repositories.referenceRepository,
                 // The reader's own id decides 编辑/删除/楼中楼「自己」标记. Resolving it per
                 // source (not once at construction) is what makes a multi-source session
                 // correct: the same person has a different id on every site.

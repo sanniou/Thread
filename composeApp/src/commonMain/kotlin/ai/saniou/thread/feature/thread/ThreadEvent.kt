@@ -42,6 +42,8 @@ sealed interface ThreadEvent {
     // ---- Roving post cursor (J/K, Home/End) ----
     /** Move the reading cursor by [delta] floors and scroll to it. */
     data class FocusAdjacentPost(val delta: Int) : ThreadEvent
+    /** Scroll to an already-loaded post by id (a resolved `>>No.N` quote). */
+    data class RevealPost(val postId: String) : ThreadEvent
     data object FocusFirstPost : ThreadEvent
     data object FocusLastPost : ThreadEvent
 

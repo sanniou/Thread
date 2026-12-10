@@ -107,14 +107,34 @@ internal object ThreadReducerComposer {
     }
 
     private fun replyTo(state: ThreadState, postId: String): ThreadReduction {
-        val post = state.post(postId) ?: return state.reduction()
         if (!state.canCompose) return state.reduction()
+        val post = state.post(postId)
+        if (post != null) {
+            return state.copy(
+                composer = state.composer.copy(
+                    expanded = true,
+                    // Answering a floor anchors on that floor: `quotePostId` is the id the
+                    // connectors thread by (Tieba quote_id, Discourse reply_to_post_number).
+                    // `replyToPostId` is reserved for 楼中楼 targets, which no floor is.
+                    // Answering the OP is a reply in the thread, so it anchors on nothing.
+                    replyToPostId = null,
+                    replyToName = post.authorName,
+                    quotePostId = post.id.takeIf { post.kind != PostKind.Original },
+                    quoteLabel = null,
+                    error = null,
+                    editingPostId = null,
+                ),
+            ).reduction()
+        }
+        // A 楼中楼 id is not a floor of its own: it goes in the sub-reply field, anchored on
+        // its parent floor, which is the pair Tieba's `sub_post_id` + `quote_id` expects.
+        val nested = state.nestedReply(postId) ?: return state.reduction()
         return state.copy(
             composer = state.composer.copy(
                 expanded = true,
-                replyToPostId = post.id,
-                replyToName = post.authorName,
-                quotePostId = null,
+                replyToPostId = nested.id,
+                replyToName = nested.authorName,
+                quotePostId = state.nestedParent(nested.id)?.id,
                 quoteLabel = null,
                 error = null,
                 editingPostId = null,
@@ -374,7 +394,11 @@ internal object ThreadReducerComposer {
         val next = state.copy(
             posts = posts,
             // Keep the phrase library: it belongs to the reader, not to this one reply.
-            composer = ComposerState(phrases = state.composer.phrases),
+            // The watermark returns to the source default, as the reference composer does.
+            composer = ComposerState(
+                phrases = state.composer.phrases,
+                water = state.dialect.supportsWatermark,
+            ),
             phase = ThreadPhase.Ready,
         )
         // The reply is committed: its local draft must not reappear on the next open.
@@ -422,7 +446,10 @@ internal object ThreadReducerComposer {
         val topicId = state.header?.topicId
         val next = state.copy(
             posts = posts,
-            composer = ComposerState(phrases = state.composer.phrases),
+            composer = ComposerState(
+                phrases = state.composer.phrases,
+                water = state.dialect.supportsWatermark,
+            ),
         )
         return if (topicId != null) {
             next.reduction(

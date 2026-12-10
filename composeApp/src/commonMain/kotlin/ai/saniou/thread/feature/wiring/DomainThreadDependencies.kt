@@ -144,10 +144,15 @@ class DomainThreadDependencies(
     private val phraseStore: ai.saniou.thread.feature.compose.FileComposerPhraseStore =
         ai.saniou.thread.feature.compose.FileComposerPhraseStore(),
     private val onCopy: (String) -> Unit = {},
-    private val onShare: (title: String, link: String) -> Unit = { _, _ -> },
+    /** Platform share sheet; null keeps [share] an honest failure instead of a no-op. */
+    private val onShare: ((title: String, link: String) -> Unit)? = null,
+    /** True when the host passed a clipboard fallback as [onShare]. */
+    private val shareUsesClipboard: Boolean = false,
     private val onOpenExternal: (String) -> Unit = {},
     private val nowMs: () -> Long = { currentTimeMs() },
     private val registry: ConnectorRegistry? = null,
+    /** NMB's `GET /Home/Forum/ref` endpoint; null on graphs without it. */
+    private val referenceRepository: ai.saniou.thread.domain.repository.ReferenceRepository? = null,
     private val bookmarkRepository: BookmarkRepository? = null,
     /**
      * Shared 收藏 writer. The feed and the reader must use the same instance: a server
@@ -803,7 +808,7 @@ class DomainThreadDependencies(
                     it.isNotBlank() && source?.capabilities?.supportsAnonymousAuthor == true
                 },
                 water = draft.water && source?.capabilities?.supportsWatermark == true,
-                quotePostId = draft.quotePostId,
+                quotePostId = draft.quotePostId?.let { serverPostId(draft.topicId, it) },
                 quotePostFloor = floorOf(draft.topicId, draft.quotePostId),
                 subPostId = draft.replyToPostId,
                 attachments = draft.attachments,
@@ -1194,16 +1199,33 @@ class DomainThreadDependencies(
     // is the boundary where an exception has to be turned into a `Result`.
     override fun copyText(text: String): Result<Unit> = runCatching { onCopy(text) }
 
-    override fun share(title: String, link: String): Result<Unit> =
-        runCatching { onShare(title, link) }
+    override fun share(title: String, link: String): Result<Unit> {
+        val share = onShare
+            ?: return Result.failure(UnsupportedOperationException("当前宿主没有接入分享"))
+        return runCatching { share(title, link) }
+    }
+
+    override fun resolvesReferences(sourceId: String): Boolean =
+        sourceId == "nmb" && referenceRepository != null
+
+    override suspend fun resolveReference(sourceId: String, id: Long): Result<Comment> {
+        if (!resolvesReferences(sourceId)) {
+            return Result.failure(UnsupportedOperationException("该来源没有引用接口"))
+        }
+        val repository = referenceRepository
+            ?: return Result.failure(UnsupportedOperationException("该来源没有引用接口"))
+        return runCatching { repository.getReference(id).first() }
+    }
+
+    override val shareCopiesToClipboard: Boolean get() = shareUsesClipboard
 
     override fun openExternal(url: String): Result<Unit> = runCatching { onOpenExternal(url) }
 
     /**
-     * Floor of a quoted post in the thread loaded for [topicId], or null when it is not loaded.
-     *
-     * A quote target the window did not contain (a post on another page) resolves to null: the
-     * reply is then posted unthreaded instead of claiming a wrong floor.
+     * Floor of a quoted post in the thread loaded for [topicId], or null when it cannot be
+     * resolved — the target is outside the loaded window, or it is the original post, which a
+     * reply to the thread addresses without a floor. Null is not a licence to post unthreaded:
+     * each connector decides, and Discourse fails instead of publishing an unanchored reply.
      */
     private fun floorOf(topicId: String, postId: String?): Long? {
         val id = postId ?: return null

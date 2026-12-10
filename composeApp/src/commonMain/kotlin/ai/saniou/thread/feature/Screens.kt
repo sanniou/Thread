@@ -31,6 +31,7 @@ import ai.saniou.thread.feature.thread.PmParticipantsEvent
 import ai.saniou.thread.feature.thread.PmParticipantsSheet
 import ai.saniou.thread.feature.thread.PmParticipantsStore
 import ai.saniou.thread.feature.thread.ThreadDependencies
+import ai.saniou.thread.feature.thread.ComposerState
 import ai.saniou.thread.feature.thread.ThreadEvent
 import ai.saniou.thread.feature.thread.ThreadHeader
 import ai.saniou.thread.feature.thread.ThreadPage
@@ -444,6 +445,9 @@ fun threadInitialState(
     initialFloor = floor,
     initialPostId = postId,
     pendingFocusFloor = floor,
+    // Both sources with a watermark field default to stamping (Tieba `pic_water_type=2`,
+    // NMB reference `water=1`); a source without the field keeps the neutral off value.
+    composer = ComposerState(water = capabilities.supportsWatermark),
     poOnly = poOnly,
     reverse = reverse,
     bookmarkId = bookmarkId,

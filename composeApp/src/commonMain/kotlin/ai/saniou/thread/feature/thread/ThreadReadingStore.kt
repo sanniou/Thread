@@ -124,6 +124,42 @@ class ThreadReadingStore(
         onEvent(ThreadEvent.JumpToFloor(floor.toString()))
     }
 
+    /**
+     * Open an in-body `>>No.N` reference through the source's reference endpoint.
+     *
+     * NMB ids are post ids, not pages: the old path sent them to `JumpToFloor`, which asked
+     * for page 65-million-something and failed with 页码超出范围. Resolving first either
+     * scrolls to a loaded post or says the reference is unavailable; it never guesses a page.
+     */
+    fun openQuoteReference(refId: Long) {
+        if (refId <= 0) return
+        val sourceId = mainState.value.header?.sourceId ?: return
+        if (!dependencies.resolvesReferences(sourceId)) {
+            onEvent(ShowNotice("引用不可用：该来源没有引用接口"))
+            return
+        }
+        scope.launch {
+            dependencies.resolveReference(sourceId, refId).fold(
+                onSuccess = { comment ->
+                    val current = mainState.value
+                    val post = current.post(comment.id)
+                        ?: comment.floor.takeIf { it > 0 }?.let { floor ->
+                            current.posts.firstOrNull { it.floor == floor }
+                        }
+                    when {
+                        post != null -> onEvent(ThreadEvent.RevealPost(post.id))
+                        comment.topicId == current.header?.topicId ->
+                            onEvent(ShowNotice("引用楼层不在已加载范围内"))
+                        else -> onEvent(ShowNotice("引用属于另一主题，当前页无法打开"))
+                    }
+                },
+                onFailure = { error ->
+                    onEvent(ShowNotice("引用不可用：${error.presentableMessage()}"))
+                },
+            )
+        }
+    }
+
     fun dismissLiveNotice() {
         mutableState.value = mutableState.value.copy(
             live = mutableState.value.live.copy(notice = null),

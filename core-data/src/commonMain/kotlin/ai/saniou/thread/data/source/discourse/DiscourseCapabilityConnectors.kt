@@ -74,17 +74,34 @@ class DiscoursePostingConnector internal constructor(
         // Discourse accepts `[poll]` in a reply as well; the capability is the source's,
         // not the surface's. The composer only offers the builder where it is declared.
         require(draft.tags.isEmpty()) { "回复不能带标签" }
+        // Discourse has no 楼中楼: a nested target is not a floor and cannot be threaded here.
+        require(draft.subPostId == null) {
+            "Discourse 没有楼中楼，无法把回复挂到 ${draft.subPostId} 上"
+        }
+        // A reply target is a post, and Discourse threads by that post's floor — never by id.
+        // A target the loaded thread could not give a floor to (a post outside the window) must
+        // fail instead of being posted unanchored: that would publish a reply that is not an
+        // answer to the post the reader clicked.
+        val target = draft.quotePostId?.takeIf(String::isNotBlank)
+        if (target != null && !isOriginalPost(topicId, target) && draft.quotePostFloor == null) {
+            throw IllegalStateException(
+                "Discourse 无法把回复挂到 #$target 下：本地主题没有它的楼层号，请打开该楼层后再回复",
+            )
+        }
         val raw = prepareRaw(draft, onUploadProgress)
         require(raw.isNotBlank()) { "回复内容和附件不能同时为空" }
         return transport.createPost(
             raw = raw,
             topicId = topicId,
-            // Discourse threads a reply by the *floor* it answers, not by post id; the
-            // dependency adapter resolves the quoted floor from the loaded thread.
+            // Answering the original post is a reply to the thread, so it carries no floor.
             replyToPostNumber = draft.quotePostFloor?.toInt(),
             draftKey = replyDraftKey(topicId),
         ).toPostResult()
     }
+
+    /** Original-post rows use `"op-<topicId>"`, so both spellings mean the thread starter. */
+    private fun isOriginalPost(topicId: String, postId: String): Boolean =
+        postId == topicId || postId == "op-$topicId"
 
     private suspend fun prepareRaw(
         draft: PostDraft,

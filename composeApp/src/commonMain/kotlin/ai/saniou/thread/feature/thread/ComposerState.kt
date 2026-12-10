@@ -33,8 +33,10 @@ enum class DraftStatus { Idle, Saving, Saved, Failed }
 data class ComposerState(
     val expanded: Boolean = false,
     val text: String = "",
+    /** The 楼中楼 target; null for a floor answer, which anchors on [quotePostId]. */
     val replyToPostId: String? = null,
     val replyToName: String? = null,
+    /** The post/floor being answered: the anchor every connector threads by. */
     val quotePostId: String? = null,
     val quoteLabel: String? = null,
     val sending: Boolean = false,
@@ -46,7 +48,12 @@ data class ComposerState(
     val emojiOpen: Boolean = false,
     /** Post being edited in place; null means the composer is a reply box. */
     val editingPostId: String? = null,
-    /** Per-post watermark; only forwarded where the dialect declares the field. */
+    /**
+     * Per-post watermark; only forwarded where the dialect declares the field.
+     *
+     * A thread starts with the source's own default (`true` where supported): Tieba's
+     * `pic_water_type` default is 2 and NMB's reference composer sends `water=1`.
+     */
     val water: Boolean = false,
     /** Optional anonymous display name; blank posts as the signed-in account. */
     val authorName: String = "",

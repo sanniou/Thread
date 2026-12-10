@@ -57,6 +57,21 @@ class ComposeReducerExtrasTest {
     }
 
     @Test
+    fun aWatermarkCapableSourceStartsWithTheReferenceDefault() {
+        val capable = composeReadyWith(
+            composeSourcesWith("tieba") { copy(supportsWatermark = true) },
+            sourceId = "tieba",
+        )
+        assertTrue(capable.water)
+
+        val plain = composeReadyWith(
+            composeSourcesWith("discourse") { copy(supportsWatermark = false) },
+            sourceId = "discourse",
+        )
+        assertFalse(plain.water)
+    }
+
+    @Test
     fun waterAndAuthorRideTheSubmitOnlyWhenTheSourceDeclaresThem() {
         val capable = composeReadyWith(
             composeSourcesWith("discourse") {
