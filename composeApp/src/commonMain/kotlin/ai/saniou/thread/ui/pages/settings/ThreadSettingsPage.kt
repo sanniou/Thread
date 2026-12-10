@@ -86,7 +86,7 @@ private enum class SettingsSection(val label: String, val icon: ThreadIconName) 
     Account("账号", ThreadIconName.Chat),
     Moderation("举报与审核", ThreadIconName.Comment),
     Extensions("扩展", ThreadIconName.Channels),
-    About("关于", ThreadIconName.Comment),
+    About("关于", ThreadIconName.Info),
 }
 
 /**
@@ -112,10 +112,14 @@ fun ThreadSettingsPage(
     // section falls back to 外观 so a source that lost the capability mid-session never leaves
     // the detail pane on an entry the index no longer lists.
     val moderation = dependencies.moderation
-    val visibleSections = remember(moderation, dependencies.sources) {
+    // Keyed on stable section flags, not on a freshly built list: a source catalog flow
+    // re-emits a structurally equal list on every unrelated settings write, and the old key
+    // churned the section list (and the nav's identity) on each one.
+    val sourceIdsKey = dependencies.sources?.map { it.id }?.sorted()?.joinToString("|")
+    val visibleSections = remember(moderation, sourceIdsKey) {
         SettingsSection.entries.filter { entry ->
             (entry != SettingsSection.Moderation || moderation != null) &&
-                (entry != SettingsSection.Extensions || dependencies.sources != null)
+                (entry != SettingsSection.Extensions || sourceIdsKey != null)
         }
     }
     val activeSection = section.takeIf { it in visibleSections } ?: SettingsSection.Appearance
@@ -165,11 +169,9 @@ fun ThreadSettingsPage(
                     SettingsSection.General -> GeneralPanel(stored, ::save)
                     SettingsSection.Reading -> ReadingPanel(stored, ::save)
                     SettingsSection.Notifications -> NoticePanel()
-                    SettingsSection.Shortcuts -> ShortcutPanel(
+                    SettingsSection.Shortcuts -> ShortcutSettingsSection(
                         overrides = stored.shortcutOverrides,
-                        onOverridesChange = { overrides ->
-                            save(stored.copy(shortcutOverrides = overrides))
-                        },
+                        repository = dependencies.appearanceRepository,
                     )
                     SettingsSection.Account -> AccountPanel(dependencies)
                     SettingsSection.Moderation -> moderation?.let { support ->

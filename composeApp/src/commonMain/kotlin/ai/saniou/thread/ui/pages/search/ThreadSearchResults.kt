@@ -42,7 +42,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 
-internal enum class SearchKind { Topic, Comment, User, Channel }
+internal enum class SearchKind { Topic, Comment, User, Channel, Tag }
 
 /** Test tags of the search surface: one for the empty-state history block. */
 object ThreadSearchTestTags {
@@ -64,6 +64,8 @@ internal data class SearchRow(
     val comment: Comment? = null,
     val user: Author? = null,
     val channel: Channel? = null,
+    /** The tag name for [SearchKind.Tag]; the other kinds keep it null. */
+    val tag: String? = null,
 )
 
 internal data class SourceFailure(
@@ -227,6 +229,8 @@ internal fun openRow(row: SearchRow, dependencies: ThreadSearchDependencies) {
         SearchKind.Comment -> row.comment?.let { dependencies.onOpenComment(row.sourceId, it) }
         SearchKind.User -> row.user?.let { dependencies.onOpenUser(row.sourceId, it) }
         SearchKind.Channel -> row.channel?.let { dependencies.onOpenChannel(row.sourceId, it) }
+        // A tag has no page of its own; ThreadSearchPage turns the click into a new query.
+        SearchKind.Tag -> Unit
     }
 }
 
@@ -289,21 +293,24 @@ private fun SearchHitPage.toHits(
     val postsRows = posts.map { commentRow(sourceId, sourceName, it, nowMs) }
     val usersRows = users.map { userRow(sourceId, sourceName, it) }
     val channelsRows = channels.map { channelRow(sourceId, sourceName, it) }
+    val tagRows = tags.map { tagRow(sourceId, sourceName, it) }
     val rows = when (tab) {
-        SearchTab.All -> topicsRows + postsRows + usersRows + channelsRows
+        SearchTab.All -> topicsRows + postsRows + usersRows + channelsRows + tagRows
         SearchTab.Topics -> topicsRows
         SearchTab.Users -> usersRows
         SearchTab.Channels -> channelsRows
+        SearchTab.Tags -> tagRows
     }
     // A filtered request only enumerates its own kind, so the other tabs stay unknown
     // rather than being counted as zero. An unfiltered (全部) answer does carry every
-    // group, and that is the only case where all four tabs can be counted honestly.
+    // group, and that is the only case where all five tabs can be counted honestly.
     val counts = if (tab == SearchTab.All) {
         mapOf(
             SearchTab.All to rows.size,
             SearchTab.Topics to topicsRows.size,
             SearchTab.Users to usersRows.size,
             SearchTab.Channels to channelsRows.size,
+            SearchTab.Tags to tagRows.size,
         )
     } else {
         mapOf(tab to rows.size)
@@ -381,6 +388,17 @@ private fun channelRow(sourceId: String, sourceName: String, channel: Channel) =
     // directory draws too. A channel without one keeps its initials.
     avatarUrl = channel.logoUrl,
     channel = channel,
+)
+
+private fun tagRow(sourceId: String, sourceName: String, tag: String) = SearchRow(
+    kind = SearchKind.Tag,
+    sourceId = sourceId,
+    key = "$sourceId:tag:$tag",
+    title = "#$tag",
+    excerpt = "",
+    meta = metaLine(sourceName, "标签"),
+    avatarName = tag,
+    tag = tag,
 )
 
 private fun metaLine(vararg parts: String?): String =

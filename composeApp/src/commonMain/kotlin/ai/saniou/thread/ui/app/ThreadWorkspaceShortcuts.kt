@@ -17,9 +17,9 @@ import androidx.compose.ui.input.key.type
  * The real actions the product workspace can perform when a global chord fires.
  *
  * Every member is wired to something the workspace already owns: the search surface, the
- * Channels composer, the mounted page's refresh, a second window, the Settings
- * destination and the open overlay. An action the host cannot perform is `null`, and the
- * chord is then left unhandled instead of being swallowed by a no-op.
+ * Channels composer, the mounted page's refresh, the primary destinations, a second window,
+ * the Settings destination and the open overlay. An action the host cannot perform is
+ * `null`, and the chord is then left unhandled instead of being swallowed by a no-op.
  */
 internal class ThreadWorkspaceShortcutActions(
     val openSearch: () -> Unit,
@@ -29,6 +29,8 @@ internal class ThreadWorkspaceShortcutActions(
     /** ⌘T — advances the reader's palette one step; null leaves the chord unhandled. */
     val cycleTheme: (() -> Unit)?,
     val openSettings: () -> Unit,
+    /** ⌘1–⌘5 — the primary destination at [slot]; false leaves an out-of-range slot alone. */
+    val openDestination: (Int) -> Boolean,
     /** Closes the workspace overlay (login/sources/search/profile) when one is open. */
     val closeOverlay: () -> Boolean,
 )
@@ -46,6 +48,7 @@ internal fun threadWorkspaceShortcutActions(
     newWindow: (() -> Unit)?,
     cycleTheme: (() -> Unit)?,
     openSettings: () -> Unit,
+    openDestination: (Int) -> Boolean,
     closeOverlay: () -> Boolean,
 ): ThreadWorkspaceShortcutActions = ThreadWorkspaceShortcutActions(
     openSearch = openSearch,
@@ -54,6 +57,7 @@ internal fun threadWorkspaceShortcutActions(
     newWindow = newWindow,
     cycleTheme = cycleTheme,
     openSettings = openSettings,
+    openDestination = openDestination,
     closeOverlay = closeOverlay,
 )
 
@@ -131,12 +135,19 @@ internal fun handleThreadWorkspaceKey(
             true
         }
 
+        // ⌘1–⌘5 address the five primary destinations in the rail's authored order. The
+        // matcher carries the slot, so a rebound ⌘1 still lands on 首页 while ⌘2 keeps 版块.
+        WorkbenchShortcutId.Destination -> {
+            val slot = match.destinationOrdinal ?: return false
+            actions.openDestination(slot)
+        }
+
         WorkbenchShortcutId.Back -> actions.closeOverlay()
 
         // Chords of the shell preview tree that the product workspace has no state for
-        // (destinations, panes, rail toggles, quick panel, help sheet). They are not
-        // consumed, so the focused page keeps them instead of losing the key silently.
-        WorkbenchShortcutId.Destination,
+        // (panes, rail toggles, quick panel, help sheet). They are not consumed, so the
+        // focused page keeps them instead of losing the key silently. The Settings table
+        // prints them under 未接入 for the same reason.
         WorkbenchShortcutId.ListOnly,
         WorkbenchShortcutId.ReadingPane,
         WorkbenchShortcutId.PaneFocus,

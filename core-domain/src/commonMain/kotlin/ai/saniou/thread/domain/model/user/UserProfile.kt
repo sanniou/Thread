@@ -30,6 +30,10 @@ data class UserProfile(
     val likesReceived: Int? = null,
     val website: String? = null,
     val location: String? = null,
+    /** 0 unknown / 1 male / 2 female (Tieba convention), when the source reports it. */
+    val sex: Int? = null,
+    /** Unix seconds; null when the source did not return one. 0 means "unset" on the wire. */
+    val birthdayTimeSec: Long? = null,
     val cardBackgroundUrl: String? = null,
     val isFollowed: Boolean? = null,
     val canFollow: Boolean? = null,

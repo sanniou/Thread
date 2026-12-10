@@ -311,6 +311,8 @@ class ThreadProfileLoader(
             name = card.name.takeIf { it.isNotBlank() },
             avatar = card.avatar,
             bio = card.intro,
+            sex = card.sex,
+            birthdayTimeSec = card.birthdayTimeSec,
             isFollowed = card.isFollowing,
             followerCount = card.fansCount?.toInt(),
             followingCount = card.followCount?.toInt(),
@@ -337,11 +339,18 @@ class ThreadProfileLoader(
             nickname = profile?.name?.takeIf { it.isNotBlank() }
                 ?: profile?.username.orEmpty(),
             signature = profile?.bio.orEmpty(),
+            sex = profile?.sex,
+            birthdayTimeSec = profile?.birthdayTimeSec,
             supportsAvatarUrl = false,
             save = { values ->
+                // The sheet does not edit sex/birthday, but the source's write is a whole
+                // document: sending the loaded values back keeps them instead of resetting
+                // them to the wire's "unset" (0) on an unrelated nickname change.
                 val request = ProfileEditRequest(
                     nickName = values.nickname,
                     intro = values.signature,
+                    sex = values.sex ?: 0,
+                    birthdayTimeSec = values.birthdayTimeSec ?: 0L,
                 )
                 try {
                     relation.updateProfile(request).map { message ->

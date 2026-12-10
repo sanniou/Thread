@@ -60,11 +60,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.focusable
@@ -184,13 +186,14 @@ fun ThreadWorkspace(
             )
         }
     }
-    // The settings page's browser entry and account-security callback both resolve sources
-    // through the same repository; the security URL rule itself lives in `ui/pages/settings`.
+    // The settings page's browser entry and account-security callback share this repository.
     val settingsUriHandler = LocalUriHandler.current
     val settingsSources = sourceRepository
-    // The review queue is resolved asynchronously: the source capability and the profile
-    // connector are both facts about the signed-in account, and neither is known synchronously.
-    // Null keeps the 举报与审核 section out of the index entirely.
+    val availableSources by remember(settingsSources) {
+        settingsSources?.observeAvailableSources() ?: flowOf(null)
+    }.collectAsState(initial = settingsSources?.getAvailableSources())
+    // The review queue is async: source capability and profile connector are account facts;
+    // null keeps the 举报与审核 section out of the index entirely.
     val moderationSupport by androidx.compose.runtime.produceState<ThreadModerationSupport?>(
         null,
         profileLoader,
@@ -199,28 +202,20 @@ fun ThreadWorkspace(
         value = profileLoader?.moderationSupport()
     }
     val settings = remember(
-        settingsDependencies,
-        loginDependencies,
-        sourcesDependencies,
-        search,
-        profileLoader,
-        settingsSources,
-        settingsUriHandler,
-        moderationSupport,
+        settingsDependencies, loginDependencies, sourcesDependencies, search, profileLoader,
+        settingsSources, availableSources, settingsUriHandler, moderationSupport,
     ) {
         ThreadSettingsDependencies(
             appearanceRepository = settingsDependencies.appearanceRepository,
             settingsRepository = settingsDependencies.settingsRepository,
             accountRepository = settingsDependencies.accountRepository,
-            sources = settingsSources?.getAvailableSources(),
+            sources = availableSources,
             moderation = moderationSupport,
             onOpenLogin = loginDependencies?.let { { surface = WorkspaceSurface.Login } },
             onOpenSources = sourcesDependencies?.let { { surface = WorkspaceSurface.Sources } },
-            onOpenProfile = profileLoader?.let { _ -> 
+            // Null stays null: the profile surface shows its own choose-account state.
+            onOpenProfile = profileLoader?.let { _ ->
                 { sourceId ->
-                    // The settings row names the account it was clicked on. Null (a host with
-                    // no account id) stays null so the profile surface shows its honest
-                    // choose-account state instead of guessing an account.
                     profileSourceId = sourceId
                     surface = WorkspaceSurface.Profile
                 }
@@ -317,6 +312,13 @@ fun ThreadWorkspace(
             openSettings = {
                 surface = null
                 destination = ThreadDestination.Settings
+            },
+            openDestination = { slot ->
+                val next = ThreadDestination.primaryShortcutDestinations.getOrNull(slot)
+                    ?: return@threadWorkspaceShortcutActions false
+                surface = null
+                destination = next
+                true
             },
             closeOverlay = {
                 val open = surface != null || imageViewer.items.isNotEmpty()

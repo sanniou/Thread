@@ -32,6 +32,8 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.type
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -55,6 +57,8 @@ class ThreadWorkspaceShortcutDispatchTest {
         var windows = 0
         var settings = 0
         var themeCycles = 0
+        val destinations = mutableListOf<Int>()
+        var handled = false
         var overlayOpen = false
         var closes = 0
     }
@@ -77,6 +81,10 @@ class ThreadWorkspaceShortcutDispatchTest {
                 newWindow = if (windowPort) ({ recorder.windows += 1 }) else null,
                 cycleTheme = if (themePort) ({ recorder.themeCycles += 1 }) else null,
                 openSettings = { recorder.settings += 1 },
+                openDestination = { slot ->
+                    recorder.destinations += slot
+                    slot in 0..4
+                },
                 closeOverlay = {
                     if (recorder.overlayOpen) recorder.closes += 1
                     recorder.overlayOpen
@@ -89,7 +97,11 @@ class ThreadWorkspaceShortcutDispatchTest {
                     modifier = Modifier
                         .fillMaxSize()
                         .onPreviewKeyEvent { event ->
-                            handleThreadWorkspaceKey(event, tracker, overrides, actions)
+                            val handled = handleThreadWorkspaceKey(event, tracker, overrides, actions)
+                            // Only the key-down decides the chord; the matching key-up must
+                            // not overwrite the result the test reads.
+                            if (event.type == KeyEventType.KeyDown) recorder.handled = handled
+                            handled
                         },
                 ) {
                     // Stands in for a page: focusable, so unmodified chords reach the handler.
@@ -162,6 +174,46 @@ class ThreadWorkspaceShortcutDispatchTest {
         waitForIdle()
         assertEquals(1, recorder.composes)
     }
+
+    @Test
+    fun commandDigitsSwitchTheFivePrimaryDestinations() =
+        runDesktopComposeUiTest(width = 900, height = 700) {
+            val recorder = Recorder()
+            setContent { Host(recorder, ThreadTextInputFocusTracker()) }
+            waitForIdle()
+
+            onNodeWithTag(SurfaceTag).requestFocus()
+            onNodeWithTag(SurfaceTag).performKeyInput {
+                keyDown(Key.CtrlLeft)
+                pressKey(Key.Three)
+                keyUp(Key.CtrlLeft)
+            }
+            waitForIdle()
+
+            assertEquals(listOf(2), recorder.destinations, "⌘3 must open the third destination")
+            assertTrue(recorder.handled, "a wired destination chord must be consumed")
+        }
+
+    @Test
+    fun anUnwiredShortcutRowIsNotSwallowed() =
+        runDesktopComposeUiTest(width = 900, height = 700) {
+            val recorder = Recorder()
+            setContent { Host(recorder, ThreadTextInputFocusTracker()) }
+            waitForIdle()
+
+            onNodeWithTag(SurfaceTag).requestFocus()
+            // Alt+1 is 仅显示列表: the Settings table prints it under 未接入, and the
+            // handler must leave it to the focused page rather than consume a no-op.
+            onNodeWithTag(SurfaceTag).performKeyInput {
+                keyDown(Key.AltLeft)
+                pressKey(Key.One)
+                keyUp(Key.AltLeft)
+            }
+            waitForIdle()
+
+            assertFalse(recorder.handled)
+            assertTrue(recorder.destinations.isEmpty())
+        }
 
     @Test
     fun refreshSettingsThemeCycleAndWindowAreDispatched() =

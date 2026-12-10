@@ -94,7 +94,11 @@ class ThreadSearchTabCountTest {
         private val posts: List<Comment> = listOf(comment("p1")),
         private val users: List<Author> = listOf(user("u1"), user("u2")),
         private val channels: List<Channel> = listOf(channel("c1")),
+        private val tags: List<String> = emptyList(),
     ) : ForumSearchConnector {
+        /** The last server-side scope the page asked for; TAG is the 标签 tab. */
+        var lastFilter: SearchTypeFilter? = null
+
         override fun searchTopics(query: String) = flowOf(androidx.paging.PagingData.empty<Topic>())
         override fun searchComments(query: String) = flowOf(androidx.paging.PagingData.empty<Comment>())
 
@@ -102,14 +106,18 @@ class ThreadSearchTabCountTest {
             query: String,
             spec: ai.saniou.thread.domain.model.search.SearchSpec,
             request: PageRequest,
-        ): Result<SearchHitPage> = Result.success(
-            SearchHitPage(
-                topics = Page(items = topics),
-                posts = posts,
-                users = users,
-                channels = channels,
-            ),
-        )
+        ): Result<SearchHitPage> {
+            lastFilter = spec.typeFilter
+            return Result.success(
+                SearchHitPage(
+                    topics = Page(items = topics),
+                    posts = posts,
+                    users = users,
+                    channels = channels,
+                    tags = tags,
+                ),
+            )
+        }
     }
 
     /** A source that has no rich route: the page falls back to the grouped request. */
@@ -185,6 +193,38 @@ class ThreadSearchTabCountTest {
 
             onNodeWithText("全部 1").assertExists()
             onNodeWithText("帖子 1").assertExists()
+        }
+
+    @Test
+    fun theTagsTabIsTheFifthTabAndAsksTheSourceForTagScope() =
+        runDesktopComposeUiTest(width = 1280, height = 900) {
+            val connector = RichConnector(tags = listOf("邮件", "工具"))
+            setContent {
+                ThreadTheme(mode = ThreadThemeMode.Paper, reducedMotion = true) {
+                    ThreadSearchPage(
+                        dependencies = ThreadSearchDependencies(
+                            connectors = listOf(SourceSearchConnector("discourse", connector)),
+                        ),
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            }
+            waitForIdle()
+
+            onNode(hasSetTextAction()).performTextInput("邮件")
+            onNodeWithContentDescription("搜索").performClick()
+            waitForIdle()
+
+            // 2 topics + 1 reply + 2 users + 1 channel + 2 tags = 8, all from one answer.
+            onNodeWithText("全部 8").assertExists()
+            onNodeWithText("标签 2").assertExists()
+
+            onNode(hasText("标签 2") and hasClickAction()).performClick()
+            waitForIdle()
+
+            assertEquals(SearchTypeFilter.TAG, connector.lastFilter)
+            onNodeWithText("#邮件").assertExists()
+            onNodeWithText("#工具").assertExists()
         }
 
     @Test

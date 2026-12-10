@@ -33,6 +33,18 @@ enum class ThreadDestination(val label: String, val icon: ThreadIconName) {
     Inbox(label = "消息", icon = ThreadIconName.Inbox),
     Chat(label = "聊天", icon = ThreadIconName.Chat),
     Settings(label = "设置", icon = ThreadIconName.Settings),
+    ;
+
+    companion object {
+        /** The five primary destinations ⌘1–⌘5 address, in the rail's authored order. */
+        val primaryShortcutDestinations: List<ThreadDestination> = listOf(
+            Home,
+            Channels,
+            Feed,
+            Library,
+            Inbox,
+        )
+    }
 }
 
 /** How many columns the Channels workspace may use at the current window width. */

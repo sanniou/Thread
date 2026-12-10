@@ -25,8 +25,10 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -172,6 +174,48 @@ class ThreadShortcutRebindTest {
     }
 
     @Test
+    fun rebindingOneDestinationSlotReportsTheSiblingSlotThatHoldsTheChord() =
+        runDesktopComposeUiTest(width = 1280, height = 900) {
+            val recorder = Recorder()
+            setContent { Host(recorder) }
+            waitForIdle()
+
+            onNodeWithText("快捷键").performClick()
+            waitForIdle()
+            // ⌘1's row is destination#0; ⌘2 belongs to the sibling row, destination#1.
+            onNodeWithTag("settings-shortcut-change-destination#0").performClick()
+            waitForIdle()
+            onNodeWithTag("settings-shortcut-capture-target").requestFocus()
+            onNodeWithTag("settings-shortcut-capture-target").performKeyInput {
+                keyDown(Key.CtrlLeft)
+                pressKey(Key.Two)
+                keyUp(Key.CtrlLeft)
+            }
+            waitForIdle()
+
+            assertTrue(recorder.saved.isEmpty(), "a destination conflict must not be persisted")
+            onNodeWithText("「切换到版块」已使用这个组合键，未保存").assertExists()
+        }
+
+    @Test
+    fun twoQuickRebindsBothPersistBecauseEachWriteReReadsTheRepository() = runBlocking {
+        val recorder = Recorder()
+        assertIs<ShortcutRebind.Accepted>(
+            rebindShortcutAndSave(recorder, WorkbenchShortcutId.Palette, null, "pm+J"),
+        )
+        // The second capture completes before any collectAsState recomposition. Reading the
+        // repository here is what keeps the first binding.
+        assertIs<ShortcutRebind.Accepted>(
+            rebindShortcutAndSave(recorder, WorkbenchShortcutId.Search, null, "pm+L"),
+        )
+
+        assertEquals(
+            mapOf("palette" to "pm+J", "search" to "pm+L"),
+            recorder.state.value.shortcutOverrides,
+        )
+    }
+
+    @Test
     fun rebindRulesArePureFunctionsOfTheMap() {
         // A capture that encodes to an unsupported key is refused, never stored.
         assertEquals(
@@ -188,5 +232,22 @@ class ThreadShortcutRebindTest {
             mapOf("search" to "pm+J"),
             clearShortcutOverride(mapOf("search" to "pm+J", "palette" to "pm+K"), WorkbenchShortcutId.Palette),
         )
+        // A destination slot rebinds independently, and a sibling slot is a real conflict.
+        val accepted = applyShortcutRebind(
+            emptyMap(),
+            WorkbenchShortcutId.Destination,
+            0,
+            "pm+J",
+        )
+        assertIs<ShortcutRebind.Accepted>(accepted)
+        assertEquals("pm+J", accepted.overrides["destination#0"])
+        val conflict = applyShortcutRebind(
+            emptyMap(),
+            WorkbenchShortcutId.Destination,
+            0,
+            "pm+2",
+        )
+        assertIs<ShortcutRebind.Conflict>(conflict)
+        assertEquals(1, conflict.ownerSlot)
     }
 }

@@ -31,7 +31,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 
 /**
- * The E9 screenshot `design-shortcuts.png`: the 快捷键设置 table with all sixteen rows.
+ * The E9/E10 screenshot `design-shortcuts.png`: the 快捷键设置 table with every rebindable
+ * row plus the explicit 未接入 block.
  *
  * The board's complaint was that the table listed seven chords while the shell dispatched
  * sixteen, so the shot is the proof of the fix: one panel is the top of the grouped table,
@@ -44,7 +45,7 @@ class ShortcutPanelScreenshotTest {
     fun shortcutTableWithEveryGroup() {
         val panels = mutableListOf<BufferedImage>()
         var gutter = 0
-        runDesktopComposeUiTest(width = 1180, height = 1500) {
+        runDesktopComposeUiTest(width = 1180, height = 2200) {
             setContent {
                 ThreadTheme(mode = ThreadThemeMode.Paper, reducedMotion = true) {
                     gutter = ThreadTheme.colors.canvas.toArgb()
@@ -71,12 +72,23 @@ class ShortcutPanelScreenshotTest {
             // present in the composition: the shot is the proof the table lists them.
             onNodeWithText("切换主题").assertExists()
             onNodeWithText("新建窗口").assertExists()
-            onNodeWithText("切换目的地（⌘1–⌘5）").assertExists()
+            onNodeWithText("切换到首页").assertExists()
+            onNodeWithText("切换到消息").assertExists()
+            // The seven chords the workspace does not dispatch are printed as 未接入, with
+            // no 更改 control, instead of being advertised as live bindings.
+            onNodeWithText("未接入（当前版本不响应这些按键）").assertExists()
+            onNodeWithText("仅显示列表").assertExists()
             panels += onNodeWithTag("e9-shortcuts-root").captureToImage().toAwtImage()
         }
 
-        // Stitched on the theme canvas, never on a sampled transparent corner.
-        val combined = stitchPanels(*panels.toTypedArray(), gutterColor = gutter)
+        // Stitched on the theme canvas, never on a sampled transparent corner. The bottom
+        // inset keeps the 20dp page gutter the trim would otherwise eat: without it the
+        // footer note printed on the board's very last pixel row.
+        val combined = stitchPanels(
+            *panels.toTypedArray(),
+            gutterColor = gutter,
+            bottomInset = 24,
+        )
         val directory = File("build/reports/workspace")
         directory.mkdirs()
         ImageIO.write(combined, "png", File(directory, "design-shortcuts.png"))

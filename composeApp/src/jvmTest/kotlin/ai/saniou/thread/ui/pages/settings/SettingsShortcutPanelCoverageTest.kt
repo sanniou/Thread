@@ -5,31 +5,32 @@ import ai.saniou.thread.feature.shell.WorkbenchShortcuts
 import androidx.compose.ui.input.key.Key
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
- * The Settings 快捷键 table must be the whole registry, not a curated subset.
+ * The Settings 快捷键 table must be the whole registry, split into what the product really
+ * dispatches and what it does not.
  *
- * The panel previously listed seven rows while the shell dispatched fifteen, so eight live
- * chords were invisible in the one screen that is supposed to document them. These tests
- * make that class of drift a build failure: a chord added to [WorkbenchShortcuts] without a
- * row, a row for an action the registry does not have, or a duplicate row all fail here.
+ * The panel used to print sixteen rows while eight of those chords had no handler branch.
+ * These tests make that drift a build failure from both sides: a registry action without a
+ * row fails, a wired row whose chord does not resolve back to it fails, and an action the
+ * product cannot perform must be in the explicit 未接入 set rather than the rebindable one.
  */
 class SettingsShortcutPanelCoverageTest {
 
     @Test
-    fun everyRegisteredActionHasExactlyOneRow() {
+    fun everyRegisteredActionHasAtLeastOneRow() {
         val registered = WorkbenchShortcuts.entries.map { it.id }.toSet()
-        val listed = implementedShortcutRows.map { it.id }
+        val listed = shortcutRows.map { it.id }.toSet()
 
-        assertEquals(listed.size, listed.toSet().size, "a row is listed twice: $listed")
-        assertEquals(registered, listed.toSet(), "the table and the registry disagree")
+        assertEquals(registered, listed, "the table and the registry disagree")
     }
 
     @Test
-    fun theFifteenRealChordsAreAllListed() {
-        // Named explicitly: the count is the deliverable, and a set comparison alone would
-        // still pass if both sides quietly lost an action.
+    fun allSixteenRegisteredActionsAreNamedExplicitly() {
+        // Named explicitly: a set comparison alone would still pass if both sides quietly
+        // lost an action.
         val expected = setOf(
             WorkbenchShortcutId.Destination,
             WorkbenchShortcutId.ListOnly,
@@ -48,13 +49,74 @@ class SettingsShortcutPanelCoverageTest {
             WorkbenchShortcutId.ThemeCycle,
             WorkbenchShortcutId.NewWindow,
         )
-        assertEquals(expected, implementedShortcutRows.map { it.id }.toSet())
-        assertEquals(16, implementedShortcutRows.size)
+        assertEquals(expected, shortcutRows.map { it.id }.toSet())
+    }
+
+    @Test
+    fun destinationIsFiveIndependentRowsNotOneTruncatedRow() {
+        val destinations = shortcutRows.filter { it.id == WorkbenchShortcutId.Destination }
+        assertEquals(listOf(0, 1, 2, 3, 4), destinations.map { it.slot })
+        assertEquals(
+            listOf("切换到首页", "切换到版块", "切换到动态", "切换到收藏", "切换到消息"),
+            destinations.map { it.action },
+        )
+    }
+
+    @Test
+    fun unwiredRowsAreExactlyTheSevenChordsTheHandlerRefuses() {
+        val unwired = shortcutRows.filterNot { it.wired }
+        assertEquals(
+            setOf(
+                WorkbenchShortcutId.Help,
+                WorkbenchShortcutId.QuickPanel,
+                WorkbenchShortcutId.ListOnly,
+                WorkbenchShortcutId.ReadingPane,
+                WorkbenchShortcutId.PaneFocus,
+                WorkbenchShortcutId.ToggleRail,
+                WorkbenchShortcutId.ToggleSourceColumn,
+            ),
+            unwired.map { it.id }.toSet(),
+        )
+        assertTrue(
+            rebindableShortcutRows.none { it.id in unwired.map { row -> row.id } },
+            "an unwired chord must never appear in the rebindable table",
+        )
+        assertEquals(13, rebindableShortcutRows.size)
+    }
+
+    /**
+     * The behavioural half of "every row works": for each rebindable row, its *effective*
+     * default chord resolves through the production matcher to that row's action and slot.
+     */
+    @Test
+    fun everyRebindableRowResolvesToItsOwnActionAndSlot() {
+        rebindableShortcutRows.forEach { row ->
+            val chords = effectiveChords(emptyMap(), row.id, row.slot)
+            assertTrue(chords.isNotEmpty(), "${row.action} has no default chord")
+            chords.forEach { chord ->
+                val match = WorkbenchShortcuts.resolve(
+                    key = chord.key,
+                    command = chord.primaryModifier,
+                    shift = chord.shift,
+                    alt = chord.alt,
+                )
+                assertEquals(row.id, match?.id, "${row.action} does not resolve")
+                if (row.slot != null) {
+                    assertEquals(
+                        row.slot,
+                        match?.destinationOrdinal,
+                        "${row.action} has the wrong slot",
+                    )
+                } else {
+                    assertNull(match?.destinationOrdinal, "${row.action} is not a destination")
+                }
+            }
+        }
     }
 
     @Test
     fun rowsAreGroupedAndNoGroupIsEmpty() {
-        val groups = implementedShortcutRows.map { it.group }
+        val groups = rebindableShortcutRows.map { it.group }
         assertEquals(ShortcutGroup.entries.toSet(), groups.toSet(), "every group must be used")
         // The rendering order is the enum order; a group that only appears in the middle
         // would print its header twice if the panel did not sort, so this pins the order.
@@ -67,13 +129,13 @@ class SettingsShortcutPanelCoverageTest {
 
     @Test
     fun everyRowNamesAnActionAndAScope() {
-        implementedShortcutRows.forEach { row ->
-            assertTrue(row.action.isNotBlank(), "${row.id.stableId} has no wording")
-            assertTrue(row.scope.isNotBlank(), "${row.id.stableId} has no scope")
+        shortcutRows.forEach { row ->
+            assertTrue(row.action.isNotBlank(), "${row.key} has no wording")
+            assertTrue(row.scope.isNotBlank(), "${row.key} has no scope")
             // The scope wording the board uses; a free-form string would drift.
             assertTrue(
                 row.scope in setOf("全局", "频道", "阅读"),
-                "${row.id.stableId} uses an unknown scope: ${row.scope}",
+                "${row.key} uses an unknown scope: ${row.scope}",
             )
         }
     }

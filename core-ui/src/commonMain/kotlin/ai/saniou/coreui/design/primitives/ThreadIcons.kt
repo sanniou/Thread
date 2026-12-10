@@ -17,6 +17,7 @@ import androidx.compose.material.icons.outlined.Forum
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.MailOutline
 import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material.icons.outlined.Refresh
@@ -54,6 +55,7 @@ enum class ThreadIconName(val vector: ImageVector) {
     Inbox(Icons.Outlined.MailOutline),
     Chat(Icons.Outlined.Forum),
     Settings(Icons.Outlined.Settings),
+    Info(Icons.Outlined.Info),
     Refresh(Icons.Outlined.Refresh),
     Close(Icons.Outlined.Close),
     Search(Icons.Outlined.Search),

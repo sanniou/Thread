@@ -86,10 +86,11 @@ internal enum class SearchTab(
     Topics("topics", "帖子", SearchTypeFilter.TOPIC),
     Users("users", "用户", SearchTypeFilter.USER),
     Channels("channels", "板块", SearchTypeFilter.CATEGORY),
+    Tags("tags", "标签", SearchTypeFilter.TAG),
 }
 
 /**
- * 搜索：顶部搜索框 + 全部 / 帖子 / 用户 / 板块，结果来自每个已配置来源的真实
+ * 搜索：顶部搜索框 + 全部 / 帖子 / 用户 / 板块 / 标签，结果来自每个已配置来源的真实
  * [ForumSearchConnector]。
  *
  * A source is queried with its rich token page first (`searchPage`) and falls back to the
@@ -289,7 +290,17 @@ fun ThreadSearchPage(
             }
 
             items(rows, key = { it.key }) { row ->
-                SearchResultRow(row = row, onClick = { openRow(row, dependencies) })
+                SearchResultRow(row = row, onClick = {
+                    // A tag is a search term, not a destination: clicking it re-runs 全部
+                    // with the tag as the query, the same thing the tag chip means.
+                    val tag = row.tag
+                    if (row.kind == SearchKind.Tag && tag != null) {
+                        query = tag
+                        scope.launch { performSearch(tag, SearchTab.All) }
+                    } else {
+                        openRow(row, dependencies)
+                    }
+                })
             }
 
             if (!loading && searched && rows.isEmpty()) {

@@ -56,6 +56,9 @@ data class ThreadProfileEditSupport(
     /** True only when the source can write an avatar URL (Tieba uploads bytes instead). */
     val supportsAvatarUrl: Boolean = false,
     val avatarUrl: String = "",
+    /** Loaded values the sheet does not edit; they ride through a save unchanged. */
+    val sex: Int? = null,
+    val birthdayTimeSec: Long? = null,
     val save: suspend (ThreadProfileEditValues) -> Result<String>,
 )
 
@@ -64,6 +67,9 @@ data class ThreadProfileEditValues(
     val nickname: String,
     val signature: String,
     val avatarUrl: String? = null,
+    /** Not rendered here, but carried so the source's whole-document write keeps it. */
+    val sex: Int? = null,
+    val birthdayTimeSec: Long? = null,
 )
 
 /**
@@ -86,6 +92,8 @@ internal fun ThreadProfileEditSheet(
     var nickname by remember(support) { mutableStateOf(support.nickname) }
     var signature by remember(support) { mutableStateOf(support.signature) }
     var avatarUrl by remember(support) { mutableStateOf(support.avatarUrl) }
+    val sex = remember(support) { support.sex }
+    val birthdayTimeSec = remember(support) { support.birthdayTimeSec }
     var saving by remember(support) { mutableStateOf(false) }
     var error by remember(support) { mutableStateOf<String?>(null) }
     var showValidation by remember(support) { mutableStateOf(false) }
@@ -179,6 +187,8 @@ internal fun ThreadProfileEditSheet(
                                 signature = signature.trim(),
                                 avatarUrl = avatarUrl.trim().takeIf { it.isNotEmpty() }
                                     ?.takeIf { support.supportsAvatarUrl },
+                                sex = sex,
+                                birthdayTimeSec = birthdayTimeSec,
                             ),
                         ).onSuccess { message ->
                             saving = false
