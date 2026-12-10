@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -75,6 +76,10 @@ val LocalThreadRemoteImageLoad = compositionLocalOf<((String) -> ThreadRemoteIma
  * picture is not there (an initials disc). It is drawn beneath the image and stays visible
  * while the request is in flight and after it failed; the loader then paints neither its
  * placeholder nor its broken body, because the fallback already says what this cell is.
+ *
+ * [onLoadState] reports the loader's phase to a caller that must remove the slot on failure
+ * (a cover tile that would otherwise leave an empty box). It is not called for the
+ * [fallback] branch, where the caller already owns the fallback rendering.
  */
 @Composable
 fun ThreadRemoteImage(
@@ -86,6 +91,7 @@ fun ThreadRemoteImage(
     loadErrorLabel: String = "图片加载失败",
     loadRetryLabel: String = "重试",
     fallback: (@Composable () -> Unit)? = null,
+    onLoadState: ((ThreadImagePhase) -> Unit)? = null,
 ) {
     if (url.isNullOrBlank()) return
     if (fallback != null) {
@@ -107,6 +113,11 @@ fun ThreadRemoteImage(
             resizeOnDraw()
         },
     )
+    val probe = LocalThreadRemoteImageLoad.current?.invoke(url)
+    val phase = probe?.phase ?: state.painterState.toThreadImagePhase()
+    if (onLoadState != null) {
+        LaunchedEffect(url, phase) { onLoadState(phase) }
+    }
     if (!showLoadStates) {
         AsyncImage(
             uri = url,
@@ -117,8 +128,6 @@ fun ThreadRemoteImage(
         )
         return
     }
-    val probe = LocalThreadRemoteImageLoad.current?.invoke(url)
-    val phase = probe?.phase ?: state.painterState.toThreadImagePhase()
     Box(
         modifier = if (contentDescription == null) {
             modifier

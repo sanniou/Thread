@@ -30,9 +30,11 @@ import ai.saniou.thread.ui.pages.search.SourceSearchConnector
 import ai.saniou.thread.ui.pages.search.ThreadSearchDependencies
 import ai.saniou.thread.ui.pages.search.ThreadSearchPage
 import ai.saniou.thread.ui.pages.search.ThreadSearchTestTags
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toAwtImage
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -64,31 +66,34 @@ class InboxSearchScreenshotTest {
 
     @Test
     fun inboxThreePaneAndSearchEmptyState() {
-        val inbox = shootInbox()
+        val (inbox, canvas) = shootInbox()
         val search = shootSearch()
-        val combined = BufferedImage(
-            maxOf(inbox.width, search.width),
-            inbox.height + search.height,
-            BufferedImage.TYPE_INT_ARGB,
-        )
-        val graphics = combined.createGraphics()
-        try {
-            graphics.drawImage(inbox, 0, 0, null)
-            graphics.drawImage(search, 0, inbox.height, null)
-        } finally {
-            graphics.dispose()
-        }
+        // The panels are captured from roots that fill the test window; stitched raw they
+        // left a transparent gutter (the report read 80% see-through pixels). `stitchPanels`
+        // trims and flattens onto the theme canvas, and the assertion makes a regression
+        // fail the build instead of shipping another hole.
+        val combined = stitchPanels(inbox, search, gutterColor = canvas)
         val directory = File("build/reports/workspace")
         directory.mkdirs()
         ImageIO.write(combined, "png", File(directory, "design-inbox-search.png"))
+        combined.assertNoDefectBands("design-inbox-search.png")
     }
 
-    private fun shootInbox(): BufferedImage {
+    private fun shootInbox(): Pair<BufferedImage, Int> {
         lateinit var image: BufferedImage
+        var canvas = 0
         runDesktopComposeUiTest(width = 1440, height = 760) {
             setContent {
                 ThreadTheme(mode = ThreadThemeMode.Paper, reducedMotion = true) {
-                    Box(Modifier.fillMaxSize().testTag("e5-inbox-root")) {
+                    // Painted with the theme canvas: the page does not fill its own root, and
+                    // an unpainted root captures as a transparent hole in the stitched board.
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .background(ThreadTheme.colors.canvas)
+                            .testTag("e5-inbox-root"),
+                    ) {
+                        canvas = ThreadTheme.colors.canvas.toArgb()
                         ThreadInboxPage(
                             dependencies = ThreadInboxDependencies(
                                 inboxRepository = E5InboxRepository,
@@ -110,7 +115,7 @@ class InboxSearchScreenshotTest {
             onNodeWithText("A岛").assertExists()
             image = onNodeWithTag("e5-inbox-root").captureToImage().toAwtImage()
         }
-        return image
+        return image to canvas
     }
 
     private fun shootSearch(): BufferedImage {
@@ -118,7 +123,12 @@ class InboxSearchScreenshotTest {
         runDesktopComposeUiTest(width = 1440, height = 460) {
             setContent {
                 ThreadTheme(mode = ThreadThemeMode.Paper, reducedMotion = true) {
-                    Box(Modifier.fillMaxSize().testTag("e5-search-root")) {
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .background(ThreadTheme.colors.canvas)
+                            .testTag("e5-search-root"),
+                    ) {
                         ThreadSearchPage(
                             dependencies = ThreadSearchDependencies(
                                 connectors = listOf(SourceSearchConnector("nmb", E5SearchConnector)),

@@ -12,13 +12,14 @@ import ai.saniou.thread.ui.pages.channels.ThreadChannelsTestTags
 import ai.saniou.thread.ui.pages.home.HomeHeroTestTags
 import ai.saniou.thread.ui.pages.home.ThreadHomeDependencies
 import ai.saniou.thread.ui.pages.home.ThreadHomePage
-import ai.saniou.thread.ui.pages.home.historyRows
 import ai.saniou.thread.ui.pages.home.ParityHistoryRepository
+import ai.saniou.coreui.design.primitives.ThreadToastTestTags
 import ai.saniou.thread.ui.shell.ThreadDestination
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toAwtImage
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -31,6 +32,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
@@ -59,29 +61,27 @@ class AvatarsHomeToastScreenshotTest {
 
     @Test
     fun avatarsHomeAndToast() {
-        val home = shootHome()
+        val (home, canvas) = shootHome()
         val directory = shootDirectory()
         val toast = shootToast()
-        val combined = stitchPanels(home, directory, toast)
+        // Stitched on the theme canvas, never on a sampled transparent corner: the previous
+        // board was raw ARGB and shipped a see-through band between the plates.
+        val combined = stitchPanels(home, directory, toast, gutterColor = canvas)
         val directoryOut = File("build/reports/workspace")
         directoryOut.mkdirs()
         ImageIO.write(combined, "png", File(directoryOut, "design-avatars-home-toast.png"))
         assertTrue(combined.height > home.height, "three panels must be stitched")
         assertEquals(255, combined.getRGB(0, 0) ushr 24, "the stitched board must be opaque")
+        combined.assertNoDefectBands("design-avatars-home-toast.png")
     }
 
-    /**
-     * The real loader is asynchronous, and a screenshot has to show the picture it loaded
-     * rather than the initials it draws meanwhile. `waitForIdle` only drains the composition,
-     * so this waits for the request to land.
-     */
-    private fun settleImages() {
-        Thread.sleep(1500)
-    }
-
-    private fun shootHome(): BufferedImage {
+    private fun shootHome(): Pair<BufferedImage, Int> {
         lateinit var image: BufferedImage
-        runDesktopComposeUiTest(width = 1280, height = 720) {
+        var canvas = 0
+        // 1280×1280, not 720: at 720 the capture cut the 继续阅读 tiles' captions, and at
+        // 1080 it still cut the 快捷入口 tiles mid-label — the panel must be as tall as the
+        // content it claims to photograph.
+        runDesktopComposeUiTest(width = 1280, height = 1280) {
             setContent {
                 ThreadTheme(mode = ThreadThemeMode.Paper, reducedMotion = true) {
                     // Painted with the theme canvas, not left transparent: the Home page
@@ -93,9 +93,10 @@ class AvatarsHomeToastScreenshotTest {
                             .background(ThreadTheme.colors.canvas)
                             .testTag("e7-home-root"),
                     ) {
+                        canvas = ThreadTheme.colors.canvas.toArgb()
                         ThreadHomePage(
                             dependencies = ThreadHomeDependencies(
-                                historyRepository = ParityHistoryRepository(historyRows()),
+                                historyRepository = ParityHistoryRepository(E7History),
                                 inboxRepository = WorkspaceInboxRepository(),
                                 sourceRepository = E7AvatarSourceRepository,
                                 onOpenDestination = {},
@@ -108,16 +109,25 @@ class AvatarsHomeToastScreenshotTest {
             onNodeWithTag(HomeHeroTestTags.Dots).assertExists()
             onNodeWithTag(HomeHeroTestTags.dot(0)).performClick()
             waitForIdle()
+            onNodeWithText("继续阅读").assertExists()
+            onNodeWithText("未读").assertExists()
+            onNodeWithText("快捷入口").assertExists()
             settleImages()
             waitForIdle()
             image = onNodeWithTag("e7-home-root").captureToImage().toAwtImage()
         }
-        return image
+        return image to canvas
     }
 
+    /**
+     * The 版块目录 modal sized to its whole content: the previous 640dp window clipped the
+     * last channel row mid-height, so the panel ended in a half row at the stitch seam.
+     * The dialog's own max height is `listRowHeight * 6` on the rail plus the banner, so
+     * 900dp leaves room for every row it composes.
+     */
     private fun shootDirectory(): BufferedImage {
         lateinit var image: BufferedImage
-        runDesktopComposeUiTest(width = 1280, height = 640) {
+        runDesktopComposeUiTest(width = 1280, height = 900) {
             setContent {
                 WorkspaceTestHost(
                     channelDependencies = WorkspaceChannelDependencies(
@@ -139,6 +149,9 @@ class AvatarsHomeToastScreenshotTest {
             onNodeWithTag(ThreadChannelsTestTags.DirectoryAction).performClick()
             waitForIdle()
             onNodeWithTag(ThreadChannelsTestTags.DirectoryScope).assertExists()
+            // The catalog is composed twice (pane + modal), so the last row is matched by
+            // presence rather than uniqueness; the point is that it is fully on screen.
+            onAllNodesWithText("数码硬件").onFirst().assertExists()
             settleImages()
             waitForIdle()
             image = onNodeWithTag(ThreadChannelsTestTags.Directory).captureToImage().toAwtImage()
@@ -176,7 +189,10 @@ class AvatarsHomeToastScreenshotTest {
             waitForIdle()
             onNodeWithText("发布成功").assertExists()
             onNodeWithText("查看帖子 →").assertExists()
-            image = onNodeWithTag(ThreadShellTestTags.Shell).captureToImage().toAwtImage()
+            // The toast is BottomStart inside the shell root, which puts it over the rail
+            // column. Capturing the toast's own card keeps the rail readable beside it and
+            // makes the panel about the toast, not about the overlap.
+            image = onNodeWithTag(ThreadToastTestTags.Card).captureToImage().toAwtImage()
         }
         return image
     }
@@ -210,6 +226,42 @@ internal object E7ImageServer {
 
     fun url(name: String): String = "http://127.0.0.1:${server.address.port}/e7/$name"
 }
+
+/**
+ * 继续阅读 rows whose covers really exist: four stored `HistoryPost`s whose `Image` URLs point
+ * at the loopback server, so the grid shows bytes instead of the blank `surfaceSunken`
+ * placeholder the board read as "blank lavender tiles". A reply row is kept, because the grid
+ * filters cover-less rows out and that filter is part of what the shot proves.
+ */
+internal val E7History: List<ai.saniou.thread.domain.model.history.HistoryItem> = listOf(
+    e7HistoryPost("p1", "有封面的帖子", 1),
+    e7HistoryPost("p2", "另一篇有封面的帖子", 2),
+    e7HistoryPost("p3", "第三篇有封面的帖子", 3),
+    e7HistoryPost("p4", "第四篇有封面的帖子", 4),
+    ai.saniou.thread.domain.model.history.HistoryReply(
+        replyId = "r1",
+        sourceId = "discourse",
+        topicId = "p1",
+        topicTitle = "一条回复记录",
+        postId = "1",
+        floor = 2,
+        excerpt = "回复内容",
+        accessTime = Instant.fromEpochMilliseconds(1_700_000_000_000),
+    ),
+)
+
+private fun e7HistoryPost(id: String, title: String, cover: Int) =
+    ai.saniou.thread.domain.model.history.HistoryPost(
+        post = e7Topic(id, title, "清风徐来", "").copy(
+            images = listOf(
+                ai.saniou.thread.domain.model.forum.Image(
+                    originalUrl = E7ImageServer.url("cover-$cover.png"),
+                    thumbnailUrl = E7ImageServer.url("cover-$cover.png"),
+                ),
+            ),
+        ),
+        accessTime = Instant.fromEpochMilliseconds(1_700_000_000_000),
+    )
 
 /** Recommended topics whose authors really carry portrait URLs. */
 private object E7AvatarSourceRepository : SourceRepository {

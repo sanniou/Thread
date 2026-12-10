@@ -6,9 +6,9 @@ import ai.saniou.thread.ui.pages.chat.ThreadChatDependencies
 import ai.saniou.thread.ui.pages.chat.ThreadChatPage
 import ai.saniou.thread.ui.pages.home.ParityHistoryRepository
 import ai.saniou.thread.ui.pages.home.ParitySourceRepository
-import ai.saniou.thread.ui.pages.home.historyRows
 import ai.saniou.thread.ui.shell.ThreadDestination
 import ai.saniou.thread.ui.shell.ThreadShellTestTags
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toAwtImage
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.captureToImage
@@ -31,33 +31,42 @@ class HomeLibraryScreenshotTest {
 
     @Test
     fun homeGridAndRailWithTheLibraryRail() {
-        val home = shootHome()
+        val (home, canvas) = shootHome()
         val library = shootLibrary()
-        val combined = BufferedImage(
-            maxOf(home.width, library.width),
-            home.height + library.height,
-            BufferedImage.TYPE_INT_ARGB,
-        )
-        val graphics = combined.createGraphics()
-        try {
-            graphics.drawImage(home, 0, 0, null)
-            graphics.drawImage(library, 0, home.height, null)
-        } finally {
-            graphics.dispose()
-        }
+        // Stitched on the theme canvas and trimmed per panel: raw, the two shell captures
+        // kept their 12dp canvas inset on every side, which is the flat 8px band the board
+        // read as a seam between the two plates.
+        // A fixed 16px gutter says "two windows" on purpose; trimming alone would butt the
+        // two plates together and read as one window with a stray band.
+        val combined = stitchPanels(home, library, gutterColor = canvas, panelGap = 16)
         val directory = File("build/reports/workspace")
         directory.mkdirs()
         ImageIO.write(combined, "png", File(directory, "design-home-library.png"))
+        combined.assertNoDefectBands("design-home-library.png")
     }
 
-    private fun shootHome(): BufferedImage {
+    /**
+     * Tall enough for Home's whole reading column: at 900dp the capture cut the 未读 metric
+     * cards at y≈900 and dropped 快捷入口 entirely. 1180dp fits the hero, the 继续阅读 grid,
+     * 推荐, 未读 and 快捷入口 with the window's own insets, and no further — the panel is
+     * sized to its content, not to an arbitrary tall window.
+     *
+     * The 继续阅读 rows are [E7History] — four posts whose covers are served by the loopback
+     * [E7ImageServer] — not `historyRows()`: that fixture points its covers at
+     * `https://example.com/...`, which no test can load, so the grid photographed four empty
+     * `surfaceSunken` boxes. The real bytes are awaited by [settleImages] before the capture,
+     * exactly as `AvatarsHomeToastScreenshotTest` does for its avatars.
+     */
+    private fun shootHome(): Pair<BufferedImage, Int> {
         lateinit var image: BufferedImage
-        runDesktopComposeUiTest(width = 1440, height = 900) {
+        var canvas = 0
+        runDesktopComposeUiTest(width = 1440, height = 1180) {
             setContent {
                 ThreadTheme(mode = ThreadThemeMode.Paper, reducedMotion = true) {
+                    canvas = ThreadTheme.colors.canvas.toArgb()
                     WorkspaceTestHost(
                         channelDependencies = WorkspaceChannelDependencies(),
-                        historyRepository = ParityHistoryRepository(historyRows()),
+                        historyRepository = ParityHistoryRepository(E7History),
                         sourceRepository = ParitySourceRepository(followable = true),
                         initialDestination = ThreadDestination.Home,
                     )
@@ -67,14 +76,19 @@ class HomeLibraryScreenshotTest {
             onNodeWithText("继续阅读").assertExists()
             onNodeWithText("推荐话题").assertExists()
             onNodeWithText("推荐关注").assertExists()
+            onNodeWithText("未读").assertExists()
+            onNodeWithText("快捷入口").assertExists()
+            settleImages()
+            waitForIdle()
             image = onNodeWithTag(ThreadShellTestTags.Shell).captureToImage().toAwtImage()
         }
-        return image
+        return image to canvas
     }
 
+    /** 书架's rail and its empty state: 620dp is the whole content, no dead plate below it. */
     private fun shootLibrary(): BufferedImage {
         lateinit var image: BufferedImage
-        runDesktopComposeUiTest(width = 1440, height = 900) {
+        runDesktopComposeUiTest(width = 1440, height = 620) {
             setContent {
                 ThreadTheme(mode = ThreadThemeMode.Paper, reducedMotion = true) {
                     WorkspaceTestHost(

@@ -21,9 +21,11 @@ import ai.saniou.thread.domain.source.UserRelationProfile
 import ai.saniou.thread.ui.app.ProfileSurface
 import ai.saniou.thread.ui.pages.profile.ThreadProfileEditTestTags
 import ai.saniou.thread.ui.pages.profile.ThreadProfileLoader
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toAwtImage
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -56,32 +58,31 @@ class ProfileActivityScreenshotTest {
 
     @Test
     fun activityTabAndEditSheet() {
-        val activity = shootActivity()
+        val (activity, canvas) = shootActivity()
         val sheet = shootEditSheet()
-        val combined = BufferedImage(
-            maxOf(activity.width, sheet.width),
-            activity.height + sheet.height,
-            BufferedImage.TYPE_INT_ARGB,
-        )
-        val graphics = combined.createGraphics()
-        try {
-            graphics.drawImage(activity, 0, 0, null)
-            graphics.drawImage(sheet, 0, activity.height, null)
-        } finally {
-            graphics.dispose()
-        }
+        // Stitched on the theme canvas, not on raw ARGB: the two raw panels left 24% of the
+        // board see-through, and the sheet's own width is narrower than the page's.
+        val combined = stitchPanels(activity, sheet, gutterColor = canvas)
         val directory = File("build/reports/workspace")
         directory.mkdirs()
         ImageIO.write(combined, "png", File(directory, "design-profile-activity.png"))
         assertTrue(combined.height > activity.height, "both panels must be stitched")
+        combined.assertNoDefectBands("design-profile-activity.png")
     }
 
-    private fun shootActivity(): BufferedImage {
+    private fun shootActivity(): Pair<BufferedImage, Int> {
         lateinit var image: BufferedImage
+        var canvas = 0
         runDesktopComposeUiTest(width = 1180, height = 760) {
             setContent {
                 ThreadTheme(mode = ThreadThemeMode.Paper, reducedMotion = true) {
-                    Box(Modifier.fillMaxSize().testTag("e8b-activity-root")) {
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .background(ThreadTheme.colors.canvas)
+                            .testTag("e8b-activity-root"),
+                    ) {
+                        canvas = ThreadTheme.colors.canvas.toArgb()
                         ProfileSurface(loader = loader(), sourceId = "tieba", onClose = {})
                     }
                 }
@@ -92,7 +93,7 @@ class ProfileActivityScreenshotTest {
             onNodeWithText("Pi Coding Agent 的邮件工具推荐").assertExists()
             image = onNodeWithTag("e8b-activity-root").captureToImage().toAwtImage()
         }
-        return image
+        return image to canvas
     }
 
     private fun shootEditSheet(): BufferedImage {
@@ -100,7 +101,12 @@ class ProfileActivityScreenshotTest {
         runDesktopComposeUiTest(width = 1180, height = 760) {
             setContent {
                 ThreadTheme(mode = ThreadThemeMode.Paper, reducedMotion = true) {
-                    Box(Modifier.fillMaxSize().testTag("e8b-edit-root")) {
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .background(ThreadTheme.colors.canvas)
+                            .testTag("e8b-edit-root"),
+                    ) {
                         ProfileSurface(loader = loader(), sourceId = "tieba", onClose = {})
                     }
                 }

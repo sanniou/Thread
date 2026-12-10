@@ -1,6 +1,7 @@
 package ai.saniou.thread.ui.pages.home
 
 import ai.saniou.coreui.design.primitives.ThreadAvatar
+import ai.saniou.coreui.design.primitives.ThreadImagePhase
 import ai.saniou.coreui.design.primitives.ThreadRemoteImage
 import ai.saniou.coreui.design.primitives.ThreadRow
 import ai.saniou.coreui.design.tokens.ThreadTheme
@@ -25,7 +26,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
@@ -89,6 +93,31 @@ private fun ContinueTile(
     val colors = ThreadTheme.colors
     val typography = ThreadTheme.typography
     val url = item.coverUrl()
+    // A URL the loader cannot paint is not a cover: after the loader reports Failed the tile
+    // becomes a title-only row instead of leaving a 4:3 lavender box with nothing in it.
+    var coverFailed by remember(url) { mutableStateOf(false) }
+    if (coverFailed) {
+        Column(
+            modifier = modifier
+                .clip(RoundedCornerShape(ThreadTheme.radius.md))
+                .clickable(role = Role.Button, onClick = onClick)
+                .padding(vertical = spacing.s4),
+            verticalArrangement = Arrangement.spacedBy(spacing.s2),
+        ) {
+            BasicText(
+                text = item.homeTitle(),
+                style = typography.bodyStrong.copy(color = colors.ink),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            BasicText(
+                text = relativeTimeLabel(nowMs, item.accessTime.toEpochMilliseconds()),
+                style = typography.meta.copy(color = colors.inkMuted),
+                maxLines = 1,
+            )
+        }
+        return
+    }
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(ThreadTheme.radius.md))
@@ -104,6 +133,9 @@ private fun ContinueTile(
                 .clip(RoundedCornerShape(ThreadTheme.radius.md))
                 .background(colors.surfaceSunken),
             contentScale = ContentScale.Crop,
+            onLoadState = { phase ->
+                if (phase == ThreadImagePhase.Failed) coverFailed = true
+            },
         )
         BasicText(
             text = item.homeTitle(),
