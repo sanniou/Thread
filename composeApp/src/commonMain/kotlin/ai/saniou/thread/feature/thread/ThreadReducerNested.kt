@@ -16,6 +16,9 @@ object ThreadReducerNested {
         is ThreadEvent.NestedRepliesLoaded -> onNestedRepliesLoaded(state, event)
         is ThreadEvent.NestedRepliesFailed -> onNestedRepliesFailed(state, event)
         is ThreadEvent.CopyNestedReplyText -> copyNestedReplyText(state, event)
+        is ThreadEvent.ReportNestedReply -> reportNestedReply(state, event)
+        is ThreadEvent.ToggleNestedLike -> toggleNestedLike(state, event)
+        is ThreadEvent.NestedLikeFailed -> onNestedLikeFailed(state, event)
         is ThreadEvent.ToggleBodyExpanded -> toggleBody(state, event.postId)
         is ThreadEvent.MarkRead -> onMarkRead(state, event.postIds)
         else -> state.reduction()
@@ -126,6 +129,90 @@ private fun copyNestedReplyText(
     val text = reply.body.trim()
     if (text.isEmpty()) return state.reduction(ThreadEffect.Notify("这条楼中楼没有可复制的内容"))
     return state.reduction(ThreadEffect.CopyText(text))
+}
+
+/**
+ * 举报 one 楼中楼.
+ *
+ * A sub-post is a real post id on Tieba, so the source's own report route addresses it
+ * exactly; a source that advertises no report path never renders the action.
+ */
+private fun reportNestedReply(
+    state: ThreadState,
+    event: ThreadEvent.ReportNestedReply,
+): ThreadReduction {
+    if (!state.dialect.supportsReport) return state.reduction()
+    val post = state.post(event.postId) ?: return state.reduction()
+    val reply = state.visibleNested(post).firstOrNull { it.id == event.replyId }
+        ?: return state.reduction(ThreadEffect.Notify("这条楼中楼已不在已加载范围内"))
+    if (reply.blockedReason != null) return state.reduction()
+    return state.reduction(ThreadEffect.ReportPost(reply.id))
+}
+
+/**
+ * 点赞 one 楼中楼 optimistically, then ask the connector's sub-post endpoint.
+ *
+ * The row can live in the inline preview or in a loaded server page; both are written so
+ * the visible row and the stored page cannot disagree. The server does not report a
+ * sub-post liked flag, so the toggle is the reader's own state and is reversed on failure.
+ */
+private fun toggleNestedLike(
+    state: ThreadState,
+    event: ThreadEvent.ToggleNestedLike,
+): ThreadReduction {
+    if (!state.dialect.supportsNestedActions) return state.reduction()
+    val post = state.post(event.postId) ?: return state.reduction()
+    val reply = state.visibleNested(post).firstOrNull { it.id == event.replyId }
+        ?: return state.reduction()
+    if (reply.blockedReason != null) return state.reduction()
+    val liked = !reply.liked
+    val updated = reply.copy(
+        liked = liked,
+        likeCount = if (liked) reply.likeCount + 1 else (reply.likeCount - 1).coerceAtLeast(0),
+    )
+    val next = state.withNestedReply(post, updated) ?: return state.reduction()
+    val topicId = state.header?.topicId ?: post.topicId
+    return next.reduction(
+        ThreadEffect.SetNestedLike(topicId = topicId, replyId = reply.id, liked = liked),
+    )
+}
+
+private fun onNestedLikeFailed(
+    state: ThreadState,
+    event: ThreadEvent.NestedLikeFailed,
+): ThreadReduction {
+    val post = state.post(event.postId) ?: return state.reduction()
+    val reply = state.visibleNested(post).firstOrNull { it.id == event.replyId }
+        ?: return state.reduction(ThreadEffect.Notify(event.message ?: "点赞失败"))
+    val reverted = reply.copy(
+        liked = !reply.liked,
+        likeCount = if (reply.liked) {
+            (reply.likeCount - 1).coerceAtLeast(0)
+        } else {
+            reply.likeCount + 1
+        },
+    )
+    val next = state.withNestedReply(post, reverted) ?: return state.reduction()
+    return next.reduction(ThreadEffect.Notify(event.message ?: "点赞失败，已还原"))
+}
+
+/** Write [updated] into the preview list or the loaded page, never both. */
+private fun ThreadState.withNestedReply(
+    post: ThreadPost,
+    updated: ThreadNestedReply,
+): ThreadState? {
+    if (post.nestedReplies.any { it.id == updated.id }) {
+        val replaced = post.copy(
+            nestedReplies = post.nestedReplies.map { if (it.id == updated.id) updated else it },
+        )
+        return copy(posts = posts.replaced(replaced))
+    }
+    val page = nestedPages[post.id] ?: return null
+    if (page.replies.none { it.id == updated.id }) return null
+    val replacedPage = page.copy(
+        replies = page.replies.map { if (it.id == updated.id) updated else it },
+    )
+    return copy(nestedPages = nestedPages + (post.id to replacedPage))
 }
 
 private fun toggleBody(state: ThreadState, postId: String): ThreadReduction {

@@ -88,14 +88,20 @@ fun ThreadTopicListPane(
             .fillMaxHeight()
             .testTag(ThreadChannelsTestTags.TopicList),
     ) {
+        val searchFocus = remember { FocusRequester() }
         ChannelHeader(
             state = state,
             onEvent = onEvent,
             onBack = onBack,
             onOpenDirectory = onOpenDirectory,
+            onOpenSearch = if (state.supportsSearch && state.selectedChannel != null) {
+                { searchFocus.requestFocus() }
+            } else {
+                null
+            },
         )
         if (state.supportsSearch && state.selectedChannel != null) {
-            TopicSearchField(state = state, onEvent = onEvent)
+            TopicSearchField(state = state, onEvent = onEvent, focusRequester = searchFocus)
         }
         Box(modifier = Modifier.fillMaxSize()) {
             when {
@@ -178,9 +184,12 @@ fun ThreadTopicListPane(
  * `⌘K` keycap is a label, the field is the control.
  */
 @Composable
-private fun TopicSearchField(state: ChannelState, onEvent: (ChannelEvent) -> Unit) {
+private fun TopicSearchField(
+    state: ChannelState,
+    onEvent: (ChannelEvent) -> Unit,
+    focusRequester: FocusRequester,
+) {
     val spacing = ThreadTheme.spacing
-    val focusRequester = remember { FocusRequester() }
     Box(
         modifier = Modifier
             .fillMaxWidth()

@@ -102,6 +102,7 @@ internal object BlockRuleFormat {
         val title = when (rule.type) {
             ContentBlockType.KEYWORD -> rule.keywords.joinToString(" ")
             ContentBlockType.USER -> rule.userName ?: rule.userId.orEmpty()
+            ContentBlockType.POST -> rule.scope.targetId.orEmpty()
         }
         val meta = when (rule.type) {
             ContentBlockType.KEYWORD -> "关键词：正文需同时包含全部关键词"
@@ -109,6 +110,7 @@ internal object BlockRuleFormat {
                 ?.takeIf { it.isNotBlank() }
                 ?.let { "用户 ID：$it" }
                 ?: "按用户名匹配"
+            ContentBlockType.POST -> "按楼层 ID 隐藏这一楼"
         }
         return BlockRuleRow(
             id = rule.id,
@@ -124,6 +126,7 @@ internal object BlockRuleFormat {
         ContentBlockScopeKind.SOURCE -> "仅 ${rule.scope.sourceId}"
         ContentBlockScopeKind.CHANNEL -> "${rule.scope.sourceId} · 版块 ${rule.scope.targetId}"
         ContentBlockScopeKind.TOPIC -> "${rule.scope.sourceId} · 主题 ${rule.scope.targetId}"
+        ContentBlockScopeKind.POST -> "${rule.scope.sourceId} · 楼层 ${rule.scope.targetId}"
     }
 
     /** The scope a draft describes, or `null` when the draft is not usable yet. */
@@ -144,6 +147,12 @@ internal object BlockRuleFormat {
             ContentBlockScopeKind.TOPIC ->
                 if (source.isNotEmpty() && target.isNotEmpty()) {
                     ai.saniou.thread.domain.model.block.ContentBlockScope.topic(source, target)
+                } else {
+                    null
+                }
+            ContentBlockScopeKind.POST ->
+                if (source.isNotEmpty() && target.isNotEmpty()) {
+                    ai.saniou.thread.domain.model.block.ContentBlockScope.post(source, target)
                 } else {
                     null
                 }

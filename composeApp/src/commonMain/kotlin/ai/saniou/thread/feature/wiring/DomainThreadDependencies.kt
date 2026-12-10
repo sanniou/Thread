@@ -3,6 +3,7 @@ package ai.saniou.thread.feature.wiring
 import ai.saniou.coreui.platform.AttachmentPicker
 import ai.saniou.thread.domain.model.SourceCapabilities
 import ai.saniou.thread.domain.model.block.ContentBlockMatcher
+import ai.saniou.thread.domain.model.block.ContentBlockScope
 import ai.saniou.thread.domain.model.block.ContentBlockTarget
 import ai.saniou.thread.domain.model.forum.Comment
 import ai.saniou.thread.domain.model.forum.PostAttachment
@@ -525,6 +526,25 @@ class DomainThreadDependencies(
         }
         // The page keeps its optimistic count; no connector returns an authoritative one.
         return result.map { null }
+    }
+
+    /**
+     * 楼中楼 点赞: the connector's own sub-post entry point.
+     *
+     * A source that never overrode `likeNested` returns its honest failure, which the page
+     * reports and reverses; the parent floor is never agreed by mistake.
+     */
+    override suspend fun setNestedReplyLiked(
+        topicId: String,
+        replyId: String,
+        liked: Boolean,
+    ): Result<Unit> {
+        val sourceId = sourceIdFor(topicId)
+            ?: return Result.failure(IllegalStateException("尚未加载帖子来源"))
+        val actions = registry?.postActions(sourceId)
+            ?: return Result.failure(UnsupportedOperationException("该来源未接入楼中楼点赞"))
+        val postId = serverPostId(topicId, replyId)
+        return if (liked) actions.likeNested(topicId, postId) else actions.unlikeNested(topicId, postId)
     }
 
     override suspend fun setPostSaved(
@@ -1070,6 +1090,25 @@ class DomainThreadDependencies(
     }
 
     /**
+     * 屏蔽单楼: one POST-scoped local rule naming this exact post.
+     *
+     * Post ids are unique per source, so the rule stays exact without a topic column; the
+     * scope is source + post id and the matcher compares the very row it hides.
+     */
+    override suspend fun blockPost(sourceId: String, postId: String): Result<Unit> {
+        val blocks = contentBlockRepository
+            ?: return Result.failure(UnsupportedOperationException("该来源未接入屏蔽楼层"))
+        return try {
+            blocks.addPostRule(postId, ContentBlockScope.post(sourceId, postId))
+            Result.success(Unit)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Throwable) {
+            Result.failure(error)
+        }
+    }
+
+    /**
      * 关注级别：真的调 `TopicTrackingConnector.setNotificationLevel`。
      *
      * A source without the connector keeps the interface default failure, so the sheet says
@@ -1335,6 +1374,7 @@ class DomainThreadDependencies(
                     sourceId = request.sourceId,
                     channelId = channelId,
                     topicId = request.topicId,
+                    postId = reply.id,
                 ),
             ) ?: return@mapNotNull null
             reply.id to match.reason
@@ -1520,6 +1560,7 @@ class DomainThreadDependencies(
                     sourceId = request.sourceId,
                     channelId = channelId,
                     topicId = request.topicId,
+                    postId = comment.id,
                 ),
             ) ?: return@mapNotNull null
             comment.id to match.reason

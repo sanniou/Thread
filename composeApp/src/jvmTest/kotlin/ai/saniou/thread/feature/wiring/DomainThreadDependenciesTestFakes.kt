@@ -422,6 +422,7 @@ internal class FakeTopicTracking(
 internal class FakeContentBlocks : ContentBlockRepository {
     val blocks = mutableListOf<ContentBlock>()
     val addedUserIds = mutableListOf<String>()
+    val addedPostIds = mutableListOf<String>()
 
     override fun observeBlocks(): Flow<List<ContentBlock>> = flowOf(blocks)
 
@@ -451,6 +452,20 @@ internal class FakeContentBlocks : ContentBlockRepository {
             type = ContentBlockType.USER,
             userId = userId,
             userName = userName,
+        )
+        blocks += block
+        return block
+    }
+
+    override suspend fun addPostRule(
+        postId: String,
+        scope: ContentBlockScope,
+    ): ContentBlock {
+        addedPostIds += postId
+        val block = ContentBlock(
+            id = (blocks.size + 1).toLong(),
+            type = ContentBlockType.POST,
+            scope = scope,
         )
         blocks += block
         return block

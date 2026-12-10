@@ -8,14 +8,17 @@ package ai.saniou.thread.domain.model.block
  * part of the rule (not of the matcher), so one matcher answers "does this rule hit this row"
  * for every surface.
  *
- * [targetId] is the channel id for [CHANNEL] and the topic id for [TOPIC]; [sourceId] is set for
- * every non-global kind. Nothing is inferred: a rule that names no target is global.
+ * [targetId] is the channel id for [CHANNEL], the topic id for [TOPIC] and the post id for
+ * [POST]; [sourceId] is set for every non-global kind. Post ids are unique per source, so a
+ * [POST] rule needs no topic id to stay exact. Nothing is inferred: a rule that names no
+ * target is global.
  */
 enum class ContentBlockScopeKind {
     GLOBAL,
     SOURCE,
     CHANNEL,
     TOPIC,
+    POST,
 }
 
 data class ContentBlockScope(
@@ -28,9 +31,10 @@ data class ContentBlockScope(
             "非全局屏蔽规则必须指明来源"
         }
         require(
-            kind != ContentBlockScopeKind.CHANNEL && kind != ContentBlockScopeKind.TOPIC ||
-                !targetId.isNullOrBlank(),
-        ) { "版块/主题屏蔽规则必须指明目标" }
+            kind != ContentBlockScopeKind.CHANNEL &&
+                kind != ContentBlockScopeKind.TOPIC &&
+                kind != ContentBlockScopeKind.POST || !targetId.isNullOrBlank(),
+        ) { "版块/主题/楼层屏蔽规则必须指明目标" }
     }
 
     companion object {
@@ -44,6 +48,10 @@ data class ContentBlockScope(
 
         fun topic(sourceId: String, topicId: String): ContentBlockScope =
             ContentBlockScope(ContentBlockScopeKind.TOPIC, sourceId, topicId)
+
+        /** One post inside [sourceId]; the post id is the scope target. */
+        fun post(sourceId: String, postId: String): ContentBlockScope =
+            ContentBlockScope(ContentBlockScopeKind.POST, sourceId, postId)
     }
 }
 
@@ -51,10 +59,13 @@ data class ContentBlockScope(
  * Local content block rule (TiebaLite BlockManager-inspired).
  * - [KEYWORD]: hide items whose text contains **all** keywords in [keywords] (AND).
  * - [USER]: hide items by [userId] and/or [userName].
+ * - [POST]: hide the one post named by the rule's [ContentBlockScopeKind.POST] scope; the
+ *   decision is the post identity, not its body or author.
  */
 enum class ContentBlockType {
     KEYWORD,
     USER,
+    POST,
 }
 
 data class ContentBlock(
@@ -82,6 +93,8 @@ data class ContentBlockTarget(
     val sourceId: String? = null,
     val channelId: String? = null,
     val topicId: String? = null,
+    /** The exact post/floor id a [ContentBlockScopeKind.POST] rule can name. */
+    val postId: String? = null,
 )
 
 /**
@@ -109,6 +122,8 @@ object ContentBlockMatcher {
         return when (rule.type) {
             ContentBlockType.KEYWORD -> keywordHits(rule.keywords, target.text)
             ContentBlockType.USER -> userHits(rule, target)
+            // Scope already proved the post id; a POST rule matches no other row.
+            ContentBlockType.POST -> !target.postId.isNullOrBlank()
         }
     }
 
@@ -148,6 +163,7 @@ object ContentBlockMatcher {
     fun describe(rule: ContentBlock): String = when (rule.type) {
         ContentBlockType.KEYWORD -> "关键词 ${rule.keywords.joinToString(" ")}"
         ContentBlockType.USER -> "用户 ${rule.userName ?: rule.userId.orEmpty()}"
+        ContentBlockType.POST -> "楼层 ${rule.scope.targetId.orEmpty()}"
     }
 
     private fun scopeCovers(scope: ContentBlockScope, target: ContentBlockTarget): Boolean =
@@ -159,6 +175,8 @@ object ContentBlockMatcher {
                 scope.targetId != null && scope.targetId == target.channelId
             ContentBlockScopeKind.TOPIC -> scope.sourceId == target.sourceId &&
                 scope.targetId != null && scope.targetId == target.topicId
+            ContentBlockScopeKind.POST -> scope.sourceId == target.sourceId &&
+                scope.targetId != null && scope.targetId == target.postId
         }
 
     private fun keywordHits(keywords: List<String>, text: String?): Boolean {

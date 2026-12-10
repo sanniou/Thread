@@ -1,6 +1,7 @@
 package ai.saniou.thread.data.repository
 
 import ai.saniou.thread.data.database.createDatabase
+import ai.saniou.thread.domain.model.block.ContentBlockScope
 import ai.saniou.thread.domain.model.block.ContentBlockType
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -72,6 +73,33 @@ class ContentBlockRepositoryImplTest {
             repository.clearBlocks()
             assertTrue(repository.getBlocks().isEmpty())
             assertTrue(repository.observeBlocks().first().isEmpty())
+        }
+    }
+
+    @Test
+    fun postRuleStoresTheExactFloorScope() = runBlocking {
+        TestDb().use { db ->
+            val repository = ContentBlockRepositoryImpl(db.database)
+
+            val block = repository.addPostRule(
+                postId = " 9001 ",
+                scope = ContentBlockScope.post("tieba", "9001"),
+            )
+
+            assertEquals(ContentBlockType.POST, block.type)
+            assertEquals(ContentBlockScope.post("tieba", "9001"), block.scope)
+            assertEquals(block, repository.getBlocks().single())
+        }
+    }
+
+    @Test
+    fun postRuleRefusesANonPostScope() = runBlocking {
+        TestDb().use { db ->
+            val repository = ContentBlockRepositoryImpl(db.database)
+            assertFailsWith<IllegalArgumentException> {
+                repository.addPostRule("9001", ContentBlockScope.topic("tieba", "42"))
+            }
+            assertTrue(repository.getBlocks().isEmpty())
         }
     }
 

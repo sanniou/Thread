@@ -137,6 +137,36 @@ class ContentBlockMatcherTest {
     }
 
     @Test
+    fun postScopedRuleHidesOnlyThatPost() {
+        val rule = ContentBlock(
+            id = 3,
+            type = ContentBlockType.POST,
+            scope = ContentBlockScope.post("tieba", "9001"),
+        )
+        assertTrue(
+            ContentBlockMatcher.matches(
+                rule,
+                ContentBlockTarget(sourceId = "tieba", postId = "9001"),
+            ),
+        )
+        assertFalse(
+            ContentBlockMatcher.matches(
+                rule,
+                ContentBlockTarget(sourceId = "tieba", postId = "9002"),
+            ),
+            "the neighbouring floor stays visible",
+        )
+        assertFalse(
+            ContentBlockMatcher.matches(
+                rule,
+                ContentBlockTarget(sourceId = "discourse", postId = "9001"),
+            ),
+            "the same post id on another source is a different row",
+        )
+        assertEquals("楼层 9001", ContentBlockMatcher.describe(rule))
+    }
+
+    @Test
     fun scopeRejectsMissingTargetsAtConstruction() {
         val channel = runCatching { ContentBlockScope(ContentBlockScopeKind.CHANNEL, "discourse") }
         assertTrue(channel.isFailure, "a channel rule without a target is a programming error")

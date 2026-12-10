@@ -79,6 +79,9 @@ class TiebaSource(
         commentPageSize = 30,
         supportsPagination = true,
         hasSubComments = true,
+        // Sub-posts agree through the same `opAgree` call with `obj_type=2`; the reference
+        // client's SubPostsViewModel sends exactly that.
+        supportsNestedReplyActions = true,
         hasUpvote = true,
         hasDownvote = true,
         hasPoOnly = true,

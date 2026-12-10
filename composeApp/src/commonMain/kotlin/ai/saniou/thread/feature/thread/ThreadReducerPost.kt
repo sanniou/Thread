@@ -28,6 +28,14 @@ internal object ThreadReducerPost {
             ),
         )
         is ThreadEvent.CopyPostLink -> onCopyPostLink(state, event.postId)
+        ThreadEvent.CopyThreadLink -> onCopyThreadLink(state)
+        is ThreadEvent.BlockPost -> onBlockPost(state, event.postId)
+        is ThreadEvent.BlockPostSucceeded -> state.reduction(
+            ThreadEffect.Notify("已屏蔽本楼，重新加载后生效"),
+        )
+        is ThreadEvent.BlockPostFailed -> state.copy(menuPostId = null).reduction(
+            ThreadEffect.Notify(event.message ?: "屏蔽本楼失败"),
+        )
         is ThreadEvent.SharePost -> onSharePost(state, event.postId)
         is ThreadEvent.ReportPost -> onReportPost(state, event.postId)
         is ThreadEvent.BlockAuthor -> onBlockAuthor(state, event.postId)
@@ -178,6 +186,25 @@ internal object ThreadReducerPost {
         // No success notice here: the clipboard write is an effect, and only the store knows
         // whether it landed. Claiming 「已复制」 in the reducer made a failed copy look done.
         return state.copy(menuPostId = null).reduction(ThreadEffect.CopyText(link))
+    }
+
+    private fun onCopyThreadLink(state: ThreadState): ThreadReduction {
+        val link = state.header?.link.orEmpty()
+        if (link.isBlank()) return state.reduction(ThreadEffect.Notify("这个主题没有可复制的链接"))
+        return state.copy(menuPostId = null).reduction(ThreadEffect.CopyText(link))
+    }
+
+    /**
+     * 屏蔽单楼 writes a POST-scoped rule with the server post id: that is the id the block
+     * filter compares against `Comment.id` when the page is read again.
+     */
+    private fun onBlockPost(state: ThreadState, postId: String): ThreadReduction {
+        val post = state.post(postId) ?: return state.reduction()
+        val sourceId = state.header?.sourceId?.takeIf { it.isNotBlank() }
+            ?: return state.reduction(ThreadEffect.Notify("尚未加载帖子来源"))
+        val target = post.serverPostId.takeIf { it.isNotBlank() } ?: post.id
+        return state.copy(menuPostId = null)
+            .reduction(ThreadEffect.BlockPost(sourceId, target))
     }
 
     private fun onSharePost(state: ThreadState, postId: String): ThreadReduction {

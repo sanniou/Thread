@@ -353,7 +353,15 @@ class BookmarkRepositoryImpl(
 
     override suspend fun removeBookmark(id: String) {
         withContext(Dispatchers.Default) {
-            parseTiebaTopicBookmarkId(id)?.let { threadId ->
+            // A floor bookmark's id names the post, not the thread; its stored `topicId` is
+            // the thread the official store must uncollect. Read the row before deleting it.
+            val stored = getBookmark(id) as? Bookmark.Quote
+            val tiebaThread = parseTiebaTopicBookmarkId(id)
+                ?: stored
+                    ?.takeIf { it.sourceType == "${TiebaMapper.SOURCE_ID}.Comment" }
+                    ?.topicId
+                    ?.takeIf { it.isNotBlank() }
+            tiebaThread?.let { threadId ->
                 // Best-effort remote rmstore; local remove still proceeds if already uncollected.
                 runCatching { tiebaThreadStore.removeStore(threadId) }
             }
@@ -447,11 +455,16 @@ class BookmarkRepositoryImpl(
     private suspend fun syncTiebaStoreOnAdd(bookmark: Bookmark) {
         val quote = bookmark as? Bookmark.Quote ?: return
         if (!quote.sourceType.startsWith("${TiebaMapper.SOURCE_ID}.")) return
-        val threadId = when {
-            quote.sourceType == "${TiebaMapper.SOURCE_ID}.Topic" -> quote.sourceId
-            quote.sourceType == "${TiebaMapper.SOURCE_ID}.Comment" -> {
-                // Comment bookmarks store the post id in sourceId; official store needs tid.
-                // Prefer bookmark id shape tieba.Comment.* only when parent is unknown — skip remote.
+        val threadId = when (quote.sourceType) {
+            "${TiebaMapper.SOURCE_ID}.Topic" -> quote.sourceId
+            "${TiebaMapper.SOURCE_ID}.Comment" -> {
+                // A floor bookmark names the post; the official store needs (tid, pid).
+                // Legacy rows whose parent topic was never stored are not guessed at.
+                val parent = quote.topicId?.takeIf { it.isNotBlank() } ?: return
+                val pid = quote.postId?.takeIf { it.isNotBlank() }
+                    ?: quote.sourceId.takeIf { it.isNotBlank() }
+                    ?: return
+                tiebaThreadStore.addStore(threadId = parent, postId = pid)
                 return
             }
             else -> parseTiebaTopicBookmarkId(quote.id) ?: return

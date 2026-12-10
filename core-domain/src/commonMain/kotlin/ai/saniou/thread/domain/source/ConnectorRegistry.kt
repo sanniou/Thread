@@ -458,6 +458,22 @@ interface PostActionConnector : SourceConnector {
 
     suspend fun unlike(topicId: String, postId: String): Result<Unit>
 
+    /**
+     * Like one 楼中楼 (sub-post) inside [topicId].
+     *
+     * A separate entry point because the wire objects differ: Tieba's `opAgree` switches
+     * `obj_type` to 2 for a sub-post, and a connector that only knows floors must not
+     * forward this to [like] and agree the parent floor instead.
+     */
+    suspend fun likeNested(topicId: String, postId: String): Result<Unit> = Result.failure(
+        UnsupportedOperationException("Source '$sourceId' does not support liking a nested reply"),
+    )
+
+    /** Withdraw the like on one 楼中楼. */
+    suspend fun unlikeNested(topicId: String, postId: String): Result<Unit> = Result.failure(
+        UnsupportedOperationException("Source '$sourceId' does not support unliking a nested reply"),
+    )
+
     suspend fun flagReasons(): Result<List<PostFlagReason>>
 
     suspend fun report(request: PostReport): Result<Unit>

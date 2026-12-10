@@ -127,8 +127,11 @@ fun ThreadWorkspace(
 ) {
     var destination by remember { mutableStateOf(initialDestination) }
     var surface by remember { mutableStateOf<WorkspaceSurface?>(null) }
-    // Which account the profile surface opens; null falls back to the first signed-in one.
-    var profileSourceId by remember { mutableStateOf<String?>(null) }
+    // Which profile the surface shows; null source falls back to the first signed-in account.
+    val profile = remember { WorkspaceProfileState() }
+    val openProfile: ((String, String?) -> Unit)? = profileLoader?.let { _ ->
+        { sourceId, userId -> profile.open(sourceId, userId); surface = WorkspaceSurface.Profile }
+    }
     // A topic another destination asked to open. Channels owns the reader, so the request
     // rides through this one state slot and is cleared by the page after it is applied.
     var pendingTopic by remember { mutableStateOf<PendingTopicOpen?>(null) }
@@ -200,7 +203,7 @@ fun ThreadWorkspace(
     }
     val settings = remember(
         settingsDependencies, loginDependencies, sourcesDependencies, search, profileLoader,
-        settingsSources, availableSources, settingsUriHandler, moderationSupport,
+        settingsSources, availableSources, settingsUriHandler, moderationSupport, openProfile,
     ) {
         ThreadSettingsDependencies(
             appearanceRepository = settingsDependencies.appearanceRepository,
@@ -211,12 +214,7 @@ fun ThreadWorkspace(
             onOpenLogin = loginDependencies?.let { { surface = WorkspaceSurface.Login } },
             onOpenSources = sourcesDependencies?.let { { surface = WorkspaceSurface.Sources } },
             // Null stays null: the profile surface shows its own choose-account state.
-            onOpenProfile = profileLoader?.let { _ ->
-                { sourceId ->
-                    profileSourceId = sourceId
-                    surface = WorkspaceSurface.Profile
-                }
-            },
+            onOpenProfile = openProfile?.let { open -> { id -> id?.let { open(it, null) } } },
             onOpenSearch = search?.let { { surface = WorkspaceSurface.Search } },
             onOpenAccountSecurity = settingsDependencies.onOpenAccountSecurity
                 ?: threadAccountSecurityOpener(
@@ -379,9 +377,8 @@ fun ThreadWorkspace(
                     paneWidths = channelsPaneWidths,
                     onPaneWidthsChange = onChannelsPaneWidthsChange,
                     onOpenSearch = search?.let { { surface = WorkspaceSurface.Search } },
+                    onOpenProfile = openProfile?.let { open -> { s, u -> open(s, u) } },
                     onTopicPublished = { published ->
-                        // 「发布成功」 carries the server's own id; the action opens exactly
-                        // that topic through the same pending-open route every list uses.
                         toastId += 1
                         toast = ThreadToastMessage(
                             text = "发布成功",
@@ -389,9 +386,7 @@ fun ThreadWorkspace(
                             id = toastId,
                             action = ThreadToastAction("查看帖子 →") {
                                 pendingTopicOpenOrNull(
-                                    sourceId = published.sourceId,
-                                    channelId = published.channelId,
-                                    topicId = published.topicId,
+                                    published.sourceId, published.channelId, published.topicId,
                                 )?.let { target ->
                                     pendingTopic = target
                                     destination = ThreadDestination.Channels
@@ -435,8 +430,9 @@ fun ThreadWorkspace(
             sourcesDependencies = sourcesDependencies,
             searchDependencies = search,
             profileLoader = profileLoader,
-            profileSourceId = profileSourceId,
-            onChooseProfileAccount = { chosen -> profileSourceId = chosen },
+            profileSourceId = profile.sourceId,
+            profileUserId = profile.userId,
+            onChooseProfileAccount = profile::choose,
         )
         // The toast is the last layer of the workspace so it is never covered by a
         // surface. Both its alignment and the compact lift live in the toast host itself.

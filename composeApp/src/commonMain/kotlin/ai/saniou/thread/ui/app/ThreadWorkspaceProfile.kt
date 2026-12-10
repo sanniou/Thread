@@ -82,6 +82,31 @@ private fun AccountChooser(
 }
 
 /**
+ * Which profile the workspace surface shows: an account or another reader on that source.
+ *
+ * One holder instead of two loose `mutableStateOf` slots, so the surface, the settings entry
+ * and the reader's author taps cannot disagree about whether the uid belongs to the account.
+ */
+@androidx.compose.runtime.Stable
+internal class WorkspaceProfileState {
+    var sourceId by androidx.compose.runtime.mutableStateOf<String?>(null)
+        private set
+    var userId by androidx.compose.runtime.mutableStateOf<String?>(null)
+        private set
+
+    fun open(sourceId: String, userId: String?) {
+        this.sourceId = sourceId
+        this.userId = userId
+    }
+
+    /** Choose-account entry: a source with no reader uid, i.e. the signed-in account. */
+    fun choose(sourceId: String?) {
+        this.sourceId = sourceId
+        userId = null
+    }
+}
+
+/**
  * Loads the signed-in profile in a coroutine and paints the page once the read settles.
  *
  * The surface owns the three pieces of profile state: the dependency snapshot, the retry
@@ -94,6 +119,8 @@ private fun AccountChooser(
 internal fun ProfileSurface(
     loader: ThreadProfileLoader,
     sourceId: String?,
+    /** Another reader on [sourceId]; null reads the signed-in account (self). */
+    userId: String? = null,
     onClose: () -> Unit,
     onChooseAccount: (String) -> Unit = {},
 ) {
@@ -102,18 +129,19 @@ internal fun ProfileSurface(
         return
     }
     val scope = rememberCoroutineScope()
-    var attempt by remember(sourceId) { mutableStateOf(0) }
-    var followOverride by remember(sourceId) { mutableStateOf<Boolean?>(null) }
-    var followBusy by remember(sourceId) { mutableStateOf(false) }
-    var followError by remember(sourceId) { mutableStateOf<String?>(null) }
-    var saveMessage by remember(sourceId) { mutableStateOf<String?>(null) }
+    var attempt by remember(sourceId, userId) { mutableStateOf(0) }
+    var followOverride by remember(sourceId, userId) { mutableStateOf<Boolean?>(null) }
+    var followBusy by remember(sourceId, userId) { mutableStateOf(false) }
+    var followError by remember(sourceId, userId) { mutableStateOf<String?>(null) }
+    var saveMessage by remember(sourceId, userId) { mutableStateOf<String?>(null) }
     val dependencies by androidx.compose.runtime.produceState<ThreadProfileDependencies?>(
         null,
         loader,
         sourceId,
+        userId,
         attempt,
     ) {
-        value = loader.load(sourceId)
+        value = loader.load(sourceId, userId)
     }
     val loaded = dependencies
     if (loaded == null) {

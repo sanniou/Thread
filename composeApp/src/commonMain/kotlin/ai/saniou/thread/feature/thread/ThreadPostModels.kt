@@ -95,6 +95,8 @@ data class ThreadNestedReply(
     val replyToName: String? = null,
     val refLabel: String? = null,
     val likeCount: Long = 0,
+    /** The reader's own optimistic like; sources rarely report a sub-post liked flag. */
+    val liked: Boolean = false,
     /**
      * The reader's own rule that hides this row, e.g. `关键词 spam`.
      *

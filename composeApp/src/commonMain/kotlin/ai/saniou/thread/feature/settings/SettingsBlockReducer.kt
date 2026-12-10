@@ -144,8 +144,9 @@ object SettingsBlockReducer {
             )
     }
 
-    /** The scope picker only offers the kinds a rule can really express. */
-    val scopeKinds: List<ContentBlockScopeKind> = ContentBlockScopeKind.entries
+    /** The scope picker only offers the kinds a rule can really express; 按楼层 is created from the reader. */
+    val scopeKinds: List<ContentBlockScopeKind> =
+        ContentBlockScopeKind.entries.filter { it != ContentBlockScopeKind.POST }
 
     /** Human label of a scope kind, used by the picker chips. */
     fun scopeKindLabel(kind: ContentBlockScopeKind): String = when (kind) {
@@ -153,6 +154,7 @@ object SettingsBlockReducer {
         ContentBlockScopeKind.SOURCE -> "按来源"
         ContentBlockScopeKind.CHANNEL -> "按版块"
         ContentBlockScopeKind.TOPIC -> "按主题"
+        ContentBlockScopeKind.POST -> "按楼层"
     }
 
     /** Mode list for the hide-mode row, in a stable order. */

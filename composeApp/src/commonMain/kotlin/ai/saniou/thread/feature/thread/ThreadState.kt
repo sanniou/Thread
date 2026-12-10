@@ -22,6 +22,8 @@ data class ThreadHeader(
     val channelName: String = "",
     val title: String = "",
     val authorName: String = "",
+    /** The topic author's real user id, used to open their profile on the same source. */
+    val authorId: String = "",
     /** The topic author's real avatar URL, or blank when the source reported none. */
     val authorAvatarUrl: String = "",
     /**

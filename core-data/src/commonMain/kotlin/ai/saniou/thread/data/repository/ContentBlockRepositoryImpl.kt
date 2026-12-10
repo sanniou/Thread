@@ -77,6 +77,30 @@ class ContentBlockRepositoryImpl(
         database.contentBlockQueries.getAllBlocks().executeAsList().first().toDomain()
     }
 
+    @OptIn(ExperimentalTime::class)
+    override suspend fun addPostRule(
+        postId: String,
+        scope: ContentBlockScope,
+    ): ContentBlock = withContext(ioDispatcher) {
+        val target = postId.trim()
+        require(target.isNotEmpty()) { "楼层 ID 不能为空" }
+        require(scope.kind == ContentBlockScopeKind.POST && scope.targetId == target) {
+            "按楼层屏蔽规则必须指明该楼层"
+        }
+        val now = Clock.System.now().toEpochMilliseconds()
+        database.contentBlockQueries.insertBlock(
+            type = ContentBlockType.POST.name,
+            keywords = "[]",
+            userId = null,
+            userName = null,
+            createdAt = now,
+            scopeKind = scope.kind.name,
+            scopeSourceId = scope.sourceId,
+            scopeTargetId = scope.targetId,
+        )
+        database.contentBlockQueries.getAllBlocks().executeAsList().first().toDomain()
+    }
+
     override suspend fun removeBlock(id: Long) = withContext(ioDispatcher) {
         database.contentBlockQueries.deleteBlock(id)
         Unit
@@ -121,6 +145,12 @@ class ContentBlockRepositoryImpl(
             ContentBlockScopeKind.TOPIC ->
                 if (sourceId != null && targetId != null) {
                     ContentBlockScope.topic(sourceId, targetId)
+                } else {
+                    ContentBlockScope.Global
+                }
+            ContentBlockScopeKind.POST ->
+                if (sourceId != null && targetId != null) {
+                    ContentBlockScope.post(sourceId, targetId)
                 } else {
                     ContentBlockScope.Global
                 }

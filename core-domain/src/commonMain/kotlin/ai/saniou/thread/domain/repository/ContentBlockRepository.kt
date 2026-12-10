@@ -27,6 +27,17 @@ interface ContentBlockRepository {
         scope: ContentBlockScope = ContentBlockScope.Global,
     ): ContentBlock
 
+    /**
+     * Hide one exact post inside [scope] (a [ContentBlockScopeKind.POST] rule).
+     *
+     * Default fails so a repository that never implemented post rules cannot pretend it
+     * stored one; the reader only offers 屏蔽本楼 where the store accepted the write.
+     */
+    suspend fun addPostRule(
+        postId: String,
+        scope: ContentBlockScope,
+    ): ContentBlock = throw UnsupportedOperationException("当前屏蔽存储不支持按楼层屏蔽")
+
     suspend fun removeBlock(id: Long)
 
     suspend fun clearBlocks()

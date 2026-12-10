@@ -119,6 +119,8 @@ data class ThreadDialect(
     val supportsJump: Boolean,
     val supportsQuote: Boolean,
     val supportsLike: Boolean,
+    /** The source's 楼中楼 endpoint accepts its own like (`opAgree obj_type=2`). */
+    val supportsNestedActions: Boolean = false,
     val likeLabel: String,
     /** Tieba 踩 (`opAgree agree_type=5`); the button renders only when the source has it. */
     val supportsDownvote: Boolean = false,
@@ -261,6 +263,7 @@ fun threadDialect(capabilities: SourceCapabilities): ThreadDialect {
             capabilities.supportsTopicWindow,
         supportsQuote = capabilities.supportsReplies,
         supportsLike = capabilities.hasUpvote,
+        supportsNestedActions = capabilities.supportsNestedReplyActions,
         likeLabel = "赞",
         supportsDownvote = capabilities.hasDownvote,
         supportsReactions = capabilities.supportsPostReactions,

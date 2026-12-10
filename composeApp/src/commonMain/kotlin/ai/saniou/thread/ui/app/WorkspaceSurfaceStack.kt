@@ -35,6 +35,8 @@ internal fun WorkspaceSurfaceStack(
     searchDependencies: ThreadSearchDependencies?,
     profileLoader: ThreadProfileLoader?,
     profileSourceId: String?,
+    /** Another reader to show on [profileSourceId]; null keeps the signed-in account. */
+    profileUserId: String? = null,
     onChooseProfileAccount: (String?) -> Unit,
 ) {
     val open = surface ?: return
@@ -75,6 +77,7 @@ internal fun WorkspaceSurfaceStack(
                     ProfileSurface(
                         loader = loader,
                         sourceId = profileSourceId,
+                        userId = profileUserId,
                         onClose = onDismiss,
                         onChooseAccount = onChooseProfileAccount,
                     )

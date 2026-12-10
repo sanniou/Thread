@@ -408,6 +408,24 @@ class DomainThreadDependenciesTest {
     }
 
     @Test
+    fun blockPostWritesAPostScopedRuleAndHidesOnlyThatFloor() = runTest {
+        val blocks = FakeContentBlocks()
+        val repository = FakeThreadTopicRepository()
+        val dependencies = threadDependencies(repository = repository, blocks = blocks)
+
+        dependencies.blockPost("discourse", "p2").getOrThrow()
+
+        assertEquals(listOf("p2"), blocks.addedPostIds)
+        assertEquals(ContentBlockScopeKind.POST, blocks.blocks.single().scope.kind)
+        assertEquals("p2", blocks.blocks.single().scope.targetId)
+        // On the next read only that floor is hidden; its neighbours stay intact.
+        val reloaded = dependencies.loadThread(threadRequest()).getOrThrow()
+        assertEquals(listOf("op-t1", "p2", "p3"), reloaded.posts.map { it.id })
+        assertEquals("楼层 p2", reloaded.posts[1].blockedReason)
+        assertNull(reloaded.posts[2].blockedReason)
+    }
+
+    @Test
     fun blockAuthorAlsoAppliesToNestedReplyRows() = runTest {
         val repository = FakeThreadTopicRepository().apply {
             comments = listOf(

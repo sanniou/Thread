@@ -42,6 +42,13 @@ data class SourceCapabilities(
     val supportsPagination: Boolean = true,
     val commentPageSize: Int? = null,
     val hasSubComments: Boolean = false, // 是否支持楼中楼
+    /**
+     * A 楼中楼 row carries its own like/report endpoint (`opAgree obj_type=2`).
+     *
+     * Kept separate from [hasUpvote]: a source can like floors and still have no sub-post
+     * endpoint, and the reader must not paint a 赞 on a row that endpoint would refuse.
+     */
+    val supportsNestedReplyActions: Boolean = false,
     val hasUpvote: Boolean = false,      // 是否支持点赞
     val hasDownvote: Boolean = false,    // 是否支持点踩
     val hasPoOnly: Boolean = false,      // 是否支持只看PO

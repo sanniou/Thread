@@ -13,6 +13,9 @@ import ai.saniou.coreui.design.tokens.threadReadingMeasure
 import ai.saniou.thread.feature.thread.ThreadEvent
 import ai.saniou.thread.feature.thread.ThreadNestedReply
 import ai.saniou.thread.feature.thread.ThreadPost
+import ai.saniou.thread.feature.block.BlockReveal
+import ai.saniou.thread.feature.block.LocalBlockHideMode
+import ai.saniou.thread.feature.block.rowBlockReveal
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -38,6 +41,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -64,15 +68,36 @@ internal fun PostFloor(
     canReply: Boolean = false,
     /** The dialect's poll-vote capability; false renders the poll read-only. */
     supportsPollVoting: Boolean = true,
+    /** The source has a report path; a nested row only shows 举报 when true. */
+    supportsReport: Boolean = false,
+    /** The source's 楼中楼 endpoint accepts its own like (`opAgree obj_type=2`). */
+    supportsNestedActions: Boolean = false,
     nested: List<ThreadNestedReply> = emptyList(),
     nestedTotal: Int = 0,
     canLoadNested: Boolean = false,
+    /** Opens the real profile surface for an author id on the current source. */
+    onOpenProfile: ((String) -> Unit)? = null,
     onEvent: (ThreadEvent) -> Unit,
 ) {
     val colors = ThreadTheme.colors
     val typography = ThreadTheme.typography
     val spacing = ThreadTheme.spacing
     val measure = threadReadingMeasure()
+    // One row-level reveal: the floor placeholder and its nested rows read the same holder.
+    val reveal = rowBlockReveal()
+    val hideMode = LocalBlockHideMode.current
+    val blockedReason = post.blockedReason
+    if (blockedReason != null && !reveal.isRevealed(post.id)) {
+        // 完全隐藏 drops the row from layout; the page banner still counts it. Otherwise the
+        // row keeps its place and prints only the rule, never the hidden body.
+        if (hideMode == ai.saniou.thread.domain.model.block.BlockHideMode.HIDDEN) return
+        BlockedFloorRow(
+            floor = post.floor,
+            reason = blockedReason,
+            onReveal = { reveal.reveal(post.id) },
+        )
+        return
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -93,11 +118,13 @@ internal fun PostFloor(
             }
         }
         // The board gives every floor its author avatar; the OP's is the same size as a
-        // reply's, because the title block already carries the larger byline.
-        ThreadAvatar(
+        // reply's, because the title block already carries the larger byline. Avatar and
+        // name both open the author's real profile on this source when the host wired it.
+        AuthorAvatar(
             name = post.authorName,
-            size = ThreadLayout.avatarSmall,
-            url = post.authorAvatarUrl,
+            avatarUrl = post.authorAvatarUrl,
+            authorId = post.authorId,
+            onOpenProfile = onOpenProfile,
         )
         Column(
             modifier = Modifier.weight(1f),
@@ -113,6 +140,7 @@ internal fun PostFloor(
                     style = typography.bodyStrong.copy(color = colors.ink),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                    modifier = authorClickable(post.authorId, onOpenProfile, post.authorName),
                 )
                 post.identityBadges.forEach { badge ->
                     BasicText(
@@ -190,9 +218,14 @@ internal fun PostFloor(
                 ) {
                     nested.forEach { reply ->
                         NestedReplyRow(
+                            postId = post.id,
                             reply = reply,
                             canReply = canReply,
+                            supportsLike = supportsLike && supportsNestedActions,
+                            supportsReport = supportsReport && supportsNestedActions,
+                            reveal = reveal,
                             onReply = { onEvent(ThreadEvent.ReplyTo(reply.id)) },
+                            onEvent = onEvent,
                         )
                     }
                     if (canLoadNested) {
@@ -258,76 +291,6 @@ private fun FloorAction(
     }
 }
 
-
-/** One indented 楼中楼 row: accent rule, author, body, like count, reply target. */
-@Composable
-private fun NestedReplyRow(
-    reply: ThreadNestedReply,
-    canReply: Boolean,
-    onReply: () -> Unit,
-) {
-    val colors = ThreadTheme.colors
-    val typography = ThreadTheme.typography
-    val spacing = ThreadTheme.spacing
-    Row(
-        modifier = Modifier.height(IntrinsicSize.Min),
-        horizontalArrangement = Arrangement.spacedBy(spacing.s8),
-    ) {
-        // The rule measures itself from the real row height: no character-count guess.
-        Box(
-            modifier = Modifier
-                .width(spacing.s2)
-                .fillMaxHeight()
-                .background(colors.accent.copy(alpha = 0.45f)),
-        )
-        Column(verticalArrangement = Arrangement.spacedBy(spacing.s2)) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(spacing.s6),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                BasicText(
-                    text = reply.authorName.ifBlank { "匿名" },
-                    style = typography.bodyStrong.copy(color = colors.ink),
-                )
-                if (reply.replyToName != null) {
-                    BasicText(
-                        text = "回复 @${reply.replyToName}",
-                        style = typography.meta.copy(color = colors.inkMuted),
-                    )
-                }
-                if (reply.timeLabel.isNotBlank()) {
-                    BasicText(
-                        text = reply.timeLabel,
-                        style = typography.meta.copy(color = colors.inkMuted),
-                    )
-                }
-            }
-            BasicText(
-                text = reply.body,
-                style = typography.body.copy(color = colors.ink),
-            )
-            if (reply.likeCount > 0) {
-                BasicText(
-                    text = "赞 ${reply.likeCount}",
-                    style = typography.meta.copy(color = colors.inkMuted),
-                )
-            }
-            if (canReply) {
-                BasicText(
-                    text = "回复",
-                    style = typography.meta.copy(color = colors.accent),
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(ThreadTheme.radius.sm))
-                        .clickable(onClick = onReply)
-                        .semantics { contentDescription = "回复 ${reply.authorName}" }
-                        .padding(vertical = spacing.s2),
-                )
-            }
-        }
-    }
-}
-
-
 /**
  * 楼层 ⋯ 菜单：复制链接 / 举报 / 屏蔽作者 / 编辑 / 删除，按服务端声明的权限显示。
  *
@@ -373,6 +336,12 @@ private fun FloorMenu(post: ThreadPost, onEvent: (ThreadEvent) -> Unit) {
                         FloorMenuRow("屏蔽作者") {
                             open = false
                             onEvent(ThreadEvent.BlockAuthor(post.id))
+                        }
+                    }
+                    if (!post.isOwn && post.floor != 1L) {
+                        FloorMenuRow("屏蔽本楼") {
+                            open = false
+                            onEvent(ThreadEvent.BlockPost(post.id))
                         }
                     }
                     if (post.canEdit) {

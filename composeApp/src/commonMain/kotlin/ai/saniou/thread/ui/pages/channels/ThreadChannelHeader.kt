@@ -76,6 +76,8 @@ internal fun ChannelHeader(
     onEvent: (ChannelEvent) -> Unit,
     onBack: (() -> Unit)?,
     onOpenDirectory: (() -> Unit)? = null,
+    /** Reveals/focuses the in-forum search field; only offered where the source really has it. */
+    onOpenSearch: (() -> Unit)? = null,
 ) {
     val colors = ThreadTheme.colors
     val typography = ThreadTheme.typography
@@ -90,6 +92,7 @@ internal fun ChannelHeader(
             onBack = onBack,
             backContentDescription = "返回频道列表",
             actions = {
+                SearchAction(state, onOpenSearch)
                 DirectoryAction(onOpenDirectory)
                 RefreshTopicsAction(onEvent)
             },
@@ -144,6 +147,9 @@ internal fun ChannelHeader(
                     )
                     DirectoryAction(onOpenDirectory)
                     RefreshTopicsAction(onEvent)
+                    // 吧内搜索 lives in the header: it focuses the source's own searchChannelPage
+                    // field below. Absent when the connector has no in-forum endpoint.
+                    SearchAction(state, onOpenSearch)
                     // 44dp accent CTA: the primary action of this band. The 56dp toolbar
                     // row leaves it 6dp of breathing room on each side.
                     LocalChannelComposeAffordance.current?.let { affordance ->
@@ -212,6 +218,21 @@ internal fun ChannelHeader(
                 onSelectClassify = { id -> onEvent(ChannelForumEvent.SetClassify(id)) },
             )
         }
+    }
+}
+
+@Composable
+private fun SearchAction(state: ChannelState, onOpenSearch: (() -> Unit)?) {
+    if (onOpenSearch == null || !state.supportsSearch || state.selectedChannel == null) return
+    val colors = ThreadTheme.colors
+    ThreadIconButton(
+        contentDescription = "吧内搜索",
+        onClick = onOpenSearch,
+        modifier = Modifier.testTag(ThreadChannelsTestTags.ChannelSearch),
+        variant = ThreadIconButtonVariant.Plain,
+        size = ThreadIconButtonSize.Small,
+    ) {
+        ThreadIcon(name = ThreadIconName.Search, tint = colors.inkMuted)
     }
 }
 

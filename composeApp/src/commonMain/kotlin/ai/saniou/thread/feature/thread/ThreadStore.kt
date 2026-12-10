@@ -154,6 +154,23 @@ class ThreadStore(
                 )
             }
 
+            /** 楼中楼 点赞; failure reverses the row and names the parent it belongs to. */
+            is ThreadEffect.SetNestedLike -> scope.launch {
+                dependencies.setNestedReplyLiked(
+                    topicId = effect.topicId,
+                    replyId = effect.replyId,
+                    liked = effect.liked,
+                ).onFailure { error ->
+                    emit(
+                        ThreadEvent.NestedLikeFailed(
+                            postId = mutableState.value.nestedParent(effect.replyId)?.id.orEmpty(),
+                            replyId = effect.replyId,
+                            message = error.message,
+                        ),
+                    )
+                }
+            }
+
             is ThreadEffect.SetSaved -> scope.launch {
                 val topicId = mutableState.value.header?.topicId.orEmpty()
                 dependencies.setPostSaved(topicId, effect.postId, effect.saved)
@@ -236,6 +253,14 @@ class ThreadStore(
                     onFailure = { error ->
                         emit(ThreadEvent.BlockAuthorFailed(error.message))
                     },
+                )
+            }
+
+            /** 屏蔽单楼: write the POST-scoped rule; the row becomes a placeholder on reload. */
+            is ThreadEffect.BlockPost -> scope.launch {
+                dependencies.blockPost(effect.sourceId, effect.postId).fold(
+                    onSuccess = { emit(ThreadEvent.BlockPostSucceeded(effect.postId)) },
+                    onFailure = { emit(ThreadEvent.BlockPostFailed(it.message)) },
                 )
             }
 

@@ -77,6 +77,8 @@ fun ThreadReaderHost(
     toastHost: ThreadToastHostState? = null,
     modifier: Modifier = Modifier,
     onBack: (() -> Unit)? = null,
+    /** Opens a real user profile as (sourceId, userId); null keeps author taps inert. */
+    onOpenProfile: ((String, String) -> Unit)? = null,
     /** Pane tag; a page that composes the reader in its own workspace names it locally. */
     testTag: String = ThreadChannelsTestTags.Reader,
     backContentDescription: String = "返回主题列表",
@@ -109,6 +111,7 @@ fun ThreadReaderHost(
         onEvent = store::dispatch,
         modifier = modifier,
         onBack = onBack,
+        onOpenProfile = onOpenProfile,
         testTag = testTag,
         backContentDescription = backContentDescription,
     )
@@ -127,6 +130,7 @@ fun ThreadReaderPane(
     onEvent: (ThreadEvent) -> Unit,
     modifier: Modifier = Modifier,
     onBack: (() -> Unit)? = null,
+    onOpenProfile: ((String, String) -> Unit)? = null,
     testTag: String = ThreadChannelsTestTags.Reader,
     backContentDescription: String = "返回主题列表",
 ) {
@@ -178,7 +182,12 @@ fun ThreadReaderPane(
                 },
                 label = "thread-reader-topic",
             ) { current ->
-                ReaderBody(state = current, onEvent = onEvent, modifier = Modifier.fillMaxSize())
+                ReaderBody(
+                    state = current,
+                    onEvent = onEvent,
+                    onOpenProfile = onOpenProfile,
+                    modifier = Modifier.fillMaxSize(),
+                )
             }
             when {
                 state.canCompose -> ComposerDock(state = state, onEvent = onEvent)
@@ -194,7 +203,11 @@ fun ThreadReaderPane(
 }
 
 @Composable
-internal fun ReaderFloors(state: ThreadState, onEvent: (ThreadEvent) -> Unit) {
+internal fun ReaderFloors(
+    state: ThreadState,
+    onEvent: (ThreadEvent) -> Unit,
+    onOpenProfile: ((String, String) -> Unit)? = null,
+) {
     val spacing = ThreadTheme.spacing
     val motion = ThreadTheme.motion
     val scope = rememberCoroutineScope()
@@ -215,7 +228,9 @@ internal fun ReaderFloors(state: ThreadState, onEvent: (ThreadEvent) -> Unit) {
             // The rail owns this gutter, so no floor's actions can slide under it.
             contentPadding = PaddingValues(end = ThreadLayout.readerGutter),
         ) {
-            item(key = "reader-title") { ReaderTitleBlock(state = state, onEvent = onEvent) }
+            item(key = "reader-title") {
+                ReaderTitleBlock(state = state, onEvent = onEvent, onOpenProfile = onOpenProfile)
+            }
             itemsIndexed(items = posts, key = { _, post -> post.id }) { index, post ->
                 PostFloor(
                     post = post,
@@ -223,9 +238,16 @@ internal fun ReaderFloors(state: ThreadState, onEvent: (ThreadEvent) -> Unit) {
                     likeLabel = state.dialect.likeLabel,
                     canReply = state.canCompose,
                     supportsPollVoting = state.dialect.supportsPollVoting,
+                    supportsReport = state.dialect.supportsReport,
+                    supportsNestedActions = state.dialect.supportsNestedActions,
                     nested = state.visibleNested(post),
                     nestedTotal = state.nestedTotal(post),
                     canLoadNested = state.canLoadMoreNested(post),
+                    onOpenProfile = { authorId ->
+                        state.header?.sourceId?.let { sourceId ->
+                            onOpenProfile?.invoke(sourceId, authorId)
+                        }
+                    },
                     onEvent = onEvent,
                 )
                 // The board separates floors with whitespace, not rules.

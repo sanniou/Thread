@@ -216,6 +216,19 @@ interface ThreadDependencies : ComposerDependencies, ThreadReferencePort {
     suspend fun setPostLiked(request: SetLike): Result<Long?> = Result.success(null)
 
     /**
+     * Like/unlike one 楼中楼 (sub-post).
+     *
+     * Kept apart from [setPostLiked] because only some connectors address a sub-post
+     * separately (Tieba `obj_type=2`). The default fails so a source that never wired it
+     * keeps its 赞 control hidden instead of agreeing the parent floor.
+     */
+    suspend fun setNestedReplyLiked(
+        topicId: String,
+        replyId: String,
+        liked: Boolean,
+    ): Result<Unit> = Result.failure(UnsupportedOperationException("该来源未接入楼中楼点赞"))
+
+    /**
      * Cast ([direction] `1`/`-1`) or withdraw (`null`) one Q&A post vote.
      *
      * The result is the server's own aggregate after the mutation, never a locally computed
@@ -309,6 +322,15 @@ interface ThreadDependencies : ComposerDependencies, ThreadReferencePort {
         Result.failure(UnsupportedOperationException("该来源未接入标记未读"))
 
     suspend fun blockAuthor(sourceId: String, authorId: String): Result<Unit> = Result.success(Unit)
+
+    /**
+     * 屏蔽单楼: persist a POST-scoped local rule naming [postId] on [sourceId].
+     *
+     * Default fails, so the ⋯ row is only offered where the block store can really write
+     * one. The rule is local; no source exposes a server-side single-post block.
+     */
+    suspend fun blockPost(sourceId: String, postId: String): Result<Unit> =
+        Result.failure(UnsupportedOperationException("该来源未接入屏蔽楼层"))
 
     suspend fun markRead(sourceId: String, topicId: String, postIds: Set<String>): Result<Unit> =
         Result.success(Unit)

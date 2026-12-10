@@ -45,6 +45,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -64,7 +65,11 @@ private val ReaderCoverHeight = 180.dp
  * the payload reported one — never a computed "N 分钟前".
  */
 @Composable
-internal fun ReaderTitleBlock(state: ThreadState, onEvent: (ThreadEvent) -> Unit) {
+internal fun ReaderTitleBlock(
+    state: ThreadState,
+    onEvent: (ThreadEvent) -> Unit,
+    onOpenProfile: ((String, String) -> Unit)? = null,
+) {
     val colors = ThreadTheme.colors
     val typography = ThreadTheme.typography
     val spacing = ThreadTheme.spacing
@@ -76,6 +81,13 @@ internal fun ReaderTitleBlock(state: ThreadState, onEvent: (ThreadEvent) -> Unit
     val bylineTime = original?.timeLabel?.takeIf { it.isNotBlank() }
         ?: header.lastReplyLabel.orEmpty()
     val floorTotal = state.totalItems
+    val authorProfileClick: (() -> Unit)? = if (
+        header.authorId.isNotBlank() && onOpenProfile != null
+    ) {
+        { onOpenProfile(header.sourceId, header.authorId) }
+    } else {
+        null
+    }
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -143,6 +155,14 @@ internal fun ReaderTitleBlock(state: ThreadState, onEvent: (ThreadEvent) -> Unit
                 name = header.authorName,
                 size = ThreadLayout.avatarMedium,
                 url = header.authorAvatarUrl,
+                modifier = if (authorProfileClick != null) {
+                    Modifier
+                        .clip(RoundedCornerShape(ThreadTheme.radius.full))
+                        .clickable(role = Role.Button, onClick = authorProfileClick)
+                        .semantics { contentDescription = "打开 ${header.authorName} 的用户主页" }
+                } else {
+                    Modifier
+                },
             )
             Column(
                 modifier = Modifier.weight(1f),
@@ -153,6 +173,16 @@ internal fun ReaderTitleBlock(state: ThreadState, onEvent: (ThreadEvent) -> Unit
                     style = typography.bodyStrong.copy(color = colors.ink),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                    modifier = if (authorProfileClick != null) {
+                        Modifier
+                            .clip(RoundedCornerShape(ThreadTheme.radius.sm))
+                            .clickable(role = Role.Button, onClick = authorProfileClick)
+                            .semantics {
+                                contentDescription = "打开 ${header.authorName} 的用户主页"
+                            }
+                    } else {
+                        Modifier
+                    },
                 )
                 val meta = buildList {
                     if (bylineTime.isNotBlank()) add(bylineTime)
@@ -186,6 +216,35 @@ internal fun ReaderTitleBlock(state: ThreadState, onEvent: (ThreadEvent) -> Unit
                 )
             }
             TitleMenu(state = state, original = original, onEvent = onEvent)
+        }
+        // 只看楼主 / 倒序: real server-side filters. Each chip exists only for a source that
+        // declared the capability; pressing it dispatches the reducer's own toggle, which
+        // re-reads the topic with the flag instead of re-sorting the loaded rows.
+        if (state.dialect.supportsPoOnly || state.dialect.supportsReverse) {
+            Row(
+                modifier = Modifier.widthIn(max = measure),
+                horizontalArrangement = Arrangement.spacedBy(spacing.s6),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (state.dialect.supportsPoOnly) {
+                    ThreadChip(
+                        label = "只看楼主",
+                        variant = ThreadChipVariant.Filter,
+                        selected = state.poOnly,
+                        onClick = { onEvent(ThreadEvent.TogglePoOnly) },
+                        modifier = Modifier.testTag(ThreadPoOnlyTag),
+                    )
+                }
+                if (state.dialect.supportsReverse) {
+                    ThreadChip(
+                        label = "倒序",
+                        variant = ThreadChipVariant.Filter,
+                        selected = state.reverse,
+                        onClick = { onEvent(ThreadEvent.ToggleReverse) },
+                        modifier = Modifier.testTag(ThreadReverseTag),
+                    )
+                }
+            }
         }
         if (header.tags.isNotEmpty()) {
             Row(
@@ -245,7 +304,8 @@ private fun TitleMenu(
         state.jumpCapability?.accuracy != JumpAccuracy.UNSUPPORTED
     val canReport = state.dialect.supportsReport && original?.canReport == true
     val canSave = state.dialect.supportsSave && original != null
-    if (!canJump && !canReport && !canSave) return
+    val hasLink = state.header?.link?.isNotBlank() == true
+    if (!canJump && !canReport && !canSave && !hasLink) return
     var open by remember { mutableStateOf(false) }
     Box {
         ThreadIconButton(
@@ -267,6 +327,16 @@ private fun TitleMenu(
                     level = ThreadSurfaceLevel.Raised,
                     contentPadding = spacing.s6,
                 ) {
+                    if (hasLink) {
+                        TitleMenuRow("分享主题") {
+                            open = false
+                            onEvent(ThreadEvent.ShareThread)
+                        }
+                        TitleMenuRow("复制链接") {
+                            open = false
+                            onEvent(ThreadEvent.CopyThreadLink)
+                        }
+                    }
                     if (canJump) {
                         TitleMenuRow("跳转楼层") {
                             open = false
@@ -309,6 +379,10 @@ private fun TitleMenuRow(label: String, onClick: () -> Unit) {
 
 /** Tag for the title-level ⋯ control, so a test can prove it anchors the real actions. */
 const val ThreadTitleMenuTag: String = "thread-title-menu"
+
+/** Tags of the two reader filter chips; each exists only where the source declared it. */
+const val ThreadPoOnlyTag: String = "thread-reader-po-only"
+const val ThreadReverseTag: String = "thread-reader-reverse"
 
 /** 1.2k style shortening; the value is real, only the formatting is compact. */
 internal fun compactCountThread(value: Long): String = when {

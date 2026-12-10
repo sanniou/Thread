@@ -93,6 +93,9 @@ object ThreadReducer {
         is ThreadEvent.NestedRepliesLoaded,
         is ThreadEvent.NestedRepliesFailed,
         is ThreadEvent.CopyNestedReplyText,
+        is ThreadEvent.ReportNestedReply,
+        is ThreadEvent.ToggleNestedLike,
+        is ThreadEvent.NestedLikeFailed,
         is ThreadEvent.ToggleBodyExpanded,
         is ThreadEvent.MarkRead -> ThreadReducerNested.reduce(state, event)
 

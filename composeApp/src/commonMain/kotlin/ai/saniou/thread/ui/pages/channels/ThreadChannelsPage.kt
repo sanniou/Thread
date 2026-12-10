@@ -86,6 +86,9 @@ object ThreadChannelsTestTags {
     /** Secondary catalog filter toggle beside the search entry. */
     const val FilterToggle: String = "thread-channels-filter-toggle"
 
+    /** 吧内搜索 entry in the channel header; opens the source's in-forum search field. */
+    const val ChannelSearch: String = "thread-channels-channel-search"
+
     /** Draggable pane dividers; widths persist through AppearancePreferences. */
     const val ChannelDivider: String = "thread-channels-channel-divider"
     const val TopicDivider: String = "thread-channels-topic-divider"
@@ -142,6 +145,8 @@ fun ThreadChannelsPage(
     refreshRequest: Int = 0,
     /** A topic the server accepted; the host toasts 发布成功 and routes it. */
     onTopicPublished: (PublishedTopic) -> Unit = {},
+    /** Opens the real profile surface as (sourceId, userId); null keeps author taps inert. */
+    onOpenProfile: ((String, String) -> Unit)? = null,
 ) {
     val scope = rememberCoroutineScope()
     val store = remember(channelDependencies) {
@@ -322,6 +327,7 @@ fun ThreadChannelsPage(
             channel = selectedChannel,
             modifier = paneModifier,
             onBack = onBack,
+            onOpenProfile = onOpenProfile,
         )
     }
 
@@ -396,53 +402,6 @@ fun ThreadChannelsPage(
             }
         }
     }
-}
-
-@Composable
-private fun ReaderSlot(
-    state: ai.saniou.thread.feature.channels.ChannelState,
-    selection: ThreadChannelsSelection,
-    threadDependencies: ThreadDependencies,
-    toastHost: ThreadToastHostState?,
-    channel: ChannelItem?,
-    modifier: Modifier,
-    onBack: (() -> Unit)?,
-) {
-    val source = state.selectedSource
-    val topicId = selection.topicId
-    if (topicId == null || source == null) {
-        Column(
-            modifier = modifier
-                .fillMaxSize()
-                .testTag(ThreadChannelsTestTags.Reader),
-        ) {
-            ReaderToolbar(
-                title = "阅读",
-                subtitle = channel?.title,
-                onBack = onBack,
-                onRefresh = null,
-            )
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                ThreadEmpty(
-                    title = "没有打开的主题",
-                    message = "在主题列表里选一个主题，楼层会在这里打开。",
-                )
-            }
-        }
-        return
-    }
-    ThreadReaderHost(
-        topicId = topicId,
-        sourceId = source.id,
-        sourceName = source.name,
-        accent = source.accent,
-        capabilities = source.capabilities,
-        channelName = channel?.title.orEmpty(),
-        dependencies = threadDependencies,
-        toastHost = toastHost,
-        modifier = modifier,
-        onBack = onBack,
-    )
 }
 
 private fun List<ChannelItem>.allChannelIds(): Set<String> =

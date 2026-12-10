@@ -187,6 +187,9 @@ sealed interface ThreadEvent {
     data class MarkTopicUnreadFailed(val message: String? = null) : ThreadEvent
     data class CopyPostLink(val postId: String) : ThreadEvent
 
+    /** 复制主题链接: the source-reported topic URL, never a constructed one. */
+    data object CopyThreadLink : ThreadEvent
+
     /**
      * Copy the body of one 楼中楼 / nested reply.
      *
@@ -199,9 +202,35 @@ sealed interface ThreadEvent {
         val postId: String,
         val replyId: String,
     ) : ThreadEvent
+
+    /** 举报 one 楼中楼 through the source's own report path; hidden where it has none. */
+    data class ReportNestedReply(
+        val postId: String,
+        val replyId: String,
+    ) : ThreadEvent
+
+    /** 点赞 / 取消赞 one 楼中楼; Tieba agrees sub-posts with `obj_type=2`. */
+    data class ToggleNestedLike(
+        val postId: String,
+        val replyId: String,
+    ) : ThreadEvent
+
+    /** The nested like call failed; [postId] is the parent floor, [replyId] the sub-post. */
+    data class NestedLikeFailed(
+        val postId: String,
+        val replyId: String,
+        val message: String? = null,
+    ) : ThreadEvent
     data class SharePost(val postId: String) : ThreadEvent
     data class ReportPost(val postId: String) : ThreadEvent
     data class BlockAuthor(val postId: String) : ThreadEvent
+
+    /** 屏蔽单楼: a POST-scoped local rule that hides exactly this floor. */
+    data class BlockPost(val postId: String) : ThreadEvent
+
+    /** The post-scoped rule was persisted; the floor turns into a placeholder on reload. */
+    data class BlockPostSucceeded(val postId: String) : ThreadEvent
+    data class BlockPostFailed(val message: String? = null) : ThreadEvent
 
     /**
      * The local block rule could not be written. Unlike a silent menu close, the
@@ -634,6 +663,13 @@ sealed interface ThreadEffect {
     data class DiscardDraft(val topicId: String) : ThreadEffect
     data class SendReply(val draft: ReplyDraft) : ThreadEffect
     data class SetLike(val topicId: String, val postId: String, val liked: Boolean) : ThreadEffect
+
+    /** 楼中楼 like; [replyId] is the sub-post id the source's `obj_type=2` call wants. */
+    data class SetNestedLike(
+        val topicId: String,
+        val replyId: String,
+        val liked: Boolean,
+    ) : ThreadEffect
     data class SetSaved(val postId: String, val saved: Boolean) : ThreadEffect
     data class CopyText(val text: String) : ThreadEffect
     data class ShareThread(val title: String, val link: String) : ThreadEffect
@@ -663,6 +699,9 @@ sealed interface ThreadEffect {
     /** `PostActionConnector.recoverPost`; a source without the endpoint fails honestly. */
     data class RecoverPost(val postId: String) : ThreadEffect
     data class BlockAuthor(val authorId: String, val authorName: String) : ThreadEffect
+
+    /** Write the POST-scoped rule through the local block store. */
+    data class BlockPost(val sourceId: String, val postId: String) : ThreadEffect
     data class EditPost(
         val topicId: String,
         val postId: String,

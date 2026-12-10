@@ -36,6 +36,9 @@ internal val PreviewTiebaCapabilities = SourceCapabilities(
     supportsTopicCreation = true,
     commentPageSize = 30,
     hasSubComments = true,
+    // The real Tieba source agrees sub-posts with `obj_type=2`; previews must match it or the
+    // nested 赞/举报 actions disappear from every screenshot while working in production.
+    supportsNestedReplyActions = true,
     hasUpvote = true,
     hasDownvote = true,
     hasPoOnly = true,

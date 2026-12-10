@@ -72,6 +72,7 @@ internal fun buildThreadHeader(
         channelName = topic?.channelName ?: metadata?.channelName.orEmpty(),
         title = metadata?.title ?: topic?.title.orEmpty(),
         authorName = topic?.author?.name ?: metadata?.author?.name.orEmpty(),
+        authorId = (topic?.author ?: metadata?.author)?.id.orEmpty(),
         authorAvatarUrl = (topic?.author ?: metadata?.author)?.avatar.orEmpty(),
         coverUrl = coverUrl,
         replyCount = metadata?.commentCount ?: topic?.commentCount ?: comments.size.toLong(),
