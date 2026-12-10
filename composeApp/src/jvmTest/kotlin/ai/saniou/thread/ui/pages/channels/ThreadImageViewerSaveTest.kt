@@ -17,6 +17,8 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toAwtImage
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.platform.ClipboardManager
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -25,11 +27,13 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
+import androidx.compose.ui.text.AnnotatedString
 import java.io.File
 import javax.imageio.ImageIO
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
@@ -64,25 +68,73 @@ class ThreadImageViewerSaveTest {
         ThreadImageItem(url = "https://h.test/photos/two.jpg", description = "第二张"),
     )
 
+    /** Records the clipboard write the viewer's copy fallback performs. */
+    private class FakeClipboardManager : ClipboardManager {
+        var text: String? = null
+
+        override fun getText(): AnnotatedString? = text?.let(::AnnotatedString)
+
+        override fun setText(annotatedString: AnnotatedString) {
+            text = annotatedString.text
+        }
+
+        override fun hasText(): Boolean = text != null
+    }
+
     /** The viewer over a fake port; the loader is pinned so nothing touches the network. */
     @Composable
-    private fun Host(service: MediaFileService?) {
+    private fun Host(
+        service: MediaFileService?,
+        onShare: ((String) -> Unit)? = null,
+        clipboard: ClipboardManager = FakeClipboardManager(),
+    ) {
         val state = remember {
             // Qualified: inside `apply` a bare `items` is the state's own (empty) list.
             ThreadImageViewerState().apply { open(this@ThreadImageViewerSaveTest.items, 0) }
         }
         CompositionLocalProvider(
             LocalMediaFileService provides service,
+            LocalClipboardManager provides clipboard,
             LocalThreadRemoteImageLoad provides { _ ->
                 ThreadRemoteImageLoad(ThreadImagePhase.Loaded) {}
             },
         ) {
             ThreadTheme(mode = ThreadThemeMode.Paper, reducedMotion = true) {
                 Box(modifier = Modifier.fillMaxSize()) {
-                    ThreadImageViewerHost(state = state)
+                    ThreadImageViewerHost(state = state, onShare = onShare)
                 }
             }
         }
+    }
+
+    @Test
+    fun shareWithAPlatformSheetReportsThatTheSheetOpened() = runDesktopComposeUiTest(width = 1200, height = 800) {
+        var shared: String? = null
+        val clipboard = FakeClipboardManager()
+        setContent {
+            Host(service = null, onShare = { url -> shared = url }, clipboard = clipboard)
+        }
+        waitForIdle()
+
+        onNodeWithContentDescription("分享图片").performClick()
+        waitForIdle()
+
+        assertEquals("https://h.test/photos/one.jpg", shared)
+        onNodeWithText("已打开分享").assertExists()
+        assertNull(clipboard.text)
+    }
+
+    @Test
+    fun shareWithoutAPlatformSheetCopiesTheUrlAndSaysSo() = runDesktopComposeUiTest(width = 1200, height = 800) {
+        val clipboard = FakeClipboardManager()
+        setContent { Host(service = null, clipboard = clipboard) }
+        waitForIdle()
+
+        onNodeWithContentDescription("分享图片").performClick()
+        waitForIdle()
+
+        assertEquals("https://h.test/photos/one.jpg", clipboard.text)
+        onNodeWithText("已复制图片链接").assertExists()
     }
 
     @Test

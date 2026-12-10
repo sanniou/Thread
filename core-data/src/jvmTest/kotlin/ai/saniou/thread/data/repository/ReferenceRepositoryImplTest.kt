@@ -29,12 +29,27 @@ class ReferenceRepositoryImplTest {
                 comment.images.single().originalUrl,
             )
             assertEquals(listOf(7L), api.refHtmlCalls)
+            assertEquals("https://www.nmbxd1.com", api.refHtmlUrls.single())
 
             // A second collection must be served by the local row, not the remote parser.
             val cached = repository.getReference(7).first()
             assertEquals(comment.id, cached.id)
             assertEquals("引用标题", cached.title)
             assertEquals(listOf(7L), api.refHtmlCalls)
+        }
+    }
+
+    @Test
+    fun aConfiguredRefHostIsUsedForTheHtmlFetch() = runBlocking {
+        TestDb().use { db ->
+            val api = FakeNmbXdApi(onRefHtml = { id -> referenceHtml(id) })
+            val repository = ReferenceRepositoryImpl(api, db.database) {
+                "https://ref-pin.test"
+            }
+
+            repository.getReference(11).first()
+
+            assertEquals("https://ref-pin.test", api.refHtmlUrls.single())
         }
     }
 

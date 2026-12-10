@@ -176,4 +176,49 @@ class AccountStoreTest {
         assertTrue(store.state.value.loaded)
         store.stop()
     }
+
+    @Test
+    fun importingASiteCookieCallsTheLoginPortAndClosesTheSheet() = runTest {
+        val dependencies = FakeAccountDependencies(accounts).apply {
+            siteCookiesResult = Result.success(
+                listOf(SiteCookie(id = "9", name = "备用饼干", value = "hash-9")),
+            )
+        }
+        val store = AccountStore(dependencies, this)
+        store.start()
+        advanceUntilIdle()
+
+        store.dispatch(AccountEvent.SelectSource("nmb"))
+        store.dispatch(AccountEvent.StartSiteCookieImport)
+        advanceUntilIdle()
+
+        assertEquals(listOf("nmb"), dependencies.siteCookieCalls)
+        assertEquals("备用饼干", store.state.value.siteCookies?.cookies?.single()?.name)
+
+        store.dispatch(AccountEvent.ImportSiteCookie("9"))
+        advanceUntilIdle()
+
+        assertEquals("hash-9", dependencies.loginCalls.last().second["cookie"])
+        assertNull(store.state.value.siteCookies)
+        assertNotNull(store.state.value.notice)
+        store.stop()
+    }
+
+    @Test
+    fun aSiteCookieListFailureStaysInTheSheet() = runTest {
+        val dependencies = FakeAccountDependencies(accounts).apply {
+            siteCookiesResult = Result.failure(IllegalStateException("站点拒绝读取饼干"))
+        }
+        val store = AccountStore(dependencies, this)
+        store.start()
+        advanceUntilIdle()
+
+        store.dispatch(AccountEvent.SelectSource("nmb"))
+        store.dispatch(AccountEvent.StartSiteCookieImport)
+        advanceUntilIdle()
+
+        assertEquals("站点拒绝读取饼干", store.state.value.siteCookies?.error)
+        assertFalse(store.state.value.siteCookies?.loading == true)
+        store.stop()
+    }
 }

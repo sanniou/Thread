@@ -154,6 +154,12 @@ sealed interface ThreadEvent {
     data class ToggleSaved(val postId: String) : ThreadEvent
     data class SaveFailed(val postId: String, val message: String? = null) : ThreadEvent
 
+    /** NMB cloud subscription of this topic was read or written. */
+    data class SubscriptionLoaded(val subscribed: Boolean) : ThreadEvent
+    data object ToggleSubscription : ThreadEvent
+    data class SubscriptionSettled(val subscribed: Boolean) : ThreadEvent
+    data class SubscriptionFailed(val message: String? = null) : ThreadEvent
+
     data class OpenMenu(val postId: String) : ThreadEvent
     data object DismissMenu : ThreadEvent
 
@@ -674,6 +680,9 @@ sealed interface ThreadEffect {
         val liked: Boolean,
     ) : ThreadEffect
     data class SetSaved(val postId: String, val saved: Boolean) : ThreadEffect
+
+    /** Writes the NMB cloud subscription (`addFeed`/`delFeed`) for the open topic. */
+    data class SetSubscription(val topicId: String, val subscribed: Boolean) : ThreadEffect
     data class CopyText(val text: String) : ThreadEffect
     data class ShareThread(val title: String, val link: String) : ThreadEffect
 

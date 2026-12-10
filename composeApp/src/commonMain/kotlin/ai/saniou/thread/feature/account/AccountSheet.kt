@@ -104,6 +104,7 @@ fun AccountSheet(
         val switch = state.pendingSwitch
         val copyTarget = state.copyTarget
         val qr = state.qrImport
+        val siteCookies = state.siteCookies
         val revokeTarget = state.revokeTarget
         when {
             signOut != null -> SignOutConfirm(state, signOut, onEvent)
@@ -115,6 +116,10 @@ fun AccountSheet(
             )
 
             qr != null -> AccountQrImportSheet(state = state, qr = qr, onEvent = onEvent)
+            siteCookies != null -> AccountSiteCookieSheetView(
+                sheet = siteCookies,
+                onEvent = onEvent,
+            )
             revokeTarget != null -> AccountRevokeSheet(
                 account = revokeTarget,
                 sourceName = state.source(revokeTarget.sourceId)?.name ?: revokeTarget.sourceId,
@@ -307,6 +312,20 @@ private fun AccountListSheet(
                     )
                 }
             }
+        }
+        // The site's own cookie list is a different action from pasting one hash: only a
+        // source that exposes the endpoint (NMB) gets the entry.
+        if (state.canLogin && state.selectedSource?.supportsSiteCookies == true) {
+            Spacer(Modifier.height(spacing.s2))
+            ThreadButton(
+                onClick = { onEvent(AccountEvent.StartSiteCookieImport) },
+                text = "从站点导入饼干",
+                variant = ThreadButtonVariant.Secondary,
+                size = ThreadButtonSize.Regular,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("account-site-cookie-open"),
+            )
         }
 
         if (source != null && !state.canLogin) {

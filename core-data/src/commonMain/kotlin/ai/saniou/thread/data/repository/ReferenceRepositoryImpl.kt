@@ -4,6 +4,7 @@ import ai.saniou.corecommon.coroutines.ioDispatcher
 import ai.saniou.corecommon.utils.toTime
 import ai.saniou.thread.data.mapper.toDomain
 import ai.saniou.thread.data.mapper.toEntity
+import ai.saniou.thread.data.network.NMB_REF_DEFAULT_HOST
 import ai.saniou.thread.data.source.nmb.remote.NmbXdApi
 import ai.saniou.thread.db.Database
 import ai.saniou.thread.domain.model.forum.Comment
@@ -21,6 +22,11 @@ import kotlin.time.ExperimentalTime
 class ReferenceRepositoryImpl(
     private val api: NmbXdApi,
     private val db: Database,
+    /**
+     * Host for `GET /Home/Forum/ref`. The Settings page writes an independent ref host; a
+     * blank/unwired provider keeps the default host the client always used.
+     */
+    private val refBaseUrl: suspend () -> String = { NMB_REF_DEFAULT_HOST },
 ) : ReferenceRepository {
 
     override fun getReference(id: Long): Flow<Comment> =
@@ -32,7 +38,7 @@ class ReferenceRepositoryImpl(
                 if (db.commentQueries.getCommentById("nmb", id.toString())
                         .executeAsOneOrNull() == null
                 ) {
-                    val html = api.refHtml(id)
+                    val html = api.refHtml(refBaseUrl(), id)
                     val parsed = NmbReferenceParser.parse(html, id)
                     db.transaction {
                         db.commentQueries.upsertComment(parsed.comment)

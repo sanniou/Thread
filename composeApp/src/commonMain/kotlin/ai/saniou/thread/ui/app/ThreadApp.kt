@@ -180,6 +180,7 @@ fun ThreadApp(
             onShare = share,
             postDraftRepository = postDraftRepository,
             attachmentPicker = attachmentPicker,
+            blockFilter = DomainContentBlockFilter(repositories.contentBlockRepository),
         )
     }
     val threadDependencies = remember(
@@ -203,6 +204,7 @@ fun ThreadApp(
             onShare = share,
             shareUsesClipboard = onShare == null,
             referenceRepository = referenceRepository,
+            subscriptionRepository = repositories.subscriptionRepository,
             // The reader asks the same account store the old shell asked, so "my floor"
             // stays true instead of silently turning every own post into someone else's.
             currentUserIdFor = { sourceId ->
@@ -299,6 +301,7 @@ fun ThreadApp(
             readLaterRepository = repositories.readLaterRepository,
             postDraftRepository = postDraftRepository,
             sourceRepository = repositories.sourceRepository,
+            subscriptionRepository = repositories.subscriptionRepository,
             chatConnectors = chatConnectors,
             modifier = modifier,
             mode = effectiveMode,
@@ -312,6 +315,9 @@ fun ThreadApp(
             shortcutOverrides = preferences?.shortcutOverrides.orEmpty(),
             onNewWindow = onNewWindow,
             onCycleTheme = cycleTheme,
+            // Only a real platform sheet reaches the viewer. Passing the clipboard fallback
+            // here would make the viewer claim 已打开分享 for a copy nobody can see.
+            onShareImage = threadImageViewerShare(onShare),
         )
         }
     }
@@ -357,3 +363,16 @@ internal fun threadShareAction(
     onShare: ((String, String) -> Unit)?,
     copyText: (String) -> Result<Unit>,
 ): (String, String) -> Unit = onShare ?: { _, link -> copyText(link).getOrThrow() }
+
+/**
+ * The viewer's share port, gated on a real platform sheet.
+ *
+ * Unlike [threadShareAction], this must stay null when the host has no sheet: the viewer
+ * owns its own clipboard fallback and spells it out (已复制图片链接), so handing it the
+ * copy closure would make it report 已打开分享 for a copy that never opened anything.
+ */
+internal fun threadImageViewerShare(
+    onShare: ((String, String) -> Unit)?,
+): ((String) -> Unit)? = onShare?.let { platformShare ->
+    { url -> platformShare("分享图片", url) }
+}

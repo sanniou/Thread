@@ -84,6 +84,33 @@ class DomainCdnSettingsTest {
     }
 
     @Test
+    fun aRefPinIsWrittenIndependentlyOfTheImagePin() = runTest {
+        val repository = FakePolicySettingsRepository()
+        val adapter = adapter(repository)
+
+        val payload = adapter.save(
+            CdnSettings(overrideBase = "https://image-pin.test", refOverrideBase = "https://ref-pin.test"),
+        ).getOrThrow()
+
+        assertEquals("https://image-pin.test", repository.values[NetworkSettingsKeys.CDN_NMB_BASE])
+        assertEquals("https://ref-pin.test", repository.values[NetworkSettingsKeys.CDN_NMB_REF])
+        assertEquals("https://ref-pin.test", payload.settings.refOverrideBase)
+        adapter.close()
+    }
+
+    @Test
+    fun aRefPinNeverMovesTheImageHost() = runTest {
+        val repository = FakePolicySettingsRepository()
+        val adapter = adapter(repository)
+
+        val payload = adapter.save(CdnSettings(refOverrideBase = "https://ref-pin.test")).getOrThrow()
+
+        assertEquals(CdnManager.OFFICIAL_BASE, payload.directory.currentBase)
+        assertEquals("https://ref-pin.test", payload.settings.refOverrideBase)
+        adapter.close()
+    }
+
+    @Test
     fun theProbeReportsTheRealStatusAndLatency() = runTest {
         val repository = FakePolicySettingsRepository()
         val adapter = DomainCdnSettings(

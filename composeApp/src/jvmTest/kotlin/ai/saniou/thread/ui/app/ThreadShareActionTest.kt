@@ -2,6 +2,8 @@ package ai.saniou.thread.ui.app
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
@@ -46,5 +48,22 @@ class ThreadShareActionTest {
         share("标题", "https://example.test/t/1")
 
         assertEquals("标题" to "https://example.test/t/1", shared)
+    }
+
+    /** The viewer must stay on its own honest copy fallback when no sheet exists. */
+    @Test
+    fun viewerShareIsAbsentWithoutAPlatformSheet() {
+        assertNull(threadImageViewerShare(null))
+    }
+
+    @Test
+    fun viewerShareHandsTheImageUrlToTheRealSheet() {
+        var shared: Pair<String, String>? = null
+        val share = threadImageViewerShare({ title, link -> shared = title to link })
+
+        assertNotNull(share)
+        share("https://example.test/photos/one.jpg")
+
+        assertEquals("分享图片" to "https://example.test/photos/one.jpg", shared)
     }
 }

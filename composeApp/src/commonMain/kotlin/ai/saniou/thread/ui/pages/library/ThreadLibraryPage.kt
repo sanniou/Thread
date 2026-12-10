@@ -17,6 +17,8 @@ import ai.saniou.thread.domain.paging.PageToken
 import ai.saniou.thread.domain.repository.HistoryRepository
 import ai.saniou.thread.domain.repository.PostDraftRepository
 import ai.saniou.thread.domain.repository.ReadLaterRepository
+import ai.saniou.thread.domain.repository.SubscriptionRepository
+import ai.saniou.thread.domain.model.forum.Topic
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -81,6 +83,10 @@ class ThreadLibraryDependencies(
      * non-navigable because the dependency carries no route for them.
      */
     val onOpen: ((HistoryItem) -> Unit)? = null,
+    /** NMB's cloud subscription set; null keeps the 订阅 rail row absent. */
+    val subscriptionRepository: SubscriptionRepository? = null,
+    /** Opens one subscription row's topic in the reader; null keeps rows inert. */
+    val onOpenSubscription: ((Topic) -> Unit)? = null,
 )
 
 private sealed interface LibraryRow {
@@ -152,6 +158,7 @@ fun ThreadLibraryPage(
                         Triple(page.items.map { LibraryRow.Saved(it) }, page.next, page.totalItems)
                     }
                 LibrarySection.Drafts -> return
+                LibrarySection.Subscription -> return
             }
             result.fold(
                 onSuccess = { (pageRows, token, total) ->
@@ -173,13 +180,19 @@ fun ThreadLibraryPage(
     }
 
     LaunchedEffect(refreshRequest) {
-        if (refreshRequest != 0 && section != LibrarySection.Drafts) load(append = false)
+        if (refreshRequest != 0 && section != LibrarySection.Drafts &&
+            section != LibrarySection.Subscription
+        ) {
+            load(append = false)
+        }
     }
     LaunchedEffect(section) {
         rows = emptyList()
         next = null
         draftError = null
-        if (section != LibrarySection.Drafts) load(append = false)
+        if (section != LibrarySection.Drafts && section != LibrarySection.Subscription) {
+            load(append = false)
+        }
     }
 
     Box(modifier = modifier.fillMaxSize()) {
@@ -207,14 +220,22 @@ fun ThreadLibraryPage(
                         LibrarySection.History -> historyTotal
                         LibrarySection.ReadLater -> readLaterCount ?: readLaterTotal
                         LibrarySection.Drafts -> drafts.size.toLong()
+                        LibrarySection.Subscription -> null
                     },
                 )
-                LazyColumn(
+                if (section == LibrarySection.Subscription) {
+                    SubscriptionLibrarySection(
+                        repository = dependencies.subscriptionRepository,
+                        onOpen = dependencies.onOpenSubscription,
+                    )
+                } else LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(vertical = spacing.s8),
                     verticalArrangement = Arrangement.spacedBy(spacing.s2),
                 ) {
                     when (section) {
+                        LibrarySection.Subscription -> Unit
+
                         LibrarySection.Drafts -> {
                             if (draftError != null) {
                                 item {

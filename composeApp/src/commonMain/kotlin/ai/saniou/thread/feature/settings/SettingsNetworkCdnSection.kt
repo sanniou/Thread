@@ -106,6 +106,8 @@ internal fun SettingsNetworkCdnSection(
         ThreadDivider(inset = ThreadDividerInset.Start16)
         CdnOverrideField(cdn = cdn, enabled = controls, onEvent = onEvent)
         ThreadDivider(inset = ThreadDividerInset.Start16)
+        CdnRefField(cdn = cdn, enabled = controls, onEvent = onEvent)
+        ThreadDivider(inset = ThreadDividerInset.Start16)
         CdnProbeRow(cdn = cdn, enabled = controls, onEvent = onEvent)
     }
 }
@@ -252,6 +254,48 @@ private fun CdnOverrideField(
                 modifier = Modifier.testTag("settings-cdn-override-save"),
             )
         }
+    }
+}
+
+@Composable
+private fun CdnRefField(
+    cdn: CdnState,
+    enabled: Boolean,
+    onEvent: (SettingsEvent) -> Unit,
+) {
+    val spacing = ThreadTheme.spacing
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = spacing.s5, vertical = spacing.s4)
+            .testTag("settings-cdn-ref"),
+        verticalArrangement = Arrangement.spacedBy(spacing.s2),
+    ) {
+        SettingsLabel(
+            title = "参考页面主机",
+            summary = "引用内容 HTML 的独立主机，留空用默认；不影响图片与接口。",
+            enabled = enabled,
+        )
+        ThreadTextField(
+            value = cdn.refDraft,
+            onValueChange = { onEvent(CdnEvent.CdnRefOverrideChanged(it)) },
+            placeholder = "https://www.nmbxd1.com",
+            error = cdn.refError,
+            helper = if (cdn.refDirty) "有未保存的修改" else "保存后立即用于引用读取",
+            enabled = enabled,
+            imeAction = ImeAction.Done,
+            onImeAction = { onEvent(CdnEvent.CdnRefOverrideCommitted) },
+            modifier = Modifier.testTag("settings-cdn-ref-field"),
+            fieldModifier = Modifier.testTag("settings-cdn-ref-input"),
+        )
+        ThreadButton(
+            onClick = { onEvent(CdnEvent.CdnRefOverrideCommitted) },
+            text = "保存主机",
+            variant = ThreadButtonVariant.Secondary,
+            size = ThreadButtonSize.Compact,
+            enabled = enabled && cdn.canSaveRef,
+            modifier = Modifier.testTag("settings-cdn-ref-save"),
+        )
     }
 }
 

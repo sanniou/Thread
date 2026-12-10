@@ -11,7 +11,9 @@ package ai.saniou.thread.feature.account
  */
 object AccountReducer {
 
-    fun reduce(state: AccountState, event: AccountEvent): AccountReduction = when (event) {
+    fun reduce(state: AccountState, event: AccountEvent): AccountReduction {
+        AccountSiteCookieReducer.reduce(state, event)?.let { return it }
+        return when (event) {
         is AccountEvent.Open -> open(state, event)
         is AccountEvent.SourcesLoaded -> sourcesLoaded(state, event.sources)
         is AccountEvent.AccountsLoaded -> accountsLoaded(state, event.accounts)
@@ -19,10 +21,8 @@ object AccountReducer {
             loaded = true,
             errorMessage = event.message,
         ).reduction()
-
         is AccountEvent.SelectSource -> selectSource(state, event.sourceId)
         is AccountEvent.StrategyLoaded -> onStrategyLoaded(state, event)
-
         AccountEvent.StartLogin -> startLogin(state)
         AccountEvent.CancelLogin -> state.copy(
             mode = AccountSheetMode.List,
@@ -30,19 +30,16 @@ object AccountReducer {
             errorMessage = null,
             reauthFor = null,
         ).reduction()
-
         is AccountEvent.SubmitLogin -> submitLogin(state, event)
         is AccountEvent.LoginSucceeded -> loginSucceeded(state, event)
         is AccountEvent.LoginFailed -> state.copy(
             submitting = false,
             errorMessage = event.message,
         ).reduction()
-
         is AccountEvent.RequestSwitch -> requestSwitch(state, event.accountId)
         AccountEvent.ConfirmSwitch -> confirmSwitch(state)
         is AccountEvent.SwitchSucceeded -> switchSucceeded(state, event.accountId)
         is AccountEvent.SwitchFailed -> switchFailed(state, event.message)
-
         is AccountEvent.RequestSignOut -> requestSignOut(state, event.accountId)
         AccountEvent.ConfirmSignOut -> confirmSignOut(state)
         is AccountEvent.SignOutSucceeded -> state.copy(
@@ -66,7 +63,6 @@ object AccountReducer {
             revokeTarget = null,
             errorMessage = event.message,
         ).reduction()
-
         is AccountEvent.RequestCredentialCopy -> requestCredentialCopy(state, event.accountId)
         AccountEvent.ConfirmCredentialCopy -> confirmCredentialCopy(state)
         AccountEvent.CancelCredentialCopy -> state.copy(copyTarget = null).reduction()
@@ -80,7 +76,6 @@ object AccountReducer {
             pendingCopy = null,
             errorMessage = event.message,
         ).reduction()
-
         AccountEvent.StartQrImport -> startQrImport(state)
         is AccountEvent.QrDraftChanged -> state.qrImport?.let { qr ->
             state.copy(qrImport = qr.copy(draft = event.text, error = null)).reduction()
@@ -90,7 +85,6 @@ object AccountReducer {
         is AccountEvent.QrImportRejected -> state.qrImport?.let { qr ->
             state.copy(qrImport = qr.copy(submitting = false, error = event.message)).reduction()
         } ?: state.reduction()
-
         AccountEvent.CancelQrImport -> state.copy(qrImport = null).reduction()
         AccountEvent.DismissNotice -> state.copy(notice = null).reduction()
 
@@ -100,7 +94,6 @@ object AccountReducer {
             copyTarget = null,
             revokeTarget = null,
         ).reduction()
-
         AccountEvent.DismissError -> state.copy(errorMessage = null).reduction()
         AccountEvent.Close -> state.copy(
             mode = AccountSheetMode.Closed,
@@ -118,9 +111,13 @@ object AccountReducer {
             pendingCopy = null,
             notice = null,
             qrImport = null,
+            siteCookies = null,
             reauthFor = null,
             revokeTarget = null,
         ).reduction()
+        // The site-cookie events are routed by AccountSiteCookieReducer before this when.
+        else -> state.reduction()
+    }
     }
 
     private fun open(state: AccountState, event: AccountEvent.Open): AccountReduction {

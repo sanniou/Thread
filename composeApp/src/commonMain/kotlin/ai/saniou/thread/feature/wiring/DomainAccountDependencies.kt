@@ -9,6 +9,7 @@ import ai.saniou.thread.domain.repository.SourceRepository
 import ai.saniou.thread.domain.source.CredentialRejectedException
 import ai.saniou.thread.feature.account.AccountDependencies
 import ai.saniou.thread.feature.account.AccountSource
+import ai.saniou.thread.feature.account.SiteCookie
 import ai.saniou.thread.feature.account.Account
 import ai.saniou.thread.feature.account.AccountVerification
 import ai.saniou.thread.feature.dialect.SourceIdentityTable
@@ -37,11 +38,16 @@ class DomainAccountDependencies(
     private val accountRepository: AccountRepository,
     private val loginRepository: LoginRepository,
     private val sourceRepository: SourceRepository,
+    /** NMB's site-owned cookie list; null keeps every other graph honest. */
+    private val nmbXdApi: ai.saniou.thread.data.source.nmb.remote.NmbXdApi? = null,
 ) : AccountDependencies {
 
     override fun sources(): List<AccountSource> =
         sourceRepository.getAvailableSources().map { source ->
-            source.toAccountSource(supportsRevoke = loginRepository.supportsRevoke(source.id))
+            source.toAccountSource(
+                supportsRevoke = loginRepository.supportsRevoke(source.id),
+                supportsSiteCookies = source.id == "nmb" && nmbXdApi != null,
+            )
         }
 
     override fun strategy(sourceId: String): LoginStrategy? =
@@ -67,6 +73,27 @@ class DomainAccountDependencies(
 
     override suspend fun login(sourceId: String, inputs: Map<String, String>): Result<Account> =
         runCatching { loginRepository.login(sourceId, inputs).toAccount() }
+
+    /**
+     * Reads NMB's own cookie list (`Member/User/Cookie/index.html`).
+     *
+     * The response's `success` is the site's verdict, not a transport detail: a refusal is
+     * reported with its own message instead of becoming an empty list. Values are the
+     * credentials and are handed straight to the login probe; the sheet never prints them.
+     */
+    override suspend fun siteCookies(sourceId: String): Result<List<SiteCookie>> = runCatching {
+        if (sourceId != "nmb") {
+            throw UnsupportedOperationException("来源 $sourceId 没有站点饼干列表")
+        }
+        val api = nmbXdApi ?: throw UnsupportedOperationException("当前图未接入 NMB 饼干接口")
+        val response = api.getCookiesList()
+        if (!response.success) {
+            throw IllegalStateException(response.message.ifBlank { "站点拒绝读取饼干" })
+        }
+        response.cookies.map { cookie ->
+            SiteCookie(id = cookie.id, name = cookie.name, value = cookie.value)
+        }
+    }
 
     /**
      * Re-checks the stored credential through the source's own login connector.
@@ -130,12 +157,16 @@ class DomainAccountDependencies(
 }
 
 /** Source identity for the account sheet; the accent table owns the color mapping. */
-fun Source.toAccountSource(supportsRevoke: Boolean = false): AccountSource = AccountSource(
+fun Source.toAccountSource(
+    supportsRevoke: Boolean = false,
+    supportsSiteCookies: Boolean = false,
+): AccountSource = AccountSource(
     id = id,
     name = name,
     accent = SourceIdentityTable.accentFor(id),
     supportsLogin = capabilities.supportsLogin,
     supportsRevoke = supportsRevoke,
+    supportsSiteCookies = supportsSiteCookies,
 )
 
 /**

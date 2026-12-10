@@ -34,6 +34,7 @@ val testAccountSources: List<AccountSource> = listOf(
         name = "A岛",
         accent = DesignThreadSource.Nmbxd,
         supportsLogin = true,
+        supportsSiteCookies = true,
     ),
 )
 
@@ -102,6 +103,7 @@ class FakeAccountDependencies(
     var verification: AccountVerification = AccountVerification.Valid,
     var credentialResult: Result<String> = Result.success("stored-credential"),
     var revokeResult: Result<Unit> = Result.success(Unit),
+    var siteCookiesResult: Result<List<SiteCookie>> = Result.success(emptyList()),
 ) : AccountDependencies {
 
     private val accountState = MutableStateFlow(accounts)
@@ -115,6 +117,7 @@ class FakeAccountDependencies(
     val verifyCalls: MutableList<Pair<String, String>> = mutableListOf()
     val credentialCalls: MutableList<Pair<String, String>> = mutableListOf()
     val revokeCalls: MutableList<Pair<String, String>> = mutableListOf()
+    val siteCookieCalls: MutableList<String> = mutableListOf()
     var accountSubscriptions: Int = 0
         private set
 
@@ -167,6 +170,11 @@ class FakeAccountDependencies(
     override suspend fun revoke(sourceId: String, accountId: String): Result<Unit> {
         revokeCalls += sourceId to accountId
         return revokeResult
+    }
+
+    override suspend fun siteCookies(sourceId: String): Result<List<SiteCookie>> {
+        siteCookieCalls += sourceId
+        return siteCookiesResult
     }
 
     /** Replaces the observed list, like a DB write re-emitting the repository flow. */

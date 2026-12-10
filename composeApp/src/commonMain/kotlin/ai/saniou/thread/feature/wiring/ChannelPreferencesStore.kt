@@ -23,11 +23,13 @@ internal object ChannelPreferencesStore {
         if (store == null) return ChannelPreferences()
         val sorts = runCatching { store.getValue<String>(sortsKey(sourceId)) }.getOrNull()
         val pins = runCatching { store.getValue<String>(pinsKey(sourceId)) }.getOrNull()
+        val favorites = runCatching { store.getValue<String>(favoritesKey(sourceId)) }.getOrNull()
         val autoSign = runCatching {
             store.getValue<Boolean>(ChannelAutoSignSettings.ENABLED_KEY)
         }.getOrNull() == true
         return ChannelPreferences(
             pinnedChannelIds = pins.decodeLines().filter(String::isNotBlank).toSet(),
+            favoriteChannelIds = favorites.decodeLines().filter(String::isNotBlank).distinct(),
             sorts = sorts.decodeLines().mapNotNull { line ->
                 val separator = line.indexOf('\t')
                 if (separator <= 0) return@mapNotNull null
@@ -91,9 +93,56 @@ internal object ChannelPreferencesStore {
         }
     }
 
+    /** Adds/removes one locally favorite board; a failure is reported, never swallowed. */
+    suspend fun saveFavorite(
+        store: SettingsRepository?,
+        sourceId: String,
+        channelId: String,
+        favorite: Boolean,
+    ): Result<Unit> {
+        if (store == null) {
+            return Result.failure(IllegalStateException("当前宿主没有设置存储，关注未保存"))
+        }
+        return write("关注未保存") {
+            val current = runCatching { store.getValue<String>(favoritesKey(sourceId)) }
+                .getOrNull().decodeLines().filter(String::isNotBlank).distinct().toMutableList()
+            if (favorite) {
+                if (channelId !in current) current.add(channelId)
+            } else {
+                current.remove(channelId)
+            }
+            store.saveValue(favoritesKey(sourceId), current.joinToString("\n"))
+        }
+    }
+
+    /** Moves one favorite one step inside the reader's own order. */
+    suspend fun moveFavorite(
+        store: SettingsRepository?,
+        sourceId: String,
+        channelId: String,
+        up: Boolean,
+    ): Result<Unit> {
+        if (store == null) {
+            return Result.failure(IllegalStateException("当前宿主没有设置存储，关注顺序未保存"))
+        }
+        return write("关注顺序未保存") {
+            val current = runCatching { store.getValue<String>(favoritesKey(sourceId)) }
+                .getOrNull().decodeLines().filter(String::isNotBlank).distinct().toMutableList()
+            val index = current.indexOf(channelId)
+            require(index >= 0) { "该板块不在我的关注里" }
+            val target = if (up) index - 1 else index + 1
+            require(target in current.indices) { "已经到边界" }
+            val moved = current.removeAt(index)
+            current.add(target, moved)
+            store.saveValue(favoritesKey(sourceId), current.joinToString("\n"))
+        }
+    }
+
     fun sortsKey(sourceId: String): String = "v2.channel.sorts.$sourceId"
 
     fun pinsKey(sourceId: String): String = "v2.channel.pinned.$sourceId"
+
+    fun favoritesKey(sourceId: String): String = "v2.channel.favorites.$sourceId"
 
     /** One write, one message: the label says which preference and the cause is kept. */
     private inline fun write(label: String, block: () -> Unit): Result<Unit> = runCatching {

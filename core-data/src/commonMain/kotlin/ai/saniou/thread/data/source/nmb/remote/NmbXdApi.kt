@@ -21,6 +21,7 @@ import de.jensklingenberg.ktorfit.http.GET
 import de.jensklingenberg.ktorfit.http.Header
 import de.jensklingenberg.ktorfit.http.POST
 import de.jensklingenberg.ktorfit.http.Query
+import de.jensklingenberg.ktorfit.http.Url
 import io.ktor.client.request.forms.MultiPartFormDataContent
 
 interface NmbXdApi {
@@ -167,8 +168,9 @@ interface NmbXdApi {
      * </div>
      *
      */
-    @GET("https://www.nmbxd1.com/Home/Forum/ref")
+    @GET
     suspend fun refHtml(
+        @Url url: String,
         @Query("id") id: Long
     ): String
 

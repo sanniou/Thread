@@ -185,6 +185,13 @@ data class ThreadState(
      */
     val bookmarkUpdate: BookmarkUpdateOffer? = null,
     val poOnly: Boolean = false,
+    /**
+     * NMB cloud-subscription membership for this topic; null = not known/unavailable.
+     *
+     * Kept beside the header instead of inside it because the subscription is a separate
+     * repository read; [ThreadHeader.subscribed] remains the source's own collected flag.
+     */
+    val subscribed: Boolean? = null,
     /** Server-side `TopicView` filter (热门回复 / 只看顶层 / 只看某人); All by default. */
     val viewFilter: ThreadViewFilter = ThreadViewFilter.All,
     val reverse: Boolean = false,

@@ -17,6 +17,8 @@ data class ChannelPreferences(
     val pinnedChannelIds: Set<String> = emptySet(),
     /** Per-channel persisted ordering; the key is the channel id inside this one source. */
     val sorts: Map<String, ChannelTopicSort> = emptyMap(),
+    /** Local 我的关注, kept in the reader's own order (not the catalog order). */
+    val favoriteChannelIds: List<String> = emptyList(),
     /** Daily automatic 一键签到, read by the background worker through the same setting. */
     val autoSignEnabled: Boolean = false,
 )
@@ -79,6 +81,8 @@ data class ChannelForumsState(
     /** Source the loaded [pinnedChannelIds]/[sorts] belong to. */
     val preferencesSourceId: String? = null,
     val pinnedChannelIds: Set<String> = emptySet(),
+    /** Locally favorite board ids, in the reader's chosen order. */
+    val favoriteChannelIds: List<String> = emptyList(),
     val sorts: Map<String, ChannelTopicSort> = emptyMap(),
     /** Ordering sent by the next topic read; persisted per channel. */
     val sort: ChannelTopicSort = ChannelTopicSort.ReplyTime,
@@ -104,6 +108,8 @@ data class ChannelForumsState(
 
     fun isPinned(channelId: String): Boolean = channelId in pinnedChannelIds
 
+    fun isFavorite(channelId: String): Boolean = channelId in favoriteChannelIds
+
     /** Selected ordering for [channelId], falling back to the source's default. */
     fun sortFor(channelId: String): ChannelTopicSort =
         sorts[channelId] ?: ChannelTopicSort.ReplyTime
@@ -126,6 +132,7 @@ data class ChannelForumsState(
         copy(
             preferencesSourceId = sourceId,
             pinnedChannelIds = preferences.pinnedChannelIds,
+            favoriteChannelIds = preferences.favoriteChannelIds,
             sorts = preferences.sorts,
             autoSignEnabled = preferences.autoSignEnabled,
         )

@@ -31,6 +31,7 @@ import ai.saniou.thread.feature.channels.ChannelItem
 import ai.saniou.thread.feature.channels.ChannelMember
 import ai.saniou.thread.feature.channels.ChannelPreferences
 import ai.saniou.thread.feature.channels.ChannelSource
+import ai.saniou.thread.feature.wiring.DomainContentBlockFilter
 import ai.saniou.thread.feature.channels.ChannelTopicHub
 import ai.saniou.thread.feature.channels.ChannelTopicPage
 import ai.saniou.thread.feature.channels.ChannelTopic
@@ -86,6 +87,13 @@ class DomainChannelDependencies(
     private val postDraftRepository: PostDraftRepository? = null,
     /** Platform file picker; `null` hides the composer's attachment tile. */
     private val attachmentPicker: AttachmentPicker? = null,
+    /**
+     * Local content-block rules, shared with the reader/feed.
+     *
+     * The channel's topic list is a list of rows like any other, so the same matcher hides
+     * blocked authors/keywords here; hidden rows are counted rather than silently dropped.
+     */
+    private val blockFilter: DomainContentBlockFilter = DomainContentBlockFilter.Unsupported,
 ) : ChannelDependencies {
 
     override suspend fun sources(): List<ChannelSource> = sourceRepository
@@ -99,6 +107,7 @@ class DomainChannelDependencies(
                 capabilities = source.capabilities,
                 supportsForumDetail = registry?.forumDetail(source.id) != null,
                 supportsChannelFollow = registry?.channelFollow(source.id) != null,
+                supportsLocalFavorite = source.id == "nmb",
                 supportsTopicHub = registry?.topicHub(source.id) != null,
                 supportsInChannelSearch = registry?.search(source.id) != null &&
                     source.capabilities.search.inChannelSearch,
@@ -142,6 +151,9 @@ class DomainChannelDependencies(
                 .flattenedChannels()
                 .firstOrNull { it.id == channelId }
         }.getOrNull()
+        // One rule read per page load, exactly like the feed: the matcher never queries
+        // per row and an unreadable rule list hides nothing.
+        blockFilter.refresh()
         val isTimeline = channel?.tag == "timeline"
         val browse = registry?.channelTopics(sourceId)
         // A source with its own ordering/essence axes browses through the connector so the
@@ -171,7 +183,7 @@ class DomainChannelDependencies(
                     totalPages = browsePage.page.totalPages,
                     meta = browsePage.meta,
                 )
-            }
+            }.map { page -> page.withoutBlockedRows() }
         }
         val request = PageRequest(
             anchor = token?.let(PageAnchor::After) ?: PageAnchor.Start,
@@ -189,7 +201,7 @@ class DomainChannelDependencies(
                 totalItems = page.totalItems,
                 totalPages = page.totalPages,
             )
-        }
+        }.map { page -> page.withoutBlockedRows() }
     }
 
     /**
@@ -212,6 +224,7 @@ class DomainChannelDependencies(
             ?: return Result.failure(
                 UnsupportedOperationException("来源 $sourceId 不支持吧内搜索"),
             )
+        blockFilter.refresh()
         val profile = source.pagingProfile(PagingSurfaces.SEARCH)
             ?: return Result.failure(
                 UnsupportedOperationException("来源 $sourceId 未接入搜索分页"),
@@ -235,9 +248,36 @@ class DomainChannelDependencies(
                     totalPages = page.totalPages,
                 )
             }
+            .map { page -> page.withoutBlockedRows() }
     }
 
     override fun openThread(topic: ChannelTopic) = onOpenThread(topic)
+
+    /**
+     * Drops rows a local block rule matches and carries the count to the page.
+     *
+     * The same matcher that hides reader floors and feed rows runs here; a surface-specific
+     * predicate would let a keyword mean two different things on two lists.
+     */
+    private fun ChannelTopicPage.withoutBlockedRows(): ChannelTopicPage {
+        val rules = blockFilter.rules ?: return this
+        if (rules.isEmpty()) return this
+        var hidden = 0
+        val visible = items.filter { topic ->
+            val feed = topic.feed
+            val match = blockFilter.hiddenReason(
+                text = listOf(feed.title, feed.excerpt)
+                    .filter(String::isNotBlank)
+                    .joinToString("\n"),
+                userName = feed.authorName.takeIf(String::isNotBlank),
+                sourceId = feed.sourceId,
+                channelId = feed.channelId.takeIf(String::isNotBlank),
+            )
+            if (match != null) hidden += 1
+            match == null
+        }
+        return if (hidden == 0) this else copy(items = visible, hiddenBlocked = hidden)
+    }
 
     // ---- composing a new topic ----
 
@@ -459,6 +499,28 @@ class DomainChannelDependencies(
         channelId: String,
         pinned: Boolean,
     ): Result<Unit> = ChannelPreferencesStore.savePin(settings, sourceId, channelId, pinned)
+
+    override suspend fun saveChannelFavorite(
+        sourceId: String,
+        channelId: String,
+        favorite: Boolean,
+    ): Result<Unit> = ChannelPreferencesStore.saveFavorite(
+        settings,
+        sourceId,
+        channelId,
+        favorite,
+    )
+
+    override suspend fun moveChannelFavorite(
+        sourceId: String,
+        channelId: String,
+        up: Boolean,
+    ): Result<Unit> = ChannelPreferencesStore.moveFavorite(
+        settings,
+        sourceId,
+        channelId,
+        up,
+    )
 
     override suspend fun saveChannelAutoSign(
         sourceId: String,

@@ -169,6 +169,41 @@ internal fun ViewerSaveAction(
     )
 }
 
+/** The viewer's share key; the host owns the platform/copy fallback. */
+@Composable
+internal fun ViewerShareAction(onClick: () -> Unit) {
+    ViewerChromeKey(
+        icon = ThreadIconName.Share,
+        contentDescription = "分享图片",
+        enabled = true,
+        testTag = ThreadImageViewerShareTag,
+        onClick = onClick,
+    )
+}
+
+/**
+ * Performs the share or its copy fallback and returns the honest feedback sentence.
+ *
+ * A platform callback is a fire-and-forget hand-off, so the only claim is that the sheet
+ * was opened; without one the URL really is copied, and the sentence says that instead.
+ */
+internal fun shareViewerImage(
+    url: String,
+    onShare: ((String) -> Unit)?,
+    clipboard: ai.saniou.coreui.interaction.ThreadClipboard,
+): String {
+    if (onShare != null) {
+        return runCatching { onShare(url) }.fold(
+            onSuccess = { "已打开分享" },
+            onFailure = { "分享失败：${it.message ?: "平台拒绝"}" },
+        )
+    }
+    return runCatching {
+        clipboard.copyText(url)
+        "已复制图片链接"
+    }.getOrElse { "复制失败：${it.message ?: "剪贴板不可用"}" }
+}
+
 /** The honest result line of the last save: the real path, or the real failure. */
 @Composable
 internal fun ViewerSaveFeedbackPill(feedback: ViewerSaveFeedback?) {

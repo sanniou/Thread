@@ -54,12 +54,19 @@ class DomainCdnSettings(
         NetworkValidation.validateCdnHostBase(settings.overrideBase)?.let {
             throw IllegalArgumentException(it)
         }
+        NetworkValidation.validateCdnHostBase(settings.refOverrideBase)?.let {
+            throw IllegalArgumentException(it)
+        }
         settingsRepository.saveValue(
             NetworkSettingsKeys.CDN_MIRROR_CONSENT,
             settings.mirrorsConsented,
         )
         settingsRepository.saveValue(NetworkSettingsKeys.CDN_MIRROR_ASKED, settings.asked)
         settingsRepository.saveValue(NetworkSettingsKeys.CDN_NMB_BASE, settings.overrideBase.trim())
+        settingsRepository.saveValue(
+            NetworkSettingsKeys.CDN_NMB_REF,
+            settings.refOverrideBase.trim(),
+        )
         // The mirror list may not have been fetched yet (a save can be the first action after
         // a cold start); initialize() is idempotent and never throws, so consent can be applied
         // before the list exists instead of silently falling back to the official host.
@@ -107,6 +114,7 @@ class DomainCdnSettings(
                 mirrorsConsented = policy.mirrorsConsented,
                 asked = policy.asked,
                 overrideBase = policy.nmbOverrideBase.orEmpty(),
+                refOverrideBase = policy.refOverrideBase.orEmpty(),
             ),
         )
     }
@@ -117,6 +125,7 @@ class DomainCdnSettings(
                 mirrorsConsented = readBoolean(NetworkSettingsKeys.CDN_MIRROR_CONSENT) == true,
                 asked = readBoolean(NetworkSettingsKeys.CDN_MIRROR_ASKED) == true,
                 nmbOverrideBase = readString(NetworkSettingsKeys.CDN_NMB_BASE),
+                refOverrideBase = readString(NetworkSettingsKeys.CDN_NMB_REF),
             )
 
     private suspend fun readBoolean(key: String): Boolean? =

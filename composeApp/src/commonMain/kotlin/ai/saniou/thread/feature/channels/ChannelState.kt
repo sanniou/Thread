@@ -33,6 +33,8 @@ data class ChannelTopicPage(
     val totalPages: Long? = null,
     /** First-page side payload reported by the source's browse connector; null otherwise. */
     val meta: ai.saniou.thread.domain.source.ChannelBrowseMeta? = null,
+    /** Rows this page dropped because a local content-block rule matched them. */
+    val hiddenBlocked: Int = 0,
 )
 
 /** One real topic aggregation hub offered by the source's topic tab. */
@@ -93,6 +95,8 @@ data class ChannelState(
     val focusedTopicId: String? = null,
     val topicsPhase: ChannelTopicsPhase = ChannelTopicsPhase.Idle,
     val topicsError: String? = null,
+    /** Topic rows hidden by local content-block rules on the current read. */
+    val blockedCount: Int = 0,
     val loadMoreError: String? = null,
     val bannerMessage: String? = null,
     /**
@@ -226,8 +230,21 @@ data class ChannelState(
         get() = detail != null && detailPhase == ChannelDetailPhase.Ready
 
     /** Real follow state for [channelId]: the open detail wins over catalog metadata. */
-    fun isChannelFollowed(channelId: String): Boolean? =
-        if (detailChannelId == channelId) detail?.isFollowed else channel(channelId)?.isFollowed
+    fun isChannelFollowed(channelId: String): Boolean? {
+        val reported = if (detailChannelId == channelId) {
+            detail?.isFollowed
+        } else {
+            channel(channelId)?.isFollowed
+        }
+        return reported
+            ?: channelId.takeIf { it in forums.favoriteChannelIds }?.let { true }
+    }
+
+    /** True when this source can toggle 关注 at all: a real connector or the local list. */
+    val supportsFollowActions: Boolean
+        get() = selectedSource?.let {
+            it.supportsChannelFollow || it.supportsLocalFavorite
+        } == true
 
     fun isFollowPending(channelId: String): Boolean = followPendingChannelId == channelId
 
@@ -338,6 +355,9 @@ sealed interface ChannelEvent {
     /** Toggles follow; a followed channel opens the confirm sheet before unfollowing. */
     data class ToggleChannelFollow(val channelId: String) : ChannelEvent
 
+    /** Moves a local favorite one step inside 我的关注. */
+    data class MoveChannelFavorite(val channelId: String, val up: Boolean) : ChannelEvent
+
     data object ConfirmChannelFollow : ChannelEvent
 
     data object CancelChannelFollow : ChannelEvent
@@ -423,6 +443,20 @@ sealed interface ChannelEffect {
         val channelId: String,
         val channelName: String,
         val follow: Boolean,
+    ) : ChannelEffect
+
+    /** Writes one **local** favorite (NMB 我的关注) through the settings store. */
+    data class SetChannelFavorite(
+        val sourceId: String,
+        val channelId: String,
+        val follow: Boolean,
+    ) : ChannelEffect
+
+    /** Persists the new position of one local favorite. */
+    data class MoveChannelFavoriteEffect(
+        val sourceId: String,
+        val channelId: String,
+        val up: Boolean,
     ) : ChannelEffect
 
     /** Hand one board's canonical URL to the platform share surface. */

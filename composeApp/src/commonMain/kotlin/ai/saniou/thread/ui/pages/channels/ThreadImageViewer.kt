@@ -7,6 +7,7 @@ import ai.saniou.coreui.design.primitives.ThreadIconButtonVariant
 import ai.saniou.coreui.design.primitives.ThreadIconName
 import ai.saniou.coreui.design.primitives.ThreadRemoteImage
 import ai.saniou.coreui.design.tokens.ThreadTheme
+import ai.saniou.coreui.interaction.rememberThreadClipboard
 import ai.saniou.coreui.platform.LocalMediaFileService
 import ai.saniou.coreui.platform.MediaFileService
 import androidx.compose.foundation.Canvas
@@ -15,6 +16,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -44,6 +47,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -57,6 +61,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -141,6 +146,11 @@ internal val ViewerChromeStrong = Color(0xE6324165)
 internal fun ThreadImageViewerHost(
     state: ThreadImageViewerState,
     mediaFileService: MediaFileService? = LocalMediaFileService.current,
+    /**
+     * Platform share surface. Null keeps the action real by copying the image URL instead
+     * of pretending a sheet opened; the feedback pill says which of the two happened.
+     */
+    onShare: ((String) -> Unit)? = null,
 ) {
     if (state.items.isEmpty()) return
     val colors = ThreadTheme.colors
@@ -150,12 +160,26 @@ internal fun ThreadImageViewerHost(
     val interaction = remember { MutableInteractionSource() }
     val focusRequester = remember { FocusRequester() }
     val scope = rememberCoroutineScope()
+    val clipboard = rememberThreadClipboard()
     LaunchedEffect(Unit) { runCatching { focusRequester.requestFocus() } }
     val multiple = state.items.size > 1
     val current = state.items.getOrNull(state.index) ?: return
     val saveController = remember(mediaFileService) { ThreadViewerSaveController(mediaFileService) }
+    var shareNote by remember { mutableStateOf<String?>(null) }
+    // Pinch/double-tap zoom; at fit the vertical drag is a dismiss gesture instead of a pan.
+    var scale by remember { mutableStateOf(VIEWER_FIT_ZOOM) }
+    var pan by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
+    val dragShift = remember { androidx.compose.animation.core.Animatable(0f) }
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val dismissThreshold = with(density) { 120.dp.toPx() }
     // The result names one file; it must not follow the reader onto the next image.
-    LaunchedEffect(current.url) { saveController.clearFeedback() }
+    LaunchedEffect(current.url) {
+        saveController.clearFeedback()
+        shareNote = null
+        scale = VIEWER_FIT_ZOOM
+        pan = androidx.compose.ui.geometry.Offset.Zero
+        dragShift.snapTo(0f)
+    }
     // Leave room for the filmstrip so the image never sits under the thumbnails.
     val imageBottomInset = if (multiple) spacing.s48 + spacing.s40 + spacing.s8 else spacing.s24
     Box(
@@ -197,7 +221,58 @@ internal fun ThreadImageViewerHost(
                     bottom = imageBottomInset,
                 )
                 // The photo itself must not dismiss the viewer; only the scrim behind it does.
-                .pointerInput(Unit) { detectTapGestures { } },
+                .pointerInput(Unit) {
+                    detectTapGestures(
+                        onTap = {},
+                        onDoubleTap = {
+                            scale = nextViewerZoom(scale)
+                            pan = androidx.compose.ui.geometry.Offset.Zero
+                            scope.launch { dragShift.snapTo(0f) }
+                        },
+                    )
+                }
+                .pointerInput(Unit) {
+                    detectTransformGestures { _, panChange, zoom, _ ->
+                        val next = clampViewerZoom(scale * zoom)
+                        scale = next
+                        pan = if (next <= VIEWER_FIT_ZOOM) {
+                            androidx.compose.ui.geometry.Offset.Zero
+                        } else {
+                            pan + panChange
+                        }
+                    }
+                }
+                .pointerInput(scale) {
+                    if (scale > VIEWER_FIT_ZOOM + 0.01f) return@pointerInput
+                    detectVerticalDragGestures(
+                        onVerticalDrag = { change, amount ->
+                            change.consume()
+                            scope.launch {
+                                dragShift.snapTo(
+                                    (dragShift.value + amount).coerceIn(
+                                        -dismissThreshold * 2f,
+                                        dismissThreshold * 2f,
+                                    ),
+                                )
+                            }
+                        },
+                        onDragEnd = {
+                            if (shouldDismissViewer(scale, dragShift.value, dismissThreshold)) {
+                                state.close()
+                            } else {
+                                scope.launch { dragShift.animateTo(0f) }
+                            }
+                        },
+                        onDragCancel = { scope.launch { dragShift.animateTo(0f) } },
+                    )
+                }
+                .graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                    translationX = pan.x
+                    translationY = pan.y + dragShift.value
+                    alpha = viewerDragAlpha(dragShift.value, dismissThreshold)
+                },
             contentScale = ContentScale.Fit,
             showLoadStates = true,
         )
@@ -239,6 +314,13 @@ internal fun ThreadImageViewerHost(
                 ) {
                     ThreadIcon(name = ThreadIconName.Close, tint = Color.White)
                 }
+                // Share first, then save: sharing a URL works on every platform, saving
+                // needs a real file writer. The pill says which of the two really happened.
+                ViewerShareAction(
+                    onClick = {
+                        shareNote = shareViewerImage(current.url, onShare, clipboard)
+                    },
+                )
                 // The board's download glyph, wired to the platform service. Absent where
                 // the platform has no save path, because a key that cannot write is a lie.
                 ViewerSaveAction(
@@ -246,7 +328,10 @@ internal fun ThreadImageViewerHost(
                     onClick = { scope.launch { saveController.save(current.url) } },
                 )
             }
-            ViewerSaveFeedbackPill(feedback = saveController.feedback)
+            ViewerSaveFeedbackPill(
+                feedback = saveController.feedback
+                    ?: shareNote?.let { ViewerSaveFeedback(it, saved = true) },
+            )
         }
         if (multiple) {
             ViewerArrow(

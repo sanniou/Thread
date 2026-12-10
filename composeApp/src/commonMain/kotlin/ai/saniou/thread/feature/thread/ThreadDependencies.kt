@@ -69,6 +69,19 @@ sealed interface ReportOutcome {
 interface ThreadDependencies : ComposerDependencies, ThreadReferencePort {
     suspend fun loadThread(request: ThreadRequest): Result<ThreadPageData>
 
+    /** True when a cloud subscription set is bound (NMB's `feed`). */
+    val supportsSubscription: Boolean get() = false
+
+    /**
+     * Reads the cloud membership of [topicId]. False on an unbound graph so the menu never
+     * promises a subscription it cannot write.
+     */
+    suspend fun isSubscribed(topicId: String): Boolean = false
+
+    /** Adds/removes [topicId] in the active subscription set; failures carry the site message. */
+    suspend fun toggleSubscription(topicId: String, subscribed: Boolean): Result<Unit> =
+        Result.failure(UnsupportedOperationException("该来源未接入云端订阅"))
+
     /**
      * One page of 楼中楼 (nested replies) for [postId].
      *

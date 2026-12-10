@@ -21,12 +21,18 @@ data class CdnDirectory(
     val currentBase: String = CdnManager.OFFICIAL_BASE,
 )
 
-/** The persisted consent/pin triple; mirrors `CdnPolicy` in the data layer. */
+/** The persisted consent/pin settings; mirrors `CdnPolicy` in the data layer. */
 @Immutable
 data class CdnSettings(
     val mirrorsConsented: Boolean = false,
     val asked: Boolean = false,
     val overrideBase: String = "",
+    /**
+     * Independent host for NMB reference/content HTML fetches.
+     *
+     * Blank keeps the default ref host; this field never changes image or JSON API hosts.
+     */
+    val refOverrideBase: String = "",
 )
 
 /** Everything one load/save of the CDN slice answers. */
@@ -65,6 +71,7 @@ data class CdnState(
     val settings: CdnSettings = CdnSettings(),
     val lastSaved: CdnSettings = CdnSettings(),
     val overrideDraft: String = "",
+    val refDraft: String = "",
     val revision: Long = 0L,
     val loaded: Boolean = false,
     val loading: Boolean = false,
@@ -79,6 +86,15 @@ data class CdnState(
 
     val overrideDirty: Boolean
         get() = overrideDraft.trim() != settings.overrideBase
+
+    val refError: String?
+        get() = NetworkValidation.validateCdnHostBase(refDraft)
+
+    val refDirty: Boolean
+        get() = refDraft.trim() != settings.refOverrideBase
+
+    val canSaveRef: Boolean
+        get() = loaded && refDirty && refError == null && !saving
 
     val canSaveOverride: Boolean
         get() = loaded && overrideDirty && overrideError == null && !saving
@@ -99,6 +115,8 @@ sealed interface CdnEvent : SettingsEvent {
     data class CdnHostSelected(val url: String) : CdnEvent
     data class CdnOverrideChanged(val value: String) : CdnEvent
     data object CdnOverrideCommitted : CdnEvent
+    data class CdnRefOverrideChanged(val value: String) : CdnEvent
+    data object CdnRefOverrideCommitted : CdnEvent
     data class CdnProbeRequested(val url: String) : CdnEvent
     data class CdnProbeSucceeded(
         val token: Long,
@@ -136,6 +154,10 @@ internal object SettingsNetworkCdnReducer {
             it.copy(overrideDraft = event.value, feedback = null)
         }
         CdnEvent.CdnOverrideCommitted -> onOverrideCommitted(state)
+        is CdnEvent.CdnRefOverrideChanged -> withCdn(state) {
+            it.copy(refDraft = event.value, feedback = null)
+        }
+        CdnEvent.CdnRefOverrideCommitted -> onRefOverrideCommitted(state)
         is CdnEvent.CdnProbeRequested -> onProbeRequested(state, event.url)
         is CdnEvent.CdnProbeSucceeded -> onProbeSucceeded(state, event)
         is CdnEvent.CdnProbeFailed -> onProbeFailed(state, event)
@@ -164,6 +186,11 @@ internal object SettingsNetworkCdnReducer {
                 } else {
                     it.overrideDraft
                 },
+                refDraft = if (firstLoad || !it.refDirty) {
+                    payload.settings.refOverrideBase
+                } else {
+                    it.refDraft
+                },
                 loading = false,
                 loaded = true,
                 loadError = null,
@@ -178,6 +205,15 @@ internal object SettingsNetworkCdnReducer {
         }
         if (!cdn.overrideDirty) return state.reduction()
         return save(state, cdn.settings.copy(overrideBase = cdn.overrideDraft.trim()))
+    }
+
+    private fun onRefOverrideCommitted(state: SettingsState): SettingsReduction {
+        val cdn = state.cdn
+        cdn.refError?.let { error ->
+            return withCdn(state) { it.copy(feedback = SettingsFeedback.Failed(error)) }
+        }
+        if (!cdn.refDirty) return state.reduction()
+        return save(state, cdn.settings.copy(refOverrideBase = cdn.refDraft.trim()))
     }
 
     private fun onProbeRequested(state: SettingsState, url: String): SettingsReduction {

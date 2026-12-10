@@ -50,4 +50,13 @@ object NetworkSettingsKeys {
 
     /** User-chosen NMB image host (empty = automatic). Must be an absolute https origin. */
     const val CDN_NMB_BASE: String = "network_cdn_nmb_base"
+
+    /**
+     * Host used for NMB **reference/content HTML** fetches (`/Home/Forum/ref`).
+     *
+     * Independent from the image CDN and the JSON API host: the reference page is an HTML
+     * route that only some mirrors serve, so pinning it must not move the API or images.
+     * Blank means the current default host ([NMB_REF_DEFAULT_HOST]).
+     */
+    const val CDN_NMB_REF: String = "network_cdn_nmb_ref"
 }

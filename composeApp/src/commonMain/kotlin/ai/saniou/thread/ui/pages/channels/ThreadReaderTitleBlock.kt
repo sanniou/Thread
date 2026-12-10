@@ -305,7 +305,7 @@ private fun TitleMenu(
     val canReport = state.dialect.supportsReport && original?.canReport == true
     val canSave = state.dialect.supportsSave && original != null
     val hasLink = state.header?.link?.isNotBlank() == true
-    if (!canJump && !canReport && !canSave && !hasLink) return
+    if (!canJump && !canReport && !canSave && !hasLink && state.subscribed == null) return
     var open by remember { mutableStateOf(false) }
     Box {
         ThreadIconButton(
@@ -353,6 +353,14 @@ private fun TitleMenu(
                         TitleMenuRow(if (original.saved) "取消收藏" else "收藏主题") {
                             open = false
                             onEvent(ThreadEvent.ToggleSaved(original.id))
+                        }
+                    }
+                    // 订阅 is the NMB cloud set, not the local bookmark: it only exists after
+                    // the store actually read a membership, so an unbound graph shows no row.
+                    state.subscribed?.let { subscribed ->
+                        TitleMenuRow(if (subscribed) "取消订阅" else "订阅主题") {
+                            open = false
+                            onEvent(ThreadEvent.ToggleSubscription)
                         }
                     }
                 }

@@ -103,6 +103,17 @@ fun ThreadTopicListPane(
         if (state.supportsSearch && state.selectedChannel != null) {
             TopicSearchField(state = state, onEvent = onEvent, focusRequester = searchFocus)
         }
+        // The list filters with the same local rules as the reader; say how many rows it
+        // dropped instead of silently shortening the page.
+        if (!state.isSearching && state.blockedCount > 0) {
+            BasicText(
+                text = "已隐藏 ${state.blockedCount} 条（内容屏蔽）",
+                style = ThreadTheme.typography.meta.copy(color = ThreadTheme.colors.inkMuted),
+                modifier = Modifier
+                    .padding(horizontal = ThreadTheme.spacing.s16, vertical = ThreadTheme.spacing.s4)
+                    .testTag("thread-channel-blocked-count"),
+            )
+        }
         Box(modifier = Modifier.fillMaxSize()) {
             when {
                 state.isSearching && state.searchPhase == ChannelSearchPhase.Loading &&

@@ -78,6 +78,8 @@ class ChannelStore(
             is ChannelEffect.OpenThread -> dependencies.openThread(effect.topic)
             is ChannelEffect.LoadChannelDetail -> loadChannelDetail(effect)
             is ChannelEffect.SetChannelFollow -> setChannelFollow(effect)
+            is ChannelEffect.SetChannelFavorite -> setChannelFavorite(effect)
+            is ChannelEffect.MoveChannelFavoriteEffect -> moveChannelFavorite(effect)
             is ChannelEffect.ShareChannel -> shareChannel(effect)
             is ChannelEffect.LoadTopicHubs -> loadTopicHubs(effect)
             is ChannelEffect.OpenTopicHub -> dependencies.openTopicHub(effect.hub)
@@ -206,6 +208,45 @@ class ChannelStore(
                     )
                 },
             )
+        }
+    }
+
+    private fun setChannelFavorite(effect: ChannelEffect.SetChannelFavorite) {
+        followJob?.cancel()
+        followJob = scope.launch {
+            dependencies.saveChannelFavorite(effect.sourceId, effect.channelId, effect.follow)
+                .fold(
+                    onSuccess = {
+                        dispatch(
+                            ChannelEvent.ChannelFollowSucceeded(
+                                channelId = effect.channelId,
+                                followed = effect.follow,
+                            ),
+                        )
+                    },
+                    onFailure = { error ->
+                        dispatch(
+                            ChannelEvent.ChannelFollowFailed(
+                                channelId = effect.channelId,
+                                message = error.message
+                                    ?: if (effect.follow) "关注未保存" else "取消关注未保存",
+                            ),
+                        )
+                    },
+                )
+        }
+    }
+
+    private fun moveChannelFavorite(effect: ChannelEffect.MoveChannelFavoriteEffect) {
+        scope.launch {
+            dependencies.moveChannelFavorite(effect.sourceId, effect.channelId, effect.up)
+                .onFailure { error ->
+                    dispatch(
+                        ChannelForumEvent.PreferencesSaveFailed(
+                            error.message ?: "关注顺序未保存",
+                        ),
+                    )
+                }
         }
     }
 

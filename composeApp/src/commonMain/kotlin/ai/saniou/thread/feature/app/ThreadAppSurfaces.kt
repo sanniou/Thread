@@ -196,6 +196,7 @@ internal fun rememberThreadSurfaceDependencies(
                 onCopy = host.clipboard::copyText,
                 onShare = { title, link -> host.shareService.shareLink(title, link) },
                 referenceRepository = core.repositories.referenceRepository,
+                subscriptionRepository = core.repositories.subscriptionRepository,
                 // The reader's own id decides 编辑/删除/楼中楼「自己」标记. Resolving it per
                 // source (not once at construction) is what makes a multi-source session
                 // correct: the same person has a different id on every site.
@@ -212,12 +213,14 @@ internal fun rememberThreadSurfaceDependencies(
             core.repositories.sourceRepository,
             core.repositories.connectorRegistry,
             core.repositories.settingsRepository,
+            core.repositories.contentBlockRepository,
         ) {
             DomainChannelDependencies(
                 sourceRepository = core.repositories.sourceRepository,
                 registry = core.repositories.connectorRegistry,
                 settings = core.repositories.settingsRepository,
                 onShare = { title, link -> host.shareService.shareLink(title, link) },
+                blockFilter = core.blockFilter,
             )
         }
 
@@ -323,11 +326,13 @@ internal fun rememberThreadSurfaceDependencies(
             core.repositories.accountRepository,
             core.repositories.loginRepository,
             core.repositories.sourceRepository,
+            core.repositories.nmbXdApi,
         ) {
             DomainAccountDependencies(
                 accountRepository = core.repositories.accountRepository,
                 loginRepository = core.repositories.loginRepository,
                 sourceRepository = core.repositories.sourceRepository,
+                nmbXdApi = core.repositories.nmbXdApi,
             )
         }
 

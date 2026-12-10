@@ -145,6 +145,8 @@ internal class ThreadRepositories(
     val updateRepository: UpdateRepository?,
     /** NMB's `GET /Home/Forum/ref`; null on graphs without the binding. */
     val referenceRepository: ReferenceRepository?,
+    /** NMB HTTP API, used by the account sheet's site-cookie import; optional. */
+    val nmbXdApi: ai.saniou.thread.data.source.nmb.remote.NmbXdApi?,
 )
 
 internal fun resolveThreadRepositories(di: DI): ThreadRepositories = ThreadRepositories(
@@ -195,6 +197,9 @@ internal fun resolveThreadRepositories(di: DI): ThreadRepositories = ThreadRepos
     }.getOrNull(),
     updateRepository = runCatching { di.direct.instance<UpdateRepository>() }.getOrNull(),
     referenceRepository = runCatching { di.direct.instance<ReferenceRepository>() }.getOrNull(),
+    nmbXdApi = runCatching {
+        di.direct.instance<ai.saniou.thread.data.source.nmb.remote.NmbXdApi>()
+    }.getOrNull(),
 )
 
 @Composable

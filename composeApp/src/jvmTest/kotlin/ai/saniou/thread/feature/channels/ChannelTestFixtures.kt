@@ -182,6 +182,8 @@ class FakeChannelDependencies(
         mutableListOf<Triple<String, ChannelTopicSort?, String?>>()
     val sortSaves = mutableListOf<Triple<String, String, ChannelTopicSort>>()
     val pinSaves = mutableListOf<Triple<String, String, Boolean>>()
+    val favoriteSaves = mutableListOf<Triple<String, String, Boolean>>()
+    val favoriteMoves = mutableListOf<Triple<String, String, Boolean>>()
     val rulesRequests = mutableListOf<Pair<String, String>>()
     val signRequests = mutableListOf<Triple<String, String, String>>()
     val batchRequests = mutableListOf<Pair<String, Boolean>>()
@@ -295,6 +297,42 @@ class FakeChannelDependencies(
                 preferences.pinnedChannelIds - channelId
             },
         )
+        return Result.success(Unit)
+    }
+
+    override suspend fun saveChannelFavorite(
+        sourceId: String,
+        channelId: String,
+        favorite: Boolean,
+    ): Result<Unit> {
+        favoriteSaves += Triple(sourceId, channelId, favorite)
+        saveResult.exceptionOrNull()?.let { return saveResult }
+        preferences = preferences.copy(
+            favoriteChannelIds = if (favorite) {
+                (preferences.favoriteChannelIds + channelId).distinct()
+            } else {
+                preferences.favoriteChannelIds - channelId
+            },
+        )
+        return Result.success(Unit)
+    }
+
+    override suspend fun moveChannelFavorite(
+        sourceId: String,
+        channelId: String,
+        up: Boolean,
+    ): Result<Unit> {
+        favoriteMoves += Triple(sourceId, channelId, up)
+        saveResult.exceptionOrNull()?.let { return saveResult }
+        val current = preferences.favoriteChannelIds.toMutableList()
+        val index = current.indexOf(channelId)
+        if (index >= 0) {
+            val target = if (up) index - 1 else index + 1
+            if (target in current.indices) {
+                current.add(target, current.removeAt(index))
+                preferences = preferences.copy(favoriteChannelIds = current)
+            }
+        }
         return Result.success(Unit)
     }
 

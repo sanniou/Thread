@@ -171,6 +171,7 @@ import ai.saniou.thread.domain.usecase.channel.GetRecentChannelsUseCase
 import ai.saniou.thread.domain.usecase.channel.SaveLastOpenedChannelUseCase
 import ai.saniou.thread.data.network.SettingsCdnPolicyStore
 import ai.saniou.thread.data.network.SettingsNetworkPolicyStore
+import ai.saniou.thread.data.network.SettingsNmbRefBaseProvider
 import ai.saniou.thread.network.ChallengeHandler
 import ai.saniou.thread.network.CloudflareProtectionPlugin
 import ai.saniou.thread.network.NetworkPolicyProvider
@@ -512,7 +513,10 @@ val dataModule = DI.Module("dataModule") {
             instance()
         )
     }
-    bind<ReferenceRepository>() with singleton { ReferenceRepositoryImpl(instance(), instance()) }
+    bind<ReferenceRepository>() with singleton {
+        val refStore = SettingsNmbRefBaseProvider(instance<SettingsRepository>())
+        ReferenceRepositoryImpl(instance(), instance(), refBaseUrl = { refStore.baseUrl() })
+    }
     bind<TopicRepository>() with singleton {
         TopicRepositoryImpl(
             instance(),

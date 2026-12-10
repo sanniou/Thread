@@ -229,6 +229,7 @@ internal class FakeNmbXdApi(
     val addFeedCalls = mutableListOf<Pair<String, Long>>()
     val delFeedCalls = mutableListOf<Pair<String, Long>>()
     val refHtmlCalls = mutableListOf<Long>()
+    val refHtmlUrls = mutableListOf<String>()
     val postThreadCalls = mutableListOf<List<PartData>>()
     val postReplyCalls = mutableListOf<List<PartData>>()
     var lastPostCalls = 0
@@ -259,8 +260,9 @@ internal class FakeNmbXdApi(
     override suspend fun po(id: Long, page: Long): SaniouResult<Thread> = unsupported()
     override suspend fun getTrendThread(id: Long, page: Long): SaniouResult<Thread> = unsupported()
     override suspend fun ref(id: Long): SaniouResult<NmbReference> = unsupported()
-    override suspend fun refHtml(id: Long): String {
+    override suspend fun refHtml(url: String, id: Long): String {
         refHtmlCalls += id
+        refHtmlUrls += url
         return onRefHtml(id)
     }
     override suspend fun postThread(body: MultiPartFormDataContent): String {

@@ -23,7 +23,9 @@ import ai.saniou.thread.domain.paging.JumpTarget
  */
 object ThreadReducer {
 
-    fun reduce(state: ThreadState, event: ThreadEvent): ThreadReduction = when (event) {
+    fun reduce(state: ThreadState, event: ThreadEvent): ThreadReduction {
+        ThreadSubscriptionReducer.reduce(state, event)?.let { return it }
+        return when (event) {
         is ThreadEvent.Loaded -> onLoaded(state, event)
         is ThreadEvent.ShowBanner -> state.copy(bannerMessage = event.message).reduction()
         ThreadEvent.DismissBookmarkUpdate -> state.copy(bookmarkUpdate = null).reduction()
@@ -181,6 +183,7 @@ object ThreadReducer {
         is ShowNotice -> ThreadQuoteActionReducer.reduce(state, event)
 
         else -> ThreadReducerPost.reduce(state, event)
+    }
     }
 
     /**

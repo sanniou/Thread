@@ -9,16 +9,38 @@ internal object ChannelFollowReducer {
 
     fun toggle(state: ChannelState, channelId: String): ChannelReduction {
         val channel = state.channel(channelId) ?: return state.reductionOf()
-        if (state.selectedSource?.supportsChannelFollow != true) return state.reductionOf()
+        val supportsRemote = state.selectedSource?.supportsChannelFollow == true
+        val supportsLocal = state.selectedSource?.supportsLocalFavorite == true
+        if (!supportsRemote && !supportsLocal) return state.reductionOf()
         if (state.followPendingChannelId != null) return state.reductionOf()
         val followed = state.isChannelFollowed(channelId) ?: false
-        if (followed) {
-            return state.copy(
-                followConfirmChannelId = channelId,
-                followError = null,
-            ).reductionOf()
-        }
         val sourceId = state.selectedSourceId ?: return state.reductionOf()
+        if (followed) {
+            // A real follow connector requires confirmation before unfollowing; a local
+            // favorite is only a row in the reader's own list, so it is removed directly.
+            if (supportsRemote) {
+                return state.copy(
+                    followConfirmChannelId = channelId,
+                    followError = null,
+                ).reductionOf()
+            }
+            return state.withChannelFollow(channelId, false).copy(
+                followPendingChannelId = channelId,
+                followConfirmChannelId = null,
+                followError = null,
+            ).reductionOf(
+                ChannelEffect.SetChannelFavorite(sourceId, channelId, follow = false),
+            )
+        }
+        if (!supportsRemote) {
+            return state.withChannelFollow(channelId, true).copy(
+                followPendingChannelId = channelId,
+                followConfirmChannelId = null,
+                followError = null,
+            ).reductionOf(
+                ChannelEffect.SetChannelFavorite(sourceId, channelId, follow = true),
+            )
+        }
         return state.copy(
             followPendingChannelId = channelId,
             followConfirmChannelId = null,
@@ -30,6 +52,31 @@ internal object ChannelFollowReducer {
                 channelName = channel.name,
                 follow = true,
             ),
+        )
+    }
+
+    /** Reorders one local favorite optimistically; the store reports a failed write. */
+    fun moveFavorite(
+        state: ChannelState,
+        channelId: String,
+        up: Boolean,
+    ): ChannelReduction {
+        if (state.selectedSource?.supportsLocalFavorite != true) return state.reductionOf()
+        val current = state.forums.favoriteChannelIds
+        val index = current.indexOf(channelId)
+        if (index < 0) return state.reductionOf()
+        val target = if (up) index - 1 else index + 1
+        if (target !in current.indices) return state.reductionOf()
+        val reordered = current.toMutableList().apply {
+            val moved = removeAt(index)
+            add(target, moved)
+        }
+        val sourceId = state.selectedSourceId ?: return state.reductionOf()
+        return state.copy(
+            forums = state.forums.copy(favoriteChannelIds = reordered),
+            preferencesError = null,
+        ).reductionOf(
+            ChannelEffect.MoveChannelFavoriteEffect(sourceId, channelId, up),
         )
     }
 
@@ -59,12 +106,25 @@ internal object ChannelFollowReducer {
         event: ChannelEvent.ChannelFollowSucceeded,
     ): ChannelReduction {
         if (event.channelId != state.followPendingChannelId) return state.reductionOf()
+        val sourceId = state.selectedSourceId
+        val local = state.selectedSource?.supportsChannelFollow != true
         val next = state.withChannelFollow(event.channelId, event.followed).copy(
             followPendingChannelId = null,
             followConfirmChannelId = null,
             followError = null,
             bannerMessage = event.message?.takeIf { it.isNotBlank() }
                 ?: if (event.followed) "已关注该板块" else "已取消关注",
+            forums = if (local && event.followed) {
+                state.forums.copy(
+                    favoriteChannelIds = state.forums.favoriteChannelIds + event.channelId,
+                )
+            } else if (local && sourceId != null) {
+                state.forums.copy(
+                    favoriteChannelIds = state.forums.favoriteChannelIds - event.channelId,
+                )
+            } else {
+                state.forums
+            },
         )
         return next.reductionOf()
     }
@@ -75,7 +135,18 @@ internal object ChannelFollowReducer {
     ): ChannelReduction {
         if (event.channelId != state.followPendingChannelId) return state.reductionOf()
         val message = event.message.ifBlank { "关注操作失败" }
-        return state.copy(
+        // A local favorite's write failed: the optimistic row is rolled back to the list's
+        // own truth (the persisted favorites were not touched), while a remote failure is
+        // already represented by the unchanged catalog flag.
+        val rolledBack = if (state.selectedSource?.supportsChannelFollow != true) {
+            state.withChannelFollow(
+                event.channelId,
+                event.channelId in state.forums.favoriteChannelIds,
+            )
+        } else {
+            state
+        }
+        return rolledBack.copy(
             followPendingChannelId = null,
             followConfirmChannelId = null,
             followError = message,

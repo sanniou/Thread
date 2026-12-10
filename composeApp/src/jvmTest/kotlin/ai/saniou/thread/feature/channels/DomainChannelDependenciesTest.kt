@@ -14,6 +14,10 @@ import ai.saniou.thread.domain.model.forum.Channel
 import ai.saniou.thread.domain.model.forum.ForumDetail
 import ai.saniou.thread.domain.model.forum.ForumMember
 import ai.saniou.thread.domain.model.forum.Topic
+import ai.saniou.thread.domain.model.block.ContentBlock
+import ai.saniou.thread.domain.model.block.ContentBlockType
+import ai.saniou.thread.domain.repository.ContentBlockRepository
+import ai.saniou.thread.feature.wiring.DomainContentBlockFilter
 import ai.saniou.thread.domain.model.user.LoginStrategy
 import ai.saniou.thread.domain.paging.Page
 import ai.saniou.thread.domain.paging.PageRequest
@@ -88,6 +92,44 @@ class DomainChannelDependenciesTest {
         val groups = channels.toChannelGroups()
         assertEquals(listOf("综合", "时间线"), groups.map { it.id })
         assertEquals(2, groups.first().channelCount)
+    }
+
+    @Test
+    fun loadTopicsHidesBlockedRowsAndReportsTheRealCount() = runTest {
+        val source = FakeForumSource(channels = listOf(root, timeline))
+        source.topicsPageResult = Result.success(
+            Page(
+                items = listOf(
+                    topic("spam-1", title = "spam 推广"),
+                    topic("ok-1", title = "正常讨论"),
+                ),
+            ),
+        )
+        val rules = object : ContentBlockRepository {
+            override fun observeBlocks(): Flow<List<ContentBlock>> = flowOf(blocks())
+            override suspend fun getBlocks(): List<ContentBlock> = blocks()
+            override suspend fun addKeywordRule(
+                keywords: List<String>,
+                scope: ai.saniou.thread.domain.model.block.ContentBlockScope,
+            ): ContentBlock = error("not used")
+            override suspend fun addUserRule(
+                userId: String?,
+                userName: String?,
+                scope: ai.saniou.thread.domain.model.block.ContentBlockScope,
+            ): ContentBlock = error("not used")
+            override suspend fun removeBlock(id: Long) = Unit
+            override suspend fun clearBlocks() = Unit
+
+            private fun blocks() = listOf(
+                ContentBlock(type = ContentBlockType.KEYWORD, keywords = listOf("spam")),
+            )
+        }
+        val page = dependencies(source, blockFilter = DomainContentBlockFilter(rules))
+            .loadTopics("nmb", "tl", token = null)
+            .getOrThrow()
+
+        assertEquals(listOf("ok-1"), page.items.map { it.topicId })
+        assertEquals(1, page.hiddenBlocked)
     }
 
     @Test
@@ -399,10 +441,12 @@ class DomainChannelDependenciesTest {
     private fun dependencies(
         vararg sources: Source,
         registry: ConnectorRegistry? = null,
+        blockFilter: DomainContentBlockFilter = DomainContentBlockFilter.Unsupported,
     ) = DomainChannelDependencies(
         sourceRepository = FakeSourceRepository(sources.toList()),
         registry = registry,
         nowMs = { nowMs },
+        blockFilter = blockFilter,
     )
 }
 

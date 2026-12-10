@@ -26,6 +26,7 @@ import androidx.compose.material.icons.outlined.Reply
 import androidx.compose.material.icons.outlined.RssFeed
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -74,6 +75,9 @@ enum class ThreadIconName(val vector: ImageVector) {
 
     /** Save the opened image to disk (the viewer's top-right download glyph). */
     Download(Icons.Outlined.Download),
+
+    /** Share the opened image through the platform sheet. */
+    Share(Icons.Outlined.Share),
 }
 
 /**

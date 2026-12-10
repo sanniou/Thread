@@ -65,6 +65,8 @@ object ChannelReducer {
             ChannelDetailReducer.openThread(state, event)
 
         is ChannelEvent.ToggleChannelFollow -> ChannelFollowReducer.toggle(state, event.channelId)
+        is ChannelEvent.MoveChannelFavorite ->
+            ChannelFollowReducer.moveFavorite(state, event.channelId, event.up)
         ChannelEvent.ConfirmChannelFollow -> ChannelFollowReducer.confirm(state)
         ChannelEvent.CancelChannelFollow -> ChannelFollowReducer.cancel(state)
         is ChannelEvent.ChannelFollowSucceeded -> ChannelFollowReducer.succeeded(state, event)
@@ -330,6 +332,7 @@ object ChannelReducer {
             hasMore = if (same) state.hasMore else false,
             totalItems = if (same) state.totalItems else null,
             totalPages = if (same) state.totalPages else null,
+            blockedCount = if (same) state.blockedCount else 0,
         )
         val sourceId = state.selectedSourceId ?: return next.reduction()
         return next.reduction(
@@ -354,6 +357,7 @@ object ChannelReducer {
             topicsError = null,
             loadMoreError = null,
             bannerMessage = null,
+            blockedCount = 0,
         )
         return next.reduction(
             ChannelEffect.LoadTopics(
@@ -417,6 +421,7 @@ object ChannelReducer {
                 totalPages = event.page.totalPages,
                 topicsPhase = ChannelTopicsPhase.Ready,
                 loadMoreError = null,
+                blockedCount = state.blockedCount + event.page.hiddenBlocked,
             ).reduction()
         }
 
@@ -435,6 +440,7 @@ object ChannelReducer {
             topicsError = null,
             loadMoreError = null,
             bannerMessage = null,
+            blockedCount = event.page.hiddenBlocked,
         ).reduction()
     }
 

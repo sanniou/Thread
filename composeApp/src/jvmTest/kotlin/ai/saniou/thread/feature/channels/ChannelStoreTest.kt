@@ -309,6 +309,51 @@ class ChannelStoreTest {
         store.stop()
     }
 
+    @Test
+    fun aLocalFavoriteWritesThroughTheStoreAndCanBeReordered() = runTest {
+        val local = testChannelSource.copy(supportsLocalFavorite = true)
+        val dependencies = FakeChannelDependencies(source = local)
+        val store = ChannelStore(dependencies, this)
+        store.start()
+        advanceUntilIdle()
+
+        store.dispatch(ChannelEvent.ToggleChannelFollow("1"))
+        advanceUntilIdle()
+
+        assertEquals(listOf(Triple("nmb", "1", true)), dependencies.favoriteSaves)
+        assertEquals(listOf("1"), store.state.value.forums.favoriteChannelIds)
+        assertEquals(true, store.state.value.isChannelFollowed("1"))
+
+        store.dispatch(ChannelEvent.ToggleChannelFollow("2"))
+        advanceUntilIdle()
+        assertEquals(listOf("1", "2"), store.state.value.forums.favoriteChannelIds)
+
+        store.dispatch(ChannelEvent.MoveChannelFavorite("2", up = true))
+        advanceUntilIdle()
+
+        assertEquals(Triple("nmb", "2", true), dependencies.favoriteMoves.single())
+        assertEquals(listOf("2", "1"), store.state.value.forums.favoriteChannelIds)
+        store.stop()
+    }
+
+    @Test
+    fun aFailedFavoriteWriteReportsAndRereadsPreferences() = runTest {
+        val local = testChannelSource.copy(supportsLocalFavorite = true)
+        val dependencies = FakeChannelDependencies(source = local)
+        dependencies.saveResult = Result.failure(IllegalStateException("关注未保存"))
+        val store = ChannelStore(dependencies, this)
+        store.start()
+        advanceUntilIdle()
+
+        store.dispatch(ChannelEvent.ToggleChannelFollow("1"))
+        advanceUntilIdle()
+
+        assertEquals("关注未保存", store.state.value.followError)
+        assertEquals(emptyList(), store.state.value.forums.favoriteChannelIds)
+        assertEquals(false, store.state.value.isChannelFollowed("1"))
+        store.stop()
+    }
+
 }
 
 /** Wraps the fixture port so a test can hold a detail read open. */

@@ -164,6 +164,8 @@ class DomainThreadDependencies(
     private val contentBlockRepository: ContentBlockRepository? = null,
     /** 树形视图与话题内搜索的插件端口；接线在 [DomainThreadNestedDependencies]。 */
     private val nestedDependencies: ThreadNestedDependencies? = null,
+    /** NMB cloud subscription set (`feed`); null on graphs without the binding. */
+    private val subscriptionRepository: ai.saniou.thread.domain.repository.SubscriptionRepository? = null,
 ) : ThreadDependencies {
 
     /**
@@ -562,6 +564,35 @@ class DomainThreadDependencies(
             saved = saved,
             floor = floorOf(topicId, postId),
         )
+    }
+
+    override val supportsSubscription: Boolean
+        get() = subscriptionRepository != null && activeSourceId == "nmb"
+
+    override suspend fun isSubscribed(topicId: String): Boolean {
+        val repository = subscriptionRepository ?: return false
+        if (sourceIdFor(topicId) != "nmb") return false
+        val key = repository.getActiveSubscriptionKey()?.takeIf(String::isNotBlank)
+            ?: return false
+        return runCatching { repository.isSubscribed(key, topicId).first() }.getOrDefault(false)
+    }
+
+    override suspend fun toggleSubscription(
+        topicId: String,
+        subscribed: Boolean,
+    ): Result<Unit> {
+        val repository = subscriptionRepository
+            ?: return Result.failure(UnsupportedOperationException("该来源未接入云端订阅"))
+        if (sourceIdFor(topicId) != "nmb") {
+            return Result.failure(UnsupportedOperationException("只有 NMB 有云端订阅"))
+        }
+        val key = repository.getActiveSubscriptionKey()?.takeIf(String::isNotBlank)
+            ?: return Result.failure(IllegalStateException("尚未设置订阅 ID"))
+        return repository.toggleSubscription(
+            subscriptionKey = key,
+            subscriptionId = topicId,
+            isSubscribed = !subscribed,
+        ).map { }
     }
 
     override suspend fun votePoll(

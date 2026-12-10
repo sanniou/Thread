@@ -118,6 +118,24 @@ interface ChannelDependencies {
         UnsupportedOperationException("来源 $sourceId 未接入本地设置存储"),
     )
 
+    /** Adds/removes one **local** favorite (NMB's 我的关注); a real store or an honest failure. */
+    suspend fun saveChannelFavorite(
+        sourceId: String,
+        channelId: String,
+        favorite: Boolean,
+    ): Result<Unit> = Result.failure(
+        UnsupportedOperationException("来源 $sourceId 未接入本地关注存储"),
+    )
+
+    /** Moves one favorite one step in the reader's own order. */
+    suspend fun moveChannelFavorite(
+        sourceId: String,
+        channelId: String,
+        up: Boolean,
+    ): Result<Unit> = Result.failure(
+        UnsupportedOperationException("来源 $sourceId 未接入本地关注存储"),
+    )
+
     /**
      * Persists the daily auto-sign choice. [sourceId] is the catalog source whose
      * `ChannelSignConnector` the background worker will use; failures are reported, never

@@ -15,6 +15,8 @@ import ai.saniou.thread.domain.repository.getValue
  *   are separate on purpose: an explicit decline must not re-ask on every visit.
  * - [nmbOverrideBase] is a host the user picked (or typed); it wins over the automatic
  *   choice so a user can pin a mirror, or the official host, indefinitely.
+ * - [refOverrideBase] is the independent host for reference/content HTML fetches; blank
+ *   means the default ref host and it never moves images or JSON API calls.
  *
  * The default policy is "official host only", which is exactly the pre-feature behaviour.
  */
@@ -22,6 +24,7 @@ data class CdnPolicy(
     val mirrorsConsented: Boolean = false,
     val asked: Boolean = false,
     val nmbOverrideBase: String? = null,
+    val refOverrideBase: String? = null,
 ) {
     companion object {
         val OfficialOnly: CdnPolicy = CdnPolicy()
@@ -52,6 +55,8 @@ class SettingsCdnPolicyStore(
             mirrorsConsented = consent == true,
             asked = readBoolean(NetworkSettingsKeys.CDN_MIRROR_ASKED) == true,
             nmbOverrideBase = readString(NetworkSettingsKeys.CDN_NMB_BASE)?.trim()
+                ?.takeIf(String::isNotEmpty),
+            refOverrideBase = readString(NetworkSettingsKeys.CDN_NMB_REF)?.trim()
                 ?.takeIf(String::isNotEmpty),
         )
     }

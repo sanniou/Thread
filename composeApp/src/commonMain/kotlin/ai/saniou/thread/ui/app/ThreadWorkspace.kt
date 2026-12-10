@@ -19,6 +19,7 @@ import ai.saniou.thread.domain.repository.InboxRepository
 import ai.saniou.thread.domain.repository.PostDraftRepository
 import ai.saniou.thread.domain.repository.ReadLaterRepository
 import ai.saniou.thread.domain.repository.SourceRepository
+import ai.saniou.thread.domain.repository.SubscriptionRepository
 import ai.saniou.thread.feature.channels.ChannelDependencies
 import ai.saniou.thread.feature.feed.FeedDependencies
 import ai.saniou.thread.feature.thread.ThreadDependencies
@@ -104,6 +105,7 @@ fun ThreadWorkspace(
     readLaterRepository: ReadLaterRepository,
     postDraftRepository: PostDraftRepository? = null,
     sourceRepository: SourceRepository? = null,
+    subscriptionRepository: SubscriptionRepository? = null,
     chatConnectors: List<SourceChatConnector>,
     initialDestination: ThreadDestination = ThreadDestination.Home,
     modifier: Modifier = Modifier,
@@ -124,6 +126,8 @@ fun ThreadWorkspace(
     onNewWindow: (() -> Unit)? = null,
     /** Theme cycle supplied by the host; null leaves ⌘T unhandled. */
     onCycleTheme: (() -> Unit)? = null,
+    /** Meta image share surface; null makes the viewer copy the URL instead. */
+    onShareImage: ((String) -> Unit)? = null,
 ) {
     var destination by remember { mutableStateOf(initialDestination) }
     var surface by remember { mutableStateOf<WorkspaceSurface?>(null) }
@@ -135,6 +139,11 @@ fun ThreadWorkspace(
     // A topic another destination asked to open. Channels owns the reader, so the request
     // rides through this one state slot and is cleared by the page after it is applied.
     var pendingTopic by remember { mutableStateOf<PendingTopicOpen?>(null) }
+    // Every entry point that opens a stored topic shares this one transition, so a new route
+    // cannot forget the destination switch.
+    fun openPending(target: PendingTopicOpen?) {
+        target?.let { pendingTopic = it; destination = ThreadDestination.Channels }
+    }
     // Workspace-level toast. It lives here, not in the login page: publishing a topic is a
     // workspace event, and its 「查看帖子 →」 has to route the reader like any other open.
     var toast by remember { mutableStateOf<ThreadToastMessage?>(null) }
@@ -155,28 +164,16 @@ fun ThreadWorkspace(
                 connectors = deps.connectors,
                 sourceLabel = deps.sourceLabel,
                 onOpenTopic = { sourceId, topic ->
-                    pendingTopicOpenOrNull(
-                        sourceId = sourceId,
-                        channelId = topic.channelId,
-                        topicId = topic.id,
-                    )?.let { target ->
-                        pendingTopic = target
-                        destination = ThreadDestination.Channels
-                    }
+                    openPending(
+                        pendingTopicOpenOrNull(sourceId, topic.channelId, topic.id),
+                    )
                     surface = null
                 },
                 onOpenComment = { sourceId, comment ->
                     // A comment reference names its parent topic but not the board; the
                     // reader can open the topic root from source + topic alone. No floor
                     // is carried because ThreadReaderHost exposes no JumpToFloor entry.
-                    pendingTopicOpenOrNull(
-                        sourceId = sourceId,
-                        channelId = null,
-                        topicId = comment.topicId,
-                    )?.let { target ->
-                        pendingTopic = target
-                        destination = ThreadDestination.Channels
-                    }
+                    openPending(pendingTopicOpenOrNull(sourceId, null, comment.topicId))
                     surface = null
                 },
                 onOpenUser = { _, _ -> surface = null },
@@ -244,17 +241,23 @@ fun ThreadWorkspace(
             },
         )
     }
-    val libraryDependencies = remember(historyRepository, readLaterRepository, postDraftRepository) {
+    val libraryDependencies = remember(
+        historyRepository,
+        readLaterRepository,
+        postDraftRepository,
+        subscriptionRepository,
+    ) {
         ThreadLibraryDependencies(
             historyRepository = historyRepository,
             readLaterRepository = readLaterRepository,
             postDraftRepository = postDraftRepository,
-            onOpen = { item ->
-                historyPendingTarget(item)?.let { target ->
-                    pendingTopic = target
-                    destination = ThreadDestination.Channels
-                }
+            subscriptionRepository = subscriptionRepository,
+            onOpenSubscription = { topic ->
+                openPending(
+                    pendingTopicOpenOrNull(topic.sourceId, topic.channelId.ifBlank { null }, topic.id),
+                )
             },
+            onOpen = { item -> openPending(historyPendingTarget(item)) },
         )
     }
     val homeDependencies = remember(historyRepository, inboxRepository, sourceRepository) {
@@ -422,7 +425,7 @@ fun ThreadWorkspace(
                 ThreadDestination.Settings -> ThreadSettingsPage(dependencies = settings)
             }
         }
-        ThreadImageViewerHost(state = imageViewer)
+        ThreadImageViewerHost(state = imageViewer, onShare = onShareImage)
         WorkspaceSurfaceStack(
             surface = surface,
             onDismiss = { surface = null },

@@ -13,6 +13,8 @@ data class AccountSource(
     val supportsLogin: Boolean = false,
     /** The source can invalidate a stored credential on its own server. */
     val supportsRevoke: Boolean = false,
+    /** True when the site exposes its own cookie list (NMB 饼干管理). */
+    val supportsSiteCookies: Boolean = false,
 ) {
     init {
         require(id.isNotBlank()) { "Account source needs an id" }
@@ -135,6 +137,8 @@ data class AccountState(
     val notice: String? = null,
     /** QR / pasted-cookie import sub-sheet, null when closed. */
     val qrImport: AccountQrImport? = null,
+    /** Site-owned cookie list (NMB 饼干管理) being imported; null when closed. */
+    val siteCookies: AccountSiteCookieSheet? = null,
     /** Account being replaced by a fresh login; removed once the new one is stored. */
     val reauthFor: Account? = null,
     /** Account whose server-side revocation is awaiting confirmation. */
@@ -254,6 +258,18 @@ sealed interface AccountEvent {
     data class QrImportRejected(val message: String) : AccountEvent
     data object CancelQrImport : AccountEvent
 
+    /** QR / pasted-cookie import sub-sheet opened, closed by [AccountEvent.CancelQrImport]. */
+    data object StartSiteCookieImport : AccountEvent
+    data object CancelSiteCookieImport : AccountEvent
+    data class SiteCookiesLoaded(
+        val sourceId: String,
+        val cookies: List<SiteCookie>,
+    ) : AccountEvent
+    data class SiteCookiesFailed(val message: String) : AccountEvent
+    data class ImportSiteCookie(val cookieId: String) : AccountEvent
+    data class SiteCookieLoginSucceeded(val account: Account) : AccountEvent
+    data class SiteCookieLoginFailed(val message: String) : AccountEvent
+
     data object DismissNotice : AccountEvent
     data object CancelConfirm : AccountEvent
     data object DismissError : AccountEvent
@@ -272,6 +288,11 @@ sealed interface AccountEffect {
     data class LoadCredential(val account: Account) : AccountEffect
     data class Revoke(val account: Account) : AccountEffect
     data class QrImport(val sourceId: String, val inputs: Map<String, String>) : AccountEffect
+    data class LoadSiteCookies(val sourceId: String) : AccountEffect
+    data class SiteCookieLogin(
+        val sourceId: String,
+        val cookie: String,
+    ) : AccountEffect
 }
 
 /** Reducer result; effects run after the state is committed. */

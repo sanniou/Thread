@@ -26,6 +26,14 @@ data class ChannelSource(
     val supportsForumDetail: Boolean = false,
     /** True when the wired registry has a real `ChannelFollowConnector` for this source. */
     val supportsChannelFollow: Boolean = false,
+    /**
+     * True when the reader can keep a **local** 我的关注 for this source.
+     *
+     * Set for NMB, whose site has no follow endpoint; the list is the reader's own ordered
+     * set and every write reports whether it landed. A source with a real follow connector
+     * keeps using it ([supportsChannelFollow]) and does not need this flag.
+     */
+    val supportsLocalFavorite: Boolean = false,
     /** True when the wired registry has a real `TopicHubConnector` for this source. */
     val supportsTopicHub: Boolean = false,
     /**

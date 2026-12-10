@@ -41,6 +41,7 @@ internal enum class LibrarySection(
     History("历史", "history", ThreadIconName.Library),
     ReadLater("稍后读", "read-later", ThreadIconName.Bookmark),
     Drafts("草稿箱", "drafts", ThreadIconName.Comment),
+    Subscription("订阅", "subscription", ThreadIconName.Feed),
 }
 
 /**

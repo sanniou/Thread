@@ -177,6 +177,17 @@ class ThreadStore(
                     .onFailure { emit(ThreadEvent.SaveFailed(effect.postId, it.message)) }
             }
 
+            is ThreadEffect.SetSubscription -> scope.launch {
+                dependencies.toggleSubscription(effect.topicId, effect.subscribed).fold(
+                    onSuccess = {
+                        dispatch(ThreadEvent.SubscriptionSettled(effect.subscribed))
+                    },
+                    onFailure = { error ->
+                        dispatch(ThreadEvent.SubscriptionFailed(error.message))
+                    },
+                )
+            }
+
             // The port owns the verdict: the page only claims 「已复制」 after the platform
             // clipboard accepted the text, and reports the platform's message when it did not.
             is ThreadEffect.CopyText -> dependencies.copyText(effect.text).fold(
@@ -595,6 +606,14 @@ class ThreadStore(
         host.show(message)
     }
 
+    private fun refreshSubscription(topicId: String) {
+        if (!dependencies.supportsSubscription || topicId.isBlank()) return
+        scope.launch {
+            runCatching { dependencies.isSubscribed(topicId) }
+                .onSuccess { dispatch(ThreadEvent.SubscriptionLoaded(it)) }
+        }
+    }
+
     private fun load(effect: ThreadEffect.LoadPage) {
         if (effect.mode == ThreadPageLoad.Refresh || effect.mode == ThreadPageLoad.Jump) {
             loadJob?.cancel()
@@ -607,6 +626,7 @@ class ThreadStore(
             result.fold(
                 onSuccess = { data ->
                     emit(ThreadEvent.Loaded(data, effect.mode))
+                    refreshSubscription(effect.request.topicId)
                     pendingBanner?.let { message ->
                         pendingBanner = null
                         emit(ThreadEvent.ShowBanner(message))
@@ -654,7 +674,10 @@ class ThreadStore(
             val result = dependencies.loadThread(request)
             if (token != generation) return@launch
             result.fold(
-                onSuccess = { data -> emit(ThreadEvent.Loaded(data, mode)) },
+                onSuccess = { data ->
+                    emit(ThreadEvent.Loaded(data, mode))
+                    refreshSubscription(request.topicId)
+                },
                 onFailure = { error ->
                     emit(
                         ThreadEvent.LoadFailed(

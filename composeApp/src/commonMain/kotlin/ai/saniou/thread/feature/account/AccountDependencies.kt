@@ -34,6 +34,17 @@ interface AccountDependencies {
     suspend fun login(sourceId: String, inputs: Map<String, String>): Result<Account>
 
     /**
+     * The site's own saved-cookie list (`GET /Member/User/Cookie/index.html`).
+     *
+     * NMB lets a reader keep several cookies on the server; this reads them so the account
+     * sheet can import one without asking the reader to paste a hash they may not have kept.
+     * Every optional member defaults to a failure: a source without the endpoint must not
+     * render a list that would be invented.
+     */
+    suspend fun siteCookies(sourceId: String): Result<List<SiteCookie>> =
+        Result.failure(UnsupportedOperationException("该来源无法读取站点饼干列表"))
+
+    /**
      * Asks the source whether [accountId]'s stored credential still works.
      *
      * Returns [AccountVerification.Unsupported] (not a failure) when the source has no

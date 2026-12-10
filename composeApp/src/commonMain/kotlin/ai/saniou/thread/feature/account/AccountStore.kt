@@ -88,6 +88,8 @@ class AccountStore(
             }
 
             is AccountEffect.Login -> submitLogin(effect)
+            is AccountEffect.LoadSiteCookies -> loadSiteCookies(effect)
+            is AccountEffect.SiteCookieLogin -> submitSiteCookie(effect)
             is AccountEffect.QrImport -> submitQrImport(effect)
             is AccountEffect.Verify -> verify(effect.account)
             is AccountEffect.LoadCredential -> loadCredential(effect.account)
@@ -181,6 +183,37 @@ class AccountStore(
                 onFailure = {
                     dispatch(AccountEvent.QrImportRejected(it.message ?: "导入失败"))
                 },
+            )
+        }
+    }
+
+    private fun loadSiteCookies(effect: AccountEffect.LoadSiteCookies) {
+        scope.launch {
+            dependencies.siteCookies(effect.sourceId).fold(
+                onSuccess = { cookies ->
+                    dispatch(AccountEvent.SiteCookiesLoaded(effect.sourceId, cookies))
+                },
+                onFailure = { error ->
+                    dispatch(AccountEvent.SiteCookiesFailed(error.message ?: "站点饼干读取失败"))
+                },
+            )
+        }
+    }
+
+    /** Imports a site cookie through the same login port (and its server probe). */
+    private fun submitSiteCookie(effect: AccountEffect.SiteCookieLogin) {
+        loginJob?.cancel()
+        loginGeneration += 1
+        val generation = loginGeneration
+        loginJob = scope.launch {
+            val result = dependencies.login(
+                effect.sourceId,
+                mapOf("cookie" to effect.cookie),
+            )
+            if (generation != loginGeneration) return@launch
+            result.fold(
+                onSuccess = { dispatch(AccountEvent.SiteCookieLoginSucceeded(it)) },
+                onFailure = { dispatch(AccountEvent.SiteCookieLoginFailed(it.message ?: "导入失败")) },
             )
         }
     }

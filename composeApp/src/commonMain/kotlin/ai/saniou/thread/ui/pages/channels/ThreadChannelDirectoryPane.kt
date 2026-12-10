@@ -26,11 +26,13 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -48,9 +50,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 
 /**
  * Directory content of the 版块 modal: the source switcher, 我的关注 / 推荐 filter rows, a
@@ -105,19 +109,22 @@ internal fun ThreadChannelDirectoryContent(
         if (categoryId != null && groups.none { it.id == categoryId }) categoryId = null
     }
     // Follow data is what makes 我的关注 a real tab; without it the rows are omitted entirely.
-    val followData = remember(groups) {
-        groups.flatMap { group -> group.channels.flattenChannelsWithDepth() }
-            .map { entry -> entry.channel.isFollowed }
-            .any { it != null }
+    // NMB has no follow connector but keeps a real ordered local list, so that list also
+    // makes the tab real (and every add/remove/reorder write is reported).
+    val followData = remember(groups, state.forums.favoriteChannelIds) {
+        state.selectedSource?.supportsLocalFavorite == true ||
+            groups.flatMap { group -> group.channels.flattenChannelsWithDepth() }
+                .map { entry -> entry.channel.isFollowed }
+                .any { it != null }
     }
     var scope by remember(state.selectedSourceId) { mutableStateOf(ThreadChannelScope.Recommended) }
     LaunchedEffect(followData) {
         if (!followData) scope = ThreadChannelScope.Recommended
     }
-    val visibleGroups = remember(groups, scope) {
+    val visibleGroups = remember(groups, scope, state.forums.favoriteChannelIds) {
         if (scope == ThreadChannelScope.Followed) {
             groups.mapNotNull { group ->
-                val followed = group.channels.filter { it.isFollowed == true }
+                val followed = group.channels.filter { state.isChannelFollowed(it.id) == true }
                 followed.takeIf { it.isNotEmpty() }?.let { group.copy(channels = it) }
             }
         } else {
@@ -215,6 +222,8 @@ internal fun ThreadChannelDirectoryContent(
                     onEvent = onEvent,
                     selectedChannelId = selectedChannelId,
                     onSelectChannel = onSelectChannel,
+                    canReorderFavorites = scope == ThreadChannelScope.Followed &&
+                        state.selectedSource?.supportsLocalFavorite == true,
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -256,6 +265,7 @@ private fun DirectoryChannelList(
     selectedChannelId: String?,
     onSelectChannel: (String) -> Unit,
     modifier: Modifier = Modifier,
+    canReorderFavorites: Boolean = false,
 ) {
     val entries = remember(groups) {
         groups.flatMap { group -> group.channels.flattenChannelsWithDepth() }
@@ -266,10 +276,13 @@ private fun DirectoryChannelList(
                 channel = entry.channel,
                 followed = state.isChannelFollowed(entry.channel.id),
                 pending = state.isFollowPending(entry.channel.id),
-                followSupported = state.selectedSource?.supportsChannelFollow == true,
+                followSupported = state.supportsFollowActions,
+                canReorder = canReorderFavorites,
                 selected = entry.channel.id == selectedChannelId,
                 onClick = { onSelectChannel(entry.channel.id) },
                 onToggleFollow = { onEvent(ChannelEvent.ToggleChannelFollow(entry.channel.id)) },
+                onMoveUp = { onEvent(ChannelEvent.MoveChannelFavorite(entry.channel.id, up = true)) },
+                onMoveDown = { onEvent(ChannelEvent.MoveChannelFavorite(entry.channel.id, up = false)) },
             )
         }
     }
@@ -286,9 +299,12 @@ private fun DirectoryChannelRow(
     followed: Boolean?,
     pending: Boolean,
     followSupported: Boolean,
+    canReorder: Boolean,
     selected: Boolean,
     onClick: () -> Unit,
     onToggleFollow: () -> Unit,
+    onMoveUp: () -> Unit,
+    onMoveDown: () -> Unit,
 ) {
     val colors = ThreadTheme.colors
     val typography = ThreadTheme.typography
@@ -359,12 +375,47 @@ private fun DirectoryChannelRow(
             }
         }
         if (followSupported) {
+            if (canReorder && followed == true) {
+                FavoriteOrderActions(
+                    enabled = !pending,
+                    onMoveUp = onMoveUp,
+                    onMoveDown = onMoveDown,
+                )
+            }
             FollowAction(
                 followed = followed == true,
                 pending = pending,
                 onToggleFollow = onToggleFollow,
             )
         }
+    }
+}
+
+/** Reorder keys of a local favorite; only composed inside 我的关注 for a local list. */
+@Composable
+private fun FavoriteOrderActions(
+    enabled: Boolean,
+    onMoveUp: () -> Unit,
+    onMoveDown: () -> Unit,
+) {
+    val colors = ThreadTheme.colors
+    Box(
+        modifier = Modifier
+            .size(24.dp)
+            .clickable(role = Role.Button, enabled = enabled, onClick = onMoveUp)
+            .semantics { contentDescription = "上移关注" },
+        contentAlignment = Alignment.Center,
+    ) {
+        BasicText("↑", style = ThreadTheme.typography.meta.copy(color = colors.inkSecondary))
+    }
+    Box(
+        modifier = Modifier
+            .size(24.dp)
+            .clickable(role = Role.Button, enabled = enabled, onClick = onMoveDown)
+            .semantics { contentDescription = "下移关注" },
+        contentAlignment = Alignment.Center,
+    ) {
+        BasicText("↓", style = ThreadTheme.typography.meta.copy(color = colors.inkSecondary))
     }
 }
 
